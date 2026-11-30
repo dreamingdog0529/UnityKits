@@ -1,0 +1,133 @@
+# UnityKits
+
+Unity / C# 向けの自作ライブラリをまとめたリポジトリです。
+ライブラリごとにフォルダが分かれているので、使いたいものだけを取り込めます。
+
+## Time（0.3.1）
+
+時間の流れを、名前付きチャンネルと階層で調整するためのパッケージです。
+
+```json
+"com.dreamingdog0529.time": "https://github.com/dreamingdog0529/UnityKits.git?path=/Time.Unity/Assets/UnityKits.Time"
+```
+
+## Graphics（0.3.0）
+
+グラフィック設定（解像度・画質など）の保持と適用をするパッケージです。
+
+```json
+"com.dreamingdog0529.graphics": "https://github.com/dreamingdog0529/UnityKits.git?path=/Graphics.Unity/Assets/UnityKits.Graphics"
+```
+
+## Movement（0.4.0）
+
+カプセル型キャラクターの移動パッケージです（接地・坂・段差・動く床・押し）。
+走りやジャンプなどの挙動はアビリティとして差し替えられます。
+
+```json
+"com.dreamingdog0529.movement": "https://github.com/dreamingdog0529/UnityKits.git?path=/Movement.Unity/Assets/UnityKits.Movement"
+```
+
+## SignalRouter（Unity adapter 0.3.0）
+
+UI 操作を構造化コマンドとしてシミュレート・リプレイするライブラリです（Pure C# + Unity）。
+操作を記録してそのまま再生できるので、デバッグが再現可能になります。
+
+コアは NuGet の `SignalRouter.Contracts` / `SignalRouter.Kernel` / `SignalRouter.AdapterSdk` などから参照します。Unity adapter は UPM で入れます。
+
+```json
+"com.dreamingdog0529.signalrouter.unity": "https://github.com/dreamingdog0529/UnityKits.git?path=/SignalRouter/src/SignalRouter.Unity/Assets/SignalRouter.Adapter.Unity"
+```
+
+## PlayerData（0.6.1）
+
+.NET と Unity 向けの、セッション単位で扱うプレイヤーのセーブデータです。
+型付きのドキュメントを 1 つのセーブとしてまとめてコミットします。
+
+```bash
+dotnet add package PlayerData.Core
+```
+
+Unity では NuGetForUnity などで Core を先に入れてから、UPM パッケージを足します。
+
+```json
+"com.dreamingdog0529.playerdata": "https://github.com/dreamingdog0529/UnityKits.git?path=/PlayerData/src/PlayerData.Unity/Assets/PlayerData.Unity"
+```
+
+## SceneScope（0.9.0）
+
+Unity でシーン遷移を Push / Pop で扱うための、小さなライブラリです。
+「前の画面に戻る」「ポーズ画面を上に重ねる」といったことを、VContainer と Addressables の上で扱います。
+
+```json
+"com.dreamingdog0529.scenescope": "https://github.com/dreamingdog0529/UnityKits.git?path=/SceneScope/SceneScope.Unity/Assets/SceneScope.Unity"
+```
+
+```csharp
+// 画面を進める
+await navigator.PushAsync(new BuiltinSceneReference("Assets/Scenes/Gameplay.unity"));
+// 1つ戻る
+await navigator.PopAsync();
+```
+
+## MasterSheet（0.1.2）
+
+MasterMemory 向けのマスタデータ用ツールです。
+スキーマは C# で定義し、値は Google Sheets や CSV で編集します。取り込むときに検証し、型付きのバイナリを作ります。
+
+試すだけなら Google も Unity もいりません。
+
+```bash
+dotnet run --project MasterSheet/samples/CsvQuickstart
+```
+
+NuGet は `MasterSheet.Core`（必須）と、使うストアに合わせて `MasterSheet.Csv` / `MasterSheet.GoogleSync` など。Unity 連携は UPM で入れます（NuGet の DLL が先、UPM は後）。
+
+```json
+"com.dreamingdog0529.mastersheet": "https://github.com/dreamingdog0529/UnityKits.git?path=/MasterSheet/MasterSheet.Unity/Assets/MasterSheet.Unity"
+```
+
+## DebugContracts（0.2.0）
+
+機能ごとのデバッグ状態、操作できる要素、エンティティを、デバッグ用スナップショットへ同じ形で出すための契約（インターフェースと DTO）です。
+
+```json
+"com.dreamingdog0529.debug-contracts": "https://github.com/dreamingdog0529/UnityKits.git?path=/DebugContracts/DebugContracts.Unity/Assets/DebugContracts.Unity"
+```
+
+System.Text.Json 8.0.5（NuGet）を、プロジェクトを開く前に NuGetForUnity で復元しておく必要があります。
+
+## EaseChain（0.1.0）
+
+値を時間で動かすための、小さなトゥイーンライブラリです。
+イージング31種、遅延、ループ、相対トゥイーン、競合の自動キャンセルに対応し、毎フレームの更新では割り当てが発生しません。
+
+.NET では NuGet の `EaseChain.Core`（UniTask で完了を待ちたい場合は `EaseChain.UniTask`、R3 は `EaseChain.R3`）。Unity では NuGetForUnity で Core を入れてから UPM を足します。
+
+```json
+"com.dreamingdog0529.easechain": "https://github.com/dreamingdog0529/UnityKits.git?path=/EaseChain/src/EaseChain.Unity/Assets/EaseChain.Unity"
+```
+
+```csharp
+// 2秒かけて (3, 0, 0) へ
+transform.TweenPosition(new Vector3(3f, 0f, 0f), 2f, Ease.OutCubic);
+```
+
+## RefinedUGUI（0.1.0）
+
+uGUI 向けの UI コントロールを自前実装するための、小さなライブラリです。
+今はボタンだけですが、操作可否の状態管理とポインタイベントの土台は、他のコントロールにも使える形にしてあります。
+
+```json
+"com.dreamingdog0529.refinedugui": "https://github.com/dreamingdog0529/UnityKits.git?path=/RefinedUGUI/src/RefinedUGUI.Unity/Assets/RefinedUGUI"
+```
+
+```csharp
+[SerializeField]
+private RefinedButton _button;
+
+private void Start()
+{
+    _button.Clicked += _ => Debug.Log("clicked");
+}
+```
