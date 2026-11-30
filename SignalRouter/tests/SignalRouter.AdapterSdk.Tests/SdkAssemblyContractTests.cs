@@ -23,7 +23,8 @@ public sealed class SdkAssemblyContractTests
     [Test]
     public void AssemblyReferencesOnlyTheStandardLibraryAndContracts()
     {
-        var references = SdkAssembly.GetReferencedAssemblies()
+        var references = SdkAssembly
+            .GetReferencedAssemblies()
             .Select(name => name.Name)
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
@@ -33,7 +34,8 @@ public sealed class SdkAssemblyContractTests
     [Test]
     public void PublicSurfaceHasNoSetters()
     {
-        var setters = SdkAssembly.GetExportedTypes()
+        var setters = SdkAssembly
+            .GetExportedTypes()
             .SelectMany(type => type.GetProperties())
             .Where(property => property.SetMethod != null && property.SetMethod.IsPublic)
             .Select(property => $"{property.DeclaringType!.Name}.{property.Name}")
@@ -46,14 +48,28 @@ public sealed class SdkAssemblyContractTests
     {
         // adapter-conformance.md §2 のとおり、shape アセンブリが規範として参照されるものです。
         var names = SdkAssembly.GetExportedTypes().Select(type => type.Name).ToArray();
-        Assert.That(names, Is.SupersetOf(new[]
-        {
-            "INodeSource", "IEffectExecutor", "IIngressSource", "IPumpHost",
-            "IBootstrapRegistry", "INodeRegistry", "IIngressSink",
-            "IEffectCompletionSink", "IPumpable", "IMonotonicClock",
-        }));
         Assert.That(
-            names, Does.Not.Contain("IReplayEnvironmentFactory"),
-            "declared with the recording module, not in the initial SDK surface");
+            names,
+            Is.SupersetOf(
+                new[]
+                {
+                    "INodeSource",
+                    "IEffectExecutor",
+                    "IIngressSource",
+                    "IPumpHost",
+                    "IBootstrapRegistry",
+                    "INodeRegistry",
+                    "IIngressSink",
+                    "IEffectCompletionSink",
+                    "IPumpable",
+                    "IMonotonicClock",
+                }
+            )
+        );
+        Assert.That(
+            names,
+            Does.Not.Contain("IReplayEnvironmentFactory"),
+            "declared with the recording module, not in the initial SDK surface"
+        );
     }
 }

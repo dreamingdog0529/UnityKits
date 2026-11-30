@@ -30,7 +30,9 @@ namespace SignalRouter.Kernel
         internal static LeaseOwner Timeline => new LeaseOwner(TimelineKind, default, default);
 
         public bool Equals(LeaseOwner other) =>
-            kind == other.kind && operation.Equals(other.operation) && request.Equals(other.request);
+            kind == other.kind
+            && operation.Equals(other.operation)
+            && request.Equals(other.request);
 
         public override bool Equals(object? obj) => obj is LeaseOwner other && Equals(other);
 
@@ -80,7 +82,8 @@ namespace SignalRouter.Kernel
 
             internal ContentId Id { get; }
 
-            public bool Equals(StoreKey other) => Domain.Equals(other.Domain) && Id.Equals(other.Id);
+            public bool Equals(StoreKey other) =>
+                Domain.Equals(other.Domain) && Id.Equals(other.Id);
 
             public override bool Equals(object? obj) => obj is StoreKey other && Equals(other);
 
@@ -113,7 +116,11 @@ namespace SignalRouter.Kernel
         internal int Count => entries.Count;
 
         internal PutAnswer TryPut(
-            SecurityDomainId domain, ContentId id, ObservationMaterialization blob, int exactBytes)
+            SecurityDomainId domain,
+            ContentId id,
+            ObservationMaterialization blob,
+            int exactBytes
+        )
         {
             if (exactBytes > maxBlobBytes)
             {
@@ -141,7 +148,11 @@ namespace SignalRouter.Kernel
             return PutAnswer.Retained;
         }
 
-        internal bool TryGet(SecurityDomainId domain, ContentId id, out ObservationMaterialization blob)
+        internal bool TryGet(
+            SecurityDomainId domain,
+            ContentId id,
+            out ObservationMaterialization blob
+        )
         {
             if (entries.TryGetValue(new StoreKey(domain, id), out var entry))
             {
@@ -187,8 +198,10 @@ namespace SignalRouter.Kernel
         internal void Release(SecurityDomainId domain, ContentId id, LeaseOwner owner)
         {
             var key = new StoreKey(domain, id);
-            if (!entries.TryGetValue(key, out var entry) ||
-                !entry.Pins.TryGetValue(owner, out var count))
+            if (
+                !entries.TryGetValue(key, out var entry)
+                || !entry.Pins.TryGetValue(owner, out var count)
+            )
             {
                 return;
             }
@@ -252,7 +265,9 @@ namespace SignalRouter.Kernel
                 }
             }
 
-            evictable.Sort((left, right) => left.Value.InsertOrder.CompareTo(right.Value.InsertOrder));
+            evictable.Sort(
+                (left, right) => left.Value.InsertOrder.CompareTo(right.Value.InsertOrder)
+            );
             var freed = 0L;
             foreach (var pair in evictable)
             {

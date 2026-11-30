@@ -13,28 +13,41 @@ namespace SignalRouter.Contracts
             ViewContractRef scope,
             string observationScope,
             Causality causality,
-            ViewSequence armedSequence)
+            ViewSequence armedSequence
+        )
             : base(sequence)
         {
             ContractGrammar.ValidateIdentifier(observationScope, nameof(observationScope));
             if (operationId.IsDefault)
             {
-                throw new ArgumentException("E6 requires a non-default OperationId.", nameof(operationId));
+                throw new ArgumentException(
+                    "E6 requires a non-default OperationId.",
+                    nameof(operationId)
+                );
             }
 
             if (predicate.IsDefault)
             {
-                throw new ArgumentException("E6 requires a non-default predicate reference.", nameof(predicate));
+                throw new ArgumentException(
+                    "E6 requires a non-default predicate reference.",
+                    nameof(predicate)
+                );
             }
 
             if (operands.IsDefault)
             {
-                throw new ArgumentException("E6 requires a non-default operand digest.", nameof(operands));
+                throw new ArgumentException(
+                    "E6 requires a non-default operand digest.",
+                    nameof(operands)
+                );
             }
 
             if (fingerprint.IsDefault)
             {
-                throw new ArgumentException("E6 requires a non-default fingerprint.", nameof(fingerprint));
+                throw new ArgumentException(
+                    "E6 requires a non-default fingerprint.",
+                    nameof(fingerprint)
+                );
             }
 
             if (scope.IsDefault)
@@ -78,19 +91,24 @@ namespace SignalRouter.Contracts
             OperationId operationId,
             PredicateResolution outcome,
             ContentId witnessOrFinalObservation,
-            ViewSequence resolvedSequence)
+            ViewSequence resolvedSequence
+        )
             : base(sequence)
         {
             if (operationId.IsDefault)
             {
-                throw new ArgumentException("E6 requires a non-default OperationId.", nameof(operationId));
+                throw new ArgumentException(
+                    "E6 requires a non-default OperationId.",
+                    nameof(operationId)
+                );
             }
 
             if (witnessOrFinalObservation.IsDefault)
             {
                 throw new ArgumentException(
                     "E6 resolution requires the witness or final-observation ContentId.",
-                    nameof(witnessOrFinalObservation));
+                    nameof(witnessOrFinalObservation)
+                );
             }
 
             OperationId = operationId;

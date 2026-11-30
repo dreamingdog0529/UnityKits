@@ -12,22 +12,32 @@ namespace SignalRouter.Contracts
             CapabilityInvocation invocation,
             RecordedArguments arguments,
             ResolvedTarget resolvedTarget,
-            IdentityEnvelope envelope)
+            IdentityEnvelope envelope
+        )
             : base(sequence)
         {
             if (requestId.IsDefault)
             {
-                throw new ArgumentException("E2 requires a non-default RequestId.", nameof(requestId));
+                throw new ArgumentException(
+                    "E2 requires a non-default RequestId.",
+                    nameof(requestId)
+                );
             }
 
             if (fingerprint.IsDefault)
             {
-                throw new ArgumentException("E2 requires a non-default fingerprint.", nameof(fingerprint));
+                throw new ArgumentException(
+                    "E2 requires a non-default fingerprint.",
+                    nameof(fingerprint)
+                );
             }
 
             if (resolvedTarget.IsDefault)
             {
-                throw new ArgumentException("E2 requires a non-default resolved target.", nameof(resolvedTarget));
+                throw new ArgumentException(
+                    "E2 requires a non-default resolved target.",
+                    nameof(resolvedTarget)
+                );
             }
 
             if (invocation == null)
@@ -46,7 +56,8 @@ namespace SignalRouter.Contracts
             {
                 throw new ArgumentException(
                     "The recorded arguments do not re-digest to the invocation's argument digest.",
-                    nameof(arguments));
+                    nameof(arguments)
+                );
             }
 
             RequestId = requestId;

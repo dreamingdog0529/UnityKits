@@ -55,7 +55,8 @@ namespace SignalRouter.Codec.Recording
             if (length > maxBytes)
             {
                 throw new InvalidOperationException(
-                    "The artifact exceeds the caller's read budget.");
+                    "The artifact exceeds the caller's read budget."
+                );
             }
 
             return File.ReadAllBytes(path);
@@ -63,19 +64,25 @@ namespace SignalRouter.Codec.Recording
 
         private string ResolveConfined(string artifactId)
         {
-            if (string.IsNullOrEmpty(artifactId) ||
-                artifactId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                artifactId.Contains("..", StringComparison.Ordinal))
+            if (
+                string.IsNullOrEmpty(artifactId)
+                || artifactId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                || artifactId.Contains("..", StringComparison.Ordinal)
+            )
             {
                 throw new ArgumentException(
-                    "The artifact id must be a plain file name.", nameof(artifactId));
+                    "The artifact id must be a plain file name.",
+                    nameof(artifactId)
+                );
             }
 
             var path = Path.GetFullPath(Path.Combine(root, artifactId + ".srre"));
             if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
                 throw new ArgumentException(
-                    "The artifact id escapes the configured root.", nameof(artifactId));
+                    "The artifact id escapes the configured root.",
+                    nameof(artifactId)
+                );
             }
 
             return path;
@@ -87,8 +94,7 @@ namespace SignalRouter.Codec.Recording
 
             internal FileStorage(string path)
             {
-                stream = new FileStream(
-                    path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             }
 
             public bool IsDurable => true;
@@ -115,8 +121,10 @@ namespace SignalRouter.Codec.Recording
 
     public sealed class MemoryArtifactStore : IArtifactStore
     {
-        private readonly Dictionary<string, MemoryStorage> artifacts =
-            new Dictionary<string, MemoryStorage>(StringComparer.Ordinal);
+        private readonly Dictionary<string, MemoryStorage> artifacts = new Dictionary<
+            string,
+            MemoryStorage
+        >(StringComparer.Ordinal);
 
         public IArtifactStorage Create(string artifactId)
         {
@@ -131,7 +139,8 @@ namespace SignalRouter.Codec.Recording
             if (bytes.LongLength > maxBytes)
             {
                 throw new InvalidOperationException(
-                    "The artifact exceeds the caller's read budget.");
+                    "The artifact exceeds the caller's read budget."
+                );
             }
 
             return bytes;
@@ -158,9 +167,10 @@ namespace SignalRouter.Codec.Recording
 
             public WriteAnswer Append(ReadOnlySpan<byte> framedRecord)
             {
-                var answer = owner.ScriptedAnswers.Count > 0
-                    ? owner.ScriptedAnswers.Dequeue()
-                    : WriteAnswer.Committed;
+                var answer =
+                    owner.ScriptedAnswers.Count > 0
+                        ? owner.ScriptedAnswers.Dequeue()
+                        : WriteAnswer.Committed;
                 if (answer == WriteAnswer.Committed)
                 {
                     stream.Write(framedRecord);
@@ -173,9 +183,7 @@ namespace SignalRouter.Codec.Recording
 
             internal void Truncate(int length) => stream.SetLength(length);
 
-            public void Dispose()
-            {
-            }
+            public void Dispose() { }
         }
     }
 }

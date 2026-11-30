@@ -36,8 +36,10 @@ namespace SignalRouter.Kernel
 
     internal sealed class NodeStore
     {
-        private readonly Dictionary<ulong, NodeRecord> byValue = new Dictionary<ulong, NodeRecord>();
-        private readonly Dictionary<AuthorKey, NodeRecord> byAuthorKey = new Dictionary<AuthorKey, NodeRecord>();
+        private readonly Dictionary<ulong, NodeRecord> byValue =
+            new Dictionary<ulong, NodeRecord>();
+        private readonly Dictionary<AuthorKey, NodeRecord> byAuthorKey =
+            new Dictionary<AuthorKey, NodeRecord>();
         private ulong nextNodeValue = 1;
         private ulong revision;
 
@@ -45,7 +47,10 @@ namespace SignalRouter.Kernel
         {
             if (incarnation.IsDefault)
             {
-                throw new ArgumentException("A non-default incarnation is required.", nameof(incarnation));
+                throw new ArgumentException(
+                    "A non-default incarnation is required.",
+                    nameof(incarnation)
+                );
             }
 
             Incarnation = incarnation;
@@ -67,20 +72,23 @@ namespace SignalRouter.Kernel
                 throw new ArgumentNullException(nameof(registration));
             }
 
-            if (registration.AuthorKey.HasValue &&
-                byAuthorKey.ContainsKey(registration.AuthorKey.Value))
+            if (
+                registration.AuthorKey.HasValue
+                && byAuthorKey.ContainsKey(registration.AuthorKey.Value)
+            )
             {
                 throw new ArgumentException(
                     "Duplicate AuthorKey; uniqueness is enforced at registration (semantic-model.md 3.2).",
-                    nameof(registration));
+                    nameof(registration)
+                );
             }
 
-            if (registration.Parent.HasValue &&
-                !byAuthorKey.ContainsKey(registration.Parent.Value))
+            if (registration.Parent.HasValue && !byAuthorKey.ContainsKey(registration.Parent.Value))
             {
                 throw new ArgumentException(
                     "Dangling parent reference; a parent must be registered first (semantic-model.md 1).",
-                    nameof(registration));
+                    nameof(registration)
+                );
             }
 
             var reference = new NodeRef(Incarnation, nextNodeValue++);
@@ -129,9 +137,11 @@ namespace SignalRouter.Kernel
             // できますが、下げることは決してできません（semantic-model.md 7）。
             foreach (var update in updates)
             {
-                if (record.Attributes.TryGetValue(update.Name, out var existing) &&
-                    existing.Sensitivity == Sensitivity.Sensitive &&
-                    update.Sensitivity == Sensitivity.Standard)
+                if (
+                    record.Attributes.TryGetValue(update.Name, out var existing)
+                    && existing.Sensitivity == Sensitivity.Sensitive
+                    && update.Sensitivity == Sensitivity.Standard
+                )
                 {
                     return false;
                 }
@@ -146,7 +156,11 @@ namespace SignalRouter.Kernel
             return true;
         }
 
-        internal bool TrySetAvailability(NodeRef node, CapabilityContractRef capability, bool available)
+        internal bool TrySetAvailability(
+            NodeRef node,
+            CapabilityContractRef capability,
+            bool available
+        )
         {
             if (!TryResolveLive(node, out var record))
             {
@@ -171,9 +185,11 @@ namespace SignalRouter.Kernel
 
         internal bool TryResolveLive(NodeRef node, out NodeRecord record)
         {
-            if (!node.IsDefault &&
-                node.Incarnation.Equals(Incarnation) &&
-                byValue.TryGetValue(node.Value, out record!))
+            if (
+                !node.IsDefault
+                && node.Incarnation.Equals(Incarnation)
+                && byValue.TryGetValue(node.Value, out record!)
+            )
             {
                 return true;
             }

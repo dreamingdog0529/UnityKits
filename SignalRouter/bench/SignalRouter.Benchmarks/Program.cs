@@ -5,6 +5,4 @@ using BenchmarkDotNet.Running;
 //   dotnet run -c Release --project bench/SignalRouter.Benchmarks -- --list flat
 BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
 
-public partial class Program
-{
-}
+public partial class Program { }

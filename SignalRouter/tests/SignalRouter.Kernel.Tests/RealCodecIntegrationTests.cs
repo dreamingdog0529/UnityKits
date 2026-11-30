@@ -7,19 +7,30 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class RealCodecIntegrationTests
 {
-    private static readonly ViewContractRef AgentView =
-        new(new ViewContractId("agent-standard"), new ContractVersion(1, 0));
+    private static readonly ViewContractRef AgentView = new(
+        new ViewContractId("agent-standard"),
+        new ContractVersion(1, 0)
+    );
 
-    private static readonly Principal Recorder =
-        new(Principal.WellKnownKinds.TestHarness, "recorder");
+    private static readonly Principal Recorder = new(
+        Principal.WellKnownKinds.TestHarness,
+        "recorder"
+    );
 
     [Test]
     public void SnapshotsAddressAndVerifyUnderTheProductionCodec()
     {
         var fixture = new KernelFixture(codec: new CanonicalStateCodec(), start: false);
-        fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(
-            AgentView, ViewFamily.Agent, "root",
-            maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
+        fixture.Runtime.Bootstrap.RegisterViewContract(
+            new ViewContractDescriptor(
+                AgentView,
+                ViewFamily.Agent,
+                "root",
+                maxNodes: 256,
+                maxFieldBytes: 4096,
+                includeKeylessNodes: false
+            )
+        );
         fixture.Runtime.Start(fixture.Executor);
         fixture.PublishInventory(3);
         fixture.PumpUntilIdle();
@@ -37,7 +48,9 @@ public sealed class RealCodecIntegrationTests
         Assert.That(reencoded.Id, Is.EqualTo(snapshot.Snapshot.ContentId));
         Assert.That(
             CanonicalStateCodec.Verify(snapshot.Snapshot.ContentId, reencoded.CopyPayload()),
-            Is.True, "verify-before-use holds for the kernel-produced address");
+            Is.True,
+            "verify-before-use holds for the kernel-produced address"
+        );
     }
 
     [Test]
@@ -57,30 +70,43 @@ public sealed class RealCodecIntegrationTests
 
         Assert.That(second.Revision.Value, Is.GreaterThan(first.Revision.Value));
         Assert.That(
-            second.ContentId, Is.EqualTo(first.ContentId),
-            "temporal legs never influence the ContentId (ADR 0012 / guarantees §5.3 reuse)");
+            second.ContentId,
+            Is.EqualTo(first.ContentId),
+            "temporal legs never influence the ContentId (ADR 0012 / guarantees §5.3 reuse)"
+        );
         Assert.That(
             entries.Count(entry => entry.ContentId.Equals(first.ContentId)),
             Is.GreaterThanOrEqualTo(2),
-            "both timeline entries reference the one deduplicated blob");
+            "both timeline entries reference the one deduplicated blob"
+        );
 
         // 本当に違う状態なら、違うアドレスになります。
         fixture.PublishInventory(2);
         fixture.PumpUntilIdle();
         Assert.That(
             fixture.Runtime.Timeline.Snapshot(Recorder)[^1].ContentId,
-            Is.Not.EqualTo(first.ContentId));
+            Is.Not.EqualTo(first.ContentId)
+        );
     }
 
     [Test]
     public void TheRecordSeamProducesVerifiableMaterializations()
     {
         var recordView = new ViewContractRef(
-            new ViewContractId("record-standard"), new ContractVersion(1, 0));
+            new ViewContractId("record-standard"),
+            new ContractVersion(1, 0)
+        );
         var fixture = new KernelFixture(codec: new CanonicalStateCodec(), start: false);
-        fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(
-            recordView, ViewFamily.Record, "root",
-            maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
+        fixture.Runtime.Bootstrap.RegisterViewContract(
+            new ViewContractDescriptor(
+                recordView,
+                ViewFamily.Record,
+                "root",
+                maxNodes: 256,
+                maxFieldBytes: 4096,
+                includeKeylessNodes: false
+            )
+        );
         fixture.Runtime.Start(fixture.Executor);
         fixture.PumpUntilIdle();
 
@@ -88,17 +114,25 @@ public sealed class RealCodecIntegrationTests
         Assert.That(services.CanAddress, Is.True);
         Assert.That(
             services.TryMaterializeView(recordView, "root", null, out var materialization, out _),
-            Is.True);
+            Is.True
+        );
         Assert.That(
             CanonicalStateCodec.Verify(
-                materialization!.Snapshot.ContentId, materialization.Canonical.CopyPayload()),
-            Is.True);
+                materialization!.Snapshot.ContentId,
+                materialization.Canonical.CopyPayload()
+            ),
+            Is.True
+        );
         Assert.That(
-            new CanonicalStateCodec().Decode(
-                materialization.Canonical.CopyPayload(),
-                materialization.Snapshot.Basis.Incarnation,
-                materialization.Snapshot.Basis.Revision).Basis,
+            new CanonicalStateCodec()
+                .Decode(
+                    materialization.Canonical.CopyPayload(),
+                    materialization.Snapshot.Basis.Incarnation,
+                    materialization.Snapshot.Basis.Revision
+                )
+                .Basis,
             Is.EqualTo(materialization.Snapshot.Basis),
-            "the round trip through the seam reconstructs the exact basis");
+            "the round trip through the seam reconstructs the exact basis"
+        );
     }
 }

@@ -21,7 +21,8 @@ namespace SignalRouter.ReferenceAdapter
             }
 
             return new ReferenceReplayEnvironment(
-                ReferenceAdapterHost.Create(decorateExecutor: null, evidence));
+                ReferenceAdapterHost.Create(decorateExecutor: null, evidence)
+            );
         }
 
         private sealed class ReferenceReplayEnvironment : IReplayEnvironment
@@ -52,8 +53,9 @@ namespace SignalRouter.ReferenceAdapter
                 // フックは走らず、効果が始まることもありません。単調時計は動きません
                 // （カーネルの要件は非減少であることだけです）。論理時計はホストの今の
                 // 読み取り値をそのまま出し直します。
-                host.Runtime.Pump(new PumpBudget(
-                    1, long.MaxValue, host.PumpHost.LogicalNow, FramePhase.Update));
+                host.Runtime.Pump(
+                    new PumpBudget(1, long.MaxValue, host.PumpHost.LogicalNow, FramePhase.Update)
+                );
             }
 
             public void Dispose() => host.TearDown();

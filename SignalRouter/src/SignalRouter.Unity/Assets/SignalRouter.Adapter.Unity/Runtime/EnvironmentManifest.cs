@@ -14,7 +14,10 @@ namespace SignalRouter.Adapter.Unity
             Name = ContractGrammar.ValidateIdentifier(name, nameof(name));
             if (value.IsDefault)
             {
-                throw new ArgumentException("A manifest entry requires a non-default value.", nameof(value));
+                throw new ArgumentException(
+                    "A manifest entry requires a non-default value.",
+                    nameof(value)
+                );
             }
 
             Value = value;
@@ -27,12 +30,19 @@ namespace SignalRouter.Adapter.Unity
 
     public static class EnvironmentManifest
     {
-        public static readonly StateSourceKey SourceKey = new StateSourceKey("environment-manifest");
+        public static readonly StateSourceKey SourceKey = new StateSourceKey(
+            "environment-manifest"
+        );
 
-        public static readonly StateSourceContractRef Contract =
-            new StateSourceContractRef(new StateSourceContractId("environment-manifest"), new ContractVersion(1, 0));
+        public static readonly StateSourceContractRef Contract = new StateSourceContractRef(
+            new StateSourceContractId("environment-manifest"),
+            new ContractVersion(1, 0)
+        );
 
-        public static void RegisterSource(IBootstrapRegistry bootstrap, IReadOnlyList<ManifestEntry> entries)
+        public static void RegisterSource(
+            IBootstrapRegistry bootstrap,
+            IReadOnlyList<ManifestEntry> entries
+        )
         {
             if (bootstrap == null)
             {
@@ -50,21 +60,34 @@ namespace SignalRouter.Adapter.Unity
             {
                 if (!seen.Add(entry.Name))
                 {
-                    throw new ArgumentException("Manifest entry names must be unique: " + entry.Name, nameof(entries));
+                    throw new ArgumentException(
+                        "Manifest entry names must be unique: " + entry.Name,
+                        nameof(entries)
+                    );
                 }
 
-                fields.Add(new SourceFieldSchema(entry.Name, FieldTypeOf(entry.Value), Sensitivity.Standard));
+                fields.Add(
+                    new SourceFieldSchema(
+                        entry.Name,
+                        FieldTypeOf(entry.Value),
+                        Sensitivity.Standard
+                    )
+                );
             }
 
-            bootstrap.RegisterStateSource(new StateSourceRegistration(
-                SourceKey,
-                new StateSourceContractDescriptor(
-                    Contract,
-                    ValueArray<SourceFieldSchema>.From(fields),
-                    agentVisible: false,
-                    recordVisible: true,
-                    maxDocumentBytes: 8192),
-                StateSourceClass.RevisionBound));
+            bootstrap.RegisterStateSource(
+                new StateSourceRegistration(
+                    SourceKey,
+                    new StateSourceContractDescriptor(
+                        Contract,
+                        ValueArray<SourceFieldSchema>.From(fields),
+                        agentVisible: false,
+                        recordVisible: true,
+                        maxDocumentBytes: 8192
+                    ),
+                    StateSourceClass.RevisionBound
+                )
+            );
         }
 
         public static SourceDocument BuildDocument(IReadOnlyList<ManifestEntry> entries)
@@ -83,7 +106,10 @@ namespace SignalRouter.Adapter.Unity
             return new SourceDocument(ValueArray<NamedField>.From(fields));
         }
 
-        public static PublicationAnswer Publish(IIngressSink sink, IReadOnlyList<ManifestEntry> entries)
+        public static PublicationAnswer Publish(
+            IIngressSink sink,
+            IReadOnlyList<ManifestEntry> entries
+        )
         {
             if (sink == null)
             {
@@ -91,7 +117,8 @@ namespace SignalRouter.Adapter.Unity
             }
 
             return sink.PublishSourceDocument(
-                new SourcePublication(SourceKey, BuildDocument(entries), EventCausation.None));
+                new SourcePublication(SourceKey, BuildDocument(entries), EventCausation.None)
+            );
         }
 
         private static FieldType FieldTypeOf(FieldValue value)
@@ -130,18 +157,27 @@ namespace SignalRouter.Adapter.Unity
 
     public sealed class ManifestGateResult
     {
-        private ManifestGateResult(bool passed, string code, IReadOnlyList<ManifestMismatch> mismatches)
+        private ManifestGateResult(
+            bool passed,
+            string code,
+            IReadOnlyList<ManifestMismatch> mismatches
+        )
         {
             Passed = passed;
             Code = code;
             Mismatches = mismatches;
         }
 
-        public static readonly ManifestGateResult Pass =
-            new ManifestGateResult(true, null, new ManifestMismatch[0]);
+        public static readonly ManifestGateResult Pass = new ManifestGateResult(
+            true,
+            null,
+            new ManifestMismatch[0]
+        );
 
-        public static ManifestGateResult Fail(string code, IReadOnlyList<ManifestMismatch> mismatches) =>
-            new ManifestGateResult(false, code, mismatches ?? new ManifestMismatch[0]);
+        public static ManifestGateResult Fail(
+            string code,
+            IReadOnlyList<ManifestMismatch> mismatches
+        ) => new ManifestGateResult(false, code, mismatches ?? new ManifestMismatch[0]);
 
         public bool Passed { get; }
 
@@ -159,7 +195,10 @@ namespace SignalRouter.Adapter.Unity
         public const string UnreadableCode = "EnvironmentManifestUnreadable";
 
         public static ManifestGateResult Check(
-            byte[] artifact, IReadOnlyList<ManifestEntry> current, ArtifactReadLimits limits)
+            byte[] artifact,
+            IReadOnlyList<ManifestEntry> current,
+            ArtifactReadLimits limits
+        )
         {
             if (artifact == null)
             {
@@ -206,7 +245,10 @@ namespace SignalRouter.Adapter.Unity
                     // リビジョンの側は来歴であって、比較の材料には決してなりません
                     // （ADR 0012）。このゲートが比べるのはフィールドの値です。
                     materialization = new CanonicalStateCodec().Decode(
-                        payload, opened.Incarnation, new SourceRevision(0));
+                        payload,
+                        opened.Incarnation,
+                        new SourceRevision(0)
+                    );
                 }
                 catch (CanonicalStateFormatException)
                 {

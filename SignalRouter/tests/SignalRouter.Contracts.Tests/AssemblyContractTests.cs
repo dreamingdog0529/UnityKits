@@ -29,14 +29,18 @@ public sealed class AssemblyContractTests
     [Test]
     public void AssemblyReferencesOnlyTheStandardLibrary()
     {
-        var references = ContractsAssembly.GetReferencedAssemblies().Select(name => name.Name).ToArray();
+        var references = ContractsAssembly
+            .GetReferencedAssemblies()
+            .Select(name => name.Name)
+            .ToArray();
         Assert.That(references, Is.EqualTo(new[] { "netstandard" }));
     }
 
     [Test]
     public void PublicSurfaceHasNoSetters()
     {
-        var setters = ContractsAssembly.GetExportedTypes()
+        var setters = ContractsAssembly
+            .GetExportedTypes()
             .SelectMany(type => type.GetProperties())
             .Where(property => property.SetMethod != null && property.SetMethod.IsPublic)
             .Select(property => $"{property.DeclaringType!.Name}.{property.Name}")
@@ -47,10 +51,12 @@ public sealed class AssemblyContractTests
     [Test]
     public void PublicSurfaceContainsNoSerializerTypes()
     {
-        var suspicious = ContractsAssembly.GetExportedTypes()
+        var suspicious = ContractsAssembly
+            .GetExportedTypes()
             .Where(type =>
-                type.FullName!.Contains("Json", StringComparison.OrdinalIgnoreCase) ||
-                type.FullName.Contains("Serializ", StringComparison.OrdinalIgnoreCase))
+                type.FullName!.Contains("Json", StringComparison.OrdinalIgnoreCase)
+                || type.FullName.Contains("Serializ", StringComparison.OrdinalIgnoreCase)
+            )
             .ToArray();
         Assert.That(suspicious, Is.Empty);
     }

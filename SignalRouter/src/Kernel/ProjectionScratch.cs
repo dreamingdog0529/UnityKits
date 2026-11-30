@@ -9,12 +9,17 @@ namespace SignalRouter.Kernel
         internal readonly List<CompletenessEntry> Completeness = new List<CompletenessEntry>();
         internal readonly List<NodeRecord> Candidates = new List<NodeRecord>();
         internal readonly List<NodeRecord> Included = new List<NodeRecord>();
-        internal readonly HashSet<string> IncludedKeys = new HashSet<string>(StringComparer.Ordinal);
-        internal readonly Dictionary<string, int> ChildCounts =
-            new Dictionary<string, int>(StringComparer.Ordinal);
+        internal readonly HashSet<string> IncludedKeys = new HashSet<string>(
+            StringComparer.Ordinal
+        );
+        internal readonly Dictionary<string, int> ChildCounts = new Dictionary<string, int>(
+            StringComparer.Ordinal
+        );
         internal readonly List<MaterializedNode> Nodes = new List<MaterializedNode>();
-        internal readonly List<MaterializedAttribute> Attributes = new List<MaterializedAttribute>();
-        internal readonly List<MaterializedCapability> Capabilities = new List<MaterializedCapability>();
+        internal readonly List<MaterializedAttribute> Attributes =
+            new List<MaterializedAttribute>();
+        internal readonly List<MaterializedCapability> Capabilities =
+            new List<MaterializedCapability>();
         internal readonly List<StateSourceRegistration> SourceCandidates =
             new List<StateSourceRegistration>();
         internal readonly List<MaterializedSource> Sources = new List<MaterializedSource>();
@@ -30,7 +35,8 @@ namespace SignalRouter.Kernel
             if (inUse)
             {
                 throw new KernelFaultException(
-                    "Nested materialization: the projection scratch has a single user.");
+                    "Nested materialization: the projection scratch has a single user."
+                );
             }
 
             inUse = true;

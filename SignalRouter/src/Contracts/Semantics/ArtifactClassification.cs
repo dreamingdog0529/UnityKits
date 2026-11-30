@@ -9,7 +9,8 @@ namespace SignalRouter.Contracts
             ValueArray<InteractionClassification> interactions,
             ValueArray<RuleViolation> violations,
             ClosureCheckResult closure,
-            ValueArray<StaticReplayHazard> replayHazards)
+            ValueArray<StaticReplayHazard> replayHazards
+        )
         {
             Outcome = outcome;
             Interactions = interactions;

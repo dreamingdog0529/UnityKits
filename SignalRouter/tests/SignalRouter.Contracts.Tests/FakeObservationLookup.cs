@@ -14,7 +14,8 @@ internal sealed class FakeObservationLookup : IObservationLookup
             new SourceRevision(7),
             TestData.RecordView,
             new SecurityDomainId("record"),
-            "root");
+            "root"
+        );
     }
 
     public ObservationBasis Basis { get; }

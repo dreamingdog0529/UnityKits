@@ -15,9 +15,13 @@ namespace SignalRouter.Replay
     {
         public ReplayTrustOptions(
             ArtifactProvenance provenance,
-            bool acceptUntrustedArtifacts = false)
+            bool acceptUntrustedArtifacts = false
+        )
         {
-            if (provenance != ArtifactProvenance.Trusted && provenance != ArtifactProvenance.Untrusted)
+            if (
+                provenance != ArtifactProvenance.Trusted
+                && provenance != ArtifactProvenance.Untrusted
+            )
             {
                 // 閉じる側に倒します。未定義の出所 (逆シリアル化された設定) が
                 // 信頼された経路に乗ることがあってはいけません。
@@ -35,12 +39,17 @@ namespace SignalRouter.Replay
 
     public sealed class PredicateAllowlistEntry
     {
-        public PredicateAllowlistEntry(PredicateContractRef reference, PredicateDefinition definition)
+        public PredicateAllowlistEntry(
+            PredicateContractRef reference,
+            PredicateDefinition definition
+        )
         {
             if (reference.IsDefault)
             {
                 throw new ArgumentException(
-                    "An allowlist entry requires a non-default reference.", nameof(reference));
+                    "An allowlist entry requires a non-default reference.",
+                    nameof(reference)
+                );
             }
 
             Reference = reference;
@@ -58,22 +67,25 @@ namespace SignalRouter.Replay
             ValueArray<CompletionBinding> capabilities,
             ValueArray<StateSourceBinding> stateSources,
             ValueArray<PredicateAllowlistEntry> predicates,
-            ReplayComparisonProfile supportedProfile)
+            ReplayComparisonProfile supportedProfile
+        )
         {
             for (var index = 0; index < predicates.Count; index++)
             {
                 if (predicates[index] == null)
                 {
                     throw new ArgumentException(
-                        "Predicate allowlist entries must be non-null.", nameof(predicates));
+                        "Predicate allowlist entries must be non-null.",
+                        nameof(predicates)
+                    );
                 }
             }
 
             Capabilities = capabilities;
             StateSources = stateSources;
             Predicates = predicates;
-            SupportedProfile = supportedProfile ??
-                throw new ArgumentNullException(nameof(supportedProfile));
+            SupportedProfile = supportedProfile
+                ?? throw new ArgumentNullException(nameof(supportedProfile));
         }
 
         public ValueArray<CompletionBinding> Capabilities { get; }
@@ -132,7 +144,8 @@ namespace SignalRouter.Replay
             ReplayEntryKind kind,
             AdmissionCut admission,
             EffectPermit? permit,
-            TerminalCut? terminal)
+            TerminalCut? terminal
+        )
         {
             Request = request;
             Kind = kind;
@@ -174,7 +187,10 @@ namespace SignalRouter.Replay
     public sealed class PlannedStop
     {
         public PlannedStop(
-            EvidenceSequence position, ReplayStopKind kind, IncomparableReason? incomparability)
+            EvidenceSequence position,
+            ReplayStopKind kind,
+            IncomparableReason? incomparability
+        )
         {
             Position = position;
             Kind = kind;
@@ -196,11 +212,13 @@ namespace SignalRouter.Replay
             ArtifactClassification classification,
             ValueArray<ReplayEntry> entries,
             PlannedStop? stop,
-            ArtifactReadResult reading)
+            ArtifactReadResult reading
+        )
         {
             Opened = opened ?? throw new ArgumentNullException(nameof(opened));
             Profile = profile ?? throw new ArgumentNullException(nameof(profile));
-            Classification = classification ?? throw new ArgumentNullException(nameof(classification));
+            Classification = classification
+                ?? throw new ArgumentNullException(nameof(classification));
             Entries = entries;
             Stop = stop;
             Reading = reading ?? throw new ArgumentNullException(nameof(reading));
@@ -222,7 +240,10 @@ namespace SignalRouter.Replay
     public sealed class PreScanResult
     {
         private PreScanResult(
-            ReplayRefusal? refusal, IncomparableReason? incomparability, ReplayPlan? plan)
+            ReplayRefusal? refusal,
+            IncomparableReason? incomparability,
+            ReplayPlan? plan
+        )
         {
             Refusal = refusal;
             Incomparability = incomparability;
@@ -237,13 +258,15 @@ namespace SignalRouter.Replay
 
         public static PreScanResult Refused(ReplayRefusal refusal) =>
             new PreScanResult(
-                refusal ?? throw new ArgumentNullException(nameof(refusal)), null, null);
+                refusal ?? throw new ArgumentNullException(nameof(refusal)),
+                null,
+                null
+            );
 
         public static PreScanResult Incomparable(IncomparableReason reason) =>
             new PreScanResult(null, reason, null);
 
         public static PreScanResult Planned(ReplayPlan plan) =>
-            new PreScanResult(
-                null, null, plan ?? throw new ArgumentNullException(nameof(plan)));
+            new PreScanResult(null, null, plan ?? throw new ArgumentNullException(nameof(plan)));
     }
 }

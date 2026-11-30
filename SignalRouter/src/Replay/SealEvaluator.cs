@@ -43,7 +43,8 @@ namespace SignalRouter.Replay
             ReplayAllowlist allowlist,
             ComparisonVocabulary vocabulary,
             ReplayTrustOptions trust,
-            ValueArray<EvidenceSequence> requiredAssertions)
+            ValueArray<EvidenceSequence> requiredAssertions
+        )
         {
             if (artifact == null)
             {
@@ -55,7 +56,13 @@ namespace SignalRouter.Replay
             // として扱います。秘密による停止が、ストリームの先にある本物の
             // 厳密さの適格性の停止を隠してしまわないようにするためです。
             var scan = ReplayPreScan.Scan(
-                artifact, limits, allowlist, vocabulary, SecretsResolveLater.Instance, trust);
+                artifact,
+                limits,
+                allowlist,
+                vocabulary,
+                SecretsResolveLater.Instance,
+                trust
+            );
             if (scan.Refusal != null)
             {
                 // それぞれの拒否を §5.2 の条件に対応づけます。完全性／閉包の失敗と
@@ -111,19 +118,21 @@ namespace SignalRouter.Replay
         {
             internal static SecretsResolveLater Instance { get; } = new SecretsResolveLater();
 
-            private SecretsResolveLater()
-            {
-            }
+            private SecretsResolveLater() { }
 
             public bool CanResolve(SecretReference reference) => true;
 
             public bool TryResolve(
-                SecretReference reference, ArgumentDigest expectedDigest, out FieldValue value)
+                SecretReference reference,
+                ArgumentDigest expectedDigest,
+                out FieldValue value
+            )
             {
                 // 封印の評価が実行することはありません。ここで秘密を実体化するのは
                 // 便利さではなく、方針への違反になります。
                 throw new InvalidOperationException(
-                    "Seal evaluation never resolves secret values.");
+                    "Seal evaluation never resolves secret values."
+                );
             }
         }
 
@@ -133,8 +142,8 @@ namespace SignalRouter.Replay
             {
                 if (plan.Reading.Cuts[index].Sequence.Equals(required))
                 {
-                    return plan.Reading.Cuts[index] is AssertionEvaluated assertion &&
-                        assertion.Outcome.Kind == PredicateEvaluationKind.Satisfied;
+                    return plan.Reading.Cuts[index] is AssertionEvaluated assertion
+                        && assertion.Outcome.Kind == PredicateEvaluationKind.Satisfied;
                 }
             }
 

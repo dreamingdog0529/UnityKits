@@ -7,18 +7,16 @@ namespace SignalRouter.Codec.Shared
     internal struct PayloadWriter : IDisposable
     {
         internal static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(
-            encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+            encoderShouldEmitUTF8Identifier: false,
+            throwOnInvalidBytes: true
+        );
 
         private byte[] buffer;
         private int written;
 
         internal static PayloadWriter Rent()
         {
-            return new PayloadWriter
-            {
-                buffer = ArrayPool<byte>.Shared.Rent(4096),
-                written = 0,
-            };
+            return new PayloadWriter { buffer = ArrayPool<byte>.Shared.Rent(4096), written = 0 };
         }
 
         internal ReadOnlySpan<byte> WrittenSpan => buffer.AsSpan(0, written);
@@ -90,8 +88,7 @@ namespace SignalRouter.Codec.Shared
                 }
 
                 buffer[written++] = group;
-            }
-            while (remaining != 0);
+            } while (remaining != 0);
         }
 
         internal void WriteString(string text)
@@ -109,7 +106,9 @@ namespace SignalRouter.Codec.Shared
                 // Contracts の層は、対になっていないサロゲートを生成の時点で断ります。
                 // ここまで来たということは、固められていない入力が来たということです。
                 throw new ArgumentException(
-                    "Canonical text must be a well-formed Unicode scalar sequence.", exception);
+                    "Canonical text must be a well-formed Unicode scalar sequence.",
+                    exception
+                );
             }
 
             written += byteCount;
@@ -136,7 +135,8 @@ namespace SignalRouter.Codec.Shared
             }
         }
 
-        internal void WriteFloatBits(double value) => WriteInt64(BitConverter.DoubleToInt64Bits(value));
+        internal void WriteFloatBits(double value) =>
+            WriteInt64(BitConverter.DoubleToInt64Bits(value));
 
         internal byte[] ToArray() => buffer.AsSpan(0, written).ToArray();
     }

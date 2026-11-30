@@ -6,11 +6,16 @@ namespace SignalRouter.Comparison.Tests;
 
 public sealed class ProfileResolverTests
 {
-    private static readonly ViewContractRef RecordView =
-        new(new ViewContractId("record-standard"), new ContractVersion(1, 0));
+    private static readonly ViewContractRef RecordView = new(
+        new ViewContractId("record-standard"),
+        new ContractVersion(1, 0)
+    );
 
     private static ReplayComparisonProfile Profile(
-        string id, ContractVersion version, ContractVersion[]? projectableFrom = null)
+        string id,
+        ContractVersion version,
+        ContractVersion[]? projectableFrom = null
+    )
     {
         return new ReplayComparisonProfile(
             new ReplayComparisonProfileRef(new ReplayComparisonProfileId(id), version),
@@ -27,7 +32,8 @@ public sealed class ProfileResolverTests
             ValueArray<ExtensionPolicy>.Empty,
             projectableFrom == null
                 ? ValueArray<ContractVersion>.Empty
-                : ValueArray<ContractVersion>.From(projectableFrom));
+                : ValueArray<ContractVersion>.From(projectableFrom)
+        );
     }
 
     private sealed class ProjectToSupported : IProfileMigration
@@ -56,8 +62,10 @@ public sealed class ProfileResolverTests
         Assert.That(resolution.IsResolved, Is.True);
         Assert.That(resolution.IncomparableReason, Is.Null);
         Assert.That(
-            resolution.Effective, Is.SameAs(recorded),
-            "the embedded document is authoritative — registry drift never rewrites a recording");
+            resolution.Effective,
+            Is.SameAs(recorded),
+            "the embedded document is authoritative — registry drift never rewrites a recording"
+        );
     }
 
     [Test]
@@ -66,11 +74,13 @@ public sealed class ProfileResolverTests
         var resolution = ProfileResolver.Resolve(
             Profile("other", new ContractVersion(1, 0)),
             Profile("strict", new ContractVersion(1, 0)),
-            new ComparisonVocabulary());
+            new ComparisonVocabulary()
+        );
         Assert.That(resolution.IsResolved, Is.False);
         Assert.That(
             resolution.IncomparableReason,
-            Is.EqualTo(IncomparableReason.UnsupportedProfileVersion));
+            Is.EqualTo(IncomparableReason.UnsupportedProfileVersion)
+        );
         Assert.That(resolution.Effective, Is.Null);
     }
 
@@ -80,10 +90,12 @@ public sealed class ProfileResolverTests
         var resolution = ProfileResolver.Resolve(
             Profile("strict", new ContractVersion(3, 0)),
             Profile("strict", new ContractVersion(2, 0), new[] { new ContractVersion(1, 0) }),
-            new ComparisonVocabulary());
+            new ComparisonVocabulary()
+        );
         Assert.That(
             resolution.IncomparableReason,
-            Is.EqualTo(IncomparableReason.UnsupportedProfileVersion));
+            Is.EqualTo(IncomparableReason.UnsupportedProfileVersion)
+        );
     }
 
     [Test]
@@ -92,10 +104,12 @@ public sealed class ProfileResolverTests
         var resolution = ProfileResolver.Resolve(
             Profile("strict", new ContractVersion(1, 0)),
             Profile("strict", new ContractVersion(2, 0)),
-            new ComparisonVocabulary());
+            new ComparisonVocabulary()
+        );
         Assert.That(
             resolution.IncomparableReason,
-            Is.EqualTo(IncomparableReason.UnsupportedProfileVersion));
+            Is.EqualTo(IncomparableReason.UnsupportedProfileVersion)
+        );
     }
 
     [Test]
@@ -104,16 +118,20 @@ public sealed class ProfileResolverTests
         var resolution = ProfileResolver.Resolve(
             Profile("strict", new ContractVersion(1, 0)),
             Profile("strict", new ContractVersion(2, 0), new[] { new ContractVersion(1, 0) }),
-            new ComparisonVocabulary());
-        Assert.That(
-            resolution.IncomparableReason, Is.EqualTo(IncomparableReason.MissingMigration));
+            new ComparisonVocabulary()
+        );
+        Assert.That(resolution.IncomparableReason, Is.EqualTo(IncomparableReason.MissingMigration));
     }
 
     [Test]
     public void ARegisteredMigrationProjectsOntoTheSupportedVersion()
     {
         var recorded = Profile("strict", new ContractVersion(1, 0));
-        var supported = Profile("strict", new ContractVersion(2, 0), new[] { new ContractVersion(1, 0) });
+        var supported = Profile(
+            "strict",
+            new ContractVersion(2, 0),
+            new[] { new ContractVersion(1, 0) }
+        );
         var vocabulary = new ComparisonVocabulary();
         vocabulary.RegisterMigration(recorded.Reference, new ProjectToSupported(supported));
 
@@ -126,12 +144,15 @@ public sealed class ProfileResolverTests
     public void AMigrationAnsweringTheWrongVersionIsMissingMigration()
     {
         var recorded = Profile("strict", new ContractVersion(1, 0));
-        var supported = Profile("strict", new ContractVersion(2, 0), new[] { new ContractVersion(1, 0) });
+        var supported = Profile(
+            "strict",
+            new ContractVersion(2, 0),
+            new[] { new ContractVersion(1, 0) }
+        );
         var vocabulary = new ComparisonVocabulary();
         vocabulary.RegisterMigration(recorded.Reference, new ProjectToWrongVersion());
 
         var resolution = ProfileResolver.Resolve(recorded, supported, vocabulary);
-        Assert.That(
-            resolution.IncomparableReason, Is.EqualTo(IncomparableReason.MissingMigration));
+        Assert.That(resolution.IncomparableReason, Is.EqualTo(IncomparableReason.MissingMigration));
     }
 }

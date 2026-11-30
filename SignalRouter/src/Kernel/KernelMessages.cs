@@ -19,16 +19,16 @@ namespace SignalRouter.Kernel
         public AssertionBatch(
             ValueArray<PredicateContractRef> predicates,
             Principal principal,
-            IAssertionObserver observer)
-            : this(predicates, principal, observer, diagnosticOnly: false)
-        {
-        }
+            IAssertionObserver observer
+        )
+            : this(predicates, principal, observer, diagnosticOnly: false) { }
 
         public AssertionBatch(
             ValueArray<PredicateContractRef> predicates,
             Principal principal,
             IAssertionObserver observer,
-            bool diagnosticOnly)
+            bool diagnosticOnly
+        )
         {
             if (predicates == null)
             {
@@ -37,7 +37,10 @@ namespace SignalRouter.Kernel
 
             if (predicates.Count == 0)
             {
-                throw new ArgumentException("A batch evaluates at least one predicate.", nameof(predicates));
+                throw new ArgumentException(
+                    "A batch evaluates at least one predicate.",
+                    nameof(predicates)
+                );
             }
 
             Predicates = predicates;
@@ -59,7 +62,12 @@ namespace SignalRouter.Kernel
     {
         void RequestCancel(RequestId request);
 
-        OperationId ArmWait(PredicateContractRef predicate, Principal principal, long timeoutAtLogicalTime, IWaitObserver observer);
+        OperationId ArmWait(
+            PredicateContractRef predicate,
+            Principal principal,
+            long timeoutAtLogicalTime,
+            IWaitObserver observer
+        );
 
         void CancelWait(OperationId operation);
 
@@ -72,14 +80,16 @@ namespace SignalRouter.Kernel
         void TearDownIncarnation();
 
         OperationId RequestSnapshot(
-            ViewContractRef view, Principal principal, string scope, ISnapshotObserver observer);
+            ViewContractRef view,
+            Principal principal,
+            string scope,
+            ISnapshotObserver observer
+        );
 
         void ReleaseSnapshot(OperationId operation);
     }
 
-    internal abstract class ControlMessage
-    {
-    }
+    internal abstract class ControlMessage { }
 
     internal sealed class CancelMessage : ControlMessage
     {
@@ -138,7 +148,8 @@ namespace SignalRouter.Kernel
             ValueArray<NodeAttribute>? updates,
             CapabilityContractRef capability,
             bool available,
-            IRegistrationObserver? observer)
+            IRegistrationObserver? observer
+        )
         {
             Kind = kind;
             Registration = registration;
@@ -171,7 +182,8 @@ namespace SignalRouter.Kernel
             PredicateContractRef predicate,
             Principal principal,
             long timeoutAtLogicalTime,
-            IWaitObserver observer)
+            IWaitObserver observer
+        )
         {
             Operation = operation;
             Predicate = predicate;
@@ -224,9 +236,7 @@ namespace SignalRouter.Kernel
         internal bool Acquire { get; }
     }
 
-    internal sealed class TeardownMessage : ControlMessage
-    {
-    }
+    internal sealed class TeardownMessage : ControlMessage { }
 
     internal sealed class SnapshotRequestMessage : ControlMessage
     {
@@ -235,7 +245,8 @@ namespace SignalRouter.Kernel
             ViewContractRef view,
             Principal principal,
             string scope,
-            ISnapshotObserver observer)
+            ISnapshotObserver observer
+        )
         {
             Operation = operation;
             View = view;
@@ -281,7 +292,10 @@ namespace SignalRouter.Kernel
     internal sealed class OpenRecordingMessage : ControlMessage
     {
         internal OpenRecordingMessage(
-            OperationId operation, RecordingOpenRequest request, IRecordingObserver observer)
+            OperationId operation,
+            RecordingOpenRequest request,
+            IRecordingObserver observer
+        )
         {
             Operation = operation;
             Request = request;

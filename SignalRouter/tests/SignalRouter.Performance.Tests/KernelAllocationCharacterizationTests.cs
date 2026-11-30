@@ -47,7 +47,8 @@ public sealed class KernelAllocationCharacterizationTests
                 world.PumpUntilIdle();
             },
             warmupIterations: 32,
-            measuredIterations: 128);
+            measuredIterations: 128
+        );
 
         Report(nameof(SubmitToZeroEffectTerminal), bytes);
         Assert.That(bytes, Is.GreaterThanOrEqualTo(0));
@@ -68,7 +69,8 @@ public sealed class KernelAllocationCharacterizationTests
                 world.PumpUntilIdle();
             },
             warmupIterations: 16,
-            measuredIterations: 64);
+            measuredIterations: 64
+        );
 
         Report(nameof(SnapshotPinAndRelease512Nodes), bytes);
         Assert.That(bytes, Is.GreaterThanOrEqualTo(0));
@@ -76,5 +78,6 @@ public sealed class KernelAllocationCharacterizationTests
 
     private static void Report(string operation, long bytes) =>
         TestContext.Out.WriteLine(
-            $"[allocation-characterization] {operation}: {bytes} B/op (non-gating; see bench/BASELINE.md)");
+            $"[allocation-characterization] {operation}: {bytes} B/op (non-gating; see bench/BASELINE.md)"
+        );
 }

@@ -31,7 +31,9 @@ namespace SignalRouter.Codec.Recording
             if (incarnation.IsDefault)
             {
                 throw new ArgumentException(
-                    "The header requires a non-default incarnation.", nameof(incarnation));
+                    "The header requires a non-default incarnation.",
+                    nameof(incarnation)
+                );
             }
 
             var writer = PayloadWriter.Rent();
@@ -75,7 +77,10 @@ namespace SignalRouter.Codec.Recording
             AppendBlob(id, canonicalPayload, long.MaxValue);
 
         public WriteAnswer AppendBlob(
-            ContentId id, ReadOnlySpan<byte> canonicalPayload, long totalByteBudget)
+            ContentId id,
+            ReadOnlySpan<byte> canonicalPayload,
+            long totalByteBudget
+        )
         {
             if (id.IsDefault)
             {
@@ -117,7 +122,8 @@ namespace SignalRouter.Codec.Recording
             ContentId baseId,
             ReadOnlySpan<byte> basePayload,
             long totalByteBudget,
-            out bool wroteDelta)
+            out bool wroteDelta
+        )
         {
             wroteDelta = false;
             if (id.IsDefault)
@@ -128,7 +134,8 @@ namespace SignalRouter.Codec.Recording
             if (!writtenBlobs.Contains(baseId))
             {
                 throw new InvalidOperationException(
-                    "The delta base must already be in this artifact.");
+                    "The delta base must already be in this artifact."
+                );
             }
 
             if (writtenBlobs.Contains(id))
@@ -159,7 +166,11 @@ namespace SignalRouter.Codec.Recording
                     idEncodedSize + VaruintSize(canonicalPayload.Length) + canonicalPayload.Length;
                 if (delta.WrittenSpan.Length < fullPayloadSize)
                 {
-                    var answer = AppendRecord(RecordKind.DeltaBlob, delta.WrittenSpan, totalByteBudget);
+                    var answer = AppendRecord(
+                        RecordKind.DeltaBlob,
+                        delta.WrittenSpan,
+                        totalByteBudget
+                    );
                     if (answer == WriteAnswer.Committed)
                     {
                         writtenBlobs.Add(id);
@@ -209,12 +220,17 @@ namespace SignalRouter.Codec.Recording
         }
 
         private static int CommonSuffix(
-            ReadOnlySpan<byte> baseBytes, ReadOnlySpan<byte> result, int prefix)
+            ReadOnlySpan<byte> baseBytes,
+            ReadOnlySpan<byte> result,
+            int prefix
+        )
         {
             var bound = Math.Min(baseBytes.Length, result.Length) - prefix;
             var length = 0;
-            while (length < bound &&
-                baseBytes[baseBytes.Length - 1 - length] == result[result.Length - 1 - length])
+            while (
+                length < bound
+                && baseBytes[baseBytes.Length - 1 - length] == result[result.Length - 1 - length]
+            )
             {
                 length++;
             }
@@ -257,7 +273,10 @@ namespace SignalRouter.Codec.Recording
         }
 
         private WriteAnswer AppendRecord(
-            RecordKind kind, ReadOnlySpan<byte> payload, long totalByteBudget = long.MaxValue)
+            RecordKind kind,
+            ReadOnlySpan<byte> payload,
+            long totalByteBudget = long.MaxValue
+        )
         {
             if (!headerWritten)
             {

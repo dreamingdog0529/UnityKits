@@ -13,37 +13,48 @@ namespace SignalRouter.Contracts
             ValueArray<StateSourceBinding> stateSourceContracts,
             ValueArray<PredicateContractRef> predicateContracts,
             RuntimeIncarnationId incarnation,
-            ContentId baseSnapshot)
+            ContentId baseSnapshot
+        )
             : base(sequence)
         {
             if (profile.IsDefault)
             {
                 throw new ArgumentException(
-                    "E1 requires a non-default comparison profile.", nameof(profile));
+                    "E1 requires a non-default comparison profile.",
+                    nameof(profile)
+                );
             }
 
             if (recordView.IsDefault)
             {
                 throw new ArgumentException(
-                    "E1 requires a non-default record view contract.", nameof(recordView));
+                    "E1 requires a non-default record view contract.",
+                    nameof(recordView)
+                );
             }
 
             if (redactionPolicy.IsDefault)
             {
                 throw new ArgumentException(
-                    "E1 requires a non-default redaction policy id.", nameof(redactionPolicy));
+                    "E1 requires a non-default redaction policy id.",
+                    nameof(redactionPolicy)
+                );
             }
 
             if (incarnation.IsDefault)
             {
                 throw new ArgumentException(
-                    "E1 requires a non-default incarnation id.", nameof(incarnation));
+                    "E1 requires a non-default incarnation id.",
+                    nameof(incarnation)
+                );
             }
 
             if (baseSnapshot.IsDefault)
             {
                 throw new ArgumentException(
-                    "E1 requires a non-default base snapshot ContentId.", nameof(baseSnapshot));
+                    "E1 requires a non-default base snapshot ContentId.",
+                    nameof(baseSnapshot)
+                );
             }
 
             Profile = profile;

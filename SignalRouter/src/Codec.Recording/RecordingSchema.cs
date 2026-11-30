@@ -35,13 +35,22 @@ namespace SignalRouter.Codec.Recording
             int maxRecordBytes,
             int maxBlobBytes,
             int maxStringLength,
-            long maxTotalBlobBytes = 0)
+            long maxTotalBlobBytes = 0
+        )
         {
-            if (maxArtifactBytes < 1 || maxRecordCount < 1 || maxRecordBytes < 1 ||
-                maxBlobBytes < 1 || maxStringLength < 1 || maxTotalBlobBytes < 0)
+            if (
+                maxArtifactBytes < 1
+                || maxRecordCount < 1
+                || maxRecordBytes < 1
+                || maxBlobBytes < 1
+                || maxStringLength < 1
+                || maxTotalBlobBytes < 0
+            )
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(maxArtifactBytes), "Read limits must be positive.");
+                    nameof(maxArtifactBytes),
+                    "Read limits must be positive."
+                );
             }
 
             MaxArtifactBytes = maxArtifactBytes;
@@ -50,11 +59,10 @@ namespace SignalRouter.Codec.Recording
             MaxBlobBytes = maxBlobBytes;
             MaxStringLength = maxStringLength;
             var fanOut = RecordingSchema.MaxDeltaChainDepth + 1;
-            MaxTotalBlobBytes = maxTotalBlobBytes > 0
-                ? maxTotalBlobBytes
-                : maxArtifactBytes > long.MaxValue / fanOut
-                    ? long.MaxValue
-                    : maxArtifactBytes * fanOut;
+            MaxTotalBlobBytes =
+                maxTotalBlobBytes > 0 ? maxTotalBlobBytes
+                : maxArtifactBytes > long.MaxValue / fanOut ? long.MaxValue
+                : maxArtifactBytes * fanOut;
         }
 
         public long MaxArtifactBytes { get; }

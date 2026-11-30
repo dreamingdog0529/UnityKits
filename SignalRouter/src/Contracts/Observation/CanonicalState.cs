@@ -11,7 +11,9 @@ namespace SignalRouter.Contracts
             if (id.IsDefault)
             {
                 throw new ArgumentException(
-                    "A canonical-state result requires a non-default ContentId.", nameof(id));
+                    "A canonical-state result requires a non-default ContentId.",
+                    nameof(id)
+                );
             }
 
             if (canonicalPayload == null)
@@ -22,7 +24,9 @@ namespace SignalRouter.Contracts
             if (canonicalPayload.Length == 0)
             {
                 throw new ArgumentException(
-                    "A canonical payload is never empty.", nameof(canonicalPayload));
+                    "A canonical payload is never empty.",
+                    nameof(canonicalPayload)
+                );
             }
 
             Id = id;

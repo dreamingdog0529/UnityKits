@@ -17,11 +17,14 @@ namespace SignalRouter.Adapter.Unity.Tests
 
             public void OnOpened(OperationId recording) => Opened = true;
 
-            public void OnOpenRefused(OperationId recording, string reasonCode) => FailureCode = reasonCode;
+            public void OnOpenRefused(OperationId recording, string reasonCode) =>
+                FailureCode = reasonCode;
 
-            public void OnClosed(OperationId recording, RecordingCloseReason reason) => Closed = true;
+            public void OnClosed(OperationId recording, RecordingCloseReason reason) =>
+                Closed = true;
 
-            public void OnFailed(OperationId recording, string reasonCode) => FailureCode = reasonCode;
+            public void OnFailed(OperationId recording, string reasonCode) =>
+                FailureCode = reasonCode;
         }
 
         private static readonly ArtifactReadLimits Limits = new ArtifactReadLimits(
@@ -29,7 +32,8 @@ namespace SignalRouter.Adapter.Unity.Tests
             maxRecordCount: 4096,
             maxRecordBytes: 1024 * 1024,
             maxBlobBytes: 1024 * 1024,
-            maxStringLength: 64 * 1024);
+            maxStringLength: 64 * 1024
+        );
 
         private string storeDir;
         private FileArtifactStore store;
@@ -39,7 +43,9 @@ namespace SignalRouter.Adapter.Unity.Tests
         public void SetUp()
         {
             storeDir = Path.Combine(
-                Path.GetTempPath(), "sr-manifest-" + System.Guid.NewGuid().ToString("N"));
+                Path.GetTempPath(),
+                "sr-manifest-" + System.Guid.NewGuid().ToString("N")
+            );
             Directory.CreateDirectory(storeDir);
             store = new FileArtifactStore(storeDir);
         }
@@ -59,7 +65,10 @@ namespace SignalRouter.Adapter.Unity.Tests
         {
             var artifact = RecordWith(CatalogSampleWorldInstance.DefaultManifest);
             var result = EnvironmentManifestGate.Check(
-                artifact, CatalogSampleWorldInstance.DefaultManifest, Limits);
+                artifact,
+                CatalogSampleWorldInstance.DefaultManifest,
+                Limits
+            );
             Assert.IsTrue(result.Passed, result.Code);
         }
 
@@ -87,7 +96,10 @@ namespace SignalRouter.Adapter.Unity.Tests
         {
             var artifact = RecordWith(new List<ManifestEntry>());
             var result = EnvironmentManifestGate.Check(
-                artifact, CatalogSampleWorldInstance.DefaultManifest, Limits);
+                artifact,
+                CatalogSampleWorldInstance.DefaultManifest,
+                Limits
+            );
             Assert.IsFalse(result.Passed);
             Assert.AreEqual("EnvironmentManifestMissing", result.Code);
         }
@@ -115,8 +127,13 @@ namespace SignalRouter.Adapter.Unity.Tests
             var observer = new RecordingObserver();
             var recording = world.Runtime.Recording.OpenRecording(
                 new RecordingOpenRequest(
-                    profile.Reference, profile.RecordView, profile.Scope, profile.RedactionPolicy),
-                observer);
+                    profile.Reference,
+                    profile.RecordView,
+                    profile.Scope,
+                    profile.RedactionPolicy
+                ),
+                observer
+            );
             DriveUntil(() => observer.Opened || observer.FailureCode != null);
             Assert.IsTrue(observer.Opened, observer.FailureCode);
 
@@ -138,7 +155,10 @@ namespace SignalRouter.Adapter.Unity.Tests
                 world.Host.PumpHost.DriveFrame();
             }
 
-            Assert.IsTrue(done(), "The recording operation did not settle within the frame budget.");
+            Assert.IsTrue(
+                done(),
+                "The recording operation did not settle within the frame budget."
+            );
         }
     }
 }

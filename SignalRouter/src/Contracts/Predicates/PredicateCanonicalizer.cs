@@ -31,28 +31,38 @@ namespace SignalRouter.Contracts
         }
 
         public static SemanticFingerprint FingerprintOf(
-            PredicateContractRef predicate, ArgumentDigest operands)
+            PredicateContractRef predicate,
+            ArgumentDigest operands
+        )
         {
             if (predicate.IsDefault)
             {
                 throw new ArgumentException(
-                    "A non-default predicate reference is required.", nameof(predicate));
+                    "A non-default predicate reference is required.",
+                    nameof(predicate)
+                );
             }
 
             if (operands.IsDefault)
             {
                 throw new ArgumentException(
-                    "A non-default operand digest is required.", nameof(operands));
+                    "A non-default operand digest is required.",
+                    nameof(operands)
+                );
             }
 
             var builder = new StringBuilder();
             builder.Append("predicate").Append(FieldSeparator);
             AppendFramed(builder, predicate.Id.Value);
-            builder.Append(FieldSeparator)
-                .Append(predicate.Version.Major.ToString(CultureInfo.InvariantCulture)).Append('.')
+            builder
+                .Append(FieldSeparator)
+                .Append(predicate.Version.Major.ToString(CultureInfo.InvariantCulture))
+                .Append('.')
                 .Append(predicate.Version.Minor.ToString(CultureInfo.InvariantCulture))
                 .Append(RecordSeparator)
-                .Append("operands").Append(FieldSeparator).Append(operands.Value);
+                .Append("operands")
+                .Append(FieldSeparator)
+                .Append(operands.Value);
             return new SemanticFingerprint(Sha256Hex(builder.ToString()));
         }
 
@@ -67,32 +77,40 @@ namespace SignalRouter.Contracts
                 case ComparisonExpression comparison:
                     builder.Append("cmp").Append(FieldSeparator);
                     AppendFramed(builder, comparison.Path.Value);
-                    builder.Append(FieldSeparator).Append(OperatorTag(comparison.Operator))
+                    builder
+                        .Append(FieldSeparator)
+                        .Append(OperatorTag(comparison.Operator))
                         .Append(FieldSeparator);
                     AppendOperand(builder, comparison.Operand);
                     break;
                 case StringMatchExpression match:
                     builder.Append("match").Append(FieldSeparator);
                     AppendFramed(builder, match.Path.Value);
-                    builder.Append(FieldSeparator)
-                        .Append(match.Match switch
-                        {
-                            StringMatchKind.Contains => "contains",
-                            StringMatchKind.Prefix => "prefix",
-                            _ => "suffix",
-                        })
+                    builder
+                        .Append(FieldSeparator)
+                        .Append(
+                            match.Match switch
+                            {
+                                StringMatchKind.Contains => "contains",
+                                StringMatchKind.Prefix => "prefix",
+                                _ => "suffix",
+                            }
+                        )
                         .Append(FieldSeparator);
                     AppendOperand(builder, match.Operand);
                     break;
                 case CountExpression count:
                     builder.Append("count").Append(FieldSeparator);
                     AppendFramed(builder, count.Path.Value);
-                    builder.Append(FieldSeparator).Append(OperatorTag(count.Operator))
+                    builder
+                        .Append(FieldSeparator)
+                        .Append(OperatorTag(count.Operator))
                         .Append(FieldSeparator)
                         .Append(count.Operand.ToString(CultureInfo.InvariantCulture));
                     break;
                 case BooleanExpression boolean:
-                    builder.Append(boolean.Operator == BooleanOperator.And ? "and" : "or")
+                    builder
+                        .Append(boolean.Operator == BooleanOperator.And ? "and" : "or")
                         .Append(FieldSeparator)
                         .Append(boolean.Operands.Count.ToString(CultureInfo.InvariantCulture));
                     for (var i = 0; i < boolean.Operands.Count; i++)
@@ -108,7 +126,9 @@ namespace SignalRouter.Contracts
                     break;
                 default:
                     throw new ArgumentException(
-                        "Unknown predicate expression kind.", nameof(expression));
+                        "Unknown predicate expression kind.",
+                        nameof(expression)
+                    );
             }
         }
 
@@ -121,32 +141,42 @@ namespace SignalRouter.Contracts
                 return;
             }
 
-            builder.Append(operand.Kind switch
-            {
-                PredicateOperandKind.String => "s",
-                PredicateOperandKind.Integer => "i",
-                PredicateOperandKind.Boolean => "b",
-                _ => "f",
-            }).Append(FieldSeparator);
-            AppendFramed(builder, operand.Kind == PredicateOperandKind.Float
-                ? BitConverter.DoubleToInt64Bits(operand.Literal.AsFloat)
-                    .ToString("x16", CultureInfo.InvariantCulture)
-                : operand.Literal.ToString());
+            builder
+                .Append(
+                    operand.Kind switch
+                    {
+                        PredicateOperandKind.String => "s",
+                        PredicateOperandKind.Integer => "i",
+                        PredicateOperandKind.Boolean => "b",
+                        _ => "f",
+                    }
+                )
+                .Append(FieldSeparator);
+            AppendFramed(
+                builder,
+                operand.Kind == PredicateOperandKind.Float
+                    ? BitConverter
+                        .DoubleToInt64Bits(operand.Literal.AsFloat)
+                        .ToString("x16", CultureInfo.InvariantCulture)
+                    : operand.Literal.ToString()
+            );
         }
 
-        private static string OperatorTag(ComparisonOperator value) => value switch
-        {
-            ComparisonOperator.Eq => "eq",
-            ComparisonOperator.Ne => "ne",
-            ComparisonOperator.Lt => "lt",
-            ComparisonOperator.Le => "le",
-            ComparisonOperator.Gt => "gt",
-            _ => "ge",
-        };
+        private static string OperatorTag(ComparisonOperator value) =>
+            value switch
+            {
+                ComparisonOperator.Eq => "eq",
+                ComparisonOperator.Ne => "ne",
+                ComparisonOperator.Lt => "lt",
+                ComparisonOperator.Le => "le",
+                ComparisonOperator.Gt => "gt",
+                _ => "ge",
+            };
 
         private static void AppendFramed(StringBuilder builder, string text)
         {
-            builder.Append(text.Length.ToString(CultureInfo.InvariantCulture))
+            builder
+                .Append(text.Length.ToString(CultureInfo.InvariantCulture))
                 .Append(':')
                 .Append(text);
         }

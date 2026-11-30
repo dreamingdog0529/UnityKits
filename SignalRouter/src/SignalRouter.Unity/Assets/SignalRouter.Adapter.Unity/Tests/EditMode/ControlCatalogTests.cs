@@ -11,9 +11,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         {
             internal RejectionReason? Rejected;
 
-            public void OnAccepted(RequestId request)
-            {
-            }
+            public void OnAccepted(RequestId request) { }
 
             public void OnRejected(RequestId request, RejectionReason reason) => Rejected = reason;
         }
@@ -37,7 +35,9 @@ namespace SignalRouter.Adapter.Unity.Tests
         {
             var catalog = new SampleCatalog(CatalogSampleWorldInstance.DefaultManifest);
             catalog.Register(new SampleSliderControl());
-            Assert.Throws<InvalidOperationException>(() => catalog.Register(new SampleSliderControl()));
+            Assert.Throws<InvalidOperationException>(() =>
+                catalog.Register(new SampleSliderControl())
+            );
         }
 
         [Test]
@@ -57,27 +57,28 @@ namespace SignalRouter.Adapter.Unity.Tests
         {
             var spec = new SliderSpec(0, 10, 0.5);
 
-            Assert.IsTrue(spec.TryNormalize(
-                FieldValue.Of(3.3), out var normalized, out _));
+            Assert.IsTrue(spec.TryNormalize(FieldValue.Of(3.3), out var normalized, out _));
             Assert.AreEqual(3.5, normalized.AsFloat, 1e-9);
 
-            Assert.IsTrue(spec.TryNormalize(
-                FieldValue.Of(9.9), out var atMax, out _));
+            Assert.IsTrue(spec.TryNormalize(FieldValue.Of(9.9), out var atMax, out _));
             Assert.AreEqual(10.0, atMax.AsFloat, 1e-9);
 
-            Assert.IsFalse(spec.TryNormalize(
-                FieldValue.Of(10.4), out _, out var error));
+            Assert.IsFalse(spec.TryNormalize(FieldValue.Of(10.4), out _, out var error));
             Assert.IsNotNull(error);
 
-            Assert.IsFalse(spec.TryNormalize(
-                FieldValue.Of("loud"), out _, out _));
+            Assert.IsFalse(spec.TryNormalize(FieldValue.Of("loud"), out _, out _));
         }
 
         [Test]
         public void InvokeThroughTheKernelAppliesAndSucceeds()
         {
             var answer = SubmitAndDrive(
-                "catalog-invoke-1", UiCapabilities.Invoke, "sample-button", InvocationPayload.Empty, out _);
+                "catalog-invoke-1",
+                UiCapabilities.Invoke,
+                "sample-button",
+                InvocationPayload.Empty,
+                out _
+            );
             Assert.AreEqual(InteractionOutcome.Succeeded, answer.TerminalOutcome);
             Assert.AreEqual(1, world.ButtonState.InvokeCount);
         }
@@ -86,8 +87,12 @@ namespace SignalRouter.Adapter.Unity.Tests
         public void SetValueOnTheSliderIsNormalizedBeforeItApplies()
         {
             var answer = SubmitAndDrive(
-                "catalog-set-1", UiCapabilities.SetValue, "sample-slider",
-                UiCapabilities.SetValuePayload(FieldValue.Of(4.2)), out _);
+                "catalog-set-1",
+                UiCapabilities.SetValue,
+                "sample-slider",
+                UiCapabilities.SetValuePayload(FieldValue.Of(4.2)),
+                out _
+            );
             Assert.AreEqual(InteractionOutcome.Succeeded, answer.TerminalOutcome);
             Assert.AreEqual(4.0, world.Slider.Current, 1e-9);
 
@@ -100,8 +105,12 @@ namespace SignalRouter.Adapter.Unity.Tests
         public void SetValueOutOfRangeFaultsAndLeavesTheControlUntouched()
         {
             var answer = SubmitAndDrive(
-                "catalog-set-2", UiCapabilities.SetValue, "sample-slider",
-                UiCapabilities.SetValuePayload(FieldValue.Of(99.0)), out _);
+                "catalog-set-2",
+                UiCapabilities.SetValue,
+                "sample-slider",
+                UiCapabilities.SetValuePayload(FieldValue.Of(99.0)),
+                out _
+            );
             Assert.AreEqual(InteractionOutcome.Faulted, answer.TerminalOutcome);
             Assert.AreEqual(2.5, world.Slider.Current, 1e-9);
         }
@@ -110,18 +119,28 @@ namespace SignalRouter.Adapter.Unity.Tests
         public void ClosingAControlMakesItsCapabilitiesUnavailable()
         {
             var close = SubmitAndDrive(
-                "catalog-close-1", UiCapabilities.Close, "sample-button", InvocationPayload.Empty, out _);
+                "catalog-close-1",
+                UiCapabilities.Close,
+                "sample-button",
+                InvocationPayload.Empty,
+                out _
+            );
             Assert.AreEqual(InteractionOutcome.Succeeded, close.TerminalOutcome);
             Assert.IsTrue(world.ButtonState.Closed);
 
             var invoke = SubmitAndDrive(
-                "catalog-invoke-2", UiCapabilities.Invoke, "sample-button", InvocationPayload.Empty,
-                out var invokeObserver);
+                "catalog-invoke-2",
+                UiCapabilities.Invoke,
+                "sample-button",
+                InvocationPayload.Empty,
+                out var invokeObserver
+            );
             Assert.AreEqual(InteractionOutcome.Rejected, invoke.TerminalOutcome);
             Assert.AreEqual(RejectionReason.CapabilityUnavailable, invoke.RejectionReason);
             Assert.IsFalse(
                 invokeObserver.Rejected.HasValue,
-                "a dispatch rejection is not an admission answer");
+                "a dispatch rejection is not an admission answer"
+            );
             Assert.AreEqual(0, world.ButtonState.InvokeCount);
         }
 
@@ -130,18 +149,26 @@ namespace SignalRouter.Adapter.Unity.Tests
             CapabilityContractRef capability,
             string targetId,
             InvocationPayload payload,
-            out SubmissionObserver observer)
+            out SubmissionObserver observer
+        )
         {
             observer = new SubmissionObserver();
             var id = new RequestId(requestId);
-            world.Runtime.Ingress.Submit(new IntentSubmission(
-                id,
-                capability,
-                TargetReference.ForKey(new AuthorKey(targetId)),
-                payload,
-                new IdentityEnvelope(
-                    SampleWorld.Agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()),
-                observer));
+            world.Runtime.Ingress.Submit(
+                new IntentSubmission(
+                    id,
+                    capability,
+                    TargetReference.ForKey(new AuthorKey(targetId)),
+                    payload,
+                    new IdentityEnvelope(
+                        SampleWorld.Agent,
+                        IngressPath.InProcessApi,
+                        Provenance.Automation,
+                        Causality.Root()
+                    ),
+                    observer
+                )
+            );
 
             for (var frame = 0; frame < 240; frame++)
             {

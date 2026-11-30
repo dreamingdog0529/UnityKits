@@ -12,18 +12,26 @@ namespace SignalRouter.Adapter.Unity
             byte[] redactionKey,
             ValueArray<PrincipalDomainBinding> principalDomains,
             SecurityDomainId recordDomain,
-            ReplayComparisonProfile recordingProfile)
+            ReplayComparisonProfile recordingProfile
+        )
         {
-            IncarnationPrefix = ContractGrammar.ValidateIdentifier(incarnationPrefix, nameof(incarnationPrefix));
+            IncarnationPrefix = ContractGrammar.ValidateIdentifier(
+                incarnationPrefix,
+                nameof(incarnationPrefix)
+            );
             RedactionKey = redactionKey ?? throw new ArgumentNullException(nameof(redactionKey));
             PrincipalDomains = principalDomains;
             if (recordDomain.IsDefault)
             {
-                throw new ArgumentException("Options require a non-default record domain.", nameof(recordDomain));
+                throw new ArgumentException(
+                    "Options require a non-default record domain.",
+                    nameof(recordDomain)
+                );
             }
 
             RecordDomain = recordDomain;
-            RecordingProfile = recordingProfile ?? throw new ArgumentNullException(nameof(recordingProfile));
+            RecordingProfile = recordingProfile
+                ?? throw new ArgumentNullException(nameof(recordingProfile));
         }
 
         public string IncarnationPrefix { get; }

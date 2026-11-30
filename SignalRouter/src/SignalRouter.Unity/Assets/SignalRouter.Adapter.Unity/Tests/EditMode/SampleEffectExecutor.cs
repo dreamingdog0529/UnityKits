@@ -31,12 +31,19 @@ namespace SignalRouter.Adapter.Unity.Tests
         private readonly List<EffectPermitToken> maturedSlow = new List<EffectPermitToken>();
         private readonly List<EffectPermitToken> awaitingFence = new List<EffectPermitToken>();
 
-        public SampleEffectExecutor(INodeRegistry registry, NodeRef target, SampleButtonState button)
+        public SampleEffectExecutor(
+            INodeRegistry registry,
+            NodeRef target,
+            SampleButtonState button
+        )
         {
             this.registry = registry ?? throw new ArgumentNullException(nameof(registry));
             if (target.IsDefault)
             {
-                throw new ArgumentException("The executor requires a non-default target node.", nameof(target));
+                throw new ArgumentException(
+                    "The executor requires a non-default target node.",
+                    nameof(target)
+                );
             }
 
             this.target = target;
@@ -71,11 +78,9 @@ namespace SignalRouter.Adapter.Unity.Tests
 
             if (contract.Equals(SampleWorld.SlowInvoke))
             {
-                pendingSlow.Add(new PendingSlow
-                {
-                    Permit = request.Permit,
-                    RemainingFrames = SlowEffectFrames,
-                });
+                pendingSlow.Add(
+                    new PendingSlow { Permit = request.Permit, RemainingFrames = SlowEffectFrames }
+                );
                 return EffectAdoption.Adopted;
             }
 
@@ -87,10 +92,12 @@ namespace SignalRouter.Adapter.Unity.Tests
             // キャンセルが効くのは、効果がまだ適用されていない間だけです。
             // いったん変更が出てしまったら、返す義務のある完了こそが本当の答えになります。
             // キャンセルと完了の競合は、カーネルが順序で決着させます。
-            if (RemoveToken(pendingInvoke, permit) ||
-                RemoveSetValue(permit) ||
-                RemoveToken(pendingClose, permit) ||
-                RemoveSlow(permit))
+            if (
+                RemoveToken(pendingInvoke, permit)
+                || RemoveSetValue(permit)
+                || RemoveToken(pendingClose, permit)
+                || RemoveSlow(permit)
+            )
             {
                 ReportCancelled(permit, CancellationPhase.DuringEffect, "Honored");
             }
@@ -121,18 +128,27 @@ namespace SignalRouter.Adapter.Unity.Tests
                     button.InvokeCount++;
                     button.Label = "invoked-" + button.InvokeCount;
                     PublishLabel();
-                    ReportSucceeded(permit, UiCapabilities.AppliedProfile, CompletionEvidenceKind.Applied);
+                    ReportSucceeded(
+                        permit,
+                        UiCapabilities.AppliedProfile,
+                        CompletionEvidenceKind.Applied
+                    );
                 }
 
                 pendingInvoke.Clear();
 
                 foreach (var pending in pendingSetValue)
                 {
-                    button.Label = pending.Value.Kind == FieldValueKind.String
-                        ? pending.Value.AsString
-                        : pending.Value.ToString();
+                    button.Label =
+                        pending.Value.Kind == FieldValueKind.String
+                            ? pending.Value.AsString
+                            : pending.Value.ToString();
                     PublishLabel();
-                    ReportSucceeded(pending.Permit, UiCapabilities.AppliedProfile, CompletionEvidenceKind.Applied);
+                    ReportSucceeded(
+                        pending.Permit,
+                        UiCapabilities.AppliedProfile,
+                        CompletionEvidenceKind.Applied
+                    );
                 }
 
                 pendingSetValue.Clear();
@@ -142,14 +158,35 @@ namespace SignalRouter.Adapter.Unity.Tests
                     button.Closed = true;
                     registry.UpdateAttributes(
                         target,
-                        ValueArray<NodeAttribute>.From(new[]
-                        {
-                            new NodeAttribute("closed", FieldValue.Of(true), Sensitivity.Standard),
-                        }),
-                        observer: null);
-                    registry.SetCapabilityAvailability(target, UiCapabilities.Invoke, false, observer: null);
-                    registry.SetCapabilityAvailability(target, UiCapabilities.SetValue, false, observer: null);
-                    ReportSucceeded(permit, UiCapabilities.AppliedProfile, CompletionEvidenceKind.Applied);
+                        ValueArray<NodeAttribute>.From(
+                            new[]
+                            {
+                                new NodeAttribute(
+                                    "closed",
+                                    FieldValue.Of(true),
+                                    Sensitivity.Standard
+                                ),
+                            }
+                        ),
+                        observer: null
+                    );
+                    registry.SetCapabilityAvailability(
+                        target,
+                        UiCapabilities.Invoke,
+                        false,
+                        observer: null
+                    );
+                    registry.SetCapabilityAvailability(
+                        target,
+                        UiCapabilities.SetValue,
+                        false,
+                        observer: null
+                    );
+                    ReportSucceeded(
+                        permit,
+                        UiCapabilities.AppliedProfile,
+                        CompletionEvidenceKind.Applied
+                    );
                 }
 
                 pendingClose.Clear();
@@ -173,7 +210,10 @@ namespace SignalRouter.Adapter.Unity.Tests
                 foreach (var permit in awaitingFence)
                 {
                     ReportSucceeded(
-                        permit, UiCapabilities.FrameCommittedProfile, CompletionEvidenceKind.FrameCommitted);
+                        permit,
+                        UiCapabilities.FrameCommittedProfile,
+                        CompletionEvidenceKind.FrameCommitted
+                    );
                 }
 
                 awaitingFence.Clear();
@@ -195,11 +235,18 @@ namespace SignalRouter.Adapter.Unity.Tests
         {
             registry.UpdateAttributes(
                 target,
-                ValueArray<NodeAttribute>.From(new[]
-                {
-                    new NodeAttribute("label", FieldValue.Of(button.Label), Sensitivity.Standard),
-                }),
-                observer: null);
+                ValueArray<NodeAttribute>.From(
+                    new[]
+                    {
+                        new NodeAttribute(
+                            "label",
+                            FieldValue.Of(button.Label),
+                            Sensitivity.Standard
+                        ),
+                    }
+                ),
+                observer: null
+            );
         }
 
         private static bool RemoveToken(List<EffectPermitToken> tokens, EffectPermitToken permit)

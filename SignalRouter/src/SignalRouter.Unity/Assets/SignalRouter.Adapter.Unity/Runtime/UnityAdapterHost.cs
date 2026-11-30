@@ -25,7 +25,8 @@ namespace SignalRouter.Adapter.Unity
             INodeSource nodeSource,
             IIngressSource ingress,
             IArtifactStore artifactStore,
-            UnityMonotonicClock clock)
+            UnityMonotonicClock clock
+        )
         {
             Runtime = runtime;
             this.nodeSource = nodeSource;
@@ -45,7 +46,8 @@ namespace SignalRouter.Adapter.Unity
             UnityAdapterHostOptions options,
             INodeSource nodeSource,
             IIngressSource ingress,
-            IEvidenceCoordinator evidence = null)
+            IEvidenceCoordinator evidence = null
+        )
         {
             if (options == null)
             {
@@ -68,7 +70,8 @@ namespace SignalRouter.Adapter.Unity
                 options.RedactionKey,
                 options.PrincipalDomains,
                 options.RecordDomain,
-                canonicalStateCodec: new CanonicalStateCodec());
+                canonicalStateCodec: new CanonicalStateCodec()
+            );
 
             var store = options.ArtifactStore;
             if (evidence == null)
@@ -77,12 +80,18 @@ namespace SignalRouter.Adapter.Unity
                 evidence = new DurableEvidenceCoordinator(
                     store,
                     new RecordingCoordinatorOptions(
-                        options.RecordingProfile, allowNonDurableStore: options.AllowNonDurableStore));
+                        options.RecordingProfile,
+                        allowNonDurableStore: options.AllowNonDurableStore
+                    )
+                );
             }
 
             var incarnation = Interlocked.Increment(ref incarnationCounter);
             var runtime = new KernelRuntime(
-                new RuntimeIncarnationId(options.IncarnationPrefix + "-" + incarnation), kernelOptions, evidence);
+                new RuntimeIncarnationId(options.IncarnationPrefix + "-" + incarnation),
+                kernelOptions,
+                evidence
+            );
 
             nodeSource.Attach(runtime.Bootstrap, runtime.Registry);
             ingress.Attach(runtime.Ingress);

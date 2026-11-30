@@ -9,18 +9,23 @@ namespace SignalRouter.Contracts
             ArgumentSchema arguments,
             PredicateDefinition? precondition,
             CompletionProfileRef completionProfile,
-            PredicateDefinition? postcondition = null)
+            PredicateDefinition? postcondition = null
+        )
         {
             if (contract.IsDefault)
             {
                 throw new ArgumentException(
-                    "Descriptor requires a non-default contract reference.", nameof(contract));
+                    "Descriptor requires a non-default contract reference.",
+                    nameof(contract)
+                );
             }
 
             if (completionProfile.IsDefault)
             {
                 throw new ArgumentException(
-                    "Descriptor requires a non-default completion profile.", nameof(completionProfile));
+                    "Descriptor requires a non-default completion profile.",
+                    nameof(completionProfile)
+                );
             }
 
             Contract = contract;

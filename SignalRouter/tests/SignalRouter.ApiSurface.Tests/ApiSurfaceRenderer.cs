@@ -13,7 +13,8 @@ internal static class ApiSurfaceRenderer
     {
         var builder = new StringBuilder();
         builder.Append("# API surface of ").Append(assembly.GetName().Name).Append('\n');
-        var types = assembly.GetExportedTypes()
+        var types = assembly
+            .GetExportedTypes()
             .OrderBy(type => type.FullName, StringComparer.Ordinal);
         foreach (var type in types)
         {
@@ -34,14 +35,22 @@ internal static class ApiSurfaceRenderer
             foreach (var name in names)
             {
                 var value = Convert.ToInt64(Enum.Parse(type, name), CultureInfo.InvariantCulture);
-                builder.Append("  ").Append(name).Append(" = ")
-                    .Append(value.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                builder
+                    .Append("  ")
+                    .Append(name)
+                    .Append(" = ")
+                    .Append(value.ToString(CultureInfo.InvariantCulture))
+                    .Append('\n');
             }
 
             return;
         }
 
-        if (typeof(Delegate).IsAssignableFrom(type) && type != typeof(Delegate) && type != typeof(MulticastDelegate))
+        if (
+            typeof(Delegate).IsAssignableFrom(type)
+            && type != typeof(Delegate)
+            && type != typeof(MulticastDelegate)
+        )
         {
             var invoke = type.GetMethod("Invoke");
             if (invoke != null)
@@ -77,8 +86,13 @@ internal static class ApiSurfaceRenderer
                 parts.Add("ref");
             }
 
-            if (type.GetCustomAttributesData().Any(attribute =>
-                    attribute.AttributeType.FullName == "System.Runtime.CompilerServices.IsReadOnlyAttribute"))
+            if (
+                type.GetCustomAttributesData()
+                    .Any(attribute =>
+                        attribute.AttributeType.FullName
+                        == "System.Runtime.CompilerServices.IsReadOnlyAttribute"
+                    )
+            )
             {
                 parts.Add("readonly");
             }
@@ -148,28 +162,47 @@ internal static class ApiSurfaceRenderer
     private static IEnumerable<string> MemberLines(Type type)
     {
         const BindingFlags declared =
-            BindingFlags.Public | BindingFlags.NonPublic |
-            BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+            BindingFlags.Public
+            | BindingFlags.NonPublic
+            | BindingFlags.Instance
+            | BindingFlags.Static
+            | BindingFlags.DeclaredOnly;
         var lines = new List<string>();
 
         foreach (var constructor in type.GetConstructors(declared).Where(IsSurface))
         {
-            lines.Add(Accessibility(constructor) + " ctor(" + RenderParameters(constructor.GetParameters()) + ")");
+            lines.Add(
+                Accessibility(constructor)
+                    + " ctor("
+                    + RenderParameters(constructor.GetParameters())
+                    + ")"
+            );
         }
 
-        foreach (var method in type.GetMethods(declared).Where(method => IsSurface(method) && !method.IsSpecialName))
+        foreach (
+            var method in type.GetMethods(declared)
+                .Where(method => IsSurface(method) && !method.IsSpecialName)
+        )
         {
             lines.Add(
-                Accessibility(method) + " " +
-                (method.IsStatic ? "static " : "") +
-                SlotModifier(type, method) +
-                "method " + RenderMethodSignature(method));
+                Accessibility(method)
+                    + " "
+                    + (method.IsStatic ? "static " : "")
+                    + SlotModifier(type, method)
+                    + "method "
+                    + RenderMethodSignature(method)
+            );
         }
 
         // 演算子と変換は、SpecialName の静的メソッドです（op_*）。
-        foreach (var method in type.GetMethods(declared)
-                     .Where(method => IsSurface(method) && method.IsSpecialName &&
-                         method.Name.StartsWith("op_", StringComparison.Ordinal)))
+        foreach (
+            var method in type.GetMethods(declared)
+                .Where(method =>
+                    IsSurface(method)
+                    && method.IsSpecialName
+                    && method.Name.StartsWith("op_", StringComparison.Ordinal)
+                )
+        )
         {
             lines.Add(Accessibility(method) + " operator " + RenderMethodSignature(method));
         }
@@ -196,29 +229,47 @@ internal static class ApiSurfaceRenderer
 
             if (surfaceSet)
             {
-                accessors.Add(Accessibility(setter!) + " " + (IsInitOnly(setter!) ? "init" : "set"));
+                accessors.Add(
+                    Accessibility(setter!) + " " + (IsInitOnly(setter!) ? "init" : "set")
+                );
             }
 
             var indexParameters = property.GetIndexParameters();
-            var name = indexParameters.Length > 0
-                ? "this[" + RenderParameters(indexParameters) + "]"
-                : property.Name;
+            var name =
+                indexParameters.Length > 0
+                    ? "this[" + RenderParameters(indexParameters) + "]"
+                    : property.Name;
             var slotSource = surfaceGet ? getter! : setter!;
             lines.Add(
-                (slotSource.IsStatic ? "static " : "") +
-                SlotModifier(type, slotSource) +
-                "property " + name + " : " +
-                RenderNullable(new NullabilityInfoContext().Create(property)) +
-                " { " + string.Join("; ", accessors) + "; }");
+                (slotSource.IsStatic ? "static " : "")
+                    + SlotModifier(type, slotSource)
+                    + "property "
+                    + name
+                    + " : "
+                    + RenderNullable(new NullabilityInfoContext().Create(property))
+                    + " { "
+                    + string.Join("; ", accessors)
+                    + "; }"
+            );
         }
 
         foreach (var field in type.GetFields(declared).Where(IsSurface))
         {
-            var prefix = field.IsLiteral ? "const "
-                : field.IsStatic ? field.IsInitOnly ? "static readonly " : "static "
-                : field.IsInitOnly ? "readonly " : "";
-            var line = Accessibility(field) + " " + prefix + "field " + field.Name + " : " +
-                RenderNullable(new NullabilityInfoContext().Create(field));
+            var prefix =
+                field.IsLiteral ? "const "
+                : field.IsStatic
+                    ? field.IsInitOnly ? "static readonly "
+                        : "static "
+                : field.IsInitOnly ? "readonly "
+                : "";
+            var line =
+                Accessibility(field)
+                + " "
+                + prefix
+                + "field "
+                + field.Name
+                + " : "
+                + RenderNullable(new NullabilityInfoContext().Create(field));
             if (field.IsLiteral)
             {
                 line += " = " + RenderConstant(field.GetRawConstantValue());
@@ -236,11 +287,15 @@ internal static class ApiSurfaceRenderer
             }
 
             lines.Add(
-                Accessibility(adder) + " " +
-                (adder.IsStatic ? "static " : "") +
-                SlotModifier(type, adder) +
-                "event " + eventInfo.Name + " : " +
-                FriendlyName(eventInfo.EventHandlerType!));
+                Accessibility(adder)
+                    + " "
+                    + (adder.IsStatic ? "static " : "")
+                    + SlotModifier(type, adder)
+                    + "event "
+                    + eventInfo.Name
+                    + " : "
+                    + FriendlyName(eventInfo.EventHandlerType!)
+            );
         }
 
         lines.Sort(StringComparer.Ordinal);
@@ -299,8 +354,12 @@ internal static class ApiSurfaceRenderer
             }
         }
 
-        return method.Name + generics + "(" + RenderParameters(method.GetParameters()) + ") : " +
-            RenderNullable(new NullabilityInfoContext().Create(method.ReturnParameter));
+        return method.Name
+            + generics
+            + "("
+            + RenderParameters(method.GetParameters())
+            + ") : "
+            + RenderNullable(new NullabilityInfoContext().Create(method.ReturnParameter));
     }
 
     private static string RenderParameters(IReadOnlyList<ParameterInfo> parameters)
@@ -312,13 +371,17 @@ internal static class ApiSurfaceRenderer
             var text = "";
             if (parameter.ParameterType.IsByRef)
             {
-                text += parameter.IsOut ? "out "
+                text +=
+                    parameter.IsOut ? "out "
                     : parameter.IsIn ? "in "
                     : "ref ";
             }
 
-            if (parameter.GetCustomAttributesData().Any(attribute =>
-                    attribute.AttributeType == typeof(ParamArrayAttribute)))
+            if (
+                parameter
+                    .GetCustomAttributesData()
+                    .Any(attribute => attribute.AttributeType == typeof(ParamArrayAttribute))
+            )
             {
                 text += "params ";
             }
@@ -373,16 +436,24 @@ internal static class ApiSurfaceRenderer
                 name = name.Substring(0, backtick);
             }
 
-            core = name + "<" +
-                string.Join(", ", info.GenericTypeArguments.Select(RenderNullable)) + ">";
+            core =
+                name
+                + "<"
+                + string.Join(", ", info.GenericTypeArguments.Select(RenderNullable))
+                + ">";
         }
         else
         {
             core = FriendlyName(type);
         }
 
-        if (!type.IsValueType &&
-            (info.ReadState == NullabilityState.Nullable || info.WriteState == NullabilityState.Nullable))
+        if (
+            !type.IsValueType
+            && (
+                info.ReadState == NullabilityState.Nullable
+                || info.WriteState == NullabilityState.Nullable
+            )
+        )
         {
             core += "?";
         }
@@ -412,27 +483,37 @@ internal static class ApiSurfaceRenderer
                 constraints.Add("struct");
             }
 
-            foreach (var constraint in argument.GetGenericParameterConstraints()
-                         .Where(constraint => constraint != typeof(ValueType))
-                         .Select(FriendlyName)
-                         .OrderBy(name => name, StringComparer.Ordinal))
+            foreach (
+                var constraint in argument
+                    .GetGenericParameterConstraints()
+                    .Where(constraint => constraint != typeof(ValueType))
+                    .Select(FriendlyName)
+                    .OrderBy(name => name, StringComparer.Ordinal)
+            )
             {
                 constraints.Add(constraint);
             }
 
-            if ((attributes & GenericParameterAttributes.DefaultConstructorConstraint) != 0 &&
-                (attributes & GenericParameterAttributes.NotNullableValueTypeConstraint) == 0)
+            if (
+                (attributes & GenericParameterAttributes.DefaultConstructorConstraint) != 0
+                && (attributes & GenericParameterAttributes.NotNullableValueTypeConstraint) == 0
+            )
             {
                 constraints.Add("new()");
             }
 
-            var variance = (attributes & GenericParameterAttributes.Covariant) != 0 ? "out "
+            var variance =
+                (attributes & GenericParameterAttributes.Covariant) != 0 ? "out "
                 : (attributes & GenericParameterAttributes.Contravariant) != 0 ? "in "
                 : "";
             if (constraints.Count > 0 || variance.Length > 0)
             {
-                clauses.Add("where " + variance + argument.Name +
-                    (constraints.Count > 0 ? " : " + string.Join(", ", constraints) : ""));
+                clauses.Add(
+                    "where "
+                        + variance
+                        + argument.Name
+                        + (constraints.Count > 0 ? " : " + string.Join(", ", constraints) : "")
+                );
             }
         }
 
@@ -446,7 +527,8 @@ internal static class ApiSurfaceRenderer
         field.IsPublic || field.IsFamily || field.IsFamilyOrAssembly;
 
     private static bool IsInitOnly(MethodInfo setter) =>
-        setter.ReturnParameter.GetRequiredCustomModifiers()
+        setter
+            .ReturnParameter.GetRequiredCustomModifiers()
             .Any(modifier => modifier.FullName == "System.Runtime.CompilerServices.IsExternalInit");
 
     private static string FriendlyName(Type type)
@@ -473,16 +555,21 @@ internal static class ApiSurfaceRenderer
 
         if (type.IsGenericType)
         {
-            var name = (type.IsNested
-                ? FriendlyName(type.DeclaringType!) + "+" + type.Name
-                : type.GetGenericTypeDefinition().FullName ?? type.Name);
+            var name = (
+                type.IsNested
+                    ? FriendlyName(type.DeclaringType!) + "+" + type.Name
+                    : type.GetGenericTypeDefinition().FullName ?? type.Name
+            );
             var backtick = name.IndexOf('`');
             if (backtick >= 0)
             {
                 name = name.Substring(0, backtick);
             }
 
-            return name + "<" + string.Join(", ", type.GetGenericArguments().Select(FriendlyName)) + ">";
+            return name
+                + "<"
+                + string.Join(", ", type.GetGenericArguments().Select(FriendlyName))
+                + ">";
         }
 
         if (type.IsNested)

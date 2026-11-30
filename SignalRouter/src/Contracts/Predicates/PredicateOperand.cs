@@ -13,14 +13,16 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => value == null;
 
-        public string Value => value ?? throw new InvalidOperationException(
-            "A default ClauseId carries no value.");
+        public string Value =>
+            value ?? throw new InvalidOperationException("A default ClauseId carries no value.");
 
-        public bool Equals(ClauseId other) => string.Equals(value, other.value, StringComparison.Ordinal);
+        public bool Equals(ClauseId other) =>
+            string.Equals(value, other.value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is ClauseId other && Equals(other);
 
-        public override int GetHashCode() => value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
+        public override int GetHashCode() =>
+            value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
 
         public override string ToString() => value ?? "(default)";
 
@@ -40,20 +42,25 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => value == null;
 
-        public string Value => value ?? throw new InvalidOperationException(
-            "A default SecretReference carries no value.");
+        public string Value =>
+            value
+            ?? throw new InvalidOperationException("A default SecretReference carries no value.");
 
-        public bool Equals(SecretReference other) => string.Equals(value, other.value, StringComparison.Ordinal);
+        public bool Equals(SecretReference other) =>
+            string.Equals(value, other.value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is SecretReference other && Equals(other);
 
-        public override int GetHashCode() => value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
+        public override int GetHashCode() =>
+            value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
 
         public override string ToString() => "(secret)";
 
-        public static bool operator ==(SecretReference left, SecretReference right) => left.Equals(right);
+        public static bool operator ==(SecretReference left, SecretReference right) =>
+            left.Equals(right);
 
-        public static bool operator !=(SecretReference left, SecretReference right) => !left.Equals(right);
+        public static bool operator !=(SecretReference left, SecretReference right) =>
+            !left.Equals(right);
     }
 
     public enum PredicateOperandKind
@@ -71,7 +78,11 @@ namespace SignalRouter.Contracts
         private readonly FieldValue literal;
         private readonly SecretReference secret;
 
-        private PredicateOperand(PredicateOperandKind kind, FieldValue literal, SecretReference secret)
+        private PredicateOperand(
+            PredicateOperandKind kind,
+            FieldValue literal,
+            SecretReference secret
+        )
         {
             Kind = kind;
             this.literal = literal;
@@ -95,7 +106,9 @@ namespace SignalRouter.Contracts
             if (reference.IsDefault)
             {
                 throw new ArgumentException(
-                    "A secret operand requires a non-default reference.", nameof(reference));
+                    "A secret operand requires a non-default reference.",
+                    nameof(reference)
+                );
             }
 
             return new PredicateOperand(PredicateOperandKind.SecretReference, default, reference);
@@ -129,8 +142,10 @@ namespace SignalRouter.Contracts
         public override string ToString() =>
             Kind == PredicateOperandKind.SecretReference ? "(secret)" : literal.ToString();
 
-        public static bool operator ==(PredicateOperand left, PredicateOperand right) => left.Equals(right);
+        public static bool operator ==(PredicateOperand left, PredicateOperand right) =>
+            left.Equals(right);
 
-        public static bool operator !=(PredicateOperand left, PredicateOperand right) => !left.Equals(right);
+        public static bool operator !=(PredicateOperand left, PredicateOperand right) =>
+            !left.Equals(right);
     }
 }

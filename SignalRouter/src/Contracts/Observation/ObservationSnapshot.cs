@@ -4,7 +4,11 @@ namespace SignalRouter.Contracts
 {
     public sealed class ObservationSnapshot : IEquatable<ObservationSnapshot>
     {
-        public ObservationSnapshot(ObservationBasis basis, ContentId contentId, CompletenessMap completeness)
+        public ObservationSnapshot(
+            ObservationBasis basis,
+            ContentId contentId,
+            CompletenessMap completeness
+        )
         {
             Basis = basis ?? throw new ArgumentNullException(nameof(basis));
             ContentId = contentId;
@@ -20,10 +24,10 @@ namespace SignalRouter.Contracts
         public CompletenessMap Completeness { get; }
 
         public bool Equals(ObservationSnapshot? other) =>
-            other != null &&
-            Basis.Equals(other.Basis) &&
-            ContentId.Equals(other.ContentId) &&
-            Completeness.Equals(other.Completeness);
+            other != null
+            && Basis.Equals(other.Basis)
+            && ContentId.Equals(other.ContentId)
+            && Completeness.Equals(other.Completeness);
 
         public override bool Equals(object? obj) => Equals(obj as ObservationSnapshot);
 

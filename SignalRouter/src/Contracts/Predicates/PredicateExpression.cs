@@ -27,9 +27,7 @@ namespace SignalRouter.Contracts
 
     public abstract class PredicateExpression
     {
-        private protected PredicateExpression()
-        {
-        }
+        private protected PredicateExpression() { }
 
         public abstract int NodeCount { get; }
 
@@ -57,29 +55,46 @@ namespace SignalRouter.Contracts
 
     public sealed class ComparisonExpression : PredicateExpression
     {
-        public ComparisonExpression(FieldPath path, ComparisonOperator @operator, PredicateOperand operand)
+        public ComparisonExpression(
+            FieldPath path,
+            ComparisonOperator @operator,
+            PredicateOperand operand
+        )
         {
             if (path.IsDefault)
             {
-                throw new ArgumentException("Comparison requires a non-default path.", nameof(path));
+                throw new ArgumentException(
+                    "Comparison requires a non-default path.",
+                    nameof(path)
+                );
             }
 
             if (@operator < ComparisonOperator.Eq || @operator > ComparisonOperator.Ge)
             {
                 throw new ArgumentException(
-                    "Unknown comparison operator; the allowlist is closed.", nameof(@operator));
+                    "Unknown comparison operator; the allowlist is closed.",
+                    nameof(@operator)
+                );
             }
 
             if (operand.IsDefault)
             {
-                throw new ArgumentException("Comparison requires a non-default operand.", nameof(operand));
+                throw new ArgumentException(
+                    "Comparison requires a non-default operand.",
+                    nameof(operand)
+                );
             }
 
-            if (operand.Kind == PredicateOperandKind.Boolean &&
-                @operator != ComparisonOperator.Eq && @operator != ComparisonOperator.Ne)
+            if (
+                operand.Kind == PredicateOperandKind.Boolean
+                && @operator != ComparisonOperator.Eq
+                && @operator != ComparisonOperator.Ne
+            )
             {
                 throw new ArgumentException(
-                    "Boolean operands support only equality comparison.", nameof(@operator));
+                    "Boolean operands support only equality comparison.",
+                    nameof(@operator)
+                );
             }
 
             Path = path;
@@ -100,24 +115,37 @@ namespace SignalRouter.Contracts
 
     public sealed class StringMatchExpression : PredicateExpression
     {
-        public StringMatchExpression(FieldPath path, StringMatchKind match, PredicateOperand operand)
+        public StringMatchExpression(
+            FieldPath path,
+            StringMatchKind match,
+            PredicateOperand operand
+        )
         {
             if (path.IsDefault)
             {
-                throw new ArgumentException("StringMatch requires a non-default path.", nameof(path));
+                throw new ArgumentException(
+                    "StringMatch requires a non-default path.",
+                    nameof(path)
+                );
             }
 
             if (match < StringMatchKind.Prefix || match > StringMatchKind.Contains)
             {
                 throw new ArgumentException(
-                    "Unknown string-match kind; the allowlist is closed.", nameof(match));
+                    "Unknown string-match kind; the allowlist is closed.",
+                    nameof(match)
+                );
             }
 
-            if (operand.Kind != PredicateOperandKind.String &&
-                operand.Kind != PredicateOperandKind.SecretReference)
+            if (
+                operand.Kind != PredicateOperandKind.String
+                && operand.Kind != PredicateOperandKind.SecretReference
+            )
             {
                 throw new ArgumentException(
-                    "StringMatch requires a string or secret operand.", nameof(operand));
+                    "StringMatch requires a string or secret operand.",
+                    nameof(operand)
+                );
             }
 
             Path = path;
@@ -148,12 +176,17 @@ namespace SignalRouter.Contracts
             if (@operator < ComparisonOperator.Eq || @operator > ComparisonOperator.Ge)
             {
                 throw new ArgumentException(
-                    "Unknown comparison operator; the allowlist is closed.", nameof(@operator));
+                    "Unknown comparison operator; the allowlist is closed.",
+                    nameof(@operator)
+                );
             }
 
             if (operand < 0)
             {
-                throw new ArgumentOutOfRangeException(nameof(operand), "Count operand must not be negative.");
+                throw new ArgumentOutOfRangeException(
+                    nameof(operand),
+                    "Count operand must not be negative."
+                );
             }
 
             Path = path;
@@ -174,18 +207,25 @@ namespace SignalRouter.Contracts
 
     public sealed class BooleanExpression : PredicateExpression
     {
-        public BooleanExpression(BooleanOperator @operator, ValueArray<PredicateExpression> operands)
+        public BooleanExpression(
+            BooleanOperator @operator,
+            ValueArray<PredicateExpression> operands
+        )
         {
             if (operands.Count < 2)
             {
                 throw new ArgumentException(
-                    "Boolean composition requires at least two operands.", nameof(operands));
+                    "Boolean composition requires at least two operands.",
+                    nameof(operands)
+                );
             }
 
             if (@operator < BooleanOperator.And || @operator > BooleanOperator.Or)
             {
                 throw new ArgumentException(
-                    "Unknown boolean operator; the allowlist is closed.", nameof(@operator));
+                    "Unknown boolean operator; the allowlist is closed.",
+                    nameof(@operator)
+                );
             }
 
             Operator = @operator;

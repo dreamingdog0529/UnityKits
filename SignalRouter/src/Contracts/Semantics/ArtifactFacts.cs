@@ -20,7 +20,8 @@ namespace SignalRouter.Contracts
         public ArtifactFacts(
             bool baseSnapshotDurable,
             ValueArray<EvidenceCut> cuts,
-            bool externalIntegrityFailure = false)
+            bool externalIntegrityFailure = false
+        )
         {
             BaseSnapshotDurable = baseSnapshotDurable;
             Cuts = cuts;

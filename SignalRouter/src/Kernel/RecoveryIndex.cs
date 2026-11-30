@@ -8,7 +8,11 @@ namespace SignalRouter.Kernel
     {
         internal sealed class PendingEntry
         {
-            internal PendingEntry(SemanticFingerprint fingerprint, Principal principal, LogicalOrder order)
+            internal PendingEntry(
+                SemanticFingerprint fingerprint,
+                Principal principal,
+                LogicalOrder order
+            )
             {
                 Fingerprint = fingerprint;
                 Principal = principal;
@@ -29,7 +33,8 @@ namespace SignalRouter.Kernel
                 Principal principal,
                 InteractionOutcome outcome,
                 RejectionReason? rejectionReason,
-                long expiresAtLogicalTime)
+                long expiresAtLogicalTime
+            )
             {
                 Fingerprint = fingerprint;
                 Principal = principal;
@@ -55,7 +60,8 @@ namespace SignalRouter.Kernel
         private readonly Dictionary<RequestId, TerminalEntry> terminals =
             new Dictionary<RequestId, TerminalEntry>();
 
-        private readonly DeadlineIndex<RequestId> terminalDeadlines = new DeadlineIndex<RequestId>();
+        private readonly DeadlineIndex<RequestId> terminalDeadlines =
+            new DeadlineIndex<RequestId>();
 
         private readonly int pendingCapacity;
         private readonly int terminalCapacity;
@@ -68,7 +74,8 @@ namespace SignalRouter.Kernel
             retention = retentionLogicalTime;
         }
 
-        internal bool AtCapacity => pending.Count >= pendingCapacity || terminals.Count >= terminalCapacity;
+        internal bool AtCapacity =>
+            pending.Count >= pendingCapacity || terminals.Count >= terminalCapacity;
 
         internal IEnumerable<KeyValuePair<RequestId, PendingEntry>> Pendings => pending;
 
@@ -81,13 +88,21 @@ namespace SignalRouter.Kernel
             terminals.TryGetValue(request, out entry!);
 
         internal void RegisterPending(
-            RequestId request, SemanticFingerprint fingerprint, Principal principal, LogicalOrder order)
+            RequestId request,
+            SemanticFingerprint fingerprint,
+            Principal principal,
+            LogicalOrder order
+        )
         {
             pending.Add(request, new PendingEntry(fingerprint, principal, order));
         }
 
         internal void CommitTerminal(
-            RequestId request, InteractionOutcome outcome, RejectionReason? rejectionReason, long nowLogicalTime)
+            RequestId request,
+            InteractionOutcome outcome,
+            RejectionReason? rejectionReason,
+            long nowLogicalTime
+        )
         {
             if (!pending.TryGetValue(request, out var entry))
             {
@@ -103,7 +118,12 @@ namespace SignalRouter.Kernel
             }
 
             terminals[request] = new TerminalEntry(
-                entry.Fingerprint, entry.Principal, outcome, rejectionReason, nowLogicalTime + retention);
+                entry.Fingerprint,
+                entry.Principal,
+                outcome,
+                rejectionReason,
+                nowLogicalTime + retention
+            );
             terminalDeadlines.Add(request, nowLogicalTime + retention);
         }
 

@@ -36,7 +36,10 @@ namespace SignalRouter.ReferenceAdapter
             this.registry = registry ?? throw new ArgumentNullException(nameof(registry));
             if (target.IsDefault)
             {
-                throw new ArgumentException("The executor requires a non-default target node.", nameof(target));
+                throw new ArgumentException(
+                    "The executor requires a non-default target node.",
+                    nameof(target)
+                );
             }
 
             this.target = target;
@@ -81,9 +84,12 @@ namespace SignalRouter.ReferenceAdapter
             // キャンセルと完了の競合は、カーネルが順序で決着させます。
             if (RemoveToken(pendingFast, permit) || RemoveSlow(permit))
             {
-                Sink.ReportCompletion(new EffectCompletion(
-                    permit,
-                    EffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored")));
+                Sink.ReportCompletion(
+                    new EffectCompletion(
+                        permit,
+                        EffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored")
+                    )
+                );
             }
         }
 
@@ -112,10 +118,18 @@ namespace SignalRouter.ReferenceAdapter
                 foreach (var permit in pendingFast)
                 {
                     ApplyLabel("saved");
-                    Sink.ReportCompletion(new EffectCompletion(
-                        permit,
-                        EffectResolution.Succeeded(new CompletionEvidence(
-                            ReferenceWorld.AppliedProfile, CompletionEvidenceKind.Applied, default))));
+                    Sink.ReportCompletion(
+                        new EffectCompletion(
+                            permit,
+                            EffectResolution.Succeeded(
+                                new CompletionEvidence(
+                                    ReferenceWorld.AppliedProfile,
+                                    CompletionEvidenceKind.Applied,
+                                    default
+                                )
+                            )
+                        )
+                    );
                 }
 
                 pendingFast.Clear();
@@ -136,12 +150,18 @@ namespace SignalRouter.ReferenceAdapter
                 // FrameCommitted の証拠をこれより早く報告してはいけません。
                 foreach (var permit in awaitingFence)
                 {
-                    Sink.ReportCompletion(new EffectCompletion(
-                        permit,
-                        EffectResolution.Succeeded(new CompletionEvidence(
-                            ReferenceWorld.FrameCommittedProfile,
-                            CompletionEvidenceKind.FrameCommitted,
-                            default))));
+                    Sink.ReportCompletion(
+                        new EffectCompletion(
+                            permit,
+                            EffectResolution.Succeeded(
+                                new CompletionEvidence(
+                                    ReferenceWorld.FrameCommittedProfile,
+                                    CompletionEvidenceKind.FrameCommitted,
+                                    default
+                                )
+                            )
+                        )
+                    );
                 }
 
                 awaitingFence.Clear();
@@ -181,12 +201,18 @@ namespace SignalRouter.ReferenceAdapter
             applyCounter++;
             registry.UpdateAttributes(
                 target,
-                ValueArray<NodeAttribute>.From(new[]
-                {
-                    new NodeAttribute(
-                        "label", FieldValue.Of(prefix + "-" + applyCounter), Sensitivity.Standard),
-                }),
-                observer: null);
+                ValueArray<NodeAttribute>.From(
+                    new[]
+                    {
+                        new NodeAttribute(
+                            "label",
+                            FieldValue.Of(prefix + "-" + applyCounter),
+                            Sensitivity.Standard
+                        ),
+                    }
+                ),
+                observer: null
+            );
         }
     }
 }

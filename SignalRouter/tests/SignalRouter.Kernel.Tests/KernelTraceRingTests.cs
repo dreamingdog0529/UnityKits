@@ -9,16 +9,11 @@ public sealed class KernelTraceRingTests
 {
     private static readonly RuntimeIncarnationId Incarnation = new("inc-1");
 
-    private static SemanticEvent Event(string code) => new(
-        new EventKind("StateTransition"),
-        Incarnation,
-        EventCausation.None,
-        detailCode: code);
+    private static SemanticEvent Event(string code) =>
+        new(new EventKind("StateTransition"), Incarnation, EventCausation.None, detailCode: code);
 
     private static List<string> Rendered(KernelTraceRing ring) =>
-        ring.Snapshot()
-            .Select(e => e.Kind.Value + ":" + (e.DetailCode ?? "-"))
-            .ToList();
+        ring.Snapshot().Select(e => e.Kind.Value + ":" + (e.DetailCode ?? "-")).ToList();
 
     [Test]
     public void EventsAreRetainedInEmissionOrderUnderCapacity()
@@ -29,11 +24,19 @@ public sealed class KernelTraceRingTests
             ring.Emit(Event("E" + i));
         }
 
-        Assert.That(Rendered(ring), Is.EqualTo(new[]
-        {
-            "StateTransition:E0", "StateTransition:E1", "StateTransition:E2",
-            "StateTransition:E3", "StateTransition:E4",
-        }));
+        Assert.That(
+            Rendered(ring),
+            Is.EqualTo(
+                new[]
+                {
+                    "StateTransition:E0",
+                    "StateTransition:E1",
+                    "StateTransition:E2",
+                    "StateTransition:E3",
+                    "StateTransition:E4",
+                }
+            )
+        );
         Assert.That(ring.TotalDropped, Is.EqualTo(0));
     }
 
@@ -48,10 +51,18 @@ public sealed class KernelTraceRingTests
 
         // 容量は 4 です。5つ目の emit で E0 と E1 が追い出されて（容量 - 1 まで。1枠は
         // マーカー用に空けてあります）、ギャップが末尾の前に立ちます。
-        Assert.That(Rendered(ring), Is.EqualTo(new[]
-        {
-            "TraceGap:Dropped2", "StateTransition:E2", "StateTransition:E3", "StateTransition:E4",
-        }));
+        Assert.That(
+            Rendered(ring),
+            Is.EqualTo(
+                new[]
+                {
+                    "TraceGap:Dropped2",
+                    "StateTransition:E2",
+                    "StateTransition:E3",
+                    "StateTransition:E4",
+                }
+            )
+        );
         Assert.That(ring.TotalDropped, Is.EqualTo(2));
     }
 
@@ -71,10 +82,18 @@ public sealed class KernelTraceRingTests
         // 失われた場所に立ちます。
         ring.Emit(Event("E5"));
 
-        Assert.That(Rendered(ring), Is.EqualTo(new[]
-        {
-            "TraceGap:Dropped1", "StateTransition:E3", "StateTransition:E4", "StateTransition:E5",
-        }));
+        Assert.That(
+            Rendered(ring),
+            Is.EqualTo(
+                new[]
+                {
+                    "TraceGap:Dropped1",
+                    "StateTransition:E3",
+                    "StateTransition:E4",
+                    "StateTransition:E5",
+                }
+            )
+        );
         Assert.That(ring.TotalDropped, Is.EqualTo(3), "the marker itself never inflates the count");
     }
 
@@ -89,11 +108,16 @@ public sealed class KernelTraceRingTests
 
         var rendered = Rendered(ring);
         Assert.That(rendered.Count(line => line.StartsWith("TraceGap")), Is.LessThanOrEqualTo(1));
-        Assert.That(rendered[^1], Is.EqualTo("StateTransition:E11"), "the newest event always survives");
+        Assert.That(
+            rendered[^1],
+            Is.EqualTo("StateTransition:E11"),
+            "the newest event always survives"
+        );
         Assert.That(
             ring.TotalDropped + rendered.Count(line => !line.StartsWith("TraceGap")),
             Is.EqualTo(12),
-            "every emitted event is either retained or counted as dropped");
+            "every emitted event is either retained or counted as dropped"
+        );
     }
 
     [Test]
@@ -119,18 +143,32 @@ public sealed class KernelTraceRingTests
         // 公開 API は TraceGap 種別のイベントも受け付けます。それを追い出しても
         // TotalDropped が膨らんではいけません（いつもどおり、種別ベースで数えます）。
         var ring = new KernelTraceRing(capacity: 4, byteCapacity: 1024 * 1024);
-        ring.Emit(new SemanticEvent(
-            new EventKind("TraceGap"), Incarnation, EventCausation.None, detailCode: "Dropped9"));
+        ring.Emit(
+            new SemanticEvent(
+                new EventKind("TraceGap"),
+                Incarnation,
+                EventCausation.None,
+                detailCode: "Dropped9"
+            )
+        );
         for (var i = 0; i < 4; i++)
         {
             ring.Emit(Event("E" + i));
         }
 
         Assert.That(ring.TotalDropped, Is.EqualTo(1), "only E0 was a real loss");
-        Assert.That(Rendered(ring), Is.EqualTo(new[]
-        {
-            "TraceGap:Dropped1", "StateTransition:E1", "StateTransition:E2", "StateTransition:E3",
-        }));
+        Assert.That(
+            Rendered(ring),
+            Is.EqualTo(
+                new[]
+                {
+                    "TraceGap:Dropped1",
+                    "StateTransition:E1",
+                    "StateTransition:E2",
+                    "StateTransition:E3",
+                }
+            )
+        );
     }
 
     [Test]

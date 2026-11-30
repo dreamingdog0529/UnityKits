@@ -9,10 +9,12 @@ namespace SignalRouter.Kernel
         private readonly object gate = new object();
         private readonly Queue<ControlMessage> control = new Queue<ControlMessage>();
         private readonly Queue<ControlMessage> postFence = new Queue<ControlMessage>();
-        private readonly Queue<SourcePublicationMessage> publications = new Queue<SourcePublicationMessage>();
+        private readonly Queue<SourcePublicationMessage> publications =
+            new Queue<SourcePublicationMessage>();
         private readonly Queue<SubmissionMessage> humanSubmissions = new Queue<SubmissionMessage>();
         private readonly Queue<SubmissionMessage> submissions = new Queue<SubmissionMessage>();
-        private readonly Dictionary<StateSourceKey, int> pendingPerSource = new Dictionary<StateSourceKey, int>();
+        private readonly Dictionary<StateSourceKey, int> pendingPerSource =
+            new Dictionary<StateSourceKey, int>();
         private readonly KernelOptions options;
         private int publicationBytes;
 
@@ -28,7 +30,8 @@ namespace SignalRouter.Kernel
                 if (control.Count >= options.MailboxControlCapacity)
                 {
                     throw new KernelFaultException(
-                        "Control-lane overflow is a kernel fault; the class must be sized for the worst case.");
+                        "Control-lane overflow is a kernel fault; the class must be sized for the worst case."
+                    );
                 }
 
                 control.Enqueue(message);
@@ -42,7 +45,8 @@ namespace SignalRouter.Kernel
                 if (postFence.Count >= options.MailboxMaxOutstandingPostFenceOperations * 2)
                 {
                     throw new KernelFaultException(
-                        "Post-fence obligation overflow is a kernel fault; the bound tracks admitted work.");
+                        "Post-fence obligation overflow is a kernel fault; the bound tracks admitted work."
+                    );
                 }
 
                 postFence.Enqueue(message);
@@ -54,9 +58,12 @@ namespace SignalRouter.Kernel
             lock (gate)
             {
                 pendingPerSource.TryGetValue(message.Publication.Source, out var perSource);
-                if (publications.Count >= options.SourcePublicationCapacity ||
-                    publicationBytes + message.ApproximateBytes > options.SourcePublicationAggregateBytes ||
-                    perSource >= options.SourcePublicationPendingPerSource)
+                if (
+                    publications.Count >= options.SourcePublicationCapacity
+                    || publicationBytes + message.ApproximateBytes
+                        > options.SourcePublicationAggregateBytes
+                    || perSource >= options.SourcePublicationPendingPerSource
+                )
                 {
                     return AdapterSdk.PublicationAnswer.Refused;
                 }
@@ -158,7 +165,11 @@ namespace SignalRouter.Kernel
             }
         }
 
-        internal void ReadDepths(out int controlDepth, out int publicationDepth, out int submissionDepth)
+        internal void ReadDepths(
+            out int controlDepth,
+            out int publicationDepth,
+            out int submissionDepth
+        )
         {
             lock (gate)
             {

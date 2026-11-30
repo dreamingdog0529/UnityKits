@@ -9,36 +9,33 @@ public sealed class StructureRuleTests
     [Test]
     public void R1IncompleteShapeInsideACompletedCloseBarsCompleted()
     {
-        var facts = new EvidenceFixture()
-            .Open()
-            .Admit("r1")
-            .Close()
-            .Build();
+        var facts = new EvidenceFixture().Open().Admit("r1").Close().Build();
 
         var violations = EvidenceSemantics.CheckStructure(facts);
         Assert.That(violations.Any(v => v.Rule == ShapeRule.R1), Is.True);
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.Not.EqualTo(RecordingOutcome.Completed));
+            Is.Not.EqualTo(RecordingOutcome.Completed)
+        );
     }
 
     [Test]
     public void R1UnmatchedPredicateArmedForcesIncompleteOrInterrupted()
     {
         // §6.2 のとおりです。「PredicateArmed はどれも、対応する PredicateResolved を持たないといけません」。
-        var facts = new EvidenceFixture()
-            .Open()
-            .Arm("op1")
-            .Close()
-            .Build();
+        var facts = new EvidenceFixture().Open().Arm("op1").Close().Build();
 
         var violations = EvidenceSemantics.CheckStructure(facts);
         Assert.That(
-            violations.Any(v => v.Rule == ShapeRule.R1 && Equals(v.Operation, TestData.Operation("op1"))),
-            Is.True);
+            violations.Any(v =>
+                v.Rule == ShapeRule.R1 && Equals(v.Operation, TestData.Operation("op1"))
+            ),
+            Is.True
+        );
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
     }
 
     [Test]
@@ -52,22 +49,29 @@ public sealed class StructureRuleTests
             .Terminal("r1", InteractionOutcome.Succeeded)
             .Build();
         Assert.That(
-            EvidenceSemantics.CheckStructure(duplicatePermit)
+            EvidenceSemantics
+                .CheckStructure(duplicatePermit)
                 .Any(v => v.Rule == ShapeRule.R1 && v.Description.Contains("Duplicate")),
-            Is.True);
+            Is.True
+        );
 
         var orphanTerminal = new EvidenceFixture()
             .Open()
             .Terminal("ghost", InteractionOutcome.Rejected)
             .Build();
         Assert.That(
-            EvidenceSemantics.CheckStructure(orphanTerminal)
-                .Any(v => v.Rule == ShapeRule.R1 && v.Description.Contains("without a preceding E2")),
-            Is.True);
+            EvidenceSemantics
+                .CheckStructure(orphanTerminal)
+                .Any(v =>
+                    v.Rule == ShapeRule.R1 && v.Description.Contains("without a preceding E2")
+                ),
+            Is.True
+        );
         Assert.That(
             EvidenceSemantics.ClassifyInteractions(orphanTerminal),
             Is.Empty,
-            "an orphan cut is a violation, never an admitted interaction");
+            "an orphan cut is a violation, never an admitted interaction"
+        );
 
         var outOfOrder = new EvidenceFixture()
             .Open()
@@ -77,13 +81,16 @@ public sealed class StructureRuleTests
                 new LogicalOrder(1),
                 new SourceRevision(1),
                 TestData.Content("before-r1"),
-                reusedCheckpointBlob: false))
+                reusedCheckpointBlob: false
+            ))
             .Admit("r1")
             .Build();
         Assert.That(
-            EvidenceSemantics.CheckStructure(outOfOrder)
+            EvidenceSemantics
+                .CheckStructure(outOfOrder)
                 .Any(v => v.Rule == ShapeRule.R1 && v.Description.Contains("out of order")),
-            Is.True);
+            Is.True
+        );
     }
 
     [Test]
@@ -99,13 +106,16 @@ public sealed class StructureRuleTests
                 InteractionOutcome.Succeeded,
                 effectPermitted: true,
                 TestData.Content("after-r1"),
-                completionEvidence: TestData.Completion()))
+                completionEvidence: TestData.Completion()
+            ))
             .Build();
 
         Assert.That(
-            EvidenceSemantics.CheckStructure(facts)
+            EvidenceSemantics
+                .CheckStructure(facts)
                 .Any(v => v.Rule == ShapeRule.R1 && v.Description.Contains("permit flag")),
-            Is.True);
+            Is.True
+        );
     }
 
     [Test]
@@ -119,9 +129,13 @@ public sealed class StructureRuleTests
             .Admit("b", order: 3)
             .Build();
         Assert.That(
-            EvidenceSemantics.CheckStructure(invertedAdmissions)
-                .Any(v => v.Rule == ShapeRule.R1 && v.Description.Contains("E2 cuts out of LogicalOrder")),
-            Is.True);
+            EvidenceSemantics
+                .CheckStructure(invertedAdmissions)
+                .Any(v =>
+                    v.Rule == ShapeRule.R1 && v.Description.Contains("E2 cuts out of LogicalOrder")
+                ),
+            Is.True
+        );
 
         var mismatchedPermit = new EvidenceFixture()
             .Open()
@@ -132,12 +146,17 @@ public sealed class StructureRuleTests
                 new LogicalOrder(9),
                 new SourceRevision(1),
                 TestData.Content("before-a"),
-                reusedCheckpointBlob: false))
+                reusedCheckpointBlob: false
+            ))
             .Build();
         Assert.That(
-            EvidenceSemantics.CheckStructure(mismatchedPermit)
-                .Any(v => v.Rule == ShapeRule.R1 && v.Description.Contains("E3 LogicalOrder disagrees")),
-            Is.True);
+            EvidenceSemantics
+                .CheckStructure(mismatchedPermit)
+                .Any(v =>
+                    v.Rule == ShapeRule.R1 && v.Description.Contains("E3 LogicalOrder disagrees")
+                ),
+            Is.True
+        );
     }
 
     [Test]
@@ -151,9 +170,13 @@ public sealed class StructureRuleTests
             .Build();
 
         Assert.That(
-            EvidenceSemantics.CheckStructure(facts)
-                .Any(v => v.Rule == ShapeRule.R1 && v.Description.Contains("precedes its PredicateArmed")),
-            Is.True);
+            EvidenceSemantics
+                .CheckStructure(facts)
+                .Any(v =>
+                    v.Rule == ShapeRule.R1 && v.Description.Contains("precedes its PredicateArmed")
+                ),
+            Is.True
+        );
     }
 
     [Test]
@@ -162,26 +185,44 @@ public sealed class StructureRuleTests
         // §6.2 の R2 です。制御レーンの操作（キャンセルのリクエストやクエリ）は ReplayEvidence では
         // ありません。種類の集合にその一員はなく、キャンセルは E4 に埋め込まれた
         // CancellationEvidence を通してだけ表に出ます。
-        Assert.That(Enum.GetNames<EvidenceCutKind>(), Is.EqualTo(new[]
-        {
-            "RecordingOpened", "AdmissionCut", "EffectPermit", "TerminalCut",
-            "ExternalMutationBarrier", "PredicateArmed", "PredicateResolved",
-            "RecordingClosed", "AssertionEvaluated",
-        }));
+        Assert.That(
+            Enum.GetNames<EvidenceCutKind>(),
+            Is.EqualTo(
+                new[]
+                {
+                    "RecordingOpened",
+                    "AdmissionCut",
+                    "EffectPermit",
+                    "TerminalCut",
+                    "ExternalMutationBarrier",
+                    "PredicateArmed",
+                    "PredicateResolved",
+                    "RecordingClosed",
+                    "AssertionEvaluated",
+                }
+            )
+        );
     }
 
     [Test]
     public void R3ContinuationCommitmentsResolveToChildChains()
     {
         var commitment = new ContinuationCommitment(0, TestData.Fingerprint("child"));
-        var link = new ContinuationLink(TestData.Request("parent"), 0, TestData.Fingerprint("child"));
+        var link = new ContinuationLink(
+            TestData.Request("parent"),
+            0,
+            TestData.Fingerprint("child")
+        );
 
         var resolved = new EvidenceFixture()
             .Open()
             .Admit("parent")
             .Permit("parent")
-            .Terminal("parent", InteractionOutcome.Succeeded,
-                continuations: ValueArray<ContinuationCommitment>.From(new[] { commitment }))
+            .Terminal(
+                "parent",
+                InteractionOutcome.Succeeded,
+                continuations: ValueArray<ContinuationCommitment>.From(new[] { commitment })
+            )
             .Admit("child", Causality.OfContinuation(link))
             .Permit("child")
             .Terminal("child", InteractionOutcome.Succeeded)
@@ -189,10 +230,12 @@ public sealed class StructureRuleTests
             .Build();
         Assert.That(
             EvidenceSemantics.CheckStructure(resolved).Any(v => v.Rule == ShapeRule.R3),
-            Is.False);
+            Is.False
+        );
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(resolved).Outcome,
-            Is.EqualTo(RecordingOutcome.Completed));
+            Is.EqualTo(RecordingOutcome.Completed)
+        );
     }
 
     [Test]
@@ -204,18 +247,24 @@ public sealed class StructureRuleTests
             .Open()
             .Admit("parent")
             .Permit("parent")
-            .Terminal("parent", InteractionOutcome.Succeeded,
-                continuations: ValueArray<ContinuationCommitment>.From(new[] { commitment }))
+            .Terminal(
+                "parent",
+                InteractionOutcome.Succeeded,
+                continuations: ValueArray<ContinuationCommitment>.From(new[] { commitment })
+            )
             .Close()
             .Build();
 
         Assert.That(
-            EvidenceSemantics.CheckStructure(facts)
+            EvidenceSemantics
+                .CheckStructure(facts)
                 .Any(v => v.Rule == ShapeRule.R3 && v.Description.Contains("Unresolved")),
-            Is.True);
+            Is.True
+        );
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.Not.EqualTo(RecordingOutcome.Completed));
+            Is.Not.EqualTo(RecordingOutcome.Completed)
+        );
     }
 
     [Test]
@@ -223,7 +272,11 @@ public sealed class StructureRuleTests
     {
         // guarantees.md §5.8 のとおりです。「子が受け付けられるのは、親の E4 が永続化されてからです」。
         var commitment = new ContinuationCommitment(0, TestData.Fingerprint("child"));
-        var link = new ContinuationLink(TestData.Request("parent"), 0, TestData.Fingerprint("child"));
+        var link = new ContinuationLink(
+            TestData.Request("parent"),
+            0,
+            TestData.Fingerprint("child")
+        );
         var facts = new EvidenceFixture()
             .Open()
             .Admit("parent")
@@ -231,37 +284,57 @@ public sealed class StructureRuleTests
             .Admit("child", Causality.OfContinuation(link))
             .Permit("child")
             .Terminal("child", InteractionOutcome.Succeeded)
-            .Terminal("parent", InteractionOutcome.Succeeded,
-                continuations: ValueArray<ContinuationCommitment>.From(new[] { commitment }))
+            .Terminal(
+                "parent",
+                InteractionOutcome.Succeeded,
+                continuations: ValueArray<ContinuationCommitment>.From(new[] { commitment })
+            )
             .Build();
 
         Assert.That(
-            EvidenceSemantics.CheckStructure(facts)
-                .Any(v => v.Rule == ShapeRule.R3 && v.Description.Contains("before its parent terminal")),
-            Is.True);
+            EvidenceSemantics
+                .CheckStructure(facts)
+                .Any(v =>
+                    v.Rule == ShapeRule.R3 && v.Description.Contains("before its parent terminal")
+                ),
+            Is.True
+        );
     }
 
     [Test]
     public void R3FlagsFingerprintMismatchAndOrphanChildren()
     {
         var commitment = new ContinuationCommitment(0, TestData.Fingerprint("expected"));
-        var wrongLink = new ContinuationLink(TestData.Request("parent"), 0, TestData.Fingerprint("actual"));
+        var wrongLink = new ContinuationLink(
+            TestData.Request("parent"),
+            0,
+            TestData.Fingerprint("actual")
+        );
         var mismatch = new EvidenceFixture()
             .Open()
             .Admit("parent")
             .Permit("parent")
-            .Terminal("parent", InteractionOutcome.Succeeded,
-                continuations: ValueArray<ContinuationCommitment>.From(new[] { commitment }))
+            .Terminal(
+                "parent",
+                InteractionOutcome.Succeeded,
+                continuations: ValueArray<ContinuationCommitment>.From(new[] { commitment })
+            )
             .Admit("child", Causality.OfContinuation(wrongLink))
             .Permit("child")
             .Terminal("child", InteractionOutcome.Succeeded)
             .Build();
         Assert.That(
-            EvidenceSemantics.CheckStructure(mismatch)
+            EvidenceSemantics
+                .CheckStructure(mismatch)
                 .Any(v => v.Rule == ShapeRule.R3 && v.Description.Contains("fingerprint")),
-            Is.True);
+            Is.True
+        );
 
-        var orphanLink = new ContinuationLink(TestData.Request("nobody"), 3, TestData.Fingerprint("x"));
+        var orphanLink = new ContinuationLink(
+            TestData.Request("nobody"),
+            3,
+            TestData.Fingerprint("x")
+        );
         var orphan = new EvidenceFixture()
             .Open()
             .Admit("child", Causality.OfContinuation(orphanLink))
@@ -269,9 +342,14 @@ public sealed class StructureRuleTests
             .Terminal("child", InteractionOutcome.Succeeded)
             .Build();
         Assert.That(
-            EvidenceSemantics.CheckStructure(orphan)
-                .Any(v => v.Rule == ShapeRule.R3 && v.Description.Contains("without a matching commitment")),
-            Is.True);
+            EvidenceSemantics
+                .CheckStructure(orphan)
+                .Any(v =>
+                    v.Rule == ShapeRule.R3
+                    && v.Description.Contains("without a matching commitment")
+                ),
+            Is.True
+        );
     }
 
     [Test]
@@ -282,7 +360,8 @@ public sealed class StructureRuleTests
         // （正直さの台帳）。
         Assert.That(
             EvidenceSemantics.ComparisonBearingCutKinds,
-            Is.EquivalentTo(Enum.GetValues<EvidenceCutKind>()));
+            Is.EquivalentTo(Enum.GetValues<EvidenceCutKind>())
+        );
     }
 
     [Test]
@@ -301,6 +380,7 @@ public sealed class StructureRuleTests
         Assert.That(EvidenceSemantics.CheckStructure(facts), Is.Empty);
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.Completed));
+            Is.EqualTo(RecordingOutcome.Completed)
+        );
     }
 }

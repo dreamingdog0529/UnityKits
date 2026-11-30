@@ -15,21 +15,25 @@ public sealed class ReaderSemanticsTests
         return writer;
     }
 
-    private static ExternalMutationBarrier Barrier(ulong sequence) => new(
-        new EvidenceSequence(sequence),
-        new EvidenceSequence(0),
-        new EvidenceSequence(0),
-        new SourceRevision(1),
-        "external-source",
-        ValueArray<RequestId>.Empty);
+    private static ExternalMutationBarrier Barrier(ulong sequence) =>
+        new(
+            new EvidenceSequence(sequence),
+            new EvidenceSequence(0),
+            new EvidenceSequence(0),
+            new SourceRevision(1),
+            "external-source",
+            ValueArray<RequestId>.Empty
+        );
 
-    private static EffectPermit PermitReferencing(ulong sequence, ContentId blob) => new(
-        new EvidenceSequence(sequence),
-        new RequestId("r-1"),
-        new LogicalOrder(1),
-        new SourceRevision(1),
-        blob,
-        reusedCheckpointBlob: false);
+    private static EffectPermit PermitReferencing(ulong sequence, ContentId blob) =>
+        new(
+            new EvidenceSequence(sequence),
+            new RequestId("r-1"),
+            new LogicalOrder(1),
+            new SourceRevision(1),
+            blob,
+            reusedCheckpointBlob: false
+        );
 
     [Test]
     public void ACutReferencingAnAbsentBlobDegrades()
@@ -37,13 +41,15 @@ public sealed class ReaderSemanticsTests
         var store = new MemoryArtifactStore();
         using (var writer = Open(store, "no-blob"))
         {
-            writer.AppendCut(PermitReferencing(
-                0, new ContentId("sha256", 1, DigestValue.From(new byte[32]))));
+            writer.AppendCut(
+                PermitReferencing(0, new ContentId("sha256", 1, DigestValue.From(new byte[32])))
+            );
         }
 
         var result = ArtifactReader.Read(
             store.ReadAll("no-blob", ArtifactRoundTripTests.Limits.MaxArtifactBytes),
-            ArtifactRoundTripTests.Limits);
+            ArtifactRoundTripTests.Limits
+        );
         Assert.That(result.IntegrityFailure, Is.True);
         Assert.That(result.IntegrityDetail, Does.Contain("does not carry"));
     }
@@ -76,7 +82,8 @@ public sealed class ReaderSemanticsTests
 
         var result = ArtifactReader.Read(
             bare.ReadAll("no-profile", ArtifactRoundTripTests.Limits.MaxArtifactBytes),
-            ArtifactRoundTripTests.Limits);
+            ArtifactRoundTripTests.Limits
+        );
         Assert.That(result.IntegrityFailure, Is.True);
     }
 
@@ -99,11 +106,15 @@ public sealed class ReaderSemanticsTests
         }
 
         Assert.That(
-            ArtifactReader.Read(
-                late.ReadAll("late", ArtifactRoundTripTests.Limits.MaxArtifactBytes),
-                ArtifactRoundTripTests.Limits).IntegrityFailure,
+            ArtifactReader
+                .Read(
+                    late.ReadAll("late", ArtifactRoundTripTests.Limits.MaxArtifactBytes),
+                    ArtifactRoundTripTests.Limits
+                )
+                .IntegrityFailure,
             Is.True,
-            "a profile after E1 violates the pre-E1 rule");
+            "a profile after E1 violates the pre-E1 rule"
+        );
 
         // プロファイルの記録が重複しているケースです。
         var duplicated = new MemoryArtifactStore();
@@ -114,10 +125,14 @@ public sealed class ReaderSemanticsTests
         }
 
         Assert.That(
-            ArtifactReader.Read(
-                duplicated.ReadAll("dup", ArtifactRoundTripTests.Limits.MaxArtifactBytes),
-                ArtifactRoundTripTests.Limits).IntegrityFailure,
-            Is.True);
+            ArtifactReader
+                .Read(
+                    duplicated.ReadAll("dup", ArtifactRoundTripTests.Limits.MaxArtifactBytes),
+                    ArtifactRoundTripTests.Limits
+                )
+                .IntegrityFailure,
+            Is.True
+        );
     }
 
     [Test]
@@ -130,11 +145,13 @@ public sealed class ReaderSemanticsTests
             maxRecordCount: 1024,
             maxRecordBytes: 8,
             maxBlobBytes: 1024,
-            maxStringLength: 4096);
+            maxStringLength: 4096
+        );
 
         Assert.That(
             CodeOfThrow(() => ArtifactReader.Read(bytes, tightRecords)),
-            Is.EqualTo("OverBudget"));
+            Is.EqualTo("OverBudget")
+        );
     }
 
     [Test]
@@ -147,12 +164,14 @@ public sealed class ReaderSemanticsTests
             maxRecordCount: 1024,
             maxRecordBytes: 256 * 1024,
             maxBlobBytes: 128 * 1024,
-            maxStringLength: 3);
+            maxStringLength: 3
+        );
 
         // ヘッダーのアーティファクト id が、すでに3文字を超えているケースです。
         Assert.That(
             CodeOfThrow(() => ArtifactReader.Read(bytes, tightStrings)),
-            Is.EqualTo("OverBudget"));
+            Is.EqualTo("OverBudget")
+        );
     }
 
     private static string CodeOfThrow(Action action)
@@ -214,13 +233,16 @@ public sealed class ReaderSemanticsTests
     {
         // 共有ソースからコンパイルされた公開型は、両方のコーデックの葉を参照する利用者にとっては
         // 2つ存在することになってしまいます（ADR 0016）。
-        foreach (var assembly in new[]
+        foreach (
+            var assembly in new[]
+            {
+                typeof(ArtifactReader).Assembly,
+                typeof(SignalRouter.Codec.CanonicalState.CanonicalStateCodec).Assembly,
+            }
+        )
         {
-            typeof(ArtifactReader).Assembly,
-            typeof(SignalRouter.Codec.CanonicalState.CanonicalStateCodec).Assembly,
-        })
-        {
-            var leaked = assembly.GetExportedTypes()
+            var leaked = assembly
+                .GetExportedTypes()
                 .Where(type => type.Namespace == "SignalRouter.Codec.Shared")
                 .Select(type => type.FullName)
                 .ToArray();

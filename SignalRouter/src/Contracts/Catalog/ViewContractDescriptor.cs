@@ -16,29 +16,39 @@ namespace SignalRouter.Contracts
             string scope,
             int maxNodes,
             int maxFieldBytes,
-            bool includeKeylessNodes)
+            bool includeKeylessNodes
+        )
         {
             if (contract.IsDefault)
             {
                 throw new ArgumentException(
-                    "A view contract descriptor requires a non-default contract.", nameof(contract));
+                    "A view contract descriptor requires a non-default contract.",
+                    nameof(contract)
+                );
             }
 
             if (maxNodes < 1)
             {
-                throw new ArgumentOutOfRangeException(nameof(maxNodes), "MaxNodes is at least one.");
+                throw new ArgumentOutOfRangeException(
+                    nameof(maxNodes),
+                    "MaxNodes is at least one."
+                );
             }
 
             if (maxFieldBytes < 1)
             {
-                throw new ArgumentOutOfRangeException(nameof(maxFieldBytes), "MaxFieldBytes is at least one.");
+                throw new ArgumentOutOfRangeException(
+                    nameof(maxFieldBytes),
+                    "MaxFieldBytes is at least one."
+                );
             }
 
             if (family == ViewFamily.Record && includeKeylessNodes)
             {
                 throw new ArgumentException(
                     "A Record-family view MUST exclude keyless nodes (semantic-model.md 3.2).",
-                    nameof(includeKeylessNodes));
+                    nameof(includeKeylessNodes)
+                );
             }
 
             Contract = contract;

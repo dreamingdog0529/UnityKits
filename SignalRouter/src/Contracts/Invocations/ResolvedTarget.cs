@@ -11,13 +11,17 @@ namespace SignalRouter.Contracts
             if (node.IsDefault)
             {
                 throw new ArgumentException(
-                    "ResolvedTarget requires a non-default NodeRef.", nameof(node));
+                    "ResolvedTarget requires a non-default NodeRef.",
+                    nameof(node)
+                );
             }
 
             if (authorKey.HasValue && authorKey.Value.IsDefault)
             {
                 throw new ArgumentException(
-                    "A present AuthorKey must be non-default.", nameof(authorKey));
+                    "A present AuthorKey must be non-default.",
+                    nameof(authorKey)
+                );
             }
 
             Node = node;
@@ -41,10 +45,14 @@ namespace SignalRouter.Contracts
             ContractGrammar.CombineHashes(Node.GetHashCode(), authorKey?.GetHashCode() ?? 0);
 
         public override string ToString() =>
-            IsDefault ? "(default)" : HasAuthorKey ? $"{Node}({authorKey})" : $"{Node}(keyless)";
+            IsDefault ? "(default)"
+            : HasAuthorKey ? $"{Node}({authorKey})"
+            : $"{Node}(keyless)";
 
-        public static bool operator ==(ResolvedTarget left, ResolvedTarget right) => left.Equals(right);
+        public static bool operator ==(ResolvedTarget left, ResolvedTarget right) =>
+            left.Equals(right);
 
-        public static bool operator !=(ResolvedTarget left, ResolvedTarget right) => !left.Equals(right);
+        public static bool operator !=(ResolvedTarget left, ResolvedTarget right) =>
+            !left.Equals(right);
     }
 }

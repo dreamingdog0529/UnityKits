@@ -26,21 +26,26 @@ namespace SignalRouter.Contracts
         public Sensitivity Sensitivity { get; }
 
         public bool Equals(SourceFieldSchema other) =>
-            string.Equals(Name, other.Name, StringComparison.Ordinal) &&
-            Type == other.Type &&
-            Sensitivity == other.Sensitivity;
+            string.Equals(Name, other.Name, StringComparison.Ordinal)
+            && Type == other.Type
+            && Sensitivity == other.Sensitivity;
 
         public override bool Equals(object? obj) => obj is SourceFieldSchema other && Equals(other);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes(StringComparer.Ordinal.GetHashCode(Name), (int)Type);
+            var hash = ContractGrammar.CombineHashes(
+                StringComparer.Ordinal.GetHashCode(Name),
+                (int)Type
+            );
             return ContractGrammar.CombineHashes(hash, (int)Sensitivity);
         }
 
-        public static bool operator ==(SourceFieldSchema left, SourceFieldSchema right) => left.Equals(right);
+        public static bool operator ==(SourceFieldSchema left, SourceFieldSchema right) =>
+            left.Equals(right);
 
-        public static bool operator !=(SourceFieldSchema left, SourceFieldSchema right) => !left.Equals(right);
+        public static bool operator !=(SourceFieldSchema left, SourceFieldSchema right) =>
+            !left.Equals(right);
     }
 
     public sealed class StateSourceContractDescriptor
@@ -50,18 +55,23 @@ namespace SignalRouter.Contracts
             ValueArray<SourceFieldSchema> fields,
             bool agentVisible,
             bool recordVisible,
-            int maxDocumentBytes)
+            int maxDocumentBytes
+        )
         {
             if (contract.IsDefault)
             {
                 throw new ArgumentException(
-                    "Descriptor requires a non-default contract reference.", nameof(contract));
+                    "Descriptor requires a non-default contract reference.",
+                    nameof(contract)
+                );
             }
 
             if (maxDocumentBytes < 1)
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(maxDocumentBytes), "Document byte ceiling must be positive.");
+                    nameof(maxDocumentBytes),
+                    "Document byte ceiling must be positive."
+                );
             }
 
             var names = new HashSet<string>(StringComparer.Ordinal);
@@ -98,11 +108,15 @@ namespace SignalRouter.Contracts
             StateSourceContractDescriptor descriptor,
             StateSourceClass sourceClass,
             ISampledSourceReader? sampledReader = null,
-            long? freshnessBoundLogicalTime = null)
+            long? freshnessBoundLogicalTime = null
+        )
         {
             if (key.IsDefault)
             {
-                throw new ArgumentException("Registration requires a non-default key.", nameof(key));
+                throw new ArgumentException(
+                    "Registration requires a non-default key.",
+                    nameof(key)
+                );
             }
 
             if (sourceClass == StateSourceClass.Sampled)
@@ -110,14 +124,17 @@ namespace SignalRouter.Contracts
                 if (sampledReader == null)
                 {
                     throw new ArgumentException(
-                        "A sampled source requires its reader.", nameof(sampledReader));
+                        "A sampled source requires its reader.",
+                        nameof(sampledReader)
+                    );
                 }
 
                 if (!freshnessBoundLogicalTime.HasValue || freshnessBoundLogicalTime.Value < 1)
                 {
                     throw new ArgumentException(
                         "A sampled source requires a positive declared freshness bound.",
-                        nameof(freshnessBoundLogicalTime));
+                        nameof(freshnessBoundLogicalTime)
+                    );
                 }
             }
             else
@@ -126,7 +143,8 @@ namespace SignalRouter.Contracts
                 {
                     throw new ArgumentException(
                         "A revision-bound source receives documents through publication, not a reader.",
-                        nameof(sampledReader));
+                        nameof(sampledReader)
+                    );
                 }
             }
 

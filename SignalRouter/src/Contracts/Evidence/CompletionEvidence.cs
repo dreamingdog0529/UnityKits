@@ -13,44 +13,63 @@ namespace SignalRouter.Contracts
 
         public static CompletionEvidenceKind Applied => new CompletionEvidenceKind("Applied");
 
-        public static CompletionEvidenceKind FrameCommitted => new CompletionEvidenceKind("FrameCommitted");
+        public static CompletionEvidenceKind FrameCommitted =>
+            new CompletionEvidenceKind("FrameCommitted");
 
-        public static CompletionEvidenceKind PostconditionSatisfied => new CompletionEvidenceKind("PostconditionSatisfied");
+        public static CompletionEvidenceKind PostconditionSatisfied =>
+            new CompletionEvidenceKind("PostconditionSatisfied");
 
-        public static CompletionEvidenceKind AdapterAcknowledged => new CompletionEvidenceKind("AdapterAcknowledged");
+        public static CompletionEvidenceKind AdapterAcknowledged =>
+            new CompletionEvidenceKind("AdapterAcknowledged");
 
         public bool IsDefault => value == null;
 
-        public string Value => value ?? throw new InvalidOperationException(
-            "A default CompletionEvidenceKind carries no value.");
+        public string Value =>
+            value
+            ?? throw new InvalidOperationException(
+                "A default CompletionEvidenceKind carries no value."
+            );
 
-        public bool Equals(CompletionEvidenceKind other) => string.Equals(value, other.value, StringComparison.Ordinal);
+        public bool Equals(CompletionEvidenceKind other) =>
+            string.Equals(value, other.value, StringComparison.Ordinal);
 
-        public override bool Equals(object? obj) => obj is CompletionEvidenceKind other && Equals(other);
+        public override bool Equals(object? obj) =>
+            obj is CompletionEvidenceKind other && Equals(other);
 
-        public override int GetHashCode() => value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
+        public override int GetHashCode() =>
+            value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
 
         public override string ToString() => value ?? "(default)";
 
-        public static bool operator ==(CompletionEvidenceKind left, CompletionEvidenceKind right) => left.Equals(right);
+        public static bool operator ==(CompletionEvidenceKind left, CompletionEvidenceKind right) =>
+            left.Equals(right);
 
-        public static bool operator !=(CompletionEvidenceKind left, CompletionEvidenceKind right) => !left.Equals(right);
+        public static bool operator !=(CompletionEvidenceKind left, CompletionEvidenceKind right) =>
+            !left.Equals(right);
     }
 
     public sealed class CompletionEvidence : IEquatable<CompletionEvidence>
     {
-        public CompletionEvidence(CompletionProfileRef profile, CompletionEvidenceKind kind, DigestValue payloadDigest)
+        public CompletionEvidence(
+            CompletionProfileRef profile,
+            CompletionEvidenceKind kind,
+            DigestValue payloadDigest
+        )
         {
             if (profile.IsDefault)
             {
                 throw new ArgumentException(
-                    "CompletionEvidence requires a non-default profile reference.", nameof(profile));
+                    "CompletionEvidence requires a non-default profile reference.",
+                    nameof(profile)
+                );
             }
 
             if (kind.IsDefault)
             {
                 throw new ArgumentException(
-                    "CompletionEvidence requires a non-default evidence kind.", nameof(kind));
+                    "CompletionEvidence requires a non-default evidence kind.",
+                    nameof(kind)
+                );
             }
 
             Profile = profile;
@@ -65,10 +84,10 @@ namespace SignalRouter.Contracts
         public DigestValue PayloadDigest { get; }
 
         public bool Equals(CompletionEvidence? other) =>
-            other != null &&
-            Profile.Equals(other.Profile) &&
-            Kind.Equals(other.Kind) &&
-            PayloadDigest.Equals(other.PayloadDigest);
+            other != null
+            && Profile.Equals(other.Profile)
+            && Kind.Equals(other.Kind)
+            && PayloadDigest.Equals(other.PayloadDigest);
 
         public override bool Equals(object? obj) => Equals(obj as CompletionEvidence);
 

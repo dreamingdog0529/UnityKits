@@ -6,16 +6,16 @@ namespace SignalRouter.Codec.Shared
     internal sealed class PayloadReader
     {
         private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(
-            encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+            encoderShouldEmitUTF8Identifier: false,
+            throwOnInvalidBytes: true
+        );
 
         private readonly byte[] data;
         private readonly int maxStringLength;
         private int position;
 
         internal PayloadReader(byte[] data)
-            : this(data, int.MaxValue)
-        {
-        }
+            : this(data, int.MaxValue) { }
 
         internal PayloadReader(byte[] data, int maxStringLength)
         {
@@ -31,8 +31,7 @@ namespace SignalRouter.Codec.Shared
         {
             if (Remaining < 1)
             {
-                throw new CodecFormatException(
-                    "Truncated", position, "Unexpected end of payload.");
+                throw new CodecFormatException("Truncated", position, "Unexpected end of payload.");
             }
 
             return data[position++];
@@ -50,26 +49,34 @@ namespace SignalRouter.Codec.Shared
                 if (length == 5)
                 {
                     throw new CodecFormatException(
-                        "VarintOverflow", start, "A varint exceeds five bytes.");
+                        "VarintOverflow",
+                        start,
+                        "A varint exceeds five bytes."
+                    );
                 }
 
                 group = ReadByte();
                 value |= (long)(group & 0x7F) << shift;
                 shift += 7;
                 length++;
-            }
-            while ((group & 0x80) != 0);
+            } while ((group & 0x80) != 0);
 
             if (length > 1 && (group & 0x7F) == 0)
             {
                 throw new CodecFormatException(
-                    "NonMinimalVarint", start, "A varint must use its minimal form.");
+                    "NonMinimalVarint",
+                    start,
+                    "A varint must use its minimal form."
+                );
             }
 
             if (value > int.MaxValue)
             {
                 throw new CodecFormatException(
-                    "VarintOverflow", start, "A varint value exceeds Int32.MaxValue.");
+                    "VarintOverflow",
+                    start,
+                    "A varint value exceeds Int32.MaxValue."
+                );
             }
 
             return (int)value;
@@ -82,13 +89,19 @@ namespace SignalRouter.Codec.Shared
             if (length > maxStringLength)
             {
                 throw new CodecFormatException(
-                    "OverBudget", start, "A string exceeds the caller's string budget.");
+                    "OverBudget",
+                    start,
+                    "A string exceeds the caller's string budget."
+                );
             }
 
             if (length > Remaining)
             {
                 throw new CodecFormatException(
-                    "Truncated", start, "A string length exceeds the remaining payload.");
+                    "Truncated",
+                    start,
+                    "A string length exceeds the remaining payload."
+                );
             }
 
             string text;
@@ -99,7 +112,10 @@ namespace SignalRouter.Codec.Shared
             catch (DecoderFallbackException exception)
             {
                 throw new CodecFormatException(
-                    "InvalidUtf8", position, "A string body is not strict UTF-8: " + exception.Message);
+                    "InvalidUtf8",
+                    position,
+                    "A string body is not strict UTF-8: " + exception.Message
+                );
             }
 
             position += length;
@@ -113,7 +129,10 @@ namespace SignalRouter.Codec.Shared
             if (value > 0x01)
             {
                 throw new CodecFormatException(
-                    "InvalidBoolean", start, "A boolean must be 0x00 or 0x01.");
+                    "InvalidBoolean",
+                    start,
+                    "A boolean must be 0x00 or 0x01."
+                );
             }
 
             return value == 0x01;
@@ -126,7 +145,10 @@ namespace SignalRouter.Codec.Shared
             if (value > 0x01)
             {
                 throw new CodecFormatException(
-                    "InvalidOption", start, "An option discriminator must be 0x00 or 0x01.");
+                    "InvalidOption",
+                    start,
+                    "An option discriminator must be 0x00 or 0x01."
+                );
             }
 
             return value == 0x01;
@@ -137,7 +159,10 @@ namespace SignalRouter.Codec.Shared
             if (Remaining < 8)
             {
                 throw new CodecFormatException(
-                    "Truncated", position, "Unexpected end of payload inside a 64-bit value.");
+                    "Truncated",
+                    position,
+                    "Unexpected end of payload inside a 64-bit value."
+                );
             }
 
             var value = 0L;
@@ -156,7 +181,10 @@ namespace SignalRouter.Codec.Shared
             if (double.IsNaN(value))
             {
                 throw new CodecFormatException(
-                    "NaNFloat", start, "NaN never appears in a canonical payload.");
+                    "NaNFloat",
+                    start,
+                    "NaN never appears in a canonical payload."
+                );
             }
 
             return value;
@@ -169,7 +197,10 @@ namespace SignalRouter.Codec.Shared
             if (count > 0 && (long)count * minimumItemBytes > Remaining)
             {
                 throw new CodecFormatException(
-                    "Truncated", start, "A list count exceeds what the remaining payload can hold.");
+                    "Truncated",
+                    start,
+                    "A list count exceeds what the remaining payload can hold."
+                );
             }
 
             return count;
@@ -180,7 +211,10 @@ namespace SignalRouter.Codec.Shared
             if (Remaining != 0)
             {
                 throw new CodecFormatException(
-                    "TrailingBytes", position, "The payload carries bytes past the canonical content.");
+                    "TrailingBytes",
+                    position,
+                    "The payload carries bytes past the canonical content."
+                );
             }
         }
     }

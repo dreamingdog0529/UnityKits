@@ -16,7 +16,9 @@ namespace SignalRouter.Contracts
             if (type == FieldType.KeyedCollection)
             {
                 throw new ArgumentException(
-                    "Arguments are scalar; keyed collections are observation fields.", nameof(type));
+                    "Arguments are scalar; keyed collections are observation fields.",
+                    nameof(type)
+                );
             }
 
             Name = ContractGrammar.ValidateIdentifier(name, nameof(name));
@@ -34,23 +36,28 @@ namespace SignalRouter.Contracts
         public Sensitivity Sensitivity { get; }
 
         public bool Equals(ArgumentField other) =>
-            string.Equals(Name, other.Name, StringComparison.Ordinal) &&
-            Type == other.Type &&
-            Required == other.Required &&
-            Sensitivity == other.Sensitivity;
+            string.Equals(Name, other.Name, StringComparison.Ordinal)
+            && Type == other.Type
+            && Required == other.Required
+            && Sensitivity == other.Sensitivity;
 
         public override bool Equals(object? obj) => obj is ArgumentField other && Equals(other);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes(StringComparer.Ordinal.GetHashCode(Name), (int)Type);
+            var hash = ContractGrammar.CombineHashes(
+                StringComparer.Ordinal.GetHashCode(Name),
+                (int)Type
+            );
             hash = ContractGrammar.CombineHashes(hash, Required ? 1 : 0);
             return ContractGrammar.CombineHashes(hash, (int)Sensitivity);
         }
 
-        public static bool operator ==(ArgumentField left, ArgumentField right) => left.Equals(right);
+        public static bool operator ==(ArgumentField left, ArgumentField right) =>
+            left.Equals(right);
 
-        public static bool operator !=(ArgumentField left, ArgumentField right) => !left.Equals(right);
+        public static bool operator !=(ArgumentField left, ArgumentField right) =>
+            !left.Equals(right);
     }
 
     public sealed class ArgumentSchema
@@ -73,7 +80,8 @@ namespace SignalRouter.Contracts
             Fields = fields;
         }
 
-        public static ArgumentSchema Empty { get; } = new ArgumentSchema(ValueArray<ArgumentField>.Empty);
+        public static ArgumentSchema Empty { get; } =
+            new ArgumentSchema(ValueArray<ArgumentField>.Empty);
 
         public ValueArray<ArgumentField> Fields { get; }
 

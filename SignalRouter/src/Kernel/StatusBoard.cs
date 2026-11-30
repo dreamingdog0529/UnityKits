@@ -31,7 +31,10 @@ namespace SignalRouter.Kernel
         {
             if (request.IsDefault)
             {
-                throw new ArgumentException("Query requires a non-default RequestId.", nameof(request));
+                throw new ArgumentException(
+                    "Query requires a non-default RequestId.",
+                    nameof(request)
+                );
             }
 
             if (principal == null)

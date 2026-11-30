@@ -12,7 +12,8 @@ namespace SignalRouter.Kernel
             LogicalOrder? causingOrder,
             bool afterGap,
             long logicalTime,
-            ulong entrySequence)
+            ulong entrySequence
+        )
         {
             Revision = revision;
             ContentId = contentId;
@@ -69,8 +70,10 @@ namespace SignalRouter.Kernel
                 throw new ArgumentNullException(nameof(principal));
             }
 
-            if (!options.TryResolveDomain(principal, out var domain) ||
-                !domain.Equals(options.RecordDomain))
+            if (
+                !options.TryResolveDomain(principal, out var domain)
+                || !domain.Equals(options.RecordDomain)
+            )
             {
                 return ValueArray<TimelineEntry>.Empty;
             }
@@ -94,8 +97,10 @@ namespace SignalRouter.Kernel
                 var added = new Retained(entry, blobBytes);
                 retained.Add(added);
                 retainedBytes += blobBytes;
-                while (retained.Count > options.TimelineRetentionEntries ||
-                    retainedBytes > options.TimelineRetentionBytes)
+                while (
+                    retained.Count > options.TimelineRetentionEntries
+                    || retainedBytes > options.TimelineRetentionBytes
+                )
                 {
                     EvictOldestLocked();
                     if (retained.Count == 0)

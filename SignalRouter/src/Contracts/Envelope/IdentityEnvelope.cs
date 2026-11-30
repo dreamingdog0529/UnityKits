@@ -4,13 +4,20 @@ namespace SignalRouter.Contracts
 {
     public sealed class IdentityEnvelope : IEquatable<IdentityEnvelope>
     {
-        public IdentityEnvelope(Principal principal, IngressPath ingress, Provenance provenance, Causality causality)
+        public IdentityEnvelope(
+            Principal principal,
+            IngressPath ingress,
+            Provenance provenance,
+            Causality causality
+        )
         {
             Principal = principal ?? throw new ArgumentNullException(nameof(principal));
             if (ingress.IsDefault)
             {
                 throw new ArgumentException(
-                    "IdentityEnvelope requires a non-default ingress path.", nameof(ingress));
+                    "IdentityEnvelope requires a non-default ingress path.",
+                    nameof(ingress)
+                );
             }
 
             Ingress = ingress;
@@ -27,17 +34,20 @@ namespace SignalRouter.Contracts
         public Causality Causality { get; }
 
         public bool Equals(IdentityEnvelope? other) =>
-            other != null &&
-            Principal.Equals(other.Principal) &&
-            Ingress.Equals(other.Ingress) &&
-            Provenance == other.Provenance &&
-            Causality.Equals(other.Causality);
+            other != null
+            && Principal.Equals(other.Principal)
+            && Ingress.Equals(other.Ingress)
+            && Provenance == other.Provenance
+            && Causality.Equals(other.Causality);
 
         public override bool Equals(object? obj) => Equals(obj as IdentityEnvelope);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes(Principal.GetHashCode(), Ingress.GetHashCode());
+            var hash = ContractGrammar.CombineHashes(
+                Principal.GetHashCode(),
+                Ingress.GetHashCode()
+            );
             hash = ContractGrammar.CombineHashes(hash, (int)Provenance);
             return ContractGrammar.CombineHashes(hash, Causality.GetHashCode());
         }

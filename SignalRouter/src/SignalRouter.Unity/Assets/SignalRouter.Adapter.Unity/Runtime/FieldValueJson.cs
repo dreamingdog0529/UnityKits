@@ -25,7 +25,9 @@ namespace SignalRouter.Adapter.Unity
                     if (double.IsInfinity(number))
                     {
                         throw new ArgumentException(
-                            "A JSON number outside the finite double range has no field value.", nameof(element));
+                            "A JSON number outside the finite double range has no field value.",
+                            nameof(element)
+                        );
                     }
 
                     return FieldValue.Of(number);
@@ -57,7 +59,10 @@ namespace SignalRouter.Adapter.Unity
         {
             if (value.IsDefault)
             {
-                throw new ArgumentException("A default field value has no JSON form.", nameof(value));
+                throw new ArgumentException(
+                    "A default field value has no JSON form.",
+                    nameof(value)
+                );
             }
 
             switch (value.Kind)
@@ -72,14 +77,20 @@ namespace SignalRouter.Adapter.Unity
                     var number = value.AsFloat;
                     if (double.IsInfinity(number))
                     {
-                        throw new ArgumentException("An infinite field value has no JSON form.", nameof(value));
+                        throw new ArgumentException(
+                            "An infinite field value has no JSON form.",
+                            nameof(value)
+                        );
                     }
 
                     return number.ToString("R", CultureInfo.InvariantCulture);
                 case FieldValueKind.Null:
                     return "null";
                 default:
-                    throw new ArgumentOutOfRangeException(nameof(value), "Unknown field value kind.");
+                    throw new ArgumentOutOfRangeException(
+                        nameof(value),
+                        "Unknown field value kind."
+                    );
             }
         }
 

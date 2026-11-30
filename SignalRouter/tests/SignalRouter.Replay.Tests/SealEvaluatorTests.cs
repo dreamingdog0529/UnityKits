@@ -15,12 +15,17 @@ public sealed class SealEvaluatorTests
         return new ReplayAllowlist(
             opened.CompletionBindings,
             opened.StateSourceContracts,
-            ValueArray<PredicateAllowlistEntry>.From(new[]
-            {
-                new PredicateAllowlistEntry(
-                    ReplayArtifactWorld.CountIsFive, ReplayArtifactWorld.CountIsFiveDefinition()),
-            }),
-            ReplayArtifactWorld.Profile());
+            ValueArray<PredicateAllowlistEntry>.From(
+                new[]
+                {
+                    new PredicateAllowlistEntry(
+                        ReplayArtifactWorld.CountIsFive,
+                        ReplayArtifactWorld.CountIsFiveDefinition()
+                    ),
+                }
+            ),
+            ReplayArtifactWorld.Profile()
+        );
     }
 
     private static ValueArray<EvidenceSequence> E8Sequences(byte[] artifact)
@@ -39,7 +44,9 @@ public sealed class SealEvaluatorTests
     }
 
     private static SealEvaluation Evaluate(
-        byte[] artifact, ValueArray<EvidenceSequence>? required = null)
+        byte[] artifact,
+        ValueArray<EvidenceSequence>? required = null
+    )
     {
         return SealEvaluator.Evaluate(
             artifact,
@@ -47,7 +54,8 @@ public sealed class SealEvaluatorTests
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             new ReplayTrustOptions(ArtifactProvenance.Trusted),
-            required ?? ValueArray<EvidenceSequence>.Empty);
+            required ?? ValueArray<EvidenceSequence>.Empty
+        );
     }
 
     [Test]
@@ -93,8 +101,10 @@ public sealed class SealEvaluatorTests
         var evaluation = Evaluate(world.Artifact());
         Assert.That(evaluation.IsSealable, Is.False);
         Assert.That(
-            evaluation.FailedCondition, Is.EqualTo(SealConditions.StrictIneligible),
-            "a case known in advance to be unreplayable is not a test (verification.md §5.2)");
+            evaluation.FailedCondition,
+            Is.EqualTo(SealConditions.StrictIneligible),
+            "a case known in advance to be unreplayable is not a test (verification.md §5.2)"
+        );
     }
 
     [Test]
@@ -109,11 +119,13 @@ public sealed class SealEvaluatorTests
         // 指していない証拠の位置を参照しているケースです。
         var evaluation = Evaluate(
             world.Artifact(),
-            ValueArray<EvidenceSequence>.From(new[] { new EvidenceSequence(9999) }));
+            ValueArray<EvidenceSequence>.From(new[] { new EvidenceSequence(9999) })
+        );
         Assert.That(evaluation.IsSealable, Is.False);
         Assert.That(
             evaluation.FailedCondition,
-            Is.EqualTo(SealConditions.RequiredAssertionNotSatisfied));
+            Is.EqualTo(SealConditions.RequiredAssertionNotSatisfied)
+        );
     }
 
     [Test]
@@ -131,7 +143,8 @@ public sealed class SealEvaluatorTests
         Assert.That(
             evaluation.FailedCondition,
             Is.EqualTo(SealConditions.RequiredAssertionNotSatisfied),
-            "a required assertion must have evaluated Satisfied (§5.2)");
+            "a required assertion must have evaluated Satisfied (§5.2)"
+        );
     }
 
     [Test]
@@ -152,8 +165,7 @@ public sealed class SealEvaluatorTests
         var e8s = E8Sequences(artifact);
         Assert.That(e8s.Count, Is.EqualTo(2));
 
-        var evaluation = Evaluate(
-            artifact, ValueArray<EvidenceSequence>.From(new[] { e8s[0] }));
+        var evaluation = Evaluate(artifact, ValueArray<EvidenceSequence>.From(new[] { e8s[0] }));
         Assert.That(evaluation.IsSealable, Is.True, evaluation.FailedCondition);
     }
 
@@ -172,26 +184,40 @@ public sealed class SealEvaluatorTests
         var drifted = new ReplayAllowlist(
             opened.CompletionBindings,
             opened.StateSourceContracts,
-            ValueArray<PredicateAllowlistEntry>.From(new[]
-            {
-                new PredicateAllowlistEntry(
-                    ReplayArtifactWorld.CountIsFive,
-                    new PredicateDefinition(ValueArray<PredicateClause>.From(new[]
-                    {
-                        new PredicateClause(
-                            new ClauseId("c0"),
-                            new ComparisonExpression(
-                                new FieldPath("sources/inventory/count"),
-                                ComparisonOperator.Eq,
-                                PredicateOperand.Of(6L))),
-                    }))),
-            }),
-            ReplayArtifactWorld.Profile());
+            ValueArray<PredicateAllowlistEntry>.From(
+                new[]
+                {
+                    new PredicateAllowlistEntry(
+                        ReplayArtifactWorld.CountIsFive,
+                        new PredicateDefinition(
+                            ValueArray<PredicateClause>.From(
+                                new[]
+                                {
+                                    new PredicateClause(
+                                        new ClauseId("c0"),
+                                        new ComparisonExpression(
+                                            new FieldPath("sources/inventory/count"),
+                                            ComparisonOperator.Eq,
+                                            PredicateOperand.Of(6L)
+                                        )
+                                    ),
+                                }
+                            )
+                        )
+                    ),
+                }
+            ),
+            ReplayArtifactWorld.Profile()
+        );
 
         var evaluation = SealEvaluator.Evaluate(
-            artifact, ReplayArtifactWorld.Limits, drifted, new ComparisonVocabulary(),
+            artifact,
+            ReplayArtifactWorld.Limits,
+            drifted,
+            new ComparisonVocabulary(),
             new ReplayTrustOptions(ArtifactProvenance.Trusted),
-            ValueArray<EvidenceSequence>.Empty);
+            ValueArray<EvidenceSequence>.Empty
+        );
         Assert.That(evaluation.FailedCondition, Is.EqualTo(SealConditions.ContractPreflight));
     }
 
@@ -202,10 +228,13 @@ public sealed class SealEvaluatorTests
         world.Open();
         world.Close();
         var evaluation = SealEvaluator.Evaluate(
-            world.Artifact(), ReplayArtifactWorld.Limits, AllowlistFor(world.Artifact()),
+            world.Artifact(),
+            ReplayArtifactWorld.Limits,
+            AllowlistFor(world.Artifact()),
             new ComparisonVocabulary(),
             new ReplayTrustOptions(ArtifactProvenance.Untrusted),
-            ValueArray<EvidenceSequence>.Empty);
+            ValueArray<EvidenceSequence>.Empty
+        );
         Assert.That(evaluation.FailedCondition, Is.EqualTo(SealConditions.ArtifactRefused));
     }
 
@@ -216,10 +245,14 @@ public sealed class SealEvaluatorTests
         // あとに来る本物の停止点を隠すこともありません。
         var world = new ReplayArtifactWorld(sensitiveArgument: true);
         world.Open();
-        world.SubmitAndComplete("r-secret", new InvocationPayload(ValueArray<NamedField>.From(new[]
-        {
-            new NamedField("token", FieldValue.Of("hunter2")),
-        })));
+        world.SubmitAndComplete(
+            "r-secret",
+            new InvocationPayload(
+                ValueArray<NamedField>.From(
+                    new[] { new NamedField("token", FieldValue.Of("hunter2")) }
+                )
+            )
+        );
         world.Close();
 
         var evaluation = Evaluate(world.Artifact());
@@ -241,14 +274,22 @@ public sealed class SealEvaluatorTests
         var artifact = world.Artifact();
 
         var scan = ReplayPreScan.Scan(
-            artifact, ReplayArtifactWorld.Limits, AllowlistFor(artifact),
-            new ComparisonVocabulary(), null, new ReplayTrustOptions(ArtifactProvenance.Trusted));
+            artifact,
+            ReplayArtifactWorld.Limits,
+            AllowlistFor(artifact),
+            new ComparisonVocabulary(),
+            null,
+            new ReplayTrustOptions(ArtifactProvenance.Trusted)
+        );
         Assert.That(scan.Plan!.Stop!.Kind, Is.EqualTo(ReplayStopKind.CancellationTiming));
         Assert.That(
             scan.Plan.Stop.Incomparability,
-            Is.EqualTo((IncomparableReason?)IncomparableReason.CancellationTiming));
+            Is.EqualTo((IncomparableReason?)IncomparableReason.CancellationTiming)
+        );
 
         Assert.That(
-            Evaluate(artifact).FailedCondition, Is.EqualTo(SealConditions.StrictIneligible));
+            Evaluate(artifact).FailedCondition,
+            Is.EqualTo(SealConditions.StrictIneligible)
+        );
     }
 }

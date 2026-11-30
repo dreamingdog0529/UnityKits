@@ -8,7 +8,8 @@ namespace SignalRouter.Contracts
 
         public MaterializationLookup(ObservationMaterialization materialization)
         {
-            this.materialization = materialization ?? throw new ArgumentNullException(nameof(materialization));
+            this.materialization = materialization
+                ?? throw new ArgumentNullException(nameof(materialization));
         }
 
         public ObservationBasis Basis => materialization.Basis;
@@ -23,7 +24,11 @@ namespace SignalRouter.Contracts
                 var key = NextSegment(ref remaining);
                 var kind = NextSegment(ref remaining);
                 var name = NextSegment(ref remaining);
-                if (remaining.Length == 0 && !name.IsEmpty && kind.SequenceEqual("attributes".AsSpan()))
+                if (
+                    remaining.Length == 0
+                    && !name.IsEmpty
+                    && kind.SequenceEqual("attributes".AsSpan())
+                )
                 {
                     if (!TryFindNode(key, out var node))
                     {
@@ -103,7 +108,11 @@ namespace SignalRouter.Contracts
             return segment;
         }
 
-        private FieldLookup LookupSource(FieldPath path, ReadOnlySpan<char> sourceKey, ReadOnlySpan<char> fieldName)
+        private FieldLookup LookupSource(
+            FieldPath path,
+            ReadOnlySpan<char> sourceKey,
+            ReadOnlySpan<char> fieldName
+        )
         {
             if (!TryFindSource(sourceKey, out var source))
             {
@@ -156,7 +165,9 @@ namespace SignalRouter.Contracts
             while (low <= high)
             {
                 var middle = low + ((high - low) >> 1);
-                var comparison = nodes[middle].Key.Value.AsSpan().CompareTo(key, StringComparison.Ordinal);
+                var comparison = nodes[middle]
+                    .Key.Value.AsSpan()
+                    .CompareTo(key, StringComparison.Ordinal);
                 if (comparison == 0)
                 {
                     node = nodes[middle];
@@ -186,7 +197,9 @@ namespace SignalRouter.Contracts
             while (low <= high)
             {
                 var middle = low + ((high - low) >> 1);
-                var comparison = sources[middle].Key.Value.AsSpan().CompareTo(key, StringComparison.Ordinal);
+                var comparison = sources[middle]
+                    .Key.Value.AsSpan()
+                    .CompareTo(key, StringComparison.Ordinal);
                 if (comparison == 0)
                 {
                     source = sources[middle];

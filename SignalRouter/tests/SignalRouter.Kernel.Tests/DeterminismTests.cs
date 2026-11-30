@@ -15,8 +15,15 @@ public sealed class DeterminismTests
         var first = fixture.Submit("r1");
         var hidden = fixture.Submit("g1", targetKey: "secret");
         fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(
-            new CompletionEvidence(KernelFixture.Applied, CompletionEvidenceKind.Applied, default)));
+        fixture.Executor.CompleteLast(
+            EffectResolution.Succeeded(
+                new CompletionEvidence(
+                    KernelFixture.Applied,
+                    CompletionEvidenceKind.Applied,
+                    default
+                )
+            )
+        );
         fixture.PublishInventory(3);
         var second = fixture.Submit("r2");
         fixture.PumpUntilIdle();

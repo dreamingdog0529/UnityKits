@@ -32,7 +32,9 @@ namespace SignalRouter.Contracts
             if (reason.IsDefault)
             {
                 throw new ArgumentException(
-                    "An Unevaluable outcome requires a reason.", nameof(reason));
+                    "An Unevaluable outcome requires a reason.",
+                    nameof(reason)
+                );
             }
 
             return new PredicateEvaluationOutcome(PredicateEvaluationKind.Unevaluable, reason);
@@ -43,19 +45,32 @@ namespace SignalRouter.Contracts
         public UnevaluableReason Reason =>
             Kind == PredicateEvaluationKind.Unevaluable
                 ? reason
-                : throw new InvalidOperationException("Only an Unevaluable outcome carries a reason.");
+                : throw new InvalidOperationException(
+                    "Only an Unevaluable outcome carries a reason."
+                );
 
-        public bool Equals(PredicateEvaluationOutcome other) => Kind == other.Kind && reason.Equals(other.reason);
+        public bool Equals(PredicateEvaluationOutcome other) =>
+            Kind == other.Kind && reason.Equals(other.reason);
 
-        public override bool Equals(object? obj) => obj is PredicateEvaluationOutcome other && Equals(other);
+        public override bool Equals(object? obj) =>
+            obj is PredicateEvaluationOutcome other && Equals(other);
 
-        public override int GetHashCode() => ContractGrammar.CombineHashes((int)Kind, reason.GetHashCode());
+        public override int GetHashCode() =>
+            ContractGrammar.CombineHashes((int)Kind, reason.GetHashCode());
 
         public override string ToString() =>
-            Kind == PredicateEvaluationKind.Unevaluable ? $"Unevaluable({reason})" : Kind.ToString();
+            Kind == PredicateEvaluationKind.Unevaluable
+                ? $"Unevaluable({reason})"
+                : Kind.ToString();
 
-        public static bool operator ==(PredicateEvaluationOutcome left, PredicateEvaluationOutcome right) => left.Equals(right);
+        public static bool operator ==(
+            PredicateEvaluationOutcome left,
+            PredicateEvaluationOutcome right
+        ) => left.Equals(right);
 
-        public static bool operator !=(PredicateEvaluationOutcome left, PredicateEvaluationOutcome right) => !left.Equals(right);
+        public static bool operator !=(
+            PredicateEvaluationOutcome left,
+            PredicateEvaluationOutcome right
+        ) => !left.Equals(right);
     }
 }

@@ -26,7 +26,9 @@ internal sealed class CompletenessReferenceModel
     public bool RootTruncated { get; }
 
     private CompletenessReferenceModel(
-        List<(string, CompletenessReason)> entries, bool rootTruncated)
+        List<(string, CompletenessReason)> entries,
+        bool rootTruncated
+    )
     {
         this.entries = entries;
         RootTruncated = rootTruncated;
@@ -35,7 +37,8 @@ internal sealed class CompletenessReferenceModel
     public static CompletenessReferenceModel Build(
         IReadOnlyList<(string Region, CompletenessReason Reason)> input,
         int maxEntries,
-        bool rootTruncated)
+        bool rootTruncated
+    )
     {
         var unique = new SortedDictionary<string, CompletenessReason>(StringComparer.Ordinal);
         foreach (var (region, reason) in input)
@@ -48,8 +51,8 @@ internal sealed class CompletenessReferenceModel
         {
             rootTruncated = true;
             budget = maxEntries - 1;
-            var foldOrder = unique.Keys
-                .OrderByDescending(region => Segments(region).Length)
+            var foldOrder = unique
+                .Keys.OrderByDescending(region => Segments(region).Length)
                 .ThenByDescending(region => region, StringComparer.Ordinal)
                 .ToList();
             foreach (var region in foldOrder)
@@ -64,7 +67,9 @@ internal sealed class CompletenessReferenceModel
         }
 
         return new CompletenessReferenceModel(
-            unique.Select(pair => (pair.Key, pair.Value)).ToList(), rootTruncated);
+            unique.Select(pair => (pair.Key, pair.Value)).ToList(),
+            rootTruncated
+        );
     }
 
     public IReadOnlyList<(string Region, CompletenessReason Reason)> Entries => entries;
@@ -109,8 +114,10 @@ internal sealed class CompletenessReferenceModel
         foreach (var (region, _) in entries)
         {
             var entrySegments = Segments(region);
-            if (IsSegmentPrefix(prefixSegments, entrySegments) ||
-                IsSegmentPrefix(entrySegments, prefixSegments))
+            if (
+                IsSegmentPrefix(prefixSegments, entrySegments)
+                || IsSegmentPrefix(entrySegments, prefixSegments)
+            )
             {
                 return false;
             }

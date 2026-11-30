@@ -24,14 +24,16 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => value == null;
 
-        public string Value => value ?? throw new InvalidOperationException(
-            "A default NodeRole carries no value.");
+        public string Value =>
+            value ?? throw new InvalidOperationException("A default NodeRole carries no value.");
 
-        public bool Equals(NodeRole other) => string.Equals(value, other.value, StringComparison.Ordinal);
+        public bool Equals(NodeRole other) =>
+            string.Equals(value, other.value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is NodeRole other && Equals(other);
 
-        public override int GetHashCode() => value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
+        public override int GetHashCode() =>
+            value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
 
         public override string ToString() => value ?? "(default)";
 
@@ -47,7 +49,10 @@ namespace SignalRouter.Contracts
             Name = ContractGrammar.ValidateIdentifier(name, nameof(name));
             if (value.IsDefault)
             {
-                throw new ArgumentException("Attribute requires a non-default value.", nameof(value));
+                throw new ArgumentException(
+                    "Attribute requires a non-default value.",
+                    nameof(value)
+                );
             }
 
             Value = value;
@@ -61,22 +66,26 @@ namespace SignalRouter.Contracts
         public Sensitivity Sensitivity { get; }
 
         public bool Equals(NodeAttribute other) =>
-            string.Equals(Name, other.Name, StringComparison.Ordinal) &&
-            Value.Equals(other.Value) &&
-            Sensitivity == other.Sensitivity;
+            string.Equals(Name, other.Name, StringComparison.Ordinal)
+            && Value.Equals(other.Value)
+            && Sensitivity == other.Sensitivity;
 
         public override bool Equals(object? obj) => obj is NodeAttribute other && Equals(other);
 
         public override int GetHashCode()
         {
             var hash = ContractGrammar.CombineHashes(
-                StringComparer.Ordinal.GetHashCode(Name), Value.GetHashCode());
+                StringComparer.Ordinal.GetHashCode(Name),
+                Value.GetHashCode()
+            );
             return ContractGrammar.CombineHashes(hash, (int)Sensitivity);
         }
 
-        public static bool operator ==(NodeAttribute left, NodeAttribute right) => left.Equals(right);
+        public static bool operator ==(NodeAttribute left, NodeAttribute right) =>
+            left.Equals(right);
 
-        public static bool operator !=(NodeAttribute left, NodeAttribute right) => !left.Equals(right);
+        public static bool operator !=(NodeAttribute left, NodeAttribute right) =>
+            !left.Equals(right);
     }
 
     public readonly struct CapabilityDeclaration : IEquatable<CapabilityDeclaration>
@@ -86,7 +95,9 @@ namespace SignalRouter.Contracts
             if (contract.IsDefault)
             {
                 throw new ArgumentException(
-                    "Declaration requires a non-default contract reference.", nameof(contract));
+                    "Declaration requires a non-default contract reference.",
+                    nameof(contract)
+                );
             }
 
             Contract = contract;
@@ -100,14 +111,17 @@ namespace SignalRouter.Contracts
         public bool Equals(CapabilityDeclaration other) =>
             Contract.Equals(other.Contract) && InitiallyAvailable == other.InitiallyAvailable;
 
-        public override bool Equals(object? obj) => obj is CapabilityDeclaration other && Equals(other);
+        public override bool Equals(object? obj) =>
+            obj is CapabilityDeclaration other && Equals(other);
 
         public override int GetHashCode() =>
             ContractGrammar.CombineHashes(Contract.GetHashCode(), InitiallyAvailable ? 1 : 0);
 
-        public static bool operator ==(CapabilityDeclaration left, CapabilityDeclaration right) => left.Equals(right);
+        public static bool operator ==(CapabilityDeclaration left, CapabilityDeclaration right) =>
+            left.Equals(right);
 
-        public static bool operator !=(CapabilityDeclaration left, CapabilityDeclaration right) => !left.Equals(right);
+        public static bool operator !=(CapabilityDeclaration left, CapabilityDeclaration right) =>
+            !left.Equals(right);
     }
 
     public sealed class NodeRegistration
@@ -118,21 +132,31 @@ namespace SignalRouter.Contracts
             AuthorKey? parent,
             ValueArray<NodeAttribute> attributes,
             ValueArray<CapabilityDeclaration> capabilities,
-            ExposurePolicy exposure)
+            ExposurePolicy exposure
+        )
         {
             if (authorKey.HasValue && authorKey.Value.IsDefault)
             {
-                throw new ArgumentException("A present AuthorKey must be non-default.", nameof(authorKey));
+                throw new ArgumentException(
+                    "A present AuthorKey must be non-default.",
+                    nameof(authorKey)
+                );
             }
 
             if (role.IsDefault)
             {
-                throw new ArgumentException("Registration requires a non-default role.", nameof(role));
+                throw new ArgumentException(
+                    "Registration requires a non-default role.",
+                    nameof(role)
+                );
             }
 
             if (parent.HasValue && parent.Value.IsDefault)
             {
-                throw new ArgumentException("A present parent key must be non-default.", nameof(parent));
+                throw new ArgumentException(
+                    "A present parent key must be non-default.",
+                    nameof(parent)
+                );
             }
 
             var attributeNames = new HashSet<string>(StringComparer.Ordinal);
@@ -140,7 +164,10 @@ namespace SignalRouter.Contracts
             {
                 if (!attributeNames.Add(attribute.Name))
                 {
-                    throw new ArgumentException("Attribute names must be unique.", nameof(attributes));
+                    throw new ArgumentException(
+                        "Attribute names must be unique.",
+                        nameof(attributes)
+                    );
                 }
             }
 
@@ -150,7 +177,9 @@ namespace SignalRouter.Contracts
                 if (!contracts.Add(capability.Contract))
                 {
                     throw new ArgumentException(
-                        "Capability contracts must be unique per node.", nameof(capabilities));
+                        "Capability contracts must be unique per node.",
+                        nameof(capabilities)
+                    );
                 }
             }
 

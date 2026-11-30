@@ -38,7 +38,6 @@ namespace SignalRouter.AdapterSdk
         void Detach();
     }
 
-
     public interface IBootstrapRegistry
     {
         NodeRef RegisterNode(NodeRegistration registration);
@@ -47,7 +46,10 @@ namespace SignalRouter.AdapterSdk
 
         void RegisterStateSource(StateSourceRegistration registration);
 
-        void RegisterPredicateContract(PredicateContractRef contract, PredicateDefinition definition);
+        void RegisterPredicateContract(
+            PredicateContractRef contract,
+            PredicateDefinition definition
+        );
 
         void RegisterViewContract(ViewContractDescriptor descriptor);
     }
@@ -66,7 +68,10 @@ namespace SignalRouter.AdapterSdk
 
         public static RegistrationReceipt Failure(string failureCode) =>
             new RegistrationReceipt(
-                false, null, ContractGrammar.ValidateCode(failureCode, nameof(failureCode)));
+                false,
+                null,
+                ContractGrammar.ValidateCode(failureCode, nameof(failureCode))
+            );
 
         public bool Succeeded { get; }
 
@@ -86,10 +91,18 @@ namespace SignalRouter.AdapterSdk
 
         void Unregister(NodeRef node, IRegistrationObserver? observer);
 
-        void UpdateAttributes(NodeRef node, ValueArray<NodeAttribute> updates, IRegistrationObserver? observer);
+        void UpdateAttributes(
+            NodeRef node,
+            ValueArray<NodeAttribute> updates,
+            IRegistrationObserver? observer
+        );
 
         void SetCapabilityAvailability(
-            NodeRef node, CapabilityContractRef capability, bool available, IRegistrationObserver? observer);
+            NodeRef node,
+            CapabilityContractRef capability,
+            bool available,
+            IRegistrationObserver? observer
+        );
     }
 
     public interface IIngressSink

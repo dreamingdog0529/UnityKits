@@ -13,12 +13,19 @@ namespace SignalRouter.Contracts
 
     public sealed class Causality : IEquatable<Causality>
     {
-        private static readonly Causality RootInstance =
-            new Causality(CausalityKind.Root, null, null);
+        private static readonly Causality RootInstance = new Causality(
+            CausalityKind.Root,
+            null,
+            null
+        );
 
         private readonly ContinuationLink? continuation;
 
-        private Causality(CausalityKind kind, ContinuationLink? continuation, string? externalTriggerHint)
+        private Causality(
+            CausalityKind kind,
+            ContinuationLink? continuation,
+            string? externalTriggerHint
+        )
         {
             Kind = kind;
             this.continuation = continuation;
@@ -38,7 +45,9 @@ namespace SignalRouter.Contracts
             if (link.IsDefault)
             {
                 throw new ArgumentException(
-                    "Continuation causality requires a non-default link.", nameof(link));
+                    "Continuation causality requires a non-default link.",
+                    nameof(link)
+                );
             }
 
             return new Causality(CausalityKind.Continuation, link, null);
@@ -55,22 +64,26 @@ namespace SignalRouter.Contracts
         }
 
         public bool Equals(Causality? other) =>
-            other != null &&
-            Kind == other.Kind &&
-            Nullable.Equals(continuation, other.continuation) &&
-            string.Equals(ExternalTriggerHint, other.ExternalTriggerHint, StringComparison.Ordinal);
+            other != null
+            && Kind == other.Kind
+            && Nullable.Equals(continuation, other.continuation)
+            && string.Equals(
+                ExternalTriggerHint,
+                other.ExternalTriggerHint,
+                StringComparison.Ordinal
+            );
 
         public override bool Equals(object? obj) => Equals(obj as Causality);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes(
-                (int)Kind, continuation?.GetHashCode() ?? 0);
+            var hash = ContractGrammar.CombineHashes((int)Kind, continuation?.GetHashCode() ?? 0);
             return ContractGrammar.CombineHashes(
                 hash,
                 ExternalTriggerHint == null
                     ? 0
-                    : StringComparer.Ordinal.GetHashCode(ExternalTriggerHint));
+                    : StringComparer.Ordinal.GetHashCode(ExternalTriggerHint)
+            );
         }
 
         public override string ToString() =>

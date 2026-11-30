@@ -9,7 +9,8 @@ namespace SignalRouter.Contracts
             VisibleTo = visibleTo;
         }
 
-        public static ExposurePolicy Hidden { get; } = new ExposurePolicy(ValueArray<SecurityDomainId>.Empty);
+        public static ExposurePolicy Hidden { get; } =
+            new ExposurePolicy(ValueArray<SecurityDomainId>.Empty);
 
         public ValueArray<SecurityDomainId> VisibleTo { get; }
 

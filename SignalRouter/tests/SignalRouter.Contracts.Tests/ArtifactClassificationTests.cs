@@ -11,12 +11,14 @@ public sealed class ArtifactClassificationTests
         var baseNotDurable = new EvidenceFixture().Open().Build(baseSnapshotDurable: false);
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(baseNotDurable).Outcome,
-            Is.EqualTo(RecordingOutcome.OpenFailed));
+            Is.EqualTo(RecordingOutcome.OpenFailed)
+        );
 
         var noOpen = new EvidenceFixture().Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(noOpen).Outcome,
-            Is.EqualTo(RecordingOutcome.OpenFailed));
+            Is.EqualTo(RecordingOutcome.OpenFailed)
+        );
     }
 
     [Test]
@@ -49,7 +51,8 @@ public sealed class ArtifactClassificationTests
 
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.SizeLimit)));
+            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.SizeLimit))
+        );
     }
 
     [Test]
@@ -65,7 +68,8 @@ public sealed class ArtifactClassificationTests
 
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
     }
 
     [Test]
@@ -73,21 +77,21 @@ public sealed class ArtifactClassificationTests
     {
         // 5行目です。「E7 はあるけれど閉じ方の検証が失敗する | Interrupted（改ざんされたか、
         // ちぎれたもの。Completed にはならない）」。再計算できる両方の形を見ます。
-        var wrongCount = new EvidenceFixture()
-            .Open()
-            .Close(declaredEventCountOverride: 99)
-            .Build();
+        var wrongCount = new EvidenceFixture().Open().Close(declaredEventCountOverride: 99).Build();
         var wrongCountClassification = EvidenceSemantics.ClassifyArtifact(wrongCount);
         Assert.That(wrongCountClassification.Outcome, Is.EqualTo(RecordingOutcome.Interrupted));
-        Assert.That(wrongCountClassification.Closure, Is.EqualTo(ClosureCheckResult.EventCountMismatch));
+        Assert.That(
+            wrongCountClassification.Closure,
+            Is.EqualTo(ClosureCheckResult.EventCountMismatch)
+        );
 
-        var unreachable = new EvidenceFixture()
-            .Open()
-            .Close(omitReachableContentId: true)
-            .Build();
+        var unreachable = new EvidenceFixture().Open().Close(omitReachableContentId: true).Build();
         var unreachableClassification = EvidenceSemantics.ClassifyArtifact(unreachable);
         Assert.That(unreachableClassification.Outcome, Is.EqualTo(RecordingOutcome.Interrupted));
-        Assert.That(unreachableClassification.Closure, Is.EqualTo(ClosureCheckResult.UnreachableContentId));
+        Assert.That(
+            unreachableClassification.Closure,
+            Is.EqualTo(ClosureCheckResult.UnreachableContentId)
+        );
     }
 
     [Test]
@@ -95,14 +99,14 @@ public sealed class ArtifactClassificationTests
     {
         // §5.9 は到達できる集合を正確に定義しています。参照されていない余分な ContentId を
         // 持った申告は、検証が通りません。
-        var facts = new EvidenceFixture()
-            .Open()
-            .Close(extraDeclaredContentId: true)
-            .Build();
+        var facts = new EvidenceFixture().Open().Close(extraDeclaredContentId: true).Build();
 
         var classification = EvidenceSemantics.ClassifyArtifact(facts);
         Assert.That(classification.Outcome, Is.EqualTo(RecordingOutcome.Interrupted));
-        Assert.That(classification.Closure, Is.EqualTo(ClosureCheckResult.SurplusDeclaredContentId));
+        Assert.That(
+            classification.Closure,
+            Is.EqualTo(ClosureCheckResult.SurplusDeclaredContentId)
+        );
     }
 
     [Test]
@@ -110,14 +114,12 @@ public sealed class ArtifactClassificationTests
     {
         // コーデックの層の完全性（blob の存在やダイジェスト）は、渡される事実です。それが失敗
         // すると、アーティファクトが Completed になることはありません（§5.9、§6.3）。
-        var facts = new EvidenceFixture()
-            .Open()
-            .Close()
-            .Build(externalIntegrityFailure: true);
+        var facts = new EvidenceFixture().Open().Close().Build(externalIntegrityFailure: true);
 
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
     }
 
     [Test]
@@ -125,16 +127,12 @@ public sealed class ArtifactClassificationTests
     {
         // §6.3 の優先順位です。「R1 か R3 に反する証拠の上で Completed を申告する E7 は、
         // Interrupted と読みます」。
-        var facts = new EvidenceFixture()
-            .Open()
-            .Admit("r1")
-            .Permit("r1")
-            .Close()
-            .Build();
+        var facts = new EvidenceFixture().Open().Admit("r1").Permit("r1").Close().Build();
 
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
     }
 
     [Test]
@@ -146,26 +144,25 @@ public sealed class ArtifactClassificationTests
             .Open()
             .Close(
                 RecordingCloseReason.Incomplete(IncompleteReason.SinkFault),
-                declaredEventCountOverride: 42)
+                declaredEventCountOverride: 42
+            )
             .Build();
 
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
     }
 
     [Test]
     public void CutsAfterTheCloseFenceReadInterrupted()
     {
         // E7 は閉じる側のフェンスです（§5.9）。それを越えて追加された証拠は、ちぎれたものです。
-        var facts = new EvidenceFixture()
-            .Open()
-            .Close()
-            .Admit("late")
-            .Build();
+        var facts = new EvidenceFixture().Open().Close().Admit("late").Build();
 
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
     }
 }

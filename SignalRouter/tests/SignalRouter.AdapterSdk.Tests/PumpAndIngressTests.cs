@@ -11,10 +11,12 @@ public sealed class PumpAndIngressTests
     {
         var budget = new PumpBudget(8, deadline: 1000, new LogicalTime(50), FramePhase.Update);
         Assert.That(budget.MaxTurns, Is.EqualTo(8));
-        AssertEx.Throws<ArgumentOutOfRangeException>(() => _ = new PumpBudget(
-            0, 1000, new LogicalTime(50), FramePhase.Update));
-        AssertEx.Throws<ArgumentException>(() => _ = new PumpBudget(
-            8, 1000, new LogicalTime(50), default));
+        AssertEx.Throws<ArgumentOutOfRangeException>(() =>
+            _ = new PumpBudget(0, 1000, new LogicalTime(50), FramePhase.Update)
+        );
+        AssertEx.Throws<ArgumentException>(() =>
+            _ = new PumpBudget(8, 1000, new LogicalTime(50), default)
+        );
     }
 
     [Test]
@@ -27,13 +29,16 @@ public sealed class PumpAndIngressTests
             sourcePublicationQueueDepth: 0,
             mutationQueueDepth: 2,
             awaitingAdapterCompletion: true,
-            awaitingFramePhase: FramePhase.LateUpdate);
+            awaitingFramePhase: FramePhase.LateUpdate
+        );
         Assert.That(report.AwaitingFramePhase, Is.EqualTo(FramePhase.LateUpdate));
 
-        AssertEx.Throws<ArgumentOutOfRangeException>(() => _ = new PumpReport(
-            -1, false, 0, 0, 0, false, null));
-        AssertEx.Throws<ArgumentException>(() => _ = new PumpReport(
-            0, false, 0, 0, 0, false, default(FramePhase)));
+        AssertEx.Throws<ArgumentOutOfRangeException>(() =>
+            _ = new PumpReport(-1, false, 0, 0, 0, false, null)
+        );
+        AssertEx.Throws<ArgumentException>(() =>
+            _ = new PumpReport(0, false, 0, 0, 0, false, default(FramePhase))
+        );
     }
 
     [Test]
@@ -54,30 +59,43 @@ public sealed class PumpAndIngressTests
             TargetReference.ForKey(new AuthorKey("save")),
             InvocationPayload.Empty,
             SdkTestData.Envelope,
-            observer: null);
+            observer: null
+        );
         Assert.That(submission.Observer, Is.Null);
-        AssertEx.Throws<ArgumentException>(() => _ = new IntentSubmission(
-            default, SdkTestData.Capability, TargetReference.ForKey(new AuthorKey("save")),
-            InvocationPayload.Empty, SdkTestData.Envelope, null));
+        AssertEx.Throws<ArgumentException>(() =>
+            _ = new IntentSubmission(
+                default,
+                SdkTestData.Capability,
+                TargetReference.ForKey(new AuthorKey("save")),
+                InvocationPayload.Empty,
+                SdkTestData.Envelope,
+                null
+            )
+        );
     }
 
     [Test]
     public void SourceDocumentsHaveUniqueFieldsAndPublicationsCarryCausation()
     {
-        AssertEx.Throws<ArgumentException>(() => _ = new SourceDocument(
-            ValueArray<NamedField>.From(new[]
-            {
-                new NamedField("count", FieldValue.Of(1L)),
-                new NamedField("count", FieldValue.Of(2L)),
-            })));
+        AssertEx.Throws<ArgumentException>(() =>
+            _ = new SourceDocument(
+                ValueArray<NamedField>.From(
+                    new[]
+                    {
+                        new NamedField("count", FieldValue.Of(1L)),
+                        new NamedField("count", FieldValue.Of(2L)),
+                    }
+                )
+            )
+        );
 
         var publication = new SourcePublication(
             new StateSourceKey("inventory"),
-            new SourceDocument(ValueArray<NamedField>.From(new[]
-            {
-                new NamedField("count", FieldValue.Of(1L)),
-            })),
-            EventCausation.OfRequest(SdkTestData.Request("r1")));
+            new SourceDocument(
+                ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(1L)) })
+            ),
+            EventCausation.OfRequest(SdkTestData.Request("r1"))
+        );
         Assert.That(publication.Causation.Kind, Is.EqualTo(EventCausationKind.Request));
     }
 
@@ -86,7 +104,9 @@ public sealed class PumpAndIngressTests
     {
         var report = new ObservedExternalReport("native-toggle", SdkTestData.Node(4), null);
         Assert.That(report.AuthorKey, Is.Null);
-        AssertEx.Throws<ArgumentNullException>(() => _ = new ObservedExternalReport(null!, null, null));
+        AssertEx.Throws<ArgumentNullException>(() =>
+            _ = new ObservedExternalReport(null!, null, null)
+        );
     }
 
     [Test]

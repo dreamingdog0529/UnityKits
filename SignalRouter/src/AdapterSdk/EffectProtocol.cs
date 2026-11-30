@@ -9,12 +9,18 @@ namespace SignalRouter.AdapterSdk
         {
             if (request.IsDefault)
             {
-                throw new ArgumentException("Permit requires a non-default RequestId.", nameof(request));
+                throw new ArgumentException(
+                    "Permit requires a non-default RequestId.",
+                    nameof(request)
+                );
             }
 
             if (incarnation.IsDefault)
             {
-                throw new ArgumentException("Permit requires a non-default incarnation.", nameof(incarnation));
+                throw new ArgumentException(
+                    "Permit requires a non-default incarnation.",
+                    nameof(incarnation)
+                );
             }
 
             Request = request;
@@ -31,9 +37,9 @@ namespace SignalRouter.AdapterSdk
         public bool IsDefault => Request.IsDefault;
 
         public bool Equals(EffectPermitToken other) =>
-            Request.Equals(other.Request) &&
-            Incarnation.Equals(other.Incarnation) &&
-            Nonce == other.Nonce;
+            Request.Equals(other.Request)
+            && Incarnation.Equals(other.Incarnation)
+            && Nonce == other.Nonce;
 
         public override bool Equals(object? obj) => obj is EffectPermitToken other && Equals(other);
 
@@ -46,9 +52,11 @@ namespace SignalRouter.AdapterSdk
 
         public override string ToString() => IsDefault ? "(default)" : $"permit:{Request}#{Nonce}";
 
-        public static bool operator ==(EffectPermitToken left, EffectPermitToken right) => left.Equals(right);
+        public static bool operator ==(EffectPermitToken left, EffectPermitToken right) =>
+            left.Equals(right);
 
-        public static bool operator !=(EffectPermitToken left, EffectPermitToken right) => !left.Equals(right);
+        public static bool operator !=(EffectPermitToken left, EffectPermitToken right) =>
+            !left.Equals(right);
     }
 
     public sealed class EffectRequest
@@ -58,21 +66,31 @@ namespace SignalRouter.AdapterSdk
             InvocationPayload payload,
             NodeRef target,
             EffectPermitToken permit,
-            CompletionProfileRef profile)
+            CompletionProfileRef profile
+        )
         {
             if (target.IsDefault)
             {
-                throw new ArgumentException("Effect request requires a non-default target.", nameof(target));
+                throw new ArgumentException(
+                    "Effect request requires a non-default target.",
+                    nameof(target)
+                );
             }
 
             if (permit.IsDefault)
             {
-                throw new ArgumentException("Effect request requires a non-default permit.", nameof(permit));
+                throw new ArgumentException(
+                    "Effect request requires a non-default permit.",
+                    nameof(permit)
+                );
             }
 
             if (profile.IsDefault)
             {
-                throw new ArgumentException("Effect request requires a non-default profile.", nameof(profile));
+                throw new ArgumentException(
+                    "Effect request requires a non-default profile.",
+                    nameof(profile)
+                );
             }
 
             Invocation = invocation ?? throw new ArgumentNullException(nameof(invocation));
@@ -109,7 +127,10 @@ namespace SignalRouter.AdapterSdk
         {
             if (code.IsDefault)
             {
-                throw new ArgumentException("A refusal requires a stable fault code.", nameof(code));
+                throw new ArgumentException(
+                    "A refusal requires a stable fault code.",
+                    nameof(code)
+                );
             }
 
             return new EffectAdoption(false, code);
@@ -127,14 +148,15 @@ namespace SignalRouter.AdapterSdk
 
         public override bool Equals(object? obj) => obj is EffectAdoption other && Equals(other);
 
-        public override int GetHashCode() =>
-            ((IsAdopted ? 1 : 0) * 397) ^ refusal.GetHashCode();
+        public override int GetHashCode() => ((IsAdopted ? 1 : 0) * 397) ^ refusal.GetHashCode();
 
         public override string ToString() => IsAdopted ? "Adopted" : $"Refused({refusal})";
 
-        public static bool operator ==(EffectAdoption left, EffectAdoption right) => left.Equals(right);
+        public static bool operator ==(EffectAdoption left, EffectAdoption right) =>
+            left.Equals(right);
 
-        public static bool operator !=(EffectAdoption left, EffectAdoption right) => !left.Equals(right);
+        public static bool operator !=(EffectAdoption left, EffectAdoption right) =>
+            !left.Equals(right);
     }
 
     public enum EffectResolutionKind
@@ -156,7 +178,8 @@ namespace SignalRouter.AdapterSdk
             CompletionEvidence? evidence,
             FaultCode faultCode,
             CancellationPhase cancellationPhase,
-            string? cancellationDisposition)
+            string? cancellationDisposition
+        )
         {
             Kind = kind;
             this.evidence = evidence;
@@ -172,7 +195,13 @@ namespace SignalRouter.AdapterSdk
                 throw new ArgumentNullException(nameof(evidence));
             }
 
-            return new EffectResolution(EffectResolutionKind.Succeeded, evidence, default, default, null);
+            return new EffectResolution(
+                EffectResolutionKind.Succeeded,
+                evidence,
+                default,
+                default,
+                null
+            );
         }
 
         public static EffectResolution Faulted(FaultCode code)
@@ -191,12 +220,17 @@ namespace SignalRouter.AdapterSdk
             {
                 throw new ArgumentException(
                     "An adopted effect cannot cancel BeforeEffect; pre-permit cancellation never reaches the executor.",
-                    nameof(phase));
+                    nameof(phase)
+                );
             }
 
             return new EffectResolution(
-                EffectResolutionKind.Cancelled, null, default, phase,
-                ContractGrammar.ValidateCode(disposition, nameof(disposition)));
+                EffectResolutionKind.Cancelled,
+                null,
+                default,
+                phase,
+                ContractGrammar.ValidateCode(disposition, nameof(disposition))
+            );
         }
 
         public EffectResolutionKind Kind { get; }
@@ -204,7 +238,9 @@ namespace SignalRouter.AdapterSdk
         public CompletionEvidence CompletionEvidence =>
             Kind == EffectResolutionKind.Succeeded
                 ? evidence!
-                : throw new InvalidOperationException("Only a success carries completion evidence.");
+                : throw new InvalidOperationException(
+                    "Only a success carries completion evidence."
+                );
 
         public FaultCode FaultCode =>
             Kind == EffectResolutionKind.Faulted
@@ -224,16 +260,26 @@ namespace SignalRouter.AdapterSdk
 
     public sealed class ContinuationRequest
     {
-        public ContinuationRequest(CapabilityContractRef capability, TargetReference target, InvocationPayload payload)
+        public ContinuationRequest(
+            CapabilityContractRef capability,
+            TargetReference target,
+            InvocationPayload payload
+        )
         {
             if (capability.IsDefault)
             {
-                throw new ArgumentException("Continuation requires a non-default capability.", nameof(capability));
+                throw new ArgumentException(
+                    "Continuation requires a non-default capability.",
+                    nameof(capability)
+                );
             }
 
             if (target.IsDefault)
             {
-                throw new ArgumentException("Continuation requires a non-default target.", nameof(target));
+                throw new ArgumentException(
+                    "Continuation requires a non-default target.",
+                    nameof(target)
+                );
             }
 
             Capability = capability;
@@ -253,11 +299,15 @@ namespace SignalRouter.AdapterSdk
         public EffectCompletion(
             EffectPermitToken permit,
             EffectResolution resolution,
-            ValueArray<ContinuationRequest>? continuations = null)
+            ValueArray<ContinuationRequest>? continuations = null
+        )
         {
             if (permit.IsDefault)
             {
-                throw new ArgumentException("Completion requires a non-default permit.", nameof(permit));
+                throw new ArgumentException(
+                    "Completion requires a non-default permit.",
+                    nameof(permit)
+                );
             }
 
             Permit = permit;

@@ -36,18 +36,23 @@ namespace SignalRouter.Adapter.Unity
         public ValueFormat(
             IReadOnlyList<FieldValueKind> kinds,
             IReadOnlyList<NamedField> constraints,
-            IReadOnlyList<FieldValue> examples)
+            IReadOnlyList<FieldValue> examples
+        )
         {
             if (kinds == null || kinds.Count == 0)
             {
                 throw new ArgumentException(
-                    "A value format declares at least one accepted value kind.", nameof(kinds));
+                    "A value format declares at least one accepted value kind.",
+                    nameof(kinds)
+                );
             }
 
             if (examples == null || examples.Count == 0 || examples.Count > 2)
             {
                 throw new ArgumentException(
-                    "A value format carries one or two example values.", nameof(examples));
+                    "A value format carries one or two example values.",
+                    nameof(examples)
+                );
             }
 
             foreach (var example in examples)
@@ -55,14 +60,17 @@ namespace SignalRouter.Adapter.Unity
                 if (example.IsDefault)
                 {
                     throw new ArgumentException(
-                        "Example values must be present values.", nameof(examples));
+                        "Example values must be present values.",
+                        nameof(examples)
+                    );
                 }
             }
 
             Kinds = new List<FieldValueKind>(kinds);
-            Constraints = constraints == null
-                ? (IReadOnlyList<NamedField>)Array.Empty<NamedField>()
-                : new List<NamedField>(constraints);
+            Constraints =
+                constraints == null
+                    ? (IReadOnlyList<NamedField>)Array.Empty<NamedField>()
+                    : new List<NamedField>(constraints);
             Examples = new List<FieldValue>(examples);
         }
 
@@ -117,9 +125,7 @@ namespace SignalRouter.Adapter.Unity
 
     public abstract class ControlSpec
     {
-        protected ControlSpec()
-        {
-        }
+        protected ControlSpec() { }
 
         public abstract ValueFormat DescribeValueFormat();
     }
@@ -128,8 +134,12 @@ namespace SignalRouter.Adapter.Unity
     {
         public SliderSpec(double min, double max, double? step = null)
         {
-            if (double.IsNaN(min) || double.IsInfinity(min) ||
-                double.IsNaN(max) || double.IsInfinity(max))
+            if (
+                double.IsNaN(min)
+                || double.IsInfinity(min)
+                || double.IsNaN(max)
+                || double.IsInfinity(max)
+            )
             {
                 throw new ArgumentException("Slider bounds must be finite.");
             }
@@ -137,14 +147,20 @@ namespace SignalRouter.Adapter.Unity
             if (min > max)
             {
                 throw new ArgumentException(
-                    "The slider minimum must not exceed the maximum.", nameof(min));
+                    "The slider minimum must not exceed the maximum.",
+                    nameof(min)
+                );
             }
 
-            if (step.HasValue &&
-                (step.Value <= 0 || double.IsNaN(step.Value) || double.IsInfinity(step.Value)))
+            if (
+                step.HasValue
+                && (step.Value <= 0 || double.IsNaN(step.Value) || double.IsInfinity(step.Value))
+            )
             {
                 throw new ArgumentException(
-                    "The slider step must be a positive finite number.", nameof(step));
+                    "The slider step must be a positive finite number.",
+                    nameof(step)
+                );
             }
 
             Min = min;
@@ -168,7 +184,10 @@ namespace SignalRouter.Adapter.Unity
                 ? new[] { FieldValue.Of(Min) }
                 : new[] { FieldValue.Of(Min), FieldValue.Of(Max) };
             return new ValueFormat(
-                new[] { FieldValueKind.Integer, FieldValueKind.Float }, constraints, examples);
+                new[] { FieldValueKind.Integer, FieldValueKind.Float },
+                constraints,
+                examples
+            );
         }
 
         public double Min { get; }
@@ -206,7 +225,11 @@ namespace SignalRouter.Adapter.Unity
             {
                 error = string.Format(
                     CultureInfo.InvariantCulture,
-                    "Value must be between {0} and {1}: {2}", Min, Max, number);
+                    "Value must be between {0} and {1}: {2}",
+                    Min,
+                    Max,
+                    number
+                );
                 return false;
             }
 
@@ -232,7 +255,9 @@ namespace SignalRouter.Adapter.Unity
             if (options == null || options.Count == 0)
             {
                 throw new ArgumentException(
-                    "A select control requires at least one option.", nameof(options));
+                    "A select control requires at least one option.",
+                    nameof(options)
+                );
             }
 
             var copy = new List<string>(options.Count);
@@ -241,7 +266,9 @@ namespace SignalRouter.Adapter.Unity
                 if (string.IsNullOrEmpty(option))
                 {
                     throw new ArgumentException(
-                        "Select options must be non-empty ids.", nameof(options));
+                        "Select options must be non-empty ids.",
+                        nameof(options)
+                    );
                 }
 
                 copy.Add(option);
@@ -252,13 +279,15 @@ namespace SignalRouter.Adapter.Unity
 
         public override ValueFormat DescribeValueFormat()
         {
-            var examples = Options.Count == 1
-                ? new[] { FieldValue.Of(Options[0]) }
-                : new[] { FieldValue.Of(Options[0]), FieldValue.Of(Options[1]) };
+            var examples =
+                Options.Count == 1
+                    ? new[] { FieldValue.Of(Options[0]) }
+                    : new[] { FieldValue.Of(Options[0]), FieldValue.Of(Options[1]) };
             return new ValueFormat(
                 new[] { FieldValueKind.String },
                 new[] { new NamedField("options", FieldValue.Of(string.Join("\n", Options))) },
-                examples);
+                examples
+            );
         }
 
         public IReadOnlyList<string> Options { get; }
@@ -297,7 +326,8 @@ namespace SignalRouter.Adapter.Unity
             ControlSpec spec = null,
             ValueFormat valueFormat = null,
             string customRole = null,
-            Sensitivity valueSensitivity = Sensitivity.Standard)
+            Sensitivity valueSensitivity = Sensitivity.Standard
+        )
         {
             Key = new AuthorKey(id);
             Id = Key.Value;
@@ -354,7 +384,9 @@ namespace SignalRouter.Adapter.Unity
                     }
 
                     throw new ArgumentException(
-                        "A slider control requires a SliderSpec.", nameof(spec));
+                        "A slider control requires a SliderSpec.",
+                        nameof(spec)
+                    );
                 case ControlKind.Select:
                     if (spec is SelectSpec)
                     {
@@ -362,13 +394,19 @@ namespace SignalRouter.Adapter.Unity
                     }
 
                     throw new ArgumentException(
-                        "A select control requires a SelectSpec.", nameof(spec));
+                        "A select control requires a SelectSpec.",
+                        nameof(spec)
+                    );
                 default:
                     if (spec != null)
                     {
                         throw new ArgumentException(
-                            "Kind " + kind + " carries no spec; the spec slot holds " +
-                            "kind-specific shape only.", nameof(spec));
+                            "Kind "
+                                + kind
+                                + " carries no spec; the spec slot holds "
+                                + "kind-specific shape only.",
+                            nameof(spec)
+                        );
                     }
 
                     return null;
@@ -395,7 +433,9 @@ namespace SignalRouter.Adapter.Unity
                     if (string.IsNullOrEmpty(customRole))
                     {
                         throw new ArgumentException(
-                            "A custom control requires an explicit node role.", nameof(customRole));
+                            "A custom control requires an explicit node role.",
+                            nameof(customRole)
+                        );
                     }
 
                     return new NodeRole(customRole);
@@ -505,7 +545,10 @@ namespace SignalRouter.Adapter.Unity
                     entry.HasNode = true;
                     catalog.byNode[entry.Node] = entry;
                     entry.InvokeAvailable = Available(entry.Descriptor, ControlOperations.Invoke);
-                    entry.SetValueAvailable = Available(entry.Descriptor, ControlOperations.SetValue);
+                    entry.SetValueAvailable = Available(
+                        entry.Descriptor,
+                        ControlOperations.SetValue
+                    );
                     entry.CloseAvailable = Available(entry.Descriptor, ControlOperations.Close);
                 }
             }
@@ -513,7 +556,9 @@ namespace SignalRouter.Adapter.Unity
 
         private readonly ExposurePolicy exposure;
         private readonly List<Entry> entries = new List<Entry>();
-        private readonly Dictionary<string, Entry> byId = new Dictionary<string, Entry>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Entry> byId = new Dictionary<string, Entry>(
+            StringComparer.Ordinal
+        );
         private readonly Dictionary<NodeRef, Entry> byNode = new Dictionary<NodeRef, Entry>();
         private readonly List<PendingOp> pending = new List<PendingOp>();
         private IEffectCompletionSink sink;
@@ -563,12 +608,15 @@ namespace SignalRouter.Adapter.Unity
             if (!string.Equals(descriptor.Id, control.Id, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(
-                    "The descriptor id must match the control id: " + control.Id);
+                    "The descriptor id must match the control id: " + control.Id
+                );
             }
 
             if (byId.ContainsKey(control.Id))
             {
-                throw new InvalidOperationException("A control is already registered: " + control.Id);
+                throw new InvalidOperationException(
+                    "A control is already registered: " + control.Id
+                );
             }
 
             var entry = new Entry { Control = control, Descriptor = descriptor };
@@ -577,7 +625,10 @@ namespace SignalRouter.Adapter.Unity
 
             if (attached)
             {
-                Registry.Register(BuildRegistration(descriptor), new NodeReceiptObserver(this, entry));
+                Registry.Register(
+                    BuildRegistration(descriptor),
+                    new NodeReceiptObserver(this, entry)
+                );
             }
 
             return new RegistrationHandle(this, entry);
@@ -627,9 +678,7 @@ namespace SignalRouter.Adapter.Unity
             RegisterAdditionalBootstrap(bootstrap);
         }
 
-        protected virtual void RegisterAdditionalBootstrap(IBootstrapRegistry bootstrap)
-        {
-        }
+        protected virtual void RegisterAdditionalBootstrap(IBootstrapRegistry bootstrap) { }
 
         public override void Detach()
         {
@@ -645,7 +694,6 @@ namespace SignalRouter.Adapter.Unity
             }
         }
 
-
         public void Attach(IEffectCompletionSink completionSink) =>
             sink = completionSink ?? throw new ArgumentNullException(nameof(completionSink));
 
@@ -659,13 +707,15 @@ namespace SignalRouter.Adapter.Unity
             var contract = request.Invocation.Contract;
             if (contract.Equals(UiCapabilities.Invoke))
             {
-                pending.Add(new PendingOp
-                {
-                    Permit = request.Permit,
-                    Profile = request.Profile,
-                    Entry = entry,
-                    Operation = ControlOperations.Invoke,
-                });
+                pending.Add(
+                    new PendingOp
+                    {
+                        Permit = request.Permit,
+                        Profile = request.Profile,
+                        Entry = entry,
+                        Operation = ControlOperations.Invoke,
+                    }
+                );
                 return EffectAdoption.Adopted;
             }
 
@@ -676,26 +726,30 @@ namespace SignalRouter.Adapter.Unity
                     return EffectAdoption.Refused(new FaultCode("MissingValueArgument"));
                 }
 
-                pending.Add(new PendingOp
-                {
-                    Permit = request.Permit,
-                    Profile = request.Profile,
-                    Entry = entry,
-                    Operation = ControlOperations.SetValue,
-                    Value = value,
-                });
+                pending.Add(
+                    new PendingOp
+                    {
+                        Permit = request.Permit,
+                        Profile = request.Profile,
+                        Entry = entry,
+                        Operation = ControlOperations.SetValue,
+                        Value = value,
+                    }
+                );
                 return EffectAdoption.Adopted;
             }
 
             if (contract.Equals(UiCapabilities.Close))
             {
-                pending.Add(new PendingOp
-                {
-                    Permit = request.Permit,
-                    Profile = request.Profile,
-                    Entry = entry,
-                    Operation = ControlOperations.Close,
-                });
+                pending.Add(
+                    new PendingOp
+                    {
+                        Permit = request.Permit,
+                        Profile = request.Profile,
+                        Entry = entry,
+                        Operation = ControlOperations.Close,
+                    }
+                );
                 return EffectAdoption.Adopted;
             }
 
@@ -715,10 +769,7 @@ namespace SignalRouter.Adapter.Unity
             }
         }
 
-
-        public virtual void OnFrameBegin()
-        {
-        }
+        public virtual void OnFrameBegin() { }
 
         public virtual void OnPhaseCompleted(FramePhase phase)
         {
@@ -734,7 +785,6 @@ namespace SignalRouter.Adapter.Unity
                 Apply(op);
             }
         }
-
 
         private void Apply(PendingOp op)
         {
@@ -789,7 +839,12 @@ namespace SignalRouter.Adapter.Unity
                 entry.InvokeAvailable = invoke;
                 if ((descriptor.Operations & ControlOperations.Invoke) != 0)
                 {
-                    Registry.SetCapabilityAvailability(entry.Node, UiCapabilities.Invoke, invoke, observer: null);
+                    Registry.SetCapabilityAvailability(
+                        entry.Node,
+                        UiCapabilities.Invoke,
+                        invoke,
+                        observer: null
+                    );
                 }
             }
 
@@ -799,7 +854,12 @@ namespace SignalRouter.Adapter.Unity
                 entry.SetValueAvailable = setValue;
                 if ((descriptor.Operations & ControlOperations.SetValue) != 0)
                 {
-                    Registry.SetCapabilityAvailability(entry.Node, UiCapabilities.SetValue, setValue, observer: null);
+                    Registry.SetCapabilityAvailability(
+                        entry.Node,
+                        UiCapabilities.SetValue,
+                        setValue,
+                        observer: null
+                    );
                 }
             }
 
@@ -809,7 +869,12 @@ namespace SignalRouter.Adapter.Unity
                 entry.CloseAvailable = close;
                 if ((descriptor.Operations & ControlOperations.Close) != 0)
                 {
-                    Registry.SetCapabilityAvailability(entry.Node, UiCapabilities.Close, close, observer: null);
+                    Registry.SetCapabilityAvailability(
+                        entry.Node,
+                        UiCapabilities.Close,
+                        close,
+                        observer: null
+                    );
                 }
             }
         }
@@ -822,20 +887,32 @@ namespace SignalRouter.Adapter.Unity
             var capabilities = new List<CapabilityDeclaration>();
             if ((descriptor.Operations & ControlOperations.Invoke) != 0)
             {
-                capabilities.Add(new CapabilityDeclaration(
-                    UiCapabilities.Invoke, Available(descriptor, ControlOperations.Invoke)));
+                capabilities.Add(
+                    new CapabilityDeclaration(
+                        UiCapabilities.Invoke,
+                        Available(descriptor, ControlOperations.Invoke)
+                    )
+                );
             }
 
             if ((descriptor.Operations & ControlOperations.SetValue) != 0)
             {
-                capabilities.Add(new CapabilityDeclaration(
-                    UiCapabilities.SetValue, Available(descriptor, ControlOperations.SetValue)));
+                capabilities.Add(
+                    new CapabilityDeclaration(
+                        UiCapabilities.SetValue,
+                        Available(descriptor, ControlOperations.SetValue)
+                    )
+                );
             }
 
             if ((descriptor.Operations & ControlOperations.Close) != 0)
             {
-                capabilities.Add(new CapabilityDeclaration(
-                    UiCapabilities.Close, Available(descriptor, ControlOperations.Close)));
+                capabilities.Add(
+                    new CapabilityDeclaration(
+                        UiCapabilities.Close,
+                        Available(descriptor, ControlOperations.Close)
+                    )
+                );
             }
 
             return new NodeRegistration(
@@ -844,7 +921,8 @@ namespace SignalRouter.Adapter.Unity
                 parent: null,
                 BuildAttributes(descriptor),
                 ValueArray<CapabilityDeclaration>.From(capabilities),
-                exposure);
+                exposure
+            );
         }
 
         private static ValueArray<NodeAttribute> BuildAttributes(ControlDescriptor descriptor)
@@ -852,46 +930,77 @@ namespace SignalRouter.Adapter.Unity
             var attributes = new List<NodeAttribute>();
             if (descriptor.Value.HasValue)
             {
-                attributes.Add(new NodeAttribute("value", descriptor.Value.Value, descriptor.ValueSensitivity));
+                attributes.Add(
+                    new NodeAttribute("value", descriptor.Value.Value, descriptor.ValueSensitivity)
+                );
             }
 
             if (descriptor.Label != null)
             {
-                attributes.Add(new NodeAttribute("label", FieldValue.Of(descriptor.Label), Sensitivity.Standard));
+                attributes.Add(
+                    new NodeAttribute(
+                        "label",
+                        FieldValue.Of(descriptor.Label),
+                        Sensitivity.Standard
+                    )
+                );
             }
 
             if (descriptor.ValueFormat != null)
             {
-                attributes.Add(new NodeAttribute(
-                    "value-format", FieldValue.Of(descriptor.ValueFormat.ToJsonText()),
-                    Sensitivity.Standard));
+                attributes.Add(
+                    new NodeAttribute(
+                        "value-format",
+                        FieldValue.Of(descriptor.ValueFormat.ToJsonText()),
+                        Sensitivity.Standard
+                    )
+                );
             }
 
             if (descriptor.Spec is SliderSpec slider)
             {
-                attributes.Add(new NodeAttribute("min", FieldValue.Of(slider.Min), Sensitivity.Standard));
-                attributes.Add(new NodeAttribute("max", FieldValue.Of(slider.Max), Sensitivity.Standard));
+                attributes.Add(
+                    new NodeAttribute("min", FieldValue.Of(slider.Min), Sensitivity.Standard)
+                );
+                attributes.Add(
+                    new NodeAttribute("max", FieldValue.Of(slider.Max), Sensitivity.Standard)
+                );
                 if (slider.Step.HasValue)
                 {
-                    attributes.Add(new NodeAttribute("step", FieldValue.Of(slider.Step.Value), Sensitivity.Standard));
+                    attributes.Add(
+                        new NodeAttribute(
+                            "step",
+                            FieldValue.Of(slider.Step.Value),
+                            Sensitivity.Standard
+                        )
+                    );
                 }
             }
 
             if (descriptor.Spec is SelectSpec select)
             {
-                attributes.Add(new NodeAttribute(
-                    "options", FieldValue.Of(string.Join("\n", select.Options)), Sensitivity.Standard));
+                attributes.Add(
+                    new NodeAttribute(
+                        "options",
+                        FieldValue.Of(string.Join("\n", select.Options)),
+                        Sensitivity.Standard
+                    )
+                );
             }
-
 
             return ValueArray<NodeAttribute>.From(attributes);
         }
 
         private void ReportSucceeded(EffectPermitToken permit, CompletionProfileRef profile)
         {
-            sink.ReportCompletion(new EffectCompletion(
-                permit,
-                EffectResolution.Succeeded(new CompletionEvidence(profile, CompletionEvidenceKind.Applied, default))));
+            sink.ReportCompletion(
+                new EffectCompletion(
+                    permit,
+                    EffectResolution.Succeeded(
+                        new CompletionEvidence(profile, CompletionEvidenceKind.Applied, default)
+                    )
+                )
+            );
         }
 
         private void ReportFaulted(EffectPermitToken permit, FaultCode code)
@@ -901,8 +1010,12 @@ namespace SignalRouter.Adapter.Unity
 
         private void ReportCancelled(EffectPermitToken permit)
         {
-            sink.ReportCompletion(new EffectCompletion(
-                permit, EffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored")));
+            sink.ReportCompletion(
+                new EffectCompletion(
+                    permit,
+                    EffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored")
+                )
+            );
         }
     }
 }

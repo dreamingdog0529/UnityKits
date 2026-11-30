@@ -9,13 +9,21 @@ namespace SignalRouter.Contracts
             int maxNodeCount,
             int maxOperandLength,
             int maxBatchSize,
-            int maxEvaluationSteps)
+            int maxEvaluationSteps
+        )
         {
-            if (maxDepth < 1 || maxNodeCount < 1 || maxOperandLength < 1 ||
-                maxBatchSize < 1 || maxEvaluationSteps < 1)
+            if (
+                maxDepth < 1
+                || maxNodeCount < 1
+                || maxOperandLength < 1
+                || maxBatchSize < 1
+                || maxEvaluationSteps < 1
+            )
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(maxDepth), "Structural bounds must be positive.");
+                    nameof(maxDepth),
+                    "Structural bounds must be positive."
+                );
             }
 
             MaxDepth = maxDepth;
@@ -41,13 +49,14 @@ namespace SignalRouter.Contracts
         public bool IsDefault => MaxDepth == 0;
 
         public bool Equals(PredicateStructuralBounds other) =>
-            MaxDepth == other.MaxDepth &&
-            MaxNodeCount == other.MaxNodeCount &&
-            MaxOperandLength == other.MaxOperandLength &&
-            MaxBatchSize == other.MaxBatchSize &&
-            MaxEvaluationSteps == other.MaxEvaluationSteps;
+            MaxDepth == other.MaxDepth
+            && MaxNodeCount == other.MaxNodeCount
+            && MaxOperandLength == other.MaxOperandLength
+            && MaxBatchSize == other.MaxBatchSize
+            && MaxEvaluationSteps == other.MaxEvaluationSteps;
 
-        public override bool Equals(object? obj) => obj is PredicateStructuralBounds other && Equals(other);
+        public override bool Equals(object? obj) =>
+            obj is PredicateStructuralBounds other && Equals(other);
 
         public override int GetHashCode()
         {
@@ -57,8 +66,14 @@ namespace SignalRouter.Contracts
             return ContractGrammar.CombineHashes(hash, MaxEvaluationSteps);
         }
 
-        public static bool operator ==(PredicateStructuralBounds left, PredicateStructuralBounds right) => left.Equals(right);
+        public static bool operator ==(
+            PredicateStructuralBounds left,
+            PredicateStructuralBounds right
+        ) => left.Equals(right);
 
-        public static bool operator !=(PredicateStructuralBounds left, PredicateStructuralBounds right) => !left.Equals(right);
+        public static bool operator !=(
+            PredicateStructuralBounds left,
+            PredicateStructuralBounds right
+        ) => !left.Equals(right);
     }
 }

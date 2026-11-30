@@ -14,7 +14,10 @@ namespace SignalRouter.Contracts
             {
                 if (byName.ContainsKey(field.Name))
                 {
-                    throw new ArgumentException("Document field names must be unique.", nameof(fields));
+                    throw new ArgumentException(
+                        "Document field names must be unique.",
+                        nameof(fields)
+                    );
                 }
 
                 byName.Add(field.Name, field.Value);

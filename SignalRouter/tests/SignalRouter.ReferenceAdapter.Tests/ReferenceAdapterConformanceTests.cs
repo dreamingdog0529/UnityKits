@@ -25,22 +25,34 @@ public sealed class ReferenceAdapterConformanceTests
 
         Assert.That(failures.Length, Is.Zero, "non-passing checks:\n" + failures);
         Assert.That(
-            report.Aggregate, Is.EqualTo(TckAggregate.Passed),
-            "with the staged obligations live, a conformant adapter reaches Passed");
+            report.Aggregate,
+            Is.EqualTo(TckAggregate.Passed),
+            "with the staged obligations live, a conformant adapter reaches Passed"
+        );
     }
 
-
-    private static CollectingObserver Submit(ReferenceAdapterHost host, CapabilityContractRef capability, string request)
+    private static CollectingObserver Submit(
+        ReferenceAdapterHost host,
+        CapabilityContractRef capability,
+        string request
+    )
     {
         var observer = new CollectingObserver();
-        host.Runtime.Ingress.Submit(new IntentSubmission(
-            new RequestId(request),
-            capability,
-            TargetReference.ForKey(ReferenceWorld.TargetKey),
-            InvocationPayload.Empty,
-            new IdentityEnvelope(
-                ReferenceWorld.Agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()),
-            observer));
+        host.Runtime.Ingress.Submit(
+            new IntentSubmission(
+                new RequestId(request),
+                capability,
+                TargetReference.ForKey(ReferenceWorld.TargetKey),
+                InvocationPayload.Empty,
+                new IdentityEnvelope(
+                    ReferenceWorld.Agent,
+                    IngressPath.InProcessApi,
+                    Provenance.Automation,
+                    Causality.Root()
+                ),
+                observer
+            )
+        );
         return observer;
     }
 
@@ -66,7 +78,8 @@ public sealed class ReferenceAdapterConformanceTests
             Assert.That(observer.AcceptedCount, Is.EqualTo(1));
             Assert.That(
                 host.Runtime.Queries.Query(new RequestId("fast-1"), ReferenceWorld.Agent),
-                Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
+                Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded))
+            );
         }
         finally
         {
@@ -85,19 +98,22 @@ public sealed class ReferenceAdapterConformanceTests
             Assert.That(
                 host.Runtime.Queries.Query(new RequestId("slow-1"), ReferenceWorld.Agent),
                 Is.EqualTo(QueryAnswer.Pending),
-                "the slow effect spans frames — no terminal after the adopting frame");
+                "the slow effect spans frames — no terminal after the adopting frame"
+            );
 
             host.PumpHost.DriveFrames(ReferenceEffectExecutor.SlowEffectFrames);
             Assert.That(
                 host.Runtime.Queries.Query(new RequestId("slow-1"), ReferenceWorld.Agent),
                 Is.EqualTo(QueryAnswer.Pending),
-                "FrameCommitted evidence is reported only after the fence phase, so the " +
-                "terminal cannot commit in the maturing frame itself");
+                "FrameCommitted evidence is reported only after the fence phase, so the "
+                    + "terminal cannot commit in the maturing frame itself"
+            );
 
             host.PumpHost.DriveFrames(1);
             Assert.That(
                 host.Runtime.Queries.Query(new RequestId("slow-1"), ReferenceWorld.Agent),
-                Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
+                Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded))
+            );
         }
         finally
         {
@@ -118,12 +134,16 @@ public sealed class ReferenceAdapterConformanceTests
 
             Assert.That(
                 host.Runtime.Queries.Query(new RequestId("slow-cancel"), ReferenceWorld.Agent),
-                Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Cancelled)));
-            var protocolRejections = host.Runtime.Trace.Snapshot().Count(semanticEvent =>
-                semanticEvent.DetailCode == "CompletionRejected");
+                Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Cancelled))
+            );
+            var protocolRejections = host
+                .Runtime.Trace.Snapshot()
+                .Count(semanticEvent => semanticEvent.DetailCode == "CompletionRejected");
             Assert.That(
-                protocolRejections, Is.Zero,
-                "the matured slow path must not race a second completion after the cancel");
+                protocolRejections,
+                Is.Zero,
+                "the matured slow path must not race a second completion after the cancel"
+            );
         }
         finally
         {
@@ -142,8 +162,12 @@ public sealed class ReferenceAdapterConformanceTests
         {
             var observer = Submit(
                 host,
-                new CapabilityContractRef(new CapabilityContractId("Undeclared"), new ContractVersion(1, 0)),
-                "undeclared-1");
+                new CapabilityContractRef(
+                    new CapabilityContractId("Undeclared"),
+                    new ContractVersion(1, 0)
+                ),
+                "undeclared-1"
+            );
             host.PumpHost.DriveFrames(1);
             Assert.That(observer.LastRejection, Is.EqualTo(RejectionReason.CapabilityUnavailable));
         }

@@ -32,7 +32,9 @@ namespace SignalRouter.Contracts
             if (node.IsDefault)
             {
                 throw new ArgumentException(
-                    "Target reference requires a non-default NodeRef.", nameof(node));
+                    "Target reference requires a non-default NodeRef.",
+                    nameof(node)
+                );
             }
 
             return new TargetReference(TargetReferenceKind.NodeRef, node, default);
@@ -43,7 +45,9 @@ namespace SignalRouter.Contracts
             if (key.IsDefault)
             {
                 throw new ArgumentException(
-                    "Target reference requires a non-default AuthorKey.", nameof(key));
+                    "Target reference requires a non-default AuthorKey.",
+                    nameof(key)
+                );
             }
 
             return new TargetReference(TargetReferenceKind.AuthorKey, default, key);
@@ -52,18 +56,22 @@ namespace SignalRouter.Contracts
         public NodeRef Node =>
             initialized && Kind == TargetReferenceKind.NodeRef
                 ? node
-                : throw new InvalidOperationException("This target reference does not carry a NodeRef.");
+                : throw new InvalidOperationException(
+                    "This target reference does not carry a NodeRef."
+                );
 
         public AuthorKey Key =>
             initialized && Kind == TargetReferenceKind.AuthorKey
                 ? key
-                : throw new InvalidOperationException("This target reference does not carry an AuthorKey.");
+                : throw new InvalidOperationException(
+                    "This target reference does not carry an AuthorKey."
+                );
 
         public bool Equals(TargetReference other) =>
-            initialized == other.initialized &&
-            Kind == other.Kind &&
-            node.Equals(other.node) &&
-            key.Equals(other.key);
+            initialized == other.initialized
+            && Kind == other.Kind
+            && node.Equals(other.node)
+            && key.Equals(other.key);
 
         public override bool Equals(object? obj) => obj is TargetReference other && Equals(other);
 
@@ -83,8 +91,10 @@ namespace SignalRouter.Contracts
             return Kind == TargetReferenceKind.NodeRef ? $"node:{node}" : $"key:{key}";
         }
 
-        public static bool operator ==(TargetReference left, TargetReference right) => left.Equals(right);
+        public static bool operator ==(TargetReference left, TargetReference right) =>
+            left.Equals(right);
 
-        public static bool operator !=(TargetReference left, TargetReference right) => !left.Equals(right);
+        public static bool operator !=(TargetReference left, TargetReference right) =>
+            !left.Equals(right);
     }
 }

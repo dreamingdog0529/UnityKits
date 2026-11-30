@@ -42,25 +42,42 @@ internal static class TestData
             new Principal(Principal.WellKnownKinds.AgentSession, "agent-1"),
             IngressPath.InProcessApi,
             Provenance.Automation,
-            causality ?? Causality.Root());
+            causality ?? Causality.Root()
+        );
 
     internal static CapabilityInvocation Invocation(string seed) =>
         new(
             Capability,
             TargetReference.ForKey(new AuthorKey($"target-{seed}")),
-            InvocationCanonicalizer.DigestOf(Recorded(seed)));
+            InvocationCanonicalizer.DigestOf(Recorded(seed))
+        );
 
     internal static RecordedArguments Recorded(string seed) =>
-        new(ValueArray<RecordedArgument>.From(new[]
-        {
-            RecordedArgument.OfValue("label", FieldValue.Of(seed)),
-        }));
+        new(
+            ValueArray<RecordedArgument>.From(
+                new[] { RecordedArgument.OfValue("label", FieldValue.Of(seed)) }
+            )
+        );
 
     internal static CompletionEvidence Completion() =>
         new(CompletionProfile, CompletionEvidenceKind.Applied, default);
 
     internal static CancellationEvidence Cancellation(CancellationPhase phase) =>
         phase == CancellationPhase.BeforeEffect
-            ? new CancellationEvidence(new LogicalOrder(1), new LogicalOrder(2), phase, "Honored", false, false)
-            : new CancellationEvidence(new LogicalOrder(1), new LogicalOrder(2), phase, "Honored", true, true);
+            ? new CancellationEvidence(
+                new LogicalOrder(1),
+                new LogicalOrder(2),
+                phase,
+                "Honored",
+                false,
+                false
+            )
+            : new CancellationEvidence(
+                new LogicalOrder(1),
+                new LogicalOrder(2),
+                phase,
+                "Honored",
+                true,
+                true
+            );
 }

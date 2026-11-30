@@ -19,7 +19,8 @@ namespace SignalRouter.Kernel
                 SourceRevision? revision,
                 string? detailCode,
                 int gapDroppedCount,
-                int estimatedBytes)
+                int estimatedBytes
+            )
             {
                 Kind = kind;
                 Incarnation = incarnation;
@@ -72,7 +73,9 @@ namespace SignalRouter.Kernel
             if (capacity < 2)
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(capacity), "The ring holds at least an event and a gap marker.");
+                    nameof(capacity),
+                    "The ring holds at least an event and a gap marker."
+                );
             }
 
             if (byteCapacity < 1)
@@ -111,7 +114,8 @@ namespace SignalRouter.Kernel
                 semanticEvent.Operation,
                 semanticEvent.Order,
                 semanticEvent.Revision,
-                semanticEvent.DetailCode);
+                semanticEvent.DetailCode
+            );
         }
 
         internal void Emit(
@@ -122,7 +126,8 @@ namespace SignalRouter.Kernel
             OperationId? operation = null,
             LogicalOrder? order = null,
             SourceRevision? revision = null,
-            string? detailCode = null)
+            string? detailCode = null
+        )
         {
             if (kind.IsDefault)
             {
@@ -131,7 +136,10 @@ namespace SignalRouter.Kernel
 
             if (incarnation.IsDefault)
             {
-                throw new ArgumentException("Event requires a non-default incarnation.", nameof(incarnation));
+                throw new ArgumentException(
+                    "Event requires a non-default incarnation.",
+                    nameof(incarnation)
+                );
             }
 
             if (detailCode != null)
@@ -151,8 +159,13 @@ namespace SignalRouter.Kernel
                 var virtualBytes = approximateBytes + estimated;
                 var overLimit = virtualCount > capacity || virtualBytes > byteCapacity;
                 var droppedNow = 0;
-                while (overLimit &&
-                    (virtualCount > capacity - 1 || virtualBytes > byteCapacity - GapReservedBytes))
+                while (
+                    overLimit
+                    && (
+                        virtualCount > capacity - 1
+                        || virtualBytes > byteCapacity - GapReservedBytes
+                    )
+                )
                 {
                     if (virtualCount == 1)
                     {
@@ -190,7 +203,8 @@ namespace SignalRouter.Kernel
                         revision: null,
                         detailCode: null,
                         gapDroppedCount: droppedNow,
-                        EstimateBytes(EventKind.TraceGap, incarnation, GapDetailLength(droppedNow)));
+                        EstimateBytes(EventKind.TraceGap, incarnation, GapDetailLength(droppedNow))
+                    );
 
                     // マーカーは欠落した地点に立ちます。保持している末尾の手前、
                     // 追い出しでちょうど空いたスロットです。
@@ -201,8 +215,17 @@ namespace SignalRouter.Kernel
                 }
 
                 slots[(head + count) % capacity] = new TraceEntry(
-                    kind, incarnation, causation, request, operation, order, revision,
-                    detailCode, gapDroppedCount: 0, estimated);
+                    kind,
+                    incarnation,
+                    causation,
+                    request,
+                    operation,
+                    order,
+                    revision,
+                    detailCode,
+                    gapDroppedCount: 0,
+                    estimated
+                );
                 count++;
                 approximateBytes += estimated;
             }
@@ -216,28 +239,37 @@ namespace SignalRouter.Kernel
                 for (var i = 0; i < count; i++)
                 {
                     ref var entry = ref slots[(head + i) % capacity];
-                    events.Add(entry.GapDroppedCount > 0
-                        ? new SemanticEvent(
-                            entry.Kind,
-                            entry.Incarnation,
-                            entry.Causation,
-                            detailCode: "Dropped" + entry.GapDroppedCount.ToString(CultureInfo.InvariantCulture))
-                        : new SemanticEvent(
-                            entry.Kind,
-                            entry.Incarnation,
-                            entry.Causation,
-                            entry.Request,
-                            entry.Operation,
-                            entry.Order,
-                            entry.Revision,
-                            entry.DetailCode));
+                    events.Add(
+                        entry.GapDroppedCount > 0
+                            ? new SemanticEvent(
+                                entry.Kind,
+                                entry.Incarnation,
+                                entry.Causation,
+                                detailCode: "Dropped"
+                                    + entry.GapDroppedCount.ToString(CultureInfo.InvariantCulture)
+                            )
+                            : new SemanticEvent(
+                                entry.Kind,
+                                entry.Incarnation,
+                                entry.Causation,
+                                entry.Request,
+                                entry.Operation,
+                                entry.Order,
+                                entry.Revision,
+                                entry.DetailCode
+                            )
+                    );
                 }
 
                 return ValueArray<SemanticEvent>.From(events);
             }
         }
 
-        private static int EstimateBytes(EventKind kind, RuntimeIncarnationId incarnation, int detailLength)
+        private static int EstimateBytes(
+            EventKind kind,
+            RuntimeIncarnationId incarnation,
+            int detailLength
+        )
         {
             var bytes = 64;
             bytes += kind.Value.Length * 2;

@@ -59,8 +59,10 @@ internal sealed class Cli
         {
             var connection = ResolveConnection();
             using var client = new HttpClient { BaseAddress = new Uri(connection.Url) };
-            client.DefaultRequestHeaders.Authorization =
-                new AuthenticationHeaderValue("Bearer", connection.Token);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+                "Bearer",
+                connection.Token
+            );
             return await DispatchAsync(client, rest);
         }
         catch (CliException exception)
@@ -81,20 +83,39 @@ internal sealed class Cli
                 return await SendAsync(client, HttpMethod.Get, "/nodes", null);
             case "node" when rest.Length == 2:
                 return await SendAsync(
-                    client, HttpMethod.Get, "/node?id=" + Uri.EscapeDataString(rest[1]), null);
+                    client,
+                    HttpMethod.Get,
+                    "/node?id=" + Uri.EscapeDataString(rest[1]),
+                    null
+                );
             case "request" when rest.Length == 2:
                 return await SendAsync(
-                    client, HttpMethod.Get, "/request?id=" + Uri.EscapeDataString(rest[1]), null);
+                    client,
+                    HttpMethod.Get,
+                    "/request?id=" + Uri.EscapeDataString(rest[1]),
+                    null
+                );
             case "invoke" when rest.Length == 2:
                 return await SendAsync(
-                    client, HttpMethod.Post, "/invoke", "{\"id\":" + Quote(rest[1]) + "}");
+                    client,
+                    HttpMethod.Post,
+                    "/invoke",
+                    "{\"id\":" + Quote(rest[1]) + "}"
+                );
             case "close" when rest.Length == 2:
                 return await SendAsync(
-                    client, HttpMethod.Post, "/close", "{\"id\":" + Quote(rest[1]) + "}");
+                    client,
+                    HttpMethod.Post,
+                    "/close",
+                    "{\"id\":" + Quote(rest[1]) + "}"
+                );
             case "set" when rest.Length == 3:
                 return await SendAsync(
-                    client, HttpMethod.Post, "/set",
-                    "{\"id\":" + Quote(rest[1]) + ",\"value\":" + ValueLiteral(rest[2]) + "}");
+                    client,
+                    HttpMethod.Post,
+                    "/set",
+                    "{\"id\":" + Quote(rest[1]) + ",\"value\":" + ValueLiteral(rest[2]) + "}"
+                );
             case "record" when rest.Length == 2 && rest[1] == "start":
                 return await SendAsync(client, HttpMethod.Post, "/record/start", "{}");
             case "record" when rest.Length == 2 && rest[1] == "stop":
@@ -125,7 +146,12 @@ internal sealed class Cli
         return await SendAsync(client, HttpMethod.Post, "/replay", body);
     }
 
-    private static async Task<int> SendAsync(HttpClient client, HttpMethod method, string path, string json)
+    private static async Task<int> SendAsync(
+        HttpClient client,
+        HttpMethod method,
+        string path,
+        string json
+    )
     {
         using var request = new HttpRequestMessage(method, path);
         if (json != null)
@@ -141,7 +167,9 @@ internal sealed class Cli
             return 0;
         }
 
-        Console.Error.WriteLine(body.Length > 0 ? body : "{\"error\":\"HTTP " + (int)response.StatusCode + "\"}");
+        Console.Error.WriteLine(
+            body.Length > 0 ? body : "{\"error\":\"HTTP " + (int)response.StatusCode + "\"}"
+        );
         return 1;
     }
 
@@ -160,8 +188,10 @@ internal sealed class Cli
         if (!File.Exists(path))
         {
             throw new CliException(
-                "No connection file at " + path +
-                ". Start a gateway host first, or pass --url and --token.");
+                "No connection file at "
+                    + path
+                    + ". Start a gateway host first, or pass --url and --token."
+            );
         }
 
         using var document = JsonDocument.Parse(File.ReadAllText(path));
@@ -185,7 +215,9 @@ internal sealed class Cli
 
         if (url == null || token == null)
         {
-            throw new CliException("The connection file at " + path + " lacks a url/port or a token.");
+            throw new CliException(
+                "The connection file at " + path + " lacks a url/port or a token."
+            );
         }
 
         return (url, token);
@@ -210,9 +242,10 @@ internal sealed class Cli
     {
         Console.Error.WriteLine("{\"error\":" + Quote(message) + "}");
         Console.Error.WriteLine(
-            "Usage: signalrouter [--url <url>] [--token <token>] [--connection-file <path>] " +
-            "<nodes | node <id> | invoke <id> | set <id> <value> | close <id> | request <id> | " +
-            "record start | record stop | replay [--recording <id>]>");
+            "Usage: signalrouter [--url <url>] [--token <token>] [--connection-file <path>] "
+                + "<nodes | node <id> | invoke <id> | set <id> <value> | close <id> | request <id> | "
+                + "record start | record stop | replay [--recording <id>]>"
+        );
         return 2;
     }
 
@@ -225,8 +258,6 @@ internal sealed class Cli
     private sealed class CliException : Exception
     {
         internal CliException(string message)
-            : base(message)
-        {
-        }
+            : base(message) { }
     }
 }

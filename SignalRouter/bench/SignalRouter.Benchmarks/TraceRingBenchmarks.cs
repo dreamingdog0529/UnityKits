@@ -23,7 +23,8 @@ public class TraceRingBenchmarks
             operation: null,
             new LogicalOrder(7),
             new SourceRevision(3),
-            detailCode: null);
+            detailCode: null
+        );
         for (var i = 0; i < 8200; i++)
         {
             ring.Emit(semanticEvent);

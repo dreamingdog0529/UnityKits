@@ -19,7 +19,9 @@ namespace SignalRouter.Contracts
             if (reason.IsDefault)
             {
                 throw new ArgumentException(
-                    "An Incomplete close requires a reason.", nameof(reason));
+                    "An Incomplete close requires a reason.",
+                    nameof(reason)
+                );
             }
 
             return new RecordingCloseReason(false, reason);
@@ -37,16 +39,19 @@ namespace SignalRouter.Contracts
         public bool Equals(RecordingCloseReason other) =>
             IsCompleted == other.IsCompleted && reason.Equals(other.reason);
 
-        public override bool Equals(object? obj) => obj is RecordingCloseReason other && Equals(other);
+        public override bool Equals(object? obj) =>
+            obj is RecordingCloseReason other && Equals(other);
 
         public override int GetHashCode() =>
             ContractGrammar.CombineHashes(IsCompleted ? 1 : 0, reason.GetHashCode());
 
         public override string ToString() => IsCompleted ? "Completed" : $"Incomplete({reason})";
 
-        public static bool operator ==(RecordingCloseReason left, RecordingCloseReason right) => left.Equals(right);
+        public static bool operator ==(RecordingCloseReason left, RecordingCloseReason right) =>
+            left.Equals(right);
 
-        public static bool operator !=(RecordingCloseReason left, RecordingCloseReason right) => !left.Equals(right);
+        public static bool operator !=(RecordingCloseReason left, RecordingCloseReason right) =>
+            !left.Equals(right);
     }
 
     public sealed class RecordingClosed : EvidenceCut
@@ -56,27 +61,32 @@ namespace SignalRouter.Contracts
             RecordingCloseReason reason,
             long declaredEventCount,
             ContentId finalCheckpoint,
-            ValueArray<ContentId> declaredReachableContentIds)
+            ValueArray<ContentId> declaredReachableContentIds
+        )
             : base(sequence)
         {
             if (reason.IsDefault)
             {
                 throw new ArgumentException(
                     "E7 requires a close reason produced by a factory, not the default value.",
-                    nameof(reason));
+                    nameof(reason)
+                );
             }
 
             if (declaredEventCount < 2)
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(declaredEventCount),
-                    "A closed artifact contains at least E1 and E7.");
+                    "A closed artifact contains at least E1 and E7."
+                );
             }
 
             if (finalCheckpoint.IsDefault)
             {
                 throw new ArgumentException(
-                    "E7 requires a non-default final checkpoint ContentId.", nameof(finalCheckpoint));
+                    "E7 requires a non-default final checkpoint ContentId.",
+                    nameof(finalCheckpoint)
+                );
             }
 
             Reason = reason;

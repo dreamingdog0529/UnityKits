@@ -12,7 +12,8 @@ public sealed class FailureMatrixTests
         var facts = new EvidenceFixture().Open().Build(baseSnapshotDurable: false);
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.OpenFailed));
+            Is.EqualTo(RecordingOutcome.OpenFailed)
+        );
     }
 
     [Test]
@@ -26,12 +27,14 @@ public sealed class FailureMatrixTests
         Assert.That(classification.ReaderOutcome, Is.EqualTo(InteractionOutcome.OutcomeUnknown));
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(interrupted).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
 
         var selfDeclaredComplete = new EvidenceFixture().Open().Admit("r1").Close().Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(selfDeclaredComplete).Outcome,
-            Is.Not.EqualTo(RecordingOutcome.Completed));
+            Is.Not.EqualTo(RecordingOutcome.Completed)
+        );
     }
 
     [Test]
@@ -46,7 +49,10 @@ public sealed class FailureMatrixTests
 
         var hazard = EvidenceSemantics.ScanStaticReplayHazards(facts).Single();
         Assert.That(hazard.Kind, Is.EqualTo(StaticReplayHazardKind.OutcomeUnknownShape));
-        Assert.That(hazard.Position, Is.EqualTo(new EvidenceFixture().Open().Admit("r1").Permit("r1").SequenceOfPermit("r1")));
+        Assert.That(
+            hazard.Position,
+            Is.EqualTo(new EvidenceFixture().Open().Admit("r1").Permit("r1").SequenceOfPermit("r1"))
+        );
     }
 
     [Test]
@@ -64,12 +70,14 @@ public sealed class FailureMatrixTests
             .Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(writable).Outcome,
-            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.SinkFault)));
+            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.SinkFault))
+        );
 
         var unwritable = new EvidenceFixture().Open().Admit("r1").Permit("r1").Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(unwritable).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
     }
 
     [Test]
@@ -89,7 +97,8 @@ public sealed class FailureMatrixTests
         Assert.That(classification.ReaderOutcome, Is.EqualTo(InteractionOutcome.Succeeded));
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
     }
 
     [Test]
@@ -105,7 +114,8 @@ public sealed class FailureMatrixTests
 
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
     }
 
     [Test]
@@ -116,7 +126,11 @@ public sealed class FailureMatrixTests
         var facts = new EvidenceFixture()
             .Open()
             .Admit("r1")
-            .Terminal("r1", InteractionOutcome.Cancelled, cancellationPhase: CancellationPhase.BeforeEffect)
+            .Terminal(
+                "r1",
+                InteractionOutcome.Cancelled,
+                cancellationPhase: CancellationPhase.BeforeEffect
+            )
             .Close()
             .Build();
 
@@ -126,7 +140,8 @@ public sealed class FailureMatrixTests
         Assert.That(EvidenceSemantics.ScanStaticReplayHazards(facts), Is.Empty);
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.Completed));
+            Is.EqualTo(RecordingOutcome.Completed)
+        );
     }
 
     [Test]
@@ -138,7 +153,11 @@ public sealed class FailureMatrixTests
             .Open()
             .Admit("r1")
             .Permit("r1")
-            .Terminal("r1", InteractionOutcome.Cancelled, cancellationPhase: CancellationPhase.DuringEffect)
+            .Terminal(
+                "r1",
+                InteractionOutcome.Cancelled,
+                cancellationPhase: CancellationPhase.DuringEffect
+            )
             .Build();
 
         var classification = EvidenceSemantics.ClassifyInteractions(facts)[0];
@@ -166,7 +185,8 @@ public sealed class FailureMatrixTests
         Assert.That(
             classification.ReaderOutcome,
             Is.EqualTo(InteractionOutcome.Succeeded),
-            "outcome stays per the interaction's own evidence");
+            "outcome stays per the interaction's own evidence"
+        );
         Assert.That(classification.StrictReplayStopsBeforeEffect, Is.True);
 
         // 方針の別の形です。バリアがアーティファクトを Incomplete(ExternalMutation) で終わらせます。
@@ -181,7 +201,8 @@ public sealed class FailureMatrixTests
             .Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(terminated).Outcome,
-            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.ExternalMutation)));
+            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.ExternalMutation))
+        );
     }
 
     [Test]
@@ -197,7 +218,8 @@ public sealed class FailureMatrixTests
             .Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(withoutClose).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
 
         var withClose = new EvidenceFixture()
             .Open()
@@ -208,7 +230,8 @@ public sealed class FailureMatrixTests
             .Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(withClose).Outcome,
-            Is.EqualTo(RecordingOutcome.Completed));
+            Is.EqualTo(RecordingOutcome.Completed)
+        );
     }
 
     [Test]
@@ -223,12 +246,14 @@ public sealed class FailureMatrixTests
             .Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(writable).Outcome,
-            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.IncarnationChanged)));
+            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.IncarnationChanged))
+        );
 
         var unwritable = new EvidenceFixture().Open().Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(unwritable).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
     }
 
     [Test]
@@ -247,6 +272,7 @@ public sealed class FailureMatrixTests
             .Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(sizeLimited).Outcome,
-            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.SizeLimit)));
+            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.SizeLimit))
+        );
     }
 }
