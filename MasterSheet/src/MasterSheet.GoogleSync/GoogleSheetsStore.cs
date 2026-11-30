@@ -9,9 +9,9 @@ namespace MasterSheet.GoogleSync;
 
 public sealed class GoogleSheetsStore : IMasterSheetStore
 {
-    readonly Func<CancellationToken, Task<ISheetsService>> sheetsFactory;
-    readonly string spreadsheetId;
-    readonly SheetTemplateOptions templateOptions;
+    readonly Func<CancellationToken, Task<ISheetsService>> _sheetsFactory;
+    readonly string _spreadsheetId;
+    readonly SheetTemplateOptions _templateOptions;
 
     public GoogleSheetsStore(
         GoogleAuthOptions authOptions,
@@ -29,9 +29,9 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
             throw new ArgumentException("Spreadsheet id must not be empty.", nameof(spreadsheetId));
         }
 
-        this.spreadsheetId = spreadsheetId;
-        this.templateOptions = templateOptions ?? SheetTemplateOptions.Default;
-        sheetsFactory = async ct =>
+        this._spreadsheetId = spreadsheetId;
+        this._templateOptions = templateOptions ?? SheetTemplateOptions.Default;
+        _sheetsFactory = async ct =>
         {
             var service = await GoogleSheetsAuth
                 .GetOrCreateSharedAsync(authOptions, ct)
@@ -56,14 +56,14 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
             throw new ArgumentException("Spreadsheet id must not be empty.", nameof(spreadsheetId));
         }
 
-        this.spreadsheetId = spreadsheetId;
-        this.templateOptions = templateOptions ?? SheetTemplateOptions.Default;
-        sheetsFactory = _ => Task.FromResult(sheets);
+        this._spreadsheetId = spreadsheetId;
+        this._templateOptions = templateOptions ?? SheetTemplateOptions.Default;
+        _sheetsFactory = _ => Task.FromResult(sheets);
     }
 
-    public string SpreadsheetId => spreadsheetId;
+    public string SpreadsheetId => _spreadsheetId;
 
-    public SheetTemplateOptions TemplateOptions => templateOptions;
+    public SheetTemplateOptions TemplateOptions => _templateOptions;
 
     public async Task<string> EnsureTemplateAsync(
         MasterSchema schema,
@@ -72,15 +72,21 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
     )
     {
         options ??= EnsureTemplateOptions.Default;
-        var sheets = await sheetsFactory(cancellationToken).ConfigureAwait(false);
+        var sheets = await _sheetsFactory(cancellationToken).ConfigureAwait(false);
         var exists = await SheetLifecycle
-            .SheetExistsAsync(sheets, spreadsheetId, schema.TableName, cancellationToken)
+            .SheetExistsAsync(sheets, _spreadsheetId, schema.TableName, cancellationToken)
             .ConfigureAwait(false);
 
         if (!exists)
         {
             return await SheetTemplateService
-                .CreateSheetAsync(sheets, spreadsheetId, schema, templateOptions, cancellationToken)
+                .CreateSheetAsync(
+                    sheets,
+                    _spreadsheetId,
+                    schema,
+                    _templateOptions,
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
         }
 
@@ -114,9 +120,9 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
         CancellationToken cancellationToken = default
     )
     {
-        var sheets = await sheetsFactory(cancellationToken).ConfigureAwait(false);
+        var sheets = await _sheetsFactory(cancellationToken).ConfigureAwait(false);
         return await SheetDownloader
-            .DownloadTableAsync(sheets, spreadsheetId, schema, cancellationToken)
+            .DownloadTableAsync(sheets, _spreadsheetId, schema, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -131,16 +137,16 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
         var rebuiltRows = RemapRows(existing, schema);
 
         await SheetLifecycle
-            .DeleteSheetAsync(sheets, spreadsheetId, schema.TableName, cancellationToken)
+            .DeleteSheetAsync(sheets, _spreadsheetId, schema.TableName, cancellationToken)
             .ConfigureAwait(false);
         var message = await SheetTemplateService
-            .CreateSheetAsync(sheets, spreadsheetId, schema, templateOptions, cancellationToken)
+            .CreateSheetAsync(sheets, _spreadsheetId, schema, _templateOptions, cancellationToken)
             .ConfigureAwait(false);
 
         if (rebuiltRows.Count > 0)
         {
             await SheetTemplateService
-                .WriteRowsAsync(sheets, spreadsheetId, schema, rebuiltRows, cancellationToken)
+                .WriteRowsAsync(sheets, _spreadsheetId, schema, rebuiltRows, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -155,7 +161,7 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
     {
         // 再構築前のシートは新しいスキーマより列が多いことがあるため、範囲を絞らずシート全体を読みます。
         var response = await sheets
-            .GetValuesAsync(spreadsheetId, $"'{schema.TableName}'", cancellationToken)
+            .GetValuesAsync(_spreadsheetId, $"'{schema.TableName}'", cancellationToken)
             .ConfigureAwait(false);
         var raw = response.Values ?? new List<IList<object>>();
         return SheetTable.FromRawRows(schema.TableName, ConvertSerialDates(raw, schema));
@@ -270,7 +276,7 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
     )
     {
         var table = await SheetDownloader
-            .DownloadTableAsync(sheets, spreadsheetId, schema, cancellationToken)
+            .DownloadTableAsync(sheets, _spreadsheetId, schema, cancellationToken)
             .ConfigureAwait(false);
         var diff = SchemaHeaderDiff.Compare(table.Headers, schema.HeaderLabels);
         if (diff.Kind == HeaderDiffKind.Match)
@@ -288,10 +294,10 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
         return await SheetTemplateService
             .AppendColumnsAsync(
                 sheets,
-                spreadsheetId,
+                _spreadsheetId,
                 schema,
                 startColumnIndex: diff.ActualHeaders.Count,
-                templateOptions,
+                _templateOptions,
                 cancellationToken
             )
             .ConfigureAwait(false);

@@ -8,11 +8,11 @@ namespace MasterSheet.GoogleDrive;
 
 public sealed class GoogleDriveService : IDriveService
 {
-    readonly DriveService driveService;
+    readonly DriveService _driveService;
 
     internal GoogleDriveService(DriveService driveService)
     {
-        this.driveService = driveService;
+        this._driveService = driveService;
     }
 
     public static async Task<IDriveService> CreateAsync(
@@ -53,7 +53,7 @@ public sealed class GoogleDriveService : IDriveService
             Parents = new List<string> { parentFolderId },
         };
 
-        var request = driveService.Files.Create(fileMetadata);
+        var request = _driveService.Files.Create(fileMetadata);
         request.Fields = "id";
         request.SupportsAllDrives = true;
         var created = await request.ExecuteAsync(cancellationToken);
@@ -73,7 +73,7 @@ public sealed class GoogleDriveService : IDriveService
             Parents = new List<string> { parentFolderId },
         };
 
-        var request = driveService.Files.Create(fileMetadata);
+        var request = _driveService.Files.Create(fileMetadata);
         request.Fields = "id";
         request.SupportsAllDrives = true;
         var created = await request.ExecuteAsync(cancellationToken);
@@ -84,7 +84,7 @@ public sealed class GoogleDriveService : IDriveService
     {
         try
         {
-            var getRequest = driveService.Files.Get(fileId);
+            var getRequest = _driveService.Files.Get(fileId);
             getRequest.Fields = "id";
             getRequest.SupportsAllDrives = true;
             await getRequest.ExecuteAsync(cancellationToken);
@@ -120,7 +120,10 @@ public sealed class GoogleDriveService : IDriveService
 
         // ゴミ箱から戻す（Trashed=false にする）ことはしません。サービスアカウントにはその権限がない
         // かもしれないからです。ゴミ箱に入っているかどうかは、DriveLayoutManager が先に検出します。
-        var updateRequest = driveService.Files.Update(new Google.Apis.Drive.v3.Data.File(), fileId);
+        var updateRequest = _driveService.Files.Update(
+            new Google.Apis.Drive.v3.Data.File(),
+            fileId
+        );
         updateRequest.AddParents = destinationFolderId;
         updateRequest.RemoveParents = previousParents;
         updateRequest.SupportsAllDrives = true;
@@ -132,7 +135,7 @@ public sealed class GoogleDriveService : IDriveService
         CancellationToken cancellationToken
     )
     {
-        var getRequest = driveService.Files.Get(fileId);
+        var getRequest = _driveService.Files.Get(fileId);
         getRequest.Fields = "owners,parents,driveId,trashed";
         getRequest.SupportsAllDrives = true;
         var file = await getRequest.ExecuteAsync(cancellationToken);
@@ -150,7 +153,7 @@ public sealed class GoogleDriveService : IDriveService
         CancellationToken cancellationToken
     )
     {
-        var getRequest = driveService.Files.Get(fileId);
+        var getRequest = _driveService.Files.Get(fileId);
         getRequest.Fields = "parents,trashed";
         getRequest.SupportsAllDrives = true;
         var file = await getRequest.ExecuteAsync(cancellationToken);
@@ -170,7 +173,7 @@ public sealed class GoogleDriveService : IDriveService
             Parents = new List<string> { destinationFolderId },
         };
 
-        var request = driveService.Files.Copy(copyMetadata, fileId);
+        var request = _driveService.Files.Copy(copyMetadata, fileId);
         request.Fields = "id";
         request.SupportsAllDrives = true;
         var copied = await request.ExecuteAsync(cancellationToken);
@@ -185,7 +188,7 @@ public sealed class GoogleDriveService : IDriveService
     )
     {
         var mimeTypeClause = isFolder ? "= " : "!= ";
-        var request = driveService.Files.List();
+        var request = _driveService.Files.List();
         request.Q =
             $"'{parentFolderId}' in parents and name = '{EscapeQueryValue(name)}' and mimeType {mimeTypeClause}'{FolderMimeType}' and trashed = false";
         request.Fields = "files(id)";

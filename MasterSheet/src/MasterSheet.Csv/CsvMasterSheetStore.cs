@@ -10,7 +10,7 @@ namespace MasterSheet.Csv;
 
 public sealed class CsvMasterSheetStore : IMasterSheetStore
 {
-    readonly string rootDirectory;
+    readonly string _rootDirectory;
 
     public CsvMasterSheetStore(string rootDirectory)
     {
@@ -19,11 +19,11 @@ public sealed class CsvMasterSheetStore : IMasterSheetStore
             throw new ArgumentException("Root directory must not be empty.", nameof(rootDirectory));
         }
 
-        this.rootDirectory = rootDirectory;
+        this._rootDirectory = rootDirectory;
     }
 
     public string GetPath(MasterSchema schema) =>
-        Path.Combine(rootDirectory, schema.TableName + ".csv");
+        Path.Combine(_rootDirectory, schema.TableName + ".csv");
 
     public Task<string> EnsureTemplateAsync(
         MasterSchema schema,
@@ -33,7 +33,7 @@ public sealed class CsvMasterSheetStore : IMasterSheetStore
     {
         cancellationToken.ThrowIfCancellationRequested();
         options ??= EnsureTemplateOptions.Default;
-        Directory.CreateDirectory(rootDirectory);
+        Directory.CreateDirectory(_rootDirectory);
 
         var path = GetPath(schema);
         var exists = File.Exists(path);

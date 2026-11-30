@@ -10,31 +10,31 @@ namespace MasterSheet.GoogleSync;
 
 public static class SheetTemplateService
 {
-    static readonly Color HeaderBackgroundColor = new()
+    static readonly Color _headerBackgroundColor = new()
     {
         Red = 0.85f,
         Green = 0.85f,
         Blue = 0.85f,
     };
-    static readonly Color GridLineColor = new()
+    static readonly Color _gridLineColor = new()
     {
         Red = 0f,
         Green = 0f,
         Blue = 0f,
     };
-    static readonly Color ViolationBackgroundColor = new()
+    static readonly Color _violationBackgroundColor = new()
     {
         Red = 0.957f,
         Green = 0.78f,
         Blue = 0.765f,
     };
-    static readonly Color FirstBandColor = new()
+    static readonly Color _firstBandColor = new()
     {
         Red = 1f,
         Green = 1f,
         Blue = 1f,
     };
-    static readonly Color SecondBandColor = new()
+    static readonly Color _secondBandColor = new()
     {
         Red = 0.953f,
         Green = 0.953f,
@@ -124,7 +124,7 @@ public static class SheetTemplateService
                             {
                                 BackgroundColorStyle = new ColorStyle
                                 {
-                                    RgbColor = HeaderBackgroundColor,
+                                    RgbColor = _headerBackgroundColor,
                                 },
                             },
                         }
@@ -150,7 +150,7 @@ public static class SheetTemplateService
         var gridBorder = new Border
         {
             Style = "SOLID",
-            ColorStyle = new ColorStyle { RgbColor = GridLineColor },
+            ColorStyle = new ColorStyle { RgbColor = _gridLineColor },
         };
         var updateCellsRequest = new BatchUpdateSpreadsheetRequest
         {
@@ -199,10 +199,10 @@ public static class SheetTemplateService
                             },
                             RowProperties = new BandingProperties
                             {
-                                FirstBandColorStyle = new ColorStyle { RgbColor = FirstBandColor },
+                                FirstBandColorStyle = new ColorStyle { RgbColor = _firstBandColor },
                                 SecondBandColorStyle = new ColorStyle
                                 {
-                                    RgbColor = SecondBandColor,
+                                    RgbColor = _secondBandColor,
                                 },
                             },
                         },
@@ -361,7 +361,7 @@ public static class SheetTemplateService
                         {
                             BackgroundColorStyle = new ColorStyle
                             {
-                                RgbColor = HeaderBackgroundColor,
+                                RgbColor = _headerBackgroundColor,
                             },
                         },
                     }
@@ -454,7 +454,7 @@ public static class SheetTemplateService
                                 {
                                     BackgroundColorStyle = new ColorStyle
                                     {
-                                        RgbColor = ViolationBackgroundColor,
+                                        RgbColor = _violationBackgroundColor,
                                     },
                                 },
                             },

@@ -7,24 +7,24 @@ namespace MasterSheet.Csv.Tests;
 
 public class CsvReviewFixTests
 {
-    string tempDir = null!;
+    string _tempDir = null!;
 
     [SetUp]
     public void SetUp()
     {
-        tempDir = Path.Combine(
+        _tempDir = Path.Combine(
             Path.GetTempPath(),
             "mastersheet-csv-review-" + Path.GetRandomFileName()
         );
-        Directory.CreateDirectory(tempDir);
+        Directory.CreateDirectory(_tempDir);
     }
 
     [TearDown]
     public void TearDown()
     {
-        if (Directory.Exists(tempDir))
+        if (Directory.Exists(_tempDir))
         {
-            Directory.Delete(tempDir, recursive: true);
+            Directory.Delete(_tempDir, recursive: true);
         }
     }
 
@@ -41,7 +41,7 @@ public class CsvReviewFixTests
             }
         );
 
-        var path = Path.Combine(tempDir, "t.csv");
+        var path = Path.Combine(_tempDir, "t.csv");
         CsvIO.WriteTable(path, table);
         var read = CsvIO.ReadFile(path, "t");
 

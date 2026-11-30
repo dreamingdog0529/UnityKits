@@ -6,22 +6,22 @@ namespace MasterSheet.Core;
 
 public sealed class MasterRegistry
 {
-    readonly List<MasterTableBinding> bindings;
+    readonly List<MasterTableBinding> _bindings;
 
     public MasterRegistry(IEnumerable<MasterTableBinding> bindings)
     {
-        this.bindings = bindings?.ToList() ?? throw new ArgumentNullException(nameof(bindings));
+        this._bindings = bindings?.ToList() ?? throw new ArgumentNullException(nameof(bindings));
     }
 
-    public IReadOnlyList<MasterTableBinding> Bindings => bindings;
+    public IReadOnlyList<MasterTableBinding> Bindings => _bindings;
 
-    public IReadOnlyList<MasterSchema> Schemas => bindings.Select(b => b.Schema).ToList();
+    public IReadOnlyList<MasterSchema> Schemas => _bindings.Select(b => b.Schema).ToList();
 
     public MasterTableBinding this[string tableName]
     {
         get
         {
-            foreach (var binding in bindings)
+            foreach (var binding in _bindings)
             {
                 if (binding.Schema.TableName == tableName)
                 {
@@ -38,7 +38,7 @@ public sealed class MasterRegistry
 
 public sealed class MasterRegistryBuilder
 {
-    readonly List<MasterTableBinding> bindings = new();
+    readonly List<MasterTableBinding> _bindings = new();
 
     public MasterRegistryBuilder Add(MasterTableBinding binding)
     {
@@ -47,7 +47,7 @@ public sealed class MasterRegistryBuilder
             throw new ArgumentNullException(nameof(binding));
         }
 
-        bindings.Add(binding);
+        _bindings.Add(binding);
         return this;
     }
 
@@ -62,5 +62,5 @@ public sealed class MasterRegistryBuilder
         return Add(MasterTableBinding.CreateWithReflection(schema, append));
     }
 
-    public MasterRegistry Build() => new(bindings);
+    public MasterRegistry Build() => new(_bindings);
 }

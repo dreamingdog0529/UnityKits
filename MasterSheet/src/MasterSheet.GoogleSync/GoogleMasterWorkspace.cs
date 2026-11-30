@@ -7,20 +7,20 @@ namespace MasterSheet.GoogleSync;
 
 public sealed class GoogleMasterWorkspace
 {
-    readonly GoogleAuthOptions authOptions;
-    readonly IDriveService driveService;
-    readonly DriveLayoutManager layout;
+    readonly GoogleAuthOptions _authOptions;
+    readonly IDriveService _driveService;
+    readonly DriveLayoutManager _layout;
 
     public GoogleMasterWorkspace(GoogleAuthOptions authOptions, IDriveService driveService)
     {
-        this.authOptions = authOptions ?? throw new ArgumentNullException(nameof(authOptions));
-        this.driveService = driveService ?? throw new ArgumentNullException(nameof(driveService));
-        layout = new DriveLayoutManager(driveService);
+        this._authOptions = authOptions ?? throw new ArgumentNullException(nameof(authOptions));
+        this._driveService = driveService ?? throw new ArgumentNullException(nameof(driveService));
+        _layout = new DriveLayoutManager(driveService);
     }
 
-    public DriveLayoutManager Layout => layout;
+    public DriveLayoutManager Layout => _layout;
 
-    public IDriveService Drive => driveService;
+    public IDriveService Drive => _driveService;
 
     public static async Task<GoogleMasterWorkspace> CreateAsync(
         GoogleAuthOptions authOptions,
@@ -45,7 +45,7 @@ public sealed class GoogleMasterWorkspace
         CancellationToken cancellationToken
     )
     {
-        var (spreadsheetId, wasNewlyCreated) = await layout
+        var (spreadsheetId, wasNewlyCreated) = await _layout
             .EnsureNamespaceSpreadsheetAsync(
                 rootFolderId,
                 version,
@@ -55,7 +55,7 @@ public sealed class GoogleMasterWorkspace
             )
             .ConfigureAwait(false);
 
-        return (spreadsheetId, wasNewlyCreated, new GoogleSheetsStore(authOptions, spreadsheetId));
+        return (spreadsheetId, wasNewlyCreated, new GoogleSheetsStore(_authOptions, spreadsheetId));
     }
 
     public async Task<(
@@ -71,7 +71,7 @@ public sealed class GoogleMasterWorkspace
         CancellationToken cancellationToken
     )
     {
-        var (spreadsheetId, wasNewlyCreated, wasRecreated) = await layout
+        var (spreadsheetId, wasNewlyCreated, wasRecreated) = await _layout
             .MigrateExistingSpreadsheetAsync(
                 rootFolderId,
                 version,
@@ -85,9 +85,9 @@ public sealed class GoogleMasterWorkspace
             spreadsheetId,
             wasNewlyCreated,
             wasRecreated,
-            new GoogleSheetsStore(authOptions, spreadsheetId)
+            new GoogleSheetsStore(_authOptions, spreadsheetId)
         );
     }
 
-    public GoogleSheetsStore OpenStore(string spreadsheetId) => new(authOptions, spreadsheetId);
+    public GoogleSheetsStore OpenStore(string spreadsheetId) => new(_authOptions, spreadsheetId);
 }

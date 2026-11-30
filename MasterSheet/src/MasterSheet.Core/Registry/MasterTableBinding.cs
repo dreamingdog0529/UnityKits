@@ -6,8 +6,8 @@ namespace MasterSheet.Core;
 
 public sealed class MasterTableBinding
 {
-    readonly Action<DatabaseBuilderBase, IReadOnlyList<object>> appendRecords;
-    readonly Func<SheetTable, bool, ObjectImportResult> tryImport;
+    readonly Action<DatabaseBuilderBase, IReadOnlyList<object>> _appendRecords;
+    readonly Func<SheetTable, bool, ObjectImportResult> _tryImport;
 
     public MasterTableBinding(
         MasterSchema schema,
@@ -26,18 +26,18 @@ public sealed class MasterTableBinding
     )
     {
         Schema = schema ?? throw new ArgumentNullException(nameof(schema));
-        this.appendRecords = appendRecords
+        this._appendRecords = appendRecords
             ?? throw new ArgumentNullException(nameof(appendRecords));
-        this.tryImport = tryImport ?? throw new ArgumentNullException(nameof(tryImport));
+        this._tryImport = tryImport ?? throw new ArgumentNullException(nameof(tryImport));
     }
 
     public MasterSchema Schema { get; }
 
     public void Append(DatabaseBuilderBase builder, IReadOnlyList<object> records) =>
-        appendRecords(builder, records);
+        _appendRecords(builder, records);
 
     public ObjectImportResult TryImport(SheetTable table, bool validateHeaders = true) =>
-        tryImport(table, validateHeaders);
+        _tryImport(table, validateHeaders);
 
     public static MasterTableBinding Create<T>(
         MasterSchema schema,

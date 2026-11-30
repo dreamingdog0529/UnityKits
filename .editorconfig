@@ -296,6 +296,12 @@ dotnet_naming_rule.camel_case_for_private_internal_fields.severity = error
 dotnet_naming_rule.constant_fields_should_be_pascal_case.severity = error
 dotnet_diagnostic.IDE1006.severity = error
 
+# MasterSheet graduation (Task 9): naming is an error under MasterSheet/
+[MasterSheet/**/*.cs]
+dotnet_naming_rule.camel_case_for_private_internal_fields.severity = error
+dotnet_naming_rule.constant_fields_should_be_pascal_case.severity = error
+dotnet_diagnostic.IDE1006.severity = error
+
 # PlayerData graduation (Task 8): naming is an error under PlayerData/
 [PlayerData/**/*.cs]
 dotnet_naming_rule.camel_case_for_private_internal_fields.severity = error

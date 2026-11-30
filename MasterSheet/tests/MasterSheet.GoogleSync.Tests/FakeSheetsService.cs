@@ -9,7 +9,7 @@ namespace MasterSheet.GoogleSync.Tests;
 
 public sealed class FakeSheetsService : ISheetsService
 {
-    readonly Dictionary<string, SpreadsheetState> spreadsheets = new(StringComparer.Ordinal);
+    readonly Dictionary<string, SpreadsheetState> _spreadsheets = new(StringComparer.Ordinal);
 
     public int BatchUpdateCount { get; private set; }
 
@@ -32,7 +32,7 @@ public sealed class FakeSheetsService : ISheetsService
             };
         }
 
-        spreadsheets[spreadsheetId] = state;
+        _spreadsheets[spreadsheetId] = state;
     }
 
     public void SeedSheetValues(
@@ -159,7 +159,7 @@ public sealed class FakeSheetsService : ISheetsService
         GetValuesCount++;
         var (sheetTitle, _) = ParseRange(range);
         if (
-            !spreadsheets.TryGetValue(spreadsheetId, out var state)
+            !_spreadsheets.TryGetValue(spreadsheetId, out var state)
             || !state.Sheets.TryGetValue(sheetTitle, out var sheet)
         )
         {
@@ -187,7 +187,7 @@ public sealed class FakeSheetsService : ISheetsService
     {
         var (sheetTitle, _) = ParseRange(range);
         if (
-            spreadsheets.TryGetValue(spreadsheetId, out var state)
+            _spreadsheets.TryGetValue(spreadsheetId, out var state)
             && state.Sheets.TryGetValue(sheetTitle, out var sheet)
         )
         {
@@ -286,7 +286,7 @@ public sealed class FakeSheetsService : ISheetsService
 
     SpreadsheetState GetSpreadsheet(string spreadsheetId)
     {
-        if (!spreadsheets.TryGetValue(spreadsheetId, out var state))
+        if (!_spreadsheets.TryGetValue(spreadsheetId, out var state))
         {
             throw new InvalidOperationException($"Unknown spreadsheet '{spreadsheetId}'.");
         }

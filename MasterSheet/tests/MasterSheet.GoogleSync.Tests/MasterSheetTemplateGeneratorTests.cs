@@ -527,7 +527,7 @@ public class MasterSheetTemplateGeneratorTests
     {
         var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(
             MasterSchemaFactory.FromRecordType<ConditionalFormatFixture>(
-                columnNames: ConditionalFormatFixtureHeader
+                columnNames: _conditionalFormatFixtureHeader
             ),
             sheetId: 0
         );
@@ -546,7 +546,7 @@ public class MasterSheetTemplateGeneratorTests
     {
         var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(
             MasterSchemaFactory.FromRecordType<ConditionalFormatFixture>(
-                columnNames: ConditionalFormatFixtureHeader
+                columnNames: _conditionalFormatFixtureHeader
             ),
             sheetId: 0
         );
@@ -565,7 +565,7 @@ public class MasterSheetTemplateGeneratorTests
     {
         var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(
             MasterSchemaFactory.FromRecordType<ConditionalFormatFixture>(
-                columnNames: ConditionalFormatFixtureHeader
+                columnNames: _conditionalFormatFixtureHeader
             ),
             sheetId: 0
         );
@@ -584,7 +584,7 @@ public class MasterSheetTemplateGeneratorTests
     {
         var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(
             MasterSchemaFactory.FromRecordType<ConditionalFormatFixture>(
-                columnNames: ConditionalFormatFixtureHeader
+                columnNames: _conditionalFormatFixtureHeader
             ),
             sheetId: 0
         );
@@ -603,7 +603,7 @@ public class MasterSheetTemplateGeneratorTests
     {
         var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(
             MasterSchemaFactory.FromRecordType<ConditionalFormatFixture>(
-                columnNames: ConditionalFormatFixtureHeader
+                columnNames: _conditionalFormatFixtureHeader
             ),
             sheetId: 0
         );
@@ -923,7 +923,7 @@ public class MasterSheetTemplateGeneratorTests
         );
     }
 
-    static readonly string[] ConditionalFormatFixtureHeader =
+    static readonly string[] _conditionalFormatFixtureHeader =
     {
         nameof(ConditionalFormatFixture.Id),
         nameof(ConditionalFormatFixture.Name),

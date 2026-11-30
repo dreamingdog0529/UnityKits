@@ -6,11 +6,11 @@ namespace MasterSheet.GoogleDrive;
 
 public sealed class DriveLayoutManager
 {
-    readonly IDriveService driveService;
+    readonly IDriveService _driveService;
 
     public DriveLayoutManager(IDriveService driveService)
     {
-        this.driveService = driveService ?? throw new ArgumentNullException(nameof(driveService));
+        this._driveService = driveService ?? throw new ArgumentNullException(nameof(driveService));
     }
 
     public async Task<(
@@ -36,9 +36,9 @@ public sealed class DriveLayoutManager
             cancellationToken
         );
 
-        if (!await driveService.FileExistsAsync(existingSpreadsheetId, cancellationToken))
+        if (!await _driveService.FileExistsAsync(existingSpreadsheetId, cancellationToken))
         {
-            var recreatedSpreadsheetId = await driveService.CreateSpreadsheetAsync(
+            var recreatedSpreadsheetId = await _driveService.CreateSpreadsheetAsync(
                 namespaceFolderId,
                 namespaceName,
                 cancellationToken
@@ -47,7 +47,7 @@ public sealed class DriveLayoutManager
         }
 
         if (
-            await driveService.IsInFolderAsync(
+            await _driveService.IsInFolderAsync(
                 existingSpreadsheetId,
                 namespaceFolderId,
                 cancellationToken
@@ -57,12 +57,12 @@ public sealed class DriveLayoutManager
             return (existingSpreadsheetId, false, false);
         }
 
-        var info = await driveService.GetFileInfoAsync(existingSpreadsheetId, cancellationToken);
+        var info = await _driveService.GetFileInfoAsync(existingSpreadsheetId, cancellationToken);
         if (info.IsTrashed)
         {
             // ゴミ箱から戻そうとすると、編集権限がある人でも Forbidden が返ってくることがあるので
             // （実際に起きたことがあります）、元に戻すのではなく代わりを新しく作ります。
-            var newSpreadsheetId = await driveService.CreateSpreadsheetAsync(
+            var newSpreadsheetId = await _driveService.CreateSpreadsheetAsync(
                 namespaceFolderId,
                 namespaceName,
                 cancellationToken
@@ -70,14 +70,14 @@ public sealed class DriveLayoutManager
             return (newSpreadsheetId, true, false);
         }
 
-        await driveService.MoveFileAsync(
+        await _driveService.MoveFileAsync(
             existingSpreadsheetId,
             namespaceFolderId,
             cancellationToken
         );
 
         if (
-            await driveService.IsInFolderAsync(
+            await _driveService.IsInFolderAsync(
                 existingSpreadsheetId,
                 namespaceFolderId,
                 cancellationToken
@@ -87,14 +87,16 @@ public sealed class DriveLayoutManager
             return (existingSpreadsheetId, false, false);
         }
 
-        var copiedFileId = await driveService.CopyFileAsync(
+        var copiedFileId = await _driveService.CopyFileAsync(
             existingSpreadsheetId,
             namespaceFolderId,
             namespaceName,
             cancellationToken
         );
 
-        if (!await driveService.IsInFolderAsync(copiedFileId, namespaceFolderId, cancellationToken))
+        if (
+            !await _driveService.IsInFolderAsync(copiedFileId, namespaceFolderId, cancellationToken)
+        )
         {
             throw new InvalidOperationException(
                 $"Could not place spreadsheet (ID: {existingSpreadsheetId}) into folder '{namespaceName}' "
@@ -125,7 +127,7 @@ public sealed class DriveLayoutManager
             cancellationToken
         );
 
-        var existingFileId = await driveService.FindChildFileAsync(
+        var existingFileId = await _driveService.FindChildFileAsync(
             namespaceFolderId,
             namespaceName,
             cancellationToken
@@ -147,7 +149,7 @@ public sealed class DriveLayoutManager
 
         if (previousFileId != null)
         {
-            var copiedFileId = await driveService.CopyFileAsync(
+            var copiedFileId = await _driveService.CopyFileAsync(
                 previousFileId,
                 namespaceFolderId,
                 namespaceName,
@@ -156,7 +158,7 @@ public sealed class DriveLayoutManager
             return (copiedFileId, false);
         }
 
-        var newFileId = await driveService.CreateSpreadsheetAsync(
+        var newFileId = await _driveService.CreateSpreadsheetAsync(
             namespaceFolderId,
             namespaceName,
             cancellationToken
@@ -171,7 +173,7 @@ public sealed class DriveLayoutManager
         CancellationToken cancellationToken
     )
     {
-        var versionFolderId = await driveService.FindChildFolderAsync(
+        var versionFolderId = await _driveService.FindChildFolderAsync(
             rootFolderId,
             VersionFolderName(version),
             cancellationToken
@@ -181,7 +183,7 @@ public sealed class DriveLayoutManager
             return null;
         }
 
-        var namespaceFolderId = await driveService.FindChildFolderAsync(
+        var namespaceFolderId = await _driveService.FindChildFolderAsync(
             versionFolderId,
             namespaceName,
             cancellationToken
@@ -191,7 +193,7 @@ public sealed class DriveLayoutManager
             return null;
         }
 
-        return await driveService.FindChildFileAsync(
+        return await _driveService.FindChildFileAsync(
             namespaceFolderId,
             namespaceName,
             cancellationToken
@@ -204,7 +206,7 @@ public sealed class DriveLayoutManager
         CancellationToken cancellationToken
     )
     {
-        var existing = await driveService.FindChildFolderAsync(
+        var existing = await _driveService.FindChildFolderAsync(
             parentFolderId,
             name,
             cancellationToken
@@ -214,7 +216,7 @@ public sealed class DriveLayoutManager
             return existing;
         }
 
-        return await driveService.CreateFolderAsync(parentFolderId, name, cancellationToken);
+        return await _driveService.CreateFolderAsync(parentFolderId, name, cancellationToken);
     }
 
     public static string VersionFolderName(string version) => $"v{version}";

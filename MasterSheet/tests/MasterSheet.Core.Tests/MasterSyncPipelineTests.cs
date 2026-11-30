@@ -139,11 +139,11 @@ public class MasterSyncPipelineTests
 
     sealed class InMemorySheetStore : IMasterSheetStore
     {
-        readonly Dictionary<string, SheetTable> tables;
+        readonly Dictionary<string, SheetTable> _tables;
 
         public InMemorySheetStore(Dictionary<string, SheetTable> tables)
         {
-            this.tables = tables;
+            this._tables = tables;
         }
 
         public Task<string> EnsureTemplateAsync(
@@ -157,7 +157,7 @@ public class MasterSyncPipelineTests
             CancellationToken cancellationToken = default
         )
         {
-            if (!tables.TryGetValue(schema.TableName, out var table))
+            if (!_tables.TryGetValue(schema.TableName, out var table))
             {
                 throw new KeyNotFoundException(schema.TableName);
             }

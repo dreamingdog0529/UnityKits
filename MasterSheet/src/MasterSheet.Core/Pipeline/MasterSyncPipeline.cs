@@ -25,16 +25,16 @@ public sealed class MasterBuildResult
 
 public sealed class MasterSyncPipeline
 {
-    readonly IMasterSheetStore sheetStore;
-    readonly Func<DatabaseBuilderBase> builderFactory;
+    readonly IMasterSheetStore _sheetStore;
+    readonly Func<DatabaseBuilderBase> _builderFactory;
 
     public MasterSyncPipeline(
         IMasterSheetStore sheetStore,
         Func<DatabaseBuilderBase> builderFactory
     )
     {
-        this.sheetStore = sheetStore ?? throw new ArgumentNullException(nameof(sheetStore));
-        this.builderFactory = builderFactory
+        this._sheetStore = sheetStore ?? throw new ArgumentNullException(nameof(sheetStore));
+        this._builderFactory = builderFactory
             ?? throw new ArgumentNullException(nameof(builderFactory));
     }
 
@@ -51,7 +51,7 @@ public sealed class MasterSyncPipeline
 
         foreach (var binding in registry.Bindings)
         {
-            await sheetStore
+            await _sheetStore
                 .EnsureTemplateAsync(binding.Schema, options, cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -73,7 +73,7 @@ public sealed class MasterSyncPipeline
 
         foreach (var binding in registry.Bindings)
         {
-            var table = await sheetStore
+            var table = await _sheetStore
                 .DownloadAsync(binding.Schema, cancellationToken)
                 .ConfigureAwait(false);
             var importResult = binding.TryImport(table, validateHeaders: true);
@@ -94,7 +94,7 @@ public sealed class MasterSyncPipeline
             return new MasterBuildResult(Array.Empty<byte>(), merged);
         }
 
-        var binary = MasterDataBuilder.Build(builderFactory(), builder =>
+        var binary = MasterDataBuilder.Build(_builderFactory(), builder =>
         {
             foreach (var binding in registry.Bindings)
             {

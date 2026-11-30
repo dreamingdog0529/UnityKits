@@ -7,7 +7,7 @@ namespace MasterSheet.Core;
 
 public static class MasterCellParser
 {
-    static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
+    static readonly TimeSpan _regexTimeout = TimeSpan.FromMilliseconds(250);
 
     public static bool TryParse(
         CellValue cell,
@@ -227,7 +227,7 @@ public static class MasterCellParser
                             text,
                             source.Pattern,
                             RegexOptions.None,
-                            RegexTimeout
+                            _regexTimeout
                         );
                     }
                     catch (RegexMatchTimeoutException)

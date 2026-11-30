@@ -6,7 +6,7 @@ namespace MasterSheet.GoogleSync;
 
 public static class SheetConditionalFormatBuilder
 {
-    static readonly Color ViolationBackgroundColor = new()
+    static readonly Color _violationBackgroundColor = new()
     {
         Red = 0.957f,
         Green = 0.78f,
@@ -99,7 +99,7 @@ public static class SheetConditionalFormatBuilder
                                 {
                                     BackgroundColorStyle = new ColorStyle
                                     {
-                                        RgbColor = ViolationBackgroundColor,
+                                        RgbColor = _violationBackgroundColor,
                                     },
                                 },
                             },

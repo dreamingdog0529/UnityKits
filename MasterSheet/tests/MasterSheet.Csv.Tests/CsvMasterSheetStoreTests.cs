@@ -7,31 +7,31 @@ namespace MasterSheet.Csv.Tests;
 
 public class CsvMasterSheetStoreTests
 {
-    string tempDir = null!;
+    string _tempDir = null!;
 
     [SetUp]
     public void SetUp()
     {
-        tempDir = Path.Combine(
+        _tempDir = Path.Combine(
             Path.GetTempPath(),
             "mastersheet-csv-tests-" + Path.GetRandomFileName()
         );
-        Directory.CreateDirectory(tempDir);
+        Directory.CreateDirectory(_tempDir);
     }
 
     [TearDown]
     public void TearDown()
     {
-        if (Directory.Exists(tempDir))
+        if (Directory.Exists(_tempDir))
         {
-            Directory.Delete(tempDir, recursive: true);
+            Directory.Delete(_tempDir, recursive: true);
         }
     }
 
     [Test]
     public async Task EnsureTemplate_Create_WritesHeaderOnly()
     {
-        var store = new CsvMasterSheetStore(tempDir);
+        var store = new CsvMasterSheetStore(_tempDir);
         var schema = SampleMasterSheet.Schema;
 
         await store.EnsureTemplateAsync(schema);
@@ -45,10 +45,10 @@ public class CsvMasterSheetStoreTests
     [Test]
     public async Task EnsureHeaders_AppendsTrailingColumn()
     {
-        var path = Path.Combine(tempDir, "sample_master.csv");
+        var path = Path.Combine(_tempDir, "sample_master.csv");
         File.WriteAllText(path, "Id,Name\n1,Alpha\n");
 
-        var store = new CsvMasterSheetStore(tempDir);
+        var store = new CsvMasterSheetStore(_tempDir);
         var msg = await store.EnsureTemplateAsync(
             SampleMasterSheet.Schema,
             EnsureTemplateOptions.Headers
@@ -66,10 +66,10 @@ public class CsvMasterSheetStoreTests
     [Test]
     public async Task Download_And_GeneratedParseAll_RoundTrip()
     {
-        var path = Path.Combine(tempDir, "sample_master.csv");
+        var path = Path.Combine(_tempDir, "sample_master.csv");
         File.WriteAllText(path, "Id,Name,Value\n1,Alpha,10\n2,Bravo,20\n");
 
-        var store = new CsvMasterSheetStore(tempDir);
+        var store = new CsvMasterSheetStore(_tempDir);
         var table = await store.DownloadAsync(SampleMasterSheet.Schema);
         var records = SampleMasterSheet.ParseAll(table);
 
@@ -81,10 +81,10 @@ public class CsvMasterSheetStoreTests
     [Test]
     public async Task RebuildTemplate_RemapsByColumnName()
     {
-        var path = Path.Combine(tempDir, "sample_master.csv");
+        var path = Path.Combine(_tempDir, "sample_master.csv");
         File.WriteAllText(path, "Name,Id,Value\nAlpha,1,10\n");
 
-        var store = new CsvMasterSheetStore(tempDir);
+        var store = new CsvMasterSheetStore(_tempDir);
         await store.EnsureTemplateAsync(SampleMasterSheet.Schema, EnsureTemplateOptions.Rebuild);
 
         var table = await store.DownloadAsync(SampleMasterSheet.Schema);
