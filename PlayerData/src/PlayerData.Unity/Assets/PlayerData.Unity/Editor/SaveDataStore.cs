@@ -174,13 +174,14 @@ namespace PlayerData.Unity.Editor
                 File.Exists(Path.Combine(directory, ManifestFileName)))
             {
                 found.Add(new SaveLocation(directory, ParseSlot(directory)));
-                // セーブの中（generations の各世代にも manifest.bin があります）へは降りません。
-                return;
             }
 
             if (depth >= maxDepth)
                 return;
 
+            // セーブが見つかったディレクトリでも降り続けます。スロットのセーブは、直接のセーブを
+            // 持つルートの配下に置かれるためです。セーブ内部のディレクトリは名前で除外するので、
+            // generations の各世代（manifest.bin を持ちます）をセーブと誤認することはありません。
             foreach (string child in System.IO.Directory.GetDirectories(directory))
             {
                 string name = Path.GetFileName(child);

@@ -80,6 +80,23 @@ namespace PlayerData.Unity.Editor.Tests
         }
 
         [Test]
+        public void FindSaves_SaveAtRootAndSlotBeneathIt_FindsBoth()
+        {
+            WriteSave(_root, SaveSession.CurrentFormatVersion, DefaultDocuments());
+            new SlotSaveBackend(_root, slot: 2)
+                .WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, DefaultDocuments()))
+                .AsTask().GetAwaiter().GetResult();
+
+            List<SaveLocation> found = SaveDataStore.FindSaves(_root);
+
+            Assert.That(found, Has.Count.EqualTo(2));
+            Assert.That(found[0].Directory, Is.EqualTo(_root));
+            Assert.That(found[0].Slot, Is.Null);
+            Assert.That(found[1].Directory, Does.EndWith("slot_2"));
+            Assert.That(found[1].Slot, Is.EqualTo(2));
+        }
+
+        [Test]
         public void TryLoad_MixedDocuments_ClassifiesEachState()
         {
             string dir = Path.Combine(_root, "save");
