@@ -37,9 +37,9 @@ RefinedUGUI/src/RefinedUGUI.Unity/*.slnx
 Time.Unity/*.csproj
 Time.Unity/*.sln
 Time.Unity/*.slnx
-Graphics.Unity/*.csproj
-Graphics.Unity/*.sln
-Graphics.Unity/*.slnx
+Graphics/src/Graphics.Unity/*.csproj
+Graphics/src/Graphics.Unity/*.sln
+Graphics/src/Graphics.Unity/*.slnx
 Movement.Unity/*.csproj
 Movement.Unity/*.sln
 Movement.Unity/*.slnx

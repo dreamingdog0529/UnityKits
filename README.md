@@ -16,7 +16,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリです。
 グラフィック設定（解像度・画質など）の保持と適用をするパッケージです。
 
 ```json
-"com.dreamingdog0529.graphics": "https://github.com/dreamingdog0529/UnityKits.git?path=/Graphics.Unity/Assets/UnityKits.Graphics"
+"com.dreamingdog0529.graphics": "https://github.com/dreamingdog0529/UnityKits.git?path=/Graphics/src/Graphics.Unity/Assets/UnityKits.Graphics"
 ```
 
 ## Movement（0.4.0）
