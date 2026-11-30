@@ -11,11 +11,7 @@
     <Description>CLI for MasterSheet CSV template ensure / header diff / validate.</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
-  <ItemGroup>
-    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
-  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MasterSheet.Core\MasterSheet.Core.csproj" />
     <ProjectReference Include="..\MasterSheet.Csv\MasterSheet.Csv.csproj" />
