@@ -1,0 +1,356 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using NUnit.Framework;
+using PlayerData.Persistence;
+
+namespace PlayerData.Core.Tests;
+
+public class EncryptedSaveBackendTests
+{
+    private static readonly byte[] Key = Enumerable.Range(0, 32).Select(i => (byte)i).ToArray();
+    private static readonly byte[] OtherKey = Enumerable.Range(0, 32).Select(i => (byte)(255 - i)).ToArray();
+
+    private string _directory = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _directory = Path.Combine(Path.GetTempPath(), "PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
+    }
+
+    private static byte[] MakePlaintext(int length)
+    {
+        var data = new byte[length];
+        for (var i = 0; i < length; i++) data[i] = (byte)(i * 37 + 11);
+        return data;
+    }
+
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(15)]
+    [TestCase(16)]
+    [TestCase(17)]
+    [TestCase(32)]
+    [TestCase(100)]
+    public async Task WriteAsync_ThenReadAsync_RoundTripsExactBytes(int length)
+    {
+        var plaintext = MakePlaintext(length);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+        var result = await backend.ReadAsync();
+
+        Assert.That(result, Is.Not.Null);
+        Assert.That(result!.Documents["doc"], Is.EqualTo(plaintext));
+    }
+
+    [Test]
+    public async Task WriteAsync_StoresCiphertextDifferentFromPlaintext()
+    {
+        var plaintext = MakePlaintext(64);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+
+        var raw = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));
+
+        Assert.That(raw, Is.Not.EqualTo(plaintext));
+        Assert.That(raw.Length, Is.GreaterThanOrEqualTo(1 + 16 + 32));
+    }
+
+    [Test]
+    public async Task ReadAsync_TamperedPayload_ThrowsSaveTamperDetectedException()
+    {
+        var plaintext = MakePlaintext(64);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+
+        var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
+        var raw = await File.ReadAllBytesAsync(path);
+        raw[raw.Length - 1] ^= 0xFF; // HMAC タグの中のバイトを1つひっくり返します
+        await File.WriteAllBytesAsync(path, raw);
+
+        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
+    }
+
+    [Test]
+    public async Task ReadAsync_WrongKey_ThrowsSaveTamperDetectedException()
+    {
+        var plaintext = MakePlaintext(64);
+        var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+
+        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), OtherKey);
+        Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
+    }
+
+    [Test]
+    public async Task ReadAsync_TooShortPayload_ThrowsSaveTamperDetectedException()
+    {
+        var plaintext = MakePlaintext(10);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+
+        var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
+        await File.WriteAllBytesAsync(path, new byte[10]); // 最小の49バイトのデータより短いです
+
+        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
+    }
+
+    [Test]
+    public async Task ReadAsync_SwappedDocumentCiphertexts_ThrowsSaveTamperDetectedException()
+    {
+        // 計画で Decided D2 として挙げられた、ドキュメントの差し替え攻撃への備えです。
+        // 暗号化されたデータがどのキーの下に保持されているかを入れ替えたら、検出されなければなりません。
+        // ドキュメントのキーが、関連データとして HMAC に結び付けられているためです。
+        var plaintextA = MakePlaintext(20);
+        var plaintextB = MakePlaintext(21);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]>
+        {
+            ["gold"] = plaintextA,
+            ["score"] = plaintextB,
+        }));
+
+        var goldPath = DirectorySaveBackend.DocumentFilePath(_directory, "gold");
+        var scorePath = DirectorySaveBackend.DocumentFilePath(_directory, "score");
+        var goldBytes = await File.ReadAllBytesAsync(goldPath);
+        var scoreBytes = await File.ReadAllBytesAsync(scorePath);
+        await File.WriteAllBytesAsync(goldPath, scoreBytes);
+        await File.WriteAllBytesAsync(scorePath, goldBytes);
+
+        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
+    }
+
+    [Test]
+    public async Task PassphraseConstructor_RoundTripsExactBytes()
+    {
+        var plaintext = MakePlaintext(50);
+        var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), "correct horse battery staple");
+        await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+
+        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), "correct horse battery staple");
+        var result = await reader.ReadAsync();
+
+        Assert.That(result!.Documents["doc"], Is.EqualTo(plaintext));
+    }
+
+    [Test]
+    public void Constructor_NullInner_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => new EncryptedSaveBackend(null!, Key));
+    }
+
+    [Test]
+    public void Constructor_EmptyKey_ThrowsArgumentException()
+    {
+        Assert.Throws<ArgumentException>(() => new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Array.Empty<byte>()));
+    }
+
+    [Test]
+    public void Constructor_EmptyPassphrase_ThrowsArgumentException()
+    {
+        Assert.Throws<ArgumentException>(() => new EncryptedSaveBackend(new DirectorySaveBackend(_directory), string.Empty));
+    }
+
+    [Test]
+    public void Constructor_NullKey_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => new EncryptedSaveBackend(new DirectorySaveBackend(_directory), (byte[])null!));
+    }
+
+    [Test]
+    public void Constructor_NullPassphrase_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => new EncryptedSaveBackend(new DirectorySaveBackend(_directory), (string)null!));
+    }
+
+    [Test]
+    public async Task ReadAsync_NoSave_ReturnsNull()
+    {
+        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        Assert.That(await backend.ReadAsync(), Is.Null);
+    }
+
+    [Test]
+    public async Task WriteAsync_NullBundle_Throws()
+    {
+        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        Assert.ThrowsAsync<ArgumentNullException>(async () => await backend.WriteAsync(null!));
+    }
+
+    [Test]
+    public async Task ReadAsync_FormatVersionTamper_ThrowsSaveTamperDetectedException()
+    {
+        // HMAC は FormatVersion を関連データとして結び付けます。マニフェストのバージョンだけを変えても、
+        // 暗号文のバイト列に触れていなくても、認証は失敗しなければなりません。
+        using (var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key))
+        {
+            await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]>
+            {
+                ["doc"] = MakePlaintext(32),
+            }));
+        }
+
+        // ドキュメントの暗号文はそのままに、マニフェストを別のフォーマットのバージョンで書き直します。
+        var docs = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));
+        var inner = new DirectorySaveBackend(_directory);
+        await inner.WriteAsync(new SaveBundle(2, new Dictionary<string, byte[]> { ["doc"] = docs }));
+
+        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
+    }
+
+    [Test]
+    public async Task MultiDocument_RoundTripsIndependently()
+    {
+        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]>
+        {
+            ["a"] = MakePlaintext(10),
+            ["b"] = MakePlaintext(20),
+            ["c"] = MakePlaintext(0),
+        }));
+
+        var result = await backend.ReadAsync();
+        Assert.That(result!.Documents["a"], Is.EqualTo(MakePlaintext(10)));
+        Assert.That(result.Documents["b"], Is.EqualTo(MakePlaintext(20)));
+        Assert.That(result.Documents["c"], Is.EqualTo(MakePlaintext(0)));
+    }
+
+    [Test]
+    public async Task PassphraseConstructor_WrongPassphrase_ThrowsSaveTamperDetectedException()
+    {
+        using (var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), "correct horse battery staple"))
+        {
+            await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]>
+            {
+                ["doc"] = MakePlaintext(16),
+            }));
+        }
+
+        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), "wrong passphrase");
+        Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
+    }
+
+    [Test]
+    public async Task Passphrase_TwoSavesOfSamePlaintext_UseDifferentRandomSalts()
+    {
+        // M1: パスフレーズ方式のソルトはセーブごとにランダムでなければなりません（固定ソルトの廃止）。
+        var plaintext = MakePlaintext(32);
+        var dirA = Path.Combine(_directory, "a");
+        var dirB = Path.Combine(_directory, "b");
+
+        using (var writerA = new EncryptedSaveBackend(new DirectorySaveBackend(dirA), "correct horse battery staple"))
+            await writerA.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+        using (var writerB = new EncryptedSaveBackend(new DirectorySaveBackend(dirB), "correct horse battery staple"))
+            await writerB.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+
+        var rawA = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(dirA, "doc"));
+        var rawB = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(dirB, "doc"));
+
+        // v2 形式（タグ 0x02、続いて16バイトのソルト）で書かれ、ソルトがセーブごとに違うはずです。
+        Assert.That(rawA[0], Is.EqualTo((byte)0x02));
+        Assert.That(rawA.AsSpan(1, 16).ToArray(), Is.Not.EqualTo(rawB.AsSpan(1, 16).ToArray()));
+        Assert.That(rawA, Is.Not.EqualTo(rawB));
+
+        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(dirA), "correct horse battery staple");
+        var result = await reader.ReadAsync();
+        Assert.That(result!.Documents["doc"], Is.EqualTo(plaintext));
+    }
+
+    [Test]
+    public async Task Passphrase_LegacyV1Payload_IsStillReadable()
+    {
+        // M1: 固定ソルトで書かれた旧形式（v1）のセーブも、読み込みはできなければなりません。
+        const string passphrase = "correct horse battery staple";
+        var plaintext = MakePlaintext(40);
+        var payload = CraftLegacyV1Payload(passphrase, formatVersion: 1, documentKey: "doc", plaintext);
+
+        var inner = new DirectorySaveBackend(_directory);
+        await inner.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = payload }));
+
+        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), passphrase);
+        var result = await reader.ReadAsync();
+        Assert.That(result!.Documents["doc"], Is.EqualTo(plaintext));
+    }
+
+    [Test]
+    public async Task KeyConstructor_PayloadKeepsV1FormatTag()
+    {
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(16) }));
+
+        var raw = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));
+        Assert.That(raw[0], Is.EqualTo((byte)0x01));
+    }
+
+    // 旧形式 v1 のペイロードを、公開されていた固定ソルトで組み立てます（互換性テスト専用です）。
+    private static byte[] CraftLegacyV1Payload(string passphrase, int formatVersion, string documentKey, byte[] plaintext)
+    {
+        var fixedSalt = System.Text.Encoding.UTF8.GetBytes("PlayerData.Core.EncryptedSaveBackend.v1");
+        byte[] ikm;
+        using (var pbkdf2 = new System.Security.Cryptography.Rfc2898DeriveBytes(
+                   passphrase, fixedSalt, 210_000, System.Security.Cryptography.HashAlgorithmName.SHA256))
+        {
+            ikm = pbkdf2.GetBytes(32);
+        }
+
+        static byte[] Hmac(byte[] key, byte[] message)
+        {
+            using var h = new System.Security.Cryptography.HMACSHA256(key);
+            return h.ComputeHash(message);
+        }
+
+        static byte[] Expand(byte[] prk, string info)
+        {
+            var input = System.Text.Encoding.UTF8.GetBytes(info).Concat(new byte[] { 0x01 }).ToArray();
+            return Hmac(prk, input);
+        }
+
+        var prk = Hmac(new byte[32], ikm);
+        var aesKey = Expand(prk, "PlayerData.Core.v1.AES");
+        var hmacKey = Expand(prk, "PlayerData.Core.v1.HMAC");
+
+        byte[] ciphertext;
+        var iv = new byte[16];
+        using (var aes = System.Security.Cryptography.Aes.Create())
+        {
+            aes.Key = aesKey;
+            aes.Mode = System.Security.Cryptography.CipherMode.CBC;
+            aes.Padding = System.Security.Cryptography.PaddingMode.PKCS7;
+            aes.IV = iv;
+            using var encryptor = aes.CreateEncryptor();
+            ciphertext = encryptor.TransformFinalBlock(plaintext, 0, plaintext.Length);
+        }
+
+        var keyBytes = System.Text.Encoding.UTF8.GetBytes(documentKey);
+        var header = new byte[1 + 4 + 4];
+        header[0] = 0x01;
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(1, 4), formatVersion);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(5, 4), keyBytes.Length);
+        byte[] tag;
+        using (var h = new System.Security.Cryptography.HMACSHA256(hmacKey))
+        {
+            h.TransformBlock(header, 0, header.Length, null, 0);
+            h.TransformBlock(keyBytes, 0, keyBytes.Length, null, 0);
+            h.TransformBlock(iv, 0, iv.Length, null, 0);
+            h.TransformFinalBlock(ciphertext, 0, ciphertext.Length);
+            tag = h.Hash!;
+        }
+
+        return new byte[] { 0x01 }.Concat(iv).Concat(ciphertext).Concat(tag).ToArray();
+    }
+}
+

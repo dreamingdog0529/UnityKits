@@ -1,0 +1,10 @@
+{
+  "name": "com.dreamingdog0529.playerdata",
+  "version": "0.6.1",
+  "displayName": "PlayerData for Unity",
+  "description": "Unity integration for PlayerData: persistentDataPath backend, auto-save helper, plain-language editor save-data viewer, editor Document Assets, and optional VContainer registration (auto-enabled when VContainer is installed).",
+  "unity": "6000.0",
+  "dependencies": {
+    "com.unity.nuget.newtonsoft-json": "3.2.1"
+  }
+}
