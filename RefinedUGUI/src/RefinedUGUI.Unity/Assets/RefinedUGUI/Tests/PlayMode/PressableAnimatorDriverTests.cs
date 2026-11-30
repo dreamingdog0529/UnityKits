@@ -29,7 +29,8 @@ namespace RefinedUGUI.Tests
             {
                 animator.Update(0.1f);
                 moved = animator.GetCurrentAnimatorStateInfo(0).IsName("PressedState");
-                if (!moved) yield return null;
+                if (!moved)
+                    yield return null;
             }
 
             Assert.IsTrue(moved, "Animator did not move to PressedState.");

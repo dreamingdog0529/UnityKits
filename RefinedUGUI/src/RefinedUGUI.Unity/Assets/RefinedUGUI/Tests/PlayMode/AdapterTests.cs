@@ -74,9 +74,7 @@ namespace RefinedUGUI.Tests
                     await task;
                     Assert.Fail("Expected OperationCanceledException.");
                 }
-                catch (OperationCanceledException)
-                {
-                }
+                catch (OperationCanceledException) { }
             });
         }
 
@@ -93,9 +91,7 @@ namespace RefinedUGUI.Tests
                     await task;
                     Assert.Fail("Expected OperationCanceledException.");
                 }
-                catch (OperationCanceledException)
-                {
-                }
+                catch (OperationCanceledException) { }
             });
         }
 

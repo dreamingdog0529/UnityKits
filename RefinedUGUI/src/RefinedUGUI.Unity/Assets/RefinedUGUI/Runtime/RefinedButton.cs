@@ -1,6 +1,4 @@
 namespace RefinedUGUI
 {
-    public class RefinedButton : Pressable
-    {
-    }
+    public class RefinedButton : Pressable { }
 }

@@ -19,13 +19,16 @@ namespace RefinedUGUI
 
         private void Awake()
         {
-            if (_pressable == null) _pressable = GetComponent<Pressable>();
-            if (_animator == null) _animator = GetComponent<Animator>();
+            if (_pressable == null)
+                _pressable = GetComponent<Pressable>();
+            if (_animator == null)
+                _animator = GetComponent<Animator>();
         }
 
         private void OnEnable()
         {
-            if (_pressable == null) return;
+            if (_pressable == null)
+                return;
 
             _pressable.Pressed += OnPressed;
             _pressable.Released += OnReleased;
@@ -36,7 +39,8 @@ namespace RefinedUGUI
 
         private void OnDisable()
         {
-            if (_pressable == null) return;
+            if (_pressable == null)
+                return;
 
             _pressable.Pressed -= OnPressed;
             _pressable.Released -= OnReleased;

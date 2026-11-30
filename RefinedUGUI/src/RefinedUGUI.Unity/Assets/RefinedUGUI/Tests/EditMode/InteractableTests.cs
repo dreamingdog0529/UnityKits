@@ -159,7 +159,10 @@ namespace RefinedUGUI.Tests
             return gameObject;
         }
 
-        private GameObject CreateCanvasGroupParent(bool interactable, bool ignoreParentGroups = false)
+        private GameObject CreateCanvasGroupParent(
+            bool interactable,
+            bool ignoreParentGroups = false
+        )
         {
             var gameObject = CreateRoot("Parent");
             var canvasGroup = gameObject.AddComponent<CanvasGroup>();
@@ -170,8 +173,10 @@ namespace RefinedUGUI.Tests
 
         private TestInteractable CreateInteractable(Transform parent = null)
         {
-            var gameObject = parent == null ? CreateRoot("Interactable") : new GameObject("Interactable");
-            if (parent != null) gameObject.transform.SetParent(parent, false);
+            var gameObject =
+                parent == null ? CreateRoot("Interactable") : new GameObject("Interactable");
+            if (parent != null)
+                gameObject.transform.SetParent(parent, false);
             var interactable = gameObject.AddComponent<TestInteractable>();
             // AddComponent の時点で OnValidate が一度走るので、その分の通知は数えない
             interactable.Notifications.Clear();

@@ -3,12 +3,12 @@ using UnityEngine.EventSystems;
 
 namespace RefinedUGUI
 {
-    public class Pressable :
-        Interactable,
-        IPointerDownHandler,
-        IPointerUpHandler,
-        IPointerEnterHandler,
-        IPointerExitHandler
+    public class Pressable
+        : Interactable,
+            IPointerDownHandler,
+            IPointerUpHandler,
+            IPointerEnterHandler,
+            IPointerExitHandler
     {
         public event Action<PointerEventData> Pressed;
 
@@ -59,7 +59,10 @@ namespace RefinedUGUI
             {
                 CancelPress();
 
-                if (EventSystem.current is { } eventSystem && eventSystem.currentSelectedGameObject == gameObject)
+                if (
+                    EventSystem.current is { } eventSystem
+                    && eventSystem.currentSelectedGameObject == gameObject
+                )
                 {
                     eventSystem.SetSelectedGameObject(null);
                 }
@@ -82,7 +85,8 @@ namespace RefinedUGUI
         // 押下中の一方的な終了。Clicked は出さず、Pressed と対になる Released だけ出す
         private void CancelPress()
         {
-            if (!IsPressing) return;
+            if (!IsPressing)
+                return;
 
             IsPressing = false;
             OnReleased(_lastEventData);
@@ -90,7 +94,8 @@ namespace RefinedUGUI
 
         void IPointerDownHandler.OnPointerDown(PointerEventData eventData)
         {
-            if (!IsInteractable) return;
+            if (!IsInteractable)
+                return;
 
             _lastEventData = eventData;
 
@@ -103,7 +108,8 @@ namespace RefinedUGUI
 
         void IPointerUpHandler.OnPointerUp(PointerEventData eventData)
         {
-            if (!IsInteractable) return;
+            if (!IsInteractable)
+                return;
 
             if (IsPressing)
             {
@@ -119,7 +125,8 @@ namespace RefinedUGUI
 
         void IPointerEnterHandler.OnPointerEnter(PointerEventData eventData)
         {
-            if (!IsInteractable) return;
+            if (!IsInteractable)
+                return;
 
             _lastEventData = eventData;
 
@@ -132,7 +139,8 @@ namespace RefinedUGUI
 
         void IPointerExitHandler.OnPointerExit(PointerEventData eventData)
         {
-            if (!IsInteractable) return;
+            if (!IsInteractable)
+                return;
 
             if (IsEntering)
             {
