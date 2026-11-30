@@ -1,11 +1,10 @@
 using System;
+using NUnit.Framework;
 using R3;
 using UnityKits.Time;
-using NUnit.Framework;
 
 namespace UnityKits.Time.Tests
 {
-
     public sealed class TimeServiceTests
     {
         private const float Delta = 0.0001f;
@@ -28,7 +27,10 @@ namespace UnityKits.Time.Tests
 
             Assert.That(service.GetDeltaTime(Gameplay), Is.EqualTo(0.5f).Within(Delta));
             Assert.That(service.GetDeltaTime(Ui), Is.EqualTo(0.5f).Within(Delta));
-            Assert.That(service.GetChannel(Gameplay).ElapsedTime.CurrentValue, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(
+                service.GetChannel(Gameplay).ElapsedTime.CurrentValue,
+                Is.EqualTo(0.5f).Within(Delta)
+            );
         }
 
         [Test]
@@ -42,7 +44,10 @@ namespace UnityKits.Time.Tests
 
             Assert.That(service.GetDeltaTime(Gameplay), Is.EqualTo(0.5f).Within(Delta));
             Assert.That(service.GetDeltaTime(Ui), Is.EqualTo(0.25f).Within(Delta));
-            Assert.That(service.GetChannel(Gameplay).Scale.CurrentValue, Is.EqualTo(2f).Within(Delta));
+            Assert.That(
+                service.GetChannel(Gameplay).Scale.CurrentValue,
+                Is.EqualTo(2f).Within(Delta)
+            );
         }
 
         [Test]
@@ -50,7 +55,9 @@ namespace UnityKits.Time.Tests
         {
             using var service = new TimeService();
 
-            Assert.Throws<ArgumentOutOfRangeException>(() => service.GetChannel(Gameplay).SetScale(-0.5f));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                service.GetChannel(Gameplay).SetScale(-0.5f)
+            );
         }
 
         [Test]
@@ -65,8 +72,14 @@ namespace UnityKits.Time.Tests
             service.Tick(0.5f);
 
             Assert.That(service.GetDeltaTime(Ui), Is.EqualTo(0f).Within(Delta));
-            Assert.That(service.GetChannel(Ui).ElapsedTime.CurrentValue, Is.EqualTo(0.5f).Within(Delta));
-            Assert.That(service.GetChannel(Gameplay).ElapsedTime.CurrentValue, Is.EqualTo(1f).Within(Delta));
+            Assert.That(
+                service.GetChannel(Ui).ElapsedTime.CurrentValue,
+                Is.EqualTo(0.5f).Within(Delta)
+            );
+            Assert.That(
+                service.GetChannel(Gameplay).ElapsedTime.CurrentValue,
+                Is.EqualTo(1f).Within(Delta)
+            );
             Assert.That(service.GetChannel(Ui).IsPaused.CurrentValue, Is.True);
         }
 
@@ -117,8 +130,14 @@ namespace UnityKits.Time.Tests
             service.Tick(0.4f);
             service.Tick(0.4f);
 
-            Assert.That(service.GetChannel(Gameplay).ElapsedTime.CurrentValue, Is.EqualTo(0.4f).Within(Delta));
-            Assert.That(service.GetChannel(Ui).ElapsedTime.CurrentValue, Is.EqualTo(0.8f).Within(Delta));
+            Assert.That(
+                service.GetChannel(Gameplay).ElapsedTime.CurrentValue,
+                Is.EqualTo(0.4f).Within(Delta)
+            );
+            Assert.That(
+                service.GetChannel(Ui).ElapsedTime.CurrentValue,
+                Is.EqualTo(0.8f).Within(Delta)
+            );
         }
 
         [Test]
@@ -162,7 +181,10 @@ namespace UnityKits.Time.Tests
             service.Tick(0.25f);
 
             Assert.That(service.GetDeltaTime(Cutscene), Is.EqualTo(0f).Within(Delta));
-            Assert.That(service.GetChannel(Cutscene).ElapsedTime.CurrentValue, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(
+                service.GetChannel(Cutscene).ElapsedTime.CurrentValue,
+                Is.EqualTo(0.5f).Within(Delta)
+            );
             Assert.That(service.GetDeltaTime(Ui), Is.EqualTo(0.25f).Within(Delta));
         }
 
@@ -175,7 +197,10 @@ namespace UnityKits.Time.Tests
             service.StepFrame(0.25f);
 
             Assert.That(service.GetDeltaTime(Cutscene), Is.EqualTo(0.25f).Within(Delta));
-            Assert.That(service.GetChannel(Cutscene).ElapsedTime.CurrentValue, Is.EqualTo(0.25f).Within(Delta));
+            Assert.That(
+                service.GetChannel(Cutscene).ElapsedTime.CurrentValue,
+                Is.EqualTo(0.25f).Within(Delta)
+            );
         }
 
         [Test]
@@ -238,8 +263,14 @@ namespace UnityKits.Time.Tests
             Assert.That(hud.Parent, Is.EqualTo(Ui));
             Assert.That(hud.Scale.CurrentValue, Is.EqualTo(0.8f).Within(Delta));
             Assert.That(hud.EffectiveScale.CurrentValue, Is.EqualTo(0.4f).Within(Delta));
-            Assert.That(service.GetChannel(Ui).EffectiveScale.CurrentValue, Is.EqualTo(0.5f).Within(Delta));
-            Assert.That(service.GetChannel(Game).EffectiveScale.CurrentValue, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(
+                service.GetChannel(Ui).EffectiveScale.CurrentValue,
+                Is.EqualTo(0.5f).Within(Delta)
+            );
+            Assert.That(
+                service.GetChannel(Game).EffectiveScale.CurrentValue,
+                Is.EqualTo(0.5f).Within(Delta)
+            );
 
             service.Tick(1f);
 
@@ -257,7 +288,10 @@ namespace UnityKits.Time.Tests
 
             service.GetChannel(Game).SetScale(0.25f);
 
-            Assert.That(service.GetChannel(Hud).EffectiveScale.CurrentValue, Is.EqualTo(0.2f).Within(Delta));
+            Assert.That(
+                service.GetChannel(Hud).EffectiveScale.CurrentValue,
+                Is.EqualTo(0.2f).Within(Delta)
+            );
 
             service.Tick(1f);
 
@@ -298,7 +332,10 @@ namespace UnityKits.Time.Tests
             service.GetChannel(Game).SetScale(0f);
             service.Tick(0.5f);
 
-            Assert.That(service.GetChannel(Hud).EffectiveScale.CurrentValue, Is.EqualTo(0f).Within(Delta));
+            Assert.That(
+                service.GetChannel(Hud).EffectiveScale.CurrentValue,
+                Is.EqualTo(0f).Within(Delta)
+            );
             Assert.That(service.GetDeltaTime(Hud), Is.EqualTo(0f).Within(Delta));
             Assert.That(service.GetDeltaTime(Ui), Is.EqualTo(0f).Within(Delta));
         }
@@ -344,11 +381,17 @@ namespace UnityKits.Time.Tests
 
             Assert.DoesNotThrow(() => service.Tick(0.5f));
             Assert.That(created, Is.True);
-            Assert.That(service.GetChannel(Ui).ElapsedTime.CurrentValue, Is.EqualTo(0f).Within(Delta));
+            Assert.That(
+                service.GetChannel(Ui).ElapsedTime.CurrentValue,
+                Is.EqualTo(0f).Within(Delta)
+            );
 
             service.Tick(0.5f);
 
-            Assert.That(service.GetChannel(Ui).ElapsedTime.CurrentValue, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(
+                service.GetChannel(Ui).ElapsedTime.CurrentValue,
+                Is.EqualTo(0.5f).Within(Delta)
+            );
         }
 
         [Test]
@@ -368,7 +411,10 @@ namespace UnityKits.Time.Tests
 
             Assert.DoesNotThrow(() => service.StepFrame(0.5f));
             Assert.That(created, Is.True);
-            Assert.That(service.GetChannel(Ui).ElapsedTime.CurrentValue, Is.EqualTo(0f).Within(Delta));
+            Assert.That(
+                service.GetChannel(Ui).ElapsedTime.CurrentValue,
+                Is.EqualTo(0f).Within(Delta)
+            );
         }
 
         [TestCase(float.NaN)]
@@ -378,8 +424,13 @@ namespace UnityKits.Time.Tests
         {
             using var service = new TimeService();
 
-            Assert.Throws<ArgumentOutOfRangeException>(() => service.GetChannel(Gameplay).SetScale(scale));
-            Assert.That(service.GetChannel(Gameplay).Scale.CurrentValue, Is.EqualTo(1f).Within(Delta));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                service.GetChannel(Gameplay).SetScale(scale)
+            );
+            Assert.That(
+                service.GetChannel(Gameplay).Scale.CurrentValue,
+                Is.EqualTo(1f).Within(Delta)
+            );
         }
 
         [TestCase(-0.1f)]
@@ -393,7 +444,10 @@ namespace UnityKits.Time.Tests
             service.Tick(0.5f);
 
             Assert.Throws<ArgumentOutOfRangeException>(() => service.Tick(deltaTime));
-            Assert.That(service.GetChannel(Gameplay).ElapsedTime.CurrentValue, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(
+                service.GetChannel(Gameplay).ElapsedTime.CurrentValue,
+                Is.EqualTo(0.5f).Within(Delta)
+            );
         }
 
         [TestCase(-0.1f)]
@@ -407,7 +461,10 @@ namespace UnityKits.Time.Tests
             service.StepFrame(0.5f);
 
             Assert.Throws<ArgumentOutOfRangeException>(() => service.StepFrame(deltaTime));
-            Assert.That(service.GetChannel(Gameplay).ElapsedTime.CurrentValue, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(
+                service.GetChannel(Gameplay).ElapsedTime.CurrentValue,
+                Is.EqualTo(0.5f).Within(Delta)
+            );
         }
 
         [Test]
