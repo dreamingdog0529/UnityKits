@@ -17,9 +17,9 @@ return await cli.RunAsync(args);
 
 internal sealed class Cli
 {
-    private string urlOption;
-    private string tokenOption;
-    private string connectionFileOption;
+    private string _urlOption;
+    private string _tokenOption;
+    private string _connectionFileOption;
 
     public async Task<int> RunAsync(string[] args)
     {
@@ -36,13 +36,13 @@ internal sealed class Cli
             switch (option)
             {
                 case "--url":
-                    urlOption = value;
+                    _urlOption = value;
                     break;
                 case "--token":
-                    tokenOption = value;
+                    _tokenOption = value;
                     break;
                 case "--connection-file":
-                    connectionFileOption = value;
+                    _connectionFileOption = value;
                     break;
                 default:
                     return Usage("Unknown option: " + option);
@@ -175,14 +175,14 @@ internal sealed class Cli
 
     private (string Url, string Token) ResolveConnection()
     {
-        var url = urlOption ?? Environment.GetEnvironmentVariable("SIGNALROUTER_URL");
-        var token = tokenOption ?? Environment.GetEnvironmentVariable("SIGNALROUTER_TOKEN");
+        var url = _urlOption ?? Environment.GetEnvironmentVariable("SIGNALROUTER_URL");
+        var token = _tokenOption ?? Environment.GetEnvironmentVariable("SIGNALROUTER_TOKEN");
         if (url != null && token != null)
         {
             return (url, token);
         }
 
-        var path = connectionFileOption
+        var path = _connectionFileOption
             ?? Environment.GetEnvironmentVariable("SIGNALROUTER_CONNECTION_FILE")
             ?? "./signalrouter.json";
         if (!File.Exists(path))
