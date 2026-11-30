@@ -22,9 +22,9 @@ PlayerData/src/PlayerData.Unity/Build/
 SceneScope/SceneScope.Unity/*.csproj
 SceneScope/SceneScope.Unity/*.sln
 SceneScope/SceneScope.Unity/*.slnx
-MasterSheet/MasterSheet.Unity/*.csproj
-MasterSheet/MasterSheet.Unity/*.sln
-MasterSheet/MasterSheet.Unity/*.slnx
+MasterSheet/src/MasterSheet.Unity/*.csproj
+MasterSheet/src/MasterSheet.Unity/*.sln
+MasterSheet/src/MasterSheet.Unity/*.slnx
 DebugContracts/DebugContracts.Unity/*.csproj
 DebugContracts/DebugContracts.Unity/*.sln
 DebugContracts/DebugContracts.Unity/*.slnx

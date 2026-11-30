@@ -84,7 +84,7 @@ dotnet run --project MasterSheet/samples/CsvQuickstart
 NuGet は `MasterSheet.Core`（必須）と、使うストアに合わせて `MasterSheet.Csv` / `MasterSheet.GoogleSync` など。Unity 連携は UPM で入れます（NuGet の DLL が先、UPM は後）。
 
 ```json
-"com.dreamingdog0529.mastersheet": "https://github.com/dreamingdog0529/UnityKits.git?path=/MasterSheet/MasterSheet.Unity/Assets/MasterSheet.Unity"
+"com.dreamingdog0529.mastersheet": "https://github.com/dreamingdog0529/UnityKits.git?path=/MasterSheet/src/MasterSheet.Unity/Assets/MasterSheet.Unity"
 ```
 
 ## DebugContracts（0.2.0）
