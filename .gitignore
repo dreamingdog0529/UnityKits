@@ -19,9 +19,9 @@ PlayerData/src/PlayerData.Unity/*.csproj
 PlayerData/src/PlayerData.Unity/*.sln
 PlayerData/src/PlayerData.Unity/*.slnx
 PlayerData/src/PlayerData.Unity/Build/
-SceneScope/SceneScope.Unity/*.csproj
-SceneScope/SceneScope.Unity/*.sln
-SceneScope/SceneScope.Unity/*.slnx
+SceneScope/src/SceneScope.Unity/*.csproj
+SceneScope/src/SceneScope.Unity/*.sln
+SceneScope/src/SceneScope.Unity/*.slnx
 MasterSheet/src/MasterSheet.Unity/*.csproj
 MasterSheet/src/MasterSheet.Unity/*.sln
 MasterSheet/src/MasterSheet.Unity/*.slnx

@@ -60,7 +60,7 @@ Unity でシーン遷移を Push / Pop で扱うための、小さなライブ�
 「前の画面に戻る」「ポーズ画面を上に重ねる」といったことを、VContainer と Addressables の上で扱います。
 
 ```json
-"com.dreamingdog0529.scenescope": "https://github.com/dreamingdog0529/UnityKits.git?path=/SceneScope/SceneScope.Unity/Assets/SceneScope.Unity"
+"com.dreamingdog0529.scenescope": "https://github.com/dreamingdog0529/UnityKits.git?path=/SceneScope/src/SceneScope.Unity/Assets/SceneScope.Unity"
 ```
 
 ```csharp
