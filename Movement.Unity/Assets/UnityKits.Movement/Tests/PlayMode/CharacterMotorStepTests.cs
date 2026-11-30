@@ -175,5 +175,88 @@ namespace UnityKits.Movement.Tests
             Assert.That(restY, Is.EqualTo(1f).Within(0.06f).Or.EqualTo(1.44f).Within(0.06f));
         }
 
+        [UnityTest]
+        public IEnumerator Staircase_NarrowTreads_CrossesWithoutBackwardDrift()
+        {
+            CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
+            // 踏み面 0.35 m の両側階段（1 段 0.2 m × 7 段）。踏み面がカプセル
+            // 直径より狭いため、段上に立つと下半球が上の段の下角に重なる。
+            for (var i = 0; i < 7; i++)
+            {
+                CreateBox(
+                    new Vector3(0f, 0.1f + 0.2f * i, 0f),
+                    new Vector3(3.6f, 0.2f, 4.7f - 0.7f * i));
+            }
+
+            var motor = CreateMotor(new Vector3(0f, 1f, 7f));
+            yield return WaitSteps(5);
+            Assert.That(motor.IsGrounded, Is.True);
+
+            motor.Move(new Vector2(0f, -1f));
+            var minZ = motor.transform.position.z;
+            var maxBackwardDrift = 0f;
+            var crossed = false;
+            for (var i = 0; i < 300; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                var z = motor.transform.position.z;
+                minZ = Mathf.Min(minZ, z);
+                maxBackwardDrift = Mathf.Max(maxBackwardDrift, z - minZ);
+                if (z < -4f && motor.IsGrounded)
+                {
+                    crossed = true;
+                    break;
+                }
+            }
+
+            Assert.That(crossed, Is.True, "階段を渡り切れなかった");
+            Assert.That(maxBackwardDrift, Is.LessThanOrEqualTo(0.05f),
+                "入力と逆方向への後退が発生した");
+            Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
+        }
+        [UnityTest]
+        public IEnumerator StepDown_EscapesCornerOverlapOnNarrowTread()
+        {
+            CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
+            for (var i = 0; i < 7; i++)
+            {
+                CreateBox(
+                    new Vector3(0f, 0.1f + 0.2f * i, 0f),
+                    new Vector3(3.6f, 0.2f, 4.7f - 0.7f * i));
+            }
+
+            // 4 段目（天面 1.0）の北側の踏み面に、軸が上の段の蹴込み面から
+            // 0.2 m の位置で立たせる。下半球が上の段の下角に重なる姿勢で、
+            // 段差を降りる実プレイでも到達する。
+            var motor = CreateMotor(new Vector3(0f, 2f, -0.8f));
+            yield return WaitSteps(5);
+            Assert.That(motor.IsGrounded, Is.True);
+
+            var startZ = motor.transform.position.z;
+            motor.Move(new Vector2(0f, -1f));
+            var maxBackwardDrift = 0f;
+            var escaped = false;
+            for (var i = 0; i < 200; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                var z = motor.transform.position.z;
+                maxBackwardDrift = Mathf.Max(maxBackwardDrift, z - startZ);
+                if (z < -2.5f && motor.IsGrounded)
+                {
+                    escaped = true;
+                    break;
+                }
+            }
+
+            Assert.That(escaped, Is.True, "角へのめり込みから抜け出せなかった");
+            Assert.That(maxBackwardDrift, Is.LessThanOrEqualTo(0.05f),
+                "入力と逆方向への後退が発生した");
+
+            // 接地判定は落下中にも先行して立つため、着地が落ち着くまで待つ。
+            motor.Move(Vector2.zero);
+            yield return WaitSteps(15);
+            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
+        }
     }
 }
