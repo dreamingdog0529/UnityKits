@@ -42,15 +42,15 @@ namespace SignalRouter.Kernel
         // キャッシュした比較です。集約側は、変更できない入力を並べ直す代わりに
         // 正規の順序を検証するので、プロジェクターは正規の順序で出力でき、
         // 構築はコピーなしで済みます（plan P3c）。
-        private static readonly Comparison<MaterializedAttribute> AttributeOrder = static (
+        private static readonly Comparison<MaterializedAttribute> _attributeOrder = static (
             left,
             right
         ) => string.CompareOrdinal(left.Name, right.Name);
 
-        private static readonly Comparison<MaterializedCapability> CapabilityOrder =
+        private static readonly Comparison<MaterializedCapability> _capabilityOrder =
             MaterializedCapability.CompareCanonical;
 
-        private static readonly Comparison<NamedField> FieldOrder = static (left, right) =>
+        private static readonly Comparison<NamedField> _fieldOrder = static (left, right) =>
             string.CompareOrdinal(left.Name, right.Name);
 
         internal static ProjectionResult Materialize(
@@ -70,12 +70,12 @@ namespace SignalRouter.Kernel
             scratch.Begin();
             try
             {
-                var completeness = scratch.Completeness;
+                var completeness = scratch._completeness;
                 var truncated = false;
                 var bytesUsed = 0;
 
                 // 候補の選択です。キーがあり、ドメインから見え、スコープの中にあるもの。
-                var candidates = scratch.Candidates;
+                var candidates = scratch._candidates;
                 foreach (var record in store.LiveRecords)
                 {
                     if (!record.Registration.AuthorKey.HasValue)
@@ -105,8 +105,8 @@ namespace SignalRouter.Kernel
                 );
 
                 // 決定的な予算での切り捨てです。キーの序数順で最初の N 個の候補。
-                var included = scratch.Included;
-                var includedKeys = scratch.IncludedKeys;
+                var included = scratch._included;
+                var includedKeys = scratch._includedKeys;
                 foreach (var record in candidates)
                 {
                     var cost = NodeCost(record, effectiveFieldBytes);
@@ -123,7 +123,7 @@ namespace SignalRouter.Kernel
 
                 // 見えている子の数です。同じ可視性／スコープのルールで数えます。キーのない
                 // 子は、ビューがそれらを含む場合にだけ参加します。
-                var childCounts = scratch.ChildCounts;
+                var childCounts = scratch._childCounts;
                 foreach (var record in store.LiveRecords)
                 {
                     if (
@@ -145,11 +145,11 @@ namespace SignalRouter.Kernel
                     childCounts[parentKey] = count + 1;
                 }
 
-                var nodes = scratch.Nodes;
+                var nodes = scratch._nodes;
                 foreach (var record in included)
                 {
                     var key = record.Registration.AuthorKey!.Value;
-                    var attributes = scratch.Attributes;
+                    var attributes = scratch._attributes;
                     attributes.Clear();
                     foreach (var attribute in record.Attributes.Values)
                     {
@@ -184,9 +184,9 @@ namespace SignalRouter.Kernel
                         );
                     }
 
-                    attributes.Sort(AttributeOrder);
+                    attributes.Sort(_attributeOrder);
 
-                    var capabilities = scratch.Capabilities;
+                    var capabilities = scratch._capabilities;
                     capabilities.Clear();
                     foreach (var availability in record.Availability)
                     {
@@ -195,7 +195,7 @@ namespace SignalRouter.Kernel
                         );
                     }
 
-                    capabilities.Sort(CapabilityOrder);
+                    capabilities.Sort(_capabilityOrder);
 
                     // 実体化された集合の外にいる親は、たどるのを完全性の条件として終わらせます。
                     // 隠れたノードを明かしてしまうような、ぶら下がったキーには決してなりません
@@ -235,7 +235,7 @@ namespace SignalRouter.Kernel
                 // ソースです。ファミリーが、公開へのオプトインを選びます（observation-state.md
                 // §7.2）。候補は予算で切る前にキーで並べ替えるので、登録の順序で
                 // スナップショットの所属が変わることはありません。
-                var sourceCandidates = scratch.SourceCandidates;
+                var sourceCandidates = scratch._sourceCandidates;
                 foreach (var registration in sourceTable.Registrations)
                 {
                     var visible =
@@ -252,7 +252,7 @@ namespace SignalRouter.Kernel
                     (left, right) => string.CompareOrdinal(left.Key.Value, right.Key.Value)
                 );
 
-                var sources = scratch.Sources;
+                var sources = scratch._sources;
                 foreach (var registration in sourceCandidates)
                 {
                     var materialized = MaterializeSource(
@@ -320,7 +320,7 @@ namespace SignalRouter.Kernel
         )
         {
             var descriptor = registration.Descriptor;
-            var redactedNames = scratch.RedactedNames;
+            var redactedNames = scratch._redactedNames;
             redactedNames.Clear();
             foreach (var schema in descriptor.Fields)
             {
@@ -372,7 +372,7 @@ namespace SignalRouter.Kernel
             }
 
             approximateBytes = 32;
-            var fields = scratch.Fields;
+            var fields = scratch._fields;
             fields.Clear();
             if (document != null)
             {
@@ -415,7 +415,7 @@ namespace SignalRouter.Kernel
                 }
             }
 
-            fields.Sort(FieldOrder);
+            fields.Sort(_fieldOrder);
             redactedNames.Sort(StringComparer.Ordinal);
             return new MaterializedSource(
                 registration.Key,

@@ -188,8 +188,8 @@ namespace SignalRouter.Contracts
             Key = key;
             Role = role;
             Parent = parent;
-            Attributes = SortUnique(attributes, AttributeOrder, nameof(attributes));
-            Capabilities = SortUnique(capabilities, CapabilityOrder, nameof(capabilities));
+            Attributes = SortUnique(attributes, _attributeOrder, nameof(attributes));
+            Capabilities = SortUnique(capabilities, _capabilityOrder, nameof(capabilities));
             VisibleChildCount = visibleChildCount;
         }
 
@@ -230,12 +230,12 @@ namespace SignalRouter.Contracts
 
         // キャッシュしたデリゲートです。この言語レベルでは、メソッドグループの変換は
         // 使うたびに割り当てが発生して、構築はホットパスだからです。
-        private static readonly Comparison<MaterializedAttribute> AttributeOrder = static (
+        private static readonly Comparison<MaterializedAttribute> _attributeOrder = static (
             left,
             right
         ) => string.CompareOrdinal(left.Name, right.Name);
 
-        private static readonly Comparison<MaterializedCapability> CapabilityOrder =
+        private static readonly Comparison<MaterializedCapability> _capabilityOrder =
             MaterializedCapability.CompareCanonical;
 
         internal static ValueArray<T> SortUnique<T>(

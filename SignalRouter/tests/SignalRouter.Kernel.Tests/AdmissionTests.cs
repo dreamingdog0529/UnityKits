@@ -92,7 +92,9 @@ public sealed class AdmissionTests
         Assert.That(fixture.Query("g1").Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown));
         Assert.That(fixture.Query("h1").Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown));
         Assert.That(
-            fixture.TraceKinds().Count(kind => kind.StartsWith("Admitted")),
+            fixture
+                .TraceKinds()
+                .Count(kind => kind.StartsWith("Admitted", StringComparison.Ordinal)),
             Is.Zero,
             "neither leaves a trace footprint"
         );
@@ -103,7 +105,7 @@ public sealed class AdmissionTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )

@@ -21,7 +21,7 @@ namespace SignalRouter.Contracts.Tests;
 /// </summary>
 internal sealed class CompletenessReferenceModel
 {
-    private readonly List<(string Region, CompletenessReason Reason)> entries;
+    private readonly List<(string Region, CompletenessReason Reason)> _entries;
 
     public bool RootTruncated { get; }
 
@@ -30,7 +30,7 @@ internal sealed class CompletenessReferenceModel
         bool rootTruncated
     )
     {
-        this.entries = entries;
+        this._entries = entries;
         RootTruncated = rootTruncated;
     }
 
@@ -72,14 +72,14 @@ internal sealed class CompletenessReferenceModel
         );
     }
 
-    public IReadOnlyList<(string Region, CompletenessReason Reason)> Entries => entries;
+    public IReadOnlyList<(string Region, CompletenessReason Reason)> Entries => _entries;
 
     public bool TryGetReason(string path, out CompletenessReason reason)
     {
         var pathSegments = Segments(path);
         var bestLength = -1;
         reason = default;
-        foreach (var (region, entryReason) in entries)
+        foreach (var (region, entryReason) in _entries)
         {
             var regionSegments = Segments(region);
             if (regionSegments.Length > bestLength && IsSegmentPrefix(regionSegments, pathSegments))
@@ -111,7 +111,7 @@ internal sealed class CompletenessReferenceModel
         }
 
         var prefixSegments = Segments(regionPrefix);
-        foreach (var (region, _) in entries)
+        foreach (var (region, _) in _entries)
         {
             var entrySegments = Segments(region);
             if (

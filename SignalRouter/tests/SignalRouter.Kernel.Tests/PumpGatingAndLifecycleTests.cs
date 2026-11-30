@@ -8,7 +8,7 @@ namespace SignalRouter.Kernel.Tests;
 public sealed class PumpGatingAndLifecycleTests
 {
     private static CompletionEvidence Applied() =>
-        new(KernelFixture.Applied, CompletionEvidenceKind.Applied, default);
+        new(KernelFixture._applied, CompletionEvidenceKind.Applied, default);
 
     [Test]
     public void MaxTurnsIsHonoredAndTheReportIsTruthful()
@@ -38,7 +38,7 @@ public sealed class PumpGatingAndLifecycleTests
         var fixture = new KernelFixture();
         fixture.Submit("r1");
 
-        fixture.Clock.Value = 500;
+        fixture.Clock._value = 500;
         var report = fixture.Runtime.Pump(
             new PumpBudget(
                 64,
@@ -55,9 +55,9 @@ public sealed class PumpGatingAndLifecycleTests
     public void ANonMonotonicClockFailsFast()
     {
         var fixture = new KernelFixture();
-        fixture.Clock.Value = 100;
+        fixture.Clock._value = 100;
         fixture.Pump();
-        fixture.Clock.Value = 50;
+        fixture.Clock._value = 50;
         AssertEx.Throws<KernelFaultException>(() => fixture.Pump());
     }
 
@@ -76,12 +76,12 @@ public sealed class PumpGatingAndLifecycleTests
     public void GatingRefusesForeignMutationsVisiblyAndNeverBlocksQueries()
     {
         var fixture = new KernelFixture();
-        fixture.Runtime.Control.AcquireExclusiveControl(KernelFixture.AgentDomain);
+        fixture.Runtime.Control.AcquireExclusiveControl(KernelFixture._agentDomain);
         fixture.Pump();
 
         var human = fixture.Submit(
             "h1",
-            principal: KernelFixture.Human,
+            principal: KernelFixture._human,
             provenance: Provenance.HumanDirected
         );
         fixture.PumpUntilIdle();
@@ -103,7 +103,7 @@ public sealed class PumpGatingAndLifecycleTests
         fixture.PumpUntilIdle();
         var humanRetry = fixture.Submit(
             "h2",
-            principal: KernelFixture.Human,
+            principal: KernelFixture._human,
             provenance: Provenance.HumanDirected
         );
         fixture.PumpUntilIdle();
@@ -133,11 +133,11 @@ public sealed class PumpGatingAndLifecycleTests
         fixture.Pump(maxTurns: 1);
 
         Assert.That(
-            fixture.Query("r1", KernelFixture.Agent).Kind,
+            fixture.Query("r1", KernelFixture._agent).Kind,
             Is.EqualTo(QueryAnswerKind.Pending)
         );
         Assert.That(
-            fixture.Query("r1", KernelFixture.Human).Kind,
+            fixture.Query("r1", KernelFixture._human).Kind,
             Is.EqualTo(QueryAnswerKind.OutcomeUnknown),
             "an unauthorized RequestId answers exactly as an unknown id"
         );
@@ -164,8 +164,8 @@ public sealed class PumpGatingAndLifecycleTests
         fixture.Submit("r1");
         var waitObserver = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: 1000,
             waitObserver
         );

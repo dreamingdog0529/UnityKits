@@ -13,13 +13,13 @@ namespace SignalRouter.Contracts
 
     public sealed class Causality : IEquatable<Causality>
     {
-        private static readonly Causality RootInstance = new Causality(
+        private static readonly Causality _rootInstance = new Causality(
             CausalityKind.Root,
             null,
             null
         );
 
-        private readonly ContinuationLink? continuation;
+        private readonly ContinuationLink? _continuation;
 
         private Causality(
             CausalityKind kind,
@@ -28,17 +28,17 @@ namespace SignalRouter.Contracts
         )
         {
             Kind = kind;
-            this.continuation = continuation;
+            this._continuation = continuation;
             ExternalTriggerHint = externalTriggerHint;
         }
 
         public CausalityKind Kind { get; }
 
-        public ContinuationLink? Continuation => continuation;
+        public ContinuationLink? Continuation => _continuation;
 
         public string? ExternalTriggerHint { get; }
 
-        public static Causality Root() => RootInstance;
+        public static Causality Root() => _rootInstance;
 
         public static Causality OfContinuation(ContinuationLink link)
         {
@@ -66,7 +66,7 @@ namespace SignalRouter.Contracts
         public bool Equals(Causality? other) =>
             other != null
             && Kind == other.Kind
-            && Nullable.Equals(continuation, other.continuation)
+            && Nullable.Equals(_continuation, other._continuation)
             && string.Equals(
                 ExternalTriggerHint,
                 other.ExternalTriggerHint,
@@ -77,7 +77,7 @@ namespace SignalRouter.Contracts
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes((int)Kind, continuation?.GetHashCode() ?? 0);
+            var hash = ContractGrammar.CombineHashes((int)Kind, _continuation?.GetHashCode() ?? 0);
             return ContractGrammar.CombineHashes(
                 hash,
                 ExternalTriggerHint == null
@@ -87,6 +87,6 @@ namespace SignalRouter.Contracts
         }
 
         public override string ToString() =>
-            Kind == CausalityKind.Continuation ? $"Continuation({continuation})" : Kind.ToString();
+            Kind == CausalityKind.Continuation ? $"Continuation({_continuation})" : Kind.ToString();
     }
 }

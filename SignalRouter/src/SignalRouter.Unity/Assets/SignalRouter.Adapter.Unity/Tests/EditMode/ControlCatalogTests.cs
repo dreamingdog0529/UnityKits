@@ -9,25 +9,25 @@ namespace SignalRouter.Adapter.Unity.Tests
     {
         private sealed class SubmissionObserver : ISubmissionObserver
         {
-            internal RejectionReason? Rejected;
+            internal RejectionReason? _rejected;
 
             public void OnAccepted(RequestId request) { }
 
-            public void OnRejected(RequestId request, RejectionReason reason) => Rejected = reason;
+            public void OnRejected(RequestId request, RejectionReason reason) => _rejected = reason;
         }
 
-        private CatalogSampleWorldInstance world;
+        private CatalogSampleWorldInstance _world;
 
         [SetUp]
         public void SetUp()
         {
-            world = CatalogSampleWorldInstance.Create();
+            _world = CatalogSampleWorldInstance.Create();
         }
 
         [TearDown]
         public void TearDown()
         {
-            world.Host.TearDown();
+            _world.Host.TearDown();
         }
 
         [Test]
@@ -80,7 +80,7 @@ namespace SignalRouter.Adapter.Unity.Tests
                 out _
             );
             Assert.AreEqual(InteractionOutcome.Succeeded, answer.TerminalOutcome);
-            Assert.AreEqual(1, world.ButtonState.InvokeCount);
+            Assert.AreEqual(1, _world.ButtonState.InvokeCount);
         }
 
         [Test]
@@ -94,9 +94,9 @@ namespace SignalRouter.Adapter.Unity.Tests
                 out _
             );
             Assert.AreEqual(InteractionOutcome.Succeeded, answer.TerminalOutcome);
-            Assert.AreEqual(4.0, world.Slider.Current, 1e-9);
+            Assert.AreEqual(4.0, _world.Slider.Current, 1e-9);
 
-            var descriptor = world.Catalog.Controls[1];
+            var descriptor = _world.Catalog.Controls[1];
             Assert.AreEqual("sample-slider", descriptor.Id);
             Assert.AreEqual(4.0, descriptor.Value.Value.AsFloat, 1e-9);
         }
@@ -112,7 +112,7 @@ namespace SignalRouter.Adapter.Unity.Tests
                 out _
             );
             Assert.AreEqual(InteractionOutcome.Faulted, answer.TerminalOutcome);
-            Assert.AreEqual(2.5, world.Slider.Current, 1e-9);
+            Assert.AreEqual(2.5, _world.Slider.Current, 1e-9);
         }
 
         [Test]
@@ -126,7 +126,7 @@ namespace SignalRouter.Adapter.Unity.Tests
                 out _
             );
             Assert.AreEqual(InteractionOutcome.Succeeded, close.TerminalOutcome);
-            Assert.IsTrue(world.ButtonState.Closed);
+            Assert.IsTrue(_world.ButtonState.Closed);
 
             var invoke = SubmitAndDrive(
                 "catalog-invoke-2",
@@ -138,10 +138,10 @@ namespace SignalRouter.Adapter.Unity.Tests
             Assert.AreEqual(InteractionOutcome.Rejected, invoke.TerminalOutcome);
             Assert.AreEqual(RejectionReason.CapabilityUnavailable, invoke.RejectionReason);
             Assert.IsFalse(
-                invokeObserver.Rejected.HasValue,
+                invokeObserver._rejected.HasValue,
                 "a dispatch rejection is not an admission answer"
             );
-            Assert.AreEqual(0, world.ButtonState.InvokeCount);
+            Assert.AreEqual(0, _world.ButtonState.InvokeCount);
         }
 
         private QueryAnswer SubmitAndDrive(
@@ -154,7 +154,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         {
             observer = new SubmissionObserver();
             var id = new RequestId(requestId);
-            world.Runtime.Ingress.Submit(
+            _world.Runtime.Ingress.Submit(
                 new IntentSubmission(
                     id,
                     capability,
@@ -172,8 +172,8 @@ namespace SignalRouter.Adapter.Unity.Tests
 
             for (var frame = 0; frame < 240; frame++)
             {
-                world.Host.PumpHost.DriveFrame();
-                var answer = world.Runtime.Queries.Query(id, SampleWorld.Agent);
+                _world.Host.PumpHost.DriveFrame();
+                var answer = _world.Runtime.Queries.Query(id, SampleWorld.Agent);
                 if (answer.Kind == QueryAnswerKind.Terminal)
                 {
                     return answer;

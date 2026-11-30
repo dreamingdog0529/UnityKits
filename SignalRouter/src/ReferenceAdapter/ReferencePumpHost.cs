@@ -5,36 +5,36 @@ namespace SignalRouter.ReferenceAdapter
 {
     public sealed class FrameTickClock : IMonotonicClock
     {
-        private long ticks;
+        private long _ticks;
 
-        public long Now => ticks;
+        public long Now => _ticks;
 
-        internal void Advance() => ticks++;
+        internal void Advance() => _ticks++;
     }
 
     public sealed class ReferencePumpHost : IPumpHost
     {
         private const int TurnsPerPhase = 64;
 
-        private readonly ReferenceEffectExecutor executor;
-        private readonly FrameTickClock clock;
-        private IPumpable? kernel;
-        private long logicalNow;
+        private readonly ReferenceEffectExecutor _executor;
+        private readonly FrameTickClock _clock;
+        private IPumpable? _kernel;
+        private long _logicalNow;
 
         public bool LastFrameHadWork { get; private set; }
 
         public ReferencePumpHost(ReferenceEffectExecutor executor, FrameTickClock clock)
         {
-            this.executor = executor ?? throw new ArgumentNullException(nameof(executor));
-            this.clock = clock ?? throw new ArgumentNullException(nameof(clock));
+            this._executor = executor ?? throw new ArgumentNullException(nameof(executor));
+            this._clock = clock ?? throw new ArgumentNullException(nameof(clock));
         }
 
-        public LogicalTime LogicalNow => new LogicalTime(logicalNow);
+        public LogicalTime LogicalNow => new LogicalTime(_logicalNow);
 
-        public void Attach(IPumpable pumpable) =>
-            kernel = pumpable ?? throw new ArgumentNullException(nameof(pumpable));
+        public void Attach(IPumpable kernel) =>
+            _kernel = kernel ?? throw new ArgumentNullException(nameof(kernel));
 
-        public void Detach() => kernel = null;
+        public void Detach() => _kernel = null;
 
         public int DriveFrames(int frames)
         {
@@ -46,13 +46,13 @@ namespace SignalRouter.ReferenceAdapter
                 );
             }
 
-            var pumpable = kernel
+            var pumpable = _kernel
                 ?? throw new InvalidOperationException("The pump host is not attached.");
             for (var i = 0; i < frames; i++)
             {
-                logicalNow++;
+                _logicalNow++;
                 LastFrameHadWork = false;
-                executor.OnFrame();
+                _executor.OnFrame();
                 PumpPhase(pumpable, FramePhase.Update);
                 PumpPhase(pumpable, FramePhase.LateUpdate);
             }
@@ -62,12 +62,12 @@ namespace SignalRouter.ReferenceAdapter
 
         private void PumpPhase(IPumpable pumpable, FramePhase phase)
         {
-            clock.Advance();
+            _clock.Advance();
             var report = pumpable.Pump(
                 new PumpBudget(
                     TurnsPerPhase,
                     deadline: long.MaxValue,
-                    new LogicalTime(logicalNow),
+                    new LogicalTime(_logicalNow),
                     phase
                 )
             );
@@ -76,7 +76,7 @@ namespace SignalRouter.ReferenceAdapter
             // このフェーズでのエンジンのフレーム仕事は、pump が戻った後に走ります。
             // 採用された効果が適用され（フェンスフェーズでは FrameCommitted も報告され）、
             // それは dispatch した pump が終わってからだけです。
-            executor.AfterPhase(phase);
+            _executor.AfterPhase(phase);
         }
     }
 }

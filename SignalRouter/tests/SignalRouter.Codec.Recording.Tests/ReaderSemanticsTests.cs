@@ -11,7 +11,7 @@ public sealed class ReaderSemanticsTests
     private static ArtifactWriter Open(MemoryArtifactStore store, string id)
     {
         var writer = new ArtifactWriter(store.Create(id));
-        writer.WriteHeader(id, ArtifactRoundTripTests.Incarnation);
+        writer.WriteHeader(id, ArtifactRoundTripTests._incarnation);
         return writer;
     }
 
@@ -47,8 +47,8 @@ public sealed class ReaderSemanticsTests
         }
 
         var result = ArtifactReader.Read(
-            store.ReadAll("no-blob", ArtifactRoundTripTests.Limits.MaxArtifactBytes),
-            ArtifactRoundTripTests.Limits
+            store.ReadAll("no-blob", ArtifactRoundTripTests._limits.MaxArtifactBytes),
+            ArtifactRoundTripTests._limits
         );
         Assert.That(result.IntegrityFailure, Is.True);
         Assert.That(result.IntegrityDetail, Does.Contain("does not carry"));
@@ -59,7 +59,7 @@ public sealed class ReaderSemanticsTests
     {
         var store = new MemoryArtifactStore();
         var (bytes, _, _) = ArtifactRoundTripTests.BuildCompleteArtifact(store, "with-profile");
-        var intact = ArtifactReader.Read(bytes, ArtifactRoundTripTests.Limits);
+        var intact = ArtifactReader.Read(bytes, ArtifactRoundTripTests._limits);
         Assert.That(intact.IntegrityFailure, Is.False);
 
         // プロファイルの記録なしで、同じカットと blob を作り直します。
@@ -81,8 +81,8 @@ public sealed class ReaderSemanticsTests
         }
 
         var result = ArtifactReader.Read(
-            bare.ReadAll("no-profile", ArtifactRoundTripTests.Limits.MaxArtifactBytes),
-            ArtifactRoundTripTests.Limits
+            bare.ReadAll("no-profile", ArtifactRoundTripTests._limits.MaxArtifactBytes),
+            ArtifactRoundTripTests._limits
         );
         Assert.That(result.IntegrityFailure, Is.True);
     }
@@ -93,7 +93,7 @@ public sealed class ReaderSemanticsTests
         // 遅いケースです。プロファイルの記録より前に E1 があります。
         var store = new MemoryArtifactStore();
         var (bytes, _, _) = ArtifactRoundTripTests.BuildCompleteArtifact(store, "src");
-        var intact = ArtifactReader.Read(bytes, ArtifactRoundTripTests.Limits);
+        var intact = ArtifactReader.Read(bytes, ArtifactRoundTripTests._limits);
         var opened = (RecordingOpened)intact.Cuts[0];
 
         var late = new MemoryArtifactStore();
@@ -108,8 +108,8 @@ public sealed class ReaderSemanticsTests
         Assert.That(
             ArtifactReader
                 .Read(
-                    late.ReadAll("late", ArtifactRoundTripTests.Limits.MaxArtifactBytes),
-                    ArtifactRoundTripTests.Limits
+                    late.ReadAll("late", ArtifactRoundTripTests._limits.MaxArtifactBytes),
+                    ArtifactRoundTripTests._limits
                 )
                 .IntegrityFailure,
             Is.True,
@@ -127,8 +127,8 @@ public sealed class ReaderSemanticsTests
         Assert.That(
             ArtifactReader
                 .Read(
-                    duplicated.ReadAll("dup", ArtifactRoundTripTests.Limits.MaxArtifactBytes),
-                    ArtifactRoundTripTests.Limits
+                    duplicated.ReadAll("dup", ArtifactRoundTripTests._limits.MaxArtifactBytes),
+                    ArtifactRoundTripTests._limits
                 )
                 .IntegrityFailure,
             Is.True
@@ -201,7 +201,7 @@ public sealed class ReaderSemanticsTests
             writer.AppendCut(Barrier(0));
         }
 
-        var clean = store.ReadAll("clean", ArtifactRoundTripTests.Limits.MaxArtifactBytes);
+        var clean = store.ReadAll("clean", ArtifactRoundTripTests._limits.MaxArtifactBytes);
         var headerLength = HeaderLength(clean);
         var record = clean.Skip(headerLength).ToArray();
         var kind = record[0];
@@ -221,7 +221,7 @@ public sealed class ReaderSemanticsTests
         framed[6 + extended.Length] = RecordingSchema.CommitByte;
 
         var hostile = clean.Take(headerLength).Concat(framed).ToArray();
-        var result = ArtifactReader.Read(hostile, ArtifactRoundTripTests.Limits);
+        var result = ArtifactReader.Read(hostile, ArtifactRoundTripTests._limits);
 
         Assert.That(result.Cuts.Count, Is.Zero, "an invalid record is never evidence");
         Assert.That(result.TruncatedTail, Is.True, "the first invalid record truncates");

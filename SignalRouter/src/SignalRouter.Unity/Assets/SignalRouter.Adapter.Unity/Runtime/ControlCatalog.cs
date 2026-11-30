@@ -490,93 +490,96 @@ namespace SignalRouter.Adapter.Unity
     {
         private sealed class Entry
         {
-            internal IControl Control;
-            internal ControlDescriptor Descriptor;
-            internal NodeRef Node;
-            internal bool HasNode;
-            internal bool InvokeAvailable;
-            internal bool SetValueAvailable;
-            internal bool CloseAvailable;
+            internal IControl _control;
+            internal ControlDescriptor _descriptor;
+            internal NodeRef _node;
+            internal bool _hasNode;
+            internal bool _invokeAvailable;
+            internal bool _setValueAvailable;
+            internal bool _closeAvailable;
         }
 
         private sealed class PendingOp
         {
-            internal EffectPermitToken Permit;
-            internal CompletionProfileRef Profile;
-            internal Entry Entry;
-            internal ControlOperations Operation;
-            internal FieldValue Value;
+            internal EffectPermitToken _permit;
+            internal CompletionProfileRef _profile;
+            internal Entry _entry;
+            internal ControlOperations _operation;
+            internal FieldValue _value;
         }
 
         private sealed class RegistrationHandle : IDisposable
         {
-            private ControlCatalog catalog;
-            private readonly Entry entry;
+            private ControlCatalog _catalog;
+            private readonly Entry _entry;
 
             internal RegistrationHandle(ControlCatalog catalog, Entry entry)
             {
-                this.catalog = catalog;
-                this.entry = entry;
+                this._catalog = catalog;
+                this._entry = entry;
             }
 
             public void Dispose()
             {
-                catalog?.Unregister(entry);
-                catalog = null;
+                _catalog?.Unregister(_entry);
+                _catalog = null;
             }
         }
 
         private sealed class NodeReceiptObserver : IRegistrationObserver
         {
-            private readonly ControlCatalog catalog;
-            private readonly Entry entry;
+            private readonly ControlCatalog _catalog;
+            private readonly Entry _entry;
 
             internal NodeReceiptObserver(ControlCatalog catalog, Entry entry)
             {
-                this.catalog = catalog;
-                this.entry = entry;
+                this._catalog = catalog;
+                this._entry = entry;
             }
 
             public void OnCompleted(RegistrationReceipt receipt)
             {
                 if (receipt.Succeeded && receipt.Node.HasValue)
                 {
-                    entry.Node = receipt.Node.Value;
-                    entry.HasNode = true;
-                    catalog.byNode[entry.Node] = entry;
-                    entry.InvokeAvailable = Available(entry.Descriptor, ControlOperations.Invoke);
-                    entry.SetValueAvailable = Available(
-                        entry.Descriptor,
+                    _entry._node = receipt.Node.Value;
+                    _entry._hasNode = true;
+                    _catalog._byNode[_entry._node] = _entry;
+                    _entry._invokeAvailable = Available(
+                        _entry._descriptor,
+                        ControlOperations.Invoke
+                    );
+                    _entry._setValueAvailable = Available(
+                        _entry._descriptor,
                         ControlOperations.SetValue
                     );
-                    entry.CloseAvailable = Available(entry.Descriptor, ControlOperations.Close);
+                    _entry._closeAvailable = Available(_entry._descriptor, ControlOperations.Close);
                 }
             }
         }
 
-        private readonly ExposurePolicy exposure;
-        private readonly List<Entry> entries = new List<Entry>();
-        private readonly Dictionary<string, Entry> byId = new Dictionary<string, Entry>(
+        private readonly ExposurePolicy _exposure;
+        private readonly List<Entry> _entries = new List<Entry>();
+        private readonly Dictionary<string, Entry> _byId = new Dictionary<string, Entry>(
             StringComparer.Ordinal
         );
-        private readonly Dictionary<NodeRef, Entry> byNode = new Dictionary<NodeRef, Entry>();
-        private readonly List<PendingOp> pending = new List<PendingOp>();
-        private IEffectCompletionSink sink;
-        private bool attached;
+        private readonly Dictionary<NodeRef, Entry> _byNode = new Dictionary<NodeRef, Entry>();
+        private readonly List<PendingOp> _pending = new List<PendingOp>();
+        private IEffectCompletionSink _sink;
+        private bool _attached;
 
         public ControlCatalog(ValueArray<SecurityDomainId> exposureDomains)
         {
-            exposure = new ExposurePolicy(exposureDomains);
+            _exposure = new ExposurePolicy(exposureDomains);
         }
 
         public IReadOnlyList<ControlDescriptor> Controls
         {
             get
             {
-                var list = new List<ControlDescriptor>(entries.Count);
-                foreach (var entry in entries)
+                var list = new List<ControlDescriptor>(_entries.Count);
+                foreach (var entry in _entries)
                 {
-                    list.Add(entry.Descriptor);
+                    list.Add(entry._descriptor);
                 }
 
                 list.Sort((left, right) => string.CompareOrdinal(left.Id, right.Id));
@@ -586,9 +589,9 @@ namespace SignalRouter.Adapter.Unity
 
         public bool TryGet(string id, out IControl control)
         {
-            if (byId.TryGetValue(id, out var entry))
+            if (_byId.TryGetValue(id, out var entry))
             {
-                control = entry.Control;
+                control = entry._control;
                 return true;
             }
 
@@ -612,18 +615,18 @@ namespace SignalRouter.Adapter.Unity
                 );
             }
 
-            if (byId.ContainsKey(control.Id))
+            if (_byId.ContainsKey(control.Id))
             {
                 throw new InvalidOperationException(
                     "A control is already registered: " + control.Id
                 );
             }
 
-            var entry = new Entry { Control = control, Descriptor = descriptor };
-            entries.Add(entry);
-            byId.Add(control.Id, entry);
+            var entry = new Entry { _control = control, _descriptor = descriptor };
+            _entries.Add(entry);
+            _byId.Add(control.Id, entry);
 
-            if (attached)
+            if (_attached)
             {
                 Registry.Register(
                     BuildRegistration(descriptor),
@@ -641,20 +644,20 @@ namespace SignalRouter.Adapter.Unity
                 throw new ArgumentNullException(nameof(control));
             }
 
-            if (!byId.TryGetValue(control.Id, out var entry))
+            if (!_byId.TryGetValue(control.Id, out var entry))
             {
                 throw new InvalidOperationException("The control is not registered: " + control.Id);
             }
 
             var descriptor = control.Describe()
                 ?? throw new InvalidOperationException("A control must describe itself.");
-            entry.Descriptor = descriptor;
-            if (!entry.HasNode)
+            entry._descriptor = descriptor;
+            if (!entry._hasNode)
             {
                 return;
             }
 
-            Registry.UpdateAttributes(entry.Node, BuildAttributes(descriptor), observer: null);
+            Registry.UpdateAttributes(entry._node, BuildAttributes(descriptor), observer: null);
             PublishAvailability(entry, descriptor, force: false);
         }
 
@@ -664,17 +667,17 @@ namespace SignalRouter.Adapter.Unity
             bootstrap.RegisterCapabilityContract(UiCapabilities.SetValueDescriptor());
             bootstrap.RegisterCapabilityContract(UiCapabilities.CloseDescriptor());
 
-            foreach (var entry in entries)
+            foreach (var entry in _entries)
             {
-                entry.Node = bootstrap.RegisterNode(BuildRegistration(entry.Descriptor));
-                entry.HasNode = true;
-                byNode[entry.Node] = entry;
-                entry.InvokeAvailable = Available(entry.Descriptor, ControlOperations.Invoke);
-                entry.SetValueAvailable = Available(entry.Descriptor, ControlOperations.SetValue);
-                entry.CloseAvailable = Available(entry.Descriptor, ControlOperations.Close);
+                entry._node = bootstrap.RegisterNode(BuildRegistration(entry._descriptor));
+                entry._hasNode = true;
+                _byNode[entry._node] = entry;
+                entry._invokeAvailable = Available(entry._descriptor, ControlOperations.Invoke);
+                entry._setValueAvailable = Available(entry._descriptor, ControlOperations.SetValue);
+                entry._closeAvailable = Available(entry._descriptor, ControlOperations.Close);
             }
 
-            attached = true;
+            _attached = true;
             RegisterAdditionalBootstrap(bootstrap);
         }
 
@@ -683,23 +686,23 @@ namespace SignalRouter.Adapter.Unity
         public override void Detach()
         {
             base.Detach();
-            attached = false;
-            sink = null;
-            pending.Clear();
-            byNode.Clear();
-            foreach (var entry in entries)
+            _attached = false;
+            _sink = null;
+            _pending.Clear();
+            _byNode.Clear();
+            foreach (var entry in _entries)
             {
-                entry.HasNode = false;
-                entry.Node = default;
+                entry._hasNode = false;
+                entry._node = default;
             }
         }
 
         public void Attach(IEffectCompletionSink completionSink) =>
-            sink = completionSink ?? throw new ArgumentNullException(nameof(completionSink));
+            _sink = completionSink ?? throw new ArgumentNullException(nameof(completionSink));
 
         public EffectAdoption Execute(EffectRequest request)
         {
-            if (!byNode.TryGetValue(request.Target, out var entry))
+            if (!_byNode.TryGetValue(request.Target, out var entry))
             {
                 return EffectAdoption.Refused(new FaultCode("UnknownControlTarget"));
             }
@@ -707,13 +710,13 @@ namespace SignalRouter.Adapter.Unity
             var contract = request.Invocation.Contract;
             if (contract.Equals(UiCapabilities.Invoke))
             {
-                pending.Add(
+                _pending.Add(
                     new PendingOp
                     {
-                        Permit = request.Permit,
-                        Profile = request.Profile,
-                        Entry = entry,
-                        Operation = ControlOperations.Invoke,
+                        _permit = request.Permit,
+                        _profile = request.Profile,
+                        _entry = entry,
+                        _operation = ControlOperations.Invoke,
                     }
                 );
                 return EffectAdoption.Adopted;
@@ -726,14 +729,14 @@ namespace SignalRouter.Adapter.Unity
                     return EffectAdoption.Refused(new FaultCode("MissingValueArgument"));
                 }
 
-                pending.Add(
+                _pending.Add(
                     new PendingOp
                     {
-                        Permit = request.Permit,
-                        Profile = request.Profile,
-                        Entry = entry,
-                        Operation = ControlOperations.SetValue,
-                        Value = value,
+                        _permit = request.Permit,
+                        _profile = request.Profile,
+                        _entry = entry,
+                        _operation = ControlOperations.SetValue,
+                        _value = value,
                     }
                 );
                 return EffectAdoption.Adopted;
@@ -741,13 +744,13 @@ namespace SignalRouter.Adapter.Unity
 
             if (contract.Equals(UiCapabilities.Close))
             {
-                pending.Add(
+                _pending.Add(
                     new PendingOp
                     {
-                        Permit = request.Permit,
-                        Profile = request.Profile,
-                        Entry = entry,
-                        Operation = ControlOperations.Close,
+                        _permit = request.Permit,
+                        _profile = request.Profile,
+                        _entry = entry,
+                        _operation = ControlOperations.Close,
                     }
                 );
                 return EffectAdoption.Adopted;
@@ -758,11 +761,11 @@ namespace SignalRouter.Adapter.Unity
 
         public void RequestCancel(EffectPermitToken permit)
         {
-            for (var i = 0; i < pending.Count; i++)
+            for (var i = 0; i < _pending.Count; i++)
             {
-                if (pending[i].Permit.Equals(permit))
+                if (_pending[i]._permit.Equals(permit))
                 {
-                    pending.RemoveAt(i);
+                    _pending.RemoveAt(i);
                     ReportCancelled(permit);
                     return;
                 }
@@ -773,13 +776,13 @@ namespace SignalRouter.Adapter.Unity
 
         public virtual void OnPhaseCompleted(FramePhase phase)
         {
-            if (phase != FramePhase.Update || pending.Count == 0)
+            if (phase != FramePhase.Update || _pending.Count == 0)
             {
                 return;
             }
 
-            var ready = new List<PendingOp>(pending);
-            pending.Clear();
+            var ready = new List<PendingOp>(_pending);
+            _pending.Clear();
             foreach (var op in ready)
             {
                 Apply(op);
@@ -788,16 +791,16 @@ namespace SignalRouter.Adapter.Unity
 
         private void Apply(PendingOp op)
         {
-            var control = op.Entry.Control;
+            var control = op._entry._control;
             bool ok;
             string error;
-            switch (op.Operation)
+            switch (op._operation)
             {
                 case ControlOperations.Invoke:
                     ok = control.TryInvoke(out error);
                     break;
                 case ControlOperations.SetValue:
-                    ok = control.TrySetValue(op.Value, out error);
+                    ok = control.TrySetValue(op._value, out error);
                     break;
                 default:
                     ok = control.TryClose(out error);
@@ -806,41 +809,41 @@ namespace SignalRouter.Adapter.Unity
 
             if (!ok)
             {
-                ReportFaulted(op.Permit, new FaultCode("ControlOperationFailed"));
+                ReportFaulted(op._permit, new FaultCode("ControlOperationFailed"));
                 return;
             }
 
-            ReportSucceeded(op.Permit, op.Profile);
+            ReportSucceeded(op._permit, op._profile);
             Refresh(control);
         }
 
         private void Unregister(Entry entry)
         {
-            entries.Remove(entry);
-            byId.Remove(entry.Control.Id);
-            if (entry.HasNode)
+            _entries.Remove(entry);
+            _byId.Remove(entry._control.Id);
+            if (entry._hasNode)
             {
-                byNode.Remove(entry.Node);
-                if (attached)
+                _byNode.Remove(entry._node);
+                if (_attached)
                 {
-                    Registry.Unregister(entry.Node, observer: null);
+                    Registry.Unregister(entry._node, observer: null);
                 }
 
-                entry.HasNode = false;
-                entry.Node = default;
+                entry._hasNode = false;
+                entry._node = default;
             }
         }
 
         private void PublishAvailability(Entry entry, ControlDescriptor descriptor, bool force)
         {
             var invoke = Available(descriptor, ControlOperations.Invoke);
-            if (force || invoke != entry.InvokeAvailable)
+            if (force || invoke != entry._invokeAvailable)
             {
-                entry.InvokeAvailable = invoke;
+                entry._invokeAvailable = invoke;
                 if ((descriptor.Operations & ControlOperations.Invoke) != 0)
                 {
                     Registry.SetCapabilityAvailability(
-                        entry.Node,
+                        entry._node,
                         UiCapabilities.Invoke,
                         invoke,
                         observer: null
@@ -849,13 +852,13 @@ namespace SignalRouter.Adapter.Unity
             }
 
             var setValue = Available(descriptor, ControlOperations.SetValue);
-            if (force || setValue != entry.SetValueAvailable)
+            if (force || setValue != entry._setValueAvailable)
             {
-                entry.SetValueAvailable = setValue;
+                entry._setValueAvailable = setValue;
                 if ((descriptor.Operations & ControlOperations.SetValue) != 0)
                 {
                     Registry.SetCapabilityAvailability(
-                        entry.Node,
+                        entry._node,
                         UiCapabilities.SetValue,
                         setValue,
                         observer: null
@@ -864,13 +867,13 @@ namespace SignalRouter.Adapter.Unity
             }
 
             var close = Available(descriptor, ControlOperations.Close);
-            if (force || close != entry.CloseAvailable)
+            if (force || close != entry._closeAvailable)
             {
-                entry.CloseAvailable = close;
+                entry._closeAvailable = close;
                 if ((descriptor.Operations & ControlOperations.Close) != 0)
                 {
                     Registry.SetCapabilityAvailability(
-                        entry.Node,
+                        entry._node,
                         UiCapabilities.Close,
                         close,
                         observer: null
@@ -921,7 +924,7 @@ namespace SignalRouter.Adapter.Unity
                 parent: null,
                 BuildAttributes(descriptor),
                 ValueArray<CapabilityDeclaration>.From(capabilities),
-                exposure
+                _exposure
             );
         }
 
@@ -993,7 +996,7 @@ namespace SignalRouter.Adapter.Unity
 
         private void ReportSucceeded(EffectPermitToken permit, CompletionProfileRef profile)
         {
-            sink.ReportCompletion(
+            _sink.ReportCompletion(
                 new EffectCompletion(
                     permit,
                     EffectResolution.Succeeded(
@@ -1005,12 +1008,12 @@ namespace SignalRouter.Adapter.Unity
 
         private void ReportFaulted(EffectPermitToken permit, FaultCode code)
         {
-            sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Faulted(code)));
+            _sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Faulted(code)));
         }
 
         private void ReportCancelled(EffectPermitToken permit)
         {
-            sink.ReportCompletion(
+            _sink.ReportCompletion(
                 new EffectCompletion(
                     permit,
                     EffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored")

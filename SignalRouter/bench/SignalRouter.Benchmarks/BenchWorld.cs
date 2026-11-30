@@ -102,7 +102,7 @@ public sealed class BenchWorld
         public void OnResolved(OperationId operation, PredicateResolution resolution) { }
     }
 
-    private int requestSequence;
+    private int _requestSequence;
 
     public KernelRuntime Runtime { get; }
 
@@ -271,10 +271,10 @@ public sealed class BenchWorld
 
     public void SubmitOne()
     {
-        requestSequence++;
+        _requestSequence++;
         Runtime.Ingress.Submit(
             new IntentSubmission(
-                new RequestId("req-" + requestSequence.ToString(CultureInfo.InvariantCulture)),
+                new RequestId("req-" + _requestSequence.ToString(CultureInfo.InvariantCulture)),
                 Invoke,
                 TargetReference.ForKey(new AuthorKey("node-00000")),
                 InvocationPayload.Empty,

@@ -5,7 +5,9 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class PredicateModelTests
 {
-    private static PredicateExpression Leaf(string path = "nodes/a/attributes/x") =>
+    private static readonly string[] _expected = new[] { "sources", "inventory", "items" };
+
+    private static ExistsExpression Leaf(string path = "nodes/a/attributes/x") =>
         new ExistsExpression(new FieldPath(path));
 
     [Test]
@@ -129,7 +131,7 @@ public sealed class PredicateModelTests
             segments.Add(segment.ToString());
         }
 
-        Assert.That(segments, Is.EqualTo(new[] { "sources", "inventory", "items" }));
+        Assert.That(segments, Is.EqualTo(_expected));
         Assert.That(path.SegmentCount, Is.EqualTo(3));
         Assert.That(new FieldPath("sources/inventory").IsSegmentPrefixOf(path), Is.True);
         Assert.That(

@@ -134,7 +134,7 @@ internal static class ApiSurfaceRenderer
         return constraints.Length == 0 ? header : header + " " + constraints;
     }
 
-    private static IEnumerable<string> BaseAndInterfaceLines(Type type)
+    private static List<string> BaseAndInterfaceLines(Type type)
     {
         var lines = new List<string>();
         if (type.IsClass && type.BaseType != null && type.BaseType != typeof(object))
@@ -159,7 +159,7 @@ internal static class ApiSurfaceRenderer
         return lines;
     }
 
-    private static IEnumerable<string> MemberLines(Type type)
+    private static List<string> MemberLines(Type type)
     {
         const BindingFlags declared =
             BindingFlags.Public
@@ -362,10 +362,10 @@ internal static class ApiSurfaceRenderer
             + RenderNullable(new NullabilityInfoContext().Create(method.ReturnParameter));
     }
 
-    private static string RenderParameters(IReadOnlyList<ParameterInfo> parameters)
+    private static string RenderParameters(ParameterInfo[] parameters)
     {
-        var rendered = new string[parameters.Count];
-        for (var i = 0; i < parameters.Count; i++)
+        var rendered = new string[parameters.Length];
+        for (var i = 0; i < parameters.Length; i++)
         {
             var parameter = parameters[i];
             var text = "";

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 
 namespace SignalRouter.Contracts
 {
@@ -19,7 +20,7 @@ namespace SignalRouter.Contracts
 
         public override int GetHashCode() => Value.GetHashCode();
 
-        public override string ToString() => Value.ToString();
+        public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 
         public static bool operator ==(SourceRevision left, SourceRevision right) =>
             left.Equals(right);
@@ -57,7 +58,7 @@ namespace SignalRouter.Contracts
 
         public override int GetHashCode() => Value.GetHashCode();
 
-        public override string ToString() => Value.ToString();
+        public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 
         public static bool operator ==(LogicalOrder left, LogicalOrder right) => left.Equals(right);
 
@@ -94,7 +95,7 @@ namespace SignalRouter.Contracts
 
         public override int GetHashCode() => Value.GetHashCode();
 
-        public override string ToString() => Value.ToString();
+        public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 
         public static bool operator ==(ViewSequence left, ViewSequence right) => left.Equals(right);
 
@@ -133,7 +134,7 @@ namespace SignalRouter.Contracts
 
         public override int GetHashCode() => Value.GetHashCode();
 
-        public override string ToString() => Value.ToString();
+        public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 
         public static bool operator ==(EvidenceSequence left, EvidenceSequence right) =>
             left.Equals(right);

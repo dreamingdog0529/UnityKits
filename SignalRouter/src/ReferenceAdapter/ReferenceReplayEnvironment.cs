@@ -27,14 +27,14 @@ namespace SignalRouter.ReferenceAdapter
 
         private sealed class ReferenceReplayEnvironment : IReplayEnvironment
         {
-            private readonly ReferenceAdapterHost host;
+            private readonly ReferenceAdapterHost _host;
 
             internal ReferenceReplayEnvironment(ReferenceAdapterHost host)
             {
-                this.host = host;
+                this._host = host;
             }
 
-            public KernelRuntime Runtime => host.Runtime;
+            public KernelRuntime Runtime => _host.Runtime;
 
             public bool Advance()
             {
@@ -43,8 +43,8 @@ namespace SignalRouter.ReferenceAdapter
                 // pump のターンの間で起きることはありません。アイドルの契約も守られます。残りの仕事を
                 // 見なかったフレームは false を返すので、ドライバーの猶予ウィンドウがカウントダウンを
                 // 数えられるようになります。ステップ上限まで空回りすることはありません。
-                host.PumpHost.DriveFrames(1);
-                return host.PumpHost.LastFrameHadWork;
+                _host.PumpHost.DriveFrames(1);
+                return _host.PumpHost.LastFrameHadWork;
             }
 
             public void AdvanceAdmissionOnly()
@@ -53,12 +53,12 @@ namespace SignalRouter.ReferenceAdapter
                 // フックは走らず、効果が始まることもありません。単調時計は動きません
                 // （カーネルの要件は非減少であることだけです）。論理時計はホストの今の
                 // 読み取り値をそのまま出し直します。
-                host.Runtime.Pump(
-                    new PumpBudget(1, long.MaxValue, host.PumpHost.LogicalNow, FramePhase.Update)
+                _host.Runtime.Pump(
+                    new PumpBudget(1, long.MaxValue, _host.PumpHost.LogicalNow, FramePhase.Update)
                 );
             }
 
-            public void Dispose() => host.TearDown();
+            public void Dispose() => _host.TearDown();
         }
     }
 }

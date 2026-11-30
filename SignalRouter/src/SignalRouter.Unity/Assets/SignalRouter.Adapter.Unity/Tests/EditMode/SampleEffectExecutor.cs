@@ -11,25 +11,25 @@ namespace SignalRouter.Adapter.Unity.Tests
 
         private sealed class PendingSetValue
         {
-            internal EffectPermitToken Permit;
-            internal FieldValue Value;
+            internal EffectPermitToken _permit;
+            internal FieldValue _value;
         }
 
         private sealed class PendingSlow
         {
-            internal EffectPermitToken Permit;
-            internal int RemainingFrames;
+            internal EffectPermitToken _permit;
+            internal int _remainingFrames;
         }
 
-        private readonly INodeRegistry registry;
-        private readonly NodeRef target;
-        private readonly SampleButtonState button;
-        private readonly List<EffectPermitToken> pendingInvoke = new List<EffectPermitToken>();
-        private readonly List<PendingSetValue> pendingSetValue = new List<PendingSetValue>();
-        private readonly List<EffectPermitToken> pendingClose = new List<EffectPermitToken>();
-        private readonly List<PendingSlow> pendingSlow = new List<PendingSlow>();
-        private readonly List<EffectPermitToken> maturedSlow = new List<EffectPermitToken>();
-        private readonly List<EffectPermitToken> awaitingFence = new List<EffectPermitToken>();
+        private readonly INodeRegistry _registry;
+        private readonly NodeRef _target;
+        private readonly SampleButtonState _button;
+        private readonly List<EffectPermitToken> _pendingInvoke = new List<EffectPermitToken>();
+        private readonly List<PendingSetValue> _pendingSetValue = new List<PendingSetValue>();
+        private readonly List<EffectPermitToken> _pendingClose = new List<EffectPermitToken>();
+        private readonly List<PendingSlow> _pendingSlow = new List<PendingSlow>();
+        private readonly List<EffectPermitToken> _maturedSlow = new List<EffectPermitToken>();
+        private readonly List<EffectPermitToken> _awaitingFence = new List<EffectPermitToken>();
 
         public SampleEffectExecutor(
             INodeRegistry registry,
@@ -37,7 +37,7 @@ namespace SignalRouter.Adapter.Unity.Tests
             SampleButtonState button
         )
         {
-            this.registry = registry ?? throw new ArgumentNullException(nameof(registry));
+            this._registry = registry ?? throw new ArgumentNullException(nameof(registry));
             if (target.IsDefault)
             {
                 throw new ArgumentException(
@@ -46,8 +46,8 @@ namespace SignalRouter.Adapter.Unity.Tests
                 );
             }
 
-            this.target = target;
-            this.button = button ?? throw new ArgumentNullException(nameof(button));
+            this._target = target;
+            this._button = button ?? throw new ArgumentNullException(nameof(button));
         }
 
         public override EffectAdoption Execute(EffectRequest request)
@@ -55,7 +55,7 @@ namespace SignalRouter.Adapter.Unity.Tests
             var contract = request.Invocation.Contract;
             if (contract.Equals(UiCapabilities.Invoke))
             {
-                pendingInvoke.Add(request.Permit);
+                _pendingInvoke.Add(request.Permit);
                 return EffectAdoption.Adopted;
             }
 
@@ -66,20 +66,26 @@ namespace SignalRouter.Adapter.Unity.Tests
                     return EffectAdoption.Refused(new FaultCode("MissingValueArgument"));
                 }
 
-                pendingSetValue.Add(new PendingSetValue { Permit = request.Permit, Value = value });
+                _pendingSetValue.Add(
+                    new PendingSetValue { _permit = request.Permit, _value = value }
+                );
                 return EffectAdoption.Adopted;
             }
 
             if (contract.Equals(UiCapabilities.Close))
             {
-                pendingClose.Add(request.Permit);
+                _pendingClose.Add(request.Permit);
                 return EffectAdoption.Adopted;
             }
 
             if (contract.Equals(SampleWorld.SlowInvoke))
             {
-                pendingSlow.Add(
-                    new PendingSlow { Permit = request.Permit, RemainingFrames = SlowEffectFrames }
+                _pendingSlow.Add(
+                    new PendingSlow
+                    {
+                        _permit = request.Permit,
+                        _remainingFrames = SlowEffectFrames,
+                    }
                 );
                 return EffectAdoption.Adopted;
             }
@@ -93,9 +99,9 @@ namespace SignalRouter.Adapter.Unity.Tests
             // いったん変更が出てしまったら、返す義務のある完了こそが本当の答えになります。
             // キャンセルと完了の競合は、カーネルが順序で決着させます。
             if (
-                RemoveToken(pendingInvoke, permit)
+                RemoveToken(_pendingInvoke, permit)
                 || RemoveSetValue(permit)
-                || RemoveToken(pendingClose, permit)
+                || RemoveToken(_pendingClose, permit)
                 || RemoveSlow(permit)
             )
             {
@@ -105,17 +111,17 @@ namespace SignalRouter.Adapter.Unity.Tests
 
         public override void OnFrameBegin()
         {
-            for (var i = pendingSlow.Count - 1; i >= 0; i--)
+            for (var i = _pendingSlow.Count - 1; i >= 0; i--)
             {
-                var effect = pendingSlow[i];
-                effect.RemainingFrames--;
-                if (effect.RemainingFrames > 0)
+                var effect = _pendingSlow[i];
+                effect._remainingFrames--;
+                if (effect._remainingFrames > 0)
                 {
                     continue;
                 }
 
-                pendingSlow.RemoveAt(i);
-                maturedSlow.Add(effect.Permit);
+                _pendingSlow.RemoveAt(i);
+                _maturedSlow.Add(effect._permit);
             }
         }
 
@@ -123,10 +129,10 @@ namespace SignalRouter.Adapter.Unity.Tests
         {
             if (phase == FramePhase.Update)
             {
-                foreach (var permit in pendingInvoke)
+                foreach (var permit in _pendingInvoke)
                 {
-                    button.InvokeCount++;
-                    button.Label = "invoked-" + button.InvokeCount;
+                    _button.InvokeCount++;
+                    _button.Label = "invoked-" + _button.InvokeCount;
                     PublishLabel();
                     ReportSucceeded(
                         permit,
@@ -135,29 +141,29 @@ namespace SignalRouter.Adapter.Unity.Tests
                     );
                 }
 
-                pendingInvoke.Clear();
+                _pendingInvoke.Clear();
 
-                foreach (var pending in pendingSetValue)
+                foreach (var pending in _pendingSetValue)
                 {
-                    button.Label =
-                        pending.Value.Kind == FieldValueKind.String
-                            ? pending.Value.AsString
-                            : pending.Value.ToString();
+                    _button.Label =
+                        pending._value.Kind == FieldValueKind.String
+                            ? pending._value.AsString
+                            : pending._value.ToString();
                     PublishLabel();
                     ReportSucceeded(
-                        pending.Permit,
+                        pending._permit,
                         UiCapabilities.AppliedProfile,
                         CompletionEvidenceKind.Applied
                     );
                 }
 
-                pendingSetValue.Clear();
+                _pendingSetValue.Clear();
 
-                foreach (var permit in pendingClose)
+                foreach (var permit in _pendingClose)
                 {
-                    button.Closed = true;
-                    registry.UpdateAttributes(
-                        target,
+                    _button.Closed = true;
+                    _registry.UpdateAttributes(
+                        _target,
                         ValueArray<NodeAttribute>.From(
                             new[]
                             {
@@ -170,14 +176,14 @@ namespace SignalRouter.Adapter.Unity.Tests
                         ),
                         observer: null
                     );
-                    registry.SetCapabilityAvailability(
-                        target,
+                    _registry.SetCapabilityAvailability(
+                        _target,
                         UiCapabilities.Invoke,
                         false,
                         observer: null
                     );
-                    registry.SetCapabilityAvailability(
-                        target,
+                    _registry.SetCapabilityAvailability(
+                        _target,
                         UiCapabilities.SetValue,
                         false,
                         observer: null
@@ -189,17 +195,17 @@ namespace SignalRouter.Adapter.Unity.Tests
                     );
                 }
 
-                pendingClose.Clear();
+                _pendingClose.Clear();
 
-                foreach (var permit in maturedSlow)
+                foreach (var permit in _maturedSlow)
                 {
-                    button.InvokeCount++;
-                    button.Label = "slow-invoked-" + button.InvokeCount;
+                    _button.InvokeCount++;
+                    _button.Label = "slow-invoked-" + _button.InvokeCount;
                     PublishLabel();
-                    awaitingFence.Add(permit);
+                    _awaitingFence.Add(permit);
                 }
 
-                maturedSlow.Clear();
+                _maturedSlow.Clear();
                 return;
             }
 
@@ -207,7 +213,7 @@ namespace SignalRouter.Adapter.Unity.Tests
             {
                 // ここで初めて、変更が宣言されたフェンスフェーズを生き延びたと言えます。
                 // FrameCommitted の証拠をこれより早く報告してはいけません。
-                foreach (var permit in awaitingFence)
+                foreach (var permit in _awaitingFence)
                 {
                     ReportSucceeded(
                         permit,
@@ -216,31 +222,31 @@ namespace SignalRouter.Adapter.Unity.Tests
                     );
                 }
 
-                awaitingFence.Clear();
+                _awaitingFence.Clear();
             }
         }
 
         public override void Detach()
         {
             base.Detach();
-            pendingInvoke.Clear();
-            pendingSetValue.Clear();
-            pendingClose.Clear();
-            pendingSlow.Clear();
-            maturedSlow.Clear();
-            awaitingFence.Clear();
+            _pendingInvoke.Clear();
+            _pendingSetValue.Clear();
+            _pendingClose.Clear();
+            _pendingSlow.Clear();
+            _maturedSlow.Clear();
+            _awaitingFence.Clear();
         }
 
         private void PublishLabel()
         {
-            registry.UpdateAttributes(
-                target,
+            _registry.UpdateAttributes(
+                _target,
                 ValueArray<NodeAttribute>.From(
                     new[]
                     {
                         new NodeAttribute(
                             "label",
-                            FieldValue.Of(button.Label),
+                            FieldValue.Of(_button.Label),
                             Sensitivity.Standard
                         ),
                     }
@@ -265,11 +271,11 @@ namespace SignalRouter.Adapter.Unity.Tests
 
         private bool RemoveSetValue(EffectPermitToken permit)
         {
-            for (var i = 0; i < pendingSetValue.Count; i++)
+            for (var i = 0; i < _pendingSetValue.Count; i++)
             {
-                if (pendingSetValue[i].Permit.Equals(permit))
+                if (_pendingSetValue[i]._permit.Equals(permit))
                 {
-                    pendingSetValue.RemoveAt(i);
+                    _pendingSetValue.RemoveAt(i);
                     return true;
                 }
             }
@@ -279,11 +285,11 @@ namespace SignalRouter.Adapter.Unity.Tests
 
         private bool RemoveSlow(EffectPermitToken permit)
         {
-            for (var i = 0; i < pendingSlow.Count; i++)
+            for (var i = 0; i < _pendingSlow.Count; i++)
             {
-                if (pendingSlow[i].Permit.Equals(permit))
+                if (_pendingSlow[i]._permit.Equals(permit))
                 {
-                    pendingSlow.RemoveAt(i);
+                    _pendingSlow.RemoveAt(i);
                     return true;
                 }
             }

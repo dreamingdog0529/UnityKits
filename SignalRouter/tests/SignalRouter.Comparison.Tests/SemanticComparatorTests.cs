@@ -8,19 +8,35 @@ namespace SignalRouter.Comparison.Tests;
 
 public sealed class SemanticComparatorTests
 {
-    private static readonly ViewContractRef RecordView = new(
+    private static readonly string[] _expected2 = new[]
+    {
+        "nodes/alpha/attributes/label",
+        "nodes/beta",
+        "sources/inventory/count",
+    };
+    private static readonly string[] _source3 = new[] { "attributes/label" };
+    private static readonly string[] _expected = new[]
+    {
+        "nodes/save/role:ValueMismatch",
+        "nodes/save/parent:ValueMismatch",
+        "nodes/save/children:CountMismatch",
+    };
+    private static readonly string[] _source2 = new[] { "count" };
+    private static readonly string[] _source = new[] { "label" };
+    private static readonly string[] _redacted = new[] { "secret" };
+    private static readonly ViewContractRef _recordView = new(
         new ViewContractId("record-standard"),
         new ContractVersion(1, 0)
     );
 
-    private static readonly SecurityDomainId RecordDomain = new("record-domain");
+    private static readonly SecurityDomainId _recordDomain = new("record-domain");
 
-    private static readonly CapabilityContractRef Invoke = new(
+    private static readonly CapabilityContractRef _invoke = new(
         new CapabilityContractId("Invoke"),
         new ContractVersion(1, 0)
     );
 
-    private static readonly StateSourceContractRef InventoryContract = new(
+    private static readonly StateSourceContractRef _inventoryContract = new(
         new StateSourceContractId("inventory"),
         new ContractVersion(1, 0)
     );
@@ -29,8 +45,8 @@ public sealed class SemanticComparatorTests
         new(
             new RuntimeIncarnationId("incarnation-1"),
             new SourceRevision(5),
-            RecordView,
-            RecordDomain,
+            _recordView,
+            _recordDomain,
             scope
         );
 
@@ -66,7 +82,7 @@ public sealed class SemanticComparatorTests
     {
         return new MaterializedSource(
             new StateSourceKey(key),
-            InventoryContract,
+            _inventoryContract,
             fields == null ? ValueArray<NamedField>.Empty : ValueArray<NamedField>.From(fields),
             redacted == null ? ValueArray<string>.Empty : ValueArray<string>.From(redacted),
             omission
@@ -109,7 +125,7 @@ public sealed class SemanticComparatorTests
                 new ReplayComparisonProfileId("strict"),
                 version ?? new ContractVersion(1, 0)
             ),
-            RecordView,
+            _recordView,
             "root",
             new RedactionPolicyId("default-redaction"),
             nodeMatching,
@@ -151,7 +167,7 @@ public sealed class SemanticComparatorTests
                         new MaterializedAttribute("label", FieldValue.Of("Save"), redacted: false),
                         new MaterializedAttribute("token", default, redacted: true),
                     },
-                    capabilities: new[] { new MaterializedCapability(Invoke, available: true) },
+                    capabilities: new[] { new MaterializedCapability(_invoke, available: true) },
                     children: 2
                 ),
                 Node("secret", role: "container", parent: "save"),
@@ -161,7 +177,7 @@ public sealed class SemanticComparatorTests
                 Source(
                     "inventory",
                     fields: new[] { new NamedField("count", FieldValue.Of(5L)) },
-                    redacted: new[] { "secret" }
+                    redacted: _redacted
                 ),
             }
         );
@@ -178,15 +194,12 @@ public sealed class SemanticComparatorTests
     public void IdenticalInputsCompareEqualUnderNarrowingRulesAndIdentityNormalization()
     {
         var profile = Profile(
-            nodeRules: new[]
-            {
-                new ComparedNodeRule("button", ValueArray<string>.From(new[] { "label" })),
-            },
+            nodeRules: new[] { new ComparedNodeRule("button", ValueArray<string>.From(_source)) },
             sourceRules: new[]
             {
                 new ComparedSourceRule(
                     new StateSourceKey("inventory"),
-                    ValueArray<string>.From(new[] { "count" })
+                    ValueArray<string>.From(_source2)
                 ),
             },
             normalizationRules: new[]
@@ -298,17 +311,7 @@ public sealed class SemanticComparatorTests
             codes.Add(entry.Path + ":" + entry.DetailCode);
         }
 
-        Assert.That(
-            codes,
-            Is.EqualTo(
-                new[]
-                {
-                    "nodes/save/role:ValueMismatch",
-                    "nodes/save/parent:ValueMismatch",
-                    "nodes/save/children:CountMismatch",
-                }
-            )
-        );
+        Assert.That(codes, Is.EqualTo(_expected));
     }
 
     [Test]
@@ -317,7 +320,7 @@ public sealed class SemanticComparatorTests
         var left = State(
             nodes: new[]
             {
-                Node("save", capabilities: new[] { new MaterializedCapability(Invoke, true) }),
+                Node("save", capabilities: new[] { new MaterializedCapability(_invoke, true) }),
             }
         );
         var right = State(
@@ -373,10 +376,7 @@ public sealed class SemanticComparatorTests
             }
         );
         var narrowed = Profile(
-            nodeRules: new[]
-            {
-                new ComparedNodeRule("button", ValueArray<string>.From(new[] { "label" })),
-            }
+            nodeRules: new[] { new ComparedNodeRule("button", ValueArray<string>.From(_source)) }
         );
 
         Assert.That(
@@ -413,7 +413,7 @@ public sealed class SemanticComparatorTests
             {
                 new ComparedSourceRule(
                     new StateSourceKey("inventory"),
-                    ValueArray<string>.From(new[] { "count" })
+                    ValueArray<string>.From(_source2)
                 ),
             }
         );
@@ -701,10 +701,7 @@ public sealed class SemanticComparatorTests
                     Profile(
                         nodeRules: new[]
                         {
-                            new ComparedNodeRule(
-                                "button",
-                                ValueArray<string>.From(new[] { "attributes/label" })
-                            ),
+                            new ComparedNodeRule("button", ValueArray<string>.From(_source3)),
                         }
                     )
                 )
@@ -726,7 +723,7 @@ public sealed class SemanticComparatorTests
             {
                 new ComparedSourceRule(
                     new StateSourceKey("inventory"),
-                    ValueArray<string>.From(new[] { "count" })
+                    ValueArray<string>.From(_source2)
                 ),
             }
         );
@@ -750,7 +747,7 @@ public sealed class SemanticComparatorTests
                     "save",
                     capabilities: new[]
                     {
-                        new MaterializedCapability(Invoke, true),
+                        new MaterializedCapability(_invoke, true),
                         new MaterializedCapability(invoke2, true),
                     }
                 ),
@@ -915,7 +912,7 @@ public sealed class SemanticComparatorTests
             new ObservationBasis(
                 new RuntimeIncarnationId("incarnation-1"),
                 new SourceRevision(5),
-                RecordView,
+                _recordView,
                 new SecurityDomainId("agent-domain"),
                 "root"
             ),
@@ -940,7 +937,7 @@ public sealed class SemanticComparatorTests
                 new RuntimeIncarnationId("incarnation-1"),
                 new SourceRevision(5),
                 new ViewContractRef(new ViewContractId("other"), new ContractVersion(1, 0)),
-                RecordDomain,
+                _recordDomain,
                 "root"
             ),
             ValueArray<MaterializedNode>.Empty,
@@ -962,8 +959,8 @@ public sealed class SemanticComparatorTests
             new ObservationBasis(
                 new RuntimeIncarnationId("incarnation-2"),
                 new SourceRevision(99),
-                RecordView,
-                RecordDomain,
+                _recordView,
+                _recordDomain,
                 "root"
             ),
             Representative().Nodes,
@@ -1019,11 +1016,6 @@ public sealed class SemanticComparatorTests
             paths.Add(entry.Path);
         }
 
-        Assert.That(
-            paths,
-            Is.EqualTo(
-                new[] { "nodes/alpha/attributes/label", "nodes/beta", "sources/inventory/count" }
-            )
-        );
+        Assert.That(paths, Is.EqualTo(_expected2));
     }
 }

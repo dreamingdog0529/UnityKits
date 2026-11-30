@@ -5,35 +5,35 @@ namespace SignalRouter.Adapter.Unity
 {
     public sealed class SignalRouterHostBehaviour : MonoBehaviour
     {
-        private UnityAdapterHost host;
+        private UnityAdapterHost _host;
 
         public void Bind(UnityAdapterHost adapterHost)
         {
-            host = adapterHost ?? throw new ArgumentNullException(nameof(adapterHost));
+            _host = adapterHost ?? throw new ArgumentNullException(nameof(adapterHost));
         }
 
         private void Update()
         {
-            if (host != null)
+            if (_host != null)
             {
-                host.PumpHost.DriveUpdatePhase();
+                _host.PumpHost.DriveUpdatePhase();
             }
         }
 
         private void LateUpdate()
         {
-            if (host != null)
+            if (_host != null)
             {
-                host.PumpHost.DriveLateUpdatePhase();
+                _host.PumpHost.DriveLateUpdatePhase();
             }
         }
 
         private void OnDestroy()
         {
-            if (host != null)
+            if (_host != null)
             {
-                host.TearDown();
-                host = null;
+                _host.TearDown();
+                _host = null;
             }
         }
     }

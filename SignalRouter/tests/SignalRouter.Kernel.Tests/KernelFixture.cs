@@ -14,9 +14,9 @@ internal static class AssertEx
 
 internal sealed class ManualClock : IMonotonicClock
 {
-    internal long Value;
+    internal long _value;
 
-    public long Now => Value;
+    public long Now => _value;
 }
 
 internal sealed class RecordingObserver : ISubmissionObserver
@@ -157,7 +157,7 @@ internal sealed class ScriptedExecutor : IEffectExecutor
         Throw,
     }
 
-    private IEffectCompletionSink? sink;
+    private IEffectCompletionSink? _sink;
 
     internal Mode Behavior { get; set; } = Mode.Capture;
 
@@ -170,11 +170,11 @@ internal sealed class ScriptedExecutor : IEffectExecutor
     internal Action<EffectRequest>? OnExecute { get; set; }
 
     internal IEffectCompletionSink Sink =>
-        sink ?? throw new InvalidOperationException("Not attached.");
+        _sink ?? throw new InvalidOperationException("Not attached.");
 
-    public void Attach(IEffectCompletionSink completionSink) => sink = completionSink;
+    public void Attach(IEffectCompletionSink completionSink) => _sink = completionSink;
 
-    public void Detach() => sink = null;
+    public void Detach() => _sink = null;
 
     public EffectAdoption Execute(EffectRequest request)
     {
@@ -206,27 +206,27 @@ internal sealed class ScriptedExecutor : IEffectExecutor
 
 internal sealed class KernelFixture
 {
-    internal static readonly SecurityDomainId AgentDomain = new("agent-domain");
-    internal static readonly SecurityDomainId HumanDomain = new("human-domain");
-    internal static readonly SecurityDomainId RecordDomain = new("record-domain");
+    internal static readonly SecurityDomainId _agentDomain = new("agent-domain");
+    internal static readonly SecurityDomainId _humanDomain = new("human-domain");
+    internal static readonly SecurityDomainId _recordDomain = new("record-domain");
 
-    internal static readonly Principal Agent = new(
+    internal static readonly Principal _agent = new(
         Principal.WellKnownKinds.AgentSession,
         "agent-1"
     );
-    internal static readonly Principal Human = new(Principal.WellKnownKinds.LocalUser, "user-1");
+    internal static readonly Principal _human = new(Principal.WellKnownKinds.LocalUser, "user-1");
 
-    internal static readonly CapabilityContractRef Invoke = new(
+    internal static readonly CapabilityContractRef _invoke = new(
         new CapabilityContractId("Invoke"),
         new ContractVersion(1, 0)
     );
 
-    internal static readonly CompletionProfileRef Applied = new(
+    internal static readonly CompletionProfileRef _applied = new(
         new CompletionProfileId("Applied"),
         new ContractVersion(1, 0)
     );
 
-    internal static readonly PredicateContractRef LabelExists = new(
+    internal static readonly PredicateContractRef _labelExists = new(
         new PredicateContractId("labelExists"),
         new ContractVersion(1, 0)
     );
@@ -271,12 +271,12 @@ internal sealed class KernelFixture
             ValueArray<PrincipalDomainBinding>.From(
                 new[]
                 {
-                    new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, AgentDomain),
-                    new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, HumanDomain),
-                    new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, RecordDomain),
+                    new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, _agentDomain),
+                    new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, _humanDomain),
+                    new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, _recordDomain),
                 }
             ),
-            RecordDomain,
+            _recordDomain,
             mailboxMutationCapacity: mutationCapacity,
             recoveryIndexPendingCapacity: pendingCapacity,
             recoveryIndexTerminalCapacity: terminalCapacity,
@@ -300,15 +300,15 @@ internal sealed class KernelFixture
         );
 
         var visibleToAll = new ExposurePolicy(
-            ValueArray<SecurityDomainId>.From(new[] { AgentDomain, HumanDomain, RecordDomain })
+            ValueArray<SecurityDomainId>.From(new[] { _agentDomain, _humanDomain, _recordDomain })
         );
 
         Runtime.Bootstrap.RegisterCapabilityContract(
             new CapabilityContractDescriptor(
-                Invoke,
+                _invoke,
                 invokeSchema ?? ArgumentSchema.Empty,
                 invokePrecondition,
-                invokeProfile ?? Applied,
+                invokeProfile ?? _applied,
                 invokePostcondition
             )
         );
@@ -325,7 +325,7 @@ internal sealed class KernelFixture
                     }
                 ),
                 ValueArray<CapabilityDeclaration>.From(
-                    new[] { new CapabilityDeclaration(Invoke, initiallyAvailable: true) }
+                    new[] { new CapabilityDeclaration(_invoke, initiallyAvailable: true) }
                 ),
                 visibleToAll
             )
@@ -339,7 +339,7 @@ internal sealed class KernelFixture
                 parent: null,
                 ValueArray<NodeAttribute>.Empty,
                 ValueArray<CapabilityDeclaration>.From(
-                    new[] { new CapabilityDeclaration(Invoke, initiallyAvailable: true) }
+                    new[] { new CapabilityDeclaration(_invoke, initiallyAvailable: true) }
                 ),
                 ExposurePolicy.Hidden
             )
@@ -373,7 +373,7 @@ internal sealed class KernelFixture
         );
 
         Runtime.Bootstrap.RegisterPredicateContract(
-            LabelExists,
+            _labelExists,
             new PredicateDefinition(
                 ValueArray<PredicateClause>.From(
                     new[]
@@ -409,11 +409,11 @@ internal sealed class KernelFixture
         Runtime.Ingress.Submit(
             new IntentSubmission(
                 new RequestId(request),
-                Invoke,
+                _invoke,
                 TargetReference.ForKey(new AuthorKey(targetKey)),
                 payload ?? InvocationPayload.Empty,
                 new IdentityEnvelope(
-                    principal ?? Agent,
+                    principal ?? _agent,
                     IngressPath.InProcessApi,
                     provenance,
                     Causality.Root()
@@ -451,7 +451,7 @@ internal sealed class KernelFixture
     }
 
     internal QueryAnswer Query(string request, Principal? principal = null) =>
-        Runtime.Queries.Query(new RequestId(request), principal ?? Agent);
+        Runtime.Queries.Query(new RequestId(request), principal ?? _agent);
 
     internal List<string> TraceKinds()
     {

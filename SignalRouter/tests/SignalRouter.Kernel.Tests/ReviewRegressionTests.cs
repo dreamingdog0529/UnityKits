@@ -7,23 +7,23 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class ReviewRegressionTests
 {
-    private static readonly CompletionProfileRef Acknowledged = new(
+    private static readonly CompletionProfileRef _acknowledged = new(
         new CompletionProfileId("AdapterAcknowledged"),
         new ContractVersion(1, 0)
     );
 
     private static CompletionEvidence Ack() =>
-        new(Acknowledged, CompletionEvidenceKind.AdapterAcknowledged, default);
+        new(_acknowledged, CompletionEvidenceKind.AdapterAcknowledged, default);
 
     private static CompletionEvidence Applied() =>
-        new(KernelFixture.Applied, CompletionEvidenceKind.Applied, default);
+        new(KernelFixture._applied, CompletionEvidenceKind.Applied, default);
 
     [Test]
     public void AnAcknowledgedCompletionNeverImpliesTheFence()
     {
         // ADR 0010 のとおり、AdapterAcknowledged は、エンジンがフェンスできないエフェクトのために
         // あります。after 側の基準は、本物のフェンスが届いてから取ります。
-        var fixture = new KernelFixture(invokeProfile: Acknowledged);
+        var fixture = new KernelFixture(invokeProfile: _acknowledged);
         fixture.Submit("r1");
         fixture.PumpUntilIdle();
 
@@ -58,7 +58,7 @@ public sealed class ReviewRegressionTests
                 new[]
                 {
                     new ContinuationRequest(
-                        KernelFixture.Invoke,
+                        KernelFixture._invoke,
                         TargetReference.ForKey(new AuthorKey("save")),
                         InvocationPayload.Empty
                     ),
@@ -97,7 +97,7 @@ public sealed class ReviewRegressionTests
         Assert.That(evidence.Request, Is.EqualTo(new RequestId("r1")));
         Assert.That(evidence.Order, Is.EqualTo(new LogicalOrder(1)));
         Assert.That(evidence.ResolvedTarget.AuthorKey, Is.EqualTo(new AuthorKey("save")));
-        Assert.That(evidence.Envelope.Principal, Is.EqualTo(KernelFixture.Agent));
+        Assert.That(evidence.Envelope.Principal, Is.EqualTo(KernelFixture._agent));
     }
 
     [Test]
@@ -119,7 +119,7 @@ public sealed class ReviewRegressionTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.AdapterAcknowledged,
                     default
                 )
@@ -253,7 +253,7 @@ public sealed class ReviewRegressionTests
         fixture.Runtime.Control.EvaluateAssertions(
             new AssertionBatch(
                 ValueArray<PredicateContractRef>.From(new[] { childCount }),
-                KernelFixture.Agent,
+                KernelFixture._agent,
                 observer
             )
         );
@@ -271,8 +271,8 @@ public sealed class ReviewRegressionTests
         var fixture = new KernelFixture();
         var observer = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: fixture.LogicalNow - 1,
             observer
         );
@@ -304,8 +304,8 @@ public sealed class ReviewRegressionTests
         );
         var wait = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: 1000,
             wait
         );

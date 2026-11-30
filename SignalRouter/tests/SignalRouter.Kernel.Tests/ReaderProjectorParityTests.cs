@@ -127,7 +127,7 @@ public sealed class ReaderProjectorParityTests
         fixture.Runtime.Control.EvaluateAssertions(
             new AssertionBatch(
                 ValueArray<PredicateContractRef>.From(predicates),
-                KernelFixture.Agent,
+                KernelFixture._agent,
                 observer
             )
         );

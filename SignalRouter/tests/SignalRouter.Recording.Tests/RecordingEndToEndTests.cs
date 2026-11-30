@@ -11,23 +11,29 @@ namespace SignalRouter.Recording.Tests;
 
 public sealed class RecordingEndToEndTests
 {
-    private static readonly SecurityDomainId AgentDomain = new("agent-domain");
-    private static readonly SecurityDomainId RecordDomain = new("record-domain");
-    private static readonly Principal Agent = new(Principal.WellKnownKinds.AgentSession, "agent-1");
-    private static readonly CapabilityContractRef Invoke = new(
+    private static readonly string[] _expected3 = new[] { "OpenRefused:OpenFailed" };
+    private static readonly string[] _expected2 = new[] { "Opened", "Closed" };
+    private static readonly string[] _expected = new[] { "Opened" };
+    private static readonly SecurityDomainId _agentDomain = new("agent-domain");
+    private static readonly SecurityDomainId _recordDomain = new("record-domain");
+    private static readonly Principal _agent = new(
+        Principal.WellKnownKinds.AgentSession,
+        "agent-1"
+    );
+    private static readonly CapabilityContractRef _invoke = new(
         new CapabilityContractId("Invoke"),
         new ContractVersion(1, 0)
     );
-    private static readonly CompletionProfileRef Applied = new(
+    private static readonly CompletionProfileRef _applied = new(
         new CompletionProfileId("Applied"),
         new ContractVersion(1, 0)
     );
-    private static readonly ViewContractRef RecordView = new(
+    private static readonly ViewContractRef _recordView = new(
         new ViewContractId("record-standard"),
         new ContractVersion(1, 0)
     );
 
-    private static readonly PredicateContractRef CountIsFive = new(
+    private static readonly PredicateContractRef _countIsFive = new(
         new PredicateContractId("countIsFive"),
         new ContractVersion(1, 0)
     );
@@ -49,7 +55,7 @@ public sealed class RecordingEndToEndTests
             )
         );
 
-    private static readonly ArtifactReadLimits Limits = new(
+    private static readonly ArtifactReadLimits _limits = new(
         maxArtifactBytes: 8L * 1024 * 1024,
         maxRecordCount: 4096,
         maxRecordBytes: 1024 * 1024,
@@ -59,13 +65,13 @@ public sealed class RecordingEndToEndTests
 
     private sealed class Executor : IEffectExecutor
     {
-        private IEffectCompletionSink? sink;
+        private IEffectCompletionSink? _sink;
 
         internal List<EffectRequest> Requests { get; } = new();
 
-        public void Attach(IEffectCompletionSink completionSink) => sink = completionSink;
+        public void Attach(IEffectCompletionSink completionSink) => _sink = completionSink;
 
-        public void Detach() => sink = null;
+        public void Detach() => _sink = null;
 
         public EffectAdoption Execute(EffectRequest request)
         {
@@ -77,11 +83,11 @@ public sealed class RecordingEndToEndTests
 
         internal void CompleteLast()
         {
-            sink!.ReportCompletion(
+            _sink!.ReportCompletion(
                 new EffectCompletion(
                     Requests[^1].Permit,
                     EffectResolution.Succeeded(
-                        new CompletionEvidence(Applied, CompletionEvidenceKind.Applied, default)
+                        new CompletionEvidence(_applied, CompletionEvidenceKind.Applied, default)
                     ),
                     continuations: null
                 )
@@ -120,7 +126,7 @@ public sealed class RecordingEndToEndTests
 
         internal DurableEvidenceCoordinator Coordinator { get; }
 
-        private long logicalNow = 100;
+        private long _logicalNow = 100;
 
         internal World(
             RecordingCoordinatorOptions? options = null,
@@ -139,11 +145,11 @@ public sealed class RecordingEndToEndTests
                     {
                         new PrincipalDomainBinding(
                             Principal.WellKnownKinds.AgentSession,
-                            AgentDomain
+                            _agentDomain
                         ),
                     }
                 ),
-                RecordDomain,
+                _recordDomain,
                 canonicalStateCodec: new CanonicalStateCodec()
             );
             Runtime = new KernelRuntime(
@@ -153,16 +159,16 @@ public sealed class RecordingEndToEndTests
             );
             Runtime.Bootstrap.RegisterCapabilityContract(
                 new CapabilityContractDescriptor(
-                    Invoke,
+                    _invoke,
                     ArgumentSchema.Empty,
                     precondition: null,
-                    Applied,
+                    _applied,
                     postcondition: null
                 )
             );
             Runtime.Bootstrap.RegisterViewContract(
                 new ViewContractDescriptor(
-                    RecordView,
+                    _recordView,
                     ViewFamily.Record,
                     "root",
                     maxNodes: 256,
@@ -182,10 +188,10 @@ public sealed class RecordingEndToEndTests
                         }
                     ),
                     ValueArray<CapabilityDeclaration>.From(
-                        new[] { new CapabilityDeclaration(Invoke, initiallyAvailable: true) }
+                        new[] { new CapabilityDeclaration(_invoke, initiallyAvailable: true) }
                     ),
                     new ExposurePolicy(
-                        ValueArray<SecurityDomainId>.From(new[] { AgentDomain, RecordDomain })
+                        ValueArray<SecurityDomainId>.From(new[] { _agentDomain, _recordDomain })
                     )
                 )
             );
@@ -214,7 +220,7 @@ public sealed class RecordingEndToEndTests
                     StateSourceClass.RevisionBound
                 )
             );
-            Runtime.Bootstrap.RegisterPredicateContract(CountIsFive, CountIsFiveDefinition());
+            Runtime.Bootstrap.RegisterPredicateContract(_countIsFive, CountIsFiveDefinition());
             if (sampledReader != null)
             {
                 Runtime.Bootstrap.RegisterStateSource(
@@ -269,11 +275,11 @@ public sealed class RecordingEndToEndTests
             Runtime.Ingress.Submit(
                 new IntentSubmission(
                     new RequestId(request),
-                    Invoke,
+                    _invoke,
                     TargetReference.ForKey(new AuthorKey("save")),
                     InvocationPayload.Empty,
                     new IdentityEnvelope(
-                        Agent,
+                        _agent,
                         IngressPath.InProcessApi,
                         Provenance.Automation,
                         Causality.Root()
@@ -284,7 +290,7 @@ public sealed class RecordingEndToEndTests
 
         internal void PumpOnce() =>
             Runtime.Pump(
-                new PumpBudget(64, long.MaxValue, new LogicalTime(logicalNow++), FramePhase.Update)
+                new PumpBudget(64, long.MaxValue, new LogicalTime(_logicalNow++), FramePhase.Update)
             );
 
         internal void PumpUntilIdle(int maxPumps = 24)
@@ -295,7 +301,7 @@ public sealed class RecordingEndToEndTests
                     new PumpBudget(
                         64,
                         long.MaxValue,
-                        new LogicalTime(logicalNow++),
+                        new LogicalTime(_logicalNow++),
                         FramePhase.Update
                     )
                 );
@@ -320,7 +326,7 @@ public sealed class RecordingEndToEndTests
                 new ReplayComparisonProfileId("strict"),
                 new ContractVersion(1, 0)
             ),
-            RecordView,
+            _recordView,
             "root",
             new RedactionPolicyId("default-redaction"),
             ReplayComparisonProfile.MatchByAuthorKey,
@@ -335,7 +341,7 @@ public sealed class RecordingEndToEndTests
         );
 
     private static RecordingOpenRequest OpenRequest() =>
-        new(Profile().Reference, RecordView, "root", new RedactionPolicyId("default-redaction"));
+        new(Profile().Reference, _recordView, "root", new RedactionPolicyId("default-redaction"));
 
     [Test]
     public void ARecordedSessionReadsBackAndClassifiesCompleted()
@@ -344,7 +350,7 @@ public sealed class RecordingEndToEndTests
         var observer = new Observer();
         var recording = world.Runtime.Recording.OpenRecording(OpenRequest(), observer);
         world.PumpUntilIdle();
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected));
 
         world.Submit("r-1");
         world.PumpUntilIdle();
@@ -353,12 +359,12 @@ public sealed class RecordingEndToEndTests
 
         world.Runtime.Recording.CloseRecording(recording, observer);
         world.PumpUntilIdle();
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened", "Closed" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected2));
         Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.True);
 
         var result = ArtifactReader.Read(
-            world.Store.ReadAll(recording.Value, Limits.MaxArtifactBytes),
-            Limits
+            world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes),
+            _limits
         );
         Assert.That(result.TruncatedTail, Is.False);
         Assert.That(result.IntegrityFailure, Is.False, result.IntegrityDetail);
@@ -407,8 +413,8 @@ public sealed class RecordingEndToEndTests
         world.PumpUntilIdle();
 
         var result = ArtifactReader.Read(
-            world.Store.ReadAll(recording.Value, Limits.MaxArtifactBytes),
-            Limits
+            world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes),
+            _limits
         );
         Assert.That(
             result.Cuts.Count,
@@ -440,18 +446,18 @@ public sealed class RecordingEndToEndTests
         world.PumpUntilIdle();
 
         // 本物のターミナルは立ったままです（guarantees.md §7）…
-        var query = world.Runtime.Queries.Query(new RequestId("r-1"), Agent);
+        var query = world.Runtime.Queries.Query(new RequestId("r-1"), _agent);
         Assert.That(query, Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
 
         // …そして、コーディネーターの劣化のチャンネルがアーティファクトを閉じました。
         world.PumpUntilIdle();
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened", "Closed" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected2));
         Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.False);
         Assert.That(observer.ClosedReason.Value.Reason.Value, Is.EqualTo("SinkFault"));
 
         var result = ArtifactReader.Read(
-            world.Store.ReadAll(recording.Value, Limits.MaxArtifactBytes),
-            Limits
+            world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes),
+            _limits
         );
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(result.Facts).Outcome.Kind,
@@ -515,13 +521,13 @@ public sealed class RecordingEndToEndTests
         var observer = new Observer();
         var recording = world.Runtime.Recording.OpenRecording(OpenRequest(), observer);
         world.PumpUntilIdle();
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected));
 
         // E6a です。待ちが、満たされないまま武装します（在庫の文書がまだありません）。
         var waitObserver = new WaitObserver();
         world.Runtime.Control.ArmWait(
-            CountIsFive,
-            Agent,
+            _countIsFive,
+            _agent,
             timeoutAtLogicalTime: long.MaxValue,
             waitObserver
         );
@@ -538,8 +544,8 @@ public sealed class RecordingEndToEndTests
         var assertionObserver = new AssertionObserver();
         world.Runtime.Control.EvaluateAssertions(
             new AssertionBatch(
-                ValueArray<PredicateContractRef>.From(new[] { CountIsFive }),
-                Agent,
+                ValueArray<PredicateContractRef>.From(new[] { _countIsFive }),
+                _agent,
                 assertionObserver
             )
         );
@@ -555,12 +561,12 @@ public sealed class RecordingEndToEndTests
         );
         world.Runtime.Recording.CloseRecording(recording, observer);
         world.PumpUntilIdle();
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened", "Closed" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected2));
         Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.True);
 
         var result = ArtifactReader.Read(
-            world.Store.ReadAll(recording.Value, Limits.MaxArtifactBytes),
-            Limits
+            world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes),
+            _limits
         );
         Assert.That(result.TruncatedTail, Is.False);
         Assert.That(result.IntegrityFailure, Is.False, result.IntegrityDetail);
@@ -573,13 +579,13 @@ public sealed class RecordingEndToEndTests
         Assert.That(result.Cuts[5], Is.InstanceOf<RecordingClosed>());
 
         var armed = (PredicateArmed)result.Cuts[1];
-        Assert.That(armed.Predicate, Is.EqualTo(CountIsFive));
+        Assert.That(armed.Predicate, Is.EqualTo(_countIsFive));
         Assert.That(
             armed.Operands,
             Is.EqualTo(PredicateCanonicalizer.DigestOf(CountIsFiveDefinition())),
             "replay verifies the digest against its allowlisted catalog (ADR 0015)"
         );
-        Assert.That(armed.Scope, Is.EqualTo(RecordView));
+        Assert.That(armed.Scope, Is.EqualTo(_recordView));
         Assert.That(armed.ObservationScope, Is.EqualTo("root"));
         Assert.That(armed.ArmedSequence, Is.EqualTo(new ViewSequence(0)));
 
@@ -594,7 +600,7 @@ public sealed class RecordingEndToEndTests
 
         var assertion = (AssertionEvaluated)result.Cuts[3];
         Assert.That(assertion.Outcome, Is.EqualTo(PredicateEvaluationOutcome.Satisfied));
-        Assert.That(assertion.View, Is.EqualTo(RecordView));
+        Assert.That(assertion.View, Is.EqualTo(_recordView));
         Assert.That(
             result.TryGetBlob(assertion.Snapshot, out _),
             Is.True,
@@ -633,13 +639,13 @@ public sealed class RecordingEndToEndTests
         );
         world.PumpUntilIdle();
 
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened", "Closed" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected2));
         Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.False);
         Assert.That(observer.ClosedReason.Value.Reason.Value, Is.EqualTo("ExternalMutation"));
 
         var result = ArtifactReader.Read(
-            world.Store.ReadAll(recording.Value, Limits.MaxArtifactBytes),
-            Limits
+            world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes),
+            _limits
         );
         Assert.That(result.Cuts.Count, Is.EqualTo(3), "E1, E5, E7");
         Assert.That(result.Cuts[1], Is.InstanceOf<ExternalMutationBarrier>());
@@ -654,7 +660,7 @@ public sealed class RecordingEndToEndTests
         var observer = new Observer();
         world.Runtime.Recording.OpenRecording(OpenRequest(), observer);
         world.PumpUntilIdle();
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "OpenRefused:OpenFailed" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected3));
     }
 
     [Test]
@@ -668,14 +674,14 @@ public sealed class RecordingEndToEndTests
                     new ReplayComparisonProfileId("other"),
                     new ContractVersion(1, 0)
                 ),
-                RecordView,
+                _recordView,
                 "root",
                 new RedactionPolicyId("default-redaction")
             ),
             observer
         );
         world.PumpUntilIdle();
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "OpenRefused:OpenFailed" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected3));
     }
 
     private (ArtifactReadResult Result, Observer Observer) RecordMutatingSession(World world)
@@ -683,7 +689,7 @@ public sealed class RecordingEndToEndTests
         var observer = new Observer();
         var recording = world.Runtime.Recording.OpenRecording(OpenRequest(), observer);
         world.PumpUntilIdle();
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected));
 
         world.PublishCount(1, EventCausation.OfRequest(new RequestId("r-seed")));
         world.PumpUntilIdle();
@@ -697,8 +703,8 @@ public sealed class RecordingEndToEndTests
         world.PumpUntilIdle();
         Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.True);
         var result = ArtifactReader.Read(
-            world.Store.ReadAll(recording.Value, Limits.MaxArtifactBytes),
-            Limits
+            world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes),
+            _limits
         );
         Assert.That(result.IntegrityFailure, Is.False, result.IntegrityDetail);
         Assert.That(
@@ -776,8 +782,8 @@ public sealed class RecordingEndToEndTests
         world.PumpUntilIdle();
 
         var result = ArtifactReader.Read(
-            world.Store.ReadAll(recording.Value, Limits.MaxArtifactBytes),
-            Limits
+            world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes),
+            _limits
         );
         Assert.That(result.IntegrityFailure, Is.False, result.IntegrityDetail);
         Assert.That(((EffectPermit)result.Cuts[2]).ReusedCheckpointBlob, Is.True);
@@ -799,7 +805,7 @@ public sealed class RecordingEndToEndTests
         var refused = new Observer();
         world.Runtime.Recording.OpenRecording(OpenRequest(), refused);
         world.PumpUntilIdle();
-        Assert.That(refused.Answers, Is.EqualTo(new[] { "OpenRefused:OpenFailed" }));
+        Assert.That(refused.Answers, Is.EqualTo(_expected3));
 
         var (result, _) = RecordMutatingSession(world);
         Assert.That(result.DeltaBlobCount, Is.EqualTo(2));
@@ -828,8 +834,8 @@ public sealed class RecordingEndToEndTests
         control.Runtime.Recording.CloseRecording(controlRecording, controlObserver);
         control.PumpUntilIdle();
         var controlResult = ArtifactReader.Read(
-            control.Store.ReadAll(controlRecording.Value, Limits.MaxArtifactBytes),
-            Limits
+            control.Store.ReadAll(controlRecording.Value, _limits.MaxArtifactBytes),
+            _limits
         );
         var quietWatermark = ((EffectPermit)controlResult.Cuts[2]).Watermark;
 
@@ -849,8 +855,8 @@ public sealed class RecordingEndToEndTests
         world.PumpUntilIdle();
 
         var result = ArtifactReader.Read(
-            world.Store.ReadAll(recording.Value, Limits.MaxArtifactBytes),
-            Limits
+            world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes),
+            _limits
         );
         Assert.That(result.IntegrityFailure, Is.False, result.IntegrityDetail);
         var opened = (RecordingOpened)result.Cuts[0];
@@ -919,8 +925,8 @@ public sealed class RecordingEndToEndTests
         world.PumpUntilIdle();
 
         var result = ArtifactReader.Read(
-            world.Store.ReadAll(recording.Value, Limits.MaxArtifactBytes),
-            Limits
+            world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes),
+            _limits
         );
         Assert.That(result.IntegrityFailure, Is.False, result.IntegrityDetail);
         var first = (EffectPermit)result.Cuts[2];
@@ -941,8 +947,8 @@ public sealed class RecordingEndToEndTests
 
         var waitObserver = new WaitObserver();
         world.Runtime.Control.ArmWait(
-            CountIsFive,
-            Agent,
+            _countIsFive,
+            _agent,
             timeoutAtLogicalTime: long.MaxValue,
             waitObserver
         );
@@ -964,8 +970,8 @@ public sealed class RecordingEndToEndTests
             "the polling session must close Completed"
         );
 
-        var bytes = world.Store.ReadAll(recording.Value, Limits.MaxArtifactBytes);
-        return (ArtifactReader.Read(bytes, Limits), bytes.LongLength);
+        var bytes = world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes);
+        return (ArtifactReader.Read(bytes, _limits), bytes.LongLength);
     }
 
     [Test]
@@ -985,7 +991,7 @@ public sealed class RecordingEndToEndTests
         foreach (var entry in result.Timeline)
         {
             Assert.That(entry.Kind, Is.EqualTo(TimelineRecordKinds.WaitPoll));
-            Assert.That(entry.Predicate, Is.EqualTo(CountIsFive));
+            Assert.That(entry.Predicate, Is.EqualTo(_countIsFive));
         }
 
         Assert.That(
@@ -1055,8 +1061,8 @@ public sealed class RecordingEndToEndTests
 
         var waitObserver = new WaitObserver();
         world.Runtime.Control.ArmWait(
-            CountIsFive,
-            Agent,
+            _countIsFive,
+            _agent,
             timeoutAtLogicalTime: long.MaxValue,
             waitObserver
         );
@@ -1070,8 +1076,8 @@ public sealed class RecordingEndToEndTests
         world.PumpUntilIdle();
 
         var result = ArtifactReader.Read(
-            world.Store.ReadAll(recording.Value, Limits.MaxArtifactBytes),
-            Limits
+            world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes),
+            _limits
         );
         Assert.That(result.IntegrityFailure, Is.False, result.IntegrityDetail);
         Assert.That(result.Timeline.Count, Is.EqualTo(1));
@@ -1089,8 +1095,8 @@ public sealed class RecordingEndToEndTests
 
         var waitObserver = new WaitObserver();
         world.Runtime.Control.ArmWait(
-            CountIsFive,
-            Agent,
+            _countIsFive,
+            _agent,
             timeoutAtLogicalTime: long.MaxValue,
             waitObserver
         );
@@ -1102,8 +1108,8 @@ public sealed class RecordingEndToEndTests
         world.PumpUntilIdle();
 
         var result = ArtifactReader.Read(
-            world.Store.ReadAll(recording.Value, Limits.MaxArtifactBytes),
-            Limits
+            world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes),
+            _limits
         );
         Assert.That(result.Timeline.Count, Is.Zero, "the lane is off by default — no gap either");
     }

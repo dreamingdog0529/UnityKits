@@ -8,7 +8,7 @@ namespace SignalRouter.Kernel.Tests;
 public sealed class InteractionMachineTests
 {
     private static CompletionEvidence Applied() =>
-        new(KernelFixture.Applied, CompletionEvidenceKind.Applied, default);
+        new(KernelFixture._applied, CompletionEvidenceKind.Applied, default);
 
     [Test]
     public void AHappyPathTerminatesSucceeded()
@@ -38,7 +38,7 @@ public sealed class InteractionMachineTests
         var receipt = new RecordingRegistrationObserver();
         fixture.Runtime.Registry.SetCapabilityAvailability(
             fixture.SaveNode,
-            KernelFixture.Invoke,
+            KernelFixture._invoke,
             available: false,
             receipt
         );

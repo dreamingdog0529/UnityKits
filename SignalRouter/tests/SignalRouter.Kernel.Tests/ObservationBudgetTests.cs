@@ -7,13 +7,13 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class ObservationBudgetTests
 {
-    private static readonly ViewContractRef AgentView = new(
+    private static readonly ViewContractRef _agentView = new(
         new ViewContractId("agent-standard"),
         new ContractVersion(1, 0)
     );
 
-    private static readonly ExposurePolicy VisibleToAgent = new(
-        ValueArray<SecurityDomainId>.From(new[] { KernelFixture.AgentDomain })
+    private static readonly ExposurePolicy _visibleToAgent = new(
+        ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain })
     );
 
     private static void RegisterButtons(KernelFixture fixture, int count)
@@ -27,7 +27,7 @@ public sealed class ObservationBudgetTests
                     parent: null,
                     ValueArray<NodeAttribute>.Empty,
                     ValueArray<CapabilityDeclaration>.Empty,
-                    VisibleToAgent
+                    _visibleToAgent
                 )
             );
         }
@@ -39,7 +39,7 @@ public sealed class ObservationBudgetTests
         var fixture = new KernelFixture(observationBudgetNodes: 3, start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(
             new ViewContractDescriptor(
-                AgentView,
+                _agentView,
                 ViewFamily.Agent,
                 "root",
                 maxNodes: 256,
@@ -51,7 +51,7 @@ public sealed class ObservationBudgetTests
         fixture.Runtime.Start(fixture.Executor);
 
         var observer = new RecordingSnapshotObserver();
-        fixture.Runtime.Control.RequestSnapshot(AgentView, KernelFixture.Agent, "root", observer);
+        fixture.Runtime.Control.RequestSnapshot(_agentView, KernelFixture._agent, "root", observer);
         fixture.PumpUntilIdle();
 
         var snapshot = observer.Pinned.Single().Snapshot;
@@ -81,7 +81,7 @@ public sealed class ObservationBudgetTests
         var fixture = new KernelFixture(observationBudgetNodes: 4, start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(
             new ViewContractDescriptor(
-                AgentView,
+                _agentView,
                 ViewFamily.Agent,
                 "root",
                 maxNodes: 256,
@@ -96,8 +96,8 @@ public sealed class ObservationBudgetTests
 
         var first = new RecordingSnapshotObserver();
         var second = new RecordingSnapshotObserver();
-        fixture.Runtime.Control.RequestSnapshot(AgentView, KernelFixture.Agent, "root", first);
-        fixture.Runtime.Control.RequestSnapshot(AgentView, KernelFixture.Agent, "root", second);
+        fixture.Runtime.Control.RequestSnapshot(_agentView, KernelFixture._agent, "root", first);
+        fixture.Runtime.Control.RequestSnapshot(_agentView, KernelFixture._agent, "root", second);
         var report = fixture.Pump();
 
         Assert.That(first.Pinned, Has.Count.EqualTo(1));
@@ -194,7 +194,7 @@ public sealed class ObservationBudgetTests
                         ),
                     }
                 ),
-                KernelFixture.Agent,
+                KernelFixture._agent,
                 observer
             )
         );
@@ -329,7 +329,7 @@ public sealed class ObservationBudgetTests
         fixture.Runtime.Control.EvaluateAssertions(
             new AssertionBatch(
                 ValueArray<PredicateContractRef>.From(new[] { longLabel }),
-                KernelFixture.Agent,
+                KernelFixture._agent,
                 observer
             )
         );

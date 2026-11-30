@@ -10,7 +10,7 @@ public sealed class SealEvaluatorTests
 {
     private static ReplayAllowlist AllowlistFor(byte[] artifact)
     {
-        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld.Limits);
+        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
         var opened = (RecordingOpened)reading.Cuts[0];
         return new ReplayAllowlist(
             opened.CompletionBindings,
@@ -19,7 +19,7 @@ public sealed class SealEvaluatorTests
                 new[]
                 {
                     new PredicateAllowlistEntry(
-                        ReplayArtifactWorld.CountIsFive,
+                        ReplayArtifactWorld._countIsFive,
                         ReplayArtifactWorld.CountIsFiveDefinition()
                     ),
                 }
@@ -30,7 +30,7 @@ public sealed class SealEvaluatorTests
 
     private static ValueArray<EvidenceSequence> E8Sequences(byte[] artifact)
     {
-        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld.Limits);
+        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
         var sequences = new System.Collections.Generic.List<EvidenceSequence>();
         foreach (var cut in reading.Cuts)
         {
@@ -50,7 +50,7 @@ public sealed class SealEvaluatorTests
     {
         return SealEvaluator.Evaluate(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             new ReplayTrustOptions(ArtifactProvenance.Trusted),
@@ -179,7 +179,7 @@ public sealed class SealEvaluatorTests
         world.Close();
         var artifact = world.Artifact();
 
-        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld.Limits);
+        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
         var opened = (RecordingOpened)reading.Cuts[0];
         var drifted = new ReplayAllowlist(
             opened.CompletionBindings,
@@ -188,7 +188,7 @@ public sealed class SealEvaluatorTests
                 new[]
                 {
                     new PredicateAllowlistEntry(
-                        ReplayArtifactWorld.CountIsFive,
+                        ReplayArtifactWorld._countIsFive,
                         new PredicateDefinition(
                             ValueArray<PredicateClause>.From(
                                 new[]
@@ -212,7 +212,7 @@ public sealed class SealEvaluatorTests
 
         var evaluation = SealEvaluator.Evaluate(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             drifted,
             new ComparisonVocabulary(),
             new ReplayTrustOptions(ArtifactProvenance.Trusted),
@@ -229,7 +229,7 @@ public sealed class SealEvaluatorTests
         world.Close();
         var evaluation = SealEvaluator.Evaluate(
             world.Artifact(),
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(world.Artifact()),
             new ComparisonVocabulary(),
             new ReplayTrustOptions(ArtifactProvenance.Untrusted),
@@ -275,7 +275,7 @@ public sealed class SealEvaluatorTests
 
         var scan = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             null,

@@ -8,7 +8,7 @@ namespace SignalRouter.Kernel.Tests;
 public sealed class CancellationAndContinuationTests
 {
     private static CompletionEvidence Applied() =>
-        new(KernelFixture.Applied, CompletionEvidenceKind.Applied, default);
+        new(KernelFixture._applied, CompletionEvidenceKind.Applied, default);
 
     [Test]
     public void CancellingAQueuedInteractionIsAlwaysBeforeEffect()
@@ -90,7 +90,7 @@ public sealed class CancellationAndContinuationTests
                 new[]
                 {
                     new ContinuationRequest(
-                        KernelFixture.Invoke,
+                        KernelFixture._invoke,
                         TargetReference.ForKey(new AuthorKey("save")),
                         InvocationPayload.Empty
                     ),
@@ -135,7 +135,7 @@ public sealed class CancellationAndContinuationTests
         for (var i = 0; i < tooMany.Length; i++)
         {
             tooMany[i] = new ContinuationRequest(
-                KernelFixture.Invoke,
+                KernelFixture._invoke,
                 TargetReference.ForKey(new AuthorKey("save")),
                 InvocationPayload.Empty
             );

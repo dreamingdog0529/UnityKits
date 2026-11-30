@@ -5,14 +5,14 @@ namespace SignalRouter.Contracts
 {
     public sealed class SourceDocument
     {
-        private readonly Dictionary<string, FieldValue> byName;
+        private readonly Dictionary<string, FieldValue> _byName;
 
         public SourceDocument(ValueArray<NamedField> fields)
         {
-            byName = new Dictionary<string, FieldValue>(StringComparer.Ordinal);
+            _byName = new Dictionary<string, FieldValue>(StringComparer.Ordinal);
             foreach (var field in fields)
             {
-                if (byName.ContainsKey(field.Name))
+                if (_byName.ContainsKey(field.Name))
                 {
                     throw new ArgumentException(
                         "Document field names must be unique.",
@@ -20,7 +20,7 @@ namespace SignalRouter.Contracts
                     );
                 }
 
-                byName.Add(field.Name, field.Value);
+                _byName.Add(field.Name, field.Value);
             }
 
             Fields = fields;
@@ -35,7 +35,7 @@ namespace SignalRouter.Contracts
                 throw new ArgumentNullException(nameof(name));
             }
 
-            return byName.TryGetValue(name, out value);
+            return _byName.TryGetValue(name, out value);
         }
     }
 

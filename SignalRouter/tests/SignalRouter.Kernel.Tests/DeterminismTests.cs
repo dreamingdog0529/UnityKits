@@ -18,7 +18,7 @@ public sealed class DeterminismTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )

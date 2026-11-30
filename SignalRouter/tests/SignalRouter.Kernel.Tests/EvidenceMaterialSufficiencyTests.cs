@@ -7,7 +7,7 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class EvidenceMaterialSufficiencyTests
 {
-    private static readonly ContentId AfterView = new(
+    private static readonly ContentId _afterView = new(
         "fnv1a64",
         1,
         DigestValue.From(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 })
@@ -20,7 +20,7 @@ public sealed class EvidenceMaterialSufficiencyTests
             evidence.Order,
             evidence.Outcome,
             evidence.EffectPermitted,
-            AfterView,
+            _afterView,
             evidence.RejectionReason,
             evidence.FaultCode,
             evidence.Completion,
@@ -51,7 +51,7 @@ public sealed class EvidenceMaterialSufficiencyTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )
@@ -86,7 +86,7 @@ public sealed class EvidenceMaterialSufficiencyTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )
@@ -157,7 +157,7 @@ public sealed class EvidenceMaterialSufficiencyTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )
@@ -215,7 +215,7 @@ public sealed class EvidenceMaterialSufficiencyTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )
@@ -224,7 +224,7 @@ public sealed class EvidenceMaterialSufficiencyTests
                 new[]
                 {
                     new ContinuationRequest(
-                        KernelFixture.Invoke,
+                        KernelFixture._invoke,
                         TargetReference.ForKey(new AuthorKey("save")),
                         InvocationPayload.Empty
                     ),
@@ -235,7 +235,7 @@ public sealed class EvidenceMaterialSufficiencyTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )
@@ -298,7 +298,7 @@ public sealed class EvidenceMaterialSufficiencyTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )
@@ -329,7 +329,7 @@ public sealed class EvidenceMaterialSufficiencyTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )
@@ -403,7 +403,7 @@ public sealed class EvidenceMaterialSufficiencyTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )
@@ -432,7 +432,7 @@ public sealed class EvidenceMaterialSufficiencyTests
         for (var i = 0; i < overLimit.Length; i++)
         {
             overLimit[i] = new ContinuationRequest(
-                KernelFixture.Invoke,
+                KernelFixture._invoke,
                 TargetReference.ForKey(new AuthorKey("save")),
                 InvocationPayload.Empty
             );
@@ -441,7 +441,7 @@ public sealed class EvidenceMaterialSufficiencyTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )
@@ -466,7 +466,7 @@ public sealed class EvidenceMaterialSufficiencyTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )
@@ -475,12 +475,12 @@ public sealed class EvidenceMaterialSufficiencyTests
                 new[]
                 {
                     new ContinuationRequest(
-                        KernelFixture.Invoke,
+                        KernelFixture._invoke,
                         TargetReference.ForKey(new AuthorKey("save")),
                         InvocationPayload.Empty
                     ),
                     new ContinuationRequest(
-                        KernelFixture.Invoke,
+                        KernelFixture._invoke,
                         TargetReference.ForKey(new AuthorKey("missing")),
                         InvocationPayload.Empty
                     ),

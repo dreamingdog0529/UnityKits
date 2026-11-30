@@ -7,12 +7,12 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class RecordObservationServicesTests
 {
-    private static readonly ViewContractRef RecordView = new(
+    private static readonly ViewContractRef _recordView = new(
         new ViewContractId("record-standard"),
         new ContractVersion(1, 0)
     );
 
-    private static readonly Principal Recorder = new(
+    private static readonly Principal _recorder = new(
         Principal.WellKnownKinds.TestHarness,
         "recorder"
     );
@@ -33,7 +33,7 @@ public sealed class RecordObservationServicesTests
         );
         fixture.Runtime.Bootstrap.RegisterViewContract(
             new ViewContractDescriptor(
-                RecordView,
+                _recordView,
                 ViewFamily.Record,
                 "root",
                 maxNodes: 256,
@@ -53,7 +53,7 @@ public sealed class RecordObservationServicesTests
 
         Assert.That(services.CanAddress, Is.False);
         AssertEx.Throws<KernelFaultException>(() =>
-            services.TryMaterializeView(RecordView, "root", null, out _, out _)
+            services.TryMaterializeView(_recordView, "root", null, out _, out _)
         );
     }
 
@@ -65,7 +65,7 @@ public sealed class RecordObservationServicesTests
         Assert.That(services.CanAddress, Is.True);
 
         Assert.That(
-            services.TryMaterializeView(RecordView, "root", null, out var first, out var mismatch),
+            services.TryMaterializeView(_recordView, "root", null, out var first, out var mismatch),
             Is.True
         );
         Assert.That(mismatch, Is.False);
@@ -78,7 +78,7 @@ public sealed class RecordObservationServicesTests
         fixture.PumpUntilIdle();
         Assert.That(
             services.TryMaterializeView(
-                RecordView,
+                _recordView,
                 "root",
                 first.Snapshot.Basis.Revision,
                 out var stale,
@@ -90,12 +90,12 @@ public sealed class RecordObservationServicesTests
         Assert.That(stale, Is.Null);
 
         Assert.That(
-            services.TryMaterializeView(RecordView, "root", null, out var fresh, out _),
+            services.TryMaterializeView(_recordView, "root", null, out var fresh, out _),
             Is.True
         );
         Assert.That(
             services.TryMaterializeView(
-                RecordView,
+                _recordView,
                 "root",
                 fresh!.Snapshot.Basis.Revision,
                 out var pinned,
@@ -147,7 +147,7 @@ public sealed class RecordObservationServicesTests
         var observer = new RecordingSnapshotObserver();
         var operation = fixture.Runtime.Control.RequestSnapshot(
             agentView,
-            KernelFixture.Agent,
+            KernelFixture._agent,
             "root",
             observer
         );
@@ -163,7 +163,7 @@ public sealed class RecordObservationServicesTests
     {
         var fixture = BuildWithRecordView(new TestCanonicalStateCodec());
         var services = fixture.Runtime.RecordObservation;
-        services.TryMaterializeView(RecordView, "root", null, out var materialization, out _);
+        services.TryMaterializeView(_recordView, "root", null, out var materialization, out _);
         var recording = new OperationId("recording-1");
 
         Assert.That(
@@ -207,13 +207,13 @@ public sealed class RecordObservationServicesTests
         fixture.PumpUntilIdle();
 
         var services = fixture.Runtime.RecordObservation;
-        services.TryMaterializeView(RecordView, "root", null, out var first, out _);
+        services.TryMaterializeView(_recordView, "root", null, out var first, out _);
         var older = new OperationId("recording-older");
         Assert.That(services.TryLease(first!, older), Is.EqualTo(LeaseAnswer.Retained));
 
         fixture.PublishInventory(1);
         fixture.PumpUntilIdle();
-        services.TryMaterializeView(RecordView, "root", null, out var second, out _);
+        services.TryMaterializeView(_recordView, "root", null, out var second, out _);
         var newer = new OperationId("recording-newer");
         Assert.That(
             services.TryLease(second!, newer),
@@ -237,7 +237,7 @@ public sealed class RecordObservationServicesTests
     {
         var fixture = BuildWithRecordView(new TestCanonicalStateCodec(), stateStoreMaxBlobBytes: 8);
         var services = fixture.Runtime.RecordObservation;
-        services.TryMaterializeView(RecordView, "root", null, out var materialization, out _);
+        services.TryMaterializeView(_recordView, "root", null, out var materialization, out _);
 
         Assert.That(
             services.TryLease(materialization!, new OperationId("recording-1")),
@@ -271,7 +271,7 @@ public sealed class RecordObservationServicesTests
         );
         fixture.PumpUntilIdle();
         Assert.That(
-            fixture.Runtime.Timeline.Snapshot(Recorder),
+            fixture.Runtime.Timeline.Snapshot(_recorder),
             Is.Not.Empty,
             "the checkpoint holds the store's budget"
         );
@@ -279,7 +279,7 @@ public sealed class RecordObservationServicesTests
         fixture.PublishInventory(1);
         fixture.PumpUntilIdle();
         var services = fixture.Runtime.RecordObservation;
-        services.TryMaterializeView(RecordView, "root", null, out var materialization, out _);
+        services.TryMaterializeView(_recordView, "root", null, out var materialization, out _);
 
         Assert.That(
             services.TryLease(materialization!, new OperationId("recording-1")),
@@ -287,7 +287,7 @@ public sealed class RecordObservationServicesTests
             "timeline pins release oldest-first before an evidence lease is refused"
         );
         Assert.That(
-            fixture.Runtime.Timeline.Snapshot(Recorder),
+            fixture.Runtime.Timeline.Snapshot(_recorder),
             Is.Empty,
             "the diagnostic entries were sacrificed for the evidence blob"
         );
@@ -314,7 +314,7 @@ public sealed class RecordObservationServicesTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )
@@ -382,7 +382,7 @@ public sealed class RecordObservationServicesTests
         );
         fixture.Runtime.Bootstrap.RegisterViewContract(
             new ViewContractDescriptor(
-                RecordView,
+                _recordView,
                 ViewFamily.Record,
                 "root",
                 maxNodes: 256,

@@ -27,7 +27,7 @@ public sealed class ReplayPreScanTests
 
     private static ReplayAllowlist AllowlistFor(byte[] artifact)
     {
-        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld.Limits);
+        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
         var opened = (RecordingOpened)reading.Cuts[0];
         return new ReplayAllowlist(
             opened.CompletionBindings,
@@ -36,7 +36,7 @@ public sealed class ReplayPreScanTests
                 new[]
                 {
                     new PredicateAllowlistEntry(
-                        ReplayArtifactWorld.CountIsFive,
+                        ReplayArtifactWorld._countIsFive,
                         ReplayArtifactWorld.CountIsFiveDefinition()
                     ),
                 }
@@ -60,7 +60,7 @@ public sealed class ReplayPreScanTests
         var artifact = HappyArtifact();
         var result = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             secretResolver: null,
@@ -85,7 +85,7 @@ public sealed class ReplayPreScanTests
         var artifact = HappyArtifact();
         var refused = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             null,
@@ -95,7 +95,7 @@ public sealed class ReplayPreScanTests
 
         var accepted = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             null,
@@ -130,7 +130,7 @@ public sealed class ReplayPreScanTests
         corrupted[0] ^= 0xFF;
         var integrity = ReplayPreScan.Scan(
             corrupted,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             null,
@@ -147,7 +147,7 @@ public sealed class ReplayPreScanTests
         Array.Copy(artifact, torn, torn.Length);
         var result = ReplayPreScan.Scan(
             torn,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             null,
@@ -166,7 +166,7 @@ public sealed class ReplayPreScanTests
     public void AMissingCapabilityContractRefusesTheAllowlist()
     {
         var artifact = HappyArtifact();
-        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld.Limits);
+        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
         var opened = (RecordingOpened)reading.Cuts[0];
         var withoutCapabilities = new ReplayAllowlist(
             ValueArray<CompletionBinding>.Empty,
@@ -175,7 +175,7 @@ public sealed class ReplayPreScanTests
                 new[]
                 {
                     new PredicateAllowlistEntry(
-                        ReplayArtifactWorld.CountIsFive,
+                        ReplayArtifactWorld._countIsFive,
                         ReplayArtifactWorld.CountIsFiveDefinition()
                     ),
                 }
@@ -185,7 +185,7 @@ public sealed class ReplayPreScanTests
 
         var result = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             withoutCapabilities,
             new ComparisonVocabulary(),
             null,
@@ -204,7 +204,7 @@ public sealed class ReplayPreScanTests
         world.Close();
         var artifact = world.Artifact();
 
-        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld.Limits);
+        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
         var opened = (RecordingOpened)reading.Cuts[0];
         var drifted = new ReplayAllowlist(
             opened.CompletionBindings,
@@ -213,7 +213,7 @@ public sealed class ReplayPreScanTests
                 new[]
                 {
                     new PredicateAllowlistEntry(
-                        ReplayArtifactWorld.CountIsFive,
+                        ReplayArtifactWorld._countIsFive,
                         new PredicateDefinition(
                             ValueArray<PredicateClause>.From(
                                 new[]
@@ -237,7 +237,7 @@ public sealed class ReplayPreScanTests
 
         var result = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             drifted,
             new ComparisonVocabulary(),
             null,
@@ -254,7 +254,7 @@ public sealed class ReplayPreScanTests
     public void AProfileVersionMismatchIsIncomparableBeforeStart()
     {
         var artifact = HappyArtifact();
-        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld.Limits);
+        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
         var opened = (RecordingOpened)reading.Cuts[0];
         var newerProfile = new ReplayAllowlist(
             opened.CompletionBindings,
@@ -263,7 +263,7 @@ public sealed class ReplayPreScanTests
                 new[]
                 {
                     new PredicateAllowlistEntry(
-                        ReplayArtifactWorld.CountIsFive,
+                        ReplayArtifactWorld._countIsFive,
                         ReplayArtifactWorld.CountIsFiveDefinition()
                     ),
                 }
@@ -273,7 +273,7 @@ public sealed class ReplayPreScanTests
 
         var result = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             newerProfile,
             new ComparisonVocabulary(),
             null,
@@ -299,7 +299,7 @@ public sealed class ReplayPreScanTests
 
         var result = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             null,
@@ -332,7 +332,7 @@ public sealed class ReplayPreScanTests
 
         var result = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             null,
@@ -360,7 +360,7 @@ public sealed class ReplayPreScanTests
 
         var result = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             null,
@@ -386,7 +386,7 @@ public sealed class ReplayPreScanTests
 
         var result = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             null,
@@ -414,7 +414,7 @@ public sealed class ReplayPreScanTests
 
         var result = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             null,
@@ -446,7 +446,7 @@ public sealed class ReplayPreScanTests
 
         var result = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             null,
@@ -476,7 +476,7 @@ public sealed class ReplayPreScanTests
 
         var result = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             null,
@@ -517,7 +517,7 @@ public sealed class ReplayPreScanTests
                 new RecordingOpened(
                     new EvidenceSequence(0),
                     ReplayArtifactWorld.Profile().Reference,
-                    ReplayArtifactWorld.RecordView,
+                    ReplayArtifactWorld._recordView,
                     new RedactionPolicyId("default-redaction"),
                     ValueArray<CompletionBinding>.Empty,
                     ValueArray<StateSourceBinding>.Empty,
@@ -542,7 +542,7 @@ public sealed class ReplayPreScanTests
             Is.EqualTo(WriteAnswer.Committed)
         );
 
-        var artifact = store.ReadAll("malformed", ReplayArtifactWorld.Limits.MaxArtifactBytes);
+        var artifact = store.ReadAll("malformed", ReplayArtifactWorld._limits.MaxArtifactBytes);
         var allowlist = new ReplayAllowlist(
             ValueArray<CompletionBinding>.Empty,
             ValueArray<StateSourceBinding>.Empty,
@@ -552,7 +552,7 @@ public sealed class ReplayPreScanTests
 
         var result = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             allowlist,
             new ComparisonVocabulary(),
             null,
@@ -563,8 +563,11 @@ public sealed class ReplayPreScanTests
 
     private static ContentId Sha256ContentId(byte[] payload)
     {
-        using var sha = System.Security.Cryptography.SHA256.Create();
-        return new ContentId("sha256", 1, DigestValue.From(sha.ComputeHash(payload)));
+        return new ContentId(
+            "sha256",
+            1,
+            DigestValue.From(System.Security.Cryptography.SHA256.HashData(payload))
+        );
     }
 
     [Test]
@@ -579,7 +582,7 @@ public sealed class ReplayPreScanTests
 
         var result = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             null,
@@ -608,7 +611,7 @@ public sealed class ReplayPreScanTests
 
         var unresolvable = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             secretResolver: null,
@@ -620,7 +623,7 @@ public sealed class ReplayPreScanTests
 
         var resolvable = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             new ResolvingEverything(),

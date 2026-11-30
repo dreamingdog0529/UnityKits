@@ -9,10 +9,10 @@ namespace SignalRouter.ReferenceAdapter
 {
     public sealed class ReferenceAdapterHost
     {
-        private static int incarnationCounter;
+        private static int _incarnationCounter;
 
-        private readonly ReferenceNodeSource nodeSource;
-        private bool tornDown;
+        private readonly ReferenceNodeSource _nodeSource;
+        private bool _tornDown;
 
         private ReferenceAdapterHost(
             KernelRuntime runtime,
@@ -23,7 +23,7 @@ namespace SignalRouter.ReferenceAdapter
         )
         {
             Runtime = runtime;
-            this.nodeSource = nodeSource;
+            this._nodeSource = nodeSource;
             Ingress = ingress;
             PumpHost = pumpHost;
             ArtifactStore = artifactStore;
@@ -78,7 +78,7 @@ namespace SignalRouter.ReferenceAdapter
             // ランタイムの incarnation には毎回ユニークな id が付きます。teardown をまたいで
             // 保持された NodeRef や permit は stale と読めるべきで、
             // 後のワールドへ解決されてしまうことがあってはいけません（guarantees.md §6.1）。
-            var incarnation = System.Threading.Interlocked.Increment(ref incarnationCounter);
+            var incarnation = System.Threading.Interlocked.Increment(ref _incarnationCounter);
             var runtime = new KernelRuntime(
                 new RuntimeIncarnationId("reference-incarnation-" + incarnation),
                 options,
@@ -110,16 +110,16 @@ namespace SignalRouter.ReferenceAdapter
 
         public void TearDown()
         {
-            if (tornDown)
+            if (_tornDown)
             {
                 return;
             }
 
-            tornDown = true;
+            _tornDown = true;
             Runtime.Control.TearDownIncarnation();
             PumpHost.DriveFrames(1);
             Ingress.Detach();
-            nodeSource.Detach();
+            _nodeSource.Detach();
             PumpHost.Detach();
         }
     }

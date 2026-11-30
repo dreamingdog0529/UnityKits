@@ -4,11 +4,11 @@ namespace SignalRouter.Contracts
 {
     public readonly struct UnevaluableReason : IEquatable<UnevaluableReason>
     {
-        private readonly string? value;
+        private readonly string? _value;
 
         public UnevaluableReason(string value)
         {
-            this.value = ContractGrammar.ValidateCode(value, nameof(value));
+            this._value = ContractGrammar.ValidateCode(value, nameof(value));
         }
 
         public static UnevaluableReason Redacted => new UnevaluableReason("Redacted");
@@ -25,10 +25,10 @@ namespace SignalRouter.Contracts
 
         public static UnevaluableReason Stale => new UnevaluableReason("Stale");
 
-        public bool IsDefault => value == null;
+        public bool IsDefault => _value == null;
 
         public string Value =>
-            value
+            _value
             ?? throw new InvalidOperationException("A default UnevaluableReason carries no value.");
 
         public bool IsCanonical =>
@@ -40,14 +40,14 @@ namespace SignalRouter.Contracts
             || Equals(Stale);
 
         public bool Equals(UnevaluableReason other) =>
-            string.Equals(value, other.value, StringComparison.Ordinal);
+            string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is UnevaluableReason other && Equals(other);
 
         public override int GetHashCode() =>
-            value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
+            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
-        public override string ToString() => value ?? "(default)";
+        public override string ToString() => _value ?? "(default)";
 
         public static bool operator ==(UnevaluableReason left, UnevaluableReason right) =>
             left.Equals(right);

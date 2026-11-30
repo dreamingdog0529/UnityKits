@@ -113,12 +113,12 @@ namespace SignalRouter.AdapterSdk
 
     public readonly struct EffectAdoption : IEquatable<EffectAdoption>
     {
-        private readonly FaultCode refusal;
+        private readonly FaultCode _refusal;
 
         private EffectAdoption(bool adopted, FaultCode refusal)
         {
             IsAdopted = adopted;
-            this.refusal = refusal;
+            this._refusal = refusal;
         }
 
         public static EffectAdoption Adopted => new EffectAdoption(true, default);
@@ -139,18 +139,18 @@ namespace SignalRouter.AdapterSdk
         public bool IsAdopted { get; }
 
         public FaultCode RefusalCode =>
-            !IsAdopted && !refusal.IsDefault
-                ? refusal
+            !IsAdopted && !_refusal.IsDefault
+                ? _refusal
                 : throw new InvalidOperationException("Only a refusal carries a fault code.");
 
         public bool Equals(EffectAdoption other) =>
-            IsAdopted == other.IsAdopted && refusal.Equals(other.refusal);
+            IsAdopted == other.IsAdopted && _refusal.Equals(other._refusal);
 
         public override bool Equals(object? obj) => obj is EffectAdoption other && Equals(other);
 
-        public override int GetHashCode() => ((IsAdopted ? 1 : 0) * 397) ^ refusal.GetHashCode();
+        public override int GetHashCode() => ((IsAdopted ? 1 : 0) * 397) ^ _refusal.GetHashCode();
 
-        public override string ToString() => IsAdopted ? "Adopted" : $"Refused({refusal})";
+        public override string ToString() => IsAdopted ? "Adopted" : $"Refused({_refusal})";
 
         public static bool operator ==(EffectAdoption left, EffectAdoption right) =>
             left.Equals(right);
@@ -168,10 +168,10 @@ namespace SignalRouter.AdapterSdk
 
     public sealed class EffectResolution
     {
-        private readonly CompletionEvidence? evidence;
-        private readonly FaultCode faultCode;
-        private readonly CancellationPhase cancellationPhase;
-        private readonly string? cancellationDisposition;
+        private readonly CompletionEvidence? _evidence;
+        private readonly FaultCode _faultCode;
+        private readonly CancellationPhase _cancellationPhase;
+        private readonly string? _cancellationDisposition;
 
         private EffectResolution(
             EffectResolutionKind kind,
@@ -182,10 +182,10 @@ namespace SignalRouter.AdapterSdk
         )
         {
             Kind = kind;
-            this.evidence = evidence;
-            this.faultCode = faultCode;
-            this.cancellationPhase = cancellationPhase;
-            this.cancellationDisposition = cancellationDisposition;
+            this._evidence = evidence;
+            this._faultCode = faultCode;
+            this._cancellationPhase = cancellationPhase;
+            this._cancellationDisposition = cancellationDisposition;
         }
 
         public static EffectResolution Succeeded(CompletionEvidence evidence)
@@ -237,24 +237,24 @@ namespace SignalRouter.AdapterSdk
 
         public CompletionEvidence CompletionEvidence =>
             Kind == EffectResolutionKind.Succeeded
-                ? evidence!
+                ? _evidence!
                 : throw new InvalidOperationException(
                     "Only a success carries completion evidence."
                 );
 
         public FaultCode FaultCode =>
             Kind == EffectResolutionKind.Faulted
-                ? faultCode
+                ? _faultCode
                 : throw new InvalidOperationException("Only a fault carries a fault code.");
 
         public CancellationPhase CancellationPhase =>
             Kind == EffectResolutionKind.Cancelled
-                ? cancellationPhase
+                ? _cancellationPhase
                 : throw new InvalidOperationException("Only a cancellation carries a phase.");
 
         public string CancellationDisposition =>
             Kind == EffectResolutionKind.Cancelled
-                ? cancellationDisposition!
+                ? _cancellationDisposition!
                 : throw new InvalidOperationException("Only a cancellation carries a disposition.");
     }
 

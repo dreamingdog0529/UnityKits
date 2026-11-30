@@ -8,6 +8,14 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class RecordingStateMachineTests
 {
+    private static readonly string[] _expected7 = new[] { "OpenRefused:AlreadyRecording" };
+    private static readonly string[] _expected6 = new[] { "OpenRefused:UnknownRecordView" };
+    private static readonly string[] _expected5 = new[] { "Opened", "Failed:IncarnationChanged" };
+    private static readonly string[] _expected4 = new[] { "OpenRefused:CodecUnavailable" };
+    private static readonly string[] _expected3 = new[] { "OpenRefused:NoRecordingCoordinator" };
+    private static readonly string[] _expected2 = new[] { "Opened", "Closed" };
+    private static readonly string[] _expected = new[] { "Opened" };
+
     internal sealed class ScriptedRecordingCoordinator : IRecordingCoordinator
     {
         internal IRecordObservationServices? Bound { get; private set; }
@@ -238,7 +246,7 @@ public sealed class RecordingStateMachineTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )
@@ -246,7 +254,7 @@ public sealed class RecordingStateMachineTests
         );
         fixture.PumpUntilIdle();
 
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected));
         Assert.That(coordinator.Opens, Has.Count.EqualTo(1));
         Assert.That(
             coordinator.Terminals[0].Request,
@@ -275,7 +283,7 @@ public sealed class RecordingStateMachineTests
 
         coordinator.OpenAnswer = EvidenceReadiness.Ready;
         fixture.PumpUntilIdle();
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected));
     }
 
     [Test]
@@ -288,8 +296,8 @@ public sealed class RecordingStateMachineTests
 
         var waitObserver = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: long.MaxValue,
             waitObserver
         );
@@ -298,7 +306,7 @@ public sealed class RecordingStateMachineTests
         fixture.Runtime.Recording.CloseRecording(recording, observer);
         fixture.PumpUntilIdle();
 
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened", "Closed" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected2));
         Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.True);
         Assert.That(coordinator.Closes, Has.Count.EqualTo(1));
         Assert.That(
@@ -319,7 +327,7 @@ public sealed class RecordingStateMachineTests
         coordinator.CloseRequested = new IncompleteReason("SizeLimit");
         fixture.PumpUntilIdle();
 
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened", "Closed" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected2));
         Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.False);
         Assert.That(observer.ClosedReason.Value.Reason.Value, Is.EqualTo("SizeLimit"));
     }
@@ -355,12 +363,12 @@ public sealed class RecordingStateMachineTests
                 ValueArray<CapabilityDeclaration>.From(
                     new[]
                     {
-                        new CapabilityDeclaration(KernelFixture.Invoke, initiallyAvailable: true),
+                        new CapabilityDeclaration(KernelFixture._invoke, initiallyAvailable: true),
                     }
                 ),
                 new ExposurePolicy(
                     ValueArray<SecurityDomainId>.From(
-                        new[] { KernelFixture.AgentDomain, KernelFixture.RecordDomain }
+                        new[] { KernelFixture._agentDomain, KernelFixture._recordDomain }
                     )
                 )
             )
@@ -370,7 +378,7 @@ public sealed class RecordingStateMachineTests
         var observer = new RecordingObserver();
         fixture.Runtime.Recording.OpenRecording(Request(), observer);
         fixture.PumpUntilIdle();
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected));
 
         var submission = new RecordingObserverlessSubmit(fixture, keyless);
         Assert.That(submission.Rejected[0].Reason.Value, Is.EqualTo("UnkeyedTarget"));
@@ -386,11 +394,11 @@ public sealed class RecordingStateMachineTests
             fixture.Runtime.Ingress.Submit(
                 new IntentSubmission(
                     new RequestId("r-keyless"),
-                    KernelFixture.Invoke,
+                    KernelFixture._invoke,
                     TargetReference.ForNode(keyless),
                     InvocationPayload.Empty,
                     new IdentityEnvelope(
-                        KernelFixture.Agent,
+                        KernelFixture._agent,
                         IngressPath.InProcessApi,
                         Provenance.Automation,
                         Causality.Root()
@@ -421,14 +429,14 @@ public sealed class RecordingStateMachineTests
         var observer = new RecordingObserver();
         plain.Runtime.Recording.OpenRecording(Request(), observer);
         plain.PumpUntilIdle();
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "OpenRefused:NoRecordingCoordinator" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected3));
 
         // コーデックがないケースです。
         var codecless = new KernelFixture(coordinator: new ScriptedRecordingCoordinator());
         var observer2 = new RecordingObserver();
         codecless.Runtime.Recording.OpenRecording(Request(), observer2);
         codecless.PumpUntilIdle();
-        Assert.That(observer2.Answers, Is.EqualTo(new[] { "OpenRefused:CodecUnavailable" }));
+        Assert.That(observer2.Answers, Is.EqualTo(_expected4));
 
         // 未知の記録ビューのケースです。
         var (fixture, _) = Build();
@@ -443,7 +451,7 @@ public sealed class RecordingStateMachineTests
             observer3
         );
         fixture.PumpUntilIdle();
-        Assert.That(observer3.Answers, Is.EqualTo(new[] { "OpenRefused:UnknownRecordView" }));
+        Assert.That(observer3.Answers, Is.EqualTo(_expected6));
 
         // すでに記録中のケースです。
         var observer4 = new RecordingObserver();
@@ -452,8 +460,8 @@ public sealed class RecordingStateMachineTests
         var observer5 = new RecordingObserver();
         fixture.Runtime.Recording.OpenRecording(Request(), observer5);
         fixture.PumpUntilIdle();
-        Assert.That(observer4.Answers, Is.EqualTo(new[] { "Opened" }));
-        Assert.That(observer5.Answers, Is.EqualTo(new[] { "OpenRefused:AlreadyRecording" }));
+        Assert.That(observer4.Answers, Is.EqualTo(_expected));
+        Assert.That(observer5.Answers, Is.EqualTo(_expected7));
     }
 
     [Test]
@@ -473,6 +481,6 @@ public sealed class RecordingStateMachineTests
             Is.True,
             "the coordinator's Incomplete(IncarnationChanged) attempt needs live services"
         );
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened", "Failed:IncarnationChanged" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected5));
     }
 }

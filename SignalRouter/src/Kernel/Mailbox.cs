@@ -6,91 +6,95 @@ namespace SignalRouter.Kernel
 {
     internal sealed class Mailbox
     {
-        private readonly object gate = new object();
-        private readonly Queue<ControlMessage> control = new Queue<ControlMessage>();
-        private readonly Queue<ControlMessage> postFence = new Queue<ControlMessage>();
-        private readonly Queue<SourcePublicationMessage> publications =
+        private readonly object _gate = new object();
+        private readonly Queue<ControlMessage> _control = new Queue<ControlMessage>();
+        private readonly Queue<ControlMessage> _postFence = new Queue<ControlMessage>();
+        private readonly Queue<SourcePublicationMessage> _publications =
             new Queue<SourcePublicationMessage>();
-        private readonly Queue<SubmissionMessage> humanSubmissions = new Queue<SubmissionMessage>();
-        private readonly Queue<SubmissionMessage> submissions = new Queue<SubmissionMessage>();
-        private readonly Dictionary<StateSourceKey, int> pendingPerSource =
+        private readonly Queue<SubmissionMessage> _humanSubmissions =
+            new Queue<SubmissionMessage>();
+        private readonly Queue<SubmissionMessage> _submissions = new Queue<SubmissionMessage>();
+        private readonly Dictionary<StateSourceKey, int> _pendingPerSource =
             new Dictionary<StateSourceKey, int>();
-        private readonly KernelOptions options;
-        private int publicationBytes;
+        private readonly KernelOptions _options;
+        private int _publicationBytes;
 
         internal Mailbox(KernelOptions options)
         {
-            this.options = options;
+            this._options = options;
         }
 
         internal void EnqueueControl(ControlMessage message)
         {
-            lock (gate)
+            lock (_gate)
             {
-                if (control.Count >= options.MailboxControlCapacity)
+                if (_control.Count >= _options.MailboxControlCapacity)
                 {
                     throw new KernelFaultException(
                         "Control-lane overflow is a kernel fault; the class must be sized for the worst case."
                     );
                 }
 
-                control.Enqueue(message);
+                _control.Enqueue(message);
             }
         }
 
         internal void EnqueuePostFence(ControlMessage message)
         {
-            lock (gate)
+            lock (_gate)
             {
-                if (postFence.Count >= options.MailboxMaxOutstandingPostFenceOperations * 2)
+                if (_postFence.Count >= _options.MailboxMaxOutstandingPostFenceOperations * 2)
                 {
                     throw new KernelFaultException(
                         "Post-fence obligation overflow is a kernel fault; the bound tracks admitted work."
                     );
                 }
 
-                postFence.Enqueue(message);
+                _postFence.Enqueue(message);
             }
         }
 
         internal AdapterSdk.PublicationAnswer EnqueuePublication(SourcePublicationMessage message)
         {
-            lock (gate)
+            lock (_gate)
             {
-                pendingPerSource.TryGetValue(message.Publication.Source, out var perSource);
+                _pendingPerSource.TryGetValue(message.Publication.Source, out var perSource);
                 if (
-                    publications.Count >= options.SourcePublicationCapacity
-                    || publicationBytes + message.ApproximateBytes
-                        > options.SourcePublicationAggregateBytes
-                    || perSource >= options.SourcePublicationPendingPerSource
+                    _publications.Count >= _options.SourcePublicationCapacity
+                    || _publicationBytes + message.ApproximateBytes
+                        > _options.SourcePublicationAggregateBytes
+                    || perSource >= _options.SourcePublicationPendingPerSource
                 )
                 {
                     return AdapterSdk.PublicationAnswer.Refused;
                 }
 
-                publications.Enqueue(message);
-                publicationBytes += message.ApproximateBytes;
-                pendingPerSource[message.Publication.Source] = perSource + 1;
+                _publications.Enqueue(message);
+                _publicationBytes += message.ApproximateBytes;
+                _pendingPerSource[message.Publication.Source] = perSource + 1;
                 return AdapterSdk.PublicationAnswer.Accepted;
             }
         }
 
         internal bool TryEnqueueSubmission(SubmissionMessage message)
         {
-            lock (gate)
+            lock (_gate)
             {
-                if (humanSubmissions.Count + submissions.Count >= options.MailboxMutationCapacity)
+                if (
+                    _humanSubmissions.Count + _submissions.Count
+                    >= _options.MailboxMutationCapacity
+                )
                 {
                     return false;
                 }
 
                 if (message.HumanPriority)
                 {
-                    humanSubmissions.Enqueue(message);
+                    _humanSubmissions.Enqueue(message);
                 }
                 else
                 {
-                    submissions.Enqueue(message);
+                    _submissions.Enqueue(message);
                 }
 
                 return true;
@@ -99,17 +103,17 @@ namespace SignalRouter.Kernel
 
         internal bool TryDequeueControl(out ControlMessage message)
         {
-            lock (gate)
+            lock (_gate)
             {
-                if (postFence.Count > 0)
+                if (_postFence.Count > 0)
                 {
-                    message = postFence.Dequeue();
+                    message = _postFence.Dequeue();
                     return true;
                 }
 
-                if (control.Count > 0)
+                if (_control.Count > 0)
                 {
-                    message = control.Dequeue();
+                    message = _control.Dequeue();
                     return true;
                 }
 
@@ -120,20 +124,20 @@ namespace SignalRouter.Kernel
 
         internal bool TryDequeuePublication(out SourcePublicationMessage message)
         {
-            lock (gate)
+            lock (_gate)
             {
-                if (publications.Count > 0)
+                if (_publications.Count > 0)
                 {
-                    message = publications.Dequeue();
-                    publicationBytes -= message.ApproximateBytes;
-                    var count = pendingPerSource[message.Publication.Source] - 1;
+                    message = _publications.Dequeue();
+                    _publicationBytes -= message.ApproximateBytes;
+                    var count = _pendingPerSource[message.Publication.Source] - 1;
                     if (count == 0)
                     {
-                        pendingPerSource.Remove(message.Publication.Source);
+                        _pendingPerSource.Remove(message.Publication.Source);
                     }
                     else
                     {
-                        pendingPerSource[message.Publication.Source] = count;
+                        _pendingPerSource[message.Publication.Source] = count;
                     }
 
                     return true;
@@ -146,17 +150,17 @@ namespace SignalRouter.Kernel
 
         internal bool TryDequeueSubmission(out SubmissionMessage message)
         {
-            lock (gate)
+            lock (_gate)
             {
-                if (humanSubmissions.Count > 0)
+                if (_humanSubmissions.Count > 0)
                 {
-                    message = humanSubmissions.Dequeue();
+                    message = _humanSubmissions.Dequeue();
                     return true;
                 }
 
-                if (submissions.Count > 0)
+                if (_submissions.Count > 0)
                 {
-                    message = submissions.Dequeue();
+                    message = _submissions.Dequeue();
                     return true;
                 }
 
@@ -171,11 +175,11 @@ namespace SignalRouter.Kernel
             out int submissionDepth
         )
         {
-            lock (gate)
+            lock (_gate)
             {
-                controlDepth = control.Count + postFence.Count;
-                publicationDepth = publications.Count;
-                submissionDepth = humanSubmissions.Count + submissions.Count;
+                controlDepth = _control.Count + _postFence.Count;
+                publicationDepth = _publications.Count;
+                submissionDepth = _humanSubmissions.Count + _submissions.Count;
             }
         }
 
@@ -183,9 +187,9 @@ namespace SignalRouter.Kernel
         {
             get
             {
-                lock (gate)
+                lock (_gate)
                 {
-                    return control.Count + postFence.Count;
+                    return _control.Count + _postFence.Count;
                 }
             }
         }
@@ -194,9 +198,9 @@ namespace SignalRouter.Kernel
         {
             get
             {
-                lock (gate)
+                lock (_gate)
                 {
-                    return publications.Count;
+                    return _publications.Count;
                 }
             }
         }
@@ -205,9 +209,9 @@ namespace SignalRouter.Kernel
         {
             get
             {
-                lock (gate)
+                lock (_gate)
                 {
-                    return humanSubmissions.Count + submissions.Count;
+                    return _humanSubmissions.Count + _submissions.Count;
                 }
             }
         }

@@ -144,7 +144,7 @@ public sealed class AllocationRegressionGates
             observer
         );
         world.PumpUntilIdle();
-        var lookup = observer.Last!.Lookup;
+        var lookup = observer._last!.Lookup;
         var present = new SignalRouter.Contracts.FieldPath("nodes/node-00300/attributes/label");
         var missing = new SignalRouter.Contracts.FieldPath(
             "nodes/never-registered/attributes/label"
@@ -207,12 +207,12 @@ public sealed class AllocationRegressionGates
 
     private sealed class CollectingSnapshotObserver : SignalRouter.Kernel.ISnapshotObserver
     {
-        internal SignalRouter.Kernel.PinnedSnapshot? Last;
+        internal SignalRouter.Kernel.PinnedSnapshot? _last;
 
         public void OnPinned(
             SignalRouter.Contracts.OperationId operation,
             SignalRouter.Kernel.PinnedSnapshot snapshot
-        ) => Last = snapshot;
+        ) => _last = snapshot;
 
         public void OnRefused(SignalRouter.Contracts.OperationId operation, string reasonCode) =>
             throw new System.InvalidOperationException("Snapshot refused: " + reasonCode);

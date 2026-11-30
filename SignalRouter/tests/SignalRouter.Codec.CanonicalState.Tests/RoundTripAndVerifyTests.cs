@@ -6,12 +6,13 @@ namespace SignalRouter.Codec.CanonicalState.Tests;
 
 public sealed class RoundTripAndVerifyTests
 {
-    private static readonly CanonicalStateCodec Codec = new();
+    private static readonly string[] _source = new[] { "secret" };
+    private static readonly CanonicalStateCodec _codec = new();
 
     private static ObservationMaterialization RoundTrip(ObservationMaterialization original)
     {
-        var encoded = Codec.Encode(original);
-        return Codec.Decode(
+        var encoded = _codec.Encode(original);
+        return _codec.Decode(
             encoded.CopyPayload(),
             original.Basis.Incarnation,
             original.Basis.Revision
@@ -75,7 +76,7 @@ public sealed class RoundTripAndVerifyTests
                             new ContractVersion(1, 0)
                         ),
                         ValueArray<NamedField>.Empty,
-                        ValueArray<string>.From(new[] { "secret" }),
+                        ValueArray<string>.From(_source),
                         CompletenessReason.Stale
                     ),
                 }
@@ -99,14 +100,14 @@ public sealed class RoundTripAndVerifyTests
     [Test]
     public void DecodeReencodesToTheIdenticalBytes()
     {
-        var encoded = Codec.Encode(CodecFixtures.Representative());
-        var decoded = Codec.Decode(
+        var encoded = _codec.Encode(CodecFixtures.Representative());
+        var decoded = _codec.Decode(
             encoded.CopyPayload(),
-            CodecFixtures.Incarnation,
-            CodecFixtures.Revision
+            CodecFixtures._incarnation,
+            CodecFixtures._revision
         );
         Assert.That(
-            Codec.Encode(decoded).CopyPayload(),
+            _codec.Encode(decoded).CopyPayload(),
             Is.EqualTo(encoded.CopyPayload()),
             "Encode(Decode(b)) == b holds by construction"
         );
@@ -117,8 +118,8 @@ public sealed class RoundTripAndVerifyTests
     {
         // タプルが時間についての権威です（ADR 0012）。同じペイロードでも、参照するカットが渡す
         // incarnation やリビジョンのもとでデコードされます。
-        var encoded = Codec.Encode(CodecFixtures.Minimal());
-        var later = Codec.Decode(
+        var encoded = _codec.Encode(CodecFixtures.Minimal());
+        var later = _codec.Decode(
             encoded.CopyPayload(),
             new RuntimeIncarnationId("incarnation-9"),
             new SourceRevision(42)
@@ -132,7 +133,7 @@ public sealed class RoundTripAndVerifyTests
     [Test]
     public void VerifyAcceptsTheGoodPairAndRejectsEveryFlippedByte()
     {
-        var encoded = Codec.Encode(CodecFixtures.Minimal());
+        var encoded = _codec.Encode(CodecFixtures.Minimal());
         var payload = encoded.CopyPayload();
         Assert.That(CanonicalStateCodec.Verify(encoded.Id, payload), Is.True);
 
@@ -151,7 +152,7 @@ public sealed class RoundTripAndVerifyTests
     [Test]
     public void VerifyRejectsForeignAlgorithmsVersionsAndDefaults()
     {
-        var encoded = Codec.Encode(CodecFixtures.Minimal());
+        var encoded = _codec.Encode(CodecFixtures.Minimal());
         var payload = encoded.CopyPayload();
 
         Assert.That(
@@ -181,10 +182,10 @@ public sealed class RoundTripAndVerifyTests
         Assert.That(second.Id, Is.Not.EqualTo(first.Id));
         AssertEx.Throws<ArgumentNullException>(() => codec.Encode(null!));
         AssertEx.Throws<ArgumentNullException>(() =>
-            codec.Decode(null!, CodecFixtures.Incarnation, CodecFixtures.Revision)
+            codec.Decode(null!, CodecFixtures._incarnation, CodecFixtures._revision)
         );
         AssertEx.Throws<ArgumentException>(() =>
-            codec.Decode(first.CopyPayload(), default, CodecFixtures.Revision)
+            codec.Decode(first.CopyPayload(), default, CodecFixtures._revision)
         );
     }
 }

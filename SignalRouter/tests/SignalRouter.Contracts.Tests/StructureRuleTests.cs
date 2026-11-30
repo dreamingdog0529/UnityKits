@@ -6,6 +6,19 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class StructureRuleTests
 {
+    private static readonly string[] _expected = new[]
+    {
+        "RecordingOpened",
+        "AdmissionCut",
+        "EffectPermit",
+        "TerminalCut",
+        "ExternalMutationBarrier",
+        "PredicateArmed",
+        "PredicateResolved",
+        "RecordingClosed",
+        "AssertionEvaluated",
+    };
+
     [Test]
     public void R1IncompleteShapeInsideACompletedCloseBarsCompleted()
     {
@@ -185,23 +198,7 @@ public sealed class StructureRuleTests
         // §6.2 の R2 です。制御レーンの操作（キャンセルのリクエストやクエリ）は ReplayEvidence では
         // ありません。種類の集合にその一員はなく、キャンセルは E4 に埋め込まれた
         // CancellationEvidence を通してだけ表に出ます。
-        Assert.That(
-            Enum.GetNames<EvidenceCutKind>(),
-            Is.EqualTo(
-                new[]
-                {
-                    "RecordingOpened",
-                    "AdmissionCut",
-                    "EffectPermit",
-                    "TerminalCut",
-                    "ExternalMutationBarrier",
-                    "PredicateArmed",
-                    "PredicateResolved",
-                    "RecordingClosed",
-                    "AssertionEvaluated",
-                }
-            )
-        );
+        Assert.That(Enum.GetNames<EvidenceCutKind>(), Is.EqualTo(_expected));
     }
 
     [Test]

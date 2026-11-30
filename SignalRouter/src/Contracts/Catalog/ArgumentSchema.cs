@@ -62,19 +62,19 @@ namespace SignalRouter.Contracts
 
     public sealed class ArgumentSchema
     {
-        private readonly Dictionary<string, ArgumentField> byName;
+        private readonly Dictionary<string, ArgumentField> _byName;
 
         public ArgumentSchema(ValueArray<ArgumentField> fields)
         {
-            byName = new Dictionary<string, ArgumentField>(StringComparer.Ordinal);
+            _byName = new Dictionary<string, ArgumentField>(StringComparer.Ordinal);
             foreach (var field in fields)
             {
-                if (byName.ContainsKey(field.Name))
+                if (_byName.ContainsKey(field.Name))
                 {
                     throw new ArgumentException("Argument names must be unique.", nameof(fields));
                 }
 
-                byName.Add(field.Name, field);
+                _byName.Add(field.Name, field);
             }
 
             Fields = fields;
@@ -92,7 +92,7 @@ namespace SignalRouter.Contracts
                 throw new ArgumentNullException(nameof(name));
             }
 
-            return byName.TryGetValue(name, out field);
+            return _byName.TryGetValue(name, out field);
         }
     }
 }

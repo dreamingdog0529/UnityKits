@@ -5,6 +5,11 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class ReplayComparisonProfileTests
 {
+    private static readonly string[] _source4 = new[] { "nodes//save" };
+    private static readonly string[] _source3 = new[] { "value", "label" };
+    private static readonly string[] _source2 = new[] { "value" };
+    private static readonly string[] _source = new[] { "label" };
+
     private static ReplayComparisonProfile Profile(
         ValueArray<ComparedNodeRule>? nodeRules = null,
         ValueArray<ItemKeyRule>? itemKeyRules = null,
@@ -47,8 +52,8 @@ public sealed class ReplayComparisonProfileTests
                 nodeRules: ValueArray<ComparedNodeRule>.From(
                     new[]
                     {
-                        new ComparedNodeRule("button", ValueArray<string>.From(new[] { "label" })),
-                        new ComparedNodeRule("button", ValueArray<string>.From(new[] { "value" })),
+                        new ComparedNodeRule("button", ValueArray<string>.From(_source)),
+                        new ComparedNodeRule("button", ValueArray<string>.From(_source2)),
                     }
                 )
             )
@@ -76,7 +81,7 @@ public sealed class ReplayComparisonProfileTests
             )
         );
         AssertEx.Throws<ArgumentException>(() =>
-            _ = new ComparedNodeRule("button", ValueArray<string>.From(new[] { "value", "label" }))
+            _ = new ComparedNodeRule("button", ValueArray<string>.From(_source3))
         );
         AssertEx.Throws<ArgumentException>(() =>
             Profile(
@@ -98,7 +103,7 @@ public sealed class ReplayComparisonProfileTests
             _ = new CollectionRule("/nodes/save", CollectionComparison.Ordered)
         );
         AssertEx.Throws<ArgumentException>(() =>
-            _ = new ComparedNodeRule("button", ValueArray<string>.From(new[] { "nodes//save" }))
+            _ = new ComparedNodeRule("button", ValueArray<string>.From(_source4))
         );
         AssertEx.Throws<ArgumentException>(() => _ = new ItemKeyRule("nodes/list/", "key"));
     }

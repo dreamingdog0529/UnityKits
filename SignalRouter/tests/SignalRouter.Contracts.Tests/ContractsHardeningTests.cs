@@ -5,6 +5,9 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class ContractsHardeningTests
 {
+    private static readonly string[] _source3 = new[] { "" };
+    private static readonly string[] _source2 = new[] { "secret" };
+    private static readonly string[] _source = new[] { "count" };
     private const string LoneHighSurrogate = "\uD800";
     private const string LoneLowSurrogate = "\uDC00";
 
@@ -46,14 +49,15 @@ public sealed class ContractsHardeningTests
             new ContractVersion(1, 0)
         );
         AssertEx.Throws<ArgumentException>(() =>
-            new MaterializedSource(
+        {
+            _ = new MaterializedSource(
                 new StateSourceKey("inventory"),
                 contract,
                 ValueArray<NamedField>.From(new[] { default(NamedField) }),
                 ValueArray<string>.Empty,
                 omission: null
-            )
-        );
+            );
+        });
     }
 
     [Test]
@@ -64,14 +68,15 @@ public sealed class ContractsHardeningTests
             new ContractVersion(1, 0)
         );
         AssertEx.Throws<ArgumentException>(() =>
-            new MaterializedSource(
+        {
+            _ = new MaterializedSource(
                 new StateSourceKey("inventory"),
                 contract,
                 ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(1L)) }),
-                ValueArray<string>.From(new[] { "count" }),
+                ValueArray<string>.From(_source),
                 omission: null
-            )
-        );
+            );
+        });
 
         // 省かれたソースでも、伏せ字化された名前は宣言できます。センシティブなスキーマを持つ
         // 利用できないソースについて、プロジェクターが意図している状態です。
@@ -79,7 +84,7 @@ public sealed class ContractsHardeningTests
             new StateSourceKey("inventory"),
             contract,
             ValueArray<NamedField>.Empty,
-            ValueArray<string>.From(new[] { "secret" }),
+            ValueArray<string>.From(_source2),
             CompletenessReason.SourceUnavailable
         );
         Assert.That(omitted.RedactedFieldNames.Count, Is.EqualTo(1));
@@ -93,31 +98,34 @@ public sealed class ContractsHardeningTests
             new ContractVersion(1, 0)
         );
         AssertEx.Throws<ArgumentException>(() =>
-            new MaterializedSource(
+        {
+            _ = new MaterializedSource(
                 new StateSourceKey("inventory"),
                 contract,
                 ValueArray<NamedField>.Empty,
-                ValueArray<string>.From(new[] { "" }),
+                ValueArray<string>.From(_source3),
                 omission: null
-            )
-        );
+            );
+        });
         AssertEx.Throws<ArgumentException>(() =>
-            new MaterializedSource(
+        {
+            _ = new MaterializedSource(
                 new StateSourceKey("inventory"),
                 contract,
                 ValueArray<NamedField>.Empty,
                 ValueArray<string>.From(new[] { "bad" + LoneHighSurrogate }),
                 omission: null
-            )
-        );
+            );
+        });
     }
 
     [Test]
     public void CompletenessEntriesRejectUndefinedReasons()
     {
         AssertEx.Throws<ArgumentException>(() =>
-            new CompletenessEntry(new FieldPath("nodes/save"), (CompletenessReason)999)
-        );
+        {
+            _ = new CompletenessEntry(new FieldPath("nodes/save"), (CompletenessReason)999);
+        });
         Assert.That(
             new CompletenessEntry(
                 new FieldPath("nodes/save"),

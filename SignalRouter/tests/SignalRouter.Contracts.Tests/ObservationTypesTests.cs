@@ -5,7 +5,9 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class ObservationTypesTests
 {
-    private static readonly ViewContractRef AgentView = new(
+    private static readonly string[] _source2 = new[] { "a-secret", "z-secret" };
+    private static readonly string[] _source = new[] { "z-secret", "a-secret" };
+    private static readonly ViewContractRef _agentView = new(
         new ViewContractId("agent-standard"),
         new ContractVersion(1, 0)
     );
@@ -14,7 +16,7 @@ public sealed class ObservationTypesTests
         new(
             new RuntimeIncarnationId("incarnation-1"),
             new SourceRevision(7),
-            AgentView,
+            _agentView,
             new SecurityDomainId("agent-domain"),
             "root"
         );
@@ -23,15 +25,16 @@ public sealed class ObservationTypesTests
     public void ARecordFamilyViewMustExcludeKeylessNodes()
     {
         AssertEx.Throws<ArgumentException>(() =>
-            new ViewContractDescriptor(
-                AgentView,
+        {
+            _ = new ViewContractDescriptor(
+                _agentView,
                 ViewFamily.Record,
                 "root",
                 maxNodes: 16,
                 maxFieldBytes: 256,
                 includeKeylessNodes: true
-            )
-        );
+            );
+        });
     }
 
     [Test]
@@ -120,11 +123,13 @@ public sealed class ObservationTypesTests
         var redacted = new MaterializedAttribute("secret", default, redacted: true);
         Assert.That(redacted.Redacted, Is.True);
         AssertEx.Throws<ArgumentException>(() =>
-            new MaterializedAttribute("secret", FieldValue.Of("x"), redacted: true)
-        );
+        {
+            _ = new MaterializedAttribute("secret", FieldValue.Of("x"), redacted: true);
+        });
         AssertEx.Throws<ArgumentException>(() =>
-            new MaterializedAttribute("plain", default, redacted: false)
-        );
+        {
+            _ = new MaterializedAttribute("plain", default, redacted: false);
+        });
     }
 
     [Test]
@@ -135,23 +140,25 @@ public sealed class ObservationTypesTests
             new ContractVersion(1, 0)
         );
         AssertEx.Throws<ArgumentException>(() =>
-            new MaterializedSource(
+        {
+            _ = new MaterializedSource(
                 new StateSourceKey("inventory"),
                 contract,
                 ValueArray<NamedField>.Empty,
                 ValueArray<string>.Empty,
                 CompletenessReason.Redacted
-            )
-        );
+            );
+        });
         AssertEx.Throws<ArgumentException>(() =>
-            new MaterializedSource(
+        {
+            _ = new MaterializedSource(
                 new StateSourceKey("inventory"),
                 contract,
                 ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(1L)) }),
                 ValueArray<string>.Empty,
                 CompletenessReason.Stale
-            )
-        );
+            );
+        });
     }
 
     [Test]
@@ -173,7 +180,7 @@ public sealed class ObservationTypesTests
                     new NamedField("alpha", FieldValue.Of(2L)),
                 }
             ),
-            ValueArray<string>.From(new[] { "z-secret", "a-secret" }),
+            ValueArray<string>.From(_source),
             omission: null
         );
         var ordered = new MaterializedSource(
@@ -186,7 +193,7 @@ public sealed class ObservationTypesTests
                     new NamedField("zeta", FieldValue.Of(1L)),
                 }
             ),
-            ValueArray<string>.From(new[] { "a-secret", "z-secret" }),
+            ValueArray<string>.From(_source2),
             omission: null
         );
 
@@ -207,13 +214,14 @@ public sealed class ObservationTypesTests
             0
         );
         AssertEx.Throws<ArgumentException>(() =>
-            new ObservationMaterialization(
+        {
+            _ = new ObservationMaterialization(
                 Basis(),
                 ValueArray<MaterializedNode>.From(new[] { node, node }),
                 ValueArray<MaterializedSource>.Empty,
                 CompletenessMap.Complete
-            )
-        );
+            );
+        });
 
         var zebra = new MaterializedNode(
             new AuthorKey("zebra"),

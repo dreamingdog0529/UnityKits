@@ -4,11 +4,11 @@ namespace SignalRouter.Contracts
 {
     public readonly struct CompletionEvidenceKind : IEquatable<CompletionEvidenceKind>
     {
-        private readonly string? value;
+        private readonly string? _value;
 
         public CompletionEvidenceKind(string value)
         {
-            this.value = ContractGrammar.ValidateCode(value, nameof(value));
+            this._value = ContractGrammar.ValidateCode(value, nameof(value));
         }
 
         public static CompletionEvidenceKind Applied => new CompletionEvidenceKind("Applied");
@@ -22,24 +22,24 @@ namespace SignalRouter.Contracts
         public static CompletionEvidenceKind AdapterAcknowledged =>
             new CompletionEvidenceKind("AdapterAcknowledged");
 
-        public bool IsDefault => value == null;
+        public bool IsDefault => _value == null;
 
         public string Value =>
-            value
+            _value
             ?? throw new InvalidOperationException(
                 "A default CompletionEvidenceKind carries no value."
             );
 
         public bool Equals(CompletionEvidenceKind other) =>
-            string.Equals(value, other.value, StringComparison.Ordinal);
+            string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) =>
             obj is CompletionEvidenceKind other && Equals(other);
 
         public override int GetHashCode() =>
-            value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
+            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
-        public override string ToString() => value ?? "(default)";
+        public override string ToString() => _value ?? "(default)";
 
         public static bool operator ==(CompletionEvidenceKind left, CompletionEvidenceKind right) =>
             left.Equals(right);

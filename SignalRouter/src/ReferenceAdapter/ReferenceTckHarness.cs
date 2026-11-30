@@ -9,29 +9,29 @@ namespace SignalRouter.ReferenceAdapter
 {
     public sealed class ReferenceTckHarnessFactory : ITckHarnessFactory
     {
-        private readonly Func<IEffectExecutor, IEffectExecutor>? decorateExecutor;
+        private readonly Func<IEffectExecutor, IEffectExecutor>? _decorateExecutor;
 
         public ReferenceTckHarnessFactory(
             Func<IEffectExecutor, IEffectExecutor>? decorateExecutor = null
         )
         {
-            this.decorateExecutor = decorateExecutor;
+            this._decorateExecutor = decorateExecutor;
         }
 
         public ITckHarness Create() =>
-            new ReferenceTckHarness(ReferenceAdapterHost.Create(decorateExecutor));
+            new ReferenceTckHarness(ReferenceAdapterHost.Create(_decorateExecutor));
     }
 
     public sealed class ReferenceTckHarness : ITckHarness
     {
-        private readonly ReferenceAdapterHost host;
+        private readonly ReferenceAdapterHost _host;
 
         public ReferenceTckHarness(ReferenceAdapterHost host)
         {
-            this.host = host ?? throw new ArgumentNullException(nameof(host));
+            this._host = host ?? throw new ArgumentNullException(nameof(host));
         }
 
-        public KernelRuntime Runtime => host.Runtime;
+        public KernelRuntime Runtime => _host.Runtime;
 
         public AdapterDescriptor Descriptor => ReferenceWorld.Descriptor;
 
@@ -53,7 +53,7 @@ namespace SignalRouter.ReferenceAdapter
 
         public PredicateContractRef CountAtLeastTwo => ReferenceWorld.CountAtLeastTwo;
 
-        public LogicalTime LogicalNow => host.PumpHost.LogicalNow;
+        public LogicalTime LogicalNow => _host.PumpHost.LogicalNow;
 
         public void SimulateManagedInput(
             RequestId request,
@@ -61,7 +61,7 @@ namespace SignalRouter.ReferenceAdapter
             bool asHuman
         )
         {
-            host.Ingress.SimulateManagedClick(
+            _host.Ingress.SimulateManagedClick(
                 request,
                 observer,
                 asHuman ? ReferenceWorld.Human : ReferenceWorld.Agent,
@@ -69,11 +69,11 @@ namespace SignalRouter.ReferenceAdapter
             );
         }
 
-        public void SimulateExternalMutation() => host.Ingress.SimulateExternalMutation();
+        public void SimulateExternalMutation() => _host.Ingress.SimulateExternalMutation();
 
         public PublicationAnswer PublishCount(long count)
         {
-            return host.Ingress.Publish(
+            return _host.Ingress.Publish(
                 new SourceDocument(
                     ValueArray<NamedField>.From(
                         new[] { new NamedField("count", FieldValue.Of(count)) }
@@ -84,7 +84,7 @@ namespace SignalRouter.ReferenceAdapter
 
         public PublicationAnswer PublishUndeclaredField()
         {
-            return host.Ingress.Publish(
+            return _host.Ingress.Publish(
                 new SourceDocument(
                     ValueArray<NamedField>.From(
                         new[] { new NamedField("undeclared", FieldValue.Of(1L)) }
@@ -93,7 +93,7 @@ namespace SignalRouter.ReferenceAdapter
             );
         }
 
-        public int DriveFrames(int frames) => host.PumpHost.DriveFrames(frames);
+        public int DriveFrames(int frames) => _host.PumpHost.DriveFrames(frames);
 
         public ReplayComparisonProfile RecordingProfile => ReferenceWorld.RecordingProfile();
 
@@ -118,11 +118,11 @@ namespace SignalRouter.ReferenceAdapter
         }
 
         public byte[] ReadArtifact(OperationId recording) =>
-            host.ArtifactStore!.ReadAll(recording.Value, 8L * 1024 * 1024);
+            _host.ArtifactStore!.ReadAll(recording.Value, 8L * 1024 * 1024);
 
         public IReplayEnvironmentFactory ReplayEnvironments { get; } =
             new ReferenceReplayEnvironmentFactory();
 
-        public void TearDown() => host.TearDown();
+        public void TearDown() => _host.TearDown();
     }
 }

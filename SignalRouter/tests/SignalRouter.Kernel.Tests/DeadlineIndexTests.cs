@@ -13,8 +13,8 @@ public sealed class DeadlineIndexTests
         foreach (var timeout in timeouts)
         {
             fixture.Runtime.Control.ArmWait(
-                KernelFixture.LabelExists,
-                KernelFixture.Agent,
+                KernelFixture._labelExists,
+                KernelFixture._agent,
                 timeout,
                 observer
             );
@@ -34,8 +34,8 @@ public sealed class DeadlineIndexTests
         for (var i = 0; i < timeouts.Length; i++)
         {
             operations[i] = fixture.Runtime.Control.ArmWait(
-                KernelFixture.LabelExists,
-                KernelFixture.Agent,
+                KernelFixture._labelExists,
+                KernelFixture._agent,
                 timeouts[i],
                 observer
             );
@@ -104,8 +104,8 @@ public sealed class DeadlineIndexTests
         for (var i = 0; i < 256; i++)
         {
             operations[i] = fixture.Runtime.Control.ArmWait(
-                KernelFixture.LabelExists,
-                KernelFixture.Agent,
+                KernelFixture._labelExists,
+                KernelFixture._agent,
                 long.MaxValue,
                 observer
             );
@@ -124,8 +124,8 @@ public sealed class DeadlineIndexTests
         for (var i = 0; i < 256; i++)
         {
             fixture.Runtime.Control.ArmWait(
-                KernelFixture.LabelExists,
-                KernelFixture.Agent,
+                KernelFixture._labelExists,
+                KernelFixture._agent,
                 500 + i,
                 second
             );
@@ -161,8 +161,8 @@ public sealed class DeadlineIndexTests
         {
             // 期限の逆順です。op i の期限は 400 - 10 * i になっています。
             operations[i] = fixture.Runtime.Control.ArmWait(
-                KernelFixture.LabelExists,
-                KernelFixture.Agent,
+                KernelFixture._labelExists,
+                KernelFixture._agent,
                 400 - 10 * i,
                 observer
             );

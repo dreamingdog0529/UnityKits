@@ -6,7 +6,7 @@ namespace SignalRouter.Contracts
     public readonly struct FieldPath : IEquatable<FieldPath>
     {
         private const char Separator = '/';
-        private readonly string? value;
+        private readonly string? _value;
 
         public FieldPath(string value)
         {
@@ -27,13 +27,13 @@ namespace SignalRouter.Contracts
                 );
             }
 
-            this.value = value;
+            this._value = value;
         }
 
-        public bool IsDefault => value == null;
+        public bool IsDefault => _value == null;
 
         public string Value =>
-            value ?? throw new InvalidOperationException("A default FieldPath carries no value.");
+            _value ?? throw new InvalidOperationException("A default FieldPath carries no value.");
 
         public SegmentEnumerable Segments => new SegmentEnumerable(Value);
 
@@ -75,62 +75,62 @@ namespace SignalRouter.Contracts
 
         public readonly ref struct SegmentEnumerable
         {
-            private readonly ReadOnlySpan<char> value;
+            private readonly ReadOnlySpan<char> _value;
 
             internal SegmentEnumerable(string value)
             {
-                this.value = value.AsSpan();
+                this._value = value.AsSpan();
             }
 
-            public SegmentEnumerator GetEnumerator() => new SegmentEnumerator(value);
+            public SegmentEnumerator GetEnumerator() => new SegmentEnumerator(_value);
         }
 
         public ref struct SegmentEnumerator
         {
-            private ReadOnlySpan<char> remaining;
-            private ReadOnlySpan<char> current;
-            private bool finished;
+            private ReadOnlySpan<char> _remaining;
+            private ReadOnlySpan<char> _current;
+            private bool _finished;
 
             internal SegmentEnumerator(ReadOnlySpan<char> value)
             {
-                remaining = value;
-                current = default;
-                finished = false;
+                _remaining = value;
+                _current = default;
+                _finished = false;
             }
 
-            public ReadOnlySpan<char> Current => current;
+            public ReadOnlySpan<char> Current => _current;
 
             public bool MoveNext()
             {
-                if (finished)
+                if (_finished)
                 {
                     return false;
                 }
 
-                var separator = remaining.IndexOf(Separator);
+                var separator = _remaining.IndexOf(Separator);
                 if (separator < 0)
                 {
-                    current = remaining;
-                    remaining = default;
-                    finished = true;
+                    _current = _remaining;
+                    _remaining = default;
+                    _finished = true;
                     return true;
                 }
 
-                current = remaining.Slice(0, separator);
-                remaining = remaining.Slice(separator + 1);
+                _current = _remaining.Slice(0, separator);
+                _remaining = _remaining.Slice(separator + 1);
                 return true;
             }
         }
 
         public bool Equals(FieldPath other) =>
-            string.Equals(value, other.value, StringComparison.Ordinal);
+            string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is FieldPath other && Equals(other);
 
         public override int GetHashCode() =>
-            value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
+            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
-        public override string ToString() => value ?? "(default)";
+        public override string ToString() => _value ?? "(default)";
 
         public static bool operator ==(FieldPath left, FieldPath right) => left.Equals(right);
 

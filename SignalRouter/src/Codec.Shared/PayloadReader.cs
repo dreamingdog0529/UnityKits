@@ -5,41 +5,45 @@ namespace SignalRouter.Codec.Shared
 {
     internal sealed class PayloadReader
     {
-        private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(
+        private static readonly UTF8Encoding _strictUtf8 = new UTF8Encoding(
             encoderShouldEmitUTF8Identifier: false,
             throwOnInvalidBytes: true
         );
 
-        private readonly byte[] data;
-        private readonly int maxStringLength;
-        private int position;
+        private readonly byte[] _data;
+        private readonly int _maxStringLength;
+        private int _position;
 
         internal PayloadReader(byte[] data)
             : this(data, int.MaxValue) { }
 
         internal PayloadReader(byte[] data, int maxStringLength)
         {
-            this.data = data;
-            this.maxStringLength = maxStringLength;
+            this._data = data;
+            this._maxStringLength = maxStringLength;
         }
 
-        internal int Position => position;
+        internal int Position => _position;
 
-        private int Remaining => data.Length - position;
+        private int Remaining => _data.Length - _position;
 
         internal byte ReadByte()
         {
             if (Remaining < 1)
             {
-                throw new CodecFormatException("Truncated", position, "Unexpected end of payload.");
+                throw new CodecFormatException(
+                    "Truncated",
+                    _position,
+                    "Unexpected end of payload."
+                );
             }
 
-            return data[position++];
+            return _data[_position++];
         }
 
         internal int ReadVaruint()
         {
-            var start = position;
+            var start = _position;
             var value = 0L;
             var shift = 0;
             byte group;
@@ -84,9 +88,9 @@ namespace SignalRouter.Codec.Shared
 
         internal string ReadString()
         {
-            var start = position;
+            var start = _position;
             var length = ReadVaruint();
-            if (length > maxStringLength)
+            if (length > _maxStringLength)
             {
                 throw new CodecFormatException(
                     "OverBudget",
@@ -107,24 +111,24 @@ namespace SignalRouter.Codec.Shared
             string text;
             try
             {
-                text = StrictUtf8.GetString(data, position, length);
+                text = _strictUtf8.GetString(_data, _position, length);
             }
             catch (DecoderFallbackException exception)
             {
                 throw new CodecFormatException(
                     "InvalidUtf8",
-                    position,
+                    _position,
                     "A string body is not strict UTF-8: " + exception.Message
                 );
             }
 
-            position += length;
+            _position += length;
             return text;
         }
 
         internal bool ReadBool()
         {
-            var start = position;
+            var start = _position;
             var value = ReadByte();
             if (value > 0x01)
             {
@@ -140,7 +144,7 @@ namespace SignalRouter.Codec.Shared
 
         internal bool ReadOption()
         {
-            var start = position;
+            var start = _position;
             var value = ReadByte();
             if (value > 0x01)
             {
@@ -160,7 +164,7 @@ namespace SignalRouter.Codec.Shared
             {
                 throw new CodecFormatException(
                     "Truncated",
-                    position,
+                    _position,
                     "Unexpected end of payload inside a 64-bit value."
                 );
             }
@@ -168,7 +172,7 @@ namespace SignalRouter.Codec.Shared
             var value = 0L;
             for (var i = 0; i < 8; i++)
             {
-                value = (value << 8) | data[position++];
+                value = (value << 8) | _data[_position++];
             }
 
             return value;
@@ -176,7 +180,7 @@ namespace SignalRouter.Codec.Shared
 
         internal double ReadFloatBits()
         {
-            var start = position;
+            var start = _position;
             var value = BitConverter.Int64BitsToDouble(ReadInt64());
             if (double.IsNaN(value))
             {
@@ -192,7 +196,7 @@ namespace SignalRouter.Codec.Shared
 
         internal int ReadCount(int minimumItemBytes)
         {
-            var start = position;
+            var start = _position;
             var count = ReadVaruint();
             if (count > 0 && (long)count * minimumItemBytes > Remaining)
             {
@@ -212,7 +216,7 @@ namespace SignalRouter.Codec.Shared
             {
                 throw new CodecFormatException(
                     "TrailingBytes",
-                    position,
+                    _position,
                     "The payload carries bytes past the canonical content."
                 );
             }

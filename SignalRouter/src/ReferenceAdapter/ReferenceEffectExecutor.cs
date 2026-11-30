@@ -22,18 +22,18 @@ namespace SignalRouter.ReferenceAdapter
             internal int RemainingFrames { get; set; }
         }
 
-        private readonly INodeRegistry registry;
-        private readonly NodeRef target;
-        private readonly List<EffectPermitToken> pendingFast = new List<EffectPermitToken>();
-        private readonly List<PendingSlowEffect> pendingSlow = new List<PendingSlowEffect>();
-        private readonly List<EffectPermitToken> maturedSlow = new List<EffectPermitToken>();
-        private readonly List<EffectPermitToken> awaitingFence = new List<EffectPermitToken>();
-        private IEffectCompletionSink? sink;
-        private int applyCounter;
+        private readonly INodeRegistry _registry;
+        private readonly NodeRef _target;
+        private readonly List<EffectPermitToken> _pendingFast = new List<EffectPermitToken>();
+        private readonly List<PendingSlowEffect> _pendingSlow = new List<PendingSlowEffect>();
+        private readonly List<EffectPermitToken> _maturedSlow = new List<EffectPermitToken>();
+        private readonly List<EffectPermitToken> _awaitingFence = new List<EffectPermitToken>();
+        private IEffectCompletionSink? _sink;
+        private int _applyCounter;
 
         public ReferenceEffectExecutor(INodeRegistry registry, NodeRef target)
         {
-            this.registry = registry ?? throw new ArgumentNullException(nameof(registry));
+            this._registry = registry ?? throw new ArgumentNullException(nameof(registry));
             if (target.IsDefault)
             {
                 throw new ArgumentException(
@@ -42,35 +42,35 @@ namespace SignalRouter.ReferenceAdapter
                 );
             }
 
-            this.target = target;
+            this._target = target;
         }
 
         private IEffectCompletionSink Sink =>
-            sink ?? throw new InvalidOperationException("The executor is not attached.");
+            _sink ?? throw new InvalidOperationException("The executor is not attached.");
 
-        public void Attach(IEffectCompletionSink completionSink) =>
-            sink = completionSink ?? throw new ArgumentNullException(nameof(completionSink));
+        public void Attach(IEffectCompletionSink sink) =>
+            _sink = sink ?? throw new ArgumentNullException(nameof(sink));
 
         public void Detach()
         {
-            sink = null;
-            pendingFast.Clear();
-            pendingSlow.Clear();
-            maturedSlow.Clear();
-            awaitingFence.Clear();
+            _sink = null;
+            _pendingFast.Clear();
+            _pendingSlow.Clear();
+            _maturedSlow.Clear();
+            _awaitingFence.Clear();
         }
 
         public EffectAdoption Execute(EffectRequest request)
         {
             if (request.Invocation.Contract.Equals(ReferenceWorld.SetLabel))
             {
-                pendingFast.Add(request.Permit);
+                _pendingFast.Add(request.Permit);
                 return EffectAdoption.Adopted;
             }
 
             if (request.Invocation.Contract.Equals(ReferenceWorld.SlowSetLabel))
             {
-                pendingSlow.Add(new PendingSlowEffect(request.Permit, SlowEffectFrames));
+                _pendingSlow.Add(new PendingSlowEffect(request.Permit, SlowEffectFrames));
                 return EffectAdoption.Adopted;
             }
 
@@ -82,7 +82,7 @@ namespace SignalRouter.ReferenceAdapter
             // キャンセルが効くのは、効果がまだ適用されていない間だけです。
             // いったん変更が出てしまったら、返す義務のある完了こそが本当の答えになります。
             // キャンセルと完了の競合は、カーネルが順序で決着させます。
-            if (RemoveToken(pendingFast, permit) || RemoveSlow(permit))
+            if (RemoveToken(_pendingFast, permit) || RemoveSlow(permit))
             {
                 Sink.ReportCompletion(
                     new EffectCompletion(
@@ -95,17 +95,17 @@ namespace SignalRouter.ReferenceAdapter
 
         internal void OnFrame()
         {
-            for (var i = pendingSlow.Count - 1; i >= 0; i--)
+            for (var i = _pendingSlow.Count - 1; i >= 0; i--)
             {
-                var effect = pendingSlow[i];
+                var effect = _pendingSlow[i];
                 effect.RemainingFrames--;
                 if (effect.RemainingFrames > 0)
                 {
                     continue;
                 }
 
-                pendingSlow.RemoveAt(i);
-                maturedSlow.Add(effect.Permit);
+                _pendingSlow.RemoveAt(i);
+                _maturedSlow.Add(effect.Permit);
             }
         }
 
@@ -115,7 +115,7 @@ namespace SignalRouter.ReferenceAdapter
             {
                 // エンジンは dispatch された仕事をフレームの中で適用します。それは
                 // dispatch した pump が採用を返した後のことです。
-                foreach (var permit in pendingFast)
+                foreach (var permit in _pendingFast)
                 {
                     ApplyLabel("saved");
                     Sink.ReportCompletion(
@@ -132,15 +132,15 @@ namespace SignalRouter.ReferenceAdapter
                     );
                 }
 
-                pendingFast.Clear();
+                _pendingFast.Clear();
 
-                foreach (var permit in maturedSlow)
+                foreach (var permit in _maturedSlow)
                 {
                     ApplyLabel("slow-saved");
-                    awaitingFence.Add(permit);
+                    _awaitingFence.Add(permit);
                 }
 
-                maturedSlow.Clear();
+                _maturedSlow.Clear();
                 return;
             }
 
@@ -148,7 +148,7 @@ namespace SignalRouter.ReferenceAdapter
             {
                 // ここで初めて、変更が宣言されたフェンスフェーズを生き延びたと言えます。
                 // FrameCommitted の証拠をこれより早く報告してはいけません。
-                foreach (var permit in awaitingFence)
+                foreach (var permit in _awaitingFence)
                 {
                     Sink.ReportCompletion(
                         new EffectCompletion(
@@ -164,7 +164,7 @@ namespace SignalRouter.ReferenceAdapter
                     );
                 }
 
-                awaitingFence.Clear();
+                _awaitingFence.Clear();
             }
         }
 
@@ -184,11 +184,11 @@ namespace SignalRouter.ReferenceAdapter
 
         private bool RemoveSlow(EffectPermitToken permit)
         {
-            for (var i = 0; i < pendingSlow.Count; i++)
+            for (var i = 0; i < _pendingSlow.Count; i++)
             {
-                if (pendingSlow[i].Permit.Equals(permit))
+                if (_pendingSlow[i].Permit.Equals(permit))
                 {
-                    pendingSlow.RemoveAt(i);
+                    _pendingSlow.RemoveAt(i);
                     return true;
                 }
             }
@@ -198,15 +198,15 @@ namespace SignalRouter.ReferenceAdapter
 
         private void ApplyLabel(string prefix)
         {
-            applyCounter++;
-            registry.UpdateAttributes(
-                target,
+            _applyCounter++;
+            _registry.UpdateAttributes(
+                _target,
                 ValueArray<NodeAttribute>.From(
                     new[]
                     {
                         new NodeAttribute(
                             "label",
-                            FieldValue.Of(prefix + "-" + applyCounter),
+                            FieldValue.Of(prefix + "-" + _applyCounter),
                             Sensitivity.Standard
                         ),
                     }

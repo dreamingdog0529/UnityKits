@@ -6,7 +6,8 @@ namespace SignalRouter.Codec.CanonicalState.Tests;
 
 public sealed class GoldenCorpusTests
 {
-    private static readonly CanonicalStateCodec Codec = new();
+    private static readonly string[] _source = new[] { "z" };
+    private static readonly CanonicalStateCodec _codec = new();
 
     private const string Vector3Hex =
         "535243530101760100016404726f6f7402016101720000000001620172010161010178000301"
@@ -52,7 +53,7 @@ public sealed class GoldenCorpusTests
             new StateSourceKey("s2"),
             new StateSourceContractRef(new StateSourceContractId("s2"), new ContractVersion(1, 0)),
             ValueArray<NamedField>.Empty,
-            ValueArray<string>.From(new[] { "z" }),
+            ValueArray<string>.From(_source),
             omission: CompletenessReason.Stale
         );
         var sourceS1 = new MaterializedSource(
@@ -80,7 +81,7 @@ public sealed class GoldenCorpusTests
     [Test]
     public void TheMultiEntityVectorEncodesByteExactlyDespiteReversedInputOrder()
     {
-        var result = Codec.Encode(Vector3World());
+        var result = _codec.Encode(Vector3World());
         Assert.That(CodecFixtures.ToHex(result.CopyPayload()), Is.EqualTo(Vector3Hex));
         Assert.That(CodecFixtures.ToHex(result.Id.Digest.ToArray()), Is.EqualTo(Vector3Sha256));
     }
@@ -90,10 +91,10 @@ public sealed class GoldenCorpusTests
     {
         // デコードは内部でエンコードし直すことで正規の形を守らせるので、デコードがうまくいけば
         // それだけで Encode(Decode(b)) == b が証明できます。
-        var decoded = Codec.Decode(
+        var decoded = _codec.Decode(
             CodecFixtures.FromHex(Vector3Hex),
-            CodecFixtures.Incarnation,
-            CodecFixtures.Revision
+            CodecFixtures._incarnation,
+            CodecFixtures._revision
         );
 
         Assert.That(decoded.Nodes.Count, Is.EqualTo(2));
@@ -135,7 +136,7 @@ public sealed class GoldenCorpusTests
             ValueArray<MaterializedCapability>.Empty,
             0
         );
-        var result = Codec.Encode(
+        var result = _codec.Encode(
             new ObservationMaterialization(
                 CodecFixtures.Basis(),
                 ValueArray<MaterializedNode>.From(new[] { nodeFullwidthA, nodeLinearB }),
@@ -157,10 +158,10 @@ public sealed class GoldenCorpusTests
     [Test]
     public void TheNonBmpVectorDecodes()
     {
-        var decoded = Codec.Decode(
+        var decoded = _codec.Decode(
             CodecFixtures.FromHex(Vector4Hex),
-            CodecFixtures.Incarnation,
-            CodecFixtures.Revision
+            CodecFixtures._incarnation,
+            CodecFixtures._revision
         );
 
         Assert.That(decoded.Nodes[0].Key.Value, Is.EqualTo("\U00010000"));
@@ -201,7 +202,7 @@ public sealed class GoldenCorpusTests
     {
         // 127 は 0x7F（1バイト）、128 は 0x80 0x01（2バイト、最小形）にエンコードされます。
         // 最小でない 127 を出したり、128 の分け方を間違えたりするライターは、ずれてしまいます。
-        var result = Codec.Encode(
+        var result = _codec.Encode(
             new ObservationMaterialization(
                 CodecFixtures.Basis(),
                 ValueArray<MaterializedNode>.Empty,
@@ -237,10 +238,10 @@ public sealed class GoldenCorpusTests
     [Test]
     public void TheBoundaryVectorDecodes()
     {
-        var decoded = Codec.Decode(
+        var decoded = _codec.Decode(
             CodecFixtures.FromHex(Vector5Hex()),
-            CodecFixtures.Incarnation,
-            CodecFixtures.Revision
+            CodecFixtures._incarnation,
+            CodecFixtures._revision
         );
 
         Assert.That(decoded.Sources[0].Fields[0].Value.AsString.Length, Is.EqualTo(127));

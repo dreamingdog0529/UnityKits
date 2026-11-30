@@ -142,7 +142,7 @@ namespace SignalRouter.Contracts
                                     );
                                 case StringMatchKind.Contains:
                                     return Verdict.Of(
-                                        subject.IndexOf(operand, StringComparison.Ordinal) >= 0
+                                        subject.Contains(operand, StringComparison.Ordinal)
                                     );
                                 default:
                                     throw new InvalidOperationException(
@@ -263,21 +263,21 @@ namespace SignalRouter.Contracts
 
         private sealed class StepBudget
         {
-            private int remaining;
+            private int _remaining;
 
             internal StepBudget(int steps)
             {
-                remaining = steps;
+                _remaining = steps;
             }
 
             internal bool TrySpend()
             {
-                if (remaining <= 0)
+                if (_remaining <= 0)
                 {
                     return false;
                 }
 
-                remaining--;
+                _remaining--;
                 return true;
             }
         }
@@ -288,13 +288,13 @@ namespace SignalRouter.Contracts
             private const int FalseState = 0;
             private const int UnevaluableState = 2;
 
-            private readonly int state;
-            private readonly UnevaluableReason reason;
+            private readonly int _state;
+            private readonly UnevaluableReason _reason;
 
             private Verdict(int state, UnevaluableReason reason)
             {
-                this.state = state;
-                this.reason = reason;
+                this._state = state;
+                this._reason = reason;
             }
 
             internal static Verdict True() => new Verdict(TrueState, default);
@@ -308,12 +308,12 @@ namespace SignalRouter.Contracts
 
             internal static Verdict And(Verdict left, Verdict right)
             {
-                if (left.state == FalseState || right.state == FalseState)
+                if (left._state == FalseState || right._state == FalseState)
                 {
                     return False();
                 }
 
-                if (left.state == UnevaluableState)
+                if (left._state == UnevaluableState)
                 {
                     return left;
                 }
@@ -323,12 +323,12 @@ namespace SignalRouter.Contracts
 
             internal static Verdict Or(Verdict left, Verdict right)
             {
-                if (left.state == TrueState || right.state == TrueState)
+                if (left._state == TrueState || right._state == TrueState)
                 {
                     return True();
                 }
 
-                if (left.state == UnevaluableState)
+                if (left._state == UnevaluableState)
                 {
                     return left;
                 }
@@ -338,37 +338,37 @@ namespace SignalRouter.Contracts
 
             internal static Verdict Not(Verdict operand)
             {
-                if (operand.state == UnevaluableState)
+                if (operand._state == UnevaluableState)
                 {
                     return operand;
                 }
 
-                return operand.state == TrueState ? False() : True();
+                return operand._state == TrueState ? False() : True();
             }
 
             internal string Render()
             {
-                switch (state)
+                switch (_state)
                 {
                     case TrueState:
                         return "true";
                     case FalseState:
                         return "false";
                     default:
-                        return $"unevaluable:{reason}";
+                        return $"unevaluable:{_reason}";
                 }
             }
 
             internal PredicateEvaluationOutcome ToOutcome()
             {
-                switch (state)
+                switch (_state)
                 {
                     case TrueState:
                         return PredicateEvaluationOutcome.Satisfied;
                     case FalseState:
                         return PredicateEvaluationOutcome.False;
                     default:
-                        return PredicateEvaluationOutcome.Unevaluable(reason);
+                        return PredicateEvaluationOutcome.Unevaluable(_reason);
                 }
             }
         }

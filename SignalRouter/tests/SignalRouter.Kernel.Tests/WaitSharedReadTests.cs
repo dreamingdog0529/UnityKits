@@ -8,20 +8,20 @@ public sealed class WaitSharedReadTests
 {
     private sealed class CountingSampledReader : ISampledSourceReader
     {
-        internal int ReadCount;
+        internal int _readCount;
 
-        internal long ProducedAt = 100;
+        internal long _producedAt = 100;
 
         public SampledDocument? Read()
         {
-            ReadCount++;
+            _readCount++;
             return new SampledDocument(
                 new SourceDocument(
                     ValueArray<NamedField>.From(
                         new[] { new NamedField("flag", FieldValue.Of(true)) }
                     )
                 ),
-                ProducedAt
+                _producedAt
             );
         }
     }
@@ -65,22 +65,22 @@ public sealed class WaitSharedReadTests
         for (var i = 0; i < 3; i++)
         {
             fixture.Runtime.Control.ArmWait(
-                KernelFixture.LabelExists,
-                KernelFixture.Agent,
+                KernelFixture._labelExists,
+                KernelFixture._agent,
                 long.MaxValue,
                 observer
             );
         }
 
         fixture.PumpUntilIdle();
-        var readsAfterArming = reader.ReadCount;
+        var readsAfterArming = reader._readCount;
         Assert.That(readsAfterArming, Is.GreaterThanOrEqualTo(3), "each arm evaluates immediately");
 
         fixture.PublishInventory(1); // リビジョンが進みます
         fixture.PumpUntilIdle();
 
         Assert.That(
-            reader.ReadCount - readsAfterArming,
+            reader._readCount - readsAfterArming,
             Is.GreaterThanOrEqualTo(3),
             "sampled sources are read at materialization time: one fresh read per wait, never shared"
         );
@@ -98,8 +98,8 @@ public sealed class WaitSharedReadTests
         for (var i = 0; i < 8; i++)
         {
             fixture.Runtime.Control.ArmWait(
-                KernelFixture.LabelExists,
-                KernelFixture.Agent,
+                KernelFixture._labelExists,
+                KernelFixture._agent,
                 long.MaxValue,
                 observer
             );

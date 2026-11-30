@@ -17,9 +17,10 @@ internal static class AssertEx
 /// </summary>
 internal static class CodecFixtures
 {
-    internal static readonly RuntimeIncarnationId Incarnation = new("incarnation-1");
+    private static readonly string[] _source = new[] { "secret" };
+    internal static readonly RuntimeIncarnationId _incarnation = new("incarnation-1");
 
-    internal static readonly SourceRevision Revision = new(7);
+    internal static readonly SourceRevision _revision = new(7);
 
     internal static ObservationBasis Basis(
         string view = "v",
@@ -29,8 +30,8 @@ internal static class CodecFixtures
         SourceRevision? revision = null
     ) =>
         new(
-            incarnation ?? Incarnation,
-            revision ?? Revision,
+            incarnation ?? _incarnation,
+            revision ?? _revision,
             new ViewContractRef(new ViewContractId(view), new ContractVersion(1, 0)),
             new SecurityDomainId(domain),
             scope
@@ -88,7 +89,7 @@ internal static class CodecFixtures
                 new ContractVersion(1, 0)
             ),
             ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(5L)) }),
-            ValueArray<string>.From(new[] { "secret" }),
+            ValueArray<string>.From(_source),
             omission: null
         );
         return new ObservationMaterialization(
@@ -120,6 +121,5 @@ internal static class CodecFixtures
         return bytes;
     }
 
-    internal static string ToHex(byte[] bytes) =>
-        BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
+    internal static string ToHex(byte[] bytes) => Convert.ToHexStringLower(bytes);
 }

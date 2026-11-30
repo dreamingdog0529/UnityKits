@@ -49,14 +49,14 @@ namespace SignalRouter.Contracts
 
     public sealed class PredicateCatalog
     {
-        private readonly Dictionary<FieldPath, FieldType> fields;
+        private readonly Dictionary<FieldPath, FieldType> _fields;
 
         public PredicateCatalog(ValueArray<FieldSchema> fields)
         {
-            this.fields = new Dictionary<FieldPath, FieldType>();
+            this._fields = new Dictionary<FieldPath, FieldType>();
             foreach (var field in fields)
             {
-                if (this.fields.ContainsKey(field.Path))
+                if (this._fields.ContainsKey(field.Path))
                 {
                     throw new ArgumentException(
                         "Catalog field paths must be unique.",
@@ -64,7 +64,7 @@ namespace SignalRouter.Contracts
                     );
                 }
 
-                this.fields.Add(field.Path, field.Type);
+                this._fields.Add(field.Path, field.Type);
             }
 
             Fields = fields;
@@ -74,7 +74,7 @@ namespace SignalRouter.Contracts
 
         public bool TryGetType(FieldPath path, out FieldType type)
         {
-            return fields.TryGetValue(path, out type);
+            return _fields.TryGetValue(path, out type);
         }
     }
 }

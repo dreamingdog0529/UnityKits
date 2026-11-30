@@ -17,7 +17,7 @@ sealed class SignalRouter.ReferenceAdapter.ReferenceEffectExecutor
   implements SignalRouter.AdapterSdk.IEffectExecutor
   public const field SlowEffectFrames : System.Int32 = 2
   public ctor(SignalRouter.AdapterSdk.INodeRegistry registry, SignalRouter.Contracts.NodeRef target)
-  public method Attach(SignalRouter.AdapterSdk.IEffectCompletionSink completionSink) : System.Void
+  public method Attach(SignalRouter.AdapterSdk.IEffectCompletionSink sink) : System.Void
   public method Detach() : System.Void
   public method Execute(SignalRouter.AdapterSdk.EffectRequest request) : SignalRouter.AdapterSdk.EffectAdoption
   public method RequestCancel(SignalRouter.AdapterSdk.EffectPermitToken permit) : System.Void
@@ -25,7 +25,7 @@ sealed class SignalRouter.ReferenceAdapter.ReferenceEffectExecutor
 sealed class SignalRouter.ReferenceAdapter.ReferenceIngress
   implements SignalRouter.AdapterSdk.IIngressSource
   public ctor()
-  public method Attach(SignalRouter.AdapterSdk.IIngressSink ingressSink) : System.Void
+  public method Attach(SignalRouter.AdapterSdk.IIngressSink sink) : System.Void
   public method Detach() : System.Void
   public method Publish(SignalRouter.Contracts.SourceDocument document) : SignalRouter.AdapterSdk.PublicationAnswer
   public method SimulateExternalMutation() : System.Void
@@ -43,7 +43,7 @@ sealed class SignalRouter.ReferenceAdapter.ReferencePumpHost
   property LastFrameHadWork : System.Boolean { public get; }
   property LogicalNow : SignalRouter.AdapterSdk.LogicalTime { public get; }
   public ctor(SignalRouter.ReferenceAdapter.ReferenceEffectExecutor executor, SignalRouter.ReferenceAdapter.FrameTickClock clock)
-  public method Attach(SignalRouter.AdapterSdk.IPumpable pumpable) : System.Void
+  public method Attach(SignalRouter.AdapterSdk.IPumpable kernel) : System.Void
   public method Detach() : System.Void
   public method DriveFrames(System.Int32 frames) : System.Int32
 

@@ -18,36 +18,36 @@ namespace SignalRouter.Adapter.Unity.Tests
     {
         private sealed class HttpResult
         {
-            internal int Status;
-            internal string Body;
+            internal int _status;
+            internal string _body;
         }
 
-        private string storeDir;
-        private FileArtifactStore store;
-        private CatalogSampleWorldInstance world;
-        private GatewayHost gateway;
+        private string _storeDir;
+        private FileArtifactStore _store;
+        private CatalogSampleWorldInstance _world;
+        private GatewayHost _gateway;
 
         [SetUp]
         public void SetUp()
         {
-            storeDir = Path.Combine(
+            _storeDir = Path.Combine(
                 Path.GetTempPath(),
                 "sr-gateway-" + Guid.NewGuid().ToString("N")
             );
-            Directory.CreateDirectory(storeDir);
-            store = new FileArtifactStore(storeDir);
+            Directory.CreateDirectory(_storeDir);
+            _store = new FileArtifactStore(_storeDir);
         }
 
         [TearDown]
         public void TearDown()
         {
-            gateway?.Dispose();
-            gateway = null;
-            world?.Host.TearDown();
-            world = null;
-            if (Directory.Exists(storeDir))
+            _gateway?.Dispose();
+            _gateway = null;
+            _world?.Host.TearDown();
+            _world = null;
+            if (Directory.Exists(_storeDir))
             {
-                Directory.Delete(storeDir, recursive: true);
+                Directory.Delete(_storeDir, recursive: true);
             }
         }
 
@@ -62,48 +62,48 @@ namespace SignalRouter.Adapter.Unity.Tests
 
             var unauthorized = SendAsync("GET", "/nodes", auth: false);
             yield return DriveUntil(() => unauthorized.IsCompleted);
-            Assert.AreEqual(401, unauthorized.Result.Status);
-            StringAssert.Contains("unauthorized", unauthorized.Result.Body);
+            Assert.AreEqual(401, unauthorized.Result._status);
+            StringAssert.Contains("unauthorized", unauthorized.Result._body);
 
             var nodes = SendAsync("GET", "/nodes");
             yield return DriveUntil(() => nodes.IsCompleted);
-            Assert.AreEqual(200, nodes.Result.Status, nodes.Result.Body);
-            StringAssert.Contains("sample-button", nodes.Result.Body);
-            StringAssert.Contains("sample-slider", nodes.Result.Body);
-            StringAssert.Contains("\"valueFormat\"", nodes.Result.Body);
-            StringAssert.Contains("\"examples\"", nodes.Result.Body);
+            Assert.AreEqual(200, nodes.Result._status, nodes.Result._body);
+            StringAssert.Contains("sample-button", nodes.Result._body);
+            StringAssert.Contains("sample-slider", nodes.Result._body);
+            StringAssert.Contains("\"valueFormat\"", nodes.Result._body);
+            StringAssert.Contains("\"examples\"", nodes.Result._body);
 
             var unknown = SendAsync("POST", "/invoke", "{\"id\":\"no-such-control\"}");
             yield return DriveUntil(() => unknown.IsCompleted);
-            Assert.AreEqual(404, unknown.Result.Status);
-            StringAssert.Contains("UnknownControl", unknown.Result.Body);
+            Assert.AreEqual(404, unknown.Result._status);
+            StringAssert.Contains("UnknownControl", unknown.Result._body);
 
             var recordStart = SendAsync("POST", "/record/start", "{}");
             yield return DriveUntil(() => recordStart.IsCompleted);
-            Assert.AreEqual(200, recordStart.Result.Status, recordStart.Result.Body);
-            StringAssert.Contains("\"state\":\"recording\"", recordStart.Result.Body);
+            Assert.AreEqual(200, recordStart.Result._status, recordStart.Result._body);
+            StringAssert.Contains("\"state\":\"recording\"", recordStart.Result._body);
 
             var invoke = SendAsync("POST", "/invoke", "{\"id\":\"sample-button\"}");
             yield return DriveUntil(() => invoke.IsCompleted);
-            Assert.AreEqual(200, invoke.Result.Status, invoke.Result.Body);
-            StringAssert.Contains("\"outcome\":\"Succeeded\"", invoke.Result.Body);
-            Assert.AreEqual(1, world.ButtonState.InvokeCount);
+            Assert.AreEqual(200, invoke.Result._status, invoke.Result._body);
+            StringAssert.Contains("\"outcome\":\"Succeeded\"", invoke.Result._body);
+            Assert.AreEqual(1, _world.ButtonState.InvokeCount);
 
             var set = SendAsync("POST", "/set", "{\"id\":\"sample-slider\",\"value\":4.2}");
             yield return DriveUntil(() => set.IsCompleted);
-            Assert.AreEqual(200, set.Result.Status, set.Result.Body);
-            Assert.AreEqual(4.0, world.Slider.Current, 1e-9);
+            Assert.AreEqual(200, set.Result._status, set.Result._body);
+            Assert.AreEqual(4.0, _world.Slider.Current, 1e-9);
 
             var recordStop = SendAsync("POST", "/record/stop", "{}");
             yield return DriveUntil(() => recordStop.IsCompleted);
-            Assert.AreEqual(200, recordStop.Result.Status, recordStop.Result.Body);
-            StringAssert.Contains("\"state\":\"closed\"", recordStop.Result.Body);
-            var recordingId = ExtractRecordingId(recordStop.Result.Body);
+            Assert.AreEqual(200, recordStop.Result._status, recordStop.Result._body);
+            StringAssert.Contains("\"state\":\"closed\"", recordStop.Result._body);
+            var recordingId = ExtractRecordingId(recordStop.Result._body);
 
             var replay = SendAsync("POST", "/replay", "{}");
             yield return DriveUntil(() => replay.IsCompleted);
-            Assert.AreEqual(200, replay.Result.Status, replay.Result.Body);
-            StringAssert.Contains("\"outcome\":\"Equal\"", replay.Result.Body);
+            Assert.AreEqual(200, replay.Result._status, replay.Result._body);
+            StringAssert.Contains("\"outcome\":\"Equal\"", replay.Result._body);
 
             // 違う環境でこの記録をリプレイしてはいけません。
             StopGateway();
@@ -116,8 +116,8 @@ namespace SignalRouter.Adapter.Unity.Tests
 
             var refused = SendAsync("POST", "/replay", "{\"recording\":\"" + recordingId + "\"}");
             yield return DriveUntil(() => refused.IsCompleted);
-            Assert.AreEqual(422, refused.Result.Status, refused.Result.Body);
-            StringAssert.Contains("EnvironmentManifestMismatch", refused.Result.Body);
+            Assert.AreEqual(422, refused.Result._status, refused.Result._body);
+            StringAssert.Contains("EnvironmentManifestMismatch", refused.Result._body);
         }
 
         [UnityTest]
@@ -130,21 +130,21 @@ namespace SignalRouter.Adapter.Unity.Tests
             // 最初のリクエストは、遅いホストではフレームの予算を超えてしまうことがあります。
             var nodes = SendAsync("GET", "/nodes");
             yield return DriveUntil(() => nodes.IsCompleted);
-            Assert.AreEqual(200, nodes.Result.Status, nodes.Result.Body);
-            StringAssert.Contains("sample-button", nodes.Result.Body);
+            Assert.AreEqual(200, nodes.Result._status, nodes.Result._body);
+            StringAssert.Contains("sample-button", nodes.Result._body);
 
             var close = SendAsync("POST", "/close", "{\"id\":\"sample-button\"}");
             yield return DriveUntil(() => close.IsCompleted);
-            Assert.AreEqual(200, close.Result.Status, close.Result.Body);
+            Assert.AreEqual(200, close.Result._status, close.Result._body);
 
             // close でボタンの利用可否がオフに反転したので、この invoke は
             // admission は通ってから dispatch で拒否されます。答えには汎用的な拒否ではなく、
             // カーネルの理由コードが入っていなければなりません。
             var invoke = SendAsync("POST", "/invoke", "{\"id\":\"sample-button\"}");
             yield return DriveUntil(() => invoke.IsCompleted);
-            Assert.AreEqual(409, invoke.Result.Status, invoke.Result.Body);
-            StringAssert.Contains("\"code\":\"CapabilityUnavailable\"", invoke.Result.Body);
-            Assert.AreEqual(0, world.ButtonState.InvokeCount);
+            Assert.AreEqual(409, invoke.Result._status, invoke.Result._body);
+            StringAssert.Contains("\"code\":\"CapabilityUnavailable\"", invoke.Result._body);
+            Assert.AreEqual(0, _world.ButtonState.InvokeCount);
         }
 
         [UnityTest]
@@ -153,8 +153,8 @@ namespace SignalRouter.Adapter.Unity.Tests
             StartGateway(CatalogSampleWorldInstance.DefaultManifest);
             var stop = SendAsync("POST", "/record/stop", "{}");
             yield return DriveUntil(() => stop.IsCompleted);
-            Assert.AreEqual(409, stop.Result.Status);
-            StringAssert.Contains("RecordingNotOpen", stop.Result.Body);
+            Assert.AreEqual(409, stop.Result._status);
+            StringAssert.Contains("RecordingNotOpen", stop.Result._body);
         }
 
         [UnityTest]
@@ -168,16 +168,16 @@ namespace SignalRouter.Adapter.Unity.Tests
                 yield return DriveUntil(() => invoke.IsCompleted);
                 Assert.AreEqual(
                     400,
-                    invoke.Result.Status,
-                    "body: " + body + " -> " + invoke.Result.Body
+                    invoke.Result._status,
+                    "body: " + body + " -> " + invoke.Result._body
                 );
-                StringAssert.Contains("InvalidJson", invoke.Result.Body);
+                StringAssert.Contains("InvalidJson", invoke.Result._body);
             }
 
             var replay = SendAsync("POST", "/replay", "[]");
             yield return DriveUntil(() => replay.IsCompleted);
-            Assert.AreEqual(400, replay.Result.Status, replay.Result.Body);
-            StringAssert.Contains("InvalidJson", replay.Result.Body);
+            Assert.AreEqual(400, replay.Result._status, replay.Result._body);
+            StringAssert.Contains("InvalidJson", replay.Result._body);
         }
 
 #if UNITY_EDITOR_LINUX || UNITY_STANDALONE_LINUX
@@ -216,9 +216,9 @@ namespace SignalRouter.Adapter.Unity.Tests
             var body = "{\"id\":\"sample-button\",\"padding\":\"" + new string('x', 256) + "\"}";
             var invoke = SendAsync("POST", "/invoke", body);
             yield return DriveUntil(() => invoke.IsCompleted);
-            Assert.AreEqual(413, invoke.Result.Status, invoke.Result.Body);
-            StringAssert.Contains("PayloadTooLarge", invoke.Result.Body);
-            Assert.AreEqual(0, world.ButtonState.InvokeCount);
+            Assert.AreEqual(413, invoke.Result._status, invoke.Result._body);
+            StringAssert.Contains("PayloadTooLarge", invoke.Result._body);
+            Assert.AreEqual(0, _world.ButtonState.InvokeCount);
         }
 
         [UnityTest]
@@ -238,11 +238,11 @@ namespace SignalRouter.Adapter.Unity.Tests
                 second.IsCompleted,
                 "The overflowing request should be answered, not queued."
             );
-            Assert.AreEqual(429, second.Result.Status, second.Result.Body);
-            StringAssert.Contains("Overloaded", second.Result.Body);
+            Assert.AreEqual(429, second.Result._status, second.Result._body);
+            StringAssert.Contains("Overloaded", second.Result._body);
 
             yield return DriveUntil(() => first.IsCompleted);
-            Assert.AreEqual(200, first.Result.Status, first.Result.Body);
+            Assert.AreEqual(200, first.Result._status, first.Result._body);
         }
 
         [UnityTest]
@@ -260,7 +260,7 @@ namespace SignalRouter.Adapter.Unity.Tests
             };
             yield return new WaitForSecondsRealtime(1f);
 
-            gateway.ProcessPending();
+            _gateway.ProcessPending();
             yield return new WaitForSecondsRealtime(0.5f);
 
             var completed = 0;
@@ -281,7 +281,7 @@ namespace SignalRouter.Adapter.Unity.Tests
             yield return DriveUntil(() => requests[2].IsCompleted);
             foreach (var request in requests)
             {
-                Assert.AreEqual(200, request.Result.Status, request.Result.Body);
+                Assert.AreEqual(200, request.Result._status, request.Result._body);
             }
         }
 
@@ -294,16 +294,16 @@ namespace SignalRouter.Adapter.Unity.Tests
 
             var invoke = SendAsync("POST", "/invoke", "{\"id\":\"sample-button\"}");
             yield return DriveUntil(() => invoke.IsCompleted);
-            Assert.AreEqual(504, invoke.Result.Status, invoke.Result.Body);
-            StringAssert.Contains("RequestTimeout", invoke.Result.Body);
-            StringAssert.Contains("\"request\":\"gw-1\"", invoke.Result.Body);
+            Assert.AreEqual(504, invoke.Result._status, invoke.Result._body);
+            StringAssert.Contains("RequestTimeout", invoke.Result._body);
+            StringAssert.Contains("\"request\":\"gw-1\"", invoke.Result._body);
 
             var status = SendAsync("GET", "/request?id=gw-1");
             yield return DriveUntil(() => status.IsCompleted);
-            Assert.AreEqual(200, status.Result.Status, status.Result.Body);
-            StringAssert.Contains("\"status\":\"Terminal\"", status.Result.Body);
-            StringAssert.Contains("\"outcome\":\"Succeeded\"", status.Result.Body);
-            Assert.AreEqual(1, world.ButtonState.InvokeCount);
+            Assert.AreEqual(200, status.Result._status, status.Result._body);
+            StringAssert.Contains("\"status\":\"Terminal\"", status.Result._body);
+            StringAssert.Contains("\"outcome\":\"Succeeded\"", status.Result._body);
+            Assert.AreEqual(1, _world.ButtonState.InvokeCount);
         }
 
         [UnityTest]
@@ -315,49 +315,49 @@ namespace SignalRouter.Adapter.Unity.Tests
 
             var start = SendAsync("POST", "/record/start", "{}");
             yield return DriveUntil(() => start.IsCompleted);
-            Assert.AreEqual(504, start.Result.Status, start.Result.Body);
-            StringAssert.Contains("RequestTimeout", start.Result.Body);
-            var recordingId = ExtractRecordingId(start.Result.Body);
+            Assert.AreEqual(504, start.Result._status, start.Result._body);
+            StringAssert.Contains("RequestTimeout", start.Result._body);
+            var recordingId = ExtractRecordingId(start.Result._body);
 
             var nodes = SendAsync("GET", "/nodes");
             yield return DriveUntil(() => nodes.IsCompleted);
-            Assert.AreEqual(200, nodes.Result.Status, nodes.Result.Body);
+            Assert.AreEqual(200, nodes.Result._status, nodes.Result._body);
 
             var stop = SendAsync("POST", "/record/stop", "{}");
             yield return DriveUntil(() => stop.IsCompleted);
-            Assert.AreEqual(504, stop.Result.Status, stop.Result.Body);
-            Assert.AreEqual(recordingId, ExtractRecordingId(stop.Result.Body));
+            Assert.AreEqual(504, stop.Result._status, stop.Result._body);
+            Assert.AreEqual(recordingId, ExtractRecordingId(stop.Result._body));
 
             var nodesAgain = SendAsync("GET", "/nodes");
             yield return DriveUntil(() => nodesAgain.IsCompleted);
-            Assert.AreEqual(200, nodesAgain.Result.Status, nodesAgain.Result.Body);
+            Assert.AreEqual(200, nodesAgain.Result._status, nodesAgain.Result._body);
 
             var stopAgain = SendAsync("POST", "/record/stop", "{}");
             yield return DriveUntil(() => stopAgain.IsCompleted);
-            Assert.AreEqual(409, stopAgain.Result.Status, stopAgain.Result.Body);
-            StringAssert.Contains("RecordingNotOpen", stopAgain.Result.Body);
+            Assert.AreEqual(409, stopAgain.Result._status, stopAgain.Result._body);
+            StringAssert.Contains("RecordingNotOpen", stopAgain.Result._body);
         }
 
-        private string ConnectionFilePath => Path.Combine(storeDir, "signalrouter.json");
+        private string ConnectionFilePath => Path.Combine(_storeDir, "signalrouter.json");
 
         private void StartGateway(
             IReadOnlyList<ManifestEntry> manifest,
             Action<GatewayOptions> configure = null
         )
         {
-            world = CatalogSampleWorldInstance.Create(store: store, manifest: manifest);
+            _world = CatalogSampleWorldInstance.Create(store: _store, manifest: manifest);
             var options = new GatewayOptions { Port = 0, ConnectionFilePath = ConnectionFilePath };
             configure?.Invoke(options);
-            gateway = new GatewayHost(world, options);
-            gateway.Start();
+            _gateway = new GatewayHost(_world, options);
+            _gateway.Start();
         }
 
         private void StopGateway()
         {
-            gateway.Dispose();
-            gateway = null;
-            world.Host.TearDown();
-            world = null;
+            _gateway.Dispose();
+            _gateway = null;
+            _world.Host.TearDown();
+            _world = null;
         }
 
         private IEnumerator DriveUntil(Func<bool> done)
@@ -365,8 +365,8 @@ namespace SignalRouter.Adapter.Unity.Tests
             var frames = 0;
             while (!done() && frames++ < 3000)
             {
-                world.Host.PumpHost.DriveFrame();
-                gateway.ProcessPending();
+                _world.Host.PumpHost.DriveFrame();
+                _gateway.ProcessPending();
                 yield return null;
             }
 
@@ -383,8 +383,8 @@ namespace SignalRouter.Adapter.Unity.Tests
             bool auth = true
         )
         {
-            var url = gateway.Url + path;
-            var token = gateway.Token;
+            var url = _gateway.Url + path;
+            var token = _gateway.Token;
             return Task.Run(() =>
             {
                 var request = (HttpWebRequest)WebRequest.Create(url);
@@ -428,8 +428,8 @@ namespace SignalRouter.Adapter.Unity.Tests
             {
                 return new HttpResult
                 {
-                    Status = (int)response.StatusCode,
-                    Body = reader.ReadToEnd(),
+                    _status = (int)response.StatusCode,
+                    _body = reader.ReadToEnd(),
                 };
             }
         }

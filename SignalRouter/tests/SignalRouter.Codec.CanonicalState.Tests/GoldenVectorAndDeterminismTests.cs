@@ -21,12 +21,12 @@ public sealed class GoldenVectorAndDeterminismTests
     private const string Vector2Sha256 =
         "77ca21927ef0f1ddf361a9ceddc08e6aadf2a65ea82cd964a7d032280488455a";
 
-    private static readonly CanonicalStateCodec Codec = new();
+    private static readonly CanonicalStateCodec _codec = new();
 
     [Test]
     public void TheMinimalVectorEncodesByteExactly()
     {
-        var result = Codec.Encode(CodecFixtures.Minimal());
+        var result = _codec.Encode(CodecFixtures.Minimal());
         Assert.That(CodecFixtures.ToHex(result.CopyPayload()), Is.EqualTo(Vector1Hex));
         Assert.That(CodecFixtures.ToHex(result.Id.Digest.ToArray()), Is.EqualTo(Vector1Sha256));
         Assert.That(result.Id.DigestAlgorithmId, Is.EqualTo("sha256"));
@@ -37,7 +37,7 @@ public sealed class GoldenVectorAndDeterminismTests
     [Test]
     public void TheRepresentativeVectorEncodesByteExactly()
     {
-        var result = Codec.Encode(CodecFixtures.Representative());
+        var result = _codec.Encode(CodecFixtures.Representative());
         Assert.That(CodecFixtures.ToHex(result.CopyPayload()), Is.EqualTo(Vector2Hex));
         Assert.That(CodecFixtures.ToHex(result.Id.Digest.ToArray()), Is.EqualTo(Vector2Sha256));
     }
@@ -45,8 +45,8 @@ public sealed class GoldenVectorAndDeterminismTests
     [Test]
     public void EncodingIsDeterministicAcrossInstancesAndInputOrder()
     {
-        var first = Codec.Encode(CodecFixtures.Representative());
-        var second = Codec.Encode(CodecFixtures.Representative());
+        var first = _codec.Encode(CodecFixtures.Representative());
+        var second = _codec.Encode(CodecFixtures.Representative());
         var permuted = new CanonicalStateCodec().Encode(
             CodecFixtures.Representative(permuteInputOrder: true)
         );
@@ -66,9 +66,9 @@ public sealed class GoldenVectorAndDeterminismTests
         // ADR 0012 のとおり、ペイロードに埋め込まれるのは射影のアイデンティティだけです。なので、
         // incarnation やリビジョンが違っても、変わっていない状態は同じ blob にアドレスし直されます
         // （guarantees.md §5.3 の再利用の前提です）。
-        var baseline = Codec.Encode(CodecFixtures.Minimal());
-        var laterRevision = Codec.Encode(CodecFixtures.Minimal(revision: new SourceRevision(999)));
-        var otherIncarnation = Codec.Encode(
+        var baseline = _codec.Encode(CodecFixtures.Minimal());
+        var laterRevision = _codec.Encode(CodecFixtures.Minimal(revision: new SourceRevision(999)));
+        var otherIncarnation = _codec.Encode(
             CodecFixtures.Minimal(incarnation: new RuntimeIncarnationId("incarnation-2"))
         );
 
@@ -80,10 +80,13 @@ public sealed class GoldenVectorAndDeterminismTests
     [Test]
     public void ProjectionIdentityLegsEachInfluenceTheContentId()
     {
-        var baseline = Codec.Encode(CodecFixtures.Minimal()).Id;
-        Assert.That(Codec.Encode(CodecFixtures.Minimal(view: "w")).Id, Is.Not.EqualTo(baseline));
-        Assert.That(Codec.Encode(CodecFixtures.Minimal(domain: "e")).Id, Is.Not.EqualTo(baseline));
-        Assert.That(Codec.Encode(CodecFixtures.Minimal(scope: "sub")).Id, Is.Not.EqualTo(baseline));
+        var baseline = _codec.Encode(CodecFixtures.Minimal()).Id;
+        Assert.That(_codec.Encode(CodecFixtures.Minimal(view: "w")).Id, Is.Not.EqualTo(baseline));
+        Assert.That(_codec.Encode(CodecFixtures.Minimal(domain: "e")).Id, Is.Not.EqualTo(baseline));
+        Assert.That(
+            _codec.Encode(CodecFixtures.Minimal(scope: "sub")).Id,
+            Is.Not.EqualTo(baseline)
+        );
     }
 
     [Test]
@@ -109,16 +112,16 @@ public sealed class GoldenVectorAndDeterminismTests
                 CompletenessMap.Complete
             );
 
-        var absent = Codec.Encode(WithAttribute(System.Array.Empty<MaterializedAttribute>()));
-        var nullValue = Codec.Encode(
+        var absent = _codec.Encode(WithAttribute(System.Array.Empty<MaterializedAttribute>()));
+        var nullValue = _codec.Encode(
             WithAttribute(
                 new[] { new MaterializedAttribute("a", FieldValue.Null, redacted: false) }
             )
         );
-        var redacted = Codec.Encode(
+        var redacted = _codec.Encode(
             WithAttribute(new[] { new MaterializedAttribute("a", default, redacted: true) })
         );
-        var emptyString = Codec.Encode(
+        var emptyString = _codec.Encode(
             WithAttribute(
                 new[] { new MaterializedAttribute("a", FieldValue.Of(""), redacted: false) }
             )
@@ -162,9 +165,9 @@ public sealed class GoldenVectorAndDeterminismTests
             );
 
         Assert.That(
-            CodecFixtures.ToHex(Codec.Encode(WithSourceField("ab", "c")).CopyPayload()),
+            CodecFixtures.ToHex(_codec.Encode(WithSourceField("ab", "c")).CopyPayload()),
             Is.Not.EqualTo(
-                CodecFixtures.ToHex(Codec.Encode(WithSourceField("a", "bc")).CopyPayload())
+                CodecFixtures.ToHex(_codec.Encode(WithSourceField("a", "bc")).CopyPayload())
             ),
             "framing keeps ('ab','c') and ('a','bc') apart by construction"
         );
@@ -200,20 +203,20 @@ public sealed class GoldenVectorAndDeterminismTests
         // -0.0 と 0.0 は別のペイロードです。これは許されています。ContentId が等しくないことは、
         // 何も意味しません（semantic-model.md §5、ADR 0012）。
         Assert.That(
-            Codec.Encode(WithFloat(-0.0)).Id,
-            Is.Not.EqualTo(Codec.Encode(WithFloat(0.0)).Id)
+            _codec.Encode(WithFloat(-0.0)).Id,
+            Is.Not.EqualTo(_codec.Encode(WithFloat(0.0)).Id)
         );
         Assert.That(
-            Codec.Encode(WithFloat(double.PositiveInfinity)).Id,
-            Is.Not.EqualTo(Codec.Encode(WithFloat(double.NegativeInfinity)).Id)
+            _codec.Encode(WithFloat(double.PositiveInfinity)).Id,
+            Is.Not.EqualTo(_codec.Encode(WithFloat(double.NegativeInfinity)).Id)
         );
     }
 
     [Test]
     public void RootTruncationAndAvailabilityAreDistinct()
     {
-        var complete = Codec.Encode(CodecFixtures.Minimal());
-        var truncated = Codec.Encode(
+        var complete = _codec.Encode(CodecFixtures.Minimal());
+        var truncated = _codec.Encode(
             new ObservationMaterialization(
                 CodecFixtures.Basis(),
                 ValueArray<MaterializedNode>.Empty,
@@ -258,8 +261,8 @@ public sealed class GoldenVectorAndDeterminismTests
                 CompletenessMap.Complete
             );
         Assert.That(
-            Codec.Encode(WithAvailability(true)).Id,
-            Is.Not.EqualTo(Codec.Encode(WithAvailability(false)).Id)
+            _codec.Encode(WithAvailability(true)).Id,
+            Is.Not.EqualTo(_codec.Encode(WithAvailability(false)).Id)
         );
     }
 }

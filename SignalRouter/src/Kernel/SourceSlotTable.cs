@@ -6,10 +6,10 @@ namespace SignalRouter.Kernel
 {
     internal sealed class SourceSlotTable
     {
-        private readonly Dictionary<StateSourceKey, StateSourceRegistration> registrations =
+        private readonly Dictionary<StateSourceKey, StateSourceRegistration> _registrations =
             new Dictionary<StateSourceKey, StateSourceRegistration>();
 
-        private readonly Dictionary<StateSourceKey, SourceDocument> documents =
+        private readonly Dictionary<StateSourceKey, SourceDocument> _documents =
             new Dictionary<StateSourceKey, SourceDocument>();
 
         internal void Register(StateSourceRegistration registration)
@@ -19,7 +19,7 @@ namespace SignalRouter.Kernel
                 throw new ArgumentNullException(nameof(registration));
             }
 
-            if (registrations.ContainsKey(registration.Key))
+            if (_registrations.ContainsKey(registration.Key))
             {
                 throw new ArgumentException(
                     "Duplicate state-source key; uniqueness is enforced at registration (semantic-model.md 8).",
@@ -27,7 +27,7 @@ namespace SignalRouter.Kernel
                 );
             }
 
-            registrations.Add(registration.Key, registration);
+            _registrations.Add(registration.Key, registration);
         }
 
         internal bool TryGetRegistration(
@@ -35,14 +35,14 @@ namespace SignalRouter.Kernel
             out StateSourceRegistration registration
         )
         {
-            return registrations.TryGetValue(key, out registration!);
+            return _registrations.TryGetValue(key, out registration!);
         }
 
         internal ValueArray<StateSourceBinding> SnapshotBindings()
         {
-            var bindings = new StateSourceBinding[registrations.Count];
+            var bindings = new StateSourceBinding[_registrations.Count];
             var index = 0;
-            foreach (var registration in registrations.Values)
+            foreach (var registration in _registrations.Values)
             {
                 bindings[index++] = new StateSourceBinding(
                     registration.Key,
@@ -64,7 +64,7 @@ namespace SignalRouter.Kernel
         )
         {
             if (
-                !registrations.TryGetValue(key, out var registration)
+                !_registrations.TryGetValue(key, out var registration)
                 || registration.SourceClass != StateSourceClass.RevisionBound
             )
             {
@@ -109,7 +109,7 @@ namespace SignalRouter.Kernel
                 }
             }
 
-            documents[key] = new SourceDocument(ValueArray<NamedField>.From(retained));
+            _documents[key] = new SourceDocument(ValueArray<NamedField>.From(retained));
             store.AdvanceRevision();
             return true;
         }
@@ -133,14 +133,14 @@ namespace SignalRouter.Kernel
 
         internal bool TryGetDocument(StateSourceKey key, out SourceDocument document)
         {
-            return documents.TryGetValue(key, out document!);
+            return _documents.TryGetValue(key, out document!);
         }
 
-        internal IEnumerable<StateSourceRegistration> Registrations => registrations.Values;
+        internal IEnumerable<StateSourceRegistration> Registrations => _registrations.Values;
 
         internal bool HasSampledVisibleTo(ViewFamily family)
         {
-            foreach (var registration in registrations.Values)
+            foreach (var registration in _registrations.Values)
             {
                 if (registration.SourceClass != StateSourceClass.Sampled)
                 {

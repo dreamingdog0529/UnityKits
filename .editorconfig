@@ -216,30 +216,17 @@ dotnet_diagnostic.CA1816.severity = none
 # per-library sections raise this to error as each library graduates)
 dotnet_diagnostic.IDE1006.severity = warning
 
-# SignalRouter graduation debt (Task 7): rules newly enabled by
-# AnalysisLevel=latest-recommended that SignalRouter code does not yet pass,
-# plus IDE1006 (its naming graduation is Task 7, not Task 1). The severities
-# below keep them warnings outside SignalRouter; inside SignalRouter the
-# matching WarningsNotAsErrors list in SignalRouter/Directory.Build.props
-# carries the TreatWarningsAsErrors exemption. Task 7 fixes the code or
-# re-decides each rule and removes both lists.
+# SignalRouter graduation (Task 7): three rules stay warnings by decision.
+# CA1000: the static members of ValueArray<T> are its core API shape.
+# CA1711: NodeAttribute / MaterializedAttribute are domain nouns (not
+# System.Attribute) and their public type names are the specification.
+# CA1720: the enum members String / Integer / Float name serialized value
+# kinds. None of the three can be fixed without an API / format decision;
+# they are recorded in the rollout ledger and stay warnings here (and in
+# SignalRouter's WarningsNotAsErrors) until such a decision is made.
 dotnet_diagnostic.CA1000.severity = warning
-dotnet_diagnostic.CA1001.severity = warning
-dotnet_diagnostic.CA1051.severity = warning
-dotnet_diagnostic.CA1305.severity = warning
-dotnet_diagnostic.CA1310.severity = warning
-dotnet_diagnostic.CA1510.severity = warning
-dotnet_diagnostic.CA1707.severity = warning
 dotnet_diagnostic.CA1711.severity = warning
 dotnet_diagnostic.CA1720.severity = warning
-dotnet_diagnostic.CA1725.severity = warning
-dotnet_diagnostic.CA1806.severity = warning
-dotnet_diagnostic.CA1850.severity = warning
-dotnet_diagnostic.CA1859.severity = warning
-dotnet_diagnostic.CA1861.severity = warning
-dotnet_diagnostic.CA1872.severity = warning
-dotnet_diagnostic.CA2249.severity = warning
-dotnet_diagnostic.CA2263.severity = warning
 
 
 #Remove unnecessary suppression
@@ -305,6 +292,12 @@ indent_size = 2
 
 # EaseChain graduation (Task 6): naming is an error under EaseChain/
 [EaseChain/**/*.cs]
+dotnet_naming_rule.camel_case_for_private_internal_fields.severity = error
+dotnet_naming_rule.constant_fields_should_be_pascal_case.severity = error
+dotnet_diagnostic.IDE1006.severity = error
+
+# SignalRouter graduation (Task 7): naming is an error under SignalRouter/
+[SignalRouter/**/*.cs]
 dotnet_naming_rule.camel_case_for_private_internal_fields.severity = error
 dotnet_naming_rule.constant_fields_should_be_pascal_case.severity = error
 dotnet_diagnostic.IDE1006.severity = error

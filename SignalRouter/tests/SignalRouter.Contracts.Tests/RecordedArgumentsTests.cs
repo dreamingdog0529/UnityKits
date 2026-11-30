@@ -6,9 +6,9 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class RecordedArgumentsTests
 {
-    private static readonly byte[] Key = Encoding.UTF8.GetBytes("incarnation-key-a");
+    private static readonly byte[] _key = Encoding.UTF8.GetBytes("incarnation-key-a");
 
-    private static readonly ArgumentSchema Schema = new(
+    private static readonly ArgumentSchema _schema = new(
         ValueArray<ArgumentField>.From(
             new[]
             {
@@ -33,7 +33,7 @@ public sealed class RecordedArgumentsTests
         new(ValueArray<NamedField>.From(fields));
 
     private static RecordedArguments Project(InvocationPayload payload) =>
-        InvocationCanonicalizer.Project(TestData.Capability, payload, Schema, Key);
+        InvocationCanonicalizer.Project(TestData.Capability, payload, _schema, _key);
 
     [Test]
     public void TheProjectionRedigestsToTheCanonicalArgumentDigest()
@@ -47,8 +47,8 @@ public sealed class RecordedArgumentsTests
             TestData.Capability,
             TestData.KeyedTarget("save"),
             payload,
-            Schema,
-            Key
+            _schema,
+            _key
         );
 
         var recorded = Project(payload);
@@ -106,8 +106,8 @@ public sealed class RecordedArgumentsTests
                         TestData.Capability,
                         TestData.KeyedTarget("save"),
                         payload,
-                        Schema,
-                        Key
+                        _schema,
+                        _key
                     )
                     .Arguments
             )
@@ -147,7 +147,7 @@ public sealed class RecordedArgumentsTests
             InvocationCanonicalizer.Project(
                 TestData.Capability,
                 Payload(new NamedField("value", FieldValue.Of("x"))),
-                Schema,
+                _schema,
                 Array.Empty<byte>()
             )
         );

@@ -23,10 +23,13 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
   </PropertyGroup>
   <PropertyGroup>
-    <!-- Task 7 graduation debt: diagnostics newly enabled by the root
-         .editorconfig / AnalysisLevel=latest-recommended that this code does
-         not pass yet. Exempted from TreatWarningsAsErrors until Task 7
-         fixes the code or re-decides each rule; remove ids as they clear. -->
-    <WarningsNotAsErrors>CA1000;CA1305;CA1711;CA1720;CA1859;CA2249;IDE1006;CA1001;CA1051;CA1310;CA1707;CA1725;CA1806;CA1850;CA1861;CA1872;CA2263;CA1510</WarningsNotAsErrors>
+    <!-- Task 7 で据え置いた3規則だけを TreatWarningsAsErrors から外す。
+         CA1000: ValueArray<T> の静的メンバーは中核 API の形そのもの。
+         CA1711: NodeAttribute / MaterializedAttribute は System.Attribute
+         ではなくドメインの名詞で、公開型名がそのまま仕様。
+         CA1720: 列挙子 String / Integer / Float はシリアライズされる値の
+         種別名。いずれも API / フォーマットの判断なしに直せないため、
+         警告のまま残す（ロールアウト台帳に記録）。 -->
+    <WarningsNotAsErrors>CA1000;CA1711;CA1720</WarningsNotAsErrors>
   </PropertyGroup>
 </Project>

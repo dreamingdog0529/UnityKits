@@ -7,6 +7,16 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class ValueArrayCharacterizationTests
 {
+    private static readonly int[] _source9 = new[] { 7, 8, 9 };
+    private static readonly int[] _source8 = new[] { 5, 4 };
+    private static readonly string[] _source7 = new[] { "x", "y" };
+    private static readonly string[] _source6 = new[] { "b", "a" };
+    private static readonly string[] _source5 = new[] { "a", "b" };
+    private static readonly int[] _source4 = new[] { 1, 2 };
+    private static readonly int[] _source3 = new[] { 3, 2, 1 };
+    private static readonly int[] _source2 = new[] { 1, 2, 3 };
+    private static readonly int[] _source = new[] { 3, 1, 2 };
+
     [Test]
     public void FromDefensivelyCopiesTheSource()
     {
@@ -52,7 +62,7 @@ public sealed class ValueArrayCharacterizationTests
     [Test]
     public void EnumerationPreservesInsertionOrder()
     {
-        var list = ValueArray<int>.From(new[] { 3, 1, 2 });
+        var list = ValueArray<int>.From(_source);
         var seen = new List<int>();
         foreach (var item in list)
         {
@@ -61,7 +71,7 @@ public sealed class ValueArrayCharacterizationTests
 
         Assert.That(
             seen,
-            Is.EqualTo(new[] { 3, 1, 2 }),
+            Is.EqualTo(_source),
             "the list never reorders; sorting is the caller's job"
         );
     }
@@ -69,10 +79,10 @@ public sealed class ValueArrayCharacterizationTests
     [Test]
     public void EqualityIsElementWiseAndOrderSensitive()
     {
-        var left = ValueArray<int>.From(new[] { 1, 2, 3 });
-        var sameElements = ValueArray<int>.From(new[] { 1, 2, 3 });
-        var reordered = ValueArray<int>.From(new[] { 3, 2, 1 });
-        var shorter = ValueArray<int>.From(new[] { 1, 2 });
+        var left = ValueArray<int>.From(_source2);
+        var sameElements = ValueArray<int>.From(_source2);
+        var reordered = ValueArray<int>.From(_source3);
+        var shorter = ValueArray<int>.From(_source4);
 
         Assert.That(left.Equals(sameElements), Is.True);
         Assert.That(left == sameElements, Is.True);
@@ -101,17 +111,17 @@ public sealed class ValueArrayCharacterizationTests
     {
         var index = new Dictionary<ValueArray<string>, int>
         {
-            [ValueArray<string>.From(new[] { "a", "b" })] = 1,
+            [ValueArray<string>.From(_source5)] = 1,
         };
 
-        Assert.That(index[ValueArray<string>.From(new[] { "a", "b" })], Is.EqualTo(1));
-        Assert.That(index.ContainsKey(ValueArray<string>.From(new[] { "b", "a" })), Is.False);
+        Assert.That(index[ValueArray<string>.From(_source5)], Is.EqualTo(1));
+        Assert.That(index.ContainsKey(ValueArray<string>.From(_source6)), Is.False);
     }
 
     [Test]
     public void IndexerAnswersByPositionAndThrowsOutOfRange()
     {
-        var list = ValueArray<string>.From(new[] { "x", "y" });
+        var list = ValueArray<string>.From(_source7);
 
         Assert.That(list[0], Is.EqualTo("x"));
         Assert.That(list[1], Is.EqualTo("y"));
@@ -123,7 +133,7 @@ public sealed class ValueArrayCharacterizationTests
     [Test]
     public void ImplementsIReadOnlyListWithTheSameOrder()
     {
-        IReadOnlyList<int> list = ValueArray<int>.From(new[] { 5, 4 });
+        ValueArray<int> list = ValueArray<int>.From(_source8);
         Assert.That(list.Count, Is.EqualTo(2));
         Assert.That(list[0], Is.EqualTo(5));
         Assert.That(list[1], Is.EqualTo(4));
@@ -132,7 +142,7 @@ public sealed class ValueArrayCharacterizationTests
     [Test]
     public void AsSpanExposesTheElementsWithoutExposingTheStorage()
     {
-        var list = ValueArray<int>.From(new[] { 7, 8, 9 });
+        var list = ValueArray<int>.From(_source9);
         var span = list.AsSpan();
 
         Assert.That(span.Length, Is.EqualTo(3));

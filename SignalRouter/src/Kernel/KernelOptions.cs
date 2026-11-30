@@ -53,7 +53,7 @@ namespace SignalRouter.Kernel
 
     public sealed class KernelOptions
     {
-        private readonly Dictionary<string, SecurityDomainId> domainsByKind;
+        private readonly Dictionary<string, SecurityDomainId> _domainsByKind;
 
         public KernelOptions(
             IMonotonicClock monotonicClock,
@@ -148,10 +148,10 @@ namespace SignalRouter.Kernel
             Array.Copy(redactionKey, copy, redactionKey.Length);
             RedactionKey = copy;
 
-            domainsByKind = new Dictionary<string, SecurityDomainId>(StringComparer.Ordinal);
+            _domainsByKind = new Dictionary<string, SecurityDomainId>(StringComparer.Ordinal);
             foreach (var binding in principalDomains)
             {
-                if (domainsByKind.ContainsKey(binding.PrincipalKind))
+                if (_domainsByKind.ContainsKey(binding.PrincipalKind))
                 {
                     throw new ArgumentException(
                         "Principal kinds must be bound at most once.",
@@ -159,7 +159,7 @@ namespace SignalRouter.Kernel
                     );
                 }
 
-                domainsByKind.Add(binding.PrincipalKind, binding.Domain);
+                _domainsByKind.Add(binding.PrincipalKind, binding.Domain);
             }
 
             RecordDomain = recordDomain;
@@ -259,7 +259,7 @@ namespace SignalRouter.Kernel
                 throw new ArgumentNullException(nameof(principal));
             }
 
-            return domainsByKind.TryGetValue(principal.Kind, out domain);
+            return _domainsByKind.TryGetValue(principal.Kind, out domain);
         }
     }
 }

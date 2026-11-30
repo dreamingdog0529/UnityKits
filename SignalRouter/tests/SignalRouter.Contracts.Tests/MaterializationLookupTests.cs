@@ -4,7 +4,8 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class MaterializationLookupTests
 {
-    private static readonly ViewContractRef View = new(
+    private static readonly string[] _source = new[] { "secretField" };
+    private static readonly ViewContractRef _view = new(
         new ViewContractId("agent-standard"),
         new ContractVersion(1, 0)
     );
@@ -17,7 +18,7 @@ public sealed class MaterializationLookupTests
         var basis = new ObservationBasis(
             new RuntimeIncarnationId("incarnation-1"),
             new SourceRevision(3),
-            View,
+            _view,
             new SecurityDomainId("agent-domain"),
             "root"
         );
@@ -45,7 +46,7 @@ public sealed class MaterializationLookupTests
             sourceOmission.HasValue
                 ? ValueArray<NamedField>.Empty
                 : ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(5L)) }),
-            ValueArray<string>.From(new[] { "secretField" }),
+            ValueArray<string>.From(_source),
             sourceOmission
         );
         return new MaterializationLookup(

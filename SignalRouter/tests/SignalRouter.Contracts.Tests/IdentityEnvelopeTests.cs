@@ -5,6 +5,8 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class IdentityEnvelopeTests
 {
+    private static readonly string[] _expected = new[] { "HumanDirected", "Automation", "Unknown" };
+
     [Test]
     public void ContinuationCausalityCarriesAllThreeBindingComponents()
     {
@@ -99,9 +101,6 @@ public sealed class IdentityEnvelopeTests
     [Test]
     public void ProvenanceIsAClosedThreeValueVocabulary()
     {
-        Assert.That(
-            Enum.GetNames<Provenance>(),
-            Is.EqualTo(new[] { "HumanDirected", "Automation", "Unknown" })
-        );
+        Assert.That(Enum.GetNames<Provenance>(), Is.EqualTo(_expected));
     }
 }

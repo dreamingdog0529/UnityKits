@@ -10,12 +10,12 @@ namespace SignalRouter.Adapter.Unity.Tests
 {
     public sealed class SampleButtonControl : ControlBase
     {
-        private readonly SampleButtonState state;
+        private readonly SampleButtonState _state;
 
         public SampleButtonControl(SampleButtonState state)
             : base("sample-button")
         {
-            this.state = state ?? throw new ArgumentNullException(nameof(state));
+            this._state = state ?? throw new ArgumentNullException(nameof(state));
         }
 
         public override ControlDescriptor Describe() =>
@@ -23,8 +23,8 @@ namespace SignalRouter.Adapter.Unity.Tests
                 "sample-button",
                 ControlKind.Button,
                 ControlOperations.Invoke | ControlOperations.SetValue | ControlOperations.Close,
-                interactable: !state.Closed,
-                value: FieldValue.Of(state.Label),
+                interactable: !_state.Closed,
+                value: FieldValue.Of(_state.Label),
                 label: "Sample button",
                 valueFormat: new ValueFormat(
                     new[] { FieldValueKind.String },
@@ -35,7 +35,7 @@ namespace SignalRouter.Adapter.Unity.Tests
 
         public override bool TryInvoke(out string error)
         {
-            state.InvokeCount++;
+            _state.InvokeCount++;
             error = null;
             return true;
         }
@@ -48,14 +48,14 @@ namespace SignalRouter.Adapter.Unity.Tests
                 return false;
             }
 
-            state.Label = value.AsString;
+            _state.Label = value.AsString;
             error = null;
             return true;
         }
 
         public override bool TryClose(out string error)
         {
-            state.Closed = true;
+            _state.Closed = true;
             error = null;
             return true;
         }
@@ -63,7 +63,7 @@ namespace SignalRouter.Adapter.Unity.Tests
 
     public sealed class SampleSliderControl : ControlBase
     {
-        private readonly SliderSpec spec = new SliderSpec(0, 10, 0.5);
+        private readonly SliderSpec _spec = new SliderSpec(0, 10, 0.5);
 
         public SampleSliderControl()
             : base("sample-slider") { }
@@ -78,12 +78,12 @@ namespace SignalRouter.Adapter.Unity.Tests
                 interactable: true,
                 value: FieldValue.Of(Current),
                 label: "Sample slider",
-                spec: spec
+                spec: _spec
             );
 
         public override bool TrySetValue(FieldValue value, out string error)
         {
-            if (!spec.TryNormalize(value, out var normalized, out error))
+            if (!_spec.TryNormalize(value, out var normalized, out error))
             {
                 return false;
             }
@@ -95,7 +95,7 @@ namespace SignalRouter.Adapter.Unity.Tests
 
     public sealed class SampleCatalog : ControlCatalog
     {
-        private readonly IReadOnlyList<ManifestEntry> manifest;
+        private readonly IReadOnlyList<ManifestEntry> _manifest;
 
         public SampleCatalog(IReadOnlyList<ManifestEntry> manifest)
             : base(
@@ -109,7 +109,7 @@ namespace SignalRouter.Adapter.Unity.Tests
                 )
             )
         {
-            this.manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
+            this._manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
         }
 
         protected override void RegisterAdditionalBootstrap(IBootstrapRegistry bootstrap)
@@ -160,9 +160,9 @@ namespace SignalRouter.Adapter.Unity.Tests
                 )
             );
 
-            if (manifest.Count > 0)
+            if (_manifest.Count > 0)
             {
-                EnvironmentManifest.RegisterSource(bootstrap, manifest);
+                EnvironmentManifest.RegisterSource(bootstrap, _manifest);
             }
         }
     }
@@ -298,11 +298,11 @@ namespace SignalRouter.Adapter.Unity.Tests
 
     public sealed class CatalogReplayEnvironmentFactory : IReplayEnvironmentFactory
     {
-        private readonly IReadOnlyList<ManifestEntry> manifest;
+        private readonly IReadOnlyList<ManifestEntry> _manifest;
 
         public CatalogReplayEnvironmentFactory(IReadOnlyList<ManifestEntry> manifest)
         {
-            this.manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
+            this._manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
         }
 
         public IReplayEnvironment Create(RecordingOpened opened, IEvidenceCoordinator evidence)
@@ -317,7 +317,7 @@ namespace SignalRouter.Adapter.Unity.Tests
                 throw new ArgumentNullException(nameof(evidence));
             }
 
-            var instance = CatalogSampleWorldInstance.Create(evidence, store: null, manifest);
+            var instance = CatalogSampleWorldInstance.Create(evidence, store: null, _manifest);
             for (var frame = 0; frame < 120; frame++)
             {
                 instance.Host.PumpHost.DriveFrame();
@@ -332,34 +332,34 @@ namespace SignalRouter.Adapter.Unity.Tests
 
         private sealed class CatalogReplayEnvironment : IReplayEnvironment
         {
-            private readonly CatalogSampleWorldInstance world;
+            private readonly CatalogSampleWorldInstance _world;
 
             internal CatalogReplayEnvironment(CatalogSampleWorldInstance world)
             {
-                this.world = world;
+                this._world = world;
             }
 
-            public KernelRuntime Runtime => world.Host.Runtime;
+            public KernelRuntime Runtime => _world.Host.Runtime;
 
             public bool Advance()
             {
-                world.Host.PumpHost.DriveFrame();
-                return world.Host.PumpHost.LastFrameHadWork;
+                _world.Host.PumpHost.DriveFrame();
+                return _world.Host.PumpHost.LastFrameHadWork;
             }
 
             public void AdvanceAdmissionOnly()
             {
-                world.Host.Runtime.Pump(
+                _world.Host.Runtime.Pump(
                     new PumpBudget(
                         1,
                         long.MaxValue,
-                        world.Host.PumpHost.LogicalNow,
+                        _world.Host.PumpHost.LogicalNow,
                         FramePhase.Update
                     )
                 );
             }
 
-            public void Dispose() => world.Host.TearDown();
+            public void Dispose() => _world.Host.TearDown();
         }
     }
 }

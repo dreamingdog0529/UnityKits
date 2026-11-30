@@ -16,35 +16,35 @@ namespace SignalRouter.Benchmarks;
 public class IdlePumpBenchmarks
 {
     [Params(0, 4096)]
-    public int RetainedTerminals;
+    public int RetainedTerminals { get; set; }
 
-    private BenchWorld world = default!;
+    private BenchWorld _world = default!;
 
     [GlobalSetup]
     public void Setup()
     {
-        world = BenchWorld.Create(nodeCount: 64, withCodec: true);
-        world.FillTerminals(RetainedTerminals);
-        world.PumpUntilIdle();
+        _world = BenchWorld.Create(nodeCount: 64, withCodec: true);
+        _world.FillTerminals(RetainedTerminals);
+        _world.PumpUntilIdle();
     }
 
     [Benchmark]
-    public PumpReport IdlePump() => world.Pump();
+    public PumpReport IdlePump() => _world.Pump();
 }
 
 [MemoryDiagnoser]
 public class SubmitToTerminalBenchmarks
 {
-    private BenchWorld world = default!;
+    private BenchWorld _world = default!;
 
     [IterationSetup]
     public void IterationSetup()
     {
-        world = BenchWorld.Create(nodeCount: 64, withCodec: true);
+        _world = BenchWorld.Create(nodeCount: 64, withCodec: true);
         // 最初のチェックポイントを落ち着かせておきます（ブートストラップのリビジョンは
         // 最初の pump で実体化とエンコードが走るので、それを済ませてから測ることで、
         // 計測区間には submit の仕事だけが入るようにします。
-        world.PumpUntilIdle();
+        _world.PumpUntilIdle();
     }
 
     [Benchmark(OperationsPerInvoke = 512)]
@@ -52,8 +52,8 @@ public class SubmitToTerminalBenchmarks
     {
         for (var i = 0; i < 512; i++)
         {
-            world.SubmitOne();
-            world.PumpUntilIdle();
+            _world.SubmitOne();
+            _world.PumpUntilIdle();
         }
     }
 }
@@ -62,27 +62,27 @@ public class SubmitToTerminalBenchmarks
 public class SnapshotBenchmarks
 {
     [Params(64, 512, 2048)]
-    public int Nodes;
+    public int Nodes { get; set; }
 
     [Params(true, false)]
-    public bool WithCodec;
+    public bool WithCodec { get; set; }
 
-    private BenchWorld world = default!;
+    private BenchWorld _world = default!;
 
     [GlobalSetup]
     public void Setup()
     {
-        world = BenchWorld.Create(Nodes, WithCodec);
-        world.VerifySnapshotSucceeds(Nodes);
+        _world = BenchWorld.Create(Nodes, WithCodec);
+        _world.VerifySnapshotSucceeds(Nodes);
     }
 
     [Benchmark]
     public void PinAndRelease()
     {
-        var operation = world.RequestSnapshot();
-        world.PumpUntilIdle();
-        world.ReleaseSnapshot(operation);
-        world.PumpUntilIdle();
+        var operation = _world.RequestSnapshot();
+        _world.PumpUntilIdle();
+        _world.ReleaseSnapshot(operation);
+        _world.PumpUntilIdle();
     }
 }
 
@@ -90,11 +90,11 @@ public class SnapshotBenchmarks
 public class CanonicalEncodeBenchmarks
 {
     [Params(64, 512, 2048)]
-    public int Nodes;
+    public int Nodes { get; set; }
 
-    private readonly CanonicalStateCodec codec = new();
+    private readonly CanonicalStateCodec _codec = new();
 
-    private ObservationMaterialization materialization = default!;
+    private ObservationMaterialization _materialization = default!;
 
     [GlobalSetup]
     public void Setup()
@@ -125,7 +125,7 @@ public class CanonicalEncodeBenchmarks
             );
         }
 
-        materialization = new ObservationMaterialization(
+        _materialization = new ObservationMaterialization(
             new ObservationBasis(
                 new RuntimeIncarnationId("bench-incarnation"),
                 new SourceRevision(7),
@@ -156,28 +156,28 @@ public class CanonicalEncodeBenchmarks
     }
 
     [Benchmark]
-    public CanonicalStateResult Encode() => codec.Encode(materialization);
+    public CanonicalStateResult Encode() => _codec.Encode(_materialization);
 }
 
 [MemoryDiagnoser]
 public class WaitReevaluationBenchmarks
 {
     [Params(1, 256)]
-    public int ArmedWaits;
+    public int ArmedWaits { get; set; }
 
-    private BenchWorld world = default!;
+    private BenchWorld _world = default!;
 
     [GlobalSetup]
     public void Setup()
     {
-        world = BenchWorld.Create(nodeCount: 256, withCodec: true);
-        world.ArmWaits(ArmedWaits);
+        _world = BenchWorld.Create(nodeCount: 256, withCodec: true);
+        _world.ArmWaits(ArmedWaits);
     }
 
     [Benchmark]
     public void PublishAndReevaluate()
     {
-        world.PublishInventory(5);
-        world.PumpUntilIdle();
+        _world.PublishInventory(5);
+        _world.PumpUntilIdle();
     }
 }

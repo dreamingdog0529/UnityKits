@@ -13,8 +13,8 @@ public sealed class WaitAssertionAndSourceTests
         var fixture = new KernelFixture();
         var observer = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: 1000,
             observer
         );
@@ -42,8 +42,8 @@ public sealed class WaitAssertionAndSourceTests
         var fixture = new KernelFixture();
         var observer = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: 150,
             observer
         );
@@ -64,8 +64,8 @@ public sealed class WaitAssertionAndSourceTests
         var fixture = new KernelFixture();
         var observer = new RecordingWaitObserver();
         var operation = fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: 1000,
             observer
         );
@@ -86,7 +86,7 @@ public sealed class WaitAssertionAndSourceTests
         var observer = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
             new PredicateContractRef(new PredicateContractId("nope"), new ContractVersion(1, 0)),
-            KernelFixture.Agent,
+            KernelFixture._agent,
             timeoutAtLogicalTime: 1000,
             observer
         );
@@ -107,14 +107,14 @@ public sealed class WaitAssertionAndSourceTests
                 ValueArray<PredicateContractRef>.From(
                     new[]
                     {
-                        KernelFixture.LabelExists,
+                        KernelFixture._labelExists,
                         new PredicateContractRef(
                             new PredicateContractId("nope"),
                             new ContractVersion(1, 0)
                         ),
                     }
                 ),
-                KernelFixture.Agent,
+                KernelFixture._agent,
                 observer
             )
         );
@@ -170,7 +170,7 @@ public sealed class WaitAssertionAndSourceTests
         fixture.Runtime.Control.EvaluateAssertions(
             new AssertionBatch(
                 ValueArray<PredicateContractRef>.From(new[] { secretProbe }),
-                KernelFixture.Agent,
+                KernelFixture._agent,
                 observer
             )
         );

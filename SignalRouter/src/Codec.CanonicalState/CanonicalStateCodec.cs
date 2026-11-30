@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Security.Cryptography;
 using SignalRouter.Codec.Shared;
 using SignalRouter.Contracts;
@@ -509,7 +510,9 @@ namespace SignalRouter.Codec.CanonicalState
                     throw new CanonicalStateFormatException(
                         "UnknownValueTag",
                         tagStart,
-                        "Unknown value tag 0x" + tag.ToString("X2") + "."
+                        "Unknown value tag 0x"
+                            + tag.ToString("X2", CultureInfo.InvariantCulture)
+                            + "."
                     );
             }
         }

@@ -8,7 +8,7 @@ namespace SignalRouter.Codec.Recording
 {
     public sealed class ArtifactReadResult
     {
-        private readonly Dictionary<ContentId, byte[]> blobs;
+        private readonly Dictionary<ContentId, byte[]> _blobs;
 
         internal ArtifactReadResult(
             int majorVersion,
@@ -31,7 +31,7 @@ namespace SignalRouter.Codec.Recording
             Incarnation = incarnation;
             Profile = profile;
             Cuts = cuts;
-            this.blobs = blobs;
+            this._blobs = blobs;
             TruncatedTail = truncatedTail;
             IntegrityFailure = integrityFailure;
             IntegrityDetail = integrityDetail;
@@ -77,7 +77,7 @@ namespace SignalRouter.Codec.Recording
 
         public bool TryGetBlob(ContentId id, out byte[] canonicalPayload)
         {
-            if (blobs.TryGetValue(id, out var stored))
+            if (_blobs.TryGetValue(id, out var stored))
             {
                 canonicalPayload = new byte[stored.Length];
                 Array.Copy(stored, canonicalPayload, stored.Length);

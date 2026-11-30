@@ -4,12 +4,12 @@ namespace SignalRouter.Contracts
 {
     public readonly struct RecordingCloseReason : IEquatable<RecordingCloseReason>
     {
-        private readonly IncompleteReason reason;
+        private readonly IncompleteReason _reason;
 
         private RecordingCloseReason(bool completed, IncompleteReason reason)
         {
             IsCompleted = completed;
-            this.reason = reason;
+            this._reason = reason;
         }
 
         public static RecordingCloseReason Completed => new RecordingCloseReason(true, default);
@@ -27,25 +27,25 @@ namespace SignalRouter.Contracts
             return new RecordingCloseReason(false, reason);
         }
 
-        public bool IsDefault => !IsCompleted && reason.IsDefault;
+        public bool IsDefault => !IsCompleted && _reason.IsDefault;
 
         public bool IsCompleted { get; }
 
         public IncompleteReason Reason =>
-            !IsCompleted && !reason.IsDefault
-                ? reason
+            !IsCompleted && !_reason.IsDefault
+                ? _reason
                 : throw new InvalidOperationException("Only an Incomplete close carries a reason.");
 
         public bool Equals(RecordingCloseReason other) =>
-            IsCompleted == other.IsCompleted && reason.Equals(other.reason);
+            IsCompleted == other.IsCompleted && _reason.Equals(other._reason);
 
         public override bool Equals(object? obj) =>
             obj is RecordingCloseReason other && Equals(other);
 
         public override int GetHashCode() =>
-            ContractGrammar.CombineHashes(IsCompleted ? 1 : 0, reason.GetHashCode());
+            ContractGrammar.CombineHashes(IsCompleted ? 1 : 0, _reason.GetHashCode());
 
-        public override string ToString() => IsCompleted ? "Completed" : $"Incomplete({reason})";
+        public override string ToString() => IsCompleted ? "Completed" : $"Incomplete({_reason})";
 
         public static bool operator ==(RecordingCloseReason left, RecordingCloseReason right) =>
             left.Equals(right);

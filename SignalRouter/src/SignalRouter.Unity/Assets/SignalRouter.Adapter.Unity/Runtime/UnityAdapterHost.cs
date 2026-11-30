@@ -11,14 +11,14 @@ namespace SignalRouter.Adapter.Unity
 {
     public sealed class UnityAdapterHost
     {
-        private static int incarnationCounter;
+        private static int _incarnationCounter;
 
-        private readonly INodeSource nodeSource;
-        private readonly IIngressSource ingress;
-        private readonly UnityMonotonicClock clock;
-        private UnityPumpHost pumpHost;
-        private bool started;
-        private bool tornDown;
+        private readonly INodeSource _nodeSource;
+        private readonly IIngressSource _ingress;
+        private readonly UnityMonotonicClock _clock;
+        private UnityPumpHost _pumpHost;
+        private bool _started;
+        private bool _tornDown;
 
         private UnityAdapterHost(
             KernelRuntime runtime,
@@ -29,10 +29,10 @@ namespace SignalRouter.Adapter.Unity
         )
         {
             Runtime = runtime;
-            this.nodeSource = nodeSource;
-            this.ingress = ingress;
+            this._nodeSource = nodeSource;
+            this._ingress = ingress;
             ArtifactStore = artifactStore;
-            this.clock = clock;
+            this._clock = clock;
         }
 
         public KernelRuntime Runtime { get; }
@@ -40,7 +40,7 @@ namespace SignalRouter.Adapter.Unity
         public IArtifactStore ArtifactStore { get; }
 
         public UnityPumpHost PumpHost =>
-            pumpHost ?? throw new InvalidOperationException("The host is not started.");
+            _pumpHost ?? throw new InvalidOperationException("The host is not started.");
 
         public static UnityAdapterHost Create(
             UnityAdapterHostOptions options,
@@ -86,7 +86,7 @@ namespace SignalRouter.Adapter.Unity
                 );
             }
 
-            var incarnation = Interlocked.Increment(ref incarnationCounter);
+            var incarnation = Interlocked.Increment(ref _incarnationCounter);
             var runtime = new KernelRuntime(
                 new RuntimeIncarnationId(options.IncarnationPrefix + "-" + incarnation),
                 kernelOptions,
@@ -100,7 +100,7 @@ namespace SignalRouter.Adapter.Unity
 
         public void Start(IEffectExecutor executor)
         {
-            if (started)
+            if (_started)
             {
                 throw new InvalidOperationException("The host is already started.");
             }
@@ -110,38 +110,38 @@ namespace SignalRouter.Adapter.Unity
                 throw new ArgumentNullException(nameof(executor));
             }
 
-            started = true;
+            _started = true;
             Runtime.Start(executor);
-            pumpHost = new UnityPumpHost(clock, executor as IUnityEffectFrameHooks);
-            pumpHost.Attach(Runtime);
+            _pumpHost = new UnityPumpHost(_clock, executor as IUnityEffectFrameHooks);
+            _pumpHost.Attach(Runtime);
         }
 
         public void TearDown()
         {
-            if (tornDown)
+            if (_tornDown)
             {
                 return;
             }
 
-            tornDown = true;
+            _tornDown = true;
             Runtime.Control.TearDownIncarnation();
-            if (started)
+            if (_started)
             {
-                if (pumpHost.FrameOpen)
+                if (_pumpHost.FrameOpen)
                 {
-                    pumpHost.DriveLateUpdatePhase();
+                    _pumpHost.DriveLateUpdatePhase();
                 }
                 else
                 {
-                    pumpHost.DriveFrame();
+                    _pumpHost.DriveFrame();
                 }
             }
 
-            ingress.Detach();
-            nodeSource.Detach();
-            if (started)
+            _ingress.Detach();
+            _nodeSource.Detach();
+            if (_started)
             {
-                pumpHost.Detach();
+                _pumpHost.Detach();
             }
         }
     }

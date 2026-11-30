@@ -22,10 +22,7 @@ public static class AllocationMeter
         int measuredIterations = 256
     )
     {
-        if (operation == null)
-        {
-            throw new ArgumentNullException(nameof(operation));
-        }
+        ArgumentNullException.ThrowIfNull(operation);
 
         if (warmupIterations < 1 || measuredIterations < 1)
         {

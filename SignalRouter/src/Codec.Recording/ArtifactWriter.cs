@@ -7,22 +7,22 @@ namespace SignalRouter.Codec.Recording
 {
     public sealed class ArtifactWriter : IDisposable
     {
-        private readonly IArtifactStorage storage;
-        private readonly HashSet<ContentId> writtenBlobs = new HashSet<ContentId>();
-        private bool headerWritten;
+        private readonly IArtifactStorage _storage;
+        private readonly HashSet<ContentId> _writtenBlobs = new HashSet<ContentId>();
+        private bool _headerWritten;
 
         public ArtifactWriter(IArtifactStorage storage)
         {
-            this.storage = storage ?? throw new ArgumentNullException(nameof(storage));
+            this._storage = storage ?? throw new ArgumentNullException(nameof(storage));
         }
 
-        public long WrittenBytes => storage.WrittenBytes;
+        public long WrittenBytes => _storage.WrittenBytes;
 
-        public bool ContainsBlob(ContentId id) => writtenBlobs.Contains(id);
+        public bool ContainsBlob(ContentId id) => _writtenBlobs.Contains(id);
 
         public WriteAnswer WriteHeader(string artifactId, RuntimeIncarnationId incarnation)
         {
-            if (headerWritten)
+            if (_headerWritten)
             {
                 throw new InvalidOperationException("The header is written exactly once.");
             }
@@ -44,8 +44,8 @@ namespace SignalRouter.Codec.Recording
                 writer.WriteVaruint(RecordingSchema.MinorVersion);
                 writer.WriteString(artifactId);
                 writer.WriteString(incarnation.Value);
-                var answer = storage.Append(writer.WrittenSpan);
-                headerWritten = answer == WriteAnswer.Committed;
+                var answer = _storage.Append(writer.WrittenSpan);
+                _headerWritten = answer == WriteAnswer.Committed;
                 return answer;
             }
             finally
@@ -87,7 +87,7 @@ namespace SignalRouter.Codec.Recording
                 throw new ArgumentException("A blob requires a non-default ContentId.", nameof(id));
             }
 
-            if (writtenBlobs.Contains(id))
+            if (_writtenBlobs.Contains(id))
             {
                 return WriteAnswer.Committed;
             }
@@ -105,7 +105,7 @@ namespace SignalRouter.Codec.Recording
                 var answer = AppendRecord(RecordKind.Blob, writer.WrittenSpan, totalByteBudget);
                 if (answer == WriteAnswer.Committed)
                 {
-                    writtenBlobs.Add(id);
+                    _writtenBlobs.Add(id);
                 }
 
                 return answer;
@@ -131,14 +131,14 @@ namespace SignalRouter.Codec.Recording
                 throw new ArgumentException("A blob requires a non-default ContentId.", nameof(id));
             }
 
-            if (!writtenBlobs.Contains(baseId))
+            if (!_writtenBlobs.Contains(baseId))
             {
                 throw new InvalidOperationException(
                     "The delta base must already be in this artifact."
                 );
             }
 
-            if (writtenBlobs.Contains(id))
+            if (_writtenBlobs.Contains(id))
             {
                 return WriteAnswer.Committed;
             }
@@ -173,7 +173,7 @@ namespace SignalRouter.Codec.Recording
                     );
                     if (answer == WriteAnswer.Committed)
                     {
-                        writtenBlobs.Add(id);
+                        _writtenBlobs.Add(id);
                         wroteDelta = true;
                     }
 
@@ -278,7 +278,7 @@ namespace SignalRouter.Codec.Recording
             long totalByteBudget = long.MaxValue
         )
         {
-            if (!headerWritten)
+            if (!_headerWritten)
             {
                 throw new InvalidOperationException("The header precedes every record.");
             }
@@ -301,12 +301,12 @@ namespace SignalRouter.Codec.Recording
                 framing.WriteRaw((byte)(crc >> 8));
                 framing.WriteRaw((byte)crc);
                 framing.WriteRaw(RecordingSchema.CommitByte);
-                if (storage.WrittenBytes + framing.WrittenSpan.Length > totalByteBudget)
+                if (_storage.WrittenBytes + framing.WrittenSpan.Length > totalByteBudget)
                 {
                     return WriteAnswer.OverBudget;
                 }
 
-                return storage.Append(framing.WrittenSpan);
+                return _storage.Append(framing.WrittenSpan);
             }
             finally
             {
@@ -314,6 +314,6 @@ namespace SignalRouter.Codec.Recording
             }
         }
 
-        public void Dispose() => storage.Dispose();
+        public void Dispose() => _storage.Dispose();
     }
 }

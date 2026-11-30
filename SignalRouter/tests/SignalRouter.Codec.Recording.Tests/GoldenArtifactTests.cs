@@ -36,7 +36,7 @@ public sealed class GoldenArtifactTests
         }
 
         var actual = Convert.ToHexString(
-            store.ReadAll("golden", ArtifactRoundTripTests.Limits.MaxArtifactBytes)
+            store.ReadAll("golden", ArtifactRoundTripTests._limits.MaxArtifactBytes)
         );
         Assert.That(actual, Is.EqualTo(ExpectedHex));
     }
@@ -66,7 +66,7 @@ public sealed class GoldenArtifactTests
         }
 
         var hex = Convert.ToHexString(
-            store.ReadAll("prims", ArtifactRoundTripTests.Limits.MaxArtifactBytes)
+            store.ReadAll("prims", ArtifactRoundTripTests._limits.MaxArtifactBytes)
         );
         Assert.That(
             hex,

@@ -770,7 +770,7 @@ namespace SignalRouter.Contracts
             }
         }
 
-        private static IEnumerable<InteractionChain> CollectChains(ArtifactFacts facts)
+        private static List<InteractionChain> CollectChains(ArtifactFacts facts)
         {
             var chains = new Dictionary<RequestId, InteractionChain>();
             var order = new List<InteractionChain>();

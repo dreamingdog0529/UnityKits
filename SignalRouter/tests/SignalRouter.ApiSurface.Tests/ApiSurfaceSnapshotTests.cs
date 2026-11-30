@@ -8,7 +8,7 @@ namespace SignalRouter.ApiSurface.Tests;
 [TestFixture]
 public sealed class ApiSurfaceSnapshotTests
 {
-    private static readonly string[] AssemblyNames =
+    private static readonly string[] _assemblyNames =
     {
         "SignalRouter.AdapterSdk",
         "SignalRouter.Codec.CanonicalState",
@@ -22,7 +22,7 @@ public sealed class ApiSurfaceSnapshotTests
         "SignalRouter.Tck",
     };
 
-    [TestCaseSource(nameof(AssemblyNames))]
+    [TestCaseSource(nameof(_assemblyNames))]
     public void TheExportedSurfaceMatchesTheBaseline(string assemblyName)
     {
         var assembly = Assembly.Load(assemblyName);

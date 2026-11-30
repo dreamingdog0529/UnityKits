@@ -9,11 +9,11 @@ namespace SignalRouter.Comparison
         private const string StateMismatch = "StateMismatch";
         private const string ValueMismatch = "ValueMismatch";
 
-        private readonly ComparisonVocabulary vocabulary;
+        private readonly ComparisonVocabulary _vocabulary;
 
         public SemanticComparator(ComparisonVocabulary vocabulary)
         {
-            this.vocabulary = vocabulary ?? throw new ArgumentNullException(nameof(vocabulary));
+            this._vocabulary = vocabulary ?? throw new ArgumentNullException(nameof(vocabulary));
         }
 
         public ComparisonResult CompareState(
@@ -160,7 +160,7 @@ namespace SignalRouter.Comparison
         {
             for (var index = 0; index < fields.Count; index++)
             {
-                if (fields[index].IndexOf('/') >= 0)
+                if (fields[index].Contains('/'))
                 {
                     return true;
                 }
@@ -986,13 +986,13 @@ namespace SignalRouter.Comparison
                 Redacted,
             }
 
-            private readonly StateKind kind;
-            private readonly FieldValue value;
+            private readonly StateKind _kind;
+            private readonly FieldValue _value;
 
             private FieldState(StateKind kind, FieldValue value)
             {
-                this.kind = kind;
-                this.value = value;
+                this._kind = kind;
+                this._value = value;
             }
 
             internal static FieldState Value(FieldValue value) =>
@@ -1004,16 +1004,16 @@ namespace SignalRouter.Comparison
 
             internal static FieldState Redacted() => new FieldState(StateKind.Redacted, default);
 
-            internal bool IsValue => kind == StateKind.Value;
+            internal bool IsValue => _kind == StateKind.Value;
 
-            internal FieldValue ValueOf => value;
+            internal FieldValue ValueOf => _value;
 
-            internal bool SameStateAs(FieldState other) => kind == other.kind;
+            internal bool SameStateAs(FieldState other) => _kind == other._kind;
 
             internal string Render() =>
-                kind switch
+                _kind switch
                 {
-                    StateKind.Value => "value:" + value,
+                    StateKind.Value => "value:" + _value,
                     StateKind.Null => "null",
                     StateKind.Absent => "absent",
                     _ => "redacted",
@@ -1046,7 +1046,7 @@ namespace SignalRouter.Comparison
             var rule = FindNormalization(profile, path);
             if (rule != null)
             {
-                if (!vocabulary.TryGetNormalizer(rule.NormalizerCode, out var normalizer))
+                if (!_vocabulary.TryGetNormalizer(rule.NormalizerCode, out var normalizer))
                 {
                     // 知らない正規化コードが出たら比較を断ります。恒等だと
                     // 推測してしまうと、Equal の意味が変わってしまうからです。

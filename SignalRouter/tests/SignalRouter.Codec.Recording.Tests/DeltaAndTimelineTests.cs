@@ -9,15 +9,14 @@ namespace SignalRouter.Codec.Recording.Tests;
 
 public sealed class DeltaAndTimelineTests
 {
-    private static readonly PredicateContractRef Probe = new(
+    private static readonly PredicateContractRef _probe = new(
         new PredicateContractId("probe"),
         new ContractVersion(1, 0)
     );
 
     private static ContentId IdOf(byte[] payload)
     {
-        using var sha = SHA256.Create();
-        return new ContentId("sha256", 1, DigestValue.From(sha.ComputeHash(payload)));
+        return new ContentId("sha256", 1, DigestValue.From(SHA256.HashData(payload)));
     }
 
     private static byte[] Payload(int length, byte fill)
@@ -34,14 +33,14 @@ public sealed class DeltaAndTimelineTests
     private static ArtifactWriter Open(MemoryArtifactStore store, string id)
     {
         var writer = new ArtifactWriter(store.Create(id));
-        writer.WriteHeader(id, ArtifactRoundTripTests.Incarnation);
+        writer.WriteHeader(id, ArtifactRoundTripTests._incarnation);
         return writer;
     }
 
     private static ArtifactReadResult Read(MemoryArtifactStore store, string id) =>
         ArtifactReader.Read(
-            store.ReadAll(id, ArtifactRoundTripTests.Limits.MaxArtifactBytes),
-            ArtifactRoundTripTests.Limits
+            store.ReadAll(id, ArtifactRoundTripTests._limits.MaxArtifactBytes),
+            ArtifactRoundTripTests._limits
         );
 
     [Test]
@@ -213,7 +212,7 @@ public sealed class DeltaAndTimelineTests
                 writer.AppendTimeline(
                     TimelineRecord.WaitPoll(
                         new OperationId("wait-1"),
-                        Probe,
+                        _probe,
                         new SourceRevision(7)
                     ),
                     long.MaxValue
@@ -232,7 +231,7 @@ public sealed class DeltaAndTimelineTests
         Assert.That(read.Timeline.Count, Is.EqualTo(2));
         Assert.That(read.Timeline[0].Kind, Is.EqualTo(TimelineRecordKinds.WaitPoll));
         Assert.That(read.Timeline[0].Operation, Is.EqualTo(new OperationId("wait-1")));
-        Assert.That(read.Timeline[0].Predicate, Is.EqualTo(Probe));
+        Assert.That(read.Timeline[0].Predicate, Is.EqualTo(_probe));
         Assert.That(read.Timeline[0].Revision, Is.EqualTo(new SourceRevision(7)));
         Assert.That(read.Timeline[1].Kind, Is.EqualTo(TimelineRecordKinds.Gap));
         Assert.That(read.Timeline[1].DroppedCount, Is.EqualTo(3));
@@ -251,7 +250,7 @@ public sealed class DeltaAndTimelineTests
             writer.AppendTimeline(TimelineRecord.Gap(1), long.MaxValue);
         }
 
-        var clean = store.ReadAll("unknown", ArtifactRoundTripTests.Limits.MaxArtifactBytes);
+        var clean = store.ReadAll("unknown", ArtifactRoundTripTests._limits.MaxArtifactBytes);
         var kindString = System.Text.Encoding.ASCII.GetBytes("MysteryKind");
         var payload = new byte[1 + kindString.Length + 3];
         payload[0] = (byte)kindString.Length;
@@ -271,7 +270,7 @@ public sealed class DeltaAndTimelineTests
         framed[6 + payload.Length] = RecordingSchema.CommitByte;
 
         var extended = clean.Concat(framed).ToArray();
-        var read = ArtifactReader.Read(extended, ArtifactRoundTripTests.Limits);
+        var read = ArtifactReader.Read(extended, ArtifactRoundTripTests._limits);
         Assert.That(read.IntegrityFailure, Is.False, read.IntegrityDetail);
         Assert.That(read.TruncatedTail, Is.False);
         Assert.That(read.Timeline.Count, Is.EqualTo(1), "only the known kind decodes");
@@ -355,7 +354,7 @@ public sealed class DeltaAndTimelineTests
             Assert.That(wroteDelta, Is.True);
         }
 
-        var bytes = store.ReadAll("layout", ArtifactRoundTripTests.Limits.MaxArtifactBytes);
+        var bytes = store.ReadAll("layout", ArtifactRoundTripTests._limits.MaxArtifactBytes);
         var actual = bytes.Skip((int)headerAndBase).ToArray();
 
         var payload = EncodedContentId(result)
@@ -378,7 +377,7 @@ public sealed class DeltaAndTimelineTests
             writer.AppendTimeline(TimelineRecord.Gap(3), long.MaxValue);
         }
 
-        var bytes = store.ReadAll("gaplayout", ArtifactRoundTripTests.Limits.MaxArtifactBytes);
+        var bytes = store.ReadAll("gaplayout", ArtifactRoundTripTests._limits.MaxArtifactBytes);
         var actual = bytes.Skip((int)headerLength).ToArray();
 
         var kind = System.Text.Encoding.ASCII.GetBytes("TimelineGap");

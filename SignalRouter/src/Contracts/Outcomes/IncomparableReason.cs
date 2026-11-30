@@ -4,11 +4,11 @@ namespace SignalRouter.Contracts
 {
     public readonly struct IncomparableReason : IEquatable<IncomparableReason>
     {
-        private readonly string? value;
+        private readonly string? _value;
 
         public IncomparableReason(string value)
         {
-            this.value = ContractGrammar.ValidateCode(value, nameof(value));
+            this._value = ContractGrammar.ValidateCode(value, nameof(value));
         }
 
         public static IncomparableReason UnsupportedProfileVersion =>
@@ -45,10 +45,10 @@ namespace SignalRouter.Contracts
             return new IncomparableReason(reason.Value);
         }
 
-        public bool IsDefault => value == null;
+        public bool IsDefault => _value == null;
 
         public string Value =>
-            value
+            _value
             ?? throw new InvalidOperationException(
                 "A default IncomparableReason carries no value."
             );
@@ -71,20 +71,20 @@ namespace SignalRouter.Contracts
                     return true;
                 }
 
-                return value != null && new UnevaluableReason(value).IsCanonical;
+                return _value != null && new UnevaluableReason(_value).IsCanonical;
             }
         }
 
         public bool Equals(IncomparableReason other) =>
-            string.Equals(value, other.value, StringComparison.Ordinal);
+            string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) =>
             obj is IncomparableReason other && Equals(other);
 
         public override int GetHashCode() =>
-            value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
+            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
-        public override string ToString() => value ?? "(default)";
+        public override string ToString() => _value ?? "(default)";
 
         public static bool operator ==(IncomparableReason left, IncomparableReason right) =>
             left.Equals(right);

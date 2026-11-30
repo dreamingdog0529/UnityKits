@@ -5,11 +5,11 @@ namespace SignalRouter.Contracts
 {
     public readonly struct NodeRole : IEquatable<NodeRole>
     {
-        private readonly string? value;
+        private readonly string? _value;
 
         public NodeRole(string value)
         {
-            this.value = ContractGrammar.ValidateCode(value, nameof(value));
+            this._value = ContractGrammar.ValidateCode(value, nameof(value));
         }
 
         public static NodeRole Button => new NodeRole("button");
@@ -22,20 +22,20 @@ namespace SignalRouter.Contracts
 
         public static NodeRole Container => new NodeRole("container");
 
-        public bool IsDefault => value == null;
+        public bool IsDefault => _value == null;
 
         public string Value =>
-            value ?? throw new InvalidOperationException("A default NodeRole carries no value.");
+            _value ?? throw new InvalidOperationException("A default NodeRole carries no value.");
 
         public bool Equals(NodeRole other) =>
-            string.Equals(value, other.value, StringComparison.Ordinal);
+            string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is NodeRole other && Equals(other);
 
         public override int GetHashCode() =>
-            value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
+            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
-        public override string ToString() => value ?? "(default)";
+        public override string ToString() => _value ?? "(default)";
 
         public static bool operator ==(NodeRole left, NodeRole right) => left.Equals(right);
 

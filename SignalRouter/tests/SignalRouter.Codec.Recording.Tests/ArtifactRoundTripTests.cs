@@ -8,9 +8,11 @@ namespace SignalRouter.Codec.Recording.Tests;
 
 public sealed class ArtifactRoundTripTests
 {
-    internal static readonly RuntimeIncarnationId Incarnation = new("incarnation-1");
+    private static readonly string[] _source2 = new[] { "nodes/save/attributes/label" };
+    private static readonly string[] _source = new[] { "label", "value" };
+    internal static readonly RuntimeIncarnationId _incarnation = new("incarnation-1");
 
-    internal static readonly ArtifactReadLimits Limits = new(
+    internal static readonly ArtifactReadLimits _limits = new(
         maxArtifactBytes: 1024 * 1024,
         maxRecordCount: 1024,
         maxRecordBytes: 256 * 1024,
@@ -20,8 +22,7 @@ public sealed class ArtifactRoundTripTests
 
     private static ContentId IdOf(byte[] payload)
     {
-        using var sha = SHA256.Create();
-        return new ContentId("sha256", 1, DigestValue.From(sha.ComputeHash(payload)));
+        return new ContentId("sha256", 1, DigestValue.From(SHA256.HashData(payload)));
     }
 
     private static ContractVersion V1 => new(1, 0);
@@ -34,13 +35,7 @@ public sealed class ArtifactRoundTripTests
             new RedactionPolicyId("default-redaction"),
             ReplayComparisonProfile.MatchByAuthorKey,
             ValueArray<ComparedNodeRule>.From(
-                new[]
-                {
-                    new ComparedNodeRule(
-                        "button",
-                        ValueArray<string>.From(new[] { "label", "value" })
-                    ),
-                }
+                new[] { new ComparedNodeRule("button", ValueArray<string>.From(_source)) }
             ),
             ValueArray<ComparedSourceRule>.Empty,
             ValueArray<ItemKeyRule>.From(new[] { new ItemKeyRule("nodes/list/items", "key") }),
@@ -78,7 +73,10 @@ public sealed class ArtifactRoundTripTests
         var finalId = IdOf(finalPayload);
 
         using var writer = new ArtifactWriter(store.Create(artifactId));
-        Assert.That(writer.WriteHeader(artifactId, Incarnation), Is.EqualTo(WriteAnswer.Committed));
+        Assert.That(
+            writer.WriteHeader(artifactId, _incarnation),
+            Is.EqualTo(WriteAnswer.Committed)
+        );
         Assert.That(writer.AppendProfile(Profile()), Is.EqualTo(WriteAnswer.Committed));
         Assert.That(writer.AppendBlob(baseId, basePayload), Is.EqualTo(WriteAnswer.Committed));
 
@@ -132,7 +130,7 @@ public sealed class ArtifactRoundTripTests
                             new PredicateContractRef(new PredicateContractId("labelExists"), V1),
                         }
                     ),
-                    Incarnation,
+                    _incarnation,
                     baseId
                 )
             ),
@@ -152,7 +150,7 @@ public sealed class ArtifactRoundTripTests
                         digest
                     ),
                     recorded,
-                    new ResolvedTarget(new NodeRef(Incarnation, 7), new AuthorKey("save")),
+                    new ResolvedTarget(new NodeRef(_incarnation, 7), new AuthorKey("save")),
                     new IdentityEnvelope(
                         new Principal(Principal.WellKnownKinds.AgentSession, "agent-1"),
                         IngressPath.InProcessApi,
@@ -218,7 +216,7 @@ public sealed class ArtifactRoundTripTests
             Is.EqualTo(WriteAnswer.Committed)
         );
 
-        return (store.ReadAll(artifactId, Limits.MaxArtifactBytes), basePayload, afterPayload);
+        return (store.ReadAll(artifactId, _limits.MaxArtifactBytes), basePayload, afterPayload);
     }
 
     [Test]
@@ -227,10 +225,10 @@ public sealed class ArtifactRoundTripTests
         var store = new MemoryArtifactStore();
         var (bytes, basePayload, _) = BuildCompleteArtifact(store);
 
-        var result = ArtifactReader.Read(bytes, Limits);
+        var result = ArtifactReader.Read(bytes, _limits);
 
         Assert.That(result.ArtifactId, Is.EqualTo("artifact-1"));
-        Assert.That(result.Incarnation, Is.EqualTo(Incarnation));
+        Assert.That(result.Incarnation, Is.EqualTo(_incarnation));
         Assert.That(result.TruncatedTail, Is.False);
         Assert.That(result.IntegrityFailure, Is.False, result.IntegrityDetail);
         Assert.That(result.Cuts.Count, Is.EqualTo(5));
@@ -252,20 +250,20 @@ public sealed class ArtifactRoundTripTests
     {
         var store = new MemoryArtifactStore();
         var (bytes, _, _) = BuildCompleteArtifact(store);
-        var first = ArtifactReader.Read(bytes, Limits);
+        var first = ArtifactReader.Read(bytes, _limits);
 
         // デコードしたカットを書き直して読み直します。値の意味がバイト単位で同じです。
         var second = new MemoryArtifactStore();
         using (var writer = new ArtifactWriter(second.Create("copy")))
         {
-            writer.WriteHeader("copy", Incarnation);
+            writer.WriteHeader("copy", _incarnation);
             for (var i = 0; i < first.Cuts.Count; i++)
             {
                 Assert.That(writer.AppendCut(first.Cuts[i]), Is.EqualTo(WriteAnswer.Committed));
             }
         }
 
-        var reread = ArtifactReader.Read(second.ReadAll("copy", Limits.MaxArtifactBytes), Limits);
+        var reread = ArtifactReader.Read(second.ReadAll("copy", _limits.MaxArtifactBytes), _limits);
         Assert.That(reread.Cuts.Count, Is.EqualTo(first.Cuts.Count));
         for (var i = 0; i < first.Cuts.Count; i++)
         {
@@ -287,7 +285,7 @@ public sealed class ArtifactRoundTripTests
     {
         var store = new MemoryArtifactStore();
         using var writer = new ArtifactWriter(store.Create("cuts"));
-        writer.WriteHeader("cuts", Incarnation);
+        writer.WriteHeader("cuts", _incarnation);
         var witness = IdOf(new byte[] { 42 });
         writer.AppendBlob(witness, new byte[] { 42 });
 
@@ -332,7 +330,7 @@ public sealed class ArtifactRoundTripTests
         writer.AppendCut(
             new AssertionEvaluated(
                 new EvidenceSequence(3),
-                Incarnation,
+                _incarnation,
                 new SourceRevision(9),
                 new ViewContractRef(new ViewContractId("record-standard"), V1),
                 stateSourceTableVersion: 1,
@@ -346,11 +344,11 @@ public sealed class ArtifactRoundTripTests
                     new[] { new ClauseEvaluation("c0", "Saved", "Saved") }
                 ),
                 PredicateEvaluationOutcome.Satisfied,
-                ValueArray<string>.From(new[] { "nodes/save/attributes/label" })
+                ValueArray<string>.From(_source2)
             )
         );
 
-        var result = ArtifactReader.Read(store.ReadAll("cuts", Limits.MaxArtifactBytes), Limits);
+        var result = ArtifactReader.Read(store.ReadAll("cuts", _limits.MaxArtifactBytes), _limits);
         Assert.That(result.IntegrityFailure, Is.False, result.IntegrityDetail);
         Assert.That(result.Cuts.Count, Is.EqualTo(4));
         var armed = (PredicateArmed)result.Cuts[1];

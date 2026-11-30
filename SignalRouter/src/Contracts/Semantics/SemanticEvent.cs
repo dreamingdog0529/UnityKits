@@ -11,14 +11,14 @@ namespace SignalRouter.Contracts
 
     public readonly struct EventCausation : IEquatable<EventCausation>
     {
-        private readonly RequestId request;
-        private readonly string? externalHint;
+        private readonly RequestId _request;
+        private readonly string? _externalHint;
 
         private EventCausation(EventCausationKind kind, RequestId request, string? externalHint)
         {
             Kind = kind;
-            this.request = request;
-            this.externalHint = externalHint;
+            this._request = request;
+            this._externalHint = externalHint;
         }
 
         public static EventCausation None =>
@@ -50,29 +50,29 @@ namespace SignalRouter.Contracts
 
         public RequestId Request =>
             Kind == EventCausationKind.Request
-                ? request
+                ? _request
                 : throw new InvalidOperationException(
                     "Only request causation carries a RequestId."
                 );
 
         public string ExternalHint =>
             Kind == EventCausationKind.External
-                ? externalHint!
+                ? _externalHint!
                 : throw new InvalidOperationException("Only external causation carries a hint.");
 
         public bool Equals(EventCausation other) =>
             Kind == other.Kind
-            && request.Equals(other.request)
-            && string.Equals(externalHint, other.externalHint, StringComparison.Ordinal);
+            && _request.Equals(other._request)
+            && string.Equals(_externalHint, other._externalHint, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is EventCausation other && Equals(other);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes((int)Kind, request.GetHashCode());
+            var hash = ContractGrammar.CombineHashes((int)Kind, _request.GetHashCode());
             return ContractGrammar.CombineHashes(
                 hash,
-                externalHint == null ? 0 : StringComparer.Ordinal.GetHashCode(externalHint)
+                _externalHint == null ? 0 : StringComparer.Ordinal.GetHashCode(_externalHint)
             );
         }
 
@@ -81,9 +81,9 @@ namespace SignalRouter.Contracts
             switch (Kind)
             {
                 case EventCausationKind.Request:
-                    return $"request:{request}";
+                    return $"request:{_request}";
                 case EventCausationKind.External:
-                    return $"external:{externalHint}";
+                    return $"external:{_externalHint}";
                 default:
                     return "none";
             }
@@ -98,86 +98,86 @@ namespace SignalRouter.Contracts
 
     public readonly struct EventKind : IEquatable<EventKind>
     {
-        private readonly string? value;
+        private readonly string? _value;
 
         public EventKind(string value)
         {
-            this.value = ContractGrammar.ValidateCode(value, nameof(value));
+            this._value = ContractGrammar.ValidateCode(value, nameof(value));
         }
 
         // 予約された種別は一度だけ検証してキャッシュします。出す側はどこもこれを読みます。
         // 新しいインスタンスを作るプロパティだと、アクセスのたびにコード文法の走査を
         // やり直してしまうからです (performance-track finding A7)。
-        private static readonly EventKind AdmittedKind = new EventKind("Admitted");
-        private static readonly EventKind StateTransitionKind = new EventKind("StateTransition");
-        private static readonly EventKind EffectPermittedKind = new EventKind("EffectPermitted");
-        private static readonly EventKind EffectFenceReachedKind = new EventKind(
+        private static readonly EventKind _admittedKind = new EventKind("Admitted");
+        private static readonly EventKind _stateTransitionKind = new EventKind("StateTransition");
+        private static readonly EventKind _effectPermittedKind = new EventKind("EffectPermitted");
+        private static readonly EventKind _effectFenceReachedKind = new EventKind(
             "EffectFenceReached"
         );
-        private static readonly EventKind TerminalCommittedKind = new EventKind(
+        private static readonly EventKind _terminalCommittedKind = new EventKind(
             "TerminalCommitted"
         );
-        private static readonly EventKind SourcePublicationAdoptedKind = new EventKind(
+        private static readonly EventKind _sourcePublicationAdoptedKind = new EventKind(
             "SourcePublicationAdopted"
         );
-        private static readonly EventKind PredicateArmedKind = new EventKind("PredicateArmed");
-        private static readonly EventKind PredicateResolvedKind = new EventKind(
+        private static readonly EventKind _predicateArmedKind = new EventKind("PredicateArmed");
+        private static readonly EventKind _predicateResolvedKind = new EventKind(
             "PredicateResolved"
         );
-        private static readonly EventKind AssertionEvaluatedKind = new EventKind(
+        private static readonly EventKind _assertionEvaluatedKind = new EventKind(
             "AssertionEvaluated"
         );
-        private static readonly EventKind HumanIntentBlockedKind = new EventKind(
+        private static readonly EventKind _humanIntentBlockedKind = new EventKind(
             "HumanIntentBlocked"
         );
-        private static readonly EventKind ContaminationObservedKind = new EventKind(
+        private static readonly EventKind _contaminationObservedKind = new EventKind(
             "ContaminationObserved"
         );
-        private static readonly EventKind IncarnationLifecycleKind = new EventKind(
+        private static readonly EventKind _incarnationLifecycleKind = new EventKind(
             "IncarnationLifecycle"
         );
-        private static readonly EventKind TraceGapKind = new EventKind("TraceGap");
+        private static readonly EventKind _traceGapKind = new EventKind("TraceGap");
 
-        public static EventKind Admitted => AdmittedKind;
+        public static EventKind Admitted => _admittedKind;
 
-        public static EventKind StateTransition => StateTransitionKind;
+        public static EventKind StateTransition => _stateTransitionKind;
 
-        public static EventKind EffectPermitted => EffectPermittedKind;
+        public static EventKind EffectPermitted => _effectPermittedKind;
 
-        public static EventKind EffectFenceReached => EffectFenceReachedKind;
+        public static EventKind EffectFenceReached => _effectFenceReachedKind;
 
-        public static EventKind TerminalCommitted => TerminalCommittedKind;
+        public static EventKind TerminalCommitted => _terminalCommittedKind;
 
-        public static EventKind SourcePublicationAdopted => SourcePublicationAdoptedKind;
+        public static EventKind SourcePublicationAdopted => _sourcePublicationAdoptedKind;
 
-        public static EventKind PredicateArmed => PredicateArmedKind;
+        public static EventKind PredicateArmed => _predicateArmedKind;
 
-        public static EventKind PredicateResolved => PredicateResolvedKind;
+        public static EventKind PredicateResolved => _predicateResolvedKind;
 
-        public static EventKind AssertionEvaluated => AssertionEvaluatedKind;
+        public static EventKind AssertionEvaluated => _assertionEvaluatedKind;
 
-        public static EventKind HumanIntentBlocked => HumanIntentBlockedKind;
+        public static EventKind HumanIntentBlocked => _humanIntentBlockedKind;
 
-        public static EventKind ContaminationObserved => ContaminationObservedKind;
+        public static EventKind ContaminationObserved => _contaminationObservedKind;
 
-        public static EventKind IncarnationLifecycle => IncarnationLifecycleKind;
+        public static EventKind IncarnationLifecycle => _incarnationLifecycleKind;
 
-        public static EventKind TraceGap => TraceGapKind;
+        public static EventKind TraceGap => _traceGapKind;
 
-        public bool IsDefault => value == null;
+        public bool IsDefault => _value == null;
 
         public string Value =>
-            value ?? throw new InvalidOperationException("A default EventKind carries no value.");
+            _value ?? throw new InvalidOperationException("A default EventKind carries no value.");
 
         public bool Equals(EventKind other) =>
-            string.Equals(value, other.value, StringComparison.Ordinal);
+            string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is EventKind other && Equals(other);
 
         public override int GetHashCode() =>
-            value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
+            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
-        public override string ToString() => value ?? "(default)";
+        public override string ToString() => _value ?? "(default)";
 
         public static bool operator ==(EventKind left, EventKind right) => left.Equals(right);
 

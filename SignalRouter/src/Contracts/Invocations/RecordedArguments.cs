@@ -4,10 +4,10 @@ namespace SignalRouter.Contracts
 {
     public readonly struct RecordedArgument : IEquatable<RecordedArgument>
     {
-        private readonly string? name;
-        private readonly FieldValue value;
-        private readonly SecretReference secret;
-        private readonly ArgumentDigest secretDigest;
+        private readonly string? _name;
+        private readonly FieldValue _value;
+        private readonly SecretReference _secret;
+        private readonly ArgumentDigest _secretDigest;
 
         private RecordedArgument(
             string name,
@@ -16,10 +16,10 @@ namespace SignalRouter.Contracts
             ArgumentDigest secretDigest
         )
         {
-            this.name = name;
-            this.value = value;
-            this.secret = secret;
-            this.secretDigest = secretDigest;
+            this._name = name;
+            this._value = value;
+            this._secret = secret;
+            this._secretDigest = secretDigest;
         }
 
         public static RecordedArgument OfValue(string name, FieldValue value)
@@ -62,57 +62,57 @@ namespace SignalRouter.Contracts
             return new RecordedArgument(name, default, reference, valueDigest);
         }
 
-        public bool IsDefault => name == null;
+        public bool IsDefault => _name == null;
 
         public string Name =>
-            name
+            _name
             ?? throw new InvalidOperationException("A default RecordedArgument carries no name.");
 
-        public bool IsSecret => name != null && !secret.IsDefault;
+        public bool IsSecret => _name != null && !_secret.IsDefault;
 
         public FieldValue Value =>
-            name != null && secret.IsDefault
-                ? value
+            _name != null && _secret.IsDefault
+                ? _value
                 : throw new InvalidOperationException(
                     "Only a value argument carries a FieldValue."
                 );
 
         public SecretReference Secret =>
             IsSecret
-                ? secret
+                ? _secret
                 : throw new InvalidOperationException(
                     "Only a secret argument carries a reference."
                 );
 
         public ArgumentDigest SecretValueDigest =>
             IsSecret
-                ? secretDigest
+                ? _secretDigest
                 : throw new InvalidOperationException(
                     "Only a secret argument carries a value digest."
                 );
 
         public bool Equals(RecordedArgument other) =>
-            string.Equals(name, other.name, StringComparison.Ordinal)
-            && value.Equals(other.value)
-            && secret.Equals(other.secret)
-            && secretDigest.Equals(other.secretDigest);
+            string.Equals(_name, other._name, StringComparison.Ordinal)
+            && _value.Equals(other._value)
+            && _secret.Equals(other._secret)
+            && _secretDigest.Equals(other._secretDigest);
 
         public override bool Equals(object? obj) => obj is RecordedArgument other && Equals(other);
 
         public override int GetHashCode()
         {
             var hash = ContractGrammar.CombineHashes(
-                name == null ? 0 : StringComparer.Ordinal.GetHashCode(name),
-                value.GetHashCode()
+                _name == null ? 0 : StringComparer.Ordinal.GetHashCode(_name),
+                _value.GetHashCode()
             );
-            hash = ContractGrammar.CombineHashes(hash, secret.GetHashCode());
-            return ContractGrammar.CombineHashes(hash, secretDigest.GetHashCode());
+            hash = ContractGrammar.CombineHashes(hash, _secret.GetHashCode());
+            return ContractGrammar.CombineHashes(hash, _secretDigest.GetHashCode());
         }
 
         public override string ToString() =>
-            name == null ? "(default)"
-            : IsSecret ? name + "=(secret)"
-            : name + "=" + value;
+            _name == null ? "(default)"
+            : IsSecret ? _name + "=(secret)"
+            : _name + "=" + _value;
 
         public static bool operator ==(RecordedArgument left, RecordedArgument right) =>
             left.Equals(right);

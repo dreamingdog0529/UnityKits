@@ -7,12 +7,15 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class ViewProjectionAndSnapshotTests
 {
-    private static readonly ViewContractRef AgentView = new(
+    private static readonly string[] _expected3 = new[] { "inside" };
+    private static readonly string[] _expected2 = new[] { "secret" };
+    private static readonly string[] _expected = new[] { "inside", "panel" };
+    private static readonly ViewContractRef _agentView = new(
         new ViewContractId("agent-standard"),
         new ContractVersion(1, 0)
     );
 
-    private static readonly ViewContractRef RecordView = new(
+    private static readonly ViewContractRef _recordView = new(
         new ViewContractId("record-standard"),
         new ContractVersion(1, 0)
     );
@@ -25,7 +28,7 @@ public sealed class ViewProjectionAndSnapshotTests
         var fixture = new KernelFixture(maxPinnedSnapshots: maxPinnedSnapshots, start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(
             new ViewContractDescriptor(
-                AgentView,
+                _agentView,
                 ViewFamily.Agent,
                 agentScope,
                 maxNodes: 256,
@@ -35,7 +38,7 @@ public sealed class ViewProjectionAndSnapshotTests
         );
         fixture.Runtime.Bootstrap.RegisterViewContract(
             new ViewContractDescriptor(
-                RecordView,
+                _recordView,
                 ViewFamily.Record,
                 "root",
                 maxNodes: 256,
@@ -68,13 +71,13 @@ public sealed class ViewProjectionAndSnapshotTests
         fixture.PublishInventory(3);
         fixture.PumpUntilIdle();
 
-        var snapshot = Pin(fixture, AgentView, KernelFixture.Agent);
+        var snapshot = Pin(fixture, _agentView, KernelFixture._agent);
         Assert.That(snapshot.Snapshot.IsAddressed, Is.False, "no codec: honestly unaddressed");
         Assert.That(snapshot.Snapshot.Completeness.IsComplete, Is.True);
 
         var save = snapshot.Materialization.Nodes.Single(node => node.Key.Value == "save");
         Assert.That(save.Role, Is.EqualTo(NodeRole.Button));
-        Assert.That(save.Capabilities.Single().Contract, Is.EqualTo(KernelFixture.Invoke));
+        Assert.That(save.Capabilities.Single().Contract, Is.EqualTo(KernelFixture._invoke));
         Assert.That(save.Capabilities.Single().Available, Is.True);
         Assert.That(
             snapshot.Materialization.Nodes.Any(node => node.Key.Value == "secret"),
@@ -90,7 +93,7 @@ public sealed class ViewProjectionAndSnapshotTests
         Assert.That(inventory.Fields.Single().Value, Is.EqualTo(FieldValue.Of(3L)));
         Assert.That(
             inventory.RedactedFieldNames,
-            Is.EqualTo(new[] { "secret" }),
+            Is.EqualTo(_expected2),
             "the sensitive source field is presence-without-content"
         );
     }
@@ -102,7 +105,7 @@ public sealed class ViewProjectionAndSnapshotTests
         fixture.Runtime.Start(fixture.Executor);
         fixture.PumpUntilIdle();
 
-        var snapshot = Pin(fixture, AgentView, KernelFixture.Agent);
+        var snapshot = Pin(fixture, _agentView, KernelFixture._agent);
         var pinnedRevision = snapshot.Snapshot.Basis.Revision;
 
         fixture.Runtime.Registry.UpdateAttributes(
@@ -129,7 +132,7 @@ public sealed class ViewProjectionAndSnapshotTests
         var fixture = new KernelFixture(start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(
             new ViewContractDescriptor(
-                AgentView,
+                _agentView,
                 ViewFamily.Agent,
                 "root",
                 maxNodes: 256,
@@ -139,7 +142,7 @@ public sealed class ViewProjectionAndSnapshotTests
         );
         fixture.Runtime.Bootstrap.RegisterViewContract(
             new ViewContractDescriptor(
-                RecordView,
+                _recordView,
                 ViewFamily.Record,
                 "root",
                 maxNodes: 256,
@@ -173,13 +176,13 @@ public sealed class ViewProjectionAndSnapshotTests
 
         // 記録の領域の主体には、記録から見えるソースが見えます。エージェントのスナップショットには
         // 決して入りません（それぞれ独立したオプトインです。observation-state.md §7.2）。
-        var record = Pin(fixture, RecordView, recorder);
+        var record = Pin(fixture, _recordView, recorder);
         Assert.That(
             record.Materialization.Sources.Any(source => source.Key.Value == "record-only"),
             Is.True
         );
 
-        var agent = Pin(fixture, AgentView, KernelFixture.Agent);
+        var agent = Pin(fixture, _agentView, KernelFixture._agent);
         Assert.That(
             agent.Materialization.Sources.Any(source => source.Key.Value == "record-only"),
             Is.False
@@ -200,7 +203,7 @@ public sealed class ViewProjectionAndSnapshotTests
         // 結びついていない主体、登録されていないビュー、ファミリーや領域の不一致は、どれも同じコードです。
         var unbound = new RecordingSnapshotObserver();
         fixture.Runtime.Control.RequestSnapshot(
-            AgentView,
+            _agentView,
             new Principal("UnknownKind", "nobody"),
             "root",
             unbound
@@ -208,12 +211,17 @@ public sealed class ViewProjectionAndSnapshotTests
         var unregistered = new RecordingSnapshotObserver();
         fixture.Runtime.Control.RequestSnapshot(
             new ViewContractRef(new ViewContractId("nope"), new ContractVersion(1, 0)),
-            KernelFixture.Agent,
+            KernelFixture._agent,
             "root",
             unregistered
         );
         var mismatch = new RecordingSnapshotObserver();
-        fixture.Runtime.Control.RequestSnapshot(RecordView, KernelFixture.Agent, "root", mismatch);
+        fixture.Runtime.Control.RequestSnapshot(
+            _recordView,
+            KernelFixture._agent,
+            "root",
+            mismatch
+        );
         fixture.PumpUntilIdle();
 
         Assert.That(unbound.Refused.Single().Reason, Is.EqualTo("ViewUnavailable"));
@@ -227,9 +235,9 @@ public sealed class ViewProjectionAndSnapshotTests
         var fixture = BuildWithViews(maxPinnedSnapshots: 1);
         fixture.Runtime.Start(fixture.Executor);
 
-        Pin(fixture, AgentView, KernelFixture.Agent);
+        Pin(fixture, _agentView, KernelFixture._agent);
         var second = new RecordingSnapshotObserver();
-        fixture.Runtime.Control.RequestSnapshot(AgentView, KernelFixture.Agent, "root", second);
+        fixture.Runtime.Control.RequestSnapshot(_agentView, KernelFixture._agent, "root", second);
         fixture.PumpUntilIdle();
         Assert.That(second.Refused.Single().Reason, Is.EqualTo("CapacityExhausted"));
     }
@@ -242,8 +250,8 @@ public sealed class ViewProjectionAndSnapshotTests
 
         var observer = new RecordingSnapshotObserver();
         var operation = fixture.Runtime.Control.RequestSnapshot(
-            AgentView,
-            KernelFixture.Agent,
+            _agentView,
+            KernelFixture._agent,
             "root",
             observer
         );
@@ -252,7 +260,7 @@ public sealed class ViewProjectionAndSnapshotTests
 
         fixture.Runtime.Control.ReleaseSnapshot(operation);
         fixture.PumpUntilIdle();
-        Pin(fixture, AgentView, KernelFixture.Agent);
+        Pin(fixture, _agentView, KernelFixture._agent);
     }
 
     [Test]
@@ -261,7 +269,7 @@ public sealed class ViewProjectionAndSnapshotTests
         var fixture = new KernelFixture(start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(
             new ViewContractDescriptor(
-                AgentView,
+                _agentView,
                 ViewFamily.Agent,
                 "panel",
                 maxNodes: 256,
@@ -273,9 +281,9 @@ public sealed class ViewProjectionAndSnapshotTests
             ValueArray<SecurityDomainId>.From(
                 new[]
                 {
-                    KernelFixture.AgentDomain,
-                    KernelFixture.HumanDomain,
-                    KernelFixture.RecordDomain,
+                    KernelFixture._agentDomain,
+                    KernelFixture._humanDomain,
+                    KernelFixture._recordDomain,
                 }
             )
         );
@@ -301,10 +309,10 @@ public sealed class ViewProjectionAndSnapshotTests
         );
         fixture.Runtime.Start(fixture.Executor);
 
-        var snapshot = Pin(fixture, AgentView, KernelFixture.Agent, scope: "panel");
+        var snapshot = Pin(fixture, _agentView, KernelFixture._agent, scope: "panel");
         Assert.That(
             snapshot.Materialization.Nodes.Select(node => node.Key.Value),
-            Is.EqualTo(new[] { "inside", "panel" }),
+            Is.EqualTo(_expected),
             "the subtree only — 'save' and 'secret' are outside the scope"
         );
         Assert.That(
@@ -321,7 +329,7 @@ public sealed class ViewProjectionAndSnapshotTests
         var fixture = new KernelFixture(start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(
             new ViewContractDescriptor(
-                AgentView,
+                _agentView,
                 ViewFamily.Agent,
                 "root",
                 maxNodes: 256,
@@ -330,7 +338,7 @@ public sealed class ViewProjectionAndSnapshotTests
             )
         );
         var agentVisible = new ExposurePolicy(
-            ValueArray<SecurityDomainId>.From(new[] { KernelFixture.AgentDomain })
+            ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain })
         );
         fixture.Runtime.Bootstrap.RegisterNode(
             new NodeRegistration(
@@ -354,7 +362,7 @@ public sealed class ViewProjectionAndSnapshotTests
         );
         fixture.Runtime.Start(fixture.Executor);
 
-        var snapshot = Pin(fixture, AgentView, KernelFixture.Agent);
+        var snapshot = Pin(fixture, _agentView, KernelFixture._agent);
         var orphaned = snapshot.Materialization.Nodes.Single(node => node.Key.Value == "orphaned");
         Assert.That(orphaned.Parent, Is.Null);
         Assert.That(
@@ -376,7 +384,7 @@ public sealed class ViewProjectionAndSnapshotTests
         var fixture = new KernelFixture(start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(
             new ViewContractDescriptor(
-                AgentView,
+                _agentView,
                 ViewFamily.Agent,
                 "panel",
                 maxNodes: 256,
@@ -385,7 +393,7 @@ public sealed class ViewProjectionAndSnapshotTests
             )
         );
         var visibleToAgent = new ExposurePolicy(
-            ValueArray<SecurityDomainId>.From(new[] { KernelFixture.AgentDomain })
+            ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain })
         );
         fixture.Runtime.Bootstrap.RegisterNode(
             new NodeRegistration(
@@ -420,20 +428,20 @@ public sealed class ViewProjectionAndSnapshotTests
         fixture.Runtime.Start(fixture.Executor);
 
         var widened = new RecordingSnapshotObserver();
-        fixture.Runtime.Control.RequestSnapshot(AgentView, KernelFixture.Agent, "root", widened);
+        fixture.Runtime.Control.RequestSnapshot(_agentView, KernelFixture._agent, "root", widened);
         var outside = new RecordingSnapshotObserver();
-        fixture.Runtime.Control.RequestSnapshot(AgentView, KernelFixture.Agent, "save", outside);
+        fixture.Runtime.Control.RequestSnapshot(_agentView, KernelFixture._agent, "save", outside);
         var hidden = new RecordingSnapshotObserver();
         fixture.Runtime.Control.RequestSnapshot(
-            AgentView,
-            KernelFixture.Agent,
+            _agentView,
+            KernelFixture._agent,
             "hidden-inside",
             hidden
         );
         var unknown = new RecordingSnapshotObserver();
         fixture.Runtime.Control.RequestSnapshot(
-            AgentView,
-            KernelFixture.Agent,
+            _agentView,
+            KernelFixture._agent,
             "never-registered",
             unknown
         );
@@ -448,10 +456,10 @@ public sealed class ViewProjectionAndSnapshotTests
         );
         Assert.That(unknown.Refused.Single().Reason, Is.EqualTo("ViewUnavailable"));
 
-        var narrowed = Pin(fixture, AgentView, KernelFixture.Agent, scope: "inside");
+        var narrowed = Pin(fixture, _agentView, KernelFixture._agent, scope: "inside");
         Assert.That(
             narrowed.Materialization.Nodes.Select(node => node.Key.Value),
-            Is.EqualTo(new[] { "inside" }),
+            Is.EqualTo(_expected3),
             "a registered, visible descendant narrows the contract scope"
         );
     }
@@ -463,7 +471,7 @@ public sealed class ViewProjectionAndSnapshotTests
         fixture.Runtime.Start(fixture.Executor);
         fixture.Runtime.Control.TearDownIncarnation();
         var late = new RecordingSnapshotObserver();
-        fixture.Runtime.Control.RequestSnapshot(AgentView, KernelFixture.Agent, "root", late);
+        fixture.Runtime.Control.RequestSnapshot(_agentView, KernelFixture._agent, "root", late);
         fixture.PumpUntilIdle();
 
         Assert.That(late.Refused.Single().Reason, Is.EqualTo("TornDown"));

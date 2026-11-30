@@ -9,7 +9,7 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class RuntimeEquivalenceTests
 {
-    private static readonly ViewContractRef AgentView = new(
+    private static readonly ViewContractRef _agentView = new(
         new ViewContractId("agent-standard"),
         new ContractVersion(1, 0)
     );
@@ -29,15 +29,15 @@ public sealed class RuntimeEquivalenceTests
 
         internal KernelRuntime Runtime { get; }
 
-        private long logicalNow = 100;
+        private long _logicalNow = 100;
 
-        private readonly ExposurePolicy visibleToAll = new(
+        private readonly ExposurePolicy _visibleToAll = new(
             ValueArray<SecurityDomainId>.From(
                 new[]
                 {
-                    KernelFixture.AgentDomain,
-                    KernelFixture.HumanDomain,
-                    KernelFixture.RecordDomain,
+                    KernelFixture._agentDomain,
+                    KernelFixture._humanDomain,
+                    KernelFixture._recordDomain,
                 }
             )
         );
@@ -52,19 +52,19 @@ public sealed class RuntimeEquivalenceTests
                     {
                         new PrincipalDomainBinding(
                             Principal.WellKnownKinds.AgentSession,
-                            KernelFixture.AgentDomain
+                            KernelFixture._agentDomain
                         ),
                         new PrincipalDomainBinding(
                             Principal.WellKnownKinds.LocalUser,
-                            KernelFixture.HumanDomain
+                            KernelFixture._humanDomain
                         ),
                         new PrincipalDomainBinding(
                             Principal.WellKnownKinds.TestHarness,
-                            KernelFixture.RecordDomain
+                            KernelFixture._recordDomain
                         ),
                     }
                 ),
-                KernelFixture.RecordDomain,
+                KernelFixture._recordDomain,
                 // TestCanonicalStateCodec ではなく、本物のコーデックを使います。ADR 0012 では時間の脚を
                 // ペイロードの外に置くので、出し入れで進んだリビジョンでも、見える状態が変わらなければ
                 // 同じ ContentId にアドレスし直されます。ここで固定したいのは、まさにその性質です。
@@ -78,10 +78,10 @@ public sealed class RuntimeEquivalenceTests
             // 並べ替えるのは、ノードとソースとビューの組です。
             Runtime.Bootstrap.RegisterCapabilityContract(
                 new CapabilityContractDescriptor(
-                    KernelFixture.Invoke,
+                    KernelFixture._invoke,
                     ArgumentSchema.Empty,
                     precondition: null,
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     postcondition: null
                 )
             );
@@ -108,12 +108,12 @@ public sealed class RuntimeEquivalenceTests
                                 new[]
                                 {
                                     new CapabilityDeclaration(
-                                        KernelFixture.Invoke,
+                                        KernelFixture._invoke,
                                         initiallyAvailable: true
                                     ),
                                 }
                             ),
-                            visibleToAll
+                            _visibleToAll
                         )
                     ),
                 () =>
@@ -127,7 +127,7 @@ public sealed class RuntimeEquivalenceTests
                                 new[]
                                 {
                                     new CapabilityDeclaration(
-                                        KernelFixture.Invoke,
+                                        KernelFixture._invoke,
                                         initiallyAvailable: true
                                     ),
                                 }
@@ -169,7 +169,7 @@ public sealed class RuntimeEquivalenceTests
                 () =>
                     Runtime.Bootstrap.RegisterViewContract(
                         new ViewContractDescriptor(
-                            AgentView,
+                            _agentView,
                             ViewFamily.Agent,
                             "root",
                             maxNodes: 256,
@@ -205,7 +205,7 @@ public sealed class RuntimeEquivalenceTests
                             parent: null,
                             ValueArray<NodeAttribute>.Empty,
                             ValueArray<CapabilityDeclaration>.Empty,
-                            visibleToAll
+                            _visibleToAll
                         ),
                         observer
                     );
@@ -243,7 +243,7 @@ public sealed class RuntimeEquivalenceTests
                         }
                     ),
                     ValueArray<CapabilityDeclaration>.Empty,
-                    visibleToAll
+                    _visibleToAll
                 ),
                 lateObserver
             );
@@ -259,7 +259,7 @@ public sealed class RuntimeEquivalenceTests
                     new PumpBudget(
                         maxTurns: 64,
                         deadline: long.MaxValue,
-                        new LogicalTime(logicalNow),
+                        new LogicalTime(_logicalNow),
                         FramePhase.Update
                     )
                 );
@@ -294,11 +294,11 @@ public sealed class RuntimeEquivalenceTests
             Runtime.Ingress.Submit(
                 new IntentSubmission(
                     new RequestId("r1"),
-                    KernelFixture.Invoke,
+                    KernelFixture._invoke,
                     TargetReference.ForKey(new AuthorKey("save")),
                     InvocationPayload.Empty,
                     new IdentityEnvelope(
-                        KernelFixture.Agent,
+                        KernelFixture._agent,
                         IngressPath.InProcessApi,
                         Provenance.Automation,
                         Causality.Root()
@@ -312,7 +312,7 @@ public sealed class RuntimeEquivalenceTests
         internal PinnedSnapshot Pin()
         {
             var observer = new RecordingSnapshotObserver();
-            Runtime.Control.RequestSnapshot(AgentView, KernelFixture.Agent, "root", observer);
+            Runtime.Control.RequestSnapshot(_agentView, KernelFixture._agent, "root", observer);
             PumpUntilIdle();
             Assert.That(observer.Refused, Is.Empty, "expected a pinned answer");
             return observer.Pinned.Single().Snapshot;
@@ -353,8 +353,8 @@ public sealed class RuntimeEquivalenceTests
         reversed.RunStandardEpisode();
 
         Assert.That(
-            reversed.Runtime.Queries.Query(new RequestId("r1"), KernelFixture.Agent),
-            Is.EqualTo(forward.Runtime.Queries.Query(new RequestId("r1"), KernelFixture.Agent)),
+            reversed.Runtime.Queries.Query(new RequestId("r1"), KernelFixture._agent),
+            Is.EqualTo(forward.Runtime.Queries.Query(new RequestId("r1"), KernelFixture._agent)),
             "query answers are portable"
         );
         Assert.That(
@@ -386,8 +386,8 @@ public sealed class RuntimeEquivalenceTests
         churned.RunStandardEpisode();
 
         Assert.That(
-            churned.Runtime.Queries.Query(new RequestId("r1"), KernelFixture.Agent),
-            Is.EqualTo(pristine.Runtime.Queries.Query(new RequestId("r1"), KernelFixture.Agent))
+            churned.Runtime.Queries.Query(new RequestId("r1"), KernelFixture._agent),
+            Is.EqualTo(pristine.Runtime.Queries.Query(new RequestId("r1"), KernelFixture._agent))
         );
 
         var pristinePin = pristine.Pin();

@@ -6,12 +6,12 @@ namespace SignalRouter.ReferenceAdapter
 {
     public sealed class ReferenceNodeSource : INodeSource
     {
-        private NodeRef targetNode;
+        private NodeRef _targetNode;
 
         public NodeRef TargetNode =>
-            targetNode.IsDefault
+            _targetNode.IsDefault
                 ? throw new InvalidOperationException("The node source is not attached.")
-                : targetNode;
+                : _targetNode;
 
         public void Attach(IBootstrapRegistry bootstrap, INodeRegistry registry)
         {
@@ -34,7 +34,7 @@ namespace SignalRouter.ReferenceAdapter
                 )
             );
 
-            targetNode = bootstrap.RegisterNode(
+            _targetNode = bootstrap.RegisterNode(
                 new NodeRegistration(
                     ReferenceWorld.TargetKey,
                     NodeRole.Button,
@@ -125,21 +125,21 @@ namespace SignalRouter.ReferenceAdapter
 
         public void Detach()
         {
-            targetNode = default;
+            _targetNode = default;
         }
     }
 
     public sealed class ReferenceIngress : IIngressSource
     {
-        private IIngressSink? sink;
+        private IIngressSink? _sink;
 
         private IIngressSink Sink =>
-            sink ?? throw new InvalidOperationException("The ingress is not attached.");
+            _sink ?? throw new InvalidOperationException("The ingress is not attached.");
 
-        public void Attach(IIngressSink ingressSink) =>
-            sink = ingressSink ?? throw new ArgumentNullException(nameof(ingressSink));
+        public void Attach(IIngressSink sink) =>
+            _sink = sink ?? throw new ArgumentNullException(nameof(sink));
 
-        public void Detach() => sink = null;
+        public void Detach() => _sink = null;
 
         public void SimulateManagedClick(
             RequestId request,

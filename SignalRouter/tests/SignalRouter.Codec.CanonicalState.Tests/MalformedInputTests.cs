@@ -8,13 +8,13 @@ namespace SignalRouter.Codec.CanonicalState.Tests;
 
 public sealed class MalformedInputTests
 {
-    private static readonly CanonicalStateCodec Codec = new();
+    private static readonly CanonicalStateCodec _codec = new();
 
-    private static byte[] Golden() => Codec.Encode(CodecFixtures.Representative()).CopyPayload();
+    private static byte[] Golden() => _codec.Encode(CodecFixtures.Representative()).CopyPayload();
 
     private static CanonicalStateFormatException DecodeFails(byte[] payload) =>
         AssertEx.Throws<CanonicalStateFormatException>(() =>
-            Codec.Decode(payload, CodecFixtures.Incarnation, CodecFixtures.Revision)
+            _codec.Decode(payload, CodecFixtures._incarnation, CodecFixtures._revision)
         );
 
     [Test]
@@ -89,10 +89,10 @@ public sealed class MalformedInputTests
                 ValueArray<MaterializedSource>.Empty,
                 CompletenessMap.Complete
             );
-            var decoded = Codec.Decode(
-                Codec.Encode(materialization).CopyPayload(),
-                CodecFixtures.Incarnation,
-                CodecFixtures.Revision
+            var decoded = _codec.Decode(
+                _codec.Encode(materialization).CopyPayload(),
+                CodecFixtures._incarnation,
+                CodecFixtures._revision
             );
             Assert.That(decoded.Basis.Scope.Length, Is.EqualTo(length));
         }
@@ -124,10 +124,10 @@ public sealed class MalformedInputTests
                 ),
                 CompletenessMap.Complete
             );
-            var decoded = Codec.Decode(
-                Codec.Encode(materialization).CopyPayload(),
-                CodecFixtures.Incarnation,
-                CodecFixtures.Revision
+            var decoded = _codec.Decode(
+                _codec.Encode(materialization).CopyPayload(),
+                CodecFixtures._incarnation,
+                CodecFixtures._revision
             );
             Assert.That(decoded.Sources[0].Fields[0].Value.AsString.Length, Is.EqualTo(length));
         }
@@ -138,7 +138,7 @@ public sealed class MalformedInputTests
     {
         // ベクター1のペイロードで、ノードの件数を 2^30 に書き換えたものです。残りのバイトに
         // 対する事前チェックが、割り当ての前に拒否しないといけません。
-        var minimal = Codec.Encode(CodecFixtures.Minimal()).CopyPayload();
+        var minimal = _codec.Encode(CodecFixtures.Minimal()).CopyPayload();
         var nodeCountOffset = minimal.Length - 4;
         var bombed = Splice(
             minimal,
@@ -155,7 +155,7 @@ public sealed class MalformedInputTests
         // 最小のペイロードのドメイン文字列 "d"（長さ1）は、オフセット 9..10 にあります。
         byte[] WithDomainBytes(params byte[] raw)
         {
-            var minimal = Codec.Encode(CodecFixtures.Minimal()).CopyPayload();
+            var minimal = _codec.Encode(CodecFixtures.Minimal()).CopyPayload();
             var replacement = new byte[1 + raw.Length];
             replacement[0] = (byte)raw.Length;
             Array.Copy(raw, 0, replacement, 1, raw.Length);
@@ -230,13 +230,13 @@ public sealed class MalformedInputTests
             mutated[offset] = 0xF6;
             try
             {
-                var decoded = Codec.Decode(
+                var decoded = _codec.Decode(
                     mutated,
-                    CodecFixtures.Incarnation,
-                    CodecFixtures.Revision
+                    CodecFixtures._incarnation,
+                    CodecFixtures._revision
                 );
                 Assert.That(
-                    Codec.Encode(decoded).CopyPayload(),
+                    _codec.Encode(decoded).CopyPayload(),
                     Is.EqualTo(mutated),
                     $"offset {offset}: a successful decode must mean the mutation is itself canonical"
                 );

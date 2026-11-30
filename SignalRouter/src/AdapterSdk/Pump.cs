@@ -1,35 +1,36 @@
 using System;
+using System.Globalization;
 using SignalRouter.Contracts;
 
 namespace SignalRouter.AdapterSdk
 {
     public readonly struct FramePhase : IEquatable<FramePhase>
     {
-        private readonly string? value;
+        private readonly string? _value;
 
         public FramePhase(string value)
         {
-            this.value = ContractGrammar.ValidateCode(value, nameof(value));
+            this._value = ContractGrammar.ValidateCode(value, nameof(value));
         }
 
         public static FramePhase Update => new FramePhase("Update");
 
         public static FramePhase LateUpdate => new FramePhase("LateUpdate");
 
-        public bool IsDefault => value == null;
+        public bool IsDefault => _value == null;
 
         public string Value =>
-            value ?? throw new InvalidOperationException("A default FramePhase carries no value.");
+            _value ?? throw new InvalidOperationException("A default FramePhase carries no value.");
 
         public bool Equals(FramePhase other) =>
-            string.Equals(value, other.value, StringComparison.Ordinal);
+            string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is FramePhase other && Equals(other);
 
         public override int GetHashCode() =>
-            value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
+            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
-        public override string ToString() => value ?? "(default)";
+        public override string ToString() => _value ?? "(default)";
 
         public static bool operator ==(FramePhase left, FramePhase right) => left.Equals(right);
 
@@ -53,7 +54,7 @@ namespace SignalRouter.AdapterSdk
 
         public override int GetHashCode() => Value.GetHashCode();
 
-        public override string ToString() => Value.ToString();
+        public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 
         public static bool operator ==(LogicalTime left, LogicalTime right) => left.Equals(right);
 

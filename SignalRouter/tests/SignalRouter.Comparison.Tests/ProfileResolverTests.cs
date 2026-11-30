@@ -6,7 +6,7 @@ namespace SignalRouter.Comparison.Tests;
 
 public sealed class ProfileResolverTests
 {
-    private static readonly ViewContractRef RecordView = new(
+    private static readonly ViewContractRef _recordView = new(
         new ViewContractId("record-standard"),
         new ContractVersion(1, 0)
     );
@@ -19,7 +19,7 @@ public sealed class ProfileResolverTests
     {
         return new ReplayComparisonProfile(
             new ReplayComparisonProfileRef(new ReplayComparisonProfileId(id), version),
-            RecordView,
+            _recordView,
             "root",
             new RedactionPolicyId("default-redaction"),
             ReplayComparisonProfile.MatchByAuthorKey,
@@ -38,14 +38,14 @@ public sealed class ProfileResolverTests
 
     private sealed class ProjectToSupported : IProfileMigration
     {
-        private readonly ReplayComparisonProfile target;
+        private readonly ReplayComparisonProfile _target;
 
         internal ProjectToSupported(ReplayComparisonProfile target)
         {
-            this.target = target;
+            this._target = target;
         }
 
-        public ReplayComparisonProfile Project(ReplayComparisonProfile recorded) => target;
+        public ReplayComparisonProfile Project(ReplayComparisonProfile recorded) => _target;
     }
 
     private sealed class ProjectToWrongVersion : IProfileMigration

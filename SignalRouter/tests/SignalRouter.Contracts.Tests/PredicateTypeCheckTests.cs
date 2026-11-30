@@ -5,7 +5,7 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class PredicateTypeCheckTests
 {
-    private static readonly PredicateCatalog Catalog = new(
+    private static readonly PredicateCatalog _catalog = new(
         ValueArray<FieldSchema>.From(
             new[]
             {
@@ -44,7 +44,7 @@ public sealed class PredicateTypeCheckTests
                     1
                 )
             ),
-            Catalog,
+            _catalog,
             PredicateStructuralBounds.Default
         );
 
@@ -56,7 +56,7 @@ public sealed class PredicateTypeCheckTests
     {
         var result = PredicateTypeChecker.Check(
             Define(new ExistsExpression(new FieldPath("nodes/missing/attributes/x"))),
-            Catalog,
+            _catalog,
             PredicateStructuralBounds.Default
         );
 
@@ -91,7 +91,7 @@ public sealed class PredicateTypeCheckTests
                     PredicateOperand.Of(1L)
                 )
             ),
-            Catalog,
+            _catalog,
             PredicateStructuralBounds.Default
         );
 
@@ -126,7 +126,7 @@ public sealed class PredicateTypeCheckTests
                     new ExistsExpression(new FieldPath("nodes/save/attributes/label"))
                 )
             ),
-            Catalog,
+            _catalog,
             tinyBounds
         );
         Assert.That(
@@ -142,7 +142,7 @@ public sealed class PredicateTypeCheckTests
                     PredicateOperand.Of("long-operand")
                 )
             ),
-            Catalog,
+            _catalog,
             tinyBounds
         );
         Assert.That(
@@ -159,7 +159,7 @@ public sealed class PredicateTypeCheckTests
                     PredicateOperand.OfSecret(new SecretReference("secret-longer-than-four"))
                 )
             ),
-            Catalog,
+            _catalog,
             tinyBounds
         );
         Assert.That(
@@ -176,7 +176,7 @@ public sealed class PredicateTypeCheckTests
 
         var result = PredicateTypeChecker.Check(
             Define(new ExistsExpression(longPath)),
-            Catalog,
+            _catalog,
             PredicateStructuralBounds.Default
         );
 

@@ -36,12 +36,12 @@ namespace SignalRouter.Kernel
 
     internal sealed class NodeStore
     {
-        private readonly Dictionary<ulong, NodeRecord> byValue =
+        private readonly Dictionary<ulong, NodeRecord> _byValue =
             new Dictionary<ulong, NodeRecord>();
-        private readonly Dictionary<AuthorKey, NodeRecord> byAuthorKey =
+        private readonly Dictionary<AuthorKey, NodeRecord> _byAuthorKey =
             new Dictionary<AuthorKey, NodeRecord>();
-        private ulong nextNodeValue = 1;
-        private ulong revision;
+        private ulong _nextNodeValue = 1;
+        private ulong _revision;
 
         internal NodeStore(RuntimeIncarnationId incarnation)
         {
@@ -58,11 +58,11 @@ namespace SignalRouter.Kernel
 
         internal RuntimeIncarnationId Incarnation { get; }
 
-        internal SourceRevision Revision => new SourceRevision(revision);
+        internal SourceRevision Revision => new SourceRevision(_revision);
 
         internal void AdvanceRevision()
         {
-            revision++;
+            _revision++;
         }
 
         internal NodeRef Register(NodeRegistration registration)
@@ -74,7 +74,7 @@ namespace SignalRouter.Kernel
 
             if (
                 registration.AuthorKey.HasValue
-                && byAuthorKey.ContainsKey(registration.AuthorKey.Value)
+                && _byAuthorKey.ContainsKey(registration.AuthorKey.Value)
             )
             {
                 throw new ArgumentException(
@@ -83,7 +83,9 @@ namespace SignalRouter.Kernel
                 );
             }
 
-            if (registration.Parent.HasValue && !byAuthorKey.ContainsKey(registration.Parent.Value))
+            if (
+                registration.Parent.HasValue && !_byAuthorKey.ContainsKey(registration.Parent.Value)
+            )
             {
                 throw new ArgumentException(
                     "Dangling parent reference; a parent must be registered first (semantic-model.md 1).",
@@ -91,12 +93,12 @@ namespace SignalRouter.Kernel
                 );
             }
 
-            var reference = new NodeRef(Incarnation, nextNodeValue++);
+            var reference = new NodeRef(Incarnation, _nextNodeValue++);
             var record = new NodeRecord(reference, registration);
-            byValue.Add(reference.Value, record);
+            _byValue.Add(reference.Value, record);
             if (registration.AuthorKey.HasValue)
             {
-                byAuthorKey.Add(registration.AuthorKey.Value, record);
+                _byAuthorKey.Add(registration.AuthorKey.Value, record);
             }
 
             AdvanceRevision();
@@ -111,10 +113,10 @@ namespace SignalRouter.Kernel
             }
 
             record.Unregistered = true;
-            byValue.Remove(node.Value);
+            _byValue.Remove(node.Value);
             if (record.Registration.AuthorKey.HasValue)
             {
-                byAuthorKey.Remove(record.Registration.AuthorKey.Value);
+                _byAuthorKey.Remove(record.Registration.AuthorKey.Value);
             }
 
             AdvanceRevision();
@@ -188,7 +190,7 @@ namespace SignalRouter.Kernel
             if (
                 !node.IsDefault
                 && node.Incarnation.Equals(Incarnation)
-                && byValue.TryGetValue(node.Value, out record!)
+                && _byValue.TryGetValue(node.Value, out record!)
             )
             {
                 return true;
@@ -200,9 +202,9 @@ namespace SignalRouter.Kernel
 
         internal bool TryResolveByKey(AuthorKey key, out NodeRecord record)
         {
-            return byAuthorKey.TryGetValue(key, out record!);
+            return _byAuthorKey.TryGetValue(key, out record!);
         }
 
-        internal IEnumerable<NodeRecord> LiveRecords => byValue.Values;
+        internal IEnumerable<NodeRecord> LiveRecords => _byValue.Values;
     }
 }

@@ -4,7 +4,7 @@ namespace SignalRouter.Contracts
 {
     public sealed class CanonicalStateResult
     {
-        private readonly byte[] payload;
+        private readonly byte[] _payload;
 
         public CanonicalStateResult(ContentId id, byte[] canonicalPayload)
         {
@@ -30,18 +30,18 @@ namespace SignalRouter.Contracts
             }
 
             Id = id;
-            payload = new byte[canonicalPayload.Length];
-            Array.Copy(canonicalPayload, payload, canonicalPayload.Length);
+            _payload = new byte[canonicalPayload.Length];
+            Array.Copy(canonicalPayload, _payload, canonicalPayload.Length);
         }
 
         public ContentId Id { get; }
 
-        public int Length => payload.Length;
+        public int Length => _payload.Length;
 
         public byte[] CopyPayload()
         {
-            var copy = new byte[payload.Length];
-            Array.Copy(payload, copy, payload.Length);
+            var copy = new byte[_payload.Length];
+            Array.Copy(_payload, copy, _payload.Length);
             return copy;
         }
     }

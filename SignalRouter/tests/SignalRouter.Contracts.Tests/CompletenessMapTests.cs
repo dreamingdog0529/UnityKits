@@ -5,6 +5,9 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class CompletenessMapTests
 {
+    private static readonly string[] _expected2 = new[] { "nodes/a", "sources/inventory" };
+    private static readonly string[] _expected = new[] { "nodes/save", "sources/inventory" };
+
     private static CompletenessEntry Entry(string region, CompletenessReason reason) =>
         new(new FieldPath(region), reason);
 
@@ -90,10 +93,7 @@ public sealed class CompletenessMapTests
             maxEntries: 16
         );
 
-        Assert.That(
-            map.Entries.Select(entry => entry.Region.Value),
-            Is.EqualTo(new[] { "nodes/save", "sources/inventory" })
-        );
+        Assert.That(map.Entries.Select(entry => entry.Region.Value), Is.EqualTo(_expected));
     }
 
     [Test]
@@ -113,10 +113,7 @@ public sealed class CompletenessMapTests
         // 枠の1つはルートのマーカー用に予約されていて、一番深いエントリが2つ畳まれます。
         Assert.That(map.RootTruncated, Is.True);
         Assert.That(map.Entries.Count, Is.LessThanOrEqualTo(2));
-        Assert.That(
-            map.Entries.Select(entry => entry.Region.Value),
-            Is.EqualTo(new[] { "nodes/a", "sources/inventory" })
-        );
+        Assert.That(map.Entries.Select(entry => entry.Region.Value), Is.EqualTo(_expected2));
 
         // 畳まれた条件も、ルートのマーカーを通して答えられます。
         Assert.That(

@@ -8,7 +8,7 @@ namespace SignalRouter.Kernel.Tests;
 public sealed class EffectProtocolKernelTests
 {
     private static CompletionEvidence Applied() =>
-        new(KernelFixture.Applied, CompletionEvidenceKind.Applied, default);
+        new(KernelFixture._applied, CompletionEvidenceKind.Applied, default);
 
     [Test]
     public void AnExplicitFencePrecedingCompletionIsAccepted()
@@ -88,7 +88,9 @@ public sealed class EffectProtocolKernelTests
         fixture.Executor.FenceLast();
         fixture.Pump();
         Assert.That(
-            fixture.TraceKinds().Count(kind => kind.StartsWith("EffectFenceReached")),
+            fixture
+                .TraceKinds()
+                .Count(kind => kind.StartsWith("EffectFenceReached", StringComparison.Ordinal)),
             Is.EqualTo(1)
         );
         Assert.That(fixture.TraceKinds(), Has.Some.Contains("FenceRejected"));

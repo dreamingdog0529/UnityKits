@@ -25,7 +25,7 @@ namespace SignalRouter.Kernel
             internal QueryAnswer Answer { get; }
         }
 
-        private Dictionary<RequestId, Entry> snapshot = new Dictionary<RequestId, Entry>();
+        private Dictionary<RequestId, Entry> _snapshot = new Dictionary<RequestId, Entry>();
 
         public QueryAnswer Query(RequestId request, Principal principal)
         {
@@ -42,7 +42,7 @@ namespace SignalRouter.Kernel
                 throw new ArgumentNullException(nameof(principal));
             }
 
-            var current = Volatile.Read(ref snapshot);
+            var current = Volatile.Read(ref _snapshot);
             if (!current.TryGetValue(request, out var entry) || !entry.Principal.Equals(principal))
             {
                 // 未知の id と、権限のない id は、見た目上は区別できません。
@@ -60,7 +60,7 @@ namespace SignalRouter.Kernel
                 next[pair.Key] = pair.Value;
             }
 
-            Volatile.Write(ref snapshot, next);
+            Volatile.Write(ref _snapshot, next);
         }
     }
 }

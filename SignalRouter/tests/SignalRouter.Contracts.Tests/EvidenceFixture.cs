@@ -13,17 +13,17 @@ namespace SignalRouter.Contracts.Tests;
 /// </summary>
 internal sealed class EvidenceFixture
 {
-    private readonly List<EvidenceCut> cuts = new();
-    private readonly Dictionary<string, LogicalOrder> logicalOrders = new();
-    private readonly Dictionary<string, bool> permits = new();
-    private ulong nextSequence = 1;
-    private ulong nextLogicalOrder = 1;
+    private readonly List<EvidenceCut> _cuts = new();
+    private readonly Dictionary<string, LogicalOrder> _logicalOrders = new();
+    private readonly Dictionary<string, bool> _permits = new();
+    private ulong _nextSequence = 1;
+    private ulong _nextLogicalOrder = 1;
 
-    internal EvidenceSequence LastSequence => new(nextSequence - 1);
+    internal EvidenceSequence LastSequence => new(_nextSequence - 1);
 
     internal EvidenceFixture Open()
     {
-        cuts.Add(
+        _cuts.Add(
             new RecordingOpened(
                 NextSequence(),
                 TestData.ComparisonProfile,
@@ -45,9 +45,9 @@ internal sealed class EvidenceFixture
     {
         var logicalOrder = order.HasValue
             ? new LogicalOrder(order.Value)
-            : new LogicalOrder(nextLogicalOrder++);
-        logicalOrders[request] = logicalOrder;
-        cuts.Add(
+            : new LogicalOrder(_nextLogicalOrder++);
+        _logicalOrders[request] = logicalOrder;
+        _cuts.Add(
             new AdmissionCut(
                 NextSequence(),
                 TestData.Request(request),
@@ -64,13 +64,13 @@ internal sealed class EvidenceFixture
 
     internal EvidenceFixture Permit(string request)
     {
-        permits[request] = true;
-        cuts.Add(
+        _permits[request] = true;
+        _cuts.Add(
             new EffectPermit(
                 NextSequence(),
                 TestData.Request(request),
                 OrderOf(request),
-                new SourceRevision(nextSequence),
+                new SourceRevision(_nextSequence),
                 TestData.Content($"before-{request}"),
                 reusedCheckpointBlob: false
             )
@@ -87,7 +87,7 @@ internal sealed class EvidenceFixture
         ValueArray<ContinuationCommitment>? continuations = null
     )
     {
-        var effectPermitted = permits.ContainsKey(request);
+        var effectPermitted = _permits.ContainsKey(request);
         var cancellation =
             cancellationPhase.HasValue ? TestData.Cancellation(cancellationPhase.Value)
             : outcome == InteractionOutcome.Cancelled
@@ -97,7 +97,7 @@ internal sealed class EvidenceFixture
                         : CancellationPhase.BeforeEffect
                 )
             : null;
-        cuts.Add(
+        _cuts.Add(
             new TerminalCut(
                 NextSequence(),
                 TestData.Request(request),
@@ -132,12 +132,12 @@ internal sealed class EvidenceFixture
         params string[] contaminatedRequests
     )
     {
-        cuts.Add(
+        _cuts.Add(
             new ExternalMutationBarrier(
                 NextSequence(),
                 new EvidenceSequence(lastKnownCleanCut),
                 new EvidenceSequence(firstObservedCut),
-                new SourceRevision(nextSequence),
+                new SourceRevision(_nextSequence),
                 "external-source",
                 ValueArray<RequestId>.From(contaminatedRequests.Select(TestData.Request))
             )
@@ -147,7 +147,7 @@ internal sealed class EvidenceFixture
 
     internal EvidenceFixture Arm(string operation)
     {
-        cuts.Add(
+        _cuts.Add(
             new PredicateArmed(
                 NextSequence(),
                 TestData.Operation(operation),
@@ -165,7 +165,7 @@ internal sealed class EvidenceFixture
 
     internal EvidenceFixture Resolve(string operation, PredicateResolution resolution)
     {
-        cuts.Add(
+        _cuts.Add(
             new PredicateResolved(
                 NextSequence(),
                 TestData.Operation(operation),
@@ -182,11 +182,11 @@ internal sealed class EvidenceFixture
         string seed = "assertion"
     )
     {
-        cuts.Add(
+        _cuts.Add(
             new AssertionEvaluated(
                 NextSequence(),
                 TestData.Incarnation,
-                new SourceRevision(nextSequence),
+                new SourceRevision(_nextSequence),
                 TestData.RecordView,
                 stateSourceTableVersion: 1,
                 scope: "root",
@@ -221,7 +221,7 @@ internal sealed class EvidenceFixture
     {
         var finalCheckpoint = TestData.Content("final");
         var reachable = new List<ContentId> { finalCheckpoint };
-        foreach (var cut in cuts)
+        foreach (var cut in _cuts)
         {
             switch (cut)
             {
@@ -253,11 +253,11 @@ internal sealed class EvidenceFixture
             reachable.Add(TestData.Content("surplus-never-referenced"));
         }
 
-        cuts.Add(
+        _cuts.Add(
             new RecordingClosed(
                 NextSequence(),
                 reason ?? RecordingCloseReason.Completed,
-                declaredEventCountOverride ?? cuts.Count + 1,
+                declaredEventCountOverride ?? _cuts.Count + 1,
                 finalCheckpoint,
                 ValueArray<ContentId>.From(reachable.Distinct())
             )
@@ -267,29 +267,31 @@ internal sealed class EvidenceFixture
 
     internal EvidenceFixture Append(Func<EvidenceSequence, EvidenceCut> factory)
     {
-        cuts.Add(factory(NextSequence()));
+        _cuts.Add(factory(NextSequence()));
         return this;
     }
 
     internal LogicalOrder OrderOf(string request) =>
-        logicalOrders.TryGetValue(request, out var order)
+        _logicalOrders.TryGetValue(request, out var order)
             ? order
-            : new LogicalOrder(nextLogicalOrder++);
+            : new LogicalOrder(_nextLogicalOrder++);
 
     internal EvidenceSequence SequenceOfPermit(string request) =>
-        cuts.OfType<EffectPermit>()
+        _cuts
+            .OfType<EffectPermit>()
             .First(cut => cut.RequestId == TestData.Request(request))
             .Sequence;
 
     internal EvidenceSequence SequenceOfArmed(string operation) =>
-        cuts.OfType<PredicateArmed>()
+        _cuts
+            .OfType<PredicateArmed>()
             .First(cut => cut.OperationId == TestData.Operation(operation))
             .Sequence;
 
     internal ArtifactFacts Build(
         bool baseSnapshotDurable = true,
         bool externalIntegrityFailure = false
-    ) => new(baseSnapshotDurable, ValueArray<EvidenceCut>.From(cuts), externalIntegrityFailure);
+    ) => new(baseSnapshotDurable, ValueArray<EvidenceCut>.From(_cuts), externalIntegrityFailure);
 
-    private EvidenceSequence NextSequence() => new(nextSequence++);
+    private EvidenceSequence NextSequence() => new(_nextSequence++);
 }

@@ -13,7 +13,7 @@ public sealed class ReplayDriverTests
 {
     private sealed class TwinEnvironment : IReplayEnvironment
     {
-        private long logicalNow = 1;
+        private long _logicalNow = 1;
 
         internal TwinEnvironment(KernelRuntime runtime)
         {
@@ -30,7 +30,7 @@ public sealed class ReplayDriverTests
                     new PumpBudget(
                         1,
                         long.MaxValue,
-                        new LogicalTime(logicalNow++),
+                        new LogicalTime(_logicalNow++),
                         FramePhase.Update
                     )
                 )
@@ -48,26 +48,26 @@ public sealed class ReplayDriverTests
 
     private sealed class TwinFactory : IReplayEnvironmentFactory
     {
-        private readonly long? publishCount;
-        private readonly bool sensitiveArgument;
+        private readonly long? _publishCount;
+        private readonly bool _sensitiveArgument;
 
         internal TwinFactory(long? publishCount, bool sensitiveArgument = false)
         {
-            this.publishCount = publishCount;
-            this.sensitiveArgument = sensitiveArgument;
+            this._publishCount = publishCount;
+            this._sensitiveArgument = sensitiveArgument;
         }
 
         public IReplayEnvironment Create(RecordingOpened opened, IEvidenceCoordinator evidence)
         {
             var runtime = ReplayArtifactWorld.BuildRuntime(
                 evidence,
-                sensitiveArgument,
+                _sensitiveArgument,
                 "twin-incarnation-1"
             );
             var executor = new ReplayArtifactWorld.AutoCompletingExecutor
             {
                 Runtime = runtime,
-                PublishCountOnEffect = publishCount,
+                PublishCountOnEffect = _publishCount,
             };
             runtime.Start(executor);
             return new TwinEnvironment(runtime);
@@ -76,11 +76,11 @@ public sealed class ReplayDriverTests
 
     private sealed class FixedSecretResolver : ISecretReferenceResolver
     {
-        private readonly string value;
+        private readonly string _value;
 
         internal FixedSecretResolver(string value)
         {
-            this.value = value;
+            this._value = value;
         }
 
         public bool CanResolve(SecretReference reference) => true;
@@ -91,14 +91,14 @@ public sealed class ReplayDriverTests
             out FieldValue resolved
         )
         {
-            resolved = FieldValue.Of(value);
+            resolved = FieldValue.Of(_value);
             return true;
         }
     }
 
     private static ReplayAllowlist AllowlistFor(byte[] artifact)
     {
-        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld.Limits);
+        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
         var opened = (RecordingOpened)reading.Cuts[0];
         return new ReplayAllowlist(
             opened.CompletionBindings,
@@ -107,7 +107,7 @@ public sealed class ReplayDriverTests
                 new[]
                 {
                     new PredicateAllowlistEntry(
-                        ReplayArtifactWorld.CountIsFive,
+                        ReplayArtifactWorld._countIsFive,
                         ReplayArtifactWorld.CountIsFiveDefinition()
                     ),
                 }
@@ -120,7 +120,7 @@ public sealed class ReplayDriverTests
     {
         var result = ReplayPreScan.Scan(
             artifact,
-            ReplayArtifactWorld.Limits,
+            ReplayArtifactWorld._limits,
             AllowlistFor(artifact),
             new ComparisonVocabulary(),
             secretResolver: null,
@@ -285,7 +285,7 @@ public sealed class ReplayDriverTests
         {
             var result = ReplayPreScan.Scan(
                 artifact,
-                ReplayArtifactWorld.Limits,
+                ReplayArtifactWorld._limits,
                 AllowlistFor(artifact),
                 new ComparisonVocabulary(),
                 resolver,

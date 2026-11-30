@@ -6,15 +6,15 @@ namespace SignalRouter.Adapter.Unity
 {
     public abstract class UnityEffectExecutorBase : IEffectExecutor, IUnityEffectFrameHooks
     {
-        private IEffectCompletionSink sink;
+        private IEffectCompletionSink _sink;
 
         protected IEffectCompletionSink CompletionSink =>
-            sink ?? throw new InvalidOperationException("The executor is not attached.");
+            _sink ?? throw new InvalidOperationException("The executor is not attached.");
 
         public void Attach(IEffectCompletionSink completionSink) =>
-            sink = completionSink ?? throw new ArgumentNullException(nameof(completionSink));
+            _sink = completionSink ?? throw new ArgumentNullException(nameof(completionSink));
 
-        public virtual void Detach() => sink = null;
+        public virtual void Detach() => _sink = null;
 
         public abstract EffectAdoption Execute(EffectRequest request);
 

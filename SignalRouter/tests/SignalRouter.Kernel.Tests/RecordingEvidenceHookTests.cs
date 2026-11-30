@@ -7,12 +7,16 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class RecordingEvidenceHookTests
 {
-    private static readonly PredicateContractRef CountAtLeastOne = new(
+    private static readonly string[] _expected4 = new[] { "E5", "E6a" };
+    private static readonly string[] _expected3 = new[] { "E6a", "E6b" };
+    private static readonly string[] _expected2 = new[] { "Opened", "Closed" };
+    private static readonly string[] _expected = new[] { "Opened" };
+    private static readonly PredicateContractRef _countAtLeastOne = new(
         new PredicateContractId("countAtLeastOne"),
         new ContractVersion(1, 0)
     );
 
-    private static readonly PredicateContractRef AgentOnlyLabelExists = new(
+    private static readonly PredicateContractRef _agentOnlyLabelExists = new(
         new PredicateContractId("agentOnlyLabelExists"),
         new ContractVersion(1, 0)
     );
@@ -97,11 +101,11 @@ public sealed class RecordingEvidenceHookTests
             )
         );
         fixture.Runtime.Bootstrap.RegisterPredicateContract(
-            CountAtLeastOne,
+            _countAtLeastOne,
             CountAtLeastOneDefinition()
         );
         fixture.Runtime.Bootstrap.RegisterPredicateContract(
-            AgentOnlyLabelExists,
+            _agentOnlyLabelExists,
             new PredicateDefinition(
                 ValueArray<PredicateClause>.From(
                     new[]
@@ -133,7 +137,7 @@ public sealed class RecordingEvidenceHookTests
                 ),
                 ValueArray<CapabilityDeclaration>.Empty,
                 new ExposurePolicy(
-                    ValueArray<SecurityDomainId>.From(new[] { KernelFixture.AgentDomain })
+                    ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain })
                 )
             )
         );
@@ -157,7 +161,7 @@ public sealed class RecordingEvidenceHookTests
         var observer = new RecordingLifecycleObserver();
         fixture.Runtime.Recording.OpenRecording(Request(), observer);
         fixture.PumpUntilIdle();
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected));
         return observer;
     }
 
@@ -211,7 +215,7 @@ public sealed class RecordingEvidenceHookTests
         fixture.Runtime.Recording.CloseRecording(recording, observer);
         fixture.PumpUntilIdle();
 
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened", "Closed" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected2));
         Assert.That(coordinator.Barriers, Is.Empty);
     }
 
@@ -228,7 +232,7 @@ public sealed class RecordingEvidenceHookTests
         fixture.PumpUntilIdle();
 
         Assert.That(coordinator.Barriers, Has.Count.EqualTo(1), "the barrier is recorded first");
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened", "Closed" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected2));
         Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.False);
         Assert.That(observer.ClosedReason.Value.Reason.Value, Is.EqualTo("ExternalMutation"));
     }
@@ -256,7 +260,7 @@ public sealed class RecordingEvidenceHookTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )
@@ -292,8 +296,8 @@ public sealed class RecordingEvidenceHookTests
 
         var waitObserver = new RecordingWaitObserver();
         var operation = fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: long.MaxValue,
             waitObserver
         );
@@ -311,7 +315,7 @@ public sealed class RecordingEvidenceHookTests
         Assert.That(
             armed.Fingerprint,
             Is.EqualTo(
-                PredicateCanonicalizer.FingerprintOf(KernelFixture.LabelExists, expectedOperands)
+                PredicateCanonicalizer.FingerprintOf(KernelFixture._labelExists, expectedOperands)
             )
         );
         Assert.That(armed.Causality.Kind, Is.EqualTo(CausalityKind.Root));
@@ -359,8 +363,8 @@ public sealed class RecordingEvidenceHookTests
 
         var waitObserver = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: long.MaxValue,
             waitObserver
         );
@@ -382,8 +386,8 @@ public sealed class RecordingEvidenceHookTests
         var (fixture, coordinator) = Build();
         var waitObserver = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: long.MaxValue,
             waitObserver
         );
@@ -421,8 +425,8 @@ public sealed class RecordingEvidenceHookTests
 
         var waitObserver = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: long.MaxValue,
             waitObserver
         );
@@ -431,7 +435,7 @@ public sealed class RecordingEvidenceHookTests
         fixture.Runtime.Recording.CloseRecording(recording, observer);
         fixture.PumpUntilIdle();
 
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened", "Closed" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected2));
         Assert.That(
             waitObserver.Resolutions[0].Resolution,
             Is.EqualTo(PredicateResolution.Cancelled)
@@ -458,8 +462,8 @@ public sealed class RecordingEvidenceHookTests
         fixture.Runtime.Recording.CloseRecording(recording, observer);
         var waitObserver = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: long.MaxValue,
             waitObserver
         );
@@ -468,7 +472,7 @@ public sealed class RecordingEvidenceHookTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )
@@ -476,7 +480,7 @@ public sealed class RecordingEvidenceHookTests
         );
         fixture.PumpUntilIdle();
 
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened", "Closed" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected2));
         Assert.That(
             waitObserver.Resolutions[0].Resolution,
             Is.EqualTo(PredicateResolution.Cancelled)
@@ -496,8 +500,8 @@ public sealed class RecordingEvidenceHookTests
         var assertionObserver = new RecordingAssertionObserver();
         fixture.Runtime.Control.EvaluateAssertions(
             new AssertionBatch(
-                ValueArray<PredicateContractRef>.From(new[] { CountAtLeastOne }),
-                KernelFixture.Agent,
+                ValueArray<PredicateContractRef>.From(new[] { _countAtLeastOne }),
+                KernelFixture._agent,
                 assertionObserver
             )
         );
@@ -509,12 +513,12 @@ public sealed class RecordingEvidenceHookTests
         );
         Assert.That(coordinator.Assertions, Has.Count.EqualTo(1));
         var evidence = coordinator.Assertions[0];
-        Assert.That(evidence.Predicate, Is.EqualTo(CountAtLeastOne));
+        Assert.That(evidence.Predicate, Is.EqualTo(_countAtLeastOne));
         Assert.That(
             evidence.Operands,
             Is.EqualTo(PredicateCanonicalizer.DigestOf(CountAtLeastOneDefinition()))
         );
-        Assert.That(evidence.Domain, Is.EqualTo(KernelFixture.RecordDomain));
+        Assert.That(evidence.Domain, Is.EqualTo(KernelFixture._recordDomain));
         Assert.That(evidence.Outcome, Is.EqualTo(PredicateEvaluationOutcome.Satisfied));
         Assert.That(
             evidence.Snapshot.Snapshot.IsAddressed,
@@ -535,8 +539,8 @@ public sealed class RecordingEvidenceHookTests
         var assertionObserver = new RecordingAssertionObserver();
         fixture.Runtime.Control.EvaluateAssertions(
             new AssertionBatch(
-                ValueArray<PredicateContractRef>.From(new[] { CountAtLeastOne }),
-                KernelFixture.Agent,
+                ValueArray<PredicateContractRef>.From(new[] { _countAtLeastOne }),
+                KernelFixture._agent,
                 assertionObserver,
                 diagnosticOnly: true
             )
@@ -561,8 +565,8 @@ public sealed class RecordingEvidenceHookTests
         var refused = new RecordingAssertionObserver();
         fixture.Runtime.Control.EvaluateAssertions(
             new AssertionBatch(
-                ValueArray<PredicateContractRef>.From(new[] { AgentOnlyLabelExists }),
-                KernelFixture.Agent,
+                ValueArray<PredicateContractRef>.From(new[] { _agentOnlyLabelExists }),
+                KernelFixture._agent,
                 refused
             )
         );
@@ -579,8 +583,8 @@ public sealed class RecordingEvidenceHookTests
         var diagnostic = new RecordingAssertionObserver();
         fixture.Runtime.Control.EvaluateAssertions(
             new AssertionBatch(
-                ValueArray<PredicateContractRef>.From(new[] { AgentOnlyLabelExists }),
-                KernelFixture.Agent,
+                ValueArray<PredicateContractRef>.From(new[] { _agentOnlyLabelExists }),
+                KernelFixture._agent,
                 diagnostic,
                 diagnosticOnly: true
             )
@@ -601,8 +605,8 @@ public sealed class RecordingEvidenceHookTests
         coordinator.WaitArmedAnswer = EvidenceReadiness.Pending;
         var waitObserver = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: long.MaxValue,
             waitObserver
         );
@@ -627,7 +631,7 @@ public sealed class RecordingEvidenceHookTests
 
         coordinator.WaitArmedAnswer = EvidenceReadiness.Ready;
         fixture.PumpUntilIdle();
-        Assert.That(coordinator.CommitOrder, Is.EqualTo(new[] { "E6a", "E6b" }));
+        Assert.That(coordinator.CommitOrder, Is.EqualTo(_expected3));
     }
 
     [Test]
@@ -639,8 +643,8 @@ public sealed class RecordingEvidenceHookTests
         coordinator.WaitArmedAnswer = EvidenceReadiness.Pending;
         var waitObserver = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: long.MaxValue,
             waitObserver
         );
@@ -688,8 +692,8 @@ public sealed class RecordingEvidenceHookTests
         // 見えてしまいます（guarantees.md §5.5）。
         var waitObserver = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: long.MaxValue,
             waitObserver
         );
@@ -699,7 +703,7 @@ public sealed class RecordingEvidenceHookTests
 
         coordinator.BarrierReadiness = EvidenceReadiness.Ready;
         fixture.PumpUntilIdle();
-        Assert.That(coordinator.CommitOrder, Is.EqualTo(new[] { "E5", "E6a" }));
+        Assert.That(coordinator.CommitOrder, Is.EqualTo(_expected4));
     }
 
     [Test]
@@ -731,7 +735,7 @@ public sealed class RecordingEvidenceHookTests
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(
                 new CompletionEvidence(
-                    KernelFixture.Applied,
+                    KernelFixture._applied,
                     CompletionEvidenceKind.Applied,
                     default
                 )
@@ -747,15 +751,15 @@ public sealed class RecordingEvidenceHookTests
         var observer = new RecordingLifecycleObserver();
         fixture.Runtime.Recording.OpenRecording(Request(), observer);
         fixture.PumpUntilIdle();
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected));
 
         // 述語はエージェントビューに対しては満たされますが、記録から隠れたノードを参照しています。
         // そのため E6b の証人は Satisfied を再現できず、アーティファクトは、再生できないペアを
         // 記録する代わりに劣化します。
         var waitObserver = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            AgentOnlyLabelExists,
-            KernelFixture.Agent,
+            _agentOnlyLabelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: long.MaxValue,
             waitObserver
         );
@@ -771,7 +775,7 @@ public sealed class RecordingEvidenceHookTests
             Has.Count.EqualTo(1),
             "the pair still records — R1 stays intact; honesty comes from the close reason"
         );
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened", "Closed" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected2));
         Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.False);
         Assert.That(observer.ClosedReason.Value.Reason.Value, Is.EqualTo("RecordExposure"));
     }
@@ -786,8 +790,8 @@ public sealed class RecordingEvidenceHookTests
 
         var waitObserver = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists,
-            KernelFixture.Agent,
+            KernelFixture._labelExists,
+            KernelFixture._agent,
             timeoutAtLogicalTime: long.MaxValue,
             waitObserver
         );
@@ -803,13 +807,13 @@ public sealed class RecordingEvidenceHookTests
         );
         Assert.That(
             observer.Answers,
-            Is.EqualTo(new[] { "Opened" }),
+            Is.EqualTo(_expected),
             "E7 must not commit over the cancellation's parked E6b (reader rule R1)"
         );
 
         coordinator.WaitResolvedAnswer = EvidenceReadiness.Ready;
         fixture.PumpUntilIdle();
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened", "Closed" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected2));
         Assert.That(coordinator.ResolvedWaits, Has.Count.EqualTo(1));
     }
 
@@ -827,8 +831,8 @@ public sealed class RecordingEvidenceHookTests
         var assertionObserver = new RecordingAssertionObserver();
         fixture.Runtime.Control.EvaluateAssertions(
             new AssertionBatch(
-                ValueArray<PredicateContractRef>.From(new[] { CountAtLeastOne }),
-                KernelFixture.Agent,
+                ValueArray<PredicateContractRef>.From(new[] { _countAtLeastOne }),
+                KernelFixture._agent,
                 assertionObserver
             )
         );
@@ -844,13 +848,13 @@ public sealed class RecordingEvidenceHookTests
         fixture.Pump();
         Assert.That(
             observer.Answers,
-            Is.EqualTo(new[] { "Opened" }),
+            Is.EqualTo(_expected),
             "the fence waits for the parked E8 (ADR 0015)"
         );
 
         coordinator.AssertionAnswer = EvidenceReadiness.Ready;
         fixture.PumpUntilIdle();
-        Assert.That(observer.Answers, Is.EqualTo(new[] { "Opened", "Closed" }));
+        Assert.That(observer.Answers, Is.EqualTo(_expected2));
         Assert.That(coordinator.Assertions, Has.Count.EqualTo(1));
     }
 }

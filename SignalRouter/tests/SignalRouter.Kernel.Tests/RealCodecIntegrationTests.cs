@@ -7,12 +7,12 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class RealCodecIntegrationTests
 {
-    private static readonly ViewContractRef AgentView = new(
+    private static readonly ViewContractRef _agentView = new(
         new ViewContractId("agent-standard"),
         new ContractVersion(1, 0)
     );
 
-    private static readonly Principal Recorder = new(
+    private static readonly Principal _recorder = new(
         Principal.WellKnownKinds.TestHarness,
         "recorder"
     );
@@ -23,7 +23,7 @@ public sealed class RealCodecIntegrationTests
         var fixture = new KernelFixture(codec: new CanonicalStateCodec(), start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(
             new ViewContractDescriptor(
-                AgentView,
+                _agentView,
                 ViewFamily.Agent,
                 "root",
                 maxNodes: 256,
@@ -36,7 +36,7 @@ public sealed class RealCodecIntegrationTests
         fixture.PumpUntilIdle();
 
         var observer = new RecordingSnapshotObserver();
-        fixture.Runtime.Control.RequestSnapshot(AgentView, KernelFixture.Agent, "root", observer);
+        fixture.Runtime.Control.RequestSnapshot(_agentView, KernelFixture._agent, "root", observer);
         fixture.PumpUntilIdle();
 
         var snapshot = observer.Pinned.Single().Snapshot;
@@ -59,13 +59,13 @@ public sealed class RealCodecIntegrationTests
         var fixture = new KernelFixture(codec: new CanonicalStateCodec());
         fixture.PublishInventory(1);
         fixture.PumpUntilIdle();
-        var first = fixture.Runtime.Timeline.Snapshot(Recorder)[^1];
+        var first = fixture.Runtime.Timeline.Snapshot(_recorder)[^1];
 
         // 同じ文書をもう一度発行したケースです。リビジョンは進みますが、見える状態は
         // 変わらないので、チェックポイントは同じ ContentId にアドレスし直されます。
         fixture.PublishInventory(1);
         fixture.PumpUntilIdle();
-        var entries = fixture.Runtime.Timeline.Snapshot(Recorder);
+        var entries = fixture.Runtime.Timeline.Snapshot(_recorder);
         var second = entries[^1];
 
         Assert.That(second.Revision.Value, Is.GreaterThan(first.Revision.Value));
@@ -84,7 +84,7 @@ public sealed class RealCodecIntegrationTests
         fixture.PublishInventory(2);
         fixture.PumpUntilIdle();
         Assert.That(
-            fixture.Runtime.Timeline.Snapshot(Recorder)[^1].ContentId,
+            fixture.Runtime.Timeline.Snapshot(_recorder)[^1].ContentId,
             Is.Not.EqualTo(first.ContentId)
         );
     }

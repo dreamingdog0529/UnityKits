@@ -8,7 +8,8 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class CompletenessDifferentialTests
 {
-    private static readonly string[] SegmentAlphabet =
+    private static readonly string[] _expected = new[] { "a/a", "z" };
+    private static readonly string[] _segmentAlphabet =
     {
         "a",
         "b",
@@ -22,8 +23,7 @@ public sealed class CompletenessDifferentialTests
         "x",
     };
 
-    private static readonly CompletenessReason[] Reasons = (CompletenessReason[])
-        Enum.GetValues(typeof(CompletenessReason));
+    private static readonly CompletenessReason[] _reasons = Enum.GetValues<CompletenessReason>();
 
     [Test]
     public void ProductionAgreesWithTheFrozenReferenceOverTheGeneratedCorpus()
@@ -33,7 +33,7 @@ public sealed class CompletenessDifferentialTests
         {
             var regions = GenerateDistinctRegions(random, count: random.Next(0, 9));
             var input = regions
-                .Select(region => (Region: region, Reason: Reasons[random.Next(Reasons.Length)]))
+                .Select(region => (Region: region, Reason: _reasons[random.Next(_reasons.Length)]))
                 .ToArray();
             var maxEntries = random.Next(1, 8);
             var rootTruncated = random.Next(2) == 0;
@@ -103,7 +103,7 @@ public sealed class CompletenessDifferentialTests
         Assert.That(map.RootTruncated, Is.True);
         Assert.That(
             map.Entries.Select(entry => entry.Region.Value).ToArray(),
-            Is.EqualTo(new[] { "a/a", "z" })
+            Is.EqualTo(_expected)
         );
     }
 
@@ -176,7 +176,7 @@ public sealed class CompletenessDifferentialTests
         foreach (var region in regions)
         {
             yield return region;
-            yield return region + "/" + SegmentAlphabet[random.Next(SegmentAlphabet.Length)];
+            yield return region + "/" + _segmentAlphabet[random.Next(_segmentAlphabet.Length)];
         }
 
         for (var i = 0; i < 8; i++)
@@ -191,7 +191,7 @@ public sealed class CompletenessDifferentialTests
         var segments = new string[depth];
         for (var i = 0; i < depth; i++)
         {
-            segments[i] = SegmentAlphabet[random.Next(SegmentAlphabet.Length)];
+            segments[i] = _segmentAlphabet[random.Next(_segmentAlphabet.Length)];
         }
 
         return string.Join("/", segments);

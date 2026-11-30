@@ -6,18 +6,18 @@ namespace SignalRouter.Adapter.Unity.Tests
 {
     public sealed class SampleNodeSource : UnityNodeSourceBase
     {
-        private readonly SampleButtonState button;
-        private NodeRef buttonNode;
+        private readonly SampleButtonState _button;
+        private NodeRef _buttonNode;
 
         public SampleNodeSource(SampleButtonState button)
         {
-            this.button = button ?? throw new ArgumentNullException(nameof(button));
+            this._button = button ?? throw new ArgumentNullException(nameof(button));
         }
 
         public NodeRef ButtonNode =>
-            buttonNode.IsDefault
+            _buttonNode.IsDefault
                 ? throw new InvalidOperationException("The node source is not attached.")
-                : buttonNode;
+                : _buttonNode;
 
         protected override void RegisterBootstrap(IBootstrapRegistry bootstrap)
         {
@@ -34,7 +34,7 @@ namespace SignalRouter.Adapter.Unity.Tests
                 )
             );
 
-            buttonNode = bootstrap.RegisterNode(
+            _buttonNode = bootstrap.RegisterNode(
                 new NodeRegistration(
                     SampleWorld.ButtonKey,
                     NodeRole.Button,
@@ -44,7 +44,7 @@ namespace SignalRouter.Adapter.Unity.Tests
                         {
                             new NodeAttribute(
                                 "label",
-                                FieldValue.Of(button.Label),
+                                FieldValue.Of(_button.Label),
                                 Sensitivity.Standard
                             ),
                             new NodeAttribute("closed", FieldValue.Of(false), Sensitivity.Standard),
@@ -134,7 +134,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         public override void Detach()
         {
             base.Detach();
-            buttonNode = default;
+            _buttonNode = default;
         }
     }
 

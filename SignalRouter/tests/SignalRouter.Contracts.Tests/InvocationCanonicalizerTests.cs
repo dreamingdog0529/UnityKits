@@ -6,10 +6,10 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class InvocationCanonicalizerTests
 {
-    private static readonly byte[] KeyA = Encoding.UTF8.GetBytes("incarnation-key-a");
-    private static readonly byte[] KeyB = Encoding.UTF8.GetBytes("incarnation-key-b");
+    private static readonly byte[] _keyA = Encoding.UTF8.GetBytes("incarnation-key-a");
+    private static readonly byte[] _keyB = Encoding.UTF8.GetBytes("incarnation-key-b");
 
-    private static readonly ArgumentSchema Schema = new(
+    private static readonly ArgumentSchema _schema = new(
         ValueArray<ArgumentField>.From(
             new[]
             {
@@ -41,8 +41,8 @@ public sealed class InvocationCanonicalizerTests
             TestData.Capability,
             TestData.KeyedTarget("save"),
             payload,
-            Schema,
-            key ?? KeyA
+            _schema,
+            key ?? _keyA
         );
 
     [Test]
@@ -90,8 +90,8 @@ public sealed class InvocationCanonicalizerTests
             TestData.Capability,
             TestData.KeyedTarget("other"),
             payload,
-            Schema,
-            KeyA
+            _schema,
+            _keyA
         );
 
         Assert.That(otherTarget.Fingerprint, Is.Not.EqualTo(baseline.Fingerprint));
@@ -113,17 +113,17 @@ public sealed class InvocationCanonicalizerTests
             new NamedField("token", FieldValue.Of("hunter2"))
         );
 
-        var underKeyA = Canonicalize(payload, KeyA);
-        var underKeyB = Canonicalize(payload, KeyB);
+        var underKeyA = Canonicalize(payload, _keyA);
+        var underKeyB = Canonicalize(payload, _keyB);
         Assert.That(underKeyB.Arguments, Is.Not.EqualTo(underKeyA.Arguments));
-        Assert.That(Canonicalize(payload, KeyA).Arguments, Is.EqualTo(underKeyA.Arguments));
+        Assert.That(Canonicalize(payload, _keyA).Arguments, Is.EqualTo(underKeyA.Arguments));
 
         AssertEx.Throws<ArgumentException>(() =>
             InvocationCanonicalizer.Canonicalize(
                 TestData.Capability,
                 TestData.KeyedTarget("save"),
                 payload,
-                Schema,
+                _schema,
                 Array.Empty<byte>()
             )
         );

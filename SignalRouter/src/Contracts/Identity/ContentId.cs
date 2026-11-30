@@ -4,7 +4,7 @@ namespace SignalRouter.Contracts
 {
     public readonly struct ContentId : IEquatable<ContentId>
     {
-        private readonly string? digestAlgorithmId;
+        private readonly string? _digestAlgorithmId;
 
         public ContentId(
             string digestAlgorithmId,
@@ -12,7 +12,7 @@ namespace SignalRouter.Contracts
             DigestValue digest
         )
         {
-            this.digestAlgorithmId = ContractGrammar.ValidateIdentifier(
+            this._digestAlgorithmId = ContractGrammar.ValidateIdentifier(
                 digestAlgorithmId,
                 nameof(digestAlgorithmId)
             );
@@ -36,10 +36,10 @@ namespace SignalRouter.Contracts
             Digest = digest;
         }
 
-        public bool IsDefault => digestAlgorithmId == null;
+        public bool IsDefault => _digestAlgorithmId == null;
 
         public string DigestAlgorithmId =>
-            digestAlgorithmId
+            _digestAlgorithmId
             ?? throw new InvalidOperationException("A default ContentId carries no value.");
 
         public int CanonicalRepresentationVersion { get; }
@@ -47,7 +47,7 @@ namespace SignalRouter.Contracts
         public DigestValue Digest { get; }
 
         public bool Equals(ContentId other) =>
-            string.Equals(digestAlgorithmId, other.digestAlgorithmId, StringComparison.Ordinal)
+            string.Equals(_digestAlgorithmId, other._digestAlgorithmId, StringComparison.Ordinal)
             && CanonicalRepresentationVersion == other.CanonicalRepresentationVersion
             && Digest.Equals(other.Digest);
 
@@ -56,9 +56,9 @@ namespace SignalRouter.Contracts
         public override int GetHashCode()
         {
             var hash =
-                digestAlgorithmId == null
+                _digestAlgorithmId == null
                     ? 0
-                    : StringComparer.Ordinal.GetHashCode(digestAlgorithmId);
+                    : StringComparer.Ordinal.GetHashCode(_digestAlgorithmId);
             hash = ContractGrammar.CombineHashes(hash, CanonicalRepresentationVersion);
             return ContractGrammar.CombineHashes(hash, Digest.GetHashCode());
         }
@@ -66,7 +66,7 @@ namespace SignalRouter.Contracts
         public override string ToString() =>
             IsDefault
                 ? "(default)"
-                : $"{digestAlgorithmId}@{CanonicalRepresentationVersion}:{Digest}";
+                : $"{_digestAlgorithmId}@{CanonicalRepresentationVersion}:{Digest}";
 
         public static bool operator ==(ContentId left, ContentId right) => left.Equals(right);
 
