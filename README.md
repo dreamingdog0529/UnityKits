@@ -19,7 +19,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリです。
 "com.dreamingdog0529.graphics": "https://github.com/dreamingdog0529/UnityKits.git?path=/Graphics/src/Graphics.Unity/Assets/UnityKits.Graphics"
 ```
 
-## Movement（0.4.0）
+## Movement（0.4.3）
 
 カプセル型キャラクターの移動パッケージです（接地・坂・段差・動く床・押し）。
 走りやジャンプなどの挙動はアビリティとして差し替えられます。
