@@ -188,6 +188,26 @@ namespace UnityKits.Movement.Tests
                     new Vector3(3.6f, 0.2f, 4.7f - 0.7f * i));
             }
 
+            // 基準として、階段の無い場所で同じ距離を平地横断する。
+            var flatMotor = CreateMotor(new Vector3(-7f, 1f, 7f));
+            yield return WaitSteps(5);
+            flatMotor.Move(new Vector2(0f, -1f));
+            var flatSteps = 0;
+            var flatCrossed = false;
+            for (var i = 0; i < 300; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                flatSteps++;
+                if (flatMotor.transform.position.z < -4f && flatMotor.IsGrounded)
+                {
+                    flatCrossed = true;
+                    break;
+                }
+            }
+
+            flatMotor.Move(Vector2.zero);
+            Assert.That(flatCrossed, Is.True, "平地を渡り切れなかった");
+
             var motor = CreateMotor(new Vector3(0f, 1f, 7f));
             yield return WaitSteps(5);
             Assert.That(motor.IsGrounded, Is.True);
@@ -195,10 +215,12 @@ namespace UnityKits.Movement.Tests
             motor.Move(new Vector2(0f, -1f));
             var minZ = motor.transform.position.z;
             var maxBackwardDrift = 0f;
+            var stairSteps = 0;
             var crossed = false;
             for (var i = 0; i < 300; i++)
             {
                 yield return new WaitForFixedUpdate();
+                stairSteps++;
                 var z = motor.transform.position.z;
                 minZ = Mathf.Min(minZ, z);
                 maxBackwardDrift = Mathf.Max(maxBackwardDrift, z - minZ);
@@ -212,6 +234,10 @@ namespace UnityKits.Movement.Tests
             Assert.That(crossed, Is.True, "階段を渡り切れなかった");
             Assert.That(maxBackwardDrift, Is.LessThanOrEqualTo(0.05f),
                 "入力と逆方向への後退が発生した");
+            // 階段の横断が平地より大幅に遅くならないこと（段差処理が水平速度を
+            // 食う退行の検出）。物理ステップ差を許すため 1.5 倍 + 10 を上限とする。
+            Assert.That(stairSteps, Is.LessThanOrEqualTo(flatSteps * 1.5f + 10f),
+                "階段の横断が平地に比べて遅すぎる");
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
         }
         [UnityTest]
