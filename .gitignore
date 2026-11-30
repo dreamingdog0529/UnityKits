@@ -1,0 +1,101 @@
+# .NET build artifacts
+**/bin/
+**/obj/
+*.user
+*.suo
+
+# Unity generated state
+[Ll]ibrary/
+[Tt]emp/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+
+# IDE project files Unity regenerates (sandbox roots only)
+SignalRouter/src/SignalRouter.Unity/*.csproj
+SignalRouter/src/SignalRouter.Unity/*.sln
+SignalRouter/src/SignalRouter.Unity/*.slnx
+PlayerData/src/PlayerData.Unity/*.csproj
+PlayerData/src/PlayerData.Unity/*.sln
+PlayerData/src/PlayerData.Unity/*.slnx
+PlayerData/src/PlayerData.Unity/Build/
+SceneScope/SceneScope.Unity/*.csproj
+SceneScope/SceneScope.Unity/*.sln
+SceneScope/SceneScope.Unity/*.slnx
+MasterSheet/MasterSheet.Unity/*.csproj
+MasterSheet/MasterSheet.Unity/*.sln
+MasterSheet/MasterSheet.Unity/*.slnx
+DebugContracts/DebugContracts.Unity/*.csproj
+DebugContracts/DebugContracts.Unity/*.sln
+DebugContracts/DebugContracts.Unity/*.slnx
+EaseChain/src/EaseChain.Unity/*.csproj
+EaseChain/src/EaseChain.Unity/*.sln
+EaseChain/src/EaseChain.Unity/*.slnx
+RefinedUGUI/src/RefinedUGUI.Unity/*.csproj
+RefinedUGUI/src/RefinedUGUI.Unity/*.sln
+RefinedUGUI/src/RefinedUGUI.Unity/*.slnx
+Time.Unity/*.csproj
+Time.Unity/*.sln
+Time.Unity/*.slnx
+Graphics.Unity/*.csproj
+Graphics.Unity/*.sln
+Graphics.Unity/*.slnx
+Movement.Unity/*.csproj
+Movement.Unity/*.sln
+Movement.Unity/*.slnx
+
+# NuGetForUnity restored packages (local only)
+**/Assets/Packages/
+**/Assets/Packages.meta
+
+# NuGet local feeds and packed output (local only)
+.local-feed/
+*.nupkg
+*.snupkg
+PlayerData/nupkgs/
+
+# Test run artifacts
+**/test-results*.xml
+
+# BenchmarkDotNet output
+BenchmarkDotNet.Artifacts/
+
+# Logs and dumps
+*.log
+*.dmp
+crash_*.txt
+mono_crash.*
+
+# IDE and editors
+.vs/
+.idea/
+.vscode/
+*.swp
+*~
+*.code-workspace
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local tool caches
+.lefthook/
+.task/
+
+# Environment files
+.env
+.env.local
+
+# SignalRouter build output directories
+SignalRouter/.artifacts/
+SignalRouter/dist/
+SignalRouter/build/
+SignalRouter/out/
+SignalRouter/target/
+SignalRouter/[Dd]ebug/
+SignalRouter/[Rr]elease/
+
+# PlayerData work directories
+PlayerData/plans/
+PlayerData/spike/
