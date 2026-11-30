@@ -10,8 +10,7 @@ namespace PlayerData.Core.Tests;
 
 public class KeyedDocumentStoreTests
 {
-    private static KeyedDocumentStore<string, SampleItem> CreateStore() =>
-        new(item => item.ItemId);
+    private static KeyedDocumentStore<string, SampleItem> CreateStore() => new(item => item.ItemId);
 
     [Test]
     public void Upsert_NewKey_AddsValue()
@@ -31,7 +30,12 @@ public class KeyedDocumentStoreTests
         var store = CreateStore();
         store.Upsert(new SampleItem("sword", 1));
 
-        var result = store.Update("sword", existing => existing with { Count = existing.Count + 1 });
+        var result = store.Update("sword", existing =>
+            existing with
+            {
+                Count = existing.Count + 1,
+            }
+        );
 
         Assert.That(result.Count, Is.EqualTo(2));
     }
@@ -41,7 +45,8 @@ public class KeyedDocumentStoreTests
     {
         var store = CreateStore();
         Assert.Throws<System.Collections.Generic.KeyNotFoundException>(() =>
-            store.Update("missing", e => e));
+            store.Update("missing", e => e)
+        );
     }
 
     [Test]
@@ -49,7 +54,8 @@ public class KeyedDocumentStoreTests
     {
         var store = CreateStore();
         Assert.Throws<InvalidOperationException>(() =>
-            store.Set("sword", new SampleItem("other", 1)));
+            store.Set("sword", new SampleItem("other", 1))
+        );
     }
 
     [Test]
@@ -57,7 +63,9 @@ public class KeyedDocumentStoreTests
     {
         var store = CreateStore();
         var first = store.GetOrAdd("potion", id => new SampleItem(id, 1));
-        var second = store.GetOrAdd("potion", _ => throw new InvalidOperationException("must not create"));
+        var second = store.GetOrAdd("potion", _ =>
+            throw new InvalidOperationException("must not create")
+        );
         Assert.That(first, Is.EqualTo(second));
         Assert.That(store.Count, Is.EqualTo(1));
     }
@@ -131,7 +139,10 @@ public class KeyedDocumentStoreTests
         store.Upsert(new SampleItem("sword", 1));
         store.Remove("sword");
 
-        Assert.That(events, Is.EqualTo(new[] { PlayerDataChangeKind.Upserted, PlayerDataChangeKind.Removed }));
+        Assert.That(
+            events,
+            Is.EqualTo(new[] { PlayerDataChangeKind.Upserted, PlayerDataChangeKind.Removed })
+        );
     }
 
     [Test]
@@ -140,7 +151,12 @@ public class KeyedDocumentStoreTests
         var store = CreateStore();
         store.Upsert(new SampleItem("sword", 1));
 
-        var found = store.TryUpdate("sword", 3, static (amount, existing) => existing with { Count = existing.Count + amount }, out var updated);
+        var found = store.TryUpdate(
+            "sword",
+            3,
+            static (amount, existing) => existing with { Count = existing.Count + amount },
+            out var updated
+        );
 
         Assert.That(found, Is.True);
         Assert.That(updated.Count, Is.EqualTo(4));
@@ -150,7 +166,12 @@ public class KeyedDocumentStoreTests
     public void TryUpdate_WithState_MissingKey_ReturnsFalse()
     {
         var store = CreateStore();
-        var found = store.TryUpdate("missing", 3, static (amount, existing) => existing with { Count = existing.Count + amount }, out _);
+        var found = store.TryUpdate(
+            "missing",
+            3,
+            static (amount, existing) => existing with { Count = existing.Count + amount },
+            out _
+        );
         Assert.That(found, Is.False);
     }
 
@@ -160,7 +181,12 @@ public class KeyedDocumentStoreTests
         var store = CreateStore();
         store.Upsert(new SampleItem("sword", 1));
 
-        var result = store.Update("sword", 3, static (amount, existing) => existing with { Count = existing.Count + amount });
+        var result = store.Update("sword", 3, static (amount, existing) =>
+            existing with
+            {
+                Count = existing.Count + amount,
+            }
+        );
 
         Assert.That(result.Count, Is.EqualTo(4));
     }
@@ -170,7 +196,13 @@ public class KeyedDocumentStoreTests
     {
         var store = CreateStore();
         Assert.Throws<System.Collections.Generic.KeyNotFoundException>(() =>
-            store.Update("missing", 3, static (amount, existing) => existing with { Count = existing.Count + amount }));
+            store.Update("missing", 3, static (amount, existing) =>
+                existing with
+                {
+                    Count = existing.Count + amount,
+                }
+            )
+        );
     }
 
     [Test]
@@ -247,8 +279,8 @@ public class KeyedDocumentStoreTests
 
         var writtenValues = new System.Collections.Generic.HashSet<int> { seedValue };
         for (var t = 0; t < threads; t++)
-            for (var i = 0; i < perThread; i++)
-                writtenValues.Add(t * perThread + i);
+        for (var i = 0; i < perThread; i++)
+            writtenValues.Add(t * perThread + i);
 
         Assert.That(seenPrevious, Has.Count.EqualTo(threads * perThread));
         foreach (var previous in seenPrevious)
@@ -275,7 +307,12 @@ public class KeyedDocumentStoreTests
         {
             for (var i = 0; i < perThread; i++)
             {
-                store.TryUpdate("sword", 1, static (amount, existing) => existing with { Count = existing.Count + amount }, out _);
+                store.TryUpdate(
+                    "sword",
+                    1,
+                    static (amount, existing) => existing with { Count = existing.Count + amount },
+                    out _
+                );
             }
         });
 
@@ -285,7 +322,9 @@ public class KeyedDocumentStoreTests
     [Test]
     public void Constructor_NullKeySelector_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => new KeyedDocumentStore<string, SampleItem>(null!));
+        Assert.Throws<ArgumentNullException>(() =>
+            new KeyedDocumentStore<string, SampleItem>(null!)
+        );
     }
 
     [Test]
@@ -347,7 +386,9 @@ public class KeyedDocumentStoreTests
     public void GetOrAdd_NullFactory_Throws()
     {
         var store = CreateStore();
-        Assert.Throws<ArgumentNullException>(() => store.GetOrAdd("x", (Func<string, SampleItem>)null!));
+        Assert.Throws<ArgumentNullException>(() =>
+            store.GetOrAdd("x", (Func<string, SampleItem>)null!)
+        );
     }
 
     [Test]
@@ -362,7 +403,8 @@ public class KeyedDocumentStoreTests
     {
         var store = CreateStore();
         Assert.Throws<InvalidOperationException>(() =>
-            store.GetOrAdd("sword", _ => new SampleItem("other", 1)));
+            store.GetOrAdd("sword", _ => new SampleItem("other", 1))
+        );
     }
 
     [Test]
@@ -398,7 +440,11 @@ public class KeyedDocumentStoreTests
         var store = CreateStore();
         store.Upsert(new SampleItem("sword", 1));
 
-        var found = store.TryUpdate("sword", existing => existing with { Count = 10 }, out var updated);
+        var found = store.TryUpdate(
+            "sword",
+            existing => existing with { Count = 10 },
+            out var updated
+        );
 
         Assert.That(found, Is.True);
         Assert.That(updated.Count, Is.EqualTo(10));

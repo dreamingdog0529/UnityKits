@@ -1,5 +1,4 @@
 <Project>
-
   <PropertyGroup>
     <!-- NuGet Packaging -->
     <Authors>dreamingdog0529</Authors>
@@ -10,7 +9,6 @@
     <!-- Packed nupkgs go to the local feed one level above the repo (see nuget.config). -->
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\.local-feed</PackageOutputPath>
   </PropertyGroup>
-
 
   <PropertyGroup>
     <AnalysisLevel>latest-recommended</AnalysisLevel>

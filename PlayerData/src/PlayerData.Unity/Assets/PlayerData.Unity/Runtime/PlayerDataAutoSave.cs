@@ -1,16 +1,21 @@
 using System;
 using System.Threading;
-using UnityEngine;
 using PlayerData.Sessions;
+using UnityEngine;
 
 namespace PlayerData.Unity
 {
     [DisallowMultipleComponent]
     public sealed class PlayerDataAutoSave : MonoBehaviour
     {
-        [SerializeField] private float _intervalSeconds;
-        [SerializeField] private bool _commitOnPause = true;
-        [SerializeField] private bool _commitOnQuit = true;
+        [SerializeField]
+        private float _intervalSeconds;
+
+        [SerializeField]
+        private bool _commitOnPause = true;
+
+        [SerializeField]
+        private bool _commitOnQuit = true;
 
         private ISaveSession? _session;
         private float _elapsed;
@@ -41,11 +46,14 @@ namespace PlayerData.Unity
 
         private void Update()
         {
-            if (_session is null || _intervalSeconds <= 0f) return;
-            if (!_session.IsDirty) return;
+            if (_session is null || _intervalSeconds <= 0f)
+                return;
+            if (!_session.IsDirty)
+                return;
 
             _elapsed += Time.unscaledDeltaTime;
-            if (_elapsed < _intervalSeconds) return;
+            if (_elapsed < _intervalSeconds)
+                return;
             _elapsed = 0f;
             CommitFireAndForget();
         }
@@ -64,8 +72,10 @@ namespace PlayerData.Unity
 
         private void CommitFireAndForget()
         {
-            if (_session is null || !_session.IsDirty) return;
-            if (Interlocked.CompareExchange(ref _commitGate, 1, 0) != 0) return;
+            if (_session is null || !_session.IsDirty)
+                return;
+            if (Interlocked.CompareExchange(ref _commitGate, 1, 0) != 0)
+                return;
 
             var session = _session;
             _ = CommitAsync(session);

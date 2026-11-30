@@ -21,10 +21,38 @@ public sealed class ObfuscatedSaveBackend : ISaveBackend
     // 元に戻ります）。
     private static readonly byte[] Mask =
     {
-        0x5A, 0xE3, 0x1C, 0x7F, 0x92, 0x08, 0xB6, 0xD4,
-        0x3E, 0xC1, 0x77, 0x0A, 0xF9, 0x64, 0x2D, 0x8B,
-        0x11, 0x9C, 0x45, 0xE0, 0x6F, 0x82, 0x1A, 0xD7,
-        0x53, 0xC8, 0x3F, 0x96, 0x0D, 0xB1, 0x7A, 0x29,
+        0x5A,
+        0xE3,
+        0x1C,
+        0x7F,
+        0x92,
+        0x08,
+        0xB6,
+        0xD4,
+        0x3E,
+        0xC1,
+        0x77,
+        0x0A,
+        0xF9,
+        0x64,
+        0x2D,
+        0x8B,
+        0x11,
+        0x9C,
+        0x45,
+        0xE0,
+        0x6F,
+        0x82,
+        0x1A,
+        0xD7,
+        0x53,
+        0xC8,
+        0x3F,
+        0x96,
+        0x0D,
+        0xB1,
+        0x7A,
+        0x29,
     };
 
     private readonly ISaveBackend _inner;
@@ -45,7 +73,8 @@ public sealed class ObfuscatedSaveBackend : ISaveBackend
     public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
     {
         var bundle = await _inner.ReadAsync(cancellationToken).ConfigureAwait(false);
-        if (bundle is null) return null;
+        if (bundle is null)
+            return null;
 
         // 内側のバックエンドは、返したバンドルの所有権を移してくれます（ISaveBackend をご覧
         // ください）ので、各マスク済みペイロードはその場でマスクを外し、同じバンドルのインスタンスを
@@ -56,9 +85,13 @@ public sealed class ObfuscatedSaveBackend : ISaveBackend
         return bundle;
     }
 
-    public async ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
+    public async ValueTask WriteAsync(
+        SaveBundle bundle,
+        CancellationToken cancellationToken = default
+    )
     {
-        if (bundle is null) throw new ArgumentNullException(nameof(bundle));
+        if (bundle is null)
+            throw new ArgumentNullException(nameof(bundle));
 
         // 入力の配列は呼び出し側のものです（SaveSession が clean な状態のバイト列としてキャッシュして
         // います）ので、書き込み経路では新しい配列へ変換します。使い回すのはディクショナリだけです。
@@ -67,7 +100,9 @@ public sealed class ObfuscatedSaveBackend : ISaveBackend
         foreach (var pair in bundle.Documents)
             documents[pair.Key] = Transform(pair.Value);
 
-        await _inner.WriteAsync(new SaveBundle(bundle.FormatVersion, documents), cancellationToken).ConfigureAwait(false);
+        await _inner
+            .WriteAsync(new SaveBundle(bundle.FormatVersion, documents), cancellationToken)
+            .ConfigureAwait(false);
 
         documents.Clear();
         Volatile.Write(ref _writeScratch, documents);
@@ -97,7 +132,8 @@ public sealed class ObfuscatedSaveBackend : ISaveBackend
 
     private static int Gcd(int a, int b)
     {
-        while (b != 0) (a, b) = (b, a % b);
+        while (b != 0)
+            (a, b) = (b, a % b);
         return a;
     }
 
@@ -105,9 +141,14 @@ public sealed class ObfuscatedSaveBackend : ISaveBackend
     {
         var length = data.Length;
         var result = new byte[length];
-        if (length == 0) return result;
+        if (length == 0)
+            return result;
 
-        fixed (byte* src = data, dst = result, mask = TiledMask)
+        fixed (
+            byte* src = data,
+                dst = result,
+                mask = TiledMask
+        )
             TransformCore(src, dst, length, mask);
 
         return result;
@@ -118,9 +159,13 @@ public sealed class ObfuscatedSaveBackend : ISaveBackend
     // 完全に読まれますので、dst == src でも安全です。
     internal static unsafe void TransformInPlace(byte[] data)
     {
-        if (data.Length == 0) return;
+        if (data.Length == 0)
+            return;
 
-        fixed (byte* buffer = data, mask = TiledMask)
+        fixed (
+            byte* buffer = data,
+                mask = TiledMask
+        )
             TransformCore(buffer, buffer, data.Length, mask);
     }
 
@@ -145,13 +190,15 @@ public sealed class ObfuscatedSaveBackend : ISaveBackend
             var maskVector = Unsafe.ReadUnaligned<Vector<byte>>(mask + maskOffset);
             Unsafe.WriteUnaligned(dst + i, dataVector ^ maskVector);
             maskOffset += vectorSize;
-            if (maskOffset == tileLength) maskOffset = 0;
+            if (maskOffset == tileLength)
+                maskOffset = 0;
         }
 
         for (; i < length; i++)
         {
             dst[i] = (byte)(src[i] ^ mask[maskOffset]);
-            if (++maskOffset == tileLength) maskOffset = 0;
+            if (++maskOffset == tileLength)
+                maskOffset = 0;
         }
     }
 }

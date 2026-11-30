@@ -22,29 +22,36 @@ namespace PlayerData.Unity.Editor.Tests
 
             new DirectorySaveBackend(root)
                 .WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, BuildDocuments()))
-                .AsTask().GetAwaiter().GetResult();
+                .AsTask()
+                .GetAwaiter()
+                .GetResult();
 
             new SlotSaveBackend(root, slot: 1)
                 .WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, BuildDocuments()))
-                .AsTask().GetAwaiter().GetResult();
+                .AsTask()
+                .GetAwaiter()
+                .GetResult();
 
             return root;
         }
 
         private static Dictionary<string, byte[]> BuildDocuments()
         {
-            ConcurrentDictionary<string, SampleItem> items = new ConcurrentDictionary<string, SampleItem>();
+            ConcurrentDictionary<string, SampleItem> items =
+                new ConcurrentDictionary<string, SampleItem>();
             items["potion"] = new SampleItem { ItemId = "potion", Count = 3 };
             items["sword"] = new SampleItem { ItemId = "sword", Count = 1 };
 
             return new Dictionary<string, byte[]>
             {
-                ["SampleProfile"] = MemoryPackSerializer.Serialize(new SampleProfile
-                {
-                    Name = "hero",
-                    Level = 5,
-                    Spawn = new SamplePosition { X = 1.5f, Y = -2.25f },
-                }),
+                ["SampleProfile"] = MemoryPackSerializer.Serialize(
+                    new SampleProfile
+                    {
+                        Name = "hero",
+                        Level = 5,
+                        Spawn = new SamplePosition { X = 1.5f, Y = -2.25f },
+                    }
+                ),
                 ["items-v1"] = MemoryPackSerializer.Serialize(items),
                 ["mystery"] = new byte[] { 1, 2, 3, 4 },
                 ["Stats"] = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF },

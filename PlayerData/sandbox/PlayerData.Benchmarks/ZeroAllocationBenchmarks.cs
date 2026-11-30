@@ -52,7 +52,9 @@ public class ZeroAllocationBenchmarks
         _items.Upsert(new InventoryItem("item1", 1));
 
         _cleanSession = new SaveSession(new InMemorySaveBackend());
-        var cleanProfile = _cleanSession.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
+        var cleanProfile = _cleanSession.AddDocument("profile", () =>
+            new PlayerProfile(1, "Hero", 0)
+        );
         cleanProfile.Replace(new PlayerProfile(1, "Hero", 1));
         _cleanSession.CommitAsync().AsTask().GetAwaiter().GetResult();
     }
@@ -78,7 +80,8 @@ public class ZeroAllocationBenchmarks
             "item0",
             (++_flip & 1) == 0 ? _itemA : _itemB,
             static (replacement, _) => replacement,
-            out _);
+            out _
+        );
     }
 
     [Benchmark]

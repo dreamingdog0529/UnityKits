@@ -6,7 +6,8 @@ namespace PlayerData.Documents;
 
 // 読み取りはロックなし（Volatile.Read）で、書き込みは CAS のリトライループで回しています。
 // 永続化は SaveSession が担当しますので、この型はメモリ上だけのものです。
-public sealed class DocumentStore<T> : IDoc<T> where T : class
+public sealed class DocumentStore<T> : IDoc<T>
+    where T : class
 {
     // 変更のたびにちょうど1回だけ呼ばれるコールバックです。変更を所有者の SaveSession へ伝える
     // 役割と、通知が今抑えられているかどうかを返す役割を1つにまとめてあります。おかげでストアは、
@@ -17,12 +18,12 @@ public sealed class DocumentStore<T> : IDoc<T> where T : class
     private long _cleanVersion;
     private DocChange<T>? _pendingChange;
 
-    public DocumentStore(
-        Func<T> initialValueFactory,
-        Func<bool>? onMutated = null)
+    public DocumentStore(Func<T> initialValueFactory, Func<bool>? onMutated = null)
     {
-        if (initialValueFactory is null) throw new ArgumentNullException(nameof(initialValueFactory));
-        _current = initialValueFactory() ?? throw new InvalidOperationException("initialValueFactory must not return null.");
+        if (initialValueFactory is null)
+            throw new ArgumentNullException(nameof(initialValueFactory));
+        _current = initialValueFactory()
+            ?? throw new InvalidOperationException("initialValueFactory must not return null.");
         _onMutated = onMutated;
         _version = 0;
         _cleanVersion = 0;
@@ -45,19 +46,23 @@ public sealed class DocumentStore<T> : IDoc<T> where T : class
 
     public T Update(Func<T, T> updater)
     {
-        if (updater is null) throw new ArgumentNullException(nameof(updater));
+        if (updater is null)
+            throw new ArgumentNullException(nameof(updater));
         return Update(updater, static (u, before) => u(before));
     }
 
     public T Update<TState>(TState state, Func<TState, T, T> updater)
     {
-        if (updater is null) throw new ArgumentNullException(nameof(updater));
+        if (updater is null)
+            throw new ArgumentNullException(nameof(updater));
 
-        T before, after;
+        T before,
+            after;
         do
         {
             before = Volatile.Read(ref _current)!;
-            after = updater(state, before) ?? throw new InvalidOperationException("updater must not return null.");
+            after = updater(state, before)
+                ?? throw new InvalidOperationException("updater must not return null.");
         } while (Interlocked.CompareExchange(ref _current, after, before) != before);
 
         Interlocked.Increment(ref _version);
@@ -68,7 +73,8 @@ public sealed class DocumentStore<T> : IDoc<T> where T : class
 
     public T Replace(T value)
     {
-        if (value is null) throw new ArgumentNullException(nameof(value));
+        if (value is null)
+            throw new ArgumentNullException(nameof(value));
 
         // 無条件の入れ替えです：Replace には、読み取り・変更・書き込みを行う Update が使うような
         // CAS のリトライループは要りません。Interlocked.Exchange が新しい参照を公開しつつ、
@@ -83,7 +89,8 @@ public sealed class DocumentStore<T> : IDoc<T> where T : class
     // SaveSession.LoadAsync が使うものです。Changed は発火させず、ストアを clean な状態にします。
     internal void ReplaceFromLoad(T value)
     {
-        if (value is null) throw new ArgumentNullException(nameof(value));
+        if (value is null)
+            throw new ArgumentNullException(nameof(value));
         Volatile.Write(ref _current, value);
         var v = Volatile.Read(ref _version);
         Volatile.Write(ref _cleanVersion, v);
@@ -105,7 +112,8 @@ public sealed class DocumentStore<T> : IDoc<T> where T : class
     internal void FlushPendingNotifications()
     {
         var pending = _pendingChange;
-        if (pending is null) return;
+        if (pending is null)
+            return;
         _pendingChange = null;
         Changed?.Invoke(pending.Value);
     }

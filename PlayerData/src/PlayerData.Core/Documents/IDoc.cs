@@ -9,7 +9,8 @@ namespace PlayerData.Documents;
 /// <see cref="Update(System.Func{T, T})"/> や <see cref="Replace(T)"/> を通して、新しいインスタンスを
 /// 渡す形で行ってください。レコード型のように、書き換えで新しいインスタンスを作る型が向いています。
 /// </remarks>
-public interface IDoc<T> where T : class
+public interface IDoc<T>
+    where T : class
 {
     T Value { get; }
 

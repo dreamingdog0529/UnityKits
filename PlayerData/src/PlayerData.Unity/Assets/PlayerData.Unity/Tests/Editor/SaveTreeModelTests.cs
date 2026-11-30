@@ -13,7 +13,8 @@ namespace PlayerData.Unity.Editor.Tests
     public sealed class SaveTreeModelTests
     {
         private static readonly IReadOnlyList<LoadedSave> NoSaves = Array.Empty<LoadedSave>();
-        private static readonly IReadOnlyList<SaveTreeLiveSession> NoLiveSessions = Array.Empty<SaveTreeLiveSession>();
+        private static readonly IReadOnlyList<SaveTreeLiveSession> NoLiveSessions =
+            Array.Empty<SaveTreeLiveSession>();
 
         private string _root;
         private SessionSchema _schema;
@@ -21,7 +22,11 @@ namespace PlayerData.Unity.Editor.Tests
         [SetUp]
         public void SetUp()
         {
-            _root = Path.Combine(Path.GetTempPath(), "PlayerDataEditorTests", Guid.NewGuid().ToString("N"));
+            _root = Path.Combine(
+                Path.GetTempPath(),
+                "PlayerDataEditorTests",
+                Guid.NewGuid().ToString("N")
+            );
             Directory.CreateDirectory(_root);
             _schema = SessionSchemaResolver.Resolve(typeof(SampleEditorSession));
         }
@@ -35,12 +40,15 @@ namespace PlayerData.Unity.Editor.Tests
 
         private static Dictionary<string, byte[]> DefaultDocuments()
         {
-            ConcurrentDictionary<string, SampleItem> items = new ConcurrentDictionary<string, SampleItem>();
+            ConcurrentDictionary<string, SampleItem> items =
+                new ConcurrentDictionary<string, SampleItem>();
             items["potion"] = new SampleItem { ItemId = "potion", Count = 3 };
 
             return new Dictionary<string, byte[]>
             {
-                ["SampleProfile"] = MemoryPackSerializer.Serialize(new SampleProfile { Name = "hero", Level = 5 }),
+                ["SampleProfile"] = MemoryPackSerializer.Serialize(
+                    new SampleProfile { Name = "hero", Level = 5 }
+                ),
                 ["items-v1"] = MemoryPackSerializer.Serialize(items),
                 ["mystery"] = new byte[] { 1, 2, 3, 4 },
                 ["Stats"] = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF },
@@ -51,7 +59,9 @@ namespace PlayerData.Unity.Editor.Tests
         {
             new DirectorySaveBackend(directory)
                 .WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, documents))
-                .AsTask().GetAwaiter().GetResult();
+                .AsTask()
+                .GetAwaiter()
+                .GetResult();
         }
 
         private List<LoadedSave> ScanAndLoadAll()
@@ -82,19 +92,37 @@ namespace PlayerData.Unity.Editor.Tests
             return all;
         }
 
-        private static List<SaveTreeLiveSession> SampleLiveSessions() => new List<SaveTreeLiveSession>
-        {
-            new SaveTreeLiveSession("Main", new List<LiveDocumentDescriptor>
+        private static List<SaveTreeLiveSession> SampleLiveSessions() =>
+            new List<SaveTreeLiveSession>
             {
-                new LiveDocumentDescriptor("Profile", isCollection: false, typeof(SampleProfile), keyType: null),
-                new LiveDocumentDescriptor("Items", isCollection: true, typeof(SampleItem), typeof(string)),
-            }),
-        };
+                new SaveTreeLiveSession(
+                    "Main",
+                    new List<LiveDocumentDescriptor>
+                    {
+                        new LiveDocumentDescriptor(
+                            "Profile",
+                            isCollection: false,
+                            typeof(SampleProfile),
+                            keyType: null
+                        ),
+                        new LiveDocumentDescriptor(
+                            "Items",
+                            isCollection: true,
+                            typeof(SampleItem),
+                            typeof(string)
+                        ),
+                    }
+                ),
+            };
 
         [Test]
         public void Build_EmptyRoot_SavedFilesGroupPresentWithNoChildren()
         {
-            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(_root, NoSaves, NoLiveSessions);
+            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(
+                _root,
+                NoSaves,
+                NoLiveSessions
+            );
 
             Assert.That(groups, Has.Count.EqualTo(1));
             Assert.That(groups[0].Kind, Is.EqualTo(SaveTreeNodeKind.Group));
@@ -109,13 +137,22 @@ namespace PlayerData.Unity.Editor.Tests
             WriteSave(Path.Combine(_root, "saveA"), DefaultDocuments());
             new SlotSaveBackend(Path.Combine(_root, "saveB"), slot: 2)
                 .WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, DefaultDocuments()))
-                .AsTask().GetAwaiter().GetResult();
+                .AsTask()
+                .GetAwaiter()
+                .GetResult();
 
-            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(_root, ScanAndLoadAll(), NoLiveSessions);
+            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(
+                _root,
+                ScanAndLoadAll(),
+                NoLiveSessions
+            );
 
             SaveTreeNode savedFiles = groups[0];
             Assert.That(savedFiles.Children, Has.Count.EqualTo(2));
-            Assert.That(savedFiles.Children.Select(n => n.DisplayName), Is.EqualTo(new[] { "saveA", "saveB/slot_2" }));
+            Assert.That(
+                savedFiles.Children.Select(n => n.DisplayName),
+                Is.EqualTo(new[] { "saveA", "saveB/slot_2" })
+            );
             foreach (SaveTreeNode node in savedFiles.Children)
             {
                 Assert.That(node.Kind, Is.EqualTo(SaveTreeNodeKind.Save));
@@ -129,7 +166,11 @@ namespace PlayerData.Unity.Editor.Tests
         {
             WriteSave(_root, DefaultDocuments());
 
-            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(_root, ScanAndLoadAll(), NoLiveSessions);
+            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(
+                _root,
+                ScanAndLoadAll(),
+                NoLiveSessions
+            );
 
             Assert.That(groups[0].Children, Has.Count.EqualTo(1));
             Assert.That(groups[0].Children[0].DisplayName, Is.EqualTo(SaveTreeModel.RootSaveLabel));
@@ -145,7 +186,9 @@ namespace PlayerData.Unity.Editor.Tests
 
             SaveTreeNode saveNode = groups[0].Children[0];
             Assert.That(saveNode.Children, Has.Count.EqualTo(4));
-            Dictionary<string, SaveTreeNode> byKey = saveNode.Children.ToDictionary(n => n.StorageKey);
+            Dictionary<string, SaveTreeNode> byKey = saveNode.Children.ToDictionary(n =>
+                n.StorageKey
+            );
             foreach (SaveTreeNode leaf in saveNode.Children)
             {
                 Assert.That(leaf.Kind, Is.EqualTo(SaveTreeNodeKind.Document));
@@ -159,8 +202,16 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(byKey["SampleProfile"].DisplayName, Is.EqualTo("SampleProfile"));
             Assert.That(byKey["SampleProfile"].DisplayName, Does.Not.Contain("·"));
             Assert.That(byKey["SampleProfile"].State, Is.EqualTo(DocumentState.Editable));
-            Assert.That(byKey["items-v1"].DisplayName, Is.EqualTo("Items"), "property name preferred over storage key");
-            Assert.That(byKey["mystery"].DisplayName, Is.EqualTo("mystery"), "unknown key falls back to storage key");
+            Assert.That(
+                byKey["items-v1"].DisplayName,
+                Is.EqualTo("Items"),
+                "property name preferred over storage key"
+            );
+            Assert.That(
+                byKey["mystery"].DisplayName,
+                Is.EqualTo("mystery"),
+                "unknown key falls back to storage key"
+            );
             Assert.That(byKey["mystery"].State, Is.EqualTo(DocumentState.UnknownKey));
             Assert.That(byKey["Stats"].State, Is.EqualTo(DocumentState.Unreadable));
         }
@@ -169,15 +220,25 @@ namespace PlayerData.Unity.Editor.Tests
         public void RevealableDirectory_ResolvesDiskNodes_AndSkipsGroupsAndLiveNodes()
         {
             WriteSave(Path.Combine(_root, "save"), DefaultDocuments());
-            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(_root, ScanAndLoadAll(), SampleLiveSessions());
+            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(
+                _root,
+                ScanAndLoadAll(),
+                SampleLiveSessions()
+            );
 
             SaveTreeNode savedFiles = groups[0];
             SaveTreeNode saveNode = savedFiles.Children[0];
             SaveTreeNode documentNode = saveNode.Children[0];
 
             // セーブ（フォルダ）も、そのドキュメント（ファイル）も、どちらもセーブのディスク上のフォルダに解決されます。
-            Assert.That(ViewerPanel.RevealableDirectory(saveNode), Is.EqualTo(saveNode.Location!.Directory));
-            Assert.That(ViewerPanel.RevealableDirectory(documentNode), Is.EqualTo(saveNode.Location!.Directory));
+            Assert.That(
+                ViewerPanel.RevealableDirectory(saveNode),
+                Is.EqualTo(saveNode.Location!.Directory)
+            );
+            Assert.That(
+                ViewerPanel.RevealableDirectory(documentNode),
+                Is.EqualTo(saveNode.Location!.Directory)
+            );
 
             // グループとライブノードにはディスク上の場所がないので、表示できるものはありません。
             Assert.That(ViewerPanel.RevealableDirectory(savedFiles), Is.Null);
@@ -190,7 +251,11 @@ namespace PlayerData.Unity.Editor.Tests
         public void DocumentFilePath_PointsAtTheDocumentFile_AndSkipsNonDocuments()
         {
             WriteSave(Path.Combine(_root, "save"), DefaultDocuments());
-            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(_root, ScanAndLoadAll(), SampleLiveSessions());
+            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(
+                _root,
+                ScanAndLoadAll(),
+                SampleLiveSessions()
+            );
             SaveTreeNode saveNode = groups[0].Children[0];
             SaveTreeNode profile = saveNode.Children.Single(n => n.StorageKey == "SampleProfile");
 
@@ -211,9 +276,16 @@ namespace PlayerData.Unity.Editor.Tests
         {
             // ファイル名に使えない文字を含むキーは、ディスク上では %XX へエスケープされます。導き出した
             // パスは、バックエンドが実際に書いたものと一致する必要があります（命名のずれを防ぐためです）。
-            Dictionary<string, byte[]> documents = new Dictionary<string, byte[]> { ["odd/key"] = new byte[] { 1, 2 } };
+            Dictionary<string, byte[]> documents = new Dictionary<string, byte[]>
+            {
+                ["odd/key"] = new byte[] { 1, 2 },
+            };
             WriteSave(Path.Combine(_root, "save"), documents);
-            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(_root, ScanAndLoadAll(), NoLiveSessions);
+            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(
+                _root,
+                ScanAndLoadAll(),
+                NoLiveSessions
+            );
             SaveTreeNode node = groups[0].Children[0].Children.Single();
 
             string path = ViewerPanel.DocumentFilePath(node);
@@ -226,7 +298,11 @@ namespace PlayerData.Unity.Editor.Tests
         {
             WriteSave(Path.Combine(_root, "save"), DefaultDocuments());
 
-            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(_root, ScanAndLoadAll(), NoLiveSessions);
+            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(
+                _root,
+                ScanAndLoadAll(),
+                NoLiveSessions
+            );
 
             Assert.That(groups, Has.Count.EqualTo(1));
             Assert.That(groups[0].DisplayName, Is.EqualTo(ViewerDisplayNames.SavedFilesLabel));
@@ -235,7 +311,11 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void Build_LiveSessions_AddsPlayingNowGroupWithDocumentLeaves()
         {
-            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(_root, NoSaves, SampleLiveSessions());
+            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(
+                _root,
+                NoSaves,
+                SampleLiveSessions()
+            );
 
             Assert.That(groups, Has.Count.EqualTo(2));
             SaveTreeNode playingNow = groups[1];
@@ -248,7 +328,10 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(session.SessionName, Is.EqualTo("Main"));
             Assert.That(session.IsSelectableForDetail, Is.False);
 
-            Assert.That(session.Children.Select(n => n.DisplayName), Is.EqualTo(new[] { "Profile", "Items" }));
+            Assert.That(
+                session.Children.Select(n => n.DisplayName),
+                Is.EqualTo(new[] { "Profile", "Items" })
+            );
             foreach (SaveTreeNode leaf in session.Children)
             {
                 Assert.That(leaf.Kind, Is.EqualTo(SaveTreeNodeKind.LiveDocument));
@@ -265,7 +348,11 @@ namespace PlayerData.Unity.Editor.Tests
             WriteSave(Path.Combine(_root, "saveA"), DefaultDocuments());
             WriteSave(Path.Combine(_root, "saveB"), DefaultDocuments());
 
-            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(_root, ScanAndLoadAll(), SampleLiveSessions());
+            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(
+                _root,
+                ScanAndLoadAll(),
+                SampleLiveSessions()
+            );
 
             List<SaveTreeNode> all = Flatten(groups);
             Assert.That(all.Select(n => n.Id).Distinct().Count(), Is.EqualTo(all.Count));

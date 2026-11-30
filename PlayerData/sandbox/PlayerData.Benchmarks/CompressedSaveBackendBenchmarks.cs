@@ -37,7 +37,8 @@ public class CompressedSaveBackendBenchmarks
 
         _plaintext = new byte[PayloadSize];
         if (Compressible)
-            for (var i = 0; i < _plaintext.Length; i++) _plaintext[i] = (byte)('A' + (i % 3));
+            for (var i = 0; i < _plaintext.Length; i++)
+                _plaintext[i] = (byte)('A' + (i % 3));
         else
             new Random(1).NextBytes(_plaintext);
 

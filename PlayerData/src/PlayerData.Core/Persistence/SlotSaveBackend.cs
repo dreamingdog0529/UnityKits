@@ -11,10 +11,15 @@ public sealed class SlotSaveBackend : ISaveBackend
 
     public SlotSaveBackend(string rootDirectory, int slot)
     {
-        if (rootDirectory is null) throw new ArgumentNullException(nameof(rootDirectory));
-        if (slot < 0) throw new ArgumentOutOfRangeException(nameof(slot), slot, "Slot must be non-negative.");
+        if (rootDirectory is null)
+            throw new ArgumentNullException(nameof(rootDirectory));
+        if (slot < 0)
+            throw new ArgumentOutOfRangeException(nameof(slot), slot, "Slot must be non-negative.");
         Slot = slot;
-        var path = Path.Combine(rootDirectory, "slot_" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var path = Path.Combine(
+            rootDirectory,
+            "slot_" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        );
         _inner = new DirectorySaveBackend(path);
     }
 

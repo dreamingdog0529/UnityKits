@@ -40,9 +40,7 @@ public class SuppressionCycleBenchmarks
     [Benchmark(Baseline = true)]
     public void SuppressAndFlush_Empty()
     {
-        using (_session.SuppressNotifications())
-        {
-        }
+        using (_session.SuppressNotifications()) { }
     }
 
     // 代表的な、まとめての変更です。BurstSize 件の、まとめられたコレクションの変更が、破棄のときに流し切られます。

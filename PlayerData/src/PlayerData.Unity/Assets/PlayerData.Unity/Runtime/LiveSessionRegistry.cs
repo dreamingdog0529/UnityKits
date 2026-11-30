@@ -31,13 +31,20 @@ namespace PlayerData.Unity
         public static event Action? Changed;
 #else
         // プレイヤービルドでは発火しません。明示的なアクセサにしておくことで、未使用イベントの警告を避けています。
-        public static event Action? Changed { add { } remove { } }
+        public static event Action? Changed
+        {
+            add { }
+            remove { }
+        }
 #endif
 
         public static IDisposable Register(string name, ISaveSession session)
         {
             if (string.IsNullOrWhiteSpace(name))
-                throw new ArgumentException("Name must be a non-empty, non-whitespace string.", nameof(name));
+                throw new ArgumentException(
+                    "Name must be a non-empty, non-whitespace string.",
+                    nameof(name)
+                );
             if (session is null)
                 throw new ArgumentNullException(nameof(session));
 
@@ -63,7 +70,10 @@ namespace PlayerData.Unity
                 {
                     var snapshot = new LiveSessionEntry[Registrations.Count];
                     for (int i = 0; i < snapshot.Length; i++)
-                        snapshot[i] = new LiveSessionEntry(Registrations[i].Name, Registrations[i].Session);
+                        snapshot[i] = new LiveSessionEntry(
+                            Registrations[i].Name,
+                            Registrations[i].Session
+                        );
                     return snapshot;
                 }
 #else
@@ -127,13 +137,9 @@ namespace PlayerData.Unity
         {
             public static readonly NoOpToken Instance = new NoOpToken();
 
-            private NoOpToken()
-            {
-            }
+            private NoOpToken() { }
 
-            public void Dispose()
-            {
-            }
+            public void Dispose() { }
         }
 #endif
     }

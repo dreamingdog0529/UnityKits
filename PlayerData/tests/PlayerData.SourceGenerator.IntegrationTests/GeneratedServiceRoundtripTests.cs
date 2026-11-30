@@ -3,10 +3,10 @@ using System.IO;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using PlayerData;
-using Sample;
 using PlayerData.Persistence;
-using PlayerData.Validation;
 using PlayerData.Sessions;
+using PlayerData.Validation;
+using Sample;
 
 namespace PlayerData.SourceGenerator.IntegrationTests;
 
@@ -19,13 +19,17 @@ public class GeneratedServiceRoundtripTests
     [SetUp]
     public void SetUp()
     {
-        _directory = Path.Combine(Path.GetTempPath(), "PlayerData.SG.IntegrationTests_" + Guid.NewGuid().ToString("N"));
+        _directory = Path.Combine(
+            Path.GetTempPath(),
+            "PlayerData.SG.IntegrationTests_" + Guid.NewGuid().ToString("N")
+        );
     }
 
     [TearDown]
     public void TearDown()
     {
-        if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
+        if (Directory.Exists(_directory))
+            Directory.Delete(_directory, recursive: true);
     }
 
     [Test]
@@ -101,7 +105,10 @@ public class GeneratedServiceRoundtripTests
         save.Profile.Update(_ => new PlayerProfile { Level = 9, Name = "X" });
 
         Assert.ThrowsAsync<SaveValidationException>(async () => await save.CommitAsync());
-        Assert.That(System.IO.File.Exists(System.IO.Path.Combine(_directory, "manifest.bin")), Is.False);
+        Assert.That(
+            System.IO.File.Exists(System.IO.Path.Combine(_directory, "manifest.bin")),
+            Is.False
+        );
         Assert.That(save.IsDirty, Is.True);
     }
 

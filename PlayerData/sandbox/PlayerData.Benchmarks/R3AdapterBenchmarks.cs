@@ -1,7 +1,7 @@
 using BenchmarkDotNet.Attributes;
+using PlayerData.Documents;
 using PlayerData.R3;
 using R3;
-using PlayerData.Documents;
 
 namespace PlayerData.Benchmarks;
 
@@ -33,7 +33,9 @@ public class R3AdapterBenchmarks
     [Benchmark]
     public void DocumentChangeSubscribeUnsubscribe()
     {
-        using var subscription = _store.AsChangeObservable(replayCurrent: false).Subscribe(_ => { });
+        using var subscription = _store
+            .AsChangeObservable(replayCurrent: false)
+            .Subscribe(_ => { });
     }
 
     [Benchmark]

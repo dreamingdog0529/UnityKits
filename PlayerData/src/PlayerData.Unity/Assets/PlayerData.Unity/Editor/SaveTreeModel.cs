@@ -27,7 +27,8 @@ namespace PlayerData.Unity.Editor
             string? storageKey,
             string? sessionName,
             string? propertyName,
-            DocumentState? state = null)
+            DocumentState? state = null
+        )
         {
             Id = id;
             DisplayName = displayName;
@@ -89,11 +90,15 @@ namespace PlayerData.Unity.Editor
         public static IReadOnlyList<SaveTreeNode> Build(
             string rootDirectory,
             IReadOnlyList<LoadedSave> saves,
-            IReadOnlyList<SaveTreeLiveSession> liveSessions)
+            IReadOnlyList<SaveTreeLiveSession> liveSessions
+        )
         {
-            if (rootDirectory is null) throw new ArgumentNullException(nameof(rootDirectory));
-            if (saves is null) throw new ArgumentNullException(nameof(saves));
-            if (liveSessions is null) throw new ArgumentNullException(nameof(liveSessions));
+            if (rootDirectory is null)
+                throw new ArgumentNullException(nameof(rootDirectory));
+            if (saves is null)
+                throw new ArgumentNullException(nameof(saves));
+            if (liveSessions is null)
+                throw new ArgumentNullException(nameof(liveSessions));
 
             int nextId = 0;
             List<SaveTreeNode> groups = new List<SaveTreeNode>();
@@ -101,66 +106,114 @@ namespace PlayerData.Unity.Editor
             List<SaveTreeNode> saveNodes = new List<SaveTreeNode>(saves.Count);
             foreach (LoadedSave save in saves)
                 saveNodes.Add(BuildSaveNode(rootDirectory, save, ref nextId));
-            groups.Add(new SaveTreeNode(
-                nextId++, ViewerDisplayNames.SavedFilesLabel, SaveTreeNodeKind.Group, saveNodes,
-                location: null, storageKey: null, sessionName: null, propertyName: null));
+            groups.Add(
+                new SaveTreeNode(
+                    nextId++,
+                    ViewerDisplayNames.SavedFilesLabel,
+                    SaveTreeNodeKind.Group,
+                    saveNodes,
+                    location: null,
+                    storageKey: null,
+                    sessionName: null,
+                    propertyName: null
+                )
+            );
 
             if (liveSessions.Count > 0)
             {
                 List<SaveTreeNode> sessionNodes = new List<SaveTreeNode>(liveSessions.Count);
                 foreach (SaveTreeLiveSession session in liveSessions)
                     sessionNodes.Add(BuildLiveSessionNode(session, ref nextId));
-                groups.Add(new SaveTreeNode(
-                    nextId++, PlayingNowLabel, SaveTreeNodeKind.Group, sessionNodes,
-                    location: null, storageKey: null, sessionName: null, propertyName: null));
+                groups.Add(
+                    new SaveTreeNode(
+                        nextId++,
+                        PlayingNowLabel,
+                        SaveTreeNodeKind.Group,
+                        sessionNodes,
+                        location: null,
+                        storageKey: null,
+                        sessionName: null,
+                        propertyName: null
+                    )
+                );
             }
 
             return groups;
         }
 
-        private static SaveTreeNode BuildSaveNode(string rootDirectory, LoadedSave save, ref int nextId)
+        private static SaveTreeNode BuildSaveNode(
+            string rootDirectory,
+            LoadedSave save,
+            ref int nextId
+        )
         {
             List<SaveTreeNode> documents = new List<SaveTreeNode>(save.Documents.Count);
             foreach (DocumentEntry entry in save.Documents)
             {
-                documents.Add(new SaveTreeNode(
-                    nextId++,
-                    // 名前だけにします。状態はラベルのテキストではなく、行のステータスドットから読むようになったためです。
-                    ViewerDisplayNames.DocumentDisplayName(
-                        entry.StorageKey, entry.Descriptor?.PropertyName, entry.Descriptor?.DocumentType.Name),
-                    SaveTreeNodeKind.Document,
-                    Array.Empty<SaveTreeNode>(),
-                    save.Location,
-                    entry.StorageKey,
-                    sessionName: null,
-                    propertyName: null,
-                    entry.State));
+                documents.Add(
+                    new SaveTreeNode(
+                        nextId++,
+                        // 名前だけにします。状態はラベルのテキストではなく、行のステータスドットから読むようになったためです。
+                        ViewerDisplayNames.DocumentDisplayName(
+                            entry.StorageKey,
+                            entry.Descriptor?.PropertyName,
+                            entry.Descriptor?.DocumentType.Name
+                        ),
+                        SaveTreeNodeKind.Document,
+                        Array.Empty<SaveTreeNode>(),
+                        save.Location,
+                        entry.StorageKey,
+                        sessionName: null,
+                        propertyName: null,
+                        entry.State
+                    )
+                );
             }
 
             return new SaveTreeNode(
-                nextId++, SaveDisplayName(rootDirectory, save.Location), SaveTreeNodeKind.Save, documents,
-                save.Location, storageKey: null, sessionName: null, propertyName: null);
+                nextId++,
+                SaveDisplayName(rootDirectory, save.Location),
+                SaveTreeNodeKind.Save,
+                documents,
+                save.Location,
+                storageKey: null,
+                sessionName: null,
+                propertyName: null
+            );
         }
 
-        private static SaveTreeNode BuildLiveSessionNode(SaveTreeLiveSession session, ref int nextId)
+        private static SaveTreeNode BuildLiveSessionNode(
+            SaveTreeLiveSession session,
+            ref int nextId
+        )
         {
             List<SaveTreeNode> documents = new List<SaveTreeNode>(session.Documents.Count);
             foreach (LiveDocumentDescriptor descriptor in session.Documents)
             {
-                documents.Add(new SaveTreeNode(
-                    nextId++,
-                    descriptor.PropertyName,
-                    SaveTreeNodeKind.LiveDocument,
-                    Array.Empty<SaveTreeNode>(),
-                    location: null,
-                    storageKey: null,
-                    session.Name,
-                    descriptor.PropertyName));
+                documents.Add(
+                    new SaveTreeNode(
+                        nextId++,
+                        descriptor.PropertyName,
+                        SaveTreeNodeKind.LiveDocument,
+                        Array.Empty<SaveTreeNode>(),
+                        location: null,
+                        storageKey: null,
+                        session.Name,
+                        descriptor.PropertyName
+                    )
+                );
             }
 
             return new SaveTreeNode(
-                nextId++, session.Name, SaveTreeNodeKind.LiveSession, documents,
-                location: null, storageKey: null, session.Name, propertyName: null);
+                nextId++,
+                session.Name,
+                SaveTreeNodeKind.LiveSession,
+                documents,
+                location: null,
+                storageKey: null,
+                session.Name,
+                propertyName: null
+            );
         }
 
         private static string SaveDisplayName(string rootDirectory, SaveLocation location)
@@ -179,7 +232,6 @@ namespace PlayerData.Unity.Editor
             return directory;
         }
 
-        private static string Normalize(string path) =>
-            path.Replace('\\', '/').TrimEnd('/');
+        private static string Normalize(string path) => path.Replace('\\', '/').TrimEnd('/');
     }
 }

@@ -15,19 +15,24 @@ public class ObfuscatedSaveBackendTests
     [SetUp]
     public void SetUp()
     {
-        _directory = Path.Combine(Path.GetTempPath(), "PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
+        _directory = Path.Combine(
+            Path.GetTempPath(),
+            "PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N")
+        );
     }
 
     [TearDown]
     public void TearDown()
     {
-        if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
+        if (Directory.Exists(_directory))
+            Directory.Delete(_directory, recursive: true);
     }
 
     private static byte[] MakePlaintext(int length)
     {
         var data = new byte[length];
-        for (var i = 0; i < length; i++) data[i] = (byte)(i * 37 + 11);
+        for (var i = 0; i < length; i++)
+            data[i] = (byte)(i * 37 + 11);
         return data;
     }
 
@@ -42,7 +47,9 @@ public class ObfuscatedSaveBackendTests
         var plaintext = MakePlaintext(length);
         var backend = new ObfuscatedSaveBackend(new DirectorySaveBackend(_directory));
 
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext })
+        );
         var result = await backend.ReadAsync();
 
         Assert.That(result, Is.Not.Null);
@@ -54,9 +61,13 @@ public class ObfuscatedSaveBackendTests
     {
         var plaintext = MakePlaintext(64);
         var backend = new ObfuscatedSaveBackend(new DirectorySaveBackend(_directory));
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext })
+        );
 
-        var raw = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));
+        var raw = await File.ReadAllBytesAsync(
+            DirectorySaveBackend.DocumentFilePath(_directory, "doc")
+        );
 
         Assert.That(raw, Is.Not.EqualTo(plaintext));
         Assert.That(raw.Length, Is.EqualTo(plaintext.Length)); // 難読化で長さは変わりません
@@ -96,12 +107,17 @@ public class ObfuscatedSaveBackendTests
     public async Task MultiDocument_RoundTripsIndependently()
     {
         var backend = new ObfuscatedSaveBackend(new DirectorySaveBackend(_directory));
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]>
-        {
-            ["a"] = MakePlaintext(10),
-            ["b"] = MakePlaintext(64),
-            ["c"] = MakePlaintext(0),
-        }));
+        await backend.WriteAsync(
+            new SaveBundle(
+                1,
+                new Dictionary<string, byte[]>
+                {
+                    ["a"] = MakePlaintext(10),
+                    ["b"] = MakePlaintext(64),
+                    ["c"] = MakePlaintext(0),
+                }
+            )
+        );
 
         var result = await backend.ReadAsync();
         Assert.That(result!.Documents["a"], Is.EqualTo(MakePlaintext(10)));
@@ -113,15 +129,13 @@ public class ObfuscatedSaveBackendTests
     public async Task WriteAsync_ThenSecondWrite_Overwrites()
     {
         var backend = new ObfuscatedSaveBackend(new DirectorySaveBackend(_directory));
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]>
-        {
-            ["doc"] = MakePlaintext(8),
-        }));
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(8) })
+        );
         var next = MakePlaintext(12);
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]>
-        {
-            ["doc"] = next,
-        }));
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = next })
+        );
 
         var result = await backend.ReadAsync();
         Assert.That(result!.Documents["doc"], Is.EqualTo(next));
@@ -136,7 +150,9 @@ public class ObfuscatedSaveBackendTests
         player.Update(_ => new SamplePlayerData(8, "Obf"));
         await writer.CommitAsync();
 
-        var reader = new SaveSession(new ObfuscatedSaveBackend(new DirectorySaveBackend(_directory)));
+        var reader = new SaveSession(
+            new ObfuscatedSaveBackend(new DirectorySaveBackend(_directory))
+        );
         var player2 = reader.AddDocument("player", () => new SamplePlayerData(0, ""));
         await reader.LoadAsync();
         Assert.That(player2.Value, Is.EqualTo(new SamplePlayerData(8, "Obf")));

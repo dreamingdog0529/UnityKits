@@ -1,6 +1,6 @@
 using System;
-using UnityEngine;
 using PlayerData.Schema;
+using UnityEngine;
 
 namespace PlayerData.Unity.Editor
 {
@@ -12,7 +12,8 @@ namespace PlayerData.Unity.Editor
     [CreateAssetMenu(
         fileName = "PlayerData Document",
         menuName = "PlayerData/Document Asset",
-        order = 0)]
+        order = 0
+    )]
     public sealed class PlayerDataDocumentAsset : ScriptableObject
     {
         [SerializeField]

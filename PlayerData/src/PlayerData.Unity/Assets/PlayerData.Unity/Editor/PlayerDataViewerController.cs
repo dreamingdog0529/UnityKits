@@ -32,7 +32,8 @@ namespace PlayerData.Unity.Editor
 
         public SessionSchema? Schema { get; private set; }
 
-        public IReadOnlyList<SaveLocation> Saves { get; private set; } = Array.Empty<SaveLocation>();
+        public IReadOnlyList<SaveLocation> Saves { get; private set; } =
+            Array.Empty<SaveLocation>();
 
         public SaveLocation? SelectedSave { get; private set; }
 
@@ -62,7 +63,13 @@ namespace PlayerData.Unity.Editor
         {
             foreach (AssemblyName referenced in type.Assembly.GetReferencedAssemblies())
             {
-                if (string.Equals(referenced.Name, "nunit.framework", StringComparison.OrdinalIgnoreCase))
+                if (
+                    string.Equals(
+                        referenced.Name,
+                        "nunit.framework",
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
                     return true;
             }
 
@@ -71,7 +78,8 @@ namespace PlayerData.Unity.Editor
 
         public void SelectSession(Type sessionType)
         {
-            if (sessionType is null) throw new ArgumentNullException(nameof(sessionType));
+            if (sessionType is null)
+                throw new ArgumentNullException(nameof(sessionType));
 
             Schema = SessionSchemaResolver.Resolve(sessionType);
 
@@ -131,7 +139,10 @@ namespace PlayerData.Unity.Editor
 
                 try
                 {
-                    string json = MemoryPackJsonConverter.ToJson(entry.Bytes, entry.Descriptor.PayloadType);
+                    string json = MemoryPackJsonConverter.ToJson(
+                        entry.Bytes,
+                        entry.Descriptor.PayloadType
+                    );
                     return new DocumentView(entry, json, jsonError: null);
                 }
                 catch (Exception ex)
@@ -187,7 +198,12 @@ namespace PlayerData.Unity.Editor
 
             try
             {
-                CurrentSave = SaveDataStore.WriteDocument(CurrentSave, storageKey, newBytes, Schema);
+                CurrentSave = SaveDataStore.WriteDocument(
+                    CurrentSave,
+                    storageKey,
+                    newBytes,
+                    Schema
+                );
             }
             catch (Exception ex)
             {
@@ -208,7 +224,9 @@ namespace PlayerData.Unity.Editor
             }
 
             CurrentSave = SaveDataStore.TryLoad(SelectedSave!, Schema, out string? error);
-            LoadError = CurrentSave is null ? (error ?? "No save found (manifest.bin is missing).") : null;
+            LoadError = CurrentSave is null
+                ? (error ?? "No save found (manifest.bin is missing).")
+                : null;
         }
     }
 }

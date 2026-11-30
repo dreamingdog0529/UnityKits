@@ -25,13 +25,15 @@ namespace PlayerData.Unity.Editor
         private static readonly PropertyInfo? ValidateReferencesProperty =
             typeof(PluginImporter).GetProperty(
                 "ValidateReferences",
-                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+            );
 
         private static void OnPostprocessAllAssets(
             string[] importedAssets,
             string[] deletedAssets,
             string[] movedAssets,
-            string[] movedFromAssetPaths)
+            string[] movedFromAssetPaths
+        )
         {
             if (importedAssets == null || importedAssets.Length == 0)
             {
@@ -59,7 +61,9 @@ namespace PlayerData.Unity.Editor
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogWarning($"[PlayerData] Failed to fix Roslyn analyzer import settings: {ex.Message}");
+                    Debug.LogWarning(
+                        $"[PlayerData] Failed to fix Roslyn analyzer import settings: {ex.Message}"
+                    );
                 }
             };
         }
@@ -71,7 +75,13 @@ namespace PlayerData.Unity.Editor
                 yield break;
             }
 
-            foreach (var fullPath in Directory.EnumerateFiles("Assets", "*.dll", SearchOption.AllDirectories))
+            foreach (
+                var fullPath in Directory.EnumerateFiles(
+                    "Assets",
+                    "*.dll",
+                    SearchOption.AllDirectories
+                )
+            )
             {
                 var assetPath = fullPath.Replace('\\', '/');
                 if (IsAnalyzerDllPath(assetPath))
@@ -83,8 +93,10 @@ namespace PlayerData.Unity.Editor
 
         private static bool IsAnalyzerDllPath(string assetPath)
         {
-            if (string.IsNullOrEmpty(assetPath) ||
-                !assetPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            if (
+                string.IsNullOrEmpty(assetPath)
+                || !assetPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+            )
             {
                 return false;
             }
@@ -132,8 +144,9 @@ namespace PlayerData.Unity.Editor
             if (ValidateReferencesProperty == null)
             {
                 Debug.LogWarning(
-                    "[PlayerData] PluginImporter.ValidateReferences is unavailable; " +
-                    "disable Validate References manually on analyzer DLLs under Assets/Packages/**/analyzers/**.");
+                    "[PlayerData] PluginImporter.ValidateReferences is unavailable; "
+                        + "disable Validate References manually on analyzer DLLs under Assets/Packages/**/analyzers/**."
+                );
                 return;
             }
 

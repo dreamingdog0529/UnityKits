@@ -18,7 +18,8 @@ internal sealed class InMemorySaveBackend : ISaveBackend
 
     public ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
     {
-        if (_bundle is null) return new((SaveBundle?)null);
+        if (_bundle is null)
+            return new((SaveBundle?)null);
 
         // byte[] の中身もコピーしています。呼び出し側（難読化するラッパーなど）が返された配列を
         // その場で変換することがあり、保持しているコピーを壊してはいけないためです。

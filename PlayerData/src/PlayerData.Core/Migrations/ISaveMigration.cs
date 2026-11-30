@@ -1,4 +1,5 @@
 using PlayerData.Persistence;
+
 namespace PlayerData.Migrations;
 
 /// <remarks>所有権について：入力バンドルの所有権は移行処理側へ移りますので、文書をその場で

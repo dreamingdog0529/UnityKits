@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using PlayerData.Persistence;
-using PlayerData.Sessions;
 using PlayerData.Schema;
+using PlayerData.Sessions;
 
 namespace PlayerData.Unity.Editor
 {
@@ -21,9 +21,15 @@ namespace PlayerData.Unity.Editor
 
             foreach (Type type in SessionSchemaResolver.FindSessionTypes())
             {
-                if (string.Equals(type.FullName, sessionTypeName, StringComparison.Ordinal)
-                    || string.Equals(type.AssemblyQualifiedName, sessionTypeName, StringComparison.Ordinal)
-                    || string.Equals(type.Name, sessionTypeName, StringComparison.Ordinal))
+                if (
+                    string.Equals(type.FullName, sessionTypeName, StringComparison.Ordinal)
+                    || string.Equals(
+                        type.AssemblyQualifiedName,
+                        sessionTypeName,
+                        StringComparison.Ordinal
+                    )
+                    || string.Equals(type.Name, sessionTypeName, StringComparison.Ordinal)
+                )
                 {
                     return type;
                 }
@@ -36,11 +42,13 @@ namespace PlayerData.Unity.Editor
             PlayerDataDocumentAsset asset,
             out Type sessionType,
             out DocumentDescriptor descriptor,
-            out string? error)
+            out string? error
+        )
         {
             sessionType = null!;
             descriptor = null!;
-            if (asset is null) throw new ArgumentNullException(nameof(asset));
+            if (asset is null)
+                throw new ArgumentNullException(nameof(asset));
 
             Type? found = FindSessionType(asset.SessionTypeName);
             if (found is null)
@@ -69,11 +77,16 @@ namespace PlayerData.Unity.Editor
                 }
             }
 
-            error = $"Document key '{asset.StorageKey}' is not declared on {ViewerDisplayNames.ShortTypeName(sessionType)}.";
+            error =
+                $"Document key '{asset.StorageKey}' is not declared on {ViewerDisplayNames.ShortTypeName(sessionType)}.";
             return false;
         }
 
-        public static bool TryValidate(PlayerDataDocumentAsset asset, out DocumentDescriptor descriptor, out string? error)
+        public static bool TryValidate(
+            PlayerDataDocumentAsset asset,
+            out DocumentDescriptor descriptor,
+            out string? error
+        )
         {
             if (!TryResolve(asset, out _, out descriptor, out error))
                 return false;
@@ -81,9 +94,14 @@ namespace PlayerData.Unity.Editor
             return TryValidateJson(asset.Json, descriptor, out error);
         }
 
-        public static bool TryValidateJson(string json, DocumentDescriptor descriptor, out string? error)
+        public static bool TryValidateJson(
+            string json,
+            DocumentDescriptor descriptor,
+            out string? error
+        )
         {
-            if (descriptor is null) throw new ArgumentNullException(nameof(descriptor));
+            if (descriptor is null)
+                throw new ArgumentNullException(nameof(descriptor));
             if (json is null)
             {
                 error = "JSON is empty.";
@@ -101,7 +119,13 @@ namespace PlayerData.Unity.Editor
                 return false;
             }
 
-            if (!MemoryPackJsonConverter.CanRoundTrip(bytes, descriptor.PayloadType, out string? reason))
+            if (
+                !MemoryPackJsonConverter.CanRoundTrip(
+                    bytes,
+                    descriptor.PayloadType,
+                    out string? reason
+                )
+            )
             {
                 error = reason ?? "This value cannot be edited safely (round-trip check failed).";
                 return false;
@@ -127,16 +151,23 @@ namespace PlayerData.Unity.Editor
             return true;
         }
 
-        public static bool TryCreateDefaultJson(DocumentDescriptor descriptor, out string json, out string? error)
+        public static bool TryCreateDefaultJson(
+            DocumentDescriptor descriptor,
+            out string json,
+            out string? error
+        )
         {
-            if (descriptor is null) throw new ArgumentNullException(nameof(descriptor));
+            if (descriptor is null)
+                throw new ArgumentNullException(nameof(descriptor));
 
             if (descriptor.IsCollection)
             {
                 try
                 {
                     object empty = Activator.CreateInstance(descriptor.PayloadType)
-                        ?? throw new InvalidOperationException("Could not create an empty collection payload.");
+                        ?? throw new InvalidOperationException(
+                            "Could not create an empty collection payload."
+                        );
                     json = MemoryPackJsonConverter.ToJson(empty, descriptor.PayloadType);
                     error = null;
                     return true;
@@ -149,12 +180,21 @@ namespace PlayerData.Unity.Editor
                 }
             }
 
-            return ViewerDisplayNames.TryCreateDefaultJson(descriptor.DocumentType, out json, out error);
+            return ViewerDisplayNames.TryCreateDefaultJson(
+                descriptor.DocumentType,
+                out json,
+                out error
+            );
         }
 
-        public static bool TryExportToFolder(PlayerDataDocumentAsset asset, string directory, out string? error)
+        public static bool TryExportToFolder(
+            PlayerDataDocumentAsset asset,
+            string directory,
+            out string? error
+        )
         {
-            if (asset is null) throw new ArgumentNullException(nameof(asset));
+            if (asset is null)
+                throw new ArgumentNullException(nameof(asset));
             if (string.IsNullOrWhiteSpace(directory))
             {
                 error = "Export folder is empty.";
@@ -183,7 +223,9 @@ namespace PlayerData.Unity.Editor
                 DirectorySaveBackend backend = new DirectorySaveBackend(directory);
                 SaveBundle? existing = backend.ReadAsync().AsTask().GetAwaiter().GetResult();
 
-                Dictionary<string, byte[]> documents = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+                Dictionary<string, byte[]> documents = new Dictionary<string, byte[]>(
+                    StringComparer.Ordinal
+                );
                 int formatVersion = SaveSession.CurrentFormatVersion;
                 if (existing is not null)
                 {
@@ -193,7 +235,11 @@ namespace PlayerData.Unity.Editor
                 }
 
                 documents[descriptor.StorageKey] = bytes;
-                backend.WriteAsync(new SaveBundle(formatVersion, documents)).AsTask().GetAwaiter().GetResult();
+                backend
+                    .WriteAsync(new SaveBundle(formatVersion, documents))
+                    .AsTask()
+                    .GetAwaiter()
+                    .GetResult();
                 error = null;
                 return true;
             }
@@ -220,7 +266,9 @@ namespace PlayerData.Unity.Editor
             if (sessionType is null)
                 return keys;
 
-            foreach (DocumentDescriptor document in SessionSchemaResolver.Resolve(sessionType).Documents)
+            foreach (
+                DocumentDescriptor document in SessionSchemaResolver.Resolve(sessionType).Documents
+            )
                 keys.Add(document.StorageKey);
             return keys;
         }

@@ -31,13 +31,16 @@ public class DirectorySaveBackendBenchmarks
     public byte[] BuildManifest_Old_MemoryStreamBinaryWriter() => OldBuildManifest(1, Keys);
 
     [Benchmark]
-    public byte[] BuildManifest_New_UnsafeBinaryPrimitives() => DirectorySaveBackend.BuildManifest(1, Keys);
+    public byte[] BuildManifest_New_UnsafeBinaryPrimitives() =>
+        DirectorySaveBackend.BuildManifest(1, Keys);
 
     [Benchmark]
-    public (int FormatVersion, string[] Keys) ParseManifest_Old_MemoryStreamBinaryReader() => OldParseManifest(_manifestBytes);
+    public (int FormatVersion, string[] Keys) ParseManifest_Old_MemoryStreamBinaryReader() =>
+        OldParseManifest(_manifestBytes);
 
     [Benchmark]
-    public (int FormatVersion, string[] Keys) ParseManifest_New_UnsafeBinaryPrimitives() => DirectorySaveBackend.ParseManifest(_manifestBytes);
+    public (int FormatVersion, string[] Keys) ParseManifest_New_UnsafeBinaryPrimitives() =>
+        DirectorySaveBackend.ParseManifest(_manifestBytes);
 
     // --- ここから凍結した基準です。PlayerData.Core/DirectorySaveBackend.cs の e982877 時点のものを、そのままコピーしています ---
 
@@ -64,14 +67,17 @@ public class DirectorySaveBackendBenchmarks
         using var reader = new BinaryReader(ms, Encoding.UTF8);
         var formatVersion = reader.ReadInt32();
         var count = reader.ReadInt32();
-        if (count < 0) throw new InvalidDataException("Manifest key count is negative.");
+        if (count < 0)
+            throw new InvalidDataException("Manifest key count is negative.");
         var keys = new string[count];
         for (var i = 0; i < count; i++)
         {
             var len = reader.ReadInt32();
-            if (len < 0) throw new InvalidDataException("Manifest key length is negative.");
+            if (len < 0)
+                throw new InvalidDataException("Manifest key length is negative.");
             var bytes = reader.ReadBytes(len);
-            if (bytes.Length != len) throw new EndOfStreamException("Unexpected end of manifest while reading a key.");
+            if (bytes.Length != len)
+                throw new EndOfStreamException("Unexpected end of manifest while reading a key.");
             keys[i] = Encoding.UTF8.GetString(bytes);
         }
         return (formatVersion, keys);

@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
+using PlayerData.Persistence;
 using UnityEditor.UIElements;
 using UnityEngine.UIElements;
-using PlayerData.Persistence;
 
 namespace PlayerData.Unity.Editor.Tests
 {
@@ -21,7 +21,11 @@ namespace PlayerData.Unity.Editor.Tests
         [SetUp]
         public void SetUp()
         {
-            _root = Path.Combine(Path.GetTempPath(), "PlayerDataEditorTests", Guid.NewGuid().ToString("N"));
+            _root = Path.Combine(
+                Path.GetTempPath(),
+                "PlayerDataEditorTests",
+                Guid.NewGuid().ToString("N")
+            );
             Directory.CreateDirectory(_root);
             LiveSessionRegistry.ClearForTests();
             _session = new SampleEditorSession(new DirectorySaveBackend(_root));
@@ -41,20 +45,26 @@ namespace PlayerData.Unity.Editor.Tests
 
         // ---- 要素へのアクセス ----
 
-        private VisualElement DetailContent => _rootElement.Q<VisualElement>(ViewerUI.DetailContentName);
+        private VisualElement DetailContent =>
+            _rootElement.Q<VisualElement>(ViewerUI.DetailContentName);
         private Label Header => _rootElement.Q<Label>(ViewerUI.DetailHeaderName);
         private Label StateLabel => _rootElement.Q<Label>(ViewerUI.DetailStateLabelName);
         private Label PathLabel => _rootElement.Q<Label>(ViewerUI.DetailPathLabelName);
-        private ToolbarToggle FieldsToggle => _rootElement.Q<ToolbarToggle>(ViewerUI.FieldsToggleName);
+        private ToolbarToggle FieldsToggle =>
+            _rootElement.Q<ToolbarToggle>(ViewerUI.FieldsToggleName);
         private TextField JsonField => _rootElement.Q<TextField>(ViewerUI.JsonTextFieldName);
         private Button ApplyButton => _rootElement.Q<Button>(ViewerUI.ApplyButtonName);
         private HelpBox ErrorBox => _rootElement.Q<HelpBox>(ViewerUI.ErrorBoxName);
 
-        private static bool IsShown(VisualElement element) => element.style.display.value == DisplayStyle.Flex;
+        private static bool IsShown(VisualElement element) =>
+            element.style.display.value == DisplayStyle.Flex;
 
         // ---- ツリーへのアクセス ----
 
-        private static void Flatten(IEnumerable<TreeViewItemData<SaveTreeNode>> items, List<SaveTreeNode> into)
+        private static void Flatten(
+            IEnumerable<TreeViewItemData<SaveTreeNode>> items,
+            List<SaveTreeNode> into
+        )
         {
             foreach (TreeViewItemData<SaveTreeNode> item in items)
             {
@@ -100,7 +110,10 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void Register_ShowsPlayingNowGroup_WithSessionAndDocumentLeaves()
         {
-            Assert.That(TryFindNode(SaveTreeNodeKind.Group, SaveTreeModel.PlayingNowLabel), Is.Null);
+            Assert.That(
+                TryFindNode(SaveTreeNodeKind.Group, SaveTreeModel.PlayingNowLabel),
+                Is.Null
+            );
 
             using (LiveSessionRegistry.Register("game", _session))
             {
@@ -132,7 +145,10 @@ namespace PlayerData.Unity.Editor.Tests
 
             token.Dispose();
 
-            Assert.That(TryFindNode(SaveTreeNodeKind.Group, SaveTreeModel.PlayingNowLabel), Is.Null);
+            Assert.That(
+                TryFindNode(SaveTreeNodeKind.Group, SaveTreeModel.PlayingNowLabel),
+                Is.Null
+            );
             Assert.That(IsShown(DetailContent), Is.False);
             Assert.That(ApplyButton.enabledSelf, Is.False);
         }
@@ -150,11 +166,18 @@ namespace PlayerData.Unity.Editor.Tests
 
                 Assert.That(IsShown(DetailContent), Is.True);
                 Assert.That(Header.text, Is.EqualTo("Stats (game)"));
-                Assert.That(StateLabel.text, Is.EqualTo(ViewerDisplayNames.StateLabel(DocumentState.Editable)));
+                Assert.That(
+                    StateLabel.text,
+                    Is.EqualTo(ViewerDisplayNames.StateLabel(DocumentState.Editable))
+                );
                 Assert.That(PathLabel.text, Is.EqualTo(SaveTreeModel.PlayingNowLabel));
                 Assert.That(JsonField.value, Does.Contain("\"Hp\": 12"));
                 Assert.That(JsonField.isReadOnly, Is.False);
-                Assert.That(ApplyButton.enabledSelf, Is.False, "untouched document is not applyable");
+                Assert.That(
+                    ApplyButton.enabledSelf,
+                    Is.False,
+                    "untouched document is not applyable"
+                );
             }
         }
 
@@ -224,7 +247,11 @@ namespace PlayerData.Unity.Editor.Tests
 
                 Assert.That(FieldsToggle.enabledSelf, Is.True);
                 CollectionFieldsEditor collection = _panel.CollectionFieldsForTests;
-                Assert.That(collection, Is.Not.Null, "live collections get one field sub-form per entry");
+                Assert.That(
+                    collection,
+                    Is.Not.Null,
+                    "live collections get one field sub-form per entry"
+                );
                 Assert.That(collection!.EntryKeysForTests, Has.Member("potion"));
             }
         }
@@ -238,7 +265,9 @@ namespace PlayerData.Unity.Editor.Tests
                 SelectLiveDocument("Items");
                 _panel.SetViewModeForTests(json: false);
 
-                _panel.CollectionFieldsForTests!.EntryViewForTests("potion").SetTextForTests("Count", "9");
+                _panel
+                    .CollectionFieldsForTests!.EntryViewForTests("potion")
+                    .SetTextForTests("Count", "9");
                 _panel.ApplyForTests();
 
                 Assert.That(IsShown(ErrorBox), Is.False, ErrorBox.text);
@@ -260,7 +289,11 @@ namespace PlayerData.Unity.Editor.Tests
 
                 Assert.That(IsShown(ErrorBox), Is.False, ErrorBox.text);
                 Assert.That(_session.Items.Contains("newEntry"), Is.True);
-                Assert.That(_session.Items.Contains("potion"), Is.True, "existing entries must be preserved");
+                Assert.That(
+                    _session.Items.Contains("potion"),
+                    Is.True,
+                    "existing entries must be preserved"
+                );
             }
         }
 
@@ -294,8 +327,9 @@ namespace PlayerData.Unity.Editor.Tests
                 Assert.That(JsonField.value, Does.Contain("potion"));
 
                 _panel.SetJsonTextForTests(
-                    "{ \"potion\": { \"ItemId\": \"potion\", \"Count\": 9 }," +
-                    " \"elixir\": { \"ItemId\": \"elixir\", \"Count\": 1 } }");
+                    "{ \"potion\": { \"ItemId\": \"potion\", \"Count\": 9 },"
+                        + " \"elixir\": { \"ItemId\": \"elixir\", \"Count\": 1 } }"
+                );
                 _panel.ApplyForTests();
 
                 Assert.That(IsShown(ErrorBox), Is.False, ErrorBox.text);
@@ -316,7 +350,9 @@ namespace PlayerData.Unity.Editor.Tests
                 SelectLiveDocument("Items");
                 _panel.SetViewModeForTests(json: true);
 
-                _panel.SetJsonTextForTests("{ \"potion\": { \"ItemId\": \"potion\", \"Count\": 3 } }");
+                _panel.SetJsonTextForTests(
+                    "{ \"potion\": { \"ItemId\": \"potion\", \"Count\": 3 } }"
+                );
                 _panel.ApplyForTests();
 
                 Assert.That(IsShown(ErrorBox), Is.False, ErrorBox.text);
@@ -333,7 +369,9 @@ namespace PlayerData.Unity.Editor.Tests
                 SelectLiveDocument("Items");
                 _panel.SetViewModeForTests(json: true);
 
-                _panel.SetJsonTextForTests("{ \"potion\": { \"ItemId\": \"elixir\", \"Count\": 1 } }");
+                _panel.SetJsonTextForTests(
+                    "{ \"potion\": { \"ItemId\": \"elixir\", \"Count\": 1 } }"
+                );
                 _panel.ApplyForTests();
 
                 Assert.That(IsShown(ErrorBox), Is.True);

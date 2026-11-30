@@ -28,10 +28,12 @@ namespace PlayerData.Unity
             string relativeFolder = "PlayerData",
             int? slot = null,
             IEnumerable<ISaveMigration>? migrations = null,
-            Func<ISaveBackend, ISaveBackend>? wrapBackend = null)
+            Func<ISaveBackend, ISaveBackend>? wrapBackend = null
+        )
             where TSession : class, ISaveSession
         {
-            if (builder is null) throw new ArgumentNullException(nameof(builder));
+            if (builder is null)
+                throw new ArgumentNullException(nameof(builder));
 
             builder.Register<ISaveBackend>(
                 _ =>
@@ -39,19 +41,19 @@ namespace PlayerData.Unity
                     ISaveBackend backend = UnitySaveBackend.Create(relativeFolder, slot);
                     return wrapBackend is null ? backend : wrapBackend(backend);
                 },
-                Lifetime.Singleton);
+                Lifetime.Singleton
+            );
 
             builder.Register<TSession>(
                 resolver =>
                 {
                     var backend = resolver.Resolve<ISaveBackend>();
-                    var session = (TSession)Activator.CreateInstance(
-                        typeof(TSession),
-                        backend,
-                        migrations)!;
+                    var session = (TSession)
+                        Activator.CreateInstance(typeof(TSession), backend, migrations)!;
                     return session;
                 },
-                Lifetime.Singleton);
+                Lifetime.Singleton
+            );
 
             builder.RegisterEntryPoint<PlayerDataSessionLoader<TSession>>();
         }

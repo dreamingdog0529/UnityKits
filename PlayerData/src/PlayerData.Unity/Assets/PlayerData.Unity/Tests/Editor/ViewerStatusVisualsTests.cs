@@ -23,14 +23,19 @@ namespace PlayerData.Unity.Editor.Tests
             // 往復変換と旧形式はどちらも「閲覧のみ」なので、琥珀色のアクセントを共有しています。
             Assert.That(
                 ViewerStatusVisuals.AccentColor(DocumentState.ReadOnlyRoundTrip),
-                Is.EqualTo(ViewerStatusVisuals.AccentColor(DocumentState.ReadOnlyFormatVersion)));
+                Is.EqualTo(ViewerStatusVisuals.AccentColor(DocumentState.ReadOnlyFormatVersion))
+            );
         }
 
         [Test]
         public void AccentColor_IsAlwaysOpaque()
         {
             foreach (DocumentState state in System.Enum.GetValues(typeof(DocumentState)))
-                Assert.That(ViewerStatusVisuals.AccentColor(state).a, Is.EqualTo(1f), state.ToString());
+                Assert.That(
+                    ViewerStatusVisuals.AccentColor(state).a,
+                    Is.EqualTo(1f),
+                    state.ToString()
+                );
         }
 
         [Test]
@@ -38,7 +43,11 @@ namespace PlayerData.Unity.Editor.Tests
         {
             Color live = ViewerStatusVisuals.LiveAccentColor();
             foreach (DocumentState state in System.Enum.GetValues(typeof(DocumentState)))
-                Assert.That(live, Is.Not.EqualTo(ViewerStatusVisuals.AccentColor(state)), state.ToString());
+                Assert.That(
+                    live,
+                    Is.Not.EqualTo(ViewerStatusVisuals.AccentColor(state)),
+                    state.ToString()
+                );
         }
 
         [Test]
@@ -52,7 +61,11 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(background.g, Is.EqualTo(accent.g));
             Assert.That(background.b, Is.EqualTo(accent.b));
             Assert.That(background.a, Is.LessThan(border.a), "the fill is fainter than the border");
-            Assert.That(border.a, Is.LessThan(accent.a), "both tints are more transparent than the solid accent");
+            Assert.That(
+                border.a,
+                Is.LessThan(accent.a),
+                "both tints are more transparent than the solid accent"
+            );
         }
     }
 }

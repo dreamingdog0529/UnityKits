@@ -42,7 +42,12 @@ public class DocumentStoreBenchmarks
     [Benchmark]
     public PlayerProfile Update_WithState()
     {
-        return _store.Update(GoldGain, static (gain, current) => current with { Gold = current.Gold + gain });
+        return _store.Update(GoldGain, static (gain, current) =>
+            current with
+            {
+                Gold = current.Gold + gain,
+            }
+        );
     }
 
     // DocumentStore<T>.Update 自身のコストを、`with` 式の確保から切り離して測ります。
