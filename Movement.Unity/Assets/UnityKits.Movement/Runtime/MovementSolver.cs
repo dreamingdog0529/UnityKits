@@ -39,11 +39,16 @@ namespace UnityKits.Movement
         // 重なり判定でカプセルを縮める量。
         private const float OverlapShrink = 0.02f;
 
+        // 縁の判定で許す、接触点とその内側の天面との高さの差。
+        // 斜面は内側へ進むほど面が高くなるため、この差で縁と区別する。
+        private const float RimTopTolerance = 0.05f;
+
         private static readonly MotorHit[] _buffer = new MotorHit[HitBufferSize];
         private static readonly IMotorSurface[] _overlapBuffer = new IMotorSurface[OverlapBufferSize];
 
         public static Vector3 SlideMove(IMovementBackend backend, Vector3 position, Vector3 displacement, float capsuleHeight, MotorSettings settings, List<MotorHit> hits, bool allowStepUp, bool allowSnapDown)
         {
+            var hitStart = hits.Count;
             var result = SlideCore(backend, position, displacement, capsuleHeight, settings, hits);
 
             if (allowStepUp || allowSnapDown)
@@ -67,6 +72,7 @@ namespace UnityKits.Movement
                             && position.y - capsuleHeight * 0.5f - supportNow.Point.y <= SupportSurfaceGap;
                     }
 
+                    var stepAccepted = false;
                     if (supported && TryStepUp(backend, position, horizontal, capsuleHeight, settings, out var liftedPosition))
                     {
                         // 持ち上げた高さでは水平だけを滑らせる。下向きに滑らせると
@@ -83,6 +89,7 @@ namespace UnityKits.Movement
                             if (support.Found && support.IsWalkable)
                             {
                                 accepted = true;
+                                stepAccepted = true;
                                 result = stepped;
                                 // 段差を越えたので、通常スライド側の接触は無かったことにする。
                                 // 壁ヒットが残ると速度が消えて、空中で失速してしまう。
@@ -93,6 +100,34 @@ namespace UnityKits.Movement
                         if (!accepted && hits.Count > hitCountBeforeStep)
                         {
                             // 棄却した試行の接触は、本来の移動にも押しにも使わせない。
+                            hits.RemoveRange(hitCountBeforeStep, hits.Count - hitCountBeforeStep);
+                        }
+                    }
+
+                    if (supported && !stepAccepted
+                        && TryStepOverBlockingHit(backend, position, horizontal, capsuleHeight, settings, hits, hitStart, out var overPosition))
+                    {
+                        // 脇の角を越える試行では、進んだ先の真下に角の天面があるとは
+                        // 限らない（角を越えた先は元の地面に戻る）。足場の確認は
+                        // 段差の範囲いっぱいまで広げ、吸着や落下で戻れることを見る。
+                        var hitCountBeforeStep = hits.Count;
+                        var stepped = SlideCore(backend, overPosition, horizontal, capsuleHeight, settings, hits);
+                        var steppedTravel = Vector3.Dot(new Vector3(stepped.x - overPosition.x, 0f, stepped.z - overPosition.z), direction);
+                        var accepted = false;
+                        if (steppedTravel >= horizontalLength - DistanceEpsilon)
+                        {
+                            var ahead = stepped + direction * settings.Radius;
+                            var support = GroundProbe.Probe(backend, ahead, settings.Radius, capsuleHeight, settings.StepOffset, settings);
+                            if (support.Found && support.IsWalkable)
+                            {
+                                accepted = true;
+                                result = stepped;
+                                hits.Clear();
+                            }
+                        }
+
+                        if (!accepted && hits.Count > hitCountBeforeStep)
+                        {
                             hits.RemoveRange(hitCountBeforeStep, hits.Count - hitCountBeforeStep);
                         }
                     }
@@ -228,6 +263,98 @@ namespace UnityKits.Movement
 
             // 持ち上げた姿勢で何かと重なっていたら、頭上や周囲に余裕がない。
             var lifted = new Vector3(position.x, hit.Point.y + capsuleHeight * 0.5f, position.z);
+            var halfSegment = capsuleHeight * 0.5f - settings.Radius;
+            var overlaps = backend.OverlapCapsule(
+                lifted + Vector3.up * halfSegment, lifted - Vector3.up * halfSegment,
+                settings.Radius - OverlapShrink, settings, _overlapBuffer);
+            if (overlaps > 0)
+            {
+                return false;
+            }
+
+            liftedPosition = lifted;
+            return true;
+        }
+
+        // 進路の脇から食い込む縁を越えるための持ち上げ。前方の中央を探る
+        // TryStepUp では、進路の脇にある縁の角は拾えない。滑りを止めた接触のうち、
+        // 段差以下の高さで前方にある最も高いものまで持ち上げれば角を越えられる。
+        // 傾いた箱同士の間に挟まるケースがこれで、中央の探査は間の床しか見ない。
+        private static bool TryStepOverBlockingHit(IMovementBackend backend, Vector3 position, Vector3 horizontal, float capsuleHeight, MotorSettings settings, List<MotorHit> slideHits, int hitStart, out Vector3 liftedPosition)
+        {
+            liftedPosition = position;
+            var direction = horizontal.normalized;
+            var feetY = position.y - capsuleHeight * 0.5f;
+            var bestHeight = 0f;
+            var bestHit = default(MotorHit);
+            var found = false;
+            for (var i = hitStart; i < slideHits.Count; i++)
+            {
+                var hit = slideHits[i];
+                var height = hit.Point.y - feetY;
+                if (height <= StepTolerance || height > settings.StepOffset + StepTolerance)
+                {
+                    continue;
+                }
+
+                // 歩ける面は滑りを止めない。壁として止めた接触だけを対象にする。
+                if (Vector3.Angle(hit.Normal, Vector3.up) <= hit.Surface.GetSlopeLimitDegrees(settings))
+                {
+                    continue;
+                }
+
+                // 背後の接触は進路の障害ではない。
+                var toHit = new Vector3(hit.Point.x - position.x, 0f, hit.Point.z - position.z);
+                if (Vector3.Dot(toHit, direction) <= 0f)
+                {
+                    continue;
+                }
+
+                if (!found || height > bestHeight)
+                {
+                    bestHeight = height;
+                    bestHit = hit;
+                    found = true;
+                }
+            }
+
+            if (!found)
+            {
+                return false;
+            }
+
+            // 接触点の内側でも面がほぼ同じ高さで終わっていることを確かめる。
+            // 急な斜面は内側ほど高くなるため、縁とはここで区別できる。
+            var inward = new Vector3(bestHit.Point.x - position.x, 0f, bestHit.Point.z - position.z);
+            if (inward.sqrMagnitude > MinNormalLengthSquared)
+            {
+                inward.Normalize();
+                var probeOrigin = new Vector3(
+                    bestHit.Point.x + inward.x * StepProbeMargin,
+                    feetY + settings.StepOffset + StepProbeMargin,
+                    bestHit.Point.z + inward.z * StepProbeMargin);
+                var rayCount = backend.CastRay(probeOrigin, Vector3.down, settings.StepOffset + StepProbeMargin * 2f, settings, _buffer);
+                var topDistance = float.MaxValue;
+                var topY = 0f;
+                var topFound = false;
+                for (var i = 0; i < rayCount; i++)
+                {
+                    if (_buffer[i].Distance < topDistance)
+                    {
+                        topDistance = _buffer[i].Distance;
+                        topY = _buffer[i].Point.y;
+                        topFound = true;
+                    }
+                }
+
+                if (topFound && topY - bestHit.Point.y > RimTopTolerance)
+                {
+                    return false;
+                }
+            }
+
+            // 持ち上げた姿勢で何かと重なっていたら、頭上や周囲に余裕がない。
+            var lifted = new Vector3(position.x, feetY + bestHeight + capsuleHeight * 0.5f, position.z);
             var halfSegment = capsuleHeight * 0.5f - settings.Radius;
             var overlaps = backend.OverlapCapsule(
                 lifted + Vector3.up * halfSegment, lifted - Vector3.up * halfSegment,
