@@ -54,9 +54,9 @@ namespace SceneScope.TestFixtures
     /// </summary>
     public static class TestSceneLifecycleRecorder
     {
-        static readonly List<TestSceneEvent> events = new();
+        static readonly List<TestSceneEvent> _events = new();
 
-        public static IReadOnlyList<TestSceneEvent> Events => events;
+        public static IReadOnlyList<TestSceneEvent> Events => _events;
 
         public static int NextCaptureValue { get; set; }
 
@@ -67,7 +67,7 @@ namespace SceneScope.TestFixtures
             string sceneName,
             SceneEnterContext<TestParam, TestSceneState> context
         ) =>
-            events.Add(
+            _events.Add(
                 new TestSceneEvent(
                     sceneName,
                     TestSceneEventKind.Entered,
@@ -81,7 +81,7 @@ namespace SceneScope.TestFixtures
             );
 
         public static void RecordExit(string sceneName, SceneExitContext context) =>
-            events.Add(
+            _events.Add(
                 new TestSceneEvent(
                     sceneName,
                     TestSceneEventKind.Exited,
@@ -95,7 +95,7 @@ namespace SceneScope.TestFixtures
             );
 
         public static void RecordCapture(string sceneName, TestSceneState state) =>
-            events.Add(
+            _events.Add(
                 new TestSceneEvent(
                     sceneName,
                     TestSceneEventKind.Captured,
@@ -110,7 +110,7 @@ namespace SceneScope.TestFixtures
 
         public static void Clear()
         {
-            events.Clear();
+            _events.Clear();
             NextCaptureValue = 0;
             BackInputResultToReturn = BackInputResult.GoBack;
         }

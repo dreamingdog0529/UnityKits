@@ -17,9 +17,9 @@ namespace SceneScope.Tests
         const string DynamicSceneName = "AdoptedScene";
         const string ScopelessSceneName = "ScopelessScene";
 
-        LifetimeScope root;
-        SceneNavigator navigator;
-        Scene dynamicScene;
+        LifetimeScope _root;
+        SceneNavigator _navigator;
+        Scene _dynamicScene;
 
         [UnitySetUp]
         public IEnumerator SetUp() =>
@@ -34,18 +34,18 @@ namespace SceneScope.Tests
                 await ForceUnloadIfLoadedAsync(DynamicSceneName);
                 await ForceUnloadIfLoadedAsync(ScopelessSceneName);
 
-                root = LifetimeScope.Create(_ => { }, "SceneNavigatorAdoptionTests.Root");
-                navigator = new SceneNavigator(root);
+                _root = LifetimeScope.Create(_ => { }, "SceneNavigatorAdoptionTests.Root");
+                _navigator = new SceneNavigator(_root);
             });
 
         [UnityTearDown]
         public IEnumerator TearDown() =>
             UniTask.ToCoroutine(async () =>
             {
-                navigator.Dispose();
-                if (root != null)
+                _navigator.Dispose();
+                if (_root != null)
                 {
-                    UnityEngine.Object.Destroy(root.gameObject);
+                    UnityEngine.Object.Destroy(_root.gameObject);
                 }
 
                 await ForceUnloadIfLoadedAsync(TestSceneNames.SceneA);
@@ -86,17 +86,17 @@ namespace SceneScope.Tests
         /// </summary>
         TestLifetimeScope CreateStandaloneScene(string sceneName)
         {
-            dynamicScene = SceneManager.CreateScene(sceneName);
+            _dynamicScene = SceneManager.CreateScene(sceneName);
 
             var gameObject = new GameObject("TestLifetimeScope");
             gameObject.SetActive(false);
-            SceneManager.MoveGameObjectToScene(gameObject, dynamicScene);
+            SceneManager.MoveGameObjectToScene(gameObject, _dynamicScene);
 
             var scope = gameObject.AddComponent<TestLifetimeScope>();
-            scope.parentReference.Object = root;
+            scope.parentReference.Object = _root;
             gameObject.SetActive(true);
 
-            SceneManager.SetActiveScene(dynamicScene);
+            SceneManager.SetActiveScene(_dynamicScene);
             return scope;
         }
 
@@ -110,7 +110,7 @@ namespace SceneScope.Tests
                     "The standalone scope must have built its container before adoption."
                 );
 
-                var entered = await navigator.TryEnterLoadedSceneAsync();
+                var entered = await _navigator.TryEnterLoadedSceneAsync();
 
                 Assert.IsTrue(entered);
                 var e = FindEvent(DynamicSceneName, TestSceneEventKind.Entered);
@@ -120,10 +120,10 @@ namespace SceneScope.Tests
                 Assert.IsNull(e.Value.ParamValue);
                 Assert.IsNull(e.Value.RestoredValue);
 
-                Assert.AreEqual(Ref(DynamicSceneName), navigator.Current.ToString());
-                Assert.AreEqual(1, navigator.Depth);
-                Assert.IsFalse(navigator.CanGoBack);
-                Assert.IsFalse(navigator.IsTransitioning);
+                Assert.AreEqual(Ref(DynamicSceneName), _navigator.Current.ToString());
+                Assert.AreEqual(1, _navigator.Depth);
+                Assert.IsFalse(_navigator.CanGoBack);
+                Assert.IsFalse(_navigator.IsTransitioning);
             });
 
         [UnityTest]
@@ -131,10 +131,10 @@ namespace SceneScope.Tests
             UniTask.ToCoroutine(async () =>
             {
                 CreateStandaloneScene(DynamicSceneName);
-                await navigator.TryEnterLoadedSceneAsync();
+                await _navigator.TryEnterLoadedSceneAsync();
                 TestSceneLifecycleRecorder.Clear();
 
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
 
                 var exited = FindEvent(DynamicSceneName, TestSceneEventKind.Exited);
                 Assert.IsTrue(
@@ -144,10 +144,10 @@ namespace SceneScope.Tests
                 Assert.AreEqual(SceneTransitionMode.Reset, exited.Value.Mode);
                 Assert.AreEqual(Ref(TestSceneNames.SceneAPath), exited.Value.ToScene);
                 Assert.IsFalse(
-                    dynamicScene.isLoaded,
+                    _dynamicScene.isLoaded,
                     "The adopted scene must be unloaded by the transition away."
                 );
-                Assert.AreEqual(Ref(TestSceneNames.SceneAPath), navigator.Current.ToString());
+                Assert.AreEqual(Ref(TestSceneNames.SceneAPath), _navigator.Current.ToString());
             });
 
         [UnityTest]
@@ -160,9 +160,9 @@ namespace SceneScope.Tests
                 var sampleScene = SceneManager.GetSceneByName(SampleSceneName);
                 SceneManager.SetActiveScene(sampleScene);
 
-                var entered = await navigator.TryEnterLoadedSceneAsync();
+                var entered = await _navigator.TryEnterLoadedSceneAsync();
                 Assert.IsTrue(entered);
-                Assert.AreEqual(Ref(SampleScenePath), navigator.Current.ToString());
+                Assert.AreEqual(Ref(SampleScenePath), _navigator.Current.ToString());
                 var adopted = FindEvent(SampleSceneName, TestSceneEventKind.Entered);
                 Assert.IsTrue(
                     adopted.HasValue,
@@ -173,7 +173,7 @@ namespace SceneScope.Tests
                 TestSceneLifecycleRecorder.Clear();
                 TestSceneLifecycleRecorder.NextCaptureValue = 7;
 
-                await navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
+                await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
 
                 var captured = FindEvent(SampleSceneName, TestSceneEventKind.Captured);
                 Assert.IsTrue(
@@ -187,7 +187,7 @@ namespace SceneScope.Tests
                 );
 
                 TestSceneLifecycleRecorder.Clear();
-                await navigator.PopAsync();
+                await _navigator.PopAsync();
 
                 // 取り込んだエントリの情報は Builtin(Assets/Scenes/SampleScene.unity) として導き出されているので、
                 // Pop ではパスでシーンを読み直して、覚えておいた状態を渡し直します。
@@ -199,23 +199,23 @@ namespace SceneScope.Tests
                 );
                 Assert.AreEqual(SceneTransitionMode.Back, restored.Value.Mode);
                 Assert.AreEqual(7, restored.Value.RestoredValue);
-                Assert.AreEqual(Ref(SampleScenePath), navigator.Current.ToString());
+                Assert.AreEqual(Ref(SampleScenePath), _navigator.Current.ToString());
             });
 
         [UnityTest]
         public IEnumerator TryEnter_WithoutSceneScope_ReturnsFalse() =>
             UniTask.ToCoroutine(async () =>
             {
-                dynamicScene = SceneManager.CreateScene(ScopelessSceneName);
+                _dynamicScene = SceneManager.CreateScene(ScopelessSceneName);
                 var gameObject = new GameObject("PlainObject");
-                SceneManager.MoveGameObjectToScene(gameObject, dynamicScene);
-                SceneManager.SetActiveScene(dynamicScene);
+                SceneManager.MoveGameObjectToScene(gameObject, _dynamicScene);
+                SceneManager.SetActiveScene(_dynamicScene);
 
-                var entered = await navigator.TryEnterLoadedSceneAsync();
+                var entered = await _navigator.TryEnterLoadedSceneAsync();
 
                 Assert.IsFalse(entered);
-                Assert.IsNull(navigator.Current);
-                Assert.AreEqual(0, navigator.Depth);
+                Assert.IsNull(_navigator.Current);
+                Assert.AreEqual(0, _navigator.Depth);
                 Assert.IsEmpty(TestSceneLifecycleRecorder.Events);
             });
 
@@ -223,12 +223,12 @@ namespace SceneScope.Tests
         public IEnumerator TryEnter_AfterEntering_Throws() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
 
                 var threw = false;
                 try
                 {
-                    await navigator.TryEnterLoadedSceneAsync();
+                    await _navigator.TryEnterLoadedSceneAsync();
                 }
                 catch (InvalidOperationException)
                 {
@@ -239,7 +239,7 @@ namespace SceneScope.Tests
                     threw,
                     "Expected TryEnterLoadedSceneAsync to throw once a scene has been entered."
                 );
-                Assert.AreEqual(Ref(TestSceneNames.SceneAPath), navigator.Current.ToString());
+                Assert.AreEqual(Ref(TestSceneNames.SceneAPath), _navigator.Current.ToString());
             });
     }
 }

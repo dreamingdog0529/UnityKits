@@ -13,14 +13,14 @@ namespace SceneScope.TestFixtures
     /// </summary>
     public sealed class TestSceneEntrypoint : SceneEntrypoint<TestParam, TestSceneState>
     {
-        readonly LifetimeScope scope;
+        readonly LifetimeScope _scope;
 
         public TestSceneEntrypoint(LifetimeScope scope)
         {
-            this.scope = scope;
+            this._scope = scope;
         }
 
-        string SceneName => scope.gameObject.scene.name;
+        string SceneName => _scope.gameObject.scene.name;
 
         public override UniTask EnterAsync(
             SceneEnterContext<TestParam, TestSceneState> context,

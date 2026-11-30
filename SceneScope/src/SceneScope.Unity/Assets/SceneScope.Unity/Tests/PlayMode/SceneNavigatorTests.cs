@@ -17,8 +17,8 @@ namespace SceneScope.Tests
     /// </summary>
     public class SceneNavigatorTests
     {
-        LifetimeScope root;
-        SceneNavigator navigator;
+        LifetimeScope _root;
+        SceneNavigator _navigator;
 
         [UnitySetUp]
         public IEnumerator SetUp() =>
@@ -29,18 +29,18 @@ namespace SceneScope.Tests
                 await ForceUnloadIfLoadedAsync(TestSceneNames.SceneB);
                 await ForceUnloadIfLoadedAsync(TestSceneNames.AddressableScene);
 
-                root = LifetimeScope.Create(_ => { }, "SceneNavigatorTests.Root");
-                navigator = new SceneNavigator(root);
+                _root = LifetimeScope.Create(_ => { }, "SceneNavigatorTests.Root");
+                _navigator = new SceneNavigator(_root);
             });
 
         [UnityTearDown]
         public IEnumerator TearDown() =>
             UniTask.ToCoroutine(async () =>
             {
-                navigator.Dispose();
-                if (root != null)
+                _navigator.Dispose();
+                if (_root != null)
                 {
-                    UnityEngine.Object.Destroy(root.gameObject);
+                    UnityEngine.Object.Destroy(_root.gameObject);
                 }
 
                 await ForceUnloadIfLoadedAsync(TestSceneNames.SceneA);
@@ -90,10 +90,10 @@ namespace SceneScope.Tests
         public IEnumerator ResetToAsync_FromEmpty_LoadsSceneAndStartsEntryPoint() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
 
-                Assert.AreEqual(1, navigator.Depth);
-                Assert.IsFalse(navigator.CanGoBack);
+                Assert.AreEqual(1, _navigator.Depth);
+                Assert.IsFalse(_navigator.CanGoBack);
                 Assert.AreEqual(TestSceneNames.SceneA, SceneManager.GetActiveScene().name);
                 AssertStarted(TestSceneNames.SceneA, null);
             });
@@ -102,13 +102,13 @@ namespace SceneScope.Tests
         public IEnumerator PushAsync_AddsSceneAndUnloadsPrevious() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
                 TestLifecycleRecorder.Clear();
 
-                await navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
+                await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
 
-                Assert.AreEqual(2, navigator.Depth);
-                Assert.IsTrue(navigator.CanGoBack);
+                Assert.AreEqual(2, _navigator.Depth);
+                Assert.IsTrue(_navigator.CanGoBack);
                 Assert.AreEqual(TestSceneNames.SceneB, SceneManager.GetActiveScene().name);
                 Assert.IsFalse(SceneManager.GetSceneByName(TestSceneNames.SceneA).isLoaded);
                 AssertDisposed(TestSceneNames.SceneA);
@@ -119,10 +119,10 @@ namespace SceneScope.Tests
         public IEnumerator PushAsyncWithParam_InjectsParamIntoNewScene() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
                 TestLifecycleRecorder.Clear();
 
-                await navigator.PushAsync(
+                await _navigator.PushAsync(
                     new BuiltinSceneReference(TestSceneNames.SceneBPath),
                     new TestParam("hello")
                 );
@@ -134,14 +134,14 @@ namespace SceneScope.Tests
         public IEnumerator PopAsync_ReloadsPreviousSceneFresh() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
-                await navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
                 TestLifecycleRecorder.Clear();
 
-                await navigator.PopAsync();
+                await _navigator.PopAsync();
 
-                Assert.AreEqual(1, navigator.Depth);
-                Assert.IsFalse(navigator.CanGoBack);
+                Assert.AreEqual(1, _navigator.Depth);
+                Assert.IsFalse(_navigator.CanGoBack);
                 Assert.AreEqual(TestSceneNames.SceneA, SceneManager.GetActiveScene().name);
                 Assert.IsFalse(SceneManager.GetSceneByName(TestSceneNames.SceneB).isLoaded);
                 AssertDisposed(TestSceneNames.SceneB);
@@ -153,20 +153,20 @@ namespace SceneScope.Tests
         public IEnumerator ReplaceAsync_KeepsDepthButSwapsTopEntry() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
-                await navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
                 TestLifecycleRecorder.Clear();
 
-                await navigator.ReplaceAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.ReplaceAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
 
-                Assert.AreEqual(2, navigator.Depth);
+                Assert.AreEqual(2, _navigator.Depth);
                 Assert.AreEqual(TestSceneNames.SceneA, SceneManager.GetActiveScene().name);
                 AssertDisposed(TestSceneNames.SceneB);
                 AssertStarted(TestSceneNames.SceneA, null);
 
-                await navigator.PopAsync();
+                await _navigator.PopAsync();
 
-                Assert.AreEqual(1, navigator.Depth);
+                Assert.AreEqual(1, _navigator.Depth);
                 Assert.AreEqual(TestSceneNames.SceneA, SceneManager.GetActiveScene().name);
             });
 
@@ -175,7 +175,7 @@ namespace SceneScope.Tests
             UniTask.ToCoroutine(() =>
             {
                 Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                    await navigator.ReplaceAsync(
+                    await _navigator.ReplaceAsync(
                         new BuiltinSceneReference(TestSceneNames.SceneAPath)
                     )
                 );
@@ -186,15 +186,15 @@ namespace SceneScope.Tests
         public IEnumerator ClearHistoryAsync_DropsLowerEntriesWithoutTouchingLoadedScene() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
-                await navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
-                Assert.IsTrue(navigator.CanGoBack);
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
+                Assert.IsTrue(_navigator.CanGoBack);
                 TestLifecycleRecorder.Clear();
 
-                await navigator.ClearHistoryAsync();
+                await _navigator.ClearHistoryAsync();
 
-                Assert.AreEqual(1, navigator.Depth);
-                Assert.IsFalse(navigator.CanGoBack);
+                Assert.AreEqual(1, _navigator.Depth);
+                Assert.IsFalse(_navigator.CanGoBack);
                 Assert.AreEqual(TestSceneNames.SceneB, SceneManager.GetActiveScene().name);
                 Assert.AreEqual(
                     0,
@@ -203,7 +203,7 @@ namespace SceneScope.Tests
                 );
 
                 Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                    await navigator.PopAsync()
+                    await _navigator.PopAsync()
                 );
             });
 
@@ -211,13 +211,13 @@ namespace SceneScope.Tests
         public IEnumerator ResetToAsync_UnloadsEverythingElse() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
-                await navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
 
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
 
-                Assert.AreEqual(1, navigator.Depth);
-                Assert.IsFalse(navigator.CanGoBack);
+                Assert.AreEqual(1, _navigator.Depth);
+                Assert.IsFalse(_navigator.CanGoBack);
                 Assert.IsFalse(SceneManager.GetSceneByName(TestSceneNames.SceneB).isLoaded);
             });
 
@@ -225,18 +225,18 @@ namespace SceneScope.Tests
         public IEnumerator ConcurrentPush_SerializesOperations() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
 
-                var first = navigator.PushAsync(
+                var first = _navigator.PushAsync(
                     new BuiltinSceneReference(TestSceneNames.SceneBPath)
                 );
-                var second = navigator.PushAsync(
+                var second = _navigator.PushAsync(
                     new BuiltinSceneReference(TestSceneNames.SceneAPath)
                 );
 
                 await UniTask.WhenAll(first, second);
 
-                Assert.AreEqual(3, navigator.Depth);
+                Assert.AreEqual(3, _navigator.Depth);
                 Assert.AreEqual(TestSceneNames.SceneA, SceneManager.GetActiveScene().name);
                 Assert.IsFalse(SceneManager.GetSceneByName(TestSceneNames.SceneB).isLoaded);
             });
@@ -245,11 +245,11 @@ namespace SceneScope.Tests
         public IEnumerator AddressableSceneReference_LoadsAndUnloadsCorrectly() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(
+                await _navigator.ResetToAsync(
                     new AddressableSceneReference(TestSceneNames.AddressableSceneAddress)
                 );
 
-                Assert.AreEqual(1, navigator.Depth);
+                Assert.AreEqual(1, _navigator.Depth);
                 Assert.AreEqual(
                     TestSceneNames.AddressableScene,
                     SceneManager.GetActiveScene().name
@@ -257,7 +257,7 @@ namespace SceneScope.Tests
                 AssertStarted(TestSceneNames.AddressableScene, null);
 
                 TestLifecycleRecorder.Clear();
-                await navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
 
                 Assert.IsFalse(
                     SceneManager.GetSceneByName(TestSceneNames.AddressableScene).isLoaded
@@ -265,7 +265,7 @@ namespace SceneScope.Tests
                 AssertDisposed(TestSceneNames.AddressableScene);
 
                 TestLifecycleRecorder.Clear();
-                await navigator.PopAsync();
+                await _navigator.PopAsync();
 
                 Assert.AreEqual(
                     TestSceneNames.AddressableScene,
@@ -278,10 +278,10 @@ namespace SceneScope.Tests
         public IEnumerator SameNameBuiltinScenes_LoadByPath_LoadsTheSpecifiedScene() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
                 Assert.AreEqual(TestSceneNames.SceneAPath, SceneManager.GetActiveScene().path);
 
-                await navigator.ResetToAsync(
+                await _navigator.ResetToAsync(
                     new BuiltinSceneReference(TestSceneNames.DuplicateSceneAPath)
                 );
                 Assert.AreEqual(
@@ -293,7 +293,7 @@ namespace SceneScope.Tests
                     "Loading the same-named scene from the other folder must not keep this one loaded."
                 );
 
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
                 Assert.AreEqual(TestSceneNames.SceneAPath, SceneManager.GetActiveScene().path);
                 Assert.IsFalse(
                     SceneManager.GetSceneByPath(TestSceneNames.DuplicateSceneAPath).isLoaded

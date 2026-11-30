@@ -18,26 +18,26 @@ namespace SceneScope.TestFixtures
     /// </summary>
     public sealed class TestEntryPoint : IInitializable, IDisposable
     {
-        readonly LifetimeScope scope;
-        readonly IObjectResolver resolver;
+        readonly LifetimeScope _scope;
+        readonly IObjectResolver _resolver;
 
         public TestEntryPoint(LifetimeScope scope, IObjectResolver resolver)
         {
-            this.scope = scope;
-            this.resolver = resolver;
+            this._scope = scope;
+            this._resolver = resolver;
         }
 
         public void Initialize()
         {
             TestLifecycleRecorder.RecordStart(
-                scope.gameObject.scene.name,
-                resolver.ResolveOrDefault<TestParam>()
+                _scope.gameObject.scene.name,
+                _resolver.ResolveOrDefault<TestParam>()
             );
         }
 
         public void Dispose()
         {
-            TestLifecycleRecorder.RecordDispose(scope.gameObject.scene.name);
+            TestLifecycleRecorder.RecordDispose(_scope.gameObject.scene.name);
         }
     }
 }

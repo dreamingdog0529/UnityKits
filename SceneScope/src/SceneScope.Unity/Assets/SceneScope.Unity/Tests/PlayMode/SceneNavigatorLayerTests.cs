@@ -20,8 +20,8 @@ namespace SceneScope.Tests
     /// </summary>
     public class SceneNavigatorLayerTests
     {
-        LifetimeScope root;
-        SceneNavigator navigator;
+        LifetimeScope _root;
+        SceneNavigator _navigator;
 
         [UnitySetUp]
         public IEnumerator SetUp() =>
@@ -32,18 +32,18 @@ namespace SceneScope.Tests
                 await ForceUnloadIfLoadedAsync(TestSceneNames.SceneB);
                 await ForceUnloadIfLoadedAsync(TestSceneNames.AddressableScene);
 
-                root = LifetimeScope.Create(_ => { }, "SceneNavigatorLayerTests.Root");
-                navigator = new SceneNavigator(root);
+                _root = LifetimeScope.Create(_ => { }, "SceneNavigatorLayerTests.Root");
+                _navigator = new SceneNavigator(_root);
             });
 
         [UnityTearDown]
         public IEnumerator TearDown() =>
             UniTask.ToCoroutine(async () =>
             {
-                navigator.Dispose();
-                if (root != null)
+                _navigator.Dispose();
+                if (_root != null)
                 {
-                    UnityEngine.Object.Destroy(root.gameObject);
+                    UnityEngine.Object.Destroy(_root.gameObject);
                 }
 
                 await ForceUnloadIfLoadedAsync(TestSceneNames.SceneA);
@@ -76,25 +76,25 @@ namespace SceneScope.Tests
         public IEnumerator OverlayPush_DoesNotUnloadScreenOrLowerOverlayEntries() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
 
-                await navigator.PushAsync(
+                await _navigator.PushAsync(
                     SceneLayer.Overlay,
                     new AddressableSceneReference(TestSceneNames.AddressableSceneAddress)
                 );
 
-                Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
+                Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
                 Assert.IsTrue(
                     SceneManager.GetSceneByName(TestSceneNames.SceneA).isLoaded,
                     "Push onto Overlay should not affect the Screen layer."
                 );
 
-                await navigator.PushAsync(
+                await _navigator.PushAsync(
                     SceneLayer.Overlay,
                     new BuiltinSceneReference(TestSceneNames.SceneBPath)
                 );
 
-                Assert.AreEqual(2, navigator.Layer(SceneLayer.Overlay).Depth);
+                Assert.AreEqual(2, _navigator.Layer(SceneLayer.Overlay).Depth);
                 Assert.IsTrue(
                     SceneManager.GetSceneByName(TestSceneNames.AddressableScene).isLoaded,
                     "Overlay uses the Stack policy, so pushing on top should not unload the entry below."
@@ -106,19 +106,19 @@ namespace SceneScope.Tests
         public IEnumerator OverlayPop_ReusesLowerEntryWithoutReloadingAndPreservesOutgoing() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.PushAsync(
+                await _navigator.PushAsync(
                     SceneLayer.Overlay,
                     new AddressableSceneReference(TestSceneNames.AddressableSceneAddress)
                 );
-                await navigator.PushAsync(
+                await _navigator.PushAsync(
                     SceneLayer.Overlay,
                     new BuiltinSceneReference(TestSceneNames.SceneBPath)
                 );
                 TestLifecycleRecorder.Clear();
 
-                await navigator.PopAsync(SceneLayer.Overlay);
+                await _navigator.PopAsync(SceneLayer.Overlay);
 
-                Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
+                Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
                 Assert.AreEqual(
                     TestSceneNames.AddressableScene,
                     SceneManager.GetActiveScene().name
@@ -139,21 +139,21 @@ namespace SceneScope.Tests
         public IEnumerator ConcurrentPushAcrossLayers_SerializesAndBothSucceed() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
 
-                var screenPush = navigator.PushAsync(
+                var screenPush = _navigator.PushAsync(
                     SceneLayer.Screen,
                     new BuiltinSceneReference(TestSceneNames.SceneBPath)
                 );
-                var overlayPush = navigator.PushAsync(
+                var overlayPush = _navigator.PushAsync(
                     SceneLayer.Overlay,
                     new AddressableSceneReference(TestSceneNames.AddressableSceneAddress)
                 );
 
                 await UniTask.WhenAll(screenPush, overlayPush);
 
-                Assert.AreEqual(2, navigator.Layer(SceneLayer.Screen).Depth);
-                Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
+                Assert.AreEqual(2, _navigator.Layer(SceneLayer.Screen).Depth);
+                Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
                 Assert.IsTrue(SceneManager.GetSceneByName(TestSceneNames.SceneB).isLoaded);
                 Assert.IsTrue(
                     SceneManager.GetSceneByName(TestSceneNames.AddressableScene).isLoaded
@@ -168,10 +168,10 @@ namespace SceneScope.Tests
         public IEnumerator PushAsync_WhenCancelled_CleansUpOrphanedLoadAndReleasesGate() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
 
                 using var cts = new CancellationTokenSource();
-                var pushTask = navigator.PushAsync(
+                var pushTask = _navigator.PushAsync(
                     new BuiltinSceneReference(TestSceneNames.SceneBPath),
                     cts.Token
                 );
@@ -182,7 +182,7 @@ namespace SceneScope.Tests
                 // ゲートを手放す役目は、裏の後片付けタスクへ渡っています。次の呼び出しがうまく
                 // 完了すること自体が、ゲートが正しく手放された証拠です（そうでなければここで
                 // 止まってしまいます）。
-                await navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
 
                 Assert.IsFalse(
                     SceneManager.GetSceneByName(TestSceneNames.SceneB).isLoaded,
@@ -194,13 +194,13 @@ namespace SceneScope.Tests
         public IEnumerator PushAsync_WhenLoadFails_StackUnchangedAndGateReleased() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
-                var depthBefore = navigator.Depth;
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                var depthBefore = _navigator.Depth;
 
                 // Build Settings に登録されていないパスは、ロードを始める前に
                 // SceneLoadException で失敗します（Unity のコンソールエラーは出ません）。
                 Assert.CatchAsync<SceneLoadException>(async () =>
-                    await navigator.PushAsync(
+                    await _navigator.PushAsync(
                         new BuiltinSceneReference(
                             "Assets/Tests/Scenes/SceneScopeTests_NonExistentScene.unity"
                         )
@@ -209,13 +209,13 @@ namespace SceneScope.Tests
 
                 Assert.AreEqual(
                     depthBefore,
-                    navigator.Depth,
+                    _navigator.Depth,
                     "The stack should be unchanged when a load fails."
                 );
                 Assert.AreEqual(TestSceneNames.SceneA, SceneManager.GetActiveScene().name);
 
-                await navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
-                Assert.AreEqual(2, navigator.Depth);
+                await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
+                Assert.AreEqual(2, _navigator.Depth);
             });
 
         [UnityTest]
@@ -223,27 +223,27 @@ namespace SceneScope.Tests
             UniTask.ToCoroutine(async () =>
             {
                 var modalLayer = new SceneLayer("Modal");
-                navigator.RegisterLayer(
+                _navigator.RegisterLayer(
                     modalLayer,
                     new LayerPolicy(PushBehavior.Replace, preserveOnPopDefault: false)
                 );
 
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
-                await navigator.PushAsync(
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(
                     modalLayer,
                     new BuiltinSceneReference(TestSceneNames.SceneBPath)
                 );
 
-                Assert.AreEqual(1, navigator.Layer(modalLayer).Depth);
+                Assert.AreEqual(1, _navigator.Layer(modalLayer).Depth);
                 Assert.AreEqual(
                     1,
-                    navigator.Depth,
+                    _navigator.Depth,
                     "A custom layer should have a stack independent of the Screen layer."
                 );
                 Assert.IsTrue(SceneManager.GetSceneByName(TestSceneNames.SceneA).isLoaded);
 
                 Assert.Throws<InvalidOperationException>(() =>
-                    navigator.RegisterLayer(
+                    _navigator.RegisterLayer(
                         SceneLayer.Screen,
                         new LayerPolicy(PushBehavior.Replace, preserveOnPopDefault: false)
                     )
@@ -255,8 +255,8 @@ namespace SceneScope.Tests
             UniTask.ToCoroutine(async () =>
             {
                 TestSceneLifecycleRecorder.Clear();
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
-                await navigator.PushAsync(
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(
                     SceneLayer.Overlay,
                     new AddressableSceneReference(TestSceneNames.AddressableSceneAddress)
                 );
@@ -265,11 +265,11 @@ namespace SceneScope.Tests
                     SceneManager.GetActiveScene().name
                 );
 
-                var handled = await navigator.HandleBackInputAsync();
+                var handled = await _navigator.HandleBackInputAsync();
 
                 Assert.IsTrue(handled);
-                Assert.AreEqual(0, navigator.Layer(SceneLayer.Overlay).Depth);
-                Assert.AreEqual(1, navigator.Depth);
+                Assert.AreEqual(0, _navigator.Layer(SceneLayer.Overlay).Depth);
+                Assert.AreEqual(1, _navigator.Depth);
                 Assert.IsTrue(
                     SceneManager.GetSceneByName(TestSceneNames.AddressableScene).isLoaded,
                     "Overlay preserves on pop by default, so the closed layer's scene stays loaded."
@@ -285,21 +285,21 @@ namespace SceneScope.Tests
         public IEnumerator ResetToAsync_OnOverlay_RetiresOverlayEntriesAndLeavesScreenUntouched() =>
             UniTask.ToCoroutine(async () =>
             {
-                await navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
-                await navigator.PushAsync(
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(
                     SceneLayer.Overlay,
                     new BuiltinSceneReference(TestSceneNames.SceneBPath)
                 );
 
-                await navigator.ResetToAsync(
+                await _navigator.ResetToAsync(
                     SceneLayer.Overlay,
                     new AddressableSceneReference(TestSceneNames.AddressableSceneAddress)
                 );
 
-                Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
+                Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
                 Assert.AreEqual(
                     "Addressable(" + TestSceneNames.AddressableSceneAddress + ")",
-                    navigator.Layer(SceneLayer.Overlay).Current.ToString()
+                    _navigator.Layer(SceneLayer.Overlay).Current.ToString()
                 );
                 Assert.IsFalse(
                     SceneManager.GetSceneByName(TestSceneNames.SceneB).isLoaded,

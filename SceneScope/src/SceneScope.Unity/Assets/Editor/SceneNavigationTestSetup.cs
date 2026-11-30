@@ -22,11 +22,11 @@ namespace SceneScope.Sandbox
     public static class SceneNavigationTestSetup
     {
         const string TestScenesFolder = "Assets/Tests/Scenes";
-        static readonly string TestSceneAPath =
+        static readonly string _testSceneAPath =
             TestScenesFolder + "/" + TestSceneNames.SceneA + ".unity";
-        static readonly string TestSceneBPath =
+        static readonly string _testSceneBPath =
             TestScenesFolder + "/" + TestSceneNames.SceneB + ".unity";
-        static readonly string DuplicateTestSceneAPath = TestSceneNames.DuplicateSceneAPath;
+        static readonly string _duplicateTestSceneAPath = TestSceneNames.DuplicateSceneAPath;
         const string TestSceneAddressablePath =
             TestScenesFolder + "/" + TestSceneNames.AddressableScene + ".unity";
 
@@ -35,27 +35,27 @@ namespace SceneScope.Sandbox
         [MenuItem("SceneScope/Setup/Create PlayMode Test Scenes")]
         public static void CreateTestScenes()
         {
-            ThrowIfExists(TestSceneAPath);
-            ThrowIfExists(TestSceneBPath);
+            ThrowIfExists(_testSceneAPath);
+            ThrowIfExists(_testSceneBPath);
             ThrowIfExists(TestSceneAddressablePath);
-            ThrowIfExists(DuplicateTestSceneAPath);
+            ThrowIfExists(_duplicateTestSceneAPath);
 
             EnsureFolder(TestScenesFolder);
-            EnsureFolder(Path.GetDirectoryName(DuplicateTestSceneAPath).Replace('\\', '/'));
+            EnsureFolder(Path.GetDirectoryName(_duplicateTestSceneAPath).Replace('\\', '/'));
 
-            CreateTestScene(TestSceneAPath);
-            CreateTestScene(TestSceneBPath);
+            CreateTestScene(_testSceneAPath);
+            CreateTestScene(_testSceneBPath);
             CreateTestScene(TestSceneAddressablePath);
-            CreateTestScene(DuplicateTestSceneAPath);
+            CreateTestScene(_duplicateTestSceneAPath);
 
             // TestSceneA/B と、同名シーンの区別を確認するための Duplicate/TestSceneA は
             // ビルトインの SceneReference 経由でロードするので、Build Settings に登録します。
             // TestSceneAddressable は Addressables 経由でしかロードしないので、ここには登録しません。
             var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes)
             {
-                new EditorBuildSettingsScene(TestSceneAPath, true),
-                new EditorBuildSettingsScene(TestSceneBPath, true),
-                new EditorBuildSettingsScene(DuplicateTestSceneAPath, true),
+                new EditorBuildSettingsScene(_testSceneAPath, true),
+                new EditorBuildSettingsScene(_testSceneBPath, true),
+                new EditorBuildSettingsScene(_duplicateTestSceneAPath, true),
             };
             EditorBuildSettings.scenes = scenes.ToArray();
 

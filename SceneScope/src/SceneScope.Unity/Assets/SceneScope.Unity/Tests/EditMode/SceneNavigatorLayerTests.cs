@@ -6,25 +6,28 @@ namespace SceneScope.Tests.EditMode
 {
     public class SceneNavigatorLayerTests
     {
-        static readonly SceneReference SceneA = new BuiltinSceneReference("FakeA");
-        static readonly SceneReference SceneB = new BuiltinSceneReference("FakeB");
-        static readonly SceneReference SceneC = new BuiltinSceneReference("FakeC");
+        static readonly SceneReference _sceneA = new BuiltinSceneReference("FakeA");
+        static readonly SceneReference _sceneB = new BuiltinSceneReference("FakeB");
+        static readonly SceneReference _sceneC = new BuiltinSceneReference("FakeC");
 
-        FakeSceneLoader loader;
-        FakeSceneEntrypoint entryA;
-        FakeSceneEntrypoint entryB;
-        FakeSceneEntrypoint entryC;
-        SceneNavigator navigator;
+        FakeSceneLoader _loader;
+        FakeSceneEntrypoint _entryA;
+        FakeSceneEntrypoint _entryB;
+        FakeSceneEntrypoint _entryC;
+        SceneNavigator _navigator;
 
         [SetUp]
         public void SetUp()
         {
-            loader = new FakeSceneLoader();
-            entryA = new FakeSceneEntrypoint();
-            entryB = new FakeSceneEntrypoint();
-            entryC = new FakeSceneEntrypoint();
-            loader.Register(SceneA, entryA).Register(SceneB, entryB).Register(SceneC, entryC);
-            navigator = new SceneNavigator(loader);
+            _loader = new FakeSceneLoader();
+            _entryA = new FakeSceneEntrypoint();
+            _entryB = new FakeSceneEntrypoint();
+            _entryC = new FakeSceneEntrypoint();
+            _loader
+                .Register(_sceneA, _entryA)
+                .Register(_sceneB, _entryB)
+                .Register(_sceneC, _entryC);
+            _navigator = new SceneNavigator(_loader);
         }
 
         static void Run(UniTask task) => task.GetAwaiter().GetResult();
@@ -34,56 +37,60 @@ namespace SceneScope.Tests.EditMode
         [Test]
         public void OverlayPush_KeepsScreenAndLowerOverlayEntriesLoaded()
         {
-            Run(navigator.ResetToAsync(SceneA));
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB));
+            Run(_navigator.ResetToAsync(_sceneA));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB));
 
-            Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
+            Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
             Assert.NotNull(
-                loader.FindLoaded(SceneA),
+                _loader.FindLoaded(_sceneA),
                 "Pushing onto Overlay must not unload the Screen scene."
             );
             Assert.AreEqual(
                 0,
-                entryA.ExitContexts.Count,
+                _entryA.ExitContexts.Count,
                 "Pushing onto Overlay must not exit the Screen scene."
             );
 
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneC));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneC));
 
-            Assert.AreEqual(2, navigator.Layer(SceneLayer.Overlay).Depth);
+            Assert.AreEqual(2, _navigator.Layer(SceneLayer.Overlay).Depth);
             Assert.NotNull(
-                loader.FindLoaded(SceneB),
+                _loader.FindLoaded(_sceneB),
                 "Overlay uses the Stack policy, so the entry below stays loaded."
             );
-            Assert.AreEqual(0, entryB.ExitContexts.Count);
-            Assert.AreEqual(1, navigator.Depth, "The Screen layer is untouched by Overlay pushes.");
+            Assert.AreEqual(0, _entryB.ExitContexts.Count);
+            Assert.AreEqual(
+                1,
+                _navigator.Depth,
+                "The Screen layer is untouched by Overlay pushes."
+            );
         }
 
         [Test]
         public void OverlayPop_ReusesLowerEntryWithoutReload_AndPreservesOutgoing()
         {
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneA));
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneA));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB));
 
-            Run(navigator.PopAsync(SceneLayer.Overlay));
+            Run(_navigator.PopAsync(SceneLayer.Overlay));
 
-            Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
+            Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
             Assert.AreEqual(
                 1,
-                loader.LoadCounts[SceneA],
+                _loader.LoadCounts[_sceneA],
                 "The lower entry stayed loaded under the Stack policy, so Pop must not reload it."
             );
 
             // 下のエントリにはそのまま入り直します。そのエントリの状態は覚えられたことが
             // ないので、復元状態は null です（Screen レイヤーの作り直し方式とは違います）。
-            var context = entryA.EnterContexts[^1];
+            var context = _entryA.EnterContexts[^1];
             Assert.AreEqual(SceneTransitionMode.Back, context.Mode);
             Assert.IsNull(context.RestoredState);
-            Assert.AreEqual(0, entryA.CaptureCount);
+            Assert.AreEqual(0, _entryA.CaptureCount);
 
-            Assert.AreEqual(1, entryB.ExitContexts.Count);
+            Assert.AreEqual(1, _entryB.ExitContexts.Count);
             Assert.NotNull(
-                loader.FindLoaded(SceneB),
+                _loader.FindLoaded(_sceneB),
                 "Overlay's PreserveOnPopDefault is true, so the popped entry is not unloaded."
             );
         }
@@ -91,48 +98,48 @@ namespace SceneScope.Tests.EditMode
         [Test]
         public void ScreenCaptureRestore_WhileOverlayOpen_LeavesOverlayUntouched()
         {
-            Run(navigator.ResetToAsync(SceneA));
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneC));
-            entryA.StateToCapture = new FakeSceneState { Value = 7 };
+            Run(_navigator.ResetToAsync(_sceneA));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneC));
+            _entryA.StateToCapture = new FakeSceneState { Value = 7 };
 
-            Run(navigator.PushAsync(SceneB));
-            Run(navigator.PopAsync());
+            Run(_navigator.PushAsync(_sceneB));
+            Run(_navigator.PopAsync());
 
-            var context = entryA.EnterContexts[^1];
+            var context = _entryA.EnterContexts[^1];
             Assert.AreEqual(SceneTransitionMode.Back, context.Mode);
             Assert.AreEqual(7, context.RestoredState?.Value);
 
-            Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
-            Assert.NotNull(loader.FindLoaded(SceneC));
-            Assert.AreEqual(0, entryC.ExitContexts.Count);
-            Assert.AreEqual(1, entryC.EnterContexts.Count);
+            Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
+            Assert.NotNull(_loader.FindLoaded(_sceneC));
+            Assert.AreEqual(0, _entryC.ExitContexts.Count);
+            Assert.AreEqual(1, _entryC.EnterContexts.Count);
         }
 
         [Test]
         public void CustomLayer_ReplacePolicy_CapturesOnPushAndRestoresOnPop()
         {
             var layer = new SceneLayer("ReplaceModal");
-            navigator.RegisterLayer(
+            _navigator.RegisterLayer(
                 layer,
                 new LayerPolicy(PushBehavior.Replace, preserveOnPopDefault: false)
             );
 
-            Run(navigator.PushAsync(layer, SceneA));
-            entryA.StateToCapture = new FakeSceneState { Value = 3 };
-            Run(navigator.PushAsync(layer, SceneB));
+            Run(_navigator.PushAsync(layer, _sceneA));
+            _entryA.StateToCapture = new FakeSceneState { Value = 3 };
+            Run(_navigator.PushAsync(layer, _sceneB));
 
-            Assert.AreEqual(1, entryA.CaptureCount);
+            Assert.AreEqual(1, _entryA.CaptureCount);
             Assert.IsNull(
-                loader.FindLoaded(SceneA),
+                _loader.FindLoaded(_sceneA),
                 "A Replace-policy layer unloads the previous scene on Push."
             );
 
-            Run(navigator.PopAsync(layer));
+            Run(_navigator.PopAsync(layer));
 
-            Assert.AreEqual(2, loader.LoadCounts[SceneA]);
-            Assert.AreEqual(3, entryA.EnterContexts[^1].RestoredState?.Value);
+            Assert.AreEqual(2, _loader.LoadCounts[_sceneA]);
+            Assert.AreEqual(3, _entryA.EnterContexts[^1].RestoredState?.Value);
             Assert.IsNull(
-                loader.FindLoaded(SceneB),
+                _loader.FindLoaded(_sceneB),
                 "This layer does not preserve on pop, so the popped scene is unloaded."
             );
         }
@@ -141,143 +148,147 @@ namespace SceneScope.Tests.EditMode
         public void CustomLayer_StackPolicyWithoutPreserve_PopUnloadsOutgoing()
         {
             var layer = new SceneLayer("StackTemp");
-            navigator.RegisterLayer(
+            _navigator.RegisterLayer(
                 layer,
                 new LayerPolicy(PushBehavior.Stack, preserveOnPopDefault: false)
             );
 
-            Run(navigator.PushAsync(layer, SceneA));
-            Run(navigator.PushAsync(layer, SceneB));
+            Run(_navigator.PushAsync(layer, _sceneA));
+            Run(_navigator.PushAsync(layer, _sceneB));
             Assert.NotNull(
-                loader.FindLoaded(SceneA),
+                _loader.FindLoaded(_sceneA),
                 "Under the Stack policy the lower entry stays loaded."
             );
-            Assert.AreEqual(0, entryA.ExitContexts.Count);
+            Assert.AreEqual(0, _entryA.ExitContexts.Count);
 
-            Run(navigator.PopAsync(layer));
+            Run(_navigator.PopAsync(layer));
 
             Assert.IsNull(
-                loader.FindLoaded(SceneB),
+                _loader.FindLoaded(_sceneB),
                 "PreserveOnPopDefault is false, so the popped entry is unloaded even on a Stack layer."
             );
             Assert.AreEqual(
                 1,
-                loader.LoadCounts[SceneA],
+                _loader.LoadCounts[_sceneA],
                 "The lower entry is reused without reloading."
             );
-            Assert.IsNull(entryA.EnterContexts[^1].RestoredState);
+            Assert.IsNull(_entryA.EnterContexts[^1].RestoredState);
         }
 
         [Test]
         public void OverlayPush_WithParam_DeliversParamToEntrypoint()
         {
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB, "overlay-param"));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB, "overlay-param"));
 
-            Assert.AreEqual("overlay-param", entryB.EnterContexts[0].Param);
-            Assert.AreEqual(SceneTransitionMode.Push, entryB.EnterContexts[0].Mode);
+            Assert.AreEqual("overlay-param", _entryB.EnterContexts[0].Param);
+            Assert.AreEqual(SceneTransitionMode.Push, _entryB.EnterContexts[0].Mode);
         }
 
         [Test]
         public void ResetTo_OnOverlay_UnloadsEveryOverlayEntry()
         {
-            Run(navigator.ResetToAsync(SceneA));
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB));
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneC));
+            Run(_navigator.ResetToAsync(_sceneA));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneC));
 
-            Run(navigator.ResetToAsync(SceneLayer.Overlay, SceneA));
+            Run(_navigator.ResetToAsync(SceneLayer.Overlay, _sceneA));
 
-            Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
-            Assert.AreSame(SceneA, navigator.Layer(SceneLayer.Overlay).Current);
-            Assert.AreEqual(2, loader.Loaded.Count);
-            Assert.IsNull(loader.FindLoaded(SceneB));
-            Assert.IsNull(loader.FindLoaded(SceneC));
-            Assert.AreEqual(1, entryB.ExitContexts.Count);
-            Assert.AreEqual(1, entryC.ExitContexts.Count);
+            Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
+            Assert.AreSame(_sceneA, _navigator.Layer(SceneLayer.Overlay).Current);
+            Assert.AreEqual(2, _loader.Loaded.Count);
+            Assert.IsNull(_loader.FindLoaded(_sceneB));
+            Assert.IsNull(_loader.FindLoaded(_sceneC));
+            Assert.AreEqual(1, _entryB.ExitContexts.Count);
+            Assert.AreEqual(1, _entryC.ExitContexts.Count);
             Assert.NotNull(
-                loader.FindLoaded(SceneA),
+                _loader.FindLoaded(_sceneA),
                 "The Screen layer is untouched by an Overlay reset."
             );
-            Assert.AreEqual(1, navigator.Depth);
+            Assert.AreEqual(1, _navigator.Depth);
         }
 
         [Test]
         public void ClearHistoryAsync_OnStackLayer_ExitsAndUnloadsDroppedEntries()
         {
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneA));
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneA));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB));
 
-            Run(navigator.ClearHistoryAsync(SceneLayer.Overlay));
+            Run(_navigator.ClearHistoryAsync(SceneLayer.Overlay));
 
-            Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
-            Assert.AreSame(SceneB, navigator.Layer(SceneLayer.Overlay).Current);
+            Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
+            Assert.AreSame(_sceneB, _navigator.Layer(SceneLayer.Overlay).Current);
             Assert.IsNull(
-                loader.FindLoaded(SceneA),
+                _loader.FindLoaded(_sceneA),
                 "A dropped entry that was loaded is exited and unloaded, never left loaded outside the navigator's tracking."
             );
-            Assert.AreEqual(1, entryA.ExitContexts.Count);
-            Assert.AreEqual(SceneTransitionMode.Reset, entryA.ExitContexts[0].Mode);
-            Assert.AreSame(SceneB, entryA.ExitContexts[0].To);
-            Assert.NotNull(loader.FindLoaded(SceneB), "The surviving top entry stays loaded.");
-            Assert.AreEqual(0, entryB.ExitContexts.Count, "The surviving top entry is not exited.");
+            Assert.AreEqual(1, _entryA.ExitContexts.Count);
+            Assert.AreEqual(SceneTransitionMode.Reset, _entryA.ExitContexts[0].Mode);
+            Assert.AreSame(_sceneB, _entryA.ExitContexts[0].To);
+            Assert.NotNull(_loader.FindLoaded(_sceneB), "The surviving top entry stays loaded.");
+            Assert.AreEqual(
+                0,
+                _entryB.ExitContexts.Count,
+                "The surviving top entry is not exited."
+            );
         }
 
         [Test]
         public void BackInput_FrontmostEntrypointConsumes_NothingPops()
         {
-            Run(navigator.ResetToAsync(SceneA));
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB));
-            entryB.BackInputToReturn = BackInputResult.Consumed;
+            Run(_navigator.ResetToAsync(_sceneA));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB));
+            _entryB.BackInputToReturn = BackInputResult.Consumed;
 
-            var handled = Run(navigator.HandleBackInputAsync());
+            var handled = Run(_navigator.HandleBackInputAsync());
 
             Assert.IsTrue(handled);
-            Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
-            Assert.AreEqual(1, navigator.Depth);
-            Assert.AreEqual(0, entryB.ExitContexts.Count);
+            Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
+            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(0, _entryB.ExitContexts.Count);
         }
 
         [Test]
         public void BackInput_OverlayStack_GoBack_PopsOverlayOnly()
         {
-            Run(navigator.ResetToAsync(SceneA));
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB));
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneC));
+            Run(_navigator.ResetToAsync(_sceneA));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneC));
 
-            var handled = Run(navigator.HandleBackInputAsync());
+            var handled = Run(_navigator.HandleBackInputAsync());
 
             Assert.IsTrue(handled);
             Assert.AreEqual(
                 1,
-                navigator.Layer(SceneLayer.Overlay).Depth,
+                _navigator.Layer(SceneLayer.Overlay).Depth,
                 "Back input is routed to the frontmost (Overlay) layer."
             );
-            Assert.AreSame(SceneB, navigator.Layer(SceneLayer.Overlay).Current);
+            Assert.AreSame(_sceneB, _navigator.Layer(SceneLayer.Overlay).Current);
             Assert.AreEqual(
                 1,
-                navigator.Depth,
+                _navigator.Depth,
                 "The Screen layer is not popped while an Overlay scene is in front."
             );
-            Assert.AreEqual(0, entryA.ExitContexts.Count);
+            Assert.AreEqual(0, _entryA.ExitContexts.Count);
         }
 
         [Test]
         public void BackInput_SingleOverlayEntry_ClosesLayerAndPreservesScene()
         {
-            Run(navigator.ResetToAsync(SceneA));
-            var screenHandle = loader.FindLoaded(SceneA);
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB));
+            Run(_navigator.ResetToAsync(_sceneA));
+            var screenHandle = _loader.FindLoaded(_sceneA);
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB));
 
-            var handled = Run(navigator.HandleBackInputAsync());
+            var handled = Run(_navigator.HandleBackInputAsync());
 
             Assert.IsTrue(handled);
             Assert.AreEqual(
                 0,
-                navigator.Layer(SceneLayer.Overlay).Depth,
+                _navigator.Layer(SceneLayer.Overlay).Depth,
                 "A single-entry non-Screen layer is closed by back input."
             );
-            Assert.AreEqual(1, entryB.ExitContexts.Count);
+            Assert.AreEqual(1, _entryB.ExitContexts.Count);
             Assert.NotNull(
-                loader.FindLoaded(SceneB),
+                _loader.FindLoaded(_sceneB),
                 "Overlay preserves on pop by default, so the closed layer's scene stays loaded (untracked)."
             );
             Assert.AreEqual(
@@ -291,18 +302,18 @@ namespace SceneScope.Tests.EditMode
         public void BackInput_SingleEntryOnNonPreservingLayer_ClosesAndUnloads()
         {
             var layer = new SceneLayer("Temp");
-            navigator.RegisterLayer(
+            _navigator.RegisterLayer(
                 layer,
                 new LayerPolicy(PushBehavior.Stack, preserveOnPopDefault: false)
             );
-            Run(navigator.PushAsync(layer, SceneA));
+            Run(_navigator.PushAsync(layer, _sceneA));
 
-            var handled = Run(navigator.HandleBackInputAsync());
+            var handled = Run(_navigator.HandleBackInputAsync());
 
             Assert.IsTrue(handled);
-            Assert.AreEqual(0, navigator.Layer(layer).Depth);
+            Assert.AreEqual(0, _navigator.Layer(layer).Depth);
             Assert.IsNull(
-                loader.FindLoaded(SceneA),
+                _loader.FindLoaded(_sceneA),
                 "This layer does not preserve on pop, so closing it unloads its scene."
             );
         }
@@ -310,35 +321,35 @@ namespace SceneScope.Tests.EditMode
         [Test]
         public void BackInput_ScreenStack_GoBack_PopsScreen()
         {
-            Run(navigator.ResetToAsync(SceneA));
-            Run(navigator.PushAsync(SceneB));
+            Run(_navigator.ResetToAsync(_sceneA));
+            Run(_navigator.PushAsync(_sceneB));
 
-            var handled = Run(navigator.HandleBackInputAsync());
+            var handled = Run(_navigator.HandleBackInputAsync());
 
             Assert.IsTrue(handled);
-            Assert.AreEqual(1, navigator.Depth);
-            Assert.AreSame(SceneA, navigator.Current);
+            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreSame(_sceneA, _navigator.Current);
         }
 
         [Test]
         public void BackInput_SingleScreenScene_ReturnsFalse()
         {
-            Run(navigator.ResetToAsync(SceneA));
+            Run(_navigator.ResetToAsync(_sceneA));
 
-            var handled = Run(navigator.HandleBackInputAsync());
+            var handled = Run(_navigator.HandleBackInputAsync());
 
             Assert.IsFalse(
                 handled,
                 "The Screen layer's only scene did not consume the input, so the caller decides (e.g. quit dialog)."
             );
-            Assert.AreEqual(1, navigator.Depth);
-            Assert.AreEqual(0, entryA.ExitContexts.Count);
+            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(0, _entryA.ExitContexts.Count);
         }
 
         [Test]
         public void BackInput_WithNoScenes_ReturnsFalse()
         {
-            var handled = Run(navigator.HandleBackInputAsync());
+            var handled = Run(_navigator.HandleBackInputAsync());
 
             Assert.IsFalse(handled);
         }
@@ -347,13 +358,13 @@ namespace SceneScope.Tests.EditMode
         public void BackInput_SceneWithoutEntrypoint_SingleScreen_ReturnsFalse()
         {
             var noEntryScene = new BuiltinSceneReference("FakeNoEntry");
-            loader.Register(noEntryScene);
-            Run(navigator.ResetToAsync(noEntryScene));
+            _loader.Register(noEntryScene);
+            Run(_navigator.ResetToAsync(noEntryScene));
 
-            var handled = Run(navigator.HandleBackInputAsync());
+            var handled = Run(_navigator.HandleBackInputAsync());
 
             Assert.IsFalse(handled);
-            Assert.AreEqual(1, navigator.Depth);
+            Assert.AreEqual(1, _navigator.Depth);
         }
     }
 }

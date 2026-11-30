@@ -39,8 +39,8 @@ namespace SceneScope.Tests.EditMode
             public override EmptySceneState CaptureState() => default;
         }
 
-        static readonly SceneReference SceneA = new BuiltinSceneReference("SceneA");
-        static readonly SceneReference SceneB = new BuiltinSceneReference("SceneB");
+        static readonly SceneReference _sceneA = new BuiltinSceneReference("SceneA");
+        static readonly SceneReference _sceneB = new BuiltinSceneReference("SceneB");
 
         [Test]
         public void CreateEnterContext_FromBoxedValues_RestoresTypedValues()
@@ -50,16 +50,16 @@ namespace SceneScope.Tests.EditMode
             var context =
                 (SceneEnterContext<string, TestState>)
                     entrypoint.CreateEnterContext(
-                        SceneA,
+                        _sceneA,
                         SceneTransitionMode.Back,
-                        SceneB,
+                        _sceneB,
                         "param",
                         new TestState { Value = 42 }
                     );
 
-            Assert.AreEqual(SceneA, context.Scene);
+            Assert.AreEqual(_sceneA, context.Scene);
             Assert.AreEqual(SceneTransitionMode.Back, context.Mode);
-            Assert.AreEqual(SceneB, context.From);
+            Assert.AreEqual(_sceneB, context.From);
             Assert.AreEqual("param", context.Param);
             Assert.AreEqual(42, context.RestoredState?.Value);
             Assert.IsTrue(context.IsRestored);
@@ -73,7 +73,7 @@ namespace SceneScope.Tests.EditMode
             var context =
                 (SceneEnterContext<string, TestState>)
                     entrypoint.CreateEnterContext(
-                        SceneA,
+                        _sceneA,
                         SceneTransitionMode.Push,
                         null,
                         "param",
@@ -90,7 +90,7 @@ namespace SceneScope.Tests.EditMode
             SceneEntrypoint entrypoint = new FakeEntrypoint();
 
             Assert.Throws<InvalidOperationException>(() =>
-                entrypoint.CreateEnterContext(SceneA, SceneTransitionMode.Push, null, 123, null)
+                entrypoint.CreateEnterContext(_sceneA, SceneTransitionMode.Push, null, 123, null)
             );
         }
 
@@ -101,7 +101,7 @@ namespace SceneScope.Tests.EditMode
 
             Assert.Throws<InvalidOperationException>(() =>
                 entrypoint.CreateEnterContext(
-                    SceneA,
+                    _sceneA,
                     SceneTransitionMode.Back,
                     null,
                     "param",
@@ -116,7 +116,7 @@ namespace SceneScope.Tests.EditMode
             var entrypoint = new FakeEntrypoint();
             SceneEntrypoint untyped = entrypoint;
             var context = untyped.CreateEnterContext(
-                SceneA,
+                _sceneA,
                 SceneTransitionMode.Push,
                 null,
                 "param",
@@ -156,7 +156,7 @@ namespace SceneScope.Tests.EditMode
         public void DefaultExit_Completes()
         {
             SceneEntrypoint entrypoint = new MinimalEntrypoint();
-            var context = new SceneExitContext(SceneA, SceneTransitionMode.Push, SceneB);
+            var context = new SceneExitContext(_sceneA, SceneTransitionMode.Push, _sceneB);
 
             Assert.DoesNotThrow(() =>
                 entrypoint.ExitAsync(context, CancellationToken.None).GetAwaiter().GetResult()

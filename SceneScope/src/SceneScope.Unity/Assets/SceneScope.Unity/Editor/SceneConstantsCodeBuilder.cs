@@ -315,7 +315,7 @@ namespace SceneScope
         {
             if (string.IsNullOrEmpty(value))
                 return false;
-            if (ReservedKeywords.Contains(value))
+            if (_reservedKeywords.Contains(value))
                 return false;
             if (!(char.IsLetter(value[0]) || value[0] == '_'))
                 return false;
@@ -329,7 +329,7 @@ namespace SceneScope
             return true;
         }
 
-        static readonly HashSet<string> ReservedKeywords = new()
+        static readonly HashSet<string> _reservedKeywords = new()
         {
             "abstract",
             "as",

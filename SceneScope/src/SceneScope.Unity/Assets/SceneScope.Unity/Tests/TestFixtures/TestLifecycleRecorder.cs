@@ -30,18 +30,18 @@ namespace SceneScope.TestFixtures
     /// </summary>
     public static class TestLifecycleRecorder
     {
-        static readonly List<TestLifecycleEvent> events = new();
+        static readonly List<TestLifecycleEvent> _events = new();
 
-        public static IReadOnlyList<TestLifecycleEvent> Events => events;
+        public static IReadOnlyList<TestLifecycleEvent> Events => _events;
 
         public static void RecordStart(string sceneName, TestParam param) =>
-            events.Add(
+            _events.Add(
                 new TestLifecycleEvent(sceneName, TestLifecycleEventKind.Started, param?.Value)
             );
 
         public static void RecordDispose(string sceneName) =>
-            events.Add(new TestLifecycleEvent(sceneName, TestLifecycleEventKind.Disposed, null));
+            _events.Add(new TestLifecycleEvent(sceneName, TestLifecycleEventKind.Disposed, null));
 
-        public static void Clear() => events.Clear();
+        public static void Clear() => _events.Clear();
     }
 }
