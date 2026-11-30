@@ -1,0 +1,22 @@
+version: "3"
+
+tasks:
+  default:
+    cmds: [task --list]
+
+  check:
+    desc: Run build and tests
+    cmds:
+      - task: build
+      - task: test
+
+  build:
+    desc: Build .NET projects
+    cmds:
+      - dotnet build ./SignalRouter.slnx
+
+  test:
+    desc: Run the .NET test suites
+    cmds:
+      - dotnet build ./SignalRouter.slnx
+      - dotnet test ./SignalRouter.slnx --no-build

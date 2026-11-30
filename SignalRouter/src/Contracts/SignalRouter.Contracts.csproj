@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>SignalRouter.Contracts</AssemblyName>
+    <RootNamespace>SignalRouter.Contracts</RootNamespace>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <!-- The BCL-only axiom forbids every PackageReference in this project.
+         Packaged per ADR 0017. -->
+  </PropertyGroup>
+</Project>
