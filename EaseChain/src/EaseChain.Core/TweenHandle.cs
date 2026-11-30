@@ -91,7 +91,13 @@ namespace EaseChain
             IPoolOps ops = PoolRegistry.GetOps(PoolId);
             if (ops != null)
             {
-                ops.AddCompleteCallback(SlotId, Generation, callback, state, CallbackInvoker<TState>.Invoke);
+                ops.AddCompleteCallback(
+                    SlotId,
+                    Generation,
+                    callback,
+                    state,
+                    CallbackInvoker<TState>.Invoke
+                );
             }
             return this;
         }
@@ -105,7 +111,13 @@ namespace EaseChain
             IPoolOps ops = PoolRegistry.GetOps(PoolId);
             if (ops != null)
             {
-                ops.AddCancelCallback(SlotId, Generation, callback, state, CallbackInvoker<TState>.Invoke);
+                ops.AddCancelCallback(
+                    SlotId,
+                    Generation,
+                    callback,
+                    state,
+                    CallbackInvoker<TState>.Invoke
+                );
             }
             return this;
         }
@@ -120,7 +132,9 @@ namespace EaseChain
 
         public bool Equals(TweenHandle other)
         {
-            return PoolId == other.PoolId && SlotId == other.SlotId && Generation == other.Generation;
+            return PoolId == other.PoolId
+                && SlotId == other.SlotId
+                && Generation == other.Generation;
         }
 
         public override bool Equals(object obj)

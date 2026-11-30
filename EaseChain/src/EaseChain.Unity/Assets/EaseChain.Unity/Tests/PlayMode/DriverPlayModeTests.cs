@@ -23,7 +23,11 @@ namespace EaseChain.Unity.Tests
                     frames++;
                 }
 
-                Assert.That(handle.IsAlive, Is.False, "driver did not finish the tween within 1800 frames");
+                Assert.That(
+                    handle.IsAlive,
+                    Is.False,
+                    "driver did not finish the tween within 1800 frames"
+                );
                 Assert.That(transform.position, Is.EqualTo(new Vector3(1f, 0f, 0f)));
             }
             finally

@@ -28,7 +28,9 @@ namespace EaseChain.Tests
 
         private static TweenHandle StartKeyed(Recorder recorder, object target, int property)
         {
-            return Tween.Create(0f, 10f, 1f).SetConflictKey(target, property)
+            return Tween
+                .Create(0f, 10f, 1f)
+                .SetConflictKey(target, property)
                 .Start(recorder, (v, r) => r.Values.Add(v))
                 .OnComplete(recorder, r => r.CompletedCount++)
                 .OnCancel(recorder, r => r.CancelledCount++);
@@ -99,7 +101,10 @@ namespace EaseChain.Tests
             var relative = new Recorder();
 
             TweenHandle absoluteHandle = StartKeyed(absolute, target, 1);
-            TweenHandle relativeHandle = Tween.Create(0f, 10f, 1f).SetRelative().SetConflictKey(target, 1)
+            TweenHandle relativeHandle = Tween
+                .Create(0f, 10f, 1f)
+                .SetRelative()
+                .SetConflictKey(target, 1)
                 .Start(relative, (v, r) => r.Values.Add(v))
                 .OnCancel(relative, r => r.CancelledCount++);
 
@@ -120,10 +125,8 @@ namespace EaseChain.Tests
         {
             var a = new Recorder();
             var b = new Recorder();
-            TweenHandle aHandle = Tween.Create(0f, 10f, 1f)
-                .Start(a, (v, r) => r.Values.Add(v));
-            TweenHandle bHandle = Tween.Create(0f, 10f, 1f)
-                .Start(b, (v, r) => r.Values.Add(v));
+            TweenHandle aHandle = Tween.Create(0f, 10f, 1f).Start(a, (v, r) => r.Values.Add(v));
+            TweenHandle bHandle = Tween.Create(0f, 10f, 1f).Start(b, (v, r) => r.Values.Add(v));
 
             Assert.That(aHandle.IsAlive, Is.True);
             Assert.That(bHandle.IsAlive, Is.True);
@@ -173,7 +176,8 @@ namespace EaseChain.Tests
 
             var vecValues = new List<Vec>();
             int vecCancelled = 0;
-            TweenHandle vecHandle = Tween.Create<Vec, VecInterpolator>(new Vec(0f, 0f), new Vec(10f, 10f), 1f)
+            TweenHandle vecHandle = Tween
+                .Create<Vec, VecInterpolator>(new Vec(0f, 0f), new Vec(10f, 10f), 1f)
                 .SetConflictKey(target, 1)
                 .Start(vecValues, (v, s) => s.Add(v))
                 .OnCancel(vecValues, s => vecCancelled++);
@@ -193,7 +197,9 @@ namespace EaseChain.Tests
             var c = new Recorder();
             TweenHandle cHandle = default;
 
-            Tween.Create(0f, 10f, 1f).SetConflictKey(target, 1)
+            Tween
+                .Create(0f, 10f, 1f)
+                .SetConflictKey(target, 1)
                 .Start(a, (v, r) => r.Values.Add(v))
                 .OnCancel(a, r =>
                 {

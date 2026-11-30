@@ -5,7 +5,10 @@ namespace EaseChain
 {
     public static class TweenHandleUniTaskExtensions
     {
-        public static UniTask ToUniTask(this TweenHandle handle, CancellationToken cancellationToken = default)
+        public static UniTask ToUniTask(
+            this TweenHandle handle,
+            CancellationToken cancellationToken = default
+        )
         {
             if (!handle.IsAlive)
             {
@@ -15,9 +18,7 @@ namespace EaseChain
             }
 
             var state = new AwaitState(handle, new UniTaskCompletionSource());
-            handle
-                .OnComplete(state, s => s.Complete())
-                .OnCancel(state, s => s.CancelFromTween());
+            handle.OnComplete(state, s => s.Complete()).OnCancel(state, s => s.CancelFromTween());
 
             if (cancellationToken.IsCancellationRequested)
             {
@@ -27,7 +28,10 @@ namespace EaseChain
 
             if (cancellationToken.CanBeCanceled)
             {
-                state.Registration = cancellationToken.Register(s => ((AwaitState)s).CancelTween(), state);
+                state.Registration = cancellationToken.Register(
+                    s => ((AwaitState)s).CancelTween(),
+                    state
+                );
             }
 
             return state.Source.Task;
