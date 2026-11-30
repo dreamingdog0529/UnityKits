@@ -18,4 +18,15 @@
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
+  <PropertyGroup>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+  <PropertyGroup>
+    <!-- Task 7 graduation debt: diagnostics newly enabled by the root
+         .editorconfig / AnalysisLevel=latest-recommended that this code does
+         not pass yet. Exempted from TreatWarningsAsErrors until Task 7
+         fixes the code or re-decides each rule; remove ids as they clear. -->
+    <WarningsNotAsErrors>CA1000;CA1305;CA1711;CA1720;CA1859;CA2249;IDE1006;CA1001;CA1051;CA1310;CA1707;CA1725;CA1806;CA1850;CA1861;CA1872;CA2263;CA1510</WarningsNotAsErrors>
+  </PropertyGroup>
 </Project>
