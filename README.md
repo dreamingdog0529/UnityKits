@@ -8,7 +8,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリです。
 時間の流れを、名前付きチャンネルと階層で調整するためのパッケージです。
 
 ```json
-"com.dreamingdog0529.time": "https://github.com/dreamingdog0529/UnityKits.git?path=/Time.Unity/Assets/UnityKits.Time"
+"com.dreamingdog0529.time": "https://github.com/dreamingdog0529/UnityKits.git?path=/Time/src/Time.Unity/Assets/UnityKits.Time"
 ```
 
 ## Graphics（0.3.0）

@@ -34,9 +34,9 @@ EaseChain/src/EaseChain.Unity/*.slnx
 RefinedUGUI/src/RefinedUGUI.Unity/*.csproj
 RefinedUGUI/src/RefinedUGUI.Unity/*.sln
 RefinedUGUI/src/RefinedUGUI.Unity/*.slnx
-Time.Unity/*.csproj
-Time.Unity/*.sln
-Time.Unity/*.slnx
+Time/src/Time.Unity/*.csproj
+Time/src/Time.Unity/*.sln
+Time/src/Time.Unity/*.slnx
 Graphics/src/Graphics.Unity/*.csproj
 Graphics/src/Graphics.Unity/*.sln
 Graphics/src/Graphics.Unity/*.slnx
