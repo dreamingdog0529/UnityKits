@@ -302,3 +302,9 @@ dotnet_naming_style.camel_case_style.capitalization = camel_case
 
 [*.{asmdef,json}]
 indent_size = 2
+
+# EaseChain graduation (Task 6): naming is an error under EaseChain/
+[EaseChain/**/*.cs]
+dotnet_naming_rule.camel_case_for_private_internal_fields.severity = error
+dotnet_naming_rule.constant_fields_should_be_pascal_case.severity = error
+dotnet_diagnostic.IDE1006.severity = error

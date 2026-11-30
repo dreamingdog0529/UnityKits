@@ -27,7 +27,7 @@ namespace EaseChain.Internal
             }
         }
 
-        private static readonly Dictionary<ConflictKey, TweenHandle> Claims =
+        private static readonly Dictionary<ConflictKey, TweenHandle> _claims =
             new Dictionary<ConflictKey, TweenHandle>();
 
         public static void Claim(TweenHandle handle, object target, int property)
@@ -36,7 +36,7 @@ namespace EaseChain.Internal
             while (true)
             {
                 if (
-                    Claims.TryGetValue(key, out TweenHandle holder)
+                    _claims.TryGetValue(key, out TweenHandle holder)
                     && holder != handle
                     && holder.IsAlive
                 )
@@ -50,7 +50,7 @@ namespace EaseChain.Internal
                         continue;
                     }
                 }
-                Claims[key] = handle;
+                _claims[key] = handle;
                 return;
             }
         }
@@ -58,9 +58,9 @@ namespace EaseChain.Internal
         public static void Release(TweenHandle handle, object target, int property)
         {
             var key = new ConflictKey { Target = target, Property = property };
-            if (Claims.TryGetValue(key, out TweenHandle holder) && holder == handle)
+            if (_claims.TryGetValue(key, out TweenHandle holder) && holder == handle)
             {
-                Claims.Remove(key);
+                _claims.Remove(key);
             }
         }
     }
