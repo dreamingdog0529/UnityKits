@@ -325,32 +325,50 @@ namespace UnityKits.Movement
 
             // 接触点の内側でも面がほぼ同じ高さで終わっていることを確かめる。
             // 急な斜面は内側ほど高くなるため、縁とはここで区別できる。
+            // 検証できない場合は縁とみなさない（推測で持ち上げない）。
             var inward = new Vector3(bestHit.Point.x - position.x, 0f, bestHit.Point.z - position.z);
-            if (inward.sqrMagnitude > MinNormalLengthSquared)
+            if (inward.sqrMagnitude <= MinNormalLengthSquared)
             {
-                inward.Normalize();
-                var probeOrigin = new Vector3(
-                    bestHit.Point.x + inward.x * StepProbeMargin,
-                    feetY + settings.StepOffset + StepProbeMargin,
-                    bestHit.Point.z + inward.z * StepProbeMargin);
-                var rayCount = backend.CastRay(probeOrigin, Vector3.down, settings.StepOffset + StepProbeMargin * 2f, settings, _buffer);
-                var topDistance = float.MaxValue;
-                var topY = 0f;
-                var topFound = false;
-                for (var i = 0; i < rayCount; i++)
-                {
-                    if (_buffer[i].Distance < topDistance)
-                    {
-                        topDistance = _buffer[i].Distance;
-                        topY = _buffer[i].Point.y;
-                        topFound = true;
-                    }
-                }
+                return false;
+            }
 
-                if (topFound && topY - bestHit.Point.y > RimTopTolerance)
+            inward.Normalize();
+            var probeOrigin = new Vector3(
+                bestHit.Point.x + inward.x * StepProbeMargin,
+                feetY + settings.StepOffset + StepProbeMargin,
+                bestHit.Point.z + inward.z * StepProbeMargin);
+            var rayCount = backend.CastRay(probeOrigin, Vector3.down, settings.StepOffset + StepProbeMargin * 2f, settings, _buffer);
+            var topHit = default(MotorHit);
+            var topDistance = float.MaxValue;
+            var topFound = false;
+            for (var i = 0; i < rayCount; i++)
+            {
+                if (_buffer[i].Distance < topDistance)
                 {
-                    return false;
+                    topDistance = _buffer[i].Distance;
+                    topHit = _buffer[i];
+                    topFound = true;
                 }
+            }
+
+            if (!topFound)
+            {
+                return false;
+            }
+
+            // 内側で触れた面が、接触した面そのものでなければ縁の天面とは言えない。
+            var topCollider = topHit.Surface != null ? topHit.Surface.Collider : null;
+            var hitCollider = bestHit.Surface != null ? bestHit.Surface.Collider : null;
+            if (topCollider != null && hitCollider != null && topCollider != hitCollider)
+            {
+                return false;
+            }
+
+            // 天面が歩ける面であり、接触点とほぼ同じ高さにあること。
+            if (Vector3.Angle(topHit.Normal, Vector3.up) > topHit.Surface.GetSlopeLimitDegrees(settings)
+                || Mathf.Abs(topHit.Point.y - bestHit.Point.y) > RimTopTolerance)
+            {
+                return false;
             }
 
             // 持ち上げた姿勢で何かと重なっていたら、頭上や周囲に余裕がない。
