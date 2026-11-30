@@ -25,7 +25,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリです。
 走りやジャンプなどの挙動はアビリティとして差し替えられます。
 
 ```json
-"com.dreamingdog0529.movement": "https://github.com/dreamingdog0529/UnityKits.git?path=/Movement.Unity/Assets/UnityKits.Movement"
+"com.dreamingdog0529.movement": "https://github.com/dreamingdog0529/UnityKits.git?path=/Movement/src/Movement.Unity/Assets/UnityKits.Movement"
 ```
 
 ## SignalRouter（Unity adapter 0.3.0）

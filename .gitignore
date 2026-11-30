@@ -40,9 +40,9 @@ Time/src/Time.Unity/*.slnx
 Graphics/src/Graphics.Unity/*.csproj
 Graphics/src/Graphics.Unity/*.sln
 Graphics/src/Graphics.Unity/*.slnx
-Movement.Unity/*.csproj
-Movement.Unity/*.sln
-Movement.Unity/*.slnx
+Movement/src/Movement.Unity/*.csproj
+Movement/src/Movement.Unity/*.sln
+Movement/src/Movement.Unity/*.slnx
 
 # NuGetForUnity restored packages (local only)
 **/Assets/Packages/
