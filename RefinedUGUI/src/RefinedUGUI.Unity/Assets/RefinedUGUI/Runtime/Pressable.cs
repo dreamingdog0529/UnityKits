@@ -1,0 +1,151 @@
+using System;
+using UnityEngine.EventSystems;
+
+namespace RefinedUGUI
+{
+    public class Pressable :
+        Interactable,
+        IPointerDownHandler,
+        IPointerUpHandler,
+        IPointerEnterHandler,
+        IPointerExitHandler
+    {
+        public event Action<PointerEventData> Pressed;
+
+        public event Action<PointerEventData> Released;
+
+        public event Action<PointerEventData> Clicked;
+
+        public event Action<PointerEventData> Entered;
+
+        public event Action<PointerEventData> Exited;
+
+        public event Action<bool> InteractableStateChanged;
+
+        public bool IsPressing { get; private set; }
+
+        public bool IsEntering { get; private set; }
+
+        private PointerEventData _lastEventData;
+
+        protected virtual void OnPressed(PointerEventData eventData)
+        {
+            Pressed?.Invoke(eventData);
+        }
+
+        protected virtual void OnReleased(PointerEventData eventData)
+        {
+            Released?.Invoke(eventData);
+        }
+
+        protected virtual void OnClicked(PointerEventData eventData)
+        {
+            Clicked?.Invoke(eventData);
+        }
+
+        protected virtual void OnEntered(PointerEventData eventData)
+        {
+            Entered?.Invoke(eventData);
+        }
+
+        protected virtual void OnExited(PointerEventData eventData)
+        {
+            Exited?.Invoke(eventData);
+        }
+
+        protected override void OnInteractionStateChanged(bool isInteractable)
+        {
+            if (!isInteractable)
+            {
+                CancelPress();
+
+                if (EventSystem.current is { } eventSystem && eventSystem.currentSelectedGameObject == gameObject)
+                {
+                    eventSystem.SetSelectedGameObject(null);
+                }
+            }
+
+            InteractableStateChanged?.Invoke(isInteractable);
+        }
+
+        private void OnDisable()
+        {
+            CancelPress();
+
+            if (IsEntering)
+            {
+                IsEntering = false;
+                OnExited(_lastEventData);
+            }
+        }
+
+        // 押下中の一方的な終了。Clicked は出さず、Pressed と対になる Released だけ出す
+        private void CancelPress()
+        {
+            if (!IsPressing) return;
+
+            IsPressing = false;
+            OnReleased(_lastEventData);
+        }
+
+        void IPointerDownHandler.OnPointerDown(PointerEventData eventData)
+        {
+            if (!IsInteractable) return;
+
+            _lastEventData = eventData;
+
+            if (!IsPressing)
+            {
+                IsPressing = true;
+                OnPressed(eventData);
+            }
+        }
+
+        void IPointerUpHandler.OnPointerUp(PointerEventData eventData)
+        {
+            if (!IsInteractable) return;
+
+            if (IsPressing)
+            {
+                IsPressing = false;
+                OnReleased(eventData);
+
+                if (IsEntering)
+                {
+                    OnClicked(eventData);
+                }
+            }
+        }
+
+        void IPointerEnterHandler.OnPointerEnter(PointerEventData eventData)
+        {
+            if (!IsInteractable) return;
+
+            _lastEventData = eventData;
+
+            if (!IsEntering)
+            {
+                IsEntering = true;
+                OnEntered(eventData);
+            }
+        }
+
+        void IPointerExitHandler.OnPointerExit(PointerEventData eventData)
+        {
+            if (!IsInteractable) return;
+
+            if (IsEntering)
+            {
+                IsEntering = false;
+
+                if (IsPressing)
+                {
+                    IsPressing = false;
+                    OnReleased(eventData);
+                }
+
+                OnExited(eventData);
+            }
+        }
+    }
+}
