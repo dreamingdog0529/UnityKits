@@ -25,8 +25,8 @@ namespace PlayerData.Unity
     public static class LiveSessionRegistry
     {
 #if UNITY_EDITOR
-        private static readonly object Gate = new object();
-        private static readonly List<Registration> Registrations = new List<Registration>();
+        private static readonly object _gate = new object();
+        private static readonly List<Registration> _registrations = new List<Registration>();
 
         public static event Action? Changed;
 #else
@@ -50,9 +50,9 @@ namespace PlayerData.Unity
 
 #if UNITY_EDITOR
             var registration = new Registration(name, session);
-            lock (Gate)
+            lock (_gate)
             {
-                Registrations.Add(registration);
+                _registrations.Add(registration);
             }
             Changed?.Invoke();
             return registration;
@@ -66,13 +66,13 @@ namespace PlayerData.Unity
             get
             {
 #if UNITY_EDITOR
-                lock (Gate)
+                lock (_gate)
                 {
-                    var snapshot = new LiveSessionEntry[Registrations.Count];
+                    var snapshot = new LiveSessionEntry[_registrations.Count];
                     for (int i = 0; i < snapshot.Length; i++)
                         snapshot[i] = new LiveSessionEntry(
-                            Registrations[i].Name,
-                            Registrations[i].Session
+                            _registrations[i].Name,
+                            _registrations[i].Session
                         );
                     return snapshot;
                 }
@@ -100,10 +100,10 @@ namespace PlayerData.Unity
         private static void Clear()
         {
             bool removedAny;
-            lock (Gate)
+            lock (_gate)
             {
-                removedAny = Registrations.Count > 0;
-                Registrations.Clear();
+                removedAny = _registrations.Count > 0;
+                _registrations.Clear();
             }
             if (removedAny)
                 Changed?.Invoke();
@@ -123,10 +123,10 @@ namespace PlayerData.Unity
             public void Dispose()
             {
                 bool removed;
-                lock (Gate)
+                lock (_gate)
                 {
                     // Remove が false を返すケースで、二重の Dispose と、Clear のあとの Dispose の両方をカバーしています。
-                    removed = Registrations.Remove(this);
+                    removed = _registrations.Remove(this);
                 }
                 if (removed)
                     Changed?.Invoke();

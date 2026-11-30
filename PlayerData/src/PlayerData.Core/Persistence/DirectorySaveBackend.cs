@@ -34,7 +34,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
     // 直列化されます。インスタンスごとのロックでは守れないため、ルートの絶対パスをキーにした
     // 静的な表にしています。エントリはプロセスの間ずっと残りますが、キーはセーブの置き場所の
     // 数だけですので、増え続けることはありません。
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> RootGates = new(
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> _rootGates = new(
         StringComparer.Ordinal
     );
 
@@ -44,7 +44,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
     }
 
     private SemaphoreSlim Gate =>
-        RootGates.GetOrAdd(Path.GetFullPath(_root), static _ => new SemaphoreSlim(1, 1));
+        _rootGates.GetOrAdd(Path.GetFullPath(_root), static _ => new SemaphoreSlim(1, 1));
 
     public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
     {

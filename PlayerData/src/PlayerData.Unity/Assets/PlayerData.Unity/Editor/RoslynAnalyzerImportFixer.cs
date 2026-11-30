@@ -22,7 +22,7 @@ namespace PlayerData.Unity.Editor
         private const string FixedLabel = "PlayerData.AnalyzerImportFixed";
         private const string RoslynAnalyzerLabel = "RoslynAnalyzer";
 
-        private static readonly PropertyInfo? ValidateReferencesProperty =
+        private static readonly PropertyInfo? _validateReferencesProperty =
             typeof(PluginImporter).GetProperty(
                 "ValidateReferences",
                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
@@ -141,7 +141,7 @@ namespace PlayerData.Unity.Editor
 
         private static void SetValidateReferences(PluginImporter plugin, bool value)
         {
-            if (ValidateReferencesProperty == null)
+            if (_validateReferencesProperty == null)
             {
                 Debug.LogWarning(
                     "[PlayerData] PluginImporter.ValidateReferences is unavailable; "
@@ -150,7 +150,7 @@ namespace PlayerData.Unity.Editor
                 return;
             }
 
-            ValidateReferencesProperty.SetValue(plugin, value);
+            _validateReferencesProperty.SetValue(plugin, value);
         }
     }
 }

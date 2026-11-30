@@ -10,8 +10,8 @@ namespace PlayerData.Core.Tests;
 
 public class EncryptedSaveBackendTests
 {
-    private static readonly byte[] Key = Enumerable.Range(0, 32).Select(i => (byte)i).ToArray();
-    private static readonly byte[] OtherKey = Enumerable
+    private static readonly byte[] _key = Enumerable.Range(0, 32).Select(i => (byte)i).ToArray();
+    private static readonly byte[] _otherKey = Enumerable
         .Range(0, 32)
         .Select(i => (byte)(255 - i))
         .ToArray();
@@ -52,7 +52,7 @@ public class EncryptedSaveBackendTests
     public async Task WriteAsync_ThenReadAsync_RoundTripsExactBytes(int length)
     {
         var plaintext = MakePlaintext(length);
-        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
 
         await backend.WriteAsync(
             new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext })
@@ -67,7 +67,7 @@ public class EncryptedSaveBackendTests
     public async Task WriteAsync_StoresCiphertextDifferentFromPlaintext()
     {
         var plaintext = MakePlaintext(64);
-        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
         await backend.WriteAsync(
             new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext })
         );
@@ -84,7 +84,7 @@ public class EncryptedSaveBackendTests
     public async Task ReadAsync_TamperedPayload_ThrowsSaveTamperDetectedException()
     {
         var plaintext = MakePlaintext(64);
-        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
         await backend.WriteAsync(
             new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext })
         );
@@ -94,7 +94,7 @@ public class EncryptedSaveBackendTests
         raw[raw.Length - 1] ^= 0xFF; // HMAC タグの中のバイトを1つひっくり返します
         await File.WriteAllBytesAsync(path, raw);
 
-        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
         Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
     }
 
@@ -102,12 +102,12 @@ public class EncryptedSaveBackendTests
     public async Task ReadAsync_WrongKey_ThrowsSaveTamperDetectedException()
     {
         var plaintext = MakePlaintext(64);
-        var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
         await writer.WriteAsync(
             new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext })
         );
 
-        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), OtherKey);
+        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _otherKey);
         Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
     }
 
@@ -115,7 +115,7 @@ public class EncryptedSaveBackendTests
     public async Task ReadAsync_TooShortPayload_ThrowsSaveTamperDetectedException()
     {
         var plaintext = MakePlaintext(10);
-        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
         await backend.WriteAsync(
             new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext })
         );
@@ -123,7 +123,7 @@ public class EncryptedSaveBackendTests
         var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
         await File.WriteAllBytesAsync(path, new byte[10]); // 最小の49バイトのデータより短いです
 
-        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
         Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
     }
 
@@ -135,7 +135,7 @@ public class EncryptedSaveBackendTests
         // ドキュメントのキーが、関連データとして HMAC に結び付けられているためです。
         var plaintextA = MakePlaintext(20);
         var plaintextB = MakePlaintext(21);
-        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
         await backend.WriteAsync(
             new SaveBundle(
                 1,
@@ -150,7 +150,7 @@ public class EncryptedSaveBackendTests
         await File.WriteAllBytesAsync(goldPath, scoreBytes);
         await File.WriteAllBytesAsync(scorePath, goldBytes);
 
-        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
         Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
     }
 
@@ -178,7 +178,7 @@ public class EncryptedSaveBackendTests
     [Test]
     public void Constructor_NullInner_ThrowsArgumentNullException()
     {
-        Assert.Throws<ArgumentNullException>(() => new EncryptedSaveBackend(null!, Key));
+        Assert.Throws<ArgumentNullException>(() => new EncryptedSaveBackend(null!, _key));
     }
 
     [Test]
@@ -216,14 +216,14 @@ public class EncryptedSaveBackendTests
     [Test]
     public async Task ReadAsync_NoSave_ReturnsNull()
     {
-        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
         Assert.That(await backend.ReadAsync(), Is.Null);
     }
 
     [Test]
     public async Task WriteAsync_NullBundle_Throws()
     {
-        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
         Assert.ThrowsAsync<ArgumentNullException>(async () => await backend.WriteAsync(null!));
     }
 
@@ -232,7 +232,7 @@ public class EncryptedSaveBackendTests
     {
         // HMAC は FormatVersion を関連データとして結び付けます。マニフェストのバージョンだけを変えても、
         // 暗号文のバイト列に触れていなくても、認証は失敗しなければなりません。
-        using (var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key))
+        using (var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key))
         {
             await writer.WriteAsync(
                 new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(32) })
@@ -248,14 +248,14 @@ public class EncryptedSaveBackendTests
             new SaveBundle(2, new Dictionary<string, byte[]> { ["doc"] = docs })
         );
 
-        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
         Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
     }
 
     [Test]
     public async Task MultiDocument_RoundTripsIndependently()
     {
-        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
         await backend.WriteAsync(
             new SaveBundle(
                 1,
@@ -368,7 +368,7 @@ public class EncryptedSaveBackendTests
     [Test]
     public async Task KeyConstructor_PayloadKeepsV1FormatTag()
     {
-        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Key);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
         await backend.WriteAsync(
             new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(16) })
         );

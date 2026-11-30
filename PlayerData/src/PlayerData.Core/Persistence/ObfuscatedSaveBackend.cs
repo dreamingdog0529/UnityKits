@@ -19,7 +19,7 @@ public sealed class ObfuscatedSaveBackend : ISaveBackend
     // 任意に決めた固定のバイト列です。XOR は自身が逆演算ですので、同じマスクで文書のバイト列を
     // 分かりにくくもでき、元に戻すこともできます（data[i] ^ Mask[i % Mask.Length] を2回適用すると
     // 元に戻ります）。
-    private static readonly byte[] Mask =
+    private static readonly byte[] _mask =
     {
         0x5A,
         0xE3,
@@ -117,14 +117,14 @@ public sealed class ObfuscatedSaveBackend : ISaveBackend
     // 組み込みの型ではありません）を意図的に使っています：SIMD が使えない場所ではソフトウェアの
     // （加速されない）実装にフォールバックしますので、ベクターのハードウェア対応がない
     // プラットフォームやバックエンドでも、遅くはなっても正しさは保てます。
-    private static readonly byte[] TiledMask = BuildTiledMask();
+    private static readonly byte[] _tiledMask = BuildTiledMask();
 
     private static byte[] BuildTiledMask()
     {
-        var tileLength = Lcm(Vector<byte>.Count, Mask.Length);
+        var tileLength = Lcm(Vector<byte>.Count, _mask.Length);
         var tiled = new byte[tileLength];
         for (var i = 0; i < tileLength; i++)
-            tiled[i] = Mask[i % Mask.Length];
+            tiled[i] = _mask[i % _mask.Length];
         return tiled;
     }
 
@@ -147,7 +147,7 @@ public sealed class ObfuscatedSaveBackend : ISaveBackend
         fixed (
             byte* src = data,
                 dst = result,
-                mask = TiledMask
+                mask = _tiledMask
         )
             TransformCore(src, dst, length, mask);
 
@@ -164,7 +164,7 @@ public sealed class ObfuscatedSaveBackend : ISaveBackend
 
         fixed (
             byte* buffer = data,
-                mask = TiledMask
+                mask = _tiledMask
         )
             TransformCore(buffer, buffer, data.Length, mask);
     }
@@ -180,7 +180,7 @@ public sealed class ObfuscatedSaveBackend : ISaveBackend
     private static unsafe void TransformCore(byte* src, byte* dst, int length, byte* mask)
     {
         var vectorSize = Vector<byte>.Count;
-        var tileLength = TiledMask.Length;
+        var tileLength = _tiledMask.Length;
 
         var i = 0;
         var maskOffset = 0;

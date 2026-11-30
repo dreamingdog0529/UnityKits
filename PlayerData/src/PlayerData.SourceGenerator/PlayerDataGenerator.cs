@@ -24,7 +24,7 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
 
     // 生成されるセッションがいつも出す、固定のメンバーです。ドキュメントのプロパティ名が、
     // これらのどれともぶつからないようにしてください。
-    private static readonly HashSet<string> ReservedPropertyNames = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> _reservedPropertyNames = new(StringComparer.Ordinal)
     {
         "IsDirty",
         "IsLoaded",
@@ -161,7 +161,7 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
                 }
 
                 if (
-                    ReservedPropertyNames.Contains(propertyName)
+                    _reservedPropertyNames.Contains(propertyName)
                     || !seenFieldNames.Add(ToFieldName(propertyName))
                 )
                 {

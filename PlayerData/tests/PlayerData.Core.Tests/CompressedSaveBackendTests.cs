@@ -12,7 +12,7 @@ namespace PlayerData.Core.Tests;
 
 public class CompressedSaveBackendTests
 {
-    private static readonly byte[] Key = Enumerable.Range(0, 32).Select(i => (byte)i).ToArray();
+    private static readonly byte[] _key = Enumerable.Range(0, 32).Select(i => (byte)i).ToArray();
 
     private string _directory = null!;
 
@@ -259,7 +259,7 @@ public class CompressedSaveBackendTests
         // おすすめの順番です。まず圧縮して（内側）、外側を暗号化します。
         ISaveBackend backend = new EncryptedSaveBackend(
             new CompressedSaveBackend(new DirectorySaveBackend(_directory)),
-            Key
+            _key
         );
 
         var plaintext = MakeCompressible(2048);

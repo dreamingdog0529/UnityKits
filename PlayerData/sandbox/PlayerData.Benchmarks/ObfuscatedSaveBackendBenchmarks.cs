@@ -33,7 +33,7 @@ public class ObfuscatedSaveBackendBenchmarks
 
     // --- ここから凍結した基準です。PlayerData.Core/ObfuscatedSaveBackend.cs の ST-6 より前のものを、そのままコピーしています ---
 
-    private static readonly byte[] OldMask =
+    private static readonly byte[] _oldMask =
     {
         0x5A,
         0xE3,
@@ -73,7 +73,7 @@ public class ObfuscatedSaveBackendBenchmarks
     {
         var result = new byte[data.Length];
         for (var i = 0; i < data.Length; i++)
-            result[i] = (byte)(data[i] ^ OldMask[i % OldMask.Length]);
+            result[i] = (byte)(data[i] ^ _oldMask[i % _oldMask.Length]);
         return result;
     }
 }

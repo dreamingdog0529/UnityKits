@@ -73,7 +73,7 @@ namespace PlayerData.Unity.Editor
     public static class SessionSchemaResolver
     {
         // PlayerDataGenerator.ReservedPropertyNames と同期を保ってください。
-        private static readonly HashSet<string> ReservedPropertyNames = new HashSet<string>(
+        private static readonly HashSet<string> _reservedPropertyNames = new HashSet<string>(
             StringComparer.Ordinal
         )
         {
@@ -173,7 +173,7 @@ namespace PlayerData.Unity.Editor
                 }
 
                 if (
-                    ReservedPropertyNames.Contains(propertyName)
+                    _reservedPropertyNames.Contains(propertyName)
                     || !seenFieldNames.Add(ToFieldName(propertyName))
                 )
                 {

@@ -35,11 +35,11 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
     private const int MinPayloadSizeV2 = 1 + SaltSize + IvSize + TagSize;
     private const int Pbkdf2Iterations = 210_000; // PBKDF2-HMAC-SHA256 についての OWASP 2023 の推奨値です
 
-    private static readonly byte[] Pbkdf2Salt = Encoding.UTF8.GetBytes(
+    private static readonly byte[] _pbkdf2Salt = Encoding.UTF8.GetBytes(
         "PlayerData.Core.EncryptedSaveBackend.v1"
     );
-    private static readonly byte[] AesInfo = Encoding.UTF8.GetBytes("PlayerData.Core.v1.AES");
-    private static readonly byte[] HmacInfo = Encoding.UTF8.GetBytes("PlayerData.Core.v1.HMAC");
+    private static readonly byte[] _aesInfo = Encoding.UTF8.GetBytes("PlayerData.Core.v1.AES");
+    private static readonly byte[] _hmacInfo = Encoding.UTF8.GetBytes("PlayerData.Core.v1.HMAC");
 
     private readonly ISaveBackend _inner;
     private readonly byte[] _aesKey;
@@ -98,7 +98,7 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
 
         _passphrase = passphrase;
         // 固定ソルトから導出した鍵は、旧形式（タグ 0x01）のペイロードを読むためだけに残します。
-        (_aesKey, _hmacKey) = DeriveKeysFromPassphrase(Pbkdf2Salt);
+        (_aesKey, _hmacKey) = DeriveKeysFromPassphrase(_pbkdf2Salt);
         (_aes, _hmac) = CreateCryptoPrimitives(_aesKey, _hmacKey);
     }
 
@@ -531,8 +531,8 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
     private static (byte[] AesKey, byte[] HmacKey) DeriveKeys(byte[] ikm)
     {
         var prk = Hmac(new byte[32], ikm); // Extract です：HMAC(key=zero-salt, message=IKM)
-        var aesKey = Hmac(prk, ExpandBlockInput(AesInfo));
-        var hmacKey = Hmac(prk, ExpandBlockInput(HmacInfo));
+        var aesKey = Hmac(prk, ExpandBlockInput(_aesInfo));
+        var hmacKey = Hmac(prk, ExpandBlockInput(_hmacInfo));
         return (aesKey, hmacKey);
     }
 

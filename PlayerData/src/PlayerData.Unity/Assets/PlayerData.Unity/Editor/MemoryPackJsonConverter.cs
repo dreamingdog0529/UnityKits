@@ -17,12 +17,12 @@ namespace PlayerData.Unity.Editor
     {
         // 共有インスタンスです。DefaultContractResolver はインスタンスごとにコントラクトをキャッシュしますし、
         // 下の ResolveObjectContract では、まったく同じメンバー選択ルールを見ないといけないためです。
-        private static readonly MemoryPackContractResolver Resolver =
+        private static readonly MemoryPackContractResolver _resolver =
             new MemoryPackContractResolver();
 
-        private static readonly JsonSerializerSettings Settings = new JsonSerializerSettings
+        private static readonly JsonSerializerSettings _settings = new JsonSerializerSettings
         {
-            ContractResolver = Resolver,
+            ContractResolver = _resolver,
             Formatting = Formatting.Indented,
             // 文字列メンバーはそのまま保ちます。日付っぽく見える文字列も、書式を変えないでください。
             DateParseHandling = DateParseHandling.None,
@@ -40,7 +40,7 @@ namespace PlayerData.Unity.Editor
                 throw new ArgumentNullException(nameof(documentType));
 
             object? value = MemoryPackSerializer.Deserialize(documentType, bytes);
-            return JsonConvert.SerializeObject(value, documentType, Settings);
+            return JsonConvert.SerializeObject(value, documentType, _settings);
         }
 
         public static byte[] FromJson(string json, Type documentType)
@@ -50,7 +50,7 @@ namespace PlayerData.Unity.Editor
             if (documentType is null)
                 throw new ArgumentNullException(nameof(documentType));
 
-            object? value = JsonConvert.DeserializeObject(json, documentType, Settings);
+            object? value = JsonConvert.DeserializeObject(json, documentType, _settings);
             return MemoryPackSerializer.Serialize(documentType, value);
         }
 
@@ -61,7 +61,7 @@ namespace PlayerData.Unity.Editor
             if (documentType is null)
                 throw new ArgumentNullException(nameof(documentType));
 
-            return JsonConvert.SerializeObject(value, documentType, Settings);
+            return JsonConvert.SerializeObject(value, documentType, _settings);
         }
 
         public static object ObjectFromJson(string json, Type documentType)
@@ -71,7 +71,7 @@ namespace PlayerData.Unity.Editor
             if (documentType is null)
                 throw new ArgumentNullException(nameof(documentType));
 
-            object? value = JsonConvert.DeserializeObject(json, documentType, Settings);
+            object? value = JsonConvert.DeserializeObject(json, documentType, _settings);
             if (value is null)
                 throw new JsonSerializationException(
                     $"JSON deserialized to null for document type '{documentType.Name}'."
@@ -112,7 +112,7 @@ namespace PlayerData.Unity.Editor
             if (documentType is null)
                 throw new ArgumentNullException(nameof(documentType));
 
-            if (Resolver.ResolveContract(documentType) is JsonObjectContract contract)
+            if (_resolver.ResolveContract(documentType) is JsonObjectContract contract)
                 return contract;
             throw new InvalidOperationException(
                 $"Type '{documentType.Name}' does not resolve to an object contract; per-field editing applies to document objects only."

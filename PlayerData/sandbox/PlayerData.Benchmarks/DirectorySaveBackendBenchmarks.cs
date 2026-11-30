@@ -17,22 +17,22 @@ public class DirectorySaveBackendBenchmarks
 {
     // ふだんの SaveSession の代表的な形です。登録されたドキュメントやコレクションが数個だけあります
     // （コレクションの項目ごとのエントリではありません。それらは、各ドキュメント自身の MemoryPack のバイト列の中に入っています）。
-    private static readonly string[] Keys = { "profile", "items", "deck", "currency", "settings" };
+    private static readonly string[] _keys = { "profile", "items", "deck", "currency", "settings" };
 
     private byte[] _manifestBytes = null!;
 
     [GlobalSetup]
     public void GlobalSetup()
     {
-        _manifestBytes = DirectorySaveBackend.BuildManifest(1, Keys);
+        _manifestBytes = DirectorySaveBackend.BuildManifest(1, _keys);
     }
 
     [Benchmark(Baseline = true)]
-    public byte[] BuildManifest_Old_MemoryStreamBinaryWriter() => OldBuildManifest(1, Keys);
+    public byte[] BuildManifest_Old_MemoryStreamBinaryWriter() => OldBuildManifest(1, _keys);
 
     [Benchmark]
     public byte[] BuildManifest_New_UnsafeBinaryPrimitives() =>
-        DirectorySaveBackend.BuildManifest(1, Keys);
+        DirectorySaveBackend.BuildManifest(1, _keys);
 
     [Benchmark]
     public (int FormatVersion, string[] Keys) ParseManifest_Old_MemoryStreamBinaryReader() =>

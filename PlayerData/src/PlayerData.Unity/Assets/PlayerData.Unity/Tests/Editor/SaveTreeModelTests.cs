@@ -12,8 +12,8 @@ namespace PlayerData.Unity.Editor.Tests
 {
     public sealed class SaveTreeModelTests
     {
-        private static readonly IReadOnlyList<LoadedSave> NoSaves = Array.Empty<LoadedSave>();
-        private static readonly IReadOnlyList<SaveTreeLiveSession> NoLiveSessions =
+        private static readonly IReadOnlyList<LoadedSave> _noSaves = Array.Empty<LoadedSave>();
+        private static readonly IReadOnlyList<SaveTreeLiveSession> _noLiveSessions =
             Array.Empty<SaveTreeLiveSession>();
 
         private string _root;
@@ -120,8 +120,8 @@ namespace PlayerData.Unity.Editor.Tests
         {
             IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(
                 _root,
-                NoSaves,
-                NoLiveSessions
+                _noSaves,
+                _noLiveSessions
             );
 
             Assert.That(groups, Has.Count.EqualTo(1));
@@ -144,7 +144,7 @@ namespace PlayerData.Unity.Editor.Tests
             IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(
                 _root,
                 ScanAndLoadAll(),
-                NoLiveSessions
+                _noLiveSessions
             );
 
             SaveTreeNode savedFiles = groups[0];
@@ -169,7 +169,7 @@ namespace PlayerData.Unity.Editor.Tests
             IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(
                 _root,
                 ScanAndLoadAll(),
-                NoLiveSessions
+                _noLiveSessions
             );
 
             Assert.That(groups[0].Children, Has.Count.EqualTo(1));
@@ -182,7 +182,7 @@ namespace PlayerData.Unity.Editor.Tests
             WriteSave(Path.Combine(_root, "save"), DefaultDocuments());
             List<LoadedSave> saves = ScanAndLoadAll();
 
-            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(_root, saves, NoLiveSessions);
+            IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(_root, saves, _noLiveSessions);
 
             SaveTreeNode saveNode = groups[0].Children[0];
             Assert.That(saveNode.Children, Has.Count.EqualTo(4));
@@ -284,7 +284,7 @@ namespace PlayerData.Unity.Editor.Tests
             IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(
                 _root,
                 ScanAndLoadAll(),
-                NoLiveSessions
+                _noLiveSessions
             );
             SaveTreeNode node = groups[0].Children[0].Children.Single();
 
@@ -301,7 +301,7 @@ namespace PlayerData.Unity.Editor.Tests
             IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(
                 _root,
                 ScanAndLoadAll(),
-                NoLiveSessions
+                _noLiveSessions
             );
 
             Assert.That(groups, Has.Count.EqualTo(1));
@@ -313,7 +313,7 @@ namespace PlayerData.Unity.Editor.Tests
         {
             IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(
                 _root,
-                NoSaves,
+                _noSaves,
                 SampleLiveSessions()
             );
 
