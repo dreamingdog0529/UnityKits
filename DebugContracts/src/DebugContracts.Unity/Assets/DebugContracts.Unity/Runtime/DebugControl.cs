@@ -447,7 +447,7 @@ namespace DebugContracts
 
     public abstract class ToggleControlBase : DebugControlBase
     {
-        private static readonly DebugControlValueFormat Format = new(
+        private static readonly DebugControlValueFormat _format = new(
             new[] { "boolean" },
             new[] { DebugControlValue.Of(true), DebugControlValue.Of(false) }
         );
@@ -464,7 +464,7 @@ namespace DebugContracts
 
         protected override DebugControlOperations Operations => DebugControlOperations.SetValue;
 
-        protected override DebugControlValueFormat? ValueFormat => Format;
+        protected override DebugControlValueFormat? ValueFormat => _format;
 
         protected override JsonElement? CaptureValue() => DebugControlValue.Of(Value);
 
@@ -576,7 +576,7 @@ namespace DebugContracts
 
     public abstract class InputControlBase : DebugControlBase
     {
-        private static readonly DebugControlValueFormat Format = new(
+        private static readonly DebugControlValueFormat _format = new(
             new[] { "string", "number", "boolean" },
             new[] { DebugControlValue.Of("text") }
         );
@@ -593,7 +593,7 @@ namespace DebugContracts
 
         protected override DebugControlOperations Operations => DebugControlOperations.SetValue;
 
-        protected override DebugControlValueFormat? ValueFormat => Format;
+        protected override DebugControlValueFormat? ValueFormat => _format;
 
         protected override JsonElement? CaptureValue() => DebugControlValue.Of(Value);
 
