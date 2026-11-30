@@ -50,6 +50,10 @@ namespace UnityKits.Movement
         // 開始姿勢で重なっている相手のうち、めり込みが最も深いものについて
         // 真の分離方向を持つヒットを作る。対応する形状が無い相手（地形など）
         // では ComputePenetration が失敗し、その場合は合成しない。
+        // 自己形状には実物のコライダーを使うため、キャスト形状（半径と
+        // 全高が SkinWidth ぶん小さい）より一回り大きい形状で計算する近似に
+        // なる。使うのは分離方向だけであり、方向の差は角・縁でも
+        // SkinWidth 相当に収まる（段差テストで担保）。
         private bool TryComputePenetrationHit(Vector3 top, Vector3 bottom, float radius, MotorSettings settings, out MotorHit hit)
         {
             hit = default;
