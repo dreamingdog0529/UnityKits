@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <Authors>dreamingdog0529</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/dreamingdog0529/MasterSheet</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/dreamingdog0529/MasterSheet</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>mastersheet;mastermemory;google-sheets;csv;game-data</PackageTags>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+  </PropertyGroup>
+</Project>

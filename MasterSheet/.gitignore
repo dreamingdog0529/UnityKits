@@ -1,0 +1,19 @@
+# .NET
+**/bin/
+**/obj/
+*.user
+*.suo
+.vs/
+.idea/
+
+# NuGet local feed / packages
+.local-feed/
+*.nupkg
+*.snupkg
+
+# Unity (generated if MasterSheet.Unity/ is opened directly as a Unity project)
+[Ll]ibrary/
+[Tt]emp/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/

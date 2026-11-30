@@ -1,0 +1,26 @@
+{
+    "name": "MasterSheet.Unity.Editor",
+    "rootNamespace": "MasterSheet.Unity.Editor",
+    "references": [
+        "MasterSheet.Unity",
+        "UniTask",
+        "Unity.Addressables",
+        "Unity.Addressables.Editor",
+        "Unity.ResourceManager"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "MasterSheet.Core.dll",
+        "MasterMemory.dll",
+        "MessagePack.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

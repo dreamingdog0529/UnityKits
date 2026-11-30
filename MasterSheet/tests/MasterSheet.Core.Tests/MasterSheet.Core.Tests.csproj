@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.7.0" />
+    <PackageReference Include="NUnit" Version="4.6.1" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.2.0" />
+    <PackageReference Include="MasterMemory" Version="3.0.4" />
+    <PackageReference Include="MasterMemory.Annotations" Version="3.0.4" />
+    <PackageReference Include="MessagePack" Version="3.1.8" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MasterSheet.Core\MasterSheet.Core.csproj" />
+    <!-- ProjectReference does not transitively flow OutputItemType=Analyzer; wire generator explicitly. -->
+    <ProjectReference Include="..\..\src\MasterSheet.SourceGenerator\MasterSheet.SourceGenerator.csproj"
+                       PrivateAssets="all"
+                       ReferenceOutputAssembly="false"
+                       OutputItemType="Analyzer" />
+  </ItemGroup>
+</Project>
+
