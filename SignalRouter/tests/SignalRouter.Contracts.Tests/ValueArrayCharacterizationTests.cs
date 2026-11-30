@@ -133,7 +133,11 @@ public sealed class ValueArrayCharacterizationTests
     [Test]
     public void ImplementsIReadOnlyListWithTheSameOrder()
     {
-        ValueArray<int> list = ValueArray<int>.From(_source8);
+        // このテストは IReadOnlyList<T> としての振る舞いを見るため、意図的に
+        // インターフェース型で受ける（CA1859 はここでは対象外とする）
+#pragma warning disable CA1859
+        IReadOnlyList<int> list = ValueArray<int>.From(_source8);
+#pragma warning restore CA1859
         Assert.That(list.Count, Is.EqualTo(2));
         Assert.That(list[0], Is.EqualTo(5));
         Assert.That(list[1], Is.EqualTo(4));
