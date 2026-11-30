@@ -110,5 +110,35 @@ namespace UnityKits.Movement.Tests
             Assert.That(motor.transform.position.z, Is.LessThan(-0.5f));
             Assert.That(motor.IsGrounded, Is.True);
         }
+        [UnityTest]
+        public IEnumerator Pocket_SlideBetweenTiltedBoxes_EscapesNorth()
+        {
+            BuildPocket(tilted: true);
+            var motor = CreateMotor(new Vector3(11.79f, 1f, 1.05f));
+            yield return Settle(motor);
+
+            motor.Move(Vector2.up);
+            yield return WaitSteps(150);
+
+            Assert.That(motor.transform.position.z, Is.GreaterThan(2.6f),
+                "南へ抜けられるなら、北へも同じく抜けられること");
+            Assert.That(motor.IsGrounded, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator Pocket_ClimbOverTiltedBoxes_EscapesWest()
+        {
+            BuildPocket(tilted: true);
+            var motor = CreateMotor(new Vector3(11.79f, 1f, 1.05f));
+            yield return Settle(motor);
+
+            motor.Move(Vector2.left);
+            yield return WaitSteps(150);
+
+            Assert.That(motor.transform.position.x, Is.LessThan(9.6f),
+                "東の縁を越えられるなら、西の縁も越えられること");
+            Assert.That(motor.IsGrounded, Is.True);
+        }
+
     }
 }
