@@ -1,0 +1,179 @@
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace UnityKits.Movement.Tests
+{
+    public sealed class CharacterMotorStepTests
+    {
+        private readonly List<GameObject> _created = new List<GameObject>();
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (var obj in _created)
+            {
+                Object.Destroy(obj);
+            }
+
+            _created.Clear();
+        }
+
+        private GameObject CreateBox(Vector3 position, Vector3 size)
+        {
+            var obj = new GameObject("Box");
+            _created.Add(obj);
+            obj.transform.position = position;
+            var collider = obj.AddComponent<BoxCollider>();
+            collider.size = size;
+            return obj;
+        }
+
+        private CharacterMotor CreateMotor(Vector3 position)
+        {
+            var obj = new GameObject("Motor");
+            _created.Add(obj);
+            obj.transform.position = position;
+            return obj.AddComponent<CharacterMotor>();
+        }
+
+        private static IEnumerator WaitSteps(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Step_ClimbsPointFourFive()
+        {
+            CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
+            CreateBox(new Vector3(3.5f, 0.225f, 0f), new Vector3(5f, 0.45f, 4f));
+            var motor = CreateMotor(new Vector3(0f, 1f, 0f));
+            motor.Move(Vector2.right);
+
+            yield return WaitSteps(60);
+
+            Assert.That(motor.transform.position.x, Is.GreaterThan(1.5f));
+            Assert.That(motor.transform.position.y, Is.EqualTo(1.45f).Within(0.05f));
+            Assert.That(motor.IsGrounded, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator Step_BlocksAboveOffset()
+        {
+            CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
+            CreateBox(new Vector3(1.5f, 0.3f, 0f), new Vector3(1f, 0.6f, 4f));
+            var motor = CreateMotor(new Vector3(0f, 1f, 0f));
+            motor.Move(Vector2.right);
+
+            yield return WaitSteps(60);
+
+            Assert.That(motor.transform.position.x, Is.LessThan(0.8f));
+            // 接地判定は落下中にも先行して立つため、着地が落ち着くまで待つ。
+            // 角に引っかかってから滑り落ちる場合もあるので、少し長めに取る。
+            for (var settle = 0; settle < 40; settle++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
+            Assert.That(motor.IsGrounded, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator StepDown_SnapsDownSmallDrop()
+        {
+            CreateBox(new Vector3(-2.5f, -0.5f, 0f), new Vector3(5f, 1f, 20f));
+            CreateBox(new Vector3(5f, -0.9f, 0f), new Vector3(10f, 1f, 20f));
+            var motor = CreateMotor(new Vector3(-1f, 1f, 0f));
+            yield return WaitSteps(3);
+            Assert.That(motor.IsGrounded, Is.True);
+
+            motor.Move(Vector2.right);
+            var stayedGrounded = true;
+            for (var i = 0; i < 80; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                if (!motor.IsGrounded)
+                {
+                    stayedGrounded = false;
+                }
+            }
+
+            Assert.That(stayedGrounded, Is.True);
+            Assert.That(motor.transform.position.x, Is.GreaterThan(2f));
+            Assert.That(motor.transform.position.y, Is.EqualTo(0.6f).Within(0.05f));
+        }
+
+        [UnityTest]
+        public IEnumerator StepDown_BecomesAirborneAboveOffset()
+        {
+            CreateBox(new Vector3(-2.5f, -0.5f, 0f), new Vector3(5f, 1f, 20f));
+            CreateBox(new Vector3(5f, -1.1f, 0f), new Vector3(10f, 1f, 20f));
+            var motor = CreateMotor(new Vector3(-1f, 1f, 0f));
+            yield return WaitSteps(3);
+
+            motor.Move(Vector2.right);
+            var wentAirborne = false;
+            var landed = false;
+            for (var i = 0; i < 120; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                if (!motor.IsGrounded)
+                {
+                    wentAirborne = true;
+                }
+
+                if (wentAirborne && motor.IsGrounded)
+                {
+                    landed = true;
+                    break;
+                }
+            }
+
+            Assert.That(wentAirborne, Is.True);
+            Assert.That(landed, Is.True);
+
+            // 接地判定は落下中にも先行して立つため、着地が落ち着くまで待つ。
+            yield return WaitSteps(15);
+
+            Assert.That(motor.transform.position.y, Is.EqualTo(0.4f).Within(0.05f));
+        }
+
+        [UnityTest]
+        public IEnumerator Step_NoTeleportWhileFalling()
+        {
+            CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
+            CreateBox(new Vector3(3.5f, 0.225f, 0f), new Vector3(5f, 0.45f, 4f));
+            var motor = CreateMotor(new Vector3(0.3f, 2f, 0f));
+            motor.Move(Vector2.right);
+
+            // 落下中に段差登りが発動すると、1ステップで段差の高さぶん跳ね上がる。
+            // 角に触れながらの漸進的な移動（1ステップで最大でも移動量ぶん）と
+            // 区別するため、単一ステップの上昇量を見る。
+            var previousY = motor.transform.position.y;
+            var maxStepRise = 0f;
+            for (var i = 0; i < 90; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                var y = motor.transform.position.y;
+                maxStepRise = Mathf.Max(maxStepRise, y - previousY);
+                previousY = y;
+            }
+
+            Assert.That(maxStepRise, Is.LessThanOrEqualTo(0.1f));
+
+            // 最終的には基部か天面のどちらかで接地して静止する。
+            motor.Move(Vector2.zero);
+            yield return WaitSteps(40);
+            Assert.That(motor.IsGrounded, Is.True);
+            var restY = motor.transform.position.y;
+            Assert.That(restY, Is.EqualTo(1f).Within(0.06f).Or.EqualTo(1.44f).Within(0.06f));
+        }
+
+    }
+}

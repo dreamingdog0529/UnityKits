@@ -1,0 +1,153 @@
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace UnityKits.Movement.Tests
+{
+    public sealed class GroundProbeTests
+    {
+        private MotorSettings _settings;
+        private readonly List<GameObject> _created = new List<GameObject>();
+
+        [SetUp]
+        public void SetUp()
+        {
+            _settings = new MotorSettings();
+        }
+
+        private GameObject CreateFloor(Vector3 position, Vector3 size, float zRotationDegrees = 0f)
+        {
+            var floor = new GameObject("Floor");
+            _created.Add(floor);
+            floor.transform.position = position;
+            floor.transform.rotation = Quaternion.Euler(0f, 0f, zRotationDegrees);
+            var collider = floor.AddComponent<BoxCollider>();
+            collider.size = size;
+            return floor;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (var obj in _created)
+            {
+                Object.Destroy(obj);
+            }
+
+            _created.Clear();
+        }
+
+        private GroundInfo ProbeAt(Vector3 capsuleCenter)
+        {
+            return GroundProbe.Probe(capsuleCenter, _settings.Radius, _settings.Height, 0.3f, _settings);
+        }
+
+        [UnityTest]
+        public IEnumerator Probe_OnFlatFloor_FindsWalkableGround()
+        {
+            CreateFloor(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
+            yield return new WaitForFixedUpdate();
+
+            var info = ProbeAt(new Vector3(0f, 1f, 0f));
+
+            Assert.That(info.Found, Is.True);
+            Assert.That(info.SlopeDegrees, Is.EqualTo(0f).Within(0.1f));
+            Assert.That(info.IsWalkable, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator Probe_RestingContact_StillFindsFloor()
+        {
+            CreateFloor(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
+            yield return new WaitForFixedUpdate();
+
+            // カプセル下端が床にちょうど触れている高さ。
+            var info = ProbeAt(new Vector3(0f, 1f, 0f));
+
+            Assert.That(info.Found, Is.True);
+            Assert.That(info.IsWalkable, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator Probe_OnSlopeSteeperThanLimit_IsNotWalkable()
+        {
+            CreateFloor(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f), 55f);
+            yield return new WaitForFixedUpdate();
+
+            var info = ProbeAt(new Vector3(0f, 1.9f, 0f));
+
+            Assert.That(info.Found, Is.True);
+            Assert.That(info.SlopeDegrees, Is.EqualTo(55f).Within(1f));
+            Assert.That(info.IsWalkable, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator Probe_SlopeOverride_RaisesLimit()
+        {
+            var floor = CreateFloor(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f), 55f);
+            var over = floor.AddComponent<SlopeLimitOverride>();
+            over.SlopeLimitDegrees = 60f;
+            yield return new WaitForFixedUpdate();
+
+            var info = ProbeAt(new Vector3(0f, 1.9f, 0f));
+
+            Assert.That(info.Found, Is.True);
+            Assert.That(info.IsWalkable, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator Probe_IgnoresTriggers()
+        {
+            var floor = CreateFloor(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
+            floor.GetComponent<BoxCollider>().isTrigger = true;
+            yield return new WaitForFixedUpdate();
+
+            var info = ProbeAt(new Vector3(0f, 1f, 0f));
+
+            Assert.That(info.Found, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator Probe_PerchWithinTolerance_IsWalkable()
+        {
+            // 床の縁は x=0。中心が縁から 0.3m 先でも PerchOffset (0.5) の内側。
+            CreateFloor(new Vector3(-5f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
+            yield return new WaitForFixedUpdate();
+
+            var info = ProbeAt(new Vector3(0.3f, 1f, 0f));
+
+            Assert.That(info.Found, Is.True);
+            Assert.That(info.IsWalkable, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator Probe_PerchBeyondTolerance_FindsNoGround()
+        {
+            CreateFloor(new Vector3(-5f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
+            yield return new WaitForFixedUpdate();
+
+            // 中心が縁から 0.6m 先では、探査球（半径 0.5 弱）が床に届かず、
+            // 地面そのものが見つからない。見つけた接触を崖端として
+            // 棄却する経路は、PerchOffset を絞ったテストで検証する。
+            var info = ProbeAt(new Vector3(0.6f, 1f, 0f));
+
+            Assert.That(info.Found, Is.False);
+            Assert.That(info.IsWalkable, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator Probe_PerchRule_RejectsBeyondCustomOffset()
+        {
+            CreateFloor(new Vector3(-5f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
+            yield return new WaitForFixedUpdate();
+
+            _settings.PerchOffset = 0.2f;
+            var info = ProbeAt(new Vector3(0.3f, 1f, 0f));
+
+            Assert.That(info.Found, Is.True);
+            Assert.That(info.IsWalkable, Is.False);
+        }
+    }
+}

@@ -1,0 +1,1 @@
+{"allowUnsafeCode":false,"autoReferenced":true,"defineConstraints":[],"excludePlatforms":[],"includePlatforms":[],"name":"UnityKits.Movement.NavMesh","noEngineReferences":false,"overrideReferences":true,"precompiledReferences":["R3.dll"],"references":["UnityKits.Movement","R3.Unity"],"rootNamespace":"UnityKits.Movement.NavMesh","versionDefines":[]}
