@@ -12,7 +12,10 @@ public class CsvReviewFixTests
     [SetUp]
     public void SetUp()
     {
-        tempDir = Path.Combine(Path.GetTempPath(), "mastersheet-csv-review-" + Path.GetRandomFileName());
+        tempDir = Path.Combine(
+            Path.GetTempPath(),
+            "mastersheet-csv-review-" + Path.GetRandomFileName()
+        );
         Directory.CreateDirectory(tempDir);
     }
 
@@ -28,12 +31,15 @@ public class CsvReviewFixTests
     [Test]
     public void WriteRead_MultilineAndQuotedFields_RoundTrip()
     {
-        var table = SheetTable.FromRawRows("t", new List<IList<object>>
-        {
-            new List<object> { "Id", "Text" },
-            new List<object> { "1", "line1\nline2 \"quoted\"" },
-            new List<object> { "2", "plain" },
-        });
+        var table = SheetTable.FromRawRows(
+            "t",
+            new List<IList<object>>
+            {
+                new List<object> { "Id", "Text" },
+                new List<object> { "1", "line1\nline2 \"quoted\"" },
+                new List<object> { "2", "plain" },
+            }
+        );
 
         var path = Path.Combine(tempDir, "t.csv");
         CsvIO.WriteTable(path, table);
@@ -47,13 +53,7 @@ public class CsvReviewFixTests
     [Test]
     public void ParseLines_QuotedMultilineField_StaysOneRecord()
     {
-        var lines = new List<string>
-        {
-            "Id,Text",
-            "1,\"line1",
-            "line2\"",
-            "2,plain",
-        };
+        var lines = new List<string> { "Id,Text", "1,\"line1", "line2\"", "2,plain" };
 
         var table = CsvIO.ParseLines("t", lines);
 

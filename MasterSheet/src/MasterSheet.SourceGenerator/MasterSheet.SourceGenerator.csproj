@@ -8,8 +8,11 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Unity 6000.x bundles Roslyn 4.10; referencing a newer compiler makes the host skip this generator with CS9057. -->
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.10.0" PrivateAssets="all" />
+    <PackageReference
+      Include="Microsoft.CodeAnalysis.CSharp"
+      Version="4.10.0"
+      PrivateAssets="all"
+    />
   </ItemGroup>
-  <ItemGroup>
-  </ItemGroup>
+  <ItemGroup></ItemGroup>
 </Project>

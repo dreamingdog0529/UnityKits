@@ -7,10 +7,20 @@ namespace MasterSheet.Unity.Editor
     [System.Serializable]
     public sealed class MasterNamespaceEntry
     {
-        [SerializeField, Tooltip("Namespace key as returned by IMasterTableRegistryProvider.GetRegistriesByNamespace().")]
+        [
+            SerializeField,
+            Tooltip(
+                "Namespace key as returned by IMasterTableRegistryProvider.GetRegistriesByNamespace()."
+            )
+        ]
         string _namespaceName = "";
 
-        [SerializeField, Tooltip("Google Sheets spreadsheet ID for this namespace. Leave empty to have 'Sync Namespace Spreadsheets' create one and fill this in.")]
+        [
+            SerializeField,
+            Tooltip(
+                "Google Sheets spreadsheet ID for this namespace. Leave empty to have 'Sync Namespace Spreadsheets' create one and fill this in."
+            )
+        ]
         string _spreadsheetId = "";
 
         public string NamespaceName => _namespaceName;
@@ -26,28 +36,66 @@ namespace MasterSheet.Unity.Editor
     /// OAuth desktop client's browser consent flow as a real user (consent is required once; the token is
     /// cached and reused afterward).
     /// </summary>
-    [CreateAssetMenu(fileName = "GoogleSheetsMasterDataImportSettings", menuName = "MasterSheet/Google Sheets Import Settings")]
+    [CreateAssetMenu(
+        fileName = "GoogleSheetsMasterDataImportSettings",
+        menuName = "MasterSheet/Google Sheets Import Settings"
+    )]
     public sealed class MasterDataImportSettings : ScriptableObject
     {
-        [SerializeField, Tooltip("Master data version. Spreadsheets are placed under a 'v<version>' folder below the Drive root folder.")]
+        [
+            SerializeField,
+            Tooltip(
+                "Master data version. Spreadsheets are placed under a 'v<version>' folder below the Drive root folder."
+            )
+        ]
         string _masterDataVersion = "1.0.0";
 
-        [SerializeField, Tooltip("ID of the Google Drive folder that owns the versioned master data layout (the part after 'folders/' in the folder URL).")]
+        [
+            SerializeField,
+            Tooltip(
+                "ID of the Google Drive folder that owns the versioned master data layout (the part after 'folders/' in the folder URL)."
+            )
+        ]
         string _driveRootFolderId = "";
 
-        [SerializeField, Tooltip("Namespace-to-spreadsheet mappings (1 namespace = 1 spreadsheet; each table is a sheet tab).")]
+        [
+            SerializeField,
+            Tooltip(
+                "Namespace-to-spreadsheet mappings (1 namespace = 1 spreadsheet; each table is a sheet tab)."
+            )
+        ]
         MasterNamespaceEntry[] _namespaces = System.Array.Empty<MasterNamespaceEntry>();
 
-        [SerializeField, Tooltip("Asset path the built MasterMemory binary is written to (registered as an Addressable).")]
+        [
+            SerializeField,
+            Tooltip(
+                "Asset path the built MasterMemory binary is written to (registered as an Addressable)."
+            )
+        ]
         string _targetAssetPath = "Assets/MasterData/MasterData.bytes";
 
-        [SerializeField, Tooltip("Runtime settings asset that defines the Addressable address. Shared with the runtime loader so both sides always use the same address.")]
+        [
+            SerializeField,
+            Tooltip(
+                "Runtime settings asset that defines the Addressable address. Shared with the runtime loader so both sides always use the same address."
+            )
+        ]
         MasterDataRuntimeSettings _runtimeSettings;
 
-        [SerializeField, Tooltip("Path to the OAuth desktop client secret JSON. Keep it under UserSettings/ (gitignored) and never commit it.")]
+        [
+            SerializeField,
+            Tooltip(
+                "Path to the OAuth desktop client secret JSON. Keep it under UserSettings/ (gitignored) and never commit it."
+            )
+        ]
         string _oauthClientSecretPath = "UserSettings/mastersheet-oauth-client-secret.json";
 
-        [SerializeField, Tooltip("Directory where the cached OAuth token is stored after the first browser consent.")]
+        [
+            SerializeField,
+            Tooltip(
+                "Directory where the cached OAuth token is stored after the first browser consent."
+            )
+        ]
         string _oauthTokenStoreDirectory = "UserSettings/mastersheet-oauth-token";
 
         public string MasterDataVersion => _masterDataVersion;
@@ -55,9 +103,10 @@ namespace MasterSheet.Unity.Editor
         public IReadOnlyList<MasterNamespaceEntry> Namespaces => _namespaces;
         public string TargetAssetPath => _targetAssetPath;
 
-        public string Address => _runtimeSettings != null
-            ? _runtimeSettings.Address
-            : throw new System.InvalidOperationException("Runtime Settings is not assigned.");
+        public string Address =>
+            _runtimeSettings != null
+                ? _runtimeSettings.Address
+                : throw new System.InvalidOperationException("Runtime Settings is not assigned.");
 
         public string OAuthClientSecretPath => _oauthClientSecretPath;
         public string OAuthTokenStoreDirectory => _oauthTokenStoreDirectory;
@@ -73,7 +122,10 @@ namespace MasterSheet.Unity.Editor
                 }
             }
 
-            throw new System.ArgumentException($"Namespace '{namespaceName}' was not found.", nameof(namespaceName));
+            throw new System.ArgumentException(
+                $"Namespace '{namespaceName}' was not found.",
+                nameof(namespaceName)
+            );
         }
     }
 }

@@ -28,7 +28,8 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         var targets = context.SyntaxProvider.ForAttributeWithMetadataName(
             MemoryTableAttributeMetadataName,
             predicate: static (node, _) => node is TypeDeclarationSyntax,
-            transform: static (ctx, _) => ctx);
+            transform: static (ctx, _) => ctx
+        );
 
         context.RegisterSourceOutput(targets, Emit);
     }
@@ -43,18 +44,23 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         var tableName = GetMemoryTableName(ctx.Attributes) ?? type.Name;
         var properties = type.GetMembers()
             .OfType<IPropertySymbol>()
-            .Where(p => p.DeclaredAccessibility == Accessibility.Public
-                        && !p.IsStatic
-                        && p.GetMethod != null
-                        && p.Parameters.Length == 0)
+            .Where(p =>
+                p.DeclaredAccessibility == Accessibility.Public
+                && !p.IsStatic
+                && p.GetMethod != null
+                && p.Parameters.Length == 0
+            )
             .ToImmutableArray();
 
         if (properties.Length == 0)
         {
-            context.ReportDiagnostic(Diagnostic.Create(
-                Diagnostics.NoPublicProperties,
-                type.Locations.FirstOrDefault(),
-                type.Name));
+            context.ReportDiagnostic(
+                Diagnostic.Create(
+                    Diagnostics.NoPublicProperties,
+                    type.Locations.FirstOrDefault(),
+                    type.Name
+                )
+            );
             return;
         }
 
@@ -63,12 +69,15 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         {
             if (!IsSupportedColumnType(prop.Type))
             {
-                context.ReportDiagnostic(Diagnostic.Create(
-                    Diagnostics.UnsupportedPropertyType,
-                    prop.Locations.FirstOrDefault() ?? type.Locations.FirstOrDefault(),
-                    prop.Name,
-                    type.Name,
-                    prop.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+                context.ReportDiagnostic(
+                    Diagnostic.Create(
+                        Diagnostics.UnsupportedPropertyType,
+                        prop.Locations.FirstOrDefault() ?? type.Locations.FirstOrDefault(),
+                        prop.Name,
+                        type.Name,
+                        prop.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)
+                    )
+                );
                 hasUnsupported = true;
             }
         }
@@ -83,12 +92,15 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         {
             if (!TryGetMasterReference(prop, out _, out _, out var referenceError))
             {
-                context.ReportDiagnostic(Diagnostic.Create(
-                    Diagnostics.InvalidMasterReference,
-                    prop.Locations.FirstOrDefault() ?? type.Locations.FirstOrDefault(),
-                    prop.Name,
-                    type.Name,
-                    referenceError));
+                context.ReportDiagnostic(
+                    Diagnostic.Create(
+                        Diagnostics.InvalidMasterReference,
+                        prop.Locations.FirstOrDefault() ?? type.Locations.FirstOrDefault(),
+                        prop.Name,
+                        type.Name,
+                        referenceError
+                    )
+                );
                 hasInvalidReference = true;
             }
         }
@@ -103,12 +115,15 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         {
             if (!TryBuildValidationExpression(prop, out _, out var validationError))
             {
-                context.ReportDiagnostic(Diagnostic.Create(
-                    Diagnostics.InvalidValidationComposition,
-                    prop.Locations.FirstOrDefault() ?? type.Locations.FirstOrDefault(),
-                    prop.Name,
-                    type.Name,
-                    validationError));
+                context.ReportDiagnostic(
+                    Diagnostic.Create(
+                        Diagnostics.InvalidValidationComposition,
+                        prop.Locations.FirstOrDefault() ?? type.Locations.FirstOrDefault(),
+                        prop.Name,
+                        type.Name,
+                        validationError
+                    )
+                );
                 hasInvalidValidation = true;
             }
         }
@@ -124,7 +139,10 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
 
         var typeRef = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var helperName = type.Name + "Sheet";
-        var columnNamesArray = string.Join(",\n                    ", properties.Select(p => ToLiteral(p.Name)));
+        var columnNamesArray = string.Join(
+            ",\n                    ",
+            properties.Select(p => ToLiteral(p.Name))
+        );
 
         var parseLocals = new StringBuilder();
         var parseInits = new StringBuilder();
@@ -134,9 +152,13 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
             var prop = properties[i];
             var propType = prop.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             parseLocals.AppendLine($"                object? __v{i} = null;");
-            parseLocals.AppendLine($"                if (!global::MasterSheet.Core.MasterCellParser.TryParse(row[{i}], Schema.Columns[{i}], out __v{i}, out var __c{i}, out var __m{i}))");
+            parseLocals.AppendLine(
+                $"                if (!global::MasterSheet.Core.MasterCellParser.TryParse(row[{i}], Schema.Columns[{i}], out __v{i}, out var __c{i}, out var __m{i}))"
+            );
             parseLocals.AppendLine($"                {{");
-            parseLocals.AppendLine($"                    problems.Add(new global::MasterSheet.Core.ValidationProblem(TableName, row.SheetRowNumber, ColumnNames[{i}], __c{i}!, __m{i}!));");
+            parseLocals.AppendLine(
+                $"                    problems.Add(new global::MasterSheet.Core.ValidationProblem(TableName, row.SheetRowNumber, ColumnNames[{i}], __c{i}!, __m{i}!));"
+            );
             parseLocals.AppendLine($"                }}");
             parseInits.Append($"                    {prop.Name} = ({propType})__v{i}!,");
             if (i < properties.Length - 1)
@@ -218,13 +240,19 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
             """;
 
         var source = Wrap(ns, body);
-        context.AddSource($"{BuildHintName(type)}.MasterSheet.g.cs", SourceText.From(source, Encoding.UTF8));
+        context.AddSource(
+            $"{BuildHintName(type)}.MasterSheet.g.cs",
+            SourceText.From(source, Encoding.UTF8)
+        );
     }
 
     static string BuildHintName(INamedTypeSymbol type)
     {
-        var qualified = type.ToDisplayString(new SymbolDisplayFormat(
-            typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces));
+        var qualified = type.ToDisplayString(
+            new SymbolDisplayFormat(
+                typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces
+            )
+        );
         var sb = new StringBuilder(qualified.Length);
         foreach (var c in qualified)
         {
@@ -262,7 +290,11 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
             """;
     }
 
-    static bool TryBuildValidationExpression(IPropertySymbol prop, out string expression, out string? errorMessage)
+    static bool TryBuildValidationExpression(
+        IPropertySymbol prop,
+        out string expression,
+        out string? errorMessage
+    )
     {
         var sources = new List<string>();
         var uiSourceCount = 0;
@@ -272,20 +304,28 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
 
         if (underlying.TypeKind == TypeKind.Enum)
         {
-            var names = underlying.GetMembers().OfType<IFieldSymbol>()
+            var names = underlying
+                .GetMembers()
+                .OfType<IFieldSymbol>()
                 .Where(f => f.IsStatic && f.HasConstantValue)
                 .Select(f => ToLiteral(f.Name));
-            sources.Add($"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.OneOfList, choices: new string[] {{ {string.Join(", ", names)} }})");
+            sources.Add(
+                $"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.OneOfList, choices: new string[] {{ {string.Join(", ", names)} }})"
+            );
             uiSourceCount++;
         }
         else if (underlying.SpecialType == SpecialType.System_Boolean)
         {
-            sources.Add("new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.Boolean)");
+            sources.Add(
+                "new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.Boolean)"
+            );
             uiSourceCount++;
         }
         else if (underlying.SpecialType == SpecialType.System_DateTime)
         {
-            sources.Add("new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.DateIsValid)");
+            sources.Add(
+                "new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.DateIsValid)"
+            );
         }
 
         var range = GetAttribute(prop, RangeAttributeName);
@@ -293,7 +333,9 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         {
             var min = range.ConstructorArguments[0].Value;
             var max = range.ConstructorArguments[1].Value;
-            sources.Add($"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.NumberBetween, min: {FormatDouble(min)}, max: {FormatDouble(max)})");
+            sources.Add(
+                $"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.NumberBetween, min: {FormatDouble(min)}, max: {FormatDouble(max)})"
+            );
         }
 
         var choices = GetAttribute(prop, ChoicesAttributeName);
@@ -303,7 +345,9 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
             if (arr.Kind == TypedConstantKind.Array)
             {
                 var items = arr.Values.Select(v => ToLiteral(v.Value?.ToString() ?? string.Empty));
-                sources.Add($"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.OneOfList, choices: new string[] {{ {string.Join(", ", items)} }})");
+                sources.Add(
+                    $"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.OneOfList, choices: new string[] {{ {string.Join(", ", items)} }})"
+                );
                 uiSourceCount++;
             }
         }
@@ -311,7 +355,9 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         var pattern = GetConstructorString(prop, PatternAttributeName, 0);
         if (pattern != null)
         {
-            sources.Add($"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.CustomRegex, pattern: {ToLiteral(pattern)})");
+            sources.Add(
+                $"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.CustomRegex, pattern: {ToLiteral(pattern)})"
+            );
         }
 
         // Emit の方で hasInvalidReference のチェックを先に済ませているので、ここで失敗することはありません。
@@ -319,25 +365,32 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         if (referencedType != null)
         {
             var referencedTableName = ResolveMemoryTableName(referencedType);
-            sources.Add($"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.Reference, referencedTableName: {ToLiteral(referencedTableName)})");
+            sources.Add(
+                $"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.Reference, referencedTableName: {ToLiteral(referencedTableName)})"
+            );
             uiSourceCount++;
         }
 
         if (HasAttribute(prop, RequiredAttributeName))
         {
-            sources.Add("new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.NotBlank)");
+            sources.Add(
+                "new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.NotBlank)"
+            );
         }
 
         var isUnique = isPrimary || (isSecondary && !HasAttribute(prop, NonUniqueAttributeName));
         if (isUnique)
         {
-            sources.Add("new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.UniqueValue)");
+            sources.Add(
+                "new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.UniqueValue)"
+            );
         }
 
         if (uiSourceCount > 0 && sources.Count > 1)
         {
             expression = "null";
-            errorMessage = "Dropdown/checkbox validation (OneOfList/Boolean) cannot be combined with other validation sources.";
+            errorMessage =
+                "Dropdown/checkbox validation (OneOfList/Boolean) cannot be combined with other validation sources.";
             return false;
         }
 
@@ -358,7 +411,8 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         }
 
         var hintArg = hint == null ? "null" : ToLiteral(hint);
-        expression = $"new global::MasterSheet.Core.MasterFieldValidation(new global::MasterSheet.Core.MasterFieldValidationSource[] {{ {string.Join(", ", sources)} }}, {hintArg})";
+        expression =
+            $"new global::MasterSheet.Core.MasterFieldValidation(new global::MasterSheet.Core.MasterFieldValidationSource[] {{ {string.Join(", ", sources)} }}, {hintArg})";
         errorMessage = null;
         return true;
     }
@@ -392,9 +446,10 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
             return string.Empty;
         }
 
-        var description = attr.ConstructorArguments.Length > 0
-            ? attr.ConstructorArguments[0].Value as string ?? string.Empty
-            : string.Empty;
+        var description =
+            attr.ConstructorArguments.Length > 0
+                ? attr.ConstructorArguments[0].Value as string ?? string.Empty
+                : string.Empty;
         foreach (var named in attr.NamedArguments)
         {
             if (named.Key == "Example" && named.Value.Value is string ex)
@@ -436,13 +491,20 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         return null;
     }
 
-    static AttributeData? GetAttribute(ISymbol symbol, string metadataName)
-        => symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == metadataName);
+    static AttributeData? GetAttribute(ISymbol symbol, string metadataName) =>
+        symbol
+            .GetAttributes()
+            .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == metadataName);
 
-    static bool HasAttribute(ISymbol symbol, string metadataName)
-        => GetAttribute(symbol, metadataName) != null;
+    static bool HasAttribute(ISymbol symbol, string metadataName) =>
+        GetAttribute(symbol, metadataName) != null;
 
-    static bool TryGetMasterReference(IPropertySymbol prop, out INamedTypeSymbol? referencedType, out IPropertySymbol? referencedPrimaryKeyProperty, out string? errorMessage)
+    static bool TryGetMasterReference(
+        IPropertySymbol prop,
+        out INamedTypeSymbol? referencedType,
+        out IPropertySymbol? referencedPrimaryKeyProperty,
+        out string? errorMessage
+    )
     {
         referencedType = null;
         referencedPrimaryKeyProperty = null;
@@ -454,7 +516,10 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
             return true;
         }
 
-        if (referenceAttr.ConstructorArguments.Length == 0 || referenceAttr.ConstructorArguments[0].Value is not INamedTypeSymbol targetType)
+        if (
+            referenceAttr.ConstructorArguments.Length == 0
+            || referenceAttr.ConstructorArguments[0].Value is not INamedTypeSymbol targetType
+        )
         {
             errorMessage = "MasterReference requires a valid referenced type.";
             return false;
@@ -462,24 +527,28 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
 
         if (GetAttribute(targetType, MemoryTableAttributeMetadataName) == null)
         {
-            errorMessage = $"[MasterReference] target '{targetType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}' must be a [MemoryTable] record.";
+            errorMessage =
+                $"[MasterReference] target '{targetType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}' must be a [MemoryTable] record.";
             return false;
         }
 
-        var primaryKeyProperties = targetType.GetMembers()
+        var primaryKeyProperties = targetType
+            .GetMembers()
             .OfType<IPropertySymbol>()
             .Where(p => HasAttribute(p, PrimaryKeyAttributeName))
             .ToList();
         if (primaryKeyProperties.Count != 1)
         {
-            errorMessage = $"[MasterReference] target '{targetType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}' must have exactly one [PrimaryKey] property (found {primaryKeyProperties.Count}).";
+            errorMessage =
+                $"[MasterReference] target '{targetType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}' must have exactly one [PrimaryKey] property (found {primaryKeyProperties.Count}).";
             return false;
         }
 
         var primaryKeyProperty = primaryKeyProperties[0];
         if (!SymbolEqualityComparer.Default.Equals(primaryKeyProperty.Type, prop.Type))
         {
-            errorMessage = $"[MasterReference] target's primary key type '{primaryKeyProperty.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}' does not match this property's type '{prop.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}'.";
+            errorMessage =
+                $"[MasterReference] target's primary key type '{primaryKeyProperty.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}' does not match this property's type '{prop.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}'.";
             return false;
         }
 
@@ -492,7 +561,12 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
     static string ResolveMemoryTableName(INamedTypeSymbol type)
     {
         var attr = GetAttribute(type, MemoryTableAttributeMetadataName);
-        if (attr != null && attr.ConstructorArguments.Length > 0 && attr.ConstructorArguments[0].Value is string name && !string.IsNullOrWhiteSpace(name))
+        if (
+            attr != null
+            && attr.ConstructorArguments.Length > 0
+            && attr.ConstructorArguments[0].Value is string name
+            && !string.IsNullOrWhiteSpace(name)
+        )
         {
             return name;
         }
@@ -526,7 +600,8 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         var t = UnwrapNullable(type);
         if (t.TypeKind == TypeKind.Enum)
         {
-            var names = t.GetMembers().OfType<IFieldSymbol>()
+            var names = t.GetMembers()
+                .OfType<IFieldSymbol>()
                 .Where(f => f.IsStatic && f.HasConstantValue)
                 .Select(f => f.Name);
             return $"{t.Name} ({string.Join("/", names)})";
@@ -547,7 +622,10 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
 
     static ITypeSymbol UnwrapNullable(ITypeSymbol type)
     {
-        if (type is INamedTypeSymbol named && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+        if (
+            type is INamedTypeSymbol named
+            && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+        )
         {
             return named.TypeArguments[0];
         }
@@ -564,7 +642,10 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
                 continue;
             }
 
-            if (attr.ConstructorArguments.Length > 0 && attr.ConstructorArguments[0].Value is string name)
+            if (
+                attr.ConstructorArguments.Length > 0
+                && attr.ConstructorArguments[0].Value is string name
+            )
             {
                 return name;
             }
@@ -601,8 +682,8 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         return string.Join("\n", lines.Select(l => string.IsNullOrEmpty(l) ? l : pad + l));
     }
 
-    static string ToLiteral(string value)
-        => Microsoft.CodeAnalysis.CSharp.SyntaxFactory.Literal(value).ToString();
+    static string ToLiteral(string value) =>
+        Microsoft.CodeAnalysis.CSharp.SyntaxFactory.Literal(value).ToString();
 
     static bool IsSupportedColumnType(ITypeSymbol type)
     {
@@ -613,13 +694,13 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
             return true;
         }
 
-        return type.SpecialType is
-            SpecialType.System_String or
-            SpecialType.System_Int32 or
-            SpecialType.System_Int64 or
-            SpecialType.System_Single or
-            SpecialType.System_Double or
-            SpecialType.System_Boolean or
-            SpecialType.System_DateTime;
+        return type.SpecialType
+            is SpecialType.System_String
+                or SpecialType.System_Int32
+                or SpecialType.System_Int64
+                or SpecialType.System_Single
+                or SpecialType.System_Double
+                or SpecialType.System_Boolean
+                or SpecialType.System_DateTime;
     }
 }

@@ -24,7 +24,10 @@ public class SheetTemplateOptionsTests
     public void InvalidDataRowCount_FallsBackToDefault()
     {
         var options = new SheetTemplateOptions { DataRowCount = 0 };
-        Assert.That(options.NormalizedDataRowCount, Is.EqualTo(SheetTemplateOptions.DefaultDataRowCount));
+        Assert.That(
+            options.NormalizedDataRowCount,
+            Is.EqualTo(SheetTemplateOptions.DefaultDataRowCount)
+        );
     }
 
     [Test]
@@ -33,7 +36,8 @@ public class SheetTemplateOptionsTests
         var requests = MasterSheetTemplateGenerator.BuildDataValidationRequests(
             MasterSchemaFactory.FromRecordType<SampleMaster>(),
             sheetId: 1,
-            endDataRowIndexExclusive: 51);
+            endDataRowIndexExclusive: 51
+        );
 
         Assert.That(requests, Is.Not.Empty);
         var range = requests[0].SetDataValidation.Range;

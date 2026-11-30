@@ -13,7 +13,8 @@ namespace MasterSheet.Unity.Editor.Csv
     {
         const string SettingsGuidConfigKey = "MasterSheet.CsvImportWindow.SettingsGuid";
 
-        [SerializeField] CsvMasterDataImportSettings? _settings;
+        [SerializeField]
+        CsvMasterDataImportSettings? _settings;
 
         global::UnityEditor.Editor? _settingsEditor;
         CancellationTokenSource? _cts;
@@ -47,7 +48,9 @@ namespace MasterSheet.Unity.Editor.Csv
             var savedGuid = EditorUserSettings.GetConfigValue(SettingsGuidConfigKey);
             if (!string.IsNullOrEmpty(savedGuid))
             {
-                var saved = AssetDatabase.LoadAssetAtPath<CsvMasterDataImportSettings>(AssetDatabase.GUIDToAssetPath(savedGuid));
+                var saved = AssetDatabase.LoadAssetAtPath<CsvMasterDataImportSettings>(
+                    AssetDatabase.GUIDToAssetPath(savedGuid)
+                );
                 if (saved != null)
                 {
                     return saved;
@@ -56,7 +59,9 @@ namespace MasterSheet.Unity.Editor.Csv
 
             var guids = AssetDatabase.FindAssets($"t:{nameof(CsvMasterDataImportSettings)}");
             return guids.Length > 0
-                ? AssetDatabase.LoadAssetAtPath<CsvMasterDataImportSettings>(AssetDatabase.GUIDToAssetPath(guids[0]))
+                ? AssetDatabase.LoadAssetAtPath<CsvMasterDataImportSettings>(
+                    AssetDatabase.GUIDToAssetPath(guids[0])
+                )
                 : null;
         }
 
@@ -75,8 +80,13 @@ namespace MasterSheet.Unity.Editor.Csv
 
         void DrawContents()
         {
-            var newSettings = (CsvMasterDataImportSettings?)EditorGUILayout.ObjectField(
-                "Settings", _settings, typeof(CsvMasterDataImportSettings), false);
+            var newSettings = (CsvMasterDataImportSettings?)
+                EditorGUILayout.ObjectField(
+                    "Settings",
+                    _settings,
+                    typeof(CsvMasterDataImportSettings),
+                    false
+                );
             if (newSettings != _settings)
             {
                 SetSettings(newSettings);
@@ -84,7 +94,10 @@ namespace MasterSheet.Unity.Editor.Csv
 
             if (_settings == null)
             {
-                EditorGUILayout.HelpBox("Assign a CsvMasterDataImportSettings asset, or create a new one below.", MessageType.Info);
+                EditorGUILayout.HelpBox(
+                    "Assign a CsvMasterDataImportSettings asset, or create a new one below.",
+                    MessageType.Info
+                );
                 if (GUILayout.Button("Create Settings Asset..."))
                 {
                     CreateSettingsAsset();
@@ -99,23 +112,57 @@ namespace MasterSheet.Unity.Editor.Csv
 
             using (new EditorGUI.DisabledScope(_cts != null))
             {
-                if (GUILayout.Button(new GUIContent("Ensure CSV Templates", "Creates/updates one CSV file per table under the configured root directory.")))
+                if (
+                    GUILayout.Button(
+                        new GUIContent(
+                            "Ensure CSV Templates",
+                            "Creates/updates one CSV file per table under the configured root directory."
+                        )
+                    )
+                )
                 {
                     RunWithReport(
-                        (s, p, progress, ct) => CsvMasterDataImporter.EnsureTemplatesAsync(s, p, progress: progress, cancellationToken: ct),
-                        "Ensure CSV Templates", "CSV templates ensured.", "Ensure failed");
+                        (s, p, progress, ct) =>
+                            CsvMasterDataImporter.EnsureTemplatesAsync(
+                                s,
+                                p,
+                                progress: progress,
+                                cancellationToken: ct
+                            ),
+                        "Ensure CSV Templates",
+                        "CSV templates ensured.",
+                        "Ensure failed"
+                    );
                 }
 
-                if (GUILayout.Button(new GUIContent("Validate", "Parses every table and lists the problems without building.")))
+                if (
+                    GUILayout.Button(
+                        new GUIContent(
+                            "Validate",
+                            "Parses every table and lists the problems without building."
+                        )
+                    )
+                )
                 {
                     RunValidate();
                 }
 
-                if (GUILayout.Button(new GUIContent("Build & Register", "Parses every table, builds the MasterMemory binary, and registers it as an Addressable.")))
+                if (
+                    GUILayout.Button(
+                        new GUIContent(
+                            "Build & Register",
+                            "Parses every table, builds the MasterMemory binary, and registers it as an Addressable."
+                        )
+                    )
+                )
                 {
                     Run(
-                        (s, p, progress, ct) => CsvMasterDataImporter.BuildAsync(s, p, progress, ct),
-                        "Build & Register", "Build completed.", "Build failed");
+                        (s, p, progress, ct) =>
+                            CsvMasterDataImporter.BuildAsync(s, p, progress, ct),
+                        "Build & Register",
+                        "Build completed.",
+                        "Build failed"
+                    );
                 }
             }
 
@@ -131,7 +178,10 @@ namespace MasterSheet.Unity.Editor.Csv
             }
 
             EditorGUILayout.Space();
-            EditorGUILayout.HelpBox($"{_runningOperation} is running...\n{_progressMessage ?? "Starting..."}", MessageType.Info);
+            EditorGUILayout.HelpBox(
+                $"{_runningOperation} is running...\n{_progressMessage ?? "Starting..."}",
+                MessageType.Info
+            );
             using (new EditorGUI.DisabledScope(_cts.IsCancellationRequested))
             {
                 if (GUILayout.Button(_cts.IsCancellationRequested ? "Canceling..." : "Cancel"))
@@ -156,7 +206,10 @@ namespace MasterSheet.Unity.Editor.Csv
                 return;
             }
 
-            EditorGUILayout.LabelField($"{_lastReport.Problems.Count} problem(s) — click to open in your external editor:", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(
+                $"{_lastReport.Problems.Count} problem(s) — click to open in your external editor:",
+                EditorStyles.boldLabel
+            );
             foreach (var problem in _lastReport.Problems)
             {
                 if (GUILayout.Button(problem.ToString(), EditorStyles.linkLabel))
@@ -177,14 +230,20 @@ namespace MasterSheet.Unity.Editor.Csv
             }
 
             var path = settings == null ? null : AssetDatabase.GetAssetPath(settings);
-            EditorUserSettings.SetConfigValue(SettingsGuidConfigKey, string.IsNullOrEmpty(path) ? "" : AssetDatabase.AssetPathToGUID(path));
+            EditorUserSettings.SetConfigValue(
+                SettingsGuidConfigKey,
+                string.IsNullOrEmpty(path) ? "" : AssetDatabase.AssetPathToGUID(path)
+            );
         }
 
         void CreateSettingsAsset()
         {
             var path = EditorUtility.SaveFilePanelInProject(
-                "Create CSV Import Settings", "CsvMasterDataImportSettings", "asset",
-                "Choose where to save the new settings asset.");
+                "Create CSV Import Settings",
+                "CsvMasterDataImportSettings",
+                "asset",
+                "Choose where to save the new settings asset."
+            );
             if (string.IsNullOrEmpty(path))
             {
                 return;
@@ -223,7 +282,12 @@ namespace MasterSheet.Unity.Editor.Csv
             }
 
             var path = CsvMasterDataImporter.GetCsvPath(settings, schema);
-            var column = CsvMasterDataImporter.ComputeColumnOffset(path, problem.Row, schema, problem.Column);
+            var column = CsvMasterDataImporter.ComputeColumnOffset(
+                path,
+                problem.Row,
+                schema,
+                problem.Column
+            );
             InternalEditorUtility.OpenFileAtLineExternal(path, problem.Row, column);
         }
 
@@ -255,7 +319,12 @@ namespace MasterSheet.Unity.Editor.Csv
             try
             {
                 var provider = EditorProviderResolver.Resolve();
-                _lastReport = await CsvMasterDataImporter.ValidateAsync(settings, provider, progress, _cts!.Token);
+                _lastReport = await CsvMasterDataImporter.ValidateAsync(
+                    settings,
+                    provider,
+                    progress,
+                    _cts!.Token
+                );
             }
             catch (OperationCanceledException)
             {
@@ -272,7 +341,18 @@ namespace MasterSheet.Unity.Editor.Csv
             }
         }
 
-        async void Run(Func<CsvMasterDataImportSettings, IMasterTableRegistryProvider, IProgress<string>, CancellationToken, Task> operation, string operationName, string successMessage, string failureTitle)
+        async void Run(
+            Func<
+                CsvMasterDataImportSettings,
+                IMasterTableRegistryProvider,
+                IProgress<string>,
+                CancellationToken,
+                Task
+            > operation,
+            string operationName,
+            string successMessage,
+            string failureTitle
+        )
         {
             var settings = _settings!;
             var progress = BeginRun(operationName);
@@ -291,7 +371,11 @@ namespace MasterSheet.Unity.Editor.Csv
             catch (MasterValidationException ex)
             {
                 _lastReport = ex.Report;
-                EditorUtility.DisplayDialog("MasterSheet", $"{failureTitle}: {ex.Report.Problems.Count} problem(s). See the list below.", "OK");
+                EditorUtility.DisplayDialog(
+                    "MasterSheet",
+                    $"{failureTitle}: {ex.Report.Problems.Count} problem(s). See the list below.",
+                    "OK"
+                );
             }
             catch (Exception ex)
             {
@@ -304,7 +388,18 @@ namespace MasterSheet.Unity.Editor.Csv
             }
         }
 
-        async void RunWithReport(Func<CsvMasterDataImportSettings, IMasterTableRegistryProvider, IProgress<string>, CancellationToken, Task<string>> operation, string operationName, string successMessage, string failureTitle)
+        async void RunWithReport(
+            Func<
+                CsvMasterDataImportSettings,
+                IMasterTableRegistryProvider,
+                IProgress<string>,
+                CancellationToken,
+                Task<string>
+            > operation,
+            string operationName,
+            string successMessage,
+            string failureTitle
+        )
         {
             var settings = _settings!;
             var progress = BeginRun(operationName);

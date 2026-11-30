@@ -5,10 +5,16 @@ namespace MasterSheet.Core;
 
 public static class MasterFieldValidationRules
 {
-    public static bool IsUiKind(MasterFieldValidationKind kind)
-        => kind is MasterFieldValidationKind.OneOfList or MasterFieldValidationKind.Boolean or MasterFieldValidationKind.Reference;
+    public static bool IsUiKind(MasterFieldValidationKind kind) =>
+        kind
+            is MasterFieldValidationKind.OneOfList
+                or MasterFieldValidationKind.Boolean
+                or MasterFieldValidationKind.Reference;
 
-    public static bool TryValidateComposition(IReadOnlyList<MasterFieldValidationSource> sources, out string? errorMessage)
+    public static bool TryValidateComposition(
+        IReadOnlyList<MasterFieldValidationSource> sources,
+        out string? errorMessage
+    )
     {
         if (sources == null)
         {

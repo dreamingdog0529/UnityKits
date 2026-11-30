@@ -11,7 +11,8 @@ public static class GoogleCredentialFactory
     public static async Task<ICredential> CreateAsync(
         GoogleAuthOptions options,
         string[] scopes,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         if (options == null)
         {
@@ -26,47 +27,72 @@ public static class GoogleCredentialFactory
         switch (options.Mode)
         {
             case GoogleAuthMode.OAuthUser:
-                return await CreateOAuthUserAsync(options, scopes, cancellationToken).ConfigureAwait(false);
+                return await CreateOAuthUserAsync(options, scopes, cancellationToken)
+                    .ConfigureAwait(false);
             case GoogleAuthMode.ServiceAccount:
                 return CreateServiceAccount(options, scopes);
             default:
-                throw new ArgumentOutOfRangeException(nameof(options), options.Mode, "Unknown auth mode.");
+                throw new ArgumentOutOfRangeException(
+                    nameof(options),
+                    options.Mode,
+                    "Unknown auth mode."
+                );
         }
     }
 
-    static async Task<ICredential> CreateOAuthUserAsync(GoogleAuthOptions options, string[] scopes, CancellationToken cancellationToken)
+    static async Task<ICredential> CreateOAuthUserAsync(
+        GoogleAuthOptions options,
+        string[] scopes,
+        CancellationToken cancellationToken
+    )
     {
         if (string.IsNullOrWhiteSpace(options.OAuthClientSecretPath))
         {
-            throw new InvalidOperationException("OAuth client secret path is required for OAuthUser mode.");
+            throw new InvalidOperationException(
+                "OAuth client secret path is required for OAuthUser mode."
+            );
         }
 
         if (string.IsNullOrWhiteSpace(options.TokenStoreDirectory))
         {
-            throw new InvalidOperationException("Token store directory is required for OAuthUser mode.");
+            throw new InvalidOperationException(
+                "Token store directory is required for OAuthUser mode."
+            );
         }
 
-        return await GoogleOAuthClientAuth.AuthorizeAsync(
-            options.OAuthClientSecretPath!,
-            options.TokenStoreDirectory!,
-            cancellationToken,
-            options.UserId,
-            scopes).ConfigureAwait(false);
+        return await GoogleOAuthClientAuth
+            .AuthorizeAsync(
+                options.OAuthClientSecretPath!,
+                options.TokenStoreDirectory!,
+                cancellationToken,
+                options.UserId,
+                scopes
+            )
+            .ConfigureAwait(false);
     }
 
     static ICredential CreateServiceAccount(GoogleAuthOptions options, string[] scopes)
     {
         if (string.IsNullOrWhiteSpace(options.ServiceAccountJsonPath))
         {
-            throw new InvalidOperationException("Service account JSON path is required for ServiceAccount mode.");
+            throw new InvalidOperationException(
+                "Service account JSON path is required for ServiceAccount mode."
+            );
         }
 
         if (!File.Exists(options.ServiceAccountJsonPath))
         {
-            throw new FileNotFoundException("Service account JSON file not found.", options.ServiceAccountJsonPath);
+            throw new FileNotFoundException(
+                "Service account JSON file not found.",
+                options.ServiceAccountJsonPath
+            );
         }
 
-        using var stream = new FileStream(options.ServiceAccountJsonPath, FileMode.Open, FileAccess.Read);
+        using var stream = new FileStream(
+            options.ServiceAccountJsonPath,
+            FileMode.Open,
+            FileAccess.Read
+        );
         var serviceAccount = CredentialFactory.FromStream<ServiceAccountCredential>(stream);
         var credential = serviceAccount.ToGoogleCredential();
         if (credential.IsCreateScopedRequired)

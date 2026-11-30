@@ -18,41 +18,61 @@ public static class GoogleOAuthClientAuth
 
     public static readonly string[] DriveScopes = { DriveService.Scope.Drive };
 
-    public static readonly string[] SheetsAndDriveScopes = { SpreadsheetsScope, DriveService.Scope.Drive };
+    public static readonly string[] SheetsAndDriveScopes =
+    {
+        SpreadsheetsScope,
+        DriveService.Scope.Drive,
+    };
 
     public static async Task<UserCredential> AuthorizeAsync(
         string clientSecretJsonPath,
         string tokenStoreDirectory,
         CancellationToken cancellationToken,
         string? userId = null,
-        string[]? scopes = null)
+        string[]? scopes = null
+    )
     {
         if (string.IsNullOrWhiteSpace(clientSecretJsonPath))
         {
-            throw new ArgumentException("OAuth client secret path must not be empty.", nameof(clientSecretJsonPath));
+            throw new ArgumentException(
+                "OAuth client secret path must not be empty.",
+                nameof(clientSecretJsonPath)
+            );
         }
 
         if (!File.Exists(clientSecretJsonPath))
         {
-            throw new FileNotFoundException("OAuth client secret file not found.", clientSecretJsonPath);
+            throw new FileNotFoundException(
+                "OAuth client secret file not found.",
+                clientSecretJsonPath
+            );
         }
 
         using var stream = new FileStream(clientSecretJsonPath, FileMode.Open, FileAccess.Read);
-        var clientSecrets = (await GoogleClientSecrets.FromStreamAsync(stream, cancellationToken)).Secrets;
+        var clientSecrets = (
+            await GoogleClientSecrets.FromStreamAsync(stream, cancellationToken)
+        ).Secrets;
 
         return await GoogleWebAuthorizationBroker.AuthorizeAsync(
             clientSecrets,
             scopes ?? DriveScopes,
             userId ?? DefaultUserId,
             cancellationToken,
-            new FileDataStore(tokenStoreDirectory, true));
+            new FileDataStore(tokenStoreDirectory, true)
+        );
     }
 
-    public static Task<UserCredential> AuthorizeAsync(GoogleAuthOptions options, CancellationToken cancellationToken, string[]? scopes = null)
+    public static Task<UserCredential> AuthorizeAsync(
+        GoogleAuthOptions options,
+        CancellationToken cancellationToken,
+        string[]? scopes = null
+    )
     {
         if (options.Mode != GoogleAuthMode.OAuthUser)
         {
-            throw new System.InvalidOperationException("AuthorizeAsync requires OAuthUser mode. Use GoogleCredentialFactory for service accounts.");
+            throw new System.InvalidOperationException(
+                "AuthorizeAsync requires OAuthUser mode. Use GoogleCredentialFactory for service accounts."
+            );
         }
 
         return AuthorizeAsync(
@@ -60,6 +80,7 @@ public static class GoogleOAuthClientAuth
             options.TokenStoreDirectory!,
             cancellationToken,
             options.UserId,
-            scopes);
+            scopes
+        );
     }
 }

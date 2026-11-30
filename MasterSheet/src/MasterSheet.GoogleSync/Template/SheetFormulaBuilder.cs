@@ -12,7 +12,11 @@ public static class SheetFormulaBuilder
     {
         if (columnIndex < 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(columnIndex), columnIndex, "Column index must not be negative.");
+            throw new ArgumentOutOfRangeException(
+                nameof(columnIndex),
+                columnIndex,
+                "Column index must not be negative."
+            );
         }
 
         var letters = new List<char>();
@@ -27,7 +31,11 @@ public static class SheetFormulaBuilder
         return new string(letters.ToArray());
     }
 
-    public static string BuildBareExpression(MasterFieldValidationSource source, int columnIndex, int startDataRowIndex)
+    public static string BuildBareExpression(
+        MasterFieldValidationSource source,
+        int columnIndex,
+        int startDataRowIndex
+    )
     {
         var cellReference = $"{ToColumnLetters(columnIndex)}{startDataRowIndex + 1}";
         switch (source.Kind)
@@ -37,19 +45,32 @@ public static class SheetFormulaBuilder
 
             case MasterFieldValidationKind.NumberBetween:
                 var min = source.Min
-                    ?? throw new ArgumentException("NumberBetween validation requires Min.", nameof(source));
+                    ?? throw new ArgumentException(
+                        "NumberBetween validation requires Min.",
+                        nameof(source)
+                    );
                 var max = source.Max
-                    ?? throw new ArgumentException("NumberBetween validation requires Max.", nameof(source));
+                    ?? throw new ArgumentException(
+                        "NumberBetween validation requires Max.",
+                        nameof(source)
+                    );
                 return $"AND({cellReference}>={min.ToString(CultureInfo.InvariantCulture)},{cellReference}<={max.ToString(CultureInfo.InvariantCulture)})";
 
             case MasterFieldValidationKind.CustomRegex:
                 var pattern = source.Pattern
-                    ?? throw new ArgumentException("CustomRegex validation requires Pattern.", nameof(source));
+                    ?? throw new ArgumentException(
+                        "CustomRegex validation requires Pattern.",
+                        nameof(source)
+                    );
                 var escapedPattern = pattern.Replace("\"", "\"\"");
                 return $"REGEXMATCH(TO_TEXT({cellReference}),\"{escapedPattern}\")";
 
             default:
-                throw new ArgumentOutOfRangeException(nameof(source), source.Kind, "Unsupported master field validation kind.");
+                throw new ArgumentOutOfRangeException(
+                    nameof(source),
+                    source.Kind,
+                    "Unsupported master field validation kind."
+                );
         }
     }
 
@@ -62,7 +83,8 @@ public static class SheetFormulaBuilder
         int startDataRowIndex,
         int endDataRowIndex,
         int? primaryKeyColumnIndex,
-        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null)
+        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null
+    )
     {
         var startRowNumber = startDataRowIndex + 1;
         var cellReference = $"{ToColumnLetters(columnIndex)}{startRowNumber}";
@@ -75,14 +97,26 @@ public static class SheetFormulaBuilder
             {
                 if (primaryKeyColumnIndex == null)
                 {
-                    throw new ArgumentException("NotBlank validation requires a primary key column index.", nameof(primaryKeyColumnIndex));
+                    throw new ArgumentException(
+                        "NotBlank validation requires a primary key column index.",
+                        nameof(primaryKeyColumnIndex)
+                    );
                 }
 
-                requiredViolation = $"AND({cellReference}=\"\",${ToColumnLetters(primaryKeyColumnIndex.Value)}{startRowNumber}<>\"\")";
+                requiredViolation =
+                    $"AND({cellReference}=\"\",${ToColumnLetters(primaryKeyColumnIndex.Value)}{startRowNumber}<>\"\")";
             }
             else
             {
-                coreExpressions.Add(BuildCoreExpression(source, columnIndex, startDataRowIndex, endDataRowIndex, schemasByTableName));
+                coreExpressions.Add(
+                    BuildCoreExpression(
+                        source,
+                        columnIndex,
+                        startDataRowIndex,
+                        endDataRowIndex,
+                        schemasByTableName
+                    )
+                );
             }
         }
 
@@ -98,7 +132,10 @@ public static class SheetFormulaBuilder
             (not null, not null) => $"=OR({requiredViolation},{nonBlankViolation})",
             (not null, null) => $"={requiredViolation}",
             (null, not null) => $"={nonBlankViolation}",
-            _ => throw new ArgumentException("Validation must contain at least one source.", nameof(validation)),
+            _ => throw new ArgumentException(
+                "Validation must contain at least one source.",
+                nameof(validation)
+            ),
         };
     }
 
@@ -107,7 +144,8 @@ public static class SheetFormulaBuilder
         int columnIndex,
         int startDataRowIndex,
         int endDataRowIndex,
-        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null)
+        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null
+    )
     {
         var columnLetters = ToColumnLetters(columnIndex);
         var startRowNumber = startDataRowIndex + 1;
@@ -124,7 +162,10 @@ public static class SheetFormulaBuilder
 
             case MasterFieldValidationKind.OneOfList:
                 var choices = source.Choices
-                    ?? throw new ArgumentException("OneOfList validation requires Choices.", nameof(source));
+                    ?? throw new ArgumentException(
+                        "OneOfList validation requires Choices.",
+                        nameof(source)
+                    );
                 return $"OR({string.Join(",", choices.Select(choice => $"{cellReference}=\"{choice.Replace("\"", "\"\"")}\""))})";
 
             case MasterFieldValidationKind.Boolean:
@@ -135,26 +176,37 @@ public static class SheetFormulaBuilder
                 {
                     throw new ArgumentException(
                         "Reference validation requires schemasByTableName (the set of tables being synced together).",
-                        nameof(schemasByTableName));
+                        nameof(schemasByTableName)
+                    );
                 }
 
                 var referencedTableName = source.ReferencedTableName
-                    ?? throw new ArgumentException("Reference validation source is missing ReferencedTableName.", nameof(source));
+                    ?? throw new ArgumentException(
+                        "Reference validation source is missing ReferencedTableName.",
+                        nameof(source)
+                    );
 
                 if (!schemasByTableName.TryGetValue(referencedTableName, out var referencedSchema))
                 {
                     throw new ArgumentException(
                         $"Referenced table '{referencedTableName}' was not found among the tables being synced in this run (cross-namespace/spreadsheet references are not supported).",
-                        nameof(schemasByTableName));
+                        nameof(schemasByTableName)
+                    );
                 }
 
                 var referencedPrimaryKeyColumnIndex = referencedSchema.PrimaryKeyColumnIndex
-                    ?? throw new InvalidOperationException($"Referenced table '{referencedTableName}' has no primary key column.");
+                    ?? throw new InvalidOperationException(
+                        $"Referenced table '{referencedTableName}' has no primary key column."
+                    );
                 var referencedColumnLetters = ToColumnLetters(referencedPrimaryKeyColumnIndex);
                 return $"COUNTIF('{referencedSchema.TableName}'!${referencedColumnLetters}${startRowNumber}:${referencedColumnLetters}${endDataRowIndex},{cellReference})>0";
 
             default:
-                throw new ArgumentOutOfRangeException(nameof(source), source.Kind, "Unsupported master field validation kind.");
+                throw new ArgumentOutOfRangeException(
+                    nameof(source),
+                    source.Kind,
+                    "Unsupported master field validation kind."
+                );
         }
     }
 }

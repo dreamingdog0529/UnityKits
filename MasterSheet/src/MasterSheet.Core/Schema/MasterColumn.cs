@@ -15,7 +15,8 @@ public sealed class MasterColumn
         string description,
         string example,
         string? hint,
-        MasterFieldValidation? validation)
+        MasterFieldValidation? validation
+    )
     {
         Name = name ?? throw new ArgumentNullException(nameof(name));
         Order = order;
@@ -52,16 +53,16 @@ public sealed class MasterColumn
 
     public MasterFieldValidation? Validation { get; }
 
-    public string HeaderLabel
-        => string.IsNullOrWhiteSpace(Description) ? Name : Description;
+    public string HeaderLabel => string.IsNullOrWhiteSpace(Description) ? Name : Description;
 
-    public MasterFieldMetadata ToMetadata()
-        => new(
+    public MasterFieldMetadata ToMetadata() =>
+        new(
             name: Name,
             description: Description,
             example: Example,
             isPrimaryKey: IsPrimaryKey,
             isSecondaryKey: IsSecondaryKey,
             typeLabel: TypeLabel,
-            validation: Validation);
+            validation: Validation
+        );
 }

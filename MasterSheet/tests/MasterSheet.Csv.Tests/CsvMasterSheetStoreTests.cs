@@ -12,7 +12,10 @@ public class CsvMasterSheetStoreTests
     [SetUp]
     public void SetUp()
     {
-        tempDir = Path.Combine(Path.GetTempPath(), "mastersheet-csv-tests-" + Path.GetRandomFileName());
+        tempDir = Path.Combine(
+            Path.GetTempPath(),
+            "mastersheet-csv-tests-" + Path.GetRandomFileName()
+        );
         Directory.CreateDirectory(tempDir);
     }
 
@@ -46,7 +49,10 @@ public class CsvMasterSheetStoreTests
         File.WriteAllText(path, "Id,Name\n1,Alpha\n");
 
         var store = new CsvMasterSheetStore(tempDir);
-        var msg = await store.EnsureTemplateAsync(SampleMasterSheet.Schema, EnsureTemplateOptions.Headers);
+        var msg = await store.EnsureTemplateAsync(
+            SampleMasterSheet.Schema,
+            EnsureTemplateOptions.Headers
+        );
 
         Assert.That(msg, Does.Contain("Value"));
         var table = await store.DownloadAsync(SampleMasterSheet.Schema);

@@ -28,13 +28,21 @@ public sealed class MasterSyncPipeline
     readonly IMasterSheetStore sheetStore;
     readonly Func<DatabaseBuilderBase> builderFactory;
 
-    public MasterSyncPipeline(IMasterSheetStore sheetStore, Func<DatabaseBuilderBase> builderFactory)
+    public MasterSyncPipeline(
+        IMasterSheetStore sheetStore,
+        Func<DatabaseBuilderBase> builderFactory
+    )
     {
         this.sheetStore = sheetStore ?? throw new ArgumentNullException(nameof(sheetStore));
-        this.builderFactory = builderFactory ?? throw new ArgumentNullException(nameof(builderFactory));
+        this.builderFactory = builderFactory
+            ?? throw new ArgumentNullException(nameof(builderFactory));
     }
 
-    public async Task EnsureAllTemplatesAsync(MasterRegistry registry, EnsureTemplateOptions? options = null, CancellationToken cancellationToken = default)
+    public async Task EnsureAllTemplatesAsync(
+        MasterRegistry registry,
+        EnsureTemplateOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
     {
         if (registry == null)
         {
@@ -43,11 +51,16 @@ public sealed class MasterSyncPipeline
 
         foreach (var binding in registry.Bindings)
         {
-            await sheetStore.EnsureTemplateAsync(binding.Schema, options, cancellationToken).ConfigureAwait(false);
+            await sheetStore
+                .EnsureTemplateAsync(binding.Schema, options, cancellationToken)
+                .ConfigureAwait(false);
         }
     }
 
-    public async Task<MasterBuildResult> PullAndBuildAsync(MasterRegistry registry, CancellationToken cancellationToken = default)
+    public async Task<MasterBuildResult> PullAndBuildAsync(
+        MasterRegistry registry,
+        CancellationToken cancellationToken = default
+    )
     {
         if (registry == null)
         {
@@ -60,7 +73,9 @@ public sealed class MasterSyncPipeline
 
         foreach (var binding in registry.Bindings)
         {
-            var table = await sheetStore.DownloadAsync(binding.Schema, cancellationToken).ConfigureAwait(false);
+            var table = await sheetStore
+                .DownloadAsync(binding.Schema, cancellationToken)
+                .ConfigureAwait(false);
             var importResult = binding.TryImport(table, validateHeaders: true);
             reports.Add(importResult.Report);
             parsedByTable[binding.Schema.TableName] = importResult.Records;

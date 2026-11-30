@@ -17,7 +17,8 @@ public sealed class GoogleAuthOptions
         string? tokenStoreDirectory,
         string? serviceAccountJsonPath,
         string userId,
-        string applicationName)
+        string applicationName
+    )
     {
         Mode = mode;
         OAuthClientSecretPath = oauthClientSecretPath;
@@ -27,31 +28,39 @@ public sealed class GoogleAuthOptions
         ApplicationName = applicationName;
     }
 
-    public GoogleAuthOptions(string oauthClientSecretPath, string tokenStoreDirectory, string? userId = null, string? applicationName = null)
+    public GoogleAuthOptions(
+        string oauthClientSecretPath,
+        string tokenStoreDirectory,
+        string? userId = null,
+        string? applicationName = null
+    )
         : this(
             GoogleAuthMode.OAuthUser,
             oauthClientSecretPath ?? throw new ArgumentNullException(nameof(oauthClientSecretPath)),
             tokenStoreDirectory ?? throw new ArgumentNullException(nameof(tokenStoreDirectory)),
             serviceAccountJsonPath: null,
             userId ?? GoogleOAuthClientAuth.DefaultUserId,
-            applicationName ?? GoogleOAuthClientAuth.DefaultApplicationName)
-    {
-    }
+            applicationName ?? GoogleOAuthClientAuth.DefaultApplicationName
+        ) { }
 
     public static GoogleAuthOptions FromOAuthUser(
         string oauthClientSecretPath,
         string tokenStoreDirectory,
         string? userId = null,
-        string? applicationName = null)
-        => new(oauthClientSecretPath, tokenStoreDirectory, userId, applicationName);
+        string? applicationName = null
+    ) => new(oauthClientSecretPath, tokenStoreDirectory, userId, applicationName);
 
     public static GoogleAuthOptions FromServiceAccount(
         string serviceAccountJsonPath,
-        string? applicationName = null)
+        string? applicationName = null
+    )
     {
         if (string.IsNullOrWhiteSpace(serviceAccountJsonPath))
         {
-            throw new ArgumentException("Service account JSON path must not be empty.", nameof(serviceAccountJsonPath));
+            throw new ArgumentException(
+                "Service account JSON path must not be empty.",
+                nameof(serviceAccountJsonPath)
+            );
         }
 
         return new GoogleAuthOptions(
@@ -60,7 +69,8 @@ public sealed class GoogleAuthOptions
             tokenStoreDirectory: null,
             serviceAccountJsonPath: serviceAccountJsonPath,
             userId: GoogleOAuthClientAuth.DefaultUserId,
-            applicationName: applicationName ?? GoogleOAuthClientAuth.DefaultApplicationName);
+            applicationName: applicationName ?? GoogleOAuthClientAuth.DefaultApplicationName
+        );
     }
 
     public GoogleAuthMode Mode { get; }
@@ -75,12 +85,12 @@ public sealed class GoogleAuthOptions
 
     public string ApplicationName { get; }
 
-    public string CacheKey => Mode switch
-    {
-        GoogleAuthMode.OAuthUser =>
-            $"oauth|{OAuthClientSecretPath}|{TokenStoreDirectory}|{UserId}|{ApplicationName}",
-        GoogleAuthMode.ServiceAccount =>
-            $"sa|{ServiceAccountJsonPath}|{ApplicationName}",
-        _ => ApplicationName,
-    };
+    public string CacheKey =>
+        Mode switch
+        {
+            GoogleAuthMode.OAuthUser =>
+                $"oauth|{OAuthClientSecretPath}|{TokenStoreDirectory}|{UserId}|{ApplicationName}",
+            GoogleAuthMode.ServiceAccount => $"sa|{ServiceAccountJsonPath}|{ApplicationName}",
+            _ => ApplicationName,
+        };
 }

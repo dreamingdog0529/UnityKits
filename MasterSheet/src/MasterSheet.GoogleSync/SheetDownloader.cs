@@ -13,10 +13,18 @@ public static class SheetDownloader
         GoogleAuthOptions authOptions,
         string spreadsheetId,
         MasterSchema schema,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
-        var service = await GoogleSheetsAuth.GetOrCreateSharedAsync(authOptions, cancellationToken).ConfigureAwait(false);
-        return await DownloadTableAsync(new GoogleSheetsServiceAdapter(service), spreadsheetId, schema, cancellationToken)
+        var service = await GoogleSheetsAuth
+            .GetOrCreateSharedAsync(authOptions, cancellationToken)
+            .ConfigureAwait(false);
+        return await DownloadTableAsync(
+                new GoogleSheetsServiceAdapter(service),
+                spreadsheetId,
+                schema,
+                cancellationToken
+            )
             .ConfigureAwait(false);
     }
 
@@ -24,11 +32,14 @@ public static class SheetDownloader
         ISheetsService sheets,
         string spreadsheetId,
         MasterSchema schema,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         var endColumn = SheetFormulaBuilder.ToColumnLetters(schema.ColumnNames.Count - 1);
         var range = $"'{schema.TableName}'!A1:{endColumn}";
-        var response = await sheets.GetValuesAsync(spreadsheetId, range, cancellationToken).ConfigureAwait(false);
+        var response = await sheets
+            .GetValuesAsync(spreadsheetId, range, cancellationToken)
+            .ConfigureAwait(false);
         var raw = response.Values ?? new List<IList<object>>();
         return SheetTable.FromRawRows(schema.TableName, ConvertSerialDates(raw, schema));
     }
@@ -50,11 +61,18 @@ public static class SheetDownloader
             for (var c = 0; c < row.Count; c++)
             {
                 var cell = row[c];
-                if (c < schema.Columns.Count
-                    && (Nullable.GetUnderlyingType(schema.Columns[c].ClrType) ?? schema.Columns[c].ClrType) == typeof(DateTime)
-                    && cell is double or float or int or long or decimal)
+                if (
+                    c < schema.Columns.Count
+                    && (
+                        Nullable.GetUnderlyingType(schema.Columns[c].ClrType)
+                        ?? schema.Columns[c].ClrType
+                    ) == typeof(DateTime)
+                    && cell is double or float or int or long or decimal
+                )
                 {
-                    cell = DateTime.FromOADate(Convert.ToDouble(cell, System.Globalization.CultureInfo.InvariantCulture));
+                    cell = DateTime.FromOADate(
+                        Convert.ToDouble(cell, System.Globalization.CultureInfo.InvariantCulture)
+                    );
                 }
 
                 converted.Add(cell);

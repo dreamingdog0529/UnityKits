@@ -25,11 +25,10 @@ public static class MasterDataResolverSetup
             return;
         }
 
-        StaticCompositeResolver.Instance.Register(
-            masterMemoryResolver,
-            StandardResolver.Instance);
+        StaticCompositeResolver.Instance.Register(masterMemoryResolver, StandardResolver.Instance);
 
-        MessagePackSerializer.DefaultOptions =
-            MessagePackSerializer.DefaultOptions.WithResolver(StaticCompositeResolver.Instance);
+        MessagePackSerializer.DefaultOptions = MessagePackSerializer.DefaultOptions.WithResolver(
+            StaticCompositeResolver.Instance
+        );
     }
 }

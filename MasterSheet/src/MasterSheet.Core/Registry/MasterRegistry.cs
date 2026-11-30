@@ -54,7 +54,8 @@ public sealed class MasterRegistryBuilder
     public MasterRegistryBuilder AddWithReflection<T>(
         Action<MasterMemory.DatabaseBuilderBase, IReadOnlyList<T>> append,
         string? namespaceName = null,
-        IReadOnlyList<string>? columnNames = null)
+        IReadOnlyList<string>? columnNames = null
+    )
         where T : class
     {
         var schema = MasterSchemaFactory.FromRecordType<T>(namespaceName, columnNames);

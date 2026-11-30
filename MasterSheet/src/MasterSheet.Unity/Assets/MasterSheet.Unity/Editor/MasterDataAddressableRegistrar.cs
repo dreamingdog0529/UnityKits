@@ -13,12 +13,18 @@ namespace MasterSheet.Unity.Editor
         public const string DefaultAddress = "MasterData";
         const string GroupName = "MasterData";
 
-        public static void WriteAndRegister(byte[] binary, string assetPath = DefaultAssetPath, string address = DefaultAddress)
+        public static void WriteAndRegister(
+            byte[] binary,
+            string assetPath = DefaultAssetPath,
+            string address = DefaultAddress
+        )
         {
             var folder = Path.GetDirectoryName(assetPath)?.Replace('\\', '/');
             if (string.IsNullOrEmpty(folder))
             {
-                throw new InvalidOperationException($"Cannot resolve parent folder for '{assetPath}'.");
+                throw new InvalidOperationException(
+                    $"Cannot resolve parent folder for '{assetPath}'."
+                );
             }
             EnsureFolder(folder);
 
@@ -29,12 +35,20 @@ namespace MasterSheet.Unity.Editor
             if (settings == null)
             {
                 throw new InvalidOperationException(
-                    "Addressable Asset Settings not found. Open Window > Asset Management > Addressables > " +
-                    "Groups once to initialize Addressables before running this setup.");
+                    "Addressable Asset Settings not found. Open Window > Asset Management > Addressables > "
+                        + "Groups once to initialize Addressables before running this setup."
+                );
             }
 
             var group = settings.FindGroup(GroupName)
-                ?? settings.CreateGroup(GroupName, false, false, false, null, typeof(BundledAssetGroupSchema));
+                ?? settings.CreateGroup(
+                    GroupName,
+                    false,
+                    false,
+                    false,
+                    null,
+                    typeof(BundledAssetGroupSchema)
+                );
 
             var guid = AssetDatabase.AssetPathToGUID(assetPath);
             if (string.IsNullOrEmpty(guid))
@@ -45,7 +59,9 @@ namespace MasterSheet.Unity.Editor
             var entry = settings.CreateOrMoveEntry(guid, group);
             if (entry == null)
             {
-                throw new InvalidOperationException($"Failed to create an addressable entry for '{assetPath}'.");
+                throw new InvalidOperationException(
+                    $"Failed to create an addressable entry for '{assetPath}'."
+                );
             }
             entry.address = address;
 
@@ -55,7 +71,8 @@ namespace MasterSheet.Unity.Editor
 
         static void EnsureFolder(string path)
         {
-            if (AssetDatabase.IsValidFolder(path)) return;
+            if (AssetDatabase.IsValidFolder(path))
+                return;
 
             var parent = Path.GetDirectoryName(path)?.Replace('\\', '/');
             var folderName = Path.GetFileName(path);

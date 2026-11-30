@@ -10,7 +10,8 @@ internal static class Diagnostics
         messageFormat: "Type '{0}' is marked with [MemoryTable] but has no public instance properties to map as sheet columns",
         category: "MasterSheet.SourceGenerator",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true
+    );
 
     public static readonly DiagnosticDescriptor UnsupportedPropertyType = new(
         id: "MS0002",
@@ -18,7 +19,8 @@ internal static class Diagnostics
         messageFormat: "Property '{0}' on type '{1}' has type '{2}', which MasterSheet does not support as a sheet column (use string, numeric, bool, DateTime, enum, or nullable of those)",
         category: "MasterSheet.SourceGenerator",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true
+    );
 
     public static readonly DiagnosticDescriptor InvalidValidationComposition = new(
         id: "MS0003",
@@ -26,7 +28,8 @@ internal static class Diagnostics
         messageFormat: "Property '{0}' on type '{1}': {2}",
         category: "MasterSheet.SourceGenerator",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true
+    );
 
     public static readonly DiagnosticDescriptor InvalidMasterReference = new(
         id: "MS0004",
@@ -34,5 +37,6 @@ internal static class Diagnostics
         messageFormat: "Property '{0}' on type '{1}': {2}",
         category: "MasterSheet.SourceGenerator",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true
+    );
 }

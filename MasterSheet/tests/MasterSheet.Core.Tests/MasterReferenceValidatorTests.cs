@@ -60,8 +60,13 @@ public class MasterReferenceValidatorTests
     [Test]
     public void Validate_ReferencedTableNotInRegistry_ThrowsKeyNotFoundException()
     {
-        var registry = MasterRegistry.CreateBuilder()
-            .Add(MasterTableBinding.CreateWithReflection<RefChildMaster>(null, (builder, rows) => ((DatabaseBuilder)builder).Append(rows)))
+        var registry = MasterRegistry
+            .CreateBuilder()
+            .Add(
+                MasterTableBinding.CreateWithReflection<RefChildMaster>(null, (builder, rows) =>
+                    ((DatabaseBuilder)builder).Append(rows)
+                )
+            )
             .Build();
 
         var tablesByTableName = new Dictionary<string, SheetTable>
@@ -69,18 +74,32 @@ public class MasterReferenceValidatorTests
             [ChildTableName] = ChildTable(("10", "1")),
         };
 
-        Assert.Throws<KeyNotFoundException>(() => MasterReferenceValidator.Validate(registry, tablesByTableName));
+        Assert.Throws<KeyNotFoundException>(() =>
+            MasterReferenceValidator.Validate(registry, tablesByTableName)
+        );
     }
 
-    static MasterRegistry BuildRegistry()
-        => MasterRegistry.CreateBuilder()
-            .Add(MasterTableBinding.CreateWithReflection<RefParentMaster>(null, (builder, rows) => ((DatabaseBuilder)builder).Append(rows)))
-            .Add(MasterTableBinding.CreateWithReflection<RefChildMaster>(null, (builder, rows) => ((DatabaseBuilder)builder).Append(rows)))
+    static MasterRegistry BuildRegistry() =>
+        MasterRegistry
+            .CreateBuilder()
+            .Add(
+                MasterTableBinding.CreateWithReflection<RefParentMaster>(null, (builder, rows) =>
+                    ((DatabaseBuilder)builder).Append(rows)
+                )
+            )
+            .Add(
+                MasterTableBinding.CreateWithReflection<RefChildMaster>(null, (builder, rows) =>
+                    ((DatabaseBuilder)builder).Append(rows)
+                )
+            )
             .Build();
 
     static SheetTable ParentTable(params (string Id, string Name)[] rows)
     {
-        var rawRows = new List<IList<object>> { new List<object> { "Id", "Name" } };
+        var rawRows = new List<IList<object>>
+        {
+            new List<object> { "Id", "Name" },
+        };
         foreach (var (id, name) in rows)
         {
             rawRows.Add(new List<object> { id, name });
@@ -91,7 +110,10 @@ public class MasterReferenceValidatorTests
 
     static SheetTable ChildTable(params (string Id, string ParentId)[] rows)
     {
-        var rawRows = new List<IList<object>> { new List<object> { "Id", "ParentId" } };
+        var rawRows = new List<IList<object>>
+        {
+            new List<object> { "Id", "ParentId" },
+        };
         foreach (var (id, parentId) in rows)
         {
             rawRows.Add(new List<object> { id, parentId });
