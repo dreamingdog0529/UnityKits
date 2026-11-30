@@ -53,16 +53,18 @@ namespace SceneScope
         bool _disposed;
 
         public SceneNavigator(LifetimeScope root)
-            : this(new EnqueueScopeSceneLoader(root))
-        {
-        }
+            : this(new EnqueueScopeSceneLoader(root)) { }
 
         internal SceneNavigator(ISceneLoader loader)
         {
             _loader = loader ?? throw new ArgumentNullException(nameof(loader));
             _progressSink = new TransitionProgressSink(this);
-            _layers[SceneLayer.Screen] = new LayerState(new LayerPolicy(PushBehavior.Replace, preserveOnPopDefault: false));
-            _layers[SceneLayer.Overlay] = new LayerState(new LayerPolicy(PushBehavior.Stack, preserveOnPopDefault: true));
+            _layers[SceneLayer.Screen] = new LayerState(
+                new LayerPolicy(PushBehavior.Replace, preserveOnPopDefault: false)
+            );
+            _layers[SceneLayer.Overlay] = new LayerState(
+                new LayerPolicy(PushBehavior.Stack, preserveOnPopDefault: true)
+            );
             _layerOrder.Add(SceneLayer.Screen);
             _layerOrder.Add(SceneLayer.Overlay);
         }
@@ -75,7 +77,8 @@ namespace SceneScope
         public SceneLayer? TransitioningLayer => _transitioningLayer;
         public float TransitionProgress => _transitionProgressState.Value;
         public IReadOnlyAsyncReactiveProperty<bool> IsTransitioningState => _isTransitioningState;
-        public IReadOnlyAsyncReactiveProperty<float> TransitionProgressState => _transitionProgressState;
+        public IReadOnlyAsyncReactiveProperty<float> TransitionProgressState =>
+            _transitionProgressState;
         public IReadOnlyCollection<SceneLayer> RegisteredLayers => _layerOrder;
 
         public INavigatorLayerView Layer(SceneLayer layer)
@@ -93,55 +96,117 @@ namespace SceneScope
             _layerOrder.Add(layer);
         }
 
-        public UniTask PushAsync(SceneReference scene, CancellationToken cancellationToken = default)
-            => PushCoreAsync(SceneLayer.Screen, scene, null, null, cancellationToken);
+        public UniTask PushAsync(
+            SceneReference scene,
+            CancellationToken cancellationToken = default
+        ) => PushCoreAsync(SceneLayer.Screen, scene, null, null, cancellationToken);
 
-        public UniTask PushAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default)
-            => PushCoreAsync(SceneLayer.Screen, scene, MakeParamInstaller(param), param, cancellationToken);
+        public UniTask PushAsync<TParam>(
+            SceneReference scene,
+            TParam param,
+            CancellationToken cancellationToken = default
+        ) =>
+            PushCoreAsync(
+                SceneLayer.Screen,
+                scene,
+                MakeParamInstaller(param),
+                param,
+                cancellationToken
+            );
 
-        public UniTask PushAsync(SceneLayer layer, SceneReference scene, CancellationToken cancellationToken = default)
-            => PushCoreAsync(layer, scene, null, null, cancellationToken);
+        public UniTask PushAsync(
+            SceneLayer layer,
+            SceneReference scene,
+            CancellationToken cancellationToken = default
+        ) => PushCoreAsync(layer, scene, null, null, cancellationToken);
 
-        public UniTask PushAsync<TParam>(SceneLayer layer, SceneReference scene, TParam param, CancellationToken cancellationToken = default)
-            => PushCoreAsync(layer, scene, MakeParamInstaller(param), param, cancellationToken);
+        public UniTask PushAsync<TParam>(
+            SceneLayer layer,
+            SceneReference scene,
+            TParam param,
+            CancellationToken cancellationToken = default
+        ) => PushCoreAsync(layer, scene, MakeParamInstaller(param), param, cancellationToken);
 
-        public UniTask ReplaceAsync(SceneReference scene, CancellationToken cancellationToken = default)
-            => ReplaceCoreAsync(SceneLayer.Screen, scene, null, null, cancellationToken);
+        public UniTask ReplaceAsync(
+            SceneReference scene,
+            CancellationToken cancellationToken = default
+        ) => ReplaceCoreAsync(SceneLayer.Screen, scene, null, null, cancellationToken);
 
-        public UniTask ReplaceAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default)
-            => ReplaceCoreAsync(SceneLayer.Screen, scene, MakeParamInstaller(param), param, cancellationToken);
+        public UniTask ReplaceAsync<TParam>(
+            SceneReference scene,
+            TParam param,
+            CancellationToken cancellationToken = default
+        ) =>
+            ReplaceCoreAsync(
+                SceneLayer.Screen,
+                scene,
+                MakeParamInstaller(param),
+                param,
+                cancellationToken
+            );
 
-        public UniTask ReplaceAsync(SceneLayer layer, SceneReference scene, CancellationToken cancellationToken = default)
-            => ReplaceCoreAsync(layer, scene, null, null, cancellationToken);
+        public UniTask ReplaceAsync(
+            SceneLayer layer,
+            SceneReference scene,
+            CancellationToken cancellationToken = default
+        ) => ReplaceCoreAsync(layer, scene, null, null, cancellationToken);
 
-        public UniTask ReplaceAsync<TParam>(SceneLayer layer, SceneReference scene, TParam param, CancellationToken cancellationToken = default)
-            => ReplaceCoreAsync(layer, scene, MakeParamInstaller(param), param, cancellationToken);
+        public UniTask ReplaceAsync<TParam>(
+            SceneLayer layer,
+            SceneReference scene,
+            TParam param,
+            CancellationToken cancellationToken = default
+        ) => ReplaceCoreAsync(layer, scene, MakeParamInstaller(param), param, cancellationToken);
 
-        public UniTask ResetToAsync(SceneReference scene, CancellationToken cancellationToken = default)
-            => ResetToCoreAsync(SceneLayer.Screen, scene, null, null, cancellationToken);
+        public UniTask ResetToAsync(
+            SceneReference scene,
+            CancellationToken cancellationToken = default
+        ) => ResetToCoreAsync(SceneLayer.Screen, scene, null, null, cancellationToken);
 
-        public UniTask ResetToAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default)
-            => ResetToCoreAsync(SceneLayer.Screen, scene, MakeParamInstaller(param), param, cancellationToken);
+        public UniTask ResetToAsync<TParam>(
+            SceneReference scene,
+            TParam param,
+            CancellationToken cancellationToken = default
+        ) =>
+            ResetToCoreAsync(
+                SceneLayer.Screen,
+                scene,
+                MakeParamInstaller(param),
+                param,
+                cancellationToken
+            );
 
-        public UniTask ResetToAsync(SceneLayer layer, SceneReference scene, CancellationToken cancellationToken = default)
-            => ResetToCoreAsync(layer, scene, null, null, cancellationToken);
+        public UniTask ResetToAsync(
+            SceneLayer layer,
+            SceneReference scene,
+            CancellationToken cancellationToken = default
+        ) => ResetToCoreAsync(layer, scene, null, null, cancellationToken);
 
-        public UniTask ResetToAsync<TParam>(SceneLayer layer, SceneReference scene, TParam param, CancellationToken cancellationToken = default)
-            => ResetToCoreAsync(layer, scene, MakeParamInstaller(param), param, cancellationToken);
+        public UniTask ResetToAsync<TParam>(
+            SceneLayer layer,
+            SceneReference scene,
+            TParam param,
+            CancellationToken cancellationToken = default
+        ) => ResetToCoreAsync(layer, scene, MakeParamInstaller(param), param, cancellationToken);
 
-        public UniTask PopAsync(CancellationToken cancellationToken = default)
-            => PopCoreAsync(SceneLayer.Screen, throwIfCannotGoBack: true, cancellationToken);
+        public UniTask PopAsync(CancellationToken cancellationToken = default) =>
+            PopCoreAsync(SceneLayer.Screen, throwIfCannotGoBack: true, cancellationToken);
 
-        public UniTask PopAsync(SceneLayer layer, CancellationToken cancellationToken = default)
-            => PopCoreAsync(layer, throwIfCannotGoBack: true, cancellationToken);
+        public UniTask PopAsync(SceneLayer layer, CancellationToken cancellationToken = default) =>
+            PopCoreAsync(layer, throwIfCannotGoBack: true, cancellationToken);
 
-        public UniTask<bool> TryPopAsync(CancellationToken cancellationToken = default)
-            => PopCoreAsync(SceneLayer.Screen, throwIfCannotGoBack: false, cancellationToken);
+        public UniTask<bool> TryPopAsync(CancellationToken cancellationToken = default) =>
+            PopCoreAsync(SceneLayer.Screen, throwIfCannotGoBack: false, cancellationToken);
 
-        public UniTask<bool> TryPopAsync(SceneLayer layer, CancellationToken cancellationToken = default)
-            => PopCoreAsync(layer, throwIfCannotGoBack: false, cancellationToken);
+        public UniTask<bool> TryPopAsync(
+            SceneLayer layer,
+            CancellationToken cancellationToken = default
+        ) => PopCoreAsync(layer, throwIfCannotGoBack: false, cancellationToken);
 
-        public async UniTask<bool> TryBackAsync(SceneLayer layer, CancellationToken cancellationToken = default)
+        public async UniTask<bool> TryBackAsync(
+            SceneLayer layer,
+            CancellationToken cancellationToken = default
+        )
         {
             ThrowIfDisposed();
             ThrowIfReentrantOperation();
@@ -151,17 +216,22 @@ namespace SceneScope
                 return true;
             }
 
-            if (layer == SceneLayer.Screen) return false;
-            if (GetLayerStateOrThrow(layer).Stack.Count != 1) return false;
+            if (layer == SceneLayer.Screen)
+                return false;
+            if (GetLayerStateOrThrow(layer).Stack.Count != 1)
+                return false;
 
             await CloseLayerCoreAsync(layer, cancellationToken);
             return true;
         }
 
-        public UniTask ClearHistoryAsync(CancellationToken cancellationToken = default)
-            => ClearHistoryAsync(SceneLayer.Screen, cancellationToken);
+        public UniTask ClearHistoryAsync(CancellationToken cancellationToken = default) =>
+            ClearHistoryAsync(SceneLayer.Screen, cancellationToken);
 
-        public async UniTask ClearHistoryAsync(SceneLayer layer, CancellationToken cancellationToken = default)
+        public async UniTask ClearHistoryAsync(
+            SceneLayer layer,
+            CancellationToken cancellationToken = default
+        )
         {
             ThrowIfDisposed();
             ThrowIfReentrantOperation();
@@ -176,7 +246,12 @@ namespace SceneScope
                     var entry = layerState.Stack[^2];
                     if (entry.LoadedHandle is { } handle)
                     {
-                        await ExitEntryAsync(entry, SceneTransitionMode.Reset, layerState.Stack[^1].Scene, cancellationToken);
+                        await ExitEntryAsync(
+                            entry,
+                            SceneTransitionMode.Reset,
+                            layerState.Stack[^1].Scene,
+                            cancellationToken
+                        );
                         await handle.UnloadAsync();
                         entry.LoadedHandle = null;
                         entry.LoadedEntrypoint = null;
@@ -193,7 +268,8 @@ namespace SceneScope
             }
         }
 
-        static IInstaller MakeParamInstaller<TParam>(TParam param) => new ParamInstaller<TParam>(param);
+        static IInstaller MakeParamInstaller<TParam>(TParam param) =>
+            new ParamInstaller<TParam>(param);
 
         sealed class ParamInstaller<TParam> : IInstaller
         {
@@ -204,9 +280,16 @@ namespace SceneScope
             public void Install(IContainerBuilder builder) => builder.RegisterInstance(_param);
         }
 
-        async UniTask PushCoreAsync(SceneLayer layer, SceneReference scene, IInstaller paramInstaller, object param, CancellationToken cancellationToken)
+        async UniTask PushCoreAsync(
+            SceneLayer layer,
+            SceneReference scene,
+            IInstaller paramInstaller,
+            object param,
+            CancellationToken cancellationToken
+        )
         {
-            if (scene is null) throw new ArgumentNullException(nameof(scene));
+            if (scene is null)
+                throw new ArgumentNullException(nameof(scene));
             ThrowIfDisposed();
             ThrowIfReentrantOperation();
 
@@ -230,7 +313,11 @@ namespace SceneScope
                 // （LifetimeScope.Enqueue には null を渡せないためです）。
                 newEntry = new SceneEntry(scene, paramInstaller, param);
                 // ロード失敗時のゲート解放は LoadForTransitionAsync 側で済んでいます。
-                loaded = await LoadForTransitionAsync(scene, newEntry.ParamInstaller, cancellationToken);
+                loaded = await LoadForTransitionAsync(
+                    scene,
+                    newEntry.ParamInstaller,
+                    cancellationToken
+                );
             }
 
             var committed = false;
@@ -243,16 +330,29 @@ namespace SceneScope
                 // 入場コンテキストを先に作っておくと、出ていくシーンに触る前に、新しいシーンの
                 // エントリポイントに対してパラメータの型が合っているかも確認できます。
                 var context = newEntry.LoadedEntrypoint?.CreateEnterContext(
-                    scene, SceneTransitionMode.Push, previousTop?.Scene, newEntry.Param, null);
+                    scene,
+                    SceneTransitionMode.Push,
+                    previousTop?.Scene,
+                    newEntry.Param,
+                    null
+                );
 
-                if (layerState.Policy.PushBehavior == PushBehavior.Replace && previousTop is { LoadedHandle: { } previousHandle })
+                if (
+                    layerState.Policy.PushBehavior == PushBehavior.Replace
+                    && previousTop is { LoadedHandle: { } previousHandle }
+                )
                 {
                     // 出ていくシーンは履歴に残るので、あとで Pop で戻ってこられるよう状態を
                     // 覚えてから、離脱させてアンロードします。ハンドルはアンロードが
                     // 成功してから外します（失敗してもエントリがシーンを追跡し続け、
                     // 次の遷移で離脱とアンロードをやり直せるようにするためです）。
                     previousTop.CapturedState = CaptureStateGuarded(previousTop.LoadedEntrypoint);
-                    await ExitEntryAsync(previousTop, SceneTransitionMode.Push, scene, cancellationToken);
+                    await ExitEntryAsync(
+                        previousTop,
+                        SceneTransitionMode.Push,
+                        scene,
+                        cancellationToken
+                    );
                     await previousHandle.UnloadAsync();
                     previousTop.LoadedHandle = null;
                     previousTop.LoadedEntrypoint = null;
@@ -261,7 +361,11 @@ namespace SceneScope
                 layerState.Stack.Add(newEntry);
                 committed = true;
                 loaded.Activate();
-                await InvokeEnterGuardedAsync(newEntry.LoadedEntrypoint, context, cancellationToken);
+                await InvokeEnterGuardedAsync(
+                    newEntry.LoadedEntrypoint,
+                    context,
+                    cancellationToken
+                );
                 succeeded = true;
             }
             catch
@@ -288,9 +392,16 @@ namespace SceneScope
             }
         }
 
-        async UniTask ReplaceCoreAsync(SceneLayer layer, SceneReference scene, IInstaller paramInstaller, object param, CancellationToken cancellationToken)
+        async UniTask ReplaceCoreAsync(
+            SceneLayer layer,
+            SceneReference scene,
+            IInstaller paramInstaller,
+            object param,
+            CancellationToken cancellationToken
+        )
         {
-            if (scene is null) throw new ArgumentNullException(nameof(scene));
+            if (scene is null)
+                throw new ArgumentNullException(nameof(scene));
             ThrowIfDisposed();
             ThrowIfReentrantOperation();
 
@@ -298,13 +409,19 @@ namespace SceneScope
             if (layerState.Stack.Count == 0)
             {
                 _gate.Release();
-                throw new InvalidOperationException($"Cannot replace: the stack is empty for layer '{layer}'. Call ResetToAsync first.");
+                throw new InvalidOperationException(
+                    $"Cannot replace: the stack is empty for layer '{layer}'. Call ResetToAsync first."
+                );
             }
 
             BeginTransition(layer);
 
             var newEntry = new SceneEntry(scene, paramInstaller, param);
-            var loaded = await LoadForTransitionAsync(scene, newEntry.ParamInstaller, cancellationToken);
+            var loaded = await LoadForTransitionAsync(
+                scene,
+                newEntry.ParamInstaller,
+                cancellationToken
+            );
 
             var committed = false;
             var succeeded = false;
@@ -314,14 +431,24 @@ namespace SceneScope
                 newEntry.LoadedEntrypoint = loaded.Entrypoint;
                 var previousTop = layerState.Stack[^1];
                 var context = newEntry.LoadedEntrypoint?.CreateEnterContext(
-                    scene, SceneTransitionMode.Replace, previousTop.Scene, newEntry.Param, null);
+                    scene,
+                    SceneTransitionMode.Replace,
+                    previousTop.Scene,
+                    newEntry.Param,
+                    null
+                );
 
                 if (previousTop.LoadedHandle is { } previousHandle)
                 {
                     // 出ていくエントリは捨てられるので、状態は覚えません。ハンドルは
                     // アンロードが成功してから外します（失敗したらエントリはスタックに
                     // 残ったままなので、追跡が続きます）。
-                    await ExitEntryAsync(previousTop, SceneTransitionMode.Replace, scene, cancellationToken);
+                    await ExitEntryAsync(
+                        previousTop,
+                        SceneTransitionMode.Replace,
+                        scene,
+                        cancellationToken
+                    );
                     await previousHandle.UnloadAsync();
                     previousTop.LoadedHandle = null;
                     previousTop.LoadedEntrypoint = null;
@@ -330,7 +457,11 @@ namespace SceneScope
                 layerState.Stack[^1] = newEntry;
                 committed = true;
                 loaded.Activate();
-                await InvokeEnterGuardedAsync(newEntry.LoadedEntrypoint, context, cancellationToken);
+                await InvokeEnterGuardedAsync(
+                    newEntry.LoadedEntrypoint,
+                    context,
+                    cancellationToken
+                );
                 succeeded = true;
             }
             catch
@@ -350,16 +481,27 @@ namespace SceneScope
             }
         }
 
-        async UniTask ResetToCoreAsync(SceneLayer layer, SceneReference scene, IInstaller paramInstaller, object param, CancellationToken cancellationToken)
+        async UniTask ResetToCoreAsync(
+            SceneLayer layer,
+            SceneReference scene,
+            IInstaller paramInstaller,
+            object param,
+            CancellationToken cancellationToken
+        )
         {
-            if (scene is null) throw new ArgumentNullException(nameof(scene));
+            if (scene is null)
+                throw new ArgumentNullException(nameof(scene));
             ThrowIfDisposed();
             ThrowIfReentrantOperation();
 
             var layerState = await AcquireGateAndResolveLayerAsync(layer, cancellationToken);
             BeginTransition(layer);
             var newEntry = new SceneEntry(scene, paramInstaller, param);
-            var loaded = await LoadForTransitionAsync(scene, newEntry.ParamInstaller, cancellationToken);
+            var loaded = await LoadForTransitionAsync(
+                scene,
+                newEntry.ParamInstaller,
+                cancellationToken
+            );
 
             var committed = false;
             var succeeded = false;
@@ -369,14 +511,24 @@ namespace SceneScope
                 newEntry.LoadedEntrypoint = loaded.Entrypoint;
                 var previousTop = layerState.Stack.Count > 0 ? layerState.Stack[^1] : null;
                 var context = newEntry.LoadedEntrypoint?.CreateEnterContext(
-                    scene, SceneTransitionMode.Reset, previousTop?.Scene, newEntry.Param, null);
+                    scene,
+                    SceneTransitionMode.Reset,
+                    previousTop?.Scene,
+                    newEntry.Param,
+                    null
+                );
 
                 while (layerState.Stack.Count > 0)
                 {
                     var top = layerState.Stack[^1];
                     if (top.LoadedHandle is { } handle)
                     {
-                        await ExitEntryAsync(top, SceneTransitionMode.Reset, scene, cancellationToken);
+                        await ExitEntryAsync(
+                            top,
+                            SceneTransitionMode.Reset,
+                            scene,
+                            cancellationToken
+                        );
                         await handle.UnloadAsync();
                         top.LoadedHandle = null;
                         top.LoadedEntrypoint = null;
@@ -389,7 +541,11 @@ namespace SceneScope
                 layerState.Stack.Add(newEntry);
                 committed = true;
                 loaded.Activate();
-                await InvokeEnterGuardedAsync(newEntry.LoadedEntrypoint, context, cancellationToken);
+                await InvokeEnterGuardedAsync(
+                    newEntry.LoadedEntrypoint,
+                    context,
+                    cancellationToken
+                );
                 succeeded = true;
             }
             catch
@@ -409,27 +565,43 @@ namespace SceneScope
             }
         }
 
-        async UniTask<bool> PopCoreAsync(SceneLayer layer, bool throwIfCannotGoBack, CancellationToken cancellationToken)
+        async UniTask<bool> PopCoreAsync(
+            SceneLayer layer,
+            bool throwIfCannotGoBack,
+            CancellationToken cancellationToken
+        )
         {
             ThrowIfDisposed();
             ThrowIfReentrantOperation();
 
             var layerState = await AcquireGateAndResolveLayerAsync(layer, cancellationToken);
-            return await PopWithGateHeldAsync(layer, layerState, throwIfCannotGoBack, cancellationToken);
+            return await PopWithGateHeldAsync(
+                layer,
+                layerState,
+                throwIfCannotGoBack,
+                cancellationToken
+            );
         }
 
         /// <summary>
         /// ゲートを持っている前提の Pop 本体です。ゲートはすべての経路でこのメソッドが
         /// 手放します（ロード失敗時の解放は、従来どおりロード側の仕組みに任せます）。
         /// </summary>
-        async UniTask<bool> PopWithGateHeldAsync(SceneLayer layer, LayerState layerState, bool throwIfCannotGoBack, CancellationToken cancellationToken)
+        async UniTask<bool> PopWithGateHeldAsync(
+            SceneLayer layer,
+            LayerState layerState,
+            bool throwIfCannotGoBack,
+            CancellationToken cancellationToken
+        )
         {
             if (layerState.Stack.Count <= 1)
             {
                 _gate.Release();
                 if (throwIfCannotGoBack)
                 {
-                    throw new InvalidOperationException($"Cannot go back: there is no previous scene in layer '{layer}'.");
+                    throw new InvalidOperationException(
+                        $"Cannot go back: there is no previous scene in layer '{layer}'."
+                    );
                 }
                 return false;
             }
@@ -442,7 +614,11 @@ namespace SceneScope
             var loadedNow = false;
             if (target.LoadedHandle is null)
             {
-                target.LoadedHandle = await LoadForTransitionAsync(target.Scene, target.ParamInstaller, cancellationToken);
+                target.LoadedHandle = await LoadForTransitionAsync(
+                    target.Scene,
+                    target.ParamInstaller,
+                    cancellationToken
+                );
                 loadedNow = true;
             }
 
@@ -464,11 +640,21 @@ namespace SceneScope
             try
             {
                 var context = target.LoadedEntrypoint?.CreateEnterContext(
-                    target.Scene, SceneTransitionMode.Back, outgoing.Scene, target.Param, target.CapturedState);
+                    target.Scene,
+                    SceneTransitionMode.Back,
+                    outgoing.Scene,
+                    target.Param,
+                    target.CapturedState
+                );
 
                 try
                 {
-                    await ExitEntryAsync(outgoing, SceneTransitionMode.Back, target.Scene, cancellationToken);
+                    await ExitEntryAsync(
+                        outgoing,
+                        SceneTransitionMode.Back,
+                        target.Scene,
+                        cancellationToken
+                    );
                 }
                 catch
                 {
@@ -520,19 +706,23 @@ namespace SceneScope
             }
         }
 
-        public async UniTask<bool> HandleBackInputAsync(CancellationToken cancellationToken = default)
+        public async UniTask<bool> HandleBackInputAsync(
+            CancellationToken cancellationToken = default
+        )
         {
             ThrowIfDisposed();
             ThrowIfReentrantOperation();
 
-            if (FindFrontmost() is not { } frontmost) return false;
+            if (FindFrontmost() is not { } frontmost)
+                return false;
             var (layer, layerState) = frontmost;
             var top = layerState.Stack[^1];
 
             if (top.LoadedEntrypoint is { } entrypoint)
             {
                 var result = await entrypoint.HandleBackInputAsync(cancellationToken);
-                if (result == BackInputResult.Consumed) return true;
+                if (result == BackInputResult.Consumed)
+                    return true;
             }
 
             return await BackFallbackAsync(layer, top, cancellationToken);
@@ -544,13 +734,19 @@ namespace SceneScope
         /// コールバックを待っている間に並行した別の戻る入力が先に1つ戻していた場合、
         /// こちらはもう1つ戻したりはしません。
         /// </summary>
-        async UniTask<bool> BackFallbackAsync(SceneLayer layer, SceneEntry expectedTop, CancellationToken cancellationToken)
+        async UniTask<bool> BackFallbackAsync(
+            SceneLayer layer,
+            SceneEntry expectedTop,
+            CancellationToken cancellationToken
+        )
         {
             var layerState = await AcquireGateAndResolveLayerAsync(layer, cancellationToken);
 
-            if (FindFrontmost() is not { } frontmost ||
-                frontmost.Layer != layer ||
-                frontmost.State.Stack[^1] != expectedTop)
+            if (
+                FindFrontmost() is not { } frontmost
+                || frontmost.Layer != layer
+                || frontmost.State.Stack[^1] != expectedTop
+            )
             {
                 _gate.Release();
                 // 対象エントリがスタックから外れていたら、並行した別の呼び出しが
@@ -562,7 +758,12 @@ namespace SceneScope
 
             if (layerState.Stack.Count > 1)
             {
-                return await PopWithGateHeldAsync(layer, layerState, throwIfCannotGoBack: true, cancellationToken);
+                return await PopWithGateHeldAsync(
+                    layer,
+                    layerState,
+                    throwIfCannotGoBack: true,
+                    cancellationToken
+                );
             }
 
             if (layer != SceneLayer.Screen)
@@ -594,7 +795,11 @@ namespace SceneScope
         /// ゲートを持っている前提の、レイヤーを閉じる本体です。ゲートはすべての経路で
         /// このメソッドが手放します。
         /// </summary>
-        async UniTask CloseWithGateHeldAsync(SceneLayer layer, LayerState layerState, CancellationToken cancellationToken)
+        async UniTask CloseWithGateHeldAsync(
+            SceneLayer layer,
+            LayerState layerState,
+            CancellationToken cancellationToken
+        )
         {
             BeginTransition(layer);
             var succeeded = false;
@@ -626,8 +831,10 @@ namespace SceneScope
                     outgoing.LoadedEntrypoint = null;
                 }
 
-                if (FindFrontmost() is { } frontmost &&
-                    frontmost.State.Stack[^1].LoadedHandle is { } frontmostHandle)
+                if (
+                    FindFrontmost() is { } frontmost
+                    && frontmost.State.Stack[^1].LoadedHandle is { } frontmostHandle
+                )
                 {
                     frontmostHandle.Activate();
                 }
@@ -641,13 +848,18 @@ namespace SceneScope
             }
         }
 
-        public async UniTask<bool> TryEnterLoadedSceneAsync(CancellationToken cancellationToken = default)
+        public async UniTask<bool> TryEnterLoadedSceneAsync(
+            CancellationToken cancellationToken = default
+        )
         {
             ThrowIfDisposed();
             ThrowIfReentrantOperation();
             ThrowIfAnySceneEntered();
 
-            var layerState = await AcquireGateAndResolveLayerAsync(SceneLayer.Screen, cancellationToken);
+            var layerState = await AcquireGateAndResolveLayerAsync(
+                SceneLayer.Screen,
+                cancellationToken
+            );
             try
             {
                 // ゲートを取ったあとにもう一度確認します。この呼び出しがゲートを待っている間に、
@@ -655,7 +867,8 @@ namespace SceneScope
                 ThrowIfAnySceneEntered();
 
                 var scene = SceneManager.GetActiveScene();
-                if (FindAdoptableScope(scene) is null) return false;
+                if (FindAdoptableScope(scene) is null)
+                    return false;
 
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -668,7 +881,9 @@ namespace SceneScope
                     // 取り込んだシーン自体への出入りとアンロードは、登録がなくても動きます）。
                     // 実行時に作られたシーンはパスを持たないので、その場合だけ名前で指します
                     // （Build Settings にないため、Pop での読み直しはどちらにせよできません）。
-                    var reference = new BuiltinSceneReference(string.IsNullOrEmpty(scene.path) ? scene.name : scene.path);
+                    var reference = new BuiltinSceneReference(
+                        string.IsNullOrEmpty(scene.path) ? scene.name : scene.path
+                    );
                     var handle = new AdoptedLoadedScene(scene);
                     var entry = new SceneEntry(reference, null, null)
                     {
@@ -676,11 +891,20 @@ namespace SceneScope
                         LoadedEntrypoint = handle.Entrypoint,
                     };
                     var context = entry.LoadedEntrypoint?.CreateEnterContext(
-                        reference, SceneTransitionMode.Reset, null, null, null);
+                        reference,
+                        SceneTransitionMode.Reset,
+                        null,
+                        null,
+                        null
+                    );
 
                     layerState.Stack.Add(entry);
                     handle.Activate();
-                    await InvokeEnterGuardedAsync(entry.LoadedEntrypoint, context, cancellationToken);
+                    await InvokeEnterGuardedAsync(
+                        entry.LoadedEntrypoint,
+                        context,
+                        cancellationToken
+                    );
 
                     succeeded = true;
                     return true;
@@ -703,7 +927,8 @@ namespace SceneScope
                 if (state.Stack.Count > 0)
                 {
                     throw new InvalidOperationException(
-                        "A scene has already been entered. TryEnterLoadedSceneAsync can only adopt a scene before any transition has run.");
+                        "A scene has already been entered. TryEnterLoadedSceneAsync can only adopt a scene before any transition has run."
+                    );
                 }
             }
         }
@@ -717,12 +942,14 @@ namespace SceneScope
         /// </summary>
         static SceneLifetimeScope FindAdoptableScope(Scene scene)
         {
-            if (!scene.IsValid() || !scene.isLoaded) return null;
+            if (!scene.IsValid() || !scene.isLoaded)
+                return null;
 
             foreach (var root in scene.GetRootGameObjects())
             {
                 var scope = root.GetComponentInChildren<SceneLifetimeScope>(true);
-                if (scope != null && scope.Container != null) return scope;
+                if (scope != null && scope.Container != null)
+                    return scope;
             }
 
             return null;
@@ -734,7 +961,8 @@ namespace SceneScope
             {
                 var layer = _layerOrder[i];
                 var state = _layers[layer];
-                if (state.Stack.Count > 0) return (layer, state);
+                if (state.Stack.Count > 0)
+                    return (layer, state);
             }
 
             return null;
@@ -754,14 +982,22 @@ namespace SceneScope
             return null;
         }
 
-        async UniTask ExitEntryAsync(SceneEntry entry, SceneTransitionMode mode, SceneReference to, CancellationToken cancellationToken)
+        async UniTask ExitEntryAsync(
+            SceneEntry entry,
+            SceneTransitionMode mode,
+            SceneReference to,
+            CancellationToken cancellationToken
+        )
         {
             if (entry.LoadedEntrypoint is { } entrypoint)
             {
                 _operationInProgress.Value = true;
                 try
                 {
-                    await entrypoint.ExitAsync(new SceneExitContext(entry.Scene, mode, to), cancellationToken);
+                    await entrypoint.ExitAsync(
+                        new SceneExitContext(entry.Scene, mode, to),
+                        cancellationToken
+                    );
                 }
                 finally
                 {
@@ -770,9 +1006,14 @@ namespace SceneScope
             }
         }
 
-        async UniTask InvokeEnterGuardedAsync(SceneEntrypoint entrypoint, SceneEnterContext context, CancellationToken cancellationToken)
+        async UniTask InvokeEnterGuardedAsync(
+            SceneEntrypoint entrypoint,
+            SceneEnterContext context,
+            CancellationToken cancellationToken
+        )
         {
-            if (context is null) return;
+            if (context is null)
+                return;
 
             _operationInProgress.Value = true;
             try
@@ -787,7 +1028,8 @@ namespace SceneScope
 
         object CaptureStateGuarded(SceneEntrypoint entrypoint)
         {
-            if (entrypoint is null) return null;
+            if (entrypoint is null)
+                return null;
 
             _operationInProgress.Value = true;
             try
@@ -810,9 +1052,7 @@ namespace SceneScope
             {
                 await loaded.UnloadAsync();
             }
-            catch
-            {
-            }
+            catch { }
         }
 
         /// <summary>
@@ -842,7 +1082,8 @@ namespace SceneScope
             _transitioningLayer = layer;
             _progressSink.Reset();
             SetTransitionProgress(0f);
-            if (!_isTransitioningState.Value) _isTransitioningState.Value = true;
+            if (!_isTransitioningState.Value)
+                _isTransitioningState.Value = true;
         }
 
         /// <summary>
@@ -853,12 +1094,14 @@ namespace SceneScope
         {
             SetTransitionProgress(completed ? 1f : 0f);
             _transitioningLayer = null;
-            if (_isTransitioningState.Value) _isTransitioningState.Value = false;
+            if (_isTransitioningState.Value)
+                _isTransitioningState.Value = false;
         }
 
         void SetTransitionProgress(float value)
         {
-            if (_transitionProgressState.Value != value) _transitionProgressState.Value = value;
+            if (_transitionProgressState.Value != value)
+                _transitionProgressState.Value = value;
         }
 
         /// <summary>
@@ -878,9 +1121,12 @@ namespace SceneScope
 
             public void Report(float value)
             {
-                if (value < 0f) value = 0f;
-                else if (value > 1f) value = 1f;
-                if (value <= _reported) return;
+                if (value < 0f)
+                    value = 0f;
+                else if (value > 1f)
+                    value = 1f;
+                if (value <= _reported)
+                    return;
                 _reported = value;
                 _owner.SetTransitionProgress(value);
             }
@@ -894,12 +1140,20 @@ namespace SceneScope
         /// 今までどおり、どの本体処理も try ブロック（finally でゲートを手放すほう）に入る前に
         /// このメソッドを await しています。
         /// </summary>
-        async UniTask<ILoadedScene> LoadForTransitionAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
+        async UniTask<ILoadedScene> LoadForTransitionAsync(
+            SceneReference scene,
+            IInstaller paramInstaller,
+            CancellationToken cancellationToken
+        )
         {
             ILoadedScene loaded;
             try
             {
-                loaded = await LoadOrThrowReleasingGateOnFailureAsync(scene, paramInstaller, cancellationToken);
+                loaded = await LoadOrThrowReleasingGateOnFailureAsync(
+                    scene,
+                    paramInstaller,
+                    cancellationToken
+                );
             }
             catch
             {
@@ -918,7 +1172,10 @@ namespace SceneScope
         /// （登録されていないレイヤーなど）は、ゲートを手放してから例外を投げ直します。
         /// うまくいった場合は、ゲートを手放す役目は呼び出し側に移ります。
         /// </summary>
-        async UniTask<LayerState> AcquireGateAndResolveLayerAsync(SceneLayer layer, CancellationToken cancellationToken)
+        async UniTask<LayerState> AcquireGateAndResolveLayerAsync(
+            SceneLayer layer,
+            CancellationToken cancellationToken
+        )
         {
             await _gate.WaitAsync(cancellationToken);
             try
@@ -944,11 +1201,19 @@ namespace SceneScope
         /// 手放してはいけません。それ以外の例外（実際のロード失敗）では、このメソッドが自分で
         /// ゲートを手放してから投げ直します。
         /// </summary>
-        async UniTask<ILoadedScene> LoadOrThrowReleasingGateOnFailureAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
+        async UniTask<ILoadedScene> LoadOrThrowReleasingGateOnFailureAsync(
+            SceneReference scene,
+            IInstaller paramInstaller,
+            CancellationToken cancellationToken
+        )
         {
             try
             {
-                return await LoadWithCancellationRaceAsync(scene, paramInstaller, cancellationToken);
+                return await LoadWithCancellationRaceAsync(
+                    scene,
+                    paramInstaller,
+                    cancellationToken
+                );
             }
             catch (OperationCanceledException)
             {
@@ -977,7 +1242,11 @@ namespace SceneScope
         /// 競争に勝っても、結果が届き済みの場合は、このメソッドが届いたシーンの持ち主になって
         /// （遷移はそのシーンで進みます）、ハンドルが宙に浮くことはありません。
         /// </summary>
-        async UniTask<ILoadedScene> LoadWithCancellationRaceAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
+        async UniTask<ILoadedScene> LoadWithCancellationRaceAsync(
+            SceneReference scene,
+            IInstaller paramInstaller,
+            CancellationToken cancellationToken
+        )
         {
             var loadTask = _loader.LoadAsync(scene, paramInstaller, _progressSink);
 
@@ -993,7 +1262,10 @@ namespace SceneScope
             var (cancelSignal, registration) = cancellationToken.ToUniTask();
             try
             {
-                var (hasResultLeft, loaded) = await UniTask.WhenAny(completionSource.Task, cancelSignal);
+                var (hasResultLeft, loaded) = await UniTask.WhenAny(
+                    completionSource.Task,
+                    cancelSignal
+                );
                 if (hasResultLeft)
                 {
                     return loaded;
@@ -1028,9 +1300,11 @@ namespace SceneScope
 
             int _outcome = Pending;
 
-            public bool TryDeliver() => Interlocked.CompareExchange(ref _outcome, Delivered, Pending) == Pending;
+            public bool TryDeliver() =>
+                Interlocked.CompareExchange(ref _outcome, Delivered, Pending) == Pending;
 
-            public bool TryGiveUp() => Interlocked.CompareExchange(ref _outcome, GaveUp, Pending) == Pending;
+            public bool TryGiveUp() =>
+                Interlocked.CompareExchange(ref _outcome, GaveUp, Pending) == Pending;
         }
 
         /// <summary>
@@ -1042,7 +1316,11 @@ namespace SceneScope
         /// しても手放します（アンロード自体が失敗しても手放します。でないと Navigator が
         /// 永遠にロックされたままになってしまいます）。
         /// </summary>
-        async UniTaskVoid ObserveLoadOnceAsync(UniTask<ILoadedScene> loadTask, UniTaskCompletionSource<ILoadedScene> completionSource, LoadRaceState raceState)
+        async UniTaskVoid ObserveLoadOnceAsync(
+            UniTask<ILoadedScene> loadTask,
+            UniTaskCompletionSource<ILoadedScene> completionSource,
+            LoadRaceState raceState
+        )
         {
             ILoadedScene loaded;
             try
@@ -1082,13 +1360,16 @@ namespace SceneScope
         LayerState GetLayerStateOrThrow(SceneLayer layer)
         {
             if (!_layers.TryGetValue(layer, out var state))
-                throw new InvalidOperationException($"Layer '{layer}' is not registered. Call RegisterLayer first.");
+                throw new InvalidOperationException(
+                    $"Layer '{layer}' is not registered. Call RegisterLayer first."
+                );
             return state;
         }
 
         void ThrowIfDisposed()
         {
-            if (_disposed) throw new ObjectDisposedException(nameof(SceneNavigator));
+            if (_disposed)
+                throw new ObjectDisposedException(nameof(SceneNavigator));
         }
 
         void ThrowIfReentrantOperation()
@@ -1096,10 +1377,11 @@ namespace SceneScope
             if (_operationInProgress.Value)
             {
                 throw new InvalidOperationException(
-                    "A scene transition cannot be started from inside a scene lifecycle callback " +
-                    "(EnterAsync, ExitAsync, or CaptureState). The current transition already holds " +
-                    "the gate, so a nested transition would deadlock. Start the transition after the " +
-                    "current one has completed instead.");
+                    "A scene transition cannot be started from inside a scene lifecycle callback "
+                        + "(EnterAsync, ExitAsync, or CaptureState). The current transition already holds "
+                        + "the gate, so a nested transition would deadlock. Start the transition after the "
+                        + "current one has completed instead."
+                );
             }
         }
 

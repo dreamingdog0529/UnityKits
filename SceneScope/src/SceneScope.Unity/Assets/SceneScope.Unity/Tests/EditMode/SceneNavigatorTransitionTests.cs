@@ -33,8 +33,8 @@ namespace SceneScope.Tests.EditMode
         }
 
         static void Run(UniTask task) => task.GetAwaiter().GetResult();
-        static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
 
+        static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
 
         [Test]
         public void TransitionState_IdleByDefault()
@@ -57,16 +57,22 @@ namespace SceneScope.Tests.EditMode
             Assert.IsTrue(navigator.IsTransitioning);
             Assert.IsTrue(navigator.IsTransitioningState.Value);
             Assert.AreEqual(SceneLayer.Screen, navigator.TransitioningLayer);
-            Assert.AreEqual(0.5f, navigator.TransitionProgress,
-                "The fake reports 0.5 mid-load, and the navigator republishes it.");
+            Assert.AreEqual(
+                0.5f,
+                navigator.TransitionProgress,
+                "The fake reports 0.5 mid-load, and the navigator republishes it."
+            );
 
             loader.CompleteDeferredLoad(SceneB);
             Run(push);
 
             Assert.IsFalse(navigator.IsTransitioning);
             Assert.IsNull(navigator.TransitioningLayer);
-            Assert.AreEqual(1f, navigator.TransitionProgress,
-                "Progress is held at 1 after a successful transition.");
+            Assert.AreEqual(
+                1f,
+                navigator.TransitionProgress,
+                "Progress is held at 1 after a successful transition."
+            );
             Assert.AreSame(SceneB, navigator.Current);
         }
 
@@ -125,7 +131,6 @@ namespace SceneScope.Tests.EditMode
             Assert.IsNull(navigator.TransitioningLayer);
         }
 
-
         [Test]
         public void TryPop_WithSingleEntry_ReturnsFalseWithoutThrowing()
         {
@@ -162,7 +167,6 @@ namespace SceneScope.Tests.EditMode
             Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
         }
 
-
         [Test]
         public void ClearHistoryAsync_OnScreen_KeepsTopAndDropsHistory()
         {
@@ -177,7 +181,6 @@ namespace SceneScope.Tests.EditMode
             Assert.NotNull(loader.FindLoaded(SceneB));
             Assert.AreEqual(0, entryB.ExitContexts.Count, "The surviving top entry is not exited.");
         }
-
 
         [Test]
         public void Push_WhenCancelledDuringLoad_OrphanedLoadIsUnloadedAndGateReleased()
@@ -197,8 +200,10 @@ namespace SceneScope.Tests.EditMode
             // Navigator が、漏らさずにアンロードします。
             loader.CompleteDeferredLoad(SceneB);
 
-            Assert.IsNull(loader.FindLoaded(SceneB),
-                "The orphaned load must be unloaded by the navigator's cleanup.");
+            Assert.IsNull(
+                loader.FindLoaded(SceneB),
+                "The orphaned load must be unloaded by the navigator's cleanup."
+            );
             Assert.AreEqual(1, navigator.Depth);
             Assert.AreSame(SceneA, navigator.Current);
 

@@ -29,7 +29,10 @@ namespace SceneScope.TestFixtures
 
         public void Initialize()
         {
-            TestLifecycleRecorder.RecordStart(scope.gameObject.scene.name, resolver.ResolveOrDefault<TestParam>());
+            TestLifecycleRecorder.RecordStart(
+                scope.gameObject.scene.name,
+                resolver.ResolveOrDefault<TestParam>()
+            );
         }
 
         public void Dispose()

@@ -25,6 +25,7 @@ namespace SceneScope.Tests.EditMode
         }
 
         static void Run(UniTask task) => task.GetAwaiter().GetResult();
+
         static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
 
         [Test]
@@ -32,14 +33,19 @@ namespace SceneScope.Tests.EditMode
         {
             Assert.AreEqual(
                 new[] { SceneLayer.Screen, SceneLayer.Overlay },
-                navigator.RegisteredLayers.ToArray());
+                navigator.RegisteredLayers.ToArray()
+            );
 
             var custom = new SceneLayer("Custom");
-            navigator.RegisterLayer(custom, new LayerPolicy(PushBehavior.Stack, preserveOnPopDefault: false));
+            navigator.RegisterLayer(
+                custom,
+                new LayerPolicy(PushBehavior.Stack, preserveOnPopDefault: false)
+            );
 
             Assert.AreEqual(
                 new[] { SceneLayer.Screen, SceneLayer.Overlay, custom },
-                navigator.RegisteredLayers.ToArray());
+                navigator.RegisteredLayers.ToArray()
+            );
         }
 
         [Test]
@@ -51,7 +57,10 @@ namespace SceneScope.Tests.EditMode
             Run(navigator.PushAsync(SceneB));
             Run(navigator.PushAsync(SceneLayer.Overlay, SceneB));
 
-            Assert.AreEqual(new[] { SceneA, SceneB }, navigator.Layer(SceneLayer.Screen).Stack.ToArray());
+            Assert.AreEqual(
+                new[] { SceneA, SceneB },
+                navigator.Layer(SceneLayer.Screen).Stack.ToArray()
+            );
             Assert.AreEqual(new[] { SceneB }, navigator.Layer(SceneLayer.Overlay).Stack.ToArray());
         }
 

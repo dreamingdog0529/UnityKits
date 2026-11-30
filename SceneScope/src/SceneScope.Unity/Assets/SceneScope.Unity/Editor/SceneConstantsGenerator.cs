@@ -46,11 +46,14 @@ namespace SceneScope
                     SceneCatalogCache.BuiltinScenePaths,
                     SceneCatalogCache.AddressableSceneAddresses,
                     settings.NamespaceName,
-                    ClassName);
+                    ClassName
+                );
             }
             catch (ArgumentException exception)
             {
-                Debug.LogError($"[SceneScope] シーン定数を生成できませんでした。{exception.Message}");
+                Debug.LogError(
+                    $"[SceneScope] シーン定数を生成できませんでした。{exception.Message}"
+                );
                 return false;
             }
 
@@ -73,7 +76,8 @@ namespace SceneScope
         static void WriteAtomically(string path, string source)
         {
             var directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
 
             var tempPath = path + ".tmp";
             try
@@ -90,7 +94,8 @@ namespace SceneScope
             }
             finally
             {
-                if (File.Exists(tempPath)) File.Delete(tempPath);
+                if (File.Exists(tempPath))
+                    File.Delete(tempPath);
             }
         }
 
@@ -98,13 +103,17 @@ namespace SceneScope
         {
             var previousPath = settings.LastGeneratedFilePath;
             var projectRoot = Directory.GetParent(Application.dataPath).FullName;
-            if (!string.IsNullOrEmpty(previousPath) &&
-                !string.Equals(previousPath, outputPath, StringComparison.Ordinal) &&
-                SceneConstantsOutputPath.IsPathUnderAssets(projectRoot, previousPath) &&
-                File.Exists(previousPath))
+            if (
+                !string.IsNullOrEmpty(previousPath)
+                && !string.Equals(previousPath, outputPath, StringComparison.Ordinal)
+                && SceneConstantsOutputPath.IsPathUnderAssets(projectRoot, previousPath)
+                && File.Exists(previousPath)
+            )
             {
                 AssetDatabase.DeleteAsset(previousPath);
-                Debug.Log($"[SceneScope] 出力先が変わったため、前の定数ファイル {previousPath} を削除しました。");
+                Debug.Log(
+                    $"[SceneScope] 出力先が変わったため、前の定数ファイル {previousPath} を削除しました。"
+                );
             }
 
             if (!string.Equals(previousPath, outputPath, StringComparison.Ordinal))

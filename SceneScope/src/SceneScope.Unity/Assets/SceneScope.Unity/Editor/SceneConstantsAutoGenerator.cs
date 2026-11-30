@@ -21,14 +21,19 @@ namespace SceneScope
             AddressableAssetSettings.OnModificationGlobal += OnAddressablesChanged;
         }
 
-        static void OnAddressablesChanged(AddressableAssetSettings settings, AddressableAssetSettings.ModificationEvent modificationEvent, object data)
+        static void OnAddressablesChanged(
+            AddressableAssetSettings settings,
+            AddressableAssetSettings.ModificationEvent modificationEvent,
+            object data
+        )
         {
             Schedule();
         }
 
         internal static void Schedule()
         {
-            if (_scheduled) return;
+            if (_scheduled)
+                return;
             _scheduled = true;
             EditorApplication.delayCall += Run;
         }
@@ -38,8 +43,10 @@ namespace SceneScope
             _scheduled = false;
 
             var settings = SceneConstantsSettings.instance;
-            if (!settings.AutoGenerate) return;
-            if (!File.Exists(settings.OutputFilePath)) return;
+            if (!settings.AutoGenerate)
+                return;
+            if (!File.Exists(settings.OutputFilePath))
+                return;
 
             SceneConstantsGenerator.Generate();
         }
@@ -47,11 +54,19 @@ namespace SceneScope
 
     internal sealed class SceneConstantsAssetPostprocessor : AssetPostprocessor
     {
-        static void OnPostprocessAllAssets(string[] importedAssets, string[] deletedAssets, string[] movedAssets, string[] movedFromAssetPaths)
+        static void OnPostprocessAllAssets(
+            string[] importedAssets,
+            string[] deletedAssets,
+            string[] movedAssets,
+            string[] movedFromAssetPaths
+        )
         {
-            var sceneTouched = importedAssets.Concat(deletedAssets).Concat(movedAssets)
+            var sceneTouched = importedAssets
+                .Concat(deletedAssets)
+                .Concat(movedAssets)
                 .Any(path => path.EndsWith(".unity"));
-            if (sceneTouched) SceneConstantsAutoGenerator.Schedule();
+            if (sceneTouched)
+                SceneConstantsAutoGenerator.Schedule();
         }
     }
 }

@@ -23,7 +23,8 @@ namespace SceneScope.Tests.EditMode
         readonly HashSet<SceneReference> _failOnUnload = new();
         readonly HashSet<SceneReference> _throwEntrypointOnNextLoad = new();
         readonly HashSet<SceneReference> _deferredLoads = new();
-        readonly Dictionary<SceneReference, UniTaskCompletionSource<ILoadedScene>> _pendingLoads = new();
+        readonly Dictionary<SceneReference, UniTaskCompletionSource<ILoadedScene>> _pendingLoads =
+            new();
         readonly Dictionary<SceneReference, int> _loadCounts = new();
         readonly List<FakeLoadedScene> _loaded = new();
 
@@ -77,17 +78,23 @@ namespace SceneScope.Tests.EditMode
         {
             foreach (var handle in _loaded)
             {
-                if (handle.Reference == scene) return handle;
+                if (handle.Reference == scene)
+                    return handle;
             }
             return null;
         }
 
-        public UniTask<ILoadedScene> LoadAsync(SceneReference scene, IInstaller paramInstaller, IProgress<float> progress)
+        public UniTask<ILoadedScene> LoadAsync(
+            SceneReference scene,
+            IInstaller paramInstaller,
+            IProgress<float> progress
+        )
         {
             if (_failOnLoad.Contains(scene))
             {
                 return UniTask.FromException<ILoadedScene>(
-                    new SceneLoadException($"Load failed (injected): {scene}"));
+                    new SceneLoadException($"Load failed (injected): {scene}")
+                );
             }
 
             // ロードの途中の、決まった値です。（遅らせた）ロードの最中に、Navigator の
@@ -109,10 +116,15 @@ namespace SceneScope.Tests.EditMode
             _loadCounts[scene] = _loadCounts.TryGetValue(scene, out var count) ? count + 1 : 1;
             var throwEntrypoint = _throwEntrypointOnNextLoad.Remove(scene);
             var handle = new FakeLoadedScene(
-                this, scene, _entrypoints.TryGetValue(scene, out var entrypoint) ? entrypoint : null,
+                this,
+                scene,
+                _entrypoints.TryGetValue(scene, out var entrypoint) ? entrypoint : null,
                 throwEntrypoint
-                    ? new InvalidOperationException($"Entrypoint resolution failed (injected): {scene}")
-                    : null);
+                    ? new InvalidOperationException(
+                        $"Entrypoint resolution failed (injected): {scene}"
+                    )
+                    : null
+            );
             _loaded.Add(handle);
             return handle;
         }
@@ -131,7 +143,12 @@ namespace SceneScope.Tests.EditMode
         readonly Exception _entrypointException;
         bool _entrypointExceptionThrown;
 
-        internal FakeLoadedScene(FakeSceneLoader owner, SceneReference reference, SceneEntrypoint entrypoint, Exception entrypointException = null)
+        internal FakeLoadedScene(
+            FakeSceneLoader owner,
+            SceneReference reference,
+            SceneEntrypoint entrypoint,
+            Exception entrypointException = null
+        )
         {
             _owner = owner;
             Reference = reference;
@@ -164,7 +181,9 @@ namespace SceneScope.Tests.EditMode
         {
             if (_owner.IsUnloadFailing(Reference))
             {
-                return UniTask.FromException(new SceneLoadException($"Unload failed (injected): {Reference}"));
+                return UniTask.FromException(
+                    new SceneLoadException($"Unload failed (injected): {Reference}")
+                );
             }
 
             Unloaded = true;

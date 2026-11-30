@@ -10,6 +10,6 @@ namespace SceneScope
         /// Push のときに何もアンロードしません。下のシーンはロードされたまま下に重なります
         /// （<see cref="SceneLayer.Overlay"/> の既定です）。
         /// </summary>
-        Stack
+        Stack,
     }
 }

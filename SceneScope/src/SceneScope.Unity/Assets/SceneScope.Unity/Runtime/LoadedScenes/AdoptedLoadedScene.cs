@@ -41,7 +41,8 @@ namespace SceneScope
 
         public async UniTask UnloadAsync()
         {
-            if (!Scene.IsValid() || !Scene.isLoaded) return;
+            if (!Scene.IsValid() || !Scene.isLoaded)
+                return;
 
             var scene = Scene;
             // ロードされている最後の1つはアンロードできないので、先に空の受け皿シーンを

@@ -14,7 +14,10 @@ namespace SceneScope
         SceneEntrypoint _entrypoint;
         bool _entrypointResolved;
 
-        public AddressableLoadedScene(AsyncOperationHandle<SceneInstance> handle, SceneInstance instance)
+        public AddressableLoadedScene(
+            AsyncOperationHandle<SceneInstance> handle,
+            SceneInstance instance
+        )
         {
             _handle = handle;
             _instance = instance;

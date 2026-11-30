@@ -40,7 +40,11 @@ namespace SceneScope.Tests.EditMode
 
             Run(navigator.PushAsync(SceneLayer.Overlay, SceneB, "second"));
 
-            Assert.AreEqual(1, loader.LoadCounts[SceneB], "The preserved scene must not be loaded again.");
+            Assert.AreEqual(
+                1,
+                loader.LoadCounts[SceneB],
+                "The preserved scene must not be loaded again."
+            );
             Assert.AreEqual(2, navigator.Layer(SceneLayer.Overlay).Depth);
             var context = entryB.EnterContexts[^1];
             Assert.AreEqual(SceneTransitionMode.Push, context.Mode);
@@ -57,7 +61,10 @@ namespace SceneScope.Tests.EditMode
 
             Run(navigator.ResetToAsync(SceneLayer.Overlay, SceneC));
 
-            Assert.IsNull(loader.FindLoaded(SceneB), "ResetTo unloads the layer's preserved scenes.");
+            Assert.IsNull(
+                loader.FindLoaded(SceneB),
+                "ResetTo unloads the layer's preserved scenes."
+            );
             Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
         }
 
@@ -71,7 +78,10 @@ namespace SceneScope.Tests.EditMode
 
             Run(navigator.ClearHistoryAsync(SceneLayer.Overlay));
 
-            Assert.IsNull(loader.FindLoaded(SceneB), "ClearHistory unloads the layer's preserved scenes.");
+            Assert.IsNull(
+                loader.FindLoaded(SceneB),
+                "ClearHistory unloads the layer's preserved scenes."
+            );
             Assert.NotNull(loader.FindLoaded(SceneA), "The top entry is untouched.");
             Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
         }
@@ -87,7 +97,11 @@ namespace SceneScope.Tests.EditMode
 
             Run(navigator.PushAsync(SceneLayer.Overlay, SceneB, "second"));
 
-            Assert.AreEqual(1, loader.LoadCounts[SceneB], "The preserved scene is reused, not reloaded.");
+            Assert.AreEqual(
+                1,
+                loader.LoadCounts[SceneB],
+                "The preserved scene is reused, not reloaded."
+            );
             Assert.AreEqual("second", entryB.EnterContexts[^1].Param);
         }
 

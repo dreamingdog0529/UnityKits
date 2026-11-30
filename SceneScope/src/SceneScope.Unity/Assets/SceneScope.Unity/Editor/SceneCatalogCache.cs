@@ -58,13 +58,25 @@ namespace SceneScope
         /// シーンの Build Settings への登録状態を、アセットの GUID かパスで探します
         /// （GUID を先に試します）。Build Settings にまったく登録されていなければ <c>false</c> を返します。
         /// </summary>
-        public static bool TryGetBuildSettingsRegistration(string guid, string path, out BuildSettingsRegistration registration)
+        public static bool TryGetBuildSettingsRegistration(
+            string guid,
+            string path,
+            out BuildSettingsRegistration registration
+        )
         {
             EnsureSubscribed();
             EnsureBuiltinIndexBuilt();
 
-            if (!string.IsNullOrEmpty(guid) && _builtinScenesByGuid.TryGetValue(guid, out registration)) return true;
-            if (!string.IsNullOrEmpty(path) && _builtinScenesByPath.TryGetValue(path, out registration)) return true;
+            if (
+                !string.IsNullOrEmpty(guid)
+                && _builtinScenesByGuid.TryGetValue(guid, out registration)
+            )
+                return true;
+            if (
+                !string.IsNullOrEmpty(path)
+                && _builtinScenesByPath.TryGetValue(path, out registration)
+            )
+                return true;
 
             registration = default;
             return false;
@@ -79,8 +91,16 @@ namespace SceneScope
             EnsureSubscribed();
             EnsureAddressableIndexBuilt();
 
-            if (!string.IsNullOrEmpty(guid) && _addressableAddressesByGuid.TryGetValue(guid, out address)) return true;
-            if (!string.IsNullOrEmpty(path) && _addressableAddressesByPath.TryGetValue(path, out address)) return true;
+            if (
+                !string.IsNullOrEmpty(guid)
+                && _addressableAddressesByGuid.TryGetValue(guid, out address)
+            )
+                return true;
+            if (
+                !string.IsNullOrEmpty(path)
+                && _addressableAddressesByPath.TryGetValue(path, out address)
+            )
+                return true;
 
             address = null;
             return false;
@@ -88,7 +108,8 @@ namespace SceneScope
 
         static void EnsureSubscribed()
         {
-            if (_subscribed) return;
+            if (_subscribed)
+                return;
             _subscribed = true;
             EditorBuildSettings.sceneListChanged += OnBuiltinScenesChanged;
             AddressableAssetSettings.OnModificationGlobal += OnAddressablesChanged;
@@ -101,7 +122,11 @@ namespace SceneScope
             _builtinScenesByPath = null;
         }
 
-        static void OnAddressablesChanged(AddressableAssetSettings settings, AddressableAssetSettings.ModificationEvent evt, object data)
+        static void OnAddressablesChanged(
+            AddressableAssetSettings settings,
+            AddressableAssetSettings.ModificationEvent evt,
+            object data
+        )
         {
             _addressableSceneAddresses = null;
             _addressableAddressesByGuid = null;
@@ -112,15 +137,16 @@ namespace SceneScope
         {
             // パスごと渡します。同名のシーンが別フォルダーにあっても、定数生成と
             // 実行時参照の両方で区別できるようにするためです。
-            return EditorBuildSettings.scenes
-                .Where(scene => scene.enabled)
+            return EditorBuildSettings
+                .scenes.Where(scene => scene.enabled)
                 .Select(scene => scene.path)
                 .ToArray();
         }
 
         static void EnsureBuiltinIndexBuilt()
         {
-            if (_builtinScenesByGuid != null) return;
+            if (_builtinScenesByGuid != null)
+                return;
 
             var byGuid = new Dictionary<string, BuildSettingsRegistration>();
             var byPath = new Dictionary<string, BuildSettingsRegistration>();
@@ -137,7 +163,8 @@ namespace SceneScope
         static IReadOnlyList<string> BuildAddressableSceneAddresses()
         {
             var settings = AddressableAssetSettingsDefaultObject.Settings;
-            if (settings == null) return Array.Empty<string>();
+            if (settings == null)
+                return Array.Empty<string>();
 
             var entries = new List<AddressableAssetEntry>();
             settings.GetAllAssets(entries, false, null, entry => entry.IsScene);
@@ -146,7 +173,8 @@ namespace SceneScope
 
         static void EnsureAddressableIndexBuilt()
         {
-            if (_addressableAddressesByGuid != null) return;
+            if (_addressableAddressesByGuid != null)
+                return;
 
             var byGuid = new Dictionary<string, string>();
             var byPath = new Dictionary<string, string>();

@@ -31,7 +31,11 @@ namespace SceneScope
 
         public bool IsRestored => Mode is SceneTransitionMode.Back;
 
-        private protected SceneEnterContext(SceneReference scene, SceneTransitionMode mode, SceneReference from)
+        private protected SceneEnterContext(
+            SceneReference scene,
+            SceneTransitionMode mode,
+            SceneReference from
+        )
         {
             Scene = scene;
             Mode = mode;
@@ -65,7 +69,8 @@ namespace SceneScope
             SceneTransitionMode mode,
             SceneReference from,
             TParam param,
-            TState? restoredState)
+            TState? restoredState
+        )
             : base(scene, mode, from)
         {
             Param = param;

@@ -10,8 +10,13 @@ namespace SceneScope.Tests.EditMode
     {
         const string ProjectRoot = "/project";
 
-        static bool TryResolve(string outputFolder, out string relativeFolder)
-            => SceneConstantsOutputPath.TryResolveFolder(ProjectRoot, outputFolder, out relativeFolder, out _);
+        static bool TryResolve(string outputFolder, out string relativeFolder) =>
+            SceneConstantsOutputPath.TryResolveFolder(
+                ProjectRoot,
+                outputFolder,
+                out relativeFolder,
+                out _
+            );
 
         [Test]
         public void AcceptsFolderUnderAssets()

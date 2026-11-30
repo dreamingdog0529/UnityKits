@@ -38,11 +38,16 @@ namespace SceneScope.Tests.EditMode
 
         public Func<UniTask<BackInputResult>> BackInputHook { get; set; }
 
-        public override async UniTask EnterAsync(SceneEnterContext<string, FakeSceneState> context, CancellationToken cancellationToken)
+        public override async UniTask EnterAsync(
+            SceneEnterContext<string, FakeSceneState> context,
+            CancellationToken cancellationToken
+        )
         {
             EnterContexts.Add(context);
-            if (EnterHook is not null) await EnterHook();
-            if (EnterException is not null) throw EnterException;
+            if (EnterHook is not null)
+                await EnterHook();
+            if (EnterException is not null)
+                throw EnterException;
         }
 
         public override FakeSceneState CaptureState()
@@ -51,14 +56,20 @@ namespace SceneScope.Tests.EditMode
             return StateToCapture;
         }
 
-        public override async UniTask ExitAsync(SceneExitContext context, CancellationToken cancellationToken)
+        public override async UniTask ExitAsync(
+            SceneExitContext context,
+            CancellationToken cancellationToken
+        )
         {
             ExitContexts.Add(context);
-            if (ExitHook is not null) await ExitHook();
-            if (ExitException is not null) throw ExitException;
+            if (ExitHook is not null)
+                await ExitHook();
+            if (ExitException is not null)
+                throw ExitException;
         }
 
-        public override UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken)
-            => BackInputHook is not null ? BackInputHook() : UniTask.FromResult(BackInputToReturn);
+        public override UniTask<BackInputResult> HandleBackInputAsync(
+            CancellationToken cancellationToken
+        ) => BackInputHook is not null ? BackInputHook() : UniTask.FromResult(BackInputToReturn);
     }
 }

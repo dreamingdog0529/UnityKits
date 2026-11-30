@@ -17,7 +17,10 @@ namespace SceneScope.Tests.EditMode
             public SceneEnterContext<string, TestState> Entered { get; private set; }
             public TestState StateToCapture { get; set; }
 
-            public override UniTask EnterAsync(SceneEnterContext<string, TestState> context, CancellationToken cancellationToken)
+            public override UniTask EnterAsync(
+                SceneEnterContext<string, TestState> context,
+                CancellationToken cancellationToken
+            )
             {
                 Entered = context;
                 return UniTask.CompletedTask;
@@ -28,8 +31,10 @@ namespace SceneScope.Tests.EditMode
 
         sealed class MinimalEntrypoint : SceneEntrypoint<EmptySceneParam, EmptySceneState>
         {
-            public override UniTask EnterAsync(SceneEnterContext<EmptySceneParam, EmptySceneState> context, CancellationToken cancellationToken)
-                => UniTask.CompletedTask;
+            public override UniTask EnterAsync(
+                SceneEnterContext<EmptySceneParam, EmptySceneState> context,
+                CancellationToken cancellationToken
+            ) => UniTask.CompletedTask;
 
             public override EmptySceneState CaptureState() => default;
         }
@@ -42,8 +47,15 @@ namespace SceneScope.Tests.EditMode
         {
             SceneEntrypoint entrypoint = new FakeEntrypoint();
 
-            var context = (SceneEnterContext<string, TestState>)entrypoint.CreateEnterContext(
-                SceneA, SceneTransitionMode.Back, SceneB, "param", new TestState { Value = 42 });
+            var context =
+                (SceneEnterContext<string, TestState>)
+                    entrypoint.CreateEnterContext(
+                        SceneA,
+                        SceneTransitionMode.Back,
+                        SceneB,
+                        "param",
+                        new TestState { Value = 42 }
+                    );
 
             Assert.AreEqual(SceneA, context.Scene);
             Assert.AreEqual(SceneTransitionMode.Back, context.Mode);
@@ -58,8 +70,15 @@ namespace SceneScope.Tests.EditMode
         {
             SceneEntrypoint entrypoint = new FakeEntrypoint();
 
-            var context = (SceneEnterContext<string, TestState>)entrypoint.CreateEnterContext(
-                SceneA, SceneTransitionMode.Push, null, "param", null);
+            var context =
+                (SceneEnterContext<string, TestState>)
+                    entrypoint.CreateEnterContext(
+                        SceneA,
+                        SceneTransitionMode.Push,
+                        null,
+                        "param",
+                        null
+                    );
 
             Assert.IsNull(context.RestoredState);
             Assert.IsFalse(context.IsRestored);
@@ -70,8 +89,9 @@ namespace SceneScope.Tests.EditMode
         {
             SceneEntrypoint entrypoint = new FakeEntrypoint();
 
-            Assert.Throws<InvalidOperationException>(() => entrypoint.CreateEnterContext(
-                SceneA, SceneTransitionMode.Push, null, 123, null));
+            Assert.Throws<InvalidOperationException>(() =>
+                entrypoint.CreateEnterContext(SceneA, SceneTransitionMode.Push, null, 123, null)
+            );
         }
 
         [Test]
@@ -79,8 +99,15 @@ namespace SceneScope.Tests.EditMode
         {
             SceneEntrypoint entrypoint = new FakeEntrypoint();
 
-            Assert.Throws<InvalidOperationException>(() => entrypoint.CreateEnterContext(
-                SceneA, SceneTransitionMode.Back, null, "param", "not-a-state"));
+            Assert.Throws<InvalidOperationException>(() =>
+                entrypoint.CreateEnterContext(
+                    SceneA,
+                    SceneTransitionMode.Back,
+                    null,
+                    "param",
+                    "not-a-state"
+                )
+            );
         }
 
         [Test]
@@ -89,7 +116,12 @@ namespace SceneScope.Tests.EditMode
             var entrypoint = new FakeEntrypoint();
             SceneEntrypoint untyped = entrypoint;
             var context = untyped.CreateEnterContext(
-                SceneA, SceneTransitionMode.Push, null, "param", null);
+                SceneA,
+                SceneTransitionMode.Push,
+                null,
+                "param",
+                null
+            );
 
             untyped.InvokeEnterAsync(context, CancellationToken.None).GetAwaiter().GetResult();
 
@@ -112,7 +144,10 @@ namespace SceneScope.Tests.EditMode
         {
             SceneEntrypoint entrypoint = new MinimalEntrypoint();
 
-            var result = entrypoint.HandleBackInputAsync(CancellationToken.None).GetAwaiter().GetResult();
+            var result = entrypoint
+                .HandleBackInputAsync(CancellationToken.None)
+                .GetAwaiter()
+                .GetResult();
 
             Assert.AreEqual(BackInputResult.GoBack, result);
         }
@@ -124,7 +159,8 @@ namespace SceneScope.Tests.EditMode
             var context = new SceneExitContext(SceneA, SceneTransitionMode.Push, SceneB);
 
             Assert.DoesNotThrow(() =>
-                entrypoint.ExitAsync(context, CancellationToken.None).GetAwaiter().GetResult());
+                entrypoint.ExitAsync(context, CancellationToken.None).GetAwaiter().GetResult()
+            );
         }
     }
 }

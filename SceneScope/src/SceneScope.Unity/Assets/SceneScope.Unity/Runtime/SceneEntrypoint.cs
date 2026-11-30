@@ -14,14 +14,10 @@ namespace SceneScope
     }
 
     /// <summary>パラメータを受け取らないシーンのための、印代わりのパラメータ型です。</summary>
-    public readonly struct EmptySceneParam
-    {
-    }
+    public readonly struct EmptySceneParam { }
 
     /// <summary>状態を覚えないシーンのための、印代わりの状態型です。</summary>
-    public readonly struct EmptySceneState
-    {
-    }
+    public readonly struct EmptySceneState { }
 
     /// <summary>
     /// シーンの入り口です。VContainer 自体のエントリポイントとは違って、
@@ -39,8 +35,10 @@ namespace SceneScope
     public abstract class SceneEntrypoint
     {
         /// <summary>遷移でシーンがアンロードされる直前に呼ばれます。</summary>
-        public virtual UniTask ExitAsync(SceneExitContext context, CancellationToken cancellationToken)
-            => UniTask.CompletedTask;
+        public virtual UniTask ExitAsync(
+            SceneExitContext context,
+            CancellationToken cancellationToken
+        ) => UniTask.CompletedTask;
 
         /// <summary>
         /// 戻る入力（ESC など）へのシーンの答えで、
@@ -49,10 +47,14 @@ namespace SceneScope
         /// シーン側の処理（ポーズダイアログを開くなど）をしたい場合は上書きして、処理できたら
         /// <see cref="BackInputResult.Consumed"/> を返してください。
         /// </summary>
-        public virtual UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken)
-            => UniTask.FromResult(BackInputResult.GoBack);
+        public virtual UniTask<BackInputResult> HandleBackInputAsync(
+            CancellationToken cancellationToken
+        ) => UniTask.FromResult(BackInputResult.GoBack);
 
-        internal abstract UniTask InvokeEnterAsync(SceneEnterContext context, CancellationToken cancellationToken);
+        internal abstract UniTask InvokeEnterAsync(
+            SceneEnterContext context,
+            CancellationToken cancellationToken
+        );
 
         internal abstract object InvokeCaptureState();
 
@@ -61,7 +63,8 @@ namespace SceneScope
             SceneTransitionMode mode,
             SceneReference from,
             object param,
-            object restoredState);
+            object restoredState
+        );
     }
 
     /// <summary>
@@ -77,7 +80,10 @@ namespace SceneScope
         /// アンロードされたあとに Pop で戻ってきたときは、
         /// <see cref="SceneEnterContext{TParam, TState}.RestoredState"/> から組み直してください。
         /// </summary>
-        public abstract UniTask EnterAsync(SceneEnterContext<TParam, TState> context, CancellationToken cancellationToken);
+        public abstract UniTask EnterAsync(
+            SceneEnterContext<TParam, TState> context,
+            CancellationToken cancellationToken
+        );
 
         /// <summary>
         /// 「Push 時にアンロードするレイヤー」（<see cref="SceneLayer.Screen"/> など）で、
@@ -87,12 +93,16 @@ namespace SceneScope
         /// </summary>
         public abstract TState CaptureState();
 
-        internal sealed override UniTask InvokeEnterAsync(SceneEnterContext context, CancellationToken cancellationToken)
+        internal sealed override UniTask InvokeEnterAsync(
+            SceneEnterContext context,
+            CancellationToken cancellationToken
+        )
         {
             if (context is not SceneEnterContext<TParam, TState> typed)
             {
                 throw new InvalidOperationException(
-                    $"Enter context type mismatch for {context.Scene}: expected {typeof(SceneEnterContext<TParam, TState>)}, actual {context.GetType()}");
+                    $"Enter context type mismatch for {context.Scene}: expected {typeof(SceneEnterContext<TParam, TState>)}, actual {context.GetType()}"
+                );
             }
 
             return EnterAsync(typed, cancellationToken);
@@ -105,19 +115,22 @@ namespace SceneScope
             SceneTransitionMode mode,
             SceneReference from,
             object param,
-            object restoredState)
+            object restoredState
+        )
         {
             if (param is not null && param is not TParam)
             {
                 throw new InvalidOperationException(
-                    $"Parameter type mismatch for {scene}: expected {typeof(TParam)}, actual {param.GetType()}. " +
-                    "Push the scene with a parameter of the type its entrypoint declares.");
+                    $"Parameter type mismatch for {scene}: expected {typeof(TParam)}, actual {param.GetType()}. "
+                        + "Push the scene with a parameter of the type its entrypoint declares."
+                );
             }
 
             if (restoredState is not null && restoredState is not TState)
             {
                 throw new InvalidOperationException(
-                    $"Restored state type mismatch for {scene}: expected {typeof(TState)}, actual {restoredState.GetType()}");
+                    $"Restored state type mismatch for {scene}: expected {typeof(TState)}, actual {restoredState.GetType()}"
+                );
             }
 
             return new SceneEnterContext<TParam, TState>(
@@ -125,7 +138,8 @@ namespace SceneScope
                 mode,
                 from,
                 param is null ? default : (TParam)param,
-                restoredState is null ? (TState?)null : (TState)restoredState);
+                restoredState is null ? (TState?)null : (TState)restoredState
+            );
         }
     }
 }

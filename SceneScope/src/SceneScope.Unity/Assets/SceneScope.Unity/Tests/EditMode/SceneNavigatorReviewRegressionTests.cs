@@ -32,6 +32,7 @@ namespace SceneScope.Tests.EditMode
         }
 
         static void Run(UniTask task) => task.GetAwaiter().GetResult();
+
         static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
 
         // I1: ライフサイクルコールバックの中からの遷移は、デッドロックではなく明示的な例外にする。
@@ -56,8 +57,10 @@ namespace SceneScope.Tests.EditMode
 
             Run(navigator.PushAsync(SceneB));
 
-            Assert.IsInstanceOf<InvalidOperationException>(inner,
-                "A transition requested from inside a lifecycle callback must fail explicitly, not wait on the gate forever.");
+            Assert.IsInstanceOf<InvalidOperationException>(
+                inner,
+                "A transition requested from inside a lifecycle callback must fail explicitly, not wait on the gate forever."
+            );
             Assert.AreSame(SceneB, navigator.Current);
             Assert.AreEqual(2, navigator.Depth);
         }
@@ -103,8 +106,15 @@ namespace SceneScope.Tests.EditMode
             source.TrySetResult(BackInputResult.GoBack);
 
             Assert.IsTrue(Run(first));
-            Assert.IsTrue(Run(second), "The second call's target was already popped by the first call, so the press counts as handled.");
-            Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth, "Two concurrent back inputs must not pop two entries.");
+            Assert.IsTrue(
+                Run(second),
+                "The second call's target was already popped by the first call, so the press counts as handled."
+            );
+            Assert.AreEqual(
+                1,
+                navigator.Layer(SceneLayer.Overlay).Depth,
+                "Two concurrent back inputs must not pop two entries."
+            );
             Assert.AreSame(SceneB, navigator.Layer(SceneLayer.Overlay).Current);
             Assert.AreEqual(1, entryC.ExitContexts.Count);
             Assert.AreEqual(0, entryB.ExitContexts.Count);
@@ -124,7 +134,10 @@ namespace SceneScope.Tests.EditMode
             Assert.AreEqual(2, navigator.Depth);
             Assert.AreSame(SceneB, navigator.Current);
 
-            Assert.IsTrue(Run(navigator.TryPopAsync()), "The gate must be free and the loaded target handle must be kept for a retry.");
+            Assert.IsTrue(
+                Run(navigator.TryPopAsync()),
+                "The gate must be free and the loaded target handle must be kept for a retry."
+            );
             Assert.AreEqual(1, navigator.Depth);
             Assert.AreSame(SceneA, navigator.Current);
         }
@@ -139,13 +152,19 @@ namespace SceneScope.Tests.EditMode
 
             Assert.Throws<SceneLoadException>(() => Run(navigator.PopAsync()));
 
-            Assert.NotNull(loader.FindLoaded(SceneB), "A scene whose unload failed must stay tracked.");
+            Assert.NotNull(
+                loader.FindLoaded(SceneB),
+                "A scene whose unload failed must stay tracked."
+            );
             Assert.AreSame(SceneA, navigator.Current);
 
             loader.ClearUnloadFailure(SceneB);
             Run(navigator.ResetToAsync(SceneC));
 
-            Assert.IsNull(loader.FindLoaded(SceneB), "A later ResetTo retries the unload of the tracked scene.");
+            Assert.IsNull(
+                loader.FindLoaded(SceneB),
+                "A later ResetTo retries the unload of the tracked scene."
+            );
         }
 
         [Test]
@@ -157,7 +176,9 @@ namespace SceneScope.Tests.EditMode
             Run(navigator.PopAsync(SceneLayer.Overlay));
             loader.FailOnUnload(SceneC);
 
-            Assert.Throws<SceneLoadException>(() => Run(navigator.ClearHistoryAsync(SceneLayer.Overlay)));
+            Assert.Throws<SceneLoadException>(() =>
+                Run(navigator.ClearHistoryAsync(SceneLayer.Overlay))
+            );
             Assert.NotNull(loader.FindLoaded(SceneC));
 
             loader.ClearUnloadFailure(SceneC);
@@ -180,7 +201,10 @@ namespace SceneScope.Tests.EditMode
             Run(navigator.PushAsync(SceneB));
 
             Assert.AreSame(SceneB, navigator.Current);
-            Assert.IsNull(loader.FindLoaded(SceneA), "The retry unloads the previous scene whose handle was kept.");
+            Assert.IsNull(
+                loader.FindLoaded(SceneA),
+                "The retry unloads the previous scene whose handle was kept."
+            );
         }
 
         // M1: 入場コールバックが例外を投げても、遷移自体は確定済みという契約を固定する。

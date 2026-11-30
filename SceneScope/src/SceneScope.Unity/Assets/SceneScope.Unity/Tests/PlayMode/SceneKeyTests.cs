@@ -6,7 +6,8 @@ namespace SceneScope.Tests
 {
     public class SceneKeyTests
     {
-        const string UnregisteredBuiltinScenePath = "Assets/Tests/Scenes/SceneScopeTests_NonExistentScene.unity";
+        const string UnregisteredBuiltinScenePath =
+            "Assets/Tests/Scenes/SceneScopeTests_NonExistentScene.unity";
 
         [Test]
         public void ToSceneReference_Builtin_ReturnsBuiltinSceneReference()
@@ -106,7 +107,9 @@ namespace SceneScope.Tests
         [Test]
         public void UnsafeReason_NotInMaps_IsReservedAndNeverProducedByRuntimeApi()
         {
-            Assert.IsTrue(Enum.IsDefined(typeof(SceneKey.UnsafeReason), SceneKey.UnsafeReason.NotInMaps));
+            Assert.IsTrue(
+                Enum.IsDefined(typeof(SceneKey.UnsafeReason), SceneKey.UnsafeReason.NotInMaps)
+            );
 
             var observedReasons = new[]
             {
@@ -115,9 +118,11 @@ namespace SceneScope.Tests
                 SceneKey.FromBuiltin(null).GetUnsafeReason(),
                 SceneKey.FromAddressable(TestSceneNames.AddressableSceneAddress).GetUnsafeReason(),
                 SceneKey.FromAddressable(null).GetUnsafeReason(),
-                default(SceneKey).GetUnsafeReason()
+                default(SceneKey).GetUnsafeReason(),
             };
-            Assert.IsFalse(Array.Exists(observedReasons, reason => reason == SceneKey.UnsafeReason.NotInMaps));
+            Assert.IsFalse(
+                Array.Exists(observedReasons, reason => reason == SceneKey.UnsafeReason.NotInMaps)
+            );
         }
 
         [Test]
