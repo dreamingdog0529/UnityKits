@@ -92,7 +92,7 @@ NuGet は `MasterSheet.Core`（必須）と、使うストアに合わせて `Ma
 機能ごとのデバッグ状態、操作できる要素、エンティティを、デバッグ用スナップショットへ同じ形で出すための契約（インターフェースと DTO）です。
 
 ```json
-"com.dreamingdog0529.debug-contracts": "https://github.com/dreamingdog0529/UnityKits.git?path=/DebugContracts/DebugContracts.Unity/Assets/DebugContracts.Unity"
+"com.dreamingdog0529.debug-contracts": "https://github.com/dreamingdog0529/UnityKits.git?path=/DebugContracts/src/DebugContracts.Unity/Assets/DebugContracts.Unity"
 ```
 
 System.Text.Json 8.0.5（NuGet）を、プロジェクトを開く前に NuGetForUnity で復元しておく必要があります。

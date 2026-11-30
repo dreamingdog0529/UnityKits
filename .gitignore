@@ -25,9 +25,9 @@ SceneScope/SceneScope.Unity/*.slnx
 MasterSheet/src/MasterSheet.Unity/*.csproj
 MasterSheet/src/MasterSheet.Unity/*.sln
 MasterSheet/src/MasterSheet.Unity/*.slnx
-DebugContracts/DebugContracts.Unity/*.csproj
-DebugContracts/DebugContracts.Unity/*.sln
-DebugContracts/DebugContracts.Unity/*.slnx
+DebugContracts/src/DebugContracts.Unity/*.csproj
+DebugContracts/src/DebugContracts.Unity/*.sln
+DebugContracts/src/DebugContracts.Unity/*.slnx
 EaseChain/src/EaseChain.Unity/*.csproj
 EaseChain/src/EaseChain.Unity/*.sln
 EaseChain/src/EaseChain.Unity/*.slnx
