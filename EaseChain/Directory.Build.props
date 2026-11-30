@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Authors>dreamingdog0529</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/dreamingdog0529/EaseChain</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/dreamingdog0529/EaseChain</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>easechain;tween;easing;unity</PackageTags>
+  </PropertyGroup>
+</Project>

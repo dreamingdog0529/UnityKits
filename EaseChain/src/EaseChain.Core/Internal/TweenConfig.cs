@@ -1,0 +1,22 @@
+using System;
+
+namespace EaseChain.Internal
+{
+    internal struct TweenConfig<TValue, TInterpolator>
+        where TInterpolator : struct, ITweenInterpolator<TValue>
+    {
+        public TValue From;
+        public TValue To;
+        public float Duration;
+        public float Delay;
+        public Ease Ease;
+        public Func<float, float> CustomEase;
+        public int Loops;
+        public LoopType LoopType;
+        public bool Relative;
+        public bool Unscaled;
+        public bool HasConflictKey;
+        public object ConflictTarget;
+        public int ConflictProperty;
+    }
+}
