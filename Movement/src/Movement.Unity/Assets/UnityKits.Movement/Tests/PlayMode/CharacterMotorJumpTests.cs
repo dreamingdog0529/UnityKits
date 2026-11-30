@@ -198,7 +198,6 @@ namespace UnityKits.Movement.Tests
             Assert.That(maxY, Is.LessThan(2.25f));
             Assert.That(maxY, Is.GreaterThan(2f));
             Assert.That(motor.IsGrounded, Is.True);
-
         }
 
         [UnityTest]

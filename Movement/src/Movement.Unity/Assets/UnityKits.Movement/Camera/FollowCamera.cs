@@ -6,13 +6,26 @@ namespace UnityKits.Movement.Camera
     // 壁があると球キャストで距離を詰めて、手前に寄る。
     public sealed class FollowCamera : MonoBehaviour
     {
-        [SerializeField] private Transform _target;
-        [SerializeField] private float _distance = 5f;
-        [SerializeField] private float _yawDegrees;
-        [SerializeField] private float _pitchDegrees = 20f;
-        [SerializeField] private LayerMask _collisionLayers = Physics.DefaultRaycastLayers;
-        [SerializeField] private float _collisionRadius = 0.2f;
-        [SerializeField] private float _collisionMargin = 0.05f;
+        [SerializeField]
+        private Transform _target;
+
+        [SerializeField]
+        private float _distance = 5f;
+
+        [SerializeField]
+        private float _yawDegrees;
+
+        [SerializeField]
+        private float _pitchDegrees = 20f;
+
+        [SerializeField]
+        private LayerMask _collisionLayers = Physics.DefaultRaycastLayers;
+
+        [SerializeField]
+        private float _collisionRadius = 0.2f;
+
+        [SerializeField]
+        private float _collisionMargin = 0.05f;
 
         public Transform Target
         {
@@ -71,9 +84,23 @@ namespace UnityKits.Movement.Camera
                 // 対象からカメラの望む位置へ球を転がし、ぶつかったら手前に寄せる。
                 // キャスト開始時点でめり込んでいる相手は PhysX が無視する。
                 var direction = offset / desiredDistance;
-                if (Physics.SphereCast(_target.position, _collisionRadius, direction, out var hit, desiredDistance, _collisionLayers, QueryTriggerInteraction.Ignore))
+                if (
+                    Physics.SphereCast(
+                        _target.position,
+                        _collisionRadius,
+                        direction,
+                        out var hit,
+                        desiredDistance,
+                        _collisionLayers,
+                        QueryTriggerInteraction.Ignore
+                    )
+                )
                 {
-                    resolvedDistance = FollowCameraMath.ResolveDistance(desiredDistance, hit.distance, _collisionMargin);
+                    resolvedDistance = FollowCameraMath.ResolveDistance(
+                        desiredDistance,
+                        hit.distance,
+                        _collisionMargin
+                    );
                 }
 
                 transform.position = _target.position + direction * resolvedDistance;

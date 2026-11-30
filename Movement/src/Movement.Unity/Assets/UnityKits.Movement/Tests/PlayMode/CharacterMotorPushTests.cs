@@ -122,7 +122,6 @@ namespace UnityKits.Movement.Tests
             // 質量1のキャラクターの荷重（質量×重力）で、重力の無い板が下へ加速する。
             Assert.That(slab.transform.position.y, Is.LessThan(-0.6f));
             Assert.That(motor.IsGrounded, Is.True);
-
         }
 
         [UnityTest]

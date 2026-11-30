@@ -62,7 +62,12 @@ namespace UnityKits.Movement.Box3D.Tests
             return platform;
         }
 
-        private GameObject CreateDynamicBox(Vector3 position, Vector3 size, float mass, float gravityScale = 1f)
+        private GameObject CreateDynamicBox(
+            Vector3 position,
+            Vector3 size,
+            float mass,
+            float gravityScale = 1f
+        )
         {
             var box = Box3DScene.CreateMirroredDynamicBox(position, size, mass, gravityScale);
             _created.Add(box);
@@ -229,7 +234,11 @@ namespace UnityKits.Movement.Box3D.Tests
             // 段差の試行が棄却される限り、本来の移動では触れない。
             CreateBox(new Vector3(3.5f, 0.225f, 0f), new Vector3(5f, 0.45f, 4f));
             CreateBox(new Vector3(1.3f, 1.32f, 0f), new Vector3(0.7f, 0.06f, 0.7f));
-            var box = CreateDynamicBox(new Vector3(1.3f, 1.6f, 0f), new Vector3(0.5f, 0.5f, 0.5f), 0.25f);
+            var box = CreateDynamicBox(
+                new Vector3(1.3f, 1.6f, 0f),
+                new Vector3(0.5f, 0.5f, 0.5f),
+                0.25f
+            );
 
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return Box3DScene.WaitSteps(3);
@@ -244,7 +253,12 @@ namespace UnityKits.Movement.Box3D.Tests
         {
             // 重力の無い板。モーターの荷重だけで下がることを見るため、
             // 原典と同じく板自身の重力は切る。
-            var slab = CreateDynamicBox(new Vector3(0f, -0.5f, 0f), new Vector3(4f, 1f, 4f), 1f, 0f);
+            var slab = CreateDynamicBox(
+                new Vector3(0f, -0.5f, 0f),
+                new Vector3(4f, 1f, 4f),
+                1f,
+                0f
+            );
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return Box3DScene.WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.True);

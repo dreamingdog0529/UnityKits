@@ -7,11 +7,20 @@ namespace UnityKits.Movement.Input
     // 移動は毎フレーム読み、ジャンプとしゃがみは押下・解放のイベントで渡す。
     public sealed class MotorInput : MonoBehaviour
     {
-        [SerializeField] private CharacterMotor _motor;
-        [SerializeField] private InputActionReference _moveAction;
-        [SerializeField] private InputActionReference _jumpAction;
-        [SerializeField] private InputActionReference _crouchAction;
-        [SerializeField] private bool _crouchToggle = true;
+        [SerializeField]
+        private CharacterMotor _motor;
+
+        [SerializeField]
+        private InputActionReference _moveAction;
+
+        [SerializeField]
+        private InputActionReference _jumpAction;
+
+        [SerializeField]
+        private InputActionReference _crouchAction;
+
+        [SerializeField]
+        private bool _crouchToggle = true;
 
         public CharacterMotor Motor
         {

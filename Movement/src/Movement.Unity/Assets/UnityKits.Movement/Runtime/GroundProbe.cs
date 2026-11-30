@@ -16,7 +16,15 @@ namespace UnityKits.Movement
         // 触れた面の素性。中核が台の追跡や荷重で使う内部用。
         internal IMotorSurface Surface { get; }
 
-        internal GroundInfo(bool found, Vector3 point, Vector3 normal, Collider collider, float slopeDegrees, bool isWalkable, IMotorSurface surface = null)
+        internal GroundInfo(
+            bool found,
+            Vector3 point,
+            Vector3 normal,
+            Collider collider,
+            float slopeDegrees,
+            bool isWalkable,
+            IMotorSurface surface = null
+        )
         {
             Found = found;
             Point = point;
@@ -27,7 +35,8 @@ namespace UnityKits.Movement
             Surface = surface;
         }
 
-        public static GroundInfo None => new GroundInfo(false, Vector3.zero, Vector3.up, null, 0f, false);
+        public static GroundInfo None =>
+            new GroundInfo(false, Vector3.zero, Vector3.up, null, 0f, false);
     }
 
     // カプセルの下端球から真下へ探査し、歩ける地面かどうかまで判定する。
@@ -54,18 +63,41 @@ namespace UnityKits.Movement
 
         // バックエンドを指定しない探査の受け口が使う既定。除外する相手は無く、
         // 素性は PhysX の面として解決される。
-        private static readonly IMovementBackend _defaultBackend = new PhysXMovementBackend(null, new HashSet<Collider>());
+        private static readonly IMovementBackend _defaultBackend = new PhysXMovementBackend(
+            null,
+            new HashSet<Collider>()
+        );
 
-        public static GroundInfo Probe(Vector3 capsuleCenter, float radius, float height, float probeDistance, MotorSettings settings)
+        public static GroundInfo Probe(
+            Vector3 capsuleCenter,
+            float radius,
+            float height,
+            float probeDistance,
+            MotorSettings settings
+        )
         {
             return Probe(_defaultBackend, capsuleCenter, radius, height, probeDistance, settings);
         }
 
-        public static GroundInfo Probe(IMovementBackend backend, Vector3 capsuleCenter, float radius, float height, float probeDistance, MotorSettings settings)
+        public static GroundInfo Probe(
+            IMovementBackend backend,
+            Vector3 capsuleCenter,
+            float radius,
+            float height,
+            float probeDistance,
+            MotorSettings settings
+        )
         {
             var bottomCenter = capsuleCenter - Vector3.up * (height * 0.5f - radius);
             var origin = bottomCenter + Vector3.up * Lift;
-            var count = backend.CastSphere(origin, radius - RadiusShrink, Vector3.down, probeDistance + Lift, settings, _hits);
+            var count = backend.CastSphere(
+                origin,
+                radius - RadiusShrink,
+                Vector3.down,
+                probeDistance + Lift,
+                settings,
+                _hits
+            );
 
             var feetY = capsuleCenter.y - height * 0.5f;
             var bestWalkable = -1;
@@ -85,7 +117,15 @@ namespace UnityKits.Movement
 
                 // 接地点が足元より大きく上にあるヒットは、横の角や縁へのめり込み由来なので候補にしない。
                 // 歩ける斜面でも接地点は足元より少し上になり得るため、許容量は斜面限界から決める。
-                var tolerance = radius * (1f - Mathf.Cos(candidate.Surface.GetSlopeLimitDegrees(settings) * Mathf.Deg2Rad)) + AboveFeetBaseMargin;
+                var tolerance =
+                    radius
+                        * (
+                            1f
+                            - Mathf.Cos(
+                                candidate.Surface.GetSlopeLimitDegrees(settings) * Mathf.Deg2Rad
+                            )
+                        )
+                    + AboveFeetBaseMargin;
                 if (candidate.Point.y > feetY + tolerance)
                 {
                     continue;
@@ -100,7 +140,10 @@ namespace UnityKits.Movement
                 // 角への接触が、より下にある歩ける面を隠すことがあるため、
                 // 歩けるもののうち最も近いものを優先する。
                 var candidateSlope = Vector3.Angle(candidate.Normal, Vector3.up);
-                if (candidateSlope <= candidate.Surface.GetSlopeLimitDegrees(settings) && candidate.Distance < bestWalkableDistance)
+                if (
+                    candidateSlope <= candidate.Surface.GetSlopeLimitDegrees(settings)
+                    && candidate.Distance < bestWalkableDistance
+                )
                 {
                     bestWalkableDistance = candidate.Distance;
                     bestWalkable = i;
@@ -130,12 +173,33 @@ namespace UnityKits.Movement
                 }
             }
 
-            return new GroundInfo(true, hit.Point, hit.Normal, hit.Surface.Collider, slopeDegrees, isWalkable, hit.Surface);
+            return new GroundInfo(
+                true,
+                hit.Point,
+                hit.Normal,
+                hit.Surface.Collider,
+                slopeDegrees,
+                isWalkable,
+                hit.Surface
+            );
         }
 
-        private static bool HasSupportBelow(IMovementBackend backend, Vector3 origin, MotorSettings settings)
+        private static bool HasSupportBelow(
+            IMovementBackend backend,
+            Vector3 origin,
+            MotorSettings settings
+        )
         {
-            if (!CastDown(backend, origin, settings.PerchOffset, settings.PerchAdditionalHeight + Lift, settings, out var hit))
+            if (
+                !CastDown(
+                    backend,
+                    origin,
+                    settings.PerchOffset,
+                    settings.PerchAdditionalHeight + Lift,
+                    settings,
+                    out var hit
+                )
+            )
             {
                 return false;
             }
@@ -161,7 +225,14 @@ namespace UnityKits.Movement
             return settings.SlopeLimitDegrees;
         }
 
-        private static bool CastDown(IMovementBackend backend, Vector3 origin, float radius, float distance, MotorSettings settings, out MotorHit closest)
+        private static bool CastDown(
+            IMovementBackend backend,
+            Vector3 origin,
+            float radius,
+            float distance,
+            MotorSettings settings,
+            out MotorHit closest
+        )
         {
             var count = backend.CastSphere(origin, radius, Vector3.down, distance, settings, _hits);
 

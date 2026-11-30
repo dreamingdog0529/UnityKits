@@ -63,7 +63,10 @@ namespace UnityKits.Movement.NavMesh.Tests
         {
             var follower = CreateFollower();
 
-            Assert.That(follower.RemainingDistance(new Vector3(0f, 0f, 0f)), Is.EqualTo(10f).Within(0.01f));
+            Assert.That(
+                follower.RemainingDistance(new Vector3(0f, 0f, 0f)),
+                Is.EqualTo(10f).Within(0.01f)
+            );
         }
 
         [Test]
@@ -71,7 +74,10 @@ namespace UnityKits.Movement.NavMesh.Tests
         {
             var follower = CreateFollower();
 
-            Assert.That(follower.RemainingDistance(new Vector3(0f, 1f, 0f)), Is.EqualTo(10f).Within(0.01f));
+            Assert.That(
+                follower.RemainingDistance(new Vector3(0f, 1f, 0f)),
+                Is.EqualTo(10f).Within(0.01f)
+            );
         }
 
         [Test]

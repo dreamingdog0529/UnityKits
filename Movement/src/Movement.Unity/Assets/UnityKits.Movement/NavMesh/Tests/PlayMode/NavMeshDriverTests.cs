@@ -38,9 +38,22 @@ namespace UnityKits.Movement.Tests
         {
             var sources = new List<NavMeshBuildSource>();
             var bounds = new Bounds(Vector3.zero, new Vector3(80f, 10f, 80f));
-            NavMeshBuilder.CollectSources(bounds, ~0, NavMeshCollectGeometry.PhysicsColliders, 0, new List<NavMeshBuildMarkup>(), sources);
+            NavMeshBuilder.CollectSources(
+                bounds,
+                ~0,
+                NavMeshCollectGeometry.PhysicsColliders,
+                0,
+                new List<NavMeshBuildMarkup>(),
+                sources
+            );
             var settings = UnityEngine.AI.NavMesh.GetSettingsByID(0);
-            var data = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
+            var data = NavMeshBuilder.BuildNavMeshData(
+                settings,
+                sources,
+                bounds,
+                Vector3.zero,
+                Quaternion.identity
+            );
             UnityEngine.AI.NavMesh.AddNavMeshData(data);
         }
 
@@ -82,7 +95,10 @@ namespace UnityKits.Movement.Tests
             }
 
             Assert.That(driver.IsNavigating, Is.False);
-            var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), new Vector2(5f, 0f));
+            var distance = Vector2.Distance(
+                new Vector2(motor.transform.position.x, motor.transform.position.z),
+                new Vector2(5f, 0f)
+            );
             Assert.That(distance, Is.LessThan(0.5f));
         }
 
@@ -98,7 +114,10 @@ namespace UnityKits.Movement.Tests
             Assert.That(driver.IsNavigating, Is.False);
 
             yield return WaitSteps(20);
-            var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), Vector2.zero);
+            var distance = Vector2.Distance(
+                new Vector2(motor.transform.position.x, motor.transform.position.z),
+                Vector2.zero
+            );
             Assert.That(distance, Is.LessThan(0.1f));
         }
 
@@ -149,7 +168,10 @@ namespace UnityKits.Movement.Tests
             Assert.That(driver.IsNavigating, Is.False);
             // 溝に落ちていない（中心の高さが床の上を保ったまま）。
             Assert.That(minY, Is.GreaterThan(0f));
-            var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), new Vector2(7f, 0f));
+            var distance = Vector2.Distance(
+                new Vector2(motor.transform.position.x, motor.transform.position.z),
+                new Vector2(7f, 0f)
+            );
             Assert.That(distance, Is.LessThan(0.5f));
         }
     }

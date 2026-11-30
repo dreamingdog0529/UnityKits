@@ -6,8 +6,11 @@ namespace UnityKits.Movement
     // 差分はモーター側に溜まり、次の物理ステップで変位として消費される。
     public sealed class RootMotionDriver : MonoBehaviour
     {
-        [SerializeField] private CharacterMotor _motor;
-        [SerializeField] private Animator _animator;
+        [SerializeField]
+        private CharacterMotor _motor;
+
+        [SerializeField]
+        private Animator _animator;
 
         public CharacterMotor Motor
         {

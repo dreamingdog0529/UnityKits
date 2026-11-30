@@ -6,7 +6,11 @@ namespace UnityKits.Movement
     internal static class PhysicsPusher
     {
         // 押す側の水平速度のうち、相手へ渡るぶんを返す。鉛直成分は渡さない。
-        public static Vector3 DeltaVelocityForPush(Vector3 pusherVelocity, float pusherMass, float targetMass)
+        public static Vector3 DeltaVelocityForPush(
+            Vector3 pusherVelocity,
+            float pusherMass,
+            float targetMass
+        )
         {
             var planar = new Vector3(pusherVelocity.x, 0f, pusherVelocity.z);
             return planar * (pusherMass / (pusherMass + targetMass));

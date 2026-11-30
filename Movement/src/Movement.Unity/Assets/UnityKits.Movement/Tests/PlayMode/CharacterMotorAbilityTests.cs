@@ -46,7 +46,10 @@ namespace UnityKits.Movement.Tests
                 StepStartOverride.Add(step.VelocityOverrideActive);
             }
 
-            public override void AccumulateDisplacement(in AbilityStep step, ref Vector3 displacement)
+            public override void AccumulateDisplacement(
+                in AbilityStep step,
+                ref Vector3 displacement
+            )
             {
                 DisplacementCount++;
                 DisplacementOverride.Add(step.VelocityOverrideActive);
@@ -77,9 +80,7 @@ namespace UnityKits.Movement.Tests
             }
         }
 
-        private sealed class OtherAbility : MovementAbility
-        {
-        }
+        private sealed class OtherAbility : MovementAbility { }
 
         // テレポートの知らせの中で、指定したアビリティを取り外す観察用アビリティ。
         private sealed class RemovingProbeAbility : MovementAbility
@@ -149,7 +150,10 @@ namespace UnityKits.Movement.Tests
             return obj.AddComponent<CharacterMotor>();
         }
 
-        private CharacterMotor CreateConfiguredMotor(Vector3 position, System.Action<MotorSettings> configure)
+        private CharacterMotor CreateConfiguredMotor(
+            Vector3 position,
+            System.Action<MotorSettings> configure
+        )
         {
             var obj = new GameObject("Motor");
             _created.Add(obj);
@@ -655,9 +659,8 @@ namespace UnityKits.Movement.Tests
 
         private sealed class DerivedLocomotionAbility : LocomotionAbility
         {
-            public DerivedLocomotionAbility(LocomotionSettings settings) : base(settings)
-            {
-            }
+            public DerivedLocomotionAbility(LocomotionSettings settings)
+                : base(settings) { }
         }
 
         [UnityTest]

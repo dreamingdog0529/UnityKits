@@ -185,7 +185,8 @@ namespace UnityKits.Movement.Tests
             {
                 CreateBox(
                     new Vector3(0f, 0.1f + 0.2f * i, 0f),
-                    new Vector3(3.6f, 0.2f, 4.7f - 0.7f * i));
+                    new Vector3(3.6f, 0.2f, 4.7f - 0.7f * i)
+                );
             }
 
             // 基準として、階段の無い場所で同じ距離を平地横断する。
@@ -232,14 +233,21 @@ namespace UnityKits.Movement.Tests
             }
 
             Assert.That(crossed, Is.True, "階段を渡り切れなかった");
-            Assert.That(maxBackwardDrift, Is.LessThanOrEqualTo(0.05f),
-                "入力と逆方向への後退が発生した");
+            Assert.That(
+                maxBackwardDrift,
+                Is.LessThanOrEqualTo(0.05f),
+                "入力と逆方向への後退が発生した"
+            );
             // 階段の横断が平地より大幅に遅くならないこと（段差処理が水平速度を
             // 食う退行の検出）。物理ステップ差を許すため 1.5 倍 + 10 を上限とする。
-            Assert.That(stairSteps, Is.LessThanOrEqualTo(flatSteps * 1.5f + 10f),
-                "階段の横断が平地に比べて遅すぎる");
+            Assert.That(
+                stairSteps,
+                Is.LessThanOrEqualTo(flatSteps * 1.5f + 10f),
+                "階段の横断が平地に比べて遅すぎる"
+            );
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
         }
+
         [UnityTest]
         public IEnumerator StepDown_EscapesCornerOverlapOnNarrowTread()
         {
@@ -248,7 +256,8 @@ namespace UnityKits.Movement.Tests
             {
                 CreateBox(
                     new Vector3(0f, 0.1f + 0.2f * i, 0f),
-                    new Vector3(3.6f, 0.2f, 4.7f - 0.7f * i));
+                    new Vector3(3.6f, 0.2f, 4.7f - 0.7f * i)
+                );
             }
 
             // 4 段目（天面 1.0）の北側の踏み面に、軸が上の段の蹴込み面から
@@ -275,8 +284,11 @@ namespace UnityKits.Movement.Tests
             }
 
             Assert.That(escaped, Is.True, "角へのめり込みから抜け出せなかった");
-            Assert.That(maxBackwardDrift, Is.LessThanOrEqualTo(0.05f),
-                "入力と逆方向への後退が発生した");
+            Assert.That(
+                maxBackwardDrift,
+                Is.LessThanOrEqualTo(0.05f),
+                "入力と逆方向への後退が発生した"
+            );
 
             // 接地判定は落下中にも先行して立つため、着地が落ち着くまで待つ。
             motor.Move(Vector2.zero);

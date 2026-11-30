@@ -65,7 +65,9 @@ namespace UnityKits.Movement.Box3D.Tests
             // 鏡の部品は存在するが、まだ Awake が走っておらずワールドも無い。
             // 保存されたシーンでモーターが鏡より先に目覚める場合にあたる。
             var mirror = Box3DScene.CreateMirroredBoxInactive(
-                new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
+                new Vector3(0f, -0.5f, 0f),
+                new Vector3(10f, 1f, 10f)
+            );
             _created.Add(mirror);
 
             var obj = new GameObject("Motor");
@@ -84,8 +86,12 @@ namespace UnityKits.Movement.Box3D.Tests
 
             var ids = new ShapeId[8];
             var count = Box3DWorld.Instance.World.OverlapShape(
-                motor.transform.position, new float3[] { float3.zero }, 0.1f,
-                backend.CreateFilter(motor.Settings), ids);
+                motor.transform.position,
+                new float3[] { float3.zero },
+                0.1f,
+                backend.CreateFilter(motor.Settings),
+                ids
+            );
 
             var motorSurfaces = 0;
             for (var i = 0; i < count; i++)
@@ -105,15 +111,22 @@ namespace UnityKits.Movement.Box3D.Tests
         {
             var motor = CreateMotor(new Vector3(0f, 5f, 0f));
             var backend = (Box3DMovementBackend)motor.Backend;
-            var box = Box3DScene.CreateMirroredBox(new Vector3(0f, 0f, 0f), new Vector3(10f, 1f, 10f));
+            var box = Box3DScene.CreateMirroredBox(
+                new Vector3(0f, 0f, 0f),
+                new Vector3(10f, 1f, 10f)
+            );
             _created.Add(box);
             var over = box.AddComponent<SlopeLimitOverride>();
             over.SlopeLimitDegrees = 65f;
 
             var ids = new ShapeId[8];
             var count = Box3DWorld.Instance.World.OverlapShape(
-                new Vector3(0f, 0f, 0f), new float3[] { float3.zero }, 0.1f,
-                backend.CreateFilter(motor.Settings), ids);
+                new Vector3(0f, 0f, 0f),
+                new float3[] { float3.zero },
+                0.1f,
+                backend.CreateFilter(motor.Settings),
+                ids
+            );
 
             Assert.That(count, Is.GreaterThanOrEqualTo(1));
             var surface = backend.ResolveSurface(ids[0]);
@@ -141,8 +154,12 @@ namespace UnityKits.Movement.Box3D.Tests
 
             var ids = new ShapeId[8];
             var count = Box3DWorld.Instance.World.OverlapShape(
-                new Vector3(0f, 0f, 0f), new float3[] { float3.zero }, 0.1f,
-                backend.CreateFilter(motor.Settings), ids);
+                new Vector3(0f, 0f, 0f),
+                new float3[] { float3.zero },
+                0.1f,
+                backend.CreateFilter(motor.Settings),
+                ids
+            );
 
             Assert.That(count, Is.GreaterThanOrEqualTo(1));
             var surface = backend.ResolveSurface(ids[0]);

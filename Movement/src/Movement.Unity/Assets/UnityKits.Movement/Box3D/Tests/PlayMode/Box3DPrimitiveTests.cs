@@ -52,8 +52,14 @@ namespace UnityKits.Movement.Box3D.Tests
 
             var hits = new MotorHit[8];
             var count = motor.Backend.CastCapsule(
-                new Vector3(0f, 3.5f, 0f), new Vector3(0f, 2.5f, 0f), 0.5f,
-                Vector3.down, 5f, motor.Settings, hits);
+                new Vector3(0f, 3.5f, 0f),
+                new Vector3(0f, 2.5f, 0f),
+                0.5f,
+                Vector3.down,
+                5f,
+                motor.Settings,
+                hits
+            );
 
             Assert.That(count, Is.EqualTo(1));
             Assert.That(hits[0].Point.y, Is.EqualTo(0.5f).Within(0.02f));
@@ -70,7 +76,12 @@ namespace UnityKits.Movement.Box3D.Tests
 
             var hits = new MotorHit[8];
             var count = motor.Backend.CastRay(
-                new Vector3(0f, 3f, 0f), Vector3.down, 5f, motor.Settings, hits);
+                new Vector3(0f, 3f, 0f),
+                Vector3.down,
+                5f,
+                motor.Settings,
+                hits
+            );
 
             Assert.That(count, Is.EqualTo(1));
             Assert.That(hits[0].Point.y, Is.EqualTo(0.5f).Within(0.02f));
@@ -86,8 +97,12 @@ namespace UnityKits.Movement.Box3D.Tests
 
             var surfaces = new IMotorSurface[8];
             var count = motor.Backend.OverlapCapsule(
-                new Vector3(0f, 1.7f, 0f), new Vector3(0f, 0.7f, 0f), 0.5f,
-                motor.Settings, surfaces);
+                new Vector3(0f, 1.7f, 0f),
+                new Vector3(0f, 0.7f, 0f),
+                0.5f,
+                motor.Settings,
+                surfaces
+            );
 
             Assert.That(count, Is.EqualTo(1));
             Assert.That(surfaces[0].Collider, Is.SameAs(box.GetComponent<BoxCollider>()));
@@ -101,8 +116,12 @@ namespace UnityKits.Movement.Box3D.Tests
 
             var surfaces = new IMotorSurface[8];
             var overlapCount = motor.Backend.OverlapCapsule(
-                new Vector3(0f, 3.5f, 0f), new Vector3(0f, 2.5f, 0f), 0.5f,
-                motor.Settings, surfaces);
+                new Vector3(0f, 3.5f, 0f),
+                new Vector3(0f, 2.5f, 0f),
+                0.5f,
+                motor.Settings,
+                surfaces
+            );
             Assert.That(overlapCount, Is.EqualTo(0));
 
             var box = CreateBox(new Vector3(0f, 0f, 0f), new Vector3(10f, 1f, 10f));
@@ -111,8 +130,14 @@ namespace UnityKits.Movement.Box3D.Tests
 
             var hits = new MotorHit[8];
             var castCount = motor.Backend.CastCapsule(
-                new Vector3(0f, 3.5f, 0f), new Vector3(0f, 2.5f, 0f), 0.5f,
-                Vector3.down, 5f, motor.Settings, hits);
+                new Vector3(0f, 3.5f, 0f),
+                new Vector3(0f, 2.5f, 0f),
+                0.5f,
+                Vector3.down,
+                5f,
+                motor.Settings,
+                hits
+            );
             Assert.That(castCount, Is.EqualTo(0));
         }
     }
