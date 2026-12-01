@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using SignalRouter.AdapterSdk;
 
 namespace SignalRouter.Adapter.Unity
@@ -9,9 +10,10 @@ namespace SignalRouter.Adapter.Unity
 
         protected INodeRegistry Registry => _registry ?? throw new InvalidOperationException("The node source is not attached.");
 
-        public void Attach(IBootstrapRegistry bootstrap, INodeRegistry registry)
+        [SuppressMessage("Naming", "CA1725", Justification = "引数名は具象クラスの公開 API の一部（名前付き引数と ArgumentNullException.ParamName）であり、互換を保つためインターフェース側の名前には合わせない。")]
+        public void Attach(IBootstrapRegistry bootstrap, INodeRegistry nodeRegistry)
         {
-            _registry = registry ?? throw new ArgumentNullException(nameof(registry));
+            _registry = nodeRegistry ?? throw new ArgumentNullException(nameof(nodeRegistry));
             RegisterBootstrap(bootstrap ?? throw new ArgumentNullException(nameof(bootstrap)));
         }
 

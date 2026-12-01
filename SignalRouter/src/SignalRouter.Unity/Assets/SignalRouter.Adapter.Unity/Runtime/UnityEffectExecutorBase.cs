@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Contracts;
 
@@ -10,7 +11,8 @@ namespace SignalRouter.Adapter.Unity
 
         protected IEffectCompletionSink CompletionSink => _sink ?? throw new InvalidOperationException("The executor is not attached.");
 
-        public void Attach(IEffectCompletionSink sink) => _sink = sink ?? throw new ArgumentNullException(nameof(sink));
+        [SuppressMessage("Naming", "CA1725", Justification = "引数名は具象クラスの公開 API の一部（名前付き引数と ArgumentNullException.ParamName）であり、互換を保つためインターフェース側の名前には合わせない。")]
+        public void Attach(IEffectCompletionSink completionSink) => _sink = completionSink ?? throw new ArgumentNullException(nameof(completionSink));
 
         public virtual void Detach() => _sink = null;
 

@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using SignalRouter.AdapterSdk;
 
 namespace SignalRouter.Adapter.Unity
@@ -9,7 +10,8 @@ namespace SignalRouter.Adapter.Unity
 
         protected IIngressSink Sink => _sink ?? throw new InvalidOperationException("The ingress source is not attached.");
 
-        public void Attach(IIngressSink sink) => _sink = sink ?? throw new ArgumentNullException(nameof(sink));
+        [SuppressMessage("Naming", "CA1725", Justification = "引数名は具象クラスの公開 API の一部（名前付き引数と ArgumentNullException.ParamName）であり、互換を保つためインターフェース側の名前には合わせない。")]
+        public void Attach(IIngressSink ingressSink) => _sink = ingressSink ?? throw new ArgumentNullException(nameof(ingressSink));
 
         public virtual void Detach() => _sink = null;
 
