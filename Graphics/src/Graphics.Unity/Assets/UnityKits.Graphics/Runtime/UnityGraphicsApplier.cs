@@ -7,11 +7,7 @@ namespace UnityKits.Graphics
     {
         public void ApplyResolution(int width, int height, bool isFullScreen)
         {
-            Screen.SetResolution(
-                width,
-                height,
-                isFullScreen ? FullScreenMode.ExclusiveFullScreen : FullScreenMode.Windowed
-            );
+            Screen.SetResolution(width, height, isFullScreen ? FullScreenMode.ExclusiveFullScreen : FullScreenMode.Windowed);
         }
 
         public void ApplyQualityLevel(int qualityLevel)
