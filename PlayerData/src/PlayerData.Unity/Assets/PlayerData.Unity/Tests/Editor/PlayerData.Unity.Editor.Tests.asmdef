@@ -18,7 +18,8 @@
         "MemoryPack.Core.dll",
         "System.Collections.Immutable.dll",
         "Newtonsoft.Json.dll",
-        "nunit.framework.dll"
+        "nunit.framework.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [

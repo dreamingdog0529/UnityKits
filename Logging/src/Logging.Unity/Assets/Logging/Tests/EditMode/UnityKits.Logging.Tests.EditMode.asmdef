@@ -5,21 +5,7 @@
         "UnityKits.Logging",
         "R3.Unity",
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner",
-        "UnityKits.Logging.Adapters.PlayerData",
-        "UnityKits.Logging.Adapters.SceneScope",
-        "UnityKits.Logging.Adapters.Movement",
-        "UnityKits.Logging.Adapters.Time",
-        "UnityKits.Logging.Adapters.Graphics",
-        "UnityKits.Logging.Adapters.RefinedUGUI",
-        "UnityKits.Logging.Adapters.DebugContracts",
-        "PlayerData.Unity",
-        "SceneScope.Unity",
-        "UnityKits.Movement",
-        "Foundation.Time",
-        "Foundation.Graphics",
-        "Foundation.RefinedUGUI",
-        "DebugContracts.Unity"
+        "UnityEditor.TestRunner"
     ],
     "includePlatforms": [
         "Editor"

@@ -1,5 +1,8 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using SceneScope;
 
@@ -7,7 +10,7 @@ namespace SceneScope.Tests.EditMode
 {
     public sealed class SceneScopeLogTests
     {
-        private ISceneScopeLogger _original = null!;
+        private ILogger _original = null!;
 
         [SetUp]
         public void Capture() => _original = SceneScopeLog.Current;
@@ -16,16 +19,15 @@ namespace SceneScope.Tests.EditMode
         public void Restore() => SceneScopeLog.Current = _original;
 
         [Test]
-        public void Default_IsInstalledAndNotTheNullLogger()
+        public void Default_IsTheNullLogger()
         {
-            Assert.That(SceneScopeLog.Current, Is.Not.Null);
-            Assert.That(SceneScopeLog.Current, Is.Not.SameAs(NullSceneScopeLogger.Instance));
+            Assert.That(SceneScopeLog.Current, Is.SameAs(NullLogger.Instance));
         }
 
         [Test]
         public void NullLogger_SwallowsEverything()
         {
-            SceneScopeLog.Current = NullSceneScopeLogger.Instance;
+            SceneScopeLog.Current = NullLogger.Instance;
 
             Assert.DoesNotThrow(() =>
             {
@@ -41,28 +43,39 @@ namespace SceneScope.Tests.EditMode
         {
             var capture = new CaptureLogger();
             SceneScopeLog.Current = capture;
+            var exception = new InvalidOperationException("boom");
 
             SceneScopeLog.Info("one");
             SceneScopeLog.Warning("two");
             SceneScopeLog.Error("three");
-            SceneScopeLog.LogException(new InvalidOperationException("boom"));
+            SceneScopeLog.LogException(exception);
 
-            Assert.That(capture.Messages, Is.EqualTo(new[] { "one", "two", "three" }));
-            Assert.That(capture.Exceptions.Count, Is.EqualTo(1));
+            Assert.That(capture.Entries.Count, Is.EqualTo(4));
+            Assert.That(capture.Entries[0].Level, Is.EqualTo(LogLevel.Information));
+            Assert.That(capture.Entries[0].Message, Is.EqualTo("one"));
+            Assert.That(capture.Entries[1].Level, Is.EqualTo(LogLevel.Warning));
+            Assert.That(capture.Entries[2].Level, Is.EqualTo(LogLevel.Error));
+            Assert.That(capture.Entries[3].Level, Is.EqualTo(LogLevel.Error));
+            Assert.That(capture.Entries[3].Exception, Is.SameAs(exception));
         }
 
-        private sealed class CaptureLogger : ISceneScopeLogger
+        private sealed class CaptureLogger : ILogger
         {
-            public readonly List<string> Messages = new List<string>();
-            public readonly List<Exception> Exceptions = new List<Exception>();
+            public readonly List<(LogLevel Level, string Message, Exception? Exception)> Entries = new List<(LogLevel Level, string Message, Exception? Exception)>();
 
-            public void Info(string message) => Messages.Add(message);
+            public IDisposable BeginScope<TState>(TState state)
+                where TState : notnull => NullScope.Instance;
 
-            public void Warning(string message) => Messages.Add(message);
+            public bool IsEnabled(LogLevel logLevel) => true;
 
-            public void Error(string message) => Messages.Add(message);
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => Entries.Add((logLevel, formatter(state, exception), exception));
 
-            public void LogException(Exception exception) => Exceptions.Add(exception);
+            private sealed class NullScope : IDisposable
+            {
+                public static readonly NullScope Instance = new NullScope();
+
+                public void Dispose() { }
+            }
         }
     }
 }

@@ -9,7 +9,8 @@
     "precompiledReferences": [
         "PlayerData.Core.dll",
         "MemoryPack.Core.dll",
-        "System.Collections.Immutable.dll"
+        "System.Collections.Immutable.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
     ],
     "autoReferenced": true,
     "defineConstraints": [],
