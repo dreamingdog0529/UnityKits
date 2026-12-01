@@ -117,6 +117,14 @@ Addressables の上に、参照カウントつきのリースでアセットを�
 "com.dreamingdog0529.assets": "https://github.com/dreamingdog0529/UnityKits.git?path=/Assets/src/Assets.Unity/Assets/UnityKits.Assets"
 ```
 
+## Input（0.1.0）
+
+キーバインド変更を担うパッケージです。InputActionAsset に対してバインディングの上書きを適用し、対話的リバインドと競合・デバイスの判定を行います。保存は IInputBindingStore の受け口越しで、上書き JSON の置き場所はホストが決めます。アクションの定義そのものはホスト側に置きます。
+
+```json
+"com.dreamingdog0529.input": "https://github.com/dreamingdog0529/UnityKits.git?path=/Input/src/Input.Unity/Assets/UnityKits.Input"
+```
+
 ## Audio（0.1.0）
 
 BGM と SE の再生と音量を担うパッケージです。BGM は1つのソースで差し替えながら再生し、SE はプールしたソースで同時再生を捌きます。音量と再生状態は R3 のストリームで流れます。クリップの読み込みは IAudioAssetSource の受け口越しで、読み込み先には依存しません。Assets パッケージがある環境では、付属のアダプタ（UnityKits.Audio.Adapters.Assets）で共有ローダをつなげます。
@@ -127,13 +135,13 @@ BGM と SE の再生と音量を担うパッケージです。BGM は1つのソ�
 
 ## Foundation（0.1.0）
 
-共通部品をまとめたパッケージです。.NET 側はコンポーネントごとに NuGet が分かれていて、土台（Foundation.Base、ポリフィルと引数チェックの Throw）、進捗の合成（Foundation.Progress、型付きの定義つき）、階層つきステートマシン（Foundation.StateMachines）、使い回せる CancellationTokenSource（Foundation.Threading）、Microsoft.Extensions.ObjectPool と同じ設計のオブジェクトプール（Foundation.Pooling）、アセットパスと Addressables 識別子の値オブジェクト（Foundation.Assets）があります。
+共通部品をまとめたパッケージです。.NET 側はコンポーネントごとに NuGet が分かれていて、全パッケージが依存してよい土台の Foundation.Base、進捗の合成を担う Foundation.Progress、階層つきステートマシンの Foundation.StateMachines、CancellationTokenSource の使い回しを担う Foundation.Threading、オブジェクトプールの Foundation.Pooling、アセットパスと Addressables 識別子の値オブジェクトを担う Foundation.Assets があります。
 
 ```bash
 dotnet add package Foundation.Base
 ```
 
-Unity 側は UPM で入れます。時間の流れをチャンネルごとに調整する Time と、グラフィック設定（解像度・画質など）の保持と適用をする Graphics が、それぞれ Foundation.Time / Foundation.Graphics アセンブリで入っています。UI コントロールを自前実装する RefinedUGUI も Foundation の UI として入っていて、アセンブリは Foundation.RefinedUGUI です。今はボタンだけで、操作可否の状態管理とポインタイベントの土台は他のコントロールにも使える形にしてあります。R3 / UniTask への連携は、任意アセンブリ Foundation.RefinedUGUI.R3 / Foundation.RefinedUGUI.UniTask が担います（本体はどちらにも依存しません）。
+Unity 側は UPM で入れます。時間の流れをチャンネルごとに調整する Time と、グラフィック設定の保持と適用をする Graphics が、それぞれ Foundation.Time / Foundation.Graphics アセンブリで入っています。UI コントロールを自前実装する RefinedUGUI も Foundation の UI として入っていて、アセンブリは Foundation.RefinedUGUI です。今はボタンだけで、操作可否の状態管理とポインタイベントの土台は他のコントロールにも使える形にしてあります。R3 / UniTask への連携は、任意アセンブリ Foundation.RefinedUGUI.R3 / Foundation.RefinedUGUI.UniTask が担います（本体はどちらにも依存しません）。
 
 ```json
 "com.dreamingdog0529.foundation": "https://github.com/dreamingdog0529/UnityKits.git?path=/Foundation/src/Foundation.Unity/Assets/Foundation"
