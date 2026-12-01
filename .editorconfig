@@ -285,3 +285,12 @@ dotnet_naming_style.camel_case_style.capitalization = camel_case
 [*.{asmdef,json}]
 indent_size = 2
 
+
+# CA1707 (underscores in identifiers) does not apply to test or sandbox
+# code: test names follow the Method_Scenario_Result convention there.
+# The rule stays at full strength in all src code.
+[**/tests/**/*.cs]
+dotnet_diagnostic.CA1707.severity = none
+
+[**/sandbox/**/*.cs]
+dotnet_diagnostic.CA1707.severity = none
