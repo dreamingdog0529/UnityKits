@@ -140,3 +140,15 @@ clone したら一度だけ、コミット時チェック（フォーマット�
 - Windows: `powershell -File tools/setup-hooks.ps1`
 
 チェック内容は `tools/lint.sh` を参照。テストはコミット時には実行しません。
+
+### Unity 側のテストとサンドボックス
+
+Unity 側のテストと動作確認は、リポジトリ直下の `UnityKits.Unity` プロジェクトに集約しています。各ライブラリの UPM パッケージ（場所は従来どおり各ライブラリの `src/` 以下）をまとめて参照するプロジェクトで、開けば全ライブラリを同時に試せます。NuGet の DLL は、プロジェクトを開く前に NuGetForUnity で復元しておいてください。
+
+ライブラリを1つだけテストしたいときは、Test Runner でそのライブラリのテストアセンブリを選ぶか、コマンドラインで名前を指定します。
+
+```bash
+Unity -batchmode -nographics -projectPath UnityKits.Unity -runTests -testPlatform EditMode -testFilter "SceneScope" -testResults test-results.xml
+```
+
+MasterSheet の Unity 連携だけはこのプロジェクトに入れていません（単体では警告なしにコンパイルできない既存の事情があるためで、利用側プロジェクトでの確認に委ねています）。
