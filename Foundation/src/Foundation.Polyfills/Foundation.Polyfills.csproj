@@ -5,10 +5,10 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <PropertyGroup>
-    <PackageId>Foundation.Core</PackageId>
+    <PackageId>Foundation.Polyfills</PackageId>
     <Version>0.1.0</Version>
-    <Description>例外ヘルパー、進捗の合成、階層つきステートマシン、オブジェクトプールなどの共通部品。</Description>
+    <Description>netstandard2.0 向けのポリフィル（init アクセサ、required メンバー、CallerArgumentExpression 用の型）。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
-    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\\..\\.local-feed</PackageOutputPath>
   </PropertyGroup>
 </Project>

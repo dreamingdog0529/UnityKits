@@ -11,6 +11,6 @@
     <PackageReference Include="NUnit3TestAdapter" Version="6.2.0" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Foundation.Core\Foundation.Core.csproj" />
+    <ProjectReference Include="..\..\src\Foundation.Progress\Foundation.Progress.csproj" />
   </ItemGroup>
 </Project>
