@@ -126,7 +126,7 @@ namespace PlayerData.Unity.Editor
             if (styleGuids.Length > 0)
                 root.styleSheets.Add(AssetDatabase.LoadAssetAtPath<StyleSheet>(AssetDatabase.GUIDToAssetPath(styleGuids[0])));
             else
-                PlayerDataLog.Warning("PlayerDataViewerWindow.uss was not found; the split divider will render unstyled.");
+                Debug.LogWarning("PlayerDataViewerWindow.uss was not found; the split divider will render unstyled.");
 
             Toolbar toolbar = new Toolbar();
             root.Add(toolbar);

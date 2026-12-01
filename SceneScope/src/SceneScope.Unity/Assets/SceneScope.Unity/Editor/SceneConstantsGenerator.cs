@@ -21,11 +21,11 @@ namespace SceneScope
             var path = SceneConstantsSettings.instance.OutputFilePath;
             if (Generate())
             {
-                SceneScopeLog.Info($"[SceneScope] シーン定数を生成しました: {path}");
+                Debug.Log($"[SceneScope] シーン定数を生成しました: {path}");
             }
             else
             {
-                SceneScopeLog.Info("[SceneScope] シーン定数に変更はありませんでした。");
+                Debug.Log("[SceneScope] シーン定数に変更はありませんでした。");
             }
         }
 
@@ -35,7 +35,7 @@ namespace SceneScope
 
             if (!settings.TryGetOutputFilePath(out var path, out var error))
             {
-                SceneScopeLog.Error($"[SceneScope] シーン定数を生成できませんでした。{error}");
+                Debug.LogError($"[SceneScope] シーン定数を生成できませんでした。{error}");
                 return false;
             }
 
@@ -46,7 +46,7 @@ namespace SceneScope
             }
             catch (ArgumentException exception)
             {
-                SceneScopeLog.Error($"[SceneScope] シーン定数を生成できませんでした。{exception.Message}");
+                Debug.LogError($"[SceneScope] シーン定数を生成できませんでした。{exception.Message}");
                 return false;
             }
 
@@ -99,7 +99,7 @@ namespace SceneScope
             if (!string.IsNullOrEmpty(previousPath) && !string.Equals(previousPath, outputPath, StringComparison.Ordinal) && SceneConstantsOutputPath.IsPathUnderAssets(projectRoot, previousPath) && File.Exists(previousPath))
             {
                 AssetDatabase.DeleteAsset(previousPath);
-                SceneScopeLog.Info($"[SceneScope] 出力先が変わったため、前の定数ファイル {previousPath} を削除しました。");
+                Debug.Log($"[SceneScope] 出力先が変わったため、前の定数ファイル {previousPath} を削除しました。");
             }
 
             if (!string.Equals(previousPath, outputPath, StringComparison.Ordinal))

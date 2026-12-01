@@ -1,6 +1,8 @@
 #nullable enable
 using System;
 using System.Threading;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using PlayerData.Sessions;
 using UnityEngine;
 
@@ -18,7 +20,10 @@ namespace PlayerData.Unity
         [SerializeField]
         private bool _commitOnQuit = true;
 
+        private static readonly Action<Microsoft.Extensions.Logging.ILogger, Exception?> _commitFailed = LoggerMessage.Define(LogLevel.Error, new EventId(1, "CommitFailed"), "自動セーブのコミットに失敗しました");
+
         private ISaveSession? _session;
+        private ILogger<PlayerDataAutoSave> _logger = NullLogger<PlayerDataAutoSave>.Instance;
         private float _elapsed;
         private int _commitGate;
 
@@ -40,9 +45,10 @@ namespace PlayerData.Unity
             set => _commitOnQuit = value;
         }
 
-        public void Bind(ISaveSession session)
+        public void Bind(ISaveSession session, ILogger<PlayerDataAutoSave>? logger = null)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
+            _logger = logger ?? NullLogger<PlayerDataAutoSave>.Instance;
         }
 
         private void Update()
@@ -90,7 +96,7 @@ namespace PlayerData.Unity
             }
             catch (Exception ex)
             {
-                PlayerDataLog.LogException(ex);
+                _commitFailed(_logger, ex);
             }
             finally
             {

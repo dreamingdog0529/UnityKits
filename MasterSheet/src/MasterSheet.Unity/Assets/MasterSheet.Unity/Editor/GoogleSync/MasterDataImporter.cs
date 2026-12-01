@@ -59,7 +59,7 @@ namespace MasterSheet.Unity.Editor
                     {
                         // Fully deleted (not just trashed) — unlike the trash fallback, this state change
                         // is easy to miss, so it's logged as a warning separate from the success dialog.
-                        MasterSheetLog.Warning($"[MasterSheet] The spreadsheet (ID: {entry.SpreadsheetId}) for namespace '{entry.NamespaceName}' " + "was not found (it may have been permanently deleted). Recreated it as a new empty spreadsheet.");
+                        Debug.LogWarning($"[MasterSheet] The spreadsheet (ID: {entry.SpreadsheetId}) for namespace '{entry.NamespaceName}' " + "was not found (it may have been permanently deleted). Recreated it as a new empty spreadsheet.");
                     }
 
                     if (placedSpreadsheetId != entry.SpreadsheetId)

@@ -209,7 +209,7 @@ namespace MasterSheet.Unity.Editor
                 }
             }
 
-            MasterSheetLog.Warning($"[MasterSheet] No spreadsheet found for table '{problem.Table}'.");
+            Debug.LogWarning($"[MasterSheet] No spreadsheet found for table '{problem.Table}'.");
         }
 
         IProgress<string> BeginRun(string operationName)
@@ -247,7 +247,7 @@ namespace MasterSheet.Unity.Editor
             }
             catch (OperationCanceledException)
             {
-                MasterSheetLog.Info($"[MasterSheet] {operationName} was canceled.");
+                Debug.Log($"[MasterSheet] {operationName} was canceled.");
             }
             catch (MasterValidationException ex)
             {
@@ -256,7 +256,7 @@ namespace MasterSheet.Unity.Editor
             }
             catch (Exception ex)
             {
-                MasterSheetLog.LogException(ex);
+                Debug.LogException(ex);
                 EditorUtility.DisplayDialog("MasterSheet", $"{failureTitle}:\n{ex.Message}", "OK");
             }
             finally
@@ -273,16 +273,16 @@ namespace MasterSheet.Unity.Editor
             {
                 var provider = EditorProviderResolver.Resolve();
                 var report = await operation(settings, provider, progress, _cts!.Token);
-                MasterSheetLog.Info(report);
+                Debug.Log(report);
                 EditorUtility.DisplayDialog("MasterSheet", $"{successMessage}\n\n{report}", "OK");
             }
             catch (OperationCanceledException)
             {
-                MasterSheetLog.Info($"[MasterSheet] {operationName} was canceled.");
+                Debug.Log($"[MasterSheet] {operationName} was canceled.");
             }
             catch (Exception ex)
             {
-                MasterSheetLog.LogException(ex);
+                Debug.LogException(ex);
                 EditorUtility.DisplayDialog("MasterSheet", $"{failureTitle}:\n{ex.Message}", "OK");
             }
             finally

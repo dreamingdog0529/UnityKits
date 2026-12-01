@@ -53,7 +53,7 @@ namespace PlayerData.Unity.Editor
                 }
                 catch (Exception ex)
                 {
-                    PlayerDataLog.Warning($"[PlayerData] Failed to fix Roslyn analyzer import settings: {ex.Message}");
+                    Debug.LogWarning($"[PlayerData] Failed to fix Roslyn analyzer import settings: {ex.Message}");
                 }
             };
         }
@@ -120,7 +120,7 @@ namespace PlayerData.Unity.Editor
         {
             if (_validateReferencesProperty == null)
             {
-                PlayerDataLog.Warning("[PlayerData] PluginImporter.ValidateReferences is unavailable; " + "disable Validate References manually on analyzer DLLs under Assets/Packages/**/analyzers/**.");
+                Debug.LogWarning("[PlayerData] PluginImporter.ValidateReferences is unavailable; " + "disable Validate References manually on analyzer DLLs under Assets/Packages/**/analyzers/**.");
                 return;
             }
 
