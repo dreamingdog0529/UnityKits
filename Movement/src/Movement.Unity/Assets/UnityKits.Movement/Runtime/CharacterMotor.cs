@@ -496,24 +496,25 @@ namespace UnityKits.Movement
 
         private void Awake()
         {
-#pragma warning disable UNT0039 // Rigidbody と CapsuleCollider は、無ければ追加する get-or-add が設計のため RequireComponent は使わない
             if (_settings == null)
             {
                 _settings = new MotorSettings();
             }
 
+#pragma warning disable UNT0039 // Rigidbody と CapsuleCollider は、無ければ追加する get-or-add が設計のため RequireComponent は使わない
             _body = GetComponent<Rigidbody>();
             if (_body == null)
             {
                 _body = gameObject.AddComponent<Rigidbody>();
             }
-
+#pragma warning restore UNT0039
             _body.isKinematic = true;
             _body.useGravity = false;
             _body.freezeRotation = true;
             _body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             _body.interpolation = RigidbodyInterpolation.None;
 
+#pragma warning disable UNT0039 // Rigidbody と CapsuleCollider は、無ければ追加する get-or-add が設計のため RequireComponent は使わない
             _capsule = GetComponent<CapsuleCollider>();
             if (_capsule == null)
             {
