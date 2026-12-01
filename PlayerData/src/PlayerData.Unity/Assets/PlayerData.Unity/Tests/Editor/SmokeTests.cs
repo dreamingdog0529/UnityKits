@@ -1,4 +1,5 @@
-﻿using MemoryPack;
+#nullable enable
+using MemoryPack;
 using NUnit.Framework;
 
 namespace PlayerData.Unity.Editor.Tests

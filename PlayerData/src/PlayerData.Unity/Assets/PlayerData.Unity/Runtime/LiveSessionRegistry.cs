@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 #if UNITY_EDITOR

@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -15,8 +16,8 @@ namespace PlayerData.Unity.Editor.Tests
         private static readonly IReadOnlyList<LoadedSave> _noSaves = Array.Empty<LoadedSave>();
         private static readonly IReadOnlyList<SaveTreeLiveSession> _noLiveSessions = Array.Empty<SaveTreeLiveSession>();
 
-        private string _root;
-        private SessionSchema _schema;
+        private string _root = null!;
+        private SessionSchema _schema = null!;
 
         [SetUp]
         public void SetUp()
@@ -59,7 +60,7 @@ namespace PlayerData.Unity.Editor.Tests
             {
                 LoadedSave? save = SaveDataStore.TryLoad(location, _schema, out string? error);
                 Assert.That(save, Is.Not.Null, error);
-                saves.Add(save);
+                saves.Add(save!);
             }
 
             return saves;
@@ -134,7 +135,7 @@ namespace PlayerData.Unity.Editor.Tests
 
             SaveTreeNode saveNode = groups[0].Children[0];
             Assert.That(saveNode.Children, Has.Count.EqualTo(4));
-            Dictionary<string, SaveTreeNode> byKey = saveNode.Children.ToDictionary(n => n.StorageKey);
+            Dictionary<string, SaveTreeNode> byKey = saveNode.Children.ToDictionary(n => n.StorageKey!);
             foreach (SaveTreeNode leaf in saveNode.Children)
             {
                 Assert.That(leaf.Kind, Is.EqualTo(SaveTreeNodeKind.Document));
@@ -183,7 +184,7 @@ namespace PlayerData.Unity.Editor.Tests
             SaveTreeNode saveNode = groups[0].Children[0];
             SaveTreeNode profile = saveNode.Children.Single(n => n.StorageKey == "SampleProfile");
 
-            string path = ViewerPanel.DocumentFilePath(profile);
+            string path = ViewerPanel.DocumentFilePath(profile)!;
             Assert.That(path, Is.Not.Null);
             Assert.That(File.Exists(path), Is.True, path);
             Assert.That(Path.GetFileName(path), Is.EqualTo("SampleProfile.bin"));
@@ -205,7 +206,7 @@ namespace PlayerData.Unity.Editor.Tests
             IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(_root, ScanAndLoadAll(), _noLiveSessions);
             SaveTreeNode node = groups[0].Children[0].Children.Single();
 
-            string path = ViewerPanel.DocumentFilePath(node);
+            string path = ViewerPanel.DocumentFilePath(node)!;
             Assert.That(Path.GetFileName(path), Is.EqualTo("odd%2Fkey.bin"));
             Assert.That(File.Exists(path), Is.True, path);
         }

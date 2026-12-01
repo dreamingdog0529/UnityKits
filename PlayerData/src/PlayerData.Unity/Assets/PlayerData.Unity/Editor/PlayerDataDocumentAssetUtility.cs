@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -34,7 +35,7 @@ namespace PlayerData.Unity.Editor
         {
             sessionType = null!;
             descriptor = null!;
-            if (asset is null)
+            if (asset == null)
                 throw new ArgumentNullException(nameof(asset));
 
             Type? found = FindSessionType(asset.SessionTypeName);
@@ -148,7 +149,7 @@ namespace PlayerData.Unity.Editor
 
         public static bool TryExportToFolder(PlayerDataDocumentAsset asset, string directory, out string? error)
         {
-            if (asset is null)
+            if (asset == null)
                 throw new ArgumentNullException(nameof(asset));
             if (string.IsNullOrWhiteSpace(directory))
             {

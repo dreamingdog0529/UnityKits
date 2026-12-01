@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,9 +14,9 @@ namespace PlayerData.Unity.Editor.Tests
 {
     public sealed class LiveSessionViewTests
     {
-        private string _root;
-        private SampleEditorSession _session;
-        private LiveSessionView _view;
+        private string _root = null!;
+        private SampleEditorSession _session = null!;
+        private LiveSessionView _view = null!;
 
         [SetUp]
         public void SetUp()
@@ -44,7 +45,7 @@ namespace PlayerData.Unity.Editor.Tests
             }
 
             Assert.Fail($"Descriptor '{propertyName}' not found.");
-            return null;
+            return null!;
         }
 
         [Test]
@@ -88,8 +89,8 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(applied, Is.True, error);
             Assert.That(_session.Stats.Value.Hp, Is.EqualTo(42));
             Assert.That(observed, Is.Not.Null, "Changed did not fire");
-            Assert.That(observed.Value.Cause, Is.EqualTo(DataChangeCause.UserWrite));
-            Assert.That(observed.Value.Current.Hp, Is.EqualTo(42));
+            Assert.That(observed!.Value.Cause, Is.EqualTo(DataChangeCause.UserWrite));
+            Assert.That(observed!.Value.Current.Hp, Is.EqualTo(42));
         }
 
         [Test]
@@ -127,8 +128,8 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(added, Is.True, error);
             Assert.That(_session.Items.Snapshot["potion"].Count, Is.EqualTo(3));
             Assert.That(observed, Is.Not.Null, "Changed did not fire");
-            Assert.That(observed.Value.Kind, Is.EqualTo(PlayerDataChangeKind.Upserted));
-            Assert.That(observed.Value.Cause, Is.EqualTo(DataChangeCause.UserWrite));
+            Assert.That(observed!.Value.Kind, Is.EqualTo(PlayerDataChangeKind.Upserted));
+            Assert.That(observed!.Value.Cause, Is.EqualTo(DataChangeCause.UserWrite));
         }
 
         [Test]
@@ -143,7 +144,7 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(applied, Is.True, error);
             Assert.That(_session.Items.Snapshot["potion"].Count, Is.EqualTo(5));
             Assert.That(observed, Is.Not.Null, "Changed did not fire");
-            Assert.That(observed.Value.Key, Is.EqualTo("potion"));
+            Assert.That(observed!.Value.Key, Is.EqualTo("potion"));
         }
 
         [Test]
@@ -172,7 +173,7 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(removed, Is.True);
             Assert.That(_session.Items.Count, Is.EqualTo(0));
             Assert.That(observed, Is.Not.Null, "Changed did not fire");
-            Assert.That(observed.Value.Kind, Is.EqualTo(PlayerDataChangeKind.Removed));
+            Assert.That(observed!.Value.Kind, Is.EqualTo(PlayerDataChangeKind.Removed));
             Assert.That(_view.RemoveEntry("Items", "potion"), Is.False);
         }
 
@@ -273,19 +274,19 @@ namespace PlayerData.Unity.Editor.Tests
 
             public bool IsLoaded => _inner.IsLoaded;
 
-            public event Action Loaded
+            public event Action? Loaded
             {
                 add => _inner.Loaded += value;
                 remove => _inner.Loaded -= value;
             }
 
-            public event Action Committed
+            public event Action? Committed
             {
                 add => _inner.Committed += value;
                 remove => _inner.Committed -= value;
             }
 
-            public event Action<bool> DirtyChanged
+            public event Action<bool>? DirtyChanged
             {
                 add => _inner.DirtyChanged += value;
                 remove => _inner.DirtyChanged -= value;

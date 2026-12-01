@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -12,8 +13,8 @@ namespace PlayerData.Unity.Editor.Tests
 {
     public sealed class SaveDataStoreTests
     {
-        private string _root;
-        private SessionSchema _schema;
+        private string _root = null!;
+        private SessionSchema _schema = null!;
 
         [SetUp]
         public void SetUp()
@@ -57,7 +58,7 @@ namespace PlayerData.Unity.Editor.Tests
         {
             LoadedSave? save = SaveDataStore.TryLoad(new SaveLocation(directory, null), _schema, out string? error);
             Assert.That(save, Is.Not.Null, error);
-            return save;
+            return save!;
         }
 
         [Test]
@@ -144,8 +145,8 @@ namespace PlayerData.Unity.Editor.Tests
 
             SampleProfile? edited = (SampleProfile?)MemoryPackSerializer.Deserialize(typeof(SampleProfile), bytesByKey["SampleProfile"]);
             Assert.That(edited, Is.Not.Null);
-            Assert.That(edited.Name, Is.EqualTo("edited"));
-            Assert.That(edited.Level, Is.EqualTo(99));
+            Assert.That(edited!.Name, Is.EqualTo("edited"));
+            Assert.That(edited!.Level, Is.EqualTo(99));
         }
 
         [Test]
@@ -186,7 +187,7 @@ namespace PlayerData.Unity.Editor.Tests
             LoadedSave? save = SaveDataStore.TryLoad(new SaveLocation(dir, null), wideSchema, out string? error);
 
             Assert.That(save, Is.Not.Null, error);
-            DocumentEntry entry = save.Documents.Single();
+            DocumentEntry entry = save!.Documents.Single();
             Assert.That(entry.State, Is.EqualTo(DocumentState.ReadOnlyRoundTrip));
             Assert.That(entry.StateReason, Is.Not.Null);
             Assert.That(() => SaveDataStore.WriteDocument(save, "Wide", new byte[] { 1 }, wideSchema), Throws.InvalidOperationException);

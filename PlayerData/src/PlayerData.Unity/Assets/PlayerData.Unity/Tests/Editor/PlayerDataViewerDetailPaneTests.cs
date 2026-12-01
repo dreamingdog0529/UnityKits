@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,10 +13,10 @@ namespace PlayerData.Unity.Editor.Tests
 {
     public sealed class PlayerDataViewerDetailPaneTests
     {
-        private string _root;
-        private PlayerDataViewerController _controller;
-        private VisualElement _rootElement;
-        private ViewerPanel _panel;
+        private string _root = null!;
+        private PlayerDataViewerController _controller = null!;
+        private VisualElement _rootElement = null!;
+        private ViewerPanel _panel = null!;
 
         [SetUp]
         public void SetUp()
@@ -452,7 +453,7 @@ namespace PlayerData.Unity.Editor.Tests
             _panel.SelectTreeNodeForTests(FindDocument("Items"));
             _panel.SetViewModeForTests(json: false);
 
-            CollectionFieldsEditor collection = _panel.CollectionFieldsForTests;
+            CollectionFieldsEditor collection = _panel.CollectionFieldsForTests!;
             Assert.That(collection, Is.Not.Null, "collection documents get one field sub-form per entry");
             Assert.That(collection!.EntryKeysForTests, Has.Member("potion"));
             Assert.That(collection.EntryKeysForTests, Has.Member("sword"));
