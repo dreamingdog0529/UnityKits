@@ -126,7 +126,7 @@ public sealed class CheckpointTimelineTests
         Assert.That(logger.Exceptions, Has.Some.TypeOf<InvalidOperationException>(), "the swallowed codec exception reaches the logger seam");
     }
 
-    private sealed class CaptureKernelLogger : ILogger
+    private sealed class CaptureKernelLogger : ILogger<KernelRuntime>
     {
         public readonly List<Exception> Exceptions = new List<Exception>();
 

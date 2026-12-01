@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Contracts;
 
@@ -26,6 +27,7 @@ namespace SignalRouter.Kernel
         private static readonly Action<ILogger, string, Exception?> _codecFailure = LoggerMessage.Define<string>(LogLevel.Error, new EventId(3, "Error"), "{Message}");
 
         private readonly KernelOptions _options;
+        private readonly ILogger<KernelRuntime> _logger;
         private readonly IEvidenceCoordinator _coordinator;
         private readonly Mailbox _mailbox;
         private readonly NodeStore _nodeStore;
@@ -128,9 +130,10 @@ namespace SignalRouter.Kernel
             ClosingCommitting,
         }
 
-        public KernelRuntime(RuntimeIncarnationId incarnation, KernelOptions options, IEvidenceCoordinator? evidenceCoordinator = null)
+        public KernelRuntime(RuntimeIncarnationId incarnation, KernelOptions options, IEvidenceCoordinator? evidenceCoordinator = null, ILogger<KernelRuntime>? logger = null)
         {
             this._options = options ?? throw new ArgumentNullException(nameof(options));
+            _logger = logger ?? NullLogger<KernelRuntime>.Instance;
             _coordinator = evidenceCoordinator ?? NoOpEvidenceCoordinator.Instance;
             // 明示的な何もしない実装では、すべての義務が空なので、カーネルは受理の証拠
             // （記録された引数の射影を含みます）を作ること自体をまるごと省きます。
@@ -1054,7 +1057,7 @@ namespace SignalRouter.Kernel
                 catch (Exception ex)
                 {
                     // 投げるコーデックで悪くなるのはアドレス付けだけで、読み取りは悪くなりません。
-                    _codecFailure(_options.Logger, ex.Message, ex);
+                    _codecFailure(_logger, ex.Message, ex);
                     Emit(EventKind.StateTransition, EventCausation.None, detailCode: "SnapshotUnaddressed");
                 }
             }
@@ -1116,7 +1119,7 @@ namespace SignalRouter.Kernel
             }
             catch (Exception ex)
             {
-                _codecFailure(_options.Logger, ex.Message, ex);
+                _codecFailure(_logger, ex.Message, ex);
                 // 投げるコーデックは、記録側の失敗です。本当の終端はすでにコミットされて
                 // 立っています。E4 の義務は、自分の経路で失敗します（guarantees.md §7）。
                 // インタラクションが失敗することは決してありません。
@@ -1170,7 +1173,7 @@ namespace SignalRouter.Kernel
             }
             catch (Exception ex)
             {
-                _codecFailure(_options.Logger, ex.Message, ex);
+                _codecFailure(_logger, ex.Message, ex);
                 // 投げるコーデックで失敗するのは診断レーンだけです。ギャップが記録され、
                 // リビジョンは飛ばされます（このリビジョンでは恒久的です）。
                 Emit(EventKind.StateTransition, EventCausation.None, detailCode: "CheckpointUnavailable");

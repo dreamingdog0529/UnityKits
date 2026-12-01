@@ -122,7 +122,6 @@ sealed class SignalRouter.Kernel.KernelFaultException
 
 sealed class SignalRouter.Kernel.KernelOptions
   property CanonicalStateCodec : SignalRouter.Contracts.ICanonicalStateCodec? { public get; }
-  property Logger : Microsoft.Extensions.Logging.ILogger { public get; }
   property MailboxControlCapacity : System.Int32 { public get; }
   property MailboxMaxOutstandingPostFenceOperations : System.Int32 { public get; }
   property MailboxMutationCapacity : System.Int32 { public get; }
@@ -151,7 +150,7 @@ sealed class SignalRouter.Kernel.KernelOptions
   property TimelineRetentionEntries : System.Int32 { public get; }
   property TraceRingByteCapacity : System.Int32 { public get; }
   property TraceRingCapacity : System.Int32 { public get; }
-  public ctor(SignalRouter.AdapterSdk.IMonotonicClock monotonicClock, System.Byte[] redactionKey, SignalRouter.Contracts.ValueArray<SignalRouter.Kernel.PrincipalDomainBinding> principalDomains, SignalRouter.Contracts.SecurityDomainId recordDomain, System.Int32 mailboxControlCapacity = 4096, System.Int32 mailboxMaxOutstandingPostFenceOperations = 64, System.Int32 mailboxMutationCapacity = 256, System.Int32 sourcePublicationCapacity = 512, System.Int32 sourcePublicationAggregateBytes = 16777216, System.Int32 sourcePublicationPendingPerSource = 16, System.Int32 recoveryIndexPendingCapacity = 4096, System.Int32 recoveryIndexTerminalCapacity = 4096, System.Int64 recoveryIndexTerminalRetentionLogicalTime = 300, System.Int32 traceRingCapacity = 8192, System.Int32 traceRingByteCapacity = 4194304, System.Int32 maxArmedWaits = 256, System.Int32 maxContinuationsPerParent = 32, System.Int32 maxRegisteredPredicateContracts = 1024, System.Int32 observationBudgetBytes = 262144, System.Int32 observationBudgetNodes = 2048, System.Int32 maxRegisteredViewContracts = 64, System.Int32 maxPinnedSnapshots = 32, System.Int32 maxCompletenessEntries = 1024, System.Int32 maxObservationFieldBytes = 4096, System.Int32 maxMaterializationNodes = 2048, System.Int32 maxMaterializationBytes = 262144, SignalRouter.Contracts.ICanonicalStateCodec? canonicalStateCodec = null, System.Int32 stateStoreMaxBlobBytes = 1048576, System.Int64 stateStoreMaxTotalBytes = 67108864, System.Int32 timelineRetentionEntries = 128, System.Int64 timelineRetentionBytes = 8388608, Microsoft.Extensions.Logging.ILogger? logger = null)
+  public ctor(SignalRouter.AdapterSdk.IMonotonicClock monotonicClock, System.Byte[] redactionKey, SignalRouter.Contracts.ValueArray<SignalRouter.Kernel.PrincipalDomainBinding> principalDomains, SignalRouter.Contracts.SecurityDomainId recordDomain, System.Int32 mailboxControlCapacity = 4096, System.Int32 mailboxMaxOutstandingPostFenceOperations = 64, System.Int32 mailboxMutationCapacity = 256, System.Int32 sourcePublicationCapacity = 512, System.Int32 sourcePublicationAggregateBytes = 16777216, System.Int32 sourcePublicationPendingPerSource = 16, System.Int32 recoveryIndexPendingCapacity = 4096, System.Int32 recoveryIndexTerminalCapacity = 4096, System.Int64 recoveryIndexTerminalRetentionLogicalTime = 300, System.Int32 traceRingCapacity = 8192, System.Int32 traceRingByteCapacity = 4194304, System.Int32 maxArmedWaits = 256, System.Int32 maxContinuationsPerParent = 32, System.Int32 maxRegisteredPredicateContracts = 1024, System.Int32 observationBudgetBytes = 262144, System.Int32 observationBudgetNodes = 2048, System.Int32 maxRegisteredViewContracts = 64, System.Int32 maxPinnedSnapshots = 32, System.Int32 maxCompletenessEntries = 1024, System.Int32 maxObservationFieldBytes = 4096, System.Int32 maxMaterializationNodes = 2048, System.Int32 maxMaterializationBytes = 262144, SignalRouter.Contracts.ICanonicalStateCodec? canonicalStateCodec = null, System.Int32 stateStoreMaxBlobBytes = 1048576, System.Int64 stateStoreMaxTotalBytes = 67108864, System.Int32 timelineRetentionEntries = 128, System.Int64 timelineRetentionBytes = 8388608)
   public method TryResolveDomain(SignalRouter.Contracts.Principal principal, out SignalRouter.Contracts.SecurityDomainId domain) : System.Boolean
 
 sealed class SignalRouter.Kernel.KernelRuntime
@@ -167,7 +166,7 @@ sealed class SignalRouter.Kernel.KernelRuntime
   property Registry : SignalRouter.AdapterSdk.INodeRegistry { public get; }
   property Timeline : SignalRouter.Kernel.TimelineIndex { public get; }
   property Trace : SignalRouter.Kernel.KernelTraceRing { public get; }
-  public ctor(SignalRouter.Contracts.RuntimeIncarnationId incarnation, SignalRouter.Kernel.KernelOptions options, SignalRouter.Kernel.IEvidenceCoordinator? evidenceCoordinator = null)
+  public ctor(SignalRouter.Contracts.RuntimeIncarnationId incarnation, SignalRouter.Kernel.KernelOptions options, SignalRouter.Kernel.IEvidenceCoordinator? evidenceCoordinator = null, Microsoft.Extensions.Logging.ILogger<SignalRouter.Kernel.KernelRuntime>? logger = null)
   public method Pump(SignalRouter.AdapterSdk.PumpBudget budget) : SignalRouter.AdapterSdk.PumpReport
   public method Start(SignalRouter.AdapterSdk.IEffectExecutor effectExecutor) : System.Void
 

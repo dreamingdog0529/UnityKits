@@ -1,6 +1,6 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Contracts;
@@ -10,32 +10,58 @@ namespace SignalRouter.Kernel.Tests
     public sealed class KernelLoggerTests
     {
         [Test]
-        public void KernelOptions_DefaultLoggerIsTheNullLogger()
+        public void CodecFailureWithoutALoggerStillReachesTheTerminal()
         {
-            var options = CreateOptions();
+            var fixture = new KernelFixture(codec: new ThrowingCodec());
+            fixture.Submit("r1");
+            fixture.PumpUntilIdle();
+            fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+            fixture.PumpUntilIdle();
 
-            Assert.That(options.Logger, Is.SameAs(NullLogger.Instance));
+            Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
         }
 
         [Test]
-        public void KernelOptions_KeepsTheSuppliedLogger()
+        public void CodecFailureIsReportedToTheConstructorSuppliedLogger()
         {
-            var logger = NullLogger.Instance;
-            var options = CreateOptions(logger);
+            var logger = new CaptureLogger();
+            var fixture = new KernelFixture(codec: new ThrowingCodec(), logger: logger);
+            fixture.Submit("r1");
+            fixture.PumpUntilIdle();
+            fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+            fixture.PumpUntilIdle();
 
-            Assert.That(options.Logger, Is.SameAs(logger));
+            Assert.That(logger.Exceptions, Has.Some.TypeOf<InvalidOperationException>());
         }
 
-        private static KernelOptions CreateOptions(ILogger? logger = null)
+        private sealed class ThrowingCodec : ICanonicalStateCodec
         {
-            var domain = new SecurityDomainId("record-domain");
-            var bindings = ValueArray<PrincipalDomainBinding>.From(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, domain) });
-            return new KernelOptions(new SystemClock(), new byte[] { 1 }, bindings, domain, logger: logger);
+            public CanonicalStateResult Encode(ObservationMaterialization materialization) => throw new InvalidOperationException("codec exploded");
         }
 
-        private sealed class SystemClock : IMonotonicClock
+        private sealed class CaptureLogger : ILogger<KernelRuntime>
         {
-            public long Now => 0;
+            public readonly List<Exception> Exceptions = new List<Exception>();
+
+            public IDisposable BeginScope<TState>(TState state)
+                where TState : notnull => NullScope.Instance;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (exception != null)
+                {
+                    Exceptions.Add(exception);
+                }
+            }
+
+            private sealed class NullScope : IDisposable
+            {
+                public static readonly NullScope Instance = new NullScope();
+
+                public void Dispose() { }
+            }
         }
     }
 }
