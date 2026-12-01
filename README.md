@@ -135,13 +135,13 @@ BGM と SE の再生と音量を担うパッケージです。BGM は1つのソ�
 
 ## Foundation（0.1.0）
 
-共通部品をまとめたパッケージです。.NET 側はコンポーネントごとに NuGet が分かれていて、全パッケージが依存してよい土台の Foundation.Base、進捗の合成を担う Foundation.Progress、階層つきステートマシンの Foundation.StateMachines、CancellationTokenSource の使い回しを担う Foundation.Threading、オブジェクトプールの Foundation.Pooling、アセットパスと Addressables 識別子の値オブジェクトを担う Foundation.Assets があります。
+共通部品をまとめたパッケージです。.NET 側はコンポーネントごとに NuGet が分かれています。
 
 ```bash
 dotnet add package Foundation.Base
 ```
 
-Unity 側は UPM で入れます。時間の流れをチャンネルごとに調整する Time と、グラフィック設定の保持と適用をする Graphics が、それぞれ Foundation.Time / Foundation.Graphics アセンブリで入っています。UI コントロールを自前実装する RefinedUGUI も Foundation の UI として入っていて、アセンブリは Foundation.RefinedUGUI です。今はボタンだけで、操作可否の状態管理とポインタイベントの土台は他のコントロールにも使える形にしてあります。R3 / UniTask への連携は、任意アセンブリ Foundation.RefinedUGUI.R3 / Foundation.RefinedUGUI.UniTask が担います（本体はどちらにも依存しません）。
+Unity 側は UPM で入れます。
 
 ```json
 "com.dreamingdog0529.foundation": "https://github.com/dreamingdog0529/UnityKits.git?path=/Foundation/src/Foundation.Unity/Assets/Foundation"
