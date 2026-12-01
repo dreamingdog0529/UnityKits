@@ -1,3 +1,5 @@
+using System;
+using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
 using PlayerData.Documents;
 using PlayerData.Sessions;
@@ -17,8 +19,13 @@ namespace PlayerData.Benchmarks;
 // そのノイズを、本当の悪化や改善と見間違えないようにしています。
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 3, warmupCount: 5, iterationCount: 10)]
-public class SaveSessionMutationBenchmarks
+public class SaveSessionMutationBenchmarks : IAsyncDisposable
 {
+    public async ValueTask DisposeAsync()
+    {
+        await _session.DisposeAsync();
+    }
+
     private SaveSession _session = null!;
     private IDoc<PlayerProfile> _profile = null!;
     private IBag<string, InventoryItem> _items = null!;

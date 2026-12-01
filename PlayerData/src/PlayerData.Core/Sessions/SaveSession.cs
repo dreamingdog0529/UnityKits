@@ -194,7 +194,7 @@ public sealed class SaveSession : ISaveSession
                 if (bundle.Documents.TryGetValue(participant.Key, out var bytes))
                 {
                     var (p, b) = (participant, bytes);
-                    tasks.Add(Task.Run(() => p.LoadBytes(b)));
+                    tasks.Add(Task.Run(() => p.LoadBytes(b), cancellationToken));
                 }
                 else
                 {

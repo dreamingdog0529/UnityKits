@@ -7,6 +7,8 @@ namespace PlayerData.R3.Tests;
 
 public class PlayerDataStoreR3ExtensionsTests
 {
+    private static readonly int[] _expected = new[] { 1, 2 };
+
     [Test]
     public void AsObservable_DefaultReplay_EmitsCurrentThenUpdates()
     {
@@ -108,7 +110,7 @@ public class PlayerDataStoreR3ExtensionsTests
         store.Update(_ => new SampleData("x", 1));
         store.Update(_ => new SampleData("x", 2));
 
-        Assert.That(a, Is.EqualTo(new[] { 1, 2 }));
-        Assert.That(b, Is.EqualTo(new[] { 1, 2 }));
+        Assert.That(a, Is.EqualTo(_expected));
+        Assert.That(b, Is.EqualTo(_expected));
     }
 }

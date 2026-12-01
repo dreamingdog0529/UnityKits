@@ -297,11 +297,7 @@ public class EncryptedSaveBackendTests
     private static byte[] CraftLegacyV1Payload(string passphrase, int formatVersion, string documentKey, byte[] plaintext)
     {
         var fixedSalt = System.Text.Encoding.UTF8.GetBytes("PlayerData.Core.EncryptedSaveBackend.v1");
-        byte[] ikm;
-        using (var pbkdf2 = new System.Security.Cryptography.Rfc2898DeriveBytes(passphrase, fixedSalt, 210_000, System.Security.Cryptography.HashAlgorithmName.SHA256))
-        {
-            ikm = pbkdf2.GetBytes(32);
-        }
+        byte[] ikm = System.Security.Cryptography.Rfc2898DeriveBytes.Pbkdf2(passphrase, fixedSalt, 210_000, System.Security.Cryptography.HashAlgorithmName.SHA256, 32);
 
         static byte[] Hmac(byte[] key, byte[] message)
         {

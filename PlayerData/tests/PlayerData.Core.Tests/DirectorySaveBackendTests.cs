@@ -9,6 +9,7 @@ namespace PlayerData.Core.Tests;
 
 public class DirectorySaveBackendTests
 {
+    private static readonly string[] _expected = new[] { "keep" };
     private string _directory = null!;
 
     [SetUp]
@@ -72,7 +73,7 @@ public class DirectorySaveBackendTests
         Assert.That(File.Exists(DirectorySaveBackend.DocumentFilePath(_directory, "drop")), Is.False);
 
         var result = await backend.ReadAsync();
-        Assert.That(result!.Documents.Keys, Is.EquivalentTo(new[] { "keep" }));
+        Assert.That(result!.Documents.Keys, Is.EquivalentTo(_expected));
         Assert.That(result.Documents["keep"], Is.EqualTo(new byte[] { 9 }));
     }
 

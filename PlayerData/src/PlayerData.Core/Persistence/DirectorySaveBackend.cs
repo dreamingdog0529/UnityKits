@@ -502,7 +502,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
         var offset = 0;
         while (offset < length)
         {
-            var read = await stream.ReadAsync(buffer, offset, length - offset, cancellationToken).ConfigureAwait(false);
+            var read = await stream.ReadAsync(buffer.AsMemory(offset, length - offset), cancellationToken).ConfigureAwait(false);
             if (read == 0)
                 throw new EndOfStreamException($"Unexpected end of stream while reading '{path}'.");
             offset += read;
@@ -532,7 +532,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
     private static async ValueTask WriteAllBytesAsync(string path, byte[] data, CancellationToken cancellationToken)
     {
         using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
-        await stream.WriteAsync(data, 0, data.Length, cancellationToken).ConfigureAwait(false);
+        await stream.WriteAsync(data.AsMemory(0, data.Length), cancellationToken).ConfigureAwait(false);
         // ポインタを切り替える前に、世代の内容がディスクへ出ていることを保証します。
         stream.Flush(flushToDisk: true);
     }

@@ -1,3 +1,5 @@
+using System;
+using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
 using PlayerData.Documents;
 using PlayerData.Sessions;
@@ -9,8 +11,15 @@ namespace PlayerData.Benchmarks;
 // 手書きのループへ、ToDictionary から SnapshotItems へのコピーへ変えた部分です）。
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 1, warmupCount: 3, iterationCount: 5)]
-public class SaveSessionBenchmarks
+public class SaveSessionBenchmarks : IAsyncDisposable
 {
+    public async ValueTask DisposeAsync()
+    {
+        await _dirtySession.DisposeAsync();
+        await _cleanSession.DisposeAsync();
+        await _nullBackendSession.DisposeAsync();
+    }
+
     private const int SeedCount = 50;
 
     private SaveSession _dirtySession = null!;

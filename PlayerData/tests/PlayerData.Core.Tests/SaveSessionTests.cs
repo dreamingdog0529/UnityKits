@@ -15,6 +15,8 @@ namespace PlayerData.Core.Tests;
 
 public class SaveSessionTests
 {
+    private static readonly bool[] _expected2 = new[] { true, false };
+    private static readonly bool[] _expected = new[] { true };
     private string _directory = null!;
 
     [SetUp]
@@ -148,10 +150,10 @@ public class SaveSessionTests
         session.DirtyChanged += flags.Add;
 
         player.Update(p => p with { Level = 2 });
-        Assert.That(flags, Is.EqualTo(new[] { true }));
+        Assert.That(flags, Is.EqualTo(_expected));
 
         await session.CommitAsync();
-        Assert.That(flags, Is.EqualTo(new[] { true, false }));
+        Assert.That(flags, Is.EqualTo(_expected2));
     }
 
     [Test]
@@ -304,7 +306,7 @@ public class SaveSessionTests
 
         Assert.That(playerChanges, Is.EqualTo(1)); // まとめられています
         Assert.That(itemChanges, Is.EqualTo(1));
-        Assert.That(dirtyFlags, Is.EqualTo(new[] { true }));
+        Assert.That(dirtyFlags, Is.EqualTo(_expected));
         Assert.That(player.Value.Level, Is.EqualTo(6));
     }
 

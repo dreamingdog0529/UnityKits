@@ -224,7 +224,7 @@ public class CompressedSaveBackendTests
     public async Task StackedWithEncrypted_CompressThenEncrypt_RoundTrips()
     {
         // おすすめの順番です。まず圧縮して（内側）、外側を暗号化します。
-        ISaveBackend backend = new EncryptedSaveBackend(new CompressedSaveBackend(new DirectorySaveBackend(_directory)), _key);
+        EncryptedSaveBackend backend = new EncryptedSaveBackend(new CompressedSaveBackend(new DirectorySaveBackend(_directory)), _key);
 
         var plaintext = MakeCompressible(2048);
         await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));

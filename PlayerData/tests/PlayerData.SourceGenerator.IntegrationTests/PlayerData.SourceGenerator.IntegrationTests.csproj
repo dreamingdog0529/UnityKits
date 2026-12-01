@@ -12,6 +12,6 @@
     <!-- Consumes the packed PlayerData.Core nupkg from ../.local-feed, exactly like a real
          end user would - this is what proves the analyzers/dotnet/cs embedding still drives real
          codegen end to end, not just in-memory Roslyn-driver text assertions. -->
-    <PackageReference Include="PlayerData.Core" Version="0.1.0" />
+    <PackageReference Include="PlayerData.Core" Version="0.1.1" />
   </ItemGroup>
 </Project>

@@ -172,7 +172,7 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
         // パスフレーズ方式では、セーブ（バンドル）ごとにランダムなソルトを1つ作り、鍵の導出を
         // バンドルあたり1回にまとめます。ソルトは各ペイロードの中に保存されます。
         byte[]? bundleSalt = null;
-        (byte[] AesKey, byte[] HmacKey) bundleKeys = default;
+        (byte[] AesKey, byte[] HmacKey)? bundleKeys = null;
         if (_passphrase is not null)
         {
             bundleSalt = new byte[SaltSize];
@@ -182,7 +182,7 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
 
         foreach (var pair in bundle.Documents)
         {
-            documents[pair.Key] = bundleSalt is not null ? ProtectCore(bundle.FormatVersion, pair.Key, pair.Value, FormatTagV2, bundleSalt, bundleKeys.AesKey, bundleKeys.HmacKey) : Protect(bundle.FormatVersion, pair.Key, pair.Value);
+            documents[pair.Key] = bundleSalt is not null && bundleKeys is not null ? ProtectCore(bundle.FormatVersion, pair.Key, pair.Value, FormatTagV2, bundleSalt, bundleKeys.Value.AesKey, bundleKeys.Value.HmacKey) : Protect(bundle.FormatVersion, pair.Key, pair.Value);
         }
 
         await _inner.WriteAsync(new SaveBundle(bundle.FormatVersion, documents), cancellationToken).ConfigureAwait(false);
