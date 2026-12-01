@@ -1,0 +1,26 @@
+{
+    "name": "UnityKits.Logging.Adapters.Graphics",
+    "rootNamespace": "UnityKits.Logging.Adapters",
+    "references": [
+        "Foundation.Graphics"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITYKITS_LOGGING_FOUNDATION"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.dreamingdog0529.foundation",
+            "expression": "",
+            "define": "UNITYKITS_LOGGING_FOUNDATION"
+        }
+    ],
+    "noEngineReferences": false
+}

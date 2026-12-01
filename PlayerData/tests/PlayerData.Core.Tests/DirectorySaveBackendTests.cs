@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using PlayerData.Persistence;
 
@@ -258,5 +259,42 @@ public class DirectorySaveBackendTests
         Assert.That(first, Is.AnyOf((byte)1, (byte)2));
         foreach (var pair in result.Documents)
             Assert.That(pair.Value[0], Is.EqualTo(first), "バンドルが混ざっています");
+    }
+
+    [Test]
+    public async Task ReadAsync_CurrentGenerationDamaged_LogsWarningAndFallsBack()
+    {
+        var logger = new CaptureLogger();
+        var backend = new DirectorySaveBackend(_directory, logger);
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 1 } }));
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 2 } }));
+
+        File.Delete(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));
+
+        var result = await backend.ReadAsync();
+
+        Assert.That(result!.Documents["doc"], Is.EqualTo(new byte[] { 1 }));
+        Assert.That(logger.Entries.Count, Is.EqualTo(1));
+        Assert.That(logger.Entries[0].Level, Is.EqualTo(LogLevel.Warning));
+        Assert.That(logger.Entries[0].Exception, Is.Not.Null);
+    }
+
+    private sealed class CaptureLogger : ILogger
+    {
+        public readonly List<(LogLevel Level, string Message, Exception? Exception)> Entries = new();
+
+        public IDisposable BeginScope<TState>(TState state)
+            where TState : notnull => NullScope.Instance;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => Entries.Add((logLevel, formatter(state, exception), exception));
+
+        private sealed class NullScope : IDisposable
+        {
+            public static readonly NullScope Instance = new();
+
+            public void Dispose() { }
+        }
     }
 }

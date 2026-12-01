@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace PlayerData.Persistence;
 
@@ -9,7 +10,7 @@ public sealed class SlotSaveBackend : ISaveBackend
 {
     private readonly DirectorySaveBackend _inner;
 
-    public SlotSaveBackend(string rootDirectory, int slot)
+    public SlotSaveBackend(string rootDirectory, int slot, ILogger? logger = null)
     {
         if (rootDirectory is null)
             throw new ArgumentNullException(nameof(rootDirectory));
@@ -17,7 +18,7 @@ public sealed class SlotSaveBackend : ISaveBackend
             throw new ArgumentOutOfRangeException(nameof(slot), slot, "Slot must be non-negative.");
         Slot = slot;
         var path = Path.Combine(rootDirectory, "slot_" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        _inner = new DirectorySaveBackend(path);
+        _inner = new DirectorySaveBackend(path, logger);
     }
 
     public int Slot { get; }

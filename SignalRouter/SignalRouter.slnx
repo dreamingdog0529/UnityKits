@@ -9,6 +9,7 @@
     <Project Path="src/Comparison/SignalRouter.Comparison.csproj" />
     <Project Path="src/Contracts/SignalRouter.Contracts.csproj" />
     <Project Path="src/Kernel/SignalRouter.Kernel.csproj" />
+    <Project Path="src/LoggingBridge/SignalRouter.LoggingBridge.csproj" />
     <Project Path="src/Recording/SignalRouter.Recording.csproj" />
     <Project Path="src/Replay/SignalRouter.Replay.csproj" />
     <Project Path="src/ReferenceAdapter/SignalRouter.ReferenceAdapter.csproj" />
@@ -32,6 +33,7 @@
     <Project Path="tests/SignalRouter.Comparison.Tests/SignalRouter.Comparison.Tests.csproj" />
     <Project Path="tests/SignalRouter.Contracts.Tests/SignalRouter.Contracts.Tests.csproj" />
     <Project Path="tests/SignalRouter.Kernel.Tests/SignalRouter.Kernel.Tests.csproj" />
+    <Project Path="tests/SignalRouter.LoggingBridge.Tests/SignalRouter.LoggingBridge.Tests.csproj" />
     <Project Path="tests/SignalRouter.Performance.Tests/SignalRouter.Performance.Tests.csproj" />
     <Project Path="tests/SignalRouter.Recording.Tests/SignalRouter.Recording.Tests.csproj" />
     <Project Path="tests/SignalRouter.ReferenceAdapter.Tests/SignalRouter.ReferenceAdapter.Tests.csproj" />

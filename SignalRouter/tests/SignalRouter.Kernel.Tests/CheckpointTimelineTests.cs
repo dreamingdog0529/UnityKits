@@ -1,7 +1,10 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Contracts;
+using SignalRouter.Kernel;
 
 namespace SignalRouter.Kernel.Tests;
 
@@ -106,6 +109,33 @@ public sealed class CheckpointTimelineTests
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
         Assert.That(fixture.TraceKinds(), Has.Some.Contains("AfterBasisUnavailable"));
         Assert.That(fixture.Runtime.RecordObservation.TryGetAfterMaterialization(new RequestId("r1"), out _), Is.False, "no basis was retained — honest absence, never a crash");
+    }
+
+    [Test]
+    public void AThrowingCodecReportsTheExceptionToTheKernelLogger()
+    {
+        var logger = new CaptureKernelLogger();
+        var fixture = new KernelFixture(codec: new ThrowingCodec(), logger: logger);
+        fixture.Submit("r1");
+        fixture.PumpUntilIdle();
+        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.PumpUntilIdle();
+
+        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)), "the terminal is unchanged by the codec failure");
+        Assert.That(logger.Exceptions, Has.Some.TypeOf<InvalidOperationException>(), "the swallowed codec exception reaches the logger seam");
+    }
+
+    private sealed class CaptureKernelLogger : IKernelLogger
+    {
+        public readonly List<Exception> Exceptions = new List<Exception>();
+
+        public void Info(string message) { }
+
+        public void Warning(string message) { }
+
+        public void Error(string message) { }
+
+        public void LogException(Exception exception) => Exceptions.Add(exception);
     }
 
     [Test]

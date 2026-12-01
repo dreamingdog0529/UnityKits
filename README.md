@@ -97,6 +97,18 @@ System.Text.Json 8.0.5（NuGet）を、プロジェクトを開く前に NuGetFo
 transform.TweenPosition(new Vector3(3f, 0f, 0f), 2f, Ease.OutCubic);
 ```
 
+## Logging（0.1.0）
+
+ログの実装側パッケージです。ZLogger によるファイル＋コンソール出力、カテゴリ別のレベル切り替え（`LogLevelController`）、直近ログのリングバッファ（`LogBuffer`）と、それを見るための簡易ビューア（別パッケージ `com.dreamingdog0529.logging.ui`）が入っています。
+
+```json
+"com.dreamingdog0529.logging": "https://github.com/dreamingdog0529/UnityKits.git?path=/Logging/src/Logging.Unity/Assets/Logging"
+```
+
+ファイル出力には NuGet の ZLogger などを使うため、導入先では NuGetForUnity で対象パッケージを入れておく前提です。Unity コンソールへの出力は ZLogger の UPM パッケージがある環境でのみ有効になり、その場合は UnityKitsLoggerFactoryWithUnityDebug を使います。
+
+各ライブラリは Logging に依存せず、自分のコアに小さなロガーの受け口（例: PlayerData の `PlayerDataLog`、SignalRouter の `IKernelLogger`）だけを持ちます。既定では Unity コンソール（.NET 側は無出力）で、ホストが差し替えたときだけ Logging 側の実装やアダプタ（`UnityKits.Logging.Adapters.*`、SignalRouter / EaseChain の .NET ブリッジ）へ流れます。
+
 ## Foundation（0.1.0）
 
 共通部品をまとめたパッケージです。.NET 側はコンポーネントごとに NuGet が分かれていて、引数チェック（Foundation.Throw）、進捗の合成（Foundation.Progress、型付きの定義つき）、階層つきステートマシン（Foundation.StateMachines）、使い回せる CancellationTokenSource（Foundation.Threading）、Microsoft.Extensions.ObjectPool と同じ設計のオブジェクトプール（Foundation.Pooling）、アセットパスと Addressables 識別子の値オブジェクト（Foundation.Assets）、netstandard2.0 向けのポリフィル（Foundation.Polyfills）があります。

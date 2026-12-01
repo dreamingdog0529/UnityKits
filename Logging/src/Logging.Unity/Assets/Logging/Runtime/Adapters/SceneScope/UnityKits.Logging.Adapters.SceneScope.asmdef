@@ -1,0 +1,26 @@
+{
+    "name": "UnityKits.Logging.Adapters.SceneScope",
+    "rootNamespace": "UnityKits.Logging.Adapters",
+    "references": [
+        "SceneScope.Unity"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITYKITS_LOGGING_SCENESCOPE"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.dreamingdog0529.scenescope",
+            "expression": "",
+            "define": "UNITYKITS_LOGGING_SCENESCOPE"
+        }
+    ],
+    "noEngineReferences": false
+}

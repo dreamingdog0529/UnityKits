@@ -210,7 +210,7 @@ namespace MasterSheet.Unity.Editor.Csv
             var schema = CsvMasterDataImporter.FindSchema(provider, problem.Table);
             if (schema == null)
             {
-                Debug.LogWarning($"[MasterSheet] No schema found for table '{problem.Table}'.");
+                MasterSheetLog.Warning($"[MasterSheet] No schema found for table '{problem.Table}'.");
                 return;
             }
 
@@ -251,11 +251,11 @@ namespace MasterSheet.Unity.Editor.Csv
             }
             catch (OperationCanceledException)
             {
-                Debug.Log("[MasterSheet] Validate was canceled.");
+                MasterSheetLog.Info("[MasterSheet] Validate was canceled.");
             }
             catch (Exception ex)
             {
-                Debug.LogException(ex);
+                MasterSheetLog.LogException(ex);
                 EditorUtility.DisplayDialog("MasterSheet", $"Validate failed:\n{ex.Message}", "OK");
             }
             finally
@@ -278,7 +278,7 @@ namespace MasterSheet.Unity.Editor.Csv
             }
             catch (OperationCanceledException)
             {
-                Debug.Log($"[MasterSheet] {operationName} was canceled.");
+                MasterSheetLog.Info($"[MasterSheet] {operationName} was canceled.");
             }
             catch (MasterValidationException ex)
             {
@@ -287,7 +287,7 @@ namespace MasterSheet.Unity.Editor.Csv
             }
             catch (Exception ex)
             {
-                Debug.LogException(ex);
+                MasterSheetLog.LogException(ex);
                 EditorUtility.DisplayDialog("MasterSheet", $"{failureTitle}:\n{ex.Message}", "OK");
             }
             finally
@@ -304,16 +304,16 @@ namespace MasterSheet.Unity.Editor.Csv
             {
                 var provider = EditorProviderResolver.Resolve();
                 var report = await operation(settings, provider, progress, _cts!.Token);
-                Debug.Log(report);
+                MasterSheetLog.Info(report);
                 EditorUtility.DisplayDialog("MasterSheet", successMessage, "OK");
             }
             catch (OperationCanceledException)
             {
-                Debug.Log($"[MasterSheet] {operationName} was canceled.");
+                MasterSheetLog.Info($"[MasterSheet] {operationName} was canceled.");
             }
             catch (Exception ex)
             {
-                Debug.LogException(ex);
+                MasterSheetLog.LogException(ex);
                 EditorUtility.DisplayDialog("MasterSheet", $"{failureTitle}:\n{ex.Message}", "OK");
             }
             finally

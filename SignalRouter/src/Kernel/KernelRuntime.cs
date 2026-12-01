@@ -1048,9 +1048,10 @@ namespace SignalRouter.Kernel
                         contentId = canonical.Id;
                     }
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
                     // 投げるコーデックで悪くなるのはアドレス付けだけで、読み取りは悪くなりません。
+                    _options.Logger.LogException(ex);
                     Emit(EventKind.StateTransition, EventCausation.None, detailCode: "SnapshotUnaddressed");
                 }
             }
@@ -1110,8 +1111,9 @@ namespace SignalRouter.Kernel
             {
                 materialization = MaterializeRecord(AfterBasisDescriptor(), MaterializationCeiling(), out _);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                _options.Logger.LogException(ex);
                 // 投げるコーデックは、記録側の失敗です。本当の終端はすでにコミットされて
                 // 立っています。E4 の義務は、自分の経路で失敗します（guarantees.md §7）。
                 // インタラクションが失敗することは決してありません。
@@ -1163,8 +1165,9 @@ namespace SignalRouter.Kernel
             {
                 materialization = MaterializeRecord(KernelRecordDescriptor(), new ObservationBudget(Math.Min(_pumpObservationBytesRemaining, _options.MaxMaterializationBytes), Math.Min(_pumpObservationNodesRemaining, _options.MaxMaterializationNodes)), out projection);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                _options.Logger.LogException(ex);
                 // 投げるコーデックで失敗するのは診断レーンだけです。ギャップが記録され、
                 // リビジョンは飛ばされます（このリビジョンでは恒久的です）。
                 Emit(EventKind.StateTransition, EventCausation.None, detailCode: "CheckpointUnavailable");
