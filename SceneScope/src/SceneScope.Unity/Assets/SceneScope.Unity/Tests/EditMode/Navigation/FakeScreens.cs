@@ -1,0 +1,233 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+
+namespace SceneScope.Navigation.Tests.EditMode
+{
+    internal sealed class EventLog
+    {
+        public List<string> Events { get; } = new();
+
+        public void Add(string entry) => Events.Add(entry);
+
+        public void Clear() => Events.Clear();
+    }
+
+    internal sealed class RouteA : Route { }
+
+    internal sealed class RouteB : Route { }
+
+    internal sealed class RouteC : Route { }
+
+    internal sealed class RouteD : Route { }
+
+    internal sealed class ChapterRoute : Route
+    {
+        public ChapterRoute(int chapter) => Chapter = chapter;
+
+        public int Chapter { get; }
+    }
+
+    internal sealed class ConfirmRoute : Route<bool> { }
+
+    internal sealed class FakePresentation : IScreenPresentation
+    {
+        private readonly string _name;
+        private readonly EventLog _log;
+
+        public FakePresentation(string name, EventLog log)
+        {
+            _name = name;
+            _log = log;
+        }
+
+        public bool Shown { get; private set; }
+
+        public bool Boundary { get; private set; }
+
+        public UniTask ShowAsync(CancellationToken cancellationToken)
+        {
+            Shown = true;
+            _log.Add($"{_name}.Show");
+            return UniTask.CompletedTask;
+        }
+
+        public UniTask HideAsync(CancellationToken cancellationToken)
+        {
+            Shown = false;
+            _log.Add($"{_name}.Hide");
+            return UniTask.CompletedTask;
+        }
+
+        public void SetInputBoundary(bool isBlocked)
+        {
+            if (Boundary == isBlocked)
+                return;
+            Boundary = isBlocked;
+            _log.Add($"{_name}.Boundary({isBlocked})");
+        }
+    }
+
+    internal class FakeScreenHandler<TRoute> : IScreenLifecycleHandler<TRoute>, IScreenStateCapture
+        where TRoute : Route
+    {
+        private readonly EventLog _log;
+
+        public FakeScreenHandler(string name, EventLog log)
+        {
+            Name = name;
+            _log = log;
+        }
+
+        public string Name { get; }
+
+        public object? StateToCapture { get; set; }
+
+        public List<(TRoute Route, object? SavedState, ScreenPreparationReason Reason)> Preparations { get; } = new();
+
+        public List<TRoute> Activations { get; } = new();
+
+        public int InitializeCount { get; private set; }
+
+        public int TerminateCount { get; private set; }
+
+        public int DeactivateCount { get; private set; }
+
+        public Func<ScreenActivityContext, UniTask>? OnActivate { get; set; }
+
+        public UniTask InitializeAsync(ScreenInitializationContext context, CancellationToken cancellationToken)
+        {
+            InitializeCount++;
+            _log.Add($"{Name}.Initialize");
+            return UniTask.CompletedTask;
+        }
+
+        public UniTask TerminateAsync(CancellationToken cancellationToken)
+        {
+            TerminateCount++;
+            _log.Add($"{Name}.Terminate");
+            return UniTask.CompletedTask;
+        }
+
+        public UniTask PrepareAsync(TRoute route, ScreenPreparationContext context, CancellationToken cancellationToken)
+        {
+            Preparations.Add((route, context.SavedState, context.Reason));
+            _log.Add($"{Name}.Prepare");
+            return UniTask.CompletedTask;
+        }
+
+        public async UniTask ActivateAsync(TRoute route, ScreenActivityContext context, CancellationToken cancellationToken)
+        {
+            Activations.Add(route);
+            _log.Add($"{Name}.Activate");
+            if (OnActivate != null)
+                await OnActivate(context);
+        }
+
+        public UniTask DeactivateAsync(CancellationToken cancellationToken)
+        {
+            DeactivateCount++;
+            _log.Add($"{Name}.Deactivate");
+            return UniTask.CompletedTask;
+        }
+
+        public object? CaptureState()
+        {
+            _log.Add($"{Name}.Capture");
+            return StateToCapture;
+        }
+    }
+
+    internal sealed class FakeResultHandler<TRoute, TResult> : IScreenLifecycleHandler<TRoute, TResult>, IScreenStateCapture
+        where TRoute : Route<TResult>
+    {
+        private readonly EventLog _log;
+
+        public FakeResultHandler(string name, EventLog log)
+        {
+            Name = name;
+            _log = log;
+        }
+
+        public string Name { get; }
+
+        public List<TRoute> Activations { get; } = new();
+
+        public int TerminateCount { get; private set; }
+
+        public int DeactivateCount { get; private set; }
+
+        public ScreenCall<TResult>? LastCall { get; private set; }
+
+        public UniTask InitializeAsync(ScreenInitializationContext context, CancellationToken cancellationToken)
+        {
+            _log.Add($"{Name}.Initialize");
+            return UniTask.CompletedTask;
+        }
+
+        public UniTask TerminateAsync(CancellationToken cancellationToken)
+        {
+            TerminateCount++;
+            _log.Add($"{Name}.Terminate");
+            return UniTask.CompletedTask;
+        }
+
+        public UniTask PrepareAsync(TRoute route, ScreenPreparationContext context, CancellationToken cancellationToken)
+        {
+            _log.Add($"{Name}.Prepare");
+            return UniTask.CompletedTask;
+        }
+
+        public UniTask ActivateAsync(TRoute route, ScreenActivityContext<TResult> context, CancellationToken cancellationToken)
+        {
+            Activations.Add(route);
+            LastCall = context.Call;
+            _log.Add($"{Name}.Activate");
+            return UniTask.CompletedTask;
+        }
+
+        public UniTask DeactivateAsync(CancellationToken cancellationToken)
+        {
+            DeactivateCount++;
+            _log.Add($"{Name}.Deactivate");
+            return UniTask.CompletedTask;
+        }
+
+        public object? CaptureState()
+        {
+            _log.Add($"{Name}.Capture");
+            return null;
+        }
+    }
+
+    /// <summary>ファクトリが呼ばれるたびに新しいハンドラーを作るプール。生成回数の観測用</summary>
+    internal sealed class HandlerPool<TRoute>
+        where TRoute : Route
+    {
+        private readonly string _name;
+        private readonly EventLog _log;
+        private readonly Func<FakePresentation?> _presentationFactory;
+
+        public HandlerPool(string name, EventLog log, Func<FakePresentation?>? presentationFactory = null)
+        {
+            _name = name;
+            _log = log;
+            _presentationFactory = presentationFactory ?? (() => null);
+        }
+
+        public List<FakeScreenHandler<TRoute>> Created { get; } = new();
+
+        public List<FakePresentation?> Presentations { get; } = new();
+
+        public UniTask<CreatedScreen> CreateAsync(ScreenCreationContext context, CancellationToken cancellationToken)
+        {
+            var handler = new FakeScreenHandler<TRoute>(_name, _log);
+            Created.Add(handler);
+            var presentation = _presentationFactory();
+            Presentations.Add(presentation);
+            return UniTask.FromResult(CreatedScreen.Create(handler, presentation));
+        }
+    }
+}

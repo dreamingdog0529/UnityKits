@@ -1,0 +1,1 @@
+{"allowUnsafeCode":false,"autoReferenced":true,"defineConstraints":[],"excludePlatforms":[],"includePlatforms":[],"name":"SceneScope.Navigation","noEngineReferences":true,"overrideReferences":true,"precompiledReferences":["Microsoft.Extensions.Logging.Abstractions.dll"],"references":["UniTask"],"rootNamespace":"SceneScope.Navigation","versionDefines":[]}
