@@ -109,6 +109,22 @@ transform.TweenPosition(new Vector3(3f, 0f, 0f), 2f, Ease.OutCubic);
 
 各ライブラリは Logging に依存せず、自分のコアに小さなロガーの受け口（例: PlayerData の `PlayerDataLog`、SignalRouter の `IKernelLogger`）だけを持ちます。既定では Unity コンソール（.NET 側は無出力）で、ホストが差し替えたときだけ Logging 側の実装やアダプタ（`UnityKits.Logging.Adapters.*`、SignalRouter / EaseChain の .NET ブリッジ）へ流れます。
 
+## Assets（0.1.0）
+
+Addressables の上に、参照カウントつきのリースでアセットを共有するローダを置くパッケージです。同じアドレスは1回だけ読み込んで使い回し、リースが全部手放された時点で解放します。シーン単位のまとまり（ISceneAssetLoader）もあり、シーンを閉じるときにそのシーンの分をまとめて手放せます。読み込みの実体は IAssetBackend の受け口越しで、標準では Addressables 用の実装が付いています。
+
+```json
+"com.dreamingdog0529.assets": "https://github.com/dreamingdog0529/UnityKits.git?path=/Assets/src/Assets.Unity/Assets/UnityKits.Assets"
+```
+
+## Audio（0.1.0）
+
+BGM と SE の再生と音量を担うパッケージです。BGM は1つのソースで差し替えながら再生し、SE はプールしたソースで同時再生を捌きます。音量と再生状態は R3 のストリームで流れます。クリップの読み込みは IAudioAssetSource の受け口越しで、読み込み先には依存しません。Assets パッケージがある環境では、付属のアダプタ（UnityKits.Audio.Adapters.Assets）で共有ローダをつなげます。
+
+```json
+"com.dreamingdog0529.audio": "https://github.com/dreamingdog0529/UnityKits.git?path=/Audio/src/Audio.Unity/Assets/UnityKits.Audio"
+```
+
 ## Foundation（0.1.0）
 
 共通部品をまとめたパッケージです。.NET 側はコンポーネントごとに NuGet が分かれていて、引数チェック（Foundation.Throw）、進捗の合成（Foundation.Progress、型付きの定義つき）、階層つきステートマシン（Foundation.StateMachines）、使い回せる CancellationTokenSource（Foundation.Threading）、Microsoft.Extensions.ObjectPool と同じ設計のオブジェクトプール（Foundation.Pooling）、アセットパスと Addressables 識別子の値オブジェクト（Foundation.Assets）、netstandard2.0 向けのポリフィル（Foundation.Polyfills）があります。
