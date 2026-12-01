@@ -63,7 +63,8 @@ namespace RefinedUGUI
             InteractableStateChanged?.Invoke(isInteractable);
         }
 
-        protected void OnDisable()
+#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
+        private void OnDisable()
         {
             CancelPress();
 
@@ -73,6 +74,7 @@ namespace RefinedUGUI
                 OnExited(_lastEventData);
             }
         }
+#pragma warning restore UNT0021
 
         // 押下中の一方的な終了。Clicked は出さず、Pressed と対になる Released だけ出す
         private void CancelPress()

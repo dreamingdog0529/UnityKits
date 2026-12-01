@@ -17,7 +17,8 @@ namespace RefinedUGUI
         [SerializeField]
         private Animator _animator;
 
-        protected void Awake()
+#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
+        private void Awake()
         {
 #pragma warning disable UNT0039 // [SerializeField] の割り当てが優先で、同一オブジェクトからの取得は代替手段のため RequireComponent は使わない
             if (_pressable == null)
@@ -26,8 +27,10 @@ namespace RefinedUGUI
                 _animator = GetComponent<Animator>();
 #pragma warning restore UNT0039
         }
+#pragma warning restore UNT0021
 
-        protected void OnEnable()
+#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
+        private void OnEnable()
         {
             if (_pressable == null)
                 return;
@@ -38,8 +41,10 @@ namespace RefinedUGUI
             _pressable.Entered += OnEntered;
             _pressable.Exited += OnExited;
         }
+#pragma warning restore UNT0021
 
-        protected void OnDisable()
+#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
+        private void OnDisable()
         {
             if (_pressable == null)
                 return;
@@ -50,6 +55,7 @@ namespace RefinedUGUI
             _pressable.Entered -= OnEntered;
             _pressable.Exited -= OnExited;
         }
+#pragma warning restore UNT0021
 
         private void OnPressed(PointerEventData eventData)
         {
