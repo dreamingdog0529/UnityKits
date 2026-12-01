@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 
 namespace Foundation.Threading
@@ -12,12 +13,16 @@ namespace Foundation.Threading
     /// 既存のトークンはそのまま有効。
     /// </summary>
     /// <remarks>
-    /// キャンセルのコールバックはロックの中で同期実行される。
-    /// コールバックからこのオブジェクトを触る場合は、その前提で扱うこと。
+    /// キャンセルのコールバックはロックの外で実行される。コールバックから
+    /// このオブジェクトを触っても詰まらない。
+    /// 差し替えられた世代は、進行中のキャンセルと競合しないよう
+    /// <see cref="Dispose"/> のときまで破棄しない。
     /// </remarks>
     public sealed class ReusableCancellationTokenSource : IDisposable
     {
         private readonly object _lock = new object();
+        private readonly List<CancellationTokenSource> _retiredSources =
+            new List<CancellationTokenSource>();
         private CancellationTokenSource _source = new CancellationTokenSource();
         private bool _disposed;
 
@@ -50,21 +55,15 @@ namespace Foundation.Threading
         /// <summary>現在の世代をキャンセルする。</summary>
         public void Cancel()
         {
-            lock (_lock)
-            {
-                ThrowIfDisposed();
-                _source.Cancel();
-            }
+            CancellationTokenSource source = CaptureCurrent();
+            source.Cancel();
         }
 
         /// <summary>現在の世代を、遅延のあとにキャンセルする。</summary>
         public void CancelAfter(TimeSpan delay)
         {
-            lock (_lock)
-            {
-                ThrowIfDisposed();
-                _source.CancelAfter(delay);
-            }
+            CancellationTokenSource source = CaptureCurrent();
+            source.CancelAfter(delay);
         }
 
         /// <summary>
@@ -82,13 +81,14 @@ namespace Foundation.Threading
                     return;
                 }
 
-                _source.Dispose();
+                _retiredSources.Add(_source);
                 _source = new CancellationTokenSource();
             }
         }
 
         public void Dispose()
         {
+            List<CancellationTokenSource> toDispose;
             lock (_lock)
             {
                 if (_disposed)
@@ -97,7 +97,22 @@ namespace Foundation.Threading
                 }
 
                 _disposed = true;
-                _source.Dispose();
+                toDispose = new List<CancellationTokenSource>(_retiredSources) { _source };
+                _retiredSources.Clear();
+            }
+
+            foreach (CancellationTokenSource source in toDispose)
+            {
+                source.Dispose();
+            }
+        }
+
+        private CancellationTokenSource CaptureCurrent()
+        {
+            lock (_lock)
+            {
+                ThrowIfDisposed();
+                return _source;
             }
         }
 

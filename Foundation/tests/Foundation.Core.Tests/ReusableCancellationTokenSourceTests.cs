@@ -88,6 +88,51 @@ namespace Foundation.Tests
         }
 
         [Test]
+        public void PendingCancelAfterTimerDoesNotLeakIntoTheNextGeneration()
+        {
+            using var source = new ReusableCancellationTokenSource();
+            source.CancelAfter(TimeSpan.FromMilliseconds(300));
+
+            // タイマーがまだ発火していないうちにキャンセルして世代を差し替える。
+            source.Cancel();
+            source.Reset();
+
+            Thread.Sleep(700);
+
+            Assert.That(source.IsCancellationRequested, Is.False);
+        }
+
+        [Test]
+        public void CancelCallbackCanUseTheSourceWithoutDeadlock()
+        {
+            using var source = new ReusableCancellationTokenSource();
+            using var workerDone = new ManualResetEventSlim(false);
+            bool callbackObservedWorkerDone = false;
+
+            using CancellationTokenRegistration registration = source.Token.Register(() =>
+            {
+                // 別スレッドを起こし、そのスレッドがこのソースを読み終えるまで待つ。
+                // キャンセルがロックの中でコールバックを実行すると、読み手が
+                // ロック待ちになり、ここはタイムアウトする。
+                var worker = new Thread(() =>
+                {
+                    _ = source.Token;
+                    _ = source.IsCancellationRequested;
+                    workerDone.Set();
+                });
+                worker.Start();
+                workerDone.Wait(TimeSpan.FromSeconds(5));
+                callbackObservedWorkerDone = workerDone.IsSet;
+            });
+
+            var canceller = new Thread(() => source.Cancel());
+            canceller.Start();
+
+            Assert.That(canceller.Join(TimeSpan.FromSeconds(15)), Is.True);
+            Assert.That(callbackObservedWorkerDone, Is.True);
+        }
+
+        [Test]
         public void UseAfterDisposeThrows()
         {
             var source = new ReusableCancellationTokenSource();
