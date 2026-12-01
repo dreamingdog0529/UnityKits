@@ -279,7 +279,7 @@ public class DirectorySaveBackendTests
         Assert.That(logger.Entries[0].Exception, Is.Not.Null);
     }
 
-    private sealed class CaptureLogger : ILogger
+    private sealed class CaptureLogger : ILogger<DirectorySaveBackend>
     {
         public readonly List<(LogLevel Level, string Message, Exception? Exception)> Entries = new();
 
