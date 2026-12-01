@@ -97,16 +97,23 @@ System.Text.Json 8.0.5（NuGet）を、プロジェクトを開く前に NuGetFo
 transform.TweenPosition(new Vector3(3f, 0f, 0f), 2f, Ease.OutCubic);
 ```
 
-## RefinedUGUI（0.1.0）
+## Foundation（0.1.0）
 
-uGUI 向けの UI コントロールを自前実装するための、小さなライブラリです。
-今はボタンだけですが、操作可否の状態管理とポインタイベントの土台は、他のコントロールにも使える形にしてあります。
+共通部品をまとめたパッケージです。.NET 側はコンポーネントごとに NuGet が分かれていて、引数チェック（Foundation.Throw）、進捗の合成（Foundation.Progress、型付きの定義つき）、階層つきステートマシン（Foundation.StateMachines）、使い回せる CancellationTokenSource（Foundation.Threading）、Microsoft.Extensions.ObjectPool と同じ設計のオブジェクトプール（Foundation.Pooling）、アセットパスと Addressables 識別子の値オブジェクト（Foundation.Assets）、netstandard2.0 向けのポリフィル（Foundation.Polyfills）があります。
+
+```bash
+dotnet add package Foundation.Throw
+```
+
+Unity 側は UPM で入れます。時間の流れをチャンネルごとに調整する Time と、グラフィック設定（解像度・画質など）の保持と適用をする Graphics が、それぞれ Foundation.Time / Foundation.Graphics アセンブリで入っています。UI コントロールを自前実装する RefinedUGUI も Foundation の UI として入っていて、アセンブリは Foundation.RefinedUGUI です。今はボタンだけで、操作可否の状態管理とポインタイベントの土台は他のコントロールにも使える形にしてあります。R3 / UniTask への連携は、任意アセンブリ Foundation.RefinedUGUI.R3 / Foundation.RefinedUGUI.UniTask が担います（本体はどちらにも依存しません）。
 
 ```json
-"com.dreamingdog0529.refinedugui": "https://github.com/dreamingdog0529/UnityKits.git?path=/RefinedUGUI/src/RefinedUGUI.Unity/Assets/RefinedUGUI"
+"com.dreamingdog0529.foundation": "https://github.com/dreamingdog0529/UnityKits.git?path=/Foundation/src/Foundation.Unity/Assets/Foundation"
 ```
 
 ```csharp
+using RefinedUGUI;
+
 [SerializeField]
 private RefinedButton _button;
 
@@ -116,19 +123,7 @@ private void Start()
 }
 ```
 
-## Foundation（0.1.0）
-
-共通部品をまとめたパッケージです。.NET 側はコンポーネントごとに NuGet が分かれていて、引数チェック（Foundation.Throw）、進捗の合成（Foundation.Progress、型付きの定義つき）、階層つきステートマシン（Foundation.StateMachines）、使い回せる CancellationTokenSource（Foundation.Threading）、Microsoft.Extensions.ObjectPool と同じ設計のオブジェクトプール（Foundation.Pooling）、アセットパスと Addressables 識別子の値オブジェクト（Foundation.Assets）、netstandard2.0 向けのポリフィル（Foundation.Polyfills）があります。
-
-```bash
-dotnet add package Foundation.Throw
-```
-
-Unity 側は UPM で入れます。時間の流れをチャンネルごとに調整する Time と、グラフィック設定（解像度・画質など）の保持と適用をする Graphics が、それぞれ Foundation.Time / Foundation.Graphics アセンブリで入っています。
-
-```json
-"com.dreamingdog0529.foundation": "https://github.com/dreamingdog0529/UnityKits.git?path=/Foundation/src/Foundation.Unity/Assets/Foundation"
-```
+旧パッケージ `com.dreamingdog0529.refinedugui` を使っていた場合は、先にそちらを外してから Foundation を入れてください（両方を同時に入れると型と GUID が重複します）。アセンブリ参照の名前は `Foundation.RefinedUGUI` / `Foundation.RefinedUGUI.R3` / `Foundation.RefinedUGUI.UniTask` に読み替えてください。名前空間と公開 API、スクリプトと asmdef の GUID は従来通りなので、コードの書き換えとシリアライズ済みコンポーネントの付け替えは要りません。
 
 部品をここに入れるかの基準は、(1) 特定のドメインに属さない汎用の仕組みか、ドメインの基本型（値オブジェクト）までで、ドメインの振る舞い自体は入れない、(2) 実装とアダプタと運用面を持つサブシステムではなく、小さく自己完結した部品である、(3) 一番下の層で、自分の他のパッケージに依存しない（Unity と標準スタック（R3 / UniTask / VContainer）への依存は可）、の3つをすべて満たすことです。Foundation の中でも、アセンブリはコンポーネントごとに分けています。
 
