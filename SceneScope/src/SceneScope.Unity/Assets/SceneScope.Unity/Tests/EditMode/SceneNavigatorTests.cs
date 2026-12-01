@@ -192,17 +192,11 @@ namespace SceneScope.Tests.EditMode
         }
 
         [Test]
-        public void Push_ToUnregisteredLayer_Throws()
-        {
-            Assert.Throws<InvalidOperationException>(() => Run(_navigator.PushAsync(new SceneLayer("Unregistered"), _sceneA)));
-        }
-
-        [Test]
         public void TryEnterLoadedScene_AfterEntering_Throws()
         {
             Run(_navigator.ResetToAsync(_sceneA));
 
-            // 取り込みができるのは最初の遷移より前だけです。レイヤーにエントリがすでにあると、
+            // 取り込みができるのは最初の遷移より前だけです。エントリがすでにあると、
             // アクティブなシーンを見るまでもなく呼び出しが断られます（だから EditMode でも
             // 確認できます）。
             Assert.Throws<InvalidOperationException>(() => Run(_navigator.TryEnterLoadedSceneAsync()));
@@ -215,7 +209,7 @@ namespace SceneScope.Tests.EditMode
             _navigator.Dispose();
 
             Assert.Throws<ObjectDisposedException>(() => Run(_navigator.PushAsync(_sceneA)));
-            Assert.Throws<ObjectDisposedException>(() => _navigator.Layer(SceneLayer.Screen));
+            Assert.Throws<ObjectDisposedException>(() => Run(_navigator.TryBackAsync()));
         }
     }
 }

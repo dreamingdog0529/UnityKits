@@ -2,16 +2,16 @@ namespace SceneScope
 {
     public enum SceneTransitionMode
     {
-        /// <summary>今のシーンをレイヤーの履歴に残して、新しいシーンを上に積みます。</summary>
+        /// <summary>今のシーンを履歴に残して、新しいシーンを上に積みます。</summary>
         Push = 0,
 
         /// <summary>今のシーンを捨てて、新しいシーンに取り替えます。</summary>
         Replace = 1,
 
-        /// <summary>レイヤーの履歴を捨てて、新しいシーンだけの状態にします。</summary>
+        /// <summary>履歴を捨てて、新しいシーンだけの状態にします。</summary>
         Reset = 2,
 
-        /// <summary>レイヤーの履歴の前のシーンに戻ります。</summary>
+        /// <summary>履歴の前のシーンに戻ります。</summary>
         Back = 3,
     }
 
@@ -54,9 +54,8 @@ namespace SceneScope
 
         /// <summary>
         /// このシーンを離れるときに <see cref="SceneEntrypoint{TParam, TState}.CaptureState"/> で
-        /// 覚えた状態です。値があるのは、「Push でシーンがアンロードされるレイヤー」
-        /// （<see cref="SceneLayer.Screen"/> など）で Pop で戻ってきたときだけです。シーンが
-        /// 下にロードされたままだった場合（重ねるレイヤー）は、そのまま入り直すので null です。
+        /// 覚えた状態です。値があるのは、Push で置いていかれたシーンへ Pop で戻ってきた
+        /// ときだけです。
         /// </summary>
         public TState? RestoredState { get; }
 

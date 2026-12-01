@@ -92,8 +92,8 @@ namespace SceneScope.Tests.EditMode
         public void HandleBackInput_ConcurrentCalls_PopOnlyOnce()
         {
             Run(_navigator.ResetToAsync(_sceneA));
-            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB));
-            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneC));
+            Run(_navigator.PushAsync(_sceneB));
+            Run(_navigator.PushAsync(_sceneC));
 
             var source = new UniTaskCompletionSource<BackInputResult>();
             _entryC.BackInputHook = () => source.Task;
@@ -104,10 +104,10 @@ namespace SceneScope.Tests.EditMode
 
             Assert.IsTrue(Run(first));
             Assert.IsTrue(Run(second), "The second call's target was already popped by the first call, so the press counts as handled.");
-            Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth, "Two concurrent back inputs must not pop two entries.");
-            Assert.AreSame(_sceneB, _navigator.Layer(SceneLayer.Overlay).Current);
+            Assert.AreEqual(2, _navigator.Depth, "Two concurrent back inputs must not pop two entries.");
+            Assert.AreSame(_sceneB, _navigator.Current);
             Assert.AreEqual(1, _entryC.ExitContexts.Count);
-            Assert.AreEqual(0, _entryB.ExitContexts.Count);
+            Assert.AreEqual(1, _entryB.ExitContexts.Count, "B was exited once when C was pushed over it; the back inputs must not exit it again.");
         }
 
         // I4: Pop の戻り先のエントリポイント解決が例外を投げても、ゲートと遷移状態は解放される。
@@ -152,16 +152,19 @@ namespace SceneScope.Tests.EditMode
         public void ClearHistory_WhenPreservedUnloadFails_EntryStaysTrackedAndRetrySucceeds()
         {
             Run(_navigator.ResetToAsync(_sceneA));
-            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB));
-            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneC));
-            Run(_navigator.PopAsync(SceneLayer.Overlay));
+            Run(_navigator.PushAsync(_sceneB));
+            Run(_navigator.PushAsync(_sceneC));
             _loader.FailOnUnload(_sceneC);
 
-            Assert.Throws<SceneLoadException>(() => Run(_navigator.ClearHistoryAsync(SceneLayer.Overlay)));
+            // Pop でアンロードに失敗したシーンは保持エントリとして追跡が続きます。
+            Assert.Throws<SceneLoadException>(() => Run(_navigator.PopAsync()));
+            Assert.NotNull(_loader.FindLoaded(_sceneC));
+
+            Assert.Throws<SceneLoadException>(() => Run(_navigator.ClearHistoryAsync()));
             Assert.NotNull(_loader.FindLoaded(_sceneC));
 
             _loader.ClearUnloadFailure(_sceneC);
-            Run(_navigator.ClearHistoryAsync(SceneLayer.Overlay));
+            Run(_navigator.ClearHistoryAsync());
 
             Assert.IsNull(_loader.FindLoaded(_sceneC));
         }

@@ -7,10 +7,8 @@ namespace SceneScope
     /// <summary>
     /// スタック上のエントリ1つ分です。シーンの情報とパラメータインストーラーは常に持ちます。
     /// それに加えて、このエントリのシーンが今ロードされている間は <see cref="LoadedHandle"/> が
-    /// null でなくなります（アクティブに表示されている場合や、<see cref="PushBehavior.Stack"/> の
-    /// 方針や Pop 時の状態保持で、一番上の下に重なったり保持されたりしている場合）。
-    /// <see cref="PushBehavior.Replace"/> のレイヤーでは、一番上以外のエントリの
-    /// <see cref="LoadedHandle"/> は常に null です（作り直し方式で、情報だけを残します）。
+    /// null でなくなります。一番上以外のエントリの <see cref="LoadedHandle"/> は常に null です
+    /// （作り直し方式で、情報だけを残します）。
     /// </summary>
     internal sealed class SceneEntry
     {
@@ -28,10 +26,10 @@ namespace SceneScope
         public object Param { get; set; }
 
         /// <summary>
-        /// 「Push でアンロードするレイヤー」で、このエントリのシーンが Push に置いていかれた
-        /// ときに、エントリポイントが覚えた状態（ボックス化済み）です。Pop でそのシーンに
-        /// 戻って読み直されるときに、復元状態として渡し直されます。まだ覚えていない場合
-        /// （または使い終わった場合）は null です。
+        /// このエントリのシーンが Push に置いていかれたときに、エントリポイントが覚えた
+        /// 状態（ボックス化済み）です。Pop でそのシーンに戻って読み直されるときに、
+        /// 復元状態として渡し直されます。まだ覚えていない場合（または使い終わった場合）は
+        /// null です。
         /// </summary>
         public object CapturedState { get; set; }
 
@@ -44,6 +42,14 @@ namespace SceneScope
         /// いてもエントリポイントを登録していないシーンでは null です。
         /// </summary>
         public SceneEntrypoint LoadedEntrypoint { get; set; }
+
+        /// <summary>
+        /// シーンがロードされている間に、そのシーンのコンテナから解決した、そのシーンの
+        /// 画面スタック（Navigation）です。戻る入力のカスケードで使います。ロードされて
+        /// いない間は null で、ロードされていても画面ナビゲーターを登録していないシーンでは
+        /// null です（そういうシーンに戻る入力は画面側へ回りません）。
+        /// </summary>
+        public SceneScope.Navigation.IScreenNavigator LoadedScreenNavigator { get; set; }
 
         public SceneEntry(SceneReference scene, IInstaller paramInstaller, object param)
         {

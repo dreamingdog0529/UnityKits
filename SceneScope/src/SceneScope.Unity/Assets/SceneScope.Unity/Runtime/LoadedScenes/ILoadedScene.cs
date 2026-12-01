@@ -14,6 +14,12 @@ namespace SceneScope
         /// </summary>
         SceneEntrypoint Entrypoint { get; }
 
+        /// <summary>
+        /// このシーンが登録した画面ナビゲーター（Navigation）です。登録していない場合は
+        /// null で、そういうシーンに戻る入力は画面側へ回りません。
+        /// </summary>
+        SceneScope.Navigation.IScreenNavigator ScreenNavigator { get; }
+
         void Activate();
 
         UniTask UnloadAsync();

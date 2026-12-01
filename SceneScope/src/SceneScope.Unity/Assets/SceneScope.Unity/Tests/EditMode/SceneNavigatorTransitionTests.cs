@@ -40,14 +40,13 @@ namespace SceneScope.Tests.EditMode
         public void TransitionState_IdleByDefault()
         {
             Assert.IsFalse(_navigator.IsTransitioning);
-            Assert.IsNull(_navigator.TransitioningLayer);
             Assert.AreEqual(0f, _navigator.TransitionProgress);
             Assert.IsFalse(_navigator.IsTransitioningState.Value);
             Assert.AreEqual(0f, _navigator.TransitionProgressState.Value);
         }
 
         [Test]
-        public void TransitionState_DuringDeferredPush_ReportsLayerAndProgress()
+        public void TransitionState_DuringDeferredPush_ReportsProgress()
         {
             Run(_navigator.ResetToAsync(_sceneA));
             _loader.DeferLoad(_sceneB);
@@ -56,14 +55,12 @@ namespace SceneScope.Tests.EditMode
 
             Assert.IsTrue(_navigator.IsTransitioning);
             Assert.IsTrue(_navigator.IsTransitioningState.Value);
-            Assert.AreEqual(SceneLayer.Screen, _navigator.TransitioningLayer);
             Assert.AreEqual(0.5f, _navigator.TransitionProgress, "The fake reports 0.5 mid-load, and the navigator republishes it.");
 
             _loader.CompleteDeferredLoad(_sceneB);
             Run(push);
 
             Assert.IsFalse(_navigator.IsTransitioning);
-            Assert.IsNull(_navigator.TransitioningLayer);
             Assert.AreEqual(1f, _navigator.TransitionProgress, "Progress is held at 1 after a successful transition.");
             Assert.AreSame(_sceneB, _navigator.Current);
         }
@@ -102,25 +99,7 @@ namespace SceneScope.Tests.EditMode
             Assert.Throws<SceneLoadException>(() => Run(_navigator.PushAsync(_sceneB)));
 
             Assert.IsFalse(_navigator.IsTransitioning);
-            Assert.IsNull(_navigator.TransitioningLayer);
             Assert.AreEqual(0f, _navigator.TransitionProgress);
-        }
-
-        [Test]
-        public void TransitionState_OverlayPush_ReportsOverlayLayer()
-        {
-            _loader.DeferLoad(_sceneB);
-
-            var push = _navigator.PushAsync(SceneLayer.Overlay, _sceneB);
-
-            Assert.IsTrue(_navigator.IsTransitioning);
-            Assert.AreEqual(SceneLayer.Overlay, _navigator.TransitioningLayer);
-
-            _loader.CompleteDeferredLoad(_sceneB);
-            Run(push);
-
-            Assert.IsFalse(_navigator.IsTransitioning);
-            Assert.IsNull(_navigator.TransitioningLayer);
         }
 
         [Test]
@@ -149,18 +128,7 @@ namespace SceneScope.Tests.EditMode
         }
 
         [Test]
-        public void TryPop_OnLayer_ReturnsFalseWhenLayerHasNoPrevious()
-        {
-            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneA));
-
-            var popped = Run(_navigator.TryPopAsync(SceneLayer.Overlay));
-
-            Assert.IsFalse(popped);
-            Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
-        }
-
-        [Test]
-        public void ClearHistoryAsync_OnScreen_KeepsTopAndDropsHistory()
+        public void ClearHistoryAsync_KeepsTopAndDropsHistory()
         {
             Run(_navigator.ResetToAsync(_sceneA));
             Run(_navigator.PushAsync(_sceneB));

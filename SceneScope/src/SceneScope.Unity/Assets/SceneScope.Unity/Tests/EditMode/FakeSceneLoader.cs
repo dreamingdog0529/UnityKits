@@ -8,7 +8,7 @@ namespace SceneScope.Tests.EditMode
     /// <summary>
     /// EditMode テスト用の <see cref="ISceneLoader"/> の偽物です。本物のシーンをロードする
     /// 代わりに、<see cref="SceneReference"/> ごとに用意した <see cref="FakeLoadedScene"/> の
-    /// ハンドルを渡すので、シーンアセットなしで Navigator のスタックやレイヤー、出入りの
+    /// ハンドルを渡すので、シーンアセットなしで Navigator のスタックや出入りの
     /// 動きを確認できます。シーンごとのエントリポイント、ロード回数の数え方、失敗の
     /// 仕込み方を用意してあります。
     ///
@@ -19,6 +19,7 @@ namespace SceneScope.Tests.EditMode
     internal sealed class FakeSceneLoader : ISceneLoader
     {
         readonly Dictionary<SceneReference, SceneEntrypoint> _entrypoints = new();
+        readonly Dictionary<SceneReference, SceneScope.Navigation.IScreenNavigator> _screenNavigators = new();
         readonly HashSet<SceneReference> _failOnLoad = new();
         readonly HashSet<SceneReference> _failOnUnload = new();
         readonly HashSet<SceneReference> _throwEntrypointOnNextLoad = new();
@@ -34,6 +35,12 @@ namespace SceneScope.Tests.EditMode
         public FakeSceneLoader Register(SceneReference scene, SceneEntrypoint entrypoint = null)
         {
             _entrypoints[scene] = entrypoint;
+            return this;
+        }
+
+        public FakeSceneLoader RegisterScreenNavigator(SceneReference scene, SceneScope.Navigation.IScreenNavigator screenNavigator)
+        {
+            _screenNavigators[scene] = screenNavigator;
             return this;
         }
 
@@ -108,7 +115,7 @@ namespace SceneScope.Tests.EditMode
         {
             _loadCounts[scene] = _loadCounts.TryGetValue(scene, out var count) ? count + 1 : 1;
             var throwEntrypoint = _throwEntrypointOnNextLoad.Remove(scene);
-            var handle = new FakeLoadedScene(this, scene, _entrypoints.TryGetValue(scene, out var entrypoint) ? entrypoint : null, throwEntrypoint ? new InvalidOperationException($"Entrypoint resolution failed (injected): {scene}") : null);
+            var handle = new FakeLoadedScene(this, scene, _entrypoints.TryGetValue(scene, out var entrypoint) ? entrypoint : null, throwEntrypoint ? new InvalidOperationException($"Entrypoint resolution failed (injected): {scene}") : null) { ScreenNavigator = _screenNavigators.TryGetValue(scene, out var screenNavigator) ? screenNavigator : null };
             _loaded.Add(handle);
             return handle;
         }
@@ -136,6 +143,8 @@ namespace SceneScope.Tests.EditMode
         }
 
         public SceneReference Reference { get; }
+
+        public SceneScope.Navigation.IScreenNavigator ScreenNavigator { get; internal set; }
 
         public SceneEntrypoint Entrypoint
         {

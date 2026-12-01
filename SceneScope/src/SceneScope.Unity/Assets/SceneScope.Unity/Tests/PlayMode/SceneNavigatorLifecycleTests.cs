@@ -157,33 +157,6 @@ namespace SceneScope.Tests
             });
 
         [UnityTest]
-        public IEnumerator Overlay_PushKeepsSceneBelowAlive_PopReusesItWithoutRestore() =>
-            UniTask.ToCoroutine(async () =>
-            {
-                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
-                await _navigator.PushAsync(SceneLayer.Overlay, new BuiltinSceneReference(TestSceneNames.SceneBPath));
-
-                Assert.IsFalse(FindEvent(TestSceneNames.SceneA, TestSceneEventKind.Exited).HasValue, "Pushing onto a stacked layer must not exit the scene below.");
-                Assert.IsFalse(FindEvent(TestSceneNames.SceneA, TestSceneEventKind.Captured).HasValue, "Pushing onto a stacked layer must not capture the scene below.");
-
-                TestSceneLifecycleRecorder.Clear();
-                await _navigator.PushAsync(SceneLayer.Overlay, new AddressableSceneReference(TestSceneNames.AddressableSceneAddress));
-
-                Assert.IsFalse(FindEvent(TestSceneNames.SceneB, TestSceneEventKind.Exited).HasValue, "Pushing onto a stacked layer must not exit the scene below in the same layer.");
-                Assert.IsFalse(FindEvent(TestSceneNames.SceneB, TestSceneEventKind.Captured).HasValue, "Pushing onto a stacked layer must not capture the scene below in the same layer.");
-                AssertEntered(TestSceneNames.AddressableScene, SceneTransitionMode.Push, null, null);
-
-                TestSceneLifecycleRecorder.Clear();
-                TestLifecycleRecorder.Clear();
-                await _navigator.PopAsync(SceneLayer.Overlay);
-
-                AssertExited(TestSceneNames.AddressableScene, SceneTransitionMode.Back, TestSceneNames.SceneBPath);
-                AssertEntered(TestSceneNames.SceneB, SceneTransitionMode.Back, null, null);
-                Assert.AreEqual(0, CountStarted(TestSceneNames.SceneB), "The scene below in a stacked layer must be reused as-is, not reloaded.");
-                Assert.IsTrue(SceneManager.GetSceneByName(TestSceneNames.SceneB).isLoaded);
-            });
-
-        [UnityTest]
         public IEnumerator HandleBackInputAsync_ConsumedByFrontmostScene_DoesNotPop() =>
             UniTask.ToCoroutine(async () =>
             {
@@ -199,21 +172,21 @@ namespace SceneScope.Tests
             });
 
         [UnityTest]
-        public IEnumerator HandleBackInputAsync_GoBack_PopsFrontmostLayer() =>
+        public IEnumerator HandleBackInputAsync_GoBack_Pops() =>
             UniTask.ToCoroutine(async () =>
             {
                 await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
-                await _navigator.PushAsync(SceneLayer.Overlay, new BuiltinSceneReference(TestSceneNames.SceneBPath));
+                await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
 
                 var handled = await _navigator.HandleBackInputAsync();
 
                 Assert.IsTrue(handled);
-                Assert.AreEqual(0, _navigator.Layer(SceneLayer.Overlay).Depth);
+                Assert.AreEqual(1, _navigator.Depth);
                 Assert.AreEqual(TestSceneNames.SceneA, SceneManager.GetActiveScene().name);
             });
 
         [UnityTest]
-        public IEnumerator HandleBackInputAsync_GoBackOnSingleScreenScene_ReturnsFalse() =>
+        public IEnumerator HandleBackInputAsync_GoBackOnSingleScene_ReturnsFalse() =>
             UniTask.ToCoroutine(async () =>
             {
                 await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));

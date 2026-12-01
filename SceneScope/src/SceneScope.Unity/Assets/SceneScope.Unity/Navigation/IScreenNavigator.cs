@@ -37,8 +37,42 @@ namespace SceneScope.Navigation
         /// <summary>戻れる場合は戻って true、戻り先がない場合は何もせず false を返す</summary>
         UniTask<bool> TryBackAsync(CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// 戻る入力を画面側で処理する。一番上の画面が <see cref="IScreenBackInputHandler"/> を
+        /// 実装していれば先に聞き、<see cref="ScreenBackInputResult.Consumed"/> なら何も
+        /// 遷移せず true を返す。そうでなければ通常の戻る動作を行い、履歴が1つだけでも
+        /// 一番上が Invoke のエントリなら閉じる。何も処理できなければ false を返す。
+        /// シーン側の戻る入力の入口から呼ばれる想定の操作で、アプリが直接呼ぶ入口は
+        /// シーン側にある
+        /// </summary>
+        UniTask<bool> TryHandleBackInputAsync(CancellationToken cancellationToken = default);
+
         /// <summary>一番上の画面のインスタンスを作り直し、同じルートで準備し直す</summary>
         UniTask ReloadAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>今表示されているシートのルート。なければ null</summary>
+        Route? ActiveSheet { get; }
+
+        /// <summary>登録されているシートのルートを登録順に並べたもの</summary>
+        IReadOnlyList<Route> Sheets { get; }
+
+        /// <summary>
+        /// シートを登録し、インスタンスを1回だけ作って隠れた状態で用意する。
+        /// シートは履歴に入らず、戻る操作の対象にもならない
+        /// </summary>
+        UniTask RegisterSheetAsync(Route route, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// シートを表示する。今表示されているシートは非アクティブ化して隠し、
+        /// 対象を表示してアクティブ化する。既に表示されているシートには何もしない
+        /// </summary>
+        UniTask ShowSheetAsync(Route route, CancellationToken cancellationToken = default);
+
+        /// <summary>今表示されているシートを非アクティブ化して隠す</summary>
+        UniTask HideSheetAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>シートの登録を外し、インスタンスを解放する。表示中なら先に隠す</summary>
+        UniTask UnregisterSheetAsync(Route route, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// 履歴を上から順に全て閉じて、インスタンスを解放する。

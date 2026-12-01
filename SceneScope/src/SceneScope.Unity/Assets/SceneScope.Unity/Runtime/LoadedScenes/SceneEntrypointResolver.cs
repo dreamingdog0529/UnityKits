@@ -28,5 +28,27 @@ namespace SceneScope
 
             return null;
         }
+
+        /// <summary>
+        /// ロードされたシーンの画面ナビゲーター（Navigation）を、エントリポイントと同じ
+        /// やり方で探します。登録しているシーンがない場合は null を返します。
+        /// </summary>
+        public static SceneScope.Navigation.IScreenNavigator ResolveScreenNavigator(Scene scene)
+        {
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                foreach (var scope in root.GetComponentsInChildren<LifetimeScope>(true))
+                {
+                    var container = scope.Container;
+                    if (container == null)
+                        continue;
+                    var screenNavigator = container.ResolveOrDefault<SceneScope.Navigation.IScreenNavigator>();
+                    if (screenNavigator != null)
+                        return screenNavigator;
+                }
+            }
+
+            return null;
+        }
     }
 }

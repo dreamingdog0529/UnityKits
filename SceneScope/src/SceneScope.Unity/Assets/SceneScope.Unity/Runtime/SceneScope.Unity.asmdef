@@ -6,7 +6,8 @@
         "UniTask",
         "UniTask.Addressables",
         "Unity.Addressables",
-        "Unity.ResourceManager"
+        "Unity.ResourceManager",
+        "SceneScope.Navigation"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

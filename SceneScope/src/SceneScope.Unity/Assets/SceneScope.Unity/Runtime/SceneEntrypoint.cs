@@ -6,7 +6,7 @@ namespace SceneScope
 {
     public enum BackInputResult
     {
-        /// <summary>既定の動きにします。そのシーンのレイヤーを1つ戻ります。</summary>
+        /// <summary>既定の動きにします。シーンを1つ戻ります。</summary>
         GoBack,
 
         /// <summary>シーンが入力を使いました。遷移は起きません。</summary>
@@ -22,9 +22,8 @@ namespace SceneScope
     /// <summary>
     /// シーンの入り口です。VContainer 自体のエントリポイントとは違って、
     /// <see cref="SceneEntrypoint"/> は <see cref="ISceneNavigator"/> に直接動かしてもらいます。
-    /// 自分のシーンがレイヤーの一番上になったときに入り、シーンがアンロードされる直前に出て、
-    /// Push で「Push 時にアンロードするレイヤー」に置いていかれるときには状態を覚えるよう
-    /// 頼まれます。
+    /// 自分のシーンがスタックの一番上になったときに入り、シーンがアンロードされる直前に出て、
+    /// Push で置いていかれるときには状態を覚えるよう頼まれます。
     ///
     /// 使い方は、<see cref="SceneEntrypoint{TParam, TState}"/> を継承したクラスを作って、
     /// シーンの LifetimeScope に <see cref="SceneEntrypoint"/> として登録してください。例えば
@@ -62,14 +61,13 @@ namespace SceneScope
         where TState : struct
     {
         /// <summary>
-        /// シーンのロードが終わって、レイヤーの一番上になったあとに呼ばれます。シーンが
+        /// シーンのロードが終わって、スタックの一番上になったあとに呼ばれます。シーンが
         /// アンロードされたあとに Pop で戻ってきたときは、
         /// <see cref="SceneEnterContext{TParam, TState}.RestoredState"/> から組み直してください。
         /// </summary>
         public abstract UniTask EnterAsync(SceneEnterContext<TParam, TState> context, CancellationToken cancellationToken);
 
         /// <summary>
-        /// 「Push 時にアンロードするレイヤー」（<see cref="SceneLayer.Screen"/> など）で、
         /// Push によってこのシーンが置いていかれるときに呼ばれます。
         /// <see cref="SceneEntrypoint.ExitAsync"/> の直前です。Pop でこのシーンに戻ってきた
         /// ときに組み直すための状態を返してください。

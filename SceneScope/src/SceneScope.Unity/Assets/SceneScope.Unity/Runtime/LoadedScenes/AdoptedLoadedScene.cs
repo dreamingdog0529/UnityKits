@@ -16,6 +16,8 @@ namespace SceneScope
     {
         SceneEntrypoint _entrypoint;
         bool _entrypointResolved;
+        SceneScope.Navigation.IScreenNavigator _screenNavigator;
+        bool _screenNavigatorResolved;
 
         public AdoptedLoadedScene(Scene scene)
         {
@@ -34,6 +36,19 @@ namespace SceneScope
                     _entrypointResolved = true;
                 }
                 return _entrypoint;
+            }
+        }
+
+        public SceneScope.Navigation.IScreenNavigator ScreenNavigator
+        {
+            get
+            {
+                if (!_screenNavigatorResolved)
+                {
+                    _screenNavigator = SceneEntrypointResolver.ResolveScreenNavigator(Scene);
+                    _screenNavigatorResolved = true;
+                }
+                return _screenNavigator;
             }
         }
 

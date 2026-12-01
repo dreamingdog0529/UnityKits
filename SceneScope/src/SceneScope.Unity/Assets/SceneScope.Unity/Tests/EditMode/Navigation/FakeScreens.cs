@@ -139,6 +139,23 @@ namespace SceneScope.Navigation.Tests.EditMode
         }
     }
 
+    internal sealed class FakeBackInputScreenHandler<TRoute> : FakeScreenHandler<TRoute>, IScreenBackInputHandler
+        where TRoute : Route
+    {
+        public FakeBackInputScreenHandler(string name, EventLog log)
+            : base(name, log) { }
+
+        public ScreenBackInputResult BackInputToReturn { get; set; } = ScreenBackInputResult.GoBack;
+
+        public int BackInputCallCount { get; private set; }
+
+        public UniTask<ScreenBackInputResult> HandleBackInputAsync(CancellationToken cancellationToken)
+        {
+            BackInputCallCount++;
+            return UniTask.FromResult(BackInputToReturn);
+        }
+    }
+
     internal sealed class FakeResultHandler<TRoute, TResult> : IScreenLifecycleHandler<TRoute, TResult>, IScreenStateCapture
         where TRoute : Route<TResult>
     {

@@ -14,6 +14,9 @@ namespace SceneScope.Navigation
         Replace = 2,
         Reset = 4,
         Invoke = 8,
+
+        /// <summary>履歴に入らないタブ型のシートとして使う</summary>
+        Sheet = 16,
     }
 
     /// <summary>画面インスタンスの持ち方</summary>
@@ -174,6 +177,8 @@ namespace SceneScope.Navigation
         UniTask TerminateAsync(CancellationToken cancellationToken);
 
         object? CaptureState();
+
+        UniTask<ScreenBackInputResult> HandleBackInputAsync(CancellationToken cancellationToken);
     }
 
     internal sealed class ScreenHandlerAdapter<TRoute> : IScreenHandler
@@ -194,6 +199,8 @@ namespace SceneScope.Navigation
         public UniTask TerminateAsync(CancellationToken cancellationToken) => _handler.TerminateAsync(cancellationToken);
 
         public object? CaptureState() => (_handler as IScreenStateCapture)?.CaptureState();
+
+        public UniTask<ScreenBackInputResult> HandleBackInputAsync(CancellationToken cancellationToken) => _handler is IScreenBackInputHandler backInputHandler ? backInputHandler.HandleBackInputAsync(cancellationToken) : UniTask.FromResult(ScreenBackInputResult.GoBack);
     }
 
     internal sealed class ScreenHandlerAdapter<TRoute, TResult> : IScreenHandler
@@ -214,5 +221,7 @@ namespace SceneScope.Navigation
         public UniTask TerminateAsync(CancellationToken cancellationToken) => _handler.TerminateAsync(cancellationToken);
 
         public object? CaptureState() => (_handler as IScreenStateCapture)?.CaptureState();
+
+        public UniTask<ScreenBackInputResult> HandleBackInputAsync(CancellationToken cancellationToken) => _handler is IScreenBackInputHandler backInputHandler ? backInputHandler.HandleBackInputAsync(cancellationToken) : UniTask.FromResult(ScreenBackInputResult.GoBack);
     }
 }
