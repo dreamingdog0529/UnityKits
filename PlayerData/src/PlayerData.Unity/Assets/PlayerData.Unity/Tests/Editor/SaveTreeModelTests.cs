@@ -135,6 +135,7 @@ namespace PlayerData.Unity.Editor.Tests
 
             SaveTreeNode saveNode = groups[0].Children[0];
             Assert.That(saveNode.Children, Has.Count.EqualTo(4));
+            Assert.That(saveNode.Children.All(n => n.StorageKey != null), Is.True, "document leaves carry storage keys");
             Dictionary<string, SaveTreeNode> byKey = saveNode.Children.ToDictionary(n => n.StorageKey!);
             foreach (SaveTreeNode leaf in saveNode.Children)
             {
@@ -207,6 +208,7 @@ namespace PlayerData.Unity.Editor.Tests
             SaveTreeNode node = groups[0].Children[0].Children.Single();
 
             string path = ViewerPanel.DocumentFilePath(node)!;
+            Assert.That(path, Is.Not.Null);
             Assert.That(Path.GetFileName(path), Is.EqualTo("odd%2Fkey.bin"));
             Assert.That(File.Exists(path), Is.True, path);
         }
