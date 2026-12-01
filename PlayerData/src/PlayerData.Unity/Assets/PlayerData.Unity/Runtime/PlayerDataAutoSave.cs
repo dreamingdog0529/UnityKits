@@ -90,7 +90,7 @@ namespace PlayerData.Unity
             }
             catch (Exception ex)
             {
-                Debug.LogException(ex);
+                PlayerDataLog.LogException(ex);
             }
             finally
             {

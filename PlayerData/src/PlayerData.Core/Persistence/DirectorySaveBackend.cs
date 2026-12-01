@@ -8,6 +8,8 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using PlayerData.Sessions;
 
 namespace PlayerData.Persistence;
@@ -28,6 +30,10 @@ public sealed class DirectorySaveBackend : ISaveBackend
     private const long MaxManifestBytes = 16 * 1024 * 1024;
 
     private readonly string _root;
+    private readonly ILogger _logger;
+
+    private static readonly Action<ILogger, long, Exception?> _generationReadFailed = LoggerMessage.Define<long>(LogLevel.Warning, new EventId(1, "GenerationReadFailed"), "Failed to read save generation {Generation}; trying an older generation.");
+    private static readonly Action<ILogger, Exception?> _legacyReadFailed = LoggerMessage.Define(LogLevel.Warning, new EventId(2, "LegacyReadFailed"), "Failed to read legacy save data.");
 
     // 同じルートを指すバックエンド同士で、読み書きが重ならないようにするための門です。
     // インスタンスが違っても（例：自動セーブと手動セーブで別々に作った場合でも）同じルートなら
@@ -36,9 +42,10 @@ public sealed class DirectorySaveBackend : ISaveBackend
     // 数だけですので、増え続けることはありません。
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> _rootGates = new(StringComparer.Ordinal);
 
-    public DirectorySaveBackend(string rootDirectory)
+    public DirectorySaveBackend(string rootDirectory, ILogger? logger = null)
     {
         _root = rootDirectory ?? throw new ArgumentNullException(nameof(rootDirectory));
+        _logger = logger ?? NullLogger.Instance;
     }
 
     private SemaphoreSlim Gate => _rootGates.GetOrAdd(Path.GetFullPath(_root), static _ => new SemaphoreSlim(1, 1));
@@ -87,6 +94,9 @@ public sealed class DirectorySaveBackend : ISaveBackend
             {
                 // 壊れた世代は読み飛ばして、次の候補（前の世代）を試します。失敗の記録は、
                 // どの候補も読めなかったときに最初に出たものを投げ直すために残します。
+                // フォールバックで読めてしまった場合、この失敗は他に表へ出ないため、
+                // ログにも残します。
+                _generationReadFailed(_logger, generation, ex);
                 firstFailure ??= ex;
             }
         }
@@ -101,6 +111,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException)
             {
+                _legacyReadFailed(_logger, ex);
                 firstFailure ??= ex;
             }
         }
