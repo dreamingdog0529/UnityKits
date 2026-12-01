@@ -1,0 +1,11 @@
+{
+  "name": "com.dreamingdog0529.assets",
+  "version": "0.1.0",
+  "displayName": "Assets for Unity",
+  "description": "Addressables を土台にしたアセット読み込みの基盤です。アドレスと型の組でキャッシュし、リース（参照カウント）で所有を管理します。シーン単位で解放するローダと、シーンをまたいで保持する共有ローダの2つの入口があります。",
+  "unity": "6000.0",
+  "dependencies": {
+    "com.cysharp.unitask": "2.5.11",
+    "com.unity.addressables": "2.9.1"
+  }
+}

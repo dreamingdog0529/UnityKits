@@ -2,6 +2,7 @@
   "dependencies": {
     "com.cysharp.r3": "https://github.com/Cysharp/R3.git?path=src/R3.Unity/Assets/R3.Unity",
     "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask",
+    "com.dreamingdog0529.assets": "file:../../Assets/src/Assets.Unity/Assets/UnityKits.Assets",
     "com.dreamingdog0529.debug-contracts": "file:../../DebugContracts/src/DebugContracts.Unity/Assets/DebugContracts.Unity",
     "com.dreamingdog0529.easechain": "file:../../EaseChain/src/EaseChain.Unity/Assets/EaseChain.Unity",
     "com.dreamingdog0529.foundation": "file:../../Foundation/src/Foundation.Unity/Assets/Foundation",
@@ -55,6 +56,7 @@
     "jp.hadashikick.vcontainer": "https://github.com/hadashiA/VContainer.git?path=VContainer/Assets/VContainer"
   },
   "testables": [
+    "com.dreamingdog0529.assets",
     "com.dreamingdog0529.debug-contracts",
     "com.dreamingdog0529.easechain",
     "com.dreamingdog0529.foundation",
