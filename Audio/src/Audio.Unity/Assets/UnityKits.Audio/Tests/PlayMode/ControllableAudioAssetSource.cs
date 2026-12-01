@@ -83,7 +83,7 @@ namespace UnityKits.Audio.Tests
                 _clip = clip;
             }
 
-            public bool Disposed => _clip is null;
+            public bool Disposed => _clip == null;
 
             public AudioClip Clip
             {

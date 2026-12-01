@@ -86,7 +86,7 @@ namespace UnityKits.Audio
         public UniTask PlayBgmAsync(AudioClip clip, CancellationToken cancellation = default)
         {
             ThrowIfDisposed();
-            if (clip is null)
+            if (clip == null)
                 throw new ArgumentNullException(nameof(clip));
             cancellation.ThrowIfCancellationRequested();
 
@@ -142,7 +142,7 @@ namespace UnityKits.Audio
         public void PlaySe(AudioClip clip)
         {
             ThrowIfDisposed();
-            if (clip is null)
+            if (clip == null)
                 throw new ArgumentNullException(nameof(clip));
 
             var source = GetIdleSeSource();
