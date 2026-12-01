@@ -12,6 +12,13 @@ namespace Foundation.StateMachines
     /// 遷移すると、現在の末端から共通の祖先までの間だけを抜け、
     /// 遷移先とその初期子の連なりへ入る。
     /// </summary>
+    /// <remarks>
+    /// 1 つのステートインスタンスは 1 つのマシンにだけ登録する前提
+    /// （親ステートはステート側に保持されるため）。
+    /// ライフサイクルコールバックの中から
+    /// <see cref="Send"/> / <see cref="Tick"/> / <see cref="ForceState"/>
+    /// を呼び返すことは想定しない。
+    /// </remarks>
     /// <typeparam name="TEvent">遷移の引き金になるイベントの型。</typeparam>
     public sealed class StateMachine<TEvent>
         where TEvent : struct, Enum
@@ -237,7 +244,7 @@ namespace Foundation.StateMachines
 
         /// <summary>
         /// 条件やイベントを介さず、ただちに遷移する。
-        /// 解決した末端が現在の末端と同じなら何もしない。
+        /// 解決した経路（初期子の連なりまで含む）が現在の経路と同じなら何もしない。
         /// </summary>
         public void ForceState(State<TEvent> state)
         {
@@ -246,12 +253,30 @@ namespace Foundation.StateMachines
             EnsureRegistered(state);
 
             List<State<TEvent>> newPath = BuildPath(state);
-            if (ReferenceEquals(newPath[newPath.Count - 1], CurrentState))
+            if (PathsEqual(newPath, _activePath))
             {
                 return;
             }
 
             ChangeState(state, newPath);
+        }
+
+        private static bool PathsEqual(List<State<TEvent>> left, List<State<TEvent>> right)
+        {
+            if (left.Count != right.Count)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < left.Count; i++)
+            {
+                if (!ReferenceEquals(left[i], right[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private void ChangeState(State<TEvent> target)
@@ -264,18 +289,27 @@ namespace Foundation.StateMachines
             State<TEvent> currentLeaf = CurrentState;
             PreviousState = currentLeaf;
 
-            // 自分自身への遷移は、末端だけを抜けて入り直す。
-            if (ReferenceEquals(target, currentLeaf))
+            // 自分自身への遷移は、末端だけを抜けて入り直す。ただし解決した経路が
+            // 現在と違う場合（開始後に初期子が増えた等）は通常の遷移として扱う。
+            if (ReferenceEquals(target, currentLeaf) && PathsEqual(newPath, _activePath))
             {
                 currentLeaf.OnExit();
                 currentLeaf.OnEnter();
                 return;
             }
 
+            // 共通部分は「遷移先そのものまでの経路」とだけ比べる。初期子の連なりまで
+            // 含めて比べると、初期子からその親への遷移で、抜け・入りが丸ごと消えてしまう。
+            int explicitLength = 0;
+            for (State<TEvent>? state = target; state != null; state = state.Parent)
+            {
+                explicitLength++;
+            }
+
             int commonLength = 0;
             while (
                 commonLength < _activePath.Count
-                && commonLength < newPath.Count
+                && commonLength < explicitLength
                 && ReferenceEquals(_activePath[commonLength], newPath[commonLength])
             )
             {

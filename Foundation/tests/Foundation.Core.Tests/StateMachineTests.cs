@@ -447,6 +447,53 @@ namespace Foundation.Tests
         }
 
         [Test]
+        public void TransitionToActiveParentReentersInitialChild()
+        {
+            var log = new List<string>();
+            var tree = new Tree(log);
+            tree.Machine.AddTransition(tree.A, TestEvent.Enter, tree.P);
+            tree.Machine.Start(tree.P);
+            log.Clear();
+
+            Assert.That(tree.Machine.Send(TestEvent.Enter), Is.True);
+
+            Assert.That(tree.Machine.CurrentState, Is.SameAs(tree.A));
+            Assert.That(string.Join(";", log), Is.EqualTo("A:exit;A:enter"));
+        }
+
+        [Test]
+        public void ForceStateToActiveParentIsNoOp()
+        {
+            var log = new List<string>();
+            var tree = new Tree(log);
+            tree.Machine.Start(tree.P);
+            log.Clear();
+
+            tree.Machine.ForceState(tree.P);
+
+            Assert.That(tree.Machine.CurrentState, Is.SameAs(tree.A));
+            Assert.That(log, Is.Empty);
+        }
+
+        [Test]
+        public void ChildRegisteredAfterStartIsEnteredByForceState()
+        {
+            var log = new List<string>();
+            var machine = new StateMachine<TestEvent>();
+            var parent = new RecordingState("P", log);
+            var child = new RecordingState("A", log);
+            machine.AddState(parent);
+            machine.Start(parent);
+            log.Clear();
+
+            machine.AddState(child, parent);
+            machine.ForceState(parent);
+
+            Assert.That(machine.CurrentState, Is.SameAs(child));
+            Assert.That(string.Join(";", log), Is.EqualTo("A:enter"));
+        }
+
+        [Test]
         public void ExplicitInitialChildIsUsed()
         {
             var log = new List<string>();
