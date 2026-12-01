@@ -55,12 +55,7 @@ namespace UnityKits.Movement.Tests
 
             public override AbilityVelocity ComputeVelocity(in AbilityStep step)
             {
-                var fall = MotorMath.StepFallSpeed(
-                    step.CurrentVelocity.y,
-                    step.Settings.Gravity,
-                    step.Settings.MaxFallSpeed,
-                    step.DeltaTime
-                );
+                var fall = MotorMath.StepFallSpeed(step.CurrentVelocity.y, step.Settings.Gravity, step.Settings.MaxFallSpeed, step.DeltaTime);
                 return new AbilityVelocity(new Vector3(0f, fall, 0f), false);
             }
         }
@@ -94,10 +89,7 @@ namespace UnityKits.Movement.Tests
             return obj.AddComponent<CharacterMotor>();
         }
 
-        private CharacterMotor CreateConfiguredMotor(
-            Vector3 position,
-            System.Action<MotorSettings> configure
-        )
+        private CharacterMotor CreateConfiguredMotor(Vector3 position, System.Action<MotorSettings> configure)
         {
             var obj = new GameObject("Motor");
             _created.Add(obj);

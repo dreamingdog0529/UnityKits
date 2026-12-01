@@ -59,14 +59,7 @@ namespace UnityKits.Movement.Box3D.Tests
 
         private GroundInfo ProbeAt(CharacterMotor motor, Vector3 capsuleCenter)
         {
-            return GroundProbe.Probe(
-                motor.Backend,
-                capsuleCenter,
-                _settings.Radius,
-                _settings.Height,
-                0.3f,
-                _settings
-            );
+            return GroundProbe.Probe(motor.Backend, capsuleCenter, _settings.Radius, _settings.Height, 0.3f, _settings);
         }
 
         [UnityTest]

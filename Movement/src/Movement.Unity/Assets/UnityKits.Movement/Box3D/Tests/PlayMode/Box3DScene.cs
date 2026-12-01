@@ -12,12 +12,7 @@ namespace UnityKits.Movement.Box3D.Tests
         // Unity の箱コライダーと Box3D の箱形状が同じ大きさになる鏡。
         // どちらの形状も「大きさ1の箱 × GameObject のスケール」で決まるため、
         // スケールに size を入れると両者の世界サイズが一致する。
-        public static GameObject CreateMirroredBox(
-            Vector3 position,
-            Vector3 size,
-            float zRotationDegrees = 0f,
-            Box3DBodyType bodyType = Box3DBodyType.Static
-        )
+        public static GameObject CreateMirroredBox(Vector3 position, Vector3 size, float zRotationDegrees = 0f, Box3DBodyType bodyType = Box3DBodyType.Static)
         {
             var obj = new GameObject("MirroredBox");
             obj.transform.position = position;
@@ -67,12 +62,7 @@ namespace UnityKits.Movement.Box3D.Tests
 
         // 押せる箱。質量と重力倍率はネイティブ剛体へ直接設定する
         // （PhysX 側のテストが剛体に設定する質量とそろえるため）。
-        public static GameObject CreateMirroredDynamicBox(
-            Vector3 position,
-            Vector3 size,
-            float mass,
-            float gravityScale = 1f
-        )
+        public static GameObject CreateMirroredDynamicBox(Vector3 position, Vector3 size, float mass, float gravityScale = 1f)
         {
             var obj = CreateMirroredBox(position, size, 0f, Box3DBodyType.Dynamic);
             var body = obj.GetComponent<Box3DBody>().Body;

@@ -44,20 +44,9 @@ namespace UnityKits.Movement
         private const float RimTopTolerance = 0.05f;
 
         private static readonly MotorHit[] _buffer = new MotorHit[HitBufferSize];
-        private static readonly IMotorSurface[] _overlapBuffer = new IMotorSurface[
-            OverlapBufferSize
-        ];
+        private static readonly IMotorSurface[] _overlapBuffer = new IMotorSurface[OverlapBufferSize];
 
-        public static Vector3 SlideMove(
-            IMovementBackend backend,
-            Vector3 position,
-            Vector3 displacement,
-            float capsuleHeight,
-            MotorSettings settings,
-            List<MotorHit> hits,
-            bool allowStepUp,
-            bool allowSnapDown
-        )
+        public static Vector3 SlideMove(IMovementBackend backend, Vector3 position, Vector3 displacement, float capsuleHeight, MotorSettings settings, List<MotorHit> hits, bool allowStepUp, bool allowSnapDown)
         {
             var hitStart = hits.Count;
             var result = SlideCore(backend, position, displacement, capsuleHeight, settings, hits);
@@ -70,77 +59,32 @@ namespace UnityKits.Movement
                 {
                     // 水平に進み切れていないときだけ段差の乗り越えを試す。
                     var direction = horizontal / horizontalLength;
-                    var travelled = Vector3.Dot(
-                        new Vector3(result.x - position.x, 0f, result.z - position.z),
-                        direction
-                    );
+                    var travelled = Vector3.Dot(new Vector3(result.x - position.x, 0f, result.z - position.z), direction);
                     // 落下中に角をかすめただけの「接地」では段差を発動させない。
                     // 今の高さで実際に支えられている場合だけを対象にする。
                     var supported = false;
                     if (travelled < horizontalLength - DistanceEpsilon)
                     {
-                        var supportNow = GroundProbe.Probe(
-                            backend,
-                            position,
-                            settings.Radius,
-                            capsuleHeight,
-                            SupportProbeDistance,
-                            settings
-                        );
+                        var supportNow = GroundProbe.Probe(backend, position, settings.Radius, capsuleHeight, SupportProbeDistance, settings);
                         // 支えとなる面が足元のすぐ下にあることまで要求する。
                         // 落下中に床へ近づいただけの状態では段差を発動させない。
-                        supported =
-                            supportNow.Found
-                            && supportNow.IsWalkable
-                            && position.y - capsuleHeight * 0.5f - supportNow.Point.y
-                                <= SupportSurfaceGap;
+                        supported = supportNow.Found && supportNow.IsWalkable && position.y - capsuleHeight * 0.5f - supportNow.Point.y <= SupportSurfaceGap;
                     }
 
                     var stepAccepted = false;
-                    if (
-                        supported
-                        && TryStepUp(
-                            backend,
-                            position,
-                            horizontal,
-                            capsuleHeight,
-                            settings,
-                            out var liftedPosition
-                        )
-                    )
+                    if (supported && TryStepUp(backend, position, horizontal, capsuleHeight, settings, out var liftedPosition))
                     {
                         // 持ち上げた高さでは水平だけを滑らせる。下向きに滑らせると
                         // カプセルの底が天面より下がり、角に引っかかってしまう。
                         var hitCountBeforeStep = hits.Count;
-                        var stepped = SlideCore(
-                            backend,
-                            liftedPosition,
-                            horizontal,
-                            capsuleHeight,
-                            settings,
-                            hits
-                        );
-                        var steppedTravel = Vector3.Dot(
-                            new Vector3(
-                                stepped.x - liftedPosition.x,
-                                0f,
-                                stepped.z - liftedPosition.z
-                            ),
-                            direction
-                        );
+                        var stepped = SlideCore(backend, liftedPosition, horizontal, capsuleHeight, settings, hits);
+                        var steppedTravel = Vector3.Dot(new Vector3(stepped.x - liftedPosition.x, 0f, stepped.z - liftedPosition.z), direction);
                         var accepted = false;
                         if (steppedTravel >= horizontalLength - DistanceEpsilon)
                         {
                             // 進んだ先（カプセル半径ぶん前方）に足場がある場合だけ段差越えとして採用する。
                             var ahead = stepped + direction * settings.Radius;
-                            var support = GroundProbe.Probe(
-                                backend,
-                                ahead,
-                                settings.Radius,
-                                capsuleHeight,
-                                GroundProbe.ProbeDistance,
-                                settings
-                            );
+                            var support = GroundProbe.Probe(backend, ahead, settings.Radius, capsuleHeight, GroundProbe.ProbeDistance, settings);
                             if (support.Found && support.IsWalkable)
                             {
                                 accepted = true;
@@ -159,49 +103,19 @@ namespace UnityKits.Movement
                         }
                     }
 
-                    if (
-                        supported
-                        && !stepAccepted
-                        && TryStepOverBlockingHit(
-                            backend,
-                            position,
-                            horizontal,
-                            capsuleHeight,
-                            settings,
-                            hits,
-                            hitStart,
-                            out var overPosition
-                        )
-                    )
+                    if (supported && !stepAccepted && TryStepOverBlockingHit(backend, position, horizontal, capsuleHeight, settings, hits, hitStart, out var overPosition))
                     {
                         // 脇の角を越える試行では、進んだ先の真下に角の天面があるとは
                         // 限らない（角を越えた先は元の地面に戻る）。足場の確認は
                         // 段差の範囲いっぱいまで広げ、吸着や落下で戻れることを見る。
                         var hitCountBeforeStep = hits.Count;
-                        var stepped = SlideCore(
-                            backend,
-                            overPosition,
-                            horizontal,
-                            capsuleHeight,
-                            settings,
-                            hits
-                        );
-                        var steppedTravel = Vector3.Dot(
-                            new Vector3(stepped.x - overPosition.x, 0f, stepped.z - overPosition.z),
-                            direction
-                        );
+                        var stepped = SlideCore(backend, overPosition, horizontal, capsuleHeight, settings, hits);
+                        var steppedTravel = Vector3.Dot(new Vector3(stepped.x - overPosition.x, 0f, stepped.z - overPosition.z), direction);
                         var accepted = false;
                         if (steppedTravel >= horizontalLength - DistanceEpsilon)
                         {
                             var ahead = stepped + direction * settings.Radius;
-                            var support = GroundProbe.Probe(
-                                backend,
-                                ahead,
-                                settings.Radius,
-                                capsuleHeight,
-                                settings.StepOffset,
-                                settings
-                            );
+                            var support = GroundProbe.Probe(backend, ahead, settings.Radius, capsuleHeight, settings.StepOffset, settings);
                             if (support.Found && support.IsWalkable)
                             {
                                 accepted = true;
@@ -227,14 +141,7 @@ namespace UnityKits.Movement
             return result;
         }
 
-        private static Vector3 SlideCore(
-            IMovementBackend backend,
-            Vector3 position,
-            Vector3 displacement,
-            float capsuleHeight,
-            MotorSettings settings,
-            List<MotorHit> hits
-        )
+        private static Vector3 SlideCore(IMovementBackend backend, Vector3 position, Vector3 displacement, float capsuleHeight, MotorSettings settings, List<MotorHit> hits)
         {
             var halfSegment = capsuleHeight * 0.5f - settings.Radius;
             var castRadius = settings.Radius - SkinWidth;
@@ -253,18 +160,7 @@ namespace UnityKits.Movement
                 var direction = remaining / distance;
                 var top = current + Vector3.up * halfSegment;
                 var bottom = current - Vector3.up * halfSegment;
-                if (
-                    !CastCapsule(
-                        backend,
-                        top,
-                        bottom,
-                        castRadius,
-                        direction,
-                        distance,
-                        settings,
-                        out var hit
-                    )
-                )
+                if (!CastCapsule(backend, top, bottom, castRadius, direction, distance, settings, out var hit))
                 {
                     current += remaining;
                     remaining = Vector3.zero;
@@ -292,10 +188,7 @@ namespace UnityKits.Movement
                 var slopeDegrees = Vector3.Angle(hit.Normal, Vector3.up);
                 Vector3 planeNormal;
                 var horizontalLeftover = new Vector3(leftover.x, 0f, leftover.z).magnitude;
-                if (
-                    slopeDegrees > hit.Surface.GetSlopeLimitDegrees(settings)
-                    && horizontalLeftover > Mathf.Abs(leftover.y)
-                )
+                if (slopeDegrees > hit.Surface.GetSlopeLimitDegrees(settings) && horizontalLeftover > Mathf.Abs(leftover.y))
                 {
                     // 制限を超える斜面は垂直な壁として扱い、滑って登れないようにする。
                     // 水平成分が支配的な場合だけに限る。落下や張り付きが主体の接触では
@@ -321,33 +214,16 @@ namespace UnityKits.Movement
 
         // 段差の乗り越え。前方・上からのレイで天面の高さを確認し、
         // 乗り越えられる場合だけ開始位置を持ち上げて返す（実際の移動は呼び出し側がやり直す）。
-        private static bool TryStepUp(
-            IMovementBackend backend,
-            Vector3 position,
-            Vector3 horizontal,
-            float capsuleHeight,
-            MotorSettings settings,
-            out Vector3 liftedPosition
-        )
+        private static bool TryStepUp(IMovementBackend backend, Vector3 position, Vector3 horizontal, float capsuleHeight, MotorSettings settings, out Vector3 liftedPosition)
         {
             liftedPosition = position;
             var direction = horizontal.normalized;
             var feetY = position.y - capsuleHeight * 0.5f;
-            var probeOrigin = new Vector3(
-                position.x + direction.x * (settings.Radius + StepProbeMargin),
-                feetY + settings.StepOffset + StepProbeMargin,
-                position.z + direction.z * (settings.Radius + StepProbeMargin)
-            );
+            var probeOrigin = new Vector3(position.x + direction.x * (settings.Radius + StepProbeMargin), feetY + settings.StepOffset + StepProbeMargin, position.z + direction.z * (settings.Radius + StepProbeMargin));
 
             // 最も近いヒットを天面として見る（自分と無効化中の相手は
             // バックエンド側で除かれている）。
-            var rayCount = backend.CastRay(
-                probeOrigin,
-                Vector3.down,
-                settings.StepOffset + StepProbeMargin * 2f,
-                settings,
-                _buffer
-            );
+            var rayCount = backend.CastRay(probeOrigin, Vector3.down, settings.StepOffset + StepProbeMargin * 2f, settings, _buffer);
             var hit = default(MotorHit);
             var found = false;
             var bestDistance = float.MaxValue;
@@ -381,13 +257,7 @@ namespace UnityKits.Movement
             // 持ち上げた姿勢で何かと重なっていたら、頭上や周囲に余裕がない。
             var lifted = new Vector3(position.x, hit.Point.y + capsuleHeight * 0.5f, position.z);
             var halfSegment = capsuleHeight * 0.5f - settings.Radius;
-            var overlaps = backend.OverlapCapsule(
-                lifted + Vector3.up * halfSegment,
-                lifted - Vector3.up * halfSegment,
-                settings.Radius - OverlapShrink,
-                settings,
-                _overlapBuffer
-            );
+            var overlaps = backend.OverlapCapsule(lifted + Vector3.up * halfSegment, lifted - Vector3.up * halfSegment, settings.Radius - OverlapShrink, settings, _overlapBuffer);
             if (overlaps > 0)
             {
                 return false;
@@ -401,16 +271,7 @@ namespace UnityKits.Movement
         // TryStepUp では、進路の脇にある縁の角は拾えない。滑りを止めた接触のうち、
         // 段差以下の高さで前方にある最も高いものまで持ち上げれば角を越えられる。
         // 傾いた箱同士の間に挟まるケースがこれで、中央の探査は間の床しか見ない。
-        private static bool TryStepOverBlockingHit(
-            IMovementBackend backend,
-            Vector3 position,
-            Vector3 horizontal,
-            float capsuleHeight,
-            MotorSettings settings,
-            List<MotorHit> slideHits,
-            int hitStart,
-            out Vector3 liftedPosition
-        )
+        private static bool TryStepOverBlockingHit(IMovementBackend backend, Vector3 position, Vector3 horizontal, float capsuleHeight, MotorSettings settings, List<MotorHit> slideHits, int hitStart, out Vector3 liftedPosition)
         {
             liftedPosition = position;
             var direction = horizontal.normalized;
@@ -428,10 +289,7 @@ namespace UnityKits.Movement
                 }
 
                 // 歩ける面は滑りを止めない。壁として止めた接触だけを対象にする。
-                if (
-                    Vector3.Angle(hit.Normal, Vector3.up)
-                    <= hit.Surface.GetSlopeLimitDegrees(settings)
-                )
+                if (Vector3.Angle(hit.Normal, Vector3.up) <= hit.Surface.GetSlopeLimitDegrees(settings))
                 {
                     continue;
                 }
@@ -459,29 +317,15 @@ namespace UnityKits.Movement
             // 接触点の内側でも面がほぼ同じ高さで終わっていることを確かめる。
             // 急な斜面は内側ほど高くなるため、縁とはここで区別できる。
             // 検証できない場合は縁とみなさない（推測で持ち上げない）。
-            var inward = new Vector3(
-                bestHit.Point.x - position.x,
-                0f,
-                bestHit.Point.z - position.z
-            );
+            var inward = new Vector3(bestHit.Point.x - position.x, 0f, bestHit.Point.z - position.z);
             if (inward.sqrMagnitude <= MinNormalLengthSquared)
             {
                 return false;
             }
 
             inward.Normalize();
-            var probeOrigin = new Vector3(
-                bestHit.Point.x + inward.x * StepProbeMargin,
-                feetY + settings.StepOffset + StepProbeMargin,
-                bestHit.Point.z + inward.z * StepProbeMargin
-            );
-            var rayCount = backend.CastRay(
-                probeOrigin,
-                Vector3.down,
-                settings.StepOffset + StepProbeMargin * 2f,
-                settings,
-                _buffer
-            );
+            var probeOrigin = new Vector3(bestHit.Point.x + inward.x * StepProbeMargin, feetY + settings.StepOffset + StepProbeMargin, bestHit.Point.z + inward.z * StepProbeMargin);
+            var rayCount = backend.CastRay(probeOrigin, Vector3.down, settings.StepOffset + StepProbeMargin * 2f, settings, _buffer);
             var topHit = default(MotorHit);
             var topDistance = float.MaxValue;
             var topFound = false;
@@ -509,29 +353,15 @@ namespace UnityKits.Movement
             }
 
             // 天面が歩ける面であり、接触点とほぼ同じ高さにあること。
-            if (
-                Vector3.Angle(topHit.Normal, Vector3.up)
-                    > topHit.Surface.GetSlopeLimitDegrees(settings)
-                || Mathf.Abs(topHit.Point.y - bestHit.Point.y) > RimTopTolerance
-            )
+            if (Vector3.Angle(topHit.Normal, Vector3.up) > topHit.Surface.GetSlopeLimitDegrees(settings) || Mathf.Abs(topHit.Point.y - bestHit.Point.y) > RimTopTolerance)
             {
                 return false;
             }
 
             // 持ち上げた姿勢で何かと重なっていたら、頭上や周囲に余裕がない。
-            var lifted = new Vector3(
-                position.x,
-                feetY + bestHeight + capsuleHeight * 0.5f,
-                position.z
-            );
+            var lifted = new Vector3(position.x, feetY + bestHeight + capsuleHeight * 0.5f, position.z);
             var halfSegment = capsuleHeight * 0.5f - settings.Radius;
-            var overlaps = backend.OverlapCapsule(
-                lifted + Vector3.up * halfSegment,
-                lifted - Vector3.up * halfSegment,
-                settings.Radius - OverlapShrink,
-                settings,
-                _overlapBuffer
-            );
+            var overlaps = backend.OverlapCapsule(lifted + Vector3.up * halfSegment, lifted - Vector3.up * halfSegment, settings.Radius - OverlapShrink, settings, _overlapBuffer);
             if (overlaps > 0)
             {
                 return false;
@@ -543,23 +373,11 @@ namespace UnityKits.Movement
 
         // 真下の地面へ吸着させる。底の球で探査し、角への接触は着地面として扱わず、
         // 足元以下にある歩ける面のうち最も近いものへ降ろす。
-        private static Vector3 SnapDown(
-            IMovementBackend backend,
-            Vector3 position,
-            float capsuleHeight,
-            MotorSettings settings
-        )
+        private static Vector3 SnapDown(IMovementBackend backend, Vector3 position, float capsuleHeight, MotorSettings settings)
         {
             var halfSegment = capsuleHeight * 0.5f - settings.Radius;
             var origin = position - Vector3.up * halfSegment;
-            var count = backend.CastSphere(
-                origin,
-                settings.Radius - SkinWidth,
-                Vector3.down,
-                settings.StepOffset,
-                settings,
-                _buffer
-            );
+            var count = backend.CastSphere(origin, settings.Radius - SkinWidth, Vector3.down, settings.StepOffset, settings, _buffer);
 
             var feetY = position.y - capsuleHeight * 0.5f;
             var bestDistance = float.MaxValue;
@@ -576,10 +394,7 @@ namespace UnityKits.Movement
                     continue;
                 }
 
-                if (
-                    Vector3.Angle(hit.Normal, Vector3.up)
-                    > hit.Surface.GetSlopeLimitDegrees(settings)
-                )
+                if (Vector3.Angle(hit.Normal, Vector3.up) > hit.Surface.GetSlopeLimitDegrees(settings))
                 {
                     continue;
                 }
@@ -596,13 +411,7 @@ namespace UnityKits.Movement
             var landed = position - Vector3.up * (bestDistance - SkinWidth);
 
             // 着地姿勢で他の形状と重なる場合は吸着しない（縁の角へめり込ませない）。
-            var overlaps = backend.OverlapCapsule(
-                landed + Vector3.up * halfSegment,
-                landed - Vector3.up * halfSegment,
-                settings.Radius - OverlapShrink,
-                settings,
-                _overlapBuffer
-            );
+            var overlaps = backend.OverlapCapsule(landed + Vector3.up * halfSegment, landed - Vector3.up * halfSegment, settings.Radius - OverlapShrink, settings, _overlapBuffer);
             if (overlaps > 0)
             {
                 return position;
@@ -611,26 +420,9 @@ namespace UnityKits.Movement
             return landed;
         }
 
-        private static bool CastCapsule(
-            IMovementBackend backend,
-            Vector3 top,
-            Vector3 bottom,
-            float radius,
-            Vector3 direction,
-            float distance,
-            MotorSettings settings,
-            out MotorHit closest
-        )
+        private static bool CastCapsule(IMovementBackend backend, Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MotorSettings settings, out MotorHit closest)
         {
-            var count = backend.CastCapsule(
-                top,
-                bottom,
-                radius,
-                direction,
-                distance,
-                settings,
-                _buffer
-            );
+            var count = backend.CastCapsule(top, bottom, radius, direction, distance, settings, _buffer);
 
             closest = default;
             var found = false;

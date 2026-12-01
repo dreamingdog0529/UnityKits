@@ -34,10 +34,7 @@ namespace UnityKits.Movement.NavMesh
 
         public ReadOnlyReactiveProperty<bool> IsNavigatingState => _navigatingState;
 
-        public float RemainingDistance =>
-            IsNavigating && _motor != null
-                ? _follower.RemainingDistance(_motor.transform.position)
-                : 0f;
+        public float RemainingDistance => IsNavigating && _motor != null ? _follower.RemainingDistance(_motor.transform.position) : 0f;
 
         private void Awake()
         {
@@ -102,10 +99,7 @@ namespace UnityKits.Movement.NavMesh
 
             // 現在の区間から外れすぎていたら、目的地へ経路を引き直す。
             // 引き直しに失敗したらそこで取りやめる。
-            if (
-                DistanceFromCurrentSegment(position) > OffPathDistance
-                && !CalculatePathTo(_destination)
-            )
+            if (DistanceFromCurrentSegment(position) > OffPathDistance && !CalculatePathTo(_destination))
             {
                 Stop();
                 return;
@@ -121,8 +115,7 @@ namespace UnityKits.Movement.NavMesh
             // モーターの入力空間へ戻す（基準フレームのヨーの逆回転）。
             if (_motor.ReferenceFrame != null)
             {
-                direction =
-                    Quaternion.Euler(0f, -_motor.ReferenceFrame.eulerAngles.y, 0f) * direction;
+                direction = Quaternion.Euler(0f, -_motor.ReferenceFrame.eulerAngles.y, 0f) * direction;
             }
 
             _motor.Move(new Vector2(direction.x, direction.z));
@@ -133,15 +126,7 @@ namespace UnityKits.Movement.NavMesh
             // Awake 前に SetDestination が呼ばれた場合の保険。
             _path ??= new NavMeshPath();
             var start = _motor.transform.position;
-            if (
-                UnityEngine.AI.NavMesh.CalculatePath(
-                    start,
-                    target,
-                    UnityEngine.AI.NavMesh.AllAreas,
-                    _path
-                )
-                && _path.status == NavMeshPathStatus.PathComplete
-            )
+            if (UnityEngine.AI.NavMesh.CalculatePath(start, target, UnityEngine.AI.NavMesh.AllAreas, _path) && _path.status == NavMeshPathStatus.PathComplete)
             {
                 _follower.SetPath(_path.corners);
                 return true;
@@ -149,33 +134,12 @@ namespace UnityKits.Movement.NavMesh
 
             // 端点がメッシュから外れている場合は、近い点へ寄せて1回だけ引き直す。
             var radius = _motor.Settings.Height;
-            if (
-                !UnityEngine.AI.NavMesh.SamplePosition(
-                    start,
-                    out var startHit,
-                    radius,
-                    UnityEngine.AI.NavMesh.AllAreas
-                )
-                || !UnityEngine.AI.NavMesh.SamplePosition(
-                    target,
-                    out var targetHit,
-                    radius,
-                    UnityEngine.AI.NavMesh.AllAreas
-                )
-            )
+            if (!UnityEngine.AI.NavMesh.SamplePosition(start, out var startHit, radius, UnityEngine.AI.NavMesh.AllAreas) || !UnityEngine.AI.NavMesh.SamplePosition(target, out var targetHit, radius, UnityEngine.AI.NavMesh.AllAreas))
             {
                 return false;
             }
 
-            if (
-                UnityEngine.AI.NavMesh.CalculatePath(
-                    startHit.position,
-                    targetHit.position,
-                    UnityEngine.AI.NavMesh.AllAreas,
-                    _path
-                )
-                && _path.status == NavMeshPathStatus.PathComplete
-            )
+            if (UnityEngine.AI.NavMesh.CalculatePath(startHit.position, targetHit.position, UnityEngine.AI.NavMesh.AllAreas, _path) && _path.status == NavMeshPathStatus.PathComplete)
             {
                 _follower.SetPath(_path.corners);
                 return true;

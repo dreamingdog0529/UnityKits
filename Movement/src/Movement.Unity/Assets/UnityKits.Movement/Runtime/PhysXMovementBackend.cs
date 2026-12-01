@@ -16,8 +16,7 @@ namespace UnityKits.Movement
 
         private readonly CapsuleCollider _self;
         private readonly ISet<Collider> _ignoreSet;
-        private readonly Dictionary<Collider, PhysXSurface> _surfaces =
-            new Dictionary<Collider, PhysXSurface>();
+        private readonly Dictionary<Collider, PhysXSurface> _surfaces = new Dictionary<Collider, PhysXSurface>();
         private readonly RaycastHit[] _rawSmall = new RaycastHit[SmallBufferSize];
         private readonly RaycastHit[] _rawLarge = new RaycastHit[LargeBufferSize];
         private readonly Collider[] _rawOverlaps = new Collider[SmallBufferSize];
@@ -28,40 +27,20 @@ namespace UnityKits.Movement
             _ignoreSet = ignoreSet;
         }
 
-        public int CastCapsule(
-            Vector3 top,
-            Vector3 bottom,
-            float radius,
-            Vector3 direction,
-            float distance,
-            MotorSettings settings,
-            MotorHit[] hits
-        )
+        public int CastCapsule(Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MotorSettings settings, MotorHit[] hits)
         {
             var written = 0;
 
             // 開始時点でめり込んでいる相手があれば、その分離方向を距離0の
             // ヒットとして先に置く。掃引だけでは法線が進行方向の逆向きになり、
             // 分離方向として信用できないため（Box3D 側の平面合成と同じ扱い）。
-            if (
-                hits.Length > 0
-                && TryComputePenetrationHit(top, bottom, radius, settings, out var penetrationHit)
-            )
+            if (hits.Length > 0 && TryComputePenetrationHit(top, bottom, radius, settings, out var penetrationHit))
             {
                 hits[written++] = penetrationHit;
             }
 
             var raw = RawFor(hits.Length);
-            var count = Physics.CapsuleCastNonAlloc(
-                top,
-                bottom,
-                radius,
-                direction,
-                raw,
-                distance,
-                settings.CollisionLayers,
-                QueryTriggerInteraction.Ignore
-            );
+            var count = Physics.CapsuleCastNonAlloc(top, bottom, radius, direction, raw, distance, settings.CollisionLayers, QueryTriggerInteraction.Ignore);
             return Convert(raw, count, hits, written, written > 0);
         }
 
@@ -72,23 +51,10 @@ namespace UnityKits.Movement
         // 全高が SkinWidth ぶん小さい）より一回り大きい形状で計算する近似に
         // なる。使うのは分離方向だけであり、方向の差は角・縁でも
         // SkinWidth 相当に収まる（段差テストで担保）。
-        private bool TryComputePenetrationHit(
-            Vector3 top,
-            Vector3 bottom,
-            float radius,
-            MotorSettings settings,
-            out MotorHit hit
-        )
+        private bool TryComputePenetrationHit(Vector3 top, Vector3 bottom, float radius, MotorSettings settings, out MotorHit hit)
         {
             hit = default;
-            var overlapCount = Physics.OverlapCapsuleNonAlloc(
-                top,
-                bottom,
-                radius,
-                _rawOverlaps,
-                settings.CollisionLayers,
-                QueryTriggerInteraction.Ignore
-            );
+            var overlapCount = Physics.OverlapCapsuleNonAlloc(top, bottom, radius, _rawOverlaps, settings.CollisionLayers, QueryTriggerInteraction.Ignore);
             var center = (top + bottom) * 0.5f;
             var selfRotation = _self.transform.rotation;
             Collider deepestCollider = null;
@@ -102,18 +68,7 @@ namespace UnityKits.Movement
                     continue;
                 }
 
-                if (
-                    !Physics.ComputePenetration(
-                        _self,
-                        center,
-                        selfRotation,
-                        other,
-                        other.transform.position,
-                        other.transform.rotation,
-                        out var separationDirection,
-                        out var separationDistance
-                    )
-                )
+                if (!Physics.ComputePenetration(_self, center, selfRotation, other, other.transform.position, other.transform.rotation, out var separationDirection, out var separationDistance))
                 {
                     continue;
                 }
@@ -131,72 +86,27 @@ namespace UnityKits.Movement
                 return false;
             }
 
-            hit = new MotorHit(
-                deepestCollider.ClosestPoint(center),
-                deepestDirection,
-                0f,
-                ResolveSurface(deepestCollider)
-            );
+            hit = new MotorHit(deepestCollider.ClosestPoint(center), deepestDirection, 0f, ResolveSurface(deepestCollider));
             return true;
         }
 
-        public int CastSphere(
-            Vector3 center,
-            float radius,
-            Vector3 direction,
-            float distance,
-            MotorSettings settings,
-            MotorHit[] hits
-        )
+        public int CastSphere(Vector3 center, float radius, Vector3 direction, float distance, MotorSettings settings, MotorHit[] hits)
         {
             var raw = RawFor(hits.Length);
-            var count = Physics.SphereCastNonAlloc(
-                center,
-                radius,
-                direction,
-                raw,
-                distance,
-                settings.CollisionLayers,
-                QueryTriggerInteraction.Ignore
-            );
+            var count = Physics.SphereCastNonAlloc(center, radius, direction, raw, distance, settings.CollisionLayers, QueryTriggerInteraction.Ignore);
             return Convert(raw, count, hits, 0, false);
         }
 
-        public int CastRay(
-            Vector3 origin,
-            Vector3 direction,
-            float distance,
-            MotorSettings settings,
-            MotorHit[] hits
-        )
+        public int CastRay(Vector3 origin, Vector3 direction, float distance, MotorSettings settings, MotorHit[] hits)
         {
             var raw = RawFor(hits.Length);
-            var count = Physics.RaycastNonAlloc(
-                new Ray(origin, direction),
-                raw,
-                distance,
-                settings.CollisionLayers,
-                QueryTriggerInteraction.Ignore
-            );
+            var count = Physics.RaycastNonAlloc(new Ray(origin, direction), raw, distance, settings.CollisionLayers, QueryTriggerInteraction.Ignore);
             return Convert(raw, count, hits, 0, false);
         }
 
-        public int OverlapCapsule(
-            Vector3 top,
-            Vector3 bottom,
-            float radius,
-            MotorSettings settings,
-            IMotorSurface[] surfaces
-        )
+        public int OverlapCapsule(Vector3 top, Vector3 bottom, float radius, MotorSettings settings, IMotorSurface[] surfaces)
         {
-            var count = Physics.OverlapCapsuleNonAlloc(
-                top,
-                bottom,
-                radius,
-                _rawOverlaps,
-                settings.CollisionLayers,
-                QueryTriggerInteraction.Ignore
-            );
+            var count = Physics.OverlapCapsuleNonAlloc(top, bottom, radius, _rawOverlaps, settings.CollisionLayers, QueryTriggerInteraction.Ignore);
             var written = 0;
             for (var i = 0; i < count && written < surfaces.Length; i++)
             {
@@ -226,13 +136,7 @@ namespace UnityKits.Movement
 
         // 生のヒットを、自分と無効化中の相手を除いてから中立な形へ移す。
         // 原寸での頭打ちは生の問い合わせ側で済んでいて、ここでは変換だけを行う。
-        private int Convert(
-            RaycastHit[] raw,
-            int count,
-            MotorHit[] hits,
-            int offset,
-            bool skipInitialOverlap
-        )
+        private int Convert(RaycastHit[] raw, int count, MotorHit[] hits, int offset, bool skipInitialOverlap)
         {
             var written = offset;
             for (var i = 0; i < count && written < hits.Length; i++)
@@ -250,12 +154,7 @@ namespace UnityKits.Movement
                     continue;
                 }
 
-                hits[written++] = new MotorHit(
-                    hit.point,
-                    hit.normal,
-                    hit.distance,
-                    ResolveSurface(hit.collider)
-                );
+                hits[written++] = new MotorHit(hit.point, hit.normal, hit.distance, ResolveSurface(hit.collider));
             }
 
             return written;
@@ -289,8 +188,7 @@ namespace UnityKits.Movement
 
         // 毎回解決する。モーターが後から付いた場合にも追随するため、
         // 最初の解決結果を抱え込まない。
-        public CharacterMotor OtherMotor =>
-            _collider != null ? _collider.GetComponent<CharacterMotor>() : null;
+        public CharacterMotor OtherMotor => _collider != null ? _collider.GetComponent<CharacterMotor>() : null;
 
         public float GetSlopeLimitDegrees(MotorSettings settings)
         {

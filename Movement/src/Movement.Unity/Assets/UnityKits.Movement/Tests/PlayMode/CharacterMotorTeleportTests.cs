@@ -114,10 +114,7 @@ namespace UnityKits.Movement.Tests
             var afterTeleport = motor.transform.position;
 
             yield return WaitSteps(20);
-            Assert.That(
-                Vector3.Distance(motor.transform.position, afterTeleport),
-                Is.LessThan(0.05f)
-            );
+            Assert.That(Vector3.Distance(motor.transform.position, afterTeleport), Is.LessThan(0.05f));
             Assert.That(motor.IsGrounded, Is.True);
         }
 

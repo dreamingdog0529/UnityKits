@@ -23,8 +23,7 @@ namespace UnityKits.Movement.Box3D
         private readonly World _world;
         private readonly CharacterMotor _motor;
         private readonly ISet<Collider> _ignoreSet;
-        private readonly Dictionary<ShapeId, IMotorSurface> _surfaces =
-            new Dictionary<ShapeId, IMotorSurface>();
+        private readonly Dictionary<ShapeId, IMotorSurface> _surfaces = new Dictionary<ShapeId, IMotorSurface>();
 
         private readonly RayHit[] _rayHits = new RayHit[HitBufferSize];
         private readonly ShapeId[] _overlapIds = new ShapeId[OverlapBufferSize];
@@ -50,11 +49,7 @@ namespace UnityKits.Movement.Box3D
         // 問い合わせのフィルタ。モーターが名指すレイヤーだけを対象にする。
         internal QueryFilter CreateFilter(MotorSettings settings)
         {
-            return new QueryFilter
-            {
-                CategoryBits = ulong.MaxValue,
-                MaskBits = (ulong)settings.CollisionLayers.value,
-            };
+            return new QueryFilter { CategoryBits = ulong.MaxValue, MaskBits = (ulong)settings.CollisionLayers.value };
         }
 
         // ShapeId から面を解決する。順に: プレゼンス登録 → 形状コンポーネント →
@@ -98,11 +93,7 @@ namespace UnityKits.Movement.Box3D
                 return true;
             }
 
-            if (
-                surface is Box3DSurface boxSurface
-                && boxSurface.ResolvedGameObject != null
-                && boxSurface.ResolvedGameObject == _motor.gameObject
-            )
+            if (surface is Box3DSurface boxSurface && boxSurface.ResolvedGameObject != null && boxSurface.ResolvedGameObject == _motor.gameObject)
             {
                 return true;
             }
@@ -122,10 +113,7 @@ namespace UnityKits.Movement.Box3D
             var shapeDef = ShapeDef.Default;
             shapeDef.Filter.CategoryBits = 1UL << _motor.gameObject.layer;
             shapeDef.Filter.MaskBits = LayerCollisionMask(_motor.gameObject.layer);
-            _presenceShape = _presenceBody.CreateCapsuleShape(
-                shapeDef,
-                PresenceCapsule(radius, capsuleHeight)
-            );
+            _presenceShape = _presenceBody.CreateCapsuleShape(shapeDef, PresenceCapsule(radius, capsuleHeight));
             _presenceShapeId = _presenceShape.Id;
             _presenceRadius = radius;
             _presenceHeight = capsuleHeight;
@@ -187,15 +175,7 @@ namespace UnityKits.Movement.Box3D
             };
         }
 
-        public int CastCapsule(
-            Vector3 top,
-            Vector3 bottom,
-            float radius,
-            Vector3 direction,
-            float distance,
-            MotorSettings settings,
-            MotorHit[] hits
-        )
+        public int CastCapsule(Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MotorSettings settings, MotorHit[] hits)
         {
             var center = (top + bottom) * 0.5f;
             var filter = CreateFilter(settings);
@@ -234,10 +214,7 @@ namespace UnityKits.Movement.Box3D
                 var deepest = -1;
                 for (var i = 0; i < active; i++)
                 {
-                    if (
-                        _planes[i].Plane.Offset > 0f
-                        && (deepest < 0 || _planes[i].Plane.Offset > _planes[deepest].Plane.Offset)
-                    )
+                    if (_planes[i].Plane.Offset > 0f && (deepest < 0 || _planes[i].Plane.Offset > _planes[deepest].Plane.Offset))
                     {
                         deepest = i;
                     }
@@ -245,12 +222,7 @@ namespace UnityKits.Movement.Box3D
 
                 if (deepest >= 0)
                 {
-                    hits[0] = new MotorHit(
-                        _moverHits[deepest].Point,
-                        (Vector3)_planes[deepest].Plane.Normal,
-                        0f,
-                        _planeSurfaces[deepest]
-                    );
+                    hits[0] = new MotorHit(_moverHits[deepest].Point, (Vector3)_planes[deepest].Plane.Normal, 0f, _planeSurfaces[deepest]);
                     written = 1;
                 }
             }
@@ -260,47 +232,15 @@ namespace UnityKits.Movement.Box3D
             return CastShapeSweep(center, 2, radius, direction, distance, filter, hits, written);
         }
 
-        public int CastSphere(
-            Vector3 center,
-            float radius,
-            Vector3 direction,
-            float distance,
-            MotorSettings settings,
-            MotorHit[] hits
-        )
+        public int CastSphere(Vector3 center, float radius, Vector3 direction, float distance, MotorSettings settings, MotorHit[] hits)
         {
             _proxyPoints[0] = float3.zero;
-            return CastShapeSweep(
-                center,
-                1,
-                radius,
-                direction,
-                distance,
-                CreateFilter(settings),
-                hits,
-                0
-            );
+            return CastShapeSweep(center, 1, radius, direction, distance, CreateFilter(settings), hits, 0);
         }
 
-        private int CastShapeSweep(
-            Vector3 origin,
-            int proxyCount,
-            float radius,
-            Vector3 direction,
-            float distance,
-            QueryFilter filter,
-            MotorHit[] hits,
-            int written
-        )
+        private int CastShapeSweep(Vector3 origin, int proxyCount, float radius, Vector3 direction, float distance, QueryFilter filter, MotorHit[] hits, int written)
         {
-            var count = _world.CastShape(
-                origin,
-                new ReadOnlySpan<float3>(_proxyPoints, 0, proxyCount),
-                radius,
-                direction * distance,
-                filter,
-                _rayHits
-            );
+            var count = _world.CastShape(origin, new ReadOnlySpan<float3>(_proxyPoints, 0, proxyCount), radius, direction * distance, filter, _rayHits);
             for (var i = 0; i < count && written < hits.Length; i++)
             {
                 var surface = ResolveSurface(_rayHits[i].ShapeId);
@@ -314,31 +254,15 @@ namespace UnityKits.Movement.Box3D
                     continue;
                 }
 
-                hits[written++] = new MotorHit(
-                    _rayHits[i].Point,
-                    (Vector3)_rayHits[i].Normal,
-                    _rayHits[i].Fraction * distance,
-                    surface
-                );
+                hits[written++] = new MotorHit(_rayHits[i].Point, (Vector3)_rayHits[i].Normal, _rayHits[i].Fraction * distance, surface);
             }
 
             return written;
         }
 
-        public int CastRay(
-            Vector3 origin,
-            Vector3 direction,
-            float distance,
-            MotorSettings settings,
-            MotorHit[] hits
-        )
+        public int CastRay(Vector3 origin, Vector3 direction, float distance, MotorSettings settings, MotorHit[] hits)
         {
-            var count = _world.CastRay(
-                origin,
-                direction * distance,
-                CreateFilter(settings),
-                _rayHits
-            );
+            var count = _world.CastRay(origin, direction * distance, CreateFilter(settings), _rayHits);
             var written = 0;
             for (var i = 0; i < count && written < hits.Length; i++)
             {
@@ -353,35 +277,18 @@ namespace UnityKits.Movement.Box3D
                     continue;
                 }
 
-                hits[written++] = new MotorHit(
-                    _rayHits[i].Point,
-                    (Vector3)_rayHits[i].Normal,
-                    _rayHits[i].Fraction * distance,
-                    surface
-                );
+                hits[written++] = new MotorHit(_rayHits[i].Point, (Vector3)_rayHits[i].Normal, _rayHits[i].Fraction * distance, surface);
             }
 
             return written;
         }
 
-        public int OverlapCapsule(
-            Vector3 top,
-            Vector3 bottom,
-            float radius,
-            MotorSettings settings,
-            IMotorSurface[] surfaces
-        )
+        public int OverlapCapsule(Vector3 top, Vector3 bottom, float radius, MotorSettings settings, IMotorSurface[] surfaces)
         {
             var center = (top + bottom) * 0.5f;
             _proxyPoints[0] = bottom - center;
             _proxyPoints[1] = top - center;
-            var count = _world.OverlapShape(
-                center,
-                new ReadOnlySpan<float3>(_proxyPoints, 0, 2),
-                radius,
-                CreateFilter(settings),
-                _overlapIds
-            );
+            var count = _world.OverlapShape(center, new ReadOnlySpan<float3>(_proxyPoints, 0, 2), radius, CreateFilter(settings), _overlapIds);
             var written = 0;
             for (var i = 0; i < count && written < surfaces.Length; i++)
             {

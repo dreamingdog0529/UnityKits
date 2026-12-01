@@ -41,13 +41,7 @@ namespace UnityKits.Movement.Tests
 
         private GroundInfo ProbeAt(Vector3 capsuleCenter)
         {
-            return GroundProbe.Probe(
-                capsuleCenter,
-                _settings.Radius,
-                _settings.Height,
-                0.3f,
-                _settings
-            );
+            return GroundProbe.Probe(capsuleCenter, _settings.Radius, _settings.Height, 0.3f, _settings);
         }
 
         [UnityTest]

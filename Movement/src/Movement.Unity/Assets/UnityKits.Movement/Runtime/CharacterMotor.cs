@@ -217,26 +217,9 @@ namespace UnityKits.Movement
 
         // フックへ渡す1ステップぶんの材料を、その時点の速度で組み立てる。
         // 接地と地面は、ステップに入った時点で確定した値を全フックで共有する。
-        private AbilityStep CreateStep(
-            float deltaTime,
-            Vector3 desiredDirection,
-            bool locomotionOwnedVelocity,
-            bool velocityOverrideActive = false
-        )
+        private AbilityStep CreateStep(float deltaTime, Vector3 desiredDirection, bool locomotionOwnedVelocity, bool velocityOverrideActive = false)
         {
-            return new AbilityStep(
-                deltaTime,
-                _input,
-                desiredDirection,
-                _velocity,
-                _currentPosition,
-                _stepEnteringGrounded,
-                WasGrounded,
-                _stepEnteringGround,
-                _settings,
-                velocityOverrideActive,
-                locomotionOwnedVelocity
-            );
+            return new AbilityStep(deltaTime, _input, desiredDirection, _velocity, _currentPosition, _stepEnteringGrounded, WasGrounded, _stepEnteringGround, _settings, velocityOverrideActive, locomotionOwnedVelocity);
         }
 
         private void InvokeStepStartHooks(in AbilityStep step)
@@ -375,14 +358,7 @@ namespace UnityKits.Movement
         // 爆発のような点源からの力積を予約する。現在の位置で計算し、力積として積む。
         public void AddExplosionForce(float force, Vector3 origin, float radius)
         {
-            _impulseAccumulator +=
-                MotorMath.ExplosionDeltaVelocity(
-                    _currentPosition,
-                    origin,
-                    force,
-                    radius,
-                    _settings.Mass
-                ) * _settings.Mass;
+            _impulseAccumulator += MotorMath.ExplosionDeltaVelocity(_currentPosition, origin, force, radius, _settings.Mass) * _settings.Mass;
         }
 
         // 速度そのものを差し替える。次の物理ステップでは通常の速度計算を飛ばし、
@@ -635,14 +611,7 @@ namespace UnityKits.Movement
         // 現在の姿勢での接地探査。段階 (8) と高さ取得で共用する。
         private GroundInfo ProbeGround(float probeDistance)
         {
-            return GroundProbe.Probe(
-                Backend,
-                _currentPosition,
-                _settings.Radius,
-                _currentHeight,
-                probeDistance,
-                _settings
-            );
+            return GroundProbe.Probe(Backend, _currentPosition, _settings.Radius, _currentHeight, probeDistance, _settings);
         }
 
         private void FixedUpdate()
@@ -652,10 +621,7 @@ namespace UnityKits.Movement
 
             // 基準フレームの回転と希望方向は入力だけから決まる純粋な計算なので、
             // ステップの先頭で一度だけ求め、すべてのフックで同じ値を使う。
-            var frameRotation =
-                ReferenceFrame != null
-                    ? Quaternion.Euler(0f, ReferenceFrame.eulerAngles.y, 0f)
-                    : Quaternion.identity;
+            var frameRotation = ReferenceFrame != null ? Quaternion.Euler(0f, ReferenceFrame.eulerAngles.y, 0f) : Quaternion.identity;
             var desiredDirection = frameRotation * new Vector3(_input.x, 0f, _input.y);
 
             // (1) 位置と向きの直接変更を先に適用する。運搬より前に済ませ、
@@ -707,16 +673,7 @@ namespace UnityKits.Movement
                 if (carryDelta.sqrMagnitude > 0f)
                 {
                     _hits.Clear();
-                    _currentPosition = MovementSolver.SlideMove(
-                        Backend,
-                        _currentPosition,
-                        carryDelta,
-                        _currentHeight,
-                        _settings,
-                        _hits,
-                        false,
-                        false
-                    );
+                    _currentPosition = MovementSolver.SlideMove(Backend, _currentPosition, carryDelta, _currentHeight, _settings, _hits, false, false);
                 }
 
                 _yaw += platformYawDelta;
@@ -753,12 +710,7 @@ namespace UnityKits.Movement
             // （差し替えがあればそれが残る）。
             if (owner != null)
             {
-                var velocityStep = CreateStep(
-                    dt,
-                    desiredDirection,
-                    locomotionOwned,
-                    overrideActive
-                );
+                var velocityStep = CreateStep(dt, desiredDirection, locomotionOwned, overrideActive);
                 var abilityVelocity = owner.ComputeVelocity(in velocityStep);
                 _velocity = abilityVelocity.Value;
                 fromStick = abilityVelocity.FromGroundStick;
@@ -775,11 +727,7 @@ namespace UnityKits.Movement
                 {
                     if (locomotionOwned && IsGrounded && deltaVelocity.y > 0f)
                     {
-                        _velocity = new Vector3(
-                            _velocity.x + deltaVelocity.x,
-                            deltaVelocity.y,
-                            _velocity.z + deltaVelocity.z
-                        );
+                        _velocity = new Vector3(_velocity.x + deltaVelocity.x, deltaVelocity.y, _velocity.z + deltaVelocity.z);
                         fromStick = false;
                     }
                     else
@@ -812,24 +760,10 @@ namespace UnityKits.Movement
             _rootMotionDelta = Vector3.zero;
 
             // アビリティの変位も同じ列に足す。
-            var displacementStep = CreateStep(
-                dt,
-                desiredDirection,
-                locomotionOwned,
-                overrideActive
-            );
+            var displacementStep = CreateStep(dt, desiredDirection, locomotionOwned, overrideActive);
             AccumulateAbilityDisplacement(in displacementStep, ref displacement);
 
-            _currentPosition = MovementSolver.SlideMove(
-                Backend,
-                _currentPosition,
-                displacement,
-                _currentHeight,
-                _settings,
-                _hits,
-                IsGrounded,
-                IsGrounded && GroundConstraintEnabled
-            );
+            _currentPosition = MovementSolver.SlideMove(Backend, _currentPosition, displacement, _currentHeight, _settings, _hits, IsGrounded, IsGrounded && GroundConstraintEnabled);
 
             // (6-2) ぶつかった相手を押す。投影前の速度で計算する。
             // 解像は皮膚の手前で止まるため、衝突コールバックではなくヒットから駆動する。
@@ -863,11 +797,7 @@ namespace UnityKits.Movement
                     if (Vector3.Dot(planarOnly, hit.Normal) < 0f)
                     {
                         var projectedPlanarOnly = Vector3.ProjectOnPlane(planarOnly, hit.Normal);
-                        _velocity = new Vector3(
-                            projectedPlanarOnly.x,
-                            _velocity.y,
-                            projectedPlanarOnly.z
-                        );
+                        _velocity = new Vector3(projectedPlanarOnly.x, _velocity.y, projectedPlanarOnly.z);
                     }
 
                     continue;
@@ -880,17 +810,10 @@ namespace UnityKits.Movement
 
                 var slopeDegrees = Vector3.Angle(hit.Normal, Vector3.up);
                 var planarSpeed = new Vector3(_velocity.x, 0f, _velocity.z).magnitude;
-                if (
-                    hit.Normal.y > 0f
-                    && slopeDegrees > hit.Surface.GetSlopeLimitDegrees(_settings)
-                    && planarSpeed > Mathf.Abs(_velocity.y)
-                )
+                if (hit.Normal.y > 0f && slopeDegrees > hit.Surface.GetSlopeLimitDegrees(_settings) && planarSpeed > Mathf.Abs(_velocity.y))
                 {
                     var horizontalNormal = new Vector3(hit.Normal.x, 0f, hit.Normal.z).normalized;
-                    var projectedPlanar = Vector3.ProjectOnPlane(
-                        new Vector3(_velocity.x, 0f, _velocity.z),
-                        horizontalNormal
-                    );
+                    var projectedPlanar = Vector3.ProjectOnPlane(new Vector3(_velocity.x, 0f, _velocity.z), horizontalNormal);
                     _velocity = new Vector3(projectedPlanar.x, _velocity.y, projectedPlanar.z);
                 }
                 else
@@ -922,12 +845,7 @@ namespace UnityKits.Movement
             {
                 _groundedGraceSteps = 0;
             }
-            else if (
-                IsGrounded
-                && !_jumpAscending
-                && _velocity.y >= -GroundedGraceMaxFallSpeed
-                && _groundedGraceSteps < GroundedGraceMaxSteps
-            )
+            else if (IsGrounded && !_jumpAscending && _velocity.y >= -GroundedGraceMaxFallSpeed && _groundedGraceSteps < GroundedGraceMaxSteps)
             {
                 _groundedGraceSteps++;
                 grounded = true;
@@ -966,9 +884,7 @@ namespace UnityKits.Movement
             // 動的な台の上に接地している間は、質量ぶんの荷重を下向きにかけ続ける。
             if (grounded && Ground.Surface != null && Ground.Surface.HasDynamicBody)
             {
-                Ground.Surface.ApplyForce(
-                    Vector3.down * (_settings.Mass * Mathf.Abs(_settings.Gravity))
-                );
+                Ground.Surface.ApplyForce(Vector3.down * (_settings.Mass * Mathf.Abs(_settings.Gravity)));
             }
 
             // (8-2) アビリティのステップ終了フック。
@@ -989,11 +905,7 @@ namespace UnityKits.Movement
                 if (planarVelocity.magnitude > FacingMinSpeed)
                 {
                     var targetYaw = Mathf.Atan2(planarVelocity.x, planarVelocity.z) * Mathf.Rad2Deg;
-                    _yaw = Mathf.MoveTowardsAngle(
-                        _yaw,
-                        targetYaw,
-                        _settings.RotationRateDegrees * dt
-                    );
+                    _yaw = Mathf.MoveTowardsAngle(_yaw, targetYaw, _settings.RotationRateDegrees * dt);
                 }
             }
 
@@ -1006,8 +918,7 @@ namespace UnityKits.Movement
         // 予約された力と力積を、このステップの速度変化として取り出す。
         private Vector3 ConsumeForceDelta(float dt)
         {
-            var deltaVelocity =
-                _forceAccumulator / _settings.Mass * dt + _impulseAccumulator / _settings.Mass;
+            var deltaVelocity = _forceAccumulator / _settings.Mass * dt + _impulseAccumulator / _settings.Mass;
             _forceAccumulator = Vector3.zero;
             _impulseAccumulator = Vector3.zero;
             return deltaVelocity;
@@ -1017,17 +928,9 @@ namespace UnityKits.Movement
         // 何とも重ならないかを返す。重なるなら立ち上がれない。
         internal bool HasStandingHeadroom()
         {
-            var center =
-                _currentPosition
-                + Vector3.up * ((_settings.Height - _settings.Crouch.CrouchHeight) * 0.5f);
+            var center = _currentPosition + Vector3.up * ((_settings.Height - _settings.Crouch.CrouchHeight) * 0.5f);
             var halfSegment = _settings.Height * 0.5f - _settings.Radius;
-            var overlaps = Backend.OverlapCapsule(
-                center + Vector3.up * halfSegment,
-                center - Vector3.up * halfSegment,
-                _settings.Radius - OverlapShrink,
-                _settings,
-                _overlapBuffer
-            );
+            var overlaps = Backend.OverlapCapsule(center + Vector3.up * halfSegment, center - Vector3.up * halfSegment, _settings.Radius - OverlapShrink, _settings, _overlapBuffer);
             return overlaps == 0;
         }
 
@@ -1050,13 +953,7 @@ namespace UnityKits.Movement
                 var otherMotor = surface.OtherMotor;
                 if (otherMotor != null && otherMotor != this)
                 {
-                    otherMotor.ReceivePush(
-                        PhysicsPusher.DeltaVelocityForPush(
-                            preProjectionVelocity,
-                            _settings.Mass,
-                            otherMotor.Settings.Mass
-                        )
-                    );
+                    otherMotor.ReceivePush(PhysicsPusher.DeltaVelocityForPush(preProjectionVelocity, _settings.Mass, otherMotor.Settings.Mass));
                     continue;
                 }
 
@@ -1065,11 +962,7 @@ namespace UnityKits.Movement
                     continue;
                 }
 
-                var pushDelta = PhysicsPusher.DeltaVelocityForPush(
-                    preProjectionVelocity,
-                    _settings.Mass,
-                    surface.BodyMass
-                );
+                var pushDelta = PhysicsPusher.DeltaVelocityForPush(preProjectionVelocity, _settings.Mass, surface.BodyMass);
                 var pushSpeed = pushDelta.magnitude;
                 if (pushSpeed <= 0f)
                 {
@@ -1081,10 +974,7 @@ namespace UnityKits.Movement
                 var currentAlong = Vector3.Dot(surface.GetPointVelocity(hit.Point), direction);
                 if (currentAlong < pushSpeed)
                 {
-                    surface.ApplyImpulseAtPoint(
-                        direction * ((pushSpeed - currentAlong) * surface.BodyMass),
-                        hit.Point
-                    );
+                    surface.ApplyImpulseAtPoint(direction * ((pushSpeed - currentAlong) * surface.BodyMass), hit.Point);
                 }
             }
         }

@@ -33,10 +33,7 @@ namespace UnityKits.Movement.NavMesh
         // 最後の角は stoppingDistance 以内で到着とする。到着したら true。
         public bool Advance(Vector3 position, float cornerReachDistance, float stoppingDistance)
         {
-            while (
-                _index < _corners.Length - 1
-                && PlanarDistance(position, _corners[_index]) <= cornerReachDistance
-            )
+            while (_index < _corners.Length - 1 && PlanarDistance(position, _corners[_index]) <= cornerReachDistance)
             {
                 _index++;
             }

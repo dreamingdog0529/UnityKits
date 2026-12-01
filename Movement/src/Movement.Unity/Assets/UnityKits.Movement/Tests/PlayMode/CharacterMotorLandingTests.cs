@@ -145,10 +145,7 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.GroundState.CurrentValue.Found, Is.True);
-            Assert.That(
-                motor.GroundState.CurrentValue.Collider,
-                Is.EqualTo(floor.GetComponent<BoxCollider>())
-            );
+            Assert.That(motor.GroundState.CurrentValue.Collider, Is.EqualTo(floor.GetComponent<BoxCollider>()));
         }
     }
 }

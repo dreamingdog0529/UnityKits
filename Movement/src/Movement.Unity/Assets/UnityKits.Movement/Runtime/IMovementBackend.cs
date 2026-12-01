@@ -10,37 +10,10 @@ namespace UnityKits.Movement
     {
         // どれも「自分自身と無効化中の相手は除く」フィルタ済みの結果だけを返す。
         // 戻り値は buffer へ書いた件数（buffer 長で頭打ち）。
-        int CastCapsule(
-            Vector3 top,
-            Vector3 bottom,
-            float radius,
-            Vector3 direction,
-            float distance,
-            MotorSettings settings,
-            MotorHit[] hits
-        );
-        int CastSphere(
-            Vector3 center,
-            float radius,
-            Vector3 direction,
-            float distance,
-            MotorSettings settings,
-            MotorHit[] hits
-        );
-        int CastRay(
-            Vector3 origin,
-            Vector3 direction,
-            float distance,
-            MotorSettings settings,
-            MotorHit[] hits
-        );
-        int OverlapCapsule(
-            Vector3 top,
-            Vector3 bottom,
-            float radius,
-            MotorSettings settings,
-            IMotorSurface[] surfaces
-        );
+        int CastCapsule(Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MotorSettings settings, MotorHit[] hits);
+        int CastSphere(Vector3 center, float radius, Vector3 direction, float distance, MotorSettings settings, MotorHit[] hits);
+        int CastRay(Vector3 origin, Vector3 direction, float distance, MotorSettings settings, MotorHit[] hits);
+        int OverlapCapsule(Vector3 top, Vector3 bottom, float radius, MotorSettings settings, IMotorSurface[] surfaces);
 
         // モーター自身の物理的な存在。PhysX では自前の CapsuleCollider がそれであり、何もしない。
         void AttachPresence(Vector3 position, float radius, float capsuleHeight);

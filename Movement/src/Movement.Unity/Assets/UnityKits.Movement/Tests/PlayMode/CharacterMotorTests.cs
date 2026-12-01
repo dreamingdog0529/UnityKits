@@ -21,12 +21,7 @@ namespace UnityKits.Movement.Tests
             _created.Clear();
         }
 
-        private GameObject CreateBox(
-            Vector3 position,
-            Vector3 size,
-            float zRotationDegrees = 0f,
-            bool isTrigger = false
-        )
+        private GameObject CreateBox(Vector3 position, Vector3 size, float zRotationDegrees = 0f, bool isTrigger = false)
         {
             var obj = new GameObject("Box");
             _created.Add(obj);
@@ -215,10 +210,7 @@ namespace UnityKits.Movement.Tests
             var start = motor.transform.position;
             yield return WaitSteps(100);
 
-            var drift = new Vector2(
-                motor.transform.position.x - start.x,
-                motor.transform.position.z - start.z
-            ).magnitude;
+            var drift = new Vector2(motor.transform.position.x - start.x, motor.transform.position.z - start.z).magnitude;
             Assert.That(drift, Is.LessThan(0.1f));
             Assert.That(motor.IsGrounded, Is.True);
         }

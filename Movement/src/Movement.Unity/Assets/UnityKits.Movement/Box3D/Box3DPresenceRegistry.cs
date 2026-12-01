@@ -7,8 +7,7 @@ namespace UnityKits.Movement.Box3D
     // どのモーターのものかを、バックエンドをまたいで解決する。
     internal static class Box3DPresenceRegistry
     {
-        private static readonly Dictionary<ShapeId, CharacterMotor> _motors =
-            new Dictionary<ShapeId, CharacterMotor>();
+        private static readonly Dictionary<ShapeId, CharacterMotor> _motors = new Dictionary<ShapeId, CharacterMotor>();
 
         public static void Register(ShapeId shapeId, CharacterMotor motor)
         {

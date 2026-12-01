@@ -84,9 +84,7 @@ namespace UnityKits.Movement
 
             if (_jumping && Motor.Velocity.y > 0f)
             {
-                Motor.SetVerticalVelocity(
-                    MotorMath.CutJumpRise(Motor.Velocity.y, Settings.JumpReleaseVelocityScale)
-                );
+                Motor.SetVerticalVelocity(MotorMath.CutJumpRise(Motor.Velocity.y, Settings.JumpReleaseVelocityScale));
             }
 
             _jumping = false;
