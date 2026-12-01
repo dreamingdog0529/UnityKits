@@ -636,7 +636,7 @@ namespace SceneScope
                 ThrowIfAnySceneEntered();
 
                 var scene = SceneManager.GetActiveScene();
-                if (FindAdoptableScope(scene) is null)
+                if (FindAdoptableScope(scene) == null)
                     return false;
 
                 cancellationToken.ThrowIfCancellationRequested();

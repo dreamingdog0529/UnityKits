@@ -111,7 +111,11 @@ namespace SceneScope.Sandbox
                 throw new InvalidOperationException("Addressable Asset Settings not found. Open Window > Asset Management > Addressables > " + "Groups once to initialize Addressables before running this setup.");
             }
 
-            var group = settings.FindGroup(AddressableTestGroupName) ?? settings.CreateGroup(AddressableTestGroupName, false, false, false, null, typeof(BundledAssetGroupSchema));
+            var group = settings.FindGroup(AddressableTestGroupName);
+            if (group == null)
+            {
+                group = settings.CreateGroup(AddressableTestGroupName, false, false, false, null, typeof(BundledAssetGroupSchema));
+            }
 
             var guid = AssetDatabase.AssetPathToGUID(scenePath);
             if (string.IsNullOrEmpty(guid))

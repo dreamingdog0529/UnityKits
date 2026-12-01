@@ -24,7 +24,7 @@ namespace SceneScope
 
         public EnqueueScopeSceneLoader(LifetimeScope root)
         {
-            _root = root ?? throw new ArgumentNullException(nameof(root));
+            _root = root != null ? root : throw new ArgumentNullException(nameof(root));
         }
 
         public async UniTask<ILoadedScene> LoadAsync(SceneReference scene, IInstaller paramInstaller, IProgress<float> progress)
