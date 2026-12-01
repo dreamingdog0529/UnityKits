@@ -1,0 +1,13 @@
+## .NET
+bin/
+obj/
+*.user
+.local-feed/
+
+## Work files (never committed)
+PLAN.md
+PLAN_REQUEST*.md
+PLAN_RESPONSE*.log
+REVIEW_REQUEST*.md
+REVIEW_LOG*.txt
+opencode*.pid

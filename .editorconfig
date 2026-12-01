@@ -290,3 +290,11 @@ dotnet_naming_style.camel_case_style.capitalization = camel_case
 [*.{asmdef,json}]
 indent_size = 2
 
+
+# Foundation: 意図した API 名のための抑制（恒久的な判断であり、負債ではない）
+# CA1716: 型名 Throw と IPooledObjectPolicy.Return は、旧リポジトリ以来の名前と
+# Microsoft.Extensions.ObjectPool の API 形状そのものなので変えない。
+# CA1720: AddressableAssetIdKind.Guid と引数名 guid は Addressables のドメイン用語。
+[Foundation/**/*.cs]
+dotnet_diagnostic.CA1716.severity = none
+dotnet_diagnostic.CA1720.severity = none
