@@ -63,7 +63,7 @@ namespace RefinedUGUI
             InteractableStateChanged?.Invoke(isInteractable);
         }
 
-        private void OnDisable()
+        protected void OnDisable()
         {
             CancelPress();
 

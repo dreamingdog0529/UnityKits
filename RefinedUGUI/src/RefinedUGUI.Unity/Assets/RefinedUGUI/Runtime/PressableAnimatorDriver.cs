@@ -17,15 +17,17 @@ namespace RefinedUGUI
         [SerializeField]
         private Animator _animator;
 
-        private void Awake()
+        protected void Awake()
         {
+#pragma warning disable UNT0039 // [SerializeField] の割り当てが優先で、同一オブジェクトからの取得は代替手段のため RequireComponent は使わない
             if (_pressable == null)
                 _pressable = GetComponent<Pressable>();
             if (_animator == null)
                 _animator = GetComponent<Animator>();
+#pragma warning restore UNT0039
         }
 
-        private void OnEnable()
+        protected void OnEnable()
         {
             if (_pressable == null)
                 return;
@@ -37,7 +39,7 @@ namespace RefinedUGUI
             _pressable.Exited += OnExited;
         }
 
-        private void OnDisable()
+        protected void OnDisable()
         {
             if (_pressable == null)
                 return;
@@ -51,27 +53,42 @@ namespace RefinedUGUI
 
         private void OnPressed(PointerEventData eventData)
         {
-            _animator?.SetTrigger(_pressedAnimatorTrigger);
+            if (_animator != null)
+            {
+                _animator.SetTrigger(_pressedAnimatorTrigger);
+            }
         }
 
         private void OnReleased(PointerEventData eventData)
         {
-            _animator?.SetTrigger(_releasedAnimatorTrigger);
+            if (_animator != null)
+            {
+                _animator.SetTrigger(_releasedAnimatorTrigger);
+            }
         }
 
         private void OnClicked(PointerEventData eventData)
         {
-            _animator?.SetTrigger(_clickedAnimatorTrigger);
+            if (_animator != null)
+            {
+                _animator.SetTrigger(_clickedAnimatorTrigger);
+            }
         }
 
         private void OnEntered(PointerEventData eventData)
         {
-            _animator?.SetTrigger(_enteredAnimatorTrigger);
+            if (_animator != null)
+            {
+                _animator.SetTrigger(_enteredAnimatorTrigger);
+            }
         }
 
         private void OnExited(PointerEventData eventData)
         {
-            _animator?.SetTrigger(_exitedAnimatorTrigger);
+            if (_animator != null)
+            {
+                _animator.SetTrigger(_exitedAnimatorTrigger);
+            }
         }
     }
 }
