@@ -1,6 +1,6 @@
 # Input
 
-キーバインド変更を担う、Unity 向けの小さなパッケージです。
+キーバインド変更の仕組みを担うパッケージ
 
 ## できること
 
@@ -20,6 +20,6 @@ config.Load();
 var result = await config.RebindAsync(action, bindingIndex, cancellation);
 ```
 
-保存先は `IInputBindingStore` の実装をホストが渡します。上書きは JSON 文字列で受け渡しされ、置き場所はホストが決めます。アクションの定義そのものはホスト側に置きます。
+保存先は `IInputBindingStore` の実装をホストが渡す。上書きは JSON 文字列で受け渡しされ、置き場所はホストが決める。アクションの定義そのものはホスト側に置く。
 
-ログは任意で、`ILogger<InputConfigService>` を渡したときだけ出力されます。
+ログは任意で、`ILogger<InputConfigService>` を渡したときだけ出力される。
