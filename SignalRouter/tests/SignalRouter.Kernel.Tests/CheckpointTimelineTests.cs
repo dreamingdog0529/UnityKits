@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Contracts;
@@ -125,17 +126,29 @@ public sealed class CheckpointTimelineTests
         Assert.That(logger.Exceptions, Has.Some.TypeOf<InvalidOperationException>(), "the swallowed codec exception reaches the logger seam");
     }
 
-    private sealed class CaptureKernelLogger : IKernelLogger
+    private sealed class CaptureKernelLogger : ILogger
     {
         public readonly List<Exception> Exceptions = new List<Exception>();
 
-        public void Info(string message) { }
+        public IDisposable BeginScope<TState>(TState state)
+            where TState : notnull => NullScope.Instance;
 
-        public void Warning(string message) { }
+        public bool IsEnabled(LogLevel logLevel) => true;
 
-        public void Error(string message) { }
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (exception != null)
+            {
+                Exceptions.Add(exception);
+            }
+        }
 
-        public void LogException(Exception exception) => Exceptions.Add(exception);
+        private sealed class NullScope : IDisposable
+        {
+            public static readonly NullScope Instance = new NullScope();
+
+            public void Dispose() { }
+        }
     }
 
     [Test]

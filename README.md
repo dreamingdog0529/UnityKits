@@ -107,7 +107,7 @@ transform.TweenPosition(new Vector3(3f, 0f, 0f), 2f, Ease.OutCubic);
 
 ファイル出力には NuGet の ZLogger などを使うため、導入先では NuGetForUnity で対象パッケージを入れておく前提です。Unity コンソールへの出力は ZLogger の UPM パッケージがある環境でのみ有効になり、その場合は UnityKitsLoggerFactoryWithUnityDebug を使います。
 
-各ライブラリは Logging に依存せず、自分のコアに小さなロガーの受け口（例: PlayerData の `PlayerDataLog`、SignalRouter の `IKernelLogger`）だけを持ちます。既定では Unity コンソール（.NET 側は無出力）で、ホストが差し替えたときだけ Logging 側の実装やアダプタ（`UnityKits.Logging.Adapters.*`、SignalRouter / EaseChain の .NET ブリッジ）へ流れます。
+各ライブラリは Logging に依存せず、Microsoft.Extensions.Logging の `ILogger` / `ILoggerFactory` で直接ログを出します。ホストが `ILoggerFactory` を渡したときだけ出力され、渡さなければ Unity 側も .NET 側も無出力です。Logging は出力側（プロバイダ、レベル切り替え、ビューア）だけを担います。
 
 ## Assets（0.1.0）
 
@@ -127,10 +127,10 @@ BGM と SE の再生と音量を担うパッケージです。BGM は1つのソ�
 
 ## Foundation（0.1.0）
 
-共通部品をまとめたパッケージです。.NET 側はコンポーネントごとに NuGet が分かれていて、引数チェック（Foundation.Throw）、進捗の合成（Foundation.Progress、型付きの定義つき）、階層つきステートマシン（Foundation.StateMachines）、使い回せる CancellationTokenSource（Foundation.Threading）、Microsoft.Extensions.ObjectPool と同じ設計のオブジェクトプール（Foundation.Pooling）、アセットパスと Addressables 識別子の値オブジェクト（Foundation.Assets）、netstandard2.0 向けのポリフィル（Foundation.Polyfills）があります。
+共通部品をまとめたパッケージです。.NET 側はコンポーネントごとに NuGet が分かれていて、土台（Foundation.Base、ポリフィルと引数チェックの Throw）、進捗の合成（Foundation.Progress、型付きの定義つき）、階層つきステートマシン（Foundation.StateMachines）、使い回せる CancellationTokenSource（Foundation.Threading）、Microsoft.Extensions.ObjectPool と同じ設計のオブジェクトプール（Foundation.Pooling）、アセットパスと Addressables 識別子の値オブジェクト（Foundation.Assets）があります。
 
 ```bash
-dotnet add package Foundation.Throw
+dotnet add package Foundation.Base
 ```
 
 Unity 側は UPM で入れます。時間の流れをチャンネルごとに調整する Time と、グラフィック設定（解像度・画質など）の保持と適用をする Graphics が、それぞれ Foundation.Time / Foundation.Graphics アセンブリで入っています。UI コントロールを自前実装する RefinedUGUI も Foundation の UI として入っていて、アセンブリは Foundation.RefinedUGUI です。今はボタンだけで、操作可否の状態管理とポインタイベントの土台は他のコントロールにも使える形にしてあります。R3 / UniTask への連携は、任意アセンブリ Foundation.RefinedUGUI.R3 / Foundation.RefinedUGUI.UniTask が担います（本体はどちらにも依存しません）。

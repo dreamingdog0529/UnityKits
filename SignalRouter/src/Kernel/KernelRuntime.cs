@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
+using Microsoft.Extensions.Logging;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Contracts;
 
@@ -21,6 +22,8 @@ namespace SignalRouter.Kernel
 
         // キャッシュしています。EventKind の構築は、アクセスのたびに検証するためです（performance track D1a）。
         private static readonly EventKind _recordingLifecycleKind = new EventKind("RecordingLifecycle");
+
+        private static readonly Action<ILogger, string, Exception?> _codecFailure = LoggerMessage.Define<string>(LogLevel.Error, new EventId(3, "Error"), "{Message}");
 
         private readonly KernelOptions _options;
         private readonly IEvidenceCoordinator _coordinator;
@@ -1051,7 +1054,7 @@ namespace SignalRouter.Kernel
                 catch (Exception ex)
                 {
                     // 投げるコーデックで悪くなるのはアドレス付けだけで、読み取りは悪くなりません。
-                    _options.Logger.LogException(ex);
+                    _codecFailure(_options.Logger, ex.Message, ex);
                     Emit(EventKind.StateTransition, EventCausation.None, detailCode: "SnapshotUnaddressed");
                 }
             }
@@ -1113,7 +1116,7 @@ namespace SignalRouter.Kernel
             }
             catch (Exception ex)
             {
-                _options.Logger.LogException(ex);
+                _codecFailure(_options.Logger, ex.Message, ex);
                 // 投げるコーデックは、記録側の失敗です。本当の終端はすでにコミットされて
                 // 立っています。E4 の義務は、自分の経路で失敗します（guarantees.md §7）。
                 // インタラクションが失敗することは決してありません。
@@ -1167,7 +1170,7 @@ namespace SignalRouter.Kernel
             }
             catch (Exception ex)
             {
-                _options.Logger.LogException(ex);
+                _codecFailure(_options.Logger, ex.Message, ex);
                 // 投げるコーデックで失敗するのは診断レーンだけです。ギャップが記録され、
                 // リビジョンは飛ばされます（このリビジョンでは恒久的です）。
                 Emit(EventKind.StateTransition, EventCausation.None, detailCode: "CheckpointUnavailable");

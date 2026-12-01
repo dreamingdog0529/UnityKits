@@ -12,7 +12,6 @@
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\\..\\.local-feed</PackageOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Foundation.Throw\Foundation.Throw.csproj" />
-    <ProjectReference Include="..\Foundation.Polyfills\Foundation.Polyfills.csproj" />
+    <ProjectReference Include="..\Foundation.Base\Foundation.Base.csproj" />
   </ItemGroup>
 </Project>

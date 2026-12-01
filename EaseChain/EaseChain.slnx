@@ -1,13 +1,11 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/EaseChain.Core/EaseChain.Core.csproj" />
-    <Project Path="src/EaseChain.Logging/EaseChain.Logging.csproj" />
     <Project Path="src/EaseChain.R3/EaseChain.R3.csproj" />
     <Project Path="src/EaseChain.UniTask/EaseChain.UniTask.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/EaseChain.Core.Tests/EaseChain.Core.Tests.csproj" />
-    <Project Path="tests/EaseChain.Logging.Tests/EaseChain.Logging.Tests.csproj" />
     <Project Path="tests/EaseChain.R3.Tests/EaseChain.R3.Tests.csproj" />
     <Project Path="tests/EaseChain.UniTask.Tests/EaseChain.UniTask.Tests.csproj" />
   </Folder>
