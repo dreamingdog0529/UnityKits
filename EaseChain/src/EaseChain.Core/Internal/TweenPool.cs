@@ -9,8 +9,8 @@ namespace EaseChain.Internal
         private struct CallbackEntry
         {
             public Delegate Callback;
-            public object State;
-            public Action<Delegate, object> Invoker;
+            public object? State;
+            public Action<Delegate, object?> Invoker;
         }
 
         private struct Slot
@@ -35,15 +35,15 @@ namespace EaseChain.Internal
             public bool Relative;
             public bool Unscaled;
             public Ease Ease;
-            public Func<float, float> CustomEase;
+            public Func<float, float>? CustomEase;
             public bool HasConflictKey;
-            public object ConflictTarget;
+            public object? ConflictTarget;
             public int ConflictProperty;
 
             public TState State;
-            public TweenUpdateCallback<TValue, TState> OnUpdate;
-            public List<CallbackEntry> CompleteCallbacks;
-            public List<CallbackEntry> CancelCallbacks;
+            public TweenUpdateCallback<TValue, TState>? OnUpdate;
+            public List<CallbackEntry>? CompleteCallbacks;
+            public List<CallbackEntry>? CancelCallbacks;
         }
 
         private Slot[] _slots = new Slot[16];
@@ -192,7 +192,7 @@ namespace EaseChain.Internal
             slot.CompleteCallbacks = null;
             slot.CancelCallbacks = null;
             slot.OnUpdate = null;
-            slot.State = default;
+            slot.State = default!;
             _activeCount--;
             if (TweenEngine.InPass)
             {
@@ -204,7 +204,7 @@ namespace EaseChain.Internal
             }
         }
 
-        public void AddCompleteCallback(int slotId, int generation, Delegate callback, object state, Action<Delegate, object> invoker)
+        public void AddCompleteCallback(int slotId, int generation, Delegate callback, object? state, Action<Delegate, object?> invoker)
         {
             if (!IsAlive(slotId, generation))
             {
@@ -225,7 +225,7 @@ namespace EaseChain.Internal
             );
         }
 
-        public void AddCancelCallback(int slotId, int generation, Delegate callback, object state, Action<Delegate, object> invoker)
+        public void AddCancelCallback(int slotId, int generation, Delegate callback, object? state, Action<Delegate, object?> invoker)
         {
             if (!IsAlive(slotId, generation))
             {
@@ -410,11 +410,11 @@ namespace EaseChain.Internal
 
         private void PerformFinish(int index, TweenFinish reason)
         {
-            List<CallbackEntry> callbacks;
+            List<CallbackEntry>? callbacks;
             TweenHandle handle;
             float progress;
             bool hasConflictKey;
-            object conflictTarget;
+            object? conflictTarget;
             int conflictProperty;
             {
                 ref Slot slot = ref _slots[index];
@@ -438,7 +438,7 @@ namespace EaseChain.Internal
                 slot.CompleteCallbacks = null;
                 slot.CancelCallbacks = null;
                 slot.OnUpdate = null;
-                slot.State = default;
+                slot.State = default!;
                 _activeCount--;
             }
 
@@ -478,7 +478,7 @@ namespace EaseChain.Internal
 
         private void InvokeUpdate(int index, TValue value)
         {
-            TweenUpdateCallback<TValue, TState> callback = _slots[index].OnUpdate;
+            TweenUpdateCallback<TValue, TState>? callback = _slots[index].OnUpdate;
             if (callback == null)
             {
                 return;

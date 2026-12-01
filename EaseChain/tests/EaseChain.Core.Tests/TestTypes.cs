@@ -2,8 +2,8 @@ namespace EaseChain.Tests
 {
     public struct Vec
     {
-        public float X;
-        public float Y;
+        public float X { get; set; }
+        public float Y { get; set; }
 
         public Vec(float x, float y)
         {

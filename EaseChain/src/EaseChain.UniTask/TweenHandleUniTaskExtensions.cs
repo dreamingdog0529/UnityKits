@@ -9,7 +9,7 @@ namespace EaseChain
         {
             if (!handle.IsAlive)
             {
-                return handle.Finish == TweenFinish.Completed ? UniTask.CompletedTask : UniTask.FromCanceled();
+                return handle.Finish == TweenFinish.Completed ? UniTask.CompletedTask : UniTask.FromCanceled(cancellationToken);
             }
 
             var state = new AwaitState(handle, new UniTaskCompletionSource());
@@ -18,7 +18,7 @@ namespace EaseChain
             if (cancellationToken.IsCancellationRequested)
             {
                 handle.Cancel();
-                return UniTask.FromCanceled();
+                return UniTask.FromCanceled(cancellationToken);
             }
 
             if (cancellationToken.CanBeCanceled)

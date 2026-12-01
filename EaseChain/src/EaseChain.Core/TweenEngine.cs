@@ -9,9 +9,9 @@ namespace EaseChain
         private static int _currentPass;
         private static int _callbackDepth;
 
-        public static event Action Updated;
+        public static event Action? Updated;
 
-        public static event Action<TweenFinishInfo> Finished;
+        public static event Action<TweenFinishInfo>? Finished;
 
         internal static int CurrentPass => _currentPass;
 
@@ -69,7 +69,7 @@ namespace EaseChain
 
         internal static void RaiseFinished(TweenFinishInfo info)
         {
-            Action<TweenFinishInfo> handler = Finished;
+            Action<TweenFinishInfo>? handler = Finished;
             if (handler == null)
             {
                 return;
@@ -130,7 +130,7 @@ namespace EaseChain
                 DrainAllPending();
             }
 
-            Action handler = Updated;
+            Action? handler = Updated;
             if (handler != null)
             {
                 EnterCallback();

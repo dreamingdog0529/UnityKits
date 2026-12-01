@@ -41,7 +41,7 @@ namespace EaseChain
         {
             get
             {
-                IPoolOps ops = PoolRegistry.GetOps(PoolId);
+                IPoolOps? ops = PoolRegistry.GetOps(PoolId);
                 return ops != null && ops.IsAlive(SlotId, Generation);
             }
         }
@@ -50,7 +50,7 @@ namespace EaseChain
         {
             get
             {
-                IPoolOps ops = PoolRegistry.GetOps(PoolId);
+                IPoolOps? ops = PoolRegistry.GetOps(PoolId);
                 return ops != null ? ops.GetProgress(SlotId, Generation) : 0f;
             }
         }
@@ -59,14 +59,14 @@ namespace EaseChain
         {
             get
             {
-                IPoolOps ops = PoolRegistry.GetOps(PoolId);
+                IPoolOps? ops = PoolRegistry.GetOps(PoolId);
                 return ops != null ? ops.GetFinish(SlotId, Generation) : TweenFinish.None;
             }
         }
 
         public void Cancel()
         {
-            IPoolOps ops = PoolRegistry.GetOps(PoolId);
+            IPoolOps? ops = PoolRegistry.GetOps(PoolId);
             if (ops != null)
             {
                 ops.Cancel(SlotId, Generation);
@@ -75,7 +75,7 @@ namespace EaseChain
 
         public void Complete()
         {
-            IPoolOps ops = PoolRegistry.GetOps(PoolId);
+            IPoolOps? ops = PoolRegistry.GetOps(PoolId);
             if (ops != null)
             {
                 ops.Complete(SlotId, Generation);
@@ -88,7 +88,7 @@ namespace EaseChain
             {
                 throw new ArgumentNullException(nameof(callback));
             }
-            IPoolOps ops = PoolRegistry.GetOps(PoolId);
+            IPoolOps? ops = PoolRegistry.GetOps(PoolId);
             if (ops != null)
             {
                 ops.AddCompleteCallback(SlotId, Generation, callback, state, CallbackInvoker<TState>.Invoke);
@@ -102,7 +102,7 @@ namespace EaseChain
             {
                 throw new ArgumentNullException(nameof(callback));
             }
-            IPoolOps ops = PoolRegistry.GetOps(PoolId);
+            IPoolOps? ops = PoolRegistry.GetOps(PoolId);
             if (ops != null)
             {
                 ops.AddCancelCallback(SlotId, Generation, callback, state, CallbackInvoker<TState>.Invoke);
@@ -112,9 +112,9 @@ namespace EaseChain
 
         private static class CallbackInvoker<TCallbackState>
         {
-            public static void Invoke(Delegate callback, object state)
+            public static void Invoke(Delegate callback, object? state)
             {
-                ((TweenCallback<TCallbackState>)callback)((TCallbackState)state);
+                ((TweenCallback<TCallbackState>)callback)((TCallbackState)state!);
             }
         }
 
