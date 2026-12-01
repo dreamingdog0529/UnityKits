@@ -1,17 +1,14 @@
 using System.IO;
 using UnityEngine;
-using UnityEngine.Serialization;
 
 namespace SignalRouter.Adapter.Unity
 {
     public abstract class GatewayBehaviour : MonoBehaviour
     {
         [SerializeField]
-        [FormerlySerializedAs("port")]
         private int _port;
 
         [SerializeField]
-        [FormerlySerializedAs("connectionFileName")]
         private string _connectionFileName = "signalrouter.json";
 
         public GatewayHost Host { get; private set; }

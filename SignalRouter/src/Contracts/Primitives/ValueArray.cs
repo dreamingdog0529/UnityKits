@@ -1,9 +1,15 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace SignalRouter.Contracts
 {
+    [SuppressMessage(
+        "Design",
+        "CA1000:Do not declare static members on generic types",
+        Justification = "Empty / From は ValueArray<T> の中核 API の形であり、意図的に静的メンバーとして公開している"
+    )]
     public readonly struct ValueArray<T> : IReadOnlyList<T>, IEquatable<ValueArray<T>>
     {
         private readonly T[]? _items; // null ⇔ empty ⇔ default
