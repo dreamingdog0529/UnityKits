@@ -21,18 +21,11 @@ namespace SignalRouter.Contracts
 
         public string Id { get; }
 
-        public bool Equals(Principal? other) =>
-            other != null
-            && string.Equals(Kind, other.Kind, StringComparison.Ordinal)
-            && string.Equals(Id, other.Id, StringComparison.Ordinal);
+        public bool Equals(Principal? other) => other != null && string.Equals(Kind, other.Kind, StringComparison.Ordinal) && string.Equals(Id, other.Id, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => Equals(obj as Principal);
 
-        public override int GetHashCode() =>
-            ContractGrammar.CombineHashes(
-                StringComparer.Ordinal.GetHashCode(Kind),
-                StringComparer.Ordinal.GetHashCode(Id)
-            );
+        public override int GetHashCode() => ContractGrammar.CombineHashes(StringComparer.Ordinal.GetHashCode(Kind), StringComparer.Ordinal.GetHashCode(Id));
 
         public override string ToString() => $"{Kind}:{Id}";
     }

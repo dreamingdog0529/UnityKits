@@ -6,11 +6,9 @@ namespace SignalRouter.Kernel
 {
     internal sealed class SourceSlotTable
     {
-        private readonly Dictionary<StateSourceKey, StateSourceRegistration> _registrations =
-            new Dictionary<StateSourceKey, StateSourceRegistration>();
+        private readonly Dictionary<StateSourceKey, StateSourceRegistration> _registrations = new Dictionary<StateSourceKey, StateSourceRegistration>();
 
-        private readonly Dictionary<StateSourceKey, SourceDocument> _documents =
-            new Dictionary<StateSourceKey, SourceDocument>();
+        private readonly Dictionary<StateSourceKey, SourceDocument> _documents = new Dictionary<StateSourceKey, SourceDocument>();
 
         internal void Register(StateSourceRegistration registration)
         {
@@ -21,19 +19,13 @@ namespace SignalRouter.Kernel
 
             if (_registrations.ContainsKey(registration.Key))
             {
-                throw new ArgumentException(
-                    "Duplicate state-source key; uniqueness is enforced at registration (semantic-model.md 8).",
-                    nameof(registration)
-                );
+                throw new ArgumentException("Duplicate state-source key; uniqueness is enforced at registration (semantic-model.md 8).", nameof(registration));
             }
 
             _registrations.Add(registration.Key, registration);
         }
 
-        internal bool TryGetRegistration(
-            StateSourceKey key,
-            out StateSourceRegistration registration
-        )
+        internal bool TryGetRegistration(StateSourceKey key, out StateSourceRegistration registration)
         {
             return _registrations.TryGetValue(key, out registration!);
         }
@@ -44,29 +36,16 @@ namespace SignalRouter.Kernel
             var index = 0;
             foreach (var registration in _registrations.Values)
             {
-                bindings[index++] = new StateSourceBinding(
-                    registration.Key,
-                    registration.Descriptor.Contract
-                );
+                bindings[index++] = new StateSourceBinding(registration.Key, registration.Descriptor.Contract);
             }
 
-            Array.Sort(bindings, static (left, right) =>
-                string.CompareOrdinal(left.Key.Value, right.Key.Value)
-            );
+            Array.Sort(bindings, static (left, right) => string.CompareOrdinal(left.Key.Value, right.Key.Value));
             return ValueArray<StateSourceBinding>.From(bindings);
         }
 
-        internal bool TryAdopt(
-            StateSourceKey key,
-            SourceDocument document,
-            int approximateBytes,
-            NodeStore store
-        )
+        internal bool TryAdopt(StateSourceKey key, SourceDocument document, int approximateBytes, NodeStore store)
         {
-            if (
-                !_registrations.TryGetValue(key, out var registration)
-                || registration.SourceClass != StateSourceClass.RevisionBound
-            )
+            if (!_registrations.TryGetValue(key, out var registration) || registration.SourceClass != StateSourceClass.RevisionBound)
             {
                 return false;
             }
@@ -95,10 +74,7 @@ namespace SignalRouter.Kernel
                     return false; // 宣言されていないフィールドです
                 }
 
-                if (
-                    field.Value.Kind != FieldValueKind.Null
-                    && !Matches(declared.Value.Type, field.Value.Kind)
-                )
+                if (field.Value.Kind != FieldValueKind.Null && !Matches(declared.Value.Type, field.Value.Kind))
                 {
                     return false; // 実行時の型がスキーマと食い違っています
                 }
@@ -147,10 +123,7 @@ namespace SignalRouter.Kernel
                     continue;
                 }
 
-                var visible =
-                    family == ViewFamily.Record
-                        ? registration.Descriptor.RecordVisible
-                        : registration.Descriptor.AgentVisible;
+                var visible = family == ViewFamily.Record ? registration.Descriptor.RecordVisible : registration.Descriptor.AgentVisible;
                 if (visible)
                 {
                     return true;

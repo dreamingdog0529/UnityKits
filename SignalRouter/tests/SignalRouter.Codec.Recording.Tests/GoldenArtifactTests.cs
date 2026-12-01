@@ -11,10 +11,7 @@ public sealed class GoldenArtifactTests
     // 05+"inc-1" ・ 01 cut-record ・ 3D length(61) ・ 17+"ExternalMutationBarrier"
     // ・ 8B sequence(0) ・ 8B lastClean(0) ・ 8B firstObserved(0) ・ 8B revision(1)
     // ・ 03+"ext" ・ 00 count ・ F4EF5FCC crc32c ・ C7 commit です。
-    private const string ExpectedHex =
-        "53525245010106676F6C64656E05696E632D31013D1745787465726E616C4D75746174696F6E"
-        + "4261727269657200000000000000000000000000000000000000000000000000000000000000"
-        + "010365787400F4EF5FCCC7";
+    private const string ExpectedHex = "53525245010106676F6C64656E05696E632D31013D1745787465726E616C4D75746174696F6E" + "4261727269657200000000000000000000000000000000000000000000000000000000000000" + "010365787400F4EF5FCCC7";
 
     [Test]
     public void TheMinimalArtifactBytesAreFrozen()
@@ -23,21 +20,10 @@ public sealed class GoldenArtifactTests
         using (var writer = new ArtifactWriter(store.Create("golden")))
         {
             writer.WriteHeader("golden", new RuntimeIncarnationId("inc-1"));
-            writer.AppendCut(
-                new ExternalMutationBarrier(
-                    new EvidenceSequence(0),
-                    new EvidenceSequence(0),
-                    new EvidenceSequence(0),
-                    new SourceRevision(1),
-                    "ext",
-                    ValueArray<RequestId>.Empty
-                )
-            );
+            writer.AppendCut(new ExternalMutationBarrier(new EvidenceSequence(0), new EvidenceSequence(0), new EvidenceSequence(0), new SourceRevision(1), "ext", ValueArray<RequestId>.Empty));
         }
 
-        var actual = Convert.ToHexString(
-            store.ReadAll("golden", ArtifactRoundTripTests._limits.MaxArtifactBytes)
-        );
+        var actual = Convert.ToHexString(store.ReadAll("golden", ArtifactRoundTripTests._limits.MaxArtifactBytes));
         Assert.That(actual, Is.EqualTo(ExpectedHex));
     }
 
@@ -53,30 +39,10 @@ public sealed class GoldenArtifactTests
         using (var writer = new ArtifactWriter(store.Create("prims")))
         {
             writer.WriteHeader("prims", new RuntimeIncarnationId("inc-1"));
-            writer.AppendCut(
-                new ExternalMutationBarrier(
-                    new EvidenceSequence(127),
-                    new EvidenceSequence(0),
-                    new EvidenceSequence(0),
-                    new SourceRevision(128),
-                    "ext",
-                    ValueArray<RequestId>.Empty
-                )
-            );
+            writer.AppendCut(new ExternalMutationBarrier(new EvidenceSequence(127), new EvidenceSequence(0), new EvidenceSequence(0), new SourceRevision(128), "ext", ValueArray<RequestId>.Empty));
         }
 
-        var hex = Convert.ToHexString(
-            store.ReadAll("prims", ArtifactRoundTripTests._limits.MaxArtifactBytes)
-        );
-        Assert.That(
-            hex,
-            Does.Contain(
-                "17"
-                    + Convert.ToHexString(
-                        System.Text.Encoding.ASCII.GetBytes("ExternalMutationBarrier")
-                    )
-            ),
-            "framed strings are varuint-length + strict UTF-8"
-        );
+        var hex = Convert.ToHexString(store.ReadAll("prims", ArtifactRoundTripTests._limits.MaxArtifactBytes));
+        Assert.That(hex, Does.Contain("17" + Convert.ToHexString(System.Text.Encoding.ASCII.GetBytes("ExternalMutationBarrier"))), "framed strings are varuint-length + strict UTF-8");
     }
 }

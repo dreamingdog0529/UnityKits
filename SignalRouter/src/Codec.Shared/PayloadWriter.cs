@@ -6,10 +6,7 @@ namespace SignalRouter.Codec.Shared
 {
     internal struct PayloadWriter : IDisposable
     {
-        internal static readonly UTF8Encoding _strictUtf8 = new UTF8Encoding(
-            encoderShouldEmitUTF8Identifier: false,
-            throwOnInvalidBytes: true
-        );
+        internal static readonly UTF8Encoding _strictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
         private byte[] _buffer;
         private int _written;
@@ -105,10 +102,7 @@ namespace SignalRouter.Codec.Shared
             {
                 // Contracts の層は、対になっていないサロゲートを生成の時点で断ります。
                 // ここまで来たということは、固められていない入力が来たということです。
-                throw new ArgumentException(
-                    "Canonical text must be a well-formed Unicode scalar sequence.",
-                    exception
-                );
+                throw new ArgumentException("Canonical text must be a well-formed Unicode scalar sequence.", exception);
             }
 
             _written += byteCount;
@@ -135,8 +129,7 @@ namespace SignalRouter.Codec.Shared
             }
         }
 
-        internal void WriteFloatBits(double value) =>
-            WriteInt64(BitConverter.DoubleToInt64Bits(value));
+        internal void WriteFloatBits(double value) => WriteInt64(BitConverter.DoubleToInt64Bits(value));
 
         internal byte[] ToArray() => _buffer.AsSpan(0, _written).ToArray();
     }

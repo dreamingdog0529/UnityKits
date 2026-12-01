@@ -11,27 +11,11 @@
        two MonoBehaviour glue files; the host links those sources directly
        instead of duplicating them. -->
   <ItemGroup>
-    <Compile
-      Include="..\..\src\SignalRouter.Unity\Assets\SignalRouter.Adapter.Unity\Runtime\*.cs"
-      Exclude="..\..\src\SignalRouter.Unity\Assets\SignalRouter.Adapter.Unity\Runtime\SignalRouterHostBehaviour.cs;..\..\src\SignalRouter.Unity\Assets\SignalRouter.Adapter.Unity\Runtime\GatewayBehaviour.cs"
-      Link="Adapter\%(Filename)%(Extension)"
-    />
-    <Compile
-      Include="..\..\src\SignalRouter.Unity\Assets\SignalRouter.Adapter.Unity\Tests\EditMode\SampleWorld.cs"
-      Link="World\SampleWorld.cs"
-    />
-    <Compile
-      Include="..\..\src\SignalRouter.Unity\Assets\SignalRouter.Adapter.Unity\Tests\EditMode\SampleSources.cs"
-      Link="World\SampleSources.cs"
-    />
-    <Compile
-      Include="..\..\src\SignalRouter.Unity\Assets\SignalRouter.Adapter.Unity\Tests\EditMode\SampleButtonState.cs"
-      Link="World\SampleButtonState.cs"
-    />
-    <Compile
-      Include="..\..\src\SignalRouter.Unity\Assets\SignalRouter.Adapter.Unity\Tests\EditMode\CatalogSampleWorld.cs"
-      Link="World\CatalogSampleWorld.cs"
-    />
+    <Compile Include="..\..\src\SignalRouter.Unity\Assets\SignalRouter.Adapter.Unity\Runtime\*.cs" Exclude="..\..\src\SignalRouter.Unity\Assets\SignalRouter.Adapter.Unity\Runtime\SignalRouterHostBehaviour.cs;..\..\src\SignalRouter.Unity\Assets\SignalRouter.Adapter.Unity\Runtime\GatewayBehaviour.cs" Link="Adapter\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\SignalRouter.Unity\Assets\SignalRouter.Adapter.Unity\Tests\EditMode\SampleWorld.cs" Link="World\SampleWorld.cs" />
+    <Compile Include="..\..\src\SignalRouter.Unity\Assets\SignalRouter.Adapter.Unity\Tests\EditMode\SampleSources.cs" Link="World\SampleSources.cs" />
+    <Compile Include="..\..\src\SignalRouter.Unity\Assets\SignalRouter.Adapter.Unity\Tests\EditMode\SampleButtonState.cs" Link="World\SampleButtonState.cs" />
+    <Compile Include="..\..\src\SignalRouter.Unity\Assets\SignalRouter.Adapter.Unity\Tests\EditMode\CatalogSampleWorld.cs" Link="World\CatalogSampleWorld.cs" />
   </ItemGroup>
 
   <ItemGroup>

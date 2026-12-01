@@ -45,8 +45,7 @@ namespace SignalRouter.Codec.Recording
             this._root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
         }
 
-        public IArtifactStorage Create(string artifactId) =>
-            new FileStorage(ResolveConfined(artifactId));
+        public IArtifactStorage Create(string artifactId) => new FileStorage(ResolveConfined(artifactId));
 
         public byte[] ReadAll(string artifactId, long maxBytes)
         {
@@ -54,9 +53,7 @@ namespace SignalRouter.Codec.Recording
             var length = new FileInfo(path).Length;
             if (length > maxBytes)
             {
-                throw new InvalidOperationException(
-                    "The artifact exceeds the caller's read budget."
-                );
+                throw new InvalidOperationException("The artifact exceeds the caller's read budget.");
             }
 
             return File.ReadAllBytes(path);
@@ -64,25 +61,15 @@ namespace SignalRouter.Codec.Recording
 
         private string ResolveConfined(string artifactId)
         {
-            if (
-                string.IsNullOrEmpty(artifactId)
-                || artifactId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
-                || artifactId.Contains("..", StringComparison.Ordinal)
-            )
+            if (string.IsNullOrEmpty(artifactId) || artifactId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || artifactId.Contains("..", StringComparison.Ordinal))
             {
-                throw new ArgumentException(
-                    "The artifact id must be a plain file name.",
-                    nameof(artifactId)
-                );
+                throw new ArgumentException("The artifact id must be a plain file name.", nameof(artifactId));
             }
 
             var path = Path.GetFullPath(Path.Combine(_root, artifactId + ".srre"));
             if (!path.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
-                throw new ArgumentException(
-                    "The artifact id escapes the configured root.",
-                    nameof(artifactId)
-                );
+                throw new ArgumentException("The artifact id escapes the configured root.", nameof(artifactId));
             }
 
             return path;
@@ -94,12 +81,7 @@ namespace SignalRouter.Codec.Recording
 
             internal FileStorage(string path)
             {
-                _stream = new FileStream(
-                    path,
-                    FileMode.CreateNew,
-                    FileAccess.Write,
-                    FileShare.Read
-                );
+                _stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
             }
 
             public bool IsDurable => true;
@@ -126,10 +108,7 @@ namespace SignalRouter.Codec.Recording
 
     public sealed class MemoryArtifactStore : IArtifactStore
     {
-        private readonly Dictionary<string, MemoryStorage> _artifacts = new Dictionary<
-            string,
-            MemoryStorage
-        >(StringComparer.Ordinal);
+        private readonly Dictionary<string, MemoryStorage> _artifacts = new Dictionary<string, MemoryStorage>(StringComparer.Ordinal);
 
         public IArtifactStorage Create(string artifactId)
         {
@@ -143,9 +122,7 @@ namespace SignalRouter.Codec.Recording
             var bytes = _artifacts[artifactId].Snapshot();
             if (bytes.LongLength > maxBytes)
             {
-                throw new InvalidOperationException(
-                    "The artifact exceeds the caller's read budget."
-                );
+                throw new InvalidOperationException("The artifact exceeds the caller's read budget.");
             }
 
             return bytes;
@@ -153,8 +130,7 @@ namespace SignalRouter.Codec.Recording
 
         public Queue<WriteAnswer> ScriptedAnswers { get; } = new Queue<WriteAnswer>();
 
-        public void Truncate(string artifactId, int length) =>
-            _artifacts[artifactId].Truncate(length);
+        public void Truncate(string artifactId, int length) => _artifacts[artifactId].Truncate(length);
 
         private sealed class MemoryStorage : IArtifactStorage
         {
@@ -172,10 +148,7 @@ namespace SignalRouter.Codec.Recording
 
             public WriteAnswer Append(ReadOnlySpan<byte> framedRecord)
             {
-                var answer =
-                    _owner.ScriptedAnswers.Count > 0
-                        ? _owner.ScriptedAnswers.Dequeue()
-                        : WriteAnswer.Committed;
+                var answer = _owner.ScriptedAnswers.Count > 0 ? _owner.ScriptedAnswers.Dequeue() : WriteAnswer.Committed;
                 if (answer == WriteAnswer.Committed)
                 {
                     _stream.Write(framedRecord);

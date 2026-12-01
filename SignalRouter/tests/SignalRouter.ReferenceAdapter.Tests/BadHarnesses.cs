@@ -33,8 +33,7 @@ internal static class BadHarnesses
 
             internal DuplicatingSink(IEffectCompletionSink inner) => this._inner = inner;
 
-            public void ReportFenceReached(EffectPermitToken permit) =>
-                _inner.ReportFenceReached(permit);
+            public void ReportFenceReached(EffectPermitToken permit) => _inner.ReportFenceReached(permit);
 
             public void ReportCompletion(EffectCompletion completion)
             {
@@ -78,8 +77,7 @@ internal static class BadHarnesses
 
         public void Detach() => _inner.Detach();
 
-        public EffectAdoption Execute(EffectRequest request) =>
-            throw new System.InvalidOperationException("engine call exploded");
+        public EffectAdoption Execute(EffectRequest request) => throw new System.InvalidOperationException("engine call exploded");
 
         public void RequestCancel(EffectPermitToken permit) => _inner.RequestCancel(permit);
     }
@@ -100,17 +98,13 @@ internal static class BadHarnesses
 
         private sealed class RewritingSink : IEffectCompletionSink
         {
-            private static readonly CompletionProfileRef _unbound = new(
-                new CompletionProfileId("AdapterAcknowledged"),
-                new ContractVersion(1, 0)
-            );
+            private static readonly CompletionProfileRef _unbound = new(new CompletionProfileId("AdapterAcknowledged"), new ContractVersion(1, 0));
 
             private readonly IEffectCompletionSink _inner;
 
             internal RewritingSink(IEffectCompletionSink inner) => this._inner = inner;
 
-            public void ReportFenceReached(EffectPermitToken permit) =>
-                _inner.ReportFenceReached(permit);
+            public void ReportFenceReached(EffectPermitToken permit) => _inner.ReportFenceReached(permit);
 
             public void ReportCompletion(EffectCompletion completion)
             {
@@ -120,19 +114,7 @@ internal static class BadHarnesses
                     return;
                 }
 
-                _inner.ReportCompletion(
-                    new EffectCompletion(
-                        completion.Permit,
-                        EffectResolution.Succeeded(
-                            new CompletionEvidence(
-                                _unbound,
-                                CompletionEvidenceKind.AdapterAcknowledged,
-                                default
-                            )
-                        ),
-                        completion.Continuations
-                    )
-                );
+                _inner.ReportCompletion(new EffectCompletion(completion.Permit, EffectResolution.Succeeded(new CompletionEvidence(_unbound, CompletionEvidenceKind.AdapterAcknowledged, default)), completion.Continuations));
             }
         }
     }
@@ -169,18 +151,13 @@ internal static class BadHarnesses
 
         public LogicalTime LogicalNow => _inner.LogicalNow;
 
-        public virtual void SimulateManagedInput(
-            RequestId request,
-            ISubmissionObserver observer,
-            bool asHuman
-        ) => _inner.SimulateManagedInput(request, observer, asHuman);
+        public virtual void SimulateManagedInput(RequestId request, ISubmissionObserver observer, bool asHuman) => _inner.SimulateManagedInput(request, observer, asHuman);
 
         public virtual void SimulateExternalMutation() => _inner.SimulateExternalMutation();
 
         public virtual PublicationAnswer PublishCount(long count) => _inner.PublishCount(count);
 
-        public virtual PublicationAnswer PublishUndeclaredField() =>
-            _inner.PublishUndeclaredField();
+        public virtual PublicationAnswer PublishUndeclaredField() => _inner.PublishUndeclaredField();
 
         public int DriveFrames(int frames) => _inner.DriveFrames(frames);
 
@@ -188,12 +165,9 @@ internal static class BadHarnesses
 
         public byte[] RedactionKey => _inner.RedactionKey;
 
-        public Contracts.PredicateDefinition DefinitionOf(
-            Contracts.PredicateContractRef predicate
-        ) => _inner.DefinitionOf(predicate);
+        public Contracts.PredicateDefinition DefinitionOf(Contracts.PredicateContractRef predicate) => _inner.DefinitionOf(predicate);
 
-        public byte[] ReadArtifact(Contracts.OperationId recording) =>
-            _inner.ReadArtifact(recording);
+        public byte[] ReadArtifact(Contracts.OperationId recording) => _inner.ReadArtifact(recording);
 
         public Replay.IReplayEnvironmentFactory ReplayEnvironments => _inner.ReplayEnvironments;
 
@@ -205,11 +179,7 @@ internal static class BadHarnesses
         internal MisclassifyingHarness(ITckHarness inner)
             : base(inner) { }
 
-        public override void SimulateManagedInput(
-            RequestId request,
-            ISubmissionObserver observer,
-            bool asHuman
-        ) => Inner.SimulateExternalMutation();
+        public override void SimulateManagedInput(RequestId request, ISubmissionObserver observer, bool asHuman) => Inner.SimulateExternalMutation();
     }
 
     internal sealed class InvalidPublishingHarness : DelegatingHarness
@@ -217,8 +187,7 @@ internal static class BadHarnesses
         internal InvalidPublishingHarness(ITckHarness inner)
             : base(inner) { }
 
-        public override PublicationAnswer PublishCount(long count) =>
-            Inner.PublishUndeclaredField();
+        public override PublicationAnswer PublishCount(long count) => Inner.PublishUndeclaredField();
     }
 
     internal sealed class WrappingFactory : ITckHarnessFactory
@@ -226,10 +195,7 @@ internal static class BadHarnesses
         private readonly ITckHarnessFactory _inner;
         private readonly System.Func<ITckHarness, ITckHarness> _wrap;
 
-        internal WrappingFactory(
-            ITckHarnessFactory inner,
-            System.Func<ITckHarness, ITckHarness> wrap
-        )
+        internal WrappingFactory(ITckHarnessFactory inner, System.Func<ITckHarness, ITckHarness> wrap)
         {
             this._inner = inner;
             this._wrap = wrap;

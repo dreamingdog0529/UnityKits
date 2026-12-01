@@ -29,28 +29,11 @@ namespace SignalRouter.Codec.Recording
 
     public sealed class ArtifactReadLimits
     {
-        public ArtifactReadLimits(
-            long maxArtifactBytes,
-            int maxRecordCount,
-            int maxRecordBytes,
-            int maxBlobBytes,
-            int maxStringLength,
-            long maxTotalBlobBytes = 0
-        )
+        public ArtifactReadLimits(long maxArtifactBytes, int maxRecordCount, int maxRecordBytes, int maxBlobBytes, int maxStringLength, long maxTotalBlobBytes = 0)
         {
-            if (
-                maxArtifactBytes < 1
-                || maxRecordCount < 1
-                || maxRecordBytes < 1
-                || maxBlobBytes < 1
-                || maxStringLength < 1
-                || maxTotalBlobBytes < 0
-            )
+            if (maxArtifactBytes < 1 || maxRecordCount < 1 || maxRecordBytes < 1 || maxBlobBytes < 1 || maxStringLength < 1 || maxTotalBlobBytes < 0)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(maxArtifactBytes),
-                    "Read limits must be positive."
-                );
+                throw new ArgumentOutOfRangeException(nameof(maxArtifactBytes), "Read limits must be positive.");
             }
 
             MaxArtifactBytes = maxArtifactBytes;

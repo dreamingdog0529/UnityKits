@@ -7,42 +7,15 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class KernelTraceRingTests
 {
-    private static readonly string[] _expected4 = new[]
-    {
-        "TraceGap:Dropped1",
-        "StateTransition:E1",
-        "StateTransition:E2",
-        "StateTransition:E3",
-    };
-    private static readonly string[] _expected3 = new[]
-    {
-        "TraceGap:Dropped1",
-        "StateTransition:E3",
-        "StateTransition:E4",
-        "StateTransition:E5",
-    };
-    private static readonly string[] _expected2 = new[]
-    {
-        "TraceGap:Dropped2",
-        "StateTransition:E2",
-        "StateTransition:E3",
-        "StateTransition:E4",
-    };
-    private static readonly string[] _expected = new[]
-    {
-        "StateTransition:E0",
-        "StateTransition:E1",
-        "StateTransition:E2",
-        "StateTransition:E3",
-        "StateTransition:E4",
-    };
+    private static readonly string[] _expected4 = new[] { "TraceGap:Dropped1", "StateTransition:E1", "StateTransition:E2", "StateTransition:E3" };
+    private static readonly string[] _expected3 = new[] { "TraceGap:Dropped1", "StateTransition:E3", "StateTransition:E4", "StateTransition:E5" };
+    private static readonly string[] _expected2 = new[] { "TraceGap:Dropped2", "StateTransition:E2", "StateTransition:E3", "StateTransition:E4" };
+    private static readonly string[] _expected = new[] { "StateTransition:E0", "StateTransition:E1", "StateTransition:E2", "StateTransition:E3", "StateTransition:E4" };
     private static readonly RuntimeIncarnationId _incarnation = new("inc-1");
 
-    private static SemanticEvent Event(string code) =>
-        new(new EventKind("StateTransition"), _incarnation, EventCausation.None, detailCode: code);
+    private static SemanticEvent Event(string code) => new(new EventKind("StateTransition"), _incarnation, EventCausation.None, detailCode: code);
 
-    private static List<string> Rendered(KernelTraceRing ring) =>
-        ring.Snapshot().Select(e => e.Kind.Value + ":" + (e.DetailCode ?? "-")).ToList();
+    private static List<string> Rendered(KernelTraceRing ring) => ring.Snapshot().Select(e => e.Kind.Value + ":" + (e.DetailCode ?? "-")).ToList();
 
     [Test]
     public void EventsAreRetainedInEmissionOrderUnderCapacity()
@@ -102,21 +75,9 @@ public sealed class KernelTraceRingTests
         }
 
         var rendered = Rendered(ring);
-        Assert.That(
-            rendered.Count(line => line.StartsWith("TraceGap", StringComparison.Ordinal)),
-            Is.LessThanOrEqualTo(1)
-        );
-        Assert.That(
-            rendered[^1],
-            Is.EqualTo("StateTransition:E11"),
-            "the newest event always survives"
-        );
-        Assert.That(
-            ring.TotalDropped
-                + rendered.Count(line => !line.StartsWith("TraceGap", StringComparison.Ordinal)),
-            Is.EqualTo(12),
-            "every emitted event is either retained or counted as dropped"
-        );
+        Assert.That(rendered.Count(line => line.StartsWith("TraceGap", StringComparison.Ordinal)), Is.LessThanOrEqualTo(1));
+        Assert.That(rendered[^1], Is.EqualTo("StateTransition:E11"), "the newest event always survives");
+        Assert.That(ring.TotalDropped + rendered.Count(line => !line.StartsWith("TraceGap", StringComparison.Ordinal)), Is.EqualTo(12), "every emitted event is either retained or counted as dropped");
     }
 
     [Test]
@@ -142,14 +103,7 @@ public sealed class KernelTraceRingTests
         // 公開 API は TraceGap 種別のイベントも受け付けます。それを追い出しても
         // TotalDropped が膨らんではいけません（いつもどおり、種別ベースで数えます）。
         var ring = new KernelTraceRing(capacity: 4, byteCapacity: 1024 * 1024);
-        ring.Emit(
-            new SemanticEvent(
-                new EventKind("TraceGap"),
-                _incarnation,
-                EventCausation.None,
-                detailCode: "Dropped9"
-            )
-        );
+        ring.Emit(new SemanticEvent(new EventKind("TraceGap"), _incarnation, EventCausation.None, detailCode: "Dropped9"));
         for (var i = 0; i < 4; i++)
         {
             ring.Emit(Event("E" + i));

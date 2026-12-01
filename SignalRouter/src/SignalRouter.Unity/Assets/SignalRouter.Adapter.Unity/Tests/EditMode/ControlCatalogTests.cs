@@ -35,9 +35,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         {
             var catalog = new SampleCatalog(CatalogSampleWorldInstance.DefaultManifest);
             catalog.Register(new SampleSliderControl());
-            Assert.Throws<InvalidOperationException>(() =>
-                catalog.Register(new SampleSliderControl())
-            );
+            Assert.Throws<InvalidOperationException>(() => catalog.Register(new SampleSliderControl()));
         }
 
         [Test]
@@ -72,13 +70,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         [Test]
         public void InvokeThroughTheKernelAppliesAndSucceeds()
         {
-            var answer = SubmitAndDrive(
-                "catalog-invoke-1",
-                UiCapabilities.Invoke,
-                "sample-button",
-                InvocationPayload.Empty,
-                out _
-            );
+            var answer = SubmitAndDrive("catalog-invoke-1", UiCapabilities.Invoke, "sample-button", InvocationPayload.Empty, out _);
             Assert.AreEqual(InteractionOutcome.Succeeded, answer.TerminalOutcome);
             Assert.AreEqual(1, _world.ButtonState.InvokeCount);
         }
@@ -86,13 +78,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         [Test]
         public void SetValueOnTheSliderIsNormalizedBeforeItApplies()
         {
-            var answer = SubmitAndDrive(
-                "catalog-set-1",
-                UiCapabilities.SetValue,
-                "sample-slider",
-                UiCapabilities.SetValuePayload(FieldValue.Of(4.2)),
-                out _
-            );
+            var answer = SubmitAndDrive("catalog-set-1", UiCapabilities.SetValue, "sample-slider", UiCapabilities.SetValuePayload(FieldValue.Of(4.2)), out _);
             Assert.AreEqual(InteractionOutcome.Succeeded, answer.TerminalOutcome);
             Assert.AreEqual(4.0, _world.Slider.Current, 1e-9);
 
@@ -104,13 +90,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         [Test]
         public void SetValueOutOfRangeFaultsAndLeavesTheControlUntouched()
         {
-            var answer = SubmitAndDrive(
-                "catalog-set-2",
-                UiCapabilities.SetValue,
-                "sample-slider",
-                UiCapabilities.SetValuePayload(FieldValue.Of(99.0)),
-                out _
-            );
+            var answer = SubmitAndDrive("catalog-set-2", UiCapabilities.SetValue, "sample-slider", UiCapabilities.SetValuePayload(FieldValue.Of(99.0)), out _);
             Assert.AreEqual(InteractionOutcome.Faulted, answer.TerminalOutcome);
             Assert.AreEqual(2.5, _world.Slider.Current, 1e-9);
         }
@@ -118,57 +98,22 @@ namespace SignalRouter.Adapter.Unity.Tests
         [Test]
         public void ClosingAControlMakesItsCapabilitiesUnavailable()
         {
-            var close = SubmitAndDrive(
-                "catalog-close-1",
-                UiCapabilities.Close,
-                "sample-button",
-                InvocationPayload.Empty,
-                out _
-            );
+            var close = SubmitAndDrive("catalog-close-1", UiCapabilities.Close, "sample-button", InvocationPayload.Empty, out _);
             Assert.AreEqual(InteractionOutcome.Succeeded, close.TerminalOutcome);
             Assert.IsTrue(_world.ButtonState.Closed);
 
-            var invoke = SubmitAndDrive(
-                "catalog-invoke-2",
-                UiCapabilities.Invoke,
-                "sample-button",
-                InvocationPayload.Empty,
-                out var invokeObserver
-            );
+            var invoke = SubmitAndDrive("catalog-invoke-2", UiCapabilities.Invoke, "sample-button", InvocationPayload.Empty, out var invokeObserver);
             Assert.AreEqual(InteractionOutcome.Rejected, invoke.TerminalOutcome);
             Assert.AreEqual(RejectionReason.CapabilityUnavailable, invoke.RejectionReason);
-            Assert.IsFalse(
-                invokeObserver._rejected.HasValue,
-                "a dispatch rejection is not an admission answer"
-            );
+            Assert.IsFalse(invokeObserver._rejected.HasValue, "a dispatch rejection is not an admission answer");
             Assert.AreEqual(0, _world.ButtonState.InvokeCount);
         }
 
-        private QueryAnswer SubmitAndDrive(
-            string requestId,
-            CapabilityContractRef capability,
-            string targetId,
-            InvocationPayload payload,
-            out SubmissionObserver observer
-        )
+        private QueryAnswer SubmitAndDrive(string requestId, CapabilityContractRef capability, string targetId, InvocationPayload payload, out SubmissionObserver observer)
         {
             observer = new SubmissionObserver();
             var id = new RequestId(requestId);
-            _world.Runtime.Ingress.Submit(
-                new IntentSubmission(
-                    id,
-                    capability,
-                    TargetReference.ForKey(new AuthorKey(targetId)),
-                    payload,
-                    new IdentityEnvelope(
-                        SampleWorld.Agent,
-                        IngressPath.InProcessApi,
-                        Provenance.Automation,
-                        Causality.Root()
-                    ),
-                    observer
-                )
-            );
+            _world.Runtime.Ingress.Submit(new IntentSubmission(id, capability, TargetReference.ForKey(new AuthorKey(targetId)), payload, new IdentityEnvelope(SampleWorld.Agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()), observer));
 
             for (var frame = 0; frame < 240; frame++)
             {

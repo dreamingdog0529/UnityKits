@@ -18,10 +18,7 @@ namespace SignalRouter.Contracts
         {
             if (reason.IsDefault)
             {
-                throw new ArgumentException(
-                    "An Incomplete close requires a reason.",
-                    nameof(reason)
-                );
+                throw new ArgumentException("An Incomplete close requires a reason.", nameof(reason));
             }
 
             return new RecordingCloseReason(false, reason);
@@ -31,62 +28,39 @@ namespace SignalRouter.Contracts
 
         public bool IsCompleted { get; }
 
-        public IncompleteReason Reason =>
-            !IsCompleted && !_reason.IsDefault
-                ? _reason
-                : throw new InvalidOperationException("Only an Incomplete close carries a reason.");
+        public IncompleteReason Reason => !IsCompleted && !_reason.IsDefault ? _reason : throw new InvalidOperationException("Only an Incomplete close carries a reason.");
 
-        public bool Equals(RecordingCloseReason other) =>
-            IsCompleted == other.IsCompleted && _reason.Equals(other._reason);
+        public bool Equals(RecordingCloseReason other) => IsCompleted == other.IsCompleted && _reason.Equals(other._reason);
 
-        public override bool Equals(object? obj) =>
-            obj is RecordingCloseReason other && Equals(other);
+        public override bool Equals(object? obj) => obj is RecordingCloseReason other && Equals(other);
 
-        public override int GetHashCode() =>
-            ContractGrammar.CombineHashes(IsCompleted ? 1 : 0, _reason.GetHashCode());
+        public override int GetHashCode() => ContractGrammar.CombineHashes(IsCompleted ? 1 : 0, _reason.GetHashCode());
 
         public override string ToString() => IsCompleted ? "Completed" : $"Incomplete({_reason})";
 
-        public static bool operator ==(RecordingCloseReason left, RecordingCloseReason right) =>
-            left.Equals(right);
+        public static bool operator ==(RecordingCloseReason left, RecordingCloseReason right) => left.Equals(right);
 
-        public static bool operator !=(RecordingCloseReason left, RecordingCloseReason right) =>
-            !left.Equals(right);
+        public static bool operator !=(RecordingCloseReason left, RecordingCloseReason right) => !left.Equals(right);
     }
 
     public sealed class RecordingClosed : EvidenceCut
     {
-        public RecordingClosed(
-            EvidenceSequence sequence,
-            RecordingCloseReason reason,
-            long declaredEventCount,
-            ContentId finalCheckpoint,
-            ValueArray<ContentId> declaredReachableContentIds
-        )
+        public RecordingClosed(EvidenceSequence sequence, RecordingCloseReason reason, long declaredEventCount, ContentId finalCheckpoint, ValueArray<ContentId> declaredReachableContentIds)
             : base(sequence)
         {
             if (reason.IsDefault)
             {
-                throw new ArgumentException(
-                    "E7 requires a close reason produced by a factory, not the default value.",
-                    nameof(reason)
-                );
+                throw new ArgumentException("E7 requires a close reason produced by a factory, not the default value.", nameof(reason));
             }
 
             if (declaredEventCount < 2)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(declaredEventCount),
-                    "A closed artifact contains at least E1 and E7."
-                );
+                throw new ArgumentOutOfRangeException(nameof(declaredEventCount), "A closed artifact contains at least E1 and E7.");
             }
 
             if (finalCheckpoint.IsDefault)
             {
-                throw new ArgumentException(
-                    "E7 requires a non-default final checkpoint ContentId.",
-                    nameof(finalCheckpoint)
-                );
+                throw new ArgumentException("E7 requires a non-default final checkpoint ContentId.", nameof(finalCheckpoint));
             }
 
             Reason = reason;

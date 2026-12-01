@@ -4,22 +4,12 @@ namespace SignalRouter.Contracts
 {
     public sealed class ExternalMutationBarrier : EvidenceCut
     {
-        public ExternalMutationBarrier(
-            EvidenceSequence sequence,
-            EvidenceSequence lastKnownCleanCut,
-            EvidenceSequence firstObservedCut,
-            SourceRevision revisionAtDetection,
-            string sourceHint,
-            ValueArray<RequestId> contaminatedRequests
-        )
+        public ExternalMutationBarrier(EvidenceSequence sequence, EvidenceSequence lastKnownCleanCut, EvidenceSequence firstObservedCut, SourceRevision revisionAtDetection, string sourceHint, ValueArray<RequestId> contaminatedRequests)
             : base(sequence)
         {
             if (firstObservedCut < lastKnownCleanCut)
             {
-                throw new ArgumentException(
-                    "A contamination interval cannot end before it begins.",
-                    nameof(firstObservedCut)
-                );
+                throw new ArgumentException("A contamination interval cannot end before it begins.", nameof(firstObservedCut));
             }
 
             LastKnownCleanCut = lastKnownCleanCut;

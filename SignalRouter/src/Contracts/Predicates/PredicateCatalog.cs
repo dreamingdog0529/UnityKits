@@ -19,10 +19,7 @@ namespace SignalRouter.Contracts
         {
             if (path.IsDefault)
             {
-                throw new ArgumentException(
-                    "FieldSchema requires a non-default path.",
-                    nameof(path)
-                );
+                throw new ArgumentException("FieldSchema requires a non-default path.", nameof(path));
             }
 
             Path = path;
@@ -37,8 +34,7 @@ namespace SignalRouter.Contracts
 
         public override bool Equals(object? obj) => obj is FieldSchema other && Equals(other);
 
-        public override int GetHashCode() =>
-            ContractGrammar.CombineHashes(Path.GetHashCode(), (int)Type);
+        public override int GetHashCode() => ContractGrammar.CombineHashes(Path.GetHashCode(), (int)Type);
 
         public override string ToString() => $"{Path}: {Type}";
 
@@ -58,10 +54,7 @@ namespace SignalRouter.Contracts
             {
                 if (this._fields.ContainsKey(field.Path))
                 {
-                    throw new ArgumentException(
-                        "Catalog field paths must be unique.",
-                        nameof(fields)
-                    );
+                    throw new ArgumentException("Catalog field paths must be unique.", nameof(fields));
                 }
 
                 this._fields.Add(field.Path, field.Type);

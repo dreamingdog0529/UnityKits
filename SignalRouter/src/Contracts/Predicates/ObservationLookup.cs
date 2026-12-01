@@ -4,36 +4,21 @@ namespace SignalRouter.Contracts
 {
     public sealed class ObservationBasis : IEquatable<ObservationBasis>
     {
-        public ObservationBasis(
-            RuntimeIncarnationId incarnation,
-            SourceRevision revision,
-            ViewContractRef view,
-            SecurityDomainId domain,
-            string scope
-        )
+        public ObservationBasis(RuntimeIncarnationId incarnation, SourceRevision revision, ViewContractRef view, SecurityDomainId domain, string scope)
         {
             if (incarnation.IsDefault)
             {
-                throw new ArgumentException(
-                    "ObservationBasis requires a non-default incarnation.",
-                    nameof(incarnation)
-                );
+                throw new ArgumentException("ObservationBasis requires a non-default incarnation.", nameof(incarnation));
             }
 
             if (view.IsDefault)
             {
-                throw new ArgumentException(
-                    "ObservationBasis requires a non-default view contract.",
-                    nameof(view)
-                );
+                throw new ArgumentException("ObservationBasis requires a non-default view contract.", nameof(view));
             }
 
             if (domain.IsDefault)
             {
-                throw new ArgumentException(
-                    "ObservationBasis requires a non-default security domain.",
-                    nameof(domain)
-                );
+                throw new ArgumentException("ObservationBasis requires a non-default security domain.", nameof(domain));
             }
 
             Incarnation = incarnation;
@@ -53,22 +38,13 @@ namespace SignalRouter.Contracts
 
         public string Scope { get; }
 
-        public bool Equals(ObservationBasis? other) =>
-            other != null
-            && Incarnation.Equals(other.Incarnation)
-            && Revision.Equals(other.Revision)
-            && View.Equals(other.View)
-            && Domain.Equals(other.Domain)
-            && string.Equals(Scope, other.Scope, StringComparison.Ordinal);
+        public bool Equals(ObservationBasis? other) => other != null && Incarnation.Equals(other.Incarnation) && Revision.Equals(other.Revision) && View.Equals(other.View) && Domain.Equals(other.Domain) && string.Equals(Scope, other.Scope, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => Equals(obj as ObservationBasis);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes(
-                Incarnation.GetHashCode(),
-                Revision.GetHashCode()
-            );
+            var hash = ContractGrammar.CombineHashes(Incarnation.GetHashCode(), Revision.GetHashCode());
             hash = ContractGrammar.CombineHashes(hash, View.GetHashCode());
             hash = ContractGrammar.CombineHashes(hash, Domain.GetHashCode());
             return ContractGrammar.CombineHashes(hash, StringComparer.Ordinal.GetHashCode(Scope));
@@ -112,31 +88,19 @@ namespace SignalRouter.Contracts
             return new FieldLookup(FieldLookupKind.Present, value, default);
         }
 
-        public static FieldLookup Absent =>
-            new FieldLookup(FieldLookupKind.Absent, default, default);
+        public static FieldLookup Absent => new FieldLookup(FieldLookupKind.Absent, default, default);
 
-        public static FieldLookup Redacted =>
-            new FieldLookup(FieldLookupKind.Redacted, default, default);
+        public static FieldLookup Redacted => new FieldLookup(FieldLookupKind.Redacted, default, default);
 
-        public static FieldLookup OutOfScope =>
-            new FieldLookup(FieldLookupKind.OutOfScope, default, default);
+        public static FieldLookup OutOfScope => new FieldLookup(FieldLookupKind.OutOfScope, default, default);
 
-        public static FieldLookup Incomplete(CompletenessReason reason) =>
-            new FieldLookup(FieldLookupKind.Incomplete, default, reason);
+        public static FieldLookup Incomplete(CompletenessReason reason) => new FieldLookup(FieldLookupKind.Incomplete, default, reason);
 
         public FieldLookupKind Kind { get; }
 
-        public FieldValue Value =>
-            Kind == FieldLookupKind.Present
-                ? _value
-                : throw new InvalidOperationException("Only a present lookup carries a value.");
+        public FieldValue Value => Kind == FieldLookupKind.Present ? _value : throw new InvalidOperationException("Only a present lookup carries a value.");
 
-        public CompletenessReason IncompleteReason =>
-            Kind == FieldLookupKind.Incomplete
-                ? _reason
-                : throw new InvalidOperationException(
-                    "Only an incomplete lookup carries a reason."
-                );
+        public CompletenessReason IncompleteReason => Kind == FieldLookupKind.Incomplete ? _reason : throw new InvalidOperationException("Only an incomplete lookup carries a reason.");
 
         public UnevaluableReason ToUnevaluable()
         {
@@ -149,14 +113,11 @@ namespace SignalRouter.Contracts
                 case FieldLookupKind.Incomplete:
                     return CompletenessReasons.ToUnevaluable(_reason);
                 default:
-                    throw new InvalidOperationException(
-                        "Present and absent lookups are evaluable; they map to no Unevaluable reason."
-                    );
+                    throw new InvalidOperationException("Present and absent lookups are evaluable; they map to no Unevaluable reason.");
             }
         }
 
-        public bool Equals(FieldLookup other) =>
-            Kind == other.Kind && _value.Equals(other._value) && _reason == other._reason;
+        public bool Equals(FieldLookup other) => Kind == other.Kind && _value.Equals(other._value) && _reason == other._reason;
 
         public override bool Equals(object? obj) => obj is FieldLookup other && Equals(other);
 
@@ -198,31 +159,19 @@ namespace SignalRouter.Contracts
             return new CollectionCountLookup(FieldLookupKind.Present, count, default);
         }
 
-        public static CollectionCountLookup Absent =>
-            new CollectionCountLookup(FieldLookupKind.Absent, 0, default);
+        public static CollectionCountLookup Absent => new CollectionCountLookup(FieldLookupKind.Absent, 0, default);
 
-        public static CollectionCountLookup Redacted =>
-            new CollectionCountLookup(FieldLookupKind.Redacted, 0, default);
+        public static CollectionCountLookup Redacted => new CollectionCountLookup(FieldLookupKind.Redacted, 0, default);
 
-        public static CollectionCountLookup OutOfScope =>
-            new CollectionCountLookup(FieldLookupKind.OutOfScope, 0, default);
+        public static CollectionCountLookup OutOfScope => new CollectionCountLookup(FieldLookupKind.OutOfScope, 0, default);
 
-        public static CollectionCountLookup Incomplete(CompletenessReason reason) =>
-            new CollectionCountLookup(FieldLookupKind.Incomplete, 0, reason);
+        public static CollectionCountLookup Incomplete(CompletenessReason reason) => new CollectionCountLookup(FieldLookupKind.Incomplete, 0, reason);
 
         public FieldLookupKind Kind { get; }
 
-        public int Count =>
-            Kind == FieldLookupKind.Present
-                ? _count
-                : throw new InvalidOperationException("Only a present lookup carries a count.");
+        public int Count => Kind == FieldLookupKind.Present ? _count : throw new InvalidOperationException("Only a present lookup carries a count.");
 
-        public CompletenessReason IncompleteReason =>
-            Kind == FieldLookupKind.Incomplete
-                ? _reason
-                : throw new InvalidOperationException(
-                    "Only an incomplete lookup carries a reason."
-                );
+        public CompletenessReason IncompleteReason => Kind == FieldLookupKind.Incomplete ? _reason : throw new InvalidOperationException("Only an incomplete lookup carries a reason.");
 
         public UnevaluableReason ToUnevaluable()
         {
@@ -235,17 +184,13 @@ namespace SignalRouter.Contracts
                 case FieldLookupKind.Incomplete:
                     return CompletenessReasons.ToUnevaluable(_reason);
                 default:
-                    throw new InvalidOperationException(
-                        "Present and absent lookups are evaluable; they map to no Unevaluable reason."
-                    );
+                    throw new InvalidOperationException("Present and absent lookups are evaluable; they map to no Unevaluable reason.");
             }
         }
 
-        public bool Equals(CollectionCountLookup other) =>
-            Kind == other.Kind && _count == other._count && _reason == other._reason;
+        public bool Equals(CollectionCountLookup other) => Kind == other.Kind && _count == other._count && _reason == other._reason;
 
-        public override bool Equals(object? obj) =>
-            obj is CollectionCountLookup other && Equals(other);
+        public override bool Equals(object? obj) => obj is CollectionCountLookup other && Equals(other);
 
         public override int GetHashCode()
         {
@@ -253,11 +198,9 @@ namespace SignalRouter.Contracts
             return ContractGrammar.CombineHashes(hash, (int)_reason);
         }
 
-        public static bool operator ==(CollectionCountLookup left, CollectionCountLookup right) =>
-            left.Equals(right);
+        public static bool operator ==(CollectionCountLookup left, CollectionCountLookup right) => left.Equals(right);
 
-        public static bool operator !=(CollectionCountLookup left, CollectionCountLookup right) =>
-            !left.Equals(right);
+        public static bool operator !=(CollectionCountLookup left, CollectionCountLookup right) => !left.Equals(right);
     }
 
     public interface IObservationLookup

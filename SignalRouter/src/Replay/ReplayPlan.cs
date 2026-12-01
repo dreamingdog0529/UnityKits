@@ -13,15 +13,9 @@ namespace SignalRouter.Replay
 
     public sealed class ReplayTrustOptions
     {
-        public ReplayTrustOptions(
-            ArtifactProvenance provenance,
-            bool acceptUntrustedArtifacts = false
-        )
+        public ReplayTrustOptions(ArtifactProvenance provenance, bool acceptUntrustedArtifacts = false)
         {
-            if (
-                provenance != ArtifactProvenance.Trusted
-                && provenance != ArtifactProvenance.Untrusted
-            )
+            if (provenance != ArtifactProvenance.Trusted && provenance != ArtifactProvenance.Untrusted)
             {
                 // 閉じる側に倒します。未定義の出所 (逆シリアル化された設定) が
                 // 信頼された経路に乗ることがあってはいけません。
@@ -39,17 +33,11 @@ namespace SignalRouter.Replay
 
     public sealed class PredicateAllowlistEntry
     {
-        public PredicateAllowlistEntry(
-            PredicateContractRef reference,
-            PredicateDefinition definition
-        )
+        public PredicateAllowlistEntry(PredicateContractRef reference, PredicateDefinition definition)
         {
             if (reference.IsDefault)
             {
-                throw new ArgumentException(
-                    "An allowlist entry requires a non-default reference.",
-                    nameof(reference)
-                );
+                throw new ArgumentException("An allowlist entry requires a non-default reference.", nameof(reference));
             }
 
             Reference = reference;
@@ -63,29 +51,20 @@ namespace SignalRouter.Replay
 
     public sealed class ReplayAllowlist
     {
-        public ReplayAllowlist(
-            ValueArray<CompletionBinding> capabilities,
-            ValueArray<StateSourceBinding> stateSources,
-            ValueArray<PredicateAllowlistEntry> predicates,
-            ReplayComparisonProfile supportedProfile
-        )
+        public ReplayAllowlist(ValueArray<CompletionBinding> capabilities, ValueArray<StateSourceBinding> stateSources, ValueArray<PredicateAllowlistEntry> predicates, ReplayComparisonProfile supportedProfile)
         {
             for (var index = 0; index < predicates.Count; index++)
             {
                 if (predicates[index] == null)
                 {
-                    throw new ArgumentException(
-                        "Predicate allowlist entries must be non-null.",
-                        nameof(predicates)
-                    );
+                    throw new ArgumentException("Predicate allowlist entries must be non-null.", nameof(predicates));
                 }
             }
 
             Capabilities = capabilities;
             StateSources = stateSources;
             Predicates = predicates;
-            SupportedProfile = supportedProfile
-                ?? throw new ArgumentNullException(nameof(supportedProfile));
+            SupportedProfile = supportedProfile ?? throw new ArgumentNullException(nameof(supportedProfile));
         }
 
         public ValueArray<CompletionBinding> Capabilities { get; }
@@ -139,13 +118,7 @@ namespace SignalRouter.Replay
 
     public sealed class ReplayEntry
     {
-        public ReplayEntry(
-            RequestId request,
-            ReplayEntryKind kind,
-            AdmissionCut admission,
-            EffectPermit? permit,
-            TerminalCut? terminal
-        )
+        public ReplayEntry(RequestId request, ReplayEntryKind kind, AdmissionCut admission, EffectPermit? permit, TerminalCut? terminal)
         {
             Request = request;
             Kind = kind;
@@ -186,11 +159,7 @@ namespace SignalRouter.Replay
 
     public sealed class PlannedStop
     {
-        public PlannedStop(
-            EvidenceSequence position,
-            ReplayStopKind kind,
-            IncomparableReason? incomparability
-        )
+        public PlannedStop(EvidenceSequence position, ReplayStopKind kind, IncomparableReason? incomparability)
         {
             Position = position;
             Kind = kind;
@@ -206,19 +175,11 @@ namespace SignalRouter.Replay
 
     public sealed class ReplayPlan
     {
-        public ReplayPlan(
-            RecordingOpened opened,
-            ReplayComparisonProfile profile,
-            ArtifactClassification classification,
-            ValueArray<ReplayEntry> entries,
-            PlannedStop? stop,
-            ArtifactReadResult reading
-        )
+        public ReplayPlan(RecordingOpened opened, ReplayComparisonProfile profile, ArtifactClassification classification, ValueArray<ReplayEntry> entries, PlannedStop? stop, ArtifactReadResult reading)
         {
             Opened = opened ?? throw new ArgumentNullException(nameof(opened));
             Profile = profile ?? throw new ArgumentNullException(nameof(profile));
-            Classification = classification
-                ?? throw new ArgumentNullException(nameof(classification));
+            Classification = classification ?? throw new ArgumentNullException(nameof(classification));
             Entries = entries;
             Stop = stop;
             Reading = reading ?? throw new ArgumentNullException(nameof(reading));
@@ -239,11 +200,7 @@ namespace SignalRouter.Replay
 
     public sealed class PreScanResult
     {
-        private PreScanResult(
-            ReplayRefusal? refusal,
-            IncomparableReason? incomparability,
-            ReplayPlan? plan
-        )
+        private PreScanResult(ReplayRefusal? refusal, IncomparableReason? incomparability, ReplayPlan? plan)
         {
             Refusal = refusal;
             Incomparability = incomparability;
@@ -256,17 +213,10 @@ namespace SignalRouter.Replay
 
         public ReplayPlan? Plan { get; }
 
-        public static PreScanResult Refused(ReplayRefusal refusal) =>
-            new PreScanResult(
-                refusal ?? throw new ArgumentNullException(nameof(refusal)),
-                null,
-                null
-            );
+        public static PreScanResult Refused(ReplayRefusal refusal) => new PreScanResult(refusal ?? throw new ArgumentNullException(nameof(refusal)), null, null);
 
-        public static PreScanResult Incomparable(IncomparableReason reason) =>
-            new PreScanResult(null, reason, null);
+        public static PreScanResult Incomparable(IncomparableReason reason) => new PreScanResult(null, reason, null);
 
-        public static PreScanResult Planned(ReplayPlan plan) =>
-            new PreScanResult(null, null, plan ?? throw new ArgumentNullException(nameof(plan)));
+        public static PreScanResult Planned(ReplayPlan plan) => new PreScanResult(null, null, plan ?? throw new ArgumentNullException(nameof(plan)));
     }
 }

@@ -9,13 +9,10 @@ namespace SignalRouter.Kernel
         private readonly object _gate = new object();
         private readonly Queue<ControlMessage> _control = new Queue<ControlMessage>();
         private readonly Queue<ControlMessage> _postFence = new Queue<ControlMessage>();
-        private readonly Queue<SourcePublicationMessage> _publications =
-            new Queue<SourcePublicationMessage>();
-        private readonly Queue<SubmissionMessage> _humanSubmissions =
-            new Queue<SubmissionMessage>();
+        private readonly Queue<SourcePublicationMessage> _publications = new Queue<SourcePublicationMessage>();
+        private readonly Queue<SubmissionMessage> _humanSubmissions = new Queue<SubmissionMessage>();
         private readonly Queue<SubmissionMessage> _submissions = new Queue<SubmissionMessage>();
-        private readonly Dictionary<StateSourceKey, int> _pendingPerSource =
-            new Dictionary<StateSourceKey, int>();
+        private readonly Dictionary<StateSourceKey, int> _pendingPerSource = new Dictionary<StateSourceKey, int>();
         private readonly KernelOptions _options;
         private int _publicationBytes;
 
@@ -30,9 +27,7 @@ namespace SignalRouter.Kernel
             {
                 if (_control.Count >= _options.MailboxControlCapacity)
                 {
-                    throw new KernelFaultException(
-                        "Control-lane overflow is a kernel fault; the class must be sized for the worst case."
-                    );
+                    throw new KernelFaultException("Control-lane overflow is a kernel fault; the class must be sized for the worst case.");
                 }
 
                 _control.Enqueue(message);
@@ -45,9 +40,7 @@ namespace SignalRouter.Kernel
             {
                 if (_postFence.Count >= _options.MailboxMaxOutstandingPostFenceOperations * 2)
                 {
-                    throw new KernelFaultException(
-                        "Post-fence obligation overflow is a kernel fault; the bound tracks admitted work."
-                    );
+                    throw new KernelFaultException("Post-fence obligation overflow is a kernel fault; the bound tracks admitted work.");
                 }
 
                 _postFence.Enqueue(message);
@@ -59,12 +52,7 @@ namespace SignalRouter.Kernel
             lock (_gate)
             {
                 _pendingPerSource.TryGetValue(message.Publication.Source, out var perSource);
-                if (
-                    _publications.Count >= _options.SourcePublicationCapacity
-                    || _publicationBytes + message.ApproximateBytes
-                        > _options.SourcePublicationAggregateBytes
-                    || perSource >= _options.SourcePublicationPendingPerSource
-                )
+                if (_publications.Count >= _options.SourcePublicationCapacity || _publicationBytes + message.ApproximateBytes > _options.SourcePublicationAggregateBytes || perSource >= _options.SourcePublicationPendingPerSource)
                 {
                     return AdapterSdk.PublicationAnswer.Refused;
                 }
@@ -80,10 +68,7 @@ namespace SignalRouter.Kernel
         {
             lock (_gate)
             {
-                if (
-                    _humanSubmissions.Count + _submissions.Count
-                    >= _options.MailboxMutationCapacity
-                )
+                if (_humanSubmissions.Count + _submissions.Count >= _options.MailboxMutationCapacity)
                 {
                     return false;
                 }
@@ -169,11 +154,7 @@ namespace SignalRouter.Kernel
             }
         }
 
-        internal void ReadDepths(
-            out int controlDepth,
-            out int publicationDepth,
-            out int submissionDepth
-        )
+        internal void ReadDepths(out int controlDepth, out int publicationDepth, out int submissionDepth)
         {
             lock (_gate)
             {

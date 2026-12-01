@@ -4,13 +4,7 @@ namespace SignalRouter.Contracts
 {
     public sealed class ArtifactClassification
     {
-        public ArtifactClassification(
-            RecordingOutcome outcome,
-            ValueArray<InteractionClassification> interactions,
-            ValueArray<RuleViolation> violations,
-            ClosureCheckResult closure,
-            ValueArray<StaticReplayHazard> replayHazards
-        )
+        public ArtifactClassification(RecordingOutcome outcome, ValueArray<InteractionClassification> interactions, ValueArray<RuleViolation> violations, ClosureCheckResult closure, ValueArray<StaticReplayHazard> replayHazards)
         {
             Outcome = outcome;
             Interactions = interactions;

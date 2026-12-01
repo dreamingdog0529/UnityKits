@@ -22,10 +22,7 @@ namespace SignalRouter.Recording
         private int _cutCount;
         private readonly HashSet<ContentId> _reachableSet = new HashSet<ContentId>();
         private readonly List<ContentId> _reachableOrder = new List<ContentId>();
-        private readonly Dictionary<
-            (RequestId Parent, int Ordinal),
-            SemanticFingerprint
-        > _unresolvedCommitments = new Dictionary<(RequestId, int), SemanticFingerprint>();
+        private readonly Dictionary<(RequestId Parent, int Ordinal), SemanticFingerprint> _unresolvedCommitments = new Dictionary<(RequestId, int), SemanticFingerprint>();
         private int _openStep;
         private RequestId? _pendingPermitRequest;
         private RecordMaterialization? _pendingPermitBefore;
@@ -71,8 +68,7 @@ namespace SignalRouter.Recording
 
         public IncompleteReason? CloseRequested { get; private set; }
 
-        public RecordingAdmissionPolicy AdmissionPolicy =>
-            RecordingAdmissionPolicy.RefuseUnkeyedTargets;
+        public RecordingAdmissionPolicy AdmissionPolicy => RecordingAdmissionPolicy.RefuseUnkeyedTargets;
 
         public void Bind(IRecordObservationServices services)
         {
@@ -91,12 +87,7 @@ namespace SignalRouter.Recording
                 return EvidenceReadiness.Fault;
             }
 
-            if (
-                !evidence.Profile.Equals(_options.Profile.Reference)
-                || !evidence.RecordView.Equals(_options.Profile.RecordView)
-                || !string.Equals(evidence.Scope, _options.Profile.Scope, StringComparison.Ordinal)
-                || !evidence.RedactionPolicy.Equals(_options.Profile.RedactionPolicy)
-            )
+            if (!evidence.Profile.Equals(_options.Profile.Reference) || !evidence.RecordView.Equals(_options.Profile.RecordView) || !string.Equals(evidence.Scope, _options.Profile.Scope, StringComparison.Ordinal) || !evidence.RedactionPolicy.Equals(_options.Profile.RedactionPolicy))
             {
                 // プロファイルを決める open のフィールドは、どれも埋め込まれた
                 // ドキュメントと一致していないといけません。E1 が固定するのは
@@ -149,10 +140,7 @@ namespace SignalRouter.Recording
 
             if (_openStep == 3)
             {
-                var answer = AppendBlobBounded(
-                    evidence.BaseSnapshot.Snapshot.ContentId,
-                    evidence.BaseSnapshot
-                );
+                var answer = AppendBlobBounded(evidence.BaseSnapshot.Snapshot.ContentId, evidence.BaseSnapshot);
                 if (answer != EvidenceReadiness.Ready)
                 {
                     return answer == EvidenceReadiness.Fault ? FailOpen() : answer;
@@ -163,17 +151,7 @@ namespace SignalRouter.Recording
                 _openStep = 4;
             }
 
-            var opened = new RecordingOpened(
-                new EvidenceSequence(_nextSequence),
-                evidence.Profile,
-                evidence.RecordView,
-                evidence.RedactionPolicy,
-                evidence.Catalog.CompletionBindings,
-                evidence.Catalog.StateSourceContracts,
-                evidence.Catalog.PredicateContracts,
-                evidence.Incarnation,
-                evidence.BaseSnapshot.Snapshot.ContentId
-            );
+            var opened = new RecordingOpened(new EvidenceSequence(_nextSequence), evidence.Profile, evidence.RecordView, evidence.RedactionPolicy, evidence.Catalog.CompletionBindings, evidence.Catalog.StateSourceContracts, evidence.Catalog.PredicateContracts, evidence.Incarnation, evidence.BaseSnapshot.Snapshot.ContentId);
             switch (AppendCut(opened))
             {
                 case EvidenceReadiness.Fault:
@@ -220,21 +198,9 @@ namespace SignalRouter.Recording
                 return EvidenceReadiness.Ready;
             }
 
-            var cut = new AdmissionCut(
-                new EvidenceSequence(_nextSequence),
-                evidence.Request,
-                evidence.Order,
-                evidence.Fingerprint,
-                evidence.Invocation,
-                evidence.Arguments,
-                evidence.ResolvedTarget,
-                evidence.Envelope
-            );
+            var cut = new AdmissionCut(new EvidenceSequence(_nextSequence), evidence.Request, evidence.Order, evidence.Fingerprint, evidence.Invocation, evidence.Arguments, evidence.ResolvedTarget, evidence.Envelope);
             var answer = AppendCut(cut);
-            if (
-                answer == EvidenceReadiness.Ready
-                && evidence.Envelope.Causality.Kind == CausalityKind.Continuation
-            )
+            if (answer == EvidenceReadiness.Ready && evidence.Envelope.Causality.Kind == CausalityKind.Continuation)
             {
                 var link = evidence.Envelope.Causality.Continuation!.Value;
                 _unresolvedCommitments.Remove((link.ParentRequestId, link.ContinuationOrdinal));
@@ -260,30 +226,15 @@ namespace SignalRouter.Recording
             // ウォーターマークが進んだり、間に E5 バリアが入ったりしたら無効に
             // なります (guarantees.md §5.3)。解放して、現在のウォーターマークで
             // 判断し直します。
-            if (
-                _pendingPermitRequest.HasValue
-                && _pendingPermitRequest.Value.Equals(evidence.Request)
-                && (
-                    !_pendingPermitWatermark.Equals(evidence.Watermark)
-                    || _pendingPermitBarrierEpoch != _barrierEpoch
-                )
-            )
+            if (_pendingPermitRequest.HasValue && _pendingPermitRequest.Value.Equals(evidence.Request) && (!_pendingPermitWatermark.Equals(evidence.Watermark) || _pendingPermitBarrierEpoch != _barrierEpoch))
             {
                 ReleasePendingPermitLease(_pendingPermitContentId);
                 ClearPendingPermit();
             }
 
-            if (
-                !_pendingPermitRequest.HasValue
-                || !_pendingPermitRequest.Value.Equals(evidence.Request)
-            )
+            if (!_pendingPermitRequest.HasValue || !_pendingPermitRequest.Value.Equals(evidence.Request))
             {
-                if (
-                    _lastPermitBlobBasis.HasValue
-                    && _lastPermitBlobBasis.Value.Equals(evidence.Watermark)
-                    && _services!.RecordViewIsRevisionPure
-                    && _writer!.ContainsBlob(_lastPermitBlobId)
-                )
+                if (_lastPermitBlobBasis.HasValue && _lastPermitBlobBasis.Value.Equals(evidence.Watermark) && _services!.RecordViewIsRevisionPure && _writer!.ContainsBlob(_lastPermitBlobId))
                 {
                     // 無効化トークンです (guarantees.md §5.3)。チェックポイントが
                     // 実体化されてからウォーターマークは動いておらず、レコードビューは
@@ -299,15 +250,7 @@ namespace SignalRouter.Recording
                     _pendingPermitWatermark = evidence.Watermark;
                     _pendingPermitBarrierEpoch = _barrierEpoch;
                 }
-                else if (
-                    _services!.TryMaterializeView(
-                        _recordView,
-                        _scope,
-                        evidence.Watermark,
-                        out var before,
-                        out _
-                    )
-                )
+                else if (_services!.TryMaterializeView(_recordView, _scope, evidence.Watermark, out var before, out _))
                 {
                     _pendingPermitRequest = evidence.Request;
                     _pendingPermitBefore = before!;
@@ -329,10 +272,7 @@ namespace SignalRouter.Recording
             {
                 if (!_pendingPermitLeased)
                 {
-                    if (
-                        _services!.TryLease(_pendingPermitBefore!, _recording)
-                        != LeaseAnswer.Retained
-                    )
+                    if (_services!.TryLease(_pendingPermitBefore!, _recording) != LeaseAnswer.Retained)
                     {
                         CloseRequested ??= new IncompleteReason("SizeLimit");
                         ClearPendingPermit();
@@ -356,14 +296,7 @@ namespace SignalRouter.Recording
                 }
             }
 
-            var cut = new EffectPermit(
-                new EvidenceSequence(_nextSequence),
-                evidence.Request,
-                evidence.Order,
-                evidence.Watermark,
-                beforeId,
-                _pendingPermitReused
-            );
+            var cut = new EffectPermit(new EvidenceSequence(_nextSequence), evidence.Request, evidence.Order, evidence.Watermark, beforeId, _pendingPermitReused);
             var answer = AppendCut(cut);
             if (answer == EvidenceReadiness.Pending)
             {
@@ -430,27 +363,13 @@ namespace SignalRouter.Recording
             _lastPermitBlobId = afterId;
             _lastPermitBlobBasis = after.Snapshot.Basis.Revision;
 
-            var cut = new TerminalCut(
-                new EvidenceSequence(_nextSequence),
-                evidence.Request,
-                evidence.Order,
-                evidence.Outcome,
-                evidence.EffectPermitted,
-                afterId,
-                evidence.RejectionReason,
-                evidence.FaultCode,
-                evidence.Completion,
-                evidence.Postcondition,
-                evidence.Cancellation,
-                evidence.Commitments
-            );
+            var cut = new TerminalCut(new EvidenceSequence(_nextSequence), evidence.Request, evidence.Order, evidence.Outcome, evidence.EffectPermitted, afterId, evidence.RejectionReason, evidence.FaultCode, evidence.Completion, evidence.Postcondition, evidence.Cancellation, evidence.Commitments);
             var answer = AppendCut(cut);
             if (answer == EvidenceReadiness.Ready)
             {
                 for (var i = 0; i < evidence.Commitments.Count; i++)
                 {
-                    _unresolvedCommitments[(evidence.Request, evidence.Commitments[i].Ordinal)] =
-                        evidence.Commitments[i].Fingerprint;
+                    _unresolvedCommitments[(evidence.Request, evidence.Commitments[i].Ordinal)] = evidence.Commitments[i].Fingerprint;
                 }
             }
 
@@ -476,19 +395,8 @@ namespace SignalRouter.Recording
             // 最後のカットがきれいな側の境界で、バリア自体が検出と同じか後の
             // 最初のカットです。recordingActive なら E1 はコミット済みなので、
             // nextSequence は少なくとも1です。
-            var readiness = AppendCut(
-                new ExternalMutationBarrier(
-                    new EvidenceSequence(_nextSequence),
-                    lastKnownCleanCut: new EvidenceSequence(_nextSequence - 1),
-                    firstObservedCut: new EvidenceSequence(_nextSequence),
-                    evidence.RevisionAtDetection,
-                    evidence.SourceHint,
-                    evidence.ContaminatedRequests
-                )
-            );
-            return _options.ExternalMutation == ExternalMutationPolicy.Terminate
-                ? BarrierAnswer.RequestClose(readiness, IncompleteReason.ExternalMutation)
-                : BarrierAnswer.Continue(readiness);
+            var readiness = AppendCut(new ExternalMutationBarrier(new EvidenceSequence(_nextSequence), lastKnownCleanCut: new EvidenceSequence(_nextSequence - 1), firstObservedCut: new EvidenceSequence(_nextSequence), evidence.RevisionAtDetection, evidence.SourceHint, evidence.ContaminatedRequests));
+            return _options.ExternalMutation == ExternalMutationPolicy.Terminate ? BarrierAnswer.RequestClose(readiness, IncompleteReason.ExternalMutation) : BarrierAnswer.Continue(readiness);
         }
 
         public EvidenceReadiness CommitWaitArmed(WaitArmedEvidence evidence)
@@ -501,19 +409,7 @@ namespace SignalRouter.Recording
             // E6a はスナップショットを持ちません。証人は E6b のものです
             // (guarantees.md §5.6)。ビューの契約と観測のスコープは記録自身の
             // ものです。再生では、レコードビューの実体化に対して評価し直します。
-            return AppendCut(
-                new PredicateArmed(
-                    new EvidenceSequence(_nextSequence),
-                    evidence.Operation,
-                    evidence.Predicate,
-                    evidence.Operands,
-                    evidence.Fingerprint,
-                    _recordView,
-                    _scope,
-                    evidence.Causality,
-                    evidence.ArmedSequence
-                )
-            );
+            return AppendCut(new PredicateArmed(new EvidenceSequence(_nextSequence), evidence.Operation, evidence.Predicate, evidence.Operands, evidence.Fingerprint, _recordView, _scope, evidence.Causality, evidence.ArmedSequence));
         }
 
         public EvidenceReadiness CommitWaitResolved(WaitResolvedEvidence evidence)
@@ -539,15 +435,7 @@ namespace SignalRouter.Recording
                 }
             }
 
-            var answer = AppendCut(
-                new PredicateResolved(
-                    new EvidenceSequence(_nextSequence),
-                    evidence.Operation,
-                    evidence.Resolution,
-                    witnessId,
-                    evidence.ResolvedSequence
-                )
-            );
+            var answer = AppendCut(new PredicateResolved(new EvidenceSequence(_nextSequence), evidence.Operation, evidence.Resolution, witnessId, evidence.ResolvedSequence));
             if (answer != EvidenceReadiness.Pending)
             {
                 // カット単位の解放です (ADR 0015)。カーネルはその箇所で証人を
@@ -631,11 +519,7 @@ namespace SignalRouter.Recording
             var finalId = evidence.FinalSnapshot.Snapshot.ContentId;
             if (!_writer!.ContainsBlob(finalId))
             {
-                var blobAnswer = AppendBlobBounded(
-                    finalId,
-                    evidence.FinalSnapshot,
-                    enforceBounds: false
-                );
+                var blobAnswer = AppendBlobBounded(finalId, evidence.FinalSnapshot, enforceBounds: false);
                 if (blobAnswer == EvidenceReadiness.Fault)
                 {
                     // 閉じることがコミットできません。カーネルはこの答えで
@@ -654,13 +538,7 @@ namespace SignalRouter.Recording
 
             AddReachable(finalId);
             var declared = _reachableOrder.ToArray();
-            var closed = new RecordingClosed(
-                new EvidenceSequence(_nextSequence),
-                evidence.Reason,
-                declaredEventCount: _cutCount + 1,
-                finalId,
-                ValueArray<ContentId>.From(declared)
-            );
+            var closed = new RecordingClosed(new EvidenceSequence(_nextSequence), evidence.Reason, declaredEventCount: _cutCount + 1, finalId, ValueArray<ContentId>.From(declared));
             switch (AppendCut(closed, enforceBounds: false))
             {
                 case EvidenceReadiness.Fault:
@@ -689,32 +567,14 @@ namespace SignalRouter.Recording
             // 失敗した場合は、アーティファクトは読む側が Interrupted に分類する
             // ために残ります。
             MarkTimelineLoss();
-            if (
-                _services!.TryMaterializeView(_recordView, _scope, null, out var final, out _)
-                && final != null
-            )
+            if (_services!.TryMaterializeView(_recordView, _scope, null, out var final, out _) && final != null)
             {
                 var finalId = final.Snapshot.ContentId;
-                if (
-                    _writer!.ContainsBlob(finalId)
-                    || AppendBlobBounded(finalId, final, enforceBounds: false)
-                        == EvidenceReadiness.Ready
-                )
+                if (_writer!.ContainsBlob(finalId) || AppendBlobBounded(finalId, final, enforceBounds: false) == EvidenceReadiness.Ready)
                 {
                     AddReachable(finalId);
                     var declared = _reachableOrder.ToArray();
-                    _ = AppendCut(
-                        enforceBounds: false,
-                        cut: new RecordingClosed(
-                            new EvidenceSequence(_nextSequence),
-                            RecordingCloseReason.Incomplete(
-                                new IncompleteReason("IncarnationChanged")
-                            ),
-                            declaredEventCount: _cutCount + 1,
-                            finalId,
-                            ValueArray<ContentId>.From(declared)
-                        )
-                    );
+                    _ = AppendCut(enforceBounds: false, cut: new RecordingClosed(new EvidenceSequence(_nextSequence), RecordingCloseReason.Incomplete(new IncompleteReason("IncarnationChanged")), declaredEventCount: _cutCount + 1, finalId, ValueArray<ContentId>.From(declared)));
                 }
             }
 
@@ -754,11 +614,7 @@ namespace SignalRouter.Recording
             }
         }
 
-        private EvidenceReadiness AppendBlobBounded(
-            ContentId id,
-            RecordMaterialization materialization,
-            bool enforceBounds = true
-        )
+        private EvidenceReadiness AppendBlobBounded(ContentId id, RecordMaterialization materialization, bool enforceBounds = true)
         {
             var payload = materialization.Canonical.CopyPayload();
             if (enforceBounds && payload.Length > _options.MaxBlobBytes)
@@ -774,28 +630,12 @@ namespace SignalRouter.Recording
             // アーティファクトの最後のチェックポイントがチェーンに頼ることは
             // ありません。
             var budget = enforceBounds ? EvidenceByteBudget() : long.MaxValue;
-            var effectiveChain = Math.Min(
-                _options.MaxDeltaChainLength,
-                RecordingCoordinatorOptions.StoreMaxChainLength
-            );
+            var effectiveChain = Math.Min(_options.MaxDeltaChainLength, RecordingCoordinatorOptions.StoreMaxChainLength);
             WriteAnswer written;
             var wroteDelta = false;
-            if (
-                enforceBounds
-                && effectiveChain > 0
-                && _deltaBaseBytes != null
-                && _blobDepths[_deltaBaseId] < effectiveChain
-                && !_writer!.ContainsBlob(id)
-            )
+            if (enforceBounds && effectiveChain > 0 && _deltaBaseBytes != null && _blobDepths[_deltaBaseId] < effectiveChain && !_writer!.ContainsBlob(id))
             {
-                written = _writer.AppendBlobOrDelta(
-                    id,
-                    payload,
-                    _deltaBaseId,
-                    _deltaBaseBytes,
-                    budget,
-                    out wroteDelta
-                );
+                written = _writer.AppendBlobOrDelta(id, payload, _deltaBaseId, _deltaBaseBytes, budget, out wroteDelta);
             }
             else
             {
@@ -843,19 +683,14 @@ namespace SignalRouter.Recording
             // まとめます。(待ち, リビジョン) ごとにポーリングは1回だけです。
             // 繰り返しても情報は増えません (recording-replay.md §3 の
             // プロファイルごとの合体)。
-            if (
-                evidence.Operation.Equals(_lastPollOperation)
-                && evidence.Revision.Equals(_lastPollRevision)
-            )
+            if (evidence.Operation.Equals(_lastPollOperation) && evidence.Revision.Equals(_lastPollRevision))
             {
                 return;
             }
 
             _lastPollOperation = evidence.Operation;
             _lastPollRevision = evidence.Revision;
-            AppendTimelineRecord(
-                TimelineRecord.WaitPoll(evidence.Operation, evidence.Predicate, evidence.Revision)
-            );
+            AppendTimelineRecord(TimelineRecord.WaitPoll(evidence.Operation, evidence.Predicate, evidence.Revision));
         }
 
         private void AppendTimelineRecord(TimelineRecord entry)
@@ -899,18 +734,13 @@ namespace SignalRouter.Recording
             if (!_closeGapWritten && _droppedTimelineEvents > 0 && _options.TimelineByteBudget > 0)
             {
                 _closeGapWritten = true;
-                _ = _writer!.AppendTimeline(
-                    TimelineRecord.Gap(_droppedTimelineEvents),
-                    long.MaxValue
-                );
+                _ = _writer!.AppendTimeline(TimelineRecord.Gap(_droppedTimelineEvents), long.MaxValue);
             }
         }
 
-        private long EvidenceByteBudget() =>
-            SaturatingAdd(_options.MaxArtifactBytes, _timelineWrittenBytes);
+        private long EvidenceByteBudget() => SaturatingAdd(_options.MaxArtifactBytes, _timelineWrittenBytes);
 
-        private static long SaturatingAdd(long value, long addend) =>
-            value > long.MaxValue - addend ? long.MaxValue : value + addend;
+        private static long SaturatingAdd(long value, long addend) => value > long.MaxValue - addend ? long.MaxValue : value + addend;
 
         private EvidenceReadiness OverBudgetAnswer()
         {

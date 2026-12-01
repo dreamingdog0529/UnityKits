@@ -30,10 +30,7 @@ namespace SignalRouter.Codec.Recording
             ContractGrammar.ValidateIdentifier(artifactId, nameof(artifactId));
             if (incarnation.IsDefault)
             {
-                throw new ArgumentException(
-                    "The header requires a non-default incarnation.",
-                    nameof(incarnation)
-                );
+                throw new ArgumentException("The header requires a non-default incarnation.", nameof(incarnation));
             }
 
             var writer = PayloadWriter.Rent();
@@ -73,14 +70,9 @@ namespace SignalRouter.Codec.Recording
             }
         }
 
-        public WriteAnswer AppendBlob(ContentId id, ReadOnlySpan<byte> canonicalPayload) =>
-            AppendBlob(id, canonicalPayload, long.MaxValue);
+        public WriteAnswer AppendBlob(ContentId id, ReadOnlySpan<byte> canonicalPayload) => AppendBlob(id, canonicalPayload, long.MaxValue);
 
-        public WriteAnswer AppendBlob(
-            ContentId id,
-            ReadOnlySpan<byte> canonicalPayload,
-            long totalByteBudget
-        )
+        public WriteAnswer AppendBlob(ContentId id, ReadOnlySpan<byte> canonicalPayload, long totalByteBudget)
         {
             if (id.IsDefault)
             {
@@ -116,14 +108,7 @@ namespace SignalRouter.Codec.Recording
             }
         }
 
-        public WriteAnswer AppendBlobOrDelta(
-            ContentId id,
-            ReadOnlySpan<byte> canonicalPayload,
-            ContentId baseId,
-            ReadOnlySpan<byte> basePayload,
-            long totalByteBudget,
-            out bool wroteDelta
-        )
+        public WriteAnswer AppendBlobOrDelta(ContentId id, ReadOnlySpan<byte> canonicalPayload, ContentId baseId, ReadOnlySpan<byte> basePayload, long totalByteBudget, out bool wroteDelta)
         {
             wroteDelta = false;
             if (id.IsDefault)
@@ -133,9 +118,7 @@ namespace SignalRouter.Codec.Recording
 
             if (!_writtenBlobs.Contains(baseId))
             {
-                throw new InvalidOperationException(
-                    "The delta base must already be in this artifact."
-                );
+                throw new InvalidOperationException("The delta base must already be in this artifact.");
             }
 
             if (_writtenBlobs.Contains(id))
@@ -162,15 +145,10 @@ namespace SignalRouter.Codec.Recording
                     delta.WriteRaw(canonicalPayload[prefix + i]);
                 }
 
-                var fullPayloadSize =
-                    idEncodedSize + VaruintSize(canonicalPayload.Length) + canonicalPayload.Length;
+                var fullPayloadSize = idEncodedSize + VaruintSize(canonicalPayload.Length) + canonicalPayload.Length;
                 if (delta.WrittenSpan.Length < fullPayloadSize)
                 {
-                    var answer = AppendRecord(
-                        RecordKind.DeltaBlob,
-                        delta.WrittenSpan,
-                        totalByteBudget
-                    );
+                    var answer = AppendRecord(RecordKind.DeltaBlob, delta.WrittenSpan, totalByteBudget);
                     if (answer == WriteAnswer.Committed)
                     {
                         _writtenBlobs.Add(id);
@@ -219,18 +197,11 @@ namespace SignalRouter.Codec.Recording
             return length;
         }
 
-        private static int CommonSuffix(
-            ReadOnlySpan<byte> baseBytes,
-            ReadOnlySpan<byte> result,
-            int prefix
-        )
+        private static int CommonSuffix(ReadOnlySpan<byte> baseBytes, ReadOnlySpan<byte> result, int prefix)
         {
             var bound = Math.Min(baseBytes.Length, result.Length) - prefix;
             var length = 0;
-            while (
-                length < bound
-                && baseBytes[baseBytes.Length - 1 - length] == result[result.Length - 1 - length]
-            )
+            while (length < bound && baseBytes[baseBytes.Length - 1 - length] == result[result.Length - 1 - length])
             {
                 length++;
             }
@@ -272,11 +243,7 @@ namespace SignalRouter.Codec.Recording
             }
         }
 
-        private WriteAnswer AppendRecord(
-            RecordKind kind,
-            ReadOnlySpan<byte> payload,
-            long totalByteBudget = long.MaxValue
-        )
+        private WriteAnswer AppendRecord(RecordKind kind, ReadOnlySpan<byte> payload, long totalByteBudget = long.MaxValue)
         {
             if (!_headerWritten)
             {

@@ -15,16 +15,10 @@ namespace SignalRouter.Comparison
 
         public SemanticDiff? Diff { get; }
 
-        public static ComparisonResult Equal { get; } =
-            new ComparisonResult(ReplayComparisonOutcome.Equal, null);
+        public static ComparisonResult Equal { get; } = new ComparisonResult(ReplayComparisonOutcome.Equal, null);
 
-        public static ComparisonResult Diverged(SemanticDiff diff) =>
-            new ComparisonResult(
-                ReplayComparisonOutcome.Diverged,
-                diff ?? throw new ArgumentNullException(nameof(diff))
-            );
+        public static ComparisonResult Diverged(SemanticDiff diff) => new ComparisonResult(ReplayComparisonOutcome.Diverged, diff ?? throw new ArgumentNullException(nameof(diff)));
 
-        public static ComparisonResult Incomparable(IncomparableReason reason) =>
-            new ComparisonResult(ReplayComparisonOutcome.Incomparable(reason), null);
+        public static ComparisonResult Incomparable(IncomparableReason reason) => new ComparisonResult(ReplayComparisonOutcome.Incomparable(reason), null);
     }
 }

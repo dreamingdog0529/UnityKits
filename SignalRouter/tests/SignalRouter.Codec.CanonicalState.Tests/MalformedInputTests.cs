@@ -12,10 +12,7 @@ public sealed class MalformedInputTests
 
     private static byte[] Golden() => _codec.Encode(CodecFixtures.Representative()).CopyPayload();
 
-    private static CanonicalStateFormatException DecodeFails(byte[] payload) =>
-        AssertEx.Throws<CanonicalStateFormatException>(() =>
-            _codec.Decode(payload, CodecFixtures._incarnation, CodecFixtures._revision)
-        );
+    private static CanonicalStateFormatException DecodeFails(byte[] payload) => AssertEx.Throws<CanonicalStateFormatException>(() => _codec.Decode(payload, CodecFixtures._incarnation, CodecFixtures._revision));
 
     [Test]
     public void EveryStrictPrefixIsTruncated()
@@ -47,11 +44,7 @@ public sealed class MalformedInputTests
 
         var wrongVersion = Golden();
         wrongVersion[4] = 0x02;
-        Assert.That(
-            DecodeFails(wrongVersion).Code,
-            Is.EqualTo("UnsupportedVersion"),
-            "readers reject an unsupported version rather than guess"
-        );
+        Assert.That(DecodeFails(wrongVersion).Code, Is.EqualTo("UnsupportedVersion"), "readers reject an unsupported version rather than guess");
     }
 
     [Test]
@@ -70,10 +63,7 @@ public sealed class MalformedInputTests
         Assert.That(DecodeFails(overflow).Code, Is.EqualTo("VarintOverflow"));
 
         // 継続ビットがペイロードの終わりを越えて続く varint です。
-        Assert.That(
-            DecodeFails(new byte[] { 0x53, 0x52, 0x43, 0x53, 0x81 }).Code,
-            Is.EqualTo("Truncated")
-        );
+        Assert.That(DecodeFails(new byte[] { 0x53, 0x52, 0x43, 0x53, 0x81 }).Code, Is.EqualTo("Truncated"));
     }
 
     [Test]
@@ -83,52 +73,15 @@ public sealed class MalformedInputTests
         // 16383/16384 は、自由形式の項目の値を通して 2→3 バイトを試します。
         foreach (var length in new[] { 127, 128 })
         {
-            var materialization = new ObservationMaterialization(
-                CodecFixtures.Basis(scope: new string('x', length)),
-                ValueArray<MaterializedNode>.Empty,
-                ValueArray<MaterializedSource>.Empty,
-                CompletenessMap.Complete
-            );
-            var decoded = _codec.Decode(
-                _codec.Encode(materialization).CopyPayload(),
-                CodecFixtures._incarnation,
-                CodecFixtures._revision
-            );
+            var materialization = new ObservationMaterialization(CodecFixtures.Basis(scope: new string('x', length)), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.Empty, CompletenessMap.Complete);
+            var decoded = _codec.Decode(_codec.Encode(materialization).CopyPayload(), CodecFixtures._incarnation, CodecFixtures._revision);
             Assert.That(decoded.Basis.Scope.Length, Is.EqualTo(length));
         }
 
         foreach (var length in new[] { 16383, 16384 })
         {
-            var materialization = new ObservationMaterialization(
-                CodecFixtures.Basis(),
-                ValueArray<MaterializedNode>.Empty,
-                ValueArray<MaterializedSource>.From(
-                    new[]
-                    {
-                        new MaterializedSource(
-                            new StateSourceKey("s"),
-                            new StateSourceContractRef(
-                                new StateSourceContractId("s"),
-                                new ContractVersion(1, 0)
-                            ),
-                            ValueArray<NamedField>.From(
-                                new[]
-                                {
-                                    new NamedField("v", FieldValue.Of(new string('x', length))),
-                                }
-                            ),
-                            ValueArray<string>.Empty,
-                            omission: null
-                        ),
-                    }
-                ),
-                CompletenessMap.Complete
-            );
-            var decoded = _codec.Decode(
-                _codec.Encode(materialization).CopyPayload(),
-                CodecFixtures._incarnation,
-                CodecFixtures._revision
-            );
+            var materialization = new ObservationMaterialization(CodecFixtures.Basis(), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.From(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ValueArray<NamedField>.From(new[] { new NamedField("v", FieldValue.Of(new string('x', length))) }), ValueArray<string>.Empty, omission: null) }), CompletenessMap.Complete);
+            var decoded = _codec.Decode(_codec.Encode(materialization).CopyPayload(), CodecFixtures._incarnation, CodecFixtures._revision);
             Assert.That(decoded.Sources[0].Fields[0].Value.AsString.Length, Is.EqualTo(length));
         }
     }
@@ -140,12 +93,7 @@ public sealed class MalformedInputTests
         // 対する事前チェックが、割り当ての前に拒否しないといけません。
         var minimal = _codec.Encode(CodecFixtures.Minimal()).CopyPayload();
         var nodeCountOffset = minimal.Length - 4;
-        var bombed = Splice(
-            minimal,
-            nodeCountOffset,
-            1,
-            new byte[] { 0x80, 0x80, 0x80, 0x80, 0x04 }
-        );
+        var bombed = Splice(minimal, nodeCountOffset, 1, new byte[] { 0x80, 0x80, 0x80, 0x80, 0x04 });
         Assert.That(DecodeFails(bombed).Code, Is.EqualTo("Truncated"));
     }
 
@@ -162,31 +110,11 @@ public sealed class MalformedInputTests
             return Splice(minimal, 9, 2, replacement);
         }
 
-        Assert.That(
-            DecodeFails(WithDomainBytes(0xC1, 0x81)).Code,
-            Is.EqualTo("InvalidUtf8"),
-            "overlong encoding"
-        );
-        Assert.That(
-            DecodeFails(WithDomainBytes(0x80)).Code,
-            Is.EqualTo("InvalidUtf8"),
-            "stray continuation byte"
-        );
-        Assert.That(
-            DecodeFails(WithDomainBytes(0xED, 0xA0, 0x80)).Code,
-            Is.EqualTo("InvalidUtf8"),
-            "CESU-style encoded surrogate"
-        );
-        Assert.That(
-            DecodeFails(WithDomainBytes(0xF4, 0x90, 0x80, 0x80)).Code,
-            Is.EqualTo("InvalidUtf8"),
-            "scalar above U+10FFFF"
-        );
-        Assert.That(
-            DecodeFails(WithDomainBytes(0xE3, 0x81)).Code,
-            Is.EqualTo("InvalidUtf8").Or.EqualTo("Truncated"),
-            "truncated multi-byte sequence"
-        );
+        Assert.That(DecodeFails(WithDomainBytes(0xC1, 0x81)).Code, Is.EqualTo("InvalidUtf8"), "overlong encoding");
+        Assert.That(DecodeFails(WithDomainBytes(0x80)).Code, Is.EqualTo("InvalidUtf8"), "stray continuation byte");
+        Assert.That(DecodeFails(WithDomainBytes(0xED, 0xA0, 0x80)).Code, Is.EqualTo("InvalidUtf8"), "CESU-style encoded surrogate");
+        Assert.That(DecodeFails(WithDomainBytes(0xF4, 0x90, 0x80, 0x80)).Code, Is.EqualTo("InvalidUtf8"), "scalar above U+10FFFF");
+        Assert.That(DecodeFails(WithDomainBytes(0xE3, 0x81)).Code, Is.EqualTo("InvalidUtf8").Or.EqualTo("Truncated"), "truncated multi-byte sequence");
         Assert.That(DecodeFails(WithDomainBytes(0xFF)).Code, Is.EqualTo("InvalidUtf8"));
     }
 
@@ -194,23 +122,7 @@ public sealed class MalformedInputTests
     public void DiscriminatorBytesRejectEveryForeignValue()
     {
         var payload = Golden();
-        var codes = new HashSet<string>
-        {
-            "InvalidBoolean",
-            "InvalidOption",
-            "UnknownValueTag",
-            "BadMagic",
-            "UnsupportedVersion",
-            "NonMinimalVarint",
-            "VarintOverflow",
-            "Truncated",
-            "InvalidUtf8",
-            "UnknownReasonCode",
-            "NonCanonical",
-            "InvalidStructure",
-            "NaNFloat",
-            "TrailingBytes",
-        };
+        var codes = new HashSet<string> { "InvalidBoolean", "InvalidOption", "UnknownValueTag", "BadMagic", "UnsupportedVersion", "NonMinimalVarint", "VarintOverflow", "Truncated", "InvalidUtf8", "UnknownReasonCode", "NonCanonical", "InvalidStructure", "NaNFloat", "TrailingBytes" };
 
         // 総当たりです。どの1バイトを 0xF6 に変えても、構造化されたコードで失敗するか、自由な
         // 64ビット値の領域の中に落ちたときは、別の、けれど正規なペイロードとしてデコードされます
@@ -230,16 +142,8 @@ public sealed class MalformedInputTests
             mutated[offset] = 0xF6;
             try
             {
-                var decoded = _codec.Decode(
-                    mutated,
-                    CodecFixtures._incarnation,
-                    CodecFixtures._revision
-                );
-                Assert.That(
-                    _codec.Encode(decoded).CopyPayload(),
-                    Is.EqualTo(mutated),
-                    $"offset {offset}: a successful decode must mean the mutation is itself canonical"
-                );
+                var decoded = _codec.Decode(mutated, CodecFixtures._incarnation, CodecFixtures._revision);
+                Assert.That(_codec.Encode(decoded).CopyPayload(), Is.EqualTo(mutated), $"offset {offset}: a successful decode must mean the mutation is itself canonical");
             }
             catch (CanonicalStateFormatException exception)
             {
@@ -254,17 +158,8 @@ public sealed class MalformedInputTests
         // 代表のベクターの Integer の値タグ（0x02）のあとに、値のバイトが8つ続きます。そのタグを
         // Float（0x04）に書き換えて、ペイロードを NaN にしたものです。
         var payload = Golden();
-        var tagOffset = FindSequence(
-            payload,
-            new byte[] { 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05 }
-        );
-        foreach (
-            var nan in new[]
-            {
-                new byte[] { 0x7F, 0xF8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01 },
-                new byte[] { 0xFF, 0xF8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
-            }
-        )
+        var tagOffset = FindSequence(payload, new byte[] { 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05 });
+        foreach (var nan in new[] { new byte[] { 0x7F, 0xF8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01 }, new byte[] { 0xFF, 0xF8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } })
         {
             var mutated = Golden();
             mutated[tagOffset] = 0x04;
@@ -280,35 +175,7 @@ public sealed class MalformedInputTests
         // エンコードします。コンストラクタの層での重複は InvalidStructure です。
         //
         var payload = Golden();
-        var entry = new byte[]
-        {
-            0x09,
-            0x6E,
-            0x6F,
-            0x64,
-            0x65,
-            0x73,
-            0x2F,
-            0x63,
-            0x75,
-            0x74,
-            0x0F,
-            0x42,
-            0x75,
-            0x64,
-            0x67,
-            0x65,
-            0x74,
-            0x54,
-            0x72,
-            0x75,
-            0x6E,
-            0x63,
-            0x61,
-            0x74,
-            0x65,
-            0x64,
-        };
+        var entry = new byte[] { 0x09, 0x6E, 0x6F, 0x64, 0x65, 0x73, 0x2F, 0x63, 0x75, 0x74, 0x0F, 0x42, 0x75, 0x64, 0x67, 0x65, 0x74, 0x54, 0x72, 0x75, 0x6E, 0x63, 0x61, 0x74, 0x65, 0x64 };
         var entryOffset = FindSequence(payload, entry);
         var duplicated = new List<byte>(payload);
         duplicated[entryOffset - 1] = 0x02; // 完全性の件数を 1 → 2 にします
@@ -369,25 +236,7 @@ public sealed class MalformedInputTests
     {
         var payload = Golden();
         // "BudgetTruncated"（長さ 0x0F）を、同じ長さの未知のコードに変えたものです。
-        var reason = new byte[]
-        {
-            0x0F,
-            0x42,
-            0x75,
-            0x64,
-            0x67,
-            0x65,
-            0x74,
-            0x54,
-            0x72,
-            0x75,
-            0x6E,
-            0x63,
-            0x61,
-            0x74,
-            0x65,
-            0x64,
-        };
+        var reason = new byte[] { 0x0F, 0x42, 0x75, 0x64, 0x67, 0x65, 0x74, 0x54, 0x72, 0x75, 0x6E, 0x63, 0x61, 0x74, 0x65, 0x64 };
         var offset = FindSequence(payload, reason);
         var mutated = Golden();
         mutated[offset + 1] = 0x58; // "XudgetTruncated" のケースです

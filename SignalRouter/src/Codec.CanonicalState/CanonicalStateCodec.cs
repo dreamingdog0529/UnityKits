@@ -23,22 +23,11 @@ namespace SignalRouter.Codec.CanonicalState
             var payload = EncodePayload(materialization);
             using (var sha = SHA256.Create())
             {
-                return new CanonicalStateResult(
-                    new ContentId(
-                        AlgorithmId,
-                        RepresentationVersion,
-                        DigestValue.From(sha.ComputeHash(payload))
-                    ),
-                    payload
-                );
+                return new CanonicalStateResult(new ContentId(AlgorithmId, RepresentationVersion, DigestValue.From(sha.ComputeHash(payload))), payload);
             }
         }
 
-        public ObservationMaterialization Decode(
-            byte[] canonicalPayload,
-            RuntimeIncarnationId incarnation,
-            SourceRevision revision
-        )
+        public ObservationMaterialization Decode(byte[] canonicalPayload, RuntimeIncarnationId incarnation, SourceRevision revision)
         {
             if (canonicalPayload == null)
             {
@@ -47,10 +36,7 @@ namespace SignalRouter.Codec.CanonicalState
 
             if (incarnation.IsDefault)
             {
-                throw new ArgumentException(
-                    "Decode requires the authoritative incarnation from the referencing tuple.",
-                    nameof(incarnation)
-                );
+                throw new ArgumentException("Decode requires the authoritative incarnation from the referencing tuple.", nameof(incarnation));
             }
 
             ObservationMaterialization materialization;
@@ -65,11 +51,7 @@ namespace SignalRouter.Codec.CanonicalState
                 // 共有プリミティブは、このリーフ内部の例外を投げます。このリーフの
                 // 公開契約としては、同じコードと位置を持った CanonicalStateFormatException に
                 // します（ADR 0016 の共有ソースの決まりです）。
-                throw new CanonicalStateFormatException(
-                    exception.Code,
-                    exception.Position,
-                    exception.Message
-                );
+                throw new CanonicalStateFormatException(exception.Code, exception.Position, exception.Message);
             }
 
             // 正規形の強制です（ADR 0012）。再エンコードして比べる1回で、別の
@@ -83,11 +65,7 @@ namespace SignalRouter.Codec.CanonicalState
                 WritePayload(ref writer, materialization);
                 if (!writer.WrittenSpan.SequenceEqual(canonicalPayload))
                 {
-                    throw new CanonicalStateFormatException(
-                        "NonCanonical",
-                        -1,
-                        "The payload is not in canonical form."
-                    );
+                    throw new CanonicalStateFormatException("NonCanonical", -1, "The payload is not in canonical form.");
                 }
             }
             finally
@@ -105,11 +83,7 @@ namespace SignalRouter.Codec.CanonicalState
                 throw new ArgumentNullException(nameof(canonicalPayload));
             }
 
-            if (
-                id.IsDefault
-                || !string.Equals(id.DigestAlgorithmId, AlgorithmId, StringComparison.Ordinal)
-                || id.CanonicalRepresentationVersion != RepresentationVersion
-            )
+            if (id.IsDefault || !string.Equals(id.DigestAlgorithmId, AlgorithmId, StringComparison.Ordinal) || id.CanonicalRepresentationVersion != RepresentationVersion)
             {
                 return false;
             }
@@ -134,20 +108,13 @@ namespace SignalRouter.Codec.CanonicalState
             }
         }
 
-        private static void WritePayload(
-            ref PayloadWriter writer,
-            ObservationMaterialization materialization
-        )
+        private static void WritePayload(ref PayloadWriter writer, ObservationMaterialization materialization)
         {
             writer.WriteMagic(0x53, 0x52, 0x43, 0x53); // "SRCS"
             writer.WriteVaruint(RepresentationVersion);
 
             // 射影の識別情報です。時間に関する要素は入れません（ADR 0012）。
-            WriteContract(
-                ref writer,
-                materialization.Basis.View.Id.Value,
-                materialization.Basis.View.Version
-            );
+            WriteContract(ref writer, materialization.Basis.View.Id.Value, materialization.Basis.View.Version);
             writer.WriteString(materialization.Basis.Domain.Value);
             writer.WriteString(materialization.Basis.Scope);
 
@@ -184,11 +151,7 @@ namespace SignalRouter.Codec.CanonicalState
                 writer.WriteVaruint(node.Capabilities.Count);
                 foreach (var capability in node.Capabilities)
                 {
-                    WriteContract(
-                        ref writer,
-                        capability.Contract.Id.Value,
-                        capability.Contract.Version
-                    );
+                    WriteContract(ref writer, capability.Contract.Id.Value, capability.Contract.Version);
                     writer.WriteBool(capability.Available);
                 }
 
@@ -233,11 +196,7 @@ namespace SignalRouter.Codec.CanonicalState
             }
         }
 
-        private static void WriteContract(
-            ref PayloadWriter writer,
-            string id,
-            ContractVersion version
-        )
+        private static void WriteContract(ref PayloadWriter writer, string id, ContractVersion version)
         {
             writer.WriteString(id);
             writer.WriteVaruint(version.Major);
@@ -279,36 +238,19 @@ namespace SignalRouter.Codec.CanonicalState
         private const int MinNameBytes = 2;
         private const int MinCompletenessEntryBytes = 4;
 
-        private static ObservationMaterialization DecodePayload(
-            PayloadReader reader,
-            RuntimeIncarnationId incarnation,
-            SourceRevision revision
-        )
+        private static ObservationMaterialization DecodePayload(PayloadReader reader, RuntimeIncarnationId incarnation, SourceRevision revision)
         {
             var magicStart = reader.Position;
-            if (
-                reader.ReadByte() != 0x53
-                || reader.ReadByte() != 0x52
-                || reader.ReadByte() != 0x43
-                || reader.ReadByte() != 0x53
-            )
+            if (reader.ReadByte() != 0x53 || reader.ReadByte() != 0x52 || reader.ReadByte() != 0x43 || reader.ReadByte() != 0x53)
             {
-                throw new CanonicalStateFormatException(
-                    "BadMagic",
-                    magicStart,
-                    "The payload does not start with the SRCS magic."
-                );
+                throw new CanonicalStateFormatException("BadMagic", magicStart, "The payload does not start with the SRCS magic.");
             }
 
             var versionStart = reader.Position;
             var version = reader.ReadVaruint();
             if (version != RepresentationVersion)
             {
-                throw new CanonicalStateFormatException(
-                    "UnsupportedVersion",
-                    versionStart,
-                    "Unsupported canonical representation version " + version + "."
-                );
+                throw new CanonicalStateFormatException("UnsupportedVersion", versionStart, "Unsupported canonical representation version " + version + ".");
             }
 
             try
@@ -341,11 +283,7 @@ namespace SignalRouter.Codec.CanonicalState
                     var reasonCode = reader.ReadString();
                     if (!CompletenessReasonCodes.TryFromCode(reasonCode, out var reason))
                     {
-                        throw new CanonicalStateFormatException(
-                            "UnknownReasonCode",
-                            reasonStart,
-                            "Unknown completeness reason code '" + reasonCode + "'."
-                        );
+                        throw new CanonicalStateFormatException("UnknownReasonCode", reasonStart, "Unknown completeness reason code '" + reasonCode + "'.");
                     }
 
                     entries.Add(new CompletenessEntry(region, reason));
@@ -353,29 +291,16 @@ namespace SignalRouter.Codec.CanonicalState
 
                 // この上限だと予算がエントリ数と等しくなりますので、From が
                 // 折りたたむことはなく、再構築は正確に行えます（ADR 0012）。
-                var completeness = CompletenessMap.From(
-                    entries,
-                    Math.Max(1, checked(entries.Count + (rootTruncated ? 1 : 0))),
-                    rootTruncated
-                );
+                var completeness = CompletenessMap.From(entries, Math.Max(1, checked(entries.Count + (rootTruncated ? 1 : 0))), rootTruncated);
 
                 var basis = new ObservationBasis(incarnation, revision, view, domain, scope);
-                return new ObservationMaterialization(
-                    basis,
-                    ValueArray<MaterializedNode>.From(nodes),
-                    ValueArray<MaterializedSource>.From(sources),
-                    completeness
-                );
+                return new ObservationMaterialization(basis, ValueArray<MaterializedNode>.From(nodes), ValueArray<MaterializedSource>.From(sources), completeness);
             }
             catch (ArgumentException exception)
             {
                 // Contracts のコンストラクターが検証の通り道です。そこで断られたもの
                 // （重複、文法違反、矛盾した状態）は、ペイロードの構造上の不具合として扱います。
-                throw new CanonicalStateFormatException(
-                    "InvalidStructure",
-                    reader.Position,
-                    exception.Message
-                );
+                throw new CanonicalStateFormatException("InvalidStructure", reader.Position, exception.Message);
             }
         }
 
@@ -403,11 +328,7 @@ namespace SignalRouter.Codec.CanonicalState
             {
                 var name = reader.ReadString();
                 var redacted = reader.ReadOption();
-                attributes.Add(
-                    redacted
-                        ? new MaterializedAttribute(name, default, redacted: true)
-                        : new MaterializedAttribute(name, ReadValue(reader), redacted: false)
-                );
+                attributes.Add(redacted ? new MaterializedAttribute(name, default, redacted: true) : new MaterializedAttribute(name, ReadValue(reader), redacted: false));
             }
 
             var capabilityCount = reader.ReadCount(MinCapabilityBytes);
@@ -418,26 +339,11 @@ namespace SignalRouter.Codec.CanonicalState
                 var major = reader.ReadVaruint();
                 var minor = reader.ReadVaruint();
                 var available = reader.ReadBool();
-                capabilities.Add(
-                    new MaterializedCapability(
-                        new CapabilityContractRef(
-                            new CapabilityContractId(id),
-                            new ContractVersion(major, minor)
-                        ),
-                        available
-                    )
-                );
+                capabilities.Add(new MaterializedCapability(new CapabilityContractRef(new CapabilityContractId(id), new ContractVersion(major, minor)), available));
             }
 
             var childCount = reader.ReadVaruint();
-            return new MaterializedNode(
-                key,
-                role,
-                parent,
-                ValueArray<MaterializedAttribute>.From(attributes),
-                ValueArray<MaterializedCapability>.From(capabilities),
-                childCount
-            );
+            return new MaterializedNode(key, role, parent, ValueArray<MaterializedAttribute>.From(attributes), ValueArray<MaterializedCapability>.From(capabilities), childCount);
         }
 
         private static MaterializedSource ReadSource(PayloadReader reader)
@@ -453,11 +359,7 @@ namespace SignalRouter.Codec.CanonicalState
                 var code = reader.ReadString();
                 if (!CompletenessReasonCodes.TryFromCode(code, out var reason))
                 {
-                    throw new CanonicalStateFormatException(
-                        "UnknownReasonCode",
-                        reasonStart,
-                        "Unknown completeness reason code '" + code + "'."
-                    );
+                    throw new CanonicalStateFormatException("UnknownReasonCode", reasonStart, "Unknown completeness reason code '" + code + "'.");
                 }
 
                 omission = reason;
@@ -478,16 +380,7 @@ namespace SignalRouter.Codec.CanonicalState
                 redactedNames.Add(reader.ReadString());
             }
 
-            return new MaterializedSource(
-                key,
-                new StateSourceContractRef(
-                    new StateSourceContractId(id),
-                    new ContractVersion(major, minor)
-                ),
-                ValueArray<NamedField>.From(fields),
-                ValueArray<string>.From(redactedNames),
-                omission
-            );
+            return new MaterializedSource(key, new StateSourceContractRef(new StateSourceContractId(id), new ContractVersion(major, minor)), ValueArray<NamedField>.From(fields), ValueArray<string>.From(redactedNames), omission);
         }
 
         private static FieldValue ReadValue(PayloadReader reader)
@@ -507,13 +400,7 @@ namespace SignalRouter.Codec.CanonicalState
                 case 0x05:
                     return FieldValue.Null;
                 default:
-                    throw new CanonicalStateFormatException(
-                        "UnknownValueTag",
-                        tagStart,
-                        "Unknown value tag 0x"
-                            + tag.ToString("X2", CultureInfo.InvariantCulture)
-                            + "."
-                    );
+                    throw new CanonicalStateFormatException("UnknownValueTag", tagStart, "Unknown value tag 0x" + tag.ToString("X2", CultureInfo.InvariantCulture) + ".");
             }
         }
     }

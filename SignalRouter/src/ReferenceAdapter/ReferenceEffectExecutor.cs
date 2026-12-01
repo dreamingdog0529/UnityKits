@@ -36,20 +36,15 @@ namespace SignalRouter.ReferenceAdapter
             this._registry = registry ?? throw new ArgumentNullException(nameof(registry));
             if (target.IsDefault)
             {
-                throw new ArgumentException(
-                    "The executor requires a non-default target node.",
-                    nameof(target)
-                );
+                throw new ArgumentException("The executor requires a non-default target node.", nameof(target));
             }
 
             this._target = target;
         }
 
-        private IEffectCompletionSink Sink =>
-            _sink ?? throw new InvalidOperationException("The executor is not attached.");
+        private IEffectCompletionSink Sink => _sink ?? throw new InvalidOperationException("The executor is not attached.");
 
-        public void Attach(IEffectCompletionSink sink) =>
-            _sink = sink ?? throw new ArgumentNullException(nameof(sink));
+        public void Attach(IEffectCompletionSink sink) => _sink = sink ?? throw new ArgumentNullException(nameof(sink));
 
         public void Detach()
         {
@@ -84,12 +79,7 @@ namespace SignalRouter.ReferenceAdapter
             // キャンセルと完了の競合は、カーネルが順序で決着させます。
             if (RemoveToken(_pendingFast, permit) || RemoveSlow(permit))
             {
-                Sink.ReportCompletion(
-                    new EffectCompletion(
-                        permit,
-                        EffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored")
-                    )
-                );
+                Sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored")));
             }
         }
 
@@ -118,18 +108,7 @@ namespace SignalRouter.ReferenceAdapter
                 foreach (var permit in _pendingFast)
                 {
                     ApplyLabel("saved");
-                    Sink.ReportCompletion(
-                        new EffectCompletion(
-                            permit,
-                            EffectResolution.Succeeded(
-                                new CompletionEvidence(
-                                    ReferenceWorld.AppliedProfile,
-                                    CompletionEvidenceKind.Applied,
-                                    default
-                                )
-                            )
-                        )
-                    );
+                    Sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Succeeded(new CompletionEvidence(ReferenceWorld.AppliedProfile, CompletionEvidenceKind.Applied, default))));
                 }
 
                 _pendingFast.Clear();
@@ -150,18 +129,7 @@ namespace SignalRouter.ReferenceAdapter
                 // FrameCommitted の証拠をこれより早く報告してはいけません。
                 foreach (var permit in _awaitingFence)
                 {
-                    Sink.ReportCompletion(
-                        new EffectCompletion(
-                            permit,
-                            EffectResolution.Succeeded(
-                                new CompletionEvidence(
-                                    ReferenceWorld.FrameCommittedProfile,
-                                    CompletionEvidenceKind.FrameCommitted,
-                                    default
-                                )
-                            )
-                        )
-                    );
+                    Sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Succeeded(new CompletionEvidence(ReferenceWorld.FrameCommittedProfile, CompletionEvidenceKind.FrameCommitted, default))));
                 }
 
                 _awaitingFence.Clear();
@@ -199,20 +167,7 @@ namespace SignalRouter.ReferenceAdapter
         private void ApplyLabel(string prefix)
         {
             _applyCounter++;
-            _registry.UpdateAttributes(
-                _target,
-                ValueArray<NodeAttribute>.From(
-                    new[]
-                    {
-                        new NodeAttribute(
-                            "label",
-                            FieldValue.Of(prefix + "-" + _applyCounter),
-                            Sensitivity.Standard
-                        ),
-                    }
-                ),
-                observer: null
-            );
+            _registry.UpdateAttributes(_target, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of(prefix + "-" + _applyCounter), Sensitivity.Standard) }), observer: null);
         }
     }
 }

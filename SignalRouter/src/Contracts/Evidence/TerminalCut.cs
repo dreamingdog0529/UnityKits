@@ -5,175 +5,106 @@ namespace SignalRouter.Contracts
 {
     public sealed class TerminalCut : EvidenceCut
     {
-        public TerminalCut(
-            EvidenceSequence sequence,
-            RequestId requestId,
-            LogicalOrder logicalOrder,
-            InteractionOutcome outcome,
-            bool effectPermitted,
-            ContentId afterView,
-            RejectionReason? rejectionReason = null,
-            FaultCode? faultCode = null,
-            CompletionEvidence? completionEvidence = null,
-            PostconditionResult? postcondition = null,
-            CancellationEvidence? cancellation = null,
-            ValueArray<ContinuationCommitment>? continuations = null
-        )
+        public TerminalCut(EvidenceSequence sequence, RequestId requestId, LogicalOrder logicalOrder, InteractionOutcome outcome, bool effectPermitted, ContentId afterView, RejectionReason? rejectionReason = null, FaultCode? faultCode = null, CompletionEvidence? completionEvidence = null, PostconditionResult? postcondition = null, CancellationEvidence? cancellation = null, ValueArray<ContinuationCommitment>? continuations = null)
             : base(sequence)
         {
             if (requestId.IsDefault)
             {
-                throw new ArgumentException(
-                    "E4 requires a non-default RequestId.",
-                    nameof(requestId)
-                );
+                throw new ArgumentException("E4 requires a non-default RequestId.", nameof(requestId));
             }
 
             if (outcome == InteractionOutcome.OutcomeUnknown)
             {
-                throw new ArgumentException(
-                    "An E4 never records OutcomeUnknown; that terminal is the reader's answer for a missing E4.",
-                    nameof(outcome)
-                );
+                throw new ArgumentException("An E4 never records OutcomeUnknown; that terminal is the reader's answer for a missing E4.", nameof(outcome));
             }
 
             if (afterView.IsDefault)
             {
-                throw new ArgumentException(
-                    "E4 requires a non-default after-view ContentId (guarantees.md §5.4).",
-                    nameof(afterView)
-                );
+                throw new ArgumentException("E4 requires a non-default after-view ContentId (guarantees.md §5.4).", nameof(afterView));
             }
 
             if (outcome == InteractionOutcome.Rejected)
             {
                 if (effectPermitted)
                 {
-                    throw new ArgumentException(
-                        "Rejected MUST imply effectPermitted = false (guarantees.md §3.1).",
-                        nameof(effectPermitted)
-                    );
+                    throw new ArgumentException("Rejected MUST imply effectPermitted = false (guarantees.md §3.1).", nameof(effectPermitted));
                 }
 
                 if (rejectionReason == null || rejectionReason.Value.IsDefault)
                 {
-                    throw new ArgumentException(
-                        "A Rejected terminal requires a rejection reason.",
-                        nameof(rejectionReason)
-                    );
+                    throw new ArgumentException("A Rejected terminal requires a rejection reason.", nameof(rejectionReason));
                 }
             }
             else if (rejectionReason != null)
             {
-                throw new ArgumentException(
-                    "Only a Rejected terminal carries a rejection reason.",
-                    nameof(rejectionReason)
-                );
+                throw new ArgumentException("Only a Rejected terminal carries a rejection reason.", nameof(rejectionReason));
             }
 
             if (outcome == InteractionOutcome.Faulted)
             {
                 if (faultCode == null || faultCode.Value.IsDefault)
                 {
-                    throw new ArgumentException(
-                        "A Faulted terminal requires a stable fault code.",
-                        nameof(faultCode)
-                    );
+                    throw new ArgumentException("A Faulted terminal requires a stable fault code.", nameof(faultCode));
                 }
 
                 if (!effectPermitted && faultCode.Value != Contracts.FaultCode.EvidenceUnavailable)
                 {
-                    throw new ArgumentException(
-                        "Only the pre-effect evidence failure (EvidenceUnavailable) may fault without a permitted effect (guarantees.md §3.1).",
-                        nameof(faultCode)
-                    );
+                    throw new ArgumentException("Only the pre-effect evidence failure (EvidenceUnavailable) may fault without a permitted effect (guarantees.md §3.1).", nameof(faultCode));
                 }
 
                 if (effectPermitted && faultCode.Value == Contracts.FaultCode.EvidenceUnavailable)
                 {
-                    throw new ArgumentException(
-                        "EvidenceUnavailable names the pre-effect evidence failure; it implies no permitted effect.",
-                        nameof(faultCode)
-                    );
+                    throw new ArgumentException("EvidenceUnavailable names the pre-effect evidence failure; it implies no permitted effect.", nameof(faultCode));
                 }
             }
             else if (faultCode != null)
             {
-                throw new ArgumentException(
-                    "Only a Faulted terminal carries a fault code.",
-                    nameof(faultCode)
-                );
+                throw new ArgumentException("Only a Faulted terminal carries a fault code.", nameof(faultCode));
             }
 
             if (outcome == InteractionOutcome.Succeeded)
             {
                 if (!effectPermitted)
                 {
-                    throw new ArgumentException(
-                        "A Succeeded terminal implies a permitted effect.",
-                        nameof(effectPermitted)
-                    );
+                    throw new ArgumentException("A Succeeded terminal implies a permitted effect.", nameof(effectPermitted));
                 }
 
                 if (completionEvidence == null)
                 {
-                    throw new ArgumentException(
-                        "A Succeeded terminal requires completion evidence (guarantees.md §5.4).",
-                        nameof(completionEvidence)
-                    );
+                    throw new ArgumentException("A Succeeded terminal requires completion evidence (guarantees.md §5.4).", nameof(completionEvidence));
                 }
             }
             else if (completionEvidence != null)
             {
-                throw new ArgumentException(
-                    "Completion evidence is required exactly for Succeeded (guarantees.md §5.4).",
-                    nameof(completionEvidence)
-                );
+                throw new ArgumentException("Completion evidence is required exactly for Succeeded (guarantees.md §5.4).", nameof(completionEvidence));
             }
 
             if (outcome == InteractionOutcome.Cancelled)
             {
                 if (cancellation == null)
                 {
-                    throw new ArgumentException(
-                        "A Cancelled terminal requires cancellation evidence (guarantees.md §5.7).",
-                        nameof(cancellation)
-                    );
+                    throw new ArgumentException("A Cancelled terminal requires cancellation evidence (guarantees.md §5.7).", nameof(cancellation));
                 }
             }
 
             if (cancellation != null && cancellation.EffectPermitted != effectPermitted)
             {
-                throw new ArgumentException(
-                    "Cancellation evidence must agree with the terminal's permit flag.",
-                    nameof(cancellation)
-                );
+                throw new ArgumentException("Cancellation evidence must agree with the terminal's permit flag.", nameof(cancellation));
             }
 
             // verification.md §3.4: 予約された事後条件の障害は、安定した
             // False | TimedOut | Unknown の詳細を持ちます。その詳細が出てくるのは、
             // その障害のときに限ります。
-            var postconditionFailed =
-                postcondition == PostconditionResult.False
-                || postcondition == PostconditionResult.TimedOut
-                || postcondition == PostconditionResult.Unknown;
-            var isPostconditionFault =
-                faultCode != null
-                && faultCode.Value == Contracts.FaultCode.CompletionPostconditionNotSatisfied;
+            var postconditionFailed = postcondition == PostconditionResult.False || postcondition == PostconditionResult.TimedOut || postcondition == PostconditionResult.Unknown;
+            var isPostconditionFault = faultCode != null && faultCode.Value == Contracts.FaultCode.CompletionPostconditionNotSatisfied;
             if (isPostconditionFault && !postconditionFailed)
             {
-                throw new ArgumentException(
-                    "Faulted(CompletionPostconditionNotSatisfied) requires the failing postcondition detail (False | TimedOut | Unknown).",
-                    nameof(postcondition)
-                );
+                throw new ArgumentException("Faulted(CompletionPostconditionNotSatisfied) requires the failing postcondition detail (False | TimedOut | Unknown).", nameof(postcondition));
             }
 
             if (postconditionFailed && !isPostconditionFault)
             {
-                throw new ArgumentException(
-                    "A failing postcondition detail terminates the interaction Faulted(CompletionPostconditionNotSatisfied); it cannot attach to another terminal.",
-                    nameof(postcondition)
-                );
+                throw new ArgumentException("A failing postcondition detail terminates the interaction Faulted(CompletionPostconditionNotSatisfied); it cannot attach to another terminal.", nameof(postcondition));
             }
 
             if (continuations != null)
@@ -183,10 +114,7 @@ namespace SignalRouter.Contracts
                 {
                     if (!ordinals.Add(commitment.Ordinal))
                     {
-                        throw new ArgumentException(
-                            "Continuation ordinals must be unique within one terminal; replay binds by (ParentRequestId, ContinuationOrdinal).",
-                            nameof(continuations)
-                        );
+                        throw new ArgumentException("Continuation ordinals must be unique within one terminal; replay binds by (ParentRequestId, ContinuationOrdinal).", nameof(continuations));
                     }
                 }
             }

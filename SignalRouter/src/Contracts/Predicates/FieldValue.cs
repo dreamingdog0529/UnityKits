@@ -43,11 +43,9 @@ namespace SignalRouter.Contracts
             return new FieldValue(FieldValueKind.String, value, 0, false, 0);
         }
 
-        public static FieldValue Of(long value) =>
-            new FieldValue(FieldValueKind.Integer, null, value, false, 0);
+        public static FieldValue Of(long value) => new FieldValue(FieldValueKind.Integer, null, value, false, 0);
 
-        public static FieldValue Of(bool value) =>
-            new FieldValue(FieldValueKind.Boolean, null, 0, value, 0);
+        public static FieldValue Of(bool value) => new FieldValue(FieldValueKind.Boolean, null, 0, value, 0);
 
         public static FieldValue Of(double value)
         {
@@ -59,43 +57,22 @@ namespace SignalRouter.Contracts
             return new FieldValue(FieldValueKind.Float, null, 0, false, value);
         }
 
-        public string AsString =>
-            Kind == FieldValueKind.String
-                ? _stringValue!
-                : throw new InvalidOperationException("Not a string value.");
+        public string AsString => Kind == FieldValueKind.String ? _stringValue! : throw new InvalidOperationException("Not a string value.");
 
-        public long AsInteger =>
-            Kind == FieldValueKind.Integer
-                ? _integerValue
-                : throw new InvalidOperationException("Not an integer value.");
+        public long AsInteger => Kind == FieldValueKind.Integer ? _integerValue : throw new InvalidOperationException("Not an integer value.");
 
-        public bool AsBoolean =>
-            Kind == FieldValueKind.Boolean
-                ? _booleanValue
-                : throw new InvalidOperationException("Not a boolean value.");
+        public bool AsBoolean => Kind == FieldValueKind.Boolean ? _booleanValue : throw new InvalidOperationException("Not a boolean value.");
 
-        public double AsFloat =>
-            Kind == FieldValueKind.Float
-                ? _floatValue
-                : throw new InvalidOperationException("Not a float value.");
+        public double AsFloat => Kind == FieldValueKind.Float ? _floatValue : throw new InvalidOperationException("Not a float value.");
 
-        public bool Equals(FieldValue other) =>
-            _initialized == other._initialized
-            && Kind == other.Kind
-            && string.Equals(_stringValue, other._stringValue, StringComparison.Ordinal)
-            && _integerValue == other._integerValue
-            && _booleanValue == other._booleanValue
-            && _floatValue.Equals(other._floatValue);
+        public bool Equals(FieldValue other) => _initialized == other._initialized && Kind == other.Kind && string.Equals(_stringValue, other._stringValue, StringComparison.Ordinal) && _integerValue == other._integerValue && _booleanValue == other._booleanValue && _floatValue.Equals(other._floatValue);
 
         public override bool Equals(object? obj) => obj is FieldValue other && Equals(other);
 
         public override int GetHashCode()
         {
             var hash = ContractGrammar.CombineHashes((int)Kind, _initialized ? 1 : 0);
-            hash = ContractGrammar.CombineHashes(
-                hash,
-                _stringValue == null ? 0 : StringComparer.Ordinal.GetHashCode(_stringValue)
-            );
+            hash = ContractGrammar.CombineHashes(hash, _stringValue == null ? 0 : StringComparer.Ordinal.GetHashCode(_stringValue));
             hash = ContractGrammar.CombineHashes(hash, _integerValue.GetHashCode());
             hash = ContractGrammar.CombineHashes(hash, _booleanValue ? 1 : 0);
             return ContractGrammar.CombineHashes(hash, _floatValue.GetHashCode());
@@ -135,10 +112,7 @@ namespace SignalRouter.Contracts
             Name = ContractGrammar.ValidateIdentifier(name, nameof(name));
             if (value.IsDefault)
             {
-                throw new ArgumentException(
-                    "NamedField requires a non-default value.",
-                    nameof(value)
-                );
+                throw new ArgumentException("NamedField requires a non-default value.", nameof(value));
             }
 
             Value = value;
@@ -150,16 +124,11 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => Name == null;
 
-        public bool Equals(NamedField other) =>
-            string.Equals(Name, other.Name, StringComparison.Ordinal) && Value.Equals(other.Value);
+        public bool Equals(NamedField other) => string.Equals(Name, other.Name, StringComparison.Ordinal) && Value.Equals(other.Value);
 
         public override bool Equals(object? obj) => obj is NamedField other && Equals(other);
 
-        public override int GetHashCode() =>
-            ContractGrammar.CombineHashes(
-                StringComparer.Ordinal.GetHashCode(Name),
-                Value.GetHashCode()
-            );
+        public override int GetHashCode() => ContractGrammar.CombineHashes(StringComparer.Ordinal.GetHashCode(Name), Value.GetHashCode());
 
         public override string ToString() => $"{Name}={Value}";
 

@@ -4,28 +4,16 @@ namespace SignalRouter.Contracts
 {
     public sealed class CapabilityContractDescriptor
     {
-        public CapabilityContractDescriptor(
-            CapabilityContractRef contract,
-            ArgumentSchema arguments,
-            PredicateDefinition? precondition,
-            CompletionProfileRef completionProfile,
-            PredicateDefinition? postcondition = null
-        )
+        public CapabilityContractDescriptor(CapabilityContractRef contract, ArgumentSchema arguments, PredicateDefinition? precondition, CompletionProfileRef completionProfile, PredicateDefinition? postcondition = null)
         {
             if (contract.IsDefault)
             {
-                throw new ArgumentException(
-                    "Descriptor requires a non-default contract reference.",
-                    nameof(contract)
-                );
+                throw new ArgumentException("Descriptor requires a non-default contract reference.", nameof(contract));
             }
 
             if (completionProfile.IsDefault)
             {
-                throw new ArgumentException(
-                    "Descriptor requires a non-default completion profile.",
-                    nameof(completionProfile)
-                );
+                throw new ArgumentException("Descriptor requires a non-default completion profile.", nameof(completionProfile));
             }
 
             Contract = contract;

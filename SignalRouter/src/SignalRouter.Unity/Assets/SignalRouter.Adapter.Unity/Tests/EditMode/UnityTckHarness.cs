@@ -13,15 +13,9 @@ namespace SignalRouter.Adapter.Unity.Tests
     {
         public ITckHarness Create()
         {
-            var root = Path.Combine(
-                Path.GetTempPath(),
-                "signalrouter-adapter-unity",
-                Guid.NewGuid().ToString("N")
-            );
+            var root = Path.Combine(Path.GetTempPath(), "signalrouter-adapter-unity", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
-            return new UnityTckHarness(
-                SampleWorldInstance.Create(store: new FileArtifactStore(root))
-            );
+            return new UnityTckHarness(SampleWorldInstance.Create(store: new FileArtifactStore(root)));
         }
     }
 
@@ -58,52 +52,28 @@ namespace SignalRouter.Adapter.Unity.Tests
 
         public LogicalTime LogicalNow => _world.Host.PumpHost.LogicalNow;
 
-        public void SimulateManagedInput(
-            RequestId request,
-            ISubmissionObserver observer,
-            bool asHuman
-        )
+        public void SimulateManagedInput(RequestId request, ISubmissionObserver observer, bool asHuman)
         {
-            _world.Ingress.SimulateManagedClick(
-                request,
-                observer,
-                asHuman ? SampleWorld.Human : SampleWorld.Agent,
-                asHuman ? Provenance.HumanDirected : Provenance.Automation
-            );
+            _world.Ingress.SimulateManagedClick(request, observer, asHuman ? SampleWorld.Human : SampleWorld.Agent, asHuman ? Provenance.HumanDirected : Provenance.Automation);
         }
 
         public void SimulateExternalMutation() => _world.Ingress.SimulateExternalMutation();
 
         public PublicationAnswer PublishCount(long count)
         {
-            return _world.Ingress.Publish(
-                new SourceDocument(
-                    ValueArray<NamedField>.From(
-                        new[] { new NamedField("count", FieldValue.Of(count)) }
-                    )
-                )
-            );
+            return _world.Ingress.Publish(new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(count)) })));
         }
 
         public PublicationAnswer PublishUndeclaredField()
         {
-            return _world.Ingress.Publish(
-                new SourceDocument(
-                    ValueArray<NamedField>.From(
-                        new[] { new NamedField("undeclared", FieldValue.Of(1L)) }
-                    )
-                )
-            );
+            return _world.Ingress.Publish(new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("undeclared", FieldValue.Of(1L)) })));
         }
 
         public int DriveFrames(int frames)
         {
             if (frames < 0)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(frames),
-                    "Frames must not be negative."
-                );
+                throw new ArgumentOutOfRangeException(nameof(frames), "Frames must not be negative.");
             }
 
             for (var i = 0; i < frames; i++)
@@ -130,17 +100,12 @@ namespace SignalRouter.Adapter.Unity.Tests
                 return SampleWorld.CountPredicate(2);
             }
 
-            throw new ArgumentException(
-                "Not a registered sample predicate: " + predicate,
-                nameof(predicate)
-            );
+            throw new ArgumentException("Not a registered sample predicate: " + predicate, nameof(predicate));
         }
 
-        public byte[] ReadArtifact(OperationId recording) =>
-            _world.Host.ArtifactStore.ReadAll(recording.Value, 8L * 1024 * 1024);
+        public byte[] ReadArtifact(OperationId recording) => _world.Host.ArtifactStore.ReadAll(recording.Value, 8L * 1024 * 1024);
 
-        public IReplayEnvironmentFactory ReplayEnvironments { get; } =
-            new UnityReplayEnvironmentFactory();
+        public IReplayEnvironmentFactory ReplayEnvironments { get; } = new UnityReplayEnvironmentFactory();
 
         public void TearDown() => _world.Host.TearDown();
     }
@@ -190,14 +155,7 @@ namespace SignalRouter.Adapter.Unity.Tests
                 // フックは走らず、効果が始まることもありません。単調時計は動きません
                 // （カーネルの要件は非減少であることだけです）。論理時計はホストの今の
                 // 読み取り値をそのまま出し直します。
-                _world.Host.Runtime.Pump(
-                    new PumpBudget(
-                        1,
-                        long.MaxValue,
-                        _world.Host.PumpHost.LogicalNow,
-                        FramePhase.Update
-                    )
-                );
+                _world.Host.Runtime.Pump(new PumpBudget(1, long.MaxValue, _world.Host.PumpHost.LogicalNow, FramePhase.Update));
             }
 
             public void Dispose() => _world.Host.TearDown();

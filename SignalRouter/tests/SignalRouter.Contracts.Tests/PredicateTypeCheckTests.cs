@@ -5,48 +5,18 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class PredicateTypeCheckTests
 {
-    private static readonly PredicateCatalog _catalog = new(
-        ValueArray<FieldSchema>.From(
-            new[]
-            {
-                new FieldSchema(new FieldPath("nodes/save/attributes/label"), FieldType.String),
-                new FieldSchema(new FieldPath("nodes/save/attributes/enabled"), FieldType.Boolean),
-                new FieldSchema(new FieldPath("sources/inventory/count"), FieldType.Integer),
-                new FieldSchema(
-                    new FieldPath("sources/inventory/items"),
-                    FieldType.KeyedCollection
-                ),
-            }
-        )
-    );
+    private static readonly PredicateCatalog _catalog = new(ValueArray<FieldSchema>.From(new[] { new FieldSchema(new FieldPath("nodes/save/attributes/label"), FieldType.String), new FieldSchema(new FieldPath("nodes/save/attributes/enabled"), FieldType.Boolean), new FieldSchema(new FieldPath("sources/inventory/count"), FieldType.Integer), new FieldSchema(new FieldPath("sources/inventory/items"), FieldType.KeyedCollection) }));
 
     private static PredicateDefinition Define(params PredicateExpression[] expressions)
     {
-        var clauses = expressions.Select(
-            (expression, index) => new PredicateClause(new ClauseId($"c{index}"), expression)
-        );
+        var clauses = expressions.Select((expression, index) => new PredicateClause(new ClauseId($"c{index}"), expression));
         return new PredicateDefinition(ValueArray<PredicateClause>.From(clauses));
     }
 
     [Test]
     public void ValidPredicatePassesWithoutErrors()
     {
-        var result = PredicateTypeChecker.Check(
-            Define(
-                new ComparisonExpression(
-                    new FieldPath("nodes/save/attributes/label"),
-                    ComparisonOperator.Eq,
-                    PredicateOperand.Of("Save")
-                ),
-                new CountExpression(
-                    new FieldPath("sources/inventory/items"),
-                    ComparisonOperator.Ge,
-                    1
-                )
-            ),
-            _catalog,
-            PredicateStructuralBounds.Default
-        );
+        var result = PredicateTypeChecker.Check(Define(new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Save")), new CountExpression(new FieldPath("sources/inventory/items"), ComparisonOperator.Ge, 1)), _catalog, PredicateStructuralBounds.Default);
 
         Assert.That(result.IsValid, Is.True);
     }
@@ -54,11 +24,7 @@ public sealed class PredicateTypeCheckTests
     [Test]
     public void UnknownFieldIsReportedPerClause()
     {
-        var result = PredicateTypeChecker.Check(
-            Define(new ExistsExpression(new FieldPath("nodes/missing/attributes/x"))),
-            _catalog,
-            PredicateStructuralBounds.Default
-        );
+        var result = PredicateTypeChecker.Check(Define(new ExistsExpression(new FieldPath("nodes/missing/attributes/x"))), _catalog, PredicateStructuralBounds.Default);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Errors[0].Kind, Is.EqualTo(PredicateValidationErrorKind.UnknownField));
@@ -68,104 +34,25 @@ public sealed class PredicateTypeCheckTests
     [Test]
     public void TypeMismatchesAndUnsupportedOperatorsAreReported()
     {
-        var result = PredicateTypeChecker.Check(
-            Define(
-                new ComparisonExpression(
-                    new FieldPath("sources/inventory/count"),
-                    ComparisonOperator.Eq,
-                    PredicateOperand.Of("not-an-integer")
-                ),
-                new StringMatchExpression(
-                    new FieldPath("sources/inventory/count"),
-                    StringMatchKind.Contains,
-                    PredicateOperand.Of("x")
-                ),
-                new CountExpression(
-                    new FieldPath("nodes/save/attributes/label"),
-                    ComparisonOperator.Eq,
-                    1
-                ),
-                new ComparisonExpression(
-                    new FieldPath("sources/inventory/items"),
-                    ComparisonOperator.Eq,
-                    PredicateOperand.Of(1L)
-                )
-            ),
-            _catalog,
-            PredicateStructuralBounds.Default
-        );
+        var result = PredicateTypeChecker.Check(Define(new ComparisonExpression(new FieldPath("sources/inventory/count"), ComparisonOperator.Eq, PredicateOperand.Of("not-an-integer")), new StringMatchExpression(new FieldPath("sources/inventory/count"), StringMatchKind.Contains, PredicateOperand.Of("x")), new CountExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, 1), new ComparisonExpression(new FieldPath("sources/inventory/items"), ComparisonOperator.Eq, PredicateOperand.Of(1L))), _catalog, PredicateStructuralBounds.Default);
 
-        Assert.That(
-            result.Errors.Select(e => e.Kind),
-            Is.EquivalentTo(
-                new[]
-                {
-                    PredicateValidationErrorKind.TypeMismatch,
-                    PredicateValidationErrorKind.TypeMismatch,
-                    PredicateValidationErrorKind.UnsupportedOperator,
-                    PredicateValidationErrorKind.UnsupportedOperator,
-                }
-            )
-        );
+        Assert.That(result.Errors.Select(e => e.Kind), Is.EquivalentTo(new[] { PredicateValidationErrorKind.TypeMismatch, PredicateValidationErrorKind.TypeMismatch, PredicateValidationErrorKind.UnsupportedOperator, PredicateValidationErrorKind.UnsupportedOperator }));
     }
 
     [Test]
     public void StructuralBoundsAreEnforced()
     {
-        var tinyBounds = new PredicateStructuralBounds(
-            maxDepth: 1,
-            maxNodeCount: 1,
-            maxOperandLength: 4,
-            maxBatchSize: 1,
-            maxEvaluationSteps: 16
-        );
+        var tinyBounds = new PredicateStructuralBounds(maxDepth: 1, maxNodeCount: 1, maxOperandLength: 4, maxBatchSize: 1, maxEvaluationSteps: 16);
 
-        var tooDeep = PredicateTypeChecker.Check(
-            Define(
-                new NotExpression(
-                    new ExistsExpression(new FieldPath("nodes/save/attributes/label"))
-                )
-            ),
-            _catalog,
-            tinyBounds
-        );
-        Assert.That(
-            tooDeep.Errors.Any(e => e.Kind == PredicateValidationErrorKind.BoundViolation),
-            Is.True
-        );
+        var tooDeep = PredicateTypeChecker.Check(Define(new NotExpression(new ExistsExpression(new FieldPath("nodes/save/attributes/label")))), _catalog, tinyBounds);
+        Assert.That(tooDeep.Errors.Any(e => e.Kind == PredicateValidationErrorKind.BoundViolation), Is.True);
 
-        var operandTooLong = PredicateTypeChecker.Check(
-            Define(
-                new ComparisonExpression(
-                    new FieldPath("nodes/save/attributes/label"),
-                    ComparisonOperator.Eq,
-                    PredicateOperand.Of("long-operand")
-                )
-            ),
-            _catalog,
-            tinyBounds
-        );
-        Assert.That(
-            operandTooLong.Errors.Any(e => e.Kind == PredicateValidationErrorKind.BoundViolation),
-            Is.True
-        );
+        var operandTooLong = PredicateTypeChecker.Check(Define(new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("long-operand"))), _catalog, tinyBounds);
+        Assert.That(operandTooLong.Errors.Any(e => e.Kind == PredicateValidationErrorKind.BoundViolation), Is.True);
 
         // シークレットへの参照も、設定された被演算子の上限を守ります。
-        var secretTooLong = PredicateTypeChecker.Check(
-            Define(
-                new StringMatchExpression(
-                    new FieldPath("nodes/save/attributes/label"),
-                    StringMatchKind.Contains,
-                    PredicateOperand.OfSecret(new SecretReference("secret-longer-than-four"))
-                )
-            ),
-            _catalog,
-            tinyBounds
-        );
-        Assert.That(
-            secretTooLong.Errors.Any(e => e.Kind == PredicateValidationErrorKind.BoundViolation),
-            Is.True
-        );
+        var secretTooLong = PredicateTypeChecker.Check(Define(new StringMatchExpression(new FieldPath("nodes/save/attributes/label"), StringMatchKind.Contains, PredicateOperand.OfSecret(new SecretReference("secret-longer-than-four")))), _catalog, tinyBounds);
+        Assert.That(secretTooLong.Errors.Any(e => e.Kind == PredicateValidationErrorKind.BoundViolation), Is.True);
     }
 
     [Test]
@@ -174,11 +61,7 @@ public sealed class PredicateTypeCheckTests
         var longPath = new FieldPath("nodes/" + new string('x', 1018));
         Assert.That(longPath.Value.Length, Is.EqualTo(1024));
 
-        var result = PredicateTypeChecker.Check(
-            Define(new ExistsExpression(longPath)),
-            _catalog,
-            PredicateStructuralBounds.Default
-        );
+        var result = PredicateTypeChecker.Check(Define(new ExistsExpression(longPath)), _catalog, PredicateStructuralBounds.Default);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Errors[0].Kind, Is.EqualTo(PredicateValidationErrorKind.UnknownField));

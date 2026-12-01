@@ -9,19 +9,12 @@ namespace SignalRouter.Kernel
         internal readonly List<CompletenessEntry> _completeness = new List<CompletenessEntry>();
         internal readonly List<NodeRecord> _candidates = new List<NodeRecord>();
         internal readonly List<NodeRecord> _included = new List<NodeRecord>();
-        internal readonly HashSet<string> _includedKeys = new HashSet<string>(
-            StringComparer.Ordinal
-        );
-        internal readonly Dictionary<string, int> _childCounts = new Dictionary<string, int>(
-            StringComparer.Ordinal
-        );
+        internal readonly HashSet<string> _includedKeys = new HashSet<string>(StringComparer.Ordinal);
+        internal readonly Dictionary<string, int> _childCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         internal readonly List<MaterializedNode> _nodes = new List<MaterializedNode>();
-        internal readonly List<MaterializedAttribute> _attributes =
-            new List<MaterializedAttribute>();
-        internal readonly List<MaterializedCapability> _capabilities =
-            new List<MaterializedCapability>();
-        internal readonly List<StateSourceRegistration> _sourceCandidates =
-            new List<StateSourceRegistration>();
+        internal readonly List<MaterializedAttribute> _attributes = new List<MaterializedAttribute>();
+        internal readonly List<MaterializedCapability> _capabilities = new List<MaterializedCapability>();
+        internal readonly List<StateSourceRegistration> _sourceCandidates = new List<StateSourceRegistration>();
         internal readonly List<MaterializedSource> _sources = new List<MaterializedSource>();
         internal readonly List<NamedField> _fields = new List<NamedField>();
         internal readonly List<string> _redactedNames = new List<string>();
@@ -34,9 +27,7 @@ namespace SignalRouter.Kernel
         {
             if (_inUse)
             {
-                throw new KernelFaultException(
-                    "Nested materialization: the projection scratch has a single user."
-                );
+                throw new KernelFaultException("Nested materialization: the projection scratch has a single user.");
             }
 
             _inUse = true;

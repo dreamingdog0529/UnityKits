@@ -17,23 +17,14 @@ namespace SignalRouter.Adapter.Unity.Tests
 
             public void OnOpened(OperationId recording) => _opened = true;
 
-            public void OnOpenRefused(OperationId recording, string reasonCode) =>
-                _failureCode = reasonCode;
+            public void OnOpenRefused(OperationId recording, string reasonCode) => _failureCode = reasonCode;
 
-            public void OnClosed(OperationId recording, RecordingCloseReason reason) =>
-                _closed = true;
+            public void OnClosed(OperationId recording, RecordingCloseReason reason) => _closed = true;
 
-            public void OnFailed(OperationId recording, string reasonCode) =>
-                _failureCode = reasonCode;
+            public void OnFailed(OperationId recording, string reasonCode) => _failureCode = reasonCode;
         }
 
-        private static readonly ArtifactReadLimits _limits = new ArtifactReadLimits(
-            maxArtifactBytes: 8L * 1024 * 1024,
-            maxRecordCount: 4096,
-            maxRecordBytes: 1024 * 1024,
-            maxBlobBytes: 1024 * 1024,
-            maxStringLength: 64 * 1024
-        );
+        private static readonly ArtifactReadLimits _limits = new ArtifactReadLimits(maxArtifactBytes: 8L * 1024 * 1024, maxRecordCount: 4096, maxRecordBytes: 1024 * 1024, maxBlobBytes: 1024 * 1024, maxStringLength: 64 * 1024);
 
         private string _storeDir;
         private FileArtifactStore _store;
@@ -42,10 +33,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         [SetUp]
         public void SetUp()
         {
-            _storeDir = Path.Combine(
-                Path.GetTempPath(),
-                "sr-manifest-" + System.Guid.NewGuid().ToString("N")
-            );
+            _storeDir = Path.Combine(Path.GetTempPath(), "sr-manifest-" + System.Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_storeDir);
             _store = new FileArtifactStore(_storeDir);
         }
@@ -64,11 +52,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         public void SameManifestPasses()
         {
             var artifact = RecordWith(CatalogSampleWorldInstance.DefaultManifest);
-            var result = EnvironmentManifestGate.Check(
-                artifact,
-                CatalogSampleWorldInstance.DefaultManifest,
-                _limits
-            );
+            var result = EnvironmentManifestGate.Check(artifact, CatalogSampleWorldInstance.DefaultManifest, _limits);
             Assert.IsTrue(result.Passed, result.Code);
         }
 
@@ -76,11 +60,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         public void DifferentManifestStopsWithTheMismatchedFields()
         {
             var artifact = RecordWith(CatalogSampleWorldInstance.DefaultManifest);
-            var other = new List<ManifestEntry>
-            {
-                new ManifestEntry("build", FieldValue.Of("sample-build-2")),
-                new ManifestEntry("data-version", FieldValue.Of(3L)),
-            };
+            var other = new List<ManifestEntry> { new ManifestEntry("build", FieldValue.Of("sample-build-2")), new ManifestEntry("data-version", FieldValue.Of(3L)) };
 
             var result = EnvironmentManifestGate.Check(artifact, other, _limits);
             Assert.IsFalse(result.Passed);
@@ -95,11 +75,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         public void ManifestOnOneSideOnlyIsMissing()
         {
             var artifact = RecordWith(new List<ManifestEntry>());
-            var result = EnvironmentManifestGate.Check(
-                artifact,
-                CatalogSampleWorldInstance.DefaultManifest,
-                _limits
-            );
+            var result = EnvironmentManifestGate.Check(artifact, CatalogSampleWorldInstance.DefaultManifest, _limits);
             Assert.IsFalse(result.Passed);
             Assert.AreEqual("EnvironmentManifestMissing", result.Code);
         }
@@ -108,11 +84,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         public void NoManifestOnEitherSidePasses()
         {
             var artifact = RecordWith(new List<ManifestEntry>());
-            var result = EnvironmentManifestGate.Check(
-                artifact,
-                new List<ManifestEntry>(),
-                _limits
-            );
+            var result = EnvironmentManifestGate.Check(artifact, new List<ManifestEntry>(), _limits);
             Assert.IsTrue(result.Passed, result.Code);
         }
 
@@ -129,15 +101,7 @@ namespace SignalRouter.Adapter.Unity.Tests
             }
             var profile = SampleWorld.RecordingProfile();
             var observer = new RecordingObserver();
-            var recording = _world.Runtime.Recording.OpenRecording(
-                new RecordingOpenRequest(
-                    profile.Reference,
-                    profile.RecordView,
-                    profile.Scope,
-                    profile.RedactionPolicy
-                ),
-                observer
-            );
+            var recording = _world.Runtime.Recording.OpenRecording(new RecordingOpenRequest(profile.Reference, profile.RecordView, profile.Scope, profile.RedactionPolicy), observer);
             DriveUntil(() => observer._opened || observer._failureCode != null);
             Assert.IsTrue(observer._opened, observer._failureCode);
 
@@ -159,10 +123,7 @@ namespace SignalRouter.Adapter.Unity.Tests
                 _world.Host.PumpHost.DriveFrame();
             }
 
-            Assert.IsTrue(
-                done(),
-                "The recording operation did not settle within the frame budget."
-            );
+            Assert.IsTrue(done(), "The recording operation did not settle within the frame budget.");
         }
     }
 }

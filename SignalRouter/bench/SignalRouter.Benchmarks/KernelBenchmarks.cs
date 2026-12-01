@@ -103,56 +103,10 @@ public class CanonicalEncodeBenchmarks
         for (var i = 0; i < Nodes; i++)
         {
             var ordinal = i.ToString("D5", CultureInfo.InvariantCulture);
-            nodes[i] = new MaterializedNode(
-                new AuthorKey("node-" + ordinal),
-                NodeRole.Button,
-                parent: null,
-                ValueArray<MaterializedAttribute>.From(
-                    new[]
-                    {
-                        new MaterializedAttribute(
-                            "label",
-                            FieldValue.Of("Label " + ordinal),
-                            redacted: false
-                        ),
-                        new MaterializedAttribute("value", FieldValue.Of((long)i), redacted: false),
-                    }
-                ),
-                ValueArray<MaterializedCapability>.From(
-                    new[] { new MaterializedCapability(BenchWorld.Invoke, available: true) }
-                ),
-                visibleChildCount: 0
-            );
+            nodes[i] = new MaterializedNode(new AuthorKey("node-" + ordinal), NodeRole.Button, parent: null, ValueArray<MaterializedAttribute>.From(new[] { new MaterializedAttribute("label", FieldValue.Of("Label " + ordinal), redacted: false), new MaterializedAttribute("value", FieldValue.Of((long)i), redacted: false) }), ValueArray<MaterializedCapability>.From(new[] { new MaterializedCapability(BenchWorld.Invoke, available: true) }), visibleChildCount: 0);
         }
 
-        _materialization = new ObservationMaterialization(
-            new ObservationBasis(
-                new RuntimeIncarnationId("bench-incarnation"),
-                new SourceRevision(7),
-                BenchWorld.AgentView,
-                BenchWorld.AgentDomain,
-                "root"
-            ),
-            ValueArray<MaterializedNode>.From(nodes),
-            ValueArray<MaterializedSource>.From(
-                new[]
-                {
-                    new MaterializedSource(
-                        new StateSourceKey("inventory"),
-                        new StateSourceContractRef(
-                            new StateSourceContractId("inventory"),
-                            new ContractVersion(1, 0)
-                        ),
-                        ValueArray<NamedField>.From(
-                            new[] { new NamedField("count", FieldValue.Of(5L)) }
-                        ),
-                        ValueArray<string>.Empty,
-                        omission: null
-                    ),
-                }
-            ),
-            CompletenessMap.Complete
-        );
+        _materialization = new ObservationMaterialization(new ObservationBasis(new RuntimeIncarnationId("bench-incarnation"), new SourceRevision(7), BenchWorld.AgentView, BenchWorld.AgentDomain, "root"), ValueArray<MaterializedNode>.From(nodes), ValueArray<MaterializedSource>.From(new[] { new MaterializedSource(new StateSourceKey("inventory"), new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(5L)) }), ValueArray<string>.Empty, omission: null) }), CompletenessMap.Complete);
     }
 
     [Benchmark]

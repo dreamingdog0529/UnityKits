@@ -6,14 +6,7 @@ namespace SignalRouter.Kernel
 {
     public sealed class TimelineEntry
     {
-        internal TimelineEntry(
-            SourceRevision revision,
-            ContentId contentId,
-            LogicalOrder? causingOrder,
-            bool afterGap,
-            long logicalTime,
-            ulong entrySequence
-        )
+        internal TimelineEntry(SourceRevision revision, ContentId contentId, LogicalOrder? causingOrder, bool afterGap, long logicalTime, ulong entrySequence)
         {
             Revision = revision;
             ContentId = contentId;
@@ -70,10 +63,7 @@ namespace SignalRouter.Kernel
                 throw new ArgumentNullException(nameof(principal));
             }
 
-            if (
-                !_options.TryResolveDomain(principal, out var domain)
-                || !domain.Equals(_options.RecordDomain)
-            )
+            if (!_options.TryResolveDomain(principal, out var domain) || !domain.Equals(_options.RecordDomain))
             {
                 return ValueArray<TimelineEntry>.Empty;
             }
@@ -97,10 +87,7 @@ namespace SignalRouter.Kernel
                 var added = new Retained(entry, blobBytes);
                 _retained.Add(added);
                 _retainedBytes += blobBytes;
-                while (
-                    _retained.Count > _options.TimelineRetentionEntries
-                    || _retainedBytes > _options.TimelineRetentionBytes
-                )
+                while (_retained.Count > _options.TimelineRetentionEntries || _retainedBytes > _options.TimelineRetentionBytes)
                 {
                     EvictOldestLocked();
                     if (_retained.Count == 0)

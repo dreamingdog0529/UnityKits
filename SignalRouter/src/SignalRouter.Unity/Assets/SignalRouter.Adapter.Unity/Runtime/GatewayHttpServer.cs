@@ -16,8 +16,7 @@ namespace SignalRouter.Adapter.Unity
 
         public string Path { get; set; } = string.Empty;
 
-        public IReadOnlyDictionary<string, string> Query { get; set; } =
-            new Dictionary<string, string>();
+        public IReadOnlyDictionary<string, string> Query { get; set; } = new Dictionary<string, string>();
 
         public string Body { get; set; } = string.Empty;
     }
@@ -36,12 +35,7 @@ namespace SignalRouter.Adapter.Unity
 
         public static GatewayResponse Error(int status, string code, string message)
         {
-            var body =
-                "{\"error\":"
-                + GatewayJson.Quote(message)
-                + ",\"code\":"
-                + GatewayJson.Quote(code)
-                + "}";
+            var body = "{\"error\":" + GatewayJson.Quote(message) + ",\"code\":" + GatewayJson.Quote(code) + "}";
             return new GatewayResponse(status, body);
         }
     }
@@ -108,26 +102,16 @@ namespace SignalRouter.Adapter.Unity
         private HttpListener _listener;
         private CancellationTokenSource _cancellation;
 
-        public GatewayHttpServer(
-            int port,
-            Func<GatewayRequest, Task<GatewayResponse>> handler,
-            int maxRequestBodyBytes = DefaultMaxRequestBodyBytes
-        )
+        public GatewayHttpServer(int port, Func<GatewayRequest, Task<GatewayResponse>> handler, int maxRequestBodyBytes = DefaultMaxRequestBodyBytes)
         {
             if (port < 0 || port > 65535)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(port),
-                    "The port must be within 0..65535."
-                );
+                throw new ArgumentOutOfRangeException(nameof(port), "The port must be within 0..65535.");
             }
 
             if (maxRequestBodyBytes <= 0)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(maxRequestBodyBytes),
-                    "The request body limit must be positive."
-                );
+                throw new ArgumentOutOfRangeException(nameof(maxRequestBodyBytes), "The request body limit must be positive.");
             }
 
             this._port = port;
@@ -190,8 +174,7 @@ namespace SignalRouter.Adapter.Unity
                 {
                     context = await activeListener.GetContextAsync().ConfigureAwait(false);
                 }
-                catch (Exception)
-                    when (token.IsCancellationRequested || !activeListener.IsListening)
+                catch (Exception) when (token.IsCancellationRequested || !activeListener.IsListening)
                 {
                     break;
                 }
@@ -212,8 +195,7 @@ namespace SignalRouter.Adapter.Unity
                 try
                 {
                     var fallback = GatewayResponse.Error(500, "internal_error", exception.Message);
-                    await RespondAsync(context, fallback.Status, fallback.Body)
-                        .ConfigureAwait(false);
+                    await RespondAsync(context, fallback.Status, fallback.Body).ConfigureAwait(false);
                 }
                 catch (Exception)
                 {
@@ -227,11 +209,7 @@ namespace SignalRouter.Adapter.Unity
             var authHeader = context.Request.Headers["Authorization"];
             if (authHeader != "Bearer " + Token)
             {
-                return GatewayResponse.Error(
-                    401,
-                    "unauthorized",
-                    "Missing or invalid bearer token."
-                );
+                return GatewayResponse.Error(401, "unauthorized", "Missing or invalid bearer token.");
             }
 
             var request = new GatewayRequest
@@ -252,13 +230,7 @@ namespace SignalRouter.Adapter.Unity
                 {
                     var chunk = new byte[8192];
                     int read;
-                    while (
-                        (
-                            read = await context
-                                .Request.InputStream.ReadAsync(chunk, 0, chunk.Length)
-                                .ConfigureAwait(false)
-                        ) > 0
-                    )
+                    while ((read = await context.Request.InputStream.ReadAsync(chunk, 0, chunk.Length).ConfigureAwait(false)) > 0)
                     {
                         if (buffer.Length + read > _maxRequestBodyBytes)
                         {
@@ -273,15 +245,10 @@ namespace SignalRouter.Adapter.Unity
             }
 
             var handling = _handler(request);
-            var completed = await Task.WhenAny(handling, Task.Delay(_handlerTimeout))
-                .ConfigureAwait(false);
+            var completed = await Task.WhenAny(handling, Task.Delay(_handlerTimeout)).ConfigureAwait(false);
             if (completed != handling)
             {
-                return GatewayResponse.Error(
-                    503,
-                    "main_thread_timeout",
-                    "The host did not respond in time. The request was not cancelled and may still be processed."
-                );
+                return GatewayResponse.Error(503, "main_thread_timeout", "The host did not respond in time. The request was not cancelled and may still be processed.");
             }
 
             return await handling.ConfigureAwait(false);
@@ -289,13 +256,7 @@ namespace SignalRouter.Adapter.Unity
 
         private GatewayResponse PayloadTooLarge()
         {
-            return GatewayResponse.Error(
-                413,
-                "PayloadTooLarge",
-                "The request body exceeds the limit of "
-                    + _maxRequestBodyBytes.ToString(CultureInfo.InvariantCulture)
-                    + " bytes."
-            );
+            return GatewayResponse.Error(413, "PayloadTooLarge", "The request body exceeds the limit of " + _maxRequestBodyBytes.ToString(CultureInfo.InvariantCulture) + " bytes.");
         }
 
         private static IReadOnlyDictionary<string, string> ParseQuery(string query)
@@ -329,19 +290,13 @@ namespace SignalRouter.Adapter.Unity
             return result;
         }
 
-        private static async Task RespondAsync(
-            HttpListenerContext context,
-            int statusCode,
-            string jsonBody
-        )
+        private static async Task RespondAsync(HttpListenerContext context, int statusCode, string jsonBody)
         {
             var bytes = Encoding.UTF8.GetBytes(jsonBody);
             context.Response.StatusCode = statusCode;
             context.Response.ContentType = "application/json; charset=utf-8";
             context.Response.ContentLength64 = bytes.Length;
-            await context
-                .Response.OutputStream.WriteAsync(bytes, 0, bytes.Length)
-                .ConfigureAwait(false);
+            await context.Response.OutputStream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
             context.Response.OutputStream.Close();
             context.Response.Close();
         }

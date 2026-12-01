@@ -17,105 +17,61 @@ namespace SignalRouter.Contracts
 
         public string Actual { get; }
 
-        public bool Equals(ClauseEvaluation other) =>
-            string.Equals(ClauseId, other.ClauseId, StringComparison.Ordinal)
-            && string.Equals(Expected, other.Expected, StringComparison.Ordinal)
-            && string.Equals(Actual, other.Actual, StringComparison.Ordinal);
+        public bool Equals(ClauseEvaluation other) => string.Equals(ClauseId, other.ClauseId, StringComparison.Ordinal) && string.Equals(Expected, other.Expected, StringComparison.Ordinal) && string.Equals(Actual, other.Actual, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is ClauseEvaluation other && Equals(other);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes(
-                StringComparer.Ordinal.GetHashCode(ClauseId),
-                StringComparer.Ordinal.GetHashCode(Expected)
-            );
+            var hash = ContractGrammar.CombineHashes(StringComparer.Ordinal.GetHashCode(ClauseId), StringComparer.Ordinal.GetHashCode(Expected));
             return ContractGrammar.CombineHashes(hash, StringComparer.Ordinal.GetHashCode(Actual));
         }
 
         public override string ToString() => $"{ClauseId}: expected {Expected}, actual {Actual}";
 
-        public static bool operator ==(ClauseEvaluation left, ClauseEvaluation right) =>
-            left.Equals(right);
+        public static bool operator ==(ClauseEvaluation left, ClauseEvaluation right) => left.Equals(right);
 
-        public static bool operator !=(ClauseEvaluation left, ClauseEvaluation right) =>
-            !left.Equals(right);
+        public static bool operator !=(ClauseEvaluation left, ClauseEvaluation right) => !left.Equals(right);
     }
 
     public sealed class AssertionEvaluated : EvidenceCut
     {
-        public AssertionEvaluated(
-            EvidenceSequence sequence,
-            RuntimeIncarnationId incarnation,
-            SourceRevision watermark,
-            ViewContractRef view,
-            int stateSourceTableVersion,
-            string scope,
-            SecurityDomainId domain,
-            ContentId snapshot,
-            bool completeForScope,
-            PredicateContractRef predicate,
-            ArgumentDigest operands,
-            ValueArray<ClauseEvaluation> clauses,
-            PredicateEvaluationOutcome outcome,
-            ValueArray<string> witnessPaths
-        )
+        public AssertionEvaluated(EvidenceSequence sequence, RuntimeIncarnationId incarnation, SourceRevision watermark, ViewContractRef view, int stateSourceTableVersion, string scope, SecurityDomainId domain, ContentId snapshot, bool completeForScope, PredicateContractRef predicate, ArgumentDigest operands, ValueArray<ClauseEvaluation> clauses, PredicateEvaluationOutcome outcome, ValueArray<string> witnessPaths)
             : base(sequence)
         {
             if (incarnation.IsDefault)
             {
-                throw new ArgumentException(
-                    "E8 requires a non-default incarnation id.",
-                    nameof(incarnation)
-                );
+                throw new ArgumentException("E8 requires a non-default incarnation id.", nameof(incarnation));
             }
 
             if (view.IsDefault)
             {
-                throw new ArgumentException(
-                    "E8 requires a non-default view contract.",
-                    nameof(view)
-                );
+                throw new ArgumentException("E8 requires a non-default view contract.", nameof(view));
             }
 
             if (stateSourceTableVersion < 0)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(stateSourceTableVersion),
-                    "State-source table version must not be negative."
-                );
+                throw new ArgumentOutOfRangeException(nameof(stateSourceTableVersion), "State-source table version must not be negative.");
             }
 
             if (domain.IsDefault)
             {
-                throw new ArgumentException(
-                    "E8 requires a non-default security domain.",
-                    nameof(domain)
-                );
+                throw new ArgumentException("E8 requires a non-default security domain.", nameof(domain));
             }
 
             if (snapshot.IsDefault)
             {
-                throw new ArgumentException(
-                    "E8 requires a non-default snapshot ContentId.",
-                    nameof(snapshot)
-                );
+                throw new ArgumentException("E8 requires a non-default snapshot ContentId.", nameof(snapshot));
             }
 
             if (predicate.IsDefault)
             {
-                throw new ArgumentException(
-                    "E8 requires a non-default predicate reference.",
-                    nameof(predicate)
-                );
+                throw new ArgumentException("E8 requires a non-default predicate reference.", nameof(predicate));
             }
 
             if (operands.IsDefault)
             {
-                throw new ArgumentException(
-                    "E8 requires a non-default operand digest.",
-                    nameof(operands)
-                );
+                throw new ArgumentException("E8 requires a non-default operand digest.", nameof(operands));
             }
 
             Incarnation = incarnation;

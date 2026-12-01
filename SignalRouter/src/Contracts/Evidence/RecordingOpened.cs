@@ -4,57 +4,32 @@ namespace SignalRouter.Contracts
 {
     public sealed class RecordingOpened : EvidenceCut
     {
-        public RecordingOpened(
-            EvidenceSequence sequence,
-            ReplayComparisonProfileRef profile,
-            ViewContractRef recordView,
-            RedactionPolicyId redactionPolicy,
-            ValueArray<CompletionBinding> completionBindings,
-            ValueArray<StateSourceBinding> stateSourceContracts,
-            ValueArray<PredicateContractRef> predicateContracts,
-            RuntimeIncarnationId incarnation,
-            ContentId baseSnapshot
-        )
+        public RecordingOpened(EvidenceSequence sequence, ReplayComparisonProfileRef profile, ViewContractRef recordView, RedactionPolicyId redactionPolicy, ValueArray<CompletionBinding> completionBindings, ValueArray<StateSourceBinding> stateSourceContracts, ValueArray<PredicateContractRef> predicateContracts, RuntimeIncarnationId incarnation, ContentId baseSnapshot)
             : base(sequence)
         {
             if (profile.IsDefault)
             {
-                throw new ArgumentException(
-                    "E1 requires a non-default comparison profile.",
-                    nameof(profile)
-                );
+                throw new ArgumentException("E1 requires a non-default comparison profile.", nameof(profile));
             }
 
             if (recordView.IsDefault)
             {
-                throw new ArgumentException(
-                    "E1 requires a non-default record view contract.",
-                    nameof(recordView)
-                );
+                throw new ArgumentException("E1 requires a non-default record view contract.", nameof(recordView));
             }
 
             if (redactionPolicy.IsDefault)
             {
-                throw new ArgumentException(
-                    "E1 requires a non-default redaction policy id.",
-                    nameof(redactionPolicy)
-                );
+                throw new ArgumentException("E1 requires a non-default redaction policy id.", nameof(redactionPolicy));
             }
 
             if (incarnation.IsDefault)
             {
-                throw new ArgumentException(
-                    "E1 requires a non-default incarnation id.",
-                    nameof(incarnation)
-                );
+                throw new ArgumentException("E1 requires a non-default incarnation id.", nameof(incarnation));
             }
 
             if (baseSnapshot.IsDefault)
             {
-                throw new ArgumentException(
-                    "E1 requires a non-default base snapshot ContentId.",
-                    nameof(baseSnapshot)
-                );
+                throw new ArgumentException("E1 requires a non-default base snapshot ContentId.", nameof(baseSnapshot));
             }
 
             Profile = profile;

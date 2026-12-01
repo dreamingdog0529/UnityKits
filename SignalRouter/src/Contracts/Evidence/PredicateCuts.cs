@@ -4,50 +4,28 @@ namespace SignalRouter.Contracts
 {
     public sealed class PredicateArmed : EvidenceCut
     {
-        public PredicateArmed(
-            EvidenceSequence sequence,
-            OperationId operationId,
-            PredicateContractRef predicate,
-            ArgumentDigest operands,
-            SemanticFingerprint fingerprint,
-            ViewContractRef scope,
-            string observationScope,
-            Causality causality,
-            ViewSequence armedSequence
-        )
+        public PredicateArmed(EvidenceSequence sequence, OperationId operationId, PredicateContractRef predicate, ArgumentDigest operands, SemanticFingerprint fingerprint, ViewContractRef scope, string observationScope, Causality causality, ViewSequence armedSequence)
             : base(sequence)
         {
             ContractGrammar.ValidateIdentifier(observationScope, nameof(observationScope));
             if (operationId.IsDefault)
             {
-                throw new ArgumentException(
-                    "E6 requires a non-default OperationId.",
-                    nameof(operationId)
-                );
+                throw new ArgumentException("E6 requires a non-default OperationId.", nameof(operationId));
             }
 
             if (predicate.IsDefault)
             {
-                throw new ArgumentException(
-                    "E6 requires a non-default predicate reference.",
-                    nameof(predicate)
-                );
+                throw new ArgumentException("E6 requires a non-default predicate reference.", nameof(predicate));
             }
 
             if (operands.IsDefault)
             {
-                throw new ArgumentException(
-                    "E6 requires a non-default operand digest.",
-                    nameof(operands)
-                );
+                throw new ArgumentException("E6 requires a non-default operand digest.", nameof(operands));
             }
 
             if (fingerprint.IsDefault)
             {
-                throw new ArgumentException(
-                    "E6 requires a non-default fingerprint.",
-                    nameof(fingerprint)
-                );
+                throw new ArgumentException("E6 requires a non-default fingerprint.", nameof(fingerprint));
             }
 
             if (scope.IsDefault)
@@ -86,29 +64,17 @@ namespace SignalRouter.Contracts
 
     public sealed class PredicateResolved : EvidenceCut
     {
-        public PredicateResolved(
-            EvidenceSequence sequence,
-            OperationId operationId,
-            PredicateResolution outcome,
-            ContentId witnessOrFinalObservation,
-            ViewSequence resolvedSequence
-        )
+        public PredicateResolved(EvidenceSequence sequence, OperationId operationId, PredicateResolution outcome, ContentId witnessOrFinalObservation, ViewSequence resolvedSequence)
             : base(sequence)
         {
             if (operationId.IsDefault)
             {
-                throw new ArgumentException(
-                    "E6 requires a non-default OperationId.",
-                    nameof(operationId)
-                );
+                throw new ArgumentException("E6 requires a non-default OperationId.", nameof(operationId));
             }
 
             if (witnessOrFinalObservation.IsDefault)
             {
-                throw new ArgumentException(
-                    "E6 resolution requires the witness or final-observation ContentId.",
-                    nameof(witnessOrFinalObservation)
-                );
+                throw new ArgumentException("E6 resolution requires the witness or final-observation ContentId.", nameof(witnessOrFinalObservation));
             }
 
             OperationId = operationId;

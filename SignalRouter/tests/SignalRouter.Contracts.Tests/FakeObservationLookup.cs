@@ -9,13 +9,7 @@ internal sealed class FakeObservationLookup : IObservationLookup
 
     internal FakeObservationLookup()
     {
-        Basis = new ObservationBasis(
-            TestData.Incarnation,
-            new SourceRevision(7),
-            TestData.RecordView,
-            new SecurityDomainId("record"),
-            "root"
-        );
+        Basis = new ObservationBasis(TestData.Incarnation, new SourceRevision(7), TestData.RecordView, new SecurityDomainId("record"), "root");
     }
 
     public ObservationBasis Basis { get; }
@@ -26,8 +20,7 @@ internal sealed class FakeObservationLookup : IObservationLookup
         return this;
     }
 
-    internal FakeObservationLookup WithValue(string path, FieldValue value) =>
-        With(path, FieldLookup.Present(value));
+    internal FakeObservationLookup WithValue(string path, FieldValue value) => With(path, FieldLookup.Present(value));
 
     internal FakeObservationLookup WithCollection(string path, CollectionCountLookup answer)
     {
@@ -35,9 +28,7 @@ internal sealed class FakeObservationLookup : IObservationLookup
         return this;
     }
 
-    public FieldLookup Lookup(FieldPath path) =>
-        _fields.TryGetValue(path, out var answer) ? answer : FieldLookup.Absent;
+    public FieldLookup Lookup(FieldPath path) => _fields.TryGetValue(path, out var answer) ? answer : FieldLookup.Absent;
 
-    public CollectionCountLookup CountCollection(FieldPath path) =>
-        _collections.TryGetValue(path, out var answer) ? answer : CollectionCountLookup.Absent;
+    public CollectionCountLookup CountCollection(FieldPath path) => _collections.TryGetValue(path, out var answer) ? answer : CollectionCountLookup.Absent;
 }

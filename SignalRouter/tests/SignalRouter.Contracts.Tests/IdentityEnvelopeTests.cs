@@ -10,38 +10,22 @@ public sealed class IdentityEnvelopeTests
     [Test]
     public void ContinuationCausalityCarriesAllThreeBindingComponents()
     {
-        var link = new ContinuationLink(
-            TestData.Request("parent"),
-            0,
-            TestData.Fingerprint("child")
-        );
+        var link = new ContinuationLink(TestData.Request("parent"), 0, TestData.Fingerprint("child"));
         var causality = Causality.OfContinuation(link);
 
         Assert.That(causality.Kind, Is.EqualTo(CausalityKind.Continuation));
         Assert.That(causality.Continuation, Is.EqualTo(link));
-        Assert.That(
-            causality.Continuation!.Value.ParentRequestId,
-            Is.EqualTo(TestData.Request("parent"))
-        );
+        Assert.That(causality.Continuation!.Value.ParentRequestId, Is.EqualTo(TestData.Request("parent")));
         Assert.That(causality.Continuation!.Value.ContinuationOrdinal, Is.EqualTo(0));
-        Assert.That(
-            causality.Continuation!.Value.Fingerprint,
-            Is.EqualTo(TestData.Fingerprint("child"))
-        );
+        Assert.That(causality.Continuation!.Value.Fingerprint, Is.EqualTo(TestData.Fingerprint("child")));
     }
 
     [Test]
     public void ContinuationLinkRejectsMissingComponents()
     {
-        AssertEx.Throws<ArgumentException>(() =>
-            _ = new ContinuationLink(default, 0, TestData.Fingerprint("child"))
-        );
-        AssertEx.Throws<ArgumentOutOfRangeException>(() =>
-            _ = new ContinuationLink(TestData.Request("parent"), -1, TestData.Fingerprint("child"))
-        );
-        AssertEx.Throws<ArgumentException>(() =>
-            _ = new ContinuationLink(TestData.Request("parent"), 0, default)
-        );
+        AssertEx.Throws<ArgumentException>(() => _ = new ContinuationLink(default, 0, TestData.Fingerprint("child")));
+        AssertEx.Throws<ArgumentOutOfRangeException>(() => _ = new ContinuationLink(TestData.Request("parent"), -1, TestData.Fingerprint("child")));
+        AssertEx.Throws<ArgumentException>(() => _ = new ContinuationLink(TestData.Request("parent"), 0, default));
         AssertEx.Throws<ArgumentException>(() => Causality.OfContinuation(default));
     }
 
@@ -56,12 +40,7 @@ public sealed class IdentityEnvelopeTests
     [Test]
     public void EnvelopeCarriesFourOrthogonalFields()
     {
-        var envelope = new IdentityEnvelope(
-            new Principal(Principal.WellKnownKinds.LocalUser, "user-1"),
-            IngressPath.PhysicalInput,
-            Provenance.HumanDirected,
-            Causality.Root()
-        );
+        var envelope = new IdentityEnvelope(new Principal(Principal.WellKnownKinds.LocalUser, "user-1"), IngressPath.PhysicalInput, Provenance.HumanDirected, Causality.Root());
 
         Assert.That(envelope.Principal.Kind, Is.EqualTo("LocalUser"));
         Assert.That(envelope.Ingress, Is.EqualTo(IngressPath.PhysicalInput));
@@ -72,30 +51,9 @@ public sealed class IdentityEnvelopeTests
     [Test]
     public void EnvelopeRejectsMissingFields()
     {
-        AssertEx.Throws<ArgumentNullException>(() =>
-            _ = new IdentityEnvelope(
-                null!,
-                IngressPath.InProcessApi,
-                Provenance.Automation,
-                Causality.Root()
-            )
-        );
-        AssertEx.Throws<ArgumentException>(() =>
-            _ = new IdentityEnvelope(
-                new Principal("AgentSession", "a"),
-                default,
-                Provenance.Automation,
-                Causality.Root()
-            )
-        );
-        AssertEx.Throws<ArgumentNullException>(() =>
-            _ = new IdentityEnvelope(
-                new Principal("AgentSession", "a"),
-                IngressPath.InProcessApi,
-                Provenance.Automation,
-                null!
-            )
-        );
+        AssertEx.Throws<ArgumentNullException>(() => _ = new IdentityEnvelope(null!, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()));
+        AssertEx.Throws<ArgumentException>(() => _ = new IdentityEnvelope(new Principal("AgentSession", "a"), default, Provenance.Automation, Causality.Root()));
+        AssertEx.Throws<ArgumentNullException>(() => _ = new IdentityEnvelope(new Principal("AgentSession", "a"), IngressPath.InProcessApi, Provenance.Automation, null!));
     }
 
     [Test]

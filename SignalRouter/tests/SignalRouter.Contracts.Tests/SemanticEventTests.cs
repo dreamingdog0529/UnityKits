@@ -29,10 +29,7 @@ public sealed class SemanticEventTests
         Assert.That(EventKind.EffectPermitted.Value, Is.EqualTo("EffectPermitted"));
         Assert.That(EventKind.EffectFenceReached.Value, Is.EqualTo("EffectFenceReached"));
         Assert.That(EventKind.TerminalCommitted.Value, Is.EqualTo("TerminalCommitted"));
-        Assert.That(
-            EventKind.SourcePublicationAdopted.Value,
-            Is.EqualTo("SourcePublicationAdopted")
-        );
+        Assert.That(EventKind.SourcePublicationAdopted.Value, Is.EqualTo("SourcePublicationAdopted"));
         Assert.That(EventKind.PredicateArmed.Value, Is.EqualTo("PredicateArmed"));
         Assert.That(EventKind.PredicateResolved.Value, Is.EqualTo("PredicateResolved"));
         Assert.That(EventKind.AssertionEvaluated.Value, Is.EqualTo("AssertionEvaluated"));
@@ -40,50 +37,24 @@ public sealed class SemanticEventTests
         Assert.That(EventKind.ContaminationObserved.Value, Is.EqualTo("ContaminationObserved"));
         Assert.That(EventKind.IncarnationLifecycle.Value, Is.EqualTo("IncarnationLifecycle"));
         Assert.That(EventKind.TraceGap.Value, Is.EqualTo("TraceGap"));
-        Assert.That(
-            new EventKind("AdapterDefinedKind").IsDefault,
-            Is.False,
-            "the vocabulary is open"
-        );
+        Assert.That(new EventKind("AdapterDefinedKind").IsDefault, Is.False, "the vocabulary is open");
     }
 
     [Test]
     public void IdentifierParticipationIsPerKindNeverUniversal()
     {
-        var mutationEvent = new SemanticEvent(
-            EventKind.Admitted,
-            TestData.Incarnation,
-            EventCausation.OfRequest(TestData.Request("r1")),
-            request: TestData.Request("r1"),
-            order: new LogicalOrder(1)
-        );
+        var mutationEvent = new SemanticEvent(EventKind.Admitted, TestData.Incarnation, EventCausation.OfRequest(TestData.Request("r1")), request: TestData.Request("r1"), order: new LogicalOrder(1));
         Assert.That(mutationEvent.Operation, Is.Null);
 
-        var waitEvent = new SemanticEvent(
-            EventKind.PredicateArmed,
-            TestData.Incarnation,
-            EventCausation.None,
-            operation: TestData.Operation("op1")
-        );
+        var waitEvent = new SemanticEvent(EventKind.PredicateArmed, TestData.Incarnation, EventCausation.None, operation: TestData.Operation("op1"));
         Assert.That(waitEvent.Request, Is.Null);
     }
 
     [Test]
     public void EventsRejectDefaultComponentsAndFreeTextDetails()
     {
-        AssertEx.Throws<ArgumentException>(() =>
-            _ = new SemanticEvent(default, TestData.Incarnation, EventCausation.None)
-        );
-        AssertEx.Throws<ArgumentException>(() =>
-            _ = new SemanticEvent(EventKind.Admitted, default, EventCausation.None)
-        );
-        AssertEx.Throws<ArgumentException>(() =>
-            _ = new SemanticEvent(
-                EventKind.Admitted,
-                TestData.Incarnation,
-                EventCausation.None,
-                detailCode: "free text with spaces"
-            )
-        );
+        AssertEx.Throws<ArgumentException>(() => _ = new SemanticEvent(default, TestData.Incarnation, EventCausation.None));
+        AssertEx.Throws<ArgumentException>(() => _ = new SemanticEvent(EventKind.Admitted, default, EventCausation.None));
+        AssertEx.Throws<ArgumentException>(() => _ = new SemanticEvent(EventKind.Admitted, TestData.Incarnation, EventCausation.None, detailCode: "free text with spaces"));
     }
 }

@@ -21,18 +21,13 @@ namespace SignalRouter.Kernel
             this._request = request;
         }
 
-        internal static LeaseOwner Of(OperationId operation) =>
-            new LeaseOwner(OperationKind, operation, default);
+        internal static LeaseOwner Of(OperationId operation) => new LeaseOwner(OperationKind, operation, default);
 
-        internal static LeaseOwner OfRequest(RequestId request) =>
-            new LeaseOwner(RequestKind, default, request);
+        internal static LeaseOwner OfRequest(RequestId request) => new LeaseOwner(RequestKind, default, request);
 
         internal static LeaseOwner Timeline => new LeaseOwner(TimelineKind, default, default);
 
-        public bool Equals(LeaseOwner other) =>
-            _kind == other._kind
-            && _operation.Equals(other._operation)
-            && _request.Equals(other._request);
+        public bool Equals(LeaseOwner other) => _kind == other._kind && _operation.Equals(other._operation) && _request.Equals(other._request);
 
         public override bool Equals(object? obj) => obj is LeaseOwner other && Equals(other);
 
@@ -82,13 +77,11 @@ namespace SignalRouter.Kernel
 
             internal ContentId Id { get; }
 
-            public bool Equals(StoreKey other) =>
-                Domain.Equals(other.Domain) && Id.Equals(other.Id);
+            public bool Equals(StoreKey other) => Domain.Equals(other.Domain) && Id.Equals(other.Id);
 
             public override bool Equals(object? obj) => obj is StoreKey other && Equals(other);
 
-            public override int GetHashCode() =>
-                ContractGrammar.CombineHashes(Domain.GetHashCode(), Id.GetHashCode());
+            public override int GetHashCode() => ContractGrammar.CombineHashes(Domain.GetHashCode(), Id.GetHashCode());
         }
 
         private readonly Dictionary<StoreKey, Entry> _entries = new Dictionary<StoreKey, Entry>();
@@ -97,8 +90,7 @@ namespace SignalRouter.Kernel
         // Entry.Pins と正確に歩調を合わせているので、ReleaseOwner が触るのはその所有者
         // 自身のリースだけです。無関係な、保持された blob を走査することは決してありません
         // （performance.md §2、比例性）。
-        private readonly Dictionary<LeaseOwner, HashSet<StoreKey>> _ownerLeases =
-            new Dictionary<LeaseOwner, HashSet<StoreKey>>();
+        private readonly Dictionary<LeaseOwner, HashSet<StoreKey>> _ownerLeases = new Dictionary<LeaseOwner, HashSet<StoreKey>>();
 
         private readonly int _maxBlobBytes;
         private readonly long _maxTotalBytes;
@@ -115,12 +107,7 @@ namespace SignalRouter.Kernel
 
         internal int Count => _entries.Count;
 
-        internal PutAnswer TryPut(
-            SecurityDomainId domain,
-            ContentId id,
-            ObservationMaterialization blob,
-            int exactBytes
-        )
+        internal PutAnswer TryPut(SecurityDomainId domain, ContentId id, ObservationMaterialization blob, int exactBytes)
         {
             if (exactBytes > _maxBlobBytes)
             {
@@ -148,11 +135,7 @@ namespace SignalRouter.Kernel
             return PutAnswer.Retained;
         }
 
-        internal bool TryGet(
-            SecurityDomainId domain,
-            ContentId id,
-            out ObservationMaterialization blob
-        )
+        internal bool TryGet(SecurityDomainId domain, ContentId id, out ObservationMaterialization blob)
         {
             if (_entries.TryGetValue(new StoreKey(domain, id), out var entry))
             {
@@ -165,11 +148,9 @@ namespace SignalRouter.Kernel
             return false;
         }
 
-        internal bool Contains(SecurityDomainId domain, ContentId id) =>
-            _entries.ContainsKey(new StoreKey(domain, id));
+        internal bool Contains(SecurityDomainId domain, ContentId id) => _entries.ContainsKey(new StoreKey(domain, id));
 
-        internal bool IsPinned(SecurityDomainId domain, ContentId id) =>
-            _entries.TryGetValue(new StoreKey(domain, id), out var entry) && entry.Pins.Count > 0;
+        internal bool IsPinned(SecurityDomainId domain, ContentId id) => _entries.TryGetValue(new StoreKey(domain, id), out var entry) && entry.Pins.Count > 0;
 
         internal bool TryPin(SecurityDomainId domain, ContentId id, LeaseOwner owner)
         {
@@ -198,10 +179,7 @@ namespace SignalRouter.Kernel
         internal void Release(SecurityDomainId domain, ContentId id, LeaseOwner owner)
         {
             var key = new StoreKey(domain, id);
-            if (
-                !_entries.TryGetValue(key, out var entry)
-                || !entry.Pins.TryGetValue(owner, out var count)
-            )
+            if (!_entries.TryGetValue(key, out var entry) || !entry.Pins.TryGetValue(owner, out var count))
             {
                 return;
             }
@@ -265,9 +243,7 @@ namespace SignalRouter.Kernel
                 }
             }
 
-            evictable.Sort(
-                (left, right) => left.Value.InsertOrder.CompareTo(right.Value.InsertOrder)
-            );
+            evictable.Sort((left, right) => left.Value.InsertOrder.CompareTo(right.Value.InsertOrder));
             var freed = 0L;
             foreach (var pair in evictable)
             {

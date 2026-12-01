@@ -14,11 +14,7 @@ namespace SignalRouter.Codec.Recording
                 InteractionOutcome.Faulted => "Faulted",
                 InteractionOutcome.Cancelled => "Cancelled",
                 InteractionOutcome.OutcomeUnknown => "OutcomeUnknown",
-                _ => throw new CodecFormatException(
-                    "UnknownReasonCode",
-                    -1,
-                    "Unencodable interaction outcome."
-                ),
+                _ => throw new CodecFormatException("UnknownReasonCode", -1, "Unencodable interaction outcome."),
             };
 
         private static InteractionOutcome OutcomeOf(string code, int position) =>
@@ -29,11 +25,7 @@ namespace SignalRouter.Codec.Recording
                 "Faulted" => InteractionOutcome.Faulted,
                 "Cancelled" => InteractionOutcome.Cancelled,
                 "OutcomeUnknown" => InteractionOutcome.OutcomeUnknown,
-                _ => throw new CodecFormatException(
-                    "UnknownReasonCode",
-                    position,
-                    "Unknown interaction outcome code."
-                ),
+                _ => throw new CodecFormatException("UnknownReasonCode", position, "Unknown interaction outcome code."),
             };
 
         private static string CodeOf(CancellationPhase value) =>
@@ -42,11 +34,7 @@ namespace SignalRouter.Codec.Recording
                 CancellationPhase.BeforeEffect => "BeforeEffect",
                 CancellationPhase.DuringEffect => "DuringEffect",
                 CancellationPhase.AfterEffect => "AfterEffect",
-                _ => throw new CodecFormatException(
-                    "UnknownReasonCode",
-                    -1,
-                    "Unencodable cancellation phase."
-                ),
+                _ => throw new CodecFormatException("UnknownReasonCode", -1, "Unencodable cancellation phase."),
             };
 
         private static CancellationPhase PhaseOf(string code, int position) =>
@@ -55,11 +43,7 @@ namespace SignalRouter.Codec.Recording
                 "BeforeEffect" => CancellationPhase.BeforeEffect,
                 "DuringEffect" => CancellationPhase.DuringEffect,
                 "AfterEffect" => CancellationPhase.AfterEffect,
-                _ => throw new CodecFormatException(
-                    "UnknownReasonCode",
-                    position,
-                    "Unknown cancellation phase code."
-                ),
+                _ => throw new CodecFormatException("UnknownReasonCode", position, "Unknown cancellation phase code."),
             };
 
         private static string CodeOf(PredicateResolution value) =>
@@ -70,11 +54,7 @@ namespace SignalRouter.Codec.Recording
                 PredicateResolution.Cancelled => "Cancelled",
                 PredicateResolution.Faulted => "Faulted",
                 PredicateResolution.Unknown => "Unknown",
-                _ => throw new CodecFormatException(
-                    "UnknownReasonCode",
-                    -1,
-                    "Unencodable predicate resolution."
-                ),
+                _ => throw new CodecFormatException("UnknownReasonCode", -1, "Unencodable predicate resolution."),
             };
 
         private static PredicateResolution ResolutionOf(string code, int position) =>
@@ -85,11 +65,7 @@ namespace SignalRouter.Codec.Recording
                 "Cancelled" => PredicateResolution.Cancelled,
                 "Faulted" => PredicateResolution.Faulted,
                 "Unknown" => PredicateResolution.Unknown,
-                _ => throw new CodecFormatException(
-                    "UnknownReasonCode",
-                    position,
-                    "Unknown predicate resolution code."
-                ),
+                _ => throw new CodecFormatException("UnknownReasonCode", position, "Unknown predicate resolution code."),
             };
 
         private static string CodeOf(PostconditionResult value) =>
@@ -99,11 +75,7 @@ namespace SignalRouter.Codec.Recording
                 PostconditionResult.False => "False",
                 PostconditionResult.TimedOut => "TimedOut",
                 PostconditionResult.Unknown => "Unknown",
-                _ => throw new CodecFormatException(
-                    "UnknownReasonCode",
-                    -1,
-                    "Unencodable postcondition result."
-                ),
+                _ => throw new CodecFormatException("UnknownReasonCode", -1, "Unencodable postcondition result."),
             };
 
         private static PostconditionResult PostconditionOf(string code, int position) =>
@@ -113,11 +85,7 @@ namespace SignalRouter.Codec.Recording
                 "False" => PostconditionResult.False,
                 "TimedOut" => PostconditionResult.TimedOut,
                 "Unknown" => PostconditionResult.Unknown,
-                _ => throw new CodecFormatException(
-                    "UnknownReasonCode",
-                    position,
-                    "Unknown postcondition code."
-                ),
+                _ => throw new CodecFormatException("UnknownReasonCode", position, "Unknown postcondition code."),
             };
 
         private static string CodeOf(Provenance value) =>
@@ -126,11 +94,7 @@ namespace SignalRouter.Codec.Recording
                 Provenance.HumanDirected => "HumanDirected",
                 Provenance.Automation => "Automation",
                 Provenance.Unknown => "Unknown",
-                _ => throw new CodecFormatException(
-                    "UnknownReasonCode",
-                    -1,
-                    "Unencodable provenance."
-                ),
+                _ => throw new CodecFormatException("UnknownReasonCode", -1, "Unencodable provenance."),
             };
 
         private static Provenance ProvenanceOf(string code, int position) =>
@@ -139,11 +103,7 @@ namespace SignalRouter.Codec.Recording
                 "HumanDirected" => Provenance.HumanDirected,
                 "Automation" => Provenance.Automation,
                 "Unknown" => Provenance.Unknown,
-                _ => throw new CodecFormatException(
-                    "UnknownReasonCode",
-                    position,
-                    "Unknown provenance code."
-                ),
+                _ => throw new CodecFormatException("UnknownReasonCode", position, "Unknown provenance code."),
             };
 
         internal static void WriteTimeline(ref PayloadWriter writer, TimelineRecord entry)
@@ -160,11 +120,7 @@ namespace SignalRouter.Codec.Recording
                     writer.WriteInt64(entry.DroppedCount);
                     break;
                 default:
-                    throw new CodecFormatException(
-                        "UnknownReasonCode",
-                        -1,
-                        "Unencodable timeline kind."
-                    );
+                    throw new CodecFormatException("UnknownReasonCode", -1, "Unencodable timeline kind.");
             }
         }
 
@@ -176,10 +132,7 @@ namespace SignalRouter.Codec.Recording
                 case TimelineRecordKinds.WaitPoll:
                 {
                     var operation = new OperationId(reader.ReadString());
-                    var predicate = new PredicateContractRef(
-                        new PredicateContractId(reader.ReadString()),
-                        ReadVersion(reader)
-                    );
+                    var predicate = new PredicateContractRef(new PredicateContractId(reader.ReadString()), ReadVersion(reader));
                     var revision = new SourceRevision(unchecked((ulong)reader.ReadInt64()));
                     return TimelineRecord.WaitPoll(operation, predicate, revision);
                 }
@@ -192,19 +145,14 @@ namespace SignalRouter.Codec.Recording
             }
         }
 
-        private static void WriteContract(
-            ref PayloadWriter writer,
-            string id,
-            ContractVersion version
-        )
+        private static void WriteContract(ref PayloadWriter writer, string id, ContractVersion version)
         {
             writer.WriteString(id);
             writer.WriteVaruint(version.Major);
             writer.WriteVaruint(version.Minor);
         }
 
-        private static ContractVersion ReadVersion(PayloadReader reader) =>
-            new ContractVersion(reader.ReadVaruint(), reader.ReadVaruint());
+        private static ContractVersion ReadVersion(PayloadReader reader) => new ContractVersion(reader.ReadVaruint(), reader.ReadVaruint());
 
         internal static void WriteContentId(ref PayloadWriter writer, ContentId id)
         {
@@ -258,11 +206,7 @@ namespace SignalRouter.Codec.Recording
                 default:
                     // 将来の種類は文法を明示的に広げなければなりません。間違った
                     // エンコードへそのまま落ちていくことがあってはいけません。
-                    throw new CodecFormatException(
-                        "UnknownValueTag",
-                        -1,
-                        "Unencodable field value kind."
-                    );
+                    throw new CodecFormatException("UnknownValueTag", -1, "Unencodable field value kind.");
             }
         }
 
@@ -277,18 +221,11 @@ namespace SignalRouter.Codec.Recording
                 "i" => FieldValue.Of(reader.ReadInt64()),
                 "b" => FieldValue.Of(reader.ReadBool()),
                 "f" => FieldValue.Of(reader.ReadFloatBits()),
-                _ => throw new CodecFormatException(
-                    "UnknownValueTag",
-                    position,
-                    "Unknown field value tag."
-                ),
+                _ => throw new CodecFormatException("UnknownValueTag", position, "Unknown field value tag."),
             };
         }
 
-        private static void WriteRecordedArguments(
-            ref PayloadWriter writer,
-            RecordedArguments arguments
-        )
+        private static void WriteRecordedArguments(ref PayloadWriter writer, RecordedArguments arguments)
         {
             writer.WriteVaruint(arguments.Fields.Count);
             for (var i = 0; i < arguments.Fields.Count; i++)
@@ -317,11 +254,7 @@ namespace SignalRouter.Codec.Recording
                 var name = reader.ReadString();
                 if (reader.ReadBool())
                 {
-                    fields[i] = RecordedArgument.OfSecret(
-                        name,
-                        new SecretReference(reader.ReadString()),
-                        new ArgumentDigest(reader.ReadString())
-                    );
+                    fields[i] = RecordedArgument.OfSecret(name, new SecretReference(reader.ReadString()), new ArgumentDigest(reader.ReadString()));
                 }
                 else
                 {
@@ -354,17 +287,8 @@ namespace SignalRouter.Codec.Recording
             return kind switch
             {
                 "key" => TargetReference.ForKey(new AuthorKey(reader.ReadString())),
-                "node" => TargetReference.ForNode(
-                    new NodeRef(
-                        new RuntimeIncarnationId(reader.ReadString()),
-                        unchecked((ulong)reader.ReadInt64())
-                    )
-                ),
-                _ => throw new CodecFormatException(
-                    "UnknownValueTag",
-                    position,
-                    "Unknown target reference kind."
-                ),
+                "node" => TargetReference.ForNode(new NodeRef(new RuntimeIncarnationId(reader.ReadString()), unchecked((ulong)reader.ReadInt64()))),
+                _ => throw new CodecFormatException("UnknownValueTag", position, "Unknown target reference kind."),
             };
         }
 
@@ -381,10 +305,7 @@ namespace SignalRouter.Codec.Recording
 
         private static ResolvedTarget ReadResolvedTarget(PayloadReader reader)
         {
-            var node = new NodeRef(
-                new RuntimeIncarnationId(reader.ReadString()),
-                unchecked((ulong)reader.ReadInt64())
-            );
+            var node = new NodeRef(new RuntimeIncarnationId(reader.ReadString()), unchecked((ulong)reader.ReadInt64()));
             AuthorKey? key = null;
             if (reader.ReadOption())
             {
@@ -429,23 +350,11 @@ namespace SignalRouter.Codec.Recording
                 case "root":
                     return Causality.Root();
                 case "continuation":
-                    return Causality.OfContinuation(
-                        new ContinuationLink(
-                            new RequestId(reader.ReadString()),
-                            reader.ReadVaruint(),
-                            new SemanticFingerprint(reader.ReadString())
-                        )
-                    );
+                    return Causality.OfContinuation(new ContinuationLink(new RequestId(reader.ReadString()), reader.ReadVaruint(), new SemanticFingerprint(reader.ReadString())));
                 case "external":
-                    return Causality.OfExternalTrigger(
-                        reader.ReadOption() ? reader.ReadString() : null
-                    );
+                    return Causality.OfExternalTrigger(reader.ReadOption() ? reader.ReadString() : null);
                 default:
-                    throw new CodecFormatException(
-                        "UnknownValueTag",
-                        position,
-                        "Unknown causality kind."
-                    );
+                    throw new CodecFormatException("UnknownValueTag", position, "Unknown causality kind.");
             }
         }
 
@@ -475,26 +384,14 @@ namespace SignalRouter.Codec.Recording
             {
                 case RecordingOpened opened:
                     WriteContract(ref writer, opened.Profile.Id.Value, opened.Profile.Version);
-                    WriteContract(
-                        ref writer,
-                        opened.RecordView.Id.Value,
-                        opened.RecordView.Version
-                    );
+                    WriteContract(ref writer, opened.RecordView.Id.Value, opened.RecordView.Version);
                     writer.WriteString(opened.RedactionPolicy.Value);
                     writer.WriteVaruint(opened.CompletionBindings.Count);
                     for (var i = 0; i < opened.CompletionBindings.Count; i++)
                     {
                         var binding = opened.CompletionBindings[i];
-                        WriteContract(
-                            ref writer,
-                            binding.Capability.Id.Value,
-                            binding.Capability.Version
-                        );
-                        WriteContract(
-                            ref writer,
-                            binding.Profile.Id.Value,
-                            binding.Profile.Version
-                        );
+                        WriteContract(ref writer, binding.Capability.Id.Value, binding.Capability.Version);
+                        WriteContract(ref writer, binding.Profile.Id.Value, binding.Profile.Version);
                     }
 
                     writer.WriteVaruint(opened.StateSourceContracts.Count);
@@ -502,21 +399,13 @@ namespace SignalRouter.Codec.Recording
                     {
                         var binding = opened.StateSourceContracts[i];
                         writer.WriteString(binding.Key.Value);
-                        WriteContract(
-                            ref writer,
-                            binding.Contract.Id.Value,
-                            binding.Contract.Version
-                        );
+                        WriteContract(ref writer, binding.Contract.Id.Value, binding.Contract.Version);
                     }
 
                     writer.WriteVaruint(opened.PredicateContracts.Count);
                     for (var i = 0; i < opened.PredicateContracts.Count; i++)
                     {
-                        WriteContract(
-                            ref writer,
-                            opened.PredicateContracts[i].Id.Value,
-                            opened.PredicateContracts[i].Version
-                        );
+                        WriteContract(ref writer, opened.PredicateContracts[i].Id.Value, opened.PredicateContracts[i].Version);
                     }
 
                     writer.WriteString(opened.Incarnation.Value);
@@ -527,11 +416,7 @@ namespace SignalRouter.Codec.Recording
                     writer.WriteString(admission.RequestId.Value);
                     writer.WriteInt64(unchecked((long)admission.LogicalOrder.Value));
                     writer.WriteString(admission.Fingerprint.Value);
-                    WriteContract(
-                        ref writer,
-                        admission.Invocation.Contract.Id.Value,
-                        admission.Invocation.Contract.Version
-                    );
+                    WriteContract(ref writer, admission.Invocation.Contract.Id.Value, admission.Invocation.Contract.Version);
                     WriteTarget(ref writer, admission.Invocation.Target);
                     writer.WriteString(admission.Invocation.Arguments.Value);
                     WriteRecordedArguments(ref writer, admission.Arguments);
@@ -569,11 +454,7 @@ namespace SignalRouter.Codec.Recording
                     if (terminal.CompletionEvidence != null)
                     {
                         var completion = terminal.CompletionEvidence;
-                        WriteContract(
-                            ref writer,
-                            completion.Profile.Id.Value,
-                            completion.Profile.Version
-                        );
+                        WriteContract(ref writer, completion.Profile.Id.Value, completion.Profile.Version);
                         writer.WriteString(completion.Kind.Value);
                         writer.WriteOption(!completion.PayloadDigest.IsDefault);
                         if (!completion.PayloadDigest.IsDefault)
@@ -672,11 +553,7 @@ namespace SignalRouter.Codec.Recording
                     writer.WriteString(assertion.Domain.Value);
                     WriteContentId(ref writer, assertion.Snapshot);
                     writer.WriteBool(assertion.CompleteForScope);
-                    WriteContract(
-                        ref writer,
-                        assertion.Predicate.Id.Value,
-                        assertion.Predicate.Version
-                    );
+                    WriteContract(ref writer, assertion.Predicate.Id.Value, assertion.Predicate.Version);
                     writer.WriteString(assertion.Operands.Value);
                     writer.WriteVaruint(assertion.Clauses.Count);
                     for (var i = 0; i < assertion.Clauses.Count; i++)
@@ -694,11 +571,7 @@ namespace SignalRouter.Codec.Recording
                     }
                     else
                     {
-                        writer.WriteString(
-                            assertion.Outcome.Kind == PredicateEvaluationKind.Satisfied
-                                ? "Satisfied"
-                                : "False"
-                        );
+                        writer.WriteString(assertion.Outcome.Kind == PredicateEvaluationKind.Satisfied ? "Satisfied" : "False");
                     }
 
                     writer.WriteVaruint(assertion.WitnessPaths.Count);
@@ -710,11 +583,7 @@ namespace SignalRouter.Codec.Recording
                     break;
 
                 default:
-                    throw new CodecFormatException(
-                        "UnknownValueTag",
-                        -1,
-                        "Unencodable evidence cut kind."
-                    );
+                    throw new CodecFormatException("UnknownValueTag", -1, "Unencodable evidence cut kind.");
             }
         }
 
@@ -727,65 +596,31 @@ namespace SignalRouter.Codec.Recording
             {
                 case "RecordingOpened":
                 {
-                    var profile = new ReplayComparisonProfileRef(
-                        new ReplayComparisonProfileId(reader.ReadString()),
-                        ReadVersion(reader)
-                    );
-                    var view = new ViewContractRef(
-                        new ViewContractId(reader.ReadString()),
-                        ReadVersion(reader)
-                    );
+                    var profile = new ReplayComparisonProfileRef(new ReplayComparisonProfileId(reader.ReadString()), ReadVersion(reader));
+                    var view = new ViewContractRef(new ViewContractId(reader.ReadString()), ReadVersion(reader));
                     var redaction = new RedactionPolicyId(reader.ReadString());
                     var completionCount = reader.ReadCount(4);
                     var completions = new CompletionBinding[completionCount];
                     for (var i = 0; i < completionCount; i++)
                     {
-                        completions[i] = new CompletionBinding(
-                            new CapabilityContractRef(
-                                new CapabilityContractId(reader.ReadString()),
-                                ReadVersion(reader)
-                            ),
-                            new CompletionProfileRef(
-                                new CompletionProfileId(reader.ReadString()),
-                                ReadVersion(reader)
-                            )
-                        );
+                        completions[i] = new CompletionBinding(new CapabilityContractRef(new CapabilityContractId(reader.ReadString()), ReadVersion(reader)), new CompletionProfileRef(new CompletionProfileId(reader.ReadString()), ReadVersion(reader)));
                     }
 
                     var sourceCount = reader.ReadCount(3);
                     var sources = new StateSourceBinding[sourceCount];
                     for (var i = 0; i < sourceCount; i++)
                     {
-                        sources[i] = new StateSourceBinding(
-                            new StateSourceKey(reader.ReadString()),
-                            new StateSourceContractRef(
-                                new StateSourceContractId(reader.ReadString()),
-                                ReadVersion(reader)
-                            )
-                        );
+                        sources[i] = new StateSourceBinding(new StateSourceKey(reader.ReadString()), new StateSourceContractRef(new StateSourceContractId(reader.ReadString()), ReadVersion(reader)));
                     }
 
                     var predicateCount = reader.ReadCount(3);
                     var predicates = new PredicateContractRef[predicateCount];
                     for (var i = 0; i < predicateCount; i++)
                     {
-                        predicates[i] = new PredicateContractRef(
-                            new PredicateContractId(reader.ReadString()),
-                            ReadVersion(reader)
-                        );
+                        predicates[i] = new PredicateContractRef(new PredicateContractId(reader.ReadString()), ReadVersion(reader));
                     }
 
-                    return new RecordingOpened(
-                        sequence,
-                        profile,
-                        view,
-                        redaction,
-                        ValueArray<CompletionBinding>.From(completions),
-                        ValueArray<StateSourceBinding>.From(sources),
-                        ValueArray<PredicateContractRef>.From(predicates),
-                        new RuntimeIncarnationId(reader.ReadString()),
-                        ReadContentId(reader)
-                    );
+                    return new RecordingOpened(sequence, profile, view, redaction, ValueArray<CompletionBinding>.From(completions), ValueArray<StateSourceBinding>.From(sources), ValueArray<PredicateContractRef>.From(predicates), new RuntimeIncarnationId(reader.ReadString()), ReadContentId(reader));
                 }
 
                 case "AdmissionCut":
@@ -793,36 +628,17 @@ namespace SignalRouter.Codec.Recording
                     var request = new RequestId(reader.ReadString());
                     var order = new LogicalOrder(unchecked((ulong)reader.ReadInt64()));
                     var fingerprint = new SemanticFingerprint(reader.ReadString());
-                    var contract = new CapabilityContractRef(
-                        new CapabilityContractId(reader.ReadString()),
-                        ReadVersion(reader)
-                    );
+                    var contract = new CapabilityContractRef(new CapabilityContractId(reader.ReadString()), ReadVersion(reader));
                     var target = ReadTarget(reader);
                     var digest = new ArgumentDigest(reader.ReadString());
                     var recorded = ReadRecordedArguments(reader);
                     var resolved = ReadResolvedTarget(reader);
                     var envelope = ReadEnvelope(reader);
-                    return new AdmissionCut(
-                        sequence,
-                        request,
-                        order,
-                        fingerprint,
-                        new CapabilityInvocation(contract, target, digest),
-                        recorded,
-                        resolved,
-                        envelope
-                    );
+                    return new AdmissionCut(sequence, request, order, fingerprint, new CapabilityInvocation(contract, target, digest), recorded, resolved, envelope);
                 }
 
                 case "EffectPermit":
-                    return new EffectPermit(
-                        sequence,
-                        new RequestId(reader.ReadString()),
-                        new LogicalOrder(unchecked((ulong)reader.ReadInt64())),
-                        new SourceRevision(unchecked((ulong)reader.ReadInt64())),
-                        ReadContentId(reader),
-                        reader.ReadBool()
-                    );
+                    return new EffectPermit(sequence, new RequestId(reader.ReadString()), new LogicalOrder(unchecked((ulong)reader.ReadInt64())), new SourceRevision(unchecked((ulong)reader.ReadInt64())), ReadContentId(reader), reader.ReadBool());
 
                 case "TerminalCut":
                 {
@@ -847,10 +663,7 @@ namespace SignalRouter.Codec.Recording
                     CompletionEvidence? completion = null;
                     if (reader.ReadOption())
                     {
-                        var profile = new CompletionProfileRef(
-                            new CompletionProfileId(reader.ReadString()),
-                            ReadVersion(reader)
-                        );
+                        var profile = new CompletionProfileRef(new CompletionProfileId(reader.ReadString()), ReadVersion(reader));
                         var kind = new CompletionEvidenceKind(reader.ReadString());
                         var payloadDigest = default(DigestValue);
                         if (reader.ReadOption())
@@ -882,40 +695,17 @@ namespace SignalRouter.Codec.Recording
                         var observed = new LogicalOrder(unchecked((ulong)reader.ReadInt64()));
                         var phasePosition = reader.Position;
                         var phase = PhaseOf(reader.ReadString(), phasePosition);
-                        cancellation = new CancellationEvidence(
-                            requested,
-                            observed,
-                            phase,
-                            reader.ReadString(),
-                            reader.ReadBool(),
-                            reader.ReadBool()
-                        );
+                        cancellation = new CancellationEvidence(requested, observed, phase, reader.ReadString(), reader.ReadBool(), reader.ReadBool());
                     }
 
                     var commitmentCount = reader.ReadCount(2);
                     var commitments = new ContinuationCommitment[commitmentCount];
                     for (var i = 0; i < commitmentCount; i++)
                     {
-                        commitments[i] = new ContinuationCommitment(
-                            reader.ReadVaruint(),
-                            new SemanticFingerprint(reader.ReadString())
-                        );
+                        commitments[i] = new ContinuationCommitment(reader.ReadVaruint(), new SemanticFingerprint(reader.ReadString()));
                     }
 
-                    return new TerminalCut(
-                        sequence,
-                        request,
-                        order,
-                        outcome,
-                        effectPermitted,
-                        afterView,
-                        rejection,
-                        fault,
-                        completion,
-                        postcondition,
-                        cancellation,
-                        ValueArray<ContinuationCommitment>.From(commitments)
-                    );
+                    return new TerminalCut(sequence, request, order, outcome, effectPermitted, afterView, rejection, fault, completion, postcondition, cancellation, ValueArray<ContinuationCommitment>.From(commitments));
                 }
 
                 case "ExternalMutationBarrier":
@@ -931,57 +721,24 @@ namespace SignalRouter.Codec.Recording
                         requests[i] = new RequestId(reader.ReadString());
                     }
 
-                    return new ExternalMutationBarrier(
-                        sequence,
-                        lastClean,
-                        firstObserved,
-                        revision,
-                        hint,
-                        ValueArray<RequestId>.From(requests)
-                    );
+                    return new ExternalMutationBarrier(sequence, lastClean, firstObserved, revision, hint, ValueArray<RequestId>.From(requests));
                 }
 
                 case "PredicateArmed":
-                    return new PredicateArmed(
-                        sequence,
-                        new OperationId(reader.ReadString()),
-                        new PredicateContractRef(
-                            new PredicateContractId(reader.ReadString()),
-                            ReadVersion(reader)
-                        ),
-                        new ArgumentDigest(reader.ReadString()),
-                        new SemanticFingerprint(reader.ReadString()),
-                        new ViewContractRef(
-                            new ViewContractId(reader.ReadString()),
-                            ReadVersion(reader)
-                        ),
-                        reader.ReadString(),
-                        ReadCausality(reader),
-                        new ViewSequence(unchecked((ulong)reader.ReadInt64()))
-                    );
+                    return new PredicateArmed(sequence, new OperationId(reader.ReadString()), new PredicateContractRef(new PredicateContractId(reader.ReadString()), ReadVersion(reader)), new ArgumentDigest(reader.ReadString()), new SemanticFingerprint(reader.ReadString()), new ViewContractRef(new ViewContractId(reader.ReadString()), ReadVersion(reader)), reader.ReadString(), ReadCausality(reader), new ViewSequence(unchecked((ulong)reader.ReadInt64())));
 
                 case "PredicateResolved":
                 {
                     var operation = new OperationId(reader.ReadString());
                     var resolutionPosition = reader.Position;
                     var resolution = ResolutionOf(reader.ReadString(), resolutionPosition);
-                    return new PredicateResolved(
-                        sequence,
-                        operation,
-                        resolution,
-                        ReadContentId(reader),
-                        new ViewSequence(unchecked((ulong)reader.ReadInt64()))
-                    );
+                    return new PredicateResolved(sequence, operation, resolution, ReadContentId(reader), new ViewSequence(unchecked((ulong)reader.ReadInt64())));
                 }
 
                 case "RecordingClosed":
                 {
                     var completed = reader.ReadBool();
-                    var reason = completed
-                        ? RecordingCloseReason.Completed
-                        : RecordingCloseReason.Incomplete(
-                            new IncompleteReason(reader.ReadString())
-                        );
+                    var reason = completed ? RecordingCloseReason.Completed : RecordingCloseReason.Incomplete(new IncompleteReason(reader.ReadString()));
                     var declaredCount = reader.ReadInt64();
                     var finalCheckpoint = ReadContentId(reader);
                     var reachableCount = reader.ReadCount(3);
@@ -991,42 +748,26 @@ namespace SignalRouter.Codec.Recording
                         reachable[i] = ReadContentId(reader);
                     }
 
-                    return new RecordingClosed(
-                        sequence,
-                        reason,
-                        declaredCount,
-                        finalCheckpoint,
-                        ValueArray<ContentId>.From(reachable)
-                    );
+                    return new RecordingClosed(sequence, reason, declaredCount, finalCheckpoint, ValueArray<ContentId>.From(reachable));
                 }
 
                 case "AssertionEvaluated":
                 {
                     var incarnation = new RuntimeIncarnationId(reader.ReadString());
                     var watermark = new SourceRevision(unchecked((ulong)reader.ReadInt64()));
-                    var view = new ViewContractRef(
-                        new ViewContractId(reader.ReadString()),
-                        ReadVersion(reader)
-                    );
+                    var view = new ViewContractRef(new ViewContractId(reader.ReadString()), ReadVersion(reader));
                     var tableVersion = reader.ReadVaruint();
                     var scope = reader.ReadString();
                     var domain = new SecurityDomainId(reader.ReadString());
                     var snapshot = ReadContentId(reader);
                     var complete = reader.ReadBool();
-                    var predicate = new PredicateContractRef(
-                        new PredicateContractId(reader.ReadString()),
-                        ReadVersion(reader)
-                    );
+                    var predicate = new PredicateContractRef(new PredicateContractId(reader.ReadString()), ReadVersion(reader));
                     var operands = new ArgumentDigest(reader.ReadString());
                     var clauseCount = reader.ReadCount(3);
                     var clauses = new ClauseEvaluation[clauseCount];
                     for (var i = 0; i < clauseCount; i++)
                     {
-                        clauses[i] = new ClauseEvaluation(
-                            reader.ReadString(),
-                            reader.ReadString(),
-                            reader.ReadString()
-                        );
+                        clauses[i] = new ClauseEvaluation(reader.ReadString(), reader.ReadString(), reader.ReadString());
                     }
 
                     var outcomePosition = reader.Position;
@@ -1035,14 +776,8 @@ namespace SignalRouter.Codec.Recording
                     {
                         "Satisfied" => PredicateEvaluationOutcome.Satisfied,
                         "False" => PredicateEvaluationOutcome.False,
-                        "Unevaluable" => PredicateEvaluationOutcome.Unevaluable(
-                            new UnevaluableReason(reader.ReadString())
-                        ),
-                        _ => throw new CodecFormatException(
-                            "UnknownReasonCode",
-                            outcomePosition,
-                            "Unknown evaluation outcome code."
-                        ),
+                        "Unevaluable" => PredicateEvaluationOutcome.Unevaluable(new UnevaluableReason(reader.ReadString())),
+                        _ => throw new CodecFormatException("UnknownReasonCode", outcomePosition, "Unknown evaluation outcome code."),
                     };
                     var witnessCount = reader.ReadCount(1);
                     var witnesses = new string[witnessCount];
@@ -1051,30 +786,11 @@ namespace SignalRouter.Codec.Recording
                         witnesses[i] = reader.ReadString();
                     }
 
-                    return new AssertionEvaluated(
-                        sequence,
-                        incarnation,
-                        watermark,
-                        view,
-                        tableVersion,
-                        scope,
-                        domain,
-                        snapshot,
-                        complete,
-                        predicate,
-                        operands,
-                        ValueArray<ClauseEvaluation>.From(clauses),
-                        outcome,
-                        ValueArray<string>.From(witnesses)
-                    );
+                    return new AssertionEvaluated(sequence, incarnation, watermark, view, tableVersion, scope, domain, snapshot, complete, predicate, operands, ValueArray<ClauseEvaluation>.From(clauses), outcome, ValueArray<string>.From(witnesses));
                 }
 
                 default:
-                    throw new CodecFormatException(
-                        "UnknownValueTag",
-                        position,
-                        "Unknown evidence cut code."
-                    );
+                    throw new CodecFormatException("UnknownValueTag", position, "Unknown evidence cut code.");
             }
         }
 
@@ -1145,14 +861,8 @@ namespace SignalRouter.Codec.Recording
 
         internal static ReplayComparisonProfile ReadProfile(PayloadReader reader)
         {
-            var reference = new ReplayComparisonProfileRef(
-                new ReplayComparisonProfileId(reader.ReadString()),
-                ReadVersion(reader)
-            );
-            var view = new ViewContractRef(
-                new ViewContractId(reader.ReadString()),
-                ReadVersion(reader)
-            );
+            var reference = new ReplayComparisonProfileRef(new ReplayComparisonProfileId(reader.ReadString()), ReadVersion(reader));
+            var view = new ViewContractRef(new ViewContractId(reader.ReadString()), ReadVersion(reader));
             var scope = reader.ReadString();
             var redaction = new RedactionPolicyId(reader.ReadString());
             var matching = reader.ReadString();
@@ -1168,10 +878,7 @@ namespace SignalRouter.Codec.Recording
             var sourceRules = new ComparedSourceRule[sourceCount];
             for (var i = 0; i < sourceCount; i++)
             {
-                sourceRules[i] = new ComparedSourceRule(
-                    new StateSourceKey(reader.ReadString()),
-                    ReadStrings(reader)
-                );
+                sourceRules[i] = new ComparedSourceRule(new StateSourceKey(reader.ReadString()), ReadStrings(reader));
             }
 
             var itemKeyCount = reader.ReadCount(2);
@@ -1192,11 +899,7 @@ namespace SignalRouter.Codec.Recording
                     "Ordered" => CollectionComparison.Ordered,
                     "Set" => CollectionComparison.Set,
                     "Multiset" => CollectionComparison.Multiset,
-                    _ => throw new CodecFormatException(
-                        "UnknownReasonCode",
-                        comparisonPosition,
-                        "Unknown collection comparison code."
-                    ),
+                    _ => throw new CodecFormatException("UnknownReasonCode", comparisonPosition, "Unknown collection comparison code."),
                 };
                 collectionRules[i] = new CollectionRule(path, comparison);
             }
@@ -1205,10 +908,7 @@ namespace SignalRouter.Codec.Recording
             var normalizationRules = new NormalizationRule[normalizationCount];
             for (var i = 0; i < normalizationCount; i++)
             {
-                normalizationRules[i] = new NormalizationRule(
-                    reader.ReadString(),
-                    reader.ReadString()
-                );
+                normalizationRules[i] = new NormalizationRule(reader.ReadString(), reader.ReadString());
             }
 
             var requireComplete = reader.ReadBool();
@@ -1226,21 +926,7 @@ namespace SignalRouter.Codec.Recording
                 versions[i] = ReadVersion(reader);
             }
 
-            return new ReplayComparisonProfile(
-                reference,
-                view,
-                scope,
-                redaction,
-                matching,
-                ValueArray<ComparedNodeRule>.From(nodeRules),
-                ValueArray<ComparedSourceRule>.From(sourceRules),
-                ValueArray<ItemKeyRule>.From(itemKeyRules),
-                ValueArray<CollectionRule>.From(collectionRules),
-                ValueArray<NormalizationRule>.From(normalizationRules),
-                requireComplete,
-                ValueArray<ExtensionPolicy>.From(extensions),
-                ValueArray<ContractVersion>.From(versions)
-            );
+            return new ReplayComparisonProfile(reference, view, scope, redaction, matching, ValueArray<ComparedNodeRule>.From(nodeRules), ValueArray<ComparedSourceRule>.From(sourceRules), ValueArray<ItemKeyRule>.From(itemKeyRules), ValueArray<CollectionRule>.From(collectionRules), ValueArray<NormalizationRule>.From(normalizationRules), requireComplete, ValueArray<ExtensionPolicy>.From(extensions), ValueArray<ContractVersion>.From(versions));
         }
 
         private static void WriteStrings(ref PayloadWriter writer, ValueArray<string> values)
@@ -1276,11 +962,7 @@ namespace SignalRouter.Codec.Recording
                 EvidenceCutKind.PredicateResolved => "PredicateResolved",
                 EvidenceCutKind.RecordingClosed => "RecordingClosed",
                 EvidenceCutKind.AssertionEvaluated => "AssertionEvaluated",
-                _ => throw new CodecFormatException(
-                    "UnknownValueTag",
-                    -1,
-                    "Unencodable evidence cut kind."
-                ),
+                _ => throw new CodecFormatException("UnknownValueTag", -1, "Unencodable evidence cut kind."),
             };
     }
 }

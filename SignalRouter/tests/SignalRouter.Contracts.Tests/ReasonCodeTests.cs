@@ -12,10 +12,7 @@ public sealed class ReasonCodeTests
         Assert.That(RejectionReason.CapacityExhausted.Value, Is.EqualTo("CapacityExhausted"));
         Assert.That(RejectionReason.ReentrantDispatch.Value, Is.EqualTo("ReentrantDispatch"));
         Assert.That(RejectionReason.TargetNotFound.Value, Is.EqualTo("TargetNotFound"));
-        Assert.That(
-            RejectionReason.CapabilityUnavailable.Value,
-            Is.EqualTo("CapabilityUnavailable")
-        );
+        Assert.That(RejectionReason.CapabilityUnavailable.Value, Is.EqualTo("CapabilityUnavailable"));
         Assert.That(RejectionReason.PreconditionFailed.Value, Is.EqualTo("PreconditionFailed"));
         Assert.That(RejectionReason.IncarnationMismatch.Value, Is.EqualTo("IncarnationMismatch"));
         Assert.That(RejectionReason.UnkeyedTarget.Value, Is.EqualTo("UnkeyedTarget"));
@@ -37,15 +34,9 @@ public sealed class ReasonCodeTests
     [Test]
     public void IncomparableReservesExactlyTheSpecCodes()
     {
-        Assert.That(
-            IncomparableReason.UnsupportedProfileVersion.Value,
-            Is.EqualTo("UnsupportedProfileVersion")
-        );
+        Assert.That(IncomparableReason.UnsupportedProfileVersion.Value, Is.EqualTo("UnsupportedProfileVersion"));
         Assert.That(IncomparableReason.Incompleteness.Value, Is.EqualTo("Incompleteness"));
-        Assert.That(
-            IncomparableReason.UnknownMandatoryExtension.Value,
-            Is.EqualTo("UnknownMandatoryExtension")
-        );
+        Assert.That(IncomparableReason.UnknownMandatoryExtension.Value, Is.EqualTo("UnknownMandatoryExtension"));
         Assert.That(IncomparableReason.MissingMigration.Value, Is.EqualTo("MissingMigration"));
         Assert.That(IncomparableReason.Contamination.Value, Is.EqualTo("Contamination"));
         Assert.That(IncomparableReason.CancellationTiming.Value, Is.EqualTo("CancellationTiming"));
@@ -69,24 +60,14 @@ public sealed class ReasonCodeTests
     {
         var mapped = IncomparableReason.FromUnevaluable(UnevaluableReason.Redacted);
         Assert.That(mapped.Value, Is.EqualTo("Redacted"));
-        Assert.That(
-            mapped.IsCanonical,
-            Is.True,
-            "every Unevaluable reason is a valid Incomparable reason"
-        );
-        Assert.That(
-            IncomparableReason.FromUnevaluable(UnevaluableReason.Stale).Value,
-            Is.EqualTo(UnevaluableReason.Stale.Value)
-        );
+        Assert.That(mapped.IsCanonical, Is.True, "every Unevaluable reason is a valid Incomparable reason");
+        Assert.That(IncomparableReason.FromUnevaluable(UnevaluableReason.Stale).Value, Is.EqualTo(UnevaluableReason.Stale.Value));
     }
 
     [Test]
     public void FaultCodeReservesThePostconditionAndEvidenceFailureCodes()
     {
-        Assert.That(
-            FaultCode.CompletionPostconditionNotSatisfied.Value,
-            Is.EqualTo("CompletionPostconditionNotSatisfied")
-        );
+        Assert.That(FaultCode.CompletionPostconditionNotSatisfied.Value, Is.EqualTo("CompletionPostconditionNotSatisfied"));
         Assert.That(FaultCode.EvidenceUnavailable.Value, Is.EqualTo("EvidenceUnavailable"));
         Assert.That(new FaultCode("AppSpecificFault").IsReserved, Is.False);
     }

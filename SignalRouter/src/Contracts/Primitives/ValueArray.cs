@@ -71,10 +71,7 @@ namespace SignalRouter.Contracts
             {
                 if (item == null)
                 {
-                    throw new ArgumentException(
-                        "ValueArray elements must not be null.",
-                        nameof(source)
-                    );
+                    throw new ArgumentException("ValueArray elements must not be null.", nameof(source));
                 }
             }
 
@@ -83,8 +80,7 @@ namespace SignalRouter.Contracts
 
         public Enumerator GetEnumerator() => new Enumerator(_items);
 
-        IEnumerator<T> IEnumerable<T>.GetEnumerator() =>
-            ((IEnumerable<T>)(_items ?? Array.Empty<T>())).GetEnumerator();
+        IEnumerator<T> IEnumerable<T>.GetEnumerator() => ((IEnumerable<T>)(_items ?? Array.Empty<T>())).GetEnumerator();
 
         IEnumerator IEnumerable.GetEnumerator() => (_items ?? Array.Empty<T>()).GetEnumerator();
 
@@ -126,21 +122,16 @@ namespace SignalRouter.Contracts
             {
                 foreach (var item in array)
                 {
-                    hash = ContractGrammar.CombineHashes(
-                        hash,
-                        item == null ? 0 : comparer.GetHashCode(item)
-                    );
+                    hash = ContractGrammar.CombineHashes(hash, item == null ? 0 : comparer.GetHashCode(item));
                 }
             }
 
             return hash;
         }
 
-        public static bool operator ==(ValueArray<T> left, ValueArray<T> right) =>
-            left.Equals(right);
+        public static bool operator ==(ValueArray<T> left, ValueArray<T> right) => left.Equals(right);
 
-        public static bool operator !=(ValueArray<T> left, ValueArray<T> right) =>
-            !left.Equals(right);
+        public static bool operator !=(ValueArray<T> left, ValueArray<T> right) => !left.Equals(right);
 
         public struct Enumerator
         {

@@ -9,18 +9,7 @@ namespace SignalRouter.Kernel
     {
         private readonly struct TraceEntry
         {
-            internal TraceEntry(
-                EventKind kind,
-                RuntimeIncarnationId incarnation,
-                EventCausation causation,
-                RequestId? request,
-                OperationId? operation,
-                LogicalOrder? order,
-                SourceRevision? revision,
-                string? detailCode,
-                int gapDroppedCount,
-                int estimatedBytes
-            )
+            internal TraceEntry(EventKind kind, RuntimeIncarnationId incarnation, EventCausation causation, RequestId? request, OperationId? operation, LogicalOrder? order, SourceRevision? revision, string? detailCode, int gapDroppedCount, int estimatedBytes)
             {
                 Kind = kind;
                 Incarnation = incarnation;
@@ -72,10 +61,7 @@ namespace SignalRouter.Kernel
         {
             if (capacity < 2)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(capacity),
-                    "The ring holds at least an event and a gap marker."
-                );
+                throw new ArgumentOutOfRangeException(nameof(capacity), "The ring holds at least an event and a gap marker.");
             }
 
             if (byteCapacity < 1)
@@ -106,28 +92,10 @@ namespace SignalRouter.Kernel
                 throw new ArgumentNullException(nameof(semanticEvent));
             }
 
-            Emit(
-                semanticEvent.Kind,
-                semanticEvent.Incarnation,
-                semanticEvent.Causation,
-                semanticEvent.Request,
-                semanticEvent.Operation,
-                semanticEvent.Order,
-                semanticEvent.Revision,
-                semanticEvent.DetailCode
-            );
+            Emit(semanticEvent.Kind, semanticEvent.Incarnation, semanticEvent.Causation, semanticEvent.Request, semanticEvent.Operation, semanticEvent.Order, semanticEvent.Revision, semanticEvent.DetailCode);
         }
 
-        internal void Emit(
-            EventKind kind,
-            RuntimeIncarnationId incarnation,
-            EventCausation causation,
-            RequestId? request = null,
-            OperationId? operation = null,
-            LogicalOrder? order = null,
-            SourceRevision? revision = null,
-            string? detailCode = null
-        )
+        internal void Emit(EventKind kind, RuntimeIncarnationId incarnation, EventCausation causation, RequestId? request = null, OperationId? operation = null, LogicalOrder? order = null, SourceRevision? revision = null, string? detailCode = null)
         {
             if (kind.IsDefault)
             {
@@ -136,10 +104,7 @@ namespace SignalRouter.Kernel
 
             if (incarnation.IsDefault)
             {
-                throw new ArgumentException(
-                    "Event requires a non-default incarnation.",
-                    nameof(incarnation)
-                );
+                throw new ArgumentException("Event requires a non-default incarnation.", nameof(incarnation));
             }
 
             if (detailCode != null)
@@ -159,13 +124,7 @@ namespace SignalRouter.Kernel
                 var virtualBytes = _approximateBytes + estimated;
                 var overLimit = virtualCount > _capacity || virtualBytes > _byteCapacity;
                 var droppedNow = 0;
-                while (
-                    overLimit
-                    && (
-                        virtualCount > _capacity - 1
-                        || virtualBytes > _byteCapacity - GapReservedBytes
-                    )
-                )
+                while (overLimit && (virtualCount > _capacity - 1 || virtualBytes > _byteCapacity - GapReservedBytes))
                 {
                     if (virtualCount == 1)
                     {
@@ -193,18 +152,7 @@ namespace SignalRouter.Kernel
                 if (droppedNow > 0)
                 {
                     _totalDropped += droppedNow;
-                    var gap = new TraceEntry(
-                        EventKind.TraceGap,
-                        incarnation,
-                        EventCausation.None,
-                        request: null,
-                        operation: null,
-                        order: null,
-                        revision: null,
-                        detailCode: null,
-                        gapDroppedCount: droppedNow,
-                        EstimateBytes(EventKind.TraceGap, incarnation, GapDetailLength(droppedNow))
-                    );
+                    var gap = new TraceEntry(EventKind.TraceGap, incarnation, EventCausation.None, request: null, operation: null, order: null, revision: null, detailCode: null, gapDroppedCount: droppedNow, EstimateBytes(EventKind.TraceGap, incarnation, GapDetailLength(droppedNow)));
 
                     // マーカーは欠落した地点に立ちます。保持している末尾の手前、
                     // 追い出しでちょうど空いたスロットです。
@@ -214,18 +162,7 @@ namespace SignalRouter.Kernel
                     _approximateBytes += gap.EstimatedBytes;
                 }
 
-                _slots[(_head + _count) % _capacity] = new TraceEntry(
-                    kind,
-                    incarnation,
-                    causation,
-                    request,
-                    operation,
-                    order,
-                    revision,
-                    detailCode,
-                    gapDroppedCount: 0,
-                    estimated
-                );
+                _slots[(_head + _count) % _capacity] = new TraceEntry(kind, incarnation, causation, request, operation, order, revision, detailCode, gapDroppedCount: 0, estimated);
                 _count++;
                 _approximateBytes += estimated;
             }
@@ -239,37 +176,14 @@ namespace SignalRouter.Kernel
                 for (var i = 0; i < _count; i++)
                 {
                     ref var entry = ref _slots[(_head + i) % _capacity];
-                    events.Add(
-                        entry.GapDroppedCount > 0
-                            ? new SemanticEvent(
-                                entry.Kind,
-                                entry.Incarnation,
-                                entry.Causation,
-                                detailCode: "Dropped"
-                                    + entry.GapDroppedCount.ToString(CultureInfo.InvariantCulture)
-                            )
-                            : new SemanticEvent(
-                                entry.Kind,
-                                entry.Incarnation,
-                                entry.Causation,
-                                entry.Request,
-                                entry.Operation,
-                                entry.Order,
-                                entry.Revision,
-                                entry.DetailCode
-                            )
-                    );
+                    events.Add(entry.GapDroppedCount > 0 ? new SemanticEvent(entry.Kind, entry.Incarnation, entry.Causation, detailCode: "Dropped" + entry.GapDroppedCount.ToString(CultureInfo.InvariantCulture)) : new SemanticEvent(entry.Kind, entry.Incarnation, entry.Causation, entry.Request, entry.Operation, entry.Order, entry.Revision, entry.DetailCode));
                 }
 
                 return ValueArray<SemanticEvent>.From(events);
             }
         }
 
-        private static int EstimateBytes(
-            EventKind kind,
-            RuntimeIncarnationId incarnation,
-            int detailLength
-        )
+        private static int EstimateBytes(EventKind kind, RuntimeIncarnationId incarnation, int detailLength)
         {
             var bytes = 64;
             bytes += kind.Value.Length * 2;

@@ -5,12 +5,7 @@ namespace SignalRouter.Kernel
 {
     public sealed class RecordingCatalog
     {
-        public RecordingCatalog(
-            ValueArray<CompletionBinding> completionBindings,
-            ValueArray<StateSourceBinding> stateSourceContracts,
-            ValueArray<PredicateContractRef> predicateContracts,
-            int stateSourceTableVersion
-        )
+        public RecordingCatalog(ValueArray<CompletionBinding> completionBindings, ValueArray<StateSourceBinding> stateSourceContracts, ValueArray<PredicateContractRef> predicateContracts, int stateSourceTableVersion)
         {
             CompletionBindings = completionBindings;
             StateSourceContracts = stateSourceContracts;
@@ -29,16 +24,7 @@ namespace SignalRouter.Kernel
 
     public sealed class OpenEvidence
     {
-        public OpenEvidence(
-            OperationId recording,
-            ReplayComparisonProfileRef profile,
-            ViewContractRef recordView,
-            string scope,
-            RedactionPolicyId redactionPolicy,
-            RecordingCatalog catalog,
-            RecordMaterialization baseSnapshot,
-            RuntimeIncarnationId incarnation
-        )
+        public OpenEvidence(OperationId recording, ReplayComparisonProfileRef profile, ViewContractRef recordView, string scope, RedactionPolicyId redactionPolicy, RecordingCatalog catalog, RecordMaterialization baseSnapshot, RuntimeIncarnationId incarnation)
         {
             Recording = recording;
             Profile = profile;
@@ -69,11 +55,7 @@ namespace SignalRouter.Kernel
 
     public sealed class CloseEvidence
     {
-        public CloseEvidence(
-            OperationId recording,
-            RecordingCloseReason reason,
-            RecordMaterialization finalSnapshot
-        )
+        public CloseEvidence(OperationId recording, RecordingCloseReason reason, RecordMaterialization finalSnapshot)
         {
             Recording = recording;
             Reason = reason;
@@ -94,11 +76,7 @@ namespace SignalRouter.Kernel
 
     public sealed class BarrierEvidence
     {
-        public BarrierEvidence(
-            SourceRevision revisionAtDetection,
-            string sourceHint,
-            ValueArray<RequestId> contaminatedRequests
-        )
+        public BarrierEvidence(SourceRevision revisionAtDetection, string sourceHint, ValueArray<RequestId> contaminatedRequests)
         {
             RevisionAtDetection = revisionAtDetection;
             SourceHint = ContractGrammar.ValidateIdentifier(sourceHint, nameof(sourceHint));
@@ -124,13 +102,9 @@ namespace SignalRouter.Kernel
 
         public IncompleteReason? RequestedClose { get; }
 
-        public static BarrierAnswer Continue(EvidenceReadiness readiness) =>
-            new BarrierAnswer(readiness, null);
+        public static BarrierAnswer Continue(EvidenceReadiness readiness) => new BarrierAnswer(readiness, null);
 
-        public static BarrierAnswer RequestClose(
-            EvidenceReadiness readiness,
-            IncompleteReason reason
-        )
+        public static BarrierAnswer RequestClose(EvidenceReadiness readiness, IncompleteReason reason)
         {
             if (reason.IsDefault)
             {
@@ -143,26 +117,16 @@ namespace SignalRouter.Kernel
 
     public sealed class WaitPollEvidence
     {
-        public WaitPollEvidence(
-            OperationId operation,
-            PredicateContractRef predicate,
-            SourceRevision revision
-        )
+        public WaitPollEvidence(OperationId operation, PredicateContractRef predicate, SourceRevision revision)
         {
             if (operation.IsDefault)
             {
-                throw new ArgumentException(
-                    "A wait poll requires a non-default operation.",
-                    nameof(operation)
-                );
+                throw new ArgumentException("A wait poll requires a non-default operation.", nameof(operation));
             }
 
             if (predicate.IsDefault)
             {
-                throw new ArgumentException(
-                    "A wait poll requires a non-default predicate reference.",
-                    nameof(predicate)
-                );
+                throw new ArgumentException("A wait poll requires a non-default predicate reference.", nameof(predicate));
             }
 
             Operation = operation;
@@ -179,29 +143,16 @@ namespace SignalRouter.Kernel
 
     public sealed class WaitArmedEvidence
     {
-        public WaitArmedEvidence(
-            OperationId operation,
-            PredicateContractRef predicate,
-            ArgumentDigest operands,
-            SemanticFingerprint fingerprint,
-            Causality causality,
-            ViewSequence armedSequence
-        )
+        public WaitArmedEvidence(OperationId operation, PredicateContractRef predicate, ArgumentDigest operands, SemanticFingerprint fingerprint, Causality causality, ViewSequence armedSequence)
         {
             if (operation.IsDefault)
             {
-                throw new ArgumentException(
-                    "E6 requires a non-default operation.",
-                    nameof(operation)
-                );
+                throw new ArgumentException("E6 requires a non-default operation.", nameof(operation));
             }
 
             if (predicate.IsDefault)
             {
-                throw new ArgumentException(
-                    "E6 requires a non-default predicate reference.",
-                    nameof(predicate)
-                );
+                throw new ArgumentException("E6 requires a non-default predicate reference.", nameof(predicate));
             }
 
             Operation = operation;
@@ -227,19 +178,11 @@ namespace SignalRouter.Kernel
 
     public sealed class WaitResolvedEvidence
     {
-        public WaitResolvedEvidence(
-            OperationId operation,
-            PredicateResolution resolution,
-            RecordMaterialization observation,
-            ViewSequence resolvedSequence
-        )
+        public WaitResolvedEvidence(OperationId operation, PredicateResolution resolution, RecordMaterialization observation, ViewSequence resolvedSequence)
         {
             if (operation.IsDefault)
             {
-                throw new ArgumentException(
-                    "E6 requires a non-default operation.",
-                    nameof(operation)
-                );
+                throw new ArgumentException("E6 requires a non-default operation.", nameof(operation));
             }
 
             Operation = operation;
@@ -259,22 +202,11 @@ namespace SignalRouter.Kernel
 
     public sealed class AssertionEvidence
     {
-        public AssertionEvidence(
-            PredicateContractRef predicate,
-            ArgumentDigest operands,
-            SecurityDomainId domain,
-            int stateSourceTableVersion,
-            RecordMaterialization snapshot,
-            ValueArray<ClauseEvaluation> clauses,
-            PredicateEvaluationOutcome outcome
-        )
+        public AssertionEvidence(PredicateContractRef predicate, ArgumentDigest operands, SecurityDomainId domain, int stateSourceTableVersion, RecordMaterialization snapshot, ValueArray<ClauseEvaluation> clauses, PredicateEvaluationOutcome outcome)
         {
             if (predicate.IsDefault)
             {
-                throw new ArgumentException(
-                    "E8 requires a non-default predicate reference.",
-                    nameof(predicate)
-                );
+                throw new ArgumentException("E8 requires a non-default predicate reference.", nameof(predicate));
             }
 
             if (domain.IsDefault)
@@ -351,35 +283,21 @@ namespace SignalRouter.Kernel
 
     public sealed class RecordingOpenRequest
     {
-        public RecordingOpenRequest(
-            ReplayComparisonProfileRef profile,
-            ViewContractRef recordView,
-            string scope,
-            RedactionPolicyId redactionPolicy
-        )
+        public RecordingOpenRequest(ReplayComparisonProfileRef profile, ViewContractRef recordView, string scope, RedactionPolicyId redactionPolicy)
         {
             if (profile.IsDefault)
             {
-                throw new ArgumentException(
-                    "An open requires a non-default profile reference.",
-                    nameof(profile)
-                );
+                throw new ArgumentException("An open requires a non-default profile reference.", nameof(profile));
             }
 
             if (recordView.IsDefault)
             {
-                throw new ArgumentException(
-                    "An open requires a non-default record view.",
-                    nameof(recordView)
-                );
+                throw new ArgumentException("An open requires a non-default record view.", nameof(recordView));
             }
 
             if (redactionPolicy.IsDefault)
             {
-                throw new ArgumentException(
-                    "An open requires a non-default redaction policy.",
-                    nameof(redactionPolicy)
-                );
+                throw new ArgumentException("An open requires a non-default redaction policy.", nameof(redactionPolicy));
             }
 
             Profile = profile;

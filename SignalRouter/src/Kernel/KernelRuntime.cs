@@ -20,9 +20,7 @@ namespace SignalRouter.Kernel
         private const string PreEffectDisposition = "PreEffect";
 
         // キャッシュしています。EventKind の構築は、アクセスのたびに検証するためです（performance track D1a）。
-        private static readonly EventKind _recordingLifecycleKind = new EventKind(
-            "RecordingLifecycle"
-        );
+        private static readonly EventKind _recordingLifecycleKind = new EventKind("RecordingLifecycle");
 
         private readonly KernelOptions _options;
         private readonly IEvidenceCoordinator _coordinator;
@@ -34,49 +32,37 @@ namespace SignalRouter.Kernel
         private readonly KernelTraceRing _trace;
         private readonly ViewContractRef _kernelView;
 
-        private readonly Dictionary<
-            CapabilityContractRef,
-            CapabilityContractDescriptor
-        > _capabilityContracts =
-            new Dictionary<CapabilityContractRef, CapabilityContractDescriptor>();
+        private readonly Dictionary<CapabilityContractRef, CapabilityContractDescriptor> _capabilityContracts = new Dictionary<CapabilityContractRef, CapabilityContractDescriptor>();
 
-        private readonly Dictionary<PredicateContractRef, PredicateDefinition> _predicateContracts =
-            new Dictionary<PredicateContractRef, PredicateDefinition>();
+        private readonly Dictionary<PredicateContractRef, PredicateDefinition> _predicateContracts = new Dictionary<PredicateContractRef, PredicateDefinition>();
 
-        private readonly Dictionary<ViewContractRef, ViewContractDescriptor> _viewContracts =
-            new Dictionary<ViewContractRef, ViewContractDescriptor>();
+        private readonly Dictionary<ViewContractRef, ViewContractDescriptor> _viewContracts = new Dictionary<ViewContractRef, ViewContractDescriptor>();
 
-        private readonly Dictionary<OperationId, PinnedSnapshot> _pinnedSnapshots =
-            new Dictionary<OperationId, PinnedSnapshot>();
+        private readonly Dictionary<OperationId, PinnedSnapshot> _pinnedSnapshots = new Dictionary<OperationId, PinnedSnapshot>();
 
-        private readonly Queue<SnapshotRequestMessage> _deferredSnapshots =
-            new Queue<SnapshotRequestMessage>();
+        private readonly Queue<SnapshotRequestMessage> _deferredSnapshots = new Queue<SnapshotRequestMessage>();
 
         private readonly StateStore _stateStore;
         private readonly TimelineIndex _timeline;
 
-        private readonly Dictionary<RequestId, RecordMaterialization> _afterBases =
-            new Dictionary<RequestId, RecordMaterialization>();
+        private readonly Dictionary<RequestId, RecordMaterialization> _afterBases = new Dictionary<RequestId, RecordMaterialization>();
 
         private readonly Queue<Interaction> _admitted = new Queue<Interaction>();
         private readonly List<Interaction> _committingEvidence = new List<Interaction>();
-        private readonly Dictionary<OperationId, WaitEntry> _waits =
-            new Dictionary<OperationId, WaitEntry>();
+        private readonly Dictionary<OperationId, WaitEntry> _waits = new Dictionary<OperationId, WaitEntry>();
 
         // セットされた待機のタイムアウトの順序です。期限が来たエントリは、ポンプごとの
         // 走査ではなく O(log n) で取り出せますし、どの解決の経路も自分のエントリを
         // 本当に取り除くので、タイムアウトなしでセットされた待機がトゥームストーンとして
         // 残ることは決してありません（performance-track finding A4）。
-        private readonly DeadlineIndex<OperationId> _waitDeadlines =
-            new DeadlineIndex<OperationId>();
+        private readonly DeadlineIndex<OperationId> _waitDeadlines = new DeadlineIndex<OperationId>();
 
         private Interaction? _active;
 
         // FIFO です。複数の受理が同時に E2 の Pending で止まることがあります（止まった
         // 人間の提出と継続の子、閉じるフェンスの吸い上げ）。スロットが1つだけだと、
         // 前のものが黙って上書きされてしまいます。
-        private readonly Queue<SubmissionMessage> _stalledAdmissions =
-            new Queue<SubmissionMessage>();
+        private readonly Queue<SubmissionMessage> _stalledAdmissions = new Queue<SubmissionMessage>();
         private bool _started;
         private readonly ProjectionScratch _projectionScratch = new ProjectionScratch();
         private bool _sampledVisibleToAgent;
@@ -139,11 +125,7 @@ namespace SignalRouter.Kernel
             ClosingCommitting,
         }
 
-        public KernelRuntime(
-            RuntimeIncarnationId incarnation,
-            KernelOptions options,
-            IEvidenceCoordinator? evidenceCoordinator = null
-        )
+        public KernelRuntime(RuntimeIncarnationId incarnation, KernelOptions options, IEvidenceCoordinator? evidenceCoordinator = null)
         {
             this._options = options ?? throw new ArgumentNullException(nameof(options));
             _coordinator = evidenceCoordinator ?? NoOpEvidenceCoordinator.Instance;
@@ -155,21 +137,11 @@ namespace SignalRouter.Kernel
             _mailbox = new Mailbox(options);
             _nodeStore = new NodeStore(incarnation);
             _sourceTable = new SourceSlotTable();
-            _recoveryIndex = new RecoveryIndex(
-                options.RecoveryIndexPendingCapacity,
-                options.RecoveryIndexTerminalCapacity,
-                options.RecoveryIndexTerminalRetentionLogicalTime
-            );
+            _recoveryIndex = new RecoveryIndex(options.RecoveryIndexPendingCapacity, options.RecoveryIndexTerminalCapacity, options.RecoveryIndexTerminalRetentionLogicalTime);
             _statusBoard = new StatusBoard();
             _trace = new KernelTraceRing(options.TraceRingCapacity, options.TraceRingByteCapacity);
-            _kernelView = new ViewContractRef(
-                new ViewContractId(KernelViewId),
-                new ContractVersion(1, 0)
-            );
-            _stateStore = new StateStore(
-                options.StateStoreMaxBlobBytes,
-                options.StateStoreMaxTotalBytes
-            );
+            _kernelView = new ViewContractRef(new ViewContractId(KernelViewId), new ContractVersion(1, 0));
+            _stateStore = new StateStore(options.StateStoreMaxBlobBytes, options.StateStoreMaxTotalBytes);
             _timeline = new TimelineIndex(_stateStore, options);
             Bootstrap = new BootstrapRegistry(this);
             Registry = new NodeRegistryFacade(this);
@@ -228,9 +200,7 @@ namespace SignalRouter.Kernel
         {
             if (Interlocked.CompareExchange(ref _pumping, 1, 0) != 0)
             {
-                throw new KernelFaultException(
-                    "Concurrent pumping: the kernel has a single consumer."
-                );
+                throw new KernelFaultException("Concurrent pumping: the kernel has a single consumer.");
             }
 
             try
@@ -326,11 +296,7 @@ namespace SignalRouter.Kernel
 
                 if (_mailbox.TryDequeuePublication(out var stalePublication))
                 {
-                    Emit(
-                        new EventKind("PublicationRejected"),
-                        stalePublication.Publication.Causation,
-                        detailCode: "TornDown"
-                    );
+                    Emit(new EventKind("PublicationRejected"), stalePublication.Publication.Causation, detailCode: "TornDown");
                     return true;
                 }
 
@@ -341,10 +307,7 @@ namespace SignalRouter.Kernel
             // とくに重要なのは Committing のフェーズの間です。基盤／最終のスナップショットが
             // 固定されたあと、E1/E7 が永続化される前にリビジョンが進んでしまうと、
             // 線形化のカットが無効になってしまいます。
-            if (
-                _recordingPhase == RecordingPhase.NotRecording
-                || _recordingPhase == RecordingPhase.Active
-            )
+            if (_recordingPhase == RecordingPhase.NotRecording || _recordingPhase == RecordingPhase.Active)
             {
                 if (_mailbox.TryDequeuePublication(out var publication))
                 {
@@ -386,10 +349,7 @@ namespace SignalRouter.Kernel
 
             // 記録のフェンスは、専用の受理の凍結です（ADR 0015）。開く／閉じる吸い上げの
             // 間、新しい変更はメールボックスで待ちます。拒否ではなく、保持です。
-            if (
-                _recordingPhase == RecordingPhase.NotRecording
-                || _recordingPhase == RecordingPhase.Active
-            )
+            if (_recordingPhase == RecordingPhase.NotRecording || _recordingPhase == RecordingPhase.Active)
             {
                 if (_mailbox.TryDequeueSubmission(out var submission))
                 {
@@ -441,48 +401,14 @@ namespace SignalRouter.Kernel
 
         private PumpReport BuildReport(int turns)
         {
-            var awaitingCompletion =
-                _active != null && _active.State == InteractionState.WaitingCompletion;
+            var awaitingCompletion = _active != null && _active.State == InteractionState.WaitingCompletion;
             // 3つの深さすべてについて、ロックの取得は1回です（以前はそれぞれ2回ずつ
             // 読んでいて、ポンプごとにロックの往復が6回ありました）。
-            _mailbox.ReadDepths(
-                out var controlDepth,
-                out var publicationDepth,
-                out var submissionDepth
-            );
+            _mailbox.ReadDepths(out var controlDepth, out var publicationDepth, out var submissionDepth);
             // アダプターでブロックされたレーンがあると、キューに入った変更の仕事は
             // 処理できなくなります。報告が、それ以外だと主張することは決してありません。
-            var workRemaining =
-                controlDepth > 0
-                || submissionDepth > 0
-                || (
-                    !_tornDown
-                    && (
-                        publicationDepth > 0
-                        || _stalledAdmissions.Count > 0
-                        || _committingEvidence.Count > 0
-                        || _recordingEvidenceQueue.Count > 0
-                        || _deferredSnapshots.Count > 0
-                        || (
-                            _recordingPhase != RecordingPhase.NotRecording
-                            && _recordingPhase != RecordingPhase.Active
-                        )
-                        || (
-                            _recordingPhase == RecordingPhase.Active
-                            && _recordingCoordinator!.CloseRequested.HasValue
-                        )
-                        || (!awaitingCompletion && (_admitted.Count > 0 || _active != null))
-                    )
-                );
-            return new PumpReport(
-                turns,
-                workRemaining,
-                controlDepth,
-                publicationDepth,
-                submissionDepth,
-                awaitingCompletion,
-                awaitingFramePhase: null
-            );
+            var workRemaining = controlDepth > 0 || submissionDepth > 0 || (!_tornDown && (publicationDepth > 0 || _stalledAdmissions.Count > 0 || _committingEvidence.Count > 0 || _recordingEvidenceQueue.Count > 0 || _deferredSnapshots.Count > 0 || (_recordingPhase != RecordingPhase.NotRecording && _recordingPhase != RecordingPhase.Active) || (_recordingPhase == RecordingPhase.Active && _recordingCoordinator!.CloseRequested.HasValue) || (!awaitingCompletion && (_admitted.Count > 0 || _active != null))));
+            return new PumpReport(turns, workRemaining, controlDepth, publicationDepth, submissionDepth, awaitingCompletion, awaitingFramePhase: null);
         }
 
         private bool ProcessSubmission(SubmissionMessage message)
@@ -496,19 +422,13 @@ namespace SignalRouter.Kernel
 
             // このプリンシパルについて対象を解決します。登録されていないもの、解決できないもの、
             // 公開されていないものは、同じように答えます（guarantees.md §3.5）。
-            if (
-                !_options.TryResolveDomain(submission.Envelope.Principal, out var domain)
-                || !TryResolveVisibleTarget(submission.Target, domain, out var record)
-            )
+            if (!_options.TryResolveDomain(submission.Envelope.Principal, out var domain) || !TryResolveVisibleTarget(submission.Target, domain, out var record))
             {
                 Reject(submission, RejectionReason.TargetNotFound);
                 return true;
             }
 
-            if (
-                !_capabilityContracts.TryGetValue(submission.Capability, out var descriptor)
-                || !record.Availability.ContainsKey(submission.Capability)
-            )
+            if (!_capabilityContracts.TryGetValue(submission.Capability, out var descriptor) || !record.Availability.ContainsKey(submission.Capability))
             {
                 // 見えているノードに対する、宣言されていない、登録されていない、公開されて
                 // いないケイパビリティは、1つのコードにまとまります（guarantees.md §3.5）。
@@ -520,11 +440,7 @@ namespace SignalRouter.Kernel
             {
                 if (submission.Envelope.Provenance == Provenance.HumanDirected)
                 {
-                    Emit(
-                        EventKind.HumanIntentBlocked,
-                        EventCausation.None,
-                        request: submission.Request
-                    );
+                    Emit(EventKind.HumanIntentBlocked, EventCausation.None, request: submission.Request);
                 }
 
                 Reject(submission, new RejectionReason("AdmissionGated"));
@@ -534,15 +450,7 @@ namespace SignalRouter.Kernel
             // 記録を開くときのポリシーです（ADR 0015、guarantees.md §5.2）。厳密な記録では、
             // AuthorKey で解決できる対象が必要で、E2 の前に拒否されます。コーディネーターが
             // 証拠の答えを通してこの拒否を作ることはできません。
-            if (
-                (
-                    _recordingPhase == RecordingPhase.Active
-                    || _recordingPhase == RecordingPhase.ClosingDraining
-                )
-                && _recordingCoordinator!.AdmissionPolicy
-                    == RecordingAdmissionPolicy.RefuseUnkeyedTargets
-                && record.Registration.AuthorKey == null
-            )
+            if ((_recordingPhase == RecordingPhase.Active || _recordingPhase == RecordingPhase.ClosingDraining) && _recordingCoordinator!.AdmissionPolicy == RecordingAdmissionPolicy.RefuseUnkeyedTargets && record.Registration.AuthorKey == null)
             {
                 // ClosingDraining も含みます。フェンスのメンバーの継続は、閉じる間に受理され、
                 // 成果物のメンバーでもあります。
@@ -553,13 +461,7 @@ namespace SignalRouter.Kernel
             CanonicalInvocation canonical;
             try
             {
-                canonical = InvocationCanonicalizer.Canonicalize(
-                    submission.Capability,
-                    new ResolvedTarget(record.Reference, record.Registration.AuthorKey),
-                    submission.Payload,
-                    descriptor.Arguments,
-                    _options.RedactionKey
-                );
+                canonical = InvocationCanonicalizer.Canonicalize(submission.Capability, new ResolvedTarget(record.Reference, record.Registration.AuthorKey), submission.Payload, descriptor.Arguments, _options.RedactionKey);
             }
             catch (ArgumentException)
             {
@@ -602,39 +504,15 @@ namespace SignalRouter.Kernel
                 return true;
             }
 
-            var resolvedTarget = new ResolvedTarget(
-                record.Reference,
-                record.Registration.AuthorKey
-            );
-            var invocation = new CapabilityInvocation(
-                submission.Capability,
-                submission.Target,
-                canonical.Arguments
-            );
+            var resolvedTarget = new ResolvedTarget(record.Reference, record.Registration.AuthorKey);
+            var invocation = new CapabilityInvocation(submission.Capability, submission.Target, canonical.Arguments);
             var order = new LogicalOrder(_logicalOrderCounter + 1);
             if (!_coordinatorIsNoOp)
             {
                 // ここで射影が投げることはありません。Canonicalize が、上で同じペイロードを
                 // 同じスキーマに対して検証済みだからです。
-                var recorded = InvocationCanonicalizer.Project(
-                    submission.Capability,
-                    submission.Payload,
-                    descriptor.Arguments,
-                    _options.RedactionKey
-                );
-                switch (
-                    _coordinator.PrepareAdmissionEvidence(
-                        new AdmissionEvidence(
-                            submission.Request,
-                            order,
-                            canonical.Fingerprint,
-                            invocation,
-                            recorded,
-                            resolvedTarget,
-                            submission.Envelope
-                        )
-                    )
-                )
+                var recorded = InvocationCanonicalizer.Project(submission.Capability, submission.Payload, descriptor.Arguments, _options.RedactionKey);
+                switch (_coordinator.PrepareAdmissionEvidence(new AdmissionEvidence(submission.Request, order, canonical.Fingerprint, invocation, recorded, resolvedTarget, submission.Envelope)))
                 {
                     case EvidenceReadiness.Pending:
                         // 呼び出し側がメッセージを留めます。先頭から再試行されます。
@@ -646,23 +524,8 @@ namespace SignalRouter.Kernel
             }
 
             _logicalOrderCounter++;
-            _recoveryIndex.RegisterPending(
-                submission.Request,
-                canonical.Fingerprint,
-                submission.Envelope.Principal,
-                order
-            );
-            var interaction = new Interaction(
-                submission.Request,
-                order,
-                canonical.Fingerprint,
-                invocation,
-                submission.Payload,
-                submission.Envelope,
-                domain,
-                record.Reference,
-                descriptor
-            );
+            _recoveryIndex.RegisterPending(submission.Request, canonical.Fingerprint, submission.Envelope.Principal, order);
+            var interaction = new Interaction(submission.Request, order, canonical.Fingerprint, invocation, submission.Payload, submission.Envelope, domain, record.Reference, descriptor);
             if (message.CancelRequested)
             {
                 // この受理が E2 の Pending で止まっている間に届いたキャンセルは、通常の
@@ -674,12 +537,7 @@ namespace SignalRouter.Kernel
             _admitted.Enqueue(interaction);
             PublishStatus();
             submission.Observer?.OnAccepted(submission.Request);
-            Emit(
-                EventKind.Admitted,
-                CausationOf(submission.Envelope),
-                request: submission.Request,
-                order: order
-            );
+            Emit(EventKind.Admitted, CausationOf(submission.Envelope), request: submission.Request, order: order);
             return true;
         }
 
@@ -688,16 +546,9 @@ namespace SignalRouter.Kernel
             submission.Observer?.OnRejected(submission.Request, reason);
         }
 
-        private bool TryResolveVisibleTarget(
-            TargetReference target,
-            SecurityDomainId domain,
-            out NodeRecord record
-        )
+        private bool TryResolveVisibleTarget(TargetReference target, SecurityDomainId domain, out NodeRecord record)
         {
-            var resolved =
-                target.Kind == TargetReferenceKind.AuthorKey
-                    ? _nodeStore.TryResolveByKey(target.Key, out record)
-                    : _nodeStore.TryResolveLive(target.Node, out record);
+            var resolved = target.Kind == TargetReferenceKind.AuthorKey ? _nodeStore.TryResolveByKey(target.Key, out record) : _nodeStore.TryResolveLive(target.Node, out record);
             if (!resolved)
             {
                 record = null!;
@@ -716,9 +567,7 @@ namespace SignalRouter.Kernel
         private static EventCausation CausationOf(IdentityEnvelope envelope)
         {
             var continuation = envelope.Causality.Continuation;
-            return continuation.HasValue
-                ? EventCausation.OfRequest(continuation.Value.ParentRequestId)
-                : EventCausation.None;
+            return continuation.HasValue ? EventCausation.OfRequest(continuation.Value.ParentRequestId) : EventCausation.None;
         }
 
         private bool StepActive()
@@ -750,53 +599,31 @@ namespace SignalRouter.Kernel
             }
 
             // 解決し直します。キューに入っている間にノードが変わっているかもしれないからです。
-            if (
-                !_nodeStore.TryResolveLive(interaction.Target, out var record)
-                || !record.Registration.Exposure.IsVisibleTo(interaction.Domain)
-            )
+            if (!_nodeStore.TryResolveLive(interaction.Target, out var record) || !record.Registration.Exposure.IsVisibleTo(interaction.Domain))
             {
                 Terminate(interaction, TerminalDetails.Rejected(RejectionReason.TargetNotFound));
                 return true;
             }
 
-            if (
-                !record.Availability.TryGetValue(interaction.Descriptor.Contract, out var available)
-                || !available
-            )
+            if (!record.Availability.TryGetValue(interaction.Descriptor.Contract, out var available) || !available)
             {
-                Terminate(
-                    interaction,
-                    TerminalDetails.Rejected(RejectionReason.CapabilityUnavailable)
-                );
+                Terminate(interaction, TerminalDetails.Rejected(RejectionReason.CapabilityUnavailable));
                 return true;
             }
 
             if (interaction.Descriptor.Precondition != null)
             {
                 var reader = PinReader(interaction.Domain);
-                var result = PredicateEvaluator.Evaluate(
-                    interaction.Descriptor.Precondition,
-                    reader,
-                    PredicateStructuralBounds.Default
-                );
+                var result = PredicateEvaluator.Evaluate(interaction.Descriptor.Precondition, reader, PredicateStructuralBounds.Default);
                 if (result.Outcome.Kind != PredicateEvaluationKind.Satisfied)
                 {
-                    Terminate(
-                        interaction,
-                        TerminalDetails.Rejected(RejectionReason.PreconditionFailed)
-                    );
+                    Terminate(interaction, TerminalDetails.Rejected(RejectionReason.PreconditionFailed));
                     return true;
                 }
             }
 
             interaction.State = InteractionState.Invoking;
-            Emit(
-                EventKind.StateTransition,
-                EventCausation.OfRequest(interaction.Request),
-                request: interaction.Request,
-                order: interaction.Order,
-                detailCode: "Invoking"
-            );
+            Emit(EventKind.StateTransition, EventCausation.OfRequest(interaction.Request), request: interaction.Request, order: interaction.Order, detailCode: "Invoking");
             return true;
         }
 
@@ -808,50 +635,26 @@ namespace SignalRouter.Kernel
                 return true;
             }
 
-            switch (
-                _coordinator.PrepareEffectPermit(
-                    new PermitEvidence(interaction.Request, interaction.Order, _nodeStore.Revision)
-                )
-            )
+            switch (_coordinator.PrepareEffectPermit(new PermitEvidence(interaction.Request, interaction.Order, _nodeStore.Revision)))
             {
                 case EvidenceReadiness.Pending:
                     return false;
                 case EvidenceReadiness.Fault:
                     // 効果より前の証拠の失敗です（guarantees.md §3.1）。
-                    Terminate(
-                        interaction,
-                        TerminalDetails.Faulted(
-                            FaultCode.EvidenceUnavailable,
-                            effectPermitted: false,
-                            effectStarted: false
-                        )
-                    );
+                    Terminate(interaction, TerminalDetails.Faulted(FaultCode.EvidenceUnavailable, effectPermitted: false, effectStarted: false));
                     return true;
             }
 
             var permit = new EffectPermitToken(interaction.Request, Incarnation, ++_nonceCounter);
             interaction.Permit = permit;
             interaction.EffectPermitted = true;
-            Emit(
-                EventKind.EffectPermitted,
-                EventCausation.OfRequest(interaction.Request),
-                request: interaction.Request,
-                order: interaction.Order
-            );
+            Emit(EventKind.EffectPermitted, EventCausation.OfRequest(interaction.Request), request: interaction.Request, order: interaction.Order);
 
             EffectAdoption adoption;
             _executingEffect = true;
             try
             {
-                adoption = _executor!.Execute(
-                    new EffectRequest(
-                        interaction.Invocation,
-                        interaction.Payload!,
-                        interaction.Target,
-                        permit,
-                        interaction.Descriptor.CompletionProfile
-                    )
-                );
+                adoption = _executor!.Execute(new EffectRequest(interaction.Invocation, interaction.Payload!, interaction.Target, permit, interaction.Descriptor.CompletionProfile));
             }
             catch (Exception)
             {
@@ -859,14 +662,7 @@ namespace SignalRouter.Kernel
                 // 証明できません。効果があったかもしれないので、伏せられた安定したコードです
                 // （kernel-execution.md §5）。
                 interaction.EffectStarted = true;
-                Terminate(
-                    interaction,
-                    TerminalDetails.Faulted(
-                        new FaultCode("ExecutorFault"),
-                        effectPermitted: true,
-                        effectStarted: true
-                    )
-                );
+                Terminate(interaction, TerminalDetails.Faulted(new FaultCode("ExecutorFault"), effectPermitted: true, effectStarted: true));
                 return true;
             }
             finally
@@ -876,14 +672,7 @@ namespace SignalRouter.Kernel
 
             if (!adoption.IsAdopted)
             {
-                Terminate(
-                    interaction,
-                    TerminalDetails.Faulted(
-                        adoption.RefusalCode,
-                        effectPermitted: true,
-                        effectStarted: false
-                    )
-                );
+                Terminate(interaction, TerminalDetails.Faulted(adoption.RefusalCode, effectPermitted: true, effectStarted: false));
                 return true;
             }
 
@@ -918,24 +707,11 @@ namespace SignalRouter.Kernel
             switch (completion.Resolution.Kind)
             {
                 case EffectResolutionKind.Faulted:
-                    Terminate(
-                        interaction,
-                        TerminalDetails.Faulted(
-                            completion.Resolution.FaultCode,
-                            effectPermitted: true,
-                            effectStarted: true
-                        )
-                    );
+                    Terminate(interaction, TerminalDetails.Faulted(completion.Resolution.FaultCode, effectPermitted: true, effectStarted: true));
                     return true;
 
                 case EffectResolutionKind.Cancelled:
-                    Terminate(
-                        interaction,
-                        TerminalDetails.Cancelled(
-                            completion.Resolution.CancellationPhase,
-                            completion.Resolution.CancellationDisposition
-                        )
-                    );
+                    Terminate(interaction, TerminalDetails.Cancelled(completion.Resolution.CancellationPhase, completion.Resolution.CancellationDisposition));
                     return true;
             }
 
@@ -946,46 +722,19 @@ namespace SignalRouter.Kernel
             if (interaction.Descriptor.Postcondition != null)
             {
                 var reader = PinReader(_options.RecordDomain);
-                var result = PredicateEvaluator.Evaluate(
-                    interaction.Descriptor.Postcondition,
-                    reader,
-                    PredicateStructuralBounds.Default
-                );
+                var result = PredicateEvaluator.Evaluate(interaction.Descriptor.Postcondition, reader, PredicateStructuralBounds.Default);
                 switch (result.Outcome.Kind)
                 {
                     case PredicateEvaluationKind.False:
-                        Terminate(
-                            interaction,
-                            TerminalDetails.Faulted(
-                                FaultCode.CompletionPostconditionNotSatisfied,
-                                effectPermitted: true,
-                                effectStarted: true,
-                                postcondition: PostconditionResult.False
-                            )
-                        );
+                        Terminate(interaction, TerminalDetails.Faulted(FaultCode.CompletionPostconditionNotSatisfied, effectPermitted: true, effectStarted: true, postcondition: PostconditionResult.False));
                         return true;
                     case PredicateEvaluationKind.Unevaluable:
-                        Terminate(
-                            interaction,
-                            TerminalDetails.Faulted(
-                                FaultCode.CompletionPostconditionNotSatisfied,
-                                effectPermitted: true,
-                                effectStarted: true,
-                                postcondition: PostconditionResult.Unknown
-                            )
-                        );
+                        Terminate(interaction, TerminalDetails.Faulted(FaultCode.CompletionPostconditionNotSatisfied, effectPermitted: true, effectStarted: true, postcondition: PostconditionResult.Unknown));
                         return true;
                 }
             }
 
-            Terminate(
-                interaction,
-                TerminalDetails.Succeeded(
-                    interaction.Descriptor.Postcondition != null
-                        ? PostconditionResult.Satisfied
-                        : (PostconditionResult?)null
-                )
-            );
+            Terminate(interaction, TerminalDetails.Succeeded(interaction.Descriptor.Postcondition != null ? PostconditionResult.Satisfied : (PostconditionResult?)null));
             return true;
         }
 
@@ -993,12 +742,7 @@ namespace SignalRouter.Kernel
         {
             // 本当の終端は、まず RecoveryIndex にコミットされます。記録の失敗で、
             // インタラクションの本当の結果が書き換わることは決してありません（guarantees.md §7）。
-            _recoveryIndex.CommitTerminal(
-                interaction.Request,
-                details.Outcome,
-                details.RejectionReason,
-                _currentLogicalNow
-            );
+            _recoveryIndex.CommitTerminal(interaction.Request, details.Outcome, details.RejectionReason, _currentLogicalNow);
             PublishStatus();
 
             // 正確な変更後の基盤です（kernel-execution.md §5、ADR 0011）。終端の判断の時点で
@@ -1011,27 +755,14 @@ namespace SignalRouter.Kernel
             // すべてか無かです。カーネルがすでに受理できないと分かっているリストは、
             // まるごと落とします。部分的に守られることは決してないので、E4 の約束と
             // 後の受理が食い違うことはありません（guarantees.md §5.8）。
-            var continuations =
-                details.Outcome == InteractionOutcome.Rejected
-                    ? ValueArray<ContinuationRequest>.Empty
-                    : interaction.Completion?.Continuations
-                        ?? ValueArray<ContinuationRequest>.Empty;
+            var continuations = details.Outcome == InteractionOutcome.Rejected ? ValueArray<ContinuationRequest>.Empty : interaction.Completion?.Continuations ?? ValueArray<ContinuationRequest>.Empty;
             var commitments = ValueArray<ContinuationCommitment>.Empty;
             if (continuations.Count > 0)
             {
                 var overLimit = continuations.Count > _options.MaxContinuationsPerParent;
-                if (
-                    overLimit || !TryComputeCommitments(interaction, continuations, out commitments)
-                )
+                if (overLimit || !TryComputeCommitments(interaction, continuations, out commitments))
                 {
-                    Emit(
-                        EventKind.TerminalCommitted,
-                        EventCausation.OfRequest(interaction.Request),
-                        request: interaction.Request,
-                        detailCode: overLimit
-                            ? "ContinuationLimitExceeded"
-                            : "ContinuationCommitmentFailed"
-                    );
+                    Emit(EventKind.TerminalCommitted, EventCausation.OfRequest(interaction.Request), request: interaction.Request, detailCode: overLimit ? "ContinuationLimitExceeded" : "ContinuationCommitmentFailed");
                     continuations = ValueArray<ContinuationRequest>.Empty;
                     commitments = ValueArray<ContinuationCommitment>.Empty;
                 }
@@ -1044,36 +775,13 @@ namespace SignalRouter.Kernel
                 // observed は、終端の判断です。キューの時点でのキャンセルでは、合法的に
                 // requested == observed になります（ADR 0015）。
                 var observed = new LogicalOrder(_logicalOrderCounter);
-                cancellation = new CancellationEvidence(
-                    interaction.CancelRequestedOrder ?? observed,
-                    observed,
-                    details.CancellationPhase.Value,
-                    details.CancellationDisposition ?? PreEffectDisposition,
-                    interaction.EffectPermitted,
-                    interaction.EffectStarted
-                );
+                cancellation = new CancellationEvidence(interaction.CancelRequestedOrder ?? observed, observed, details.CancellationPhase.Value, details.CancellationDisposition ?? PreEffectDisposition, interaction.EffectPermitted, interaction.EffectStarted);
             }
 
             // 一時的なペイロードの寿命は、終端で終わります
             // （kernel-execution.md §3）。
             interaction.Payload = null;
-            interaction.PendingTerminal = new TerminalEvidence(
-                interaction.Request,
-                interaction.Order,
-                details.Outcome,
-                interaction.EffectPermitted,
-                interaction.EffectStarted,
-                details.RejectionReason,
-                details.FaultCode,
-                cancellation,
-                details.Postcondition,
-                details.Outcome == InteractionOutcome.Succeeded
-                    ? interaction.Completion!.Resolution.CompletionEvidence
-                    : null,
-                _nodeStore.Revision,
-                continuations,
-                commitments
-            );
+            interaction.PendingTerminal = new TerminalEvidence(interaction.Request, interaction.Order, details.Outcome, interaction.EffectPermitted, interaction.EffectStarted, details.RejectionReason, details.FaultCode, cancellation, details.Postcondition, details.Outcome == InteractionOutcome.Succeeded ? interaction.Completion!.Resolution.CompletionEvidence : null, _nodeStore.Revision, continuations, commitments);
             interaction.State = InteractionState.CommittingEvidence;
             if (!TryCommitEvidence(interaction) && !ReferenceEquals(_active, interaction))
             {
@@ -1092,13 +800,7 @@ namespace SignalRouter.Kernel
             if (answer == EvidenceReadiness.Fault)
             {
                 // 失敗するのは記録だけです。終端はすでに立っています。
-                Emit(
-                    EventKind.TerminalCommitted,
-                    EventCausation.OfRequest(interaction.Request),
-                    request: interaction.Request,
-                    order: interaction.Order,
-                    detailCode: "RecordingCommitFault"
-                );
+                Emit(EventKind.TerminalCommitted, EventCausation.OfRequest(interaction.Request), request: interaction.Request, order: interaction.Order, detailCode: "RecordingCommitFault");
             }
 
             FinishTerminal(interaction);
@@ -1132,21 +834,11 @@ namespace SignalRouter.Kernel
             if (_afterBases.TryGetValue(interaction.Request, out var retainedBasis))
             {
                 _afterBases.Remove(interaction.Request);
-                _stateStore.Release(
-                    _options.RecordDomain,
-                    retainedBasis.Snapshot.ContentId,
-                    LeaseOwner.OfRequest(interaction.Request)
-                );
+                _stateStore.Release(_options.RecordDomain, retainedBasis.Snapshot.ContentId, LeaseOwner.OfRequest(interaction.Request));
             }
 
             var evidence = interaction.PendingTerminal!;
-            Emit(
-                EventKind.TerminalCommitted,
-                EventCausation.OfRequest(interaction.Request),
-                request: interaction.Request,
-                order: interaction.Order,
-                detailCode: evidence.Outcome.ToString()
-            );
+            Emit(EventKind.TerminalCommitted, EventCausation.OfRequest(interaction.Request), request: interaction.Request, order: interaction.Order, detailCode: evidence.Outcome.ToString());
             interaction.State = InteractionState.Terminal;
             if (ReferenceEquals(_active, interaction))
             {
@@ -1159,11 +851,7 @@ namespace SignalRouter.Kernel
             }
         }
 
-        private bool TryComputeCommitments(
-            Interaction parent,
-            ValueArray<ContinuationRequest> continuations,
-            out ValueArray<ContinuationCommitment> commitments
-        )
+        private bool TryComputeCommitments(Interaction parent, ValueArray<ContinuationRequest> continuations, out ValueArray<ContinuationCommitment> commitments)
         {
             commitments = ValueArray<ContinuationCommitment>.Empty;
             if (!_options.TryResolveDomain(parent.Envelope.Principal, out var domain))
@@ -1178,29 +866,12 @@ namespace SignalRouter.Kernel
                 var continuation = continuations[ordinal];
                 try
                 {
-                    if (
-                        !TryResolveVisibleTarget(continuation.Target, domain, out var childRecord)
-                        || !_capabilityContracts.TryGetValue(
-                            continuation.Capability,
-                            out var childDescriptor
-                        )
-                    )
+                    if (!TryResolveVisibleTarget(continuation.Target, domain, out var childRecord) || !_capabilityContracts.TryGetValue(continuation.Capability, out var childDescriptor))
                     {
                         return false;
                     }
 
-                    fingerprints[ordinal] = InvocationCanonicalizer
-                        .Canonicalize(
-                            continuation.Capability,
-                            new ResolvedTarget(
-                                childRecord.Reference,
-                                childRecord.Registration.AuthorKey
-                            ),
-                            continuation.Payload,
-                            childDescriptor.Arguments,
-                            _options.RedactionKey
-                        )
-                        .Fingerprint;
+                    fingerprints[ordinal] = InvocationCanonicalizer.Canonicalize(continuation.Capability, new ResolvedTarget(childRecord.Reference, childRecord.Registration.AuthorKey), continuation.Payload, childDescriptor.Arguments, _options.RedactionKey).Fingerprint;
                 }
                 catch (ArgumentException)
                 {
@@ -1215,10 +886,7 @@ namespace SignalRouter.Kernel
             return true;
         }
 
-        private void AdmitContinuations(
-            Interaction parent,
-            ValueArray<ContinuationRequest> continuations
-        )
+        private void AdmitContinuations(Interaction parent, ValueArray<ContinuationRequest> continuations)
         {
             // フィンガープリントは、終端の判断の時点で計算済みです（すべてか無かです）。
             // 約束が落とされた終端は継続を持たないので、それなしにここへ来るのは、
@@ -1231,30 +899,11 @@ namespace SignalRouter.Kernel
                 // 一意で短いものです）。呼び出し側が選んだ id から導くことは決してありません。
                 // 呼び出し側が識別子の長さの上限を使い切ることはできませんし、この id での
                 // 重複のヒットは、トレースされる衝突で、黙って飲み込まれるものではありません。
-                var childRequest = new RequestId(
-                    "continuation-"
-                        + parent.Order.Value.ToString(CultureInfo.InvariantCulture)
-                        + "-"
-                        + ordinal.ToString(CultureInfo.InvariantCulture)
-                );
+                var childRequest = new RequestId("continuation-" + parent.Order.Value.ToString(CultureInfo.InvariantCulture) + "-" + ordinal.ToString(CultureInfo.InvariantCulture));
 
                 var childFingerprint = fingerprints[ordinal];
-                var envelope = new IdentityEnvelope(
-                    parent.Envelope.Principal,
-                    parent.Envelope.Ingress,
-                    Provenance.Automation,
-                    Causality.OfContinuation(
-                        new ContinuationLink(parent.Request, ordinal, childFingerprint)
-                    )
-                );
-                var submission = new IntentSubmission(
-                    childRequest,
-                    continuation.Capability,
-                    continuation.Target,
-                    continuation.Payload,
-                    envelope,
-                    observer: null
-                );
+                var envelope = new IdentityEnvelope(parent.Envelope.Principal, parent.Envelope.Ingress, Provenance.Automation, Causality.OfContinuation(new ContinuationLink(parent.Request, ordinal, childFingerprint)));
+                var submission = new IntentSubmission(childRequest, continuation.Capability, continuation.Target, continuation.Payload, envelope, observer: null);
                 var childMessage = new SubmissionMessage(submission, humanPriority: false);
                 if (!ProcessSubmission(childMessage))
                 {
@@ -1345,11 +994,7 @@ namespace SignalRouter.Kernel
 
             // 紐づけのないプリンシパル、登録されていないビュー、ファミリー／ドメインの不一致は、
             // 観測上は区別できません（存在を隠すためです。guarantees.md §3.5）。
-            if (
-                !_options.TryResolveDomain(message.Principal, out var domain)
-                || !_viewContracts.TryGetValue(message.View, out var descriptor)
-                || (descriptor.Family == ViewFamily.Record) != domain.Equals(_options.RecordDomain)
-            )
+            if (!_options.TryResolveDomain(message.Principal, out var domain) || !_viewContracts.TryGetValue(message.View, out var descriptor) || (descriptor.Family == ViewFamily.Record) != domain.Equals(_options.RecordDomain))
             {
                 message.Observer.OnRefused(message.Operation, "ViewUnavailable");
                 return;
@@ -1372,34 +1017,10 @@ namespace SignalRouter.Kernel
                 return;
             }
 
-            var effective = string.Equals(message.Scope, descriptor.Scope, StringComparison.Ordinal)
-                ? descriptor
-                : new ViewContractDescriptor(
-                    descriptor.Contract,
-                    descriptor.Family,
-                    message.Scope,
-                    descriptor.MaxNodes,
-                    descriptor.MaxFieldBytes,
-                    descriptor.IncludeKeylessNodes
-                );
-            var budget = new ObservationBudget(
-                Math.Min(_pumpObservationBytesRemaining, _options.MaxMaterializationBytes),
-                Math.Min(_pumpObservationNodesRemaining, _options.MaxMaterializationNodes)
-            );
-            var partialBudget =
-                _pumpObservationBytesRemaining < _options.ObservationBudgetBytes
-                || _pumpObservationNodesRemaining < _options.ObservationBudgetNodes;
-            var result = ObservationProjector.Materialize(
-                _nodeStore,
-                _sourceTable,
-                effective,
-                domain,
-                _currentLogicalNow,
-                budget,
-                _options.MaxObservationFieldBytes,
-                _options.MaxCompletenessEntries,
-                _projectionScratch
-            );
+            var effective = string.Equals(message.Scope, descriptor.Scope, StringComparison.Ordinal) ? descriptor : new ViewContractDescriptor(descriptor.Contract, descriptor.Family, message.Scope, descriptor.MaxNodes, descriptor.MaxFieldBytes, descriptor.IncludeKeylessNodes);
+            var budget = new ObservationBudget(Math.Min(_pumpObservationBytesRemaining, _options.MaxMaterializationBytes), Math.Min(_pumpObservationNodesRemaining, _options.MaxMaterializationNodes));
+            var partialBudget = _pumpObservationBytesRemaining < _options.ObservationBudgetBytes || _pumpObservationNodesRemaining < _options.ObservationBudgetNodes;
+            var result = ObservationProjector.Materialize(_nodeStore, _sourceTable, effective, domain, _currentLogicalNow, budget, _options.MaxObservationFieldBytes, _options.MaxCompletenessEntries, _projectionScratch);
             if (result.Truncated && partialBudget)
             {
                 // ポンプの途中での予算の圧迫です。避けられたはずの切り捨てたスナップショットを
@@ -1409,14 +1030,8 @@ namespace SignalRouter.Kernel
                 return;
             }
 
-            _pumpObservationBytesRemaining = Math.Max(
-                0,
-                _pumpObservationBytesRemaining - result.ApproximateBytes
-            );
-            _pumpObservationNodesRemaining = Math.Max(
-                0,
-                _pumpObservationNodesRemaining - result.Materialization.Nodes.Count
-            );
+            _pumpObservationBytesRemaining = Math.Max(0, _pumpObservationBytesRemaining - result.ApproximateBytes);
+            _pumpObservationNodesRemaining = Math.Max(0, _pumpObservationNodesRemaining - result.Materialization.Nodes.Count);
 
             // コーデックがあるときは、通常のピン留めされたスナップショットは、操作のリースの
             // もとでアドレス付けされて保持されます。ないとき、またはキャッシュが blob を
@@ -1427,14 +1042,7 @@ namespace SignalRouter.Kernel
                 try
                 {
                     var canonical = _options.CanonicalStateCodec.Encode(result.Materialization);
-                    if (
-                        _stateStore.TryPut(
-                            domain,
-                            canonical.Id,
-                            result.Materialization,
-                            canonical.Length
-                        ) == PutAnswer.Retained
-                    )
+                    if (_stateStore.TryPut(domain, canonical.Id, result.Materialization, canonical.Length) == PutAnswer.Retained)
                     {
                         _stateStore.TryPin(domain, canonical.Id, LeaseOwner.Of(message.Operation));
                         contentId = canonical.Id;
@@ -1443,22 +1051,11 @@ namespace SignalRouter.Kernel
                 catch (Exception)
                 {
                     // 投げるコーデックで悪くなるのはアドレス付けだけで、読み取りは悪くなりません。
-                    Emit(
-                        EventKind.StateTransition,
-                        EventCausation.None,
-                        detailCode: "SnapshotUnaddressed"
-                    );
+                    Emit(EventKind.StateTransition, EventCausation.None, detailCode: "SnapshotUnaddressed");
                 }
             }
 
-            var pinned = new PinnedSnapshot(
-                new ObservationSnapshot(
-                    result.Materialization.Basis,
-                    contentId,
-                    result.Materialization.Completeness
-                ),
-                result.Materialization
-            );
+            var pinned = new PinnedSnapshot(new ObservationSnapshot(result.Materialization.Basis, contentId, result.Materialization.Completeness), result.Materialization);
             _pinnedSnapshots[message.Operation] = pinned;
             message.Observer.OnPinned(message.Operation, pinned);
         }
@@ -1473,65 +1070,24 @@ namespace SignalRouter.Kernel
             _pinnedSnapshots.Remove(operation);
             if (pinned.Snapshot.IsAddressed)
             {
-                _stateStore.Release(
-                    pinned.Snapshot.Basis.Domain,
-                    pinned.Snapshot.ContentId,
-                    LeaseOwner.Of(operation)
-                );
+                _stateStore.Release(pinned.Snapshot.Basis.Domain, pinned.Snapshot.ContentId, LeaseOwner.Of(operation));
             }
         }
 
-        private RecordMaterialization MaterializeRecord(
-            ViewContractDescriptor descriptor,
-            ObservationBudget budget,
-            out ProjectionResult projection
-        )
+        private RecordMaterialization MaterializeRecord(ViewContractDescriptor descriptor, ObservationBudget budget, out ProjectionResult projection)
         {
-            projection = ObservationProjector.Materialize(
-                _nodeStore,
-                _sourceTable,
-                descriptor,
-                _options.RecordDomain,
-                _currentLogicalNow,
-                budget,
-                _options.MaxObservationFieldBytes,
-                _options.MaxCompletenessEntries,
-                _projectionScratch
-            );
+            projection = ObservationProjector.Materialize(_nodeStore, _sourceTable, descriptor, _options.RecordDomain, _currentLogicalNow, budget, _options.MaxObservationFieldBytes, _options.MaxCompletenessEntries, _projectionScratch);
             var canonical = _options.CanonicalStateCodec!.Encode(projection.Materialization);
-            return new RecordMaterialization(
-                new ObservationSnapshot(
-                    projection.Materialization.Basis,
-                    canonical.Id,
-                    projection.Materialization.Completeness
-                ),
-                projection.Materialization,
-                canonical
-            );
+            return new RecordMaterialization(new ObservationSnapshot(projection.Materialization.Basis, canonical.Id, projection.Materialization.Completeness), projection.Materialization, canonical);
         }
 
-        private ObservationBudget MaterializationCeiling() =>
-            new ObservationBudget(
-                _options.MaxMaterializationBytes,
-                _options.MaxMaterializationNodes
-            );
+        private ObservationBudget MaterializationCeiling() => new ObservationBudget(_options.MaxMaterializationBytes, _options.MaxMaterializationNodes);
 
-        private ViewContractDescriptor KernelRecordDescriptor() =>
-            new ViewContractDescriptor(
-                _kernelView,
-                ViewFamily.Record,
-                ViewContractDescriptor.RootScope,
-                _options.MaxMaterializationNodes,
-                _options.MaxObservationFieldBytes,
-                includeKeylessNodes: false
-            );
+        private ViewContractDescriptor KernelRecordDescriptor() => new ViewContractDescriptor(_kernelView, ViewFamily.Record, ViewContractDescriptor.RootScope, _options.MaxMaterializationNodes, _options.MaxObservationFieldBytes, includeKeylessNodes: false);
 
         private ViewContractDescriptor AfterBasisDescriptor()
         {
-            if (
-                _recordingPhase != RecordingPhase.Active
-                && _recordingPhase != RecordingPhase.ClosingDraining
-            )
+            if (_recordingPhase != RecordingPhase.Active && _recordingPhase != RecordingPhase.ClosingDraining)
             {
                 return KernelRecordDescriptor();
             }
@@ -1539,28 +1095,12 @@ namespace SignalRouter.Kernel
             // 開くときの検証で、登録済みで Record ファミリーであることが分かっています。
             // 観測の窓口とまったく同じように、記録のスコープへ狭めます。
             var registered = _viewContracts[_recordingRequest!.RecordView];
-            return string.Equals(
-                _recordingRequest.Scope,
-                registered.Scope,
-                StringComparison.Ordinal
-            )
-                ? registered
-                : new ViewContractDescriptor(
-                    registered.Contract,
-                    registered.Family,
-                    _recordingRequest.Scope,
-                    registered.MaxNodes,
-                    registered.MaxFieldBytes,
-                    registered.IncludeKeylessNodes
-                );
+            return string.Equals(_recordingRequest.Scope, registered.Scope, StringComparison.Ordinal) ? registered : new ViewContractDescriptor(registered.Contract, registered.Family, _recordingRequest.Scope, registered.MaxNodes, registered.MaxFieldBytes, registered.IncludeKeylessNodes);
         }
 
         private void CaptureAfterBasis(Interaction interaction)
         {
-            if (
-                _options.CanonicalStateCodec == null
-                || _afterBases.ContainsKey(interaction.Request)
-            )
+            if (_options.CanonicalStateCodec == null || _afterBases.ContainsKey(interaction.Request))
             {
                 return;
             }
@@ -1568,23 +1108,14 @@ namespace SignalRouter.Kernel
             RecordMaterialization materialization;
             try
             {
-                materialization = MaterializeRecord(
-                    AfterBasisDescriptor(),
-                    MaterializationCeiling(),
-                    out _
-                );
+                materialization = MaterializeRecord(AfterBasisDescriptor(), MaterializationCeiling(), out _);
             }
             catch (Exception)
             {
                 // 投げるコーデックは、記録側の失敗です。本当の終端はすでにコミットされて
                 // 立っています。E4 の義務は、自分の経路で失敗します（guarantees.md §7）。
                 // インタラクションが失敗することは決してありません。
-                Emit(
-                    EventKind.StateTransition,
-                    EventCausation.OfRequest(interaction.Request),
-                    request: interaction.Request,
-                    detailCode: "AfterBasisUnavailable"
-                );
+                Emit(EventKind.StateTransition, EventCausation.OfRequest(interaction.Request), request: interaction.Request, detailCode: "AfterBasisUnavailable");
                 return;
             }
 
@@ -1592,20 +1123,9 @@ namespace SignalRouter.Kernel
 
             // ベストエフォートのキャッシュ保持です。上の参照が権限を持ちます。格納が
             // 断られた場合は、blob がまだアドレスで共有できない、という意味でしかありません。
-            if (
-                _stateStore.TryPut(
-                    _options.RecordDomain,
-                    materialization.Canonical.Id,
-                    materialization.Materialization,
-                    materialization.Canonical.Length
-                ) == PutAnswer.Retained
-            )
+            if (_stateStore.TryPut(_options.RecordDomain, materialization.Canonical.Id, materialization.Materialization, materialization.Canonical.Length) == PutAnswer.Retained)
             {
-                _stateStore.TryPin(
-                    _options.RecordDomain,
-                    materialization.Canonical.Id,
-                    LeaseOwner.OfRequest(interaction.Request)
-                );
+                _stateStore.TryPin(_options.RecordDomain, materialization.Canonical.Id, LeaseOwner.OfRequest(interaction.Request));
             }
         }
 
@@ -1615,8 +1135,7 @@ namespace SignalRouter.Kernel
             _lastCause = cause;
         }
 
-        private LogicalOrder? EffectWindowOrder() =>
-            _active != null && _active.EffectStarted ? _active.Order : (LogicalOrder?)null;
+        private LogicalOrder? EffectWindowOrder() => _active != null && _active.EffectStarted ? _active.Order : (LogicalOrder?)null;
 
         private void RunCheckpointFeed(PumpBudget budget)
         {
@@ -1642,37 +1161,20 @@ namespace SignalRouter.Kernel
             ProjectionResult projection;
             try
             {
-                materialization = MaterializeRecord(
-                    KernelRecordDescriptor(),
-                    new ObservationBudget(
-                        Math.Min(_pumpObservationBytesRemaining, _options.MaxMaterializationBytes),
-                        Math.Min(_pumpObservationNodesRemaining, _options.MaxMaterializationNodes)
-                    ),
-                    out projection
-                );
+                materialization = MaterializeRecord(KernelRecordDescriptor(), new ObservationBudget(Math.Min(_pumpObservationBytesRemaining, _options.MaxMaterializationBytes), Math.Min(_pumpObservationNodesRemaining, _options.MaxMaterializationNodes)), out projection);
             }
             catch (Exception)
             {
                 // 投げるコーデックで失敗するのは診断レーンだけです。ギャップが記録され、
                 // リビジョンは飛ばされます（このリビジョンでは恒久的です）。
-                Emit(
-                    EventKind.StateTransition,
-                    EventCausation.None,
-                    detailCode: "CheckpointUnavailable"
-                );
+                Emit(EventKind.StateTransition, EventCausation.None, detailCode: "CheckpointUnavailable");
                 _timelineGapPending = true;
                 _timelineObservedRevision = current.Value;
                 return;
             }
 
-            _pumpObservationBytesRemaining = Math.Max(
-                0,
-                _pumpObservationBytesRemaining - projection.ApproximateBytes
-            );
-            _pumpObservationNodesRemaining = Math.Max(
-                0,
-                _pumpObservationNodesRemaining - projection.Materialization.Nodes.Count
-            );
+            _pumpObservationBytesRemaining = Math.Max(0, _pumpObservationBytesRemaining - projection.ApproximateBytes);
+            _pumpObservationNodesRemaining = Math.Max(0, _pumpObservationNodesRemaining - projection.Materialization.Nodes.Count);
             if (projection.Truncated)
             {
                 // 残りのポンプの予算で実体化が途中で切れました。一時的です。
@@ -1682,43 +1184,20 @@ namespace SignalRouter.Kernel
 
             // タイムラインは診断用です。格納が断られてもギャップを記録するだけで、
             // 証拠優先の追い出しが起きることは決してありません（observation-state.md §5.1）。
-            if (
-                _stateStore.TryPut(
-                    _options.RecordDomain,
-                    materialization.Canonical.Id,
-                    materialization.Materialization,
-                    materialization.Canonical.Length
-                ) != PutAnswer.Retained
-            )
+            if (_stateStore.TryPut(_options.RecordDomain, materialization.Canonical.Id, materialization.Materialization, materialization.Canonical.Length) != PutAnswer.Retained)
             {
                 _timelineGapPending = true;
                 _timelineObservedRevision = current.Value;
                 return;
             }
 
-            _stateStore.TryPin(
-                _options.RecordDomain,
-                materialization.Canonical.Id,
-                LeaseOwner.Timeline
-            );
+            _stateStore.TryPin(_options.RecordDomain, materialization.Canonical.Id, LeaseOwner.Timeline);
 
             // 因果のメタデータです（observation-state.md §8）。チェックポイントは、この正確な
             // リビジョンへの最新の前進について、記録された原因を引用します。ソースだけの
             // 前進と外部の前進は、何も引用しません（ADR 0009）。
             var causingOrder = _lastCauseRevision == current.Value ? _lastCause : null;
-            if (
-                !_timeline.Append(
-                    new TimelineEntry(
-                        current,
-                        materialization.Canonical.Id,
-                        causingOrder,
-                        _timelineGapPending,
-                        _currentLogicalNow,
-                        _timelineSequence++
-                    ),
-                    materialization.Canonical.Length
-                )
-            )
+            if (!_timeline.Append(new TimelineEntry(current, materialization.Canonical.Id, causingOrder, _timelineGapPending, _currentLogicalNow, _timelineSequence++), materialization.Canonical.Length))
             {
                 // エントリを保持できませんでした（それ自体が保持の上限を超えています）。
                 // このリビジョンでは恒久的で、ギャップは残ります。
@@ -1731,32 +1210,20 @@ namespace SignalRouter.Kernel
             _timelineObservedRevision = current.Value;
         }
 
-        private bool IsRequestableScope(
-            string requestedScope,
-            ViewContractDescriptor descriptor,
-            SecurityDomainId domain
-        )
+        private bool IsRequestableScope(string requestedScope, ViewContractDescriptor descriptor, SecurityDomainId domain)
         {
             if (string.Equals(requestedScope, descriptor.Scope, StringComparison.Ordinal))
             {
                 return true;
             }
 
-            if (
-                string.Equals(
-                    requestedScope,
-                    ViewContractDescriptor.RootScope,
-                    StringComparison.Ordinal
-                )
-            )
+            if (string.Equals(requestedScope, ViewContractDescriptor.RootScope, StringComparison.Ordinal))
             {
                 // 'root' は、ルートでないコントラクトのスコープをどれも広げてしまいます。決して許可されません。
                 return false;
             }
 
-            return _nodeStore.TryResolveByKey(new AuthorKey(requestedScope), out var record)
-                && record.Registration.Exposure.IsVisibleTo(domain)
-                && ObservationProjector.IsInScope(_nodeStore, record, descriptor.Scope);
+            return _nodeStore.TryResolveByKey(new AuthorKey(requestedScope), out var record) && record.Registration.Exposure.IsVisibleTo(domain) && ObservationProjector.IsInScope(_nodeStore, record, descriptor.Scope);
         }
 
         private void HandleControlAfterTeardown(ControlMessage message)
@@ -1780,19 +1247,10 @@ namespace SignalRouter.Kernel
                     var results = new List<PredicateEvaluationResult>();
                     foreach (var _ in assertion.Batch.Predicates)
                     {
-                        results.Add(
-                            new PredicateEvaluationResult(
-                                PredicateEvaluationOutcome.Unevaluable(
-                                    UnevaluableReason.Incompleteness
-                                ),
-                                ValueArray<ClauseEvaluation>.Empty
-                            )
-                        );
+                        results.Add(new PredicateEvaluationResult(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.Incompleteness), ValueArray<ClauseEvaluation>.Empty));
                     }
 
-                    assertion.Batch.Observer.OnEvaluated(
-                        ValueArray<PredicateEvaluationResult>.From(results)
-                    );
+                    assertion.Batch.Observer.OnEvaluated(ValueArray<PredicateEvaluationResult>.From(results));
                     break;
                 }
 
@@ -1818,10 +1276,7 @@ namespace SignalRouter.Kernel
                     _active.CancelRequestedOrder = new LogicalOrder(_logicalOrderCounter);
                 }
 
-                if (
-                    _active.State == InteractionState.Validating
-                    || (_active.State == InteractionState.Invoking && !_active.EffectPermitted)
-                )
+                if (_active.State == InteractionState.Validating || (_active.State == InteractionState.Invoking && !_active.EffectPermitted))
                 {
                     Terminate(_active, TerminalDetails.Cancelled(CancellationPhase.BeforeEffect));
                 }
@@ -1866,12 +1321,7 @@ namespace SignalRouter.Kernel
             }
 
             _active.Fenced = true;
-            Emit(
-                EventKind.EffectFenceReached,
-                EventCausation.OfRequest(_active.Request),
-                request: _active.Request,
-                order: _active.Order
-            );
+            Emit(EventKind.EffectFenceReached, EventCausation.OfRequest(_active.Request), request: _active.Request, order: _active.Order);
         }
 
         private void ProcessCompletion(EffectCompletion completion)
@@ -1889,13 +1339,7 @@ namespace SignalRouter.Kernel
             if (completion.Resolution.Kind == EffectResolutionKind.Succeeded)
             {
                 var evidence = completion.Resolution.CompletionEvidence;
-                if (
-                    !evidence.Profile.Equals(_active.Descriptor.CompletionProfile)
-                    || (
-                        IsStandardProfile(evidence.Profile)
-                        && evidence.Kind.Value != evidence.Profile.Id.Value
-                    )
-                )
+                if (!evidence.Profile.Equals(_active.Descriptor.CompletionProfile) || (IsStandardProfile(evidence.Profile) && evidence.Kind.Value != evidence.Profile.Id.Value))
                 {
                     EmitProtocolViolation(completion.Permit, "CompletionRejected");
                     return;
@@ -1918,36 +1362,22 @@ namespace SignalRouter.Kernel
         private static bool IsStandardProfile(CompletionProfileRef profile)
         {
             var id = profile.Id.Value;
-            return id == "Applied"
-                || id == "FrameCommitted"
-                || id == "PostconditionSatisfied"
-                || id == "AdapterAcknowledged";
+            return id == "Applied" || id == "FrameCommitted" || id == "PostconditionSatisfied" || id == "AdapterAcknowledged";
         }
 
         private bool IsLivePermit(EffectPermitToken permit)
         {
-            return !_tornDown
-                && _active != null
-                && _active.Permit.HasValue
-                && _active.Permit.Value.Equals(permit)
-                && permit.Incarnation.Equals(Incarnation);
+            return !_tornDown && _active != null && _active.Permit.HasValue && _active.Permit.Value.Equals(permit) && permit.Incarnation.Equals(Incarnation);
         }
 
         private void EmitProtocolViolation(EffectPermitToken permit, string detail)
         {
-            Emit(
-                EventKind.StateTransition,
-                permit.IsDefault ? EventCausation.None : EventCausation.OfRequest(permit.Request),
-                detailCode: detail
-            );
+            Emit(EventKind.StateTransition, permit.IsDefault ? EventCausation.None : EventCausation.OfRequest(permit.Request), detailCode: detail);
         }
 
         private void ProcessObservedExternal(ObservedExternalReport report)
         {
-            var intersecting =
-                _active != null
-                && _active.EffectStarted
-                && _active.State != InteractionState.Terminal;
+            var intersecting = _active != null && _active.EffectStarted && _active.State != InteractionState.Terminal;
             if (intersecting)
             {
                 _active!.Contaminated = true;
@@ -1955,16 +1385,8 @@ namespace SignalRouter.Kernel
 
             _nodeStore.AdvanceRevision(); // 外部の効果は、観測できる変更です
             NoteRevisionCause(null); // 外部です。引用できる受理の順序はありません（ADR 0009）
-            Emit(
-                intersecting ? EventKind.ContaminationObserved : new EventKind("ObservedExternal"),
-                EventCausation.OfExternal(report.SourceHint),
-                request: intersecting ? _active!.Request : (RequestId?)null,
-                revision: _nodeStore.Revision
-            );
-            AccumulateExternalBarrier(
-                report.SourceHint,
-                intersecting ? _active!.Request : (RequestId?)null
-            );
+            Emit(intersecting ? EventKind.ContaminationObserved : new EventKind("ObservedExternal"), EventCausation.OfExternal(report.SourceHint), request: intersecting ? _active!.Request : (RequestId?)null, revision: _nodeStore.Revision);
+            AccumulateExternalBarrier(report.SourceHint, intersecting ? _active!.Request : (RequestId?)null);
         }
 
         private void ProcessRegistration(RegistrationMessage message)
@@ -1986,23 +1408,13 @@ namespace SignalRouter.Kernel
 
                     break;
                 case RegistrationMessage.Operation.Unregister:
-                    receipt = _nodeStore.TryUnregister(message.Node)
-                        ? RegistrationReceipt.Success(null)
-                        : RegistrationReceipt.Failure("UnknownNode");
+                    receipt = _nodeStore.TryUnregister(message.Node) ? RegistrationReceipt.Success(null) : RegistrationReceipt.Failure("UnknownNode");
                     break;
                 case RegistrationMessage.Operation.UpdateAttributes:
-                    receipt = _nodeStore.TryUpdateAttributes(message.Node, message.Updates!.Value)
-                        ? RegistrationReceipt.Success(null)
-                        : RegistrationReceipt.Failure("UpdateRefused");
+                    receipt = _nodeStore.TryUpdateAttributes(message.Node, message.Updates!.Value) ? RegistrationReceipt.Success(null) : RegistrationReceipt.Failure("UpdateRefused");
                     break;
                 default:
-                    receipt = _nodeStore.TrySetAvailability(
-                        message.Node,
-                        message.Capability,
-                        message.Available
-                    )
-                        ? RegistrationReceipt.Success(null)
-                        : RegistrationReceipt.Failure("UnknownCapability");
+                    receipt = _nodeStore.TrySetAvailability(message.Node, message.Capability, message.Available) ? RegistrationReceipt.Success(null) : RegistrationReceipt.Failure("UnknownCapability");
                     break;
             }
 
@@ -2018,11 +1430,7 @@ namespace SignalRouter.Kernel
 
         private void ProcessArmWait(ArmWaitMessage message)
         {
-            if (
-                _waits.Count >= _options.MaxArmedWaits
-                || !_predicateContracts.TryGetValue(message.Predicate, out var definition)
-                || !_options.TryResolveDomain(message.Principal, out var domain)
-            )
+            if (_waits.Count >= _options.MaxArmedWaits || !_predicateContracts.TryGetValue(message.Predicate, out var definition) || !_options.TryResolveDomain(message.Principal, out var domain))
             {
                 message.Observer.OnResolved(message.Operation, PredicateResolution.Faulted);
                 return;
@@ -2030,33 +1438,12 @@ namespace SignalRouter.Kernel
 
             Emit(EventKind.PredicateArmed, EventCausation.None, operation: message.Operation);
             var recordedArm = RecordWaitArmed(message.Operation, message.Predicate, definition);
-            var entry = new WaitEntry(
-                message.Operation,
-                message.Predicate,
-                definition,
-                domain,
-                message.TimeoutAtLogicalTime,
-                message.Observer,
-                recordedArm
-            );
-            var result = PredicateEvaluator.Evaluate(
-                definition,
-                PinReader(domain),
-                PredicateStructuralBounds.Default
-            );
+            var entry = new WaitEntry(message.Operation, message.Predicate, definition, domain, message.TimeoutAtLogicalTime, message.Observer, recordedArm);
+            var result = PredicateEvaluator.Evaluate(definition, PinReader(domain), PredicateStructuralBounds.Default);
             if (result.Outcome.Kind == PredicateEvaluationKind.Satisfied)
             {
-                RecordWaitResolved(
-                    message.Operation,
-                    PredicateResolution.Satisfied,
-                    recordedArm,
-                    definition
-                );
-                Emit(
-                    EventKind.PredicateResolved,
-                    EventCausation.None,
-                    operation: message.Operation
-                );
+                RecordWaitResolved(message.Operation, PredicateResolution.Satisfied, recordedArm, definition);
+                Emit(EventKind.PredicateResolved, EventCausation.None, operation: message.Operation);
                 message.Observer.OnResolved(message.Operation, PredicateResolution.Satisfied);
                 return;
             }
@@ -2065,17 +1452,8 @@ namespace SignalRouter.Kernel
             // アイドルなカーネルでオブザーバーが未解決のままになってしまいます。
             if (message.TimeoutAtLogicalTime <= _currentLogicalNow)
             {
-                RecordWaitResolved(
-                    message.Operation,
-                    PredicateResolution.TimedOut,
-                    recordedArm,
-                    definition
-                );
-                Emit(
-                    EventKind.PredicateResolved,
-                    EventCausation.None,
-                    operation: message.Operation
-                );
+                RecordWaitResolved(message.Operation, PredicateResolution.TimedOut, recordedArm, definition);
+                Emit(EventKind.PredicateResolved, EventCausation.None, operation: message.Operation);
                 message.Observer.OnResolved(message.Operation, PredicateResolution.TimedOut);
                 return;
             }
@@ -2084,11 +1462,7 @@ namespace SignalRouter.Kernel
             _waitDeadlines.Add(message.Operation, message.TimeoutAtLogicalTime);
         }
 
-        private bool RecordWaitArmed(
-            OperationId operation,
-            PredicateContractRef predicate,
-            PredicateDefinition definition
-        )
+        private bool RecordWaitArmed(OperationId operation, PredicateContractRef predicate, PredicateDefinition definition)
         {
             // E6 が成果物に関わるのは Active の間だけです（ADR 0015 の状態表）。
             // フェンスの間にセットされた待機は、成果物の証拠なしに解決します。
@@ -2102,45 +1476,17 @@ namespace SignalRouter.Kernel
             // （ADR 0015）。今日の制御の窓口が表せる待機はすべて、ルートが原因です。
             // 継続が原因のセットの API があれば、そのつながりを持つことになります。
             var operands = PredicateCanonicalizer.DigestOf(definition);
-            return OfferRecordingEvidence(
-                    new WaitArmedEvidence(
-                        operation,
-                        predicate,
-                        operands,
-                        PredicateCanonicalizer.FingerprintOf(predicate, operands),
-                        Causality.Root(),
-                        new ViewSequence(_recordingViewSequence++)
-                    )
-                ) != EvidenceReadiness.Fault;
+            return OfferRecordingEvidence(new WaitArmedEvidence(operation, predicate, operands, PredicateCanonicalizer.FingerprintOf(predicate, operands), Causality.Root(), new ViewSequence(_recordingViewSequence++))) != EvidenceReadiness.Fault;
         }
 
-        private void RecordWaitResolved(
-            OperationId operation,
-            PredicateResolution resolution,
-            bool recordedArm,
-            PredicateDefinition definition
-        )
+        private void RecordWaitResolved(OperationId operation, PredicateResolution resolution, bool recordedArm, PredicateDefinition definition)
         {
-            if (
-                !recordedArm
-                || (
-                    _recordingPhase != RecordingPhase.Active
-                    && _recordingPhase != RecordingPhase.ClosingDraining
-                )
-            )
+            if (!recordedArm || (_recordingPhase != RecordingPhase.Active && _recordingPhase != RecordingPhase.ClosingDraining))
             {
                 return;
             }
 
-            if (
-                !RecordObservation.TryMaterializeView(
-                    _recordingRequest!.RecordView,
-                    _recordingRequest.Scope,
-                    null,
-                    out var witness,
-                    out _
-                )
-            )
+            if (!RecordObservation.TryMaterializeView(_recordingRequest!.RecordView, _recordingRequest.Scope, null, out var witness, out _))
             {
                 DegradeRecording(IncompleteReason.SinkFault);
                 return;
@@ -2153,11 +1499,7 @@ namespace SignalRouter.Kernel
                 // （述語が、エージェントには見えるがレコードでは隠れた材料に触れた場合）は、
                 // 再生できない組を黙って記録するのではなく、劣化させることで成果物を
                 // 正直なものにします。
-                var confirmation = PredicateEvaluator.Evaluate(
-                    definition,
-                    new MaterializationLookup(witness!.Materialization),
-                    PredicateStructuralBounds.Default
-                );
+                var confirmation = PredicateEvaluator.Evaluate(definition, new MaterializationLookup(witness!.Materialization), PredicateStructuralBounds.Default);
                 if (confirmation.Outcome.Kind != PredicateEvaluationKind.Satisfied)
                 {
                     DegradeRecording(new IncompleteReason("RecordExposure"));
@@ -2170,14 +1512,7 @@ namespace SignalRouter.Kernel
                 return;
             }
 
-            OfferRecordingEvidence(
-                new WaitResolvedEvidence(
-                    operation,
-                    resolution,
-                    witness!,
-                    new ViewSequence(_recordingViewSequence++)
-                )
-            );
+            OfferRecordingEvidence(new WaitResolvedEvidence(operation, resolution, witness!, new ViewSequence(_recordingViewSequence++)));
         }
 
         private void ResolveWait(OperationId operation, PredicateResolution resolution)
@@ -2224,11 +1559,7 @@ namespace SignalRouter.Kernel
             List<OperationId>? satisfied = null;
             foreach (var pair in _waits)
             {
-                var result = PredicateEvaluator.Evaluate(
-                    pair.Value.Definition,
-                    WaitEvaluationReader(pair.Value.Domain, ref sharedReaders),
-                    PredicateStructuralBounds.Default
-                );
+                var result = PredicateEvaluator.Evaluate(pair.Value.Definition, WaitEvaluationReader(pair.Value.Domain, ref sharedReaders), PredicateStructuralBounds.Default);
                 if (result.Outcome.Kind == PredicateEvaluationKind.Satisfied)
                 {
                     (satisfied ??= new List<OperationId>()).Add(pair.Key);
@@ -2237,13 +1568,7 @@ namespace SignalRouter.Kernel
                 {
                     // TimelineTrack です。記録された待機の、満たされなかったポーリングは、
                     // 落としてよい診断情報です。差し出されるだけで、義務にはなりません。
-                    _recordingCoordinator!.OfferWaitPoll(
-                        new WaitPollEvidence(
-                            pair.Key,
-                            pair.Value.Predicate,
-                            new SourceRevision(revision)
-                        )
-                    );
+                    _recordingCoordinator!.OfferWaitPoll(new WaitPollEvidence(pair.Key, pair.Value.Predicate, new SourceRevision(revision)));
                 }
             }
 
@@ -2256,14 +1581,9 @@ namespace SignalRouter.Kernel
             }
         }
 
-        private MaterializationLookup WaitEvaluationReader(
-            SecurityDomainId domain,
-            ref Dictionary<SecurityDomainId, MaterializationLookup>? sharedReaders
-        )
+        private MaterializationLookup WaitEvaluationReader(SecurityDomainId domain, ref Dictionary<SecurityDomainId, MaterializationLookup>? sharedReaders)
         {
-            var sampledExposed = domain.Equals(_options.RecordDomain)
-                ? _sampledVisibleToRecord
-                : _sampledVisibleToAgent;
+            var sampledExposed = domain.Equals(_options.RecordDomain) ? _sampledVisibleToRecord : _sampledVisibleToAgent;
             if (sampledExposed)
             {
                 return PinReader(domain);
@@ -2286,12 +1606,7 @@ namespace SignalRouter.Kernel
             {
                 foreach (var _ in batch.Predicates)
                 {
-                    results.Add(
-                        new PredicateEvaluationResult(
-                            PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.OutOfScope),
-                            ValueArray<ClauseEvaluation>.Empty
-                        )
-                    );
+                    results.Add(new PredicateEvaluationResult(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.OutOfScope), ValueArray<ClauseEvaluation>.Empty));
                 }
             }
             else if (_recordingPhase == RecordingPhase.Active && !batch.DiagnosticOnly)
@@ -2306,24 +1621,11 @@ namespace SignalRouter.Kernel
                 {
                     if (!_predicateContracts.TryGetValue(predicate, out var definition))
                     {
-                        results.Add(
-                            new PredicateEvaluationResult(
-                                PredicateEvaluationOutcome.Unevaluable(
-                                    UnevaluableReason.UnsupportedContract
-                                ),
-                                ValueArray<ClauseEvaluation>.Empty
-                            )
-                        );
+                        results.Add(new PredicateEvaluationResult(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.UnsupportedContract), ValueArray<ClauseEvaluation>.Empty));
                         continue;
                     }
 
-                    results.Add(
-                        PredicateEvaluator.Evaluate(
-                            definition,
-                            reader,
-                            PredicateStructuralBounds.Default
-                        )
-                    );
+                    results.Add(PredicateEvaluator.Evaluate(definition, reader, PredicateStructuralBounds.Default));
                     Emit(EventKind.AssertionEvaluated, EventCausation.None);
                 }
             }
@@ -2331,20 +1633,9 @@ namespace SignalRouter.Kernel
             batch.Observer.OnEvaluated(ValueArray<PredicateEvaluationResult>.From(results));
         }
 
-        private void ProcessRecordedAssertions(
-            AssertionBatch batch,
-            List<PredicateEvaluationResult> results
-        )
+        private void ProcessRecordedAssertions(AssertionBatch batch, List<PredicateEvaluationResult> results)
         {
-            if (
-                !RecordObservation.TryMaterializeView(
-                    _recordingRequest!.RecordView,
-                    _recordingRequest.Scope,
-                    null,
-                    out var snapshot,
-                    out _
-                )
-            )
+            if (!RecordObservation.TryMaterializeView(_recordingRequest!.RecordView, _recordingRequest.Scope, null, out var snapshot, out _))
             {
                 snapshot = null;
             }
@@ -2356,44 +1647,24 @@ namespace SignalRouter.Kernel
                 // 証人の経路が SinkFault として扱うのと同じ信号です。
                 foreach (var _ in batch.Predicates)
                 {
-                    results.Add(
-                        new PredicateEvaluationResult(
-                            PredicateEvaluationOutcome.Unevaluable(
-                                new UnevaluableReason("EvidenceUnavailable")
-                            ),
-                            ValueArray<ClauseEvaluation>.Empty
-                        )
-                    );
+                    results.Add(new PredicateEvaluationResult(PredicateEvaluationOutcome.Unevaluable(new UnevaluableReason("EvidenceUnavailable")), ValueArray<ClauseEvaluation>.Empty));
                 }
 
                 DegradeRecording(IncompleteReason.SinkFault);
                 return;
             }
 
-            var lookup = new ExposureTrackingLookup(
-                new MaterializationLookup(snapshot.Materialization)
-            );
+            var lookup = new ExposureTrackingLookup(new MaterializationLookup(snapshot.Materialization));
             foreach (var predicate in batch.Predicates)
             {
                 if (!_predicateContracts.TryGetValue(predicate, out var definition))
                 {
-                    results.Add(
-                        new PredicateEvaluationResult(
-                            PredicateEvaluationOutcome.Unevaluable(
-                                UnevaluableReason.UnsupportedContract
-                            ),
-                            ValueArray<ClauseEvaluation>.Empty
-                        )
-                    );
+                    results.Add(new PredicateEvaluationResult(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.UnsupportedContract), ValueArray<ClauseEvaluation>.Empty));
                     continue;
                 }
 
                 lookup.ResetExposure();
-                var result = PredicateEvaluator.Evaluate(
-                    definition,
-                    lookup,
-                    PredicateStructuralBounds.Default
-                );
+                var result = PredicateEvaluator.Evaluate(definition, lookup, PredicateStructuralBounds.Default);
                 if (lookup.OutOfScopeReferenced)
                 {
                     // 述語が、レコードビューの公開範囲の外にある材料を参照しています。
@@ -2401,28 +1672,14 @@ namespace SignalRouter.Kernel
                     // 証拠を通して迂回されることは決してありません（§3.3）。伏せられた参照と、
                     // 秘密のオペランドの結果は、記録できるままです。レコードビューが伏せた
                     // 箇所の印を持っているので、再生でそれらが再現されます。
-                    results.Add(
-                        new PredicateEvaluationResult(
-                            PredicateEvaluationOutcome.Unevaluable(
-                                new UnevaluableReason("RecordExposure")
-                            ),
-                            ValueArray<ClauseEvaluation>.Empty
-                        )
-                    );
-                    Emit(
-                        EventKind.AssertionEvaluated,
-                        EventCausation.None,
-                        detailCode: "RecordExposureRefused"
-                    );
+                    results.Add(new PredicateEvaluationResult(PredicateEvaluationOutcome.Unevaluable(new UnevaluableReason("RecordExposure")), ValueArray<ClauseEvaluation>.Empty));
+                    Emit(EventKind.AssertionEvaluated, EventCausation.None, detailCode: "RecordExposureRefused");
                     continue;
                 }
 
                 results.Add(result);
                 Emit(EventKind.AssertionEvaluated, EventCausation.None);
-                if (
-                    RecordObservation.TryLease(snapshot, _recordingOperation)
-                    != LeaseAnswer.Retained
-                )
+                if (RecordObservation.TryLease(snapshot, _recordingOperation) != LeaseAnswer.Retained)
                 {
                     // 答えはすでに呼び出し側に届いています。その E8 がないまま成果物が
                     // 黙ってそれを省略するのではなく、劣化しなければいけません。
@@ -2430,17 +1687,7 @@ namespace SignalRouter.Kernel
                     continue;
                 }
 
-                OfferRecordingEvidence(
-                    new AssertionEvidence(
-                        predicate,
-                        PredicateCanonicalizer.DigestOf(definition),
-                        _options.RecordDomain,
-                        BootstrapStateSourceTableVersion,
-                        snapshot,
-                        result.Clauses,
-                        result.Outcome
-                    )
-                );
+                OfferRecordingEvidence(new AssertionEvidence(predicate, PredicateCanonicalizer.DigestOf(definition), _options.RecordDomain, BootstrapStateSourceTableVersion, snapshot, result.Clauses, result.Outcome));
             }
         }
 
@@ -2480,10 +1727,7 @@ namespace SignalRouter.Kernel
 
         private void ProcessCloseRecording(CloseRecordingMessage message)
         {
-            if (
-                _recordingPhase != RecordingPhase.Active
-                || !message.Operation.Equals(_recordingOperation)
-            )
+            if (_recordingPhase != RecordingPhase.Active || !message.Operation.Equals(_recordingOperation))
             {
                 message.Observer.OnFailed(message.Operation, "NotRecording");
                 return;
@@ -2514,10 +1758,7 @@ namespace SignalRouter.Kernel
             // 混ざると、新しいバリアが始まります。区間が、別のカットを誤ってまたいでは
             // いけません。
             PendingBarrier barrier;
-            if (
-                _recordingEvidenceQueue.Count > 0
-                && _recordingEvidenceQueue[_recordingEvidenceQueue.Count - 1] is PendingBarrier tail
-            )
+            if (_recordingEvidenceQueue.Count > 0 && _recordingEvidenceQueue[_recordingEvidenceQueue.Count - 1] is PendingBarrier tail)
             {
                 barrier = tail;
             }
@@ -2543,9 +1784,7 @@ namespace SignalRouter.Kernel
                 case WaitResolvedEvidence resolved:
                     return _recordingCoordinator!.CommitWaitResolved(resolved);
                 default:
-                    return _recordingCoordinator!.CommitAssertionEvidence(
-                        (AssertionEvidence)evidence
-                    );
+                    return _recordingCoordinator!.CommitAssertionEvidence((AssertionEvidence)evidence);
             }
         }
 
@@ -2582,31 +1821,18 @@ namespace SignalRouter.Kernel
             EvidenceReadiness readiness;
             if (head is PendingBarrier barrier)
             {
-                var answer = _recordingCoordinator!.CommitExternalMutation(
-                    new BarrierEvidence(
-                        barrier.Revision,
-                        barrier.Hint,
-                        ValueArray<RequestId>.From(barrier.Contaminated)
-                    )
-                );
+                var answer = _recordingCoordinator!.CommitExternalMutation(new BarrierEvidence(barrier.Revision, barrier.Hint, ValueArray<RequestId>.From(barrier.Contaminated)));
                 if (answer.RequestedClose.HasValue)
                 {
                     // 処分はすぐに有効で、準備の側とは独立です（ADR 0015）。すでに劣化して
                     // 閉じている最中では、最初の劣化の理由が立ちます。
                     if (_recordingPhase == RecordingPhase.Active)
                     {
-                        BeginRecordingClose(
-                            RecordingCloseReason.Incomplete(answer.RequestedClose.Value)
-                        );
+                        BeginRecordingClose(RecordingCloseReason.Incomplete(answer.RequestedClose.Value));
                     }
-                    else if (
-                        _recordingPhase == RecordingPhase.ClosingDraining
-                        && _pendingCloseReason.IsCompleted
-                    )
+                    else if (_recordingPhase == RecordingPhase.ClosingDraining && _pendingCloseReason.IsCompleted)
                     {
-                        _pendingCloseReason = RecordingCloseReason.Incomplete(
-                            answer.RequestedClose.Value
-                        );
+                        _pendingCloseReason = RecordingCloseReason.Incomplete(answer.RequestedClose.Value);
                     }
                 }
 
@@ -2652,10 +1878,7 @@ namespace SignalRouter.Kernel
 
             for (var i = _recordingEvidenceQueue.Count - 1; i >= 0; i--)
             {
-                if (
-                    _recordingEvidenceQueue[i] is WaitResolvedEvidence resolved
-                    && resolved.Operation.Equals(armed.Operation)
-                )
+                if (_recordingEvidenceQueue[i] is WaitResolvedEvidence resolved && resolved.Operation.Equals(armed.Operation))
                 {
                     _recordingEvidenceQueue.RemoveAt(i);
                 }
@@ -2668,10 +1891,7 @@ namespace SignalRouter.Kernel
             {
                 BeginRecordingClose(RecordingCloseReason.Incomplete(reason));
             }
-            else if (
-                _recordingPhase == RecordingPhase.ClosingDraining
-                && _pendingCloseReason.IsCompleted
-            )
+            else if (_recordingPhase == RecordingPhase.ClosingDraining && _pendingCloseReason.IsCompleted)
             {
                 _pendingCloseReason = RecordingCloseReason.Incomplete(reason);
             }
@@ -2771,12 +1991,7 @@ namespace SignalRouter.Kernel
             }
         }
 
-        private bool RecordingFenceQuiescent() =>
-            _active == null
-            && _admitted.Count == 0
-            && _committingEvidence.Count == 0
-            && _stalledAdmissions.Count == 0
-            && _recordingEvidenceQueue.Count == 0;
+        private bool RecordingFenceQuiescent() => _active == null && _admitted.Count == 0 && _committingEvidence.Count == 0 && _stalledAdmissions.Count == 0 && _recordingEvidenceQueue.Count == 0;
 
         private bool TryBuildOpenEvidence()
         {
@@ -2789,15 +2004,7 @@ namespace SignalRouter.Kernel
             RecordMaterialization? baseSnapshot;
             try
             {
-                if (
-                    !RecordObservation.TryMaterializeView(
-                        request.RecordView,
-                        request.Scope,
-                        null,
-                        out baseSnapshot,
-                        out _
-                    )
-                )
+                if (!RecordObservation.TryMaterializeView(request.RecordView, request.Scope, null, out baseSnapshot, out _))
                 {
                     FailRecordingOpen("OpenFailed");
                     return false;
@@ -2811,25 +2018,13 @@ namespace SignalRouter.Kernel
                 return false;
             }
 
-            if (
-                RecordObservation.TryLease(baseSnapshot!, _recordingOperation)
-                != LeaseAnswer.Retained
-            )
+            if (RecordObservation.TryLease(baseSnapshot!, _recordingOperation) != LeaseAnswer.Retained)
             {
                 FailRecordingOpen("OpenFailed");
                 return false;
             }
 
-            _pendingOpenEvidence = new OpenEvidence(
-                _recordingOperation,
-                request.Profile,
-                request.RecordView,
-                request.Scope,
-                request.RedactionPolicy,
-                RecordObservation.SnapshotCatalog(),
-                baseSnapshot!,
-                Incarnation
-            );
+            _pendingOpenEvidence = new OpenEvidence(_recordingOperation, request.Profile, request.RecordView, request.Scope, request.RedactionPolicy, RecordObservation.SnapshotCatalog(), baseSnapshot!, Incarnation);
             return true;
         }
 
@@ -2871,15 +2066,7 @@ namespace SignalRouter.Kernel
             RecordMaterialization? finalSnapshot;
             try
             {
-                if (
-                    !RecordObservation.TryMaterializeView(
-                        _recordingRequest!.RecordView,
-                        _recordingRequest.Scope,
-                        null,
-                        out finalSnapshot,
-                        out _
-                    )
-                )
+                if (!RecordObservation.TryMaterializeView(_recordingRequest!.RecordView, _recordingRequest.Scope, null, out finalSnapshot, out _))
                 {
                     FailRecordingClose("CloseFailed");
                     return false;
@@ -2891,20 +2078,13 @@ namespace SignalRouter.Kernel
                 return false;
             }
 
-            if (
-                RecordObservation.TryLease(finalSnapshot!, _recordingOperation)
-                != LeaseAnswer.Retained
-            )
+            if (RecordObservation.TryLease(finalSnapshot!, _recordingOperation) != LeaseAnswer.Retained)
             {
                 FailRecordingClose("CloseFailed");
                 return false;
             }
 
-            _pendingCloseEvidence = new CloseEvidence(
-                _recordingOperation,
-                _pendingCloseReason,
-                finalSnapshot!
-            );
+            _pendingCloseEvidence = new CloseEvidence(_recordingOperation, _pendingCloseReason, finalSnapshot!);
             return true;
         }
 
@@ -2992,12 +2172,7 @@ namespace SignalRouter.Kernel
 
             foreach (var stranded in _recoveryIndex.DrainPending())
             {
-                Emit(
-                    EventKind.IncarnationLifecycle,
-                    EventCausation.None,
-                    request: stranded,
-                    detailCode: "Stranded"
-                );
+                Emit(EventKind.IncarnationLifecycle, EventCausation.None, request: stranded, detailCode: "Stranded");
             }
 
             // 先送りされたスナップショットのオブザーバーはすべて、ちょうど1回だけ答えを
@@ -3021,51 +2196,25 @@ namespace SignalRouter.Kernel
         private void AdoptPublication(SourcePublicationMessage message)
         {
             var publication = message.Publication;
-            if (
-                !_sourceTable.TryAdopt(
-                    publication.Source,
-                    publication.Document,
-                    message.ApproximateBytes,
-                    _nodeStore
-                )
-            )
+            if (!_sourceTable.TryAdopt(publication.Source, publication.Document, message.ApproximateBytes, _nodeStore))
             {
-                Emit(
-                    new EventKind("PublicationRejected"),
-                    publication.Causation,
-                    detailCode: "ContractViolationOrUnknownSource"
-                );
+                Emit(new EventKind("PublicationRejected"), publication.Causation, detailCode: "ContractViolationOrUnknownSource");
                 return;
             }
 
             // ソースだけの前進は、引用できる受理の順序を持ちません（ADR 0009）。
             NoteRevisionCause(null);
-            Emit(
-                EventKind.SourcePublicationAdopted,
-                publication.Causation,
-                revision: _nodeStore.Revision
-            );
+            Emit(EventKind.SourcePublicationAdopted, publication.Causation, revision: _nodeStore.Revision);
 
             // 有効な、制御された仕事の外で起きた公開が、記録されたインタラクションの効果の
             // 期間の中に届くと、汚染に参加します（observation-state.md §7.2）。免除されるのは、
             // 有効な要求自身の因果だけです。別の要求の因果は、この制御された仕事にとっては
             // 依然として外部のものです。
-            var intersecting =
-                _active != null
-                && _active.EffectStarted
-                && !(
-                    publication.Causation.Kind == EventCausationKind.Request
-                    && publication.Causation.Request.Equals(_active.Request)
-                );
+            var intersecting = _active != null && _active.EffectStarted && !(publication.Causation.Kind == EventCausationKind.Request && publication.Causation.Request.Equals(_active.Request));
             if (intersecting)
             {
                 _active!.Contaminated = true;
-                Emit(
-                    EventKind.ContaminationObserved,
-                    publication.Causation,
-                    request: _active.Request,
-                    revision: _nodeStore.Revision
-                );
+                Emit(EventKind.ContaminationObserved, publication.Causation, request: _active.Request, revision: _nodeStore.Revision);
             }
 
             // 2つ目の E5 の場所です（ADR 0015）。因果が、制御された仕事の外にあるソースの
@@ -3074,12 +2223,7 @@ namespace SignalRouter.Kernel
             // バリアは上げません。
             if (publication.Causation.Kind != EventCausationKind.Request)
             {
-                AccumulateExternalBarrier(
-                    publication.Causation.Kind == EventCausationKind.External
-                        ? publication.Causation.ExternalHint
-                        : publication.Source.Value,
-                    intersecting ? _active!.Request : (RequestId?)null
-                );
+                AccumulateExternalBarrier(publication.Causation.Kind == EventCausationKind.External ? publication.Causation.ExternalHint : publication.Source.Value, intersecting ? _active!.Request : (RequestId?)null);
             }
         }
 
@@ -3088,35 +2232,12 @@ namespace SignalRouter.Kernel
             // カーネルの生の記述子は2つとも、オプションだけでパラメーター化されます。
             // 1回だけ作り、すべての評価の読み取りで使い回します。
             var record = domain.Equals(_options.RecordDomain);
-            var descriptor = record
-                ? _kernelRawRecordView ??= BuildKernelRawView(ViewFamily.Record)
-                : _kernelRawAgentView ??= BuildKernelRawView(ViewFamily.Agent);
-            var result = ObservationProjector.Materialize(
-                _nodeStore,
-                _sourceTable,
-                descriptor,
-                domain,
-                _currentLogicalNow,
-                new ObservationBudget(
-                    _options.MaxMaterializationBytes,
-                    _options.MaxMaterializationNodes
-                ),
-                _options.MaxObservationFieldBytes,
-                _options.MaxCompletenessEntries,
-                _projectionScratch
-            );
+            var descriptor = record ? _kernelRawRecordView ??= BuildKernelRawView(ViewFamily.Record) : _kernelRawAgentView ??= BuildKernelRawView(ViewFamily.Agent);
+            var result = ObservationProjector.Materialize(_nodeStore, _sourceTable, descriptor, domain, _currentLogicalNow, new ObservationBudget(_options.MaxMaterializationBytes, _options.MaxMaterializationNodes), _options.MaxObservationFieldBytes, _options.MaxCompletenessEntries, _projectionScratch);
             return new MaterializationLookup(result.Materialization);
         }
 
-        private ViewContractDescriptor BuildKernelRawView(ViewFamily family) =>
-            new ViewContractDescriptor(
-                _kernelView,
-                family,
-                ViewContractDescriptor.RootScope,
-                _options.MaxMaterializationNodes,
-                _options.MaxObservationFieldBytes,
-                includeKeylessNodes: false
-            );
+        private ViewContractDescriptor BuildKernelRawView(ViewFamily family) => new ViewContractDescriptor(_kernelView, family, ViewContractDescriptor.RootScope, _options.MaxMaterializationNodes, _options.MaxObservationFieldBytes, includeKeylessNodes: false);
 
         private void PublishStatus()
         {
@@ -3138,10 +2259,7 @@ namespace SignalRouter.Kernel
         {
             foreach (var pair in _recoveryIndex.Pendings)
             {
-                yield return new KeyValuePair<RequestId, StatusBoard.Entry>(
-                    pair.Key,
-                    new StatusBoard.Entry(pair.Value.Principal, QueryAnswer.Pending)
-                );
+                yield return new KeyValuePair<RequestId, StatusBoard.Entry>(pair.Key, new StatusBoard.Entry(pair.Value.Principal, QueryAnswer.Pending));
             }
         }
 
@@ -3149,41 +2267,15 @@ namespace SignalRouter.Kernel
         {
             foreach (var pair in _recoveryIndex.Terminals)
             {
-                yield return new KeyValuePair<RequestId, StatusBoard.Entry>(
-                    pair.Key,
-                    new StatusBoard.Entry(
-                        pair.Value.Principal,
-                        pair.Value.Outcome == InteractionOutcome.Rejected
-                        && pair.Value.RejectionReason.HasValue
-                            ? QueryAnswer.Rejected(pair.Value.RejectionReason.Value)
-                            : QueryAnswer.Terminal(pair.Value.Outcome)
-                    )
-                );
+                yield return new KeyValuePair<RequestId, StatusBoard.Entry>(pair.Key, new StatusBoard.Entry(pair.Value.Principal, pair.Value.Outcome == InteractionOutcome.Rejected && pair.Value.RejectionReason.HasValue ? QueryAnswer.Rejected(pair.Value.RejectionReason.Value) : QueryAnswer.Terminal(pair.Value.Outcome)));
             }
         }
 
-        private void Emit(
-            EventKind kind,
-            EventCausation causation,
-            RequestId? request = null,
-            OperationId? operation = null,
-            LogicalOrder? order = null,
-            SourceRevision? revision = null,
-            string? detailCode = null
-        )
+        private void Emit(EventKind kind, EventCausation causation, RequestId? request = null, OperationId? operation = null, LogicalOrder? order = null, SourceRevision? revision = null, string? detailCode = null)
         {
             // フィールド単位の発行です。トレースのイベントごとに SemanticEvent の確保は
             // ありません（リングは、スナップショットされたときにだけ公開用のイベントを実体化します）。
-            _trace.Emit(
-                kind,
-                Incarnation,
-                causation,
-                request,
-                operation,
-                order,
-                revision,
-                detailCode
-            );
+            _trace.Emit(kind, Incarnation, causation, request, operation, order, revision, detailCode);
         }
 
         internal enum InteractionState
@@ -3198,17 +2290,7 @@ namespace SignalRouter.Kernel
 
         private sealed class Interaction
         {
-            internal Interaction(
-                RequestId request,
-                LogicalOrder order,
-                SemanticFingerprint fingerprint,
-                CapabilityInvocation invocation,
-                InvocationPayload payload,
-                IdentityEnvelope envelope,
-                SecurityDomainId domain,
-                NodeRef target,
-                CapabilityContractDescriptor descriptor
-            )
+            internal Interaction(RequestId request, LogicalOrder order, SemanticFingerprint fingerprint, CapabilityInvocation invocation, InvocationPayload payload, IdentityEnvelope envelope, SecurityDomainId domain, NodeRef target, CapabilityContractDescriptor descriptor)
             {
                 Request = request;
                 Order = order;
@@ -3281,15 +2363,7 @@ namespace SignalRouter.Kernel
 
         private sealed class WaitEntry
         {
-            internal WaitEntry(
-                OperationId operation,
-                PredicateContractRef predicate,
-                PredicateDefinition definition,
-                SecurityDomainId domain,
-                long timeoutAtLogicalTime,
-                IWaitObserver observer,
-                bool recordedArm
-            )
+            internal WaitEntry(OperationId operation, PredicateContractRef predicate, PredicateDefinition definition, SecurityDomainId domain, long timeoutAtLogicalTime, IWaitObserver observer, bool recordedArm)
             {
                 Operation = operation;
                 Predicate = predicate;
@@ -3334,33 +2408,13 @@ namespace SignalRouter.Kernel
 
             internal PostconditionResult? Postcondition { get; private set; }
 
-            internal static TerminalDetails Succeeded(PostconditionResult? postcondition) =>
-                new TerminalDetails(InteractionOutcome.Succeeded) { Postcondition = postcondition };
+            internal static TerminalDetails Succeeded(PostconditionResult? postcondition) => new TerminalDetails(InteractionOutcome.Succeeded) { Postcondition = postcondition };
 
-            internal static TerminalDetails Rejected(RejectionReason reason) =>
-                new TerminalDetails(InteractionOutcome.Rejected) { RejectionReason = reason };
+            internal static TerminalDetails Rejected(RejectionReason reason) => new TerminalDetails(InteractionOutcome.Rejected) { RejectionReason = reason };
 
-            internal static TerminalDetails Faulted(
-                FaultCode code,
-                bool effectPermitted,
-                bool effectStarted,
-                PostconditionResult? postcondition = null
-            ) =>
-                new TerminalDetails(InteractionOutcome.Faulted)
-                {
-                    FaultCode = code,
-                    Postcondition = postcondition,
-                };
+            internal static TerminalDetails Faulted(FaultCode code, bool effectPermitted, bool effectStarted, PostconditionResult? postcondition = null) => new TerminalDetails(InteractionOutcome.Faulted) { FaultCode = code, Postcondition = postcondition };
 
-            internal static TerminalDetails Cancelled(
-                CancellationPhase phase,
-                string? disposition = null
-            ) =>
-                new TerminalDetails(InteractionOutcome.Cancelled)
-                {
-                    CancellationPhase = phase,
-                    CancellationDisposition = disposition,
-                };
+            internal static TerminalDetails Cancelled(CancellationPhase phase, string? disposition = null) => new TerminalDetails(InteractionOutcome.Cancelled) { CancellationPhase = phase, CancellationDisposition = disposition };
         }
 
         private sealed class BootstrapRegistry : IBootstrapRegistry
@@ -3388,10 +2442,7 @@ namespace SignalRouter.Kernel
 
                 if (_runtime._capabilityContracts.ContainsKey(descriptor.Contract))
                 {
-                    throw new ArgumentException(
-                        "Duplicate capability contract.",
-                        nameof(descriptor)
-                    );
+                    throw new ArgumentException("Duplicate capability contract.", nameof(descriptor));
                 }
 
                 _runtime._capabilityContracts.Add(descriptor.Contract, descriptor);
@@ -3413,18 +2464,12 @@ namespace SignalRouter.Kernel
 
                 if (descriptor.Contract.Id.Value.StartsWith("kernel-raw", StringComparison.Ordinal))
                 {
-                    throw new ArgumentException(
-                        "The kernel-raw identifier family is reserved (observation-state.md 1).",
-                        nameof(descriptor)
-                    );
+                    throw new ArgumentException("The kernel-raw identifier family is reserved (observation-state.md 1).", nameof(descriptor));
                 }
 
                 if (_runtime._viewContracts.Count >= _runtime._options.MaxRegisteredViewContracts)
                 {
-                    throw new ArgumentException(
-                        "Registered view contracts are at capacity.",
-                        nameof(descriptor)
-                    );
+                    throw new ArgumentException("Registered view contracts are at capacity.", nameof(descriptor));
                 }
 
                 if (_runtime._viewContracts.ContainsKey(descriptor.Contract))
@@ -3435,18 +2480,12 @@ namespace SignalRouter.Kernel
                 _runtime._viewContracts.Add(descriptor.Contract, descriptor);
             }
 
-            public void RegisterPredicateContract(
-                PredicateContractRef contract,
-                PredicateDefinition definition
-            )
+            public void RegisterPredicateContract(PredicateContractRef contract, PredicateDefinition definition)
             {
                 RequireBootstrapPhase();
                 if (contract.IsDefault)
                 {
-                    throw new ArgumentException(
-                        "A non-default contract is required.",
-                        nameof(contract)
-                    );
+                    throw new ArgumentException("A non-default contract is required.", nameof(contract));
                 }
 
                 if (definition == null)
@@ -3454,15 +2493,9 @@ namespace SignalRouter.Kernel
                     throw new ArgumentNullException(nameof(definition));
                 }
 
-                if (
-                    _runtime._predicateContracts.Count
-                    >= _runtime._options.MaxRegisteredPredicateContracts
-                )
+                if (_runtime._predicateContracts.Count >= _runtime._options.MaxRegisteredPredicateContracts)
                 {
-                    throw new ArgumentException(
-                        "Registered predicate contracts are at capacity.",
-                        nameof(contract)
-                    );
+                    throw new ArgumentException("Registered predicate contracts are at capacity.", nameof(contract));
                 }
 
                 if (_runtime._predicateContracts.ContainsKey(contract))
@@ -3477,9 +2510,7 @@ namespace SignalRouter.Kernel
             {
                 if (_runtime._started)
                 {
-                    throw new KernelFaultException(
-                        "Bootstrap registration is only valid before Start (ADR 0010)."
-                    );
+                    throw new KernelFaultException("Bootstrap registration is only valid before Start (ADR 0010).");
                 }
             }
         }
@@ -3500,76 +2531,27 @@ namespace SignalRouter.Kernel
                     throw new ArgumentNullException(nameof(registration));
                 }
 
-                _runtime._mailbox.EnqueueControl(
-                    new RegistrationMessage(
-                        RegistrationMessage.Operation.Register,
-                        registration,
-                        default,
-                        null,
-                        default,
-                        false,
-                        observer
-                    )
-                );
+                _runtime._mailbox.EnqueueControl(new RegistrationMessage(RegistrationMessage.Operation.Register, registration, default, null, default, false, observer));
             }
 
             public void Unregister(NodeRef node, IRegistrationObserver? observer)
             {
-                _runtime._mailbox.EnqueueControl(
-                    new RegistrationMessage(
-                        RegistrationMessage.Operation.Unregister,
-                        null,
-                        node,
-                        null,
-                        default,
-                        false,
-                        observer
-                    )
-                );
+                _runtime._mailbox.EnqueueControl(new RegistrationMessage(RegistrationMessage.Operation.Unregister, null, node, null, default, false, observer));
             }
 
-            public void UpdateAttributes(
-                NodeRef node,
-                ValueArray<NodeAttribute> updates,
-                IRegistrationObserver? observer
-            )
+            public void UpdateAttributes(NodeRef node, ValueArray<NodeAttribute> updates, IRegistrationObserver? observer)
             {
                 if (updates == null)
                 {
                     throw new ArgumentNullException(nameof(updates));
                 }
 
-                _runtime._mailbox.EnqueueControl(
-                    new RegistrationMessage(
-                        RegistrationMessage.Operation.UpdateAttributes,
-                        null,
-                        node,
-                        updates,
-                        default,
-                        false,
-                        observer
-                    )
-                );
+                _runtime._mailbox.EnqueueControl(new RegistrationMessage(RegistrationMessage.Operation.UpdateAttributes, null, node, updates, default, false, observer));
             }
 
-            public void SetCapabilityAvailability(
-                NodeRef node,
-                CapabilityContractRef capability,
-                bool available,
-                IRegistrationObserver? observer
-            )
+            public void SetCapabilityAvailability(NodeRef node, CapabilityContractRef capability, bool available, IRegistrationObserver? observer)
             {
-                _runtime._mailbox.EnqueueControl(
-                    new RegistrationMessage(
-                        RegistrationMessage.Operation.SetAvailability,
-                        null,
-                        node,
-                        null,
-                        capability,
-                        available,
-                        observer
-                    )
-                );
+                _runtime._mailbox.EnqueueControl(new RegistrationMessage(RegistrationMessage.Operation.SetAvailability, null, node, null, capability, available, observer));
             }
         }
 
@@ -3593,24 +2575,14 @@ namespace SignalRouter.Kernel
                 // 拒否されます（kernel-execution.md §5）。続きは継続です。
                 if (_runtime._executingEffect)
                 {
-                    submission.Observer?.OnRejected(
-                        submission.Request,
-                        RejectionReason.ReentrantDispatch
-                    );
+                    submission.Observer?.OnRejected(submission.Request, RejectionReason.ReentrantDispatch);
                     return;
                 }
 
                 var humanPriority = submission.Envelope.Provenance == Provenance.HumanDirected;
-                if (
-                    !_runtime._mailbox.TryEnqueueSubmission(
-                        new SubmissionMessage(submission, humanPriority)
-                    )
-                )
+                if (!_runtime._mailbox.TryEnqueueSubmission(new SubmissionMessage(submission, humanPriority)))
                 {
-                    submission.Observer?.OnRejected(
-                        submission.Request,
-                        RejectionReason.CapacityExhausted
-                    );
+                    submission.Observer?.OnRejected(submission.Request, RejectionReason.CapacityExhausted);
                 }
             }
 
@@ -3632,9 +2604,7 @@ namespace SignalRouter.Kernel
                 }
 
                 var bytes = EstimateBytes(publication.Document);
-                return _runtime._mailbox.EnqueuePublication(
-                    new SourcePublicationMessage(publication, bytes)
-                );
+                return _runtime._mailbox.EnqueuePublication(new SourcePublicationMessage(publication, bytes));
             }
 
             private static int EstimateBytes(SourceDocument document)
@@ -3720,28 +2690,17 @@ namespace SignalRouter.Kernel
             {
                 if (request.IsDefault)
                 {
-                    throw new ArgumentException(
-                        "Cancel requires a non-default RequestId.",
-                        nameof(request)
-                    );
+                    throw new ArgumentException("Cancel requires a non-default RequestId.", nameof(request));
                 }
 
                 _runtime._mailbox.EnqueueControl(new CancelMessage(request));
             }
 
-            public OperationId ArmWait(
-                PredicateContractRef predicate,
-                Principal principal,
-                long timeoutAtLogicalTime,
-                IWaitObserver observer
-            )
+            public OperationId ArmWait(PredicateContractRef predicate, Principal principal, long timeoutAtLogicalTime, IWaitObserver observer)
             {
                 if (predicate.IsDefault)
                 {
-                    throw new ArgumentException(
-                        "A non-default predicate is required.",
-                        nameof(predicate)
-                    );
+                    throw new ArgumentException("A non-default predicate is required.", nameof(predicate));
                 }
 
                 if (principal == null)
@@ -3754,21 +2713,8 @@ namespace SignalRouter.Kernel
                     throw new ArgumentNullException(nameof(observer));
                 }
 
-                var operation = new OperationId(
-                    "wait-"
-                        + Interlocked
-                            .Increment(ref _runtime._waitCounter)
-                            .ToString(CultureInfo.InvariantCulture)
-                );
-                _runtime._mailbox.EnqueueControl(
-                    new ArmWaitMessage(
-                        operation,
-                        predicate,
-                        principal,
-                        timeoutAtLogicalTime,
-                        observer
-                    )
-                );
+                var operation = new OperationId("wait-" + Interlocked.Increment(ref _runtime._waitCounter).ToString(CultureInfo.InvariantCulture));
+                _runtime._mailbox.EnqueueControl(new ArmWaitMessage(operation, predicate, principal, timeoutAtLogicalTime, observer));
                 return operation;
             }
 
@@ -3776,10 +2722,7 @@ namespace SignalRouter.Kernel
             {
                 if (operation.IsDefault)
                 {
-                    throw new ArgumentException(
-                        "A non-default operation is required.",
-                        nameof(operation)
-                    );
+                    throw new ArgumentException("A non-default operation is required.", nameof(operation));
                 }
 
                 _runtime._mailbox.EnqueueControl(new CancelWaitMessage(operation));
@@ -3794,10 +2737,7 @@ namespace SignalRouter.Kernel
 
                 if (batch.Predicates.Count > PredicateStructuralBounds.Default.MaxBatchSize)
                 {
-                    throw new ArgumentException(
-                        "The batch exceeds the configured batch-size bound.",
-                        nameof(batch)
-                    );
+                    throw new ArgumentException("The batch exceeds the configured batch-size bound.", nameof(batch));
                 }
 
                 _runtime._mailbox.EnqueueControl(new AssertionMessage(batch));
@@ -3807,10 +2747,7 @@ namespace SignalRouter.Kernel
             {
                 if (holder.IsDefault)
                 {
-                    throw new ArgumentException(
-                        "A non-default holder is required.",
-                        nameof(holder)
-                    );
+                    throw new ArgumentException("A non-default holder is required.", nameof(holder));
                 }
 
                 _runtime._mailbox.EnqueueControl(new GateMessage(holder, acquire: true));
@@ -3826,12 +2763,7 @@ namespace SignalRouter.Kernel
                 _runtime._mailbox.EnqueueControl(new TeardownMessage());
             }
 
-            public OperationId RequestSnapshot(
-                ViewContractRef view,
-                Principal principal,
-                string scope,
-                ISnapshotObserver observer
-            )
+            public OperationId RequestSnapshot(ViewContractRef view, Principal principal, string scope, ISnapshotObserver observer)
             {
                 if (view.IsDefault)
                 {
@@ -3849,15 +2781,8 @@ namespace SignalRouter.Kernel
                     throw new ArgumentNullException(nameof(observer));
                 }
 
-                var operation = new OperationId(
-                    "snapshot-"
-                        + Interlocked
-                            .Increment(ref _runtime._waitCounter)
-                            .ToString(System.Globalization.CultureInfo.InvariantCulture)
-                );
-                _runtime._mailbox.EnqueueControl(
-                    new SnapshotRequestMessage(operation, view, principal, scope, observer)
-                );
+                var operation = new OperationId("snapshot-" + Interlocked.Increment(ref _runtime._waitCounter).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                _runtime._mailbox.EnqueueControl(new SnapshotRequestMessage(operation, view, principal, scope, observer));
                 return operation;
             }
 
@@ -3865,10 +2790,7 @@ namespace SignalRouter.Kernel
             {
                 if (operation.IsDefault)
                 {
-                    throw new ArgumentException(
-                        "A non-default operation is required.",
-                        nameof(operation)
-                    );
+                    throw new ArgumentException("A non-default operation is required.", nameof(operation));
                 }
 
                 _runtime._mailbox.EnqueueControl(new ReleaseSnapshotMessage(operation));
@@ -3884,48 +2806,29 @@ namespace SignalRouter.Kernel
                 this._runtime = runtime;
             }
 
-            public bool CanAddress =>
-                _runtime._options.CanonicalStateCodec != null && !_runtime._tornDown;
+            public bool CanAddress => _runtime._options.CanonicalStateCodec != null && !_runtime._tornDown;
 
             public bool RecordViewIsRevisionPure => !_runtime._sampledVisibleToRecord;
 
-            public bool TryMaterializeView(
-                ViewContractRef view,
-                string scope,
-                SourceRevision? expectedBasis,
-                out RecordMaterialization? materialization,
-                out bool basisMismatch
-            )
+            public bool TryMaterializeView(ViewContractRef view, string scope, SourceRevision? expectedBasis, out RecordMaterialization? materialization, out bool basisMismatch)
             {
                 if (_runtime._options.CanonicalStateCodec == null)
                 {
-                    throw new KernelFaultException(
-                        "Record materialization requires the canonical-state codec (ADR 0011)."
-                    );
+                    throw new KernelFaultException("Record materialization requires the canonical-state codec (ADR 0011).");
                 }
 
-                if (
-                    !_runtime._viewContracts.TryGetValue(view, out var descriptor)
-                    || descriptor.Family != ViewFamily.Record
-                )
+                if (!_runtime._viewContracts.TryGetValue(view, out var descriptor) || descriptor.Family != ViewFamily.Record)
                 {
-                    throw new KernelFaultException(
-                        "Record materialization requires a registered Record-family view."
-                    );
+                    throw new KernelFaultException("Record materialization requires a registered Record-family view.");
                 }
 
                 ContractGrammar.ValidateIdentifier(scope, nameof(scope));
                 if (!_runtime.IsRequestableScope(scope, descriptor, _runtime._options.RecordDomain))
                 {
-                    throw new KernelFaultException(
-                        "The requested scope is outside the registered view contract's scope."
-                    );
+                    throw new KernelFaultException("The requested scope is outside the registered view contract's scope.");
                 }
 
-                if (
-                    expectedBasis.HasValue
-                    && !expectedBasis.Value.Equals(_runtime._nodeStore.Revision)
-                )
+                if (expectedBasis.HasValue && !expectedBasis.Value.Equals(_runtime._nodeStore.Revision))
                 {
                     // 基盤が動きました。E3 は新しいリビジョンで再実体化します。黙って別リビジョンの
                     // 実体化をすることは、禁止されています。
@@ -3934,29 +2837,13 @@ namespace SignalRouter.Kernel
                     return false;
                 }
 
-                var effective = string.Equals(scope, descriptor.Scope, StringComparison.Ordinal)
-                    ? descriptor
-                    : new ViewContractDescriptor(
-                        descriptor.Contract,
-                        descriptor.Family,
-                        scope,
-                        descriptor.MaxNodes,
-                        descriptor.MaxFieldBytes,
-                        descriptor.IncludeKeylessNodes
-                    );
-                materialization = _runtime.MaterializeRecord(
-                    effective,
-                    _runtime.MaterializationCeiling(),
-                    out _
-                );
+                var effective = string.Equals(scope, descriptor.Scope, StringComparison.Ordinal) ? descriptor : new ViewContractDescriptor(descriptor.Contract, descriptor.Family, scope, descriptor.MaxNodes, descriptor.MaxFieldBytes, descriptor.IncludeKeylessNodes);
+                materialization = _runtime.MaterializeRecord(effective, _runtime.MaterializationCeiling(), out _);
                 basisMismatch = false;
                 return true;
             }
 
-            public LeaseAnswer TryLease(
-                RecordMaterialization materialization,
-                OperationId recording
-            )
+            public LeaseAnswer TryLease(RecordMaterialization materialization, OperationId recording)
             {
                 if (materialization == null)
                 {
@@ -3965,10 +2852,7 @@ namespace SignalRouter.Kernel
 
                 if (recording.IsDefault)
                 {
-                    throw new ArgumentException(
-                        "A lease requires a non-default recording operation.",
-                        nameof(recording)
-                    );
+                    throw new ArgumentException("A lease requires a non-default recording operation.", nameof(recording));
                 }
 
                 if (_runtime._options.CanonicalStateCodec == null)
@@ -3978,20 +2862,11 @@ namespace SignalRouter.Kernel
 
                 while (true)
                 {
-                    var answer = _runtime._stateStore.TryPut(
-                        _runtime._options.RecordDomain,
-                        materialization.Canonical.Id,
-                        materialization.Materialization,
-                        materialization.Canonical.Length
-                    );
+                    var answer = _runtime._stateStore.TryPut(_runtime._options.RecordDomain, materialization.Canonical.Id, materialization.Materialization, materialization.Canonical.Length);
                     switch (answer)
                     {
                         case PutAnswer.Retained:
-                            _runtime._stateStore.TryPin(
-                                _runtime._options.RecordDomain,
-                                materialization.Canonical.Id,
-                                LeaseOwner.Of(recording)
-                            );
+                            _runtime._stateStore.TryPin(_runtime._options.RecordDomain, materialization.Canonical.Id, LeaseOwner.Of(recording));
                             return LeaseAnswer.Retained;
                         case PutAnswer.OverBlobBound:
                             return LeaseAnswer.OverBlobBound;
@@ -4008,17 +2883,11 @@ namespace SignalRouter.Kernel
                 }
             }
 
-            public bool TryGetAfterMaterialization(
-                RequestId request,
-                out RecordMaterialization? materialization
-            )
+            public bool TryGetAfterMaterialization(RequestId request, out RecordMaterialization? materialization)
             {
                 if (request.IsDefault)
                 {
-                    throw new ArgumentException(
-                        "A non-default request is required.",
-                        nameof(request)
-                    );
+                    throw new ArgumentException("A non-default request is required.", nameof(request));
                 }
 
                 if (_runtime._afterBases.TryGetValue(request, out var retained))
@@ -4035,10 +2904,7 @@ namespace SignalRouter.Kernel
             {
                 if (recording.IsDefault)
                 {
-                    throw new ArgumentException(
-                        "A non-default recording operation is required.",
-                        nameof(recording)
-                    );
+                    throw new ArgumentException("A non-default recording operation is required.", nameof(recording));
                 }
 
                 _runtime._stateStore.ReleaseOwner(LeaseOwner.Of(recording));
@@ -4052,29 +2918,19 @@ namespace SignalRouter.Kernel
                 var index = 0;
                 foreach (var pair in _runtime._capabilityContracts)
                 {
-                    completions[index++] = new CompletionBinding(
-                        pair.Key,
-                        pair.Value.CompletionProfile
-                    );
+                    completions[index++] = new CompletionBinding(pair.Key, pair.Value.CompletionProfile);
                 }
 
                 Array.Sort(completions, static (left, right) =>
                 {
-                    var byId = string.CompareOrdinal(
-                        left.Capability.Id.Value,
-                        right.Capability.Id.Value
-                    );
+                    var byId = string.CompareOrdinal(left.Capability.Id.Value, right.Capability.Id.Value);
                     if (byId != 0)
                     {
                         return byId;
                     }
 
-                    var byMajor = left.Capability.Version.Major.CompareTo(
-                        right.Capability.Version.Major
-                    );
-                    return byMajor != 0
-                        ? byMajor
-                        : left.Capability.Version.Minor.CompareTo(right.Capability.Version.Minor);
+                    var byMajor = left.Capability.Version.Major.CompareTo(right.Capability.Version.Major);
+                    return byMajor != 0 ? byMajor : left.Capability.Version.Minor.CompareTo(right.Capability.Version.Minor);
                 });
 
                 var predicates = new PredicateContractRef[_runtime._predicateContracts.Count];
@@ -4093,17 +2949,10 @@ namespace SignalRouter.Kernel
                     }
 
                     var byMajor = left.Version.Major.CompareTo(right.Version.Major);
-                    return byMajor != 0
-                        ? byMajor
-                        : left.Version.Minor.CompareTo(right.Version.Minor);
+                    return byMajor != 0 ? byMajor : left.Version.Minor.CompareTo(right.Version.Minor);
                 });
 
-                return new RecordingCatalog(
-                    ValueArray<CompletionBinding>.From(completions),
-                    _runtime._sourceTable.SnapshotBindings(),
-                    ValueArray<PredicateContractRef>.From(predicates),
-                    BootstrapStateSourceTableVersion
-                );
+                return new RecordingCatalog(ValueArray<CompletionBinding>.From(completions), _runtime._sourceTable.SnapshotBindings(), ValueArray<PredicateContractRef>.From(predicates), BootstrapStateSourceTableVersion);
             }
 
             public void ReleaseLease(ContentId id, OperationId recording)
@@ -4115,17 +2964,10 @@ namespace SignalRouter.Kernel
 
                 if (recording.IsDefault)
                 {
-                    throw new ArgumentException(
-                        "A non-default recording operation is required.",
-                        nameof(recording)
-                    );
+                    throw new ArgumentException("A non-default recording operation is required.", nameof(recording));
                 }
 
-                _runtime._stateStore.Release(
-                    _runtime._options.RecordDomain,
-                    id,
-                    LeaseOwner.Of(recording)
-                );
+                _runtime._stateStore.Release(_runtime._options.RecordDomain, id, LeaseOwner.Of(recording));
             }
         }
 
@@ -4138,10 +2980,7 @@ namespace SignalRouter.Kernel
                 this._runtime = runtime;
             }
 
-            public OperationId OpenRecording(
-                RecordingOpenRequest request,
-                IRecordingObserver observer
-            )
+            public OperationId OpenRecording(RecordingOpenRequest request, IRecordingObserver observer)
             {
                 if (request == null)
                 {
@@ -4153,15 +2992,8 @@ namespace SignalRouter.Kernel
                     throw new ArgumentNullException(nameof(observer));
                 }
 
-                var operation = new OperationId(
-                    "recording-"
-                        + Interlocked
-                            .Increment(ref _runtime._recordingCounter)
-                            .ToString(CultureInfo.InvariantCulture)
-                );
-                _runtime._mailbox.EnqueueControl(
-                    new OpenRecordingMessage(operation, request, observer)
-                );
+                var operation = new OperationId("recording-" + Interlocked.Increment(ref _runtime._recordingCounter).ToString(CultureInfo.InvariantCulture));
+                _runtime._mailbox.EnqueueControl(new OpenRecordingMessage(operation, request, observer));
                 return operation;
             }
 
@@ -4169,10 +3001,7 @@ namespace SignalRouter.Kernel
             {
                 if (recording.IsDefault)
                 {
-                    throw new ArgumentException(
-                        "A non-default recording operation is required.",
-                        nameof(recording)
-                    );
+                    throw new ArgumentException("A non-default recording operation is required.", nameof(recording));
                 }
 
                 if (observer == null)

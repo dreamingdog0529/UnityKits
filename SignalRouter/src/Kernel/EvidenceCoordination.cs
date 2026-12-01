@@ -15,15 +15,7 @@ namespace SignalRouter.Kernel
 
     public sealed class AdmissionEvidence
     {
-        public AdmissionEvidence(
-            RequestId request,
-            LogicalOrder order,
-            SemanticFingerprint fingerprint,
-            CapabilityInvocation invocation,
-            RecordedArguments arguments,
-            ResolvedTarget resolvedTarget,
-            IdentityEnvelope envelope
-        )
+        public AdmissionEvidence(RequestId request, LogicalOrder order, SemanticFingerprint fingerprint, CapabilityInvocation invocation, RecordedArguments arguments, ResolvedTarget resolvedTarget, IdentityEnvelope envelope)
         {
             Request = request;
             Order = order;
@@ -67,28 +59,11 @@ namespace SignalRouter.Kernel
 
     public sealed class TerminalEvidence
     {
-        public TerminalEvidence(
-            RequestId request,
-            LogicalOrder order,
-            InteractionOutcome outcome,
-            bool effectPermitted,
-            bool effectStarted,
-            RejectionReason? rejectionReason,
-            FaultCode? faultCode,
-            CancellationEvidence? cancellation,
-            PostconditionResult? postcondition,
-            CompletionEvidence? completion,
-            SourceRevision afterWatermark,
-            ValueArray<ContinuationRequest> continuations,
-            ValueArray<ContinuationCommitment> commitments
-        )
+        public TerminalEvidence(RequestId request, LogicalOrder order, InteractionOutcome outcome, bool effectPermitted, bool effectStarted, RejectionReason? rejectionReason, FaultCode? faultCode, CancellationEvidence? cancellation, PostconditionResult? postcondition, CompletionEvidence? completion, SourceRevision afterWatermark, ValueArray<ContinuationRequest> continuations, ValueArray<ContinuationCommitment> commitments)
         {
             if (continuations.Count != commitments.Count)
             {
-                throw new ArgumentException(
-                    "Commitments and continuations are all-or-nothing and must agree.",
-                    nameof(commitments)
-                );
+                throw new ArgumentException("Commitments and continuations are all-or-nothing and must agree.", nameof(commitments));
             }
 
             Request = request;
@@ -148,13 +123,10 @@ namespace SignalRouter.Kernel
 
         private NoOpEvidenceCoordinator() { }
 
-        public EvidenceReadiness PrepareAdmissionEvidence(AdmissionEvidence evidence) =>
-            EvidenceReadiness.Ready;
+        public EvidenceReadiness PrepareAdmissionEvidence(AdmissionEvidence evidence) => EvidenceReadiness.Ready;
 
-        public EvidenceReadiness PrepareEffectPermit(PermitEvidence evidence) =>
-            EvidenceReadiness.Ready;
+        public EvidenceReadiness PrepareEffectPermit(PermitEvidence evidence) => EvidenceReadiness.Ready;
 
-        public EvidenceReadiness CommitTerminalEvidence(TerminalEvidence evidence) =>
-            EvidenceReadiness.Ready;
+        public EvidenceReadiness CommitTerminalEvidence(TerminalEvidence evidence) => EvidenceReadiness.Ready;
     }
 }

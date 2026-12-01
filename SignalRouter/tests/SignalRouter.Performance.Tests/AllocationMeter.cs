@@ -16,20 +16,13 @@ namespace SignalRouter.Performance.Tests;
 /// </summary>
 public static class AllocationMeter
 {
-    public static long BytesPerOperation(
-        Action operation,
-        int warmupIterations = 64,
-        int measuredIterations = 256
-    )
+    public static long BytesPerOperation(Action operation, int warmupIterations = 64, int measuredIterations = 256)
     {
         ArgumentNullException.ThrowIfNull(operation);
 
         if (warmupIterations < 1 || measuredIterations < 1)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(measuredIterations),
-                "Warmup and measured iterations are at least one."
-            );
+            throw new ArgumentOutOfRangeException(nameof(measuredIterations), "Warmup and measured iterations are at least one.");
         }
 
         long total = 0;

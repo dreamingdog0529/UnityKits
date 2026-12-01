@@ -15,21 +15,11 @@ namespace SignalRouter.Contracts
 
     public sealed class InteractionClassification : IEquatable<InteractionClassification>
     {
-        public InteractionClassification(
-            RequestId requestId,
-            InteractionShape shape,
-            InteractionOutcome readerOutcome,
-            bool evidenceIncomplete,
-            bool contaminated,
-            bool strictReplayStopsBeforeEffect
-        )
+        public InteractionClassification(RequestId requestId, InteractionShape shape, InteractionOutcome readerOutcome, bool evidenceIncomplete, bool contaminated, bool strictReplayStopsBeforeEffect)
         {
             if (requestId.IsDefault)
             {
-                throw new ArgumentException(
-                    "Classification requires a non-default RequestId.",
-                    nameof(requestId)
-                );
+                throw new ArgumentException("Classification requires a non-default RequestId.", nameof(requestId));
             }
 
             RequestId = requestId;
@@ -52,14 +42,7 @@ namespace SignalRouter.Contracts
 
         public bool StrictReplayStopsBeforeEffect { get; }
 
-        public bool Equals(InteractionClassification? other) =>
-            other != null
-            && RequestId.Equals(other.RequestId)
-            && Shape == other.Shape
-            && ReaderOutcome == other.ReaderOutcome
-            && EvidenceIncomplete == other.EvidenceIncomplete
-            && Contaminated == other.Contaminated
-            && StrictReplayStopsBeforeEffect == other.StrictReplayStopsBeforeEffect;
+        public bool Equals(InteractionClassification? other) => other != null && RequestId.Equals(other.RequestId) && Shape == other.Shape && ReaderOutcome == other.ReaderOutcome && EvidenceIncomplete == other.EvidenceIncomplete && Contaminated == other.Contaminated && StrictReplayStopsBeforeEffect == other.StrictReplayStopsBeforeEffect;
 
         public override bool Equals(object? obj) => Equals(obj as InteractionClassification);
 

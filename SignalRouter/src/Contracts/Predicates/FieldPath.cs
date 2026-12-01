@@ -13,18 +13,12 @@ namespace SignalRouter.Contracts
             ContractGrammar.ValidateIdentifier(value, nameof(value));
             if (value[0] == Separator || value[value.Length - 1] == Separator)
             {
-                throw new ArgumentException(
-                    "A field path must not start or end with a separator.",
-                    nameof(value)
-                );
+                throw new ArgumentException("A field path must not start or end with a separator.", nameof(value));
             }
 
             if (value.Contains("//"))
             {
-                throw new ArgumentException(
-                    "A field path must not contain empty segments.",
-                    nameof(value)
-                );
+                throw new ArgumentException("A field path must not contain empty segments.", nameof(value));
             }
 
             this._value = value;
@@ -32,8 +26,7 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => _value == null;
 
-        public string Value =>
-            _value ?? throw new InvalidOperationException("A default FieldPath carries no value.");
+        public string Value => _value ?? throw new InvalidOperationException("A default FieldPath carries no value.");
 
         public SegmentEnumerable Segments => new SegmentEnumerable(Value);
 
@@ -69,8 +62,7 @@ namespace SignalRouter.Contracts
                 return false;
             }
 
-            return pathValue.Length == prefixValue.Length
-                || pathValue[prefixValue.Length] == Separator;
+            return pathValue.Length == prefixValue.Length || pathValue[prefixValue.Length] == Separator;
         }
 
         public readonly ref struct SegmentEnumerable
@@ -122,13 +114,11 @@ namespace SignalRouter.Contracts
             }
         }
 
-        public bool Equals(FieldPath other) =>
-            string.Equals(_value, other._value, StringComparison.Ordinal);
+        public bool Equals(FieldPath other) => string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is FieldPath other && Equals(other);
 
-        public override int GetHashCode() =>
-            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
+        public override int GetHashCode() => _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
         public override string ToString() => _value ?? "(default)";
 

@@ -12,13 +12,7 @@ namespace SignalRouter.Replay
 
     public sealed class ReplayReport
     {
-        private ReplayReport(
-            ReplayComparisonOutcome outcome,
-            EvidenceSequence? stoppedAt,
-            ReplayStopKind? stopKind,
-            string? detailCode,
-            SemanticDiff? diff
-        )
+        private ReplayReport(ReplayComparisonOutcome outcome, EvidenceSequence? stoppedAt, ReplayStopKind? stopKind, string? detailCode, SemanticDiff? diff)
         {
             Outcome = outcome;
             StoppedAt = stoppedAt;
@@ -37,43 +31,12 @@ namespace SignalRouter.Replay
 
         public SemanticDiff? Diff { get; }
 
-        internal static ReplayReport AllEqual() =>
-            new ReplayReport(ReplayComparisonOutcome.Equal, null, null, null, null);
+        internal static ReplayReport AllEqual() => new ReplayReport(ReplayComparisonOutcome.Equal, null, null, null, null);
 
-        internal static ReplayReport StoppedByPlan(PlannedStop stop) =>
-            new ReplayReport(
-                stop.Incomparability.HasValue
-                    ? ReplayComparisonOutcome.Incomparable(stop.Incomparability.Value)
-                    : ReplayComparisonOutcome.Equal,
-                stop.Position,
-                stop.Kind,
-                null,
-                null
-            );
+        internal static ReplayReport StoppedByPlan(PlannedStop stop) => new ReplayReport(stop.Incomparability.HasValue ? ReplayComparisonOutcome.Incomparable(stop.Incomparability.Value) : ReplayComparisonOutcome.Equal, stop.Position, stop.Kind, null, null);
 
-        internal static ReplayReport Diverged(
-            EvidenceSequence position,
-            string detailCode,
-            SemanticDiff? diff
-        ) =>
-            new ReplayReport(
-                ReplayComparisonOutcome.Diverged,
-                position,
-                null,
-                ContractGrammar.ValidateCode(detailCode, nameof(detailCode)),
-                diff
-            );
+        internal static ReplayReport Diverged(EvidenceSequence position, string detailCode, SemanticDiff? diff) => new ReplayReport(ReplayComparisonOutcome.Diverged, position, null, ContractGrammar.ValidateCode(detailCode, nameof(detailCode)), diff);
 
-        internal static ReplayReport Incomparable(
-            EvidenceSequence position,
-            IncomparableReason reason
-        ) =>
-            new ReplayReport(
-                ReplayComparisonOutcome.Incomparable(reason),
-                position,
-                null,
-                null,
-                null
-            );
+        internal static ReplayReport Incomparable(EvidenceSequence position, IncomparableReason reason) => new ReplayReport(ReplayComparisonOutcome.Incomparable(reason), position, null, null, null);
     }
 }

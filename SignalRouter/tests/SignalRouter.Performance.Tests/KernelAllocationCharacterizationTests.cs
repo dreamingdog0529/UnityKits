@@ -76,8 +76,5 @@ public sealed class KernelAllocationCharacterizationTests
         Assert.That(bytes, Is.GreaterThanOrEqualTo(0));
     }
 
-    private static void Report(string operation, long bytes) =>
-        TestContext.Out.WriteLine(
-            $"[allocation-characterization] {operation}: {bytes} B/op (non-gating; see bench/BASELINE.md)"
-        );
+    private static void Report(string operation, long bytes) => TestContext.Out.WriteLine($"[allocation-characterization] {operation}: {bytes} B/op (non-gating; see bench/BASELINE.md)");
 }

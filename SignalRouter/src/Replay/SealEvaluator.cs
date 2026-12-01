@@ -18,8 +18,7 @@ namespace SignalRouter.Replay
 
         internal static SealEvaluation Sealable { get; } = new SealEvaluation(null);
 
-        internal static SealEvaluation Failed(string condition) =>
-            new SealEvaluation(ContractGrammar.ValidateCode(condition, nameof(condition)));
+        internal static SealEvaluation Failed(string condition) => new SealEvaluation(ContractGrammar.ValidateCode(condition, nameof(condition)));
     }
 
     public static class SealConditions
@@ -37,14 +36,7 @@ namespace SignalRouter.Replay
 
     public static class SealEvaluator
     {
-        public static SealEvaluation Evaluate(
-            byte[] artifact,
-            ArtifactReadLimits limits,
-            ReplayAllowlist allowlist,
-            ComparisonVocabulary vocabulary,
-            ReplayTrustOptions trust,
-            ValueArray<EvidenceSequence> requiredAssertions
-        )
+        public static SealEvaluation Evaluate(byte[] artifact, ArtifactReadLimits limits, ReplayAllowlist allowlist, ComparisonVocabulary vocabulary, ReplayTrustOptions trust, ValueArray<EvidenceSequence> requiredAssertions)
         {
             if (artifact == null)
             {
@@ -55,14 +47,7 @@ namespace SignalRouter.Replay
             // 封印の条件ではありません。スキャンではすべての参照を解決できるもの
             // として扱います。秘密による停止が、ストリームの先にある本物の
             // 厳密さの適格性の停止を隠してしまわないようにするためです。
-            var scan = ReplayPreScan.Scan(
-                artifact,
-                limits,
-                allowlist,
-                vocabulary,
-                SecretsResolveLater.Instance,
-                trust
-            );
+            var scan = ReplayPreScan.Scan(artifact, limits, allowlist, vocabulary, SecretsResolveLater.Instance, trust);
             if (scan.Refusal != null)
             {
                 // それぞれの拒否を §5.2 の条件に対応づけます。完全性／閉包の失敗と
@@ -122,17 +107,11 @@ namespace SignalRouter.Replay
 
             public bool CanResolve(SecretReference reference) => true;
 
-            public bool TryResolve(
-                SecretReference reference,
-                ArgumentDigest expectedDigest,
-                out FieldValue value
-            )
+            public bool TryResolve(SecretReference reference, ArgumentDigest expectedDigest, out FieldValue value)
             {
                 // 封印の評価が実行することはありません。ここで秘密を実体化するのは
                 // 便利さではなく、方針への違反になります。
-                throw new InvalidOperationException(
-                    "Seal evaluation never resolves secret values."
-                );
+                throw new InvalidOperationException("Seal evaluation never resolves secret values.");
             }
         }
 
@@ -142,8 +121,7 @@ namespace SignalRouter.Replay
             {
                 if (plan.Reading.Cuts[index].Sequence.Equals(required))
                 {
-                    return plan.Reading.Cuts[index] is AssertionEvaluated assertion
-                        && assertion.Outcome.Kind == PredicateEvaluationKind.Satisfied;
+                    return plan.Reading.Cuts[index] is AssertionEvaluated assertion && assertion.Outcome.Kind == PredicateEvaluationKind.Satisfied;
                 }
             }
 

@@ -18,10 +18,7 @@ namespace SignalRouter.Kernel
             PrincipalKind = ContractGrammar.ValidateCode(principalKind, nameof(principalKind));
             if (domain.IsDefault)
             {
-                throw new ArgumentException(
-                    "Binding requires a non-default domain.",
-                    nameof(domain)
-                );
+                throw new ArgumentException("Binding requires a non-default domain.", nameof(domain));
             }
 
             Domain = domain;
@@ -31,72 +28,27 @@ namespace SignalRouter.Kernel
 
         public SecurityDomainId Domain { get; }
 
-        public bool Equals(PrincipalDomainBinding other) =>
-            string.Equals(PrincipalKind, other.PrincipalKind, StringComparison.Ordinal)
-            && Domain.Equals(other.Domain);
+        public bool Equals(PrincipalDomainBinding other) => string.Equals(PrincipalKind, other.PrincipalKind, StringComparison.Ordinal) && Domain.Equals(other.Domain);
 
-        public override bool Equals(object? obj) =>
-            obj is PrincipalDomainBinding other && Equals(other);
+        public override bool Equals(object? obj) => obj is PrincipalDomainBinding other && Equals(other);
 
-        public override int GetHashCode() =>
-            ContractGrammar.CombineHashes(
-                StringComparer.Ordinal.GetHashCode(PrincipalKind),
-                Domain.GetHashCode()
-            );
+        public override int GetHashCode() => ContractGrammar.CombineHashes(StringComparer.Ordinal.GetHashCode(PrincipalKind), Domain.GetHashCode());
 
-        public static bool operator ==(PrincipalDomainBinding left, PrincipalDomainBinding right) =>
-            left.Equals(right);
+        public static bool operator ==(PrincipalDomainBinding left, PrincipalDomainBinding right) => left.Equals(right);
 
-        public static bool operator !=(PrincipalDomainBinding left, PrincipalDomainBinding right) =>
-            !left.Equals(right);
+        public static bool operator !=(PrincipalDomainBinding left, PrincipalDomainBinding right) => !left.Equals(right);
     }
 
     public sealed class KernelOptions
     {
         private readonly Dictionary<string, SecurityDomainId> _domainsByKind;
 
-        public KernelOptions(
-            IMonotonicClock monotonicClock,
-            byte[] redactionKey,
-            ValueArray<PrincipalDomainBinding> principalDomains,
-            SecurityDomainId recordDomain,
-            int mailboxControlCapacity = 4096,
-            int mailboxMaxOutstandingPostFenceOperations = 64,
-            int mailboxMutationCapacity = 256,
-            int sourcePublicationCapacity = 512,
-            int sourcePublicationAggregateBytes = 16 * 1024 * 1024,
-            int sourcePublicationPendingPerSource = 16,
-            int recoveryIndexPendingCapacity = 4096,
-            int recoveryIndexTerminalCapacity = 4096,
-            long recoveryIndexTerminalRetentionLogicalTime = 300,
-            int traceRingCapacity = 8192,
-            int traceRingByteCapacity = 4 * 1024 * 1024,
-            int maxArmedWaits = 256,
-            int maxContinuationsPerParent = 32,
-            int maxRegisteredPredicateContracts = 1024,
-            int observationBudgetBytes = 256 * 1024,
-            int observationBudgetNodes = 2048,
-            int maxRegisteredViewContracts = 64,
-            int maxPinnedSnapshots = 32,
-            int maxCompletenessEntries = 1024,
-            int maxObservationFieldBytes = 4096,
-            int maxMaterializationNodes = 2048,
-            int maxMaterializationBytes = 256 * 1024,
-            ICanonicalStateCodec? canonicalStateCodec = null,
-            int stateStoreMaxBlobBytes = 1024 * 1024,
-            long stateStoreMaxTotalBytes = 64L * 1024 * 1024,
-            int timelineRetentionEntries = 128,
-            long timelineRetentionBytes = 8L * 1024 * 1024
-        )
+        public KernelOptions(IMonotonicClock monotonicClock, byte[] redactionKey, ValueArray<PrincipalDomainBinding> principalDomains, SecurityDomainId recordDomain, int mailboxControlCapacity = 4096, int mailboxMaxOutstandingPostFenceOperations = 64, int mailboxMutationCapacity = 256, int sourcePublicationCapacity = 512, int sourcePublicationAggregateBytes = 16 * 1024 * 1024, int sourcePublicationPendingPerSource = 16, int recoveryIndexPendingCapacity = 4096, int recoveryIndexTerminalCapacity = 4096, long recoveryIndexTerminalRetentionLogicalTime = 300, int traceRingCapacity = 8192, int traceRingByteCapacity = 4 * 1024 * 1024, int maxArmedWaits = 256, int maxContinuationsPerParent = 32, int maxRegisteredPredicateContracts = 1024, int observationBudgetBytes = 256 * 1024, int observationBudgetNodes = 2048, int maxRegisteredViewContracts = 64, int maxPinnedSnapshots = 32, int maxCompletenessEntries = 1024, int maxObservationFieldBytes = 4096, int maxMaterializationNodes = 2048, int maxMaterializationBytes = 256 * 1024, ICanonicalStateCodec? canonicalStateCodec = null, int stateStoreMaxBlobBytes = 1024 * 1024, long stateStoreMaxTotalBytes = 64L * 1024 * 1024, int timelineRetentionEntries = 128, long timelineRetentionBytes = 8L * 1024 * 1024)
         {
-            MonotonicClock = monotonicClock
-                ?? throw new ArgumentNullException(nameof(monotonicClock));
+            MonotonicClock = monotonicClock ?? throw new ArgumentNullException(nameof(monotonicClock));
             if (redactionKey == null || redactionKey.Length == 0)
             {
-                throw new ArgumentException(
-                    "A non-empty redaction key is required.",
-                    nameof(redactionKey)
-                );
+                throw new ArgumentException("A non-empty redaction key is required.", nameof(redactionKey));
             }
 
             if (principalDomains == null)
@@ -109,39 +61,9 @@ namespace SignalRouter.Kernel
                 throw new ArgumentException("A record domain is required.", nameof(recordDomain));
             }
 
-            if (
-                mailboxControlCapacity < 1
-                || mailboxMaxOutstandingPostFenceOperations < 1
-                || mailboxMutationCapacity < 1
-                || sourcePublicationCapacity < 1
-                || sourcePublicationAggregateBytes < 1
-                || sourcePublicationPendingPerSource < 1
-                || recoveryIndexPendingCapacity < 1
-                || recoveryIndexTerminalCapacity < 1
-                || recoveryIndexTerminalRetentionLogicalTime < 1
-                || traceRingCapacity < 1
-                || traceRingByteCapacity < 1
-                || maxArmedWaits < 1
-                || maxContinuationsPerParent < 1
-                || maxRegisteredPredicateContracts < 1
-                || observationBudgetBytes < 1
-                || observationBudgetNodes < 1
-                || maxRegisteredViewContracts < 1
-                || maxPinnedSnapshots < 1
-                || maxCompletenessEntries < 1
-                || maxObservationFieldBytes < 1
-                || maxMaterializationNodes < 1
-                || maxMaterializationBytes < 1
-                || stateStoreMaxBlobBytes < 1
-                || stateStoreMaxTotalBytes < 1
-                || timelineRetentionEntries < 1
-                || timelineRetentionBytes < 1
-            )
+            if (mailboxControlCapacity < 1 || mailboxMaxOutstandingPostFenceOperations < 1 || mailboxMutationCapacity < 1 || sourcePublicationCapacity < 1 || sourcePublicationAggregateBytes < 1 || sourcePublicationPendingPerSource < 1 || recoveryIndexPendingCapacity < 1 || recoveryIndexTerminalCapacity < 1 || recoveryIndexTerminalRetentionLogicalTime < 1 || traceRingCapacity < 1 || traceRingByteCapacity < 1 || maxArmedWaits < 1 || maxContinuationsPerParent < 1 || maxRegisteredPredicateContracts < 1 || observationBudgetBytes < 1 || observationBudgetNodes < 1 || maxRegisteredViewContracts < 1 || maxPinnedSnapshots < 1 || maxCompletenessEntries < 1 || maxObservationFieldBytes < 1 || maxMaterializationNodes < 1 || maxMaterializationBytes < 1 || stateStoreMaxBlobBytes < 1 || stateStoreMaxTotalBytes < 1 || timelineRetentionEntries < 1 || timelineRetentionBytes < 1)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(mailboxControlCapacity),
-                    "Every bound must be positive."
-                );
+                throw new ArgumentOutOfRangeException(nameof(mailboxControlCapacity), "Every bound must be positive.");
             }
 
             var copy = new byte[redactionKey.Length];
@@ -153,10 +75,7 @@ namespace SignalRouter.Kernel
             {
                 if (_domainsByKind.ContainsKey(binding.PrincipalKind))
                 {
-                    throw new ArgumentException(
-                        "Principal kinds must be bound at most once.",
-                        nameof(principalDomains)
-                    );
+                    throw new ArgumentException("Principal kinds must be bound at most once.", nameof(principalDomains));
                 }
 
                 _domainsByKind.Add(binding.PrincipalKind, binding.Domain);

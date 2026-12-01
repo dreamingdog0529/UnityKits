@@ -18,9 +18,7 @@ public sealed class AllocationMeterSelfTests
     {
         // 静的なラムダです。クロージャはなく、呼び出しごとの割り当てもありません。Interlocked で、
         // ループの中身が丸ごと最適化で消えてしまわないようにしています。
-        var bytes = AllocationMeter.BytesPerOperation(static () =>
-            System.Threading.Interlocked.Increment(ref _counter)
-        );
+        var bytes = AllocationMeter.BytesPerOperation(static () => System.Threading.Interlocked.Increment(ref _counter));
 
         Assert.That(bytes, Is.EqualTo(0), "the meter must read a clean operation as exactly zero");
     }
@@ -32,11 +30,7 @@ public sealed class AllocationMeterSelfTests
 
         // ペイロードが128バイトで、それにオブジェクトのヘッダーが付きます。ヘッダーの正確な大きさは
         // ランタイムの都合なので、下限だけを確かめます。
-        Assert.That(
-            bytes,
-            Is.GreaterThanOrEqualTo(128),
-            "a 128-byte array must be visible in full"
-        );
+        Assert.That(bytes, Is.GreaterThanOrEqualTo(128), "a 128-byte array must be visible in full");
     }
 
     [Test]
@@ -64,8 +58,7 @@ public sealed class AllocationMeterSelfTests
     [Test]
     public void AFailingOperationSurfacesTheFailure()
     {
-        Action measure = () =>
-            AllocationMeter.BytesPerOperation(static () => throw new FormatException("boom"));
+        Action measure = () => AllocationMeter.BytesPerOperation(static () => throw new FormatException("boom"));
 
         Assert.Throws<InvalidOperationException>(measure);
     }

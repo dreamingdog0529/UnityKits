@@ -7,8 +7,7 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class PumpGatingAndLifecycleTests
 {
-    private static CompletionEvidence Applied() =>
-        new(KernelFixture._applied, CompletionEvidenceKind.Applied, default);
+    private static CompletionEvidence Applied() => new(KernelFixture._applied, CompletionEvidenceKind.Applied, default);
 
     [Test]
     public void MaxTurnsIsHonoredAndTheReportIsTruthful()
@@ -25,11 +24,7 @@ public sealed class PumpGatingAndLifecycleTests
         var idle = fixture.Pump();
         Assert.That(idle.TurnsExecuted, Is.Zero);
         Assert.That(idle.WorkRemaining, Is.False);
-        Assert.That(
-            idle.AwaitingAdapterCompletion,
-            Is.True,
-            "the adopted effect has not completed"
-        );
+        Assert.That(idle.AwaitingAdapterCompletion, Is.True, "the adopted effect has not completed");
     }
 
     [Test]
@@ -39,14 +34,7 @@ public sealed class PumpGatingAndLifecycleTests
         fixture.Submit("r1");
 
         fixture.Clock._value = 500;
-        var report = fixture.Runtime.Pump(
-            new PumpBudget(
-                64,
-                deadline: 500,
-                new LogicalTime(fixture.LogicalNow),
-                FramePhase.Update
-            )
-        );
+        var report = fixture.Runtime.Pump(new PumpBudget(64, deadline: 500, new LogicalTime(fixture.LogicalNow), FramePhase.Update));
         Assert.That(report.TurnsExecuted, Is.Zero, "the deadline had already passed");
         Assert.That(report.WorkRemaining, Is.True);
     }
@@ -65,8 +53,7 @@ public sealed class PumpGatingAndLifecycleTests
     public void ConcurrentPumpingIsAKernelFault()
     {
         var fixture = new KernelFixture();
-        fixture.Executor.OnExecute = _ =>
-            AssertEx.Throws<KernelFaultException>(() => fixture.Pump());
+        fixture.Executor.OnExecute = _ => AssertEx.Throws<KernelFaultException>(() => fixture.Pump());
         fixture.Submit("r1");
         fixture.PumpUntilIdle();
         Assert.That(fixture.Executor.Requests, Has.Count.EqualTo(1));
@@ -79,16 +66,9 @@ public sealed class PumpGatingAndLifecycleTests
         fixture.Runtime.Control.AcquireExclusiveControl(KernelFixture._agentDomain);
         fixture.Pump();
 
-        var human = fixture.Submit(
-            "h1",
-            principal: KernelFixture._human,
-            provenance: Provenance.HumanDirected
-        );
+        var human = fixture.Submit("h1", principal: KernelFixture._human, provenance: Provenance.HumanDirected);
         fixture.PumpUntilIdle();
-        Assert.That(
-            human.Rejected.Single().Reason,
-            Is.EqualTo(new RejectionReason("AdmissionGated"))
-        );
+        Assert.That(human.Rejected.Single().Reason, Is.EqualTo(new RejectionReason("AdmissionGated")));
         Assert.That(fixture.TraceKinds(), Has.Some.StartsWith("HumanIntentBlocked"));
 
         // 保持している本人の受け付けは進みます。読み取りだけのクエリが止められることはありません。
@@ -101,11 +81,7 @@ public sealed class PumpGatingAndLifecycleTests
         fixture.Pump();
         fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
         fixture.PumpUntilIdle();
-        var humanRetry = fixture.Submit(
-            "h2",
-            principal: KernelFixture._human,
-            provenance: Provenance.HumanDirected
-        );
+        var humanRetry = fixture.Submit("h2", principal: KernelFixture._human, provenance: Provenance.HumanDirected);
         fixture.PumpUntilIdle();
         Assert.That(humanRetry.Accepted, Has.Count.EqualTo(1));
     }
@@ -132,15 +108,8 @@ public sealed class PumpGatingAndLifecycleTests
         fixture.Submit("r1");
         fixture.Pump(maxTurns: 1);
 
-        Assert.That(
-            fixture.Query("r1", KernelFixture._agent).Kind,
-            Is.EqualTo(QueryAnswerKind.Pending)
-        );
-        Assert.That(
-            fixture.Query("r1", KernelFixture._human).Kind,
-            Is.EqualTo(QueryAnswerKind.OutcomeUnknown),
-            "an unauthorized RequestId answers exactly as an unknown id"
-        );
+        Assert.That(fixture.Query("r1", KernelFixture._agent).Kind, Is.EqualTo(QueryAnswerKind.Pending));
+        Assert.That(fixture.Query("r1", KernelFixture._human).Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown), "an unauthorized RequestId answers exactly as an unknown id");
     }
 
     [Test]
@@ -163,12 +132,7 @@ public sealed class PumpGatingAndLifecycleTests
         var fixture = new KernelFixture();
         fixture.Submit("r1");
         var waitObserver = new RecordingWaitObserver();
-        fixture.Runtime.Control.ArmWait(
-            KernelFixture._labelExists,
-            KernelFixture._agent,
-            timeoutAtLogicalTime: 1000,
-            waitObserver
-        );
+        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, timeoutAtLogicalTime: 1000, waitObserver);
         fixture.PumpUntilIdle();
         var oldPermit = fixture.Executor.Requests.Single().Permit;
         var staleSink = fixture.Executor.Sink; // 切り離されたアダプターが、古い参照を持ち続けているケースです
@@ -177,19 +141,14 @@ public sealed class PumpGatingAndLifecycleTests
         fixture.PumpUntilIdle();
 
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown));
-        Assert.That(
-            waitObserver.Resolutions.Single().Resolution,
-            Is.EqualTo(PredicateResolution.Cancelled)
-        );
+        Assert.That(waitObserver.Resolutions.Single().Resolution, Is.EqualTo(PredicateResolution.Cancelled));
 
         var late = fixture.Submit("r2");
         fixture.Pump();
         Assert.That(late.Rejected.Single().Reason, Is.EqualTo(RejectionReason.IncarnationMismatch));
 
         // 古い許可を持った完了は、拒否されてトレースに残ります。適用されることはありません。
-        staleSink.ReportCompletion(
-            new EffectCompletion(oldPermit, EffectResolution.Succeeded(Applied()))
-        );
+        staleSink.ReportCompletion(new EffectCompletion(oldPermit, EffectResolution.Succeeded(Applied())));
         fixture.Pump();
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown));
     }

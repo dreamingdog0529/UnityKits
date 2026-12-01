@@ -25,20 +25,13 @@ internal sealed class CompletenessReferenceModel
 
     public bool RootTruncated { get; }
 
-    private CompletenessReferenceModel(
-        List<(string, CompletenessReason)> entries,
-        bool rootTruncated
-    )
+    private CompletenessReferenceModel(List<(string, CompletenessReason)> entries, bool rootTruncated)
     {
         this._entries = entries;
         RootTruncated = rootTruncated;
     }
 
-    public static CompletenessReferenceModel Build(
-        IReadOnlyList<(string Region, CompletenessReason Reason)> input,
-        int maxEntries,
-        bool rootTruncated
-    )
+    public static CompletenessReferenceModel Build(IReadOnlyList<(string Region, CompletenessReason Reason)> input, int maxEntries, bool rootTruncated)
     {
         var unique = new SortedDictionary<string, CompletenessReason>(StringComparer.Ordinal);
         foreach (var (region, reason) in input)
@@ -51,10 +44,7 @@ internal sealed class CompletenessReferenceModel
         {
             rootTruncated = true;
             budget = maxEntries - 1;
-            var foldOrder = unique
-                .Keys.OrderByDescending(region => Segments(region).Length)
-                .ThenByDescending(region => region, StringComparer.Ordinal)
-                .ToList();
+            var foldOrder = unique.Keys.OrderByDescending(region => Segments(region).Length).ThenByDescending(region => region, StringComparer.Ordinal).ToList();
             foreach (var region in foldOrder)
             {
                 if (unique.Count <= budget)
@@ -66,10 +56,7 @@ internal sealed class CompletenessReferenceModel
             }
         }
 
-        return new CompletenessReferenceModel(
-            unique.Select(pair => (pair.Key, pair.Value)).ToList(),
-            rootTruncated
-        );
+        return new CompletenessReferenceModel(unique.Select(pair => (pair.Key, pair.Value)).ToList(), rootTruncated);
     }
 
     public IReadOnlyList<(string Region, CompletenessReason Reason)> Entries => _entries;
@@ -114,10 +101,7 @@ internal sealed class CompletenessReferenceModel
         foreach (var (region, _) in _entries)
         {
             var entrySegments = Segments(region);
-            if (
-                IsSegmentPrefix(prefixSegments, entrySegments)
-                || IsSegmentPrefix(entrySegments, prefixSegments)
-            )
+            if (IsSegmentPrefix(prefixSegments, entrySegments) || IsSegmentPrefix(entrySegments, prefixSegments))
             {
                 return false;
             }

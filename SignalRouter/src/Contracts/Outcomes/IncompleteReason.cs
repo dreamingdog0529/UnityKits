@@ -21,37 +21,24 @@ namespace SignalRouter.Contracts
 
         public static IncompleteReason UnkeyedTarget => new IncompleteReason("UnkeyedTarget");
 
-        public static IncompleteReason IncarnationChanged =>
-            new IncompleteReason("IncarnationChanged");
+        public static IncompleteReason IncarnationChanged => new IncompleteReason("IncarnationChanged");
 
         public bool IsDefault => _value == null;
 
-        public string Value =>
-            _value
-            ?? throw new InvalidOperationException("A default IncompleteReason carries no value.");
+        public string Value => _value ?? throw new InvalidOperationException("A default IncompleteReason carries no value.");
 
-        public bool IsCanonical =>
-            Equals(SizeLimit)
-            || Equals(ExternalMutation)
-            || Equals(SinkFault)
-            || Equals(ContractChanged)
-            || Equals(UnkeyedTarget)
-            || Equals(IncarnationChanged);
+        public bool IsCanonical => Equals(SizeLimit) || Equals(ExternalMutation) || Equals(SinkFault) || Equals(ContractChanged) || Equals(UnkeyedTarget) || Equals(IncarnationChanged);
 
-        public bool Equals(IncompleteReason other) =>
-            string.Equals(_value, other._value, StringComparison.Ordinal);
+        public bool Equals(IncompleteReason other) => string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is IncompleteReason other && Equals(other);
 
-        public override int GetHashCode() =>
-            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
+        public override int GetHashCode() => _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
         public override string ToString() => _value ?? "(default)";
 
-        public static bool operator ==(IncompleteReason left, IncompleteReason right) =>
-            left.Equals(right);
+        public static bool operator ==(IncompleteReason left, IncompleteReason right) => left.Equals(right);
 
-        public static bool operator !=(IncompleteReason left, IncompleteReason right) =>
-            !left.Equals(right);
+        public static bool operator !=(IncompleteReason left, IncompleteReason right) => !left.Equals(right);
     }
 }

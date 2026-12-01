@@ -127,9 +127,7 @@ namespace SignalRouter.Kernel
             }
         }
 
-        private bool Precedes(int left, int right) =>
-            _deadlines[left] < _deadlines[right]
-            || (_deadlines[left] == _deadlines[right] && _sequences[left] < _sequences[right]);
+        private bool Precedes(int left, int right) => _deadlines[left] < _deadlines[right] || (_deadlines[left] == _deadlines[right] && _sequences[left] < _sequences[right]);
 
         private void Swap(int left, int right)
         {

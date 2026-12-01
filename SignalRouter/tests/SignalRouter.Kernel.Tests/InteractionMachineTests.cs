@@ -7,8 +7,7 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class InteractionMachineTests
 {
-    private static CompletionEvidence Applied() =>
-        new(KernelFixture._applied, CompletionEvidenceKind.Applied, default);
+    private static CompletionEvidence Applied() => new(KernelFixture._applied, CompletionEvidenceKind.Applied, default);
 
     [Test]
     public void AHappyPathTerminatesSucceeded()
@@ -21,10 +20,7 @@ public sealed class InteractionMachineTests
 
         fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
         fixture.PumpUntilIdle();
-        Assert.That(
-            fixture.Query("r1"),
-            Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded))
-        );
+        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
     }
 
     [Test]
@@ -36,19 +32,11 @@ public sealed class InteractionMachineTests
         fixture.Pump(maxTurns: 1); // 受け付けだけを行います
 
         var receipt = new RecordingRegistrationObserver();
-        fixture.Runtime.Registry.SetCapabilityAvailability(
-            fixture.SaveNode,
-            KernelFixture._invoke,
-            available: false,
-            receipt
-        );
+        fixture.Runtime.Registry.SetCapabilityAvailability(fixture.SaveNode, KernelFixture._invoke, available: false, receipt);
         fixture.PumpUntilIdle();
 
         Assert.That(receipt.Receipt!.Succeeded, Is.True);
-        Assert.That(
-            fixture.Query("r1"),
-            Is.EqualTo(QueryAnswer.Rejected(RejectionReason.CapabilityUnavailable))
-        );
+        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Rejected(RejectionReason.CapabilityUnavailable)));
         Assert.That(observer.Rejected, Is.Empty, "a dispatch rejection is not an admission answer");
         Assert.That(fixture.Executor.Requests, Is.Empty, "no permit, zero effects");
     }
@@ -57,29 +45,12 @@ public sealed class InteractionMachineTests
     public void ValidatingRejectsAFailedPrecondition()
     {
         // 事前条件として、ラベルは "Ready" でないといけません。今は "Save" になっています。
-        var precondition = new PredicateDefinition(
-            ValueArray<PredicateClause>.From(
-                new[]
-                {
-                    new PredicateClause(
-                        new ClauseId("c0"),
-                        new ComparisonExpression(
-                            new FieldPath("nodes/save/attributes/label"),
-                            ComparisonOperator.Eq,
-                            PredicateOperand.Of("Ready")
-                        )
-                    ),
-                }
-            )
-        );
+        var precondition = new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Ready"))) }));
         var fixture = new KernelFixture(invokePrecondition: precondition);
         var observer = fixture.Submit("r1");
         fixture.PumpUntilIdle();
 
-        Assert.That(
-            fixture.Query("r1"),
-            Is.EqualTo(QueryAnswer.Rejected(RejectionReason.PreconditionFailed))
-        );
+        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Rejected(RejectionReason.PreconditionFailed)));
         Assert.That(observer.Rejected, Is.Empty, "a dispatch rejection is not an admission answer");
         Assert.That(fixture.Executor.Requests, Is.Empty);
     }
@@ -94,10 +65,7 @@ public sealed class InteractionMachineTests
         fixture.Submit("r1");
         fixture.PumpUntilIdle();
 
-        Assert.That(
-            fixture.Query("r1"),
-            Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Faulted))
-        );
+        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Faulted)));
     }
 
     [Test]
@@ -108,10 +76,7 @@ public sealed class InteractionMachineTests
         fixture.Submit("r1");
         fixture.PumpUntilIdle();
 
-        Assert.That(
-            fixture.Query("r1"),
-            Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Faulted))
-        );
+        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Faulted)));
     }
 
     [Test]
@@ -123,10 +88,7 @@ public sealed class InteractionMachineTests
         fixture.Submit("r1");
         fixture.PumpUntilIdle();
 
-        Assert.That(
-            nested!.Rejected.Single().Reason,
-            Is.EqualTo(RejectionReason.ReentrantDispatch)
-        );
+        Assert.That(nested!.Rejected.Single().Reason, Is.EqualTo(RejectionReason.ReentrantDispatch));
     }
 
     [Test]
@@ -135,52 +97,22 @@ public sealed class InteractionMachineTests
         // 事後条件は label == "Saved" です。エフェクトがそれを変えないので、ターミナルは
         // Faulted(CompletionPostconditionNotSatisfied) になります
         // （verification.md §3.4）。
-        var postcondition = new PredicateDefinition(
-            ValueArray<PredicateClause>.From(
-                new[]
-                {
-                    new PredicateClause(
-                        new ClauseId("c0"),
-                        new ComparisonExpression(
-                            new FieldPath("nodes/save/attributes/label"),
-                            ComparisonOperator.Eq,
-                            PredicateOperand.Of("Saved")
-                        )
-                    ),
-                }
-            )
-        );
+        var postcondition = new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Saved"))) }));
         var failing = new KernelFixture(invokePostcondition: postcondition);
         failing.Submit("r1");
         failing.PumpUntilIdle();
         failing.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
         failing.PumpUntilIdle();
-        Assert.That(
-            failing.Query("r1"),
-            Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Faulted))
-        );
+        Assert.That(failing.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Faulted)));
 
         // エフェクトが完了前に属性を更新してくれれば、うまくいきます。
         var satisfied = new KernelFixture(invokePostcondition: postcondition);
-        satisfied.Executor.OnExecute = _ =>
-            satisfied.Runtime.Registry.UpdateAttributes(
-                satisfied.SaveNode,
-                ValueArray<NodeAttribute>.From(
-                    new[]
-                    {
-                        new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard),
-                    }
-                ),
-                observer: null
-            );
+        satisfied.Executor.OnExecute = _ => satisfied.Runtime.Registry.UpdateAttributes(satisfied.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
         satisfied.Submit("r1");
         satisfied.PumpUntilIdle();
         satisfied.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
         satisfied.PumpUntilIdle();
-        Assert.That(
-            satisfied.Query("r1"),
-            Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded))
-        );
+        Assert.That(satisfied.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
     }
 
     [Test]
@@ -222,10 +154,7 @@ public sealed class InteractionMachineTests
         faulted.Submit("r1");
         faulted.PumpUntilIdle();
         Assert.That(faulted.Executor.Requests, Is.Empty);
-        Assert.That(
-            faulted.Query("r1"),
-            Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Faulted))
-        );
+        Assert.That(faulted.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Faulted)));
     }
 }
 

@@ -16,19 +16,10 @@ namespace SignalRouter.Kernel
 
     public sealed class AssertionBatch
     {
-        public AssertionBatch(
-            ValueArray<PredicateContractRef> predicates,
-            Principal principal,
-            IAssertionObserver observer
-        )
+        public AssertionBatch(ValueArray<PredicateContractRef> predicates, Principal principal, IAssertionObserver observer)
             : this(predicates, principal, observer, diagnosticOnly: false) { }
 
-        public AssertionBatch(
-            ValueArray<PredicateContractRef> predicates,
-            Principal principal,
-            IAssertionObserver observer,
-            bool diagnosticOnly
-        )
+        public AssertionBatch(ValueArray<PredicateContractRef> predicates, Principal principal, IAssertionObserver observer, bool diagnosticOnly)
         {
             if (predicates == null)
             {
@@ -37,10 +28,7 @@ namespace SignalRouter.Kernel
 
             if (predicates.Count == 0)
             {
-                throw new ArgumentException(
-                    "A batch evaluates at least one predicate.",
-                    nameof(predicates)
-                );
+                throw new ArgumentException("A batch evaluates at least one predicate.", nameof(predicates));
             }
 
             Predicates = predicates;
@@ -62,12 +50,7 @@ namespace SignalRouter.Kernel
     {
         void RequestCancel(RequestId request);
 
-        OperationId ArmWait(
-            PredicateContractRef predicate,
-            Principal principal,
-            long timeoutAtLogicalTime,
-            IWaitObserver observer
-        );
+        OperationId ArmWait(PredicateContractRef predicate, Principal principal, long timeoutAtLogicalTime, IWaitObserver observer);
 
         void CancelWait(OperationId operation);
 
@@ -79,12 +62,7 @@ namespace SignalRouter.Kernel
 
         void TearDownIncarnation();
 
-        OperationId RequestSnapshot(
-            ViewContractRef view,
-            Principal principal,
-            string scope,
-            ISnapshotObserver observer
-        );
+        OperationId RequestSnapshot(ViewContractRef view, Principal principal, string scope, ISnapshotObserver observer);
 
         void ReleaseSnapshot(OperationId operation);
     }
@@ -141,15 +119,7 @@ namespace SignalRouter.Kernel
             SetAvailability,
         }
 
-        internal RegistrationMessage(
-            Operation kind,
-            NodeRegistration? registration,
-            NodeRef node,
-            ValueArray<NodeAttribute>? updates,
-            CapabilityContractRef capability,
-            bool available,
-            IRegistrationObserver? observer
-        )
+        internal RegistrationMessage(Operation kind, NodeRegistration? registration, NodeRef node, ValueArray<NodeAttribute>? updates, CapabilityContractRef capability, bool available, IRegistrationObserver? observer)
         {
             Kind = kind;
             Registration = registration;
@@ -177,13 +147,7 @@ namespace SignalRouter.Kernel
 
     internal sealed class ArmWaitMessage : ControlMessage
     {
-        internal ArmWaitMessage(
-            OperationId operation,
-            PredicateContractRef predicate,
-            Principal principal,
-            long timeoutAtLogicalTime,
-            IWaitObserver observer
-        )
+        internal ArmWaitMessage(OperationId operation, PredicateContractRef predicate, Principal principal, long timeoutAtLogicalTime, IWaitObserver observer)
         {
             Operation = operation;
             Predicate = predicate;
@@ -240,13 +204,7 @@ namespace SignalRouter.Kernel
 
     internal sealed class SnapshotRequestMessage : ControlMessage
     {
-        internal SnapshotRequestMessage(
-            OperationId operation,
-            ViewContractRef view,
-            Principal principal,
-            string scope,
-            ISnapshotObserver observer
-        )
+        internal SnapshotRequestMessage(OperationId operation, ViewContractRef view, Principal principal, string scope, ISnapshotObserver observer)
         {
             Operation = operation;
             View = view;
@@ -291,11 +249,7 @@ namespace SignalRouter.Kernel
 
     internal sealed class OpenRecordingMessage : ControlMessage
     {
-        internal OpenRecordingMessage(
-            OperationId operation,
-            RecordingOpenRequest request,
-            IRecordingObserver observer
-        )
+        internal OpenRecordingMessage(OperationId operation, RecordingOpenRequest request, IRecordingObserver observer)
         {
             Operation = operation;
             Request = request;
