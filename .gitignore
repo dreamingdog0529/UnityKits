@@ -11,35 +11,11 @@
 [Uu]ser[Ss]ettings/
 [Mm]emoryCaptures/
 
-# IDE project files Unity regenerates (sandbox roots only)
-SignalRouter/src/SignalRouter.Unity/*.csproj
-SignalRouter/src/SignalRouter.Unity/*.sln
-SignalRouter/src/SignalRouter.Unity/*.slnx
-PlayerData/src/PlayerData.Unity/*.csproj
-PlayerData/src/PlayerData.Unity/*.sln
-PlayerData/src/PlayerData.Unity/*.slnx
-PlayerData/src/PlayerData.Unity/Build/
-SceneScope/src/SceneScope.Unity/*.csproj
-SceneScope/src/SceneScope.Unity/*.sln
-SceneScope/src/SceneScope.Unity/*.slnx
-MasterSheet/src/MasterSheet.Unity/*.csproj
-MasterSheet/src/MasterSheet.Unity/*.sln
-MasterSheet/src/MasterSheet.Unity/*.slnx
-DebugContracts/src/DebugContracts.Unity/*.csproj
-DebugContracts/src/DebugContracts.Unity/*.sln
-DebugContracts/src/DebugContracts.Unity/*.slnx
-EaseChain/src/EaseChain.Unity/*.csproj
-EaseChain/src/EaseChain.Unity/*.sln
-EaseChain/src/EaseChain.Unity/*.slnx
-RefinedUGUI/src/RefinedUGUI.Unity/*.csproj
-RefinedUGUI/src/RefinedUGUI.Unity/*.sln
-RefinedUGUI/src/RefinedUGUI.Unity/*.slnx
-Foundation/src/Foundation.Unity/*.csproj
-Foundation/src/Foundation.Unity/*.sln
-Foundation/src/Foundation.Unity/*.slnx
-Movement/src/Movement.Unity/*.csproj
-Movement/src/Movement.Unity/*.sln
-Movement/src/Movement.Unity/*.slnx
+# IDE project files Unity regenerates (sandbox root only)
+UnityKits.Unity/*.csproj
+UnityKits.Unity/*.sln
+UnityKits.Unity/*.slnx
+UnityKits.Unity/Build/
 
 # NuGetForUnity restored packages (local only)
 **/Assets/Packages/
