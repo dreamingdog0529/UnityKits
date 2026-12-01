@@ -7,20 +7,29 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class ObservationBudgetTests
 {
-    private static readonly ViewContractRef AgentView =
-        new(new ViewContractId("agent-standard"), new ContractVersion(1, 0));
+    private static readonly ViewContractRef _agentView = new(
+        new ViewContractId("agent-standard"),
+        new ContractVersion(1, 0)
+    );
 
-    private static readonly ExposurePolicy VisibleToAgent =
-        new(ValueArray<SecurityDomainId>.From(new[] { KernelFixture.AgentDomain }));
+    private static readonly ExposurePolicy _visibleToAgent = new(
+        ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain })
+    );
 
     private static void RegisterButtons(KernelFixture fixture, int count)
     {
         for (var i = 0; i < count; i++)
         {
-            fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(
-                new AuthorKey("extra-" + i), NodeRole.Button, parent: null,
-                ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.Empty,
-                VisibleToAgent));
+            fixture.Runtime.Bootstrap.RegisterNode(
+                new NodeRegistration(
+                    new AuthorKey("extra-" + i),
+                    NodeRole.Button,
+                    parent: null,
+                    ValueArray<NodeAttribute>.Empty,
+                    ValueArray<CapabilityDeclaration>.Empty,
+                    _visibleToAgent
+                )
+            );
         }
     }
 
@@ -28,18 +37,29 @@ public sealed class ObservationBudgetTests
     public void AnOverBudgetSnapshotIsTruncatedHonestlyNeverSilently()
     {
         var fixture = new KernelFixture(observationBudgetNodes: 3, start: false);
-        fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(
-            AgentView, ViewFamily.Agent, "root",
-            maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
+        fixture.Runtime.Bootstrap.RegisterViewContract(
+            new ViewContractDescriptor(
+                _agentView,
+                ViewFamily.Agent,
+                "root",
+                maxNodes: 256,
+                maxFieldBytes: 4096,
+                includeKeylessNodes: false
+            )
+        );
         RegisterButtons(fixture, 6);
         fixture.Runtime.Start(fixture.Executor);
 
         var observer = new RecordingSnapshotObserver();
-        fixture.Runtime.Control.RequestSnapshot(AgentView, KernelFixture.Agent, "root", observer);
+        fixture.Runtime.Control.RequestSnapshot(_agentView, KernelFixture._agent, "root", observer);
         fixture.PumpUntilIdle();
 
         var snapshot = observer.Pinned.Single().Snapshot;
-        Assert.That(snapshot.Materialization.Nodes.Count, Is.EqualTo(3), "deterministic ordinal cut");
+        Assert.That(
+            snapshot.Materialization.Nodes.Count,
+            Is.EqualTo(3),
+            "deterministic ordinal cut"
+        );
         Assert.That(snapshot.Snapshot.Completeness.RootTruncated, Is.True);
         var missingKey = snapshot.Materialization.Nodes.Any(node => node.Key.Value == "save")
             ? "unreachable"
@@ -47,7 +67,8 @@ public sealed class ObservationBudgetTests
         Assert.That(
             snapshot.Lookup.Lookup(new FieldPath($"nodes/{missingKey}/attributes/label")),
             Is.EqualTo(FieldLookup.Incomplete(CompletenessReason.BudgetTruncated)),
-            "an unmaterialized region answers its reason, never a fabricated absence");
+            "an unmaterialized region answers its reason, never a fabricated absence"
+        );
     }
 
     [Test]
@@ -58,9 +79,16 @@ public sealed class ObservationBudgetTests
         // 後回しになって、次のポンプで完全な形で提供されます。残り物のせいで切り捨てられることは
         // ありません（ADR 0011 のやり直しの方針です）。
         var fixture = new KernelFixture(observationBudgetNodes: 4, start: false);
-        fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(
-            AgentView, ViewFamily.Agent, "root",
-            maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
+        fixture.Runtime.Bootstrap.RegisterViewContract(
+            new ViewContractDescriptor(
+                _agentView,
+                ViewFamily.Agent,
+                "root",
+                maxNodes: 256,
+                maxFieldBytes: 4096,
+                includeKeylessNodes: false
+            )
+        );
         RegisterButtons(fixture, 3);
         fixture.Runtime.Start(fixture.Executor);
         fixture.PublishInventory(1);
@@ -68,8 +96,8 @@ public sealed class ObservationBudgetTests
 
         var first = new RecordingSnapshotObserver();
         var second = new RecordingSnapshotObserver();
-        fixture.Runtime.Control.RequestSnapshot(AgentView, KernelFixture.Agent, "root", first);
-        fixture.Runtime.Control.RequestSnapshot(AgentView, KernelFixture.Agent, "root", second);
+        fixture.Runtime.Control.RequestSnapshot(_agentView, KernelFixture._agent, "root", first);
+        fixture.Runtime.Control.RequestSnapshot(_agentView, KernelFixture._agent, "root", second);
         var report = fixture.Pump();
 
         Assert.That(first.Pinned, Has.Count.EqualTo(1));
@@ -81,8 +109,10 @@ public sealed class ObservationBudgetTests
         fixture.Pump();
         Assert.That(second.Pinned, Has.Count.EqualTo(1), "served at the next pump's fresh budget");
         Assert.That(
-            second.Pinned.Single().Snapshot.Snapshot.Completeness.IsComplete, Is.True,
-            "the restart delivered the complete snapshot the leftover budget could not");
+            second.Pinned.Single().Snapshot.Snapshot.Completeness.IsComplete,
+            Is.True,
+            "the restart delivered the complete snapshot the leftover budget could not"
+        );
     }
 
     private sealed class ScriptedSampledReader : ISampledSourceReader
@@ -93,35 +123,59 @@ public sealed class ObservationBudgetTests
     }
 
     private static KernelFixture BuildWithSampledSource(
-        ScriptedSampledReader reader, int maxObservationFieldBytes = 4096)
+        ScriptedSampledReader reader,
+        int maxObservationFieldBytes = 4096
+    )
     {
         var fixture = new KernelFixture(
-            maxObservationFieldBytes: maxObservationFieldBytes, start: false);
-        fixture.Runtime.Bootstrap.RegisterStateSource(new StateSourceRegistration(
-            new StateSourceKey("sampled"),
-            new StateSourceContractDescriptor(
-                new StateSourceContractRef(
-                    new StateSourceContractId("sampled"), new ContractVersion(1, 0)),
-                ValueArray<SourceFieldSchema>.From(new[]
-                {
-                    new SourceFieldSchema("phase", FieldType.String, Sensitivity.Standard),
-                }),
-                agentVisible: true,
-                recordVisible: true,
-                maxDocumentBytes: 256),
-            StateSourceClass.Sampled,
-            reader,
-            freshnessBoundLogicalTime: 50));
+            maxObservationFieldBytes: maxObservationFieldBytes,
+            start: false
+        );
+        fixture.Runtime.Bootstrap.RegisterStateSource(
+            new StateSourceRegistration(
+                new StateSourceKey("sampled"),
+                new StateSourceContractDescriptor(
+                    new StateSourceContractRef(
+                        new StateSourceContractId("sampled"),
+                        new ContractVersion(1, 0)
+                    ),
+                    ValueArray<SourceFieldSchema>.From(
+                        new[]
+                        {
+                            new SourceFieldSchema("phase", FieldType.String, Sensitivity.Standard),
+                        }
+                    ),
+                    agentVisible: true,
+                    recordVisible: true,
+                    maxDocumentBytes: 256
+                ),
+                StateSourceClass.Sampled,
+                reader,
+                freshnessBoundLogicalTime: 50
+            )
+        );
         var probe = new PredicateContractRef(
-            new PredicateContractId("phaseProbe"), new ContractVersion(1, 0));
-        fixture.Runtime.Bootstrap.RegisterPredicateContract(probe, new PredicateDefinition(
-            ValueArray<PredicateClause>.From(new[]
-            {
-                new PredicateClause(new ClauseId("c0"), new ComparisonExpression(
-                    new FieldPath("sources/sampled/phase"),
-                    ComparisonOperator.Eq,
-                    PredicateOperand.Of("loading"))),
-            })));
+            new PredicateContractId("phaseProbe"),
+            new ContractVersion(1, 0)
+        );
+        fixture.Runtime.Bootstrap.RegisterPredicateContract(
+            probe,
+            new PredicateDefinition(
+                ValueArray<PredicateClause>.From(
+                    new[]
+                    {
+                        new PredicateClause(
+                            new ClauseId("c0"),
+                            new ComparisonExpression(
+                                new FieldPath("sources/sampled/phase"),
+                                ComparisonOperator.Eq,
+                                PredicateOperand.Of("loading")
+                            )
+                        ),
+                    }
+                )
+            )
+        );
         fixture.Runtime.Start(fixture.Executor);
         return fixture;
     }
@@ -129,14 +183,21 @@ public sealed class ObservationBudgetTests
     private static PredicateEvaluationOutcome ProbePhase(KernelFixture fixture)
     {
         var observer = new RecordingAssertionObserver();
-        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(
-            ValueArray<PredicateContractRef>.From(new[]
-            {
-                new PredicateContractRef(
-                    new PredicateContractId("phaseProbe"), new ContractVersion(1, 0)),
-            }),
-            KernelFixture.Agent,
-            observer));
+        fixture.Runtime.Control.EvaluateAssertions(
+            new AssertionBatch(
+                ValueArray<PredicateContractRef>.From(
+                    new[]
+                    {
+                        new PredicateContractRef(
+                            new PredicateContractId("phaseProbe"),
+                            new ContractVersion(1, 0)
+                        ),
+                    }
+                ),
+                KernelFixture._agent,
+                observer
+            )
+        );
         fixture.PumpUntilIdle();
         return observer.Results!.Value.Single().Outcome;
     }
@@ -149,36 +210,45 @@ public sealed class ObservationBudgetTests
         var reader = new ScriptedSampledReader
         {
             Reading = new SampledDocument(
-                new SourceDocument(ValueArray<NamedField>.From(new[]
-                {
-                    new NamedField("phase", FieldValue.Of("loading")),
-                    new NamedField("undeclared", FieldValue.Of(1L)),
-                })),
-                producedAtLogicalTime: 100),
+                new SourceDocument(
+                    ValueArray<NamedField>.From(
+                        new[]
+                        {
+                            new NamedField("phase", FieldValue.Of("loading")),
+                            new NamedField("undeclared", FieldValue.Of(1L)),
+                        }
+                    )
+                ),
+                producedAtLogicalTime: 100
+            ),
         };
         var fixture = BuildWithSampledSource(reader);
 
         Assert.That(
             ProbePhase(fixture),
-            Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.SourceUnavailable)));
+            Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.SourceUnavailable))
+        );
 
         reader.Reading = new SampledDocument(
-            new SourceDocument(ValueArray<NamedField>.From(new[]
-            {
-                new NamedField("phase", FieldValue.Of(42L)),
-            })),
-            producedAtLogicalTime: 100);
+            new SourceDocument(
+                ValueArray<NamedField>.From(new[] { new NamedField("phase", FieldValue.Of(42L)) })
+            ),
+            producedAtLogicalTime: 100
+        );
         Assert.That(
             ProbePhase(fixture),
             Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.SourceUnavailable)),
-            "a mistyped field is a contract violation, not a value");
+            "a mistyped field is a contract violation, not a value"
+        );
 
         reader.Reading = new SampledDocument(
-            new SourceDocument(ValueArray<NamedField>.From(new[]
-            {
-                new NamedField("phase", FieldValue.Of("loading")),
-            })),
-            producedAtLogicalTime: 100);
+            new SourceDocument(
+                ValueArray<NamedField>.From(
+                    new[] { new NamedField("phase", FieldValue.Of("loading")) }
+                )
+            ),
+            producedAtLogicalTime: 100
+        );
         Assert.That(ProbePhase(fixture), Is.EqualTo(PredicateEvaluationOutcome.Satisfied));
     }
 
@@ -190,17 +260,26 @@ public sealed class ObservationBudgetTests
         var reader = new ScriptedSampledReader
         {
             Reading = new SampledDocument(
-                new SourceDocument(ValueArray<NamedField>.From(new[]
-                {
-                    new NamedField("phase", FieldValue.Of("this-phase-name-exceeds-the-ceiling")),
-                })),
-                producedAtLogicalTime: 100),
+                new SourceDocument(
+                    ValueArray<NamedField>.From(
+                        new[]
+                        {
+                            new NamedField(
+                                "phase",
+                                FieldValue.Of("this-phase-name-exceeds-the-ceiling")
+                            ),
+                        }
+                    )
+                ),
+                producedAtLogicalTime: 100
+            ),
         };
         var fixture = BuildWithSampledSource(reader, maxObservationFieldBytes: 8);
 
         Assert.That(
             ProbePhase(fixture),
-            Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.Incompleteness)));
+            Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.Incompleteness))
+        );
     }
 
     [Test]
@@ -208,36 +287,58 @@ public sealed class ObservationBudgetTests
     {
         var fixture = new KernelFixture(maxObservationFieldBytes: 8, start: false);
         var longLabel = new PredicateContractRef(
-            new PredicateContractId("longLabel"), new ContractVersion(1, 0));
-        fixture.Runtime.Bootstrap.RegisterPredicateContract(longLabel, new PredicateDefinition(
-            ValueArray<PredicateClause>.From(new[]
-            {
-                new PredicateClause(new ClauseId("c0"), new ComparisonExpression(
-                    new FieldPath("nodes/save/attributes/label"),
-                    ComparisonOperator.Eq,
-                    PredicateOperand.Of("this-value-is-longer-than-eight-units"))),
-            })));
+            new PredicateContractId("longLabel"),
+            new ContractVersion(1, 0)
+        );
+        fixture.Runtime.Bootstrap.RegisterPredicateContract(
+            longLabel,
+            new PredicateDefinition(
+                ValueArray<PredicateClause>.From(
+                    new[]
+                    {
+                        new PredicateClause(
+                            new ClauseId("c0"),
+                            new ComparisonExpression(
+                                new FieldPath("nodes/save/attributes/label"),
+                                ComparisonOperator.Eq,
+                                PredicateOperand.Of("this-value-is-longer-than-eight-units")
+                            )
+                        ),
+                    }
+                )
+            )
+        );
         fixture.Runtime.Start(fixture.Executor);
         fixture.Runtime.Registry.UpdateAttributes(
             fixture.SaveNode,
-            ValueArray<NodeAttribute>.From(new[]
-            {
-                new NodeAttribute(
-                    "label", FieldValue.Of("this-value-is-longer-than-eight-units"), Sensitivity.Standard),
-            }),
-            observer: null);
+            ValueArray<NodeAttribute>.From(
+                new[]
+                {
+                    new NodeAttribute(
+                        "label",
+                        FieldValue.Of("this-value-is-longer-than-eight-units"),
+                        Sensitivity.Standard
+                    ),
+                }
+            ),
+            observer: null
+        );
         fixture.PumpUntilIdle();
 
         var observer = new RecordingAssertionObserver();
-        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(
-            ValueArray<PredicateContractRef>.From(new[] { longLabel }),
-            KernelFixture.Agent,
-            observer));
+        fixture.Runtime.Control.EvaluateAssertions(
+            new AssertionBatch(
+                ValueArray<PredicateContractRef>.From(new[] { longLabel }),
+                KernelFixture._agent,
+                observer
+            )
+        );
         fixture.PumpUntilIdle();
 
         Assert.That(
             observer.Results!.Value.Single().Outcome,
             Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.Incompleteness)),
-            "an over-ceiling value is BudgetTruncated completeness, never a silent False");
+            "an over-ceiling value is BudgetTruncated completeness, never a silent False"
+        );
     }
 }

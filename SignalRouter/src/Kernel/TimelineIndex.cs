@@ -12,7 +12,8 @@ namespace SignalRouter.Kernel
             LogicalOrder? causingOrder,
             bool afterGap,
             long logicalTime,
-            ulong entrySequence)
+            ulong entrySequence
+        )
         {
             Revision = revision;
             ContentId = contentId;
@@ -50,16 +51,16 @@ namespace SignalRouter.Kernel
             internal int BlobBytes { get; }
         }
 
-        private readonly object gate = new object();
-        private readonly List<Retained> retained = new List<Retained>();
-        private readonly StateStore store;
-        private readonly KernelOptions options;
-        private long retainedBytes;
+        private readonly object _gate = new object();
+        private readonly List<Retained> _retained = new List<Retained>();
+        private readonly StateStore _store;
+        private readonly KernelOptions _options;
+        private long _retainedBytes;
 
         internal TimelineIndex(StateStore store, KernelOptions options)
         {
-            this.store = store;
-            this.options = options;
+            this._store = store;
+            this._options = options;
         }
 
         public ValueArray<TimelineEntry> Snapshot(Principal principal)
@@ -69,16 +70,18 @@ namespace SignalRouter.Kernel
                 throw new ArgumentNullException(nameof(principal));
             }
 
-            if (!options.TryResolveDomain(principal, out var domain) ||
-                !domain.Equals(options.RecordDomain))
+            if (
+                !_options.TryResolveDomain(principal, out var domain)
+                || !domain.Equals(_options.RecordDomain)
+            )
             {
                 return ValueArray<TimelineEntry>.Empty;
             }
 
-            lock (gate)
+            lock (_gate)
             {
-                var entries = new List<TimelineEntry>(retained.Count);
-                foreach (var item in retained)
+                var entries = new List<TimelineEntry>(_retained.Count);
+                foreach (var item in _retained)
                 {
                     entries.Add(item.Entry);
                 }
@@ -89,30 +92,32 @@ namespace SignalRouter.Kernel
 
         internal bool Append(TimelineEntry entry, int blobBytes)
         {
-            lock (gate)
+            lock (_gate)
             {
                 var added = new Retained(entry, blobBytes);
-                retained.Add(added);
-                retainedBytes += blobBytes;
-                while (retained.Count > options.TimelineRetentionEntries ||
-                    retainedBytes > options.TimelineRetentionBytes)
+                _retained.Add(added);
+                _retainedBytes += blobBytes;
+                while (
+                    _retained.Count > _options.TimelineRetentionEntries
+                    || _retainedBytes > _options.TimelineRetentionBytes
+                )
                 {
                     EvictOldestLocked();
-                    if (retained.Count == 0)
+                    if (_retained.Count == 0)
                     {
                         return false;
                     }
                 }
 
-                return retained.Contains(added);
+                return _retained.Contains(added);
             }
         }
 
         internal bool TryEvictOldest()
         {
-            lock (gate)
+            lock (_gate)
             {
-                if (retained.Count == 0)
+                if (_retained.Count == 0)
                 {
                     return false;
                 }
@@ -124,9 +129,9 @@ namespace SignalRouter.Kernel
 
         internal void Clear()
         {
-            lock (gate)
+            lock (_gate)
             {
-                while (retained.Count > 0)
+                while (_retained.Count > 0)
                 {
                     EvictOldestLocked();
                 }
@@ -135,10 +140,10 @@ namespace SignalRouter.Kernel
 
         private void EvictOldestLocked()
         {
-            var oldest = retained[0];
-            retained.RemoveAt(0);
-            retainedBytes -= oldest.BlobBytes;
-            store.Release(options.RecordDomain, oldest.Entry.ContentId, LeaseOwner.Timeline);
+            var oldest = _retained[0];
+            _retained.RemoveAt(0);
+            _retainedBytes -= oldest.BlobBytes;
+            _store.Release(_options.RecordDomain, oldest.Entry.ContentId, LeaseOwner.Timeline);
         }
     }
 }

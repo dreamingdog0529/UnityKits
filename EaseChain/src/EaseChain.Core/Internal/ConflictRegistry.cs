@@ -27,24 +27,30 @@ namespace EaseChain.Internal
             }
         }
 
-        private static readonly Dictionary<ConflictKey, TweenHandle> Claims = new Dictionary<ConflictKey, TweenHandle>();
+        private static readonly Dictionary<ConflictKey, TweenHandle> _claims =
+            new Dictionary<ConflictKey, TweenHandle>();
 
         public static void Claim(TweenHandle handle, object target, int property)
         {
             var key = new ConflictKey { Target = target, Property = property };
             while (true)
             {
-                if (Claims.TryGetValue(key, out TweenHandle holder) && holder != handle && holder.IsAlive)
+                if (
+                    _claims.TryGetValue(key, out TweenHandle holder)
+                    && holder != handle
+                    && holder.IsAlive
+                )
                 {
                     IPoolOps ops = PoolRegistry.GetOps(holder.PoolId);
-                    bool finishing = ops != null && ops.HasPendingFinish(holder.SlotId, holder.Generation);
+                    bool finishing =
+                        ops != null && ops.HasPendingFinish(holder.SlotId, holder.Generation);
                     if (!finishing)
                     {
                         holder.Cancel();
                         continue;
                     }
                 }
-                Claims[key] = handle;
+                _claims[key] = handle;
                 return;
             }
         }
@@ -52,9 +58,9 @@ namespace EaseChain.Internal
         public static void Release(TweenHandle handle, object target, int property)
         {
             var key = new ConflictKey { Target = target, Property = property };
-            if (Claims.TryGetValue(key, out TweenHandle holder) && holder == handle)
+            if (_claims.TryGetValue(key, out TweenHandle holder) && holder == handle)
             {
-                Claims.Remove(key);
+                _claims.Remove(key);
             }
         }
     }

@@ -11,15 +11,16 @@ namespace SignalRouter.Performance.Tests;
 [NonParallelizable]
 public sealed class AllocationMeterSelfTests
 {
-    private static int counter;
+    private static int _counter;
 
     [Test]
     public void AnAllocationFreeOperationMeasuresExactlyZero()
     {
         // 静的なラムダです。クロージャはなく、呼び出しごとの割り当てもありません。Interlocked で、
         // ループの中身が丸ごと最適化で消えてしまわないようにしています。
-        var bytes = AllocationMeter.BytesPerOperation(
-            static () => System.Threading.Interlocked.Increment(ref counter));
+        var bytes = AllocationMeter.BytesPerOperation(static () =>
+            System.Threading.Interlocked.Increment(ref _counter)
+        );
 
         Assert.That(bytes, Is.EqualTo(0), "the meter must read a clean operation as exactly zero");
     }
@@ -31,7 +32,11 @@ public sealed class AllocationMeterSelfTests
 
         // ペイロードが128バイトで、それにオブジェクトのヘッダーが付きます。ヘッダーの正確な大きさは
         // ランタイムの都合なので、下限だけを確かめます。
-        Assert.That(bytes, Is.GreaterThanOrEqualTo(128), "a 128-byte array must be visible in full");
+        Assert.That(
+            bytes,
+            Is.GreaterThanOrEqualTo(128),
+            "a 128-byte array must be visible in full"
+        );
     }
 
     [Test]
@@ -50,7 +55,8 @@ public sealed class AllocationMeterSelfTests
                 }
             },
             warmupIterations: 256,
-            measuredIterations: 256);
+            measuredIterations: 256
+        );
 
         Assert.That(bytes, Is.GreaterThanOrEqualTo(1));
     }
@@ -64,7 +70,7 @@ public sealed class AllocationMeterSelfTests
         Assert.Throws<InvalidOperationException>(measure);
     }
 
-    private static volatile byte[]? sink;
+    private static volatile byte[]? _sink;
 
-    private static void Sink(byte[] array) => sink = array;
+    private static void Sink(byte[] array) => _sink = array;
 }

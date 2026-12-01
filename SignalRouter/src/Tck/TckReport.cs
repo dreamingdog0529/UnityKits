@@ -25,7 +25,8 @@ namespace SignalRouter.Tck
             string obligation,
             bool required,
             TckCheckStatus status,
-            string? detail)
+            string? detail
+        )
         {
             CheckId = ContractGrammar.ValidateIdentifier(checkId, nameof(checkId));
             Obligation = ContractGrammar.ValidateIdentifier(obligation, nameof(obligation));
@@ -44,7 +45,8 @@ namespace SignalRouter.Tck
 
         public string? Detail { get; }
 
-        public override string ToString() => $"{CheckId}: {Status}" + (Detail == null ? "" : $" ({Detail})");
+        public override string ToString() =>
+            $"{CheckId}: {Status}" + (Detail == null ? "" : $" ({Detail})");
     }
 
     public sealed class TckReport

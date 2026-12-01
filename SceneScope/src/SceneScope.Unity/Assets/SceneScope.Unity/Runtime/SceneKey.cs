@@ -24,14 +24,14 @@ namespace SceneScope
         public enum SceneKind
         {
             Builtin,
-            Addressable
+            Addressable,
         }
 
         public enum State
         {
             Unsafe,
             Regular,
-            Addressable
+            Addressable,
         }
 
         public enum UnsafeReason
@@ -57,29 +57,38 @@ namespace SceneScope
             /// 焼き込まれたビルトインのシーンパスが、Build Settings に今登録されていない
             /// （または無効になっている）状態です。
             /// </summary>
-            NotInBuild
+            NotInBuild,
         }
 
         // 編集時だけの意味です。SceneKeyPropertyDrawer のドラッグ＆ドロップ先になります。
         // Runtime アセンブリからは UnityEditor を参照できないので、型は UnityEditor.SceneAsset
         // ではなく基底の Object にしてあります。SceneAsset 固有の扱いはドロワー側にあります。
         // 実行時のロード処理からは読まれません。
-        [SerializeField] UnityEngine.Object _asset;
+        [SerializeField]
+        UnityEngine.Object _asset;
 
         // 編集時だけの意味です。下の文字列フィールドを最後に焼き込んで以降に、_asset が
         // 名前変更・移動されていないかを SceneKeyPropertyDrawer が見分けるためのものです。
         // 実行時のロード処理からは読まれません。
-        [SerializeField] string _guid;
+        [SerializeField]
+        string _guid;
 
-        [SerializeField] SceneKind _kind;
-        [SerializeField] string _builtin;
-        [SerializeField] string _address;
+        [SerializeField]
+        SceneKind _kind;
+
+        [SerializeField]
+        string _builtin;
+
+        [SerializeField]
+        string _address;
 
         public SceneKind Kind => _kind;
 
-        public static SceneKey FromBuiltin(string scenePath) => new() { _kind = SceneKind.Builtin, _builtin = scenePath };
+        public static SceneKey FromBuiltin(string scenePath) =>
+            new() { _kind = SceneKind.Builtin, _builtin = scenePath };
 
-        public static SceneKey FromAddressable(string address) => new() { _kind = SceneKind.Addressable, _address = address };
+        public static SceneKey FromAddressable(string address) =>
+            new() { _kind = SceneKind.Addressable, _address = address };
 
         public SceneReference ToSceneReference()
         {
@@ -87,7 +96,7 @@ namespace SceneScope
             {
                 SceneKind.Builtin => new BuiltinSceneReference(_builtin),
                 SceneKind.Addressable => new AddressableSceneReference(_address),
-                _ => throw new InvalidOperationException($"Unknown SceneKind: {_kind}")
+                _ => throw new InvalidOperationException($"Unknown SceneKind: {_kind}"),
             };
         }
 
@@ -136,8 +145,11 @@ namespace SceneScope
             switch (_kind)
             {
                 case SceneKind.Builtin:
-                    if (string.IsNullOrEmpty(_builtin)) return UnsafeReason.Empty;
-                    return IsRegisteredBuiltinScene(_builtin) ? UnsafeReason.None : UnsafeReason.NotInBuild;
+                    if (string.IsNullOrEmpty(_builtin))
+                        return UnsafeReason.Empty;
+                    return IsRegisteredBuiltinScene(_builtin)
+                        ? UnsafeReason.None
+                        : UnsafeReason.NotInBuild;
                 case SceneKind.Addressable:
                     return string.IsNullOrEmpty(_address) ? UnsafeReason.Empty : UnsafeReason.None;
                 default:

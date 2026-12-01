@@ -61,7 +61,11 @@ namespace PlayerData.Unity.Editor
             buttonRow.Add(revertButton);
             _root.Add(buttonRow);
 
-            _exportPath = new TextField("Export folder") { name = ExportPathName, value = string.Empty };
+            _exportPath = new TextField("Export folder")
+            {
+                name = ExportPathName,
+                value = string.Empty,
+            };
             _root.Add(_exportPath);
 
             VisualElement exportRow = new VisualElement();
@@ -95,7 +99,8 @@ namespace PlayerData.Unity.Editor
                 }
 
                 _sessionDropdown.SetValueWithoutNotify(
-                    string.IsNullOrEmpty(session) && sessions.Count > 0 ? string.Empty : session);
+                    string.IsNullOrEmpty(session) && sessions.Count > 0 ? string.Empty : session
+                );
 
                 RefreshDocumentChoices();
                 _jsonField.SetValueWithoutNotify(Asset.Json);
@@ -110,13 +115,23 @@ namespace PlayerData.Unity.Editor
 
         private void RefreshDocumentChoices()
         {
-            List<string> keys = PlayerDataDocumentAssetUtility.DocumentKeyChoices(Asset.SessionTypeName);
+            List<string> keys = PlayerDataDocumentAssetUtility.DocumentKeyChoices(
+                Asset.SessionTypeName
+            );
             List<string> labels = new List<string>(keys.Count);
-            Type? sessionType = PlayerDataDocumentAssetUtility.FindSessionType(Asset.SessionTypeName);
-            Dictionary<string, string> labelToKey = new Dictionary<string, string>(StringComparer.Ordinal);
+            Type? sessionType = PlayerDataDocumentAssetUtility.FindSessionType(
+                Asset.SessionTypeName
+            );
+            Dictionary<string, string> labelToKey = new Dictionary<string, string>(
+                StringComparer.Ordinal
+            );
             if (sessionType is not null)
             {
-                foreach (DocumentDescriptor document in SessionSchemaResolver.Resolve(sessionType).Documents)
+                foreach (
+                    DocumentDescriptor document in SessionSchemaResolver
+                        .Resolve(sessionType)
+                        .Documents
+                )
                 {
                     string label = PlayerDataDocumentAssetUtility.DocumentChoiceLabel(document);
                     labels.Add(label);
@@ -155,15 +170,25 @@ namespace PlayerData.Unity.Editor
             _fieldsView = null;
             _descriptor = null;
 
-            if (!PlayerDataDocumentAssetUtility.TryResolve(Asset, out _, out DocumentDescriptor descriptor, out _))
+            if (
+                !PlayerDataDocumentAssetUtility.TryResolve(
+                    Asset,
+                    out _,
+                    out DocumentDescriptor descriptor,
+                    out _
+                )
+            )
                 return;
 
             _descriptor = descriptor;
             if (descriptor.IsCollection)
             {
-                _fieldsSection.Add(new HelpBox(
-                    "This document is a list. Edit the whole payload as JSON below (Fields supports single documents).",
-                    HelpBoxMessageType.Info));
+                _fieldsSection.Add(
+                    new HelpBox(
+                        "This document is a list. Edit the whole payload as JSON below (Fields supports single documents).",
+                        HelpBoxMessageType.Info
+                    )
+                );
                 return;
             }
 
@@ -177,15 +202,24 @@ namespace PlayerData.Unity.Editor
             }
             catch (Exception ex)
             {
-                _fieldsSection.Add(new HelpBox(
-                    $"Fields unavailable ({ex.Message}). Edit JSON below.",
-                    HelpBoxMessageType.Warning));
+                _fieldsSection.Add(
+                    new HelpBox(
+                        $"Fields unavailable ({ex.Message}). Edit JSON below.",
+                        HelpBoxMessageType.Warning
+                    )
+                );
             }
         }
 
         private void RefreshStatus()
         {
-            if (PlayerDataDocumentAssetUtility.TryValidate(Asset, out DocumentDescriptor descriptor, out string? error))
+            if (
+                PlayerDataDocumentAssetUtility.TryValidate(
+                    Asset,
+                    out DocumentDescriptor descriptor,
+                    out string? error
+                )
+            )
             {
                 string kind = descriptor.IsCollection ? "list" : "item";
                 _status.messageType = HelpBoxMessageType.Info;
@@ -209,12 +243,25 @@ namespace PlayerData.Unity.Editor
             Asset.StorageKey = string.Empty;
             EditorUtility.SetDirty(Asset);
 
-            List<string> keys = PlayerDataDocumentAssetUtility.DocumentKeyChoices(Asset.SessionTypeName);
+            List<string> keys = PlayerDataDocumentAssetUtility.DocumentKeyChoices(
+                Asset.SessionTypeName
+            );
             if (keys.Count > 0)
             {
                 Asset.StorageKey = keys[0];
-                if (PlayerDataDocumentAssetUtility.TryResolve(Asset, out _, out DocumentDescriptor descriptor, out _)
-                    && PlayerDataDocumentAssetUtility.TryCreateDefaultJson(descriptor, out string json, out _))
+                if (
+                    PlayerDataDocumentAssetUtility.TryResolve(
+                        Asset,
+                        out _,
+                        out DocumentDescriptor descriptor,
+                        out _
+                    )
+                    && PlayerDataDocumentAssetUtility.TryCreateDefaultJson(
+                        descriptor,
+                        out string json,
+                        out _
+                    )
+                )
                 {
                     Asset.Json = json;
                 }
@@ -230,16 +277,29 @@ namespace PlayerData.Unity.Editor
 
             string label = evt.newValue ?? string.Empty;
             string key = label;
-            if (_documentDropdown.userData is Dictionary<string, string> map
-                && map.TryGetValue(label, out string? mapped))
+            if (
+                _documentDropdown.userData is Dictionary<string, string> map
+                && map.TryGetValue(label, out string? mapped)
+            )
             {
                 key = mapped;
             }
 
             Undo.RecordObject(Asset, "Change PlayerData document");
             Asset.StorageKey = key;
-            if (PlayerDataDocumentAssetUtility.TryResolve(Asset, out _, out DocumentDescriptor descriptor, out _)
-                && PlayerDataDocumentAssetUtility.TryCreateDefaultJson(descriptor, out string json, out _))
+            if (
+                PlayerDataDocumentAssetUtility.TryResolve(
+                    Asset,
+                    out _,
+                    out DocumentDescriptor descriptor,
+                    out _
+                )
+                && PlayerDataDocumentAssetUtility.TryCreateDefaultJson(
+                    descriptor,
+                    out string json,
+                    out _
+                )
+            )
             {
                 Asset.Json = json;
             }
@@ -265,7 +325,12 @@ namespace PlayerData.Unity.Editor
         private void OnApply()
         {
             string json = _jsonField.value;
-            if (_fieldsModel is not null && !_fieldsModel.HasInvalid && _descriptor is not null && !_descriptor.IsCollection)
+            if (
+                _fieldsModel is not null
+                && !_fieldsModel.HasInvalid
+                && _descriptor is not null
+                && !_descriptor.IsCollection
+            )
             {
                 // Fields が有効なときはそちらを優先します。エンジニアでない方のための画面だからです。
                 // ユーザーが JSON だけを編集したときは、フィールドが古くなっていることがあります。フィールドが dirty なときはそちらを使います。
@@ -295,7 +360,11 @@ namespace PlayerData.Unity.Editor
 
         private void OnBrowseExport()
         {
-            string path = EditorUtility.OpenFolderPanel("Export save folder", _exportPath.value, string.Empty);
+            string path = EditorUtility.OpenFolderPanel(
+                "Export save folder",
+                _exportPath.value,
+                string.Empty
+            );
             if (!string.IsNullOrEmpty(path))
                 _exportPath.value = path;
         }
@@ -307,7 +376,13 @@ namespace PlayerData.Unity.Editor
             if (!PlayerDataDocumentAssetUtility.TryValidate(Asset, out _, out _))
                 return;
 
-            if (PlayerDataDocumentAssetUtility.TryExportToFolder(Asset, _exportPath.value, out string? error))
+            if (
+                PlayerDataDocumentAssetUtility.TryExportToFolder(
+                    Asset,
+                    _exportPath.value,
+                    out string? error
+                )
+            )
             {
                 _status.messageType = HelpBoxMessageType.Info;
                 _status.text = $"Exported to {_exportPath.value}";

@@ -34,7 +34,9 @@ namespace UnityKits.Graphics
                 resolutions.Add(Screen.currentResolution);
             }
 
-            resolutions.Sort((a, b) => ((long)a.width * a.height).CompareTo((long)b.width * b.height));
+            resolutions.Sort(
+                (a, b) => ((long)a.width * a.height).CompareTo((long)b.width * b.height)
+            );
             return resolutions;
         }
     }

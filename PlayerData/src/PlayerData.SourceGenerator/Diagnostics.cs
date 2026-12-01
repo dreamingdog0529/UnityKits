@@ -16,7 +16,8 @@ internal static class Diagnostics
         messageFormat: "Document type '{0}' is not annotated with [MemoryPackable(GenerateType.VersionTolerant)], which is required for safe schema evolution",
         category: "PlayerData.SourceGenerator",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true
+    );
 
     public static readonly DiagnosticDescriptor InvalidPlayerDataKeyCount = new(
         id: "PD0002",
@@ -24,7 +25,8 @@ internal static class Diagnostics
         messageFormat: "Type '{0}' is used as an IBag entity but has {1} member(s) marked [PlayerDataKey]; exactly one is required",
         category: "PlayerData.SourceGenerator",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true
+    );
 
     public static readonly DiagnosticDescriptor MissingDefaultFactory = new(
         id: "PD0005",
@@ -32,7 +34,8 @@ internal static class Diagnostics
         messageFormat: "Document '{0}' of type '{1}' needs [PlayerDataSingle(..., Default = \"MethodName\")] pointing to a public static method returning '{1}', or a public parameterless constructor",
         category: "PlayerData.SourceGenerator",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true
+    );
 
     public static readonly DiagnosticDescriptor DuplicateDocumentKey = new(
         id: "PD0006",
@@ -40,7 +43,8 @@ internal static class Diagnostics
         messageFormat: "Multiple documents in session '{0}' share the storage key '{1}'",
         category: "PlayerData.SourceGenerator",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true
+    );
 
     public static readonly DiagnosticDescriptor InvalidPropertyNameIdentifier = new(
         id: "PD0008",
@@ -48,7 +52,8 @@ internal static class Diagnostics
         messageFormat: "Session '{0}' declares a document with property name '{1}', which is not a valid C# identifier",
         category: "PlayerData.SourceGenerator",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true
+    );
 
     public static readonly DiagnosticDescriptor DuplicatePropertyName = new(
         id: "PD0009",
@@ -56,7 +61,8 @@ internal static class Diagnostics
         messageFormat: "Multiple documents in session '{0}' resolve to the same generated property name '{1}'",
         category: "PlayerData.SourceGenerator",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true
+    );
 
     public static readonly DiagnosticDescriptor ReservedPropertyName = new(
         id: "PD0010",
@@ -64,7 +70,8 @@ internal static class Diagnostics
         messageFormat: "Session '{0}' declares a document with property name '{1}', which collides with a member the generator always emits",
         category: "PlayerData.SourceGenerator",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true
+    );
 
     public static readonly DiagnosticDescriptor InvalidEntityType = new(
         id: "PD0011",
@@ -72,7 +79,8 @@ internal static class Diagnostics
         messageFormat: "Type '{0}' cannot be used as a [PlayerDataSingle]/[PlayerDataCollection] document; it must be a concrete, closed class type",
         category: "PlayerData.SourceGenerator",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true
+    );
 
     public static readonly DiagnosticDescriptor SessionClassNestedOrGeneric = new(
         id: "PD0013",
@@ -80,7 +88,8 @@ internal static class Diagnostics
         messageFormat: "Session class '{0}' is nested in another type or declares type parameters; [PlayerDataSession] requires a top-level, non-generic partial class because the generated code does not reproduce containing types or type parameters",
         category: "PlayerData.SourceGenerator",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true
+    );
 
     public static readonly DiagnosticDescriptor SessionClassNotPartial = new(
         id: "PD0012",
@@ -88,5 +97,6 @@ internal static class Diagnostics
         messageFormat: "Class '{0}' is marked with [PlayerDataSession] but is not declared partial",
         category: "PlayerData.SourceGenerator",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true
+    );
 }

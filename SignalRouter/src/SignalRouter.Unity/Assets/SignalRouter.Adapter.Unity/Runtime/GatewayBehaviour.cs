@@ -1,15 +1,18 @@
 using System.IO;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace SignalRouter.Adapter.Unity
 {
     public abstract class GatewayBehaviour : MonoBehaviour
     {
         [SerializeField]
-        private int port;
+        [FormerlySerializedAs("port")]
+        private int _port;
 
         [SerializeField]
-        private string connectionFileName = "signalrouter.json";
+        [FormerlySerializedAs("connectionFileName")]
+        private string _connectionFileName = "signalrouter.json";
 
         public GatewayHost Host { get; private set; }
 
@@ -19,10 +22,10 @@ namespace SignalRouter.Adapter.Unity
         {
             return new GatewayOptions
             {
-                Port = port,
-                ConnectionFilePath = string.IsNullOrEmpty(connectionFileName)
+                Port = _port,
+                ConnectionFilePath = string.IsNullOrEmpty(_connectionFileName)
                     ? null
-                    : Path.Combine(Application.persistentDataPath, connectionFileName),
+                    : Path.Combine(Application.persistentDataPath, _connectionFileName),
             };
         }
 

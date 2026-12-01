@@ -21,15 +21,17 @@ namespace SignalRouter.Comparison
             public FieldValue Normalize(FieldValue value) => value;
         }
 
-        private readonly Dictionary<string, IValueNormalizer> normalizers =
-            new Dictionary<string, IValueNormalizer>(StringComparer.Ordinal);
+        private readonly Dictionary<string, IValueNormalizer> _normalizers = new Dictionary<
+            string,
+            IValueNormalizer
+        >(StringComparer.Ordinal);
 
-        private readonly Dictionary<ReplayComparisonProfileRef, IProfileMigration> migrations =
+        private readonly Dictionary<ReplayComparisonProfileRef, IProfileMigration> _migrations =
             new Dictionary<ReplayComparisonProfileRef, IProfileMigration>();
 
         public ComparisonVocabulary()
         {
-            normalizers.Add(NormalizationRule.Identity, new IdentityNormalizer());
+            _normalizers.Add(NormalizationRule.Identity, new IdentityNormalizer());
         }
 
         public void RegisterNormalizer(string code, IValueNormalizer normalizer)
@@ -42,15 +44,20 @@ namespace SignalRouter.Comparison
 
             // 追加だけにしています。正規化をこっそり置き換えてしまうと、
             // 記録された比較の意味が変わってしまうからです。
-            normalizers.Add(code, normalizer);
+            _normalizers.Add(code, normalizer);
         }
 
-        public void RegisterMigration(ReplayComparisonProfileRef recordedVersion, IProfileMigration migration)
+        public void RegisterMigration(
+            ReplayComparisonProfileRef recordedVersion,
+            IProfileMigration migration
+        )
         {
             if (recordedVersion.IsDefault)
             {
                 throw new ArgumentException(
-                    "A migration requires a non-default recorded version.", nameof(recordedVersion));
+                    "A migration requires a non-default recorded version.",
+                    nameof(recordedVersion)
+                );
             }
 
             if (migration == null)
@@ -58,12 +65,12 @@ namespace SignalRouter.Comparison
                 throw new ArgumentNullException(nameof(migration));
             }
 
-            migrations.Add(recordedVersion, migration);
+            _migrations.Add(recordedVersion, migration);
         }
 
         public bool TryGetNormalizer(string code, out IValueNormalizer normalizer)
         {
-            if (normalizers.TryGetValue(code, out var found))
+            if (_normalizers.TryGetValue(code, out var found))
             {
                 normalizer = found;
                 return true;
@@ -73,9 +80,12 @@ namespace SignalRouter.Comparison
             return false;
         }
 
-        public bool TryGetMigration(ReplayComparisonProfileRef recordedVersion, out IProfileMigration migration)
+        public bool TryGetMigration(
+            ReplayComparisonProfileRef recordedVersion,
+            out IProfileMigration migration
+        )
         {
-            if (migrations.TryGetValue(recordedVersion, out var found))
+            if (_migrations.TryGetValue(recordedVersion, out var found))
             {
                 migration = found;
                 return true;

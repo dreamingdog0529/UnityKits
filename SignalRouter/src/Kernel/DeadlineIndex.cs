@@ -6,42 +6,42 @@ namespace SignalRouter.Kernel
     internal sealed class DeadlineIndex<TKey>
         where TKey : notnull, IEquatable<TKey>
     {
-        private readonly Dictionary<TKey, int> positions = new Dictionary<TKey, int>();
-        private TKey[] keys;
-        private long[] deadlines;
-        private long[] sequences;
-        private int count;
-        private long nextSequence;
+        private readonly Dictionary<TKey, int> _positions = new Dictionary<TKey, int>();
+        private TKey[] _keys;
+        private long[] _deadlines;
+        private long[] _sequences;
+        private int _count;
+        private long _nextSequence;
 
         internal DeadlineIndex(int initialCapacity = 16)
         {
-            keys = new TKey[initialCapacity];
-            deadlines = new long[initialCapacity];
-            sequences = new long[initialCapacity];
+            _keys = new TKey[initialCapacity];
+            _deadlines = new long[initialCapacity];
+            _sequences = new long[initialCapacity];
         }
 
-        internal int Count => count;
+        internal int Count => _count;
 
         internal void Add(TKey key, long deadline)
         {
-            if (count == keys.Length)
+            if (_count == _keys.Length)
             {
-                Array.Resize(ref keys, count * 2);
-                Array.Resize(ref deadlines, count * 2);
-                Array.Resize(ref sequences, count * 2);
+                Array.Resize(ref _keys, _count * 2);
+                Array.Resize(ref _deadlines, _count * 2);
+                Array.Resize(ref _sequences, _count * 2);
             }
 
-            keys[count] = key;
-            deadlines[count] = deadline;
-            sequences[count] = nextSequence++;
-            positions.Add(key, count);
-            SiftUp(count);
-            count++;
+            _keys[_count] = key;
+            _deadlines[_count] = deadline;
+            _sequences[_count] = _nextSequence++;
+            _positions.Add(key, _count);
+            SiftUp(_count);
+            _count++;
         }
 
         internal bool Remove(TKey key)
         {
-            if (!positions.TryGetValue(key, out var index))
+            if (!_positions.TryGetValue(key, out var index))
             {
                 return false;
             }
@@ -52,32 +52,32 @@ namespace SignalRouter.Kernel
 
         internal bool TryPopExpired(long now, out TKey key)
         {
-            if (count == 0 || deadlines[0] > now)
+            if (_count == 0 || _deadlines[0] > now)
             {
                 key = default!;
                 return false;
             }
 
-            key = keys[0];
+            key = _keys[0];
             RemoveAt(0);
             return true;
         }
 
         private void RemoveAt(int index)
         {
-            positions.Remove(keys[index]);
-            count--;
-            if (index == count)
+            _positions.Remove(_keys[index]);
+            _count--;
+            if (index == _count)
             {
-                keys[count] = default!;
+                _keys[_count] = default!;
                 return;
             }
 
-            keys[index] = keys[count];
-            deadlines[index] = deadlines[count];
-            sequences[index] = sequences[count];
-            keys[count] = default!;
-            positions[keys[index]] = index;
+            _keys[index] = _keys[_count];
+            _deadlines[index] = _deadlines[_count];
+            _sequences[index] = _sequences[_count];
+            _keys[_count] = default!;
+            _positions[_keys[index]] = index;
 
             // 移動したエントリは、どちらの向きにも順序を崩している可能性があります。
             if (!SiftUp(index))
@@ -110,13 +110,13 @@ namespace SignalRouter.Kernel
             while (true)
             {
                 var left = index * 2 + 1;
-                if (left >= count)
+                if (left >= _count)
                 {
                     return;
                 }
 
                 var right = left + 1;
-                var smallest = right < count && Precedes(right, left) ? right : left;
+                var smallest = right < _count && Precedes(right, left) ? right : left;
                 if (!Precedes(smallest, index))
                 {
                     return;
@@ -128,16 +128,16 @@ namespace SignalRouter.Kernel
         }
 
         private bool Precedes(int left, int right) =>
-            deadlines[left] < deadlines[right] ||
-            (deadlines[left] == deadlines[right] && sequences[left] < sequences[right]);
+            _deadlines[left] < _deadlines[right]
+            || (_deadlines[left] == _deadlines[right] && _sequences[left] < _sequences[right]);
 
         private void Swap(int left, int right)
         {
-            (keys[left], keys[right]) = (keys[right], keys[left]);
-            (deadlines[left], deadlines[right]) = (deadlines[right], deadlines[left]);
-            (sequences[left], sequences[right]) = (sequences[right], sequences[left]);
-            positions[keys[left]] = left;
-            positions[keys[right]] = right;
+            (_keys[left], _keys[right]) = (_keys[right], _keys[left]);
+            (_deadlines[left], _deadlines[right]) = (_deadlines[right], _deadlines[left]);
+            (_sequences[left], _sequences[right]) = (_sequences[right], _sequences[left]);
+            _positions[_keys[left]] = left;
+            _positions[_keys[right]] = right;
         }
     }
 }

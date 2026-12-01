@@ -21,13 +21,11 @@ namespace UnityKits.Graphics
         private readonly ReactiveProperty<int> _targetFrameRate;
         private bool _disposed;
 
-        public GraphicsService() : this(new UnityGraphicsApplier())
-        {
-        }
+        public GraphicsService()
+            : this(new UnityGraphicsApplier()) { }
 
-        public GraphicsService(IGraphicsApplier applier) : this(applier, new UnityGraphicsDisplaySource())
-        {
-        }
+        public GraphicsService(IGraphicsApplier applier)
+            : this(applier, new UnityGraphicsDisplaySource()) { }
 
         /// <summary>
         /// 初期の解像度は、ディスプレイ解像度ではなく
@@ -36,13 +34,16 @@ namespace UnityKits.Graphics
         public GraphicsService(IGraphicsApplier applier, IGraphicsDisplaySource displaySource)
         {
             _applier = applier ?? throw new ArgumentNullException(nameof(applier));
-            if (displaySource == null) throw new ArgumentNullException(nameof(displaySource));
+            if (displaySource == null)
+                throw new ArgumentNullException(nameof(displaySource));
 
             // 利用者がキャストで書き換えられないよう、コピーを読み取り専用ラッパーで返す
             _availableResolutions = new ReadOnlyCollection<Resolution>(
-                new List<Resolution>(displaySource.AvailableResolutions));
+                new List<Resolution>(displaySource.AvailableResolutions)
+            );
             _qualityLevelNames = new ReadOnlyCollection<string>(
-                new List<string>(QualitySettings.names));
+                new List<string>(QualitySettings.names)
+            );
 
             _resolutionWidth = new ReactiveProperty<int>(displaySource.CurrentWidth);
             _resolutionHeight = new ReactiveProperty<int>(displaySource.CurrentHeight);
@@ -64,8 +65,18 @@ namespace UnityKits.Graphics
         public void SetResolution(int width, int height)
         {
             ThrowIfDisposed();
-            if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width), width, "Resolution width must be positive");
-            if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height), height, "Resolution height must be positive");
+            if (width <= 0)
+                throw new ArgumentOutOfRangeException(
+                    nameof(width),
+                    width,
+                    "Resolution width must be positive"
+                );
+            if (height <= 0)
+                throw new ArgumentOutOfRangeException(
+                    nameof(height),
+                    height,
+                    "Resolution height must be positive"
+                );
 
             _resolutionWidth.Value = width;
             _resolutionHeight.Value = height;
@@ -104,7 +115,8 @@ namespace UnityKits.Graphics
 
         public void Dispose()
         {
-            if (_disposed) return;
+            if (_disposed)
+                return;
             _disposed = true;
 
             _resolutionWidth.Dispose();
@@ -117,7 +129,8 @@ namespace UnityKits.Graphics
 
         private void ThrowIfDisposed()
         {
-            if (_disposed) throw new ObjectDisposedException(nameof(GraphicsService));
+            if (_disposed)
+                throw new ObjectDisposedException(nameof(GraphicsService));
         }
     }
 }

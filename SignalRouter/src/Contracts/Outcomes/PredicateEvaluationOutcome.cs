@@ -13,12 +13,12 @@ namespace SignalRouter.Contracts
 
     public readonly struct PredicateEvaluationOutcome : IEquatable<PredicateEvaluationOutcome>
     {
-        private readonly UnevaluableReason reason;
+        private readonly UnevaluableReason _reason;
 
         private PredicateEvaluationOutcome(PredicateEvaluationKind kind, UnevaluableReason reason)
         {
             Kind = kind;
-            this.reason = reason;
+            this._reason = reason;
         }
 
         public static PredicateEvaluationOutcome Satisfied =>
@@ -32,7 +32,9 @@ namespace SignalRouter.Contracts
             if (reason.IsDefault)
             {
                 throw new ArgumentException(
-                    "An Unevaluable outcome requires a reason.", nameof(reason));
+                    "An Unevaluable outcome requires a reason.",
+                    nameof(reason)
+                );
             }
 
             return new PredicateEvaluationOutcome(PredicateEvaluationKind.Unevaluable, reason);
@@ -42,20 +44,33 @@ namespace SignalRouter.Contracts
 
         public UnevaluableReason Reason =>
             Kind == PredicateEvaluationKind.Unevaluable
-                ? reason
-                : throw new InvalidOperationException("Only an Unevaluable outcome carries a reason.");
+                ? _reason
+                : throw new InvalidOperationException(
+                    "Only an Unevaluable outcome carries a reason."
+                );
 
-        public bool Equals(PredicateEvaluationOutcome other) => Kind == other.Kind && reason.Equals(other.reason);
+        public bool Equals(PredicateEvaluationOutcome other) =>
+            Kind == other.Kind && _reason.Equals(other._reason);
 
-        public override bool Equals(object? obj) => obj is PredicateEvaluationOutcome other && Equals(other);
+        public override bool Equals(object? obj) =>
+            obj is PredicateEvaluationOutcome other && Equals(other);
 
-        public override int GetHashCode() => ContractGrammar.CombineHashes((int)Kind, reason.GetHashCode());
+        public override int GetHashCode() =>
+            ContractGrammar.CombineHashes((int)Kind, _reason.GetHashCode());
 
         public override string ToString() =>
-            Kind == PredicateEvaluationKind.Unevaluable ? $"Unevaluable({reason})" : Kind.ToString();
+            Kind == PredicateEvaluationKind.Unevaluable
+                ? $"Unevaluable({_reason})"
+                : Kind.ToString();
 
-        public static bool operator ==(PredicateEvaluationOutcome left, PredicateEvaluationOutcome right) => left.Equals(right);
+        public static bool operator ==(
+            PredicateEvaluationOutcome left,
+            PredicateEvaluationOutcome right
+        ) => left.Equals(right);
 
-        public static bool operator !=(PredicateEvaluationOutcome left, PredicateEvaluationOutcome right) => !left.Equals(right);
+        public static bool operator !=(
+            PredicateEvaluationOutcome left,
+            PredicateEvaluationOutcome right
+        ) => !left.Equals(right);
     }
 }

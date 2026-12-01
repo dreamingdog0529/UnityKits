@@ -1,17 +1,18 @@
 # API surface of SignalRouter.Recording
 
 sealed class SignalRouter.Recording.DurableEvidenceCoordinator
-  implements SignalRouter.Kernel.IEvidenceCoordinator, SignalRouter.Kernel.IRecordingCoordinator
+  implements SignalRouter.Kernel.IEvidenceCoordinator, SignalRouter.Kernel.IRecordingCoordinator, System.IDisposable
   property AdmissionPolicy : SignalRouter.Kernel.RecordingAdmissionPolicy { public get; }
   property CloseRequested : SignalRouter.Contracts.IncompleteReason? { public get; }
   public ctor(SignalRouter.Codec.Recording.IArtifactStore store, SignalRouter.Recording.RecordingCoordinatorOptions options)
-  public method Bind(SignalRouter.Kernel.IRecordObservationServices boundServices) : System.Void
+  public method Bind(SignalRouter.Kernel.IRecordObservationServices services) : System.Void
   public method CommitAssertionEvidence(SignalRouter.Kernel.AssertionEvidence evidence) : SignalRouter.Kernel.EvidenceReadiness
   public method CommitCloseEvidence(SignalRouter.Kernel.CloseEvidence evidence) : SignalRouter.Kernel.EvidenceReadiness
   public method CommitExternalMutation(SignalRouter.Kernel.BarrierEvidence evidence) : SignalRouter.Kernel.BarrierAnswer
   public method CommitTerminalEvidence(SignalRouter.Kernel.TerminalEvidence evidence) : SignalRouter.Kernel.EvidenceReadiness
   public method CommitWaitArmed(SignalRouter.Kernel.WaitArmedEvidence evidence) : SignalRouter.Kernel.EvidenceReadiness
   public method CommitWaitResolved(SignalRouter.Kernel.WaitResolvedEvidence evidence) : SignalRouter.Kernel.EvidenceReadiness
+  public method Dispose() : System.Void
   public method NotifyTeardown() : System.Void
   public method OfferWaitPoll(SignalRouter.Kernel.WaitPollEvidence evidence) : System.Void
   public method PrepareAdmissionEvidence(SignalRouter.Kernel.AdmissionEvidence evidence) : SignalRouter.Kernel.EvidenceReadiness

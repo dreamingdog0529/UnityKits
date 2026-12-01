@@ -8,7 +8,11 @@ namespace SignalRouter.Kernel
     {
         internal sealed class PendingEntry
         {
-            internal PendingEntry(SemanticFingerprint fingerprint, Principal principal, LogicalOrder order)
+            internal PendingEntry(
+                SemanticFingerprint fingerprint,
+                Principal principal,
+                LogicalOrder order
+            )
             {
                 Fingerprint = fingerprint;
                 Principal = principal;
@@ -29,7 +33,8 @@ namespace SignalRouter.Kernel
                 Principal principal,
                 InteractionOutcome outcome,
                 RejectionReason? rejectionReason,
-                long expiresAtLogicalTime)
+                long expiresAtLogicalTime
+            )
             {
                 Fingerprint = fingerprint;
                 Principal = principal;
@@ -49,70 +54,85 @@ namespace SignalRouter.Kernel
             internal long ExpiresAtLogicalTime { get; }
         }
 
-        private readonly Dictionary<RequestId, PendingEntry> pending =
+        private readonly Dictionary<RequestId, PendingEntry> _pending =
             new Dictionary<RequestId, PendingEntry>();
 
-        private readonly Dictionary<RequestId, TerminalEntry> terminals =
+        private readonly Dictionary<RequestId, TerminalEntry> _terminals =
             new Dictionary<RequestId, TerminalEntry>();
 
-        private readonly DeadlineIndex<RequestId> terminalDeadlines = new DeadlineIndex<RequestId>();
+        private readonly DeadlineIndex<RequestId> _terminalDeadlines =
+            new DeadlineIndex<RequestId>();
 
-        private readonly int pendingCapacity;
-        private readonly int terminalCapacity;
-        private readonly long retention;
+        private readonly int _pendingCapacity;
+        private readonly int _terminalCapacity;
+        private readonly long _retention;
 
         internal RecoveryIndex(int pendingCapacity, int terminalCapacity, long retentionLogicalTime)
         {
-            this.pendingCapacity = pendingCapacity;
-            this.terminalCapacity = terminalCapacity;
-            retention = retentionLogicalTime;
+            this._pendingCapacity = pendingCapacity;
+            this._terminalCapacity = terminalCapacity;
+            _retention = retentionLogicalTime;
         }
 
-        internal bool AtCapacity => pending.Count >= pendingCapacity || terminals.Count >= terminalCapacity;
+        internal bool AtCapacity =>
+            _pending.Count >= _pendingCapacity || _terminals.Count >= _terminalCapacity;
 
-        internal IEnumerable<KeyValuePair<RequestId, PendingEntry>> Pendings => pending;
+        internal IEnumerable<KeyValuePair<RequestId, PendingEntry>> Pendings => _pending;
 
-        internal IEnumerable<KeyValuePair<RequestId, TerminalEntry>> Terminals => terminals;
+        internal IEnumerable<KeyValuePair<RequestId, TerminalEntry>> Terminals => _terminals;
 
         internal bool TryGetPending(RequestId request, out PendingEntry entry) =>
-            pending.TryGetValue(request, out entry!);
+            _pending.TryGetValue(request, out entry!);
 
         internal bool TryGetTerminal(RequestId request, out TerminalEntry entry) =>
-            terminals.TryGetValue(request, out entry!);
+            _terminals.TryGetValue(request, out entry!);
 
         internal void RegisterPending(
-            RequestId request, SemanticFingerprint fingerprint, Principal principal, LogicalOrder order)
+            RequestId request,
+            SemanticFingerprint fingerprint,
+            Principal principal,
+            LogicalOrder order
+        )
         {
-            pending.Add(request, new PendingEntry(fingerprint, principal, order));
+            _pending.Add(request, new PendingEntry(fingerprint, principal, order));
         }
 
         internal void CommitTerminal(
-            RequestId request, InteractionOutcome outcome, RejectionReason? rejectionReason, long nowLogicalTime)
+            RequestId request,
+            InteractionOutcome outcome,
+            RejectionReason? rejectionReason,
+            long nowLogicalTime
+        )
         {
-            if (!pending.TryGetValue(request, out var entry))
+            if (!_pending.TryGetValue(request, out var entry))
             {
                 throw new KernelFaultException("A terminal commit requires a pending entry.");
             }
 
-            pending.Remove(request);
-            if (terminals.ContainsKey(request))
+            _pending.Remove(request);
+            if (_terminals.ContainsKey(request))
             {
                 // 防御的な処理です。上書き（受理の重複判定があるので起きるはずは
                 // ありません）が起きても、古い期限を残してはいけません。
-                terminalDeadlines.Remove(request);
+                _terminalDeadlines.Remove(request);
             }
 
-            terminals[request] = new TerminalEntry(
-                entry.Fingerprint, entry.Principal, outcome, rejectionReason, nowLogicalTime + retention);
-            terminalDeadlines.Add(request, nowLogicalTime + retention);
+            _terminals[request] = new TerminalEntry(
+                entry.Fingerprint,
+                entry.Principal,
+                outcome,
+                rejectionReason,
+                nowLogicalTime + _retention
+            );
+            _terminalDeadlines.Add(request, nowLogicalTime + _retention);
         }
 
         internal bool ExpireTerminals(long nowLogicalTime)
         {
             var any = false;
-            while (terminalDeadlines.TryPopExpired(nowLogicalTime, out var request))
+            while (_terminalDeadlines.TryPopExpired(nowLogicalTime, out var request))
             {
-                terminals.Remove(request);
+                _terminals.Remove(request);
                 any = true;
             }
 
@@ -121,8 +141,8 @@ namespace SignalRouter.Kernel
 
         internal ValueArray<RequestId> DrainPending()
         {
-            var stranded = new List<RequestId>(pending.Keys);
-            pending.Clear();
+            var stranded = new List<RequestId>(_pending.Keys);
+            _pending.Clear();
             return ValueArray<RequestId>.From(stranded);
         }
     }

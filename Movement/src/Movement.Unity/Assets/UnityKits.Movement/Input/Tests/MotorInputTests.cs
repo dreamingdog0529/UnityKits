@@ -160,7 +160,10 @@ namespace UnityKits.Movement.Input.Tests
         // 条件が満たされるまで実時間で待つ。このバッチ実行環境ではフレームと
         // 物理ステップの進み方がばらばらで、どちらか一方の回数で待つと
         // 配送や適用を取りこぼすため、締め切りは実時間で取る。
-        private static IEnumerator WaitUntil(System.Func<bool> condition, float timeoutSeconds = 10f)
+        private static IEnumerator WaitUntil(
+            System.Func<bool> condition,
+            float timeoutSeconds = 10f
+        )
         {
             var deadline = Time.realtimeSinceStartup + timeoutSeconds;
             while (!condition() && Time.realtimeSinceStartup < deadline)

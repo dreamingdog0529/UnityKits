@@ -38,7 +38,12 @@ namespace SignalRouter.Adapter.Unity.Tests
                     value = FieldValueJson.FromJson(document.RootElement.GetProperty("value"));
                 }
 
-                Submit(world, UiCapabilities.SetValue, UiCapabilities.SetValuePayload(value), "sample-set-1");
+                Submit(
+                    world,
+                    UiCapabilities.SetValue,
+                    UiCapabilities.SetValuePayload(value),
+                    "sample-set-1"
+                );
                 DriveFrames(world, 2);
 
                 Assert.That(world.Button.Label, Is.EqualTo("hello"));
@@ -57,7 +62,11 @@ namespace SignalRouter.Adapter.Unity.Tests
             try
             {
                 world.Ingress.SimulateManagedClick(
-                    new RequestId("sample-click-1"), observer: null, SampleWorld.Human, Provenance.HumanDirected);
+                    new RequestId("sample-click-1"),
+                    observer: null,
+                    SampleWorld.Human,
+                    Provenance.HumanDirected
+                );
                 DriveFrames(world, 2);
 
                 Assert.That(world.Button.InvokeCount, Is.EqualTo(1));
@@ -90,16 +99,27 @@ namespace SignalRouter.Adapter.Unity.Tests
         }
 
         private static void Submit(
-            SampleWorldInstance world, CapabilityContractRef capability, InvocationPayload payload, string requestId)
+            SampleWorldInstance world,
+            CapabilityContractRef capability,
+            InvocationPayload payload,
+            string requestId
+        )
         {
-            world.Host.Runtime.Ingress.Submit(new IntentSubmission(
-                new RequestId(requestId),
-                capability,
-                TargetReference.ForKey(SampleWorld.ButtonKey),
-                payload,
-                new IdentityEnvelope(
-                    SampleWorld.Agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()),
-                observer: null));
+            world.Host.Runtime.Ingress.Submit(
+                new IntentSubmission(
+                    new RequestId(requestId),
+                    capability,
+                    TargetReference.ForKey(SampleWorld.ButtonKey),
+                    payload,
+                    new IdentityEnvelope(
+                        SampleWorld.Agent,
+                        IngressPath.InProcessApi,
+                        Provenance.Automation,
+                        Causality.Root()
+                    ),
+                    observer: null
+                )
+            );
         }
 
         private static void DriveFrames(SampleWorldInstance world, int frames)
@@ -111,14 +131,20 @@ namespace SignalRouter.Adapter.Unity.Tests
         }
 
         private static void AssertTerminalSucceeded(
-            SampleWorldInstance world, string requestId, Principal observer = null)
+            SampleWorldInstance world,
+            string requestId,
+            Principal observer = null
+        )
         {
             var answer = world.Host.Runtime.Queries.Query(
-                new RequestId(requestId), observer ?? SampleWorld.Agent);
+                new RequestId(requestId),
+                observer ?? SampleWorld.Agent
+            );
             Assert.That(
                 answer,
                 Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)),
-                "request " + requestId + " must reach Terminal(Succeeded); observed " + answer);
+                "request " + requestId + " must reach Terminal(Succeeded); observed " + answer
+            );
         }
     }
 }

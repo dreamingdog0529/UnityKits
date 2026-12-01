@@ -11,14 +11,19 @@ public sealed class PredicateEvaluatorTests
 
     private static PredicateDefinition Define(params PredicateExpression[] expressions)
     {
-        var clauses = expressions
-            .Select((expression, index) => new PredicateClause(new ClauseId($"c{index}"), expression));
+        var clauses = expressions.Select(
+            (expression, index) => new PredicateClause(new ClauseId($"c{index}"), expression)
+        );
         return new PredicateDefinition(ValueArray<PredicateClause>.From(clauses));
     }
 
     private static PredicateEvaluationOutcome Evaluate(
-        FakeObservationLookup lookup, params PredicateExpression[] expressions) =>
-        PredicateEvaluator.Evaluate(Define(expressions), lookup, PredicateStructuralBounds.Default).Outcome;
+        FakeObservationLookup lookup,
+        params PredicateExpression[] expressions
+    ) =>
+        PredicateEvaluator
+            .Evaluate(Define(expressions), lookup, PredicateStructuralBounds.Default)
+            .Outcome;
 
     [Test]
     public void OperatorSemanticsMatchTheSpecTable()
@@ -30,29 +35,60 @@ public sealed class PredicateEvaluatorTests
 
         Assert.That(
             Evaluate(lookup, new ExistsExpression(new FieldPath(Label))),
-            Is.EqualTo(PredicateEvaluationOutcome.Satisfied));
+            Is.EqualTo(PredicateEvaluationOutcome.Satisfied)
+        );
         Assert.That(
-            Evaluate(lookup, new ComparisonExpression(
-                new FieldPath(Label), ComparisonOperator.Eq, PredicateOperand.Of("Save file"))),
-            Is.EqualTo(PredicateEvaluationOutcome.Satisfied));
+            Evaluate(
+                lookup,
+                new ComparisonExpression(
+                    new FieldPath(Label),
+                    ComparisonOperator.Eq,
+                    PredicateOperand.Of("Save file")
+                )
+            ),
+            Is.EqualTo(PredicateEvaluationOutcome.Satisfied)
+        );
         Assert.That(
-            Evaluate(lookup, new StringMatchExpression(
-                new FieldPath(Label), StringMatchKind.Prefix, PredicateOperand.Of("Save"))),
-            Is.EqualTo(PredicateEvaluationOutcome.Satisfied));
+            Evaluate(
+                lookup,
+                new StringMatchExpression(
+                    new FieldPath(Label),
+                    StringMatchKind.Prefix,
+                    PredicateOperand.Of("Save")
+                )
+            ),
+            Is.EqualTo(PredicateEvaluationOutcome.Satisfied)
+        );
         Assert.That(
-            Evaluate(lookup, new StringMatchExpression(
-                new FieldPath(Label), StringMatchKind.Suffix, PredicateOperand.Of("file"))),
-            Is.EqualTo(PredicateEvaluationOutcome.Satisfied));
+            Evaluate(
+                lookup,
+                new StringMatchExpression(
+                    new FieldPath(Label),
+                    StringMatchKind.Suffix,
+                    PredicateOperand.Of("file")
+                )
+            ),
+            Is.EqualTo(PredicateEvaluationOutcome.Satisfied)
+        );
         Assert.That(
-            Evaluate(lookup, new StringMatchExpression(
-                new FieldPath(Label), StringMatchKind.Contains, PredicateOperand.Of("ve fi"))),
-            Is.EqualTo(PredicateEvaluationOutcome.Satisfied));
+            Evaluate(
+                lookup,
+                new StringMatchExpression(
+                    new FieldPath(Label),
+                    StringMatchKind.Contains,
+                    PredicateOperand.Of("ve fi")
+                )
+            ),
+            Is.EqualTo(PredicateEvaluationOutcome.Satisfied)
+        );
         Assert.That(
             Evaluate(lookup, new CountExpression(new FieldPath(Items), ComparisonOperator.Ge, 3)),
-            Is.EqualTo(PredicateEvaluationOutcome.Satisfied));
+            Is.EqualTo(PredicateEvaluationOutcome.Satisfied)
+        );
         Assert.That(
             Evaluate(lookup, new CountExpression(new FieldPath(Items), ComparisonOperator.Lt, 3)),
-            Is.EqualTo(PredicateEvaluationOutcome.False));
+            Is.EqualTo(PredicateEvaluationOutcome.False)
+        );
     }
 
     [Test]
@@ -62,25 +98,48 @@ public sealed class PredicateEvaluatorTests
 
         // Null のケースです。値なしで存在していて、等しさは false、不等しさは true です。
         Assert.That(
-            Evaluate(lookup, new ComparisonExpression(
-                new FieldPath(Label), ComparisonOperator.Eq, PredicateOperand.Of("x"))),
-            Is.EqualTo(PredicateEvaluationOutcome.False));
+            Evaluate(
+                lookup,
+                new ComparisonExpression(
+                    new FieldPath(Label),
+                    ComparisonOperator.Eq,
+                    PredicateOperand.Of("x")
+                )
+            ),
+            Is.EqualTo(PredicateEvaluationOutcome.False)
+        );
         Assert.That(
-            Evaluate(lookup, new ComparisonExpression(
-                new FieldPath(Label), ComparisonOperator.Ne, PredicateOperand.Of("x"))),
-            Is.EqualTo(PredicateEvaluationOutcome.Satisfied));
+            Evaluate(
+                lookup,
+                new ComparisonExpression(
+                    new FieldPath(Label),
+                    ComparisonOperator.Ne,
+                    PredicateOperand.Of("x")
+                )
+            ),
+            Is.EqualTo(PredicateEvaluationOutcome.Satisfied)
+        );
         Assert.That(
             Evaluate(lookup, new ExistsExpression(new FieldPath(Label))),
-            Is.EqualTo(PredicateEvaluationOutcome.False));
+            Is.EqualTo(PredicateEvaluationOutcome.False)
+        );
 
         // 不在のケースです。不在の経路を通して、同じ比較の動きになります。
         Assert.That(
-            Evaluate(lookup, new ComparisonExpression(
-                new FieldPath("nodes/other/attributes/x"), ComparisonOperator.Eq, PredicateOperand.Of("x"))),
-            Is.EqualTo(PredicateEvaluationOutcome.False));
+            Evaluate(
+                lookup,
+                new ComparisonExpression(
+                    new FieldPath("nodes/other/attributes/x"),
+                    ComparisonOperator.Eq,
+                    PredicateOperand.Of("x")
+                )
+            ),
+            Is.EqualTo(PredicateEvaluationOutcome.False)
+        );
         Assert.That(
             Evaluate(lookup, new ExistsExpression(new FieldPath("nodes/other/attributes/x"))),
-            Is.EqualTo(PredicateEvaluationOutcome.False));
+            Is.EqualTo(PredicateEvaluationOutcome.False)
+        );
     }
 
     [Test]
@@ -91,19 +150,37 @@ public sealed class PredicateEvaluatorTests
         var lookup = new FakeObservationLookup()
             .With(Label, FieldLookup.Redacted)
             .With(Enabled, FieldLookup.OutOfScope)
-            .With("sources/inventory/count", FieldLookup.Incomplete(CompletenessReason.SourceUnavailable));
+            .With(
+                "sources/inventory/count",
+                FieldLookup.Incomplete(CompletenessReason.SourceUnavailable)
+            );
 
         Assert.That(
-            Evaluate(lookup, new ComparisonExpression(
-                new FieldPath(Label), ComparisonOperator.Eq, PredicateOperand.Of("secret-guess"))),
-            Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.Redacted)));
+            Evaluate(
+                lookup,
+                new ComparisonExpression(
+                    new FieldPath(Label),
+                    ComparisonOperator.Eq,
+                    PredicateOperand.Of("secret-guess")
+                )
+            ),
+            Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.Redacted))
+        );
         Assert.That(
             Evaluate(lookup, new ExistsExpression(new FieldPath(Enabled))),
-            Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.OutOfScope)));
+            Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.OutOfScope))
+        );
         Assert.That(
-            Evaluate(lookup, new ComparisonExpression(
-                new FieldPath("sources/inventory/count"), ComparisonOperator.Eq, PredicateOperand.Of(1L))),
-            Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.SourceUnavailable)));
+            Evaluate(
+                lookup,
+                new ComparisonExpression(
+                    new FieldPath("sources/inventory/count"),
+                    ComparisonOperator.Eq,
+                    PredicateOperand.Of(1L)
+                )
+            ),
+            Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.SourceUnavailable))
+        );
     }
 
     [Test]
@@ -111,10 +188,16 @@ public sealed class PredicateEvaluatorTests
     {
         var lookup = new FakeObservationLookup().WithValue(Label, FieldValue.Of("Save"));
         Assert.That(
-            Evaluate(lookup, new ComparisonExpression(
-                new FieldPath(Label), ComparisonOperator.Eq,
-                PredicateOperand.OfSecret(new SecretReference("secret-1")))),
-            Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.Redacted)));
+            Evaluate(
+                lookup,
+                new ComparisonExpression(
+                    new FieldPath(Label),
+                    ComparisonOperator.Eq,
+                    PredicateOperand.OfSecret(new SecretReference("secret-1"))
+                )
+            ),
+            Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.Redacted))
+        );
     }
 
     [Test]
@@ -127,39 +210,73 @@ public sealed class PredicateEvaluatorTests
 
         PredicateExpression trueLeaf = new ExistsExpression(new FieldPath(Label));
         PredicateExpression falseLeaf = new ComparisonExpression(
-            new FieldPath(Label), ComparisonOperator.Eq, PredicateOperand.Of("Other"));
+            new FieldPath(Label),
+            ComparisonOperator.Eq,
+            PredicateOperand.Of("Other")
+        );
         PredicateExpression hiddenLeaf = new ExistsExpression(new FieldPath(Enabled));
 
         Assert.That(
-            Evaluate(lookup, new BooleanExpression(BooleanOperator.And,
-                ValueArray<PredicateExpression>.From(new[] { falseLeaf, hiddenLeaf }))),
+            Evaluate(
+                lookup,
+                new BooleanExpression(
+                    BooleanOperator.And,
+                    ValueArray<PredicateExpression>.From(new[] { falseLeaf, hiddenLeaf })
+                )
+            ),
             Is.EqualTo(PredicateEvaluationOutcome.False),
-            "False AND Unevaluable = False");
+            "False AND Unevaluable = False"
+        );
         Assert.That(
-            Evaluate(lookup, new BooleanExpression(BooleanOperator.And,
-                ValueArray<PredicateExpression>.From(new[] { trueLeaf, hiddenLeaf }))),
+            Evaluate(
+                lookup,
+                new BooleanExpression(
+                    BooleanOperator.And,
+                    ValueArray<PredicateExpression>.From(new[] { trueLeaf, hiddenLeaf })
+                )
+            ),
             Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.Redacted)),
-            "True AND Unevaluable = Unevaluable");
+            "True AND Unevaluable = Unevaluable"
+        );
         Assert.That(
-            Evaluate(lookup, new BooleanExpression(BooleanOperator.Or,
-                ValueArray<PredicateExpression>.From(new[] { trueLeaf, hiddenLeaf }))),
+            Evaluate(
+                lookup,
+                new BooleanExpression(
+                    BooleanOperator.Or,
+                    ValueArray<PredicateExpression>.From(new[] { trueLeaf, hiddenLeaf })
+                )
+            ),
             Is.EqualTo(PredicateEvaluationOutcome.Satisfied),
-            "True OR Unevaluable = True");
+            "True OR Unevaluable = True"
+        );
         Assert.That(
-            Evaluate(lookup, new BooleanExpression(BooleanOperator.Or,
-                ValueArray<PredicateExpression>.From(new[] { falseLeaf, hiddenLeaf }))),
+            Evaluate(
+                lookup,
+                new BooleanExpression(
+                    BooleanOperator.Or,
+                    ValueArray<PredicateExpression>.From(new[] { falseLeaf, hiddenLeaf })
+                )
+            ),
             Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.Redacted)),
-            "False OR Unevaluable = Unevaluable");
+            "False OR Unevaluable = Unevaluable"
+        );
         Assert.That(
             Evaluate(lookup, new NotExpression(hiddenLeaf)),
             Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.Redacted)),
-            "NOT Unevaluable = Unevaluable");
+            "NOT Unevaluable = Unevaluable"
+        );
 
         // 交換性です。被演算子の順番で答えが変わることはありません。
         Assert.That(
-            Evaluate(lookup, new BooleanExpression(BooleanOperator.And,
-                ValueArray<PredicateExpression>.From(new[] { hiddenLeaf, falseLeaf }))),
-            Is.EqualTo(PredicateEvaluationOutcome.False));
+            Evaluate(
+                lookup,
+                new BooleanExpression(
+                    BooleanOperator.And,
+                    ValueArray<PredicateExpression>.From(new[] { hiddenLeaf, falseLeaf })
+                )
+            ),
+            Is.EqualTo(PredicateEvaluationOutcome.False)
+        );
     }
 
     [Test]
@@ -167,9 +284,18 @@ public sealed class PredicateEvaluatorTests
     {
         var lookup = new FakeObservationLookup().WithValue(Label, FieldValue.Of(42L));
         Assert.That(
-            Evaluate(lookup, new ComparisonExpression(
-                new FieldPath(Label), ComparisonOperator.Eq, PredicateOperand.Of("Save"))),
-            Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.UnsupportedContract)));
+            Evaluate(
+                lookup,
+                new ComparisonExpression(
+                    new FieldPath(Label),
+                    ComparisonOperator.Eq,
+                    PredicateOperand.Of("Save")
+                )
+            ),
+            Is.EqualTo(
+                PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.UnsupportedContract)
+            )
+        );
     }
 
     [Test]
@@ -180,10 +306,19 @@ public sealed class PredicateEvaluatorTests
             .WithCollection(Items, CollectionCountLookup.Present(2));
         var definition = Define(
             new ExistsExpression(new FieldPath(Label)),
-            new CountExpression(new FieldPath(Items), ComparisonOperator.Eq, 2));
+            new CountExpression(new FieldPath(Items), ComparisonOperator.Eq, 2)
+        );
 
-        var first = PredicateEvaluator.Evaluate(definition, lookup, PredicateStructuralBounds.Default);
-        var second = PredicateEvaluator.Evaluate(definition, lookup, PredicateStructuralBounds.Default);
+        var first = PredicateEvaluator.Evaluate(
+            definition,
+            lookup,
+            PredicateStructuralBounds.Default
+        );
+        var second = PredicateEvaluator.Evaluate(
+            definition,
+            lookup,
+            PredicateStructuralBounds.Default
+        );
 
         Assert.That(second.Outcome, Is.EqualTo(first.Outcome));
         Assert.That(second.Clauses, Is.EqualTo(first.Clauses));
@@ -194,20 +329,33 @@ public sealed class PredicateEvaluatorTests
     {
         var lookup = new FakeObservationLookup().WithValue(Label, FieldValue.Of("Save"));
         var tinyBounds = new PredicateStructuralBounds(
-            maxDepth: 16, maxNodeCount: 256, maxOperandLength: 4096,
-            maxBatchSize: 32, maxEvaluationSteps: 2);
-        var definition = Define(new BooleanExpression(BooleanOperator.And,
-            ValueArray<PredicateExpression>.From(new PredicateExpression[]
-            {
-                new ExistsExpression(new FieldPath(Label)),
-                new ExistsExpression(new FieldPath(Label)),
-                new ExistsExpression(new FieldPath(Label)),
-            })));
+            maxDepth: 16,
+            maxNodeCount: 256,
+            maxOperandLength: 4096,
+            maxBatchSize: 32,
+            maxEvaluationSteps: 2
+        );
+        var definition = Define(
+            new BooleanExpression(
+                BooleanOperator.And,
+                ValueArray<PredicateExpression>.From(
+                    new PredicateExpression[]
+                    {
+                        new ExistsExpression(new FieldPath(Label)),
+                        new ExistsExpression(new FieldPath(Label)),
+                        new ExistsExpression(new FieldPath(Label)),
+                    }
+                )
+            )
+        );
 
         var result = PredicateEvaluator.Evaluate(definition, lookup, tinyBounds);
         Assert.That(
             result.Outcome,
-            Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(PredicateEvaluator.EvaluationBudgetExceeded)));
+            Is.EqualTo(
+                PredicateEvaluationOutcome.Unevaluable(PredicateEvaluator.EvaluationBudgetExceeded)
+            )
+        );
     }
 
     [Test]
@@ -217,9 +365,11 @@ public sealed class PredicateEvaluatorTests
         var result = PredicateEvaluator.Evaluate(
             Define(
                 new ExistsExpression(new FieldPath(Label)),
-                new ExistsExpression(new FieldPath("nodes/gone/attributes/x"))),
+                new ExistsExpression(new FieldPath("nodes/gone/attributes/x"))
+            ),
             lookup,
-            PredicateStructuralBounds.Default);
+            PredicateStructuralBounds.Default
+        );
 
         Assert.That(result.Outcome, Is.EqualTo(PredicateEvaluationOutcome.False));
         Assert.That(result.Clauses[0], Is.EqualTo(new ClauseEvaluation("c0", "true", "true")));

@@ -7,20 +7,24 @@ namespace SignalRouter.Contracts
     public static class EvidenceSemantics
     {
         public static ValueArray<EvidenceCutKind> ComparisonBearingCutKinds { get; } =
-            ValueArray<EvidenceCutKind>.From(new[]
-            {
-                EvidenceCutKind.RecordingOpened,
-                EvidenceCutKind.AdmissionCut,
-                EvidenceCutKind.EffectPermit,
-                EvidenceCutKind.TerminalCut,
-                EvidenceCutKind.ExternalMutationBarrier,
-                EvidenceCutKind.PredicateArmed,
-                EvidenceCutKind.PredicateResolved,
-                EvidenceCutKind.RecordingClosed,
-                EvidenceCutKind.AssertionEvaluated,
-            });
+            ValueArray<EvidenceCutKind>.From(
+                new[]
+                {
+                    EvidenceCutKind.RecordingOpened,
+                    EvidenceCutKind.AdmissionCut,
+                    EvidenceCutKind.EffectPermit,
+                    EvidenceCutKind.TerminalCut,
+                    EvidenceCutKind.ExternalMutationBarrier,
+                    EvidenceCutKind.PredicateArmed,
+                    EvidenceCutKind.PredicateResolved,
+                    EvidenceCutKind.RecordingClosed,
+                    EvidenceCutKind.AssertionEvaluated,
+                }
+            );
 
-        public static ValueArray<InteractionClassification> ClassifyInteractions(ArtifactFacts facts)
+        public static ValueArray<InteractionClassification> ClassifyInteractions(
+            ArtifactFacts facts
+        )
         {
             if (facts == null)
             {
@@ -118,19 +122,25 @@ namespace SignalRouter.Contracts
 
                 if (chain.Permit != null && chain.Terminal == null)
                 {
-                    hazards.Add(new StaticReplayHazard(
-                        StaticReplayHazardKind.OutcomeUnknownShape,
-                        chain.Permit.Sequence,
-                        chain.RequestId));
+                    hazards.Add(
+                        new StaticReplayHazard(
+                            StaticReplayHazardKind.OutcomeUnknownShape,
+                            chain.Permit.Sequence,
+                            chain.RequestId
+                        )
+                    );
                 }
 
                 if (chain.Permit != null && contaminated.Contains(chain.RequestId))
                 {
-                    hazards.Add(new StaticReplayHazard(
-                        StaticReplayHazardKind.ContaminatedEffect,
-                        chain.Permit.Sequence,
-                        chain.RequestId,
-                        reason: IncomparableReason.Contamination));
+                    hazards.Add(
+                        new StaticReplayHazard(
+                            StaticReplayHazardKind.ContaminatedEffect,
+                            chain.Permit.Sequence,
+                            chain.RequestId,
+                            reason: IncomparableReason.Contamination
+                        )
+                    );
                 }
 
                 if (chain.Terminal?.Cancellation != null)
@@ -138,25 +148,34 @@ namespace SignalRouter.Contracts
                     var entryPosition = chain.Permit?.Sequence ?? chain.Terminal.Sequence;
                     if (chain.Terminal.Cancellation.Phase == CancellationPhase.DuringEffect)
                     {
-                        hazards.Add(new StaticReplayHazard(
-                            StaticReplayHazardKind.DuringEffectCancellation,
-                            entryPosition,
-                            chain.RequestId,
-                            reason: IncomparableReason.CancellationTiming));
+                        hazards.Add(
+                            new StaticReplayHazard(
+                                StaticReplayHazardKind.DuringEffectCancellation,
+                                entryPosition,
+                                chain.RequestId,
+                                reason: IncomparableReason.CancellationTiming
+                            )
+                        );
                     }
-                    else if (chain.Terminal.Cancellation.Phase == CancellationPhase.AfterEffect &&
-                        chain.Terminal.Outcome == InteractionOutcome.Cancelled)
+                    else if (
+                        chain.Terminal.Cancellation.Phase == CancellationPhase.AfterEffect
+                        && chain.Terminal.Outcome == InteractionOutcome.Cancelled
+                    )
                     {
-                        hazards.Add(new StaticReplayHazard(
-                            StaticReplayHazardKind.CancelledAfterEffectTerminal,
-                            entryPosition,
-                            chain.RequestId,
-                            reason: IncomparableReason.CancellationTiming));
+                        hazards.Add(
+                            new StaticReplayHazard(
+                                StaticReplayHazardKind.CancelledAfterEffectTerminal,
+                                entryPosition,
+                                chain.RequestId,
+                                reason: IncomparableReason.CancellationTiming
+                            )
+                        );
                     }
                 }
             }
 
-            var armedByOperation = facts.Cuts.OfType<PredicateArmed>()
+            var armedByOperation = facts
+                .Cuts.OfType<PredicateArmed>()
                 .GroupBy(cut => cut.OperationId)
                 .ToDictionary(group => group.Key, group => group.First());
             foreach (var resolved in facts.Cuts.OfType<PredicateResolved>())
@@ -169,13 +188,16 @@ namespace SignalRouter.Contracts
                 var position = armedByOperation.TryGetValue(resolved.OperationId, out var armed)
                     ? armed.Sequence
                     : resolved.Sequence;
-                hazards.Add(new StaticReplayHazard(
-                    StaticReplayHazardKind.PredicateResolutionNotSatisfied,
-                    position,
-                    operation: resolved.OperationId,
-                    reason: resolved.Outcome == PredicateResolution.Faulted
-                        ? IncomparableReason.PredicateFault
-                        : (IncomparableReason?)null));
+                hazards.Add(
+                    new StaticReplayHazard(
+                        StaticReplayHazardKind.PredicateResolutionNotSatisfied,
+                        position,
+                        operation: resolved.OperationId,
+                        reason: resolved.Outcome == PredicateResolution.Faulted
+                            ? IncomparableReason.PredicateFault
+                            : (IncomparableReason?)null
+                    )
+                );
             }
 
             hazards.Sort((left, right) => left.Position.CompareTo(right.Position));
@@ -201,7 +223,8 @@ namespace SignalRouter.Contracts
         private static RecordingOutcome DecideOutcome(
             ArtifactFacts facts,
             ValueArray<RuleViolation> violations,
-            ClosureCheckResult closure)
+            ClosureCheckResult closure
+        )
         {
             var opens = facts.Cuts.OfType<RecordingOpened>().ToList();
             if (!facts.BaseSnapshotDurable || opens.Count == 0)
@@ -231,9 +254,7 @@ namespace SignalRouter.Contracts
                 return RecordingOutcome.Incomplete(close.Reason.Reason);
             }
 
-            return violations.Count > 0
-                ? RecordingOutcome.Interrupted
-                : RecordingOutcome.Completed;
+            return violations.Count > 0 ? RecordingOutcome.Interrupted : RecordingOutcome.Completed;
         }
 
         private static bool IsStreamSound(ArtifactFacts facts, int openCount, int closeCount)
@@ -248,7 +269,10 @@ namespace SignalRouter.Contracts
                 return false;
             }
 
-            if (closeCount == 1 && facts.Cuts[facts.Cuts.Count - 1].Kind != EvidenceCutKind.RecordingClosed)
+            if (
+                closeCount == 1
+                && facts.Cuts[facts.Cuts.Count - 1].Kind != EvidenceCutKind.RecordingClosed
+            )
             {
                 return false;
             }
@@ -264,7 +288,10 @@ namespace SignalRouter.Contracts
             return true;
         }
 
-        private static InteractionClassification ClassifyChain(InteractionChain chain, bool contaminated)
+        private static InteractionClassification ClassifyChain(
+            InteractionChain chain,
+            bool contaminated
+        )
         {
             InteractionShape shape;
             InteractionOutcome readerOutcome;
@@ -273,14 +300,21 @@ namespace SignalRouter.Contracts
 
             if (chain.Terminal != null)
             {
-                shape = chain.Permit != null
-                    ? InteractionShape.TerminalWithEffect
-                    : InteractionShape.TerminalWithoutEffect;
+                shape =
+                    chain.Permit != null
+                        ? InteractionShape.TerminalWithEffect
+                        : InteractionShape.TerminalWithoutEffect;
                 readerOutcome = chain.Terminal.Outcome;
-                if (chain.Terminal.Cancellation != null &&
-                    (chain.Terminal.Cancellation.Phase == CancellationPhase.DuringEffect ||
-                        (chain.Terminal.Cancellation.Phase == CancellationPhase.AfterEffect &&
-                            chain.Terminal.Outcome == InteractionOutcome.Cancelled)))
+                if (
+                    chain.Terminal.Cancellation != null
+                    && (
+                        chain.Terminal.Cancellation.Phase == CancellationPhase.DuringEffect
+                        || (
+                            chain.Terminal.Cancellation.Phase == CancellationPhase.AfterEffect
+                            && chain.Terminal.Outcome == InteractionOutcome.Cancelled
+                        )
+                    )
+                )
                 {
                     stopsBeforeEffect = true;
                 }
@@ -305,73 +339,134 @@ namespace SignalRouter.Contracts
             }
 
             return new InteractionClassification(
-                chain.RequestId, shape, readerOutcome, evidenceIncomplete, contaminated, stopsBeforeEffect);
+                chain.RequestId,
+                shape,
+                readerOutcome,
+                evidenceIncomplete,
+                contaminated,
+                stopsBeforeEffect
+            );
         }
 
-        private static void CheckInteractionStructure(ArtifactFacts facts, List<RuleViolation> violations)
+        private static void CheckInteractionStructure(
+            ArtifactFacts facts,
+            List<RuleViolation> violations
+        )
         {
             var admittedRequests = new HashSet<RequestId>(
-                facts.Cuts.OfType<AdmissionCut>().Select(cut => cut.RequestId));
+                facts.Cuts.OfType<AdmissionCut>().Select(cut => cut.RequestId)
+            );
 
-            foreach (var orphan in facts.Cuts.OfType<EffectPermit>()
-                .Where(cut => !admittedRequests.Contains(cut.RequestId)))
+            foreach (
+                var orphan in facts
+                    .Cuts.OfType<EffectPermit>()
+                    .Where(cut => !admittedRequests.Contains(cut.RequestId))
+            )
             {
-                violations.Add(new RuleViolation(
-                    ShapeRule.R1, "E3 without a preceding E2 for its RequestId", orphan.RequestId));
+                violations.Add(
+                    new RuleViolation(
+                        ShapeRule.R1,
+                        "E3 without a preceding E2 for its RequestId",
+                        orphan.RequestId
+                    )
+                );
             }
 
-            foreach (var orphan in facts.Cuts.OfType<TerminalCut>()
-                .Where(cut => !admittedRequests.Contains(cut.RequestId)))
+            foreach (
+                var orphan in facts
+                    .Cuts.OfType<TerminalCut>()
+                    .Where(cut => !admittedRequests.Contains(cut.RequestId))
+            )
             {
-                violations.Add(new RuleViolation(
-                    ShapeRule.R1, "E4 without a preceding E2 for its RequestId", orphan.RequestId));
+                violations.Add(
+                    new RuleViolation(
+                        ShapeRule.R1,
+                        "E4 without a preceding E2 for its RequestId",
+                        orphan.RequestId
+                    )
+                );
             }
 
             foreach (var chain in CollectChains(facts))
             {
                 if (chain.DuplicateCuts)
                 {
-                    violations.Add(new RuleViolation(
-                        ShapeRule.R1, "Duplicate interaction cut for one RequestId", chain.RequestId));
+                    violations.Add(
+                        new RuleViolation(
+                            ShapeRule.R1,
+                            "Duplicate interaction cut for one RequestId",
+                            chain.RequestId
+                        )
+                    );
                 }
 
                 if (chain.OutOfOrder)
                 {
-                    violations.Add(new RuleViolation(
-                        ShapeRule.R1, "Interaction cuts out of order", chain.RequestId));
+                    violations.Add(
+                        new RuleViolation(
+                            ShapeRule.R1,
+                            "Interaction cuts out of order",
+                            chain.RequestId
+                        )
+                    );
                 }
 
-                if (chain.Terminal != null && chain.Terminal.EffectPermitted != (chain.Permit != null))
+                if (
+                    chain.Terminal != null
+                    && chain.Terminal.EffectPermitted != (chain.Permit != null)
+                )
                 {
-                    violations.Add(new RuleViolation(
-                        ShapeRule.R1,
-                        "Terminal permit flag disagrees with E3 presence",
-                        chain.RequestId));
+                    violations.Add(
+                        new RuleViolation(
+                            ShapeRule.R1,
+                            "Terminal permit flag disagrees with E3 presence",
+                            chain.RequestId
+                        )
+                    );
                 }
 
                 if (chain.Terminal == null)
                 {
-                    violations.Add(new RuleViolation(
-                        ShapeRule.R1,
-                        chain.Permit != null
-                            ? "Permitted interaction without terminal"
-                            : "Admitted interaction without terminal",
-                        chain.RequestId));
+                    violations.Add(
+                        new RuleViolation(
+                            ShapeRule.R1,
+                            chain.Permit != null
+                                ? "Permitted interaction without terminal"
+                                : "Admitted interaction without terminal",
+                            chain.RequestId
+                        )
+                    );
                 }
 
                 // recording-replay.md §2: E3/E4 は、そのインタラクションの LogicalOrder を持ちます。
                 if (chain.Admission != null)
                 {
-                    if (chain.Permit != null && chain.Permit.LogicalOrder != chain.Admission.LogicalOrder)
+                    if (
+                        chain.Permit != null
+                        && chain.Permit.LogicalOrder != chain.Admission.LogicalOrder
+                    )
                     {
-                        violations.Add(new RuleViolation(
-                            ShapeRule.R1, "E3 LogicalOrder disagrees with its E2", chain.RequestId));
+                        violations.Add(
+                            new RuleViolation(
+                                ShapeRule.R1,
+                                "E3 LogicalOrder disagrees with its E2",
+                                chain.RequestId
+                            )
+                        );
                     }
 
-                    if (chain.Terminal != null && chain.Terminal.LogicalOrder != chain.Admission.LogicalOrder)
+                    if (
+                        chain.Terminal != null
+                        && chain.Terminal.LogicalOrder != chain.Admission.LogicalOrder
+                    )
                     {
-                        violations.Add(new RuleViolation(
-                            ShapeRule.R1, "E4 LogicalOrder disagrees with its E2", chain.RequestId));
+                        violations.Add(
+                            new RuleViolation(
+                                ShapeRule.R1,
+                                "E4 LogicalOrder disagrees with its E2",
+                                chain.RequestId
+                            )
+                        );
                     }
                 }
             }
@@ -381,19 +476,26 @@ namespace SignalRouter.Contracts
             // E3 のカットと E4 のカットも同じです。
             CheckLogicalOrderMonotonic(
                 facts.Cuts.OfType<AdmissionCut>().Select(cut => (cut.LogicalOrder, cut.RequestId)),
-                "E2 cuts out of LogicalOrder", violations);
+                "E2 cuts out of LogicalOrder",
+                violations
+            );
             CheckLogicalOrderMonotonic(
                 facts.Cuts.OfType<EffectPermit>().Select(cut => (cut.LogicalOrder, cut.RequestId)),
-                "E3 cuts out of LogicalOrder", violations);
+                "E3 cuts out of LogicalOrder",
+                violations
+            );
             CheckLogicalOrderMonotonic(
                 facts.Cuts.OfType<TerminalCut>().Select(cut => (cut.LogicalOrder, cut.RequestId)),
-                "E4 cuts out of LogicalOrder", violations);
+                "E4 cuts out of LogicalOrder",
+                violations
+            );
         }
 
         private static void CheckLogicalOrderMonotonic(
             IEnumerable<(LogicalOrder Order, RequestId Request)> cuts,
             string description,
-            List<RuleViolation> violations)
+            List<RuleViolation> violations
+        )
         {
             LogicalOrder? previous = null;
             foreach (var (order, request) in cuts)
@@ -407,37 +509,74 @@ namespace SignalRouter.Contracts
             }
         }
 
-        private static void CheckPredicatePairing(ArtifactFacts facts, List<RuleViolation> violations)
+        private static void CheckPredicatePairing(
+            ArtifactFacts facts,
+            List<RuleViolation> violations
+        )
         {
-            var armedGroups = facts.Cuts.OfType<PredicateArmed>()
-                .GroupBy(cut => cut.OperationId).ToList();
-            var resolvedGroups = facts.Cuts.OfType<PredicateResolved>()
-                .GroupBy(cut => cut.OperationId).ToList();
+            var armedGroups = facts
+                .Cuts.OfType<PredicateArmed>()
+                .GroupBy(cut => cut.OperationId)
+                .ToList();
+            var resolvedGroups = facts
+                .Cuts.OfType<PredicateResolved>()
+                .GroupBy(cut => cut.OperationId)
+                .ToList();
             var armedOperations = new HashSet<OperationId>(armedGroups.Select(group => group.Key));
-            var resolvedOperations = new HashSet<OperationId>(resolvedGroups.Select(group => group.Key));
+            var resolvedOperations = new HashSet<OperationId>(
+                resolvedGroups.Select(group => group.Key)
+            );
 
             foreach (var group in armedGroups.Where(group => group.Count() > 1))
             {
-                violations.Add(new RuleViolation(
-                    ShapeRule.R1, "Duplicate PredicateArmed for one OperationId", operation: group.Key));
+                violations.Add(
+                    new RuleViolation(
+                        ShapeRule.R1,
+                        "Duplicate PredicateArmed for one OperationId",
+                        operation: group.Key
+                    )
+                );
             }
 
             foreach (var group in resolvedGroups.Where(group => group.Count() > 1))
             {
-                violations.Add(new RuleViolation(
-                    ShapeRule.R1, "Duplicate PredicateResolved for one OperationId", operation: group.Key));
+                violations.Add(
+                    new RuleViolation(
+                        ShapeRule.R1,
+                        "Duplicate PredicateResolved for one OperationId",
+                        operation: group.Key
+                    )
+                );
             }
 
-            foreach (var operation in armedOperations.Where(operation => !resolvedOperations.Contains(operation)))
+            foreach (
+                var operation in armedOperations.Where(operation =>
+                    !resolvedOperations.Contains(operation)
+                )
+            )
             {
-                violations.Add(new RuleViolation(
-                    ShapeRule.R1, "PredicateArmed without a matching PredicateResolved", operation: operation));
+                violations.Add(
+                    new RuleViolation(
+                        ShapeRule.R1,
+                        "PredicateArmed without a matching PredicateResolved",
+                        operation: operation
+                    )
+                );
             }
 
-            foreach (var operation in resolvedOperations.Where(operation => !armedOperations.Contains(operation)))
+            foreach (
+                var operation in resolvedOperations.Where(operation =>
+                    !armedOperations.Contains(operation)
+                )
+            )
             {
-                violations.Add(new RuleViolation(
-                    ShapeRule.R1, "PredicateResolved without a matching PredicateArmed", operation: operation));
+                violations.Add(
+                    new RuleViolation(
+                        ShapeRule.R1,
+                        "PredicateResolved without a matching PredicateArmed",
+                        operation: operation
+                    )
+                );
             }
 
             // E6 は、準備されてから解決される組です。解決は、ストリームの中で準備のあとに
@@ -445,11 +584,18 @@ namespace SignalRouter.Contracts
             var firstArmed = armedGroups.ToDictionary(group => group.Key, group => group.First());
             foreach (var group in resolvedGroups)
             {
-                if (firstArmed.TryGetValue(group.Key, out var armed) &&
-                    group.First().Sequence <= armed.Sequence)
+                if (
+                    firstArmed.TryGetValue(group.Key, out var armed)
+                    && group.First().Sequence <= armed.Sequence
+                )
                 {
-                    violations.Add(new RuleViolation(
-                        ShapeRule.R1, "PredicateResolved precedes its PredicateArmed", operation: group.Key));
+                    violations.Add(
+                        new RuleViolation(
+                            ShapeRule.R1,
+                            "PredicateResolved precedes its PredicateArmed",
+                            operation: group.Key
+                        )
+                    );
                 }
             }
         }
@@ -457,7 +603,8 @@ namespace SignalRouter.Contracts
         private static void CheckContinuations(ArtifactFacts facts, List<RuleViolation> violations)
         {
             var chains = CollectChains(facts).ToDictionary(chain => chain.RequestId);
-            var childrenByLink = new Dictionary<(RequestId Parent, int Ordinal), List<AdmissionCut>>();
+            var childrenByLink =
+                new Dictionary<(RequestId Parent, int Ordinal), List<AdmissionCut>>();
             foreach (var admission in facts.Cuts.OfType<AdmissionCut>())
             {
                 var link = admission.Envelope.Causality.Continuation;
@@ -485,46 +632,85 @@ namespace SignalRouter.Contracts
                     committedLinks.Add(key);
                     if (!childrenByLink.TryGetValue(key, out var children) || children.Count == 0)
                     {
-                        violations.Add(new RuleViolation(
-                            ShapeRule.R3, "Unresolved continuation commitment", parent.RequestId));
+                        violations.Add(
+                            new RuleViolation(
+                                ShapeRule.R3,
+                                "Unresolved continuation commitment",
+                                parent.RequestId
+                            )
+                        );
                         continue;
                     }
 
                     if (children.Count > 1)
                     {
-                        violations.Add(new RuleViolation(
-                            ShapeRule.R3, "Duplicate children for one continuation commitment", parent.RequestId));
+                        violations.Add(
+                            new RuleViolation(
+                                ShapeRule.R3,
+                                "Duplicate children for one continuation commitment",
+                                parent.RequestId
+                            )
+                        );
                     }
 
                     var child = children[0];
-                    if (!child.Envelope.Causality.Continuation!.Value.Fingerprint.Equals(commitment.Fingerprint))
+                    if (
+                        !child.Envelope.Causality.Continuation!.Value.Fingerprint.Equals(
+                            commitment.Fingerprint
+                        )
+                    )
                     {
-                        violations.Add(new RuleViolation(
-                            ShapeRule.R3, "Continuation fingerprint mismatch", child.RequestId));
+                        violations.Add(
+                            new RuleViolation(
+                                ShapeRule.R3,
+                                "Continuation fingerprint mismatch",
+                                child.RequestId
+                            )
+                        );
                     }
 
                     // guarantees.md §5.8: 子は、親の E4 が永続化されてからでないと受け付けられません。
                     // 子の E2 は、ストリームの中でそのあとに来ないといけません。
                     if (child.Sequence <= parent.Sequence)
                     {
-                        violations.Add(new RuleViolation(
-                            ShapeRule.R3, "Continuation child admitted before its parent terminal", child.RequestId));
+                        violations.Add(
+                            new RuleViolation(
+                                ShapeRule.R3,
+                                "Continuation child admitted before its parent terminal",
+                                child.RequestId
+                            )
+                        );
                     }
 
-                    if (!chains.TryGetValue(child.RequestId, out var childChain) || childChain.Terminal == null)
+                    if (
+                        !chains.TryGetValue(child.RequestId, out var childChain)
+                        || childChain.Terminal == null
+                    )
                     {
-                        violations.Add(new RuleViolation(
-                            ShapeRule.R3, "Continuation child without a terminal", child.RequestId));
+                        violations.Add(
+                            new RuleViolation(
+                                ShapeRule.R3,
+                                "Continuation child without a terminal",
+                                child.RequestId
+                            )
+                        );
                     }
                 }
             }
 
-            foreach (var entry in childrenByLink.Where(entry => !committedLinks.Contains(entry.Key)))
+            foreach (
+                var entry in childrenByLink.Where(entry => !committedLinks.Contains(entry.Key))
+            )
             {
                 foreach (var child in entry.Value)
                 {
-                    violations.Add(new RuleViolation(
-                        ShapeRule.R3, "Continuation child without a matching commitment", child.RequestId));
+                    violations.Add(
+                        new RuleViolation(
+                            ShapeRule.R3,
+                            "Continuation child without a matching commitment",
+                            child.RequestId
+                        )
+                    );
                 }
             }
         }
@@ -584,7 +770,7 @@ namespace SignalRouter.Contracts
             }
         }
 
-        private static IEnumerable<InteractionChain> CollectChains(ArtifactFacts facts)
+        private static List<InteractionChain> CollectChains(ArtifactFacts facts)
         {
             var chains = new Dictionary<RequestId, InteractionChain>();
             var order = new List<InteractionChain>();

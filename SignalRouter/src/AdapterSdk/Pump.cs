@@ -1,33 +1,36 @@
 using System;
+using System.Globalization;
 using SignalRouter.Contracts;
 
 namespace SignalRouter.AdapterSdk
 {
     public readonly struct FramePhase : IEquatable<FramePhase>
     {
-        private readonly string? value;
+        private readonly string? _value;
 
         public FramePhase(string value)
         {
-            this.value = ContractGrammar.ValidateCode(value, nameof(value));
+            this._value = ContractGrammar.ValidateCode(value, nameof(value));
         }
 
         public static FramePhase Update => new FramePhase("Update");
 
         public static FramePhase LateUpdate => new FramePhase("LateUpdate");
 
-        public bool IsDefault => value == null;
+        public bool IsDefault => _value == null;
 
-        public string Value => value ?? throw new InvalidOperationException(
-            "A default FramePhase carries no value.");
+        public string Value =>
+            _value ?? throw new InvalidOperationException("A default FramePhase carries no value.");
 
-        public bool Equals(FramePhase other) => string.Equals(value, other.value, StringComparison.Ordinal);
+        public bool Equals(FramePhase other) =>
+            string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is FramePhase other && Equals(other);
 
-        public override int GetHashCode() => value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
+        public override int GetHashCode() =>
+            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
-        public override string ToString() => value ?? "(default)";
+        public override string ToString() => _value ?? "(default)";
 
         public static bool operator ==(FramePhase left, FramePhase right) => left.Equals(right);
 
@@ -51,19 +54,23 @@ namespace SignalRouter.AdapterSdk
 
         public override int GetHashCode() => Value.GetHashCode();
 
-        public override string ToString() => Value.ToString();
+        public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 
         public static bool operator ==(LogicalTime left, LogicalTime right) => left.Equals(right);
 
         public static bool operator !=(LogicalTime left, LogicalTime right) => !left.Equals(right);
 
-        public static bool operator <(LogicalTime left, LogicalTime right) => left.Value < right.Value;
+        public static bool operator <(LogicalTime left, LogicalTime right) =>
+            left.Value < right.Value;
 
-        public static bool operator >(LogicalTime left, LogicalTime right) => left.Value > right.Value;
+        public static bool operator >(LogicalTime left, LogicalTime right) =>
+            left.Value > right.Value;
 
-        public static bool operator <=(LogicalTime left, LogicalTime right) => left.Value <= right.Value;
+        public static bool operator <=(LogicalTime left, LogicalTime right) =>
+            left.Value <= right.Value;
 
-        public static bool operator >=(LogicalTime left, LogicalTime right) => left.Value >= right.Value;
+        public static bool operator >=(LogicalTime left, LogicalTime right) =>
+            left.Value >= right.Value;
     }
 
     public interface IMonotonicClock
@@ -73,11 +80,19 @@ namespace SignalRouter.AdapterSdk
 
     public readonly struct PumpBudget
     {
-        public PumpBudget(int maxTurns, long deadline, LogicalTime logicalNow, FramePhase framePhase)
+        public PumpBudget(
+            int maxTurns,
+            long deadline,
+            LogicalTime logicalNow,
+            FramePhase framePhase
+        )
         {
             if (maxTurns < 1)
             {
-                throw new ArgumentOutOfRangeException(nameof(maxTurns), "A pump processes at least one turn.");
+                throw new ArgumentOutOfRangeException(
+                    nameof(maxTurns),
+                    "A pump processes at least one turn."
+                );
             }
 
             if (framePhase.IsDefault)
@@ -109,17 +124,28 @@ namespace SignalRouter.AdapterSdk
             int sourcePublicationQueueDepth,
             int mutationQueueDepth,
             bool awaitingAdapterCompletion,
-            FramePhase? awaitingFramePhase)
+            FramePhase? awaitingFramePhase
+        )
         {
-            if (turnsExecuted < 0 || controlQueueDepth < 0 ||
-                sourcePublicationQueueDepth < 0 || mutationQueueDepth < 0)
+            if (
+                turnsExecuted < 0
+                || controlQueueDepth < 0
+                || sourcePublicationQueueDepth < 0
+                || mutationQueueDepth < 0
+            )
             {
-                throw new ArgumentOutOfRangeException(nameof(turnsExecuted), "Report counts must not be negative.");
+                throw new ArgumentOutOfRangeException(
+                    nameof(turnsExecuted),
+                    "Report counts must not be negative."
+                );
             }
 
             if (awaitingFramePhase.HasValue && awaitingFramePhase.Value.IsDefault)
             {
-                throw new ArgumentException("A present awaited phase must be non-default.", nameof(awaitingFramePhase));
+                throw new ArgumentException(
+                    "A present awaited phase must be non-default.",
+                    nameof(awaitingFramePhase)
+                );
             }
 
             TurnsExecuted = turnsExecuted;

@@ -31,8 +31,14 @@ namespace EaseChain.Tests
             for (int i = 0; i < sinks.Length; i++)
             {
                 sinks[i] = new Sink();
-                Tween.Create(0f, 10f, 1f).SetLoops(-1)
-                    .Start(sinks[i], (v, s) => { s.Last = v; s.Count++; });
+                Tween
+                    .Create(0f, 10f, 1f)
+                    .SetLoops(-1)
+                    .Start(sinks[i], (v, s) =>
+                    {
+                        s.Last = v;
+                        s.Count++;
+                    });
             }
 
             // Warm up JIT and engine internals on the same shape of work.
@@ -69,15 +75,34 @@ namespace EaseChain.Tests
         {
             Func<float, float> customEase = t => t * t;
             var doubleSink = new DoubleSink();
-            Tween.Create(0.0, 1.0, 1.0f).SetLoops(-1, LoopType.Yoyo)
-                .Start(doubleSink, (v, s) => { s.Last = v; s.Count++; });
+            Tween
+                .Create(0.0, 1.0, 1.0f)
+                .SetLoops(-1, LoopType.Yoyo)
+                .Start(doubleSink, (v, s) =>
+                {
+                    s.Last = v;
+                    s.Count++;
+                });
             var vecSink = new VecSink();
-            Tween.Create<Vec, VecInterpolator>(new Vec(0f, 0f), new Vec(10f, 20f), 1f)
-                .SetLoops(-1).SetEase(customEase)
-                .Start(vecSink, (v, s) => { s.Last = v; s.Count++; });
+            Tween
+                .Create<Vec, VecInterpolator>(new Vec(0f, 0f), new Vec(10f, 20f), 1f)
+                .SetLoops(-1)
+                .SetEase(customEase)
+                .Start(vecSink, (v, s) =>
+                {
+                    s.Last = v;
+                    s.Count++;
+                });
             var floatSink = new Sink();
-            Tween.Create(0f, 10f, 1f).SetLoops(-1, LoopType.Yoyo).SetEase(customEase)
-                .Start(floatSink, (v, s) => { s.Last = v; s.Count++; });
+            Tween
+                .Create(0f, 10f, 1f)
+                .SetLoops(-1, LoopType.Yoyo)
+                .SetEase(customEase)
+                .Start(floatSink, (v, s) =>
+                {
+                    s.Last = v;
+                    s.Count++;
+                });
 
             for (int i = 0; i < 10; i++)
             {

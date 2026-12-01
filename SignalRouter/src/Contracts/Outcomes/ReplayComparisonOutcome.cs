@@ -13,24 +13,28 @@ namespace SignalRouter.Contracts
 
     public readonly struct ReplayComparisonOutcome : IEquatable<ReplayComparisonOutcome>
     {
-        private readonly IncomparableReason reason;
+        private readonly IncomparableReason _reason;
 
         private ReplayComparisonOutcome(ReplayComparisonKind kind, IncomparableReason reason)
         {
             Kind = kind;
-            this.reason = reason;
+            this._reason = reason;
         }
 
-        public static ReplayComparisonOutcome Equal => new ReplayComparisonOutcome(ReplayComparisonKind.Equal, default);
+        public static ReplayComparisonOutcome Equal =>
+            new ReplayComparisonOutcome(ReplayComparisonKind.Equal, default);
 
-        public static ReplayComparisonOutcome Diverged => new ReplayComparisonOutcome(ReplayComparisonKind.Diverged, default);
+        public static ReplayComparisonOutcome Diverged =>
+            new ReplayComparisonOutcome(ReplayComparisonKind.Diverged, default);
 
         public static ReplayComparisonOutcome Incomparable(IncomparableReason reason)
         {
             if (reason.IsDefault)
             {
                 throw new ArgumentException(
-                    "An Incomparable outcome requires a reason.", nameof(reason));
+                    "An Incomparable outcome requires a reason.",
+                    nameof(reason)
+                );
             }
 
             return new ReplayComparisonOutcome(ReplayComparisonKind.Incomparable, reason);
@@ -40,20 +44,33 @@ namespace SignalRouter.Contracts
 
         public IncomparableReason Reason =>
             Kind == ReplayComparisonKind.Incomparable
-                ? reason
-                : throw new InvalidOperationException("Only an Incomparable outcome carries a reason.");
+                ? _reason
+                : throw new InvalidOperationException(
+                    "Only an Incomparable outcome carries a reason."
+                );
 
-        public bool Equals(ReplayComparisonOutcome other) => Kind == other.Kind && reason.Equals(other.reason);
+        public bool Equals(ReplayComparisonOutcome other) =>
+            Kind == other.Kind && _reason.Equals(other._reason);
 
-        public override bool Equals(object? obj) => obj is ReplayComparisonOutcome other && Equals(other);
+        public override bool Equals(object? obj) =>
+            obj is ReplayComparisonOutcome other && Equals(other);
 
-        public override int GetHashCode() => ContractGrammar.CombineHashes((int)Kind, reason.GetHashCode());
+        public override int GetHashCode() =>
+            ContractGrammar.CombineHashes((int)Kind, _reason.GetHashCode());
 
         public override string ToString() =>
-            Kind == ReplayComparisonKind.Incomparable ? $"Incomparable({reason})" : Kind.ToString();
+            Kind == ReplayComparisonKind.Incomparable
+                ? $"Incomparable({_reason})"
+                : Kind.ToString();
 
-        public static bool operator ==(ReplayComparisonOutcome left, ReplayComparisonOutcome right) => left.Equals(right);
+        public static bool operator ==(
+            ReplayComparisonOutcome left,
+            ReplayComparisonOutcome right
+        ) => left.Equals(right);
 
-        public static bool operator !=(ReplayComparisonOutcome left, ReplayComparisonOutcome right) => !left.Equals(right);
+        public static bool operator !=(
+            ReplayComparisonOutcome left,
+            ReplayComparisonOutcome right
+        ) => !left.Equals(right);
     }
 }

@@ -7,9 +7,14 @@ namespace UnityKits.Movement.Input
     // Input System のアクションを追尾カメラの角度と距離へつなぐ橋渡し。
     public sealed class FollowCameraInput : MonoBehaviour
     {
-        [SerializeField] private FollowCamera _followCamera;
-        [SerializeField] private InputActionReference _lookAction;
-        [SerializeField] private InputActionReference _zoomAction;
+        [SerializeField]
+        private FollowCamera _followCamera;
+
+        [SerializeField]
+        private InputActionReference _lookAction;
+
+        [SerializeField]
+        private InputActionReference _zoomAction;
 
         public float LookSpeed = 0.15f;
         public float ZoomSpeed = 1f;
@@ -86,7 +91,9 @@ namespace UnityKits.Movement.Input
 
             _followCamera.YawDegrees += delta.x * LookSpeed;
             var pitchDelta = (InvertPitch ? -delta.y : delta.y) * LookSpeed;
-            _followCamera.PitchDegrees = FollowCameraMath.ClampPitch(_followCamera.PitchDegrees + pitchDelta);
+            _followCamera.PitchDegrees = FollowCameraMath.ClampPitch(
+                _followCamera.PitchDegrees + pitchDelta
+            );
         }
 
         internal void ApplyZoom(float value)
@@ -96,7 +103,9 @@ namespace UnityKits.Movement.Input
                 return;
             }
 
-            _followCamera.Distance = FollowCameraMath.ClampDistance(_followCamera.Distance - value * ZoomSpeed);
+            _followCamera.Distance = FollowCameraMath.ClampDistance(
+                _followCamera.Distance - value * ZoomSpeed
+            );
         }
     }
 }

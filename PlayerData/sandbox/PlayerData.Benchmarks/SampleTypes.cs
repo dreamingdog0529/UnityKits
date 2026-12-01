@@ -6,9 +6,11 @@ namespace PlayerData.Benchmarks;
 public partial record PlayerProfile(
     [property: MemoryPackOrder(0)] int Level,
     [property: MemoryPackOrder(1)] string Name,
-    [property: MemoryPackOrder(2)] long Gold);
+    [property: MemoryPackOrder(2)] long Gold
+);
 
 [MemoryPackable(GenerateType.VersionTolerant)]
 public partial record InventoryItem(
     [property: MemoryPackOrder(0)] string ItemId,
-    [property: MemoryPackOrder(1)] int Count);
+    [property: MemoryPackOrder(1)] int Count
+);

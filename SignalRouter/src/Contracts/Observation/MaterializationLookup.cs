@@ -4,14 +4,15 @@ namespace SignalRouter.Contracts
 {
     public sealed class MaterializationLookup : IObservationLookup
     {
-        private readonly ObservationMaterialization materialization;
+        private readonly ObservationMaterialization _materialization;
 
         public MaterializationLookup(ObservationMaterialization materialization)
         {
-            this.materialization = materialization ?? throw new ArgumentNullException(nameof(materialization));
+            this._materialization = materialization
+                ?? throw new ArgumentNullException(nameof(materialization));
         }
 
-        public ObservationBasis Basis => materialization.Basis;
+        public ObservationBasis Basis => _materialization.Basis;
 
         public FieldLookup Lookup(FieldPath path)
         {
@@ -23,7 +24,11 @@ namespace SignalRouter.Contracts
                 var key = NextSegment(ref remaining);
                 var kind = NextSegment(ref remaining);
                 var name = NextSegment(ref remaining);
-                if (remaining.Length == 0 && !name.IsEmpty && kind.SequenceEqual("attributes".AsSpan()))
+                if (
+                    remaining.Length == 0
+                    && !name.IsEmpty
+                    && kind.SequenceEqual("attributes".AsSpan())
+                )
                 {
                     if (!TryFindNode(key, out var node))
                     {
@@ -76,7 +81,7 @@ namespace SignalRouter.Contracts
                 {
                     if (!TryFindNode(key, out var node))
                     {
-                        return materialization.Completeness.TryGetReason(path, out var reason)
+                        return _materialization.Completeness.TryGetReason(path, out var reason)
                             ? CollectionCountLookup.Incomplete(reason)
                             : CollectionCountLookup.OutOfScope;
                     }
@@ -103,7 +108,11 @@ namespace SignalRouter.Contracts
             return segment;
         }
 
-        private FieldLookup LookupSource(FieldPath path, ReadOnlySpan<char> sourceKey, ReadOnlySpan<char> fieldName)
+        private FieldLookup LookupSource(
+            FieldPath path,
+            ReadOnlySpan<char> sourceKey,
+            ReadOnlySpan<char> fieldName
+        )
         {
             if (!TryFindSource(sourceKey, out var source))
             {
@@ -140,7 +149,7 @@ namespace SignalRouter.Contracts
 
         private FieldLookup IncompleteOr(FieldPath path, FieldLookup fallback)
         {
-            return materialization.Completeness.TryGetReason(path, out var reason)
+            return _materialization.Completeness.TryGetReason(path, out var reason)
                 ? FieldLookup.Incomplete(reason)
                 : fallback;
         }
@@ -150,13 +159,15 @@ namespace SignalRouter.Contracts
             // ノードは構築のときに序数順に並んでいます (ObservationMaterialization の不変条件です)。
             // なので走査ではなく二分探索をします。Span の CompareTo と Ordinal の組み合わせは、
             // CompareOrdinal と同じ順序です。
-            var nodes = materialization.Nodes;
+            var nodes = _materialization.Nodes;
             var low = 0;
             var high = nodes.Count - 1;
             while (low <= high)
             {
                 var middle = low + ((high - low) >> 1);
-                var comparison = nodes[middle].Key.Value.AsSpan().CompareTo(key, StringComparison.Ordinal);
+                var comparison = nodes[middle]
+                    .Key.Value.AsSpan()
+                    .CompareTo(key, StringComparison.Ordinal);
                 if (comparison == 0)
                 {
                     node = nodes[middle];
@@ -180,13 +191,15 @@ namespace SignalRouter.Contracts
         private bool TryFindSource(ReadOnlySpan<char> key, out MaterializedSource source)
         {
             // ソースも、構築のときの同じ序数順の並びを共有します。
-            var sources = materialization.Sources;
+            var sources = _materialization.Sources;
             var low = 0;
             var high = sources.Count - 1;
             while (low <= high)
             {
                 var middle = low + ((high - low) >> 1);
-                var comparison = sources[middle].Key.Value.AsSpan().CompareTo(key, StringComparison.Ordinal);
+                var comparison = sources[middle]
+                    .Key.Value.AsSpan()
+                    .CompareTo(key, StringComparison.Ordinal);
                 if (comparison == 0)
                 {
                     source = sources[middle];

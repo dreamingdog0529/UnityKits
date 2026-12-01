@@ -21,9 +21,7 @@ namespace PlayerData.Unity.Editor.Tests
     [PlayerDataSingle(typeof(SampleProfile))]
     [PlayerDataSingle(typeof(SampleStats), "Stats")]
     [PlayerDataCollection(typeof(SampleItem), "Items", Key = "items-v1")]
-    public sealed partial class SampleEditorSession
-    {
-    }
+    public sealed partial class SampleEditorSession { }
 
     // 以下の宣言は、わざと無効なものにしています。あえて [PlayerDataSession] を付けないことで、
     // ソースジェネレータ（診断がコンパイルエラーになります）に見せないようにしています。
@@ -54,39 +52,27 @@ namespace PlayerData.Unity.Editor.Tests
     }
 
     [PlayerDataCollection(typeof(SampleKeyless))]
-    public sealed class SessionWithKeylessCollection
-    {
-    }
+    public sealed class SessionWithKeylessCollection { }
 
     [PlayerDataCollection(typeof(SampleDoubleKeyed))]
-    public sealed class SessionWithDoubleKeyedCollection
-    {
-    }
+    public sealed class SessionWithDoubleKeyedCollection { }
 
     [PlayerDataSingle(typeof(SampleProfile), "First", Key = "dup")]
     [PlayerDataSingle(typeof(SampleStats), "Second", Key = "dup")]
-    public sealed class SessionWithDuplicateStorageKey
-    {
-    }
+    public sealed class SessionWithDuplicateStorageKey { }
 
     [PlayerDataSingle(typeof(SamplePlainDoc))]
-    public sealed class SessionWithNonMemoryPackableDocument
-    {
-    }
+    public sealed class SessionWithNonMemoryPackableDocument { }
 
     // "Session" はジェネレータが出力する "_session" バッキングフィールドに対応します。"IsDirty" は予約された
     // 生成メンバー名です。ジェネレータはどちらも拒否します。
     [PlayerDataSingle(typeof(SampleProfile), "Session")]
     [PlayerDataSingle(typeof(SampleStats), "IsDirty")]
-    public sealed class SessionWithReservedNames
-    {
-    }
+    public sealed class SessionWithReservedNames { }
 
     // スキーマ専用のフィクスチャ（有効な宣言）です。「新しい」SampleWideDocV2 が書いたペイロードを、
     // SampleWideDocV1 として宣言されたキーの下でテストが読み込めるようにするもので、
     // ReadOnlyRoundTrip に分類される必要があります。
     [PlayerDataSingle(typeof(SampleWideDocV1), "Wide")]
-    public sealed class SessionWithWideDoc
-    {
-    }
+    public sealed class SessionWithWideDoc { }
 }

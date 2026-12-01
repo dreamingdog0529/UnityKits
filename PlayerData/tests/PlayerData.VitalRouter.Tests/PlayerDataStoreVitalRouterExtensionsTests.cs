@@ -12,7 +12,9 @@ public class PlayerDataStoreVitalRouterExtensionsTests
     {
         var router = new Router();
         SampleData? received = null;
-        using var routerSubscription = router.Subscribe<PlayerDataChangedCommand<SampleData>>((cmd, _) => received = cmd.Value);
+        using var routerSubscription = router.Subscribe<PlayerDataChangedCommand<SampleData>>(
+            (cmd, _) => received = cmd.Value
+        );
 
         var store = new DocumentStore<SampleData>(() => new SampleData("x", 0));
         using var wiring = store.PublishChangesTo(router);
@@ -27,7 +29,9 @@ public class PlayerDataStoreVitalRouterExtensionsTests
     {
         var router = new Router();
         var received = new System.Collections.Generic.List<PlayerDataChangeKind>();
-        using var routerSubscription = router.Subscribe<PlayerDataCollectionChangedCommand<string, SampleData>>((cmd, _) => received.Add(cmd.Change.Kind));
+        using var routerSubscription = router.Subscribe<
+            PlayerDataCollectionChangedCommand<string, SampleData>
+        >((cmd, _) => received.Add(cmd.Change.Kind));
 
         var collection = new KeyedDocumentStore<string, SampleData>(d => d.Id);
         using var wiring = collection.PublishChangesTo(router);
@@ -35,7 +39,10 @@ public class PlayerDataStoreVitalRouterExtensionsTests
         collection.Upsert(new SampleData("a", 1));
         collection.Remove("a");
 
-        Assert.That(received, Is.EqualTo(new[] { PlayerDataChangeKind.Upserted, PlayerDataChangeKind.Removed }));
+        Assert.That(
+            received,
+            Is.EqualTo(new[] { PlayerDataChangeKind.Upserted, PlayerDataChangeKind.Removed })
+        );
     }
 
     [Test]
@@ -43,7 +50,9 @@ public class PlayerDataStoreVitalRouterExtensionsTests
     {
         var router = new Router();
         var receivedCount = 0;
-        using var routerSubscription = router.Subscribe<PlayerDataChangedCommand<SampleData>>((_, _) => receivedCount++);
+        using var routerSubscription = router.Subscribe<PlayerDataChangedCommand<SampleData>>(
+            (_, _) => receivedCount++
+        );
 
         var store = new DocumentStore<SampleData>(() => new SampleData("x", 0));
         var wiring = store.PublishChangesTo(router);
@@ -71,7 +80,9 @@ public class PlayerDataStoreVitalRouterExtensionsTests
     {
         var router = new Router();
         var received = new System.Collections.Generic.List<PlayerDataChangeKind>();
-        using var routerSubscription = router.Subscribe<PlayerDataCollectionChangedCommand<string, SampleData>>((cmd, _) => received.Add(cmd.Change.Kind));
+        using var routerSubscription = router.Subscribe<
+            PlayerDataCollectionChangedCommand<string, SampleData>
+        >((cmd, _) => received.Add(cmd.Change.Kind));
 
         var collection = new KeyedDocumentStore<string, SampleData>(d => d.Id);
         using var wiring = collection.PublishChangesTo(router);
@@ -79,7 +90,10 @@ public class PlayerDataStoreVitalRouterExtensionsTests
         collection.Upsert(new SampleData("a", 1));
         collection.Clear();
 
-        Assert.That(received, Is.EqualTo(new[] { PlayerDataChangeKind.Upserted, PlayerDataChangeKind.Cleared }));
+        Assert.That(
+            received,
+            Is.EqualTo(new[] { PlayerDataChangeKind.Upserted, PlayerDataChangeKind.Cleared })
+        );
     }
 
     [Test]
@@ -87,7 +101,9 @@ public class PlayerDataStoreVitalRouterExtensionsTests
     {
         var router = new Router();
         var receivedCount = 0;
-        using var routerSubscription = router.Subscribe<PlayerDataCollectionChangedCommand<string, SampleData>>((_, _) => receivedCount++);
+        using var routerSubscription = router.Subscribe<
+            PlayerDataCollectionChangedCommand<string, SampleData>
+        >((_, _) => receivedCount++);
 
         var collection = new KeyedDocumentStore<string, SampleData>(d => d.Id);
         var wiring = collection.PublishChangesTo(router);

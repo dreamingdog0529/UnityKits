@@ -20,38 +20,38 @@ namespace SignalRouter.Replay
             internal bool MaterializationFailed { get; set; }
         }
 
-        private readonly ViewContractRef recordView;
-        private readonly string scope;
-        private readonly Dictionary<RequestId, CapturedEntry> entries =
+        private readonly ViewContractRef _recordView;
+        private readonly string _scope;
+        private readonly Dictionary<RequestId, CapturedEntry> _entries =
             new Dictionary<RequestId, CapturedEntry>();
-        private readonly List<RequestId> admissionOrder = new List<RequestId>();
-        private IRecordObservationServices? services;
+        private readonly List<RequestId> _admissionOrder = new List<RequestId>();
+        private IRecordObservationServices? _services;
 
         internal ReplayCaptureCoordinator(ViewContractRef recordView, string scope)
         {
-            this.recordView = recordView;
-            this.scope = scope;
+            this._recordView = recordView;
+            this._scope = scope;
         }
 
-        internal IReadOnlyList<RequestId> AdmissionOrder => admissionOrder;
+        internal IReadOnlyList<RequestId> AdmissionOrder => _admissionOrder;
 
         internal bool TryGet(RequestId request, out CapturedEntry entry) =>
-            entries.TryGetValue(request, out entry!);
+            _entries.TryGetValue(request, out entry!);
 
         public void Bind(IRecordObservationServices boundServices)
         {
-            if (services != null)
+            if (_services != null)
             {
                 throw new KernelFaultException("Bind is valid exactly once.");
             }
 
-            services = boundServices ?? throw new ArgumentNullException(nameof(boundServices));
+            _services = boundServices ?? throw new ArgumentNullException(nameof(boundServices));
         }
 
         public EvidenceReadiness PrepareAdmissionEvidence(AdmissionEvidence evidence)
         {
             Entry(evidence.Request).Admission = evidence;
-            admissionOrder.Add(evidence.Request);
+            _admissionOrder.Add(evidence.Request);
             return EvidenceReadiness.Ready;
         }
 
@@ -59,8 +59,15 @@ namespace SignalRouter.Replay
         {
             // 正確な前の根拠です。コールバックの中で、許可が固定する
             // ウォーターマークで実体化されます (kernel-execution.md §5)。
-            if (services!.TryMaterializeView(
-                recordView, scope, evidence.Watermark, out var before, out _))
+            if (
+                _services!.TryMaterializeView(
+                    _recordView,
+                    _scope,
+                    evidence.Watermark,
+                    out var before,
+                    out _
+                )
+            )
             {
                 Entry(evidence.Request).Before = before;
             }
@@ -81,8 +88,15 @@ namespace SignalRouter.Replay
             // 記録していないので、カーネルが保持する後の根拠は生のビューを使います。
             // 比較の面は固定されたほうでないといけません。終端自身の
             // ウォーターマークで取ります (kernel-execution.md §5)。
-            if (services!.TryMaterializeView(
-                recordView, scope, evidence.AfterWatermark, out var after, out _))
+            if (
+                _services!.TryMaterializeView(
+                    _recordView,
+                    _scope,
+                    evidence.AfterWatermark,
+                    out var after,
+                    out _
+                )
+            )
             {
                 entry.After = after;
             }
@@ -94,27 +108,30 @@ namespace SignalRouter.Replay
             return EvidenceReadiness.Ready;
         }
 
+        public EvidenceReadiness PrepareOpenEvidence(OpenEvidence evidence) =>
+            EvidenceReadiness.Ready;
 
-        public EvidenceReadiness PrepareOpenEvidence(OpenEvidence evidence) => EvidenceReadiness.Ready;
-
-        public EvidenceReadiness CommitCloseEvidence(CloseEvidence evidence) => EvidenceReadiness.Ready;
+        public EvidenceReadiness CommitCloseEvidence(CloseEvidence evidence) =>
+            EvidenceReadiness.Ready;
 
         public BarrierAnswer CommitExternalMutation(BarrierEvidence evidence) =>
             BarrierAnswer.Continue(EvidenceReadiness.Ready);
 
-        public EvidenceReadiness CommitWaitArmed(WaitArmedEvidence evidence) => EvidenceReadiness.Ready;
+        public EvidenceReadiness CommitWaitArmed(WaitArmedEvidence evidence) =>
+            EvidenceReadiness.Ready;
 
-        public EvidenceReadiness CommitWaitResolved(WaitResolvedEvidence evidence) => EvidenceReadiness.Ready;
+        public EvidenceReadiness CommitWaitResolved(WaitResolvedEvidence evidence) =>
+            EvidenceReadiness.Ready;
 
-        public EvidenceReadiness CommitAssertionEvidence(AssertionEvidence evidence) => EvidenceReadiness.Ready;
+        public EvidenceReadiness CommitAssertionEvidence(AssertionEvidence evidence) =>
+            EvidenceReadiness.Ready;
 
-        public void NotifyTeardown()
-        {
-        }
+        public void NotifyTeardown() { }
 
         public IncompleteReason? CloseRequested => null;
 
-        public RecordingAdmissionPolicy AdmissionPolicy => RecordingAdmissionPolicy.RefuseUnkeyedTargets;
+        public RecordingAdmissionPolicy AdmissionPolicy =>
+            RecordingAdmissionPolicy.RefuseUnkeyedTargets;
 
         public void OfferWaitPoll(WaitPollEvidence evidence)
         {
@@ -123,10 +140,10 @@ namespace SignalRouter.Replay
 
         private CapturedEntry Entry(RequestId request)
         {
-            if (!entries.TryGetValue(request, out var entry))
+            if (!_entries.TryGetValue(request, out var entry))
             {
                 entry = new CapturedEntry();
-                entries.Add(request, entry);
+                _entries.Add(request, entry);
             }
 
             return entry;

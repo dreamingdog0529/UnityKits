@@ -11,23 +11,27 @@ namespace SignalRouter.Contracts
 
     public readonly struct EventCausation : IEquatable<EventCausation>
     {
-        private readonly RequestId request;
-        private readonly string? externalHint;
+        private readonly RequestId _request;
+        private readonly string? _externalHint;
 
         private EventCausation(EventCausationKind kind, RequestId request, string? externalHint)
         {
             Kind = kind;
-            this.request = request;
-            this.externalHint = externalHint;
+            this._request = request;
+            this._externalHint = externalHint;
         }
 
-        public static EventCausation None => new EventCausation(EventCausationKind.None, default, null);
+        public static EventCausation None =>
+            new EventCausation(EventCausationKind.None, default, null);
 
         public static EventCausation OfRequest(RequestId request)
         {
             if (request.IsDefault)
             {
-                throw new ArgumentException("Causation requires a non-default RequestId.", nameof(request));
+                throw new ArgumentException(
+                    "Causation requires a non-default RequestId.",
+                    nameof(request)
+                );
             }
 
             return new EventCausation(EventCausationKind.Request, request, null);
@@ -36,34 +40,40 @@ namespace SignalRouter.Contracts
         public static EventCausation OfExternal(string hint)
         {
             return new EventCausation(
-                EventCausationKind.External, default,
-                ContractGrammar.ValidateIdentifier(hint, nameof(hint)));
+                EventCausationKind.External,
+                default,
+                ContractGrammar.ValidateIdentifier(hint, nameof(hint))
+            );
         }
 
         public EventCausationKind Kind { get; }
 
         public RequestId Request =>
             Kind == EventCausationKind.Request
-                ? request
-                : throw new InvalidOperationException("Only request causation carries a RequestId.");
+                ? _request
+                : throw new InvalidOperationException(
+                    "Only request causation carries a RequestId."
+                );
 
         public string ExternalHint =>
             Kind == EventCausationKind.External
-                ? externalHint!
+                ? _externalHint!
                 : throw new InvalidOperationException("Only external causation carries a hint.");
 
         public bool Equals(EventCausation other) =>
-            Kind == other.Kind &&
-            request.Equals(other.request) &&
-            string.Equals(externalHint, other.externalHint, StringComparison.Ordinal);
+            Kind == other.Kind
+            && _request.Equals(other._request)
+            && string.Equals(_externalHint, other._externalHint, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is EventCausation other && Equals(other);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes((int)Kind, request.GetHashCode());
+            var hash = ContractGrammar.CombineHashes((int)Kind, _request.GetHashCode());
             return ContractGrammar.CombineHashes(
-                hash, externalHint == null ? 0 : StringComparer.Ordinal.GetHashCode(externalHint));
+                hash,
+                _externalHint == null ? 0 : StringComparer.Ordinal.GetHashCode(_externalHint)
+            );
         }
 
         public override string ToString()
@@ -71,83 +81,103 @@ namespace SignalRouter.Contracts
             switch (Kind)
             {
                 case EventCausationKind.Request:
-                    return $"request:{request}";
+                    return $"request:{_request}";
                 case EventCausationKind.External:
-                    return $"external:{externalHint}";
+                    return $"external:{_externalHint}";
                 default:
                     return "none";
             }
         }
 
-        public static bool operator ==(EventCausation left, EventCausation right) => left.Equals(right);
+        public static bool operator ==(EventCausation left, EventCausation right) =>
+            left.Equals(right);
 
-        public static bool operator !=(EventCausation left, EventCausation right) => !left.Equals(right);
+        public static bool operator !=(EventCausation left, EventCausation right) =>
+            !left.Equals(right);
     }
 
     public readonly struct EventKind : IEquatable<EventKind>
     {
-        private readonly string? value;
+        private readonly string? _value;
 
         public EventKind(string value)
         {
-            this.value = ContractGrammar.ValidateCode(value, nameof(value));
+            this._value = ContractGrammar.ValidateCode(value, nameof(value));
         }
 
         // 予約された種別は一度だけ検証してキャッシュします。出す側はどこもこれを読みます。
         // 新しいインスタンスを作るプロパティだと、アクセスのたびにコード文法の走査を
         // やり直してしまうからです (performance-track finding A7)。
-        private static readonly EventKind AdmittedKind = new EventKind("Admitted");
-        private static readonly EventKind StateTransitionKind = new EventKind("StateTransition");
-        private static readonly EventKind EffectPermittedKind = new EventKind("EffectPermitted");
-        private static readonly EventKind EffectFenceReachedKind = new EventKind("EffectFenceReached");
-        private static readonly EventKind TerminalCommittedKind = new EventKind("TerminalCommitted");
-        private static readonly EventKind SourcePublicationAdoptedKind = new EventKind("SourcePublicationAdopted");
-        private static readonly EventKind PredicateArmedKind = new EventKind("PredicateArmed");
-        private static readonly EventKind PredicateResolvedKind = new EventKind("PredicateResolved");
-        private static readonly EventKind AssertionEvaluatedKind = new EventKind("AssertionEvaluated");
-        private static readonly EventKind HumanIntentBlockedKind = new EventKind("HumanIntentBlocked");
-        private static readonly EventKind ContaminationObservedKind = new EventKind("ContaminationObserved");
-        private static readonly EventKind IncarnationLifecycleKind = new EventKind("IncarnationLifecycle");
-        private static readonly EventKind TraceGapKind = new EventKind("TraceGap");
+        private static readonly EventKind _admittedKind = new EventKind("Admitted");
+        private static readonly EventKind _stateTransitionKind = new EventKind("StateTransition");
+        private static readonly EventKind _effectPermittedKind = new EventKind("EffectPermitted");
+        private static readonly EventKind _effectFenceReachedKind = new EventKind(
+            "EffectFenceReached"
+        );
+        private static readonly EventKind _terminalCommittedKind = new EventKind(
+            "TerminalCommitted"
+        );
+        private static readonly EventKind _sourcePublicationAdoptedKind = new EventKind(
+            "SourcePublicationAdopted"
+        );
+        private static readonly EventKind _predicateArmedKind = new EventKind("PredicateArmed");
+        private static readonly EventKind _predicateResolvedKind = new EventKind(
+            "PredicateResolved"
+        );
+        private static readonly EventKind _assertionEvaluatedKind = new EventKind(
+            "AssertionEvaluated"
+        );
+        private static readonly EventKind _humanIntentBlockedKind = new EventKind(
+            "HumanIntentBlocked"
+        );
+        private static readonly EventKind _contaminationObservedKind = new EventKind(
+            "ContaminationObserved"
+        );
+        private static readonly EventKind _incarnationLifecycleKind = new EventKind(
+            "IncarnationLifecycle"
+        );
+        private static readonly EventKind _traceGapKind = new EventKind("TraceGap");
 
-        public static EventKind Admitted => AdmittedKind;
+        public static EventKind Admitted => _admittedKind;
 
-        public static EventKind StateTransition => StateTransitionKind;
+        public static EventKind StateTransition => _stateTransitionKind;
 
-        public static EventKind EffectPermitted => EffectPermittedKind;
+        public static EventKind EffectPermitted => _effectPermittedKind;
 
-        public static EventKind EffectFenceReached => EffectFenceReachedKind;
+        public static EventKind EffectFenceReached => _effectFenceReachedKind;
 
-        public static EventKind TerminalCommitted => TerminalCommittedKind;
+        public static EventKind TerminalCommitted => _terminalCommittedKind;
 
-        public static EventKind SourcePublicationAdopted => SourcePublicationAdoptedKind;
+        public static EventKind SourcePublicationAdopted => _sourcePublicationAdoptedKind;
 
-        public static EventKind PredicateArmed => PredicateArmedKind;
+        public static EventKind PredicateArmed => _predicateArmedKind;
 
-        public static EventKind PredicateResolved => PredicateResolvedKind;
+        public static EventKind PredicateResolved => _predicateResolvedKind;
 
-        public static EventKind AssertionEvaluated => AssertionEvaluatedKind;
+        public static EventKind AssertionEvaluated => _assertionEvaluatedKind;
 
-        public static EventKind HumanIntentBlocked => HumanIntentBlockedKind;
+        public static EventKind HumanIntentBlocked => _humanIntentBlockedKind;
 
-        public static EventKind ContaminationObserved => ContaminationObservedKind;
+        public static EventKind ContaminationObserved => _contaminationObservedKind;
 
-        public static EventKind IncarnationLifecycle => IncarnationLifecycleKind;
+        public static EventKind IncarnationLifecycle => _incarnationLifecycleKind;
 
-        public static EventKind TraceGap => TraceGapKind;
+        public static EventKind TraceGap => _traceGapKind;
 
-        public bool IsDefault => value == null;
+        public bool IsDefault => _value == null;
 
-        public string Value => value ?? throw new InvalidOperationException(
-            "A default EventKind carries no value.");
+        public string Value =>
+            _value ?? throw new InvalidOperationException("A default EventKind carries no value.");
 
-        public bool Equals(EventKind other) => string.Equals(value, other.value, StringComparison.Ordinal);
+        public bool Equals(EventKind other) =>
+            string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is EventKind other && Equals(other);
 
-        public override int GetHashCode() => value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
+        public override int GetHashCode() =>
+            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
-        public override string ToString() => value ?? "(default)";
+        public override string ToString() => _value ?? "(default)";
 
         public static bool operator ==(EventKind left, EventKind right) => left.Equals(right);
 
@@ -164,7 +194,8 @@ namespace SignalRouter.Contracts
             OperationId? operation = null,
             LogicalOrder? order = null,
             SourceRevision? revision = null,
-            string? detailCode = null)
+            string? detailCode = null
+        )
         {
             if (kind.IsDefault)
             {
@@ -173,17 +204,26 @@ namespace SignalRouter.Contracts
 
             if (incarnation.IsDefault)
             {
-                throw new ArgumentException("Event requires a non-default incarnation.", nameof(incarnation));
+                throw new ArgumentException(
+                    "Event requires a non-default incarnation.",
+                    nameof(incarnation)
+                );
             }
 
             if (request.HasValue && request.Value.IsDefault)
             {
-                throw new ArgumentException("A present RequestId must be non-default.", nameof(request));
+                throw new ArgumentException(
+                    "A present RequestId must be non-default.",
+                    nameof(request)
+                );
             }
 
             if (operation.HasValue && operation.Value.IsDefault)
             {
-                throw new ArgumentException("A present OperationId must be non-default.", nameof(operation));
+                throw new ArgumentException(
+                    "A present OperationId must be non-default.",
+                    nameof(operation)
+                );
             }
 
             if (detailCode != null)

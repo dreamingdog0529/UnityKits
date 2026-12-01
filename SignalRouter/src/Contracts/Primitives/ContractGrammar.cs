@@ -24,7 +24,8 @@ namespace SignalRouter.Contracts
             {
                 throw new ArgumentException(
                     $"Identifier must not exceed {MaxIdentifierLength} characters.",
-                    parameterName);
+                    parameterName
+                );
             }
 
             foreach (var character in value)
@@ -33,7 +34,8 @@ namespace SignalRouter.Contracts
                 {
                     throw new ArgumentException(
                         "Identifier must not contain control characters.",
-                        parameterName);
+                        parameterName
+                    );
                 }
             }
 
@@ -55,7 +57,9 @@ namespace SignalRouter.Contracts
                     if (i + 1 >= value.Length || !char.IsLowSurrogate(value[i + 1]))
                     {
                         throw new ArgumentException(
-                            "Text must not contain unpaired surrogates.", parameterName);
+                            "Text must not contain unpaired surrogates.",
+                            parameterName
+                        );
                     }
 
                     i++;
@@ -63,7 +67,9 @@ namespace SignalRouter.Contracts
                 else if (char.IsLowSurrogate(value[i]))
                 {
                     throw new ArgumentException(
-                        "Text must not contain unpaired surrogates.", parameterName);
+                        "Text must not contain unpaired surrogates.",
+                        parameterName
+                    );
                 }
             }
 
@@ -86,20 +92,22 @@ namespace SignalRouter.Contracts
             {
                 throw new ArgumentException(
                     $"Code must not exceed {MaxCodeLength} characters.",
-                    parameterName);
+                    parameterName
+                );
             }
 
             foreach (var character in value)
             {
                 var isAsciiLetterOrDigit =
-                    (character >= 'A' && character <= 'Z') ||
-                    (character >= 'a' && character <= 'z') ||
-                    (character >= '0' && character <= '9');
+                    (character >= 'A' && character <= 'Z')
+                    || (character >= 'a' && character <= 'z')
+                    || (character >= '0' && character <= '9');
                 if (!isAsciiLetterOrDigit)
                 {
                     throw new ArgumentException(
                         "Code must contain only ASCII letters and digits.",
-                        parameterName);
+                        parameterName
+                    );
                 }
             }
 

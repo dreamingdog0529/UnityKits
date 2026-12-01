@@ -7,35 +7,41 @@ namespace MasterSheet.Csv.Tests;
 
 public class CsvReviewFixTests
 {
-    string tempDir = null!;
+    string _tempDir = null!;
 
     [SetUp]
     public void SetUp()
     {
-        tempDir = Path.Combine(Path.GetTempPath(), "mastersheet-csv-review-" + Path.GetRandomFileName());
-        Directory.CreateDirectory(tempDir);
+        _tempDir = Path.Combine(
+            Path.GetTempPath(),
+            "mastersheet-csv-review-" + Path.GetRandomFileName()
+        );
+        Directory.CreateDirectory(_tempDir);
     }
 
     [TearDown]
     public void TearDown()
     {
-        if (Directory.Exists(tempDir))
+        if (Directory.Exists(_tempDir))
         {
-            Directory.Delete(tempDir, recursive: true);
+            Directory.Delete(_tempDir, recursive: true);
         }
     }
 
     [Test]
     public void WriteRead_MultilineAndQuotedFields_RoundTrip()
     {
-        var table = SheetTable.FromRawRows("t", new List<IList<object>>
-        {
-            new List<object> { "Id", "Text" },
-            new List<object> { "1", "line1\nline2 \"quoted\"" },
-            new List<object> { "2", "plain" },
-        });
+        var table = SheetTable.FromRawRows(
+            "t",
+            new List<IList<object>>
+            {
+                new List<object> { "Id", "Text" },
+                new List<object> { "1", "line1\nline2 \"quoted\"" },
+                new List<object> { "2", "plain" },
+            }
+        );
 
-        var path = Path.Combine(tempDir, "t.csv");
+        var path = Path.Combine(_tempDir, "t.csv");
         CsvIO.WriteTable(path, table);
         var read = CsvIO.ReadFile(path, "t");
 
@@ -47,13 +53,7 @@ public class CsvReviewFixTests
     [Test]
     public void ParseLines_QuotedMultilineField_StaysOneRecord()
     {
-        var lines = new List<string>
-        {
-            "Id,Text",
-            "1,\"line1",
-            "line2\"",
-            "2,plain",
-        };
+        var lines = new List<string> { "Id,Text", "1,\"line1", "line2\"", "2,plain" };
 
         var table = CsvIO.ParseLines("t", lines);
 

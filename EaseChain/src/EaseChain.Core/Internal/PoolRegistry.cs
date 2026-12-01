@@ -21,29 +21,41 @@ namespace EaseChain.Internal
         void Cancel(int slotId, int generation);
         void Complete(int slotId, int generation);
         void Abandon(int slotId, int generation);
-        void AddCompleteCallback(int slotId, int generation, System.Delegate callback, object state, System.Action<System.Delegate, object> invoker);
-        void AddCancelCallback(int slotId, int generation, System.Delegate callback, object state, System.Action<System.Delegate, object> invoker);
+        void AddCompleteCallback(
+            int slotId,
+            int generation,
+            System.Delegate callback,
+            object state,
+            System.Action<System.Delegate, object> invoker
+        );
+        void AddCancelCallback(
+            int slotId,
+            int generation,
+            System.Delegate callback,
+            object state,
+            System.Action<System.Delegate, object> invoker
+        );
     }
 
     internal static class PoolRegistry
     {
-        private static readonly List<IPool> Pools = new List<IPool>();
-        private static readonly List<IPoolOps> Ops = new List<IPoolOps>();
+        private static readonly List<IPool> _pools = new List<IPool>();
+        private static readonly List<IPoolOps> _ops = new List<IPoolOps>();
 
         public static int Register(IPool pool)
         {
-            pool.PoolId = Pools.Count;
-            Pools.Add(pool);
-            Ops.Add((IPoolOps)pool);
+            pool.PoolId = _pools.Count;
+            _pools.Add(pool);
+            _ops.Add((IPoolOps)pool);
             return pool.PoolId;
         }
 
         public static IPoolOps GetOps(int poolId)
         {
-            return poolId >= 0 && poolId < Ops.Count ? Ops[poolId] : null;
+            return poolId >= 0 && poolId < _ops.Count ? _ops[poolId] : null;
         }
 
-        public static List<IPool> All => Pools;
+        public static List<IPool> All => _pools;
     }
 
     internal static class PoolHolder<TValue, TInterpolator, TState>

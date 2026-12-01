@@ -4,25 +4,27 @@ namespace SignalRouter.Contracts
 {
     public readonly struct ClauseId : IEquatable<ClauseId>
     {
-        private readonly string? value;
+        private readonly string? _value;
 
         public ClauseId(string value)
         {
-            this.value = ContractGrammar.ValidateCode(value, nameof(value));
+            this._value = ContractGrammar.ValidateCode(value, nameof(value));
         }
 
-        public bool IsDefault => value == null;
+        public bool IsDefault => _value == null;
 
-        public string Value => value ?? throw new InvalidOperationException(
-            "A default ClauseId carries no value.");
+        public string Value =>
+            _value ?? throw new InvalidOperationException("A default ClauseId carries no value.");
 
-        public bool Equals(ClauseId other) => string.Equals(value, other.value, StringComparison.Ordinal);
+        public bool Equals(ClauseId other) =>
+            string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is ClauseId other && Equals(other);
 
-        public override int GetHashCode() => value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
+        public override int GetHashCode() =>
+            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
-        public override string ToString() => value ?? "(default)";
+        public override string ToString() => _value ?? "(default)";
 
         public static bool operator ==(ClauseId left, ClauseId right) => left.Equals(right);
 
@@ -31,29 +33,34 @@ namespace SignalRouter.Contracts
 
     public readonly struct SecretReference : IEquatable<SecretReference>
     {
-        private readonly string? value;
+        private readonly string? _value;
 
         public SecretReference(string value)
         {
-            this.value = ContractGrammar.ValidateIdentifier(value, nameof(value));
+            this._value = ContractGrammar.ValidateIdentifier(value, nameof(value));
         }
 
-        public bool IsDefault => value == null;
+        public bool IsDefault => _value == null;
 
-        public string Value => value ?? throw new InvalidOperationException(
-            "A default SecretReference carries no value.");
+        public string Value =>
+            _value
+            ?? throw new InvalidOperationException("A default SecretReference carries no value.");
 
-        public bool Equals(SecretReference other) => string.Equals(value, other.value, StringComparison.Ordinal);
+        public bool Equals(SecretReference other) =>
+            string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is SecretReference other && Equals(other);
 
-        public override int GetHashCode() => value == null ? 0 : StringComparer.Ordinal.GetHashCode(value);
+        public override int GetHashCode() =>
+            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
         public override string ToString() => "(secret)";
 
-        public static bool operator ==(SecretReference left, SecretReference right) => left.Equals(right);
+        public static bool operator ==(SecretReference left, SecretReference right) =>
+            left.Equals(right);
 
-        public static bool operator !=(SecretReference left, SecretReference right) => !left.Equals(right);
+        public static bool operator !=(SecretReference left, SecretReference right) =>
+            !left.Equals(right);
     }
 
     public enum PredicateOperandKind
@@ -68,14 +75,18 @@ namespace SignalRouter.Contracts
 
     public readonly struct PredicateOperand : IEquatable<PredicateOperand>
     {
-        private readonly FieldValue literal;
-        private readonly SecretReference secret;
+        private readonly FieldValue _literal;
+        private readonly SecretReference _secret;
 
-        private PredicateOperand(PredicateOperandKind kind, FieldValue literal, SecretReference secret)
+        private PredicateOperand(
+            PredicateOperandKind kind,
+            FieldValue literal,
+            SecretReference secret
+        )
         {
             Kind = kind;
-            this.literal = literal;
-            this.secret = secret;
+            this._literal = literal;
+            this._secret = secret;
         }
 
         public static PredicateOperand Of(string value) =>
@@ -95,7 +106,9 @@ namespace SignalRouter.Contracts
             if (reference.IsDefault)
             {
                 throw new ArgumentException(
-                    "A secret operand requires a non-default reference.", nameof(reference));
+                    "A secret operand requires a non-default reference.",
+                    nameof(reference)
+                );
             }
 
             return new PredicateOperand(PredicateOperandKind.SecretReference, default, reference);
@@ -103,34 +116,36 @@ namespace SignalRouter.Contracts
 
         public PredicateOperandKind Kind { get; }
 
-        public bool IsDefault => literal.IsDefault && secret.IsDefault;
+        public bool IsDefault => _literal.IsDefault && _secret.IsDefault;
 
         public FieldValue Literal =>
-            Kind != PredicateOperandKind.SecretReference && !literal.IsDefault
-                ? literal
+            Kind != PredicateOperandKind.SecretReference && !_literal.IsDefault
+                ? _literal
                 : throw new InvalidOperationException("Only a literal operand carries a value.");
 
         public SecretReference Secret =>
             Kind == PredicateOperandKind.SecretReference
-                ? secret
+                ? _secret
                 : throw new InvalidOperationException("Only a secret operand carries a reference.");
 
         public bool Equals(PredicateOperand other) =>
-            Kind == other.Kind && literal.Equals(other.literal) && secret.Equals(other.secret);
+            Kind == other.Kind && _literal.Equals(other._literal) && _secret.Equals(other._secret);
 
         public override bool Equals(object? obj) => obj is PredicateOperand other && Equals(other);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes((int)Kind, literal.GetHashCode());
-            return ContractGrammar.CombineHashes(hash, secret.GetHashCode());
+            var hash = ContractGrammar.CombineHashes((int)Kind, _literal.GetHashCode());
+            return ContractGrammar.CombineHashes(hash, _secret.GetHashCode());
         }
 
         public override string ToString() =>
-            Kind == PredicateOperandKind.SecretReference ? "(secret)" : literal.ToString();
+            Kind == PredicateOperandKind.SecretReference ? "(secret)" : _literal.ToString();
 
-        public static bool operator ==(PredicateOperand left, PredicateOperand right) => left.Equals(right);
+        public static bool operator ==(PredicateOperand left, PredicateOperand right) =>
+            left.Equals(right);
 
-        public static bool operator !=(PredicateOperand left, PredicateOperand right) => !left.Equals(right);
+        public static bool operator !=(PredicateOperand left, PredicateOperand right) =>
+            !left.Equals(right);
     }
 }

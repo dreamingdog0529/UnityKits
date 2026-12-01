@@ -45,10 +45,7 @@ public sealed class EvidenceShapeTests
     {
         // 3行目です。「E2 だけ | エフェクトは許可されませんでした（E3 が許可です）…リーダーは
         // そのインタラクションを、証拠が不完全なものとして扱います」。
-        var facts = new EvidenceFixture()
-            .Open()
-            .Admit("r1")
-            .Build();
+        var facts = new EvidenceFixture().Open().Admit("r1").Build();
 
         var classification = EvidenceSemantics.ClassifyInteractions(facts)[0];
         Assert.That(classification.Shape, Is.EqualTo(InteractionShape.AdmittedOnly));
@@ -61,11 +58,7 @@ public sealed class EvidenceShapeTests
     {
         // 4行目です。「E2 + E3 で、E4 がない | エフェクトが起きたかどうかは分かりません。
         // OutcomeUnknown です。厳密な再生は、このインタラクションのエフェクトを許可する前に止まります」。
-        var facts = new EvidenceFixture()
-            .Open()
-            .Admit("r1")
-            .Permit("r1")
-            .Build();
+        var facts = new EvidenceFixture().Open().Admit("r1").Permit("r1").Build();
 
         var classification = EvidenceSemantics.ClassifyInteractions(facts)[0];
         Assert.That(classification.Shape, Is.EqualTo(InteractionShape.PermittedWithoutTerminal));

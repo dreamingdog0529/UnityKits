@@ -7,13 +7,14 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class AssemblyContractTests
 {
-    private static readonly System.Reflection.Assembly ContractsAssembly =
+    private static readonly string[] _expected = new[] { "netstandard" };
+    private static readonly System.Reflection.Assembly _contractsAssembly =
         typeof(EvidenceCut).Assembly;
 
     [Test]
     public void AssemblyTargetsNetStandard21()
     {
-        var framework = ContractsAssembly
+        var framework = _contractsAssembly
             .GetCustomAttributes(typeof(TargetFrameworkAttribute), inherit: false)
             .Cast<TargetFrameworkAttribute>()
             .Single();
@@ -23,20 +24,24 @@ public sealed class AssemblyContractTests
     [Test]
     public void AssemblyHasExpectedIdentity()
     {
-        Assert.That(ContractsAssembly.GetName().Name, Is.EqualTo("SignalRouter.Contracts"));
+        Assert.That(_contractsAssembly.GetName().Name, Is.EqualTo("SignalRouter.Contracts"));
     }
 
     [Test]
     public void AssemblyReferencesOnlyTheStandardLibrary()
     {
-        var references = ContractsAssembly.GetReferencedAssemblies().Select(name => name.Name).ToArray();
-        Assert.That(references, Is.EqualTo(new[] { "netstandard" }));
+        var references = _contractsAssembly
+            .GetReferencedAssemblies()
+            .Select(name => name.Name)
+            .ToArray();
+        Assert.That(references, Is.EqualTo(_expected));
     }
 
     [Test]
     public void PublicSurfaceHasNoSetters()
     {
-        var setters = ContractsAssembly.GetExportedTypes()
+        var setters = _contractsAssembly
+            .GetExportedTypes()
             .SelectMany(type => type.GetProperties())
             .Where(property => property.SetMethod != null && property.SetMethod.IsPublic)
             .Select(property => $"{property.DeclaringType!.Name}.{property.Name}")
@@ -47,10 +52,12 @@ public sealed class AssemblyContractTests
     [Test]
     public void PublicSurfaceContainsNoSerializerTypes()
     {
-        var suspicious = ContractsAssembly.GetExportedTypes()
+        var suspicious = _contractsAssembly
+            .GetExportedTypes()
             .Where(type =>
-                type.FullName!.Contains("Json", StringComparison.OrdinalIgnoreCase) ||
-                type.FullName.Contains("Serializ", StringComparison.OrdinalIgnoreCase))
+                type.FullName!.Contains("Json", StringComparison.OrdinalIgnoreCase)
+                || type.FullName.Contains("Serializ", StringComparison.OrdinalIgnoreCase)
+            )
             .ToArray();
         Assert.That(suspicious, Is.Empty);
     }

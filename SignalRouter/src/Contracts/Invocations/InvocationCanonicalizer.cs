@@ -12,12 +12,18 @@ namespace SignalRouter.Contracts
         {
             if (fingerprint.IsDefault)
             {
-                throw new ArgumentException("Fingerprint must be non-default.", nameof(fingerprint));
+                throw new ArgumentException(
+                    "Fingerprint must be non-default.",
+                    nameof(fingerprint)
+                );
             }
 
             if (arguments.IsDefault)
             {
-                throw new ArgumentException("Argument digest must be non-default.", nameof(arguments));
+                throw new ArgumentException(
+                    "Argument digest must be non-default.",
+                    nameof(arguments)
+                );
             }
 
             Fingerprint = fingerprint;
@@ -43,7 +49,8 @@ namespace SignalRouter.Contracts
             ResolvedTarget target,
             InvocationPayload payload,
             ArgumentSchema schema,
-            byte[] redactionKey)
+            byte[] redactionKey
+        )
         {
             if (contract.IsDefault)
             {
@@ -67,7 +74,10 @@ namespace SignalRouter.Contracts
 
             if (redactionKey == null || redactionKey.Length == 0)
             {
-                throw new ArgumentException("A non-empty redaction key is required.", nameof(redactionKey));
+                throw new ArgumentException(
+                    "A non-empty redaction key is required.",
+                    nameof(redactionKey)
+                );
             }
 
             ValidatePayload(payload, schema);
@@ -78,8 +88,10 @@ namespace SignalRouter.Contracts
             var builder = new StringBuilder();
             builder.Append("capability").Append(FieldSeparator);
             AppendFramed(builder, contract.Id.Value);
-            builder.Append(FieldSeparator)
-                .Append(contract.Version.Major.ToString(CultureInfo.InvariantCulture)).Append('.')
+            builder
+                .Append(FieldSeparator)
+                .Append(contract.Version.Major.ToString(CultureInfo.InvariantCulture))
+                .Append('.')
                 .Append(contract.Version.Minor.ToString(CultureInfo.InvariantCulture))
                 .Append(RecordSeparator);
             builder.Append("target").Append(FieldSeparator);
@@ -92,7 +104,8 @@ namespace SignalRouter.Contracts
             {
                 builder.Append("node").Append(FieldSeparator);
                 AppendFramed(builder, target.Node.Incarnation.Value);
-                builder.Append('/')
+                builder
+                    .Append('/')
                     .Append(target.Node.Value.ToString(CultureInfo.InvariantCulture));
             }
 
@@ -107,7 +120,8 @@ namespace SignalRouter.Contracts
             CapabilityContractRef contract,
             InvocationPayload payload,
             ArgumentSchema schema,
-            byte[] redactionKey)
+            byte[] redactionKey
+        )
         {
             if (contract.IsDefault)
             {
@@ -126,7 +140,10 @@ namespace SignalRouter.Contracts
 
             if (redactionKey == null || redactionKey.Length == 0)
             {
-                throw new ArgumentException("A non-empty redaction key is required.", nameof(redactionKey));
+                throw new ArgumentException(
+                    "A non-empty redaction key is required.",
+                    nameof(redactionKey)
+                );
             }
 
             ValidatePayload(payload, schema);
@@ -138,21 +155,32 @@ namespace SignalRouter.Contracts
                 var name = names[index];
                 payload.TryGetValue(name, out var value);
                 schema.TryGetField(name, out var declared);
-                if (declared.Sensitivity == Sensitivity.Sensitive &&
-                    value.Kind != FieldValueKind.Null)
+                if (
+                    declared.Sensitivity == Sensitivity.Sensitive
+                    && value.Kind != FieldValueKind.Null
+                )
                 {
                     // 可変の要素はどちらも長さで区切ります。コントラクト ID や引数名は
                     // '@' や '/' を合法的に含めるので、そのままつなげるだけでは単射になりません。
                     var contractId = contract.Id.Value;
                     var reference = new SecretReference(
-                        contractId.Length.ToString(CultureInfo.InvariantCulture) + ":" + contractId
-                        + "@" + contract.Version.Major.ToString(CultureInfo.InvariantCulture)
-                        + "." + contract.Version.Minor.ToString(CultureInfo.InvariantCulture)
-                        + "/" + name.Length.ToString(CultureInfo.InvariantCulture) + ":" + name);
+                        contractId.Length.ToString(CultureInfo.InvariantCulture)
+                            + ":"
+                            + contractId
+                            + "@"
+                            + contract.Version.Major.ToString(CultureInfo.InvariantCulture)
+                            + "."
+                            + contract.Version.Minor.ToString(CultureInfo.InvariantCulture)
+                            + "/"
+                            + name.Length.ToString(CultureInfo.InvariantCulture)
+                            + ":"
+                            + name
+                    );
                     fields[index] = RecordedArgument.OfSecret(
                         name,
                         reference,
-                        new ArgumentDigest(HmacHex(redactionKey, CanonicalRendering(value))));
+                        new ArgumentDigest(HmacHex(redactionKey, CanonicalRendering(value)))
+                    );
                 }
                 else
                 {
@@ -197,7 +225,9 @@ namespace SignalRouter.Contracts
             if (value.IsDefault)
             {
                 throw new ArgumentException(
-                    "A sensitive digest requires a non-default value.", nameof(value));
+                    "A sensitive digest requires a non-default value.",
+                    nameof(value)
+                );
             }
 
             return new ArgumentDigest(HmacHex(redactionKey, CanonicalRendering(value)));
@@ -206,20 +236,28 @@ namespace SignalRouter.Contracts
         // フィールド 1 つ分の正規の寄与の、唯一の出どころです。射影とライブの
         // ダイジェストの通り道が、離れてずれることがないようにしています。
         private static void AppendSensitiveContribution(
-            StringBuilder builder, string name, string keyedDigestHex)
+            StringBuilder builder,
+            string name,
+            string keyedDigestHex
+        )
         {
             AppendFramed(builder, name);
-            builder.Append(FieldSeparator)
-                .Append("sensitive").Append(FieldSeparator)
+            builder
+                .Append(FieldSeparator)
+                .Append("sensitive")
+                .Append(FieldSeparator)
                 .Append(keyedDigestHex)
                 .Append(RecordSeparator);
         }
 
-        private static void AppendValueContribution(StringBuilder builder, string name, FieldValue value)
+        private static void AppendValueContribution(
+            StringBuilder builder,
+            string name,
+            FieldValue value
+        )
         {
             AppendFramed(builder, name);
-            builder.Append(FieldSeparator)
-                .Append(FieldKindTag(value.Kind)).Append(FieldSeparator);
+            builder.Append(FieldSeparator).Append(FieldKindTag(value.Kind)).Append(FieldSeparator);
             AppendFramed(builder, CanonicalRendering(value));
             builder.Append(RecordSeparator);
         }
@@ -230,7 +268,9 @@ namespace SignalRouter.Contracts
         // アイデンティティと DTO の等価性は、あえて違う関係にしています。
         private static string CanonicalRendering(FieldValue value) =>
             value.Kind == FieldValueKind.Float
-                ? BitConverter.DoubleToInt64Bits(value.AsFloat).ToString("x16", CultureInfo.InvariantCulture)
+                ? BitConverter
+                    .DoubleToInt64Bits(value.AsFloat)
+                    .ToString("x16", CultureInfo.InvariantCulture)
                 : value.ToString();
 
         private static void ValidatePayload(InvocationPayload payload, ArgumentSchema schema)
@@ -241,14 +281,19 @@ namespace SignalRouter.Contracts
                 {
                     throw new ArgumentException(
                         $"Payload field '{field.Name}' is not declared by the argument schema.",
-                        nameof(payload));
+                        nameof(payload)
+                    );
                 }
 
-                if (field.Value.Kind != FieldValueKind.Null && !Matches(declared.Type, field.Value.Kind))
+                if (
+                    field.Value.Kind != FieldValueKind.Null
+                    && !Matches(declared.Type, field.Value.Kind)
+                )
                 {
                     throw new ArgumentException(
                         $"Payload field '{field.Name}' has kind {field.Value.Kind}; schema declares {declared.Type}.",
-                        nameof(payload));
+                        nameof(payload)
+                    );
                 }
             }
 
@@ -257,7 +302,9 @@ namespace SignalRouter.Contracts
                 if (declared.Required && !payload.TryGetValue(declared.Name, out _))
                 {
                     throw new ArgumentException(
-                        $"Required argument '{declared.Name}' is missing.", nameof(payload));
+                        $"Required argument '{declared.Name}' is missing.",
+                        nameof(payload)
+                    );
                 }
             }
         }
@@ -292,7 +339,10 @@ namespace SignalRouter.Contracts
         }
 
         private static string BuildArgumentsSection(
-            InvocationPayload payload, ArgumentSchema schema, byte[] redactionKey)
+            InvocationPayload payload,
+            ArgumentSchema schema,
+            byte[] redactionKey
+        )
         {
             var names = SortedNames(payload);
 
@@ -301,11 +351,16 @@ namespace SignalRouter.Contracts
             {
                 payload.TryGetValue(name, out var value);
                 schema.TryGetField(name, out var declared);
-                if (declared.Sensitivity == Sensitivity.Sensitive &&
-                    value.Kind != FieldValueKind.Null)
+                if (
+                    declared.Sensitivity == Sensitivity.Sensitive
+                    && value.Kind != FieldValueKind.Null
+                )
                 {
                     AppendSensitiveContribution(
-                        builder, name, HmacHex(redactionKey, CanonicalRendering(value)));
+                        builder,
+                        name,
+                        HmacHex(redactionKey, CanonicalRendering(value))
+                    );
                 }
                 else
                 {
@@ -318,7 +373,8 @@ namespace SignalRouter.Contracts
 
         private static void AppendFramed(StringBuilder builder, string text)
         {
-            builder.Append(text.Length.ToString(CultureInfo.InvariantCulture))
+            builder
+                .Append(text.Length.ToString(CultureInfo.InvariantCulture))
                 .Append(':')
                 .Append(text);
         }

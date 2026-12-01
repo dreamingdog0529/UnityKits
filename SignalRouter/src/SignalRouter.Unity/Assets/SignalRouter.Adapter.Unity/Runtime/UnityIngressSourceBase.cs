@@ -5,15 +5,15 @@ namespace SignalRouter.Adapter.Unity
 {
     public abstract class UnityIngressSourceBase : IIngressSource
     {
-        private IIngressSink sink;
+        private IIngressSink _sink;
 
         protected IIngressSink Sink =>
-            sink ?? throw new InvalidOperationException("The ingress source is not attached.");
+            _sink ?? throw new InvalidOperationException("The ingress source is not attached.");
 
         public void Attach(IIngressSink ingressSink) =>
-            sink = ingressSink ?? throw new ArgumentNullException(nameof(ingressSink));
+            _sink = ingressSink ?? throw new ArgumentNullException(nameof(ingressSink));
 
-        public virtual void Detach() => sink = null;
+        public virtual void Detach() => _sink = null;
 
         protected void Submit(IntentSubmission submission) => Sink.Submit(submission);
 

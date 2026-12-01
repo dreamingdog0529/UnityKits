@@ -21,7 +21,8 @@ namespace RefinedUGUI
 
         private void SetInteractable(bool interactable)
         {
-            if (_isInteractable == interactable) return;
+            if (_isInteractable == interactable)
+                return;
             _isInteractable = interactable;
 
             if (_isInteractableInHierarchy)
@@ -34,7 +35,8 @@ namespace RefinedUGUI
         {
             var interactableInHierarchy = DetermineInteractionStateInHierarchy();
 
-            if (_isInteractableInHierarchy == interactableInHierarchy) return;
+            if (_isInteractableInHierarchy == interactableInHierarchy)
+                return;
             _isInteractableInHierarchy = interactableInHierarchy;
 
             if (_isInteractable)
@@ -49,10 +51,15 @@ namespace RefinedUGUI
 
             while (currentTransform != null)
             {
-                if (currentTransform.TryGetComponent(out CanvasGroup canvasGroup) && canvasGroup.enabled)
+                if (
+                    currentTransform.TryGetComponent(out CanvasGroup canvasGroup)
+                    && canvasGroup.enabled
+                )
                 {
-                    if (!canvasGroup.interactable) return false;
-                    if (canvasGroup.ignoreParentGroups) return true;
+                    if (!canvasGroup.interactable)
+                        return false;
+                    if (canvasGroup.ignoreParentGroups)
+                        return true;
                 }
 
                 currentTransform = currentTransform.parent;

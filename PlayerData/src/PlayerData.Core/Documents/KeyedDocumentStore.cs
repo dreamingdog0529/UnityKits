@@ -20,11 +20,13 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
     where T : class
 {
     private readonly Func<T, TKey> _keySelector;
+
     // 変更のたびにちょうど1回だけ呼ばれるコールバックです。変更を所有者の SaveSession へ伝える
     // 役割と、通知が今抑えられているかどうかを返す役割を1つにまとめてあります。おかげでストアは、
     // 抑制状態をもう一度問い合わせずに、その答えを下の RaiseChanged の判断に使い回せます。
     private readonly Func<bool>? _onMutated;
     private readonly object _pendingGate = new();
+
     // readonly にしていないのには理由があります：ReplaceFromLoad は、クリアして1件ずつ入れ直す
     // のではなく、デシリアライズしたばかりのディクショナリをまるごと入れ替えるためです（volatile な
     // 参照の書き込み1回です）。参照の読み取りは原子的ですので、同時に読んでいる側には古い
@@ -34,14 +36,13 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
     private long _version;
     private long _cleanVersion;
     private List<BagChange<TKey, T>>? _pendingChanges;
+
     // 前の抑制サイクルで使い終えた（クリア済みの）リストで、RaiseChanged が使い回すためのものです。
     // 容量が温まってくれば、定常状態の抑制／フラッシュのサイクルで新しいリストを作らずに済みます。
     // _pendingChanges 自体と同じく _pendingGate で守られています。
     private List<BagChange<TKey, T>>? _pendingChangesSpare;
 
-    public KeyedDocumentStore(
-        Func<T, TKey> keySelector,
-        Func<bool>? onMutated = null)
+    public KeyedDocumentStore(Func<T, TKey> keySelector, Func<bool>? onMutated = null)
     {
         _keySelector = keySelector ?? throw new ArgumentNullException(nameof(keySelector));
         _onMutated = onMutated;
@@ -81,32 +82,37 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
 
     public T Get(TKey key)
     {
-        if (TryGet(key, out var value)) return value;
+        if (TryGet(key, out var value))
+            return value;
         throw new KeyNotFoundException($"No item with key '{key}' exists in the bag.");
     }
 
     public T Upsert(T entity)
     {
-        if (entity is null) throw new ArgumentNullException(nameof(entity));
+        if (entity is null)
+            throw new ArgumentNullException(nameof(entity));
         var key = _keySelector(entity);
         return SetCore(key, entity, validateKeyMatch: false);
     }
 
     public T Set(TKey key, T entity)
     {
-        if (entity is null) throw new ArgumentNullException(nameof(entity));
+        if (entity is null)
+            throw new ArgumentNullException(nameof(entity));
         return SetCore(key, entity, validateKeyMatch: true);
     }
 
     public bool TryUpdate(TKey key, Func<T, T> updater, out T updated)
     {
-        if (updater is null) throw new ArgumentNullException(nameof(updater));
+        if (updater is null)
+            throw new ArgumentNullException(nameof(updater));
         return TryUpdate(key, updater, static (u, before) => u(before), out updated);
     }
 
     public bool TryUpdate<TState>(TKey key, TState state, Func<TState, T, T> updater, out T updated)
     {
-        if (updater is null) throw new ArgumentNullException(nameof(updater));
+        if (updater is null)
+            throw new ArgumentNullException(nameof(updater));
 
         // 高速な経路です：キーが確実にない場合は、この検索以上のコストはかかりません。ここでの
         // `previous` は Changed イベント用にできるだけ覗いたものにすぎません（下の UpdateContext を
@@ -127,11 +133,13 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
                 addValueFactory: static (_, _) => throw KeyMissingSignal.Instance,
                 updateValueFactory: static (k, existing, ctx) =>
                 {
-                    var next = ctx.Updater(ctx.State, existing) ?? throw new InvalidOperationException("updater must not return null.");
+                    var next = ctx.Updater(ctx.State, existing)
+                        ?? throw new InvalidOperationException("updater must not return null.");
                     ctx.Self.EnsureKeyMatches(k, next);
                     return next;
                 },
-                new UpdateContext<TState>(state, updater, this));
+                new UpdateContext<TState>(state, updater, this)
+            );
         }
         catch (KeyMissingSignal)
         {
@@ -154,7 +162,11 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
     // 両方の factory を `static` にでき、呼び出しごとのクロージャやデリゲートのアロケーションが要りません。
     private readonly struct UpdateContext<TState>
     {
-        public UpdateContext(TState state, Func<TState, T, T> updater, KeyedDocumentStore<TKey, T> self)
+        public UpdateContext(
+            TState state,
+            Func<TState, T, T> updater,
+            KeyedDocumentStore<TKey, T> self
+        )
         {
             State = state;
             Updater = updater;
@@ -182,13 +194,15 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
 
     public T GetOrAdd(TKey key, Func<TKey, T> factory)
     {
-        if (factory is null) throw new ArgumentNullException(nameof(factory));
+        if (factory is null)
+            throw new ArgumentNullException(nameof(factory));
         return GetOrAdd(key, factory, static (k, f) => f(k));
     }
 
     public T GetOrAdd<TState>(TKey key, TState state, Func<TKey, TState, T> factory)
     {
-        if (factory is null) throw new ArgumentNullException(nameof(factory));
+        if (factory is null)
+            throw new ArgumentNullException(nameof(factory));
 
         // ConcurrentDictionary.GetOrAdd(key, factory) ではなく、覗いてから TryAdd する形にしています：
         // factory のオーバーロードは、同じ不足キーを奪い合う複数のスレッドで factory を同時に呼ぶことが
@@ -201,7 +215,8 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
             if (_items.TryGetValue(key, out var existing))
                 return existing;
 
-            var created = factory(key, state) ?? throw new InvalidOperationException("factory must not return null.");
+            var created = factory(key, state)
+                ?? throw new InvalidOperationException("factory must not return null.");
             EnsureKeyMatches(key, created);
 
             if (_items.TryAdd(key, created))
@@ -214,24 +229,36 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
 
     public bool Remove(TKey key)
     {
-        if (!_items.TryRemove(key, out var previous)) return false;
+        if (!_items.TryRemove(key, out var previous))
+            return false;
         BumpAndNotify(key, PlayerDataChangeKind.Removed, previous, null);
         return true;
     }
 
     public void Clear()
     {
-        if (_items.IsEmpty) return;
+        if (_items.IsEmpty)
+            return;
         _items.Clear();
 
         Interlocked.Increment(ref _version);
         var suppressed = _onMutated?.Invoke() ?? false;
-        RaiseChanged(new BagChange<TKey, T>(default!, PlayerDataChangeKind.Cleared, null, null, DataChangeCause.UserWrite), suppressed);
+        RaiseChanged(
+            new BagChange<TKey, T>(
+                default!,
+                PlayerDataChangeKind.Cleared,
+                null,
+                null,
+                DataChangeCause.UserWrite
+            ),
+            suppressed
+        );
     }
 
     internal void ReplaceFromLoad(ConcurrentDictionary<TKey, T> items)
     {
-        if (items is null) throw new ArgumentNullException(nameof(items));
+        if (items is null)
+            throw new ArgumentNullException(nameof(items));
         Volatile.Write(ref _items, items);
 
         var v = Volatile.Read(ref _version);
@@ -265,7 +292,8 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
         // Monitor の入退出の組を払わずに済むようにするためのものです。この読み取りと競合した変更
         // （null を観測した直後に追加されたもの）は次のサイクルのものとして扱います。排出のあとに
         // 届いた追加は次のサイクルで扱う、という範囲の決め方です。
-        if (Volatile.Read(ref _pendingChanges) is null) return;
+        if (Volatile.Read(ref _pendingChanges) is null)
+            return;
 
         List<BagChange<TKey, T>>? pending;
         lock (_pendingGate)
@@ -274,7 +302,8 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
             _pendingChanges = null;
         }
 
-        if (pending is null) return;
+        if (pending is null)
+            return;
         foreach (var change in pending)
             Changed?.Invoke(change);
 
@@ -311,7 +340,8 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
                 _capturedPrevious = existing;
                 return e;
             },
-            entity);
+            entity
+        );
 
         var previous = _capturedPrevious;
         _capturedPrevious = null;
@@ -325,14 +355,18 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
         var entityKey = _keySelector(entity);
         if (!EqualityComparer<TKey>.Default.Equals(key, entityKey))
             throw new InvalidOperationException(
-                $"Entity key '{entityKey}' does not match the provided key '{key}'.");
+                $"Entity key '{entityKey}' does not match the provided key '{key}'."
+            );
     }
 
     private void BumpAndNotify(TKey key, PlayerDataChangeKind kind, T? previous, T? value)
     {
         Interlocked.Increment(ref _version);
         var suppressed = _onMutated?.Invoke() ?? false;
-        RaiseChanged(new BagChange<TKey, T>(key, kind, previous, value, DataChangeCause.UserWrite), suppressed);
+        RaiseChanged(
+            new BagChange<TKey, T>(key, kind, previous, value, DataChangeCause.UserWrite),
+            suppressed
+        );
     }
 
     private void RaiseChanged(BagChange<TKey, T> change, bool suppressed)
@@ -358,11 +392,18 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
                 {
                     var lastIndex = _pendingChanges.Count - 1;
                     var last = _pendingChanges[lastIndex];
-                    if (last.Kind == PlayerDataChangeKind.Upserted
-                        && EqualityComparer<TKey>.Default.Equals(last.Key, change.Key))
+                    if (
+                        last.Kind == PlayerDataChangeKind.Upserted
+                        && EqualityComparer<TKey>.Default.Equals(last.Key, change.Key)
+                    )
                     {
                         _pendingChanges[lastIndex] = new BagChange<TKey, T>(
-                            change.Key, PlayerDataChangeKind.Upserted, last.Previous, change.Value, change.Cause);
+                            change.Key,
+                            PlayerDataChangeKind.Upserted,
+                            last.Previous,
+                            change.Value,
+                            change.Cause
+                        );
                         return;
                     }
                 }
@@ -382,6 +423,7 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
     private sealed class KeyMissingSignal : Exception
     {
         public static readonly KeyMissingSignal Instance = new();
+
         private KeyMissingSignal() { }
     }
 }

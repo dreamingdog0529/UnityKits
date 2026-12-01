@@ -42,9 +42,11 @@ namespace DebugContracts
             JsonElement? value = null,
             string? label = null,
             DebugControlSpec? spec = null,
-            DebugControlValueFormat? valueFormat = null)
+            DebugControlValueFormat? valueFormat = null
+        )
         {
-            if (id is null) throw new ArgumentNullException(nameof(id));
+            if (id is null)
+                throw new ArgumentNullException(nameof(id));
 
             Id = id;
             Kind = kind;
@@ -82,9 +84,7 @@ namespace DebugContracts
     [JsonDerivedType(typeof(SelectSpec), "select")]
     public abstract class DebugControlSpec
     {
-        protected DebugControlSpec()
-        {
-        }
+        protected DebugControlSpec() { }
     }
 
     public sealed class SliderSpec : DebugControlSpec
@@ -103,7 +103,11 @@ namespace DebugContracts
                 DebugFiniteValue.Require(step.Value, nameof(step));
                 if (step.Value <= 0)
                 {
-                    throw new ArgumentOutOfRangeException(nameof(step), step, "Step must be positive.");
+                    throw new ArgumentOutOfRangeException(
+                        nameof(step),
+                        step,
+                        "Step must be positive."
+                    );
                 }
             }
 
@@ -123,7 +127,8 @@ namespace DebugContracts
     {
         public SelectSpec(IReadOnlyList<string> options)
         {
-            if (options is null) throw new ArgumentNullException(nameof(options));
+            if (options is null)
+                throw new ArgumentNullException(nameof(options));
 
             // 呼び出し側のリストを保持すると、構築後の変更で検証の振る舞いが変わるためコピーする
             Options = new List<string>(options).AsReadOnly();
@@ -137,10 +142,13 @@ namespace DebugContracts
         public DebugControlValueFormat(
             IReadOnlyList<string> valueKinds,
             IReadOnlyList<JsonElement> examples,
-            DebugControlSpec? constraints = null)
+            DebugControlSpec? constraints = null
+        )
         {
-            if (valueKinds is null) throw new ArgumentNullException(nameof(valueKinds));
-            if (examples is null) throw new ArgumentNullException(nameof(examples));
+            if (valueKinds is null)
+                throw new ArgumentNullException(nameof(valueKinds));
+            if (examples is null)
+                throw new ArgumentNullException(nameof(examples));
 
             // SelectSpec と同じく、呼び出し側のリストの後からの変更を受けないようコピーする
             ValueKinds = new List<string>(valueKinds).AsReadOnly();
@@ -159,8 +167,10 @@ namespace DebugContracts
     {
         public DebugControlError(string code, string message)
         {
-            if (code is null) throw new ArgumentNullException(nameof(code));
-            if (message is null) throw new ArgumentNullException(nameof(message));
+            if (code is null)
+                throw new ArgumentNullException(nameof(code));
+            if (message is null)
+                throw new ArgumentNullException(nameof(message));
 
             Code = code;
             Message = message;
@@ -197,13 +207,14 @@ namespace DebugContracts
 
         public static DebugControlResult Fail(DebugControlError error)
         {
-            if (error is null) throw new ArgumentNullException(nameof(error));
+            if (error is null)
+                throw new ArgumentNullException(nameof(error));
 
             return new DebugControlResult(error);
         }
 
-        public static DebugControlResult Fail(string code, string message)
-            => new(new DebugControlError(code, message));
+        public static DebugControlResult Fail(string code, string message) =>
+            new(new DebugControlError(code, message));
     }
 
     /// <summary>
@@ -233,15 +244,16 @@ namespace DebugContracts
     {
         protected DebugControlBase(string id)
         {
-            if (id is null) throw new ArgumentNullException(nameof(id));
+            if (id is null)
+                throw new ArgumentNullException(nameof(id));
 
             Id = id;
         }
 
         public string Id { get; }
 
-        public virtual DebugControlDescriptor Describe()
-            => new(Id, Kind, Operations, Interactable, CaptureValue(), Label, Spec, ValueFormat);
+        public virtual DebugControlDescriptor Describe() =>
+            new(Id, Kind, Operations, Interactable, CaptureValue(), Label, Spec, ValueFormat);
 
         protected virtual DebugControlKind Kind => DebugControlKind.Custom;
 
@@ -249,9 +261,11 @@ namespace DebugContracts
 
         protected virtual bool Interactable => true;
 
-        protected DebugControlResult NotInteractableResult()
-            => DebugControlResult.Fail(
-                DebugControlErrorCodes.NotInteractable, $"Control '{Id}' is not interactable.");
+        protected DebugControlResult NotInteractableResult() =>
+            DebugControlResult.Fail(
+                DebugControlErrorCodes.NotInteractable,
+                $"Control '{Id}' is not interactable."
+            );
 
         protected virtual string? Label => null;
 
@@ -261,24 +275,29 @@ namespace DebugContracts
 
         protected virtual JsonElement? CaptureValue() => null;
 
-        public virtual DebugControlResult TryInvoke()
-            => DebugControlResult.Fail(
-                DebugControlErrorCodes.OperationNotSupported, $"Control '{Id}' does not support invoke.");
+        public virtual DebugControlResult TryInvoke() =>
+            DebugControlResult.Fail(
+                DebugControlErrorCodes.OperationNotSupported,
+                $"Control '{Id}' does not support invoke."
+            );
 
-        public virtual DebugControlResult TrySetValue(JsonElement value)
-            => DebugControlResult.Fail(
-                DebugControlErrorCodes.OperationNotSupported, $"Control '{Id}' does not support setValue.");
+        public virtual DebugControlResult TrySetValue(JsonElement value) =>
+            DebugControlResult.Fail(
+                DebugControlErrorCodes.OperationNotSupported,
+                $"Control '{Id}' does not support setValue."
+            );
 
-        public virtual DebugControlResult TryClose()
-            => DebugControlResult.Fail(
-                DebugControlErrorCodes.OperationNotSupported, $"Control '{Id}' does not support close.");
+        public virtual DebugControlResult TryClose() =>
+            DebugControlResult.Fail(
+                DebugControlErrorCodes.OperationNotSupported,
+                $"Control '{Id}' does not support close."
+            );
     }
 
     public abstract class ButtonControlBase : DebugControlBase
     {
-        protected ButtonControlBase(string id) : base(id)
-        {
-        }
+        protected ButtonControlBase(string id)
+            : base(id) { }
 
         protected override DebugControlKind Kind => DebugControlKind.Button;
 
@@ -286,7 +305,8 @@ namespace DebugContracts
 
         public sealed override DebugControlResult TryInvoke()
         {
-            if (!Interactable) return NotInteractableResult();
+            if (!Interactable)
+                return NotInteractableResult();
 
             return OnInvoke();
         }
@@ -296,9 +316,8 @@ namespace DebugContracts
 
     public abstract class DialogControlBase : DebugControlBase
     {
-        protected DialogControlBase(string id) : base(id)
-        {
-        }
+        protected DialogControlBase(string id)
+            : base(id) { }
 
         protected override DebugControlKind Kind => DebugControlKind.Dialog;
 
@@ -306,7 +325,8 @@ namespace DebugContracts
 
         public sealed override DebugControlResult TryClose()
         {
-            if (!Interactable) return NotInteractableResult();
+            if (!Interactable)
+                return NotInteractableResult();
 
             return OnClose();
         }
@@ -316,7 +336,8 @@ namespace DebugContracts
 
     public abstract class SliderControlBase : DebugControlBase
     {
-        protected SliderControlBase(string id, SliderSpec spec, double initialValue) : base(id)
+        protected SliderControlBase(string id, SliderSpec spec, double initialValue)
+            : base(id)
         {
             SliderSpec = spec ?? throw new ArgumentNullException(nameof(spec));
 
@@ -324,14 +345,18 @@ namespace DebugContracts
             if (initialValue < spec.Min || initialValue > spec.Max)
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(initialValue), initialValue, "Initial value must be within the slider range.");
+                    nameof(initialValue),
+                    initialValue,
+                    "Initial value must be within the slider range."
+                );
             }
 
             Value = initialValue;
             ValueFormat = new DebugControlValueFormat(
                 new[] { "number" },
                 new[] { DebugControlValue.Of(spec.Min), DebugControlValue.Of(spec.Max) },
-                spec);
+                spec
+            );
         }
 
         public SliderSpec SliderSpec { get; }
@@ -350,7 +375,8 @@ namespace DebugContracts
 
         public sealed override DebugControlResult TrySetValue(JsonElement value)
         {
-            if (!Interactable) return NotInteractableResult();
+            if (!Interactable)
+                return NotInteractableResult();
 
             var result = TryNormalizeValue(value, SliderSpec, out var normalized);
             if (!result.Success)
@@ -363,22 +389,30 @@ namespace DebugContracts
             return DebugControlResult.Ok;
         }
 
-        protected virtual void OnValueApplied(double value)
-        {
-        }
+        protected virtual void OnValueApplied(double value) { }
 
-        protected static DebugControlResult TryNormalizeValue(JsonElement value, SliderSpec spec, out double result)
+        protected static DebugControlResult TryNormalizeValue(
+            JsonElement value,
+            SliderSpec spec,
+            out double result
+        )
         {
             result = 0;
 
-            if (spec is null) throw new ArgumentNullException(nameof(spec));
+            if (spec is null)
+                throw new ArgumentNullException(nameof(spec));
 
-            if (value.ValueKind != JsonValueKind.Number
+            if (
+                value.ValueKind != JsonValueKind.Number
                 || !value.TryGetDouble(out var number)
                 || double.IsNaN(number)
-                || double.IsInfinity(number))
+                || double.IsInfinity(number)
+            )
             {
-                return DebugControlResult.Fail(DebugControlErrorCodes.InvalidValue, "Value must be a finite number.");
+                return DebugControlResult.Fail(
+                    DebugControlErrorCodes.InvalidValue,
+                    "Value must be a finite number."
+                );
             }
 
             if (number < spec.Min || number > spec.Max)
@@ -386,14 +420,24 @@ namespace DebugContracts
                 return DebugControlResult.Fail(
                     DebugControlErrorCodes.InvalidValue,
                     string.Format(
-                        CultureInfo.InvariantCulture, "Value must be between {0} and {1}: {2}", spec.Min, spec.Max, number));
+                        CultureInfo.InvariantCulture,
+                        "Value must be between {0} and {1}: {2}",
+                        spec.Min,
+                        spec.Max,
+                        number
+                    )
+                );
             }
 
             if (spec.Step is > 0)
             {
-                var steps = Math.Round((number - spec.Min) / spec.Step.Value, MidpointRounding.AwayFromZero);
+                var steps = Math.Round(
+                    (number - spec.Min) / spec.Step.Value,
+                    MidpointRounding.AwayFromZero
+                );
                 number = spec.Min + steps * spec.Step.Value;
-                if (number > spec.Max) number = spec.Max;
+                if (number > spec.Max)
+                    number = spec.Max;
             }
 
             result = number;
@@ -403,11 +447,13 @@ namespace DebugContracts
 
     public abstract class ToggleControlBase : DebugControlBase
     {
-        private static readonly DebugControlValueFormat Format = new(
+        private static readonly DebugControlValueFormat _format = new(
             new[] { "boolean" },
-            new[] { DebugControlValue.Of(true), DebugControlValue.Of(false) });
+            new[] { DebugControlValue.Of(true), DebugControlValue.Of(false) }
+        );
 
-        protected ToggleControlBase(string id, bool initialValue = false) : base(id)
+        protected ToggleControlBase(string id, bool initialValue = false)
+            : base(id)
         {
             Value = initialValue;
         }
@@ -418,17 +464,21 @@ namespace DebugContracts
 
         protected override DebugControlOperations Operations => DebugControlOperations.SetValue;
 
-        protected override DebugControlValueFormat? ValueFormat => Format;
+        protected override DebugControlValueFormat? ValueFormat => _format;
 
         protected override JsonElement? CaptureValue() => DebugControlValue.Of(Value);
 
         public sealed override DebugControlResult TrySetValue(JsonElement value)
         {
-            if (!Interactable) return NotInteractableResult();
+            if (!Interactable)
+                return NotInteractableResult();
 
             if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
             {
-                return DebugControlResult.Fail(DebugControlErrorCodes.InvalidValue, "Value must be true or false.");
+                return DebugControlResult.Fail(
+                    DebugControlErrorCodes.InvalidValue,
+                    "Value must be true or false."
+                );
             }
 
             Value = value.GetBoolean();
@@ -436,20 +486,22 @@ namespace DebugContracts
             return DebugControlResult.Ok;
         }
 
-        protected virtual void OnValueApplied(bool value)
-        {
-        }
+        protected virtual void OnValueApplied(bool value) { }
     }
 
     public abstract class SelectControlBase : DebugControlBase
     {
-        protected SelectControlBase(string id, SelectSpec spec, string initialValue) : base(id)
+        protected SelectControlBase(string id, SelectSpec spec, string initialValue)
+            : base(id)
         {
             SelectSpec = spec ?? throw new ArgumentNullException(nameof(spec));
 
             if (!Contains(spec.Options, initialValue))
             {
-                throw new ArgumentException($"Initial value is not one of the options: {initialValue}", nameof(initialValue));
+                throw new ArgumentException(
+                    $"Initial value is not one of the options: {initialValue}",
+                    nameof(initialValue)
+                );
             }
 
             Value = initialValue;
@@ -457,7 +509,8 @@ namespace DebugContracts
             var examples = new List<JsonElement>();
             foreach (var option in spec.Options)
             {
-                if (examples.Count >= 2) break;
+                if (examples.Count >= 2)
+                    break;
                 examples.Add(DebugControlValue.Of(option));
             }
 
@@ -480,18 +533,24 @@ namespace DebugContracts
 
         public sealed override DebugControlResult TrySetValue(JsonElement value)
         {
-            if (!Interactable) return NotInteractableResult();
+            if (!Interactable)
+                return NotInteractableResult();
 
             if (value.ValueKind != JsonValueKind.String)
             {
-                return DebugControlResult.Fail(DebugControlErrorCodes.InvalidValue, "Value must be a string.");
+                return DebugControlResult.Fail(
+                    DebugControlErrorCodes.InvalidValue,
+                    "Value must be a string."
+                );
             }
 
             var selected = value.GetString()!;
             if (!Contains(SelectSpec.Options, selected))
             {
                 return DebugControlResult.Fail(
-                    DebugControlErrorCodes.InvalidValue, $"Value must be one of the options: {selected}");
+                    DebugControlErrorCodes.InvalidValue,
+                    $"Value must be one of the options: {selected}"
+                );
             }
 
             Value = selected;
@@ -499,9 +558,7 @@ namespace DebugContracts
             return DebugControlResult.Ok;
         }
 
-        protected virtual void OnValueApplied(string value)
-        {
-        }
+        protected virtual void OnValueApplied(string value) { }
 
         private static bool Contains(IReadOnlyList<string> options, string value)
         {
@@ -519,11 +576,13 @@ namespace DebugContracts
 
     public abstract class InputControlBase : DebugControlBase
     {
-        private static readonly DebugControlValueFormat Format = new(
+        private static readonly DebugControlValueFormat _format = new(
             new[] { "string", "number", "boolean" },
-            new[] { DebugControlValue.Of("text") });
+            new[] { DebugControlValue.Of("text") }
+        );
 
-        protected InputControlBase(string id, string initialValue = "") : base(id)
+        protected InputControlBase(string id, string initialValue = "")
+            : base(id)
         {
             Value = initialValue;
         }
@@ -534,13 +593,14 @@ namespace DebugContracts
 
         protected override DebugControlOperations Operations => DebugControlOperations.SetValue;
 
-        protected override DebugControlValueFormat? ValueFormat => Format;
+        protected override DebugControlValueFormat? ValueFormat => _format;
 
         protected override JsonElement? CaptureValue() => DebugControlValue.Of(Value);
 
         public sealed override DebugControlResult TrySetValue(JsonElement value)
         {
-            if (!Interactable) return NotInteractableResult();
+            if (!Interactable)
+                return NotInteractableResult();
 
             string text;
             switch (value.ValueKind)
@@ -554,7 +614,10 @@ namespace DebugContracts
                     text = value.GetRawText();
                     break;
                 default:
-                    return DebugControlResult.Fail(DebugControlErrorCodes.InvalidValue, "Value must be a string.");
+                    return DebugControlResult.Fail(
+                        DebugControlErrorCodes.InvalidValue,
+                        "Value must be a string."
+                    );
             }
 
             Value = text;
@@ -562,9 +625,7 @@ namespace DebugContracts
             return DebugControlResult.Ok;
         }
 
-        protected virtual void OnValueApplied(string value)
-        {
-        }
+        protected virtual void OnValueApplied(string value) { }
     }
 
     public interface IDebugControlRegistry
@@ -582,11 +643,14 @@ namespace DebugContracts
 
         public IDisposable Register(IDebugControl control)
         {
-            if (control is null) throw new ArgumentNullException(nameof(control));
+            if (control is null)
+                throw new ArgumentNullException(nameof(control));
 
             if (_controls.ContainsKey(control.Id))
             {
-                throw new InvalidOperationException($"A debug control is already registered: {control.Id}");
+                throw new InvalidOperationException(
+                    $"A debug control is already registered: {control.Id}"
+                );
             }
 
             _controls.Add(control.Id, control);
@@ -611,7 +675,10 @@ namespace DebugContracts
         private void Unregister(IDebugControl control)
         {
             // 解除後に同じ ID が別要素で再登録されていた場合は、そちらを消さない
-            if (_controls.TryGetValue(control.Id, out var current) && ReferenceEquals(current, control))
+            if (
+                _controls.TryGetValue(control.Id, out var current)
+                && ReferenceEquals(current, control)
+            )
             {
                 _controls.Remove(control.Id);
             }

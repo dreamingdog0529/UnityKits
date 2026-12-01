@@ -6,17 +6,18 @@ namespace SignalRouter.Contracts.Tests;
 public sealed class FailureMatrixTests
 {
     [Test]
-    public void BeforeBaseBlobOrE1Durable_RecordingAnswersOpenFailed()
+    public void BeforeBaseBlobOrE1DurableRecordingAnswersOpenFailed()
     {
         // 行です。「base blob / E1 の永続化より前」―「OpenFailed。孤児の blob は GC の対象になります」。
         var facts = new EvidenceFixture().Open().Build(baseSnapshotDurable: false);
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.OpenFailed));
+            Is.EqualTo(RecordingOutcome.OpenFailed)
+        );
     }
 
     [Test]
-    public void AfterE2BeforeE3_NoEffectOccurredAndArtifactIsIncompleteOrInterrupted()
+    public void AfterE2BeforeE3NoEffectOccurredAndArtifactIsIncompleteOrInterrupted()
     {
         // 行です。「E2 のあと、E3 より前」―「エフェクトは起きていません（E3 が許可です）」／
         // 「アーティファクトは Incomplete／Interrupted」。
@@ -26,16 +27,18 @@ public sealed class FailureMatrixTests
         Assert.That(classification.ReaderOutcome, Is.EqualTo(InteractionOutcome.OutcomeUnknown));
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(interrupted).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
 
         var selfDeclaredComplete = new EvidenceFixture().Open().Admit("r1").Close().Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(selfDeclaredComplete).Outcome,
-            Is.Not.EqualTo(RecordingOutcome.Completed));
+            Is.Not.EqualTo(RecordingOutcome.Completed)
+        );
     }
 
     [Test]
-    public void AfterE3BeforeE4_OutcomeUnknownAndStrictReplayStopsBeforeThisEffect()
+    public void AfterE3BeforeE4OutcomeUnknownAndStrictReplayStopsBeforeThisEffect()
     {
         // 行です。「E3 のあと、E4 より前」―「OutcomeUnknown」／「厳密な再生は、この
         // エフェクトの前に止まります」。
@@ -46,11 +49,14 @@ public sealed class FailureMatrixTests
 
         var hazard = EvidenceSemantics.ScanStaticReplayHazards(facts).Single();
         Assert.That(hazard.Kind, Is.EqualTo(StaticReplayHazardKind.OutcomeUnknownShape));
-        Assert.That(hazard.Position, Is.EqualTo(new EvidenceFixture().Open().Admit("r1").Permit("r1").SequenceOfPermit("r1")));
+        Assert.That(
+            hazard.Position,
+            Is.EqualTo(new EvidenceFixture().Open().Admit("r1").Permit("r1").SequenceOfPermit("r1"))
+        );
     }
 
     [Test]
-    public void EffectDoneE4AppendFails_RecordingAloneFails()
+    public void EffectDoneE4AppendFailsRecordingAloneFails()
     {
         // 行です。「エフェクトが終わって、E4 の追加が失敗（sink の障害）」―記録の列は、
         // 「書けるならアーティファクトは Incomplete(SinkFault)、そうでなければ Interrupted」です。
@@ -64,16 +70,18 @@ public sealed class FailureMatrixTests
             .Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(writable).Outcome,
-            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.SinkFault)));
+            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.SinkFault))
+        );
 
         var unwritable = new EvidenceFixture().Open().Admit("r1").Permit("r1").Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(unwritable).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
     }
 
     [Test]
-    public void AfterE4BeforeE7_TerminalKnownButArtifactInterrupted()
+    public void AfterE4BeforeE7TerminalKnownButArtifactInterrupted()
     {
         // 行です。「E4 のあと、E7 より前」―「ターミナルは分かっていて問い合わせできます」／
         // 「アーティファクトは Interrupted（閉じられていません）」。記録の失敗が、インタラクションの
@@ -89,11 +97,12 @@ public sealed class FailureMatrixTests
         Assert.That(classification.ReaderOutcome, Is.EqualTo(InteractionOutcome.Succeeded));
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
     }
 
     [Test]
-    public void E7WriteFault_ReaderInfersInterrupted()
+    public void E7WriteFaultReaderInfersInterrupted()
     {
         // 行です。「E7 の書き込みの障害」―「Completed にはなりません。リーダーは Interrupted と推測します」。
         var facts = new EvidenceFixture()
@@ -105,18 +114,23 @@ public sealed class FailureMatrixTests
 
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
     }
 
     [Test]
-    public void PreEffectCancel_IsReplayableWithPhaseBeforeEffect()
+    public void PreEffectCancelIsReplayableWithPhaseBeforeEffect()
     {
         // 行です。「エフェクト前のキャンセル」―「phase = BeforeEffect で Cancelled」／
         // 「合成したキャンセル済みトークンで再生できます」（停止候補はありません）。
         var facts = new EvidenceFixture()
             .Open()
             .Admit("r1")
-            .Terminal("r1", InteractionOutcome.Cancelled, cancellationPhase: CancellationPhase.BeforeEffect)
+            .Terminal(
+                "r1",
+                InteractionOutcome.Cancelled,
+                cancellationPhase: CancellationPhase.BeforeEffect
+            )
             .Close()
             .Build();
 
@@ -126,11 +140,12 @@ public sealed class FailureMatrixTests
         Assert.That(EvidenceSemantics.ScanStaticReplayHazards(facts), Is.Empty);
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(facts).Outcome,
-            Is.EqualTo(RecordingOutcome.Completed));
+            Is.EqualTo(RecordingOutcome.Completed)
+        );
     }
 
     [Test]
-    public void MidEffectCancel_IsIncomparableCancellationTimingAtThatEntry()
+    public void MidEffectCancelIsIncomparableCancellationTimingAtThatEntry()
     {
         // 行です。「エフェクトの途中のキャンセル」―「ターミナルが分かることもあります（Cancelled で、
         // phase = DuringEffect）」／「そのエントリで Incomparable(CancellationTiming)」。
@@ -138,7 +153,11 @@ public sealed class FailureMatrixTests
             .Open()
             .Admit("r1")
             .Permit("r1")
-            .Terminal("r1", InteractionOutcome.Cancelled, cancellationPhase: CancellationPhase.DuringEffect)
+            .Terminal(
+                "r1",
+                InteractionOutcome.Cancelled,
+                cancellationPhase: CancellationPhase.DuringEffect
+            )
             .Build();
 
         var classification = EvidenceSemantics.ClassifyInteractions(facts)[0];
@@ -149,7 +168,7 @@ public sealed class FailureMatrixTests
     }
 
     [Test]
-    public void ExternalMutationDuringActiveInteraction_MarksContaminationAndStopsBeforeTheEffect()
+    public void ExternalMutationDuringActiveInteractionMarksContaminationAndStopsBeforeTheEffect()
     {
         // 行です。「実行中のインタラクションのあいだの外部の変更」―「インタラクションには汚染の
         // 印が付き、結果は自身の証拠によります」／「E5 の区間です。厳密な再生は、汚染された
@@ -166,7 +185,8 @@ public sealed class FailureMatrixTests
         Assert.That(
             classification.ReaderOutcome,
             Is.EqualTo(InteractionOutcome.Succeeded),
-            "outcome stays per the interaction's own evidence");
+            "outcome stays per the interaction's own evidence"
+        );
         Assert.That(classification.StrictReplayStopsBeforeEffect, Is.True);
 
         // 方針の別の形です。バリアがアーティファクトを Incomplete(ExternalMutation) で終わらせます。
@@ -181,11 +201,12 @@ public sealed class FailureMatrixTests
             .Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(terminated).Outcome,
-            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.ExternalMutation)));
+            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.ExternalMutation))
+        );
     }
 
     [Test]
-    public void RuntimeCrash_ArtifactInterruptedUnlessE7WasDurable()
+    public void RuntimeCrashArtifactInterruptedUnlessE7WasDurable()
     {
         // 行です。「ランタイムのクラッシュ」―記録の列は「E7 が永続化されていなければ、アーティファクトは
         // Interrupted」です。インタラクションの保持や問い合わせは、カーネルの動きです。
@@ -197,7 +218,8 @@ public sealed class FailureMatrixTests
             .Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(withoutClose).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
 
         var withClose = new EvidenceFixture()
             .Open()
@@ -208,11 +230,12 @@ public sealed class FailureMatrixTests
             .Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(withClose).Outcome,
-            Is.EqualTo(RecordingOutcome.Completed));
+            Is.EqualTo(RecordingOutcome.Completed)
+        );
     }
 
     [Test]
-    public void IncarnationChange_ClosesIncompleteIncarnationChangedIfWritableElseInterrupted()
+    public void IncarnationChangeClosesIncompleteIncarnationChangedIfWritableElseInterrupted()
     {
         // 行です。「Incarnation の変更」―記録の列は「古い incarnation に結びついた記録は、書けるなら
         // Incomplete(IncarnationChanged) で閉じて、そうでなければ Interrupted」です。
@@ -223,16 +246,18 @@ public sealed class FailureMatrixTests
             .Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(writable).Outcome,
-            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.IncarnationChanged)));
+            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.IncarnationChanged))
+        );
 
         var unwritable = new EvidenceFixture().Open().Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(unwritable).Outcome,
-            Is.EqualTo(RecordingOutcome.Interrupted));
+            Is.EqualTo(RecordingOutcome.Interrupted)
+        );
     }
 
     [Test]
-    public void CapacityExhaustion_BothColumnsCarryTheirReservedCodes()
+    public void CapacityExhaustionBothColumnsCarryTheirReservedCodes()
     {
         // 行です。「容量の使い切り」―「新しい受け付けは拒否されます
         // （Rejected(CapacityExhausted)）」／「記録の方針によります。
@@ -247,6 +272,7 @@ public sealed class FailureMatrixTests
             .Build();
         Assert.That(
             EvidenceSemantics.ClassifyArtifact(sizeLimited).Outcome,
-            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.SizeLimit)));
+            Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.SizeLimit))
+        );
     }
 }

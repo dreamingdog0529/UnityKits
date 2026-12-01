@@ -10,17 +10,24 @@ namespace SignalRouter.Contracts
             LogicalOrder logicalOrder,
             SourceRevision watermark,
             ContentId beforeView,
-            bool reusedCheckpointBlob)
+            bool reusedCheckpointBlob
+        )
             : base(sequence)
         {
             if (requestId.IsDefault)
             {
-                throw new ArgumentException("E3 requires a non-default RequestId.", nameof(requestId));
+                throw new ArgumentException(
+                    "E3 requires a non-default RequestId.",
+                    nameof(requestId)
+                );
             }
 
             if (beforeView.IsDefault)
             {
-                throw new ArgumentException("E3 requires a non-default before-view ContentId.", nameof(beforeView));
+                throw new ArgumentException(
+                    "E3 requires a non-default before-view ContentId.",
+                    nameof(beforeView)
+                );
             }
 
             RequestId = requestId;

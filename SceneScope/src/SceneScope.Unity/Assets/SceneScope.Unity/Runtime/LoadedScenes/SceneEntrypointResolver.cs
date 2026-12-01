@@ -18,9 +18,11 @@ namespace SceneScope
                 foreach (var scope in root.GetComponentsInChildren<LifetimeScope>(true))
                 {
                     var container = scope.Container;
-                    if (container == null) continue;
+                    if (container == null)
+                        continue;
                     var entrypoint = container.ResolveOrDefault<SceneEntrypoint>();
-                    if (entrypoint != null) return entrypoint;
+                    if (entrypoint != null)
+                        return entrypoint;
                 }
             }
 

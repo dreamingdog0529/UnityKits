@@ -33,10 +33,13 @@ namespace DebugContracts
             DebugEntityPosition? position = null,
             double? life = null,
             double? maxLife = null,
-            string? state = null)
+            string? state = null
+        )
         {
-            if (id is null) throw new ArgumentNullException(nameof(id));
-            if (kind is null) throw new ArgumentNullException(nameof(kind));
+            if (id is null)
+                throw new ArgumentNullException(nameof(id));
+            if (kind is null)
+                throw new ArgumentNullException(nameof(kind));
 
             DebugFiniteValue.Require(life, nameof(life));
             DebugFiniteValue.Require(maxLife, nameof(maxLife));
@@ -66,7 +69,8 @@ namespace DebugContracts
     {
         public DebugEntitiesState(IReadOnlyList<DebugEntityState> items)
         {
-            if (items is null) throw new ArgumentNullException(nameof(items));
+            if (items is null)
+                throw new ArgumentNullException(nameof(items));
 
             // 呼び出し側のリストを保持すると、構築後の変更で Count と Items が食い違うためコピーする
             var copy = new List<DebugEntityState>(items).AsReadOnly();
@@ -80,7 +84,8 @@ namespace DebugContracts
 
         public static DebugEntitiesState Capture(IDebugEntityRegistry registry)
         {
-            if (registry is null) throw new ArgumentNullException(nameof(registry));
+            if (registry is null)
+                throw new ArgumentNullException(nameof(registry));
 
             var items = new List<DebugEntityState>();
             foreach (var entity in registry.Entities)
@@ -117,11 +122,14 @@ namespace DebugContracts
 
         public IDisposable Register(IDebugEntity entity)
         {
-            if (entity is null) throw new ArgumentNullException(nameof(entity));
+            if (entity is null)
+                throw new ArgumentNullException(nameof(entity));
 
             if (_entities.ContainsKey(entity.Id))
             {
-                throw new InvalidOperationException($"A debug entity is already registered: {entity.Id}");
+                throw new InvalidOperationException(
+                    $"A debug entity is already registered: {entity.Id}"
+                );
             }
 
             _entities.Add(entity.Id, entity);
@@ -146,7 +154,10 @@ namespace DebugContracts
         private void Unregister(IDebugEntity entity)
         {
             // 解除後に同じ ID が別対象で再登録されていた場合は、そちらを消さない
-            if (_entities.TryGetValue(entity.Id, out var current) && ReferenceEquals(current, entity))
+            if (
+                _entities.TryGetValue(entity.Id, out var current)
+                && ReferenceEquals(current, entity)
+            )
             {
                 _entities.Remove(entity.Id);
             }

@@ -40,9 +40,7 @@ public sealed class CompressedSaveBackend : ISaveBackend
     // ときは、CompressionLevel.Optimal を明示的に渡してください。保存形式はレベルに依存しませんので、
     // どちらのレベルで書いたセーブも、あとから読む側がどちらのレベルで作られていても往復できます。
     public CompressedSaveBackend(ISaveBackend inner)
-        : this(inner, CompressionLevel.Fastest)
-    {
-    }
+        : this(inner, CompressionLevel.Fastest) { }
 
     public CompressedSaveBackend(ISaveBackend inner, CompressionLevel compressionLevel)
     {
@@ -55,7 +53,8 @@ public sealed class CompressedSaveBackend : ISaveBackend
     public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
     {
         var bundle = await _inner.ReadAsync(cancellationToken).ConfigureAwait(false);
-        if (bundle is null) return null;
+        if (bundle is null)
+            return null;
 
         var documents = new Dictionary<string, byte[]>(bundle.Documents.Count);
         foreach (var pair in bundle.Documents)
@@ -64,9 +63,13 @@ public sealed class CompressedSaveBackend : ISaveBackend
         return new SaveBundle(bundle.FormatVersion, documents);
     }
 
-    public async ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
+    public async ValueTask WriteAsync(
+        SaveBundle bundle,
+        CancellationToken cancellationToken = default
+    )
     {
-        if (bundle is null) throw new ArgumentNullException(nameof(bundle));
+        if (bundle is null)
+            throw new ArgumentNullException(nameof(bundle));
 
         // 入力の配列は呼び出し側のものです（SaveSession が clean な状態のバイト列としてキャッシュして
         // います）ので、書き込み経路では新しい配列へ圧縮します。使い回すのはディクショナリだけです。
@@ -75,7 +78,9 @@ public sealed class CompressedSaveBackend : ISaveBackend
         foreach (var pair in bundle.Documents)
             documents[pair.Key] = Compress(pair.Value);
 
-        await _inner.WriteAsync(new SaveBundle(bundle.FormatVersion, documents), cancellationToken).ConfigureAwait(false);
+        await _inner
+            .WriteAsync(new SaveBundle(bundle.FormatVersion, documents), cancellationToken)
+            .ConfigureAwait(false);
 
         documents.Clear();
         Volatile.Write(ref _writeScratch, documents);
@@ -86,10 +91,14 @@ public sealed class CompressedSaveBackend : ISaveBackend
     // 宣言された長さが 0 のときに末尾の余分なバイトを拒む Decompress の扱いと揃えてあります。
     internal byte[] Compress(byte[] plaintext)
     {
-        if (plaintext is null) throw new ArgumentNullException(nameof(plaintext));
+        if (plaintext is null)
+            throw new ArgumentNullException(nameof(plaintext));
         if ((uint)plaintext.Length > MaxUncompressedLength)
-            throw new ArgumentOutOfRangeException(nameof(plaintext), plaintext.Length,
-                $"Plaintext length must be between 0 and {MaxUncompressedLength} bytes.");
+            throw new ArgumentOutOfRangeException(
+                nameof(plaintext),
+                plaintext.Length,
+                $"Plaintext length must be between 0 and {MaxUncompressedLength} bytes."
+            );
 
         if (plaintext.Length == 0)
         {
@@ -112,18 +121,22 @@ public sealed class CompressedSaveBackend : ISaveBackend
 
     internal static byte[] Decompress(string documentKey, byte[] payload)
     {
-        if (payload is null) throw new ArgumentNullException(nameof(payload));
+        if (payload is null)
+            throw new ArgumentNullException(nameof(payload));
         if (payload.Length < HeaderSize)
             throw new InvalidDataException(
-                $"Compressed document '{documentKey}' payload is too short ({payload.Length} bytes, minimum {HeaderSize}).");
+                $"Compressed document '{documentKey}' payload is too short ({payload.Length} bytes, minimum {HeaderSize})."
+            );
         if (payload[0] != FormatTag)
             throw new InvalidDataException(
-                $"Compressed document '{documentKey}' has an unrecognized format tag (0x{payload[0]:X2}).");
+                $"Compressed document '{documentKey}' has an unrecognized format tag (0x{payload[0]:X2})."
+            );
 
         var uncompressedLength = BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(1, 4));
         if (uncompressedLength > MaxUncompressedLength)
             throw new InvalidDataException(
-                $"Compressed document '{documentKey}' claims an uncompressed length of {uncompressedLength} bytes, which exceeds the {MaxUncompressedLength}-byte safety cap.");
+                $"Compressed document '{documentKey}' claims an uncompressed length of {uncompressedLength} bytes, which exceeds the {MaxUncompressedLength}-byte safety cap."
+            );
 
         var result = new byte[uncompressedLength];
         if (uncompressedLength == 0)
@@ -131,30 +144,39 @@ public sealed class CompressedSaveBackend : ISaveBackend
             // 長さ 0 のペイロードに deflate の本体が付いていたら壊れているものとして扱います。
             if (payload.Length != HeaderSize)
                 throw new InvalidDataException(
-                    $"Compressed document '{documentKey}' has uncompressed length 0 but carries {payload.Length - HeaderSize} trailing bytes.");
+                    $"Compressed document '{documentKey}' has uncompressed length 0 but carries {payload.Length - HeaderSize} trailing bytes."
+                );
             return result;
         }
 
-        using var input = new MemoryStream(payload, HeaderSize, payload.Length - HeaderSize, writable: false);
+        using var input = new MemoryStream(
+            payload,
+            HeaderSize,
+            payload.Length - HeaderSize,
+            writable: false
+        );
         using var deflate = new DeflateStream(input, CompressionMode.Decompress);
         var totalRead = 0;
         while (totalRead < result.Length)
         {
             var n = deflate.Read(result, totalRead, result.Length - totalRead);
-            if (n == 0) break;
+            if (n == 0)
+                break;
             totalRead += n;
         }
 
         if (totalRead != result.Length)
             throw new InvalidDataException(
-                $"Compressed document '{documentKey}' inflated to {totalRead} bytes, expected {result.Length}.");
+                $"Compressed document '{documentKey}' inflated to {totalRead} bytes, expected {result.Length}."
+            );
 
         // ストリームを最後まで読み切ったかを確認します：膨らんだバイトが余るようなら、保存された
         // 長さが間違っているか、ペイロードに余計なデータがくっついているということです。
         Span<byte> overflow = stackalloc byte[1];
         if (deflate.Read(overflow) != 0)
             throw new InvalidDataException(
-                $"Compressed document '{documentKey}' produced more than the declared {result.Length} uncompressed bytes.");
+                $"Compressed document '{documentKey}' produced more than the declared {result.Length} uncompressed bytes."
+            );
 
         return result;
     }
@@ -203,15 +225,18 @@ public sealed class CompressedSaveBackend : ISaveBackend
             ThrowIfDisposed();
         }
 
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override int Read(byte[] buffer, int offset, int count) =>
+            throw new NotSupportedException();
 
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) =>
+            throw new NotSupportedException();
 
         public override void SetLength(long value) => throw new NotSupportedException();
 
         public override void Write(byte[] buffer, int offset, int count)
         {
-            if (buffer is null) throw new ArgumentNullException(nameof(buffer));
+            if (buffer is null)
+                throw new ArgumentNullException(nameof(buffer));
             if ((uint)offset > (uint)buffer.Length || (uint)count > (uint)(buffer.Length - offset))
                 throw new ArgumentOutOfRangeException(nameof(offset));
 
@@ -252,7 +277,8 @@ public sealed class CompressedSaveBackend : ISaveBackend
         private void EnsureCapacity(int additionalLength)
         {
             var required = _length + additionalLength;
-            if ((uint)required <= (uint)_buffer.Length) return;
+            if ((uint)required <= (uint)_buffer.Length)
+                return;
 
             var newCapacity = Math.Max(required, _buffer.Length * 2);
             var newBuffer = ArrayPool<byte>.Shared.Rent(newCapacity);
@@ -263,7 +289,8 @@ public sealed class CompressedSaveBackend : ISaveBackend
 
         private void ThrowIfDisposed()
         {
-            if (_disposed) throw new ObjectDisposedException(nameof(PooledWriteStream));
+            if (_disposed)
+                throw new ObjectDisposedException(nameof(PooledWriteStream));
         }
     }
 }

@@ -5,25 +5,28 @@ namespace SceneScope.Tests.EditMode
 {
     public class SceneNavigatorPreservedTests
     {
-        static readonly SceneReference SceneA = new BuiltinSceneReference("FakeA");
-        static readonly SceneReference SceneB = new BuiltinSceneReference("FakeB");
-        static readonly SceneReference SceneC = new BuiltinSceneReference("FakeC");
+        static readonly SceneReference _sceneA = new BuiltinSceneReference("FakeA");
+        static readonly SceneReference _sceneB = new BuiltinSceneReference("FakeB");
+        static readonly SceneReference _sceneC = new BuiltinSceneReference("FakeC");
 
-        FakeSceneLoader loader;
-        FakeSceneEntrypoint entryA;
-        FakeSceneEntrypoint entryB;
-        FakeSceneEntrypoint entryC;
-        SceneNavigator navigator;
+        FakeSceneLoader _loader;
+        FakeSceneEntrypoint _entryA;
+        FakeSceneEntrypoint _entryB;
+        FakeSceneEntrypoint _entryC;
+        SceneNavigator _navigator;
 
         [SetUp]
         public void SetUp()
         {
-            loader = new FakeSceneLoader();
-            entryA = new FakeSceneEntrypoint();
-            entryB = new FakeSceneEntrypoint();
-            entryC = new FakeSceneEntrypoint();
-            loader.Register(SceneA, entryA).Register(SceneB, entryB).Register(SceneC, entryC);
-            navigator = new SceneNavigator(loader);
+            _loader = new FakeSceneLoader();
+            _entryA = new FakeSceneEntrypoint();
+            _entryB = new FakeSceneEntrypoint();
+            _entryC = new FakeSceneEntrypoint();
+            _loader
+                .Register(_sceneA, _entryA)
+                .Register(_sceneB, _entryB)
+                .Register(_sceneC, _entryC);
+            _navigator = new SceneNavigator(_loader);
         }
 
         static void Run(UniTask task) => task.GetAwaiter().GetResult();
@@ -31,18 +34,22 @@ namespace SceneScope.Tests.EditMode
         [Test]
         public void PushSameSceneAfterPreservingPop_ReusesEntryWithNewParameter()
         {
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneA));
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB, "first"));
-            Run(navigator.PopAsync(SceneLayer.Overlay));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneA));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB, "first"));
+            Run(_navigator.PopAsync(SceneLayer.Overlay));
 
-            Assert.NotNull(loader.FindLoaded(SceneB), "The popped scene is preserved loaded.");
-            Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
+            Assert.NotNull(_loader.FindLoaded(_sceneB), "The popped scene is preserved loaded.");
+            Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
 
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB, "second"));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB, "second"));
 
-            Assert.AreEqual(1, loader.LoadCounts[SceneB], "The preserved scene must not be loaded again.");
-            Assert.AreEqual(2, navigator.Layer(SceneLayer.Overlay).Depth);
-            var context = entryB.EnterContexts[^1];
+            Assert.AreEqual(
+                1,
+                _loader.LoadCounts[_sceneB],
+                "The preserved scene must not be loaded again."
+            );
+            Assert.AreEqual(2, _navigator.Layer(SceneLayer.Overlay).Depth);
+            var context = _entryB.EnterContexts[^1];
             Assert.AreEqual(SceneTransitionMode.Push, context.Mode);
             Assert.AreEqual("second", context.Param, "The re-push enters with the new parameter.");
         }
@@ -50,45 +57,55 @@ namespace SceneScope.Tests.EditMode
         [Test]
         public void ResetTo_UnloadsPreservedEntries()
         {
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneA));
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB));
-            Run(navigator.PopAsync(SceneLayer.Overlay));
-            Assert.NotNull(loader.FindLoaded(SceneB));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneA));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB));
+            Run(_navigator.PopAsync(SceneLayer.Overlay));
+            Assert.NotNull(_loader.FindLoaded(_sceneB));
 
-            Run(navigator.ResetToAsync(SceneLayer.Overlay, SceneC));
+            Run(_navigator.ResetToAsync(SceneLayer.Overlay, _sceneC));
 
-            Assert.IsNull(loader.FindLoaded(SceneB), "ResetTo unloads the layer's preserved scenes.");
-            Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
+            Assert.IsNull(
+                _loader.FindLoaded(_sceneB),
+                "ResetTo unloads the layer's preserved scenes."
+            );
+            Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
         }
 
         [Test]
         public void ClearHistory_UnloadsPreservedEntries()
         {
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneA));
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB));
-            Run(navigator.PopAsync(SceneLayer.Overlay));
-            Assert.NotNull(loader.FindLoaded(SceneB));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneA));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB));
+            Run(_navigator.PopAsync(SceneLayer.Overlay));
+            Assert.NotNull(_loader.FindLoaded(_sceneB));
 
-            Run(navigator.ClearHistoryAsync(SceneLayer.Overlay));
+            Run(_navigator.ClearHistoryAsync(SceneLayer.Overlay));
 
-            Assert.IsNull(loader.FindLoaded(SceneB), "ClearHistory unloads the layer's preserved scenes.");
-            Assert.NotNull(loader.FindLoaded(SceneA), "The top entry is untouched.");
-            Assert.AreEqual(1, navigator.Layer(SceneLayer.Overlay).Depth);
+            Assert.IsNull(
+                _loader.FindLoaded(_sceneB),
+                "ClearHistory unloads the layer's preserved scenes."
+            );
+            Assert.NotNull(_loader.FindLoaded(_sceneA), "The top entry is untouched.");
+            Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
         }
 
         [Test]
         public void CloseLayer_PreservesEntryForLaterReuse()
         {
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB, "first"));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB, "first"));
 
-            Assert.IsTrue(Run(navigator.TryBackAsync(SceneLayer.Overlay)));
-            Assert.AreEqual(0, navigator.Layer(SceneLayer.Overlay).Depth);
-            Assert.NotNull(loader.FindLoaded(SceneB), "Closing the layer preserves its scene.");
+            Assert.IsTrue(Run(_navigator.TryBackAsync(SceneLayer.Overlay)));
+            Assert.AreEqual(0, _navigator.Layer(SceneLayer.Overlay).Depth);
+            Assert.NotNull(_loader.FindLoaded(_sceneB), "Closing the layer preserves its scene.");
 
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB, "second"));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB, "second"));
 
-            Assert.AreEqual(1, loader.LoadCounts[SceneB], "The preserved scene is reused, not reloaded.");
-            Assert.AreEqual("second", entryB.EnterContexts[^1].Param);
+            Assert.AreEqual(
+                1,
+                _loader.LoadCounts[_sceneB],
+                "The preserved scene is reused, not reloaded."
+            );
+            Assert.AreEqual("second", _entryB.EnterContexts[^1].Param);
         }
 
         static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();

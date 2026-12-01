@@ -1,5 +1,4 @@
 <Project>
-
   <PropertyGroup>
     <!-- NuGet Packaging -->
     <Authors>dreamingdog0529</Authors>
@@ -11,5 +10,8 @@
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\.local-feed</PackageOutputPath>
   </PropertyGroup>
 
-
+  <PropertyGroup>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
 </Project>

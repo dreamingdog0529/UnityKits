@@ -22,6 +22,10 @@ namespace SignalRouter.Replay
     {
         bool CanResolve(SecretReference reference);
 
-        bool TryResolve(SecretReference reference, ArgumentDigest expectedDigest, out FieldValue value);
+        bool TryResolve(
+            SecretReference reference,
+            ArgumentDigest expectedDigest,
+            out FieldValue value
+        );
     }
 }

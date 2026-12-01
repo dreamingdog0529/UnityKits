@@ -16,7 +16,8 @@ namespace UnityKits.Movement
             GroundInfo ground,
             MotorSettings settings,
             bool velocityOverrideActive,
-            bool locomotionOwnedVelocity)
+            bool locomotionOwnedVelocity
+        )
         {
             DeltaTime = deltaTime;
             Input = input;
@@ -117,21 +118,13 @@ namespace UnityKits.Movement
             }
         }
 
-        public virtual void OnAttach()
-        {
-        }
+        public virtual void OnAttach() { }
 
-        public virtual void OnDetach()
-        {
-        }
+        public virtual void OnDetach() { }
 
-        protected virtual void OnEnabled()
-        {
-        }
+        protected virtual void OnEnabled() { }
 
-        protected virtual void OnDisabled()
-        {
-        }
+        protected virtual void OnDisabled() { }
 
         // このステップの速度を自分が決めたいかどうか。
         public virtual bool WantsVelocityOwnership => false;
@@ -141,34 +134,25 @@ namespace UnityKits.Movement
             return new AbilityVelocity(step.CurrentVelocity, false);
         }
 
-        public virtual void OnStepStart(in AbilityStep step)
-        {
-        }
+        public virtual void OnStepStart(in AbilityStep step) { }
 
         // 速度とは別枠の変位を足すための口。ルートモーションと同じ列に並ぶ。
-        public virtual void AccumulateDisplacement(in AbilityStep step, ref Vector3 displacement)
-        {
-        }
+        public virtual void AccumulateDisplacement(
+            in AbilityStep step,
+            ref Vector3 displacement
+        ) { }
 
-        public virtual void OnGroundedChanged(bool grounded)
-        {
-        }
+        public virtual void OnGroundedChanged(bool grounded) { }
 
         // テレポートで位置が飛んだときに呼ばれる。位置の連続を前提にした
         // 予約などは、ここで捨てる。有効かどうかに関わらず届く知らせで、
         // 無効の間に残った予約が再有効化のときに発火しないようにするためのもの。
-        public virtual void OnTeleported()
-        {
-        }
+        public virtual void OnTeleported() { }
 
         // Launch や上向きの外力で、自分の意思とは別に地面から引き離された
         // ときに呼ばれる。有効なアビリティにだけ届く。
-        public virtual void OnImpulseDeparture()
-        {
-        }
+        public virtual void OnImpulseDeparture() { }
 
-        public virtual void OnStepEnd(in AbilityStep step)
-        {
-        }
+        public virtual void OnStepEnd(in AbilityStep step) { }
     }
 }

@@ -10,38 +10,45 @@ namespace MasterSheet.GoogleSync;
 
 public static class GoogleSheetsAuth
 {
-    static readonly ConcurrentDictionary<string, Task<SheetsService>> SharedServices = new();
+    static readonly ConcurrentDictionary<string, Task<SheetsService>> _sharedServices = new();
 
-    public static async Task<SheetsService> CreateServiceAsync(GoogleAuthOptions options, CancellationToken cancellationToken)
+    public static async Task<SheetsService> CreateServiceAsync(
+        GoogleAuthOptions options,
+        CancellationToken cancellationToken
+    )
     {
-        var credential = await GoogleCredentialFactory.CreateAsync(
-            options,
-            GoogleOAuthClientAuth.SheetsAndDriveScopes,
-            cancellationToken).ConfigureAwait(false);
+        var credential = await GoogleCredentialFactory
+            .CreateAsync(options, GoogleOAuthClientAuth.SheetsAndDriveScopes, cancellationToken)
+            .ConfigureAwait(false);
 
-        return new SheetsService(new BaseClientService.Initializer
-        {
-            HttpClientInitializer = credential,
-            ApplicationName = options.ApplicationName,
-        });
+        return new SheetsService(
+            new BaseClientService.Initializer
+            {
+                HttpClientInitializer = credential,
+                ApplicationName = options.ApplicationName,
+            }
+        );
     }
 
-    public static async Task<SheetsService> GetOrCreateSharedAsync(GoogleAuthOptions options, CancellationToken cancellationToken)
+    public static async Task<SheetsService> GetOrCreateSharedAsync(
+        GoogleAuthOptions options,
+        CancellationToken cancellationToken
+    )
     {
         if (options == null)
         {
             throw new ArgumentNullException(nameof(options));
         }
 
-        if (SharedServices.TryGetValue(options.CacheKey, out var existing))
+        if (_sharedServices.TryGetValue(options.CacheKey, out var existing))
         {
             return await existing.ConfigureAwait(false);
         }
 
         var created = CreateServiceAsync(options, cancellationToken);
-        if (!SharedServices.TryAdd(options.CacheKey, created))
+        if (!_sharedServices.TryAdd(options.CacheKey, created))
         {
-            return await SharedServices[options.CacheKey].ConfigureAwait(false);
+            return await _sharedServices[options.CacheKey].ConfigureAwait(false);
         }
 
         try
@@ -50,10 +57,10 @@ public static class GoogleSheetsAuth
         }
         catch
         {
-            SharedServices.TryRemove(options.CacheKey, out _);
+            _sharedServices.TryRemove(options.CacheKey, out _);
             throw;
         }
     }
 
-    public static void ClearSharedCache() => SharedServices.Clear();
+    public static void ClearSharedCache() => _sharedServices.Clear();
 }

@@ -5,7 +5,7 @@ namespace UnityKits.Movement.NavMesh.Tests
 {
     public sealed class PathFollowerTests
     {
-        private static readonly Vector3[] Corners =
+        private static readonly Vector3[] _corners =
         {
             new Vector3(0f, 0f, 0f),
             new Vector3(5f, 0f, 0f),
@@ -15,7 +15,7 @@ namespace UnityKits.Movement.NavMesh.Tests
         private static PathFollower CreateFollower()
         {
             var follower = new PathFollower();
-            follower.SetPath(Corners);
+            follower.SetPath(_corners);
             return follower;
         }
 
@@ -63,7 +63,10 @@ namespace UnityKits.Movement.NavMesh.Tests
         {
             var follower = CreateFollower();
 
-            Assert.That(follower.RemainingDistance(new Vector3(0f, 0f, 0f)), Is.EqualTo(10f).Within(0.01f));
+            Assert.That(
+                follower.RemainingDistance(new Vector3(0f, 0f, 0f)),
+                Is.EqualTo(10f).Within(0.01f)
+            );
         }
 
         [Test]
@@ -71,7 +74,10 @@ namespace UnityKits.Movement.NavMesh.Tests
         {
             var follower = CreateFollower();
 
-            Assert.That(follower.RemainingDistance(new Vector3(0f, 1f, 0f)), Is.EqualTo(10f).Within(0.01f));
+            Assert.That(
+                follower.RemainingDistance(new Vector3(0f, 1f, 0f)),
+                Is.EqualTo(10f).Within(0.01f)
+            );
         }
 
         [Test]

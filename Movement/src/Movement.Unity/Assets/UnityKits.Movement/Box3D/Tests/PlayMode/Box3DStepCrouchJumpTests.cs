@@ -337,7 +337,8 @@ namespace UnityKits.Movement.Box3D.Tests
 
             var drift = new Vector2(
                 motor.transform.position.x - start.x,
-                motor.transform.position.z - start.z).magnitude;
+                motor.transform.position.z - start.z
+            ).magnitude;
             Assert.That(drift, Is.LessThan(0.1f));
             Assert.That(motor.IsGrounded, Is.True);
         }

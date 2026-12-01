@@ -2,7 +2,15 @@ namespace MasterSheet.Core;
 
 public sealed class MasterFieldMetadata
 {
-    public MasterFieldMetadata(string name, string description, string example, bool isPrimaryKey, bool isSecondaryKey, string typeLabel, MasterFieldValidation? validation = null)
+    public MasterFieldMetadata(
+        string name,
+        string description,
+        string example,
+        bool isPrimaryKey,
+        bool isSecondaryKey,
+        string typeLabel,
+        MasterFieldValidation? validation = null
+    )
     {
         Name = name;
         Description = description;

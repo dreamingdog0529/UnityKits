@@ -5,7 +5,10 @@ namespace SignalRouter.Contracts
 {
     public sealed class PredicateEvaluationResult
     {
-        public PredicateEvaluationResult(PredicateEvaluationOutcome outcome, ValueArray<ClauseEvaluation> clauses)
+        public PredicateEvaluationResult(
+            PredicateEvaluationOutcome outcome,
+            ValueArray<ClauseEvaluation> clauses
+        )
         {
             Outcome = outcome;
             Clauses = clauses;
@@ -24,7 +27,8 @@ namespace SignalRouter.Contracts
         public static PredicateEvaluationResult Evaluate(
             PredicateDefinition definition,
             IObservationLookup lookup,
-            PredicateStructuralBounds bounds)
+            PredicateStructuralBounds bounds
+        )
         {
             if (definition == null)
             {
@@ -47,16 +51,23 @@ namespace SignalRouter.Contracts
             foreach (var clause in definition.Clauses)
             {
                 var clauseVerdict = EvaluateExpression(clause.Expression, lookup, budget);
-                clauseReports.Add(new ClauseEvaluation(
-                    clause.Id.Value, "true", clauseVerdict.Render()));
+                clauseReports.Add(
+                    new ClauseEvaluation(clause.Id.Value, "true", clauseVerdict.Render())
+                );
                 verdict = Verdict.And(verdict, clauseVerdict);
             }
 
-            return new PredicateEvaluationResult(verdict.ToOutcome(), ValueArray<ClauseEvaluation>.From(clauseReports));
+            return new PredicateEvaluationResult(
+                verdict.ToOutcome(),
+                ValueArray<ClauseEvaluation>.From(clauseReports)
+            );
         }
 
         private static Verdict EvaluateExpression(
-            PredicateExpression expression, IObservationLookup lookup, StepBudget budget)
+            PredicateExpression expression,
+            IObservationLookup lookup,
+            StepBudget budget
+        )
         {
             if (!budget.TrySpend())
             {
@@ -90,7 +101,11 @@ namespace SignalRouter.Contracts
                     switch (answer.Kind)
                     {
                         case FieldLookupKind.Present:
-                            return CompareValue(answer.Value, comparison.Operator, comparison.Operand.Literal);
+                            return CompareValue(
+                                answer.Value,
+                                comparison.Operator,
+                                comparison.Operand.Literal
+                            );
                         case FieldLookupKind.Absent:
                             // 不在のフィールドは値を持ちません。等しいかどうかは偽で、等しくないかどうかは
                             // 真です。順序については、並べるものがありません。
@@ -110,21 +125,29 @@ namespace SignalRouter.Contracts
                     var answer = lookup.Lookup(match.Path);
                     switch (answer.Kind)
                     {
-                        case FieldLookupKind.Present when answer.Value.Kind == FieldValueKind.String:
+                        case FieldLookupKind.Present
+                            when answer.Value.Kind == FieldValueKind.String:
                         {
                             var subject = answer.Value.AsString;
                             var operand = match.Operand.Literal.AsString;
                             switch (match.Match)
                             {
                                 case StringMatchKind.Prefix:
-                                    return Verdict.Of(subject.StartsWith(operand, StringComparison.Ordinal));
+                                    return Verdict.Of(
+                                        subject.StartsWith(operand, StringComparison.Ordinal)
+                                    );
                                 case StringMatchKind.Suffix:
-                                    return Verdict.Of(subject.EndsWith(operand, StringComparison.Ordinal));
+                                    return Verdict.Of(
+                                        subject.EndsWith(operand, StringComparison.Ordinal)
+                                    );
                                 case StringMatchKind.Contains:
-                                    return Verdict.Of(subject.IndexOf(operand, StringComparison.Ordinal) >= 0);
+                                    return Verdict.Of(
+                                        subject.Contains(operand, StringComparison.Ordinal)
+                                    );
                                 default:
                                     throw new InvalidOperationException(
-                                        "Unknown string-match kind; construction validates the allowlist.");
+                                        "Unknown string-match kind; construction validates the allowlist."
+                                    );
                             }
                         }
 
@@ -142,7 +165,10 @@ namespace SignalRouter.Contracts
                     switch (answer.Kind)
                     {
                         case FieldLookupKind.Present:
-                            return CompareOrdered(((long)answer.Count).CompareTo(count.Operand), count.Operator);
+                            return CompareOrdered(
+                                ((long)answer.Count).CompareTo(count.Operand),
+                                count.Operator
+                            );
                         case FieldLookupKind.Absent:
                             return CompareOrdered(0L.CompareTo(count.Operand), count.Operator);
                         default:
@@ -152,13 +178,15 @@ namespace SignalRouter.Contracts
 
                 case BooleanExpression boolean:
                 {
-                    var combined = boolean.Operator == BooleanOperator.And ? Verdict.True() : Verdict.False();
+                    var combined =
+                        boolean.Operator == BooleanOperator.And ? Verdict.True() : Verdict.False();
                     foreach (var operand in boolean.Operands)
                     {
                         var next = EvaluateExpression(operand, lookup, budget);
-                        combined = boolean.Operator == BooleanOperator.And
-                            ? Verdict.And(combined, next)
-                            : Verdict.Or(combined, next);
+                        combined =
+                            boolean.Operator == BooleanOperator.And
+                                ? Verdict.And(combined, next)
+                                : Verdict.Or(combined, next);
                     }
 
                     return combined;
@@ -169,11 +197,16 @@ namespace SignalRouter.Contracts
 
                 default:
                     throw new InvalidOperationException(
-                        $"Unknown expression type {expression.GetType().Name}.");
+                        $"Unknown expression type {expression.GetType().Name}."
+                    );
             }
         }
 
-        private static Verdict CompareValue(FieldValue value, ComparisonOperator @operator, FieldValue operand)
+        private static Verdict CompareValue(
+            FieldValue value,
+            ComparisonOperator @operator,
+            FieldValue operand
+        )
         {
             if (value.Kind == FieldValueKind.Null)
             {
@@ -195,7 +228,9 @@ namespace SignalRouter.Contracts
                         : Verdict.Of(value.AsBoolean != operand.AsBoolean);
                 case FieldValueKind.String:
                     return CompareOrdered(
-                        string.CompareOrdinal(value.AsString, operand.AsString), @operator);
+                        string.CompareOrdinal(value.AsString, operand.AsString),
+                        @operator
+                    );
                 case FieldValueKind.Integer:
                     return CompareOrdered(value.AsInteger.CompareTo(operand.AsInteger), @operator);
                 default:
@@ -221,27 +256,28 @@ namespace SignalRouter.Contracts
                     return Verdict.Of(comparison >= 0);
                 default:
                     throw new InvalidOperationException(
-                        "Unknown comparison operator; construction validates the allowlist.");
+                        "Unknown comparison operator; construction validates the allowlist."
+                    );
             }
         }
 
         private sealed class StepBudget
         {
-            private int remaining;
+            private int _remaining;
 
             internal StepBudget(int steps)
             {
-                remaining = steps;
+                _remaining = steps;
             }
 
             internal bool TrySpend()
             {
-                if (remaining <= 0)
+                if (_remaining <= 0)
                 {
                     return false;
                 }
 
-                remaining--;
+                _remaining--;
                 return true;
             }
         }
@@ -252,13 +288,13 @@ namespace SignalRouter.Contracts
             private const int FalseState = 0;
             private const int UnevaluableState = 2;
 
-            private readonly int state;
-            private readonly UnevaluableReason reason;
+            private readonly int _state;
+            private readonly UnevaluableReason _reason;
 
             private Verdict(int state, UnevaluableReason reason)
             {
-                this.state = state;
-                this.reason = reason;
+                this._state = state;
+                this._reason = reason;
             }
 
             internal static Verdict True() => new Verdict(TrueState, default);
@@ -272,12 +308,12 @@ namespace SignalRouter.Contracts
 
             internal static Verdict And(Verdict left, Verdict right)
             {
-                if (left.state == FalseState || right.state == FalseState)
+                if (left._state == FalseState || right._state == FalseState)
                 {
                     return False();
                 }
 
-                if (left.state == UnevaluableState)
+                if (left._state == UnevaluableState)
                 {
                     return left;
                 }
@@ -287,12 +323,12 @@ namespace SignalRouter.Contracts
 
             internal static Verdict Or(Verdict left, Verdict right)
             {
-                if (left.state == TrueState || right.state == TrueState)
+                if (left._state == TrueState || right._state == TrueState)
                 {
                     return True();
                 }
 
-                if (left.state == UnevaluableState)
+                if (left._state == UnevaluableState)
                 {
                     return left;
                 }
@@ -302,37 +338,37 @@ namespace SignalRouter.Contracts
 
             internal static Verdict Not(Verdict operand)
             {
-                if (operand.state == UnevaluableState)
+                if (operand._state == UnevaluableState)
                 {
                     return operand;
                 }
 
-                return operand.state == TrueState ? False() : True();
+                return operand._state == TrueState ? False() : True();
             }
 
             internal string Render()
             {
-                switch (state)
+                switch (_state)
                 {
                     case TrueState:
                         return "true";
                     case FalseState:
                         return "false";
                     default:
-                        return $"unevaluable:{reason}";
+                        return $"unevaluable:{_reason}";
                 }
             }
 
             internal PredicateEvaluationOutcome ToOutcome()
             {
-                switch (state)
+                switch (_state)
                 {
                     case TrueState:
                         return PredicateEvaluationOutcome.Satisfied;
                     case FalseState:
                         return PredicateEvaluationOutcome.False;
                     default:
-                        return PredicateEvaluationOutcome.Unevaluable(reason);
+                        return PredicateEvaluationOutcome.Unevaluable(_reason);
                 }
             }
         }

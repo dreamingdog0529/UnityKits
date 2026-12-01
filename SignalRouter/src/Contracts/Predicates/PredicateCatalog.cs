@@ -19,7 +19,10 @@ namespace SignalRouter.Contracts
         {
             if (path.IsDefault)
             {
-                throw new ArgumentException("FieldSchema requires a non-default path.", nameof(path));
+                throw new ArgumentException(
+                    "FieldSchema requires a non-default path.",
+                    nameof(path)
+                );
             }
 
             Path = path;
@@ -34,7 +37,8 @@ namespace SignalRouter.Contracts
 
         public override bool Equals(object? obj) => obj is FieldSchema other && Equals(other);
 
-        public override int GetHashCode() => ContractGrammar.CombineHashes(Path.GetHashCode(), (int)Type);
+        public override int GetHashCode() =>
+            ContractGrammar.CombineHashes(Path.GetHashCode(), (int)Type);
 
         public override string ToString() => $"{Path}: {Type}";
 
@@ -45,20 +49,22 @@ namespace SignalRouter.Contracts
 
     public sealed class PredicateCatalog
     {
-        private readonly Dictionary<FieldPath, FieldType> fields;
+        private readonly Dictionary<FieldPath, FieldType> _fields;
 
         public PredicateCatalog(ValueArray<FieldSchema> fields)
         {
-            this.fields = new Dictionary<FieldPath, FieldType>();
+            this._fields = new Dictionary<FieldPath, FieldType>();
             foreach (var field in fields)
             {
-                if (this.fields.ContainsKey(field.Path))
+                if (this._fields.ContainsKey(field.Path))
                 {
                     throw new ArgumentException(
-                        "Catalog field paths must be unique.", nameof(fields));
+                        "Catalog field paths must be unique.",
+                        nameof(fields)
+                    );
                 }
 
-                this.fields.Add(field.Path, field.Type);
+                this._fields.Add(field.Path, field.Type);
             }
 
             Fields = fields;
@@ -68,7 +74,7 @@ namespace SignalRouter.Contracts
 
         public bool TryGetType(FieldPath path, out FieldType type)
         {
-            return fields.TryGetValue(path, out type);
+            return _fields.TryGetValue(path, out type);
         }
     }
 }

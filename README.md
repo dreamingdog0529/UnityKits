@@ -131,3 +131,12 @@ private void Start()
     _button.Clicked += _ => Debug.Log("clicked");
 }
 ```
+
+## 開発者向け
+
+clone したら一度だけ、コミット時チェック（フォーマット検査と影響する .NET ソリューションのビルド）を有効化してください。
+
+- Linux / macOS: `sh tools/setup-hooks.sh`
+- Windows: `powershell -File tools/setup-hooks.ps1`
+
+チェック内容は `tools/lint.sh` を参照。テストはコミット時には実行しません。

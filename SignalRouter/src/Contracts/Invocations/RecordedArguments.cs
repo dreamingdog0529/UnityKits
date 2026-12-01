@@ -4,18 +4,22 @@ namespace SignalRouter.Contracts
 {
     public readonly struct RecordedArgument : IEquatable<RecordedArgument>
     {
-        private readonly string? name;
-        private readonly FieldValue value;
-        private readonly SecretReference secret;
-        private readonly ArgumentDigest secretDigest;
+        private readonly string? _name;
+        private readonly FieldValue _value;
+        private readonly SecretReference _secret;
+        private readonly ArgumentDigest _secretDigest;
 
         private RecordedArgument(
-            string name, FieldValue value, SecretReference secret, ArgumentDigest secretDigest)
+            string name,
+            FieldValue value,
+            SecretReference secret,
+            ArgumentDigest secretDigest
+        )
         {
-            this.name = name;
-            this.value = value;
-            this.secret = secret;
-            this.secretDigest = secretDigest;
+            this._name = name;
+            this._value = value;
+            this._secret = secret;
+            this._secretDigest = secretDigest;
         }
 
         public static RecordedArgument OfValue(string name, FieldValue value)
@@ -25,75 +29,96 @@ namespace SignalRouter.Contracts
             {
                 throw new ArgumentException(
                     "A recorded value argument requires a non-default FieldValue (use Null explicitly).",
-                    nameof(value));
+                    nameof(value)
+                );
             }
 
             return new RecordedArgument(name, value, default, default);
         }
 
         public static RecordedArgument OfSecret(
-            string name, SecretReference reference, ArgumentDigest valueDigest)
+            string name,
+            SecretReference reference,
+            ArgumentDigest valueDigest
+        )
         {
             ContractGrammar.ValidateIdentifier(name, nameof(name));
             if (reference.IsDefault)
             {
                 throw new ArgumentException(
-                    "A recorded secret argument requires a non-default reference.", nameof(reference));
+                    "A recorded secret argument requires a non-default reference.",
+                    nameof(reference)
+                );
             }
 
             if (valueDigest.IsDefault)
             {
                 throw new ArgumentException(
-                    "A recorded secret argument requires the keyed value digest.", nameof(valueDigest));
+                    "A recorded secret argument requires the keyed value digest.",
+                    nameof(valueDigest)
+                );
             }
 
             return new RecordedArgument(name, default, reference, valueDigest);
         }
 
-        public bool IsDefault => name == null;
+        public bool IsDefault => _name == null;
 
-        public string Name => name ?? throw new InvalidOperationException(
-            "A default RecordedArgument carries no name.");
+        public string Name =>
+            _name
+            ?? throw new InvalidOperationException("A default RecordedArgument carries no name.");
 
-        public bool IsSecret => name != null && !secret.IsDefault;
+        public bool IsSecret => _name != null && !_secret.IsDefault;
 
         public FieldValue Value =>
-            name != null && secret.IsDefault
-                ? value
-                : throw new InvalidOperationException("Only a value argument carries a FieldValue.");
+            _name != null && _secret.IsDefault
+                ? _value
+                : throw new InvalidOperationException(
+                    "Only a value argument carries a FieldValue."
+                );
 
         public SecretReference Secret =>
             IsSecret
-                ? secret
-                : throw new InvalidOperationException("Only a secret argument carries a reference.");
+                ? _secret
+                : throw new InvalidOperationException(
+                    "Only a secret argument carries a reference."
+                );
 
         public ArgumentDigest SecretValueDigest =>
             IsSecret
-                ? secretDigest
-                : throw new InvalidOperationException("Only a secret argument carries a value digest.");
+                ? _secretDigest
+                : throw new InvalidOperationException(
+                    "Only a secret argument carries a value digest."
+                );
 
         public bool Equals(RecordedArgument other) =>
-            string.Equals(name, other.name, StringComparison.Ordinal) &&
-            value.Equals(other.value) &&
-            secret.Equals(other.secret) &&
-            secretDigest.Equals(other.secretDigest);
+            string.Equals(_name, other._name, StringComparison.Ordinal)
+            && _value.Equals(other._value)
+            && _secret.Equals(other._secret)
+            && _secretDigest.Equals(other._secretDigest);
 
         public override bool Equals(object? obj) => obj is RecordedArgument other && Equals(other);
 
         public override int GetHashCode()
         {
             var hash = ContractGrammar.CombineHashes(
-                name == null ? 0 : StringComparer.Ordinal.GetHashCode(name), value.GetHashCode());
-            hash = ContractGrammar.CombineHashes(hash, secret.GetHashCode());
-            return ContractGrammar.CombineHashes(hash, secretDigest.GetHashCode());
+                _name == null ? 0 : StringComparer.Ordinal.GetHashCode(_name),
+                _value.GetHashCode()
+            );
+            hash = ContractGrammar.CombineHashes(hash, _secret.GetHashCode());
+            return ContractGrammar.CombineHashes(hash, _secretDigest.GetHashCode());
         }
 
         public override string ToString() =>
-            name == null ? "(default)" : IsSecret ? name + "=(secret)" : name + "=" + value;
+            _name == null ? "(default)"
+            : IsSecret ? _name + "=(secret)"
+            : _name + "=" + _value;
 
-        public static bool operator ==(RecordedArgument left, RecordedArgument right) => left.Equals(right);
+        public static bool operator ==(RecordedArgument left, RecordedArgument right) =>
+            left.Equals(right);
 
-        public static bool operator !=(RecordedArgument left, RecordedArgument right) => !left.Equals(right);
+        public static bool operator !=(RecordedArgument left, RecordedArgument right) =>
+            !left.Equals(right);
     }
 
     public sealed class RecordedArguments : IEquatable<RecordedArguments>
@@ -105,23 +130,31 @@ namespace SignalRouter.Contracts
                 if (fields[index].IsDefault)
                 {
                     throw new ArgumentException(
-                        "Recorded arguments must not contain default entries.", nameof(fields));
+                        "Recorded arguments must not contain default entries.",
+                        nameof(fields)
+                    );
                 }
 
                 if (index > 0)
                 {
                     var comparison = string.CompareOrdinal(
-                        fields[index - 1].Name, fields[index].Name);
+                        fields[index - 1].Name,
+                        fields[index].Name
+                    );
                     if (comparison > 0)
                     {
                         throw new ArgumentException(
-                            "Recorded arguments must be in ordinal name order.", nameof(fields));
+                            "Recorded arguments must be in ordinal name order.",
+                            nameof(fields)
+                        );
                     }
 
                     if (comparison == 0)
                     {
                         throw new ArgumentException(
-                            "Recorded argument names must be unique.", nameof(fields));
+                            "Recorded argument names must be unique.",
+                            nameof(fields)
+                        );
                     }
                 }
             }

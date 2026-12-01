@@ -22,7 +22,8 @@ public sealed class SchemaHeaderDiff
         IReadOnlyList<string> actualHeaders,
         IReadOnlyList<string> expectedHeaders,
         IReadOnlyList<string> missingTrailingColumns,
-        IReadOnlyList<string> conflictingColumns)
+        IReadOnlyList<string> conflictingColumns
+    )
     {
         Kind = kind;
         ActualHeaders = actualHeaders;
@@ -41,20 +42,24 @@ public sealed class SchemaHeaderDiff
 
     public IReadOnlyList<string> ConflictingColumns { get; }
 
-    public bool IsCompatibleWithEnsureHeaders
-        => Kind is HeaderDiffKind.Match or HeaderDiffKind.MissingTrailingColumns;
+    public bool IsCompatibleWithEnsureHeaders =>
+        Kind is HeaderDiffKind.Match or HeaderDiffKind.MissingTrailingColumns;
 
     public bool IsValidForImport => Kind == HeaderDiffKind.Match;
 
-    public string ImportErrorCode => Kind switch
-    {
-        HeaderDiffKind.ExtraColumns => "HeaderExtra",
-        HeaderDiffKind.MissingTrailingColumns => "HeaderMissing",
-        HeaderDiffKind.ReorderedOrRenamed => "HeaderMismatch",
-        _ => "HeaderMismatch",
-    };
+    public string ImportErrorCode =>
+        Kind switch
+        {
+            HeaderDiffKind.ExtraColumns => "HeaderExtra",
+            HeaderDiffKind.MissingTrailingColumns => "HeaderMissing",
+            HeaderDiffKind.ReorderedOrRenamed => "HeaderMismatch",
+            _ => "HeaderMismatch",
+        };
 
-    public static SchemaHeaderDiff Compare(IReadOnlyList<string> actualHeaders, IReadOnlyList<string> expectedHeaders)
+    public static SchemaHeaderDiff Compare(
+        IReadOnlyList<string> actualHeaders,
+        IReadOnlyList<string> expectedHeaders
+    )
     {
         if (actualHeaders == null)
         {
@@ -75,9 +80,18 @@ public sealed class SchemaHeaderDiff
 
         var expected = expectedHeaders.ToList();
 
-        if (actual.Count == expected.Count && actual.SequenceEqual(expected, StringComparer.Ordinal))
+        if (
+            actual.Count == expected.Count
+            && actual.SequenceEqual(expected, StringComparer.Ordinal)
+        )
         {
-            return new SchemaHeaderDiff(HeaderDiffKind.Match, actual, expected, Array.Empty<string>(), Array.Empty<string>());
+            return new SchemaHeaderDiff(
+                HeaderDiffKind.Match,
+                actual,
+                expected,
+                Array.Empty<string>(),
+                Array.Empty<string>()
+            );
         }
 
         if (actual.Count < expected.Count)
@@ -95,7 +109,13 @@ public sealed class SchemaHeaderDiff
             if (prefixOk)
             {
                 var missing = expected.Skip(actual.Count).ToList();
-                return new SchemaHeaderDiff(HeaderDiffKind.MissingTrailingColumns, actual, expected, missing, Array.Empty<string>());
+                return new SchemaHeaderDiff(
+                    HeaderDiffKind.MissingTrailingColumns,
+                    actual,
+                    expected,
+                    missing,
+                    Array.Empty<string>()
+                );
             }
 
             var conflicts = new List<string>();
@@ -107,7 +127,13 @@ public sealed class SchemaHeaderDiff
                 }
             }
 
-            return new SchemaHeaderDiff(HeaderDiffKind.ReorderedOrRenamed, actual, expected, Array.Empty<string>(), conflicts);
+            return new SchemaHeaderDiff(
+                HeaderDiffKind.ReorderedOrRenamed,
+                actual,
+                expected,
+                Array.Empty<string>(),
+                conflicts
+            );
         }
 
         var expectedPrefixOk = true;
@@ -123,7 +149,13 @@ public sealed class SchemaHeaderDiff
         if (expectedPrefixOk)
         {
             var extra = actual.Skip(expected.Count).ToList();
-            return new SchemaHeaderDiff(HeaderDiffKind.ExtraColumns, actual, expected, Array.Empty<string>(), extra);
+            return new SchemaHeaderDiff(
+                HeaderDiffKind.ExtraColumns,
+                actual,
+                expected,
+                Array.Empty<string>(),
+                extra
+            );
         }
 
         var renameConflicts = new List<string>();
@@ -135,11 +167,17 @@ public sealed class SchemaHeaderDiff
             }
         }
 
-        return new SchemaHeaderDiff(HeaderDiffKind.ReorderedOrRenamed, actual, expected, Array.Empty<string>(), renameConflicts);
+        return new SchemaHeaderDiff(
+            HeaderDiffKind.ReorderedOrRenamed,
+            actual,
+            expected,
+            Array.Empty<string>(),
+            renameConflicts
+        );
     }
 
-    public static SchemaHeaderDiff Compare(SheetTable table, MasterSchema schema)
-        => Compare(table.Headers, schema.HeaderLabels);
+    public static SchemaHeaderDiff Compare(SheetTable table, MasterSchema schema) =>
+        Compare(table.Headers, schema.HeaderLabels);
 
     public override string ToString()
     {

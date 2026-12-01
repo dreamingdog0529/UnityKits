@@ -29,12 +29,16 @@ namespace SceneScope
 
         public SceneLayer(string name)
         {
-            if (string.IsNullOrEmpty(name)) throw new ArgumentException("The value cannot be an empty string.", nameof(name));
+            if (string.IsNullOrEmpty(name))
+                throw new ArgumentException("The value cannot be an empty string.", nameof(name));
             _name = name;
         }
 
-        public string Name => _name ?? throw new InvalidOperationException(
-            $"{nameof(SceneLayer)} is not initialized. Use {nameof(SceneLayer)}.{nameof(Screen)}, {nameof(SceneLayer)}.{nameof(Overlay)}, or construct with a name.");
+        public string Name =>
+            _name
+            ?? throw new InvalidOperationException(
+                $"{nameof(SceneLayer)} is not initialized. Use {nameof(SceneLayer)}.{nameof(Screen)}, {nameof(SceneLayer)}.{nameof(Overlay)}, or construct with a name."
+            );
 
         public bool Equals(SceneLayer other) => _name == other._name;
 

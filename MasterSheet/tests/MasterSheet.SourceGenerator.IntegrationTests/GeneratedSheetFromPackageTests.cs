@@ -25,11 +25,14 @@ public class GeneratedSheetFromPackageTests
         Assert.That(PackSampleMasterSheet.Schema.Columns.Count, Is.EqualTo(2));
         Assert.That(PackSampleMasterSheet.Schema.Columns[0].IsPrimaryKey, Is.True);
 
-        var table = SheetTable.FromRawRows(PackSampleMasterSheet.TableName, new List<IList<object>>
-        {
-            new List<object> { "Id", "Name" },
-            new List<object> { "3", "FromPackage" },
-        });
+        var table = SheetTable.FromRawRows(
+            PackSampleMasterSheet.TableName,
+            new List<IList<object>>
+            {
+                new List<object> { "Id", "Name" },
+                new List<object> { "3", "FromPackage" },
+            }
+        );
 
         var rows = PackSampleMasterSheet.ParseAll(table);
         Assert.That(rows.Count, Is.EqualTo(1));

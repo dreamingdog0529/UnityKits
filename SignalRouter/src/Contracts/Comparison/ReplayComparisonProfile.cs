@@ -23,17 +23,22 @@ namespace SignalRouter.Contracts
         public ValueArray<string> Fields { get; }
 
         public bool Equals(ComparedNodeRule? other) =>
-            other != null &&
-            string.Equals(RoleCode, other.RoleCode, StringComparison.Ordinal) &&
-            SequenceEquals(Fields, other.Fields);
+            other != null
+            && string.Equals(RoleCode, other.RoleCode, StringComparison.Ordinal)
+            && SequenceEquals(Fields, other.Fields);
 
         public override bool Equals(object? obj) => Equals(obj as ComparedNodeRule);
 
         public override int GetHashCode() =>
             ContractGrammar.CombineHashes(
-                StringComparer.Ordinal.GetHashCode(RoleCode), SequenceHash(Fields));
+                StringComparer.Ordinal.GetHashCode(RoleCode),
+                SequenceHash(Fields)
+            );
 
-        internal static void ValidateSortedUniquePaths(ValueArray<string> values, string parameterName)
+        internal static void ValidateSortedUniquePaths(
+            ValueArray<string> values,
+            string parameterName
+        )
         {
             for (var index = 0; index < values.Count; index++)
             {
@@ -46,7 +51,9 @@ namespace SignalRouter.Contracts
                     if (comparison >= 0)
                     {
                         throw new ArgumentException(
-                            "Entries must be ordinal-sorted and unique.", parameterName);
+                            "Entries must be ordinal-sorted and unique.",
+                            parameterName
+                        );
                     }
                 }
             }
@@ -76,7 +83,9 @@ namespace SignalRouter.Contracts
             for (var index = 0; index < values.Count; index++)
             {
                 hash = ContractGrammar.CombineHashes(
-                    hash, StringComparer.Ordinal.GetHashCode(values[index]));
+                    hash,
+                    StringComparer.Ordinal.GetHashCode(values[index])
+                );
             }
 
             return hash;
@@ -90,7 +99,9 @@ namespace SignalRouter.Contracts
             if (source.IsDefault)
             {
                 throw new ArgumentException(
-                    "A compared source rule requires a non-default source key.", nameof(source));
+                    "A compared source rule requires a non-default source key.",
+                    nameof(source)
+                );
             }
 
             ComparedNodeRule.ValidateSortedUniquePaths(fields, nameof(fields));
@@ -103,14 +114,17 @@ namespace SignalRouter.Contracts
         public ValueArray<string> Fields { get; }
 
         public bool Equals(ComparedSourceRule? other) =>
-            other != null && Source.Equals(other.Source) &&
-            ComparedNodeRule.SequenceEquals(Fields, other.Fields);
+            other != null
+            && Source.Equals(other.Source)
+            && ComparedNodeRule.SequenceEquals(Fields, other.Fields);
 
         public override bool Equals(object? obj) => Equals(obj as ComparedSourceRule);
 
         public override int GetHashCode() =>
             ContractGrammar.CombineHashes(
-                Source.GetHashCode(), ComparedNodeRule.SequenceHash(Fields));
+                Source.GetHashCode(),
+                ComparedNodeRule.SequenceHash(Fields)
+            );
     }
 
     public sealed class ItemKeyRule : IEquatable<ItemKeyRule>
@@ -128,16 +142,17 @@ namespace SignalRouter.Contracts
         public string KeyField { get; }
 
         public bool Equals(ItemKeyRule? other) =>
-            other != null &&
-            string.Equals(CollectionPath, other.CollectionPath, StringComparison.Ordinal) &&
-            string.Equals(KeyField, other.KeyField, StringComparison.Ordinal);
+            other != null
+            && string.Equals(CollectionPath, other.CollectionPath, StringComparison.Ordinal)
+            && string.Equals(KeyField, other.KeyField, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => Equals(obj as ItemKeyRule);
 
         public override int GetHashCode() =>
             ContractGrammar.CombineHashes(
                 StringComparer.Ordinal.GetHashCode(CollectionPath),
-                StringComparer.Ordinal.GetHashCode(KeyField));
+                StringComparer.Ordinal.GetHashCode(KeyField)
+            );
     }
 
     public sealed class CollectionRule : IEquatable<CollectionRule>
@@ -146,7 +161,10 @@ namespace SignalRouter.Contracts
         {
             _ = new FieldPath(fieldPath);
             FieldPath = fieldPath;
-            if (comparison < CollectionComparison.Ordered || comparison > CollectionComparison.Multiset)
+            if (
+                comparison < CollectionComparison.Ordered
+                || comparison > CollectionComparison.Multiset
+            )
             {
                 throw new ArgumentOutOfRangeException(nameof(comparison));
             }
@@ -159,15 +177,17 @@ namespace SignalRouter.Contracts
         public CollectionComparison Comparison { get; }
 
         public bool Equals(CollectionRule? other) =>
-            other != null &&
-            string.Equals(FieldPath, other.FieldPath, StringComparison.Ordinal) &&
-            Comparison == other.Comparison;
+            other != null
+            && string.Equals(FieldPath, other.FieldPath, StringComparison.Ordinal)
+            && Comparison == other.Comparison;
 
         public override bool Equals(object? obj) => Equals(obj as CollectionRule);
 
         public override int GetHashCode() =>
             ContractGrammar.CombineHashes(
-                StringComparer.Ordinal.GetHashCode(FieldPath), (int)Comparison);
+                StringComparer.Ordinal.GetHashCode(FieldPath),
+                (int)Comparison
+            );
     }
 
     public sealed class NormalizationRule : IEquatable<NormalizationRule>
@@ -186,16 +206,17 @@ namespace SignalRouter.Contracts
         public string NormalizerCode { get; }
 
         public bool Equals(NormalizationRule? other) =>
-            other != null &&
-            string.Equals(FieldPath, other.FieldPath, StringComparison.Ordinal) &&
-            string.Equals(NormalizerCode, other.NormalizerCode, StringComparison.Ordinal);
+            other != null
+            && string.Equals(FieldPath, other.FieldPath, StringComparison.Ordinal)
+            && string.Equals(NormalizerCode, other.NormalizerCode, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => Equals(obj as NormalizationRule);
 
         public override int GetHashCode() =>
             ContractGrammar.CombineHashes(
                 StringComparer.Ordinal.GetHashCode(FieldPath),
-                StringComparer.Ordinal.GetHashCode(NormalizerCode));
+                StringComparer.Ordinal.GetHashCode(NormalizerCode)
+            );
     }
 
     public sealed class ExtensionPolicy : IEquatable<ExtensionPolicy>
@@ -211,15 +232,17 @@ namespace SignalRouter.Contracts
         public bool Mandatory { get; }
 
         public bool Equals(ExtensionPolicy? other) =>
-            other != null &&
-            string.Equals(ExtensionId, other.ExtensionId, StringComparison.Ordinal) &&
-            Mandatory == other.Mandatory;
+            other != null
+            && string.Equals(ExtensionId, other.ExtensionId, StringComparison.Ordinal)
+            && Mandatory == other.Mandatory;
 
         public override bool Equals(object? obj) => Equals(obj as ExtensionPolicy);
 
         public override int GetHashCode() =>
             ContractGrammar.CombineHashes(
-                StringComparer.Ordinal.GetHashCode(ExtensionId), Mandatory ? 1 : 0);
+                StringComparer.Ordinal.GetHashCode(ExtensionId),
+                Mandatory ? 1 : 0
+            );
     }
 
     public sealed class ReplayComparisonProfile
@@ -239,24 +262,31 @@ namespace SignalRouter.Contracts
             ValueArray<NormalizationRule> normalizationRules,
             bool requireCompleteForScope,
             ValueArray<ExtensionPolicy> extensionPolicies,
-            ValueArray<ContractVersion> projectableFromVersions)
+            ValueArray<ContractVersion> projectableFromVersions
+        )
         {
             if (reference.IsDefault)
             {
                 throw new ArgumentException(
-                    "A profile requires a non-default reference.", nameof(reference));
+                    "A profile requires a non-default reference.",
+                    nameof(reference)
+                );
             }
 
             if (recordView.IsDefault)
             {
                 throw new ArgumentException(
-                    "A profile requires a non-default record view.", nameof(recordView));
+                    "A profile requires a non-default record view.",
+                    nameof(recordView)
+                );
             }
 
             if (redactionPolicy.IsDefault)
             {
                 throw new ArgumentException(
-                    "A profile requires a non-default redaction policy.", nameof(redactionPolicy));
+                    "A profile requires a non-default redaction policy.",
+                    nameof(redactionPolicy)
+                );
             }
 
             Reference = reference;
@@ -269,32 +299,43 @@ namespace SignalRouter.Contracts
             ItemKeyRules = ValidateItemKeyOrder(itemKeyRules, nameof(itemKeyRules));
             CollectionRules = ValidateCollectionOrder(collectionRules, nameof(collectionRules));
             NormalizationRules = ValidateNormalizationOrder(
-                normalizationRules, nameof(normalizationRules));
+                normalizationRules,
+                nameof(normalizationRules)
+            );
             RequireCompleteForScope = requireCompleteForScope;
-            ExtensionPolicies = ValidateExtensionOrder(extensionPolicies, nameof(extensionPolicies));
+            ExtensionPolicies = ValidateExtensionOrder(
+                extensionPolicies,
+                nameof(extensionPolicies)
+            );
             for (var index = 0; index < projectableFromVersions.Count; index++)
             {
                 var version = projectableFromVersions[index];
-                var isOlder = version.Major < reference.Version.Major ||
-                    (version.Major == reference.Version.Major &&
-                     version.Minor < reference.Version.Minor);
+                var isOlder =
+                    version.Major < reference.Version.Major
+                    || (
+                        version.Major == reference.Version.Major
+                        && version.Minor < reference.Version.Minor
+                    );
                 if (!isOlder)
                 {
                     throw new ArgumentException(
                         "Projectable versions must be strictly older than the profile's own version.",
-                        nameof(projectableFromVersions));
+                        nameof(projectableFromVersions)
+                    );
                 }
 
                 if (index > 0)
                 {
                     var previous = projectableFromVersions[index - 1];
-                    var ascending = previous.Major < version.Major ||
-                        (previous.Major == version.Major && previous.Minor < version.Minor);
+                    var ascending =
+                        previous.Major < version.Major
+                        || (previous.Major == version.Major && previous.Minor < version.Minor);
                     if (!ascending)
                     {
                         throw new ArgumentException(
                             "Projectable versions must be ascending and unique.",
-                            nameof(projectableFromVersions));
+                            nameof(projectableFromVersions)
+                        );
                     }
                 }
             }
@@ -329,14 +370,18 @@ namespace SignalRouter.Contracts
         public ValueArray<ContractVersion> ProjectableFromVersions { get; }
 
         private static ValueArray<ComparedNodeRule> ValidateRuleOrder(
-            ValueArray<ComparedNodeRule> rules, string parameterName)
+            ValueArray<ComparedNodeRule> rules,
+            string parameterName
+        )
         {
             for (var index = 1; index < rules.Count; index++)
             {
                 if (string.CompareOrdinal(rules[index - 1].RoleCode, rules[index].RoleCode) >= 0)
                 {
                     throw new ArgumentException(
-                        "Node rules must be ordinal-sorted by role and unique.", parameterName);
+                        "Node rules must be ordinal-sorted by role and unique.",
+                        parameterName
+                    );
                 }
             }
 
@@ -344,15 +389,21 @@ namespace SignalRouter.Contracts
         }
 
         private static ValueArray<ComparedSourceRule> ValidateSourceOrder(
-            ValueArray<ComparedSourceRule> rules, string parameterName)
+            ValueArray<ComparedSourceRule> rules,
+            string parameterName
+        )
         {
             for (var index = 1; index < rules.Count; index++)
             {
-                if (string.CompareOrdinal(
-                    rules[index - 1].Source.Value, rules[index].Source.Value) >= 0)
+                if (
+                    string.CompareOrdinal(rules[index - 1].Source.Value, rules[index].Source.Value)
+                    >= 0
+                )
                 {
                     throw new ArgumentException(
-                        "Source rules must be ordinal-sorted by key and unique.", parameterName);
+                        "Source rules must be ordinal-sorted by key and unique.",
+                        parameterName
+                    );
                 }
             }
 
@@ -360,16 +411,23 @@ namespace SignalRouter.Contracts
         }
 
         private static ValueArray<ItemKeyRule> ValidateItemKeyOrder(
-            ValueArray<ItemKeyRule> rules, string parameterName)
+            ValueArray<ItemKeyRule> rules,
+            string parameterName
+        )
         {
             for (var index = 1; index < rules.Count; index++)
             {
-                if (string.CompareOrdinal(
-                    rules[index - 1].CollectionPath, rules[index].CollectionPath) >= 0)
+                if (
+                    string.CompareOrdinal(
+                        rules[index - 1].CollectionPath,
+                        rules[index].CollectionPath
+                    ) >= 0
+                )
                 {
                     throw new ArgumentException(
                         "Item-key rules must be ordinal-sorted by collection path and unique.",
-                        parameterName);
+                        parameterName
+                    );
                 }
             }
 
@@ -377,7 +435,9 @@ namespace SignalRouter.Contracts
         }
 
         private static ValueArray<CollectionRule> ValidateCollectionOrder(
-            ValueArray<CollectionRule> rules, string parameterName)
+            ValueArray<CollectionRule> rules,
+            string parameterName
+        )
         {
             for (var index = 1; index < rules.Count; index++)
             {
@@ -385,7 +445,8 @@ namespace SignalRouter.Contracts
                 {
                     throw new ArgumentException(
                         "Collection rules must be ordinal-sorted by field path and unique.",
-                        parameterName);
+                        parameterName
+                    );
                 }
             }
 
@@ -393,7 +454,9 @@ namespace SignalRouter.Contracts
         }
 
         private static ValueArray<NormalizationRule> ValidateNormalizationOrder(
-            ValueArray<NormalizationRule> rules, string parameterName)
+            ValueArray<NormalizationRule> rules,
+            string parameterName
+        )
         {
             for (var index = 1; index < rules.Count; index++)
             {
@@ -401,7 +464,8 @@ namespace SignalRouter.Contracts
                 {
                     throw new ArgumentException(
                         "Normalization rules must be ordinal-sorted by field path and unique.",
-                        parameterName);
+                        parameterName
+                    );
                 }
             }
 
@@ -409,15 +473,23 @@ namespace SignalRouter.Contracts
         }
 
         private static ValueArray<ExtensionPolicy> ValidateExtensionOrder(
-            ValueArray<ExtensionPolicy> policies, string parameterName)
+            ValueArray<ExtensionPolicy> policies,
+            string parameterName
+        )
         {
             for (var index = 1; index < policies.Count; index++)
             {
-                if (string.CompareOrdinal(
-                    policies[index - 1].ExtensionId, policies[index].ExtensionId) >= 0)
+                if (
+                    string.CompareOrdinal(
+                        policies[index - 1].ExtensionId,
+                        policies[index].ExtensionId
+                    ) >= 0
+                )
                 {
                     throw new ArgumentException(
-                        "Extension policies must be ordinal-sorted by id and unique.", parameterName);
+                        "Extension policies must be ordinal-sorted by id and unique.",
+                        parameterName
+                    );
                 }
             }
 

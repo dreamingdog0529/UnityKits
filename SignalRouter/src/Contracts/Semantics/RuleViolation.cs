@@ -17,7 +17,12 @@ namespace SignalRouter.Contracts
 
     public sealed class RuleViolation : IEquatable<RuleViolation>
     {
-        public RuleViolation(ShapeRule rule, string description, RequestId? request = null, OperationId? operation = null)
+        public RuleViolation(
+            ShapeRule rule,
+            string description,
+            RequestId? request = null,
+            OperationId? operation = null
+        )
         {
             Rule = rule;
             Description = ContractGrammar.ValidateIdentifier(description, nameof(description));
@@ -34,17 +39,20 @@ namespace SignalRouter.Contracts
         public OperationId? Operation { get; }
 
         public bool Equals(RuleViolation? other) =>
-            other != null &&
-            Rule == other.Rule &&
-            string.Equals(Description, other.Description, StringComparison.Ordinal) &&
-            Nullable.Equals(Request, other.Request) &&
-            Nullable.Equals(Operation, other.Operation);
+            other != null
+            && Rule == other.Rule
+            && string.Equals(Description, other.Description, StringComparison.Ordinal)
+            && Nullable.Equals(Request, other.Request)
+            && Nullable.Equals(Operation, other.Operation);
 
         public override bool Equals(object? obj) => Equals(obj as RuleViolation);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes((int)Rule, StringComparer.Ordinal.GetHashCode(Description));
+            var hash = ContractGrammar.CombineHashes(
+                (int)Rule,
+                StringComparer.Ordinal.GetHashCode(Description)
+            );
             hash = ContractGrammar.CombineHashes(hash, Request?.GetHashCode() ?? 0);
             return ContractGrammar.CombineHashes(hash, Operation?.GetHashCode() ?? 0);
         }

@@ -18,9 +18,7 @@ namespace UnityKits.Movement.Box3D
         private readonly Body _body;
         private IPlatformBody _platform;
 
-        private Box3DSurface()
-        {
-        }
+        private Box3DSurface() { }
 
         // プレゼンス形状の面。所有モーターそのものとして扱う。
         public Box3DSurface(CharacterMotor motor)
@@ -60,9 +58,10 @@ namespace UnityKits.Movement.Box3D
         // 素性として解決した GameObject。素性の無い面では null。
         public GameObject ResolvedGameObject => _gameObject;
 
-        public CharacterMotor OtherMotor => _otherMotor != null
-            ? _otherMotor
-            : _gameObject != null ? _gameObject.GetComponent<CharacterMotor>() : null;
+        public CharacterMotor OtherMotor =>
+            _otherMotor != null ? _otherMotor
+            : _gameObject != null ? _gameObject.GetComponent<CharacterMotor>()
+            : null;
 
         public float GetSlopeLimitDegrees(MotorSettings settings)
         {
@@ -78,8 +77,13 @@ namespace UnityKits.Movement.Box3D
                     return _platform;
                 }
 
-                if (_bodyComponent != null
-                    && (_bodyComponent.BodyType == Box3DBodyType.Kinematic || _bodyComponent.BodyType == Box3DBodyType.Dynamic))
+                if (
+                    _bodyComponent != null
+                    && (
+                        _bodyComponent.BodyType == Box3DBodyType.Kinematic
+                        || _bodyComponent.BodyType == Box3DBodyType.Dynamic
+                    )
+                )
                 {
                     _platform = new Box3DPlatformBody(_body);
                 }
@@ -88,7 +92,8 @@ namespace UnityKits.Movement.Box3D
             }
         }
 
-        public bool HasDynamicBody => _bodyComponent != null && _bodyComponent.BodyType == Box3DBodyType.Dynamic;
+        public bool HasDynamicBody =>
+            _bodyComponent != null && _bodyComponent.BodyType == Box3DBodyType.Dynamic;
 
         public float BodyMass => _body.GetMass();
 

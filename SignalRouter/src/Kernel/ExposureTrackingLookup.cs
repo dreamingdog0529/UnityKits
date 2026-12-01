@@ -4,22 +4,22 @@ namespace SignalRouter.Kernel
 {
     internal sealed class ExposureTrackingLookup : IObservationLookup
     {
-        private readonly IObservationLookup inner;
+        private readonly IObservationLookup _inner;
 
         internal ExposureTrackingLookup(IObservationLookup inner)
         {
-            this.inner = inner;
+            this._inner = inner;
         }
 
         internal bool OutOfScopeReferenced { get; private set; }
 
-        public ObservationBasis Basis => inner.Basis;
+        public ObservationBasis Basis => _inner.Basis;
 
         internal void ResetExposure() => OutOfScopeReferenced = false;
 
         public FieldLookup Lookup(FieldPath path)
         {
-            var answer = inner.Lookup(path);
+            var answer = _inner.Lookup(path);
             if (answer.Kind == FieldLookupKind.OutOfScope)
             {
                 OutOfScopeReferenced = true;
@@ -30,7 +30,7 @@ namespace SignalRouter.Kernel
 
         public CollectionCountLookup CountCollection(FieldPath path)
         {
-            var answer = inner.CountCollection(path);
+            var answer = _inner.CountCollection(path);
             if (answer.Kind == FieldLookupKind.OutOfScope)
             {
                 OutOfScopeReferenced = true;

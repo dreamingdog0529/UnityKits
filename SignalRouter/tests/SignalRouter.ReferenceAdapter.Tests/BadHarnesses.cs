@@ -15,209 +15,226 @@ internal static class BadHarnesses
 {
     internal sealed class DuplicatingCompletionExecutor : IEffectExecutor
     {
-        private readonly IEffectExecutor inner;
+        private readonly IEffectExecutor _inner;
 
-        internal DuplicatingCompletionExecutor(IEffectExecutor inner) => this.inner = inner;
+        internal DuplicatingCompletionExecutor(IEffectExecutor inner) => this._inner = inner;
 
-        public void Attach(IEffectCompletionSink sink) => inner.Attach(new DuplicatingSink(sink));
+        public void Attach(IEffectCompletionSink sink) => _inner.Attach(new DuplicatingSink(sink));
 
-        public void Detach() => inner.Detach();
+        public void Detach() => _inner.Detach();
 
-        public EffectAdoption Execute(EffectRequest request) => inner.Execute(request);
+        public EffectAdoption Execute(EffectRequest request) => _inner.Execute(request);
 
-        public void RequestCancel(EffectPermitToken permit) => inner.RequestCancel(permit);
+        public void RequestCancel(EffectPermitToken permit) => _inner.RequestCancel(permit);
 
         private sealed class DuplicatingSink : IEffectCompletionSink
         {
-            private readonly IEffectCompletionSink inner;
+            private readonly IEffectCompletionSink _inner;
 
-            internal DuplicatingSink(IEffectCompletionSink inner) => this.inner = inner;
+            internal DuplicatingSink(IEffectCompletionSink inner) => this._inner = inner;
 
-            public void ReportFenceReached(EffectPermitToken permit) => inner.ReportFenceReached(permit);
+            public void ReportFenceReached(EffectPermitToken permit) =>
+                _inner.ReportFenceReached(permit);
 
             public void ReportCompletion(EffectCompletion completion)
             {
-                inner.ReportCompletion(completion);
-                inner.ReportCompletion(completion);
+                _inner.ReportCompletion(completion);
+                _inner.ReportCompletion(completion);
             }
         }
     }
 
     internal sealed class NeverCompletingExecutor : IEffectExecutor
     {
-        private readonly IEffectExecutor inner;
+        private readonly IEffectExecutor _inner;
 
-        internal NeverCompletingExecutor(IEffectExecutor inner) => this.inner = inner;
+        internal NeverCompletingExecutor(IEffectExecutor inner) => this._inner = inner;
 
-        public void Attach(IEffectCompletionSink sink) => inner.Attach(DiscardingSink.Instance);
+        public void Attach(IEffectCompletionSink sink) => _inner.Attach(DiscardingSink._instance);
 
-        public void Detach() => inner.Detach();
+        public void Detach() => _inner.Detach();
 
-        public EffectAdoption Execute(EffectRequest request) => inner.Execute(request);
+        public EffectAdoption Execute(EffectRequest request) => _inner.Execute(request);
 
-        public void RequestCancel(EffectPermitToken permit) => inner.RequestCancel(permit);
+        public void RequestCancel(EffectPermitToken permit) => _inner.RequestCancel(permit);
 
         private sealed class DiscardingSink : IEffectCompletionSink
         {
-            internal static readonly DiscardingSink Instance = new();
+            internal static readonly DiscardingSink _instance = new();
 
-            public void ReportFenceReached(EffectPermitToken permit)
-            {
-            }
+            public void ReportFenceReached(EffectPermitToken permit) { }
 
-            public void ReportCompletion(EffectCompletion completion)
-            {
-            }
+            public void ReportCompletion(EffectCompletion completion) { }
         }
     }
 
     internal sealed class ThrowingExecutor : IEffectExecutor
     {
-        private readonly IEffectExecutor inner;
+        private readonly IEffectExecutor _inner;
 
-        internal ThrowingExecutor(IEffectExecutor inner) => this.inner = inner;
+        internal ThrowingExecutor(IEffectExecutor inner) => this._inner = inner;
 
-        public void Attach(IEffectCompletionSink sink) => inner.Attach(sink);
+        public void Attach(IEffectCompletionSink sink) => _inner.Attach(sink);
 
-        public void Detach() => inner.Detach();
+        public void Detach() => _inner.Detach();
 
         public EffectAdoption Execute(EffectRequest request) =>
             throw new System.InvalidOperationException("engine call exploded");
 
-        public void RequestCancel(EffectPermitToken permit) => inner.RequestCancel(permit);
+        public void RequestCancel(EffectPermitToken permit) => _inner.RequestCancel(permit);
     }
 
     internal sealed class WrongEvidenceExecutor : IEffectExecutor
     {
-        private readonly IEffectExecutor inner;
+        private readonly IEffectExecutor _inner;
 
-        internal WrongEvidenceExecutor(IEffectExecutor inner) => this.inner = inner;
+        internal WrongEvidenceExecutor(IEffectExecutor inner) => this._inner = inner;
 
-        public void Attach(IEffectCompletionSink sink) => inner.Attach(new RewritingSink(sink));
+        public void Attach(IEffectCompletionSink sink) => _inner.Attach(new RewritingSink(sink));
 
-        public void Detach() => inner.Detach();
+        public void Detach() => _inner.Detach();
 
-        public EffectAdoption Execute(EffectRequest request) => inner.Execute(request);
+        public EffectAdoption Execute(EffectRequest request) => _inner.Execute(request);
 
-        public void RequestCancel(EffectPermitToken permit) => inner.RequestCancel(permit);
+        public void RequestCancel(EffectPermitToken permit) => _inner.RequestCancel(permit);
 
         private sealed class RewritingSink : IEffectCompletionSink
         {
-            private static readonly CompletionProfileRef Unbound = new(
-                new CompletionProfileId("AdapterAcknowledged"), new ContractVersion(1, 0));
+            private static readonly CompletionProfileRef _unbound = new(
+                new CompletionProfileId("AdapterAcknowledged"),
+                new ContractVersion(1, 0)
+            );
 
-            private readonly IEffectCompletionSink inner;
+            private readonly IEffectCompletionSink _inner;
 
-            internal RewritingSink(IEffectCompletionSink inner) => this.inner = inner;
+            internal RewritingSink(IEffectCompletionSink inner) => this._inner = inner;
 
-            public void ReportFenceReached(EffectPermitToken permit) => inner.ReportFenceReached(permit);
+            public void ReportFenceReached(EffectPermitToken permit) =>
+                _inner.ReportFenceReached(permit);
 
             public void ReportCompletion(EffectCompletion completion)
             {
                 if (completion.Resolution.Kind != EffectResolutionKind.Succeeded)
                 {
-                    inner.ReportCompletion(completion);
+                    _inner.ReportCompletion(completion);
                     return;
                 }
 
-                inner.ReportCompletion(new EffectCompletion(
-                    completion.Permit,
-                    EffectResolution.Succeeded(new CompletionEvidence(
-                        Unbound, CompletionEvidenceKind.AdapterAcknowledged, default)),
-                    completion.Continuations));
+                _inner.ReportCompletion(
+                    new EffectCompletion(
+                        completion.Permit,
+                        EffectResolution.Succeeded(
+                            new CompletionEvidence(
+                                _unbound,
+                                CompletionEvidenceKind.AdapterAcknowledged,
+                                default
+                            )
+                        ),
+                        completion.Continuations
+                    )
+                );
             }
         }
     }
 
     internal abstract class DelegatingHarness : ITckHarness
     {
-        private readonly ITckHarness inner;
+        private readonly ITckHarness _inner;
 
-        protected DelegatingHarness(ITckHarness inner) => this.inner = inner;
+        protected DelegatingHarness(ITckHarness inner) => this._inner = inner;
 
-        protected ITckHarness Inner => inner;
+        protected ITckHarness Inner => _inner;
 
-        public KernelRuntime Runtime => inner.Runtime;
+        public KernelRuntime Runtime => _inner.Runtime;
 
-        public AdapterDescriptor Descriptor => inner.Descriptor;
+        public AdapterDescriptor Descriptor => _inner.Descriptor;
 
-        public Principal AgentPrincipal => inner.AgentPrincipal;
+        public Principal AgentPrincipal => _inner.AgentPrincipal;
 
-        public Principal HumanPrincipal => inner.HumanPrincipal;
+        public Principal HumanPrincipal => _inner.HumanPrincipal;
 
-        public SecurityDomainId AgentDomain => inner.AgentDomain;
+        public SecurityDomainId AgentDomain => _inner.AgentDomain;
 
-        public AuthorKey VisibleTargetKey => inner.VisibleTargetKey;
+        public AuthorKey VisibleTargetKey => _inner.VisibleTargetKey;
 
-        public CapabilityContractRef MutatingCapability => inner.MutatingCapability;
+        public CapabilityContractRef MutatingCapability => _inner.MutatingCapability;
 
-        public CapabilityContractRef SlowCapability => inner.SlowCapability;
+        public CapabilityContractRef SlowCapability => _inner.SlowCapability;
 
-        public StateSourceKey RevisionBoundSource => inner.RevisionBoundSource;
+        public StateSourceKey RevisionBoundSource => _inner.RevisionBoundSource;
 
-        public PredicateContractRef CountAtLeastOne => inner.CountAtLeastOne;
+        public PredicateContractRef CountAtLeastOne => _inner.CountAtLeastOne;
 
-        public PredicateContractRef CountAtLeastTwo => inner.CountAtLeastTwo;
+        public PredicateContractRef CountAtLeastTwo => _inner.CountAtLeastTwo;
 
-        public LogicalTime LogicalNow => inner.LogicalNow;
+        public LogicalTime LogicalNow => _inner.LogicalNow;
 
-        public virtual void SimulateManagedInput(RequestId request, ISubmissionObserver observer, bool asHuman) =>
-            inner.SimulateManagedInput(request, observer, asHuman);
+        public virtual void SimulateManagedInput(
+            RequestId request,
+            ISubmissionObserver observer,
+            bool asHuman
+        ) => _inner.SimulateManagedInput(request, observer, asHuman);
 
-        public virtual void SimulateExternalMutation() => inner.SimulateExternalMutation();
+        public virtual void SimulateExternalMutation() => _inner.SimulateExternalMutation();
 
-        public virtual PublicationAnswer PublishCount(long count) => inner.PublishCount(count);
+        public virtual PublicationAnswer PublishCount(long count) => _inner.PublishCount(count);
 
-        public virtual PublicationAnswer PublishUndeclaredField() => inner.PublishUndeclaredField();
+        public virtual PublicationAnswer PublishUndeclaredField() =>
+            _inner.PublishUndeclaredField();
 
-        public int DriveFrames(int frames) => inner.DriveFrames(frames);
+        public int DriveFrames(int frames) => _inner.DriveFrames(frames);
 
-        public Contracts.ReplayComparisonProfile RecordingProfile => inner.RecordingProfile;
+        public Contracts.ReplayComparisonProfile RecordingProfile => _inner.RecordingProfile;
 
-        public byte[] RedactionKey => inner.RedactionKey;
+        public byte[] RedactionKey => _inner.RedactionKey;
 
-        public Contracts.PredicateDefinition DefinitionOf(Contracts.PredicateContractRef predicate) =>
-            inner.DefinitionOf(predicate);
+        public Contracts.PredicateDefinition DefinitionOf(
+            Contracts.PredicateContractRef predicate
+        ) => _inner.DefinitionOf(predicate);
 
-        public byte[] ReadArtifact(Contracts.OperationId recording) => inner.ReadArtifact(recording);
+        public byte[] ReadArtifact(Contracts.OperationId recording) =>
+            _inner.ReadArtifact(recording);
 
-        public Replay.IReplayEnvironmentFactory ReplayEnvironments => inner.ReplayEnvironments;
+        public Replay.IReplayEnvironmentFactory ReplayEnvironments => _inner.ReplayEnvironments;
 
-        public void TearDown() => inner.TearDown();
+        public void TearDown() => _inner.TearDown();
     }
 
     internal sealed class MisclassifyingHarness : DelegatingHarness
     {
         internal MisclassifyingHarness(ITckHarness inner)
-            : base(inner)
-        {
-        }
+            : base(inner) { }
 
-        public override void SimulateManagedInput(RequestId request, ISubmissionObserver observer, bool asHuman) =>
-            Inner.SimulateExternalMutation();
+        public override void SimulateManagedInput(
+            RequestId request,
+            ISubmissionObserver observer,
+            bool asHuman
+        ) => Inner.SimulateExternalMutation();
     }
 
     internal sealed class InvalidPublishingHarness : DelegatingHarness
     {
         internal InvalidPublishingHarness(ITckHarness inner)
-            : base(inner)
-        {
-        }
+            : base(inner) { }
 
-        public override PublicationAnswer PublishCount(long count) => Inner.PublishUndeclaredField();
+        public override PublicationAnswer PublishCount(long count) =>
+            Inner.PublishUndeclaredField();
     }
 
     internal sealed class WrappingFactory : ITckHarnessFactory
     {
-        private readonly ITckHarnessFactory inner;
-        private readonly System.Func<ITckHarness, ITckHarness> wrap;
+        private readonly ITckHarnessFactory _inner;
+        private readonly System.Func<ITckHarness, ITckHarness> _wrap;
 
-        internal WrappingFactory(ITckHarnessFactory inner, System.Func<ITckHarness, ITckHarness> wrap)
+        internal WrappingFactory(
+            ITckHarnessFactory inner,
+            System.Func<ITckHarness, ITckHarness> wrap
+        )
         {
-            this.inner = inner;
-            this.wrap = wrap;
+            this._inner = inner;
+            this._wrap = wrap;
         }
 
-        public ITckHarness Create() => wrap(inner.Create());
+        public ITckHarness Create() => _wrap(_inner.Create());
     }
 }

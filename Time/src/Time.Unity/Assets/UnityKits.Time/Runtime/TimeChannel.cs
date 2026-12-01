@@ -2,7 +2,6 @@ using System;
 
 namespace UnityKits.Time
 {
-
     /// <summary>
     /// 時間の流れを個別に調整できるチャンネル（カテゴリ）の識別子。
     /// 名前を包んだだけの開いた型で、チャンネルは全部アプリ側が決める。

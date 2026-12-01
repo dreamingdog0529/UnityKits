@@ -10,13 +10,16 @@ namespace SignalRouter.Contracts
             EvidenceSequence firstObservedCut,
             SourceRevision revisionAtDetection,
             string sourceHint,
-            ValueArray<RequestId> contaminatedRequests)
+            ValueArray<RequestId> contaminatedRequests
+        )
             : base(sequence)
         {
             if (firstObservedCut < lastKnownCleanCut)
             {
                 throw new ArgumentException(
-                    "A contamination interval cannot end before it begins.", nameof(firstObservedCut));
+                    "A contamination interval cannot end before it begins.",
+                    nameof(firstObservedCut)
+                );
             }
 
             LastKnownCleanCut = lastKnownCleanCut;

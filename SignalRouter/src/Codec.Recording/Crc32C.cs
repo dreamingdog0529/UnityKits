@@ -4,14 +4,14 @@ namespace SignalRouter.Codec.Recording
 {
     internal static class Crc32C
     {
-        private static readonly uint[] Table = BuildTable();
+        private static readonly uint[] _table = BuildTable();
 
         internal static uint Compute(ReadOnlySpan<byte> data)
         {
             var crc = 0xFFFFFFFFu;
             foreach (var value in data)
             {
-                crc = (crc >> 8) ^ Table[(crc ^ value) & 0xFF];
+                crc = (crc >> 8) ^ _table[(crc ^ value) & 0xFF];
             }
 
             return crc ^ 0xFFFFFFFFu;

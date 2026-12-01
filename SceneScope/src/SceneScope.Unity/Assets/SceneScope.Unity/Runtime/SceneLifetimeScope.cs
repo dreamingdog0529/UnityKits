@@ -39,14 +39,10 @@ namespace SceneScope
         /// エントリポイントの型を登録します。ここを直接上書きするのは、エントリポイントに
         /// ジェネリック版では表せない登録が要るときだけにしてください。
         /// </summary>
-        protected virtual void RegisterEntrypoint(IContainerBuilder builder)
-        {
-        }
+        protected virtual void RegisterEntrypoint(IContainerBuilder builder) { }
 
         /// <summary>そのシーン自身のサービスを登録します。<see cref="RegisterEntrypoint"/> のあとに呼ばれます。</summary>
-        protected virtual void ConfigureScene(IContainerBuilder builder)
-        {
-        }
+        protected virtual void ConfigureScene(IContainerBuilder builder) { }
     }
 
     /// <summary>

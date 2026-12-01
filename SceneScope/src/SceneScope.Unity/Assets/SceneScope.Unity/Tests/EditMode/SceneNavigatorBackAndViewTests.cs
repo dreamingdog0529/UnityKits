@@ -6,25 +6,26 @@ namespace SceneScope.Tests.EditMode
 {
     public class SceneNavigatorBackAndViewTests
     {
-        static readonly SceneReference SceneA = new BuiltinSceneReference("FakeA");
-        static readonly SceneReference SceneB = new BuiltinSceneReference("FakeB");
+        static readonly SceneReference _sceneA = new BuiltinSceneReference("FakeA");
+        static readonly SceneReference _sceneB = new BuiltinSceneReference("FakeB");
 
-        FakeSceneLoader loader;
-        FakeSceneEntrypoint entryA;
-        FakeSceneEntrypoint entryB;
-        SceneNavigator navigator;
+        FakeSceneLoader _loader;
+        FakeSceneEntrypoint _entryA;
+        FakeSceneEntrypoint _entryB;
+        SceneNavigator _navigator;
 
         [SetUp]
         public void SetUp()
         {
-            loader = new FakeSceneLoader();
-            entryA = new FakeSceneEntrypoint();
-            entryB = new FakeSceneEntrypoint();
-            loader.Register(SceneA, entryA).Register(SceneB, entryB);
-            navigator = new SceneNavigator(loader);
+            _loader = new FakeSceneLoader();
+            _entryA = new FakeSceneEntrypoint();
+            _entryB = new FakeSceneEntrypoint();
+            _loader.Register(_sceneA, _entryA).Register(_sceneB, _entryB);
+            _navigator = new SceneNavigator(_loader);
         }
 
         static void Run(UniTask task) => task.GetAwaiter().GetResult();
+
         static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
 
         [Test]
@@ -32,67 +33,78 @@ namespace SceneScope.Tests.EditMode
         {
             Assert.AreEqual(
                 new[] { SceneLayer.Screen, SceneLayer.Overlay },
-                navigator.RegisteredLayers.ToArray());
+                _navigator.RegisteredLayers.ToArray()
+            );
 
             var custom = new SceneLayer("Custom");
-            navigator.RegisterLayer(custom, new LayerPolicy(PushBehavior.Stack, preserveOnPopDefault: false));
+            _navigator.RegisterLayer(
+                custom,
+                new LayerPolicy(PushBehavior.Stack, preserveOnPopDefault: false)
+            );
 
             Assert.AreEqual(
                 new[] { SceneLayer.Screen, SceneLayer.Overlay, custom },
-                navigator.RegisteredLayers.ToArray());
+                _navigator.RegisteredLayers.ToArray()
+            );
         }
 
         [Test]
         public void LayerViewStack_ListsScenesBottomToTop()
         {
-            Assert.IsEmpty(navigator.Layer(SceneLayer.Screen).Stack);
+            Assert.IsEmpty(_navigator.Layer(SceneLayer.Screen).Stack);
 
-            Run(navigator.ResetToAsync(SceneA));
-            Run(navigator.PushAsync(SceneB));
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB));
+            Run(_navigator.ResetToAsync(_sceneA));
+            Run(_navigator.PushAsync(_sceneB));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB));
 
-            Assert.AreEqual(new[] { SceneA, SceneB }, navigator.Layer(SceneLayer.Screen).Stack.ToArray());
-            Assert.AreEqual(new[] { SceneB }, navigator.Layer(SceneLayer.Overlay).Stack.ToArray());
+            Assert.AreEqual(
+                new[] { _sceneA, _sceneB },
+                _navigator.Layer(SceneLayer.Screen).Stack.ToArray()
+            );
+            Assert.AreEqual(
+                new[] { _sceneB },
+                _navigator.Layer(SceneLayer.Overlay).Stack.ToArray()
+            );
         }
 
         [Test]
         public void TryBackAsync_PopsWhenPreviousSceneExists()
         {
-            Run(navigator.ResetToAsync(SceneA));
-            Run(navigator.PushAsync(SceneB));
+            Run(_navigator.ResetToAsync(_sceneA));
+            Run(_navigator.PushAsync(_sceneB));
 
-            Assert.IsTrue(Run(navigator.TryBackAsync(SceneLayer.Screen)));
-            Assert.AreEqual(1, navigator.Depth);
-            Assert.AreEqual(SceneA, navigator.Current);
+            Assert.IsTrue(Run(_navigator.TryBackAsync(SceneLayer.Screen)));
+            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(_sceneA, _navigator.Current);
         }
 
         [Test]
         public void TryBackAsync_SingleScreenEntry_ReturnsFalse()
         {
-            Run(navigator.ResetToAsync(SceneA));
+            Run(_navigator.ResetToAsync(_sceneA));
 
-            Assert.IsFalse(Run(navigator.TryBackAsync(SceneLayer.Screen)));
-            Assert.AreEqual(1, navigator.Depth);
-            Assert.AreEqual(0, entryA.ExitContexts.Count);
+            Assert.IsFalse(Run(_navigator.TryBackAsync(SceneLayer.Screen)));
+            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(0, _entryA.ExitContexts.Count);
         }
 
         [Test]
         public void TryBackAsync_EmptyLayer_ReturnsFalse()
         {
-            Assert.IsFalse(Run(navigator.TryBackAsync(SceneLayer.Overlay)));
+            Assert.IsFalse(Run(_navigator.TryBackAsync(SceneLayer.Overlay)));
         }
 
         [Test]
         public void TryBackAsync_SingleOverlayEntry_ClosesTheLayer()
         {
-            Run(navigator.ResetToAsync(SceneA));
-            Run(navigator.PushAsync(SceneLayer.Overlay, SceneB));
+            Run(_navigator.ResetToAsync(_sceneA));
+            Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB));
 
-            Assert.IsTrue(Run(navigator.TryBackAsync(SceneLayer.Overlay)));
+            Assert.IsTrue(Run(_navigator.TryBackAsync(SceneLayer.Overlay)));
 
-            Assert.AreEqual(0, navigator.Layer(SceneLayer.Overlay).Depth);
-            Assert.AreEqual(1, entryB.ExitContexts.Count, "Closing the layer exits its scene.");
-            Assert.AreEqual(SceneA, navigator.Current, "The Screen layer is untouched.");
+            Assert.AreEqual(0, _navigator.Layer(SceneLayer.Overlay).Depth);
+            Assert.AreEqual(1, _entryB.ExitContexts.Count, "Closing the layer exits its scene.");
+            Assert.AreEqual(_sceneA, _navigator.Current, "The Screen layer is untouched.");
         }
 
         [Test]
@@ -100,12 +112,12 @@ namespace SceneScope.Tests.EditMode
         {
             // エントリポイントは、回ってきた戻る入力を使うはずです。でも TryBackAsync は
             // その答えを無視して、とにかく戻らなければなりません。
-            entryB.BackInputToReturn = BackInputResult.Consumed;
-            Run(navigator.ResetToAsync(SceneA));
-            Run(navigator.PushAsync(SceneB));
+            _entryB.BackInputToReturn = BackInputResult.Consumed;
+            Run(_navigator.ResetToAsync(_sceneA));
+            Run(_navigator.PushAsync(_sceneB));
 
-            Assert.IsTrue(Run(navigator.TryBackAsync(SceneLayer.Screen)));
-            Assert.AreEqual(1, navigator.Depth);
+            Assert.IsTrue(Run(_navigator.TryBackAsync(SceneLayer.Screen)));
+            Assert.AreEqual(1, _navigator.Depth);
         }
     }
 }

@@ -12,8 +12,7 @@ public sealed class SheetTemplateOptions
 
     public static SheetTemplateOptions Default { get; } = new();
 
-    public int NormalizedDataRowCount
-        => DataRowCount < 1 ? DefaultDataRowCount : DataRowCount;
+    public int NormalizedDataRowCount => DataRowCount < 1 ? DefaultDataRowCount : DataRowCount;
 
     /// <summary>
     /// Sheets の <c>GridRange</c> 用の、終わりの行インデックスです（その行自体は含みません）。データは行インデックス1から始まります（ヘッダーは0です）。

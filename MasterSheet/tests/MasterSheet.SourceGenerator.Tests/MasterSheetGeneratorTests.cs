@@ -28,7 +28,9 @@ public class MasterSheetGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var generated = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("ItemMaster.MasterSheet.g.cs"));
+        var generated = generatedTrees.SingleOrDefault(t =>
+            t.FilePath.EndsWith("ItemMaster.MasterSheet.g.cs")
+        );
         Assert.That(generated, Is.Not.Null);
         var text = generated!.GetText().ToString();
         Assert.That(text, Does.Contain("namespace Sample"));
@@ -187,7 +189,9 @@ public class MasterSheetGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var generated = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs"));
+        var generated = generatedTrees.SingleOrDefault(t =>
+            t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs")
+        );
         Assert.That(generated, Is.Not.Null);
         var text = generated!.GetText().ToString();
         Assert.That(text, Does.Contain("MasterFieldValidationKind.Reference"));
@@ -223,7 +227,10 @@ public class MasterSheetGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics.Select(d => d.Id), Does.Contain("MS0004"));
-        Assert.That(generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs")), Is.False);
+        Assert.That(
+            generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs")),
+            Is.False
+        );
     }
 
     [Test]
@@ -255,7 +262,10 @@ public class MasterSheetGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics.Select(d => d.Id), Does.Contain("MS0004"));
-        Assert.That(generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs")), Is.False);
+        Assert.That(
+            generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs")),
+            Is.False
+        );
     }
 
     [Test]
@@ -291,7 +301,10 @@ public class MasterSheetGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics.Select(d => d.Id), Does.Contain("MS0004"));
-        Assert.That(generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs")), Is.False);
+        Assert.That(
+            generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs")),
+            Is.False
+        );
     }
 
     [Test]
@@ -324,20 +337,35 @@ public class MasterSheetGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics.Select(d => d.Id), Does.Contain("MS0004"));
-        Assert.That(generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs")), Is.False);
+        Assert.That(
+            generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs")),
+            Is.False
+        );
     }
 
-    static (System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics, System.Collections.Immutable.ImmutableArray<SyntaxTree> GeneratedTrees) RunGenerator(string additionalSource)
+    static (
+        System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics,
+        System.Collections.Immutable.ImmutableArray<SyntaxTree> GeneratedTrees
+    ) RunGenerator(string additionalSource)
     {
-        var references = Basic.Reference.Assemblies.Net90.References.All
-            .Append(MetadataReference.CreateFromFile(typeof(MasterSheet.Core.MasterSchema).Assembly.Location))
-            .Append(MetadataReference.CreateFromFile(typeof(MasterMemory.MemoryTableAttribute).Assembly.Location));
+        var references = Basic
+            .Reference.Assemblies.Net90.References.All.Append(
+                MetadataReference.CreateFromFile(
+                    typeof(MasterSheet.Core.MasterSchema).Assembly.Location
+                )
+            )
+            .Append(
+                MetadataReference.CreateFromFile(
+                    typeof(MasterMemory.MemoryTableAttribute).Assembly.Location
+                )
+            );
 
         var compilation = CSharpCompilation.Create(
             assemblyName: "MasterSheet.SourceGenerator.Tests.Compilation",
             syntaxTrees: new[] { CSharpSyntaxTree.ParseText(additionalSource) },
             references: references,
-            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new MasterSheetGenerator());
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out _, out _);

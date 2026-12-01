@@ -6,22 +6,22 @@ namespace SignalRouter.Contracts
 {
     public readonly struct ValueArray<T> : IReadOnlyList<T>, IEquatable<ValueArray<T>>
     {
-        private readonly T[]? items; // null ⇔ empty ⇔ default
+        private readonly T[]? _items; // null ⇔ empty ⇔ default
 
         private ValueArray(T[] items)
         {
-            this.items = items;
+            this._items = items;
         }
 
         public static ValueArray<T> Empty => default;
 
-        public int Count => items == null ? 0 : items.Length;
+        public int Count => _items == null ? 0 : _items.Length;
 
         public T this[int index]
         {
             get
             {
-                var array = items;
+                var array = _items;
                 if (array == null || (uint)index >= (uint)array.Length)
                 {
                     throw new ArgumentOutOfRangeException(nameof(index));
@@ -31,7 +31,7 @@ namespace SignalRouter.Contracts
             }
         }
 
-        public ReadOnlySpan<T> AsSpan() => items;
+        public ReadOnlySpan<T> AsSpan() => _items;
 
         public static ValueArray<T> From(IEnumerable<T> source)
         {
@@ -72,25 +72,26 @@ namespace SignalRouter.Contracts
                 if (item == null)
                 {
                     throw new ArgumentException(
-                        "ValueArray elements must not be null.", nameof(source));
+                        "ValueArray elements must not be null.",
+                        nameof(source)
+                    );
                 }
             }
 
             return new ValueArray<T>(copy);
         }
 
-        public Enumerator GetEnumerator() => new Enumerator(items);
+        public Enumerator GetEnumerator() => new Enumerator(_items);
 
         IEnumerator<T> IEnumerable<T>.GetEnumerator() =>
-            ((IEnumerable<T>)(items ?? Array.Empty<T>())).GetEnumerator();
+            ((IEnumerable<T>)(_items ?? Array.Empty<T>())).GetEnumerator();
 
-        IEnumerator IEnumerable.GetEnumerator() =>
-            (items ?? Array.Empty<T>()).GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => (_items ?? Array.Empty<T>()).GetEnumerator();
 
         public bool Equals(ValueArray<T> other)
         {
-            var left = items;
-            var right = other.items;
+            var left = _items;
+            var right = other._items;
             if (ReferenceEquals(left, right))
             {
                 return true;
@@ -120,51 +121,55 @@ namespace SignalRouter.Contracts
         {
             var comparer = EqualityComparer<T>.Default;
             var hash = 17;
-            var array = items;
+            var array = _items;
             if (array != null)
             {
                 foreach (var item in array)
                 {
                     hash = ContractGrammar.CombineHashes(
-                        hash, item == null ? 0 : comparer.GetHashCode(item));
+                        hash,
+                        item == null ? 0 : comparer.GetHashCode(item)
+                    );
                 }
             }
 
             return hash;
         }
 
-        public static bool operator ==(ValueArray<T> left, ValueArray<T> right) => left.Equals(right);
+        public static bool operator ==(ValueArray<T> left, ValueArray<T> right) =>
+            left.Equals(right);
 
-        public static bool operator !=(ValueArray<T> left, ValueArray<T> right) => !left.Equals(right);
+        public static bool operator !=(ValueArray<T> left, ValueArray<T> right) =>
+            !left.Equals(right);
 
         public struct Enumerator
         {
-            private readonly T[]? items;
-            private int index;
+            private readonly T[]? _items;
+            private int _index;
 
             internal Enumerator(T[]? items)
             {
-                this.items = items;
-                index = -1;
+                this._items = items;
+                _index = -1;
             }
 
-            public T Current => items![index];
+            public T Current => _items![_index];
 
             public bool MoveNext()
             {
-                var array = items;
+                var array = _items;
                 if (array == null)
                 {
                     return false;
                 }
 
-                var next = index + 1;
+                var next = _index + 1;
                 if (next >= array.Length)
                 {
                     return false;
                 }
 
-                index = next;
+                _index = next;
                 return true;
             }
         }

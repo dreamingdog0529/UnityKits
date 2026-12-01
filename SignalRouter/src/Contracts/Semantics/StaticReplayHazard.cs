@@ -22,11 +22,15 @@ namespace SignalRouter.Contracts
             EvidenceSequence position,
             RequestId? request = null,
             OperationId? operation = null,
-            IncomparableReason? reason = null)
+            IncomparableReason? reason = null
+        )
         {
             if (reason.HasValue && reason.Value.IsDefault)
             {
-                throw new ArgumentException("A present reason must be non-default.", nameof(reason));
+                throw new ArgumentException(
+                    "A present reason must be non-default.",
+                    nameof(reason)
+                );
             }
 
             Kind = kind;
@@ -47,12 +51,12 @@ namespace SignalRouter.Contracts
         public IncomparableReason? Reason { get; }
 
         public bool Equals(StaticReplayHazard? other) =>
-            other != null &&
-            Kind == other.Kind &&
-            Position.Equals(other.Position) &&
-            Nullable.Equals(Request, other.Request) &&
-            Nullable.Equals(Operation, other.Operation) &&
-            Nullable.Equals(Reason, other.Reason);
+            other != null
+            && Kind == other.Kind
+            && Position.Equals(other.Position)
+            && Nullable.Equals(Request, other.Request)
+            && Nullable.Equals(Operation, other.Operation)
+            && Nullable.Equals(Reason, other.Reason);
 
         public override bool Equals(object? obj) => Equals(obj as StaticReplayHazard);
 

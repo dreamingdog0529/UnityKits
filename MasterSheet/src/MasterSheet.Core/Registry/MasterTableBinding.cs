@@ -6,42 +6,44 @@ namespace MasterSheet.Core;
 
 public sealed class MasterTableBinding
 {
-    readonly Action<DatabaseBuilderBase, IReadOnlyList<object>> appendRecords;
-    readonly Func<SheetTable, bool, ObjectImportResult> tryImport;
+    readonly Action<DatabaseBuilderBase, IReadOnlyList<object>> _appendRecords;
+    readonly Func<SheetTable, bool, ObjectImportResult> _tryImport;
 
     public MasterTableBinding(
         MasterSchema schema,
-        Action<DatabaseBuilderBase, IReadOnlyList<object>> appendRecords)
-        : this(
-            schema,
-            appendRecords,
-            static (_, _) => throw new InvalidOperationException(
-                "This binding has no import path. Use MasterTableBinding.Create with TryParseSheetRow (generated *Sheet.TryParseRow)."))
-    {
-    }
+        Action<DatabaseBuilderBase, IReadOnlyList<object>> appendRecords
+    )
+        : this(schema, appendRecords, static (_, _) =>
+            throw new InvalidOperationException(
+                "This binding has no import path. Use MasterTableBinding.Create with TryParseSheetRow (generated *Sheet.TryParseRow)."
+            )
+        ) { }
 
     public MasterTableBinding(
         MasterSchema schema,
         Action<DatabaseBuilderBase, IReadOnlyList<object>> appendRecords,
-        Func<SheetTable, bool, ObjectImportResult> tryImport)
+        Func<SheetTable, bool, ObjectImportResult> tryImport
+    )
     {
         Schema = schema ?? throw new ArgumentNullException(nameof(schema));
-        this.appendRecords = appendRecords ?? throw new ArgumentNullException(nameof(appendRecords));
-        this.tryImport = tryImport ?? throw new ArgumentNullException(nameof(tryImport));
+        this._appendRecords = appendRecords
+            ?? throw new ArgumentNullException(nameof(appendRecords));
+        this._tryImport = tryImport ?? throw new ArgumentNullException(nameof(tryImport));
     }
 
     public MasterSchema Schema { get; }
 
-    public void Append(DatabaseBuilderBase builder, IReadOnlyList<object> records)
-        => appendRecords(builder, records);
+    public void Append(DatabaseBuilderBase builder, IReadOnlyList<object> records) =>
+        _appendRecords(builder, records);
 
-    public ObjectImportResult TryImport(SheetTable table, bool validateHeaders = true)
-        => tryImport(table, validateHeaders);
+    public ObjectImportResult TryImport(SheetTable table, bool validateHeaders = true) =>
+        _tryImport(table, validateHeaders);
 
     public static MasterTableBinding Create<T>(
         MasterSchema schema,
         Action<DatabaseBuilderBase, IReadOnlyList<T>> append,
-        TryParseSheetRow<T> tryParseRow)
+        TryParseSheetRow<T> tryParseRow
+    )
         where T : class
     {
         if (schema == null)
@@ -64,7 +66,8 @@ public sealed class MasterTableBinding
 
     public static MasterTableBinding CreateWithReflection<T>(
         MasterSchema? schema,
-        Action<DatabaseBuilderBase, IReadOnlyList<T>> append)
+        Action<DatabaseBuilderBase, IReadOnlyList<T>> append
+    )
         where T : class
     {
         if (append == null)
@@ -83,7 +86,8 @@ public sealed class MasterTableBinding
     static MasterTableBinding CreateCore<T>(
         MasterSchema schema,
         Action<DatabaseBuilderBase, IReadOnlyList<T>> append,
-        TryParseSheetRow<T> tryParseRow)
+        TryParseSheetRow<T> tryParseRow
+    )
         where T : class
     {
         return new MasterTableBinding(
@@ -111,7 +115,8 @@ public sealed class MasterTableBinding
                 }
 
                 return new ObjectImportResult(list, result.Report);
-            });
+            }
+        );
     }
 }
 

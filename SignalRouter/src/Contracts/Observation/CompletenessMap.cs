@@ -9,13 +9,21 @@ namespace SignalRouter.Contracts
         {
             if (region.IsDefault)
             {
-                throw new ArgumentException("A completeness entry requires a region.", nameof(region));
+                throw new ArgumentException(
+                    "A completeness entry requires a region.",
+                    nameof(region)
+                );
             }
 
-            if (reason < CompletenessReason.Virtualized || reason > CompletenessReason.UnsupportedContract)
+            if (
+                reason < CompletenessReason.Virtualized
+                || reason > CompletenessReason.UnsupportedContract
+            )
             {
                 throw new ArgumentException(
-                    "A completeness entry requires a defined reason.", nameof(reason));
+                    "A completeness entry requires a defined reason.",
+                    nameof(reason)
+                );
             }
 
             Region = region;
@@ -38,9 +46,11 @@ namespace SignalRouter.Contracts
 
         public override string ToString() => $"{Region}: {Reason}";
 
-        public static bool operator ==(CompletenessEntry left, CompletenessEntry right) => left.Equals(right);
+        public static bool operator ==(CompletenessEntry left, CompletenessEntry right) =>
+            left.Equals(right);
 
-        public static bool operator !=(CompletenessEntry left, CompletenessEntry right) => !left.Equals(right);
+        public static bool operator !=(CompletenessEntry left, CompletenessEntry right) =>
+            !left.Equals(right);
     }
 
     public sealed class CompletenessMap : IEquatable<CompletenessMap>
@@ -55,7 +65,10 @@ namespace SignalRouter.Contracts
             new CompletenessMap(ValueArray<CompletenessEntry>.Empty, rootTruncated: false);
 
         public static CompletenessMap From(
-            IReadOnlyList<CompletenessEntry> entries, int maxEntries, bool rootTruncated = false)
+            IReadOnlyList<CompletenessEntry> entries,
+            int maxEntries,
+            bool rootTruncated = false
+        )
         {
             if (entries == null)
             {
@@ -64,7 +77,10 @@ namespace SignalRouter.Contracts
 
             if (maxEntries < 1)
             {
-                throw new ArgumentOutOfRangeException(nameof(maxEntries), "The entry bound is at least one.");
+                throw new ArgumentOutOfRangeException(
+                    nameof(maxEntries),
+                    "The entry bound is at least one."
+                );
             }
 
             var byRegion = new SortedDictionary<string, CompletenessEntry>(StringComparer.Ordinal);
@@ -79,7 +95,9 @@ namespace SignalRouter.Contracts
                 {
                     // 接頭辞は、理由が何であっても一意なキーです。
                     throw new ArgumentException(
-                        $"Duplicate completeness region '{entry.Region}'.", nameof(entries));
+                        $"Duplicate completeness region '{entry.Region}'.",
+                        nameof(entries)
+                    );
                 }
 
                 byRegion.Add(entry.Region.Value, entry);
@@ -155,7 +173,10 @@ namespace SignalRouter.Contracts
         {
             if (regionPrefix.IsDefault)
             {
-                throw new ArgumentException("A non-default prefix is required.", nameof(regionPrefix));
+                throw new ArgumentException(
+                    "A non-default prefix is required.",
+                    nameof(regionPrefix)
+                );
             }
 
             if (RootTruncated)
@@ -168,8 +189,10 @@ namespace SignalRouter.Contracts
             {
                 // サブツリーの中にあるエントリか、それをカバーする祖先のエントリがあると、
                 // その領域は不完全になります。
-                if (regionPrefix.IsSegmentPrefixOf(entries[i].Region) ||
-                    entries[i].Region.IsSegmentPrefixOf(regionPrefix))
+                if (
+                    regionPrefix.IsSegmentPrefixOf(entries[i].Region)
+                    || entries[i].Region.IsSegmentPrefixOf(regionPrefix)
+                )
                 {
                     return false;
                 }
@@ -189,7 +212,10 @@ namespace SignalRouter.Contracts
         public override string ToString() =>
             IsComplete ? "Complete" : $"{Entries.Count} regions{(RootTruncated ? " + root" : "")}";
 
-        private static int DeepestFirstThenOrdinalLast(CompletenessEntry left, CompletenessEntry right)
+        private static int DeepestFirstThenOrdinalLast(
+            CompletenessEntry left,
+            CompletenessEntry right
+        )
         {
             var byDepth = right.Region.SegmentCount.CompareTo(left.Region.SegmentCount);
             if (byDepth != 0)

@@ -6,23 +6,37 @@ namespace MasterSheet.GoogleSync;
 
 public static class SheetConditionalFormatBuilder
 {
-    static readonly Color ViolationBackgroundColor = new() { Red = 0.957f, Green = 0.78f, Blue = 0.765f };
+    static readonly Color _violationBackgroundColor = new()
+    {
+        Red = 0.957f,
+        Green = 0.78f,
+        Blue = 0.765f,
+    };
 
     public static IReadOnlyList<Request> BuildRequests(
         MasterSchema schema,
         int sheetId,
         int? endDataRowIndexExclusive = null,
-        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null)
-        => BuildRequests(schema.ToFieldMetadata(), sheetId, endDataRowIndexExclusive, schema.PrimaryKeyColumnIndex, schemasByTableName);
+        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null
+    ) =>
+        BuildRequests(
+            schema.ToFieldMetadata(),
+            sheetId,
+            endDataRowIndexExclusive,
+            schema.PrimaryKeyColumnIndex,
+            schemasByTableName
+        );
 
     public static IReadOnlyList<Request> BuildRequests(
         IReadOnlyList<MasterFieldMetadata> metadata,
         int sheetId,
         int? endDataRowIndexExclusive = null,
         int? primaryKeyColumnIndex = null,
-        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null)
+        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null
+    )
     {
-        var endDataRow = endDataRowIndexExclusive ?? SheetTemplateOptions.Default.EndDataRowIndexExclusive;
+        var endDataRow = endDataRowIndexExclusive
+            ?? SheetTemplateOptions.Default.EndDataRowIndexExclusive;
         if (primaryKeyColumnIndex == null)
         {
             for (var i = 0; i < metadata.Count; i++)
@@ -50,40 +64,49 @@ public static class SheetConditionalFormatBuilder
                 startDataRowIndex: 1,
                 endDataRowIndex: endDataRow,
                 primaryKeyColumnIndex: primaryKeyColumnIndex,
-                schemasByTableName: schemasByTableName);
-            requests.Add(new Request
-            {
-                AddConditionalFormatRule = new AddConditionalFormatRuleRequest
+                schemasByTableName: schemasByTableName
+            );
+            requests.Add(
+                new Request
                 {
-                    Index = requests.Count,
-                    Rule = new ConditionalFormatRule
+                    AddConditionalFormatRule = new AddConditionalFormatRuleRequest
                     {
-                        Ranges = new List<GridRange>
+                        Index = requests.Count,
+                        Rule = new ConditionalFormatRule
                         {
-                            new GridRange
+                            Ranges = new List<GridRange>
                             {
-                                SheetId = sheetId,
-                                StartRowIndex = 1,
-                                EndRowIndex = endDataRow,
-                                StartColumnIndex = i,
-                                EndColumnIndex = i + 1,
-                            },
-                        },
-                        BooleanRule = new BooleanRule
-                        {
-                            Condition = new BooleanCondition
-                            {
-                                Type = "CUSTOM_FORMULA",
-                                Values = new List<ConditionValue>
+                                new GridRange
                                 {
-                                    new ConditionValue { UserEnteredValue = formula },
+                                    SheetId = sheetId,
+                                    StartRowIndex = 1,
+                                    EndRowIndex = endDataRow,
+                                    StartColumnIndex = i,
+                                    EndColumnIndex = i + 1,
                                 },
                             },
-                            Format = new CellFormat { BackgroundColorStyle = new ColorStyle { RgbColor = ViolationBackgroundColor } },
+                            BooleanRule = new BooleanRule
+                            {
+                                Condition = new BooleanCondition
+                                {
+                                    Type = "CUSTOM_FORMULA",
+                                    Values = new List<ConditionValue>
+                                    {
+                                        new ConditionValue { UserEnteredValue = formula },
+                                    },
+                                },
+                                Format = new CellFormat
+                                {
+                                    BackgroundColorStyle = new ColorStyle
+                                    {
+                                        RgbColor = _violationBackgroundColor,
+                                    },
+                                },
+                            },
                         },
                     },
-                },
-            });
+                }
+            );
         }
 
         return requests;

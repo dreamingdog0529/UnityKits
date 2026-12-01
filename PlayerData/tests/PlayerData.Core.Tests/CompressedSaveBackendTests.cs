@@ -12,26 +12,31 @@ namespace PlayerData.Core.Tests;
 
 public class CompressedSaveBackendTests
 {
-    private static readonly byte[] Key = Enumerable.Range(0, 32).Select(i => (byte)i).ToArray();
+    private static readonly byte[] _key = Enumerable.Range(0, 32).Select(i => (byte)i).ToArray();
 
     private string _directory = null!;
 
     [SetUp]
     public void SetUp()
     {
-        _directory = Path.Combine(Path.GetTempPath(), "PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
+        _directory = Path.Combine(
+            Path.GetTempPath(),
+            "PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N")
+        );
     }
 
     [TearDown]
     public void TearDown()
     {
-        if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
+        if (Directory.Exists(_directory))
+            Directory.Delete(_directory, recursive: true);
     }
 
     private static byte[] MakePlaintext(int length)
     {
         var data = new byte[length];
-        for (var i = 0; i < length; i++) data[i] = (byte)(i * 37 + 11);
+        for (var i = 0; i < length; i++)
+            data[i] = (byte)(i * 37 + 11);
         return data;
     }
 
@@ -39,7 +44,8 @@ public class CompressedSaveBackendTests
     private static byte[] MakeCompressible(int length)
     {
         var data = new byte[length];
-        for (var i = 0; i < length; i++) data[i] = (byte)('A' + (i % 3));
+        for (var i = 0; i < length; i++)
+            data[i] = (byte)('A' + (i % 3));
         return data;
     }
 
@@ -56,7 +62,9 @@ public class CompressedSaveBackendTests
         var plaintext = MakePlaintext(length);
         var backend = new CompressedSaveBackend(new DirectorySaveBackend(_directory));
 
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext })
+        );
         var result = await backend.ReadAsync();
 
         Assert.That(result, Is.Not.Null);
@@ -68,9 +76,13 @@ public class CompressedSaveBackendTests
     {
         var plaintext = MakeCompressible(4096);
         var backend = new CompressedSaveBackend(new DirectorySaveBackend(_directory));
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext })
+        );
 
-        var raw = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));
+        var raw = await File.ReadAllBytesAsync(
+            DirectorySaveBackend.DocumentFilePath(_directory, "doc")
+        );
 
         Assert.That(raw, Is.Not.EqualTo(plaintext));
         Assert.That(raw.Length, Is.LessThan(plaintext.Length));
@@ -89,11 +101,21 @@ public class CompressedSaveBackendTests
         Directory.CreateDirectory(optimalDir);
         Directory.CreateDirectory(fastestDir);
 
-        var optimal = new CompressedSaveBackend(new DirectorySaveBackend(optimalDir), CompressionLevel.Optimal);
-        var fastest = new CompressedSaveBackend(new DirectorySaveBackend(fastestDir), CompressionLevel.Fastest);
+        var optimal = new CompressedSaveBackend(
+            new DirectorySaveBackend(optimalDir),
+            CompressionLevel.Optimal
+        );
+        var fastest = new CompressedSaveBackend(
+            new DirectorySaveBackend(fastestDir),
+            CompressionLevel.Fastest
+        );
 
-        await optimal.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
-        await fastest.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+        await optimal.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext })
+        );
+        await fastest.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext })
+        );
 
         Assert.That((await optimal.ReadAsync())!.Documents["doc"], Is.EqualTo(plaintext));
         Assert.That((await fastest.ReadAsync())!.Documents["doc"], Is.EqualTo(plaintext));
@@ -109,7 +131,8 @@ public class CompressedSaveBackendTests
     public void Constructor_InvalidCompressionLevel_ThrowsArgumentOutOfRangeException()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new CompressedSaveBackend(new DirectorySaveBackend(_directory), (CompressionLevel)99));
+            new CompressedSaveBackend(new DirectorySaveBackend(_directory), (CompressionLevel)99)
+        );
     }
 
     [Test]
@@ -130,12 +153,17 @@ public class CompressedSaveBackendTests
     public async Task MultiDocument_RoundTripsIndependently()
     {
         var backend = new CompressedSaveBackend(new DirectorySaveBackend(_directory));
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]>
-        {
-            ["a"] = MakePlaintext(10),
-            ["b"] = MakeCompressible(64),
-            ["c"] = MakePlaintext(0),
-        }));
+        await backend.WriteAsync(
+            new SaveBundle(
+                1,
+                new Dictionary<string, byte[]>
+                {
+                    ["a"] = MakePlaintext(10),
+                    ["b"] = MakeCompressible(64),
+                    ["c"] = MakePlaintext(0),
+                }
+            )
+        );
 
         var result = await backend.ReadAsync();
         Assert.That(result!.Documents["a"], Is.EqualTo(MakePlaintext(10)));
@@ -147,15 +175,13 @@ public class CompressedSaveBackendTests
     public async Task WriteAsync_ThenSecondWrite_Overwrites()
     {
         var backend = new CompressedSaveBackend(new DirectorySaveBackend(_directory));
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]>
-        {
-            ["doc"] = MakePlaintext(8),
-        }));
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(8) })
+        );
         var next = MakeCompressible(128);
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]>
-        {
-            ["doc"] = next,
-        }));
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = next })
+        );
 
         var result = await backend.ReadAsync();
         Assert.That(result!.Documents["doc"], Is.EqualTo(next));
@@ -165,7 +191,9 @@ public class CompressedSaveBackendTests
     public async Task ReadAsync_TooShortPayload_ThrowsInvalidDataException()
     {
         var backend = new CompressedSaveBackend(new DirectorySaveBackend(_directory));
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(10) }));
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(10) })
+        );
 
         var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
         await File.WriteAllBytesAsync(path, new byte[] { 0x01, 0x00 }); // 5バイトのヘッダーより短いです
@@ -177,7 +205,9 @@ public class CompressedSaveBackendTests
     public async Task ReadAsync_UnknownFormatTag_ThrowsInvalidDataException()
     {
         var backend = new CompressedSaveBackend(new DirectorySaveBackend(_directory));
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(10) }));
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(10) })
+        );
 
         var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
         var raw = await File.ReadAllBytesAsync(path);
@@ -191,12 +221,15 @@ public class CompressedSaveBackendTests
     public async Task ReadAsync_CorruptedDeflateBody_Throws()
     {
         var backend = new CompressedSaveBackend(new DirectorySaveBackend(_directory));
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakeCompressible(256) }));
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakeCompressible(256) })
+        );
 
         var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
         var raw = await File.ReadAllBytesAsync(path);
         // 宣言された長さには触らずに、deflate の本体（5バイトのヘッダーの先）のバイトをひっくり返します。
-        for (var i = 5; i < raw.Length; i++) raw[i] ^= 0xA5;
+        for (var i = 5; i < raw.Length; i++)
+            raw[i] ^= 0xA5;
         await File.WriteAllBytesAsync(path, raw);
 
         // DeflateStream が InvalidDataException を投げることもあれば、こちらの長さの確認が同じ例外を投げることもあります。
@@ -212,7 +245,9 @@ public class CompressedSaveBackendTests
         player.Update(_ => new SamplePlayerData(8, "Cmp"));
         await writer.CommitAsync();
 
-        var reader = new SaveSession(new CompressedSaveBackend(new DirectorySaveBackend(_directory)));
+        var reader = new SaveSession(
+            new CompressedSaveBackend(new DirectorySaveBackend(_directory))
+        );
         var player2 = reader.AddDocument("player", () => new SamplePlayerData(0, ""));
         await reader.LoadAsync();
         Assert.That(player2.Value, Is.EqualTo(new SamplePlayerData(8, "Cmp")));
@@ -224,16 +259,21 @@ public class CompressedSaveBackendTests
         // おすすめの順番です。まず圧縮して（内側）、外側を暗号化します。
         ISaveBackend backend = new EncryptedSaveBackend(
             new CompressedSaveBackend(new DirectorySaveBackend(_directory)),
-            Key);
+            _key
+        );
 
         var plaintext = MakeCompressible(2048);
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext })
+        );
 
         var result = await backend.ReadAsync();
         Assert.That(result!.Documents["doc"], Is.EqualTo(plaintext));
 
         // ディスク上のバイト列は、平文とも、むき出しの圧縮ヘッダーだけとも、安易な形では一致しないはずです。
-        var raw = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));
+        var raw = await File.ReadAllBytesAsync(
+            DirectorySaveBackend.DocumentFilePath(_directory, "doc")
+        );
         Assert.That(raw, Is.Not.EqualTo(plaintext));
         Assert.That(raw[0], Is.EqualTo(0x01)); // EncryptedSaveBackend FormatTag
     }
@@ -242,10 +282,9 @@ public class CompressedSaveBackendTests
     public async Task FormatVersion_IsPreserved()
     {
         var backend = new CompressedSaveBackend(new DirectorySaveBackend(_directory));
-        await backend.WriteAsync(new SaveBundle(7, new Dictionary<string, byte[]>
-        {
-            ["doc"] = MakePlaintext(4),
-        }));
+        await backend.WriteAsync(
+            new SaveBundle(7, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(4) })
+        );
 
         var result = await backend.ReadAsync();
         Assert.That(result!.FormatVersion, Is.EqualTo(7));

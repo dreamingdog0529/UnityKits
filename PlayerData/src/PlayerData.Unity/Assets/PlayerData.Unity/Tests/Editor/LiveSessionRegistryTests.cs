@@ -17,7 +17,11 @@ namespace PlayerData.Unity.Editor.Tests
         [SetUp]
         public void SetUp()
         {
-            _root = Path.Combine(Path.GetTempPath(), "PlayerDataEditorTests", Guid.NewGuid().ToString("N"));
+            _root = Path.Combine(
+                Path.GetTempPath(),
+                "PlayerDataEditorTests",
+                Guid.NewGuid().ToString("N")
+            );
             Directory.CreateDirectory(_root);
             _session = new SaveSession(new DirectorySaveBackend(_root));
 

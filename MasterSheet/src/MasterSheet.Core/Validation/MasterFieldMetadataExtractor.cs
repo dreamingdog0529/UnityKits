@@ -8,27 +8,39 @@ namespace MasterSheet.Core;
 
 public static class MasterFieldMetadataExtractor
 {
-    public static IReadOnlyList<MasterFieldMetadata> Extract(Type recordType, IReadOnlyList<string> columnNames)
+    public static IReadOnlyList<MasterFieldMetadata> Extract(
+        Type recordType,
+        IReadOnlyList<string> columnNames
+    )
     {
         var result = new List<MasterFieldMetadata>(columnNames.Count);
         foreach (var columnName in columnNames)
         {
-            var property = recordType.GetProperty(columnName, BindingFlags.Public | BindingFlags.Instance);
+            var property = recordType.GetProperty(
+                columnName,
+                BindingFlags.Public | BindingFlags.Instance
+            );
             if (property == null)
             {
-                throw new ArgumentException($"Property '{columnName}' was not found on type '{recordType.FullName}'.", nameof(columnNames));
+                throw new ArgumentException(
+                    $"Property '{columnName}' was not found on type '{recordType.FullName}'.",
+                    nameof(columnNames)
+                );
             }
 
             var descriptionAttribute = property.GetCustomAttribute<MasterDescriptionAttribute>();
 
-            result.Add(new MasterFieldMetadata(
-                name: columnName,
-                description: descriptionAttribute?.Description ?? string.Empty,
-                example: descriptionAttribute?.Example ?? string.Empty,
-                isPrimaryKey: IsPrimaryKey(property),
-                isSecondaryKey: IsSecondaryKey(property),
-                typeLabel: BuildTypeLabel(property.PropertyType),
-                validation: BuildValidation(property)));
+            result.Add(
+                new MasterFieldMetadata(
+                    name: columnName,
+                    description: descriptionAttribute?.Description ?? string.Empty,
+                    example: descriptionAttribute?.Example ?? string.Empty,
+                    isPrimaryKey: IsPrimaryKey(property),
+                    isSecondaryKey: IsSecondaryKey(property),
+                    typeLabel: BuildTypeLabel(property.PropertyType),
+                    validation: BuildValidation(property)
+                )
+            );
         }
 
         return result;
@@ -53,7 +65,12 @@ public static class MasterFieldMetadataExtractor
 
         if (effectiveType.IsEnum)
         {
-            sources.Add(new MasterFieldValidationSource(MasterFieldValidationKind.OneOfList, choices: Enum.GetNames(effectiveType)));
+            sources.Add(
+                new MasterFieldValidationSource(
+                    MasterFieldValidationKind.OneOfList,
+                    choices: Enum.GetNames(effectiveType)
+                )
+            );
         }
         else if (effectiveType == typeof(bool))
         {
@@ -67,25 +84,50 @@ public static class MasterFieldMetadataExtractor
         var rangeAttribute = property.GetCustomAttribute<MasterRangeAttribute>();
         if (rangeAttribute != null)
         {
-            sources.Add(new MasterFieldValidationSource(MasterFieldValidationKind.NumberBetween, min: rangeAttribute.Min, max: rangeAttribute.Max));
+            sources.Add(
+                new MasterFieldValidationSource(
+                    MasterFieldValidationKind.NumberBetween,
+                    min: rangeAttribute.Min,
+                    max: rangeAttribute.Max
+                )
+            );
         }
 
         var choicesAttribute = property.GetCustomAttribute<MasterChoicesAttribute>();
         if (choicesAttribute != null)
         {
-            sources.Add(new MasterFieldValidationSource(MasterFieldValidationKind.OneOfList, choices: choicesAttribute.Choices));
+            sources.Add(
+                new MasterFieldValidationSource(
+                    MasterFieldValidationKind.OneOfList,
+                    choices: choicesAttribute.Choices
+                )
+            );
         }
 
         var patternAttribute = property.GetCustomAttribute<MasterPatternAttribute>();
         if (patternAttribute != null)
         {
-            sources.Add(new MasterFieldValidationSource(MasterFieldValidationKind.CustomRegex, pattern: patternAttribute.Pattern));
+            sources.Add(
+                new MasterFieldValidationSource(
+                    MasterFieldValidationKind.CustomRegex,
+                    pattern: patternAttribute.Pattern
+                )
+            );
         }
 
         var referenceAttribute = property.GetCustomAttribute<MasterReferenceAttribute>();
         if (referenceAttribute != null)
         {
-            sources.Add(new MasterFieldValidationSource(MasterFieldValidationKind.Reference, referencedTableName: ResolveReferencedTableName(property, referenceAttribute.ReferencedType, propertyType)));
+            sources.Add(
+                new MasterFieldValidationSource(
+                    MasterFieldValidationKind.Reference,
+                    referencedTableName: ResolveReferencedTableName(
+                        property,
+                        referenceAttribute.ReferencedType,
+                        propertyType
+                    )
+                )
+            );
         }
 
         if (property.GetCustomAttribute<MasterRequiredAttribute>() != null)
@@ -102,15 +144,23 @@ public static class MasterFieldMetadataExtractor
         {
             throw new ArgumentException(
                 $"Property '{property.Name}' on type '{property.DeclaringType?.FullName}': {compositionError}",
-                nameof(property));
+                nameof(property)
+            );
         }
 
         var hintAttribute = property.GetCustomAttribute<MasterHintAttribute>();
-        if (!MasterFieldValidationRules.TryValidateHint(hintAttribute != null, sources.Count, out var hintError))
+        if (
+            !MasterFieldValidationRules.TryValidateHint(
+                hintAttribute != null,
+                sources.Count,
+                out var hintError
+            )
+        )
         {
             throw new ArgumentException(
                 $"Property '{property.Name}' on type '{property.DeclaringType?.FullName}': {hintError}",
-                nameof(property));
+                nameof(property)
+            );
         }
 
         if (sources.Count == 0)
@@ -121,13 +171,18 @@ public static class MasterFieldMetadataExtractor
         return new MasterFieldValidation(sources, hintAttribute?.Hint);
     }
 
-    static string ResolveReferencedTableName(PropertyInfo property, Type referencedType, Type propertyType)
+    static string ResolveReferencedTableName(
+        PropertyInfo property,
+        Type referencedType,
+        Type propertyType
+    )
     {
         if (!Attribute.IsDefined(referencedType, typeof(MemoryTableAttribute)))
         {
             throw new ArgumentException(
                 $"Property '{property.Name}' on type '{property.DeclaringType?.FullName}': [MasterReference] target '{referencedType.FullName}' must be a [MemoryTable] record.",
-                nameof(property));
+                nameof(property)
+            );
         }
 
         var referencedPrimaryKeyProperties = referencedType
@@ -138,7 +193,8 @@ public static class MasterFieldMetadataExtractor
         {
             throw new ArgumentException(
                 $"Property '{property.Name}' on type '{property.DeclaringType?.FullName}': [MasterReference] target '{referencedType.FullName}' must have exactly one [PrimaryKey] property (found {referencedPrimaryKeyProperties.Count}).",
-                nameof(property));
+                nameof(property)
+            );
         }
 
         var referencedPrimaryKeyProperty = referencedPrimaryKeyProperties[0];
@@ -146,21 +202,22 @@ public static class MasterFieldMetadataExtractor
         {
             throw new ArgumentException(
                 $"Property '{property.Name}' on type '{property.DeclaringType?.FullName}': [MasterReference] target's primary key type '{referencedPrimaryKeyProperty.PropertyType.FullName}' does not match this property's type '{propertyType.FullName}'.",
-                nameof(property));
+                nameof(property)
+            );
         }
 
         return MasterSchemaFactory.ResolveTableName(referencedType);
     }
 
-    static bool IsPrimaryKey(PropertyInfo property)
-        => Attribute.IsDefined(property, typeof(PrimaryKeyAttribute));
+    static bool IsPrimaryKey(PropertyInfo property) =>
+        Attribute.IsDefined(property, typeof(PrimaryKeyAttribute));
 
-    static bool IsSecondaryKey(PropertyInfo property)
-        => Attribute.IsDefined(property, typeof(SecondaryKeyAttribute));
+    static bool IsSecondaryKey(PropertyInfo property) =>
+        Attribute.IsDefined(property, typeof(SecondaryKeyAttribute));
 
-    static bool IsUniqueKey(PropertyInfo property)
-        => IsPrimaryKey(property)
-            || (IsSecondaryKey(property) && !Attribute.IsDefined(property, typeof(NonUniqueAttribute)));
+    static bool IsUniqueKey(PropertyInfo property) =>
+        IsPrimaryKey(property)
+        || (IsSecondaryKey(property) && !Attribute.IsDefined(property, typeof(NonUniqueAttribute)));
 
     static string BuildTypeLabel(Type propertyType)
     {

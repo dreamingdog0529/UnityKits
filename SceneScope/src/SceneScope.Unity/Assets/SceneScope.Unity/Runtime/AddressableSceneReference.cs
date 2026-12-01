@@ -14,19 +14,31 @@ namespace SceneScope
 
         public AddressableSceneReference(AssetReference sceneReference)
         {
-            if (sceneReference is null) throw new ArgumentNullException(nameof(sceneReference));
+            if (sceneReference is null)
+                throw new ArgumentNullException(nameof(sceneReference));
             _key = sceneReference;
         }
 
         public AddressableSceneReference(string address)
         {
-            if (string.IsNullOrEmpty(address)) throw new ArgumentException("The value cannot be an empty string.", nameof(address));
+            if (string.IsNullOrEmpty(address))
+                throw new ArgumentException(
+                    "The value cannot be an empty string.",
+                    nameof(address)
+                );
             _key = address;
         }
 
-        internal override async UniTask<ILoadedScene> LoadAsync(CancellationToken cancellationToken, IProgress<float> progress)
+        internal override async UniTask<ILoadedScene> LoadAsync(
+            CancellationToken cancellationToken,
+            IProgress<float> progress
+        )
         {
-            var handle = Addressables.LoadSceneAsync(_key, LoadSceneMode.Additive, activateOnLoad: true);
+            var handle = Addressables.LoadSceneAsync(
+                _key,
+                LoadSceneMode.Additive,
+                activateOnLoad: true
+            );
             ReportProgressWhileLoadingAsync(handle, progress).Forget();
             SceneInstance instance;
             try
@@ -56,9 +68,13 @@ namespace SceneScope
 
         public override string ToString() => $"Addressable({_key})";
 
-        static async UniTaskVoid ReportProgressWhileLoadingAsync(AsyncOperationHandle<SceneInstance> handle, IProgress<float> progress)
+        static async UniTaskVoid ReportProgressWhileLoadingAsync(
+            AsyncOperationHandle<SceneInstance> handle,
+            IProgress<float> progress
+        )
         {
-            if (progress is null) return;
+            if (progress is null)
+                return;
             try
             {
                 while (!handle.IsDone)

@@ -7,8 +7,7 @@ namespace SignalRouter.Codec.CanonicalState.Tests;
 internal static class AssertEx
 {
     internal static TException Throws<TException>(Action action)
-        where TException : Exception =>
-        Assert.Throws<TException>(action)!;
+        where TException : Exception => Assert.Throws<TException>(action)!;
 }
 
 /// <summary>
@@ -18,26 +17,39 @@ internal static class AssertEx
 /// </summary>
 internal static class CodecFixtures
 {
-    internal static readonly RuntimeIncarnationId Incarnation = new("incarnation-1");
+    private static readonly string[] _source = new[] { "secret" };
+    internal static readonly RuntimeIncarnationId _incarnation = new("incarnation-1");
 
-    internal static readonly SourceRevision Revision = new(7);
+    internal static readonly SourceRevision _revision = new(7);
 
     internal static ObservationBasis Basis(
-        string view = "v", string domain = "d", string scope = "root",
-        RuntimeIncarnationId? incarnation = null, SourceRevision? revision = null) => new(
-        incarnation ?? Incarnation,
-        revision ?? Revision,
-        new ViewContractRef(new ViewContractId(view), new ContractVersion(1, 0)),
-        new SecurityDomainId(domain),
-        scope);
+        string view = "v",
+        string domain = "d",
+        string scope = "root",
+        RuntimeIncarnationId? incarnation = null,
+        SourceRevision? revision = null
+    ) =>
+        new(
+            incarnation ?? _incarnation,
+            revision ?? _revision,
+            new ViewContractRef(new ViewContractId(view), new ContractVersion(1, 0)),
+            new SecurityDomainId(domain),
+            scope
+        );
 
     internal static ObservationMaterialization Minimal(
-        string view = "v", string domain = "d", string scope = "root",
-        RuntimeIncarnationId? incarnation = null, SourceRevision? revision = null) => new(
-        Basis(view, domain, scope, incarnation, revision),
-        ValueArray<MaterializedNode>.Empty,
-        ValueArray<MaterializedSource>.Empty,
-        CompletenessMap.Complete);
+        string view = "v",
+        string domain = "d",
+        string scope = "root",
+        RuntimeIncarnationId? incarnation = null,
+        SourceRevision? revision = null
+    ) =>
+        new(
+            Basis(view, domain, scope, incarnation, revision),
+            ValueArray<MaterializedNode>.Empty,
+            ValueArray<MaterializedSource>.Empty,
+            CompletenessMap.Complete
+        );
 
     internal static ObservationMaterialization Representative(bool permuteInputOrder = false)
     {
@@ -56,19 +68,30 @@ internal static class CodecFixtures
             NodeRole.Button,
             new AuthorKey("panel"),
             ValueArray<MaterializedAttribute>.From(attributes),
-            ValueArray<MaterializedCapability>.From(new[]
-            {
-                new MaterializedCapability(
-                    new CapabilityContractRef(new CapabilityContractId("Invoke"), new ContractVersion(1, 0)),
-                    available: true),
-            }),
-            visibleChildCount: 2);
+            ValueArray<MaterializedCapability>.From(
+                new[]
+                {
+                    new MaterializedCapability(
+                        new CapabilityContractRef(
+                            new CapabilityContractId("Invoke"),
+                            new ContractVersion(1, 0)
+                        ),
+                        available: true
+                    ),
+                }
+            ),
+            visibleChildCount: 2
+        );
         var source = new MaterializedSource(
             new StateSourceKey("inventory"),
-            new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)),
+            new StateSourceContractRef(
+                new StateSourceContractId("inventory"),
+                new ContractVersion(1, 0)
+            ),
             ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(5L)) }),
-            ValueArray<string>.From(new[] { "secret" }),
-            omission: null);
+            ValueArray<string>.From(_source),
+            omission: null
+        );
         return new ObservationMaterialization(
             Basis("agent-standard", "agent-domain"),
             ValueArray<MaterializedNode>.From(new[] { node }),
@@ -76,10 +99,15 @@ internal static class CodecFixtures
             CompletenessMap.From(
                 new[]
                 {
-                    new CompletenessEntry(new FieldPath("nodes/cut"), CompletenessReason.BudgetTruncated),
+                    new CompletenessEntry(
+                        new FieldPath("nodes/cut"),
+                        CompletenessReason.BudgetTruncated
+                    ),
                 },
                 maxEntries: 2,
-                rootTruncated: true));
+                rootTruncated: true
+            )
+        );
     }
 
     internal static byte[] FromHex(string hex)
@@ -93,6 +121,5 @@ internal static class CodecFixtures
         return bytes;
     }
 
-    internal static string ToHex(byte[] bytes) =>
-        BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
+    internal static string ToHex(byte[] bytes) => Convert.ToHexStringLower(bytes);
 }

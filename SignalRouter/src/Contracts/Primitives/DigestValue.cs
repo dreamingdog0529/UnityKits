@@ -4,16 +4,16 @@ namespace SignalRouter.Contracts
 {
     public readonly struct DigestValue : IEquatable<DigestValue>
     {
-        private readonly byte[]? value;
+        private readonly byte[]? _value;
 
         private DigestValue(byte[] value)
         {
-            this.value = value;
+            this._value = value;
         }
 
-        public bool IsDefault => value == null;
+        public bool IsDefault => _value == null;
 
-        public int Length => value?.Length ?? 0;
+        public int Length => _value?.Length ?? 0;
 
         public static DigestValue From(byte[] bytes)
         {
@@ -34,31 +34,31 @@ namespace SignalRouter.Contracts
 
         public byte[] ToArray()
         {
-            if (value == null)
+            if (_value == null)
             {
                 throw new InvalidOperationException("A default DigestValue carries no bytes.");
             }
 
-            var copy = new byte[value.Length];
-            Array.Copy(value, copy, value.Length);
+            var copy = new byte[_value.Length];
+            Array.Copy(_value, copy, _value.Length);
             return copy;
         }
 
         public bool Equals(DigestValue other)
         {
-            if (value == null || other.value == null)
+            if (_value == null || other._value == null)
             {
-                return value == other.value;
+                return _value == other._value;
             }
 
-            if (value.Length != other.value.Length)
+            if (_value.Length != other._value.Length)
             {
                 return false;
             }
 
-            for (var i = 0; i < value.Length; i++)
+            for (var i = 0; i < _value.Length; i++)
             {
-                if (value[i] != other.value[i])
+                if (_value[i] != other._value[i])
                 {
                     return false;
                 }
@@ -74,13 +74,13 @@ namespace SignalRouter.Contracts
 
         public override int GetHashCode()
         {
-            if (value == null)
+            if (_value == null)
             {
                 return 0;
             }
 
             var hash = 17;
-            foreach (var b in value)
+            foreach (var b in _value)
             {
                 hash = ContractGrammar.CombineHashes(hash, b);
             }
@@ -90,17 +90,17 @@ namespace SignalRouter.Contracts
 
         public override string ToString()
         {
-            if (value == null)
+            if (_value == null)
             {
                 return "(default)";
             }
 
-            var characters = new char[value.Length * 2];
+            var characters = new char[_value.Length * 2];
             const string hex = "0123456789abcdef";
-            for (var i = 0; i < value.Length; i++)
+            for (var i = 0; i < _value.Length; i++)
             {
-                characters[i * 2] = hex[value[i] >> 4];
-                characters[(i * 2) + 1] = hex[value[i] & 0x0F];
+                characters[i * 2] = hex[_value[i] >> 4];
+                characters[(i * 2) + 1] = hex[_value[i] & 0x0F];
             }
 
             return new string(characters);

@@ -10,7 +10,10 @@ namespace SignalRouter.Comparison
     /// </summary>
     public sealed class ProfileResolution
     {
-        private ProfileResolution(ReplayComparisonProfile? effective, IncomparableReason? incomparableReason)
+        private ProfileResolution(
+            ReplayComparisonProfile? effective,
+            IncomparableReason? incomparableReason
+        )
         {
             Effective = effective;
             IncomparableReason = incomparableReason;
@@ -34,7 +37,8 @@ namespace SignalRouter.Comparison
         public static ProfileResolution Resolve(
             ReplayComparisonProfile recorded,
             ReplayComparisonProfile supported,
-            ComparisonVocabulary vocabulary)
+            ComparisonVocabulary vocabulary
+        )
         {
             if (recorded == null)
             {
@@ -87,8 +91,7 @@ namespace SignalRouter.Comparison
             }
 
             var projected = migration.Project(recorded);
-            if (projected == null ||
-                !projected.Reference.Equals(supported.Reference))
+            if (projected == null || !projected.Reference.Equals(supported.Reference))
             {
                 // 違うバージョンを返す射影は登録側のバグです。同じく正直に
                 // 断る形で表に出します。推測でごまかすことはしません。

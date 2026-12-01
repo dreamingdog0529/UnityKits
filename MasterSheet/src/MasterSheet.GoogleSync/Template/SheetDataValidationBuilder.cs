@@ -18,20 +18,35 @@ public static class SheetDataValidationBuilder
         MasterSchema schema,
         int sheetId,
         int? endDataRowIndexExclusive = null,
-        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null)
-        => BuildRequests(schema.ToFieldMetadata(), sheetId, endDataRowIndexExclusive, schemasByTableName);
+        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null
+    ) =>
+        BuildRequests(
+            schema.ToFieldMetadata(),
+            sheetId,
+            endDataRowIndexExclusive,
+            schemasByTableName
+        );
 
     public static IReadOnlyList<Request> BuildRequests(
         IReadOnlyList<MasterFieldMetadata> metadata,
         int sheetId,
         int? endDataRowIndexExclusive = null,
-        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null)
+        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null
+    )
     {
-        var endDataRow = endDataRowIndexExclusive ?? SheetTemplateOptions.Default.EndDataRowIndexExclusive;
+        var endDataRow = endDataRowIndexExclusive
+            ?? SheetTemplateOptions.Default.EndDataRowIndexExclusive;
         var requests = new List<Request>();
         for (var i = 0; i < metadata.Count; i++)
         {
-            var validationRequest = BuildRequest(metadata[i], sheetId, columnIndex: i, startDataRowIndex: 1, endDataRowIndex: endDataRow, schemasByTableName);
+            var validationRequest = BuildRequest(
+                metadata[i],
+                sheetId,
+                columnIndex: i,
+                startDataRowIndex: 1,
+                endDataRowIndex: endDataRow,
+                schemasByTableName
+            );
             if (validationRequest != null)
             {
                 requests.Add(new Request { SetDataValidation = validationRequest });
@@ -47,14 +62,20 @@ public static class SheetDataValidationBuilder
         int columnIndex,
         int startDataRowIndex,
         int endDataRowIndex,
-        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null)
+        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null
+    )
     {
         if (field.Validation == null)
         {
             return null;
         }
 
-        var rule = BuildRule(field.Validation, startDataRowIndex, endDataRowIndex, schemasByTableName);
+        var rule = BuildRule(
+            field.Validation,
+            startDataRowIndex,
+            endDataRowIndex,
+            schemasByTableName
+        );
         if (rule == null)
         {
             return null;
@@ -78,10 +99,15 @@ public static class SheetDataValidationBuilder
         MasterFieldValidation validation,
         int startDataRowIndex,
         int endDataRowIndex,
-        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName)
+        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName
+    )
     {
         var uiSource = validation.Sources.FirstOrDefault(source =>
-            source.Kind is MasterFieldValidationKind.OneOfList or MasterFieldValidationKind.Boolean or MasterFieldValidationKind.Reference);
+            source.Kind
+                is MasterFieldValidationKind.OneOfList
+                    or MasterFieldValidationKind.Boolean
+                    or MasterFieldValidationKind.Reference
+        );
         if (uiSource == null)
         {
             if (validation.Hint == null)
@@ -94,7 +120,10 @@ public static class SheetDataValidationBuilder
                 Condition = new BooleanCondition
                 {
                     Type = "CUSTOM_FORMULA",
-                    Values = new List<ConditionValue> { new ConditionValue { UserEnteredValue = "=TRUE" } },
+                    Values = new List<ConditionValue>
+                    {
+                        new ConditionValue { UserEnteredValue = "=TRUE" },
+                    },
                 },
                 InputMessage = validation.Hint,
                 ShowCustomUi = false,
@@ -104,19 +133,27 @@ public static class SheetDataValidationBuilder
 
         if (validation.Sources.Count > 1)
         {
-            throw new ArgumentException($"Validation kind '{uiSource.Kind}' cannot be combined with other validation sources.", nameof(validation));
+            throw new ArgumentException(
+                $"Validation kind '{uiSource.Kind}' cannot be combined with other validation sources.",
+                nameof(validation)
+            );
         }
 
         if (uiSource.Kind == MasterFieldValidationKind.OneOfList)
         {
             var choices = uiSource.Choices
-                ?? throw new ArgumentException("OneOfList validation requires Choices.", nameof(validation));
+                ?? throw new ArgumentException(
+                    "OneOfList validation requires Choices.",
+                    nameof(validation)
+                );
             return new DataValidationRule
             {
                 Condition = new BooleanCondition
                 {
                     Type = "ONE_OF_LIST",
-                    Values = choices.Select(choice => new ConditionValue { UserEnteredValue = choice }).ToList(),
+                    Values = choices
+                        .Select(choice => new ConditionValue { UserEnteredValue = choice })
+                        .ToList(),
                 },
                 InputMessage = validation.Hint,
                 ShowCustomUi = true,
@@ -143,32 +180,43 @@ public static class SheetDataValidationBuilder
         {
             throw new ArgumentException(
                 "Reference validation requires schemasByTableName (the set of tables being synced together).",
-                nameof(schemasByTableName));
+                nameof(schemasByTableName)
+            );
         }
 
         var referencedTableName = uiSource.ReferencedTableName
-            ?? throw new ArgumentException("Reference validation source is missing ReferencedTableName.", nameof(validation));
+            ?? throw new ArgumentException(
+                "Reference validation source is missing ReferencedTableName.",
+                nameof(validation)
+            );
 
         if (!schemasByTableName.TryGetValue(referencedTableName, out var referencedSchema))
         {
             throw new ArgumentException(
                 $"Referenced table '{referencedTableName}' was not found among the tables being synced in this run (cross-namespace/spreadsheet references are not supported).",
-                nameof(schemasByTableName));
+                nameof(schemasByTableName)
+            );
         }
 
         var referencedPrimaryKeyColumnIndex = referencedSchema.PrimaryKeyColumnIndex
-            ?? throw new InvalidOperationException($"Referenced table '{referencedTableName}' has no primary key column.");
+            ?? throw new InvalidOperationException(
+                $"Referenced table '{referencedTableName}' has no primary key column."
+            );
 
         var columnLetters = SheetFormulaBuilder.ToColumnLetters(referencedPrimaryKeyColumnIndex);
         var startRowNumber = startDataRowIndex + 1;
-        var rangeFormula = $"='{referencedSchema.TableName}'!{columnLetters}{startRowNumber}:{columnLetters}{endDataRowIndex}";
+        var rangeFormula =
+            $"='{referencedSchema.TableName}'!{columnLetters}{startRowNumber}:{columnLetters}{endDataRowIndex}";
 
         return new DataValidationRule
         {
             Condition = new BooleanCondition
             {
                 Type = "ONE_OF_RANGE",
-                Values = new List<ConditionValue> { new ConditionValue { UserEnteredValue = rangeFormula } },
+                Values = new List<ConditionValue>
+                {
+                    new ConditionValue { UserEnteredValue = rangeFormula },
+                },
             },
             InputMessage = validation.Hint,
             ShowCustomUi = true,

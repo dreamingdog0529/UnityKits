@@ -1,7 +1,7 @@
 using NUnit.Framework;
 using PlayerData;
-using R3;
 using PlayerData.Documents;
+using R3;
 
 namespace PlayerData.R3.Tests;
 
@@ -16,7 +16,10 @@ public class PlayerDataStoreR3ExtensionsTests
 
         store.Update(_ => new SampleData("x", 42));
 
-        Assert.That(received, Is.EqualTo(new[] { new SampleData("x", 0), new SampleData("x", 42) }));
+        Assert.That(
+            received,
+            Is.EqualTo(new[] { new SampleData("x", 0), new SampleData("x", 42) })
+        );
     }
 
     [Test]
@@ -24,7 +27,9 @@ public class PlayerDataStoreR3ExtensionsTests
     {
         var store = new DocumentStore<SampleData>(() => new SampleData("x", 0));
         SampleData? received = null;
-        using var subscription = store.AsObservable(replayCurrent: false).Subscribe(value => received = value);
+        using var subscription = store
+            .AsObservable(replayCurrent: false)
+            .Subscribe(value => received = value);
 
         store.Update(_ => new SampleData("x", 42));
 
@@ -36,7 +41,9 @@ public class PlayerDataStoreR3ExtensionsTests
     {
         var collection = new KeyedDocumentStore<string, SampleData>(d => d.Id);
         var received = new System.Collections.Generic.List<BagChange<string, SampleData>>();
-        using var subscription = collection.AsObservable().Subscribe(change => received.Add(change));
+        using var subscription = collection
+            .AsObservable()
+            .Subscribe(change => received.Add(change));
 
         collection.Upsert(new SampleData("a", 1));
         collection.Remove("a");
@@ -74,7 +81,9 @@ public class PlayerDataStoreR3ExtensionsTests
         collection.Upsert(new SampleData("a", 1));
 
         var received = new System.Collections.Generic.List<PlayerDataChangeKind>();
-        using var subscription = collection.AsObservable().Subscribe(change => received.Add(change.Kind));
+        using var subscription = collection
+            .AsObservable()
+            .Subscribe(change => received.Add(change.Kind));
 
         collection.Clear();
 

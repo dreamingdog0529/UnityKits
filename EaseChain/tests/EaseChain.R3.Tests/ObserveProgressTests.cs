@@ -106,9 +106,7 @@ namespace EaseChain.Tests
             TweenEngine.Update(1f);
 
             var observer = new TestObserver();
-            using (handle.ObserveProgress().Subscribe(observer))
-            {
-            }
+            using (handle.ObserveProgress().Subscribe(observer)) { }
 
             Assert.That(observer.Values, Is.Empty);
             Assert.That(observer.Completion, Is.EqualTo(Result.Success));

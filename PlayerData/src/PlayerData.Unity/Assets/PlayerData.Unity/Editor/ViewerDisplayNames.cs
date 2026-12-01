@@ -30,7 +30,8 @@ namespace PlayerData.Unity.Editor
 
         public const string NoDocumentSelectedTitle = "No document selected";
 
-        public const string NoDocumentSelectedHint = "Pick one from the list to view and edit its saved values.";
+        public const string NoDocumentSelectedHint =
+            "Pick one from the list to view and edit its saved values.";
 
         public const string OpenFileLabel = "Open file";
 
@@ -91,11 +92,16 @@ namespace PlayerData.Unity.Editor
 
         public static string ShortTypeName(Type type)
         {
-            if (type is null) throw new ArgumentNullException(nameof(type));
+            if (type is null)
+                throw new ArgumentNullException(nameof(type));
             return type.Name;
         }
 
-        public static string DocumentDisplayName(string storageKey, string? propertyName, string? typeName)
+        public static string DocumentDisplayName(
+            string storageKey,
+            string? propertyName,
+            string? typeName
+        )
         {
             if (!string.IsNullOrEmpty(propertyName))
                 return propertyName!;
@@ -106,12 +112,14 @@ namespace PlayerData.Unity.Editor
 
         public static string FormatDocumentLine(DocumentEntry entry, bool includeTechnicalDetails)
         {
-            if (entry is null) throw new ArgumentNullException(nameof(entry));
+            if (entry is null)
+                throw new ArgumentNullException(nameof(entry));
 
             string name = DocumentDisplayName(
                 entry.StorageKey,
                 entry.Descriptor?.PropertyName,
-                entry.Descriptor?.DocumentType.Name);
+                entry.Descriptor?.DocumentType.Name
+            );
             string state = StateLabel(entry.State);
             if (!includeTechnicalDetails)
                 return $"{name}  ·  {state}";
@@ -122,7 +130,8 @@ namespace PlayerData.Unity.Editor
 
         public static List<string> DisambiguatedShortNames(IReadOnlyList<Type> types)
         {
-            if (types is null) throw new ArgumentNullException(nameof(types));
+            if (types is null)
+                throw new ArgumentNullException(nameof(types));
 
             Dictionary<string, int> totals = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (Type type in types)
@@ -142,7 +151,9 @@ namespace PlayerData.Unity.Editor
                     continue;
                 }
 
-                seen[shortName] = seen.TryGetValue(shortName, out int occurrence) ? occurrence + 1 : 1;
+                seen[shortName] = seen.TryGetValue(shortName, out int occurrence)
+                    ? occurrence + 1
+                    : 1;
                 labels.Add($"{shortName} ({seen[shortName]})");
             }
 
@@ -151,7 +162,8 @@ namespace PlayerData.Unity.Editor
 
         public static bool TryCreateDefaultJson(Type entityType, out string json, out string? error)
         {
-            if (entityType is null) throw new ArgumentNullException(nameof(entityType));
+            if (entityType is null)
+                throw new ArgumentNullException(nameof(entityType));
 
             object? instance;
             try

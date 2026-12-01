@@ -8,10 +8,7 @@ public static class SheetHeaderNoteBuilder
 {
     public static string BuildHeaderNote(MasterFieldMetadata field)
     {
-        var lines = new List<string>
-        {
-            $"Field: {field.Name}",
-        };
+        var lines = new List<string> { $"Field: {field.Name}" };
 
         if (!string.IsNullOrEmpty(field.Example))
         {
@@ -32,9 +29,10 @@ public static class SheetHeaderNoteBuilder
         return string.Join("\n", lines);
     }
 
-    public static IReadOnlyList<string> BuildHeaderNotes(MasterSchema schema)
-        => schema.ToFieldMetadata().Select(BuildHeaderNote).ToList();
+    public static IReadOnlyList<string> BuildHeaderNotes(MasterSchema schema) =>
+        schema.ToFieldMetadata().Select(BuildHeaderNote).ToList();
 
-    public static IReadOnlyList<string> BuildHeaderNotes(IReadOnlyList<MasterFieldMetadata> metadata)
-        => metadata.Select(BuildHeaderNote).ToList();
+    public static IReadOnlyList<string> BuildHeaderNotes(
+        IReadOnlyList<MasterFieldMetadata> metadata
+    ) => metadata.Select(BuildHeaderNote).ToList();
 }

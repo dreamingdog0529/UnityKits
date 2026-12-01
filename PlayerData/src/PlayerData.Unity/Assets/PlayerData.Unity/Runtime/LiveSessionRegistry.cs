@@ -25,27 +25,34 @@ namespace PlayerData.Unity
     public static class LiveSessionRegistry
     {
 #if UNITY_EDITOR
-        private static readonly object Gate = new object();
-        private static readonly List<Registration> Registrations = new List<Registration>();
+        private static readonly object _gate = new object();
+        private static readonly List<Registration> _registrations = new List<Registration>();
 
         public static event Action? Changed;
 #else
         // プレイヤービルドでは発火しません。明示的なアクセサにしておくことで、未使用イベントの警告を避けています。
-        public static event Action? Changed { add { } remove { } }
+        public static event Action? Changed
+        {
+            add { }
+            remove { }
+        }
 #endif
 
         public static IDisposable Register(string name, ISaveSession session)
         {
             if (string.IsNullOrWhiteSpace(name))
-                throw new ArgumentException("Name must be a non-empty, non-whitespace string.", nameof(name));
+                throw new ArgumentException(
+                    "Name must be a non-empty, non-whitespace string.",
+                    nameof(name)
+                );
             if (session is null)
                 throw new ArgumentNullException(nameof(session));
 
 #if UNITY_EDITOR
             var registration = new Registration(name, session);
-            lock (Gate)
+            lock (_gate)
             {
-                Registrations.Add(registration);
+                _registrations.Add(registration);
             }
             Changed?.Invoke();
             return registration;
@@ -59,11 +66,14 @@ namespace PlayerData.Unity
             get
             {
 #if UNITY_EDITOR
-                lock (Gate)
+                lock (_gate)
                 {
-                    var snapshot = new LiveSessionEntry[Registrations.Count];
+                    var snapshot = new LiveSessionEntry[_registrations.Count];
                     for (int i = 0; i < snapshot.Length; i++)
-                        snapshot[i] = new LiveSessionEntry(Registrations[i].Name, Registrations[i].Session);
+                        snapshot[i] = new LiveSessionEntry(
+                            _registrations[i].Name,
+                            _registrations[i].Session
+                        );
                     return snapshot;
                 }
 #else
@@ -90,10 +100,10 @@ namespace PlayerData.Unity
         private static void Clear()
         {
             bool removedAny;
-            lock (Gate)
+            lock (_gate)
             {
-                removedAny = Registrations.Count > 0;
-                Registrations.Clear();
+                removedAny = _registrations.Count > 0;
+                _registrations.Clear();
             }
             if (removedAny)
                 Changed?.Invoke();
@@ -113,10 +123,10 @@ namespace PlayerData.Unity
             public void Dispose()
             {
                 bool removed;
-                lock (Gate)
+                lock (_gate)
                 {
                     // Remove が false を返すケースで、二重の Dispose と、Clear のあとの Dispose の両方をカバーしています。
-                    removed = Registrations.Remove(this);
+                    removed = _registrations.Remove(this);
                 }
                 if (removed)
                     Changed?.Invoke();
@@ -127,13 +137,9 @@ namespace PlayerData.Unity
         {
             public static readonly NoOpToken Instance = new NoOpToken();
 
-            private NoOpToken()
-            {
-            }
+            private NoOpToken() { }
 
-            public void Dispose()
-            {
-            }
+            public void Dispose() { }
         }
 #endif
     }

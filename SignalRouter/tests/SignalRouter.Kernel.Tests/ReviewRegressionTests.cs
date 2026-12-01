@@ -7,33 +7,40 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class ReviewRegressionTests
 {
-    private static readonly CompletionProfileRef Acknowledged =
-        new(new CompletionProfileId("AdapterAcknowledged"), new ContractVersion(1, 0));
+    private static readonly CompletionProfileRef _acknowledged = new(
+        new CompletionProfileId("AdapterAcknowledged"),
+        new ContractVersion(1, 0)
+    );
 
     private static CompletionEvidence Ack() =>
-        new(Acknowledged, CompletionEvidenceKind.AdapterAcknowledged, default);
+        new(_acknowledged, CompletionEvidenceKind.AdapterAcknowledged, default);
 
     private static CompletionEvidence Applied() =>
-        new(KernelFixture.Applied, CompletionEvidenceKind.Applied, default);
+        new(KernelFixture._applied, CompletionEvidenceKind.Applied, default);
 
     [Test]
     public void AnAcknowledgedCompletionNeverImpliesTheFence()
     {
         // ADR 0010 のとおり、AdapterAcknowledged は、エンジンがフェンスできないエフェクトのために
         // あります。after 側の基準は、本物のフェンスが届いてから取ります。
-        var fixture = new KernelFixture(invokeProfile: Acknowledged);
+        var fixture = new KernelFixture(invokeProfile: _acknowledged);
         fixture.Submit("r1");
         fixture.PumpUntilIdle();
 
         fixture.Executor.CompleteLast(EffectResolution.Succeeded(Ack()));
         fixture.PumpUntilIdle();
         Assert.That(
-            fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.Pending),
-            "no fence, no observation, no terminal");
+            fixture.Query("r1").Kind,
+            Is.EqualTo(QueryAnswerKind.Pending),
+            "no fence, no observation, no terminal"
+        );
 
         fixture.Executor.FenceLast();
         fixture.PumpUntilIdle();
-        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
+        Assert.That(
+            fixture.Query("r1"),
+            Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded))
+        );
     }
 
     [Test]
@@ -47,21 +54,29 @@ public sealed class ReviewRegressionTests
         fixture.PumpUntilIdle();
         fixture.Executor.CompleteLast(
             EffectResolution.Succeeded(Applied()),
-            ValueArray<ContinuationRequest>.From(new[]
-            {
-                new ContinuationRequest(
-                    KernelFixture.Invoke,
-                    TargetReference.ForKey(new AuthorKey("save")),
-                    InvocationPayload.Empty),
-            }));
+            ValueArray<ContinuationRequest>.From(
+                new[]
+                {
+                    new ContinuationRequest(
+                        KernelFixture._invoke,
+                        TargetReference.ForKey(new AuthorKey("save")),
+                        InvocationPayload.Empty
+                    ),
+                }
+            )
+        );
         var report = fixture.Pump();
 
         Assert.That(
-            fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)),
-            "the true terminal is committed and queryable while the recording lags");
+            fixture.Query("r1"),
+            Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)),
+            "the true terminal is committed and queryable while the recording lags"
+        );
         Assert.That(
-            fixture.Query("continuation-1-0").Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown),
-            "the child is not admitted before the parent's evidence is durable");
+            fixture.Query("continuation-1-0").Kind,
+            Is.EqualTo(QueryAnswerKind.OutcomeUnknown),
+            "the child is not admitted before the parent's evidence is durable"
+        );
         Assert.That(report.WorkRemaining, Is.True);
 
         coordinator.TerminalAnswer = EvidenceReadiness.Ready;
@@ -82,7 +97,7 @@ public sealed class ReviewRegressionTests
         Assert.That(evidence.Request, Is.EqualTo(new RequestId("r1")));
         Assert.That(evidence.Order, Is.EqualTo(new LogicalOrder(1)));
         Assert.That(evidence.ResolvedTarget.AuthorKey, Is.EqualTo(new AuthorKey("save")));
-        Assert.That(evidence.Envelope.Principal, Is.EqualTo(KernelFixture.Agent));
+        Assert.That(evidence.Envelope.Principal, Is.EqualTo(KernelFixture._agent));
     }
 
     [Test]
@@ -101,16 +116,27 @@ public sealed class ReviewRegressionTests
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.Pending));
 
         // 正しい（標準の）プロファイルで、証拠の種類が違うケースです。同じように拒否されます。
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(
-            new CompletionEvidence(
-                KernelFixture.Applied, CompletionEvidenceKind.AdapterAcknowledged, default)));
+        fixture.Executor.CompleteLast(
+            EffectResolution.Succeeded(
+                new CompletionEvidence(
+                    KernelFixture._applied,
+                    CompletionEvidenceKind.AdapterAcknowledged,
+                    default
+                )
+            )
+        );
         fixture.PumpUntilIdle();
         Assert.That(
-            fixture.TraceKinds().Count(k => k.Contains("CompletionRejected")), Is.EqualTo(2));
+            fixture.TraceKinds().Count(k => k.Contains("CompletionRejected")),
+            Is.EqualTo(2)
+        );
 
         fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
         fixture.PumpUntilIdle();
-        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
+        Assert.That(
+            fixture.Query("r1"),
+            Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded))
+        );
     }
 
     [Test]
@@ -119,32 +145,47 @@ public sealed class ReviewRegressionTests
         var fixture = new KernelFixture();
 
         // 宣言されていない項目のケースです。入れ替えやリビジョンの進行の前に拒否されます。
-        var undeclared = fixture.Runtime.Ingress.PublishSourceDocument(new SourcePublication(
-            new StateSourceKey("inventory"),
-            new SourceDocument(ValueArray<NamedField>.From(new[]
-            {
-                new NamedField("bogus", FieldValue.Of(1L)),
-            })),
-            EventCausation.None));
-        Assert.That(undeclared, Is.EqualTo(PublicationAnswer.Accepted), "refusal is contract-level, at adoption");
+        var undeclared = fixture.Runtime.Ingress.PublishSourceDocument(
+            new SourcePublication(
+                new StateSourceKey("inventory"),
+                new SourceDocument(
+                    ValueArray<NamedField>.From(
+                        new[] { new NamedField("bogus", FieldValue.Of(1L)) }
+                    )
+                ),
+                EventCausation.None
+            )
+        );
+        Assert.That(
+            undeclared,
+            Is.EqualTo(PublicationAnswer.Accepted),
+            "refusal is contract-level, at adoption"
+        );
         fixture.PumpUntilIdle();
         Assert.That(fixture.TraceKinds(), Has.Some.Contains("ContractViolationOrUnknownSource"));
 
         // 実行時の型が違うケースです。同じように拒否されます。
-        fixture.Runtime.Ingress.PublishSourceDocument(new SourcePublication(
-            new StateSourceKey("inventory"),
-            new SourceDocument(ValueArray<NamedField>.From(new[]
-            {
-                new NamedField("count", FieldValue.Of("not-a-number")),
-            })),
-            EventCausation.None));
+        fixture.Runtime.Ingress.PublishSourceDocument(
+            new SourcePublication(
+                new StateSourceKey("inventory"),
+                new SourceDocument(
+                    ValueArray<NamedField>.From(
+                        new[] { new NamedField("count", FieldValue.Of("not-a-number")) }
+                    )
+                ),
+                EventCausation.None
+            )
+        );
         fixture.PumpUntilIdle();
         Assert.That(
             fixture.TraceKinds().Count(k => k.Contains("ContractViolationOrUnknownSource")),
-            Is.EqualTo(2));
+            Is.EqualTo(2)
+        );
         Assert.That(
-            fixture.TraceKinds(), Has.None.StartsWith("SourcePublicationAdopted"),
-            "an invalid publication never partially swaps");
+            fixture.TraceKinds(),
+            Has.None.StartsWith("SourcePublicationAdopted"),
+            "an invalid publication never partially swaps"
+        );
     }
 
     [Test]
@@ -173,29 +214,55 @@ public sealed class ReviewRegressionTests
     {
         var fixture = new KernelFixture(start: false);
         var childCount = new PredicateContractRef(
-            new PredicateContractId("childCount"), new ContractVersion(1, 0));
-        fixture.Runtime.Bootstrap.RegisterPredicateContract(childCount, new PredicateDefinition(
-            ValueArray<PredicateClause>.From(new[]
-            {
-                new PredicateClause(new ClauseId("c0"), new CountExpression(
-                    new FieldPath("nodes/save/children"), ComparisonOperator.Ge, 1)),
-            })));
+            new PredicateContractId("childCount"),
+            new ContractVersion(1, 0)
+        );
+        fixture.Runtime.Bootstrap.RegisterPredicateContract(
+            childCount,
+            new PredicateDefinition(
+                ValueArray<PredicateClause>.From(
+                    new[]
+                    {
+                        new PredicateClause(
+                            new ClauseId("c0"),
+                            new CountExpression(
+                                new FieldPath("nodes/save/children"),
+                                ComparisonOperator.Ge,
+                                1
+                            )
+                        ),
+                    }
+                )
+            )
+        );
 
         // 見える親の下に、隠れた子が1つと見える子が1ついるケースです。
-        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(
-            new AuthorKey("hidden-child"), NodeRole.Container, new AuthorKey("save"),
-            ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.Empty,
-            ExposurePolicy.Hidden));
+        fixture.Runtime.Bootstrap.RegisterNode(
+            new NodeRegistration(
+                new AuthorKey("hidden-child"),
+                NodeRole.Container,
+                new AuthorKey("save"),
+                ValueArray<NodeAttribute>.Empty,
+                ValueArray<CapabilityDeclaration>.Empty,
+                ExposurePolicy.Hidden
+            )
+        );
         fixture.Runtime.Start(fixture.Executor);
 
         var observer = new RecordingAssertionObserver();
-        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(
-            ValueArray<PredicateContractRef>.From(new[] { childCount }),
-            KernelFixture.Agent, observer));
+        fixture.Runtime.Control.EvaluateAssertions(
+            new AssertionBatch(
+                ValueArray<PredicateContractRef>.From(new[] { childCount }),
+                KernelFixture._agent,
+                observer
+            )
+        );
         fixture.PumpUntilIdle();
         Assert.That(
-            observer.Results!.Value.Single().Outcome, Is.EqualTo(PredicateEvaluationOutcome.False),
-            "the hidden child is invisible to the count");
+            observer.Results!.Value.Single().Outcome,
+            Is.EqualTo(PredicateEvaluationOutcome.False),
+            "the hidden child is invisible to the count"
+        );
     }
 
     [Test]
@@ -204,10 +271,16 @@ public sealed class ReviewRegressionTests
         var fixture = new KernelFixture();
         var observer = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists, KernelFixture.Agent,
-            timeoutAtLogicalTime: fixture.LogicalNow - 1, observer);
+            KernelFixture._labelExists,
+            KernelFixture._agent,
+            timeoutAtLogicalTime: fixture.LogicalNow - 1,
+            observer
+        );
         fixture.PumpUntilIdle();
-        Assert.That(observer.Resolutions.Single().Resolution, Is.EqualTo(PredicateResolution.TimedOut));
+        Assert.That(
+            observer.Resolutions.Single().Resolution,
+            Is.EqualTo(PredicateResolution.TimedOut)
+        );
     }
 
     [Test]
@@ -218,13 +291,24 @@ public sealed class ReviewRegressionTests
         fixture.PumpUntilIdle();
 
         var registration = new RecordingRegistrationObserver();
-        fixture.Runtime.Registry.Register(new NodeRegistration(
-            new AuthorKey("late"), NodeRole.Button, null,
-            ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.Empty,
-            ExposurePolicy.Hidden), registration);
+        fixture.Runtime.Registry.Register(
+            new NodeRegistration(
+                new AuthorKey("late"),
+                NodeRole.Button,
+                null,
+                ValueArray<NodeAttribute>.Empty,
+                ValueArray<CapabilityDeclaration>.Empty,
+                ExposurePolicy.Hidden
+            ),
+            registration
+        );
         var wait = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(
-            KernelFixture.LabelExists, KernelFixture.Agent, timeoutAtLogicalTime: 1000, wait);
+            KernelFixture._labelExists,
+            KernelFixture._agent,
+            timeoutAtLogicalTime: 1000,
+            wait
+        );
         fixture.PumpUntilIdle();
 
         Assert.That(registration.Receipt!.Succeeded, Is.False);

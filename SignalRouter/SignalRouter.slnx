@@ -12,8 +12,18 @@
     <Project Path="src/Recording/SignalRouter.Recording.csproj" />
     <Project Path="src/Replay/SignalRouter.Replay.csproj" />
     <Project Path="src/ReferenceAdapter/SignalRouter.ReferenceAdapter.csproj" />
+    <Project Path="src/SignalRouter.Cli/SignalRouter.Cli.csproj" />
+    <Project Path="src/SignalRouter.SandboxHost/SignalRouter.SandboxHost.csproj" />
     <Project Path="src/Tck/SignalRouter.Tck.csproj" />
   </Folder>
+  <Folder Name="/src/AdapterSdk/" />
+  <Folder Name="/src/Codec.CanonicalState/" />
+  <Folder Name="/src/Codec.Recording/" />
+  <Folder Name="/src/Comparison/" />
+  <Folder Name="/src/Contracts/" />
+  <Folder Name="/src/Kernel/" />
+  <Folder Name="/src/Recording/" />
+  <Folder Name="/src/Replay/" />
   <Folder Name="/tests/">
     <Project Path="tests/SignalRouter.AdapterSdk.Tests/SignalRouter.AdapterSdk.Tests.csproj" />
     <Project Path="tests/SignalRouter.ApiSurface.Tests/SignalRouter.ApiSurface.Tests.csproj" />

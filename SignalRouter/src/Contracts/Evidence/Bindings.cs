@@ -9,13 +9,17 @@ namespace SignalRouter.Contracts
             if (capability.IsDefault)
             {
                 throw new ArgumentException(
-                    "CompletionBinding requires a non-default capability reference.", nameof(capability));
+                    "CompletionBinding requires a non-default capability reference.",
+                    nameof(capability)
+                );
             }
 
             if (profile.IsDefault)
             {
                 throw new ArgumentException(
-                    "CompletionBinding requires a non-default profile reference.", nameof(profile));
+                    "CompletionBinding requires a non-default profile reference.",
+                    nameof(profile)
+                );
             }
 
             Capability = capability;
@@ -36,9 +40,11 @@ namespace SignalRouter.Contracts
 
         public override string ToString() => $"{Capability} -> {Profile}";
 
-        public static bool operator ==(CompletionBinding left, CompletionBinding right) => left.Equals(right);
+        public static bool operator ==(CompletionBinding left, CompletionBinding right) =>
+            left.Equals(right);
 
-        public static bool operator !=(CompletionBinding left, CompletionBinding right) => !left.Equals(right);
+        public static bool operator !=(CompletionBinding left, CompletionBinding right) =>
+            !left.Equals(right);
     }
 
     public readonly struct StateSourceBinding : IEquatable<StateSourceBinding>
@@ -48,13 +54,17 @@ namespace SignalRouter.Contracts
             if (key.IsDefault)
             {
                 throw new ArgumentException(
-                    "StateSourceBinding requires a non-default key.", nameof(key));
+                    "StateSourceBinding requires a non-default key.",
+                    nameof(key)
+                );
             }
 
             if (contract.IsDefault)
             {
                 throw new ArgumentException(
-                    "StateSourceBinding requires a non-default contract reference.", nameof(contract));
+                    "StateSourceBinding requires a non-default contract reference.",
+                    nameof(contract)
+                );
             }
 
             Key = key;
@@ -68,15 +78,18 @@ namespace SignalRouter.Contracts
         public bool Equals(StateSourceBinding other) =>
             Key.Equals(other.Key) && Contract.Equals(other.Contract);
 
-        public override bool Equals(object? obj) => obj is StateSourceBinding other && Equals(other);
+        public override bool Equals(object? obj) =>
+            obj is StateSourceBinding other && Equals(other);
 
         public override int GetHashCode() =>
             ContractGrammar.CombineHashes(Key.GetHashCode(), Contract.GetHashCode());
 
         public override string ToString() => $"{Key} -> {Contract}";
 
-        public static bool operator ==(StateSourceBinding left, StateSourceBinding right) => left.Equals(right);
+        public static bool operator ==(StateSourceBinding left, StateSourceBinding right) =>
+            left.Equals(right);
 
-        public static bool operator !=(StateSourceBinding left, StateSourceBinding right) => !left.Equals(right);
+        public static bool operator !=(StateSourceBinding left, StateSourceBinding right) =>
+            !left.Equals(right);
     }
 }

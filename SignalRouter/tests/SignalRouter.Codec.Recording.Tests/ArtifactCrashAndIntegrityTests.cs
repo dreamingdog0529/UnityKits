@@ -14,33 +14,37 @@ public sealed class ArtifactCrashAndIntegrityTests
         // （"123456789" → 0xE3069283）…
         Assert.That(
             IndependentCrc32C(System.Text.Encoding.ASCII.GetBytes("123456789")),
-            Is.EqualTo(0xE3069283u));
+            Is.EqualTo(0xE3069283u)
+        );
 
         // …そして、ライターが出した CRC の項目は、本物の記録の kind ‖ length ‖ payload に
         // 対して、それと一致しないといけません。
         var store = new MemoryArtifactStore();
         using (var writer = new ArtifactWriter(store.Create("crc")))
         {
-            writer.WriteHeader("crc", ArtifactRoundTripTests.Incarnation);
-            writer.AppendCut(new ExternalMutationBarrier(
-                new EvidenceSequence(0),
-                new EvidenceSequence(0),
-                new EvidenceSequence(0),
-                new SourceRevision(1),
-                "external-source",
-                ValueArray<RequestId>.Empty));
+            writer.WriteHeader("crc", ArtifactRoundTripTests._incarnation);
+            writer.AppendCut(
+                new ExternalMutationBarrier(
+                    new EvidenceSequence(0),
+                    new EvidenceSequence(0),
+                    new EvidenceSequence(0),
+                    new SourceRevision(1),
+                    "external-source",
+                    ValueArray<RequestId>.Empty
+                )
+            );
         }
 
-        var bytes = store.ReadAll("crc", ArtifactRoundTripTests.Limits.MaxArtifactBytes);
+        var bytes = store.ReadAll("crc", ArtifactRoundTripTests._limits.MaxArtifactBytes);
         // 記録の領域です。ヘッダーのあと全部で、記録は 4 バイトの CRC とコミットバイトで
         // 終わります。
         var recordStart = FindRecordStart(bytes);
         var crcOffset = bytes.Length - 5;
         var emitted =
-            ((uint)bytes[crcOffset] << 24) |
-            ((uint)bytes[crcOffset + 1] << 16) |
-            ((uint)bytes[crcOffset + 2] << 8) |
-            bytes[crcOffset + 3];
+            ((uint)bytes[crcOffset] << 24)
+            | ((uint)bytes[crcOffset + 1] << 16)
+            | ((uint)bytes[crcOffset + 2] << 8)
+            | bytes[crcOffset + 3];
         var covered = new byte[crcOffset - recordStart];
         Array.Copy(bytes, recordStart, covered, 0, covered.Length);
         Assert.That(emitted, Is.EqualTo(IndependentCrc32C(covered)));
@@ -84,7 +88,7 @@ public sealed class ArtifactCrashAndIntegrityTests
     {
         var store = new MemoryArtifactStore();
         var (bytes, _, _) = ArtifactRoundTripTests.BuildCompleteArtifact(store);
-        var intact = ArtifactReader.Read(bytes, ArtifactRoundTripTests.Limits);
+        var intact = ArtifactReader.Read(bytes, ArtifactRoundTripTests._limits);
         Assert.That(intact.Cuts.Count, Is.EqualTo(5));
 
         // 最後の記録がどこから始まるかを見つけます。だんだん長い前半部分を読んでいくと、
@@ -96,7 +100,7 @@ public sealed class ArtifactCrashAndIntegrityTests
             ArtifactReadResult result;
             try
             {
-                result = ArtifactReader.Read(truncatedBytes, ArtifactRoundTripTests.Limits);
+                result = ArtifactReader.Read(truncatedBytes, ArtifactRoundTripTests._limits);
             }
             catch (RecordingFormatException)
             {
@@ -115,7 +119,8 @@ public sealed class ArtifactCrashAndIntegrityTests
                 Assert.That(
                     EvidenceSemantics.ClassifyArtifact(result.Facts).Outcome.Kind,
                     Is.Not.EqualTo(RecordingOutcomeKind.Completed),
-                    $"length {length} lost bytes silently");
+                    $"length {length} lost bytes silently"
+                );
             }
         }
     }
@@ -131,7 +136,7 @@ public sealed class ArtifactCrashAndIntegrityTests
         Array.Copy(bytes, corrupted, bytes.Length);
         corrupted[bytes.Length - 10] ^= 0xFF;
 
-        var result = ArtifactReader.Read(corrupted, ArtifactRoundTripTests.Limits);
+        var result = ArtifactReader.Read(corrupted, ArtifactRoundTripTests._limits);
         Assert.That(result.TruncatedTail, Is.True, "a CRC mismatch reads as a torn record");
         Assert.That(result.Cuts.Count, Is.LessThan(5));
     }
@@ -142,19 +147,21 @@ public sealed class ArtifactCrashAndIntegrityTests
         var store = new MemoryArtifactStore();
         using (var writer = new ArtifactWriter(store.Create("bad-blob")))
         {
-            writer.WriteHeader("bad-blob", ArtifactRoundTripTests.Incarnation);
+            writer.WriteHeader("bad-blob", ArtifactRoundTripTests._incarnation);
             // ダイジェストがペイロードと合わない ContentId のケースです。
-            var lyingId = new ContentId(
-                "sha256", 1, DigestValue.From(new byte[32]));
+            var lyingId = new ContentId("sha256", 1, DigestValue.From(new byte[32]));
             writer.AppendBlob(lyingId, new byte[] { 1, 2, 3 });
         }
 
         var result = ArtifactReader.Read(
-            store.ReadAll("bad-blob", ArtifactRoundTripTests.Limits.MaxArtifactBytes),
-            ArtifactRoundTripTests.Limits);
+            store.ReadAll("bad-blob", ArtifactRoundTripTests._limits.MaxArtifactBytes),
+            ArtifactRoundTripTests._limits
+        );
         Assert.That(result.IntegrityFailure, Is.True);
         Assert.That(
-            EvidenceSemantics.ClassifyArtifact(result.Facts).Outcome.Kind, Is.Not.EqualTo(RecordingOutcomeKind.Completed));
+            EvidenceSemantics.ClassifyArtifact(result.Facts).Outcome.Kind,
+            Is.Not.EqualTo(RecordingOutcomeKind.Completed)
+        );
     }
 
     [Test]
@@ -163,26 +170,33 @@ public sealed class ArtifactCrashAndIntegrityTests
         var store = new MemoryArtifactStore();
         using (var writer = new ArtifactWriter(store.Create("gap")))
         {
-            writer.WriteHeader("gap", ArtifactRoundTripTests.Incarnation);
-            writer.AppendCut(new ExternalMutationBarrier(
-                new EvidenceSequence(0),
-                new EvidenceSequence(0),
-                new EvidenceSequence(0),
-                new SourceRevision(1),
-                "external-source",
-                ValueArray<RequestId>.Empty));
-            writer.AppendCut(new ExternalMutationBarrier(
-                new EvidenceSequence(2), // ギャップです。1 が欠けています
-                new EvidenceSequence(0),
-                new EvidenceSequence(0),
-                new SourceRevision(2),
-                "external-source",
-                ValueArray<RequestId>.Empty));
+            writer.WriteHeader("gap", ArtifactRoundTripTests._incarnation);
+            writer.AppendCut(
+                new ExternalMutationBarrier(
+                    new EvidenceSequence(0),
+                    new EvidenceSequence(0),
+                    new EvidenceSequence(0),
+                    new SourceRevision(1),
+                    "external-source",
+                    ValueArray<RequestId>.Empty
+                )
+            );
+            writer.AppendCut(
+                new ExternalMutationBarrier(
+                    new EvidenceSequence(2), // ギャップです。1 が欠けています
+                    new EvidenceSequence(0),
+                    new EvidenceSequence(0),
+                    new SourceRevision(2),
+                    "external-source",
+                    ValueArray<RequestId>.Empty
+                )
+            );
         }
 
         var result = ArtifactReader.Read(
-            store.ReadAll("gap", ArtifactRoundTripTests.Limits.MaxArtifactBytes),
-            ArtifactRoundTripTests.Limits);
+            store.ReadAll("gap", ArtifactRoundTripTests._limits.MaxArtifactBytes),
+            ArtifactRoundTripTests._limits
+        );
         Assert.That(result.IntegrityFailure, Is.True);
     }
 
@@ -196,22 +210,29 @@ public sealed class ArtifactCrashAndIntegrityTests
         Array.Copy(bytes, badMagic, bytes.Length);
         badMagic[0] = 0x00;
         Assert.That(
-            CodeOfThrow(() => ArtifactReader.Read(badMagic, ArtifactRoundTripTests.Limits)),
-            Is.EqualTo("BadMagic"));
+            CodeOfThrow(() => ArtifactReader.Read(badMagic, ArtifactRoundTripTests._limits)),
+            Is.EqualTo("BadMagic")
+        );
 
         var badMajor = new byte[bytes.Length];
         Array.Copy(bytes, badMajor, bytes.Length);
         badMajor[4] = 0x63; // varuint の major = 99 のケースです
         Assert.That(
-            CodeOfThrow(() => ArtifactReader.Read(badMajor, ArtifactRoundTripTests.Limits)),
-            Is.EqualTo("UnsupportedVersion"));
+            CodeOfThrow(() => ArtifactReader.Read(badMajor, ArtifactRoundTripTests._limits)),
+            Is.EqualTo("UnsupportedVersion")
+        );
 
         var tinyBudget = new ArtifactReadLimits(
-            maxArtifactBytes: 8, maxRecordCount: 1024, maxRecordBytes: 1024,
-            maxBlobBytes: 1024, maxStringLength: 1024);
+            maxArtifactBytes: 8,
+            maxRecordCount: 1024,
+            maxRecordBytes: 1024,
+            maxBlobBytes: 1024,
+            maxStringLength: 1024
+        );
         Assert.That(
             CodeOfThrow(() => ArtifactReader.Read(bytes, tinyBudget)),
-            Is.EqualTo("OverBudget"));
+            Is.EqualTo("OverBudget")
+        );
     }
 
     private static string CodeOfThrow(Action action)
@@ -235,16 +256,19 @@ public sealed class ArtifactCrashAndIntegrityTests
         var store = new MemoryArtifactStore();
         var storage = store.Create("faulty");
         using var writer = new ArtifactWriter(storage);
-        writer.WriteHeader("faulty", ArtifactRoundTripTests.Incarnation);
+        writer.WriteHeader("faulty", ArtifactRoundTripTests._incarnation);
         store.ScriptedAnswers.Enqueue(WriteAnswer.Fault);
 
-        var answer = writer.AppendCut(new ExternalMutationBarrier(
-            new EvidenceSequence(0),
-            new EvidenceSequence(0),
-            new EvidenceSequence(0),
-            new SourceRevision(1),
-            "external-source",
-            ValueArray<RequestId>.Empty));
+        var answer = writer.AppendCut(
+            new ExternalMutationBarrier(
+                new EvidenceSequence(0),
+                new EvidenceSequence(0),
+                new EvidenceSequence(0),
+                new SourceRevision(1),
+                "external-source",
+                ValueArray<RequestId>.Empty
+            )
+        );
         Assert.That(answer, Is.EqualTo(WriteAnswer.Fault));
         Assert.That(storage.IsDurable, Is.False, "the memory store is test-only by contract");
     }

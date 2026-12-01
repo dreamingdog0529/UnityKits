@@ -1,7 +1,7 @@
 using BenchmarkDotNet.Attributes;
+using PlayerData.Documents;
 using PlayerData.VitalRouter;
 using VitalRouter;
-using PlayerData.Documents;
 
 namespace PlayerData.Benchmarks;
 

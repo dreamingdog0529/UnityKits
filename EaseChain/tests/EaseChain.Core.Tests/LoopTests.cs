@@ -29,7 +29,9 @@ namespace EaseChain.Tests
         public void RestartLoopsReplayFromStart()
         {
             var recorder = new Recorder();
-            TweenHandle handle = Tween.Create(0f, 10f, 1f).SetLoops(2)
+            TweenHandle handle = Tween
+                .Create(0f, 10f, 1f)
+                .SetLoops(2)
                 .Start(recorder, (v, r) => r.Values.Add(v))
                 .OnComplete(recorder, r => r.CompletedCount++);
 
@@ -48,7 +50,9 @@ namespace EaseChain.Tests
         public void YoyoWithEvenLoopsEndsAtStart()
         {
             var recorder = new Recorder();
-            Tween.Create(0f, 10f, 1f).SetLoops(2, LoopType.Yoyo)
+            Tween
+                .Create(0f, 10f, 1f)
+                .SetLoops(2, LoopType.Yoyo)
                 .Start(recorder, (v, r) => r.Values.Add(v))
                 .OnComplete(recorder, r => r.CompletedCount++);
 
@@ -65,7 +69,9 @@ namespace EaseChain.Tests
         public void YoyoWithOddLoopsEndsAtTarget()
         {
             var recorder = new Recorder();
-            Tween.Create(0f, 10f, 1f).SetLoops(3, LoopType.Yoyo)
+            Tween
+                .Create(0f, 10f, 1f)
+                .SetLoops(3, LoopType.Yoyo)
                 .Start(recorder, (v, r) => r.Values.Add(v));
 
             for (int i = 0; i < 6; i++)
@@ -80,7 +86,9 @@ namespace EaseChain.Tests
         public void InfiniteLoopsNeverCompleteButCompleteMethodFinishes()
         {
             var recorder = new Recorder();
-            TweenHandle handle = Tween.Create(0f, 10f, 1f).SetLoops(-1)
+            TweenHandle handle = Tween
+                .Create(0f, 10f, 1f)
+                .SetLoops(-1)
                 .Start(recorder, (v, r) => r.Values.Add(v))
                 .OnComplete(recorder, r => r.CompletedCount++);
 
@@ -102,7 +110,9 @@ namespace EaseChain.Tests
         public void CompleteDuringDelayFinishesFirstIteration()
         {
             var recorder = new Recorder();
-            TweenHandle handle = Tween.Create(0f, 10f, 1f).SetDelay(0.5f)
+            TweenHandle handle = Tween
+                .Create(0f, 10f, 1f)
+                .SetDelay(0.5f)
                 .Start(recorder, (v, r) => r.Values.Add(v))
                 .OnComplete(recorder, r => r.CompletedCount++);
 
@@ -124,11 +134,15 @@ namespace EaseChain.Tests
         public void ZeroDurationIgnoresLoopCount()
         {
             var finite = new Recorder();
-            Tween.Create(0f, 10f, 0f).SetLoops(3)
+            Tween
+                .Create(0f, 10f, 0f)
+                .SetLoops(3)
                 .Start(finite, (v, r) => r.Values.Add(v))
                 .OnComplete(finite, r => r.CompletedCount++);
             var infinite = new Recorder();
-            Tween.Create(0f, 10f, 0f).SetLoops(-1)
+            Tween
+                .Create(0f, 10f, 0f)
+                .SetLoops(-1)
                 .Start(infinite, (v, r) => r.Values.Add(v))
                 .OnComplete(infinite, r => r.CompletedCount++);
 
@@ -144,7 +158,10 @@ namespace EaseChain.Tests
         public void RelativeRestartAccumulatesEachPlay()
         {
             var recorder = new Recorder();
-            Tween.Create(0f, 10f, 1f).SetLoops(2).SetRelative()
+            Tween
+                .Create(0f, 10f, 1f)
+                .SetLoops(2)
+                .SetRelative()
                 .Start(recorder, (v, r) => r.Values.Add(v));
 
             TweenEngine.Update(0.5f);
@@ -159,7 +176,10 @@ namespace EaseChain.Tests
         public void RelativeYoyoOscillatesAroundOrigin()
         {
             var recorder = new Recorder();
-            Tween.Create(100f, 10f, 1f).SetLoops(2, LoopType.Yoyo).SetRelative()
+            Tween
+                .Create(100f, 10f, 1f)
+                .SetLoops(2, LoopType.Yoyo)
+                .SetRelative()
                 .Start(recorder, (v, r) => r.Values.Add(v));
 
             TweenEngine.Update(0.5f);
@@ -174,8 +194,7 @@ namespace EaseChain.Tests
         public void RelativeSinglePlayEndsAtOriginPlusDelta()
         {
             var recorder = new Recorder();
-            Tween.Create(5f, 10f, 1f).SetRelative()
-                .Start(recorder, (v, r) => r.Values.Add(v));
+            Tween.Create(5f, 10f, 1f).SetRelative().Start(recorder, (v, r) => r.Values.Add(v));
 
             TweenEngine.Update(1f);
 

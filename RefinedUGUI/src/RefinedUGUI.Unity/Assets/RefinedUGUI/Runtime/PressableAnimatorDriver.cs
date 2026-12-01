@@ -5,11 +5,11 @@ namespace RefinedUGUI
 {
     public class PressableAnimatorDriver : MonoBehaviour
     {
-        private static readonly int PressedAnimatorTrigger = Animator.StringToHash("Pressed");
-        private static readonly int ReleasedAnimatorTrigger = Animator.StringToHash("Released");
-        private static readonly int ClickedAnimatorTrigger = Animator.StringToHash("Clicked");
-        private static readonly int EnteredAnimatorTrigger = Animator.StringToHash("Entered");
-        private static readonly int ExitedAnimatorTrigger = Animator.StringToHash("Exited");
+        private static readonly int _pressedAnimatorTrigger = Animator.StringToHash("Pressed");
+        private static readonly int _releasedAnimatorTrigger = Animator.StringToHash("Released");
+        private static readonly int _clickedAnimatorTrigger = Animator.StringToHash("Clicked");
+        private static readonly int _enteredAnimatorTrigger = Animator.StringToHash("Entered");
+        private static readonly int _exitedAnimatorTrigger = Animator.StringToHash("Exited");
 
         [SerializeField]
         private Pressable _pressable;
@@ -19,13 +19,16 @@ namespace RefinedUGUI
 
         private void Awake()
         {
-            if (_pressable == null) _pressable = GetComponent<Pressable>();
-            if (_animator == null) _animator = GetComponent<Animator>();
+            if (_pressable == null)
+                _pressable = GetComponent<Pressable>();
+            if (_animator == null)
+                _animator = GetComponent<Animator>();
         }
 
         private void OnEnable()
         {
-            if (_pressable == null) return;
+            if (_pressable == null)
+                return;
 
             _pressable.Pressed += OnPressed;
             _pressable.Released += OnReleased;
@@ -36,7 +39,8 @@ namespace RefinedUGUI
 
         private void OnDisable()
         {
-            if (_pressable == null) return;
+            if (_pressable == null)
+                return;
 
             _pressable.Pressed -= OnPressed;
             _pressable.Released -= OnReleased;
@@ -47,27 +51,27 @@ namespace RefinedUGUI
 
         private void OnPressed(PointerEventData eventData)
         {
-            _animator?.SetTrigger(PressedAnimatorTrigger);
+            _animator?.SetTrigger(_pressedAnimatorTrigger);
         }
 
         private void OnReleased(PointerEventData eventData)
         {
-            _animator?.SetTrigger(ReleasedAnimatorTrigger);
+            _animator?.SetTrigger(_releasedAnimatorTrigger);
         }
 
         private void OnClicked(PointerEventData eventData)
         {
-            _animator?.SetTrigger(ClickedAnimatorTrigger);
+            _animator?.SetTrigger(_clickedAnimatorTrigger);
         }
 
         private void OnEntered(PointerEventData eventData)
         {
-            _animator?.SetTrigger(EnteredAnimatorTrigger);
+            _animator?.SetTrigger(_enteredAnimatorTrigger);
         }
 
         private void OnExited(PointerEventData eventData)
         {
-            _animator?.SetTrigger(ExitedAnimatorTrigger);
+            _animator?.SetTrigger(_exitedAnimatorTrigger);
         }
     }
 }

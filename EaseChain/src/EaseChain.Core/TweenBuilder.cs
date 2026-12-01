@@ -66,7 +66,10 @@ namespace EaseChain
             return this;
         }
 
-        public TweenBuilder<TValue, TInterpolator> SetLoops(int loops, LoopType loopType = LoopType.Restart)
+        public TweenBuilder<TValue, TInterpolator> SetLoops(
+            int loops,
+            LoopType loopType = LoopType.Restart
+        )
         {
             if (loops == 0 || loops < -1)
             {
@@ -123,7 +126,11 @@ namespace EaseChain
                 ConflictTarget = ConflictTarget,
                 ConflictProperty = ConflictProperty,
             };
-            TweenHandle handle = PoolHolder<TValue, TInterpolator, TState>.Instance.Start(in config, state, onUpdate);
+            TweenHandle handle = PoolHolder<TValue, TInterpolator, TState>.Instance.Start(
+                in config,
+                state,
+                onUpdate
+            );
             if (HasConflictKey && !Relative)
             {
                 try

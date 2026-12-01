@@ -17,27 +17,30 @@ public class DirectorySaveBackendBenchmarks
 {
     // ふだんの SaveSession の代表的な形です。登録されたドキュメントやコレクションが数個だけあります
     // （コレクションの項目ごとのエントリではありません。それらは、各ドキュメント自身の MemoryPack のバイト列の中に入っています）。
-    private static readonly string[] Keys = { "profile", "items", "deck", "currency", "settings" };
+    private static readonly string[] _keys = { "profile", "items", "deck", "currency", "settings" };
 
     private byte[] _manifestBytes = null!;
 
     [GlobalSetup]
     public void GlobalSetup()
     {
-        _manifestBytes = DirectorySaveBackend.BuildManifest(1, Keys);
+        _manifestBytes = DirectorySaveBackend.BuildManifest(1, _keys);
     }
 
     [Benchmark(Baseline = true)]
-    public byte[] BuildManifest_Old_MemoryStreamBinaryWriter() => OldBuildManifest(1, Keys);
+    public byte[] BuildManifest_Old_MemoryStreamBinaryWriter() => OldBuildManifest(1, _keys);
 
     [Benchmark]
-    public byte[] BuildManifest_New_UnsafeBinaryPrimitives() => DirectorySaveBackend.BuildManifest(1, Keys);
+    public byte[] BuildManifest_New_UnsafeBinaryPrimitives() =>
+        DirectorySaveBackend.BuildManifest(1, _keys);
 
     [Benchmark]
-    public (int FormatVersion, string[] Keys) ParseManifest_Old_MemoryStreamBinaryReader() => OldParseManifest(_manifestBytes);
+    public (int FormatVersion, string[] Keys) ParseManifest_Old_MemoryStreamBinaryReader() =>
+        OldParseManifest(_manifestBytes);
 
     [Benchmark]
-    public (int FormatVersion, string[] Keys) ParseManifest_New_UnsafeBinaryPrimitives() => DirectorySaveBackend.ParseManifest(_manifestBytes);
+    public (int FormatVersion, string[] Keys) ParseManifest_New_UnsafeBinaryPrimitives() =>
+        DirectorySaveBackend.ParseManifest(_manifestBytes);
 
     // --- ここから凍結した基準です。PlayerData.Core/DirectorySaveBackend.cs の e982877 時点のものを、そのままコピーしています ---
 
@@ -64,14 +67,17 @@ public class DirectorySaveBackendBenchmarks
         using var reader = new BinaryReader(ms, Encoding.UTF8);
         var formatVersion = reader.ReadInt32();
         var count = reader.ReadInt32();
-        if (count < 0) throw new InvalidDataException("Manifest key count is negative.");
+        if (count < 0)
+            throw new InvalidDataException("Manifest key count is negative.");
         var keys = new string[count];
         for (var i = 0; i < count; i++)
         {
             var len = reader.ReadInt32();
-            if (len < 0) throw new InvalidDataException("Manifest key length is negative.");
+            if (len < 0)
+                throw new InvalidDataException("Manifest key length is negative.");
             var bytes = reader.ReadBytes(len);
-            if (bytes.Length != len) throw new EndOfStreamException("Unexpected end of manifest while reading a key.");
+            if (bytes.Length != len)
+                throw new EndOfStreamException("Unexpected end of manifest while reading a key.");
             keys[i] = Encoding.UTF8.GetString(bytes);
         }
         return (formatVersion, keys);

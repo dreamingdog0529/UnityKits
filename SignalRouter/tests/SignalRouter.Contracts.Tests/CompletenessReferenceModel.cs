@@ -21,21 +21,24 @@ namespace SignalRouter.Contracts.Tests;
 /// </summary>
 internal sealed class CompletenessReferenceModel
 {
-    private readonly List<(string Region, CompletenessReason Reason)> entries;
+    private readonly List<(string Region, CompletenessReason Reason)> _entries;
 
     public bool RootTruncated { get; }
 
     private CompletenessReferenceModel(
-        List<(string, CompletenessReason)> entries, bool rootTruncated)
+        List<(string, CompletenessReason)> entries,
+        bool rootTruncated
+    )
     {
-        this.entries = entries;
+        this._entries = entries;
         RootTruncated = rootTruncated;
     }
 
     public static CompletenessReferenceModel Build(
         IReadOnlyList<(string Region, CompletenessReason Reason)> input,
         int maxEntries,
-        bool rootTruncated)
+        bool rootTruncated
+    )
     {
         var unique = new SortedDictionary<string, CompletenessReason>(StringComparer.Ordinal);
         foreach (var (region, reason) in input)
@@ -48,8 +51,8 @@ internal sealed class CompletenessReferenceModel
         {
             rootTruncated = true;
             budget = maxEntries - 1;
-            var foldOrder = unique.Keys
-                .OrderByDescending(region => Segments(region).Length)
+            var foldOrder = unique
+                .Keys.OrderByDescending(region => Segments(region).Length)
                 .ThenByDescending(region => region, StringComparer.Ordinal)
                 .ToList();
             foreach (var region in foldOrder)
@@ -64,17 +67,19 @@ internal sealed class CompletenessReferenceModel
         }
 
         return new CompletenessReferenceModel(
-            unique.Select(pair => (pair.Key, pair.Value)).ToList(), rootTruncated);
+            unique.Select(pair => (pair.Key, pair.Value)).ToList(),
+            rootTruncated
+        );
     }
 
-    public IReadOnlyList<(string Region, CompletenessReason Reason)> Entries => entries;
+    public IReadOnlyList<(string Region, CompletenessReason Reason)> Entries => _entries;
 
     public bool TryGetReason(string path, out CompletenessReason reason)
     {
         var pathSegments = Segments(path);
         var bestLength = -1;
         reason = default;
-        foreach (var (region, entryReason) in entries)
+        foreach (var (region, entryReason) in _entries)
         {
             var regionSegments = Segments(region);
             if (regionSegments.Length > bestLength && IsSegmentPrefix(regionSegments, pathSegments))
@@ -106,11 +111,13 @@ internal sealed class CompletenessReferenceModel
         }
 
         var prefixSegments = Segments(regionPrefix);
-        foreach (var (region, _) in entries)
+        foreach (var (region, _) in _entries)
         {
             var entrySegments = Segments(region);
-            if (IsSegmentPrefix(prefixSegments, entrySegments) ||
-                IsSegmentPrefix(entrySegments, prefixSegments))
+            if (
+                IsSegmentPrefix(prefixSegments, entrySegments)
+                || IsSegmentPrefix(entrySegments, prefixSegments)
+            )
             {
                 return false;
             }

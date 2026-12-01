@@ -7,10 +7,12 @@ namespace PlayerData.VitalRouter;
 
 public static class PlayerDataCollectionVitalRouterExtensions
 {
-    public static IDisposable PublishChangesTo<TKey, T>(this IBag<TKey, T> collection, ICommandPublisher publisher)
+    public static IDisposable PublishChangesTo<TKey, T>(
+        this IBag<TKey, T> collection,
+        ICommandPublisher publisher
+    )
         where TKey : notnull
-        where T : class =>
-        new Subscription<TKey, T>(collection, publisher);
+        where T : class => new Subscription<TKey, T>(collection, publisher);
 
     // 対象のコレクションと publisher をフィールドに持って、自分のインスタンスメソッドを
     // Changed ハンドラとして使います。こうすると、購読のときに確保されるデリゲートは

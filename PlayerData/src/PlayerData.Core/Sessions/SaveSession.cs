@@ -6,10 +6,10 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MemoryPack;
-using PlayerData.Persistence;
-using PlayerData.Migrations;
-using PlayerData.Validation;
 using PlayerData.Documents;
+using PlayerData.Migrations;
+using PlayerData.Persistence;
+using PlayerData.Validation;
 
 namespace PlayerData.Sessions;
 
@@ -75,10 +75,13 @@ public sealed class SaveSession : ISaveSession
     public event Action? Committed;
     public event Action<bool>? DirtyChanged;
 
-    public IDoc<T> AddDocument<T>(string key, Func<T> initialValueFactory) where T : class
+    public IDoc<T> AddDocument<T>(string key, Func<T> initialValueFactory)
+        where T : class
     {
-        if (string.IsNullOrEmpty(key)) throw new ArgumentException("Document key must be non-empty.", nameof(key));
-        if (initialValueFactory is null) throw new ArgumentNullException(nameof(initialValueFactory));
+        if (string.IsNullOrEmpty(key))
+            throw new ArgumentException("Document key must be non-empty.", nameof(key));
+        if (initialValueFactory is null)
+            throw new ArgumentNullException(nameof(initialValueFactory));
 
         var store = new DocumentStore<T>(initialValueFactory, OnMutated);
         var participant = new DocumentParticipant<T>(key, store);
@@ -94,8 +97,10 @@ public sealed class SaveSession : ISaveSession
         where TKey : notnull
         where T : class
     {
-        if (string.IsNullOrEmpty(key)) throw new ArgumentException("Document key must be non-empty.", nameof(key));
-        if (keySelector is null) throw new ArgumentNullException(nameof(keySelector));
+        if (string.IsNullOrEmpty(key))
+            throw new ArgumentException("Document key must be non-empty.", nameof(key));
+        if (keySelector is null)
+            throw new ArgumentNullException(nameof(keySelector));
 
         var store = new KeyedDocumentStore<TKey, T>(keySelector, OnMutated);
         var participant = new CollectionParticipant<TKey, T>(key, store);
@@ -115,7 +120,8 @@ public sealed class SaveSession : ISaveSession
 
     public void AddValidator(ISaveValidator validator)
     {
-        if (validator is null) throw new ArgumentNullException(nameof(validator));
+        if (validator is null)
+            throw new ArgumentNullException(nameof(validator));
         lock (_gate)
         {
             var current = _validators;
@@ -128,7 +134,8 @@ public sealed class SaveSession : ISaveSession
 
     public void AddValidator(Action<ISaveSession> validate)
     {
-        if (validate is null) throw new ArgumentNullException(nameof(validate));
+        if (validate is null)
+            throw new ArgumentNullException(nameof(validate));
         AddValidator(new DelegateSaveValidator(validate));
     }
 
@@ -231,13 +238,12 @@ public sealed class SaveSession : ISaveSession
                     await CommitCoreAsync(cancellationToken).ConfigureAwait(false);
                     return;
                 }
-                catch (CommitConflictException) when (attempt < MaxCommitAttempts)
-                {
-                }
+                catch (CommitConflictException) when (attempt < MaxCommitAttempts) { }
                 catch (CommitConflictException)
                 {
                     throw new InvalidOperationException(
-                        "The session kept changing while a commit was being validated; the commit was aborted.");
+                        "The session kept changing while a commit was being validated; the commit was aborted."
+                    );
                 }
             }
         }
@@ -249,9 +255,7 @@ public sealed class SaveSession : ISaveSession
 
     private const int MaxCommitAttempts = 3;
 
-    private sealed class CommitConflictException : Exception
-    {
-    }
+    private sealed class CommitConflictException : Exception { }
 
     private async ValueTask CommitCoreAsync(CancellationToken cancellationToken)
     {
@@ -280,9 +284,10 @@ public sealed class SaveSession : ISaveSession
                 return;
 
             var scratch = Interlocked.Exchange(ref _snapshotScratch, null);
-            snapshot = scratch is not null && scratch.Length == current.Length
-                ? scratch
-                : new (ISessionParticipant, long, byte[])[current.Length];
+            snapshot =
+                scratch is not null && scratch.Length == current.Length
+                    ? scratch
+                    : new (ISessionParticipant, long, byte[])[current.Length];
             allDocuments = Interlocked.Exchange(ref _documentsScratch, null)
                 ?? new Dictionary<string, byte[]>(current.Length);
 
@@ -294,7 +299,8 @@ public sealed class SaveSession : ISaveSession
             var dirtyCount = 0;
             foreach (var p in current)
             {
-                if (p.IsDirty) dirtyCount++;
+                if (p.IsDirty)
+                    dirtyCount++;
             }
 
             if (dirtyCount <= 1)
@@ -329,11 +335,13 @@ public sealed class SaveSession : ISaveSession
                     if (p.IsDirty)
                     {
                         var index = i;
-                        tasks.Add(Task.Run(() =>
-                        {
-                            var version = p.Version;
-                            return (index, version, p.GetBytes());
-                        }));
+                        tasks.Add(
+                            Task.Run(() =>
+                            {
+                                var version = p.Version;
+                                return (index, version, p.GetBytes());
+                            })
+                        );
                     }
                     else
                     {
@@ -402,10 +410,13 @@ public sealed class SaveSession : ISaveSession
         if (depth < 0)
         {
             Interlocked.Exchange(ref _suppressDepth, 0);
-            throw new InvalidOperationException("SuppressNotifications dispose called too many times.");
+            throw new InvalidOperationException(
+                "SuppressNotifications dispose called too many times."
+            );
         }
 
-        if (depth != 0) return;
+        if (depth != 0)
+            return;
 
         foreach (var p in Volatile.Read(ref _participants))
             p.FlushPendingNotifications();
@@ -438,7 +449,8 @@ public sealed class SaveSession : ISaveSession
     private void PublishDirty(bool force)
     {
         var dirty = IsDirty;
-        if (!force && dirty == Volatile.Read(ref _lastDirtyNotified)) return;
+        if (!force && dirty == Volatile.Read(ref _lastDirtyNotified))
+            return;
         Volatile.Write(ref _lastDirtyNotified, dirty);
         DirtyChanged?.Invoke(dirty);
     }
@@ -448,7 +460,9 @@ public sealed class SaveSession : ISaveSession
         foreach (var p in _participants)
         {
             if (string.Equals(p.Key, key, StringComparison.Ordinal))
-                throw new InvalidOperationException($"A document with key '{key}' is already registered on this session.");
+                throw new InvalidOperationException(
+                    $"A document with key '{key}' is already registered on this session."
+                );
         }
     }
 
@@ -466,7 +480,8 @@ public sealed class SaveSession : ISaveSession
     {
         foreach (var p in participants)
         {
-            if (p.IsDirty) return true;
+            if (p.IsDirty)
+                return true;
         }
         return false;
     }
@@ -476,33 +491,39 @@ public sealed class SaveSession : ISaveSession
         var version = bundle.FormatVersion;
         if (version > CurrentFormatVersion)
             throw new InvalidDataException(
-                $"Save format version {version} is newer than supported version {CurrentFormatVersion}.");
+                $"Save format version {version} is newer than supported version {CurrentFormatVersion}."
+            );
 
         while (version < CurrentFormatVersion)
         {
             ISaveMigration? migration = null;
             foreach (var m in _migrations)
             {
-                if (m.FromVersion != version) continue;
+                if (m.FromVersion != version)
+                    continue;
                 migration = m;
                 break;
             }
 
             if (migration is null)
                 throw new InvalidDataException(
-                    $"No migration registered from save format version {version} to {CurrentFormatVersion}.");
+                    $"No migration registered from save format version {version} to {CurrentFormatVersion}."
+                );
 
             if (migration.ToVersion <= version)
                 throw new InvalidOperationException(
-                    $"Migration {migration.FromVersion}->{migration.ToVersion} does not advance the format version.");
+                    $"Migration {migration.FromVersion}->{migration.ToVersion} does not advance the format version."
+                );
 
             bundle = migration.Migrate(bundle)
                 ?? throw new InvalidOperationException(
-                    $"Migration {migration.FromVersion}->{migration.ToVersion} returned null.");
+                    $"Migration {migration.FromVersion}->{migration.ToVersion} returned null."
+                );
 
             if (bundle.FormatVersion != migration.ToVersion)
                 throw new InvalidOperationException(
-                    $"Migration {migration.FromVersion}->{migration.ToVersion} produced format version {bundle.FormatVersion}.");
+                    $"Migration {migration.FromVersion}->{migration.ToVersion} produced format version {bundle.FormatVersion}."
+                );
 
             version = bundle.FormatVersion;
         }
@@ -510,9 +531,12 @@ public sealed class SaveSession : ISaveSession
         return bundle;
     }
 
-    private static IReadOnlyList<ISaveMigration> NormalizeMigrations(IEnumerable<ISaveMigration>? migrations)
+    private static IReadOnlyList<ISaveMigration> NormalizeMigrations(
+        IEnumerable<ISaveMigration>? migrations
+    )
     {
-        if (migrations is null) return Array.Empty<ISaveMigration>();
+        if (migrations is null)
+            return Array.Empty<ISaveMigration>();
 
         var list = migrations.OrderBy(m => m.FromVersion).ToList();
         foreach (var migration in list)
@@ -520,9 +544,10 @@ public sealed class SaveSession : ISaveSession
             if (migration.ToVersion <= migration.FromVersion)
             {
                 throw new ArgumentException(
-                    $"Migration {migration.FromVersion}->{migration.ToVersion} does not advance the format version; " +
-                    "applying it would loop forever during load.",
-                    nameof(migrations));
+                    $"Migration {migration.FromVersion}->{migration.ToVersion} does not advance the format version; "
+                        + "applying it would loop forever during load.",
+                    nameof(migrations)
+                );
             }
         }
         return list;
@@ -551,7 +576,8 @@ public sealed class SaveSession : ISaveSession
         void FlushPendingNotifications();
     }
 
-    private sealed class DocumentParticipant<T> : ISessionParticipant where T : class
+    private sealed class DocumentParticipant<T> : ISessionParticipant
+        where T : class
     {
         private readonly DocumentStore<T> _store;
         private byte[]? _cachedBytes;
@@ -579,7 +605,9 @@ public sealed class SaveSession : ISaveSession
         public void LoadBytes(byte[] bytes)
         {
             var loaded = MemoryPackSerializer.Deserialize<T>(bytes)
-                ?? throw new InvalidDataException($"Save data for key '{Key}' deserialized to null.");
+                ?? throw new InvalidDataException(
+                    $"Save data for key '{Key}' deserialized to null."
+                );
             _store.ReplaceFromLoad(loaded);
             _cachedBytes = bytes;
         }
@@ -605,11 +633,15 @@ public sealed class SaveSession : ISaveSession
 
         public void ValidateSnapshot(byte[] bytes)
         {
-            if (!typeof(IValidatable).IsAssignableFrom(typeof(T))) return;
-            if (ReferenceEquals(bytes, _validatedBytes)) return;
+            if (!typeof(IValidatable).IsAssignableFrom(typeof(T)))
+                return;
+            if (ReferenceEquals(bytes, _validatedBytes))
+                return;
 
             var value = MemoryPackSerializer.Deserialize<T>(bytes)
-                ?? throw new InvalidDataException($"Save data for key '{Key}' deserialized to null.");
+                ?? throw new InvalidDataException(
+                    $"Save data for key '{Key}' deserialized to null."
+                );
             if (value is IValidatable validatable)
                 validatable.Validate();
             _validatedBytes = bytes;
@@ -657,7 +689,9 @@ public sealed class SaveSession : ISaveSession
             // Dictionary / ImmutableDictionary の形式で書かれたバイト列も同じように読めます
             // （往復テストで確認してあります）。
             var loaded = MemoryPackSerializer.Deserialize<ConcurrentDictionary<TKey, T>>(bytes)
-                ?? throw new InvalidDataException($"Save data for key '{Key}' deserialized to null.");
+                ?? throw new InvalidDataException(
+                    $"Save data for key '{Key}' deserialized to null."
+                );
             _store.ReplaceFromLoad(loaded);
             _cachedBytes = bytes;
         }
@@ -688,14 +722,18 @@ public sealed class SaveSession : ISaveSession
 
         public void ValidateSnapshot(byte[] bytes)
         {
-            if (!typeof(IValidatable).IsAssignableFrom(typeof(T))) return;
-            if (ReferenceEquals(bytes, _validatedBytes)) return;
+            if (!typeof(IValidatable).IsAssignableFrom(typeof(T)))
+                return;
+            if (ReferenceEquals(bytes, _validatedBytes))
+                return;
 
             // 書き出すバイト列そのものをデシリアライズして、その項目を検証します。
             // 生きているコレクションを列挙する形では、検証のあとシリアライズまでの間に
             // 差し替わった項目が検証をすり抜けてしまいます。
             var items = MemoryPackSerializer.Deserialize<ConcurrentDictionary<TKey, T>>(bytes)
-                ?? throw new InvalidDataException($"Save data for key '{Key}' deserialized to null.");
+                ?? throw new InvalidDataException(
+                    $"Save data for key '{Key}' deserialized to null."
+                );
             foreach (var kvp in items)
             {
                 if (kvp.Value is IValidatable validatable)

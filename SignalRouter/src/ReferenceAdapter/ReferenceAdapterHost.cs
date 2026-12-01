@@ -9,20 +9,21 @@ namespace SignalRouter.ReferenceAdapter
 {
     public sealed class ReferenceAdapterHost
     {
-        private static int incarnationCounter;
+        private static int _incarnationCounter;
 
-        private readonly ReferenceNodeSource nodeSource;
-        private bool tornDown;
+        private readonly ReferenceNodeSource _nodeSource;
+        private bool _tornDown;
 
         private ReferenceAdapterHost(
             KernelRuntime runtime,
             ReferenceNodeSource nodeSource,
             ReferenceIngress ingress,
             ReferencePumpHost pumpHost,
-            MemoryArtifactStore? artifactStore)
+            MemoryArtifactStore? artifactStore
+        )
         {
             Runtime = runtime;
-            this.nodeSource = nodeSource;
+            this._nodeSource = nodeSource;
             Ingress = ingress;
             PumpHost = pumpHost;
             ArtifactStore = artifactStore;
@@ -38,21 +39,29 @@ namespace SignalRouter.ReferenceAdapter
 
         public static ReferenceAdapterHost Create(
             Func<IEffectExecutor, IEffectExecutor>? decorateExecutor = null,
-            IEvidenceCoordinator? evidence = null)
+            IEvidenceCoordinator? evidence = null
+        )
         {
             var clock = new FrameTickClock();
             var options = new KernelOptions(
                 clock,
                 ReferenceWorld.RedactionKey,
-                ValueArray<PrincipalDomainBinding>.From(new[]
-                {
-                    new PrincipalDomainBinding(
-                        Principal.WellKnownKinds.AgentSession, ReferenceWorld.AgentDomain),
-                    new PrincipalDomainBinding(
-                        Principal.WellKnownKinds.LocalUser, ReferenceWorld.HumanDomain),
-                }),
+                ValueArray<PrincipalDomainBinding>.From(
+                    new[]
+                    {
+                        new PrincipalDomainBinding(
+                            Principal.WellKnownKinds.AgentSession,
+                            ReferenceWorld.AgentDomain
+                        ),
+                        new PrincipalDomainBinding(
+                            Principal.WellKnownKinds.LocalUser,
+                            ReferenceWorld.HumanDomain
+                        ),
+                    }
+                ),
                 ReferenceWorld.RecordDomain,
-                canonicalStateCodec: new Codec.CanonicalState.CanonicalStateCodec());
+                canonicalStateCodec: new Codec.CanonicalState.CanonicalStateCodec()
+            );
             MemoryArtifactStore? store = null;
             if (evidence == null)
             {
@@ -60,26 +69,38 @@ namespace SignalRouter.ReferenceAdapter
                 evidence = new DurableEvidenceCoordinator(
                     store,
                     new RecordingCoordinatorOptions(
-                        ReferenceWorld.RecordingProfile(), allowNonDurableStore: true));
+                        ReferenceWorld.RecordingProfile(),
+                        allowNonDurableStore: true
+                    )
+                );
             }
 
             // ランタイムの incarnation には毎回ユニークな id が付きます。teardown をまたいで
             // 保持された NodeRef や permit は stale と読めるべきで、
             // 後のワールドへ解決されてしまうことがあってはいけません（guarantees.md §6.1）。
-            var incarnation = System.Threading.Interlocked.Increment(ref incarnationCounter);
+            var incarnation = System.Threading.Interlocked.Increment(ref _incarnationCounter);
             var runtime = new KernelRuntime(
-                new RuntimeIncarnationId("reference-incarnation-" + incarnation), options, evidence);
+                new RuntimeIncarnationId("reference-incarnation-" + incarnation),
+                options,
+                evidence
+            );
 
             var nodeSource = new ReferenceNodeSource();
             nodeSource.Attach(runtime.Bootstrap, runtime.Registry);
             var ingress = new ReferenceIngress();
             ingress.Attach(runtime.Ingress);
 
-            var referenceExecutor = new ReferenceEffectExecutor(runtime.Registry, nodeSource.TargetNode);
-            var executor = decorateExecutor == null
-                ? referenceExecutor
-                : decorateExecutor(referenceExecutor) ??
-                    throw new InvalidOperationException("The executor decorator returned null.");
+            var referenceExecutor = new ReferenceEffectExecutor(
+                runtime.Registry,
+                nodeSource.TargetNode
+            );
+            var executor =
+                decorateExecutor == null
+                    ? referenceExecutor
+                    : decorateExecutor(referenceExecutor)
+                        ?? throw new InvalidOperationException(
+                            "The executor decorator returned null."
+                        );
             runtime.Start(executor);
 
             var pumpHost = new ReferencePumpHost(referenceExecutor, clock);
@@ -89,16 +110,16 @@ namespace SignalRouter.ReferenceAdapter
 
         public void TearDown()
         {
-            if (tornDown)
+            if (_tornDown)
             {
                 return;
             }
 
-            tornDown = true;
+            _tornDown = true;
             Runtime.Control.TearDownIncarnation();
             PumpHost.DriveFrames(1);
             Ingress.Detach();
-            nodeSource.Detach();
+            _nodeSource.Detach();
             PumpHost.Detach();
         }
     }

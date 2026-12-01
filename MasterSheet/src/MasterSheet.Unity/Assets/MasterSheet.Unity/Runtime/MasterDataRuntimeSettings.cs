@@ -9,10 +9,14 @@ namespace MasterSheet.Unity
     /// referenced from Runtime code) — sharing this asset between them keeps the address a single source
     /// of truth.
     /// </summary>
-    [CreateAssetMenu(fileName = "MasterDataRuntimeSettings", menuName = "MasterSheet/Runtime Settings")]
+    [CreateAssetMenu(
+        fileName = "MasterDataRuntimeSettings",
+        menuName = "MasterSheet/Runtime Settings"
+    )]
     public sealed class MasterDataRuntimeSettings : ScriptableObject
     {
-        [SerializeField] string _address = "MasterData";
+        [SerializeField]
+        string _address = "MasterData";
 
         public string Address => _address;
     }

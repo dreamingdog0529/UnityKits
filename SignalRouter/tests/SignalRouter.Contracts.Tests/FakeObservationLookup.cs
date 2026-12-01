@@ -4,8 +4,8 @@ namespace SignalRouter.Contracts.Tests;
 
 internal sealed class FakeObservationLookup : IObservationLookup
 {
-    private readonly Dictionary<FieldPath, FieldLookup> fields = new();
-    private readonly Dictionary<FieldPath, CollectionCountLookup> collections = new();
+    private readonly Dictionary<FieldPath, FieldLookup> _fields = new();
+    private readonly Dictionary<FieldPath, CollectionCountLookup> _collections = new();
 
     internal FakeObservationLookup()
     {
@@ -14,14 +14,15 @@ internal sealed class FakeObservationLookup : IObservationLookup
             new SourceRevision(7),
             TestData.RecordView,
             new SecurityDomainId("record"),
-            "root");
+            "root"
+        );
     }
 
     public ObservationBasis Basis { get; }
 
     internal FakeObservationLookup With(string path, FieldLookup answer)
     {
-        fields[new FieldPath(path)] = answer;
+        _fields[new FieldPath(path)] = answer;
         return this;
     }
 
@@ -30,13 +31,13 @@ internal sealed class FakeObservationLookup : IObservationLookup
 
     internal FakeObservationLookup WithCollection(string path, CollectionCountLookup answer)
     {
-        collections[new FieldPath(path)] = answer;
+        _collections[new FieldPath(path)] = answer;
         return this;
     }
 
     public FieldLookup Lookup(FieldPath path) =>
-        fields.TryGetValue(path, out var answer) ? answer : FieldLookup.Absent;
+        _fields.TryGetValue(path, out var answer) ? answer : FieldLookup.Absent;
 
     public CollectionCountLookup CountCollection(FieldPath path) =>
-        collections.TryGetValue(path, out var answer) ? answer : CollectionCountLookup.Absent;
+        _collections.TryGetValue(path, out var answer) ? answer : CollectionCountLookup.Absent;
 }

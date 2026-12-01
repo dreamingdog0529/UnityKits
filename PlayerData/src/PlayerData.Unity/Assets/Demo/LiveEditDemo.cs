@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using MemoryPack;
 using PlayerData;
-using PlayerData.Unity;
-using UnityEngine;
 using PlayerData.Documents;
 using PlayerData.Schema;
+using PlayerData.Unity;
+using UnityEngine;
 
 namespace PlayerData.Unity.Demo
 {
@@ -35,14 +35,15 @@ namespace PlayerData.Unity.Demo
         public DemoRank Rank { get; set; } = DemoRank.Novice;
 
         // updater は CAS 下で再実行されうるため、インプレース変更ではなくコピーを返す。
-        public DemoProfile WithLevel(int level) => new DemoProfile
-        {
-            Name = Name,
-            Level = level,
-            Speed = Speed,
-            Invincible = Invincible,
-            Rank = Rank,
-        };
+        public DemoProfile WithLevel(int level) =>
+            new DemoProfile
+            {
+                Name = Name,
+                Level = level,
+                Speed = Speed,
+                Invincible = Invincible,
+                Rank = Rank,
+            };
     }
 
     [MemoryPackable(GenerateType.VersionTolerant)]
@@ -59,9 +60,7 @@ namespace PlayerData.Unity.Demo
     [PlayerDataSession]
     [PlayerDataSingle(typeof(DemoProfile))]
     [PlayerDataCollection(typeof(DemoItem), "Items")]
-    public sealed partial class DemoSession
-    {
-    }
+    public sealed partial class DemoSession { }
 
     // ライブ編集のデモ。DemoScene を開いて Play し、
     // Window > PlayerData > Data Viewer の Source で「Demo」を選ぶ。
@@ -86,12 +85,16 @@ namespace PlayerData.Unity.Demo
 
         void OnProfileChanged(DocChange<DemoProfile> change)
         {
-            Debug.Log($"[LiveEditDemo] Profile Changed cause={change.Cause} Level={change.Current.Level} Name={change.Current.Name}");
+            Debug.Log(
+                $"[LiveEditDemo] Profile Changed cause={change.Cause} Level={change.Current.Level} Name={change.Current.Name}"
+            );
         }
 
         void OnItemsChanged(BagChange<string, DemoItem> change)
         {
-            Debug.Log($"[LiveEditDemo] Items Changed cause={change.Cause} kind={change.Kind} key={change.Key}");
+            Debug.Log(
+                $"[LiveEditDemo] Items Changed cause={change.Cause} kind={change.Kind} key={change.Key}"
+            );
         }
 
         void Update()
@@ -113,7 +116,9 @@ namespace PlayerData.Unity.Demo
 
             var profile = _session.DemoProfile.Value;
             GUILayout.BeginArea(new Rect(10, 10, 340, 240), GUI.skin.box);
-            GUILayout.Label($"Name: {profile.Name}  Level: {profile.Level}  Speed: {profile.Speed}");
+            GUILayout.Label(
+                $"Name: {profile.Name}  Level: {profile.Level}  Speed: {profile.Speed}"
+            );
             GUILayout.Label($"Invincible: {profile.Invincible}  Rank: {profile.Rank}");
             GUILayout.Label($"Items: {_session.Items.Snapshot.Count}  IsDirty: {_session.IsDirty}");
 

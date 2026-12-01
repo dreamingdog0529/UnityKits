@@ -6,49 +6,54 @@ namespace SignalRouter.Adapter.Unity
 {
     public abstract class UnityEffectExecutorBase : IEffectExecutor, IUnityEffectFrameHooks
     {
-        private IEffectCompletionSink sink;
+        private IEffectCompletionSink _sink;
 
         protected IEffectCompletionSink CompletionSink =>
-            sink ?? throw new InvalidOperationException("The executor is not attached.");
+            _sink ?? throw new InvalidOperationException("The executor is not attached.");
 
         public void Attach(IEffectCompletionSink completionSink) =>
-            sink = completionSink ?? throw new ArgumentNullException(nameof(completionSink));
+            _sink = completionSink ?? throw new ArgumentNullException(nameof(completionSink));
 
-        public virtual void Detach() => sink = null;
+        public virtual void Detach() => _sink = null;
 
         public abstract EffectAdoption Execute(EffectRequest request);
 
-        public virtual void RequestCancel(EffectPermitToken permit)
-        {
-        }
+        public virtual void RequestCancel(EffectPermitToken permit) { }
 
-        public virtual void OnFrameBegin()
-        {
-        }
+        public virtual void OnFrameBegin() { }
 
-        public virtual void OnPhaseCompleted(FramePhase phase)
-        {
-        }
+        public virtual void OnPhaseCompleted(FramePhase phase) { }
 
         protected void ReportSucceeded(
-            EffectPermitToken permit, CompletionProfileRef profile, CompletionEvidenceKind kind)
+            EffectPermitToken permit,
+            CompletionProfileRef profile,
+            CompletionEvidenceKind kind
+        )
         {
-            CompletionSink.ReportCompletion(new EffectCompletion(
-                permit,
-                EffectResolution.Succeeded(new CompletionEvidence(profile, kind, default))));
+            CompletionSink.ReportCompletion(
+                new EffectCompletion(
+                    permit,
+                    EffectResolution.Succeeded(new CompletionEvidence(profile, kind, default))
+                )
+            );
         }
 
         protected void ReportFaulted(EffectPermitToken permit, FaultCode code)
         {
-            CompletionSink.ReportCompletion(new EffectCompletion(
-                permit, EffectResolution.Faulted(code)));
+            CompletionSink.ReportCompletion(
+                new EffectCompletion(permit, EffectResolution.Faulted(code))
+            );
         }
 
         protected void ReportCancelled(
-            EffectPermitToken permit, CancellationPhase phase, string disposition)
+            EffectPermitToken permit,
+            CancellationPhase phase,
+            string disposition
+        )
         {
-            CompletionSink.ReportCompletion(new EffectCompletion(
-                permit, EffectResolution.Cancelled(phase, disposition)));
+            CompletionSink.ReportCompletion(
+                new EffectCompletion(permit, EffectResolution.Cancelled(phase, disposition))
+            );
         }
     }
 }

@@ -32,7 +32,9 @@ public class SaveSessionBenchmarks
             dirtyItems.Upsert(new InventoryItem("item" + i, i));
 
         _cleanSession = new SaveSession(new InMemorySaveBackend());
-        var cleanProfile = _cleanSession.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
+        var cleanProfile = _cleanSession.AddDocument("profile", () =>
+            new PlayerProfile(1, "Hero", 0)
+        );
         var cleanItems = _cleanSession.AddCollection<string, InventoryItem>("items", i => i.ItemId);
         for (var i = 0; i < SeedCount; i++)
             cleanItems.Upsert(new InventoryItem("item" + i, i));
@@ -40,8 +42,12 @@ public class SaveSessionBenchmarks
         _ = cleanProfile;
 
         _nullBackendSession = new SaveSession(new NullSaveBackend());
-        _nullBackendProfile = _nullBackendSession.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
-        var nullItems = _nullBackendSession.AddCollection<string, InventoryItem>("items", i => i.ItemId);
+        _nullBackendProfile = _nullBackendSession.AddDocument("profile", () =>
+            new PlayerProfile(1, "Hero", 0)
+        );
+        var nullItems = _nullBackendSession.AddCollection<string, InventoryItem>("items", i =>
+            i.ItemId
+        );
         for (var i = 0; i < SeedCount; i++)
             nullItems.Upsert(new InventoryItem("item" + i, i));
         _nullBackendSession.CommitAsync().AsTask().GetAwaiter().GetResult();

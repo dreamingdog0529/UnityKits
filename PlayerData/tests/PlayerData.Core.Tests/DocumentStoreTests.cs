@@ -69,7 +69,12 @@ public class DocumentStoreTests
     {
         var store = new DocumentStore<SamplePlayerData>(() => new SamplePlayerData(1, "New"));
 
-        var result = store.Update(5, static (amount, current) => current with { Level = current.Level + amount });
+        var result = store.Update(5, static (amount, current) =>
+            current with
+            {
+                Level = current.Level + amount,
+            }
+        );
 
         Assert.That(result.Level, Is.EqualTo(6));
         Assert.That(store.Value.Level, Is.EqualTo(6));
@@ -91,7 +96,9 @@ public class DocumentStoreTests
     [Test]
     public void Constructor_FactoryReturningNull_Throws()
     {
-        Assert.Throws<InvalidOperationException>(() => new DocumentStore<SamplePlayerData>(() => null!));
+        Assert.Throws<InvalidOperationException>(() =>
+            new DocumentStore<SamplePlayerData>(() => null!)
+        );
     }
 
     [Test]

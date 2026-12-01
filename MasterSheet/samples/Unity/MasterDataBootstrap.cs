@@ -1,4 +1,3 @@
-
 using System;
 using Cysharp.Threading.Tasks;
 using MasterSheet.Core;
@@ -10,7 +9,8 @@ namespace YourGame.Master;
 
 public sealed class MasterDataBootstrap : MonoBehaviour
 {
-    [SerializeField] MasterDataRuntimeSettings runtimeSettings = null!;
+    [SerializeField]
+    MasterDataRuntimeSettings runtimeSettings = null!;
 
     MasterDataProvider<MemoryDatabase> provider = null!;
 
@@ -22,7 +22,8 @@ public sealed class MasterDataBootstrap : MonoBehaviour
         var initializer = new MasterDataInitializer<MemoryDatabase>(
             provider,
             runtimeSettings,
-            bytes => new MemoryDatabase(bytes));
+            bytes => new MemoryDatabase(bytes)
+        );
 
         await initializer.LoadAsync(destroyCancellationToken);
 

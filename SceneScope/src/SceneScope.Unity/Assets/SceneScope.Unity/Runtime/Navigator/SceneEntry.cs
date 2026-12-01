@@ -47,7 +47,8 @@ namespace SceneScope
 
         public SceneEntry(SceneReference scene, IInstaller paramInstaller, object param)
         {
-            if (scene is null) throw new ArgumentNullException(nameof(scene));
+            if (scene is null)
+                throw new ArgumentNullException(nameof(scene));
             Scene = scene;
             ParamInstaller = paramInstaller;
             Param = param;
@@ -56,6 +57,7 @@ namespace SceneScope
         sealed class NoopInstaller : IInstaller
         {
             public static readonly NoopInstaller Instance = new();
+
             public void Install(IContainerBuilder builder) { }
         }
     }

@@ -31,9 +31,10 @@ namespace UnityKits.Movement
         {
             // しゃがんでいる間は最高速度が CrouchSpeed に下がる。
             var crouch = Motor.GetAbility<CrouchAbility>();
-            var maxSpeed = crouch != null && crouch.IsEnabled && crouch.IsCrouched
-                ? crouch.Settings.CrouchSpeed
-                : Settings.MaxSpeed;
+            var maxSpeed =
+                crouch != null && crouch.IsEnabled && crouch.IsCrouched
+                    ? crouch.Settings.CrouchSpeed
+                    : Settings.MaxSpeed;
             var desired = step.DesiredDirection * maxSpeed;
             LastDesiredVelocity = desired;
 
@@ -61,7 +62,12 @@ namespace UnityKits.Movement
             }
 
             var planar = MotorMath.StepPlanarVelocity(
-                new Vector3(step.CurrentVelocity.x, 0f, step.CurrentVelocity.z), desired, acceleration, friction, step.DeltaTime);
+                new Vector3(step.CurrentVelocity.x, 0f, step.CurrentVelocity.z),
+                desired,
+                acceleration,
+                friction,
+                step.DeltaTime
+            );
 
             // 鉛直速度。ジャンプ予約があればそれを最優先し、
             // 接地中は張り付き用の下向きを保ち、空中では重力を積算する。
@@ -80,7 +86,12 @@ namespace UnityKits.Movement
             }
             else
             {
-                vertical = MotorMath.StepFallSpeed(step.CurrentVelocity.y, step.Settings.Gravity, step.Settings.MaxFallSpeed, step.DeltaTime);
+                vertical = MotorMath.StepFallSpeed(
+                    step.CurrentVelocity.y,
+                    step.Settings.Gravity,
+                    step.Settings.MaxFallSpeed,
+                    step.DeltaTime
+                );
             }
 
             return new AbilityVelocity(new Vector3(planar.x, vertical, planar.z), fromStick);

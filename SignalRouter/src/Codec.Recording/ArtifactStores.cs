@@ -33,7 +33,7 @@ namespace SignalRouter.Codec.Recording
 
     public sealed class FileArtifactStore : IArtifactStore
     {
-        private readonly string root;
+        private readonly string _root;
 
         public FileArtifactStore(string root)
         {
@@ -42,7 +42,7 @@ namespace SignalRouter.Codec.Recording
                 throw new ArgumentException("A store root is required.", nameof(root));
             }
 
-            this.root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
+            this._root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
         }
 
         public IArtifactStorage Create(string artifactId) =>
@@ -55,7 +55,8 @@ namespace SignalRouter.Codec.Recording
             if (length > maxBytes)
             {
                 throw new InvalidOperationException(
-                    "The artifact exceeds the caller's read budget.");
+                    "The artifact exceeds the caller's read budget."
+                );
             }
 
             return File.ReadAllBytes(path);
@@ -63,19 +64,25 @@ namespace SignalRouter.Codec.Recording
 
         private string ResolveConfined(string artifactId)
         {
-            if (string.IsNullOrEmpty(artifactId) ||
-                artifactId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                artifactId.Contains("..", StringComparison.Ordinal))
+            if (
+                string.IsNullOrEmpty(artifactId)
+                || artifactId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                || artifactId.Contains("..", StringComparison.Ordinal)
+            )
             {
                 throw new ArgumentException(
-                    "The artifact id must be a plain file name.", nameof(artifactId));
+                    "The artifact id must be a plain file name.",
+                    nameof(artifactId)
+                );
             }
 
-            var path = Path.GetFullPath(Path.Combine(root, artifactId + ".srre"));
-            if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            var path = Path.GetFullPath(Path.Combine(_root, artifactId + ".srre"));
+            if (!path.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
                 throw new ArgumentException(
-                    "The artifact id escapes the configured root.", nameof(artifactId));
+                    "The artifact id escapes the configured root.",
+                    nameof(artifactId)
+                );
             }
 
             return path;
@@ -83,24 +90,28 @@ namespace SignalRouter.Codec.Recording
 
         private sealed class FileStorage : IArtifactStorage
         {
-            private readonly FileStream stream;
+            private readonly FileStream _stream;
 
             internal FileStorage(string path)
             {
-                stream = new FileStream(
-                    path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                _stream = new FileStream(
+                    path,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.Read
+                );
             }
 
             public bool IsDurable => true;
 
-            public long WrittenBytes => stream.Length;
+            public long WrittenBytes => _stream.Length;
 
             public WriteAnswer Append(ReadOnlySpan<byte> framedRecord)
             {
                 try
                 {
-                    stream.Write(framedRecord);
-                    stream.Flush(flushToDisk: true);
+                    _stream.Write(framedRecord);
+                    _stream.Flush(flushToDisk: true);
                     return WriteAnswer.Committed;
                 }
                 catch (IOException)
@@ -109,29 +120,32 @@ namespace SignalRouter.Codec.Recording
                 }
             }
 
-            public void Dispose() => stream.Dispose();
+            public void Dispose() => _stream.Dispose();
         }
     }
 
     public sealed class MemoryArtifactStore : IArtifactStore
     {
-        private readonly Dictionary<string, MemoryStorage> artifacts =
-            new Dictionary<string, MemoryStorage>(StringComparer.Ordinal);
+        private readonly Dictionary<string, MemoryStorage> _artifacts = new Dictionary<
+            string,
+            MemoryStorage
+        >(StringComparer.Ordinal);
 
         public IArtifactStorage Create(string artifactId)
         {
             var storage = new MemoryStorage(this);
-            artifacts.Add(artifactId, storage);
+            _artifacts.Add(artifactId, storage);
             return storage;
         }
 
         public byte[] ReadAll(string artifactId, long maxBytes)
         {
-            var bytes = artifacts[artifactId].Snapshot();
+            var bytes = _artifacts[artifactId].Snapshot();
             if (bytes.LongLength > maxBytes)
             {
                 throw new InvalidOperationException(
-                    "The artifact exceeds the caller's read budget.");
+                    "The artifact exceeds the caller's read budget."
+                );
             }
 
             return bytes;
@@ -140,42 +154,41 @@ namespace SignalRouter.Codec.Recording
         public Queue<WriteAnswer> ScriptedAnswers { get; } = new Queue<WriteAnswer>();
 
         public void Truncate(string artifactId, int length) =>
-            artifacts[artifactId].Truncate(length);
+            _artifacts[artifactId].Truncate(length);
 
         private sealed class MemoryStorage : IArtifactStorage
         {
-            private readonly MemoryArtifactStore owner;
-            private readonly MemoryStream stream = new MemoryStream();
+            private readonly MemoryArtifactStore _owner;
+            private readonly MemoryStream _stream = new MemoryStream();
 
             internal MemoryStorage(MemoryArtifactStore owner)
             {
-                this.owner = owner;
+                this._owner = owner;
             }
 
             public bool IsDurable => false;
 
-            public long WrittenBytes => stream.Length;
+            public long WrittenBytes => _stream.Length;
 
             public WriteAnswer Append(ReadOnlySpan<byte> framedRecord)
             {
-                var answer = owner.ScriptedAnswers.Count > 0
-                    ? owner.ScriptedAnswers.Dequeue()
-                    : WriteAnswer.Committed;
+                var answer =
+                    _owner.ScriptedAnswers.Count > 0
+                        ? _owner.ScriptedAnswers.Dequeue()
+                        : WriteAnswer.Committed;
                 if (answer == WriteAnswer.Committed)
                 {
-                    stream.Write(framedRecord);
+                    _stream.Write(framedRecord);
                 }
 
                 return answer;
             }
 
-            internal byte[] Snapshot() => stream.ToArray();
+            internal byte[] Snapshot() => _stream.ToArray();
 
-            internal void Truncate(int length) => stream.SetLength(length);
+            internal void Truncate(int length) => _stream.SetLength(length);
 
-            public void Dispose()
-            {
-            }
+            public void Dispose() { }
         }
     }
 }

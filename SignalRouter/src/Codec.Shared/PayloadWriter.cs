@@ -6,29 +6,27 @@ namespace SignalRouter.Codec.Shared
 {
     internal struct PayloadWriter : IDisposable
     {
-        internal static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(
-            encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+        internal static readonly UTF8Encoding _strictUtf8 = new UTF8Encoding(
+            encoderShouldEmitUTF8Identifier: false,
+            throwOnInvalidBytes: true
+        );
 
-        private byte[] buffer;
-        private int written;
+        private byte[] _buffer;
+        private int _written;
 
         internal static PayloadWriter Rent()
         {
-            return new PayloadWriter
-            {
-                buffer = ArrayPool<byte>.Shared.Rent(4096),
-                written = 0,
-            };
+            return new PayloadWriter { _buffer = ArrayPool<byte>.Shared.Rent(4096), _written = 0 };
         }
 
-        internal ReadOnlySpan<byte> WrittenSpan => buffer.AsSpan(0, written);
+        internal ReadOnlySpan<byte> WrittenSpan => _buffer.AsSpan(0, _written);
 
         public void Dispose()
         {
-            var rented = buffer;
-            var used = written;
-            buffer = null!;
-            written = 0;
+            var rented = _buffer;
+            var used = _written;
+            _buffer = null!;
+            _written = 0;
             if (rented != null)
             {
                 // 正規ペイロードは秘匿情報を除いた後のものですが、ドメインごとに
@@ -43,32 +41,32 @@ namespace SignalRouter.Codec.Shared
         private void Ensure(int additional)
         {
             // checked にしています。サイズが回り込んでしまったときは、拡張を飛ばさず、はっきり失敗させます。
-            var required = checked(written + additional);
-            if (required <= buffer.Length)
+            var required = checked(_written + additional);
+            if (required <= _buffer.Length)
             {
                 return;
             }
 
-            var grown = ArrayPool<byte>.Shared.Rent(Math.Max(required, buffer.Length * 2));
-            buffer.AsSpan(0, written).CopyTo(grown);
-            Array.Clear(buffer, 0, written); // ドメインごとのバイト列が、読める形でプールに戻らないようにします
-            ArrayPool<byte>.Shared.Return(buffer);
-            buffer = grown;
+            var grown = ArrayPool<byte>.Shared.Rent(Math.Max(required, _buffer.Length * 2));
+            _buffer.AsSpan(0, _written).CopyTo(grown);
+            Array.Clear(_buffer, 0, _written); // ドメインごとのバイト列が、読める形でプールに戻らないようにします
+            ArrayPool<byte>.Shared.Return(_buffer);
+            _buffer = grown;
         }
 
         internal void WriteRaw(byte value)
         {
             Ensure(1);
-            buffer[written++] = value;
+            _buffer[_written++] = value;
         }
 
         internal void WriteMagic(byte b0, byte b1, byte b2, byte b3)
         {
             Ensure(4);
-            buffer[written++] = b0;
-            buffer[written++] = b1;
-            buffer[written++] = b2;
-            buffer[written++] = b3;
+            _buffer[_written++] = b0;
+            _buffer[_written++] = b1;
+            _buffer[_written++] = b2;
+            _buffer[_written++] = b3;
         }
 
         internal void WriteVaruint(int value)
@@ -89,9 +87,8 @@ namespace SignalRouter.Codec.Shared
                     group |= 0x80;
                 }
 
-                buffer[written++] = group;
-            }
-            while (remaining != 0);
+                _buffer[_written++] = group;
+            } while (remaining != 0);
         }
 
         internal void WriteString(string text)
@@ -99,32 +96,34 @@ namespace SignalRouter.Codec.Shared
             int byteCount;
             try
             {
-                byteCount = StrictUtf8.GetByteCount(text);
+                byteCount = _strictUtf8.GetByteCount(text);
                 WriteVaruint(byteCount);
                 Ensure(byteCount);
-                StrictUtf8.GetBytes(text.AsSpan(), buffer.AsSpan(written));
+                _strictUtf8.GetBytes(text.AsSpan(), _buffer.AsSpan(_written));
             }
             catch (EncoderFallbackException exception)
             {
                 // Contracts の層は、対になっていないサロゲートを生成の時点で断ります。
                 // ここまで来たということは、固められていない入力が来たということです。
                 throw new ArgumentException(
-                    "Canonical text must be a well-formed Unicode scalar sequence.", exception);
+                    "Canonical text must be a well-formed Unicode scalar sequence.",
+                    exception
+                );
             }
 
-            written += byteCount;
+            _written += byteCount;
         }
 
         internal void WriteBool(bool value)
         {
             Ensure(1);
-            buffer[written++] = value ? (byte)0x01 : (byte)0x00;
+            _buffer[_written++] = value ? (byte)0x01 : (byte)0x00;
         }
 
         internal void WriteOption(bool present)
         {
             Ensure(1);
-            buffer[written++] = present ? (byte)0x01 : (byte)0x00;
+            _buffer[_written++] = present ? (byte)0x01 : (byte)0x00;
         }
 
         internal void WriteInt64(long value)
@@ -132,12 +131,13 @@ namespace SignalRouter.Codec.Shared
             Ensure(8);
             for (var shift = 56; shift >= 0; shift -= 8)
             {
-                buffer[written++] = (byte)(value >> shift);
+                _buffer[_written++] = (byte)(value >> shift);
             }
         }
 
-        internal void WriteFloatBits(double value) => WriteInt64(BitConverter.DoubleToInt64Bits(value));
+        internal void WriteFloatBits(double value) =>
+            WriteInt64(BitConverter.DoubleToInt64Bits(value));
 
-        internal byte[] ToArray() => buffer.AsSpan(0, written).ToArray();
+        internal byte[] ToArray() => _buffer.AsSpan(0, _written).ToArray();
     }
 }

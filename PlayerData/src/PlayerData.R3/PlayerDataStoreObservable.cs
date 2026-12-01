@@ -1,14 +1,16 @@
 using System;
 using System.Threading;
-using R3;
 using PlayerData.Documents;
+using R3;
 
 namespace PlayerData.R3;
 
 // ふつうの Subject<T> を Changed につないだだけだと、ずっと外れなくなってしまいます（Changed が、ストアの
 // 生存期間ずっと参照を持ち続けるためです）。そこで SubscribeCore を上書きして、.Subscribe() の
 // 呼び出しごとに、付けたり外したりできるようにしています。
-internal sealed class PlayerDataStoreObservable<T>(IDoc<T> store, bool replayCurrent) : Observable<T> where T : class
+internal sealed class PlayerDataStoreObservable<T>(IDoc<T> store, bool replayCurrent)
+    : Observable<T>
+    where T : class
 {
     protected override IDisposable SubscribeCore(Observer<T> observer)
     {
@@ -47,7 +49,9 @@ internal sealed class PlayerDataStoreObservable<T>(IDoc<T> store, bool replayCur
     }
 }
 
-internal sealed class PlayerDataStoreChangeObservable<T>(IDoc<T> store, bool replayCurrent) : Observable<DocChange<T>> where T : class
+internal sealed class PlayerDataStoreChangeObservable<T>(IDoc<T> store, bool replayCurrent)
+    : Observable<DocChange<T>>
+    where T : class
 {
     protected override IDisposable SubscribeCore(Observer<DocChange<T>> observer)
     {

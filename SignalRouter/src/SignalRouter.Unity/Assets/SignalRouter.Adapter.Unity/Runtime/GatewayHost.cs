@@ -62,50 +62,51 @@ namespace SignalRouter.Adapter.Unity
     {
         private sealed class PendingRequest
         {
-            internal GatewayRequest Request;
-            internal TaskCompletionSource<GatewayResponse> Completion;
+            internal GatewayRequest _request;
+            internal TaskCompletionSource<GatewayResponse> _completion;
         }
 
         private sealed class SubmissionObserver : ISubmissionObserver
         {
-            internal RejectionReason? Rejected;
+            internal RejectionReason? _rejected;
 
-            public void OnAccepted(RequestId request)
-            {
-            }
+            public void OnAccepted(RequestId request) { }
 
-            public void OnRejected(RequestId request, RejectionReason reason) => Rejected = reason;
+            public void OnRejected(RequestId request, RejectionReason reason) => _rejected = reason;
         }
 
         private sealed class RecordingObserver : IRecordingObserver
         {
-            internal bool Opened;
-            internal bool Closed;
-            internal string FailureCode;
+            internal bool _opened;
+            internal bool _closed;
+            internal string _failureCode;
 
-            public void OnOpened(OperationId recording) => Opened = true;
+            public void OnOpened(OperationId recording) => _opened = true;
 
-            public void OnOpenRefused(OperationId recording, string reasonCode) => FailureCode = reasonCode;
+            public void OnOpenRefused(OperationId recording, string reasonCode) =>
+                _failureCode = reasonCode;
 
-            public void OnClosed(OperationId recording, RecordingCloseReason reason) => Closed = true;
+            public void OnClosed(OperationId recording, RecordingCloseReason reason) =>
+                _closed = true;
 
-            public void OnFailed(OperationId recording, string reasonCode) => FailureCode = reasonCode;
+            public void OnFailed(OperationId recording, string reasonCode) =>
+                _failureCode = reasonCode;
         }
 
         private sealed class FrameScheduler
         {
-            private readonly object gate = new object();
-            private List<Action> continuations = new List<Action>();
+            private readonly object _gate = new object();
+            private List<Action> _continuations = new List<Action>();
 
             public FrameAwaitable NextFrame() => new FrameAwaitable(this);
 
             public void Tick()
             {
                 List<Action> ready;
-                lock (gate)
+                lock (_gate)
                 {
-                    ready = continuations;
-                    continuations = new List<Action>();
+                    ready = _continuations;
+                    _continuations = new List<Action>();
                 }
 
                 foreach (var continuation in ready)
@@ -116,148 +117,165 @@ namespace SignalRouter.Adapter.Unity
 
             internal void Register(Action continuation)
             {
-                lock (gate)
+                lock (_gate)
                 {
-                    continuations.Add(continuation);
+                    _continuations.Add(continuation);
                 }
             }
 
             internal sealed class FrameAwaitable : INotifyCompletion
             {
-                private readonly FrameScheduler scheduler;
+                private readonly FrameScheduler _scheduler;
 
                 internal FrameAwaitable(FrameScheduler scheduler)
                 {
-                    this.scheduler = scheduler;
+                    this._scheduler = scheduler;
                 }
 
                 public FrameAwaitable GetAwaiter() => this;
 
                 public bool IsCompleted => false;
 
-                public void OnCompleted(Action continuation) => scheduler.Register(continuation);
+                public void OnCompleted(Action continuation) => _scheduler.Register(continuation);
 
-                public void GetResult()
-                {
-                }
+                public void GetResult() { }
             }
         }
 
-        private static readonly ArtifactReadLimits ReplayLimits = new ArtifactReadLimits(
+        private static readonly ArtifactReadLimits _replayLimits = new ArtifactReadLimits(
             maxArtifactBytes: 8L * 1024 * 1024,
             maxRecordCount: 4096,
             maxRecordBytes: 1024 * 1024,
             maxBlobBytes: 1024 * 1024,
-            maxStringLength: 64 * 1024);
+            maxStringLength: 64 * 1024
+        );
 
-        private readonly IGatewayWorld world;
-        private readonly GatewayOptions options;
-        private readonly GatewayHttpServer server;
-        private readonly ConcurrentQueue<PendingRequest> queue = new ConcurrentQueue<PendingRequest>();
-        private readonly List<TaskCompletionSource<GatewayResponse>> active =
+        private readonly IGatewayWorld _world;
+        private readonly GatewayOptions _options;
+        private readonly GatewayHttpServer _server;
+        private readonly ConcurrentQueue<PendingRequest> _queue =
+            new ConcurrentQueue<PendingRequest>();
+        private readonly List<TaskCompletionSource<GatewayResponse>> _active =
             new List<TaskCompletionSource<GatewayResponse>>();
-        private readonly FrameScheduler scheduler = new FrameScheduler();
-        private OperationId? activeRecording;
-        private OperationId? openingRecording;
-        private RecordingObserver openObserver;
-        private OperationId? closingRecording;
-        private RecordingObserver closeObserver;
-        private string lastRecordingId;
-        private long submissionCounter;
-        private bool disposed;
+        private readonly FrameScheduler _scheduler = new FrameScheduler();
+        private OperationId? _activeRecording;
+        private OperationId? _openingRecording;
+        private RecordingObserver _openObserver;
+        private OperationId? _closingRecording;
+        private RecordingObserver _closeObserver;
+        private string _lastRecordingId;
+        private long _submissionCounter;
+        private bool _disposed;
 
         public GatewayHost(IGatewayWorld world, GatewayOptions options)
         {
-            this.world = world ?? throw new ArgumentNullException(nameof(world));
-            this.options = options ?? throw new ArgumentNullException(nameof(options));
+            this._world = world ?? throw new ArgumentNullException(nameof(world));
+            this._options = options ?? throw new ArgumentNullException(nameof(options));
             if (options.MaxRequestBodyBytes <= 0)
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(options), "MaxRequestBodyBytes must be positive.");
+                    nameof(options),
+                    "MaxRequestBodyBytes must be positive."
+                );
             }
 
             if (options.MaxPendingRequests <= 0)
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(options), "MaxPendingRequests must be positive.");
+                    nameof(options),
+                    "MaxPendingRequests must be positive."
+                );
             }
 
             if (options.MaxActiveRequests <= 0)
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(options), "MaxActiveRequests must be positive.");
+                    nameof(options),
+                    "MaxActiveRequests must be positive."
+                );
             }
 
             if (options.MaxRequestsPerFrame <= 0)
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(options), "MaxRequestsPerFrame must be positive.");
+                    nameof(options),
+                    "MaxRequestsPerFrame must be positive."
+                );
             }
 
-            server = new GatewayHttpServer(options.Port, EnqueueAsync, options.MaxRequestBodyBytes);
+            _server = new GatewayHttpServer(
+                options.Port,
+                EnqueueAsync,
+                options.MaxRequestBodyBytes
+            );
         }
 
-        public string Url => "http://127.0.0.1:" + server.Port;
+        public string Url => "http://127.0.0.1:" + _server.Port;
 
-        public string Token => server.Token;
+        public string Token => _server.Token;
 
         public void Start()
         {
-            server.Start();
+            _server.Start();
             WriteConnectionFile();
         }
 
         public void ProcessPending()
         {
             SyncRecordingState();
-            scheduler.Tick();
-            var budget = options.MaxRequestsPerFrame;
-            while (budget-- > 0 &&
-                   active.Count < options.MaxActiveRequests &&
-                   queue.TryDequeue(out var pending))
+            _scheduler.Tick();
+            var budget = _options.MaxRequestsPerFrame;
+            while (
+                budget-- > 0
+                && _active.Count < _options.MaxActiveRequests
+                && _queue.TryDequeue(out var pending)
+            )
             {
-                active.Add(pending.Completion);
+                _active.Add(pending._completion);
                 Forget(RouteAndCompleteAsync(pending));
             }
         }
 
         public void Dispose()
         {
-            if (disposed)
+            if (_disposed)
             {
                 return;
             }
 
-            disposed = true;
-            server.Dispose();
+            _disposed = true;
+            _server.Dispose();
             DeleteConnectionFile();
 
             var stopped = GatewayResponse.Error(503, "GatewayStopped", "The gateway has stopped.");
-            while (queue.TryDequeue(out var pending))
+            while (_queue.TryDequeue(out var pending))
             {
-                pending.Completion.TrySetResult(stopped);
+                pending._completion.TrySetResult(stopped);
             }
 
-            foreach (var completion in active)
+            foreach (var completion in _active)
             {
                 completion.TrySetResult(stopped);
             }
 
-            active.Clear();
+            _active.Clear();
         }
-
 
         private Task<GatewayResponse> EnqueueAsync(GatewayRequest request)
         {
-            if (queue.Count >= options.MaxPendingRequests)
+            if (_queue.Count >= _options.MaxPendingRequests)
             {
-                return Task.FromResult(GatewayResponse.Error(
-                    429, "Overloaded",
-                    "Too many requests are waiting to be processed. Retry later."));
+                return Task.FromResult(
+                    GatewayResponse.Error(
+                        429,
+                        "Overloaded",
+                        "Too many requests are waiting to be processed. Retry later."
+                    )
+                );
             }
 
             var completion = new TaskCompletionSource<GatewayResponse>();
-            queue.Enqueue(new PendingRequest { Request = request, Completion = completion });
+            _queue.Enqueue(new PendingRequest { _request = request, _completion = completion });
             return completion.Task;
         }
 
@@ -266,15 +284,15 @@ namespace SignalRouter.Adapter.Unity
             GatewayResponse response;
             try
             {
-                response = await DispatchAsync(pending.Request);
+                response = await DispatchAsync(pending._request);
             }
             catch (Exception exception)
             {
                 response = GatewayResponse.Error(500, "internal_error", exception.Message);
             }
 
-            active.Remove(pending.Completion);
-            pending.Completion.TrySetResult(response);
+            _active.Remove(pending._completion);
+            pending._completion.TrySetResult(response);
         }
 
         private Task<GatewayResponse> DispatchAsync(GatewayRequest request)
@@ -300,21 +318,29 @@ namespace SignalRouter.Adapter.Unity
                 case "POST /replay":
                     return Task.FromResult(Replay(request));
                 default:
-                    return Task.FromResult(GatewayResponse.Error(
-                        404, "UnknownRoute", "No route matches " + request.Method + " " + request.Path + "."));
+                    return Task.FromResult(
+                        GatewayResponse.Error(
+                            404,
+                            "UnknownRoute",
+                            "No route matches " + request.Method + " " + request.Path + "."
+                        )
+                    );
             }
         }
 
-
         private GatewayResponse Nodes()
         {
-            if (world.Catalog == null)
+            if (_world.Catalog == null)
             {
-                return GatewayResponse.Error(404, "CatalogUnavailable", "This world serves no control catalog.");
+                return GatewayResponse.Error(
+                    404,
+                    "CatalogUnavailable",
+                    "This world serves no control catalog."
+                );
             }
 
             var builder = new StringBuilder("{\"nodes\":[");
-            var controls = world.Catalog.Controls;
+            var controls = _world.Catalog.Controls;
             for (var i = 0; i < controls.Count; i++)
             {
                 if (i > 0)
@@ -331,17 +357,25 @@ namespace SignalRouter.Adapter.Unity
 
         private GatewayResponse Node(GatewayRequest request)
         {
-            if (world.Catalog == null)
+            if (_world.Catalog == null)
             {
-                return GatewayResponse.Error(404, "CatalogUnavailable", "This world serves no control catalog.");
+                return GatewayResponse.Error(
+                    404,
+                    "CatalogUnavailable",
+                    "This world serves no control catalog."
+                );
             }
 
             if (!request.Query.TryGetValue("id", out var id) || string.IsNullOrEmpty(id))
             {
-                return GatewayResponse.Error(400, "MissingArgument", "The 'id' query parameter is required.");
+                return GatewayResponse.Error(
+                    400,
+                    "MissingArgument",
+                    "The 'id' query parameter is required."
+                );
             }
 
-            foreach (var descriptor in world.Catalog.Controls)
+            foreach (var descriptor in _world.Catalog.Controls)
             {
                 if (string.Equals(descriptor.Id, id, StringComparison.Ordinal))
                 {
@@ -349,34 +383,50 @@ namespace SignalRouter.Adapter.Unity
                 }
             }
 
-            return GatewayResponse.Error(404, "UnknownControl", "No control is registered with id '" + id + "'.");
+            return GatewayResponse.Error(
+                404,
+                "UnknownControl",
+                "No control is registered with id '" + id + "'."
+            );
         }
 
         private GatewayResponse RequestStatus(GatewayRequest request)
         {
             if (!request.Query.TryGetValue("id", out var id) || string.IsNullOrEmpty(id))
             {
-                return GatewayResponse.Error(400, "MissingArgument", "The 'id' query parameter is required.");
+                return GatewayResponse.Error(
+                    400,
+                    "MissingArgument",
+                    "The 'id' query parameter is required."
+                );
             }
 
-            var answer = world.Runtime.Queries.Query(new RequestId(id), world.AgentPrincipal);
+            var answer = _world.Runtime.Queries.Query(new RequestId(id), _world.AgentPrincipal);
             var builder = new StringBuilder();
             builder.Append("{\"request\":").Append(GatewayJson.Quote(id));
             builder.Append(",\"status\":").Append(GatewayJson.Quote(answer.Kind.ToString()));
             builder.Append(",\"outcome\":");
-            builder.Append(answer.Kind == QueryAnswerKind.Terminal
-                ? GatewayJson.Quote(answer.TerminalOutcome.ToString())
-                : "null");
+            builder.Append(
+                answer.Kind == QueryAnswerKind.Terminal
+                    ? GatewayJson.Quote(answer.TerminalOutcome.ToString())
+                    : "null"
+            );
             builder.Append('}');
             return new GatewayResponse(200, builder.ToString());
         }
 
-
-        private async Task<GatewayResponse> SubmitRouteAsync(GatewayRequest request, ControlOperations operation)
+        private async Task<GatewayResponse> SubmitRouteAsync(
+            GatewayRequest request,
+            ControlOperations operation
+        )
         {
-            if (world.Catalog == null)
+            if (_world.Catalog == null)
             {
-                return GatewayResponse.Error(404, "CatalogUnavailable", "This world serves no control catalog.");
+                return GatewayResponse.Error(
+                    404,
+                    "CatalogUnavailable",
+                    "This world serves no control catalog."
+                );
             }
 
             if (!TryParseBody(request, out var document, out var parseError))
@@ -387,16 +437,26 @@ namespace SignalRouter.Adapter.Unity
             using (document)
             {
                 var root = document.RootElement;
-                if (!root.TryGetProperty("id", out var idElement) || idElement.ValueKind != JsonValueKind.String)
+                if (
+                    !root.TryGetProperty("id", out var idElement)
+                    || idElement.ValueKind != JsonValueKind.String
+                )
                 {
-                    return GatewayResponse.Error(400, "MissingArgument", "The body requires a string 'id'.");
+                    return GatewayResponse.Error(
+                        400,
+                        "MissingArgument",
+                        "The body requires a string 'id'."
+                    );
                 }
 
                 var id = idElement.GetString();
-                if (!world.Catalog.TryGet(id, out _))
+                if (!_world.Catalog.TryGet(id, out _))
                 {
                     return GatewayResponse.Error(
-                        404, "UnknownControl", "No control is registered with id '" + id + "'.");
+                        404,
+                        "UnknownControl",
+                        "No control is registered with id '" + id + "'."
+                    );
                 }
 
                 CapabilityContractRef capability;
@@ -416,7 +476,10 @@ namespace SignalRouter.Adapter.Unity
                         if (!root.TryGetProperty("value", out var valueElement))
                         {
                             return GatewayResponse.Error(
-                                400, "MissingArgument", "The body requires a 'value' for set.");
+                                400,
+                                "MissingArgument",
+                                "The body requires a 'value' for set."
+                            );
                         }
 
                         FieldValue value;
@@ -438,58 +501,86 @@ namespace SignalRouter.Adapter.Unity
         }
 
         private async Task<GatewayResponse> SubmitAndWaitAsync(
-            CapabilityContractRef capability, string controlId, InvocationPayload payload)
+            CapabilityContractRef capability,
+            string controlId,
+            InvocationPayload payload
+        )
         {
-            var requestId = new RequestId("gw-" + Interlocked.Increment(ref submissionCounter));
+            var requestId = new RequestId("gw-" + Interlocked.Increment(ref _submissionCounter));
             var observer = new SubmissionObserver();
-            world.Runtime.Ingress.Submit(new IntentSubmission(
-                requestId,
-                capability,
-                TargetReference.ForKey(new AuthorKey(controlId)),
-                payload,
-                new IdentityEnvelope(
-                    world.AgentPrincipal, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()),
-                observer));
+            _world.Runtime.Ingress.Submit(
+                new IntentSubmission(
+                    requestId,
+                    capability,
+                    TargetReference.ForKey(new AuthorKey(controlId)),
+                    payload,
+                    new IdentityEnvelope(
+                        _world.AgentPrincipal,
+                        IngressPath.InProcessApi,
+                        Provenance.Automation,
+                        Causality.Root()
+                    ),
+                    observer
+                )
+            );
 
             var stopwatch = Stopwatch.StartNew();
             while (true)
             {
-                if (observer.Rejected.HasValue)
+                if (observer._rejected.HasValue)
                 {
                     return GatewayResponse.Error(
-                        409, observer.Rejected.Value.Value, "The submission was rejected at admission.");
+                        409,
+                        observer._rejected.Value.Value,
+                        "The submission was rejected at admission."
+                    );
                 }
 
-                var answer = world.Runtime.Queries.Query(requestId, world.AgentPrincipal);
+                var answer = _world.Runtime.Queries.Query(requestId, _world.AgentPrincipal);
                 if (answer.Kind == QueryAnswerKind.Terminal)
                 {
                     return TerminalResponse(requestId, controlId, answer);
                 }
 
-                if (stopwatch.Elapsed > options.OperationTimeout)
+                if (stopwatch.Elapsed > _options.OperationTimeout)
                 {
                     return TimeoutResponse(
-                        "request", requestId.ToString(),
-                        "The request did not reach a terminal within " +
-                        options.OperationTimeout.TotalSeconds.ToString(CultureInfo.InvariantCulture) +
-                        "s. The submission was not cancelled and may still complete; " +
-                        "query GET /request?id=" + requestId + " for its final state.");
+                        "request",
+                        requestId.ToString(),
+                        "The request did not reach a terminal within "
+                            + _options.OperationTimeout.TotalSeconds.ToString(
+                                CultureInfo.InvariantCulture
+                            )
+                            + "s. The submission was not cancelled and may still complete; "
+                            + "query GET /request?id="
+                            + requestId
+                            + " for its final state."
+                    );
                 }
 
-                await scheduler.NextFrame();
+                await _scheduler.NextFrame();
             }
         }
 
         private static GatewayResponse TimeoutResponse(string idField, string id, string message)
         {
-            var body = "{\"error\":" + GatewayJson.Quote(message) +
-                       ",\"code\":\"RequestTimeout\"" +
-                       ",\"" + idField + "\":" + GatewayJson.Quote(id) + "}";
+            var body =
+                "{\"error\":"
+                + GatewayJson.Quote(message)
+                + ",\"code\":\"RequestTimeout\""
+                + ",\""
+                + idField
+                + "\":"
+                + GatewayJson.Quote(id)
+                + "}";
             return new GatewayResponse(504, body);
         }
 
         private GatewayResponse TerminalResponse(
-            RequestId requestId, string controlId, QueryAnswer answer)
+            RequestId requestId,
+            string controlId,
+            QueryAnswer answer
+        )
         {
             switch (answer.TerminalOutcome)
             {
@@ -497,9 +588,11 @@ namespace SignalRouter.Adapter.Unity
                     var builder = new StringBuilder();
                     builder.Append("{\"request\":").Append(GatewayJson.Quote(requestId.ToString()));
                     builder.Append(",\"outcome\":\"Succeeded\",\"node\":");
-                    builder.Append(world.Catalog != null && TryDescribe(controlId, out var descriptor)
-                        ? DescriptorJson(descriptor)
-                        : "null");
+                    builder.Append(
+                        _world.Catalog != null && TryDescribe(controlId, out var descriptor)
+                            ? DescriptorJson(descriptor)
+                            : "null"
+                    );
                     builder.Append('}');
                     return new GatewayResponse(200, builder.ToString());
                 case InteractionOutcome.Rejected:
@@ -507,19 +600,30 @@ namespace SignalRouter.Adapter.Unity
                     // admission の観測者に届くことは決してなく、
                     // カーネルが拒否した終端は、いつも理由を持っています。
                     return GatewayResponse.Error(
-                        409, answer.RejectionReason.Value, "The invocation was rejected.");
+                        409,
+                        answer.RejectionReason.Value,
+                        "The invocation was rejected."
+                    );
                 case InteractionOutcome.Cancelled:
                     return GatewayResponse.Error(409, "Cancelled", "The invocation was cancelled.");
                 case InteractionOutcome.Faulted:
-                    return GatewayResponse.Error(500, "Faulted", "The invocation faulted during execution.");
+                    return GatewayResponse.Error(
+                        500,
+                        "Faulted",
+                        "The invocation faulted during execution."
+                    );
                 default:
-                    return GatewayResponse.Error(500, "OutcomeUnknown", "The invocation's outcome is unknown.");
+                    return GatewayResponse.Error(
+                        500,
+                        "OutcomeUnknown",
+                        "The invocation's outcome is unknown."
+                    );
             }
         }
 
         private bool TryDescribe(string controlId, out ControlDescriptor descriptor)
         {
-            foreach (var candidate in world.Catalog.Controls)
+            foreach (var candidate in _world.Catalog.Controls)
             {
                 if (string.Equals(candidate.Id, controlId, StringComparison.Ordinal))
                 {
@@ -532,61 +636,76 @@ namespace SignalRouter.Adapter.Unity
             return false;
         }
 
-
         private async Task<GatewayResponse> RecordStartAsync()
         {
             SyncRecordingState();
-            if (activeRecording.HasValue)
+            if (_activeRecording.HasValue)
             {
                 return GatewayResponse.Error(
-                    409, "RecordingAlreadyOpen", "A recording is already open on this world.");
+                    409,
+                    "RecordingAlreadyOpen",
+                    "A recording is already open on this world."
+                );
             }
 
             OperationId recording;
             RecordingObserver observer;
-            if (openingRecording.HasValue)
+            if (_openingRecording.HasValue)
             {
                 // 前の試行がタイムアウトしても open は取り消されません。新しい open を
                 // 重ねず、進行中のものの観測者をそのまま待ち直します。
-                recording = openingRecording.Value;
-                observer = openObserver;
+                recording = _openingRecording.Value;
+                observer = _openObserver;
             }
             else
             {
-                var profile = world.RecordingProfile;
+                var profile = _world.RecordingProfile;
                 observer = new RecordingObserver();
-                recording = world.Runtime.Recording.OpenRecording(
-                    new RecordingOpenRequest(profile.Reference, profile.RecordView, profile.Scope, profile.RedactionPolicy),
-                    observer);
-                openingRecording = recording;
-                openObserver = observer;
+                recording = _world.Runtime.Recording.OpenRecording(
+                    new RecordingOpenRequest(
+                        profile.Reference,
+                        profile.RecordView,
+                        profile.Scope,
+                        profile.RedactionPolicy
+                    ),
+                    observer
+                );
+                _openingRecording = recording;
+                _openObserver = observer;
             }
 
             var stopwatch = Stopwatch.StartNew();
-            while (!observer.Opened && observer.FailureCode == null)
+            while (!observer._opened && observer._failureCode == null)
             {
-                if (stopwatch.Elapsed > options.OperationTimeout)
+                if (stopwatch.Elapsed > _options.OperationTimeout)
                 {
                     return TimeoutResponse(
-                        "recording", recording.Value,
-                        "The recording did not open in time. The open was not cancelled and " +
-                        "is still tracked; it may complete later.");
+                        "recording",
+                        recording.Value,
+                        "The recording did not open in time. The open was not cancelled and "
+                            + "is still tracked; it may complete later."
+                    );
                 }
 
-                await scheduler.NextFrame();
+                await _scheduler.NextFrame();
             }
 
-            openingRecording = null;
-            openObserver = null;
-            if (!observer.Opened)
+            _openingRecording = null;
+            _openObserver = null;
+            if (!observer._opened)
             {
-                return GatewayResponse.Error(409, observer.FailureCode, "The recording was refused.");
+                return GatewayResponse.Error(
+                    409,
+                    observer._failureCode,
+                    "The recording was refused."
+                );
             }
 
-            activeRecording = recording;
+            _activeRecording = recording;
             return new GatewayResponse(
                 200,
-                "{\"recording\":" + GatewayJson.Quote(recording.Value) + ",\"state\":\"recording\"}");
+                "{\"recording\":" + GatewayJson.Quote(recording.Value) + ",\"state\":\"recording\"}"
+            );
         }
 
         private async Task<GatewayResponse> RecordStopAsync()
@@ -594,52 +713,63 @@ namespace SignalRouter.Adapter.Unity
             SyncRecordingState();
             OperationId recording;
             RecordingObserver observer;
-            if (closingRecording.HasValue)
+            if (_closingRecording.HasValue)
             {
                 // 進行中の close を重ねず、同じ観測者を待ち直します。
-                recording = closingRecording.Value;
-                observer = closeObserver;
+                recording = _closingRecording.Value;
+                observer = _closeObserver;
             }
             else
             {
-                if (!activeRecording.HasValue)
+                if (!_activeRecording.HasValue)
                 {
-                    return GatewayResponse.Error(409, "RecordingNotOpen", "No recording is open on this world.");
+                    return GatewayResponse.Error(
+                        409,
+                        "RecordingNotOpen",
+                        "No recording is open on this world."
+                    );
                 }
 
-                recording = activeRecording.Value;
+                recording = _activeRecording.Value;
                 observer = new RecordingObserver();
-                world.Runtime.Recording.CloseRecording(recording, observer);
-                closingRecording = recording;
-                closeObserver = observer;
+                _world.Runtime.Recording.CloseRecording(recording, observer);
+                _closingRecording = recording;
+                _closeObserver = observer;
             }
 
             var stopwatch = Stopwatch.StartNew();
-            while (!observer.Closed && observer.FailureCode == null)
+            while (!observer._closed && observer._failureCode == null)
             {
-                if (stopwatch.Elapsed > options.OperationTimeout)
+                if (stopwatch.Elapsed > _options.OperationTimeout)
                 {
                     return TimeoutResponse(
-                        "recording", recording.Value,
-                        "The recording did not close in time. The close was not cancelled and " +
-                        "is still tracked; it may complete later.");
+                        "recording",
+                        recording.Value,
+                        "The recording did not close in time. The close was not cancelled and "
+                            + "is still tracked; it may complete later."
+                    );
                 }
 
-                await scheduler.NextFrame();
+                await _scheduler.NextFrame();
             }
 
-            closingRecording = null;
-            closeObserver = null;
-            if (!observer.Closed)
+            _closingRecording = null;
+            _closeObserver = null;
+            if (!observer._closed)
             {
-                return GatewayResponse.Error(500, observer.FailureCode, "The recording failed to close.");
+                return GatewayResponse.Error(
+                    500,
+                    observer._failureCode,
+                    "The recording failed to close."
+                );
             }
 
-            activeRecording = null;
-            lastRecordingId = recording.Value;
+            _activeRecording = null;
+            _lastRecordingId = recording.Value;
             return new GatewayResponse(
                 200,
-                "{\"recording\":" + GatewayJson.Quote(recording.Value) + ",\"state\":\"closed\"}");
+                "{\"recording\":" + GatewayJson.Quote(recording.Value) + ",\"state\":\"closed\"}"
+            );
         }
 
         /// <summary>
@@ -649,42 +779,44 @@ namespace SignalRouter.Adapter.Unity
         /// </summary>
         private void SyncRecordingState()
         {
-            if (openingRecording.HasValue && openObserver != null)
+            if (_openingRecording.HasValue && _openObserver != null)
             {
-                if (openObserver.Opened)
+                if (_openObserver._opened)
                 {
-                    activeRecording = openingRecording;
-                    openingRecording = null;
-                    openObserver = null;
+                    _activeRecording = _openingRecording;
+                    _openingRecording = null;
+                    _openObserver = null;
                 }
-                else if (openObserver.FailureCode != null)
+                else if (_openObserver._failureCode != null)
                 {
-                    openingRecording = null;
-                    openObserver = null;
+                    _openingRecording = null;
+                    _openObserver = null;
                 }
             }
 
-            if (closingRecording.HasValue && closeObserver != null)
+            if (_closingRecording.HasValue && _closeObserver != null)
             {
-                if (closeObserver.Closed)
+                if (_closeObserver._closed)
                 {
-                    lastRecordingId = closingRecording.Value.Value;
-                    if (activeRecording.HasValue && activeRecording.Value.Equals(closingRecording.Value))
+                    _lastRecordingId = _closingRecording.Value.Value;
+                    if (
+                        _activeRecording.HasValue
+                        && _activeRecording.Value.Equals(_closingRecording.Value)
+                    )
                     {
-                        activeRecording = null;
+                        _activeRecording = null;
                     }
 
-                    closingRecording = null;
-                    closeObserver = null;
+                    _closingRecording = null;
+                    _closeObserver = null;
                 }
-                else if (closeObserver.FailureCode != null)
+                else if (_closeObserver._failureCode != null)
                 {
-                    closingRecording = null;
-                    closeObserver = null;
+                    _closingRecording = null;
+                    _closeObserver = null;
                 }
             }
         }
-
 
         private GatewayResponse Replay(GatewayRequest request)
         {
@@ -698,33 +830,45 @@ namespace SignalRouter.Adapter.Unity
 
                 using (document)
                 {
-                    if (document.RootElement.TryGetProperty("recording", out var element) &&
-                        element.ValueKind == JsonValueKind.String)
+                    if (
+                        document.RootElement.TryGetProperty("recording", out var element)
+                        && element.ValueKind == JsonValueKind.String
+                    )
                     {
                         recordingId = element.GetString();
                     }
                 }
             }
 
-            recordingId = recordingId ?? lastRecordingId;
+            recordingId = recordingId ?? _lastRecordingId;
             if (recordingId == null)
             {
                 return GatewayResponse.Error(
-                    400, "MissingRecording", "No recording is known; record one first or pass its id.");
+                    400,
+                    "MissingRecording",
+                    "No recording is known; record one first or pass its id."
+                );
             }
 
             byte[] artifact;
             try
             {
-                artifact = world.ArtifactStore.ReadAll(recordingId, 64L * 1024 * 1024);
+                artifact = _world.ArtifactStore.ReadAll(recordingId, 64L * 1024 * 1024);
             }
             catch (Exception)
             {
                 return GatewayResponse.Error(
-                    404, "RecordingNotFound", "No artifact exists for recording '" + recordingId + "'.");
+                    404,
+                    "RecordingNotFound",
+                    "No artifact exists for recording '" + recordingId + "'."
+                );
             }
 
-            var gate = EnvironmentManifestGate.Check(artifact, world.ManifestEntries, ReplayLimits);
+            var gate = EnvironmentManifestGate.Check(
+                artifact,
+                _world.ManifestEntries,
+                _replayLimits
+            );
             if (!gate.Passed)
             {
                 return ManifestGateFailure(gate);
@@ -732,12 +876,20 @@ namespace SignalRouter.Adapter.Unity
 
             var allowlist = BuildAllowlist(artifact);
             var scan = ReplayPreScan.Scan(
-                artifact, ReplayLimits, allowlist, new ComparisonVocabulary(),
-                secretResolver: null, new ReplayTrustOptions(ArtifactProvenance.Trusted));
+                artifact,
+                _replayLimits,
+                allowlist,
+                new ComparisonVocabulary(),
+                secretResolver: null,
+                new ReplayTrustOptions(ArtifactProvenance.Trusted)
+            );
             if (scan.Refusal != null)
             {
                 return GatewayResponse.Error(
-                    422, scan.Refusal.Code, "The artifact was refused at the trust boundary.");
+                    422,
+                    scan.Refusal.Code,
+                    "The artifact was refused at the trust boundary."
+                );
             }
 
             if (scan.Plan == null)
@@ -745,28 +897,46 @@ namespace SignalRouter.Adapter.Unity
                 return GatewayResponse.Error(
                     422,
                     "Incomparable",
-                    "The artifact is incomparable before execution: " +
-                    (scan.Incomparability.HasValue ? scan.Incomparability.Value.Value : "unknown"));
+                    "The artifact is incomparable before execution: "
+                        + (
+                            scan.Incomparability.HasValue
+                                ? scan.Incomparability.Value.Value
+                                : "unknown"
+                        )
+                );
             }
 
-            var report = new ReplayDriver(new CanonicalStateCodec(), new ComparisonVocabulary())
-                .Execute(
-                    scan.Plan, allowlist, world.ReplayEnvironments,
-                    secretResolver: null, world.RedactionKey, ReplayMode.StrictSemantic);
+            var report = new ReplayDriver(
+                new CanonicalStateCodec(),
+                new ComparisonVocabulary()
+            ).Execute(
+                scan.Plan,
+                allowlist,
+                _world.ReplayEnvironments,
+                secretResolver: null,
+                _world.RedactionKey,
+                ReplayMode.StrictSemantic
+            );
 
             var builder = new StringBuilder();
             builder.Append("{\"recording\":").Append(GatewayJson.Quote(recordingId));
             builder.Append(",\"outcome\":").Append(GatewayJson.Quote(OutcomeName(report.Outcome)));
             builder.Append(",\"reason\":");
-            builder.Append(report.Outcome.Kind == ReplayComparisonKind.Incomparable
-                ? GatewayJson.Quote(report.Outcome.Reason.Value)
-                : "null");
+            builder.Append(
+                report.Outcome.Kind == ReplayComparisonKind.Incomparable
+                    ? GatewayJson.Quote(report.Outcome.Reason.Value)
+                    : "null"
+            );
             builder.Append(",\"detailCode\":");
-            builder.Append(report.DetailCode == null ? "null" : GatewayJson.Quote(report.DetailCode));
+            builder.Append(
+                report.DetailCode == null ? "null" : GatewayJson.Quote(report.DetailCode)
+            );
             builder.Append(",\"stoppedAt\":");
-            builder.Append(report.StoppedAt.HasValue
-                ? report.StoppedAt.Value.Value.ToString(CultureInfo.InvariantCulture)
-                : "null");
+            builder.Append(
+                report.StoppedAt.HasValue
+                    ? report.StoppedAt.Value.Value.ToString(CultureInfo.InvariantCulture)
+                    : "null"
+            );
             builder.Append('}');
             return new GatewayResponse(200, builder.ToString());
         }
@@ -775,7 +945,11 @@ namespace SignalRouter.Adapter.Unity
         {
             var builder = new StringBuilder();
             builder.Append("{\"error\":");
-            builder.Append(GatewayJson.Quote("The recording's environment manifest does not match this environment."));
+            builder.Append(
+                GatewayJson.Quote(
+                    "The recording's environment manifest does not match this environment."
+                )
+            );
             builder.Append(",\"code\":").Append(GatewayJson.Quote(gate.Code));
             builder.Append(",\"mismatches\":[");
             for (var i = 0; i < gate.Mismatches.Count; i++)
@@ -788,13 +962,17 @@ namespace SignalRouter.Adapter.Unity
                 var mismatch = gate.Mismatches[i];
                 builder.Append("{\"name\":").Append(GatewayJson.Quote(mismatch.Name));
                 builder.Append(",\"recorded\":");
-                builder.Append(mismatch.Recorded.HasValue
-                    ? FieldValueJson.ToJsonText(mismatch.Recorded.Value)
-                    : "null");
+                builder.Append(
+                    mismatch.Recorded.HasValue
+                        ? FieldValueJson.ToJsonText(mismatch.Recorded.Value)
+                        : "null"
+                );
                 builder.Append(",\"current\":");
-                builder.Append(mismatch.Current.HasValue
-                    ? FieldValueJson.ToJsonText(mismatch.Current.Value)
-                    : "null");
+                builder.Append(
+                    mismatch.Current.HasValue
+                        ? FieldValueJson.ToJsonText(mismatch.Current.Value)
+                        : "null"
+                );
                 builder.Append('}');
             }
 
@@ -804,7 +982,7 @@ namespace SignalRouter.Adapter.Unity
 
         private ReplayAllowlist BuildAllowlist(byte[] artifact)
         {
-            var reading = ArtifactReader.Read(artifact, ReplayLimits);
+            var reading = ArtifactReader.Read(artifact, _replayLimits);
             RecordingOpened opened = null;
             for (var i = 0; i < reading.Cuts.Count; i++)
             {
@@ -817,26 +995,33 @@ namespace SignalRouter.Adapter.Unity
 
             if (opened == null)
             {
-                throw new InvalidOperationException("The artifact carries no recording-opened cut.");
+                throw new InvalidOperationException(
+                    "The artifact carries no recording-opened cut."
+                );
             }
 
             var predicates = new PredicateAllowlistEntry[opened.PredicateContracts.Count];
             for (var i = 0; i < predicates.Length; i++)
             {
                 predicates[i] = new PredicateAllowlistEntry(
-                    opened.PredicateContracts[i], world.DefinitionOf(opened.PredicateContracts[i]));
+                    opened.PredicateContracts[i],
+                    _world.DefinitionOf(opened.PredicateContracts[i])
+                );
             }
 
             return new ReplayAllowlist(
                 opened.CompletionBindings,
                 opened.StateSourceContracts,
                 ValueArray<PredicateAllowlistEntry>.From(predicates),
-                world.RecordingProfile);
+                _world.RecordingProfile
+            );
         }
 
-
         private static bool TryParseBody(
-            GatewayRequest request, out JsonDocument document, out GatewayResponse error)
+            GatewayRequest request,
+            out JsonDocument document,
+            out GatewayResponse error
+        )
         {
             document = null;
             error = null;
@@ -852,7 +1037,11 @@ namespace SignalRouter.Adapter.Unity
             }
             catch (JsonException exception)
             {
-                error = GatewayResponse.Error(400, "InvalidJson", "The request body is not valid JSON: " + exception.Message);
+                error = GatewayResponse.Error(
+                    400,
+                    "InvalidJson",
+                    "The request body is not valid JSON: " + exception.Message
+                );
                 return false;
             }
 
@@ -861,7 +1050,10 @@ namespace SignalRouter.Adapter.Unity
                 document.Dispose();
                 document = null;
                 error = GatewayResponse.Error(
-                    400, "InvalidJson", "The request body must be a JSON object.");
+                    400,
+                    "InvalidJson",
+                    "The request body must be a JSON object."
+                );
                 return false;
             }
 
@@ -872,7 +1064,9 @@ namespace SignalRouter.Adapter.Unity
         {
             var builder = new StringBuilder();
             builder.Append("{\"id\":").Append(GatewayJson.Quote(descriptor.Id));
-            builder.Append(",\"kind\":").Append(GatewayJson.Quote(descriptor.Kind.ToString().ToLowerInvariant()));
+            builder
+                .Append(",\"kind\":")
+                .Append(GatewayJson.Quote(descriptor.Kind.ToString().ToLowerInvariant()));
             builder.Append(",\"role\":").Append(GatewayJson.Quote(descriptor.Role.Value));
             builder.Append(",\"operations\":[");
             var first = true;
@@ -903,20 +1097,24 @@ namespace SignalRouter.Adapter.Unity
                 builder.Append("\"close\"");
             }
 
-            builder.Append("],\"interactable\":").Append(descriptor.Interactable ? "true" : "false");
+            builder
+                .Append("],\"interactable\":")
+                .Append(descriptor.Interactable ? "true" : "false");
             builder.Append(",\"value\":");
-            builder.Append(descriptor.Value.HasValue
-                ? FieldValueJson.ToJsonText(descriptor.Value.Value)
-                : "null");
+            builder.Append(
+                descriptor.Value.HasValue
+                    ? FieldValueJson.ToJsonText(descriptor.Value.Value)
+                    : "null"
+            );
             builder.Append(",\"label\":");
             builder.Append(descriptor.Label == null ? "null" : GatewayJson.Quote(descriptor.Label));
             builder.Append(",\"min\":").Append(NumberOrNull(descriptor.Slider?.Min));
             builder.Append(",\"max\":").Append(NumberOrNull(descriptor.Slider?.Max));
             builder.Append(",\"step\":").Append(NumberOrNull(descriptor.Slider?.Step));
             builder.Append(",\"valueFormat\":");
-            builder.Append(descriptor.ValueFormat == null
-                ? "null"
-                : descriptor.ValueFormat.ToJsonText());
+            builder.Append(
+                descriptor.ValueFormat == null ? "null" : descriptor.ValueFormat.ToJsonText()
+            );
             builder.Append(",\"options\":");
             if (descriptor.Select == null)
             {
@@ -962,12 +1160,12 @@ namespace SignalRouter.Adapter.Unity
 
         private void WriteConnectionFile()
         {
-            if (options.ConnectionFilePath == null)
+            if (_options.ConnectionFilePath == null)
             {
                 return;
             }
 
-            var directory = Path.GetDirectoryName(Path.GetFullPath(options.ConnectionFilePath));
+            var directory = Path.GetDirectoryName(Path.GetFullPath(_options.ConnectionFilePath));
             if (!string.IsNullOrEmpty(directory))
             {
                 var createdDirectory = !Directory.Exists(directory);
@@ -978,22 +1176,27 @@ namespace SignalRouter.Adapter.Unity
                 }
             }
 
-            var json = "{\"url\":" + GatewayJson.Quote(Url) +
-                       ",\"port\":" + server.Port.ToString(CultureInfo.InvariantCulture) +
-                       ",\"token\":" + GatewayJson.Quote(server.Token) + "}";
-            OwnerOnlyFile.WriteAllText(options.ConnectionFilePath, json);
+            var json =
+                "{\"url\":"
+                + GatewayJson.Quote(Url)
+                + ",\"port\":"
+                + _server.Port.ToString(CultureInfo.InvariantCulture)
+                + ",\"token\":"
+                + GatewayJson.Quote(_server.Token)
+                + "}";
+            OwnerOnlyFile.WriteAllText(_options.ConnectionFilePath, json);
         }
 
         private void DeleteConnectionFile()
         {
-            if (options.ConnectionFilePath == null)
+            if (_options.ConnectionFilePath == null)
             {
                 return;
             }
 
             try
             {
-                File.Delete(options.ConnectionFilePath);
+                File.Delete(_options.ConnectionFilePath);
             }
             catch (Exception)
             {
@@ -1004,10 +1207,14 @@ namespace SignalRouter.Adapter.Unity
         private static void Forget(Task task)
         {
             task.ContinueWith(
-                completed => { _ = completed.Exception; },
+                completed =>
+                {
+                    _ = completed.Exception;
+                },
                 CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted,
-                TaskScheduler.Default);
+                TaskScheduler.Default
+            );
         }
     }
 
@@ -1025,9 +1232,7 @@ namespace SignalRouter.Adapter.Unity
             File.WriteAllText(path, contents);
             RestrictWindows(path, isDirectory: false);
 #else
-            using (File.Create(path))
-            {
-            }
+            using (File.Create(path)) { }
 
             Chmod(path, 0x180); // 0600: 所有者の読み書きのみ
             File.WriteAllText(path, contents);
@@ -1050,7 +1255,8 @@ namespace SignalRouter.Adapter.Unity
             var rule = new System.Security.AccessControl.FileSystemAccessRule(
                 identity,
                 System.Security.AccessControl.FileSystemRights.FullControl,
-                System.Security.AccessControl.AccessControlType.Allow);
+                System.Security.AccessControl.AccessControlType.Allow
+            );
             if (isDirectory)
             {
                 var info = new DirectoryInfo(path);
@@ -1077,8 +1283,12 @@ namespace SignalRouter.Adapter.Unity
             if (chmod(path, mode) != 0)
             {
                 throw new IOException(
-                    "Failed to restrict permissions on '" + path + "' (errno " +
-                    Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture) + ").");
+                    "Failed to restrict permissions on '"
+                        + path
+                        + "' (errno "
+                        + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture)
+                        + ")."
+                );
             }
         }
 #endif

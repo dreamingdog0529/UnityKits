@@ -11,14 +11,17 @@ namespace SignalRouter.Contracts
             if (redacted && !value.IsDefault)
             {
                 throw new ArgumentException(
-                    "A redacted attribute never carries a value.", nameof(value));
+                    "A redacted attribute never carries a value.",
+                    nameof(value)
+                );
             }
 
             if (!redacted && value.IsDefault)
             {
                 throw new ArgumentException(
                     "A non-redacted attribute requires a value (use FieldValue.Null for explicit null).",
-                    nameof(value));
+                    nameof(value)
+                );
             }
 
             Value = value;
@@ -32,24 +35,29 @@ namespace SignalRouter.Contracts
         public bool Redacted { get; }
 
         public bool Equals(MaterializedAttribute? other) =>
-            other != null &&
-            string.Equals(Name, other.Name, StringComparison.Ordinal) &&
-            Value.Equals(other.Value) &&
-            Redacted == other.Redacted;
+            other != null
+            && string.Equals(Name, other.Name, StringComparison.Ordinal)
+            && Value.Equals(other.Value)
+            && Redacted == other.Redacted;
 
         public override bool Equals(object? obj) => Equals(obj as MaterializedAttribute);
 
         public override int GetHashCode()
         {
             var hash = ContractGrammar.CombineHashes(
-                StringComparer.Ordinal.GetHashCode(Name), Value.GetHashCode());
+                StringComparer.Ordinal.GetHashCode(Name),
+                Value.GetHashCode()
+            );
             return ContractGrammar.CombineHashes(hash, Redacted ? 1 : 0);
         }
     }
 
     public sealed class MaterializedCapability : IEquatable<MaterializedCapability>
     {
-        public static int CompareCanonical(MaterializedCapability left, MaterializedCapability right)
+        public static int CompareCanonical(
+            MaterializedCapability left,
+            MaterializedCapability right
+        )
         {
             if (left == null)
             {
@@ -66,8 +74,11 @@ namespace SignalRouter.Contracts
             var leftLength = FormatVersionTail(left.Contract.Version, leftTail);
             var rightLength = FormatVersionTail(right.Contract.Version, rightTail);
             return CompareConcat(
-                left.Contract.Id.Value.AsSpan(), leftTail.Slice(0, leftLength),
-                right.Contract.Id.Value.AsSpan(), rightTail.Slice(0, rightLength));
+                left.Contract.Id.Value.AsSpan(),
+                leftTail.Slice(0, leftLength),
+                right.Contract.Id.Value.AsSpan(),
+                rightTail.Slice(0, rightLength)
+            );
         }
 
         private static int FormatVersionTail(ContractVersion version, Span<char> destination)
@@ -75,19 +86,26 @@ namespace SignalRouter.Contracts
             destination[0] = '@';
             var offset = 1;
             version.Major.TryFormat(
-                destination.Slice(offset), out var written,
-                provider: System.Globalization.CultureInfo.InvariantCulture);
+                destination.Slice(offset),
+                out var written,
+                provider: System.Globalization.CultureInfo.InvariantCulture
+            );
             offset += written;
             destination[offset++] = '.';
             version.Minor.TryFormat(
-                destination.Slice(offset), out written,
-                provider: System.Globalization.CultureInfo.InvariantCulture);
+                destination.Slice(offset),
+                out written,
+                provider: System.Globalization.CultureInfo.InvariantCulture
+            );
             return offset + written;
         }
 
         private static int CompareConcat(
-            ReadOnlySpan<char> leftHead, ReadOnlySpan<char> leftTail,
-            ReadOnlySpan<char> rightHead, ReadOnlySpan<char> rightTail)
+            ReadOnlySpan<char> leftHead,
+            ReadOnlySpan<char> leftTail,
+            ReadOnlySpan<char> rightHead,
+            ReadOnlySpan<char> rightTail
+        )
         {
             var leftLength = leftHead.Length + leftTail.Length;
             var rightLength = rightHead.Length + rightTail.Length;
@@ -95,7 +113,8 @@ namespace SignalRouter.Contracts
             for (var i = 0; i < shared; i++)
             {
                 var leftChar = i < leftHead.Length ? leftHead[i] : leftTail[i - leftHead.Length];
-                var rightChar = i < rightHead.Length ? rightHead[i] : rightTail[i - rightHead.Length];
+                var rightChar =
+                    i < rightHead.Length ? rightHead[i] : rightTail[i - rightHead.Length];
                 if (leftChar != rightChar)
                 {
                     return leftChar - rightChar;
@@ -110,7 +129,9 @@ namespace SignalRouter.Contracts
             if (contract.IsDefault)
             {
                 throw new ArgumentException(
-                    "A materialized capability requires a non-default contract.", nameof(contract));
+                    "A materialized capability requires a non-default contract.",
+                    nameof(contract)
+                );
             }
 
             Contract = contract;
@@ -138,7 +159,8 @@ namespace SignalRouter.Contracts
             AuthorKey? parent,
             ValueArray<MaterializedAttribute> attributes,
             ValueArray<MaterializedCapability> capabilities,
-            int visibleChildCount)
+            int visibleChildCount
+        )
         {
             if (key.IsDefault)
             {
@@ -152,7 +174,10 @@ namespace SignalRouter.Contracts
 
             if (parent.HasValue && parent.Value.IsDefault)
             {
-                throw new ArgumentException("A present parent must be non-default.", nameof(parent));
+                throw new ArgumentException(
+                    "A present parent must be non-default.",
+                    nameof(parent)
+                );
             }
 
             if (visibleChildCount < 0)
@@ -163,8 +188,8 @@ namespace SignalRouter.Contracts
             Key = key;
             Role = role;
             Parent = parent;
-            Attributes = SortUnique(attributes, AttributeOrder, nameof(attributes));
-            Capabilities = SortUnique(capabilities, CapabilityOrder, nameof(capabilities));
+            Attributes = SortUnique(attributes, _attributeOrder, nameof(attributes));
+            Capabilities = SortUnique(capabilities, _capabilityOrder, nameof(capabilities));
             VisibleChildCount = visibleChildCount;
         }
 
@@ -181,13 +206,13 @@ namespace SignalRouter.Contracts
         public int VisibleChildCount { get; }
 
         public bool Equals(MaterializedNode? other) =>
-            other != null &&
-            Key.Equals(other.Key) &&
-            Role.Equals(other.Role) &&
-            Nullable.Equals(Parent, other.Parent) &&
-            Attributes.Equals(other.Attributes) &&
-            Capabilities.Equals(other.Capabilities) &&
-            VisibleChildCount == other.VisibleChildCount;
+            other != null
+            && Key.Equals(other.Key)
+            && Role.Equals(other.Role)
+            && Nullable.Equals(Parent, other.Parent)
+            && Attributes.Equals(other.Attributes)
+            && Capabilities.Equals(other.Capabilities)
+            && VisibleChildCount == other.VisibleChildCount;
 
         public override bool Equals(object? obj) => Equals(obj as MaterializedNode);
 
@@ -205,14 +230,19 @@ namespace SignalRouter.Contracts
 
         // キャッシュしたデリゲートです。この言語レベルでは、メソッドグループの変換は
         // 使うたびに割り当てが発生して、構築はホットパスだからです。
-        private static readonly Comparison<MaterializedAttribute> AttributeOrder =
-            static (left, right) => string.CompareOrdinal(left.Name, right.Name);
+        private static readonly Comparison<MaterializedAttribute> _attributeOrder = static (
+            left,
+            right
+        ) => string.CompareOrdinal(left.Name, right.Name);
 
-        private static readonly Comparison<MaterializedCapability> CapabilityOrder =
+        private static readonly Comparison<MaterializedCapability> _capabilityOrder =
             MaterializedCapability.CompareCanonical;
 
         internal static ValueArray<T> SortUnique<T>(
-            ValueArray<T> items, Comparison<T> comparison, string parameterName)
+            ValueArray<T> items,
+            Comparison<T> comparison,
+            string parameterName
+        )
         {
             var span = items.AsSpan();
             var sortedAlready = true;
@@ -258,7 +288,8 @@ namespace SignalRouter.Contracts
             StateSourceContractRef contract,
             ValueArray<NamedField> fields,
             ValueArray<string> redactedFieldNames,
-            CompletenessReason? omission)
+            CompletenessReason? omission
+        )
         {
             if (key.IsDefault)
             {
@@ -268,23 +299,27 @@ namespace SignalRouter.Contracts
             if (contract.IsDefault)
             {
                 throw new ArgumentException(
-                    "A materialized source requires a non-default contract.", nameof(contract));
+                    "A materialized source requires a non-default contract.",
+                    nameof(contract)
+                );
             }
 
-            if (omission.HasValue &&
-                omission.Value != CompletenessReason.SourceUnavailable &&
-                omission.Value != CompletenessReason.Stale &&
-                omission.Value != CompletenessReason.UnsupportedContract)
+            if (
+                omission.HasValue
+                && omission.Value != CompletenessReason.SourceUnavailable
+                && omission.Value != CompletenessReason.Stale
+                && omission.Value != CompletenessReason.UnsupportedContract
+            )
             {
                 throw new ArgumentException(
                     "A source omission is SourceUnavailable, Stale, or UnsupportedContract.",
-                    nameof(omission));
+                    nameof(omission)
+                );
             }
 
             if (omission.HasValue && fields.Count > 0)
             {
-                throw new ArgumentException(
-                    "An omitted source carries no fields.", nameof(fields));
+                throw new ArgumentException("An omitted source carries no fields.", nameof(fields));
             }
 
             Key = key;
@@ -305,7 +340,8 @@ namespace SignalRouter.Contracts
             Fields = MaterializedNode.SortUnique(
                 fields,
                 static (left, right) => string.CompareOrdinal(left.Name, right.Name),
-                nameof(fields));
+                nameof(fields)
+            );
 
             foreach (var name in redactedFieldNames)
             {
@@ -315,7 +351,8 @@ namespace SignalRouter.Contracts
             RedactedFieldNames = MaterializedNode.SortUnique(
                 redactedFieldNames,
                 static (left, right) => string.CompareOrdinal(left, right),
-                nameof(redactedFieldNames));
+                nameof(redactedFieldNames)
+            );
 
             // 比較器の 4 つの状態は重なりません。フィールド名は、値と一緒に存在するか、
             // 秘匿されているか、不在か、のどれかです。存在と秘匿が同時になることは決して
@@ -327,12 +364,16 @@ namespace SignalRouter.Contracts
             var redactedIndex = 0;
             while (fieldIndex < fieldSpan.Length && redactedIndex < redactedSpan.Length)
             {
-                var order = string.CompareOrdinal(fieldSpan[fieldIndex].Name, redactedSpan[redactedIndex]);
+                var order = string.CompareOrdinal(
+                    fieldSpan[fieldIndex].Name,
+                    redactedSpan[redactedIndex]
+                );
                 if (order == 0)
                 {
                     throw new ArgumentException(
                         $"Field '{fieldSpan[fieldIndex].Name}' cannot be both present and redacted.",
-                        nameof(fields));
+                        nameof(fields)
+                    );
                 }
 
                 if (order < 0)
@@ -359,12 +400,12 @@ namespace SignalRouter.Contracts
         public CompletenessReason? Omission { get; }
 
         public bool Equals(MaterializedSource? other) =>
-            other != null &&
-            Key.Equals(other.Key) &&
-            Contract.Equals(other.Contract) &&
-            Fields.Equals(other.Fields) &&
-            RedactedFieldNames.Equals(other.RedactedFieldNames) &&
-            Nullable.Equals(Omission, other.Omission);
+            other != null
+            && Key.Equals(other.Key)
+            && Contract.Equals(other.Contract)
+            && Fields.Equals(other.Fields)
+            && RedactedFieldNames.Equals(other.RedactedFieldNames)
+            && Nullable.Equals(Omission, other.Omission);
 
         public override bool Equals(object? obj) => Equals(obj as MaterializedSource);
 
@@ -373,7 +414,10 @@ namespace SignalRouter.Contracts
             var hash = ContractGrammar.CombineHashes(Key.GetHashCode(), Contract.GetHashCode());
             hash = ContractGrammar.CombineHashes(hash, Fields.GetHashCode());
             hash = ContractGrammar.CombineHashes(hash, RedactedFieldNames.GetHashCode());
-            return ContractGrammar.CombineHashes(hash, Omission.HasValue ? (int)Omission.Value + 1 : 0);
+            return ContractGrammar.CombineHashes(
+                hash,
+                Omission.HasValue ? (int)Omission.Value + 1 : 0
+            );
         }
     }
 
@@ -383,7 +427,8 @@ namespace SignalRouter.Contracts
             ObservationBasis basis,
             ValueArray<MaterializedNode> nodes,
             ValueArray<MaterializedSource> sources,
-            CompletenessMap completeness)
+            CompletenessMap completeness
+        )
         {
             Basis = basis ?? throw new ArgumentNullException(nameof(basis));
             Completeness = completeness ?? throw new ArgumentNullException(nameof(completeness));
@@ -393,11 +438,13 @@ namespace SignalRouter.Contracts
             Nodes = MaterializedNode.SortUnique(
                 nodes,
                 static (left, right) => string.CompareOrdinal(left.Key.Value, right.Key.Value),
-                nameof(nodes));
+                nameof(nodes)
+            );
             Sources = MaterializedNode.SortUnique(
                 sources,
                 static (left, right) => string.CompareOrdinal(left.Key.Value, right.Key.Value),
-                nameof(sources));
+                nameof(sources)
+            );
         }
 
         public ObservationBasis Basis { get; }

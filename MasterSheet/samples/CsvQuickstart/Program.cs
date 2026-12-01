@@ -6,20 +6,25 @@ var mastersDir = Path.Combine(AppContext.BaseDirectory, "masters");
 Directory.CreateDirectory(mastersDir);
 
 var store = new CsvMasterSheetStore(mastersDir);
-var ensureMsg = await store.EnsureTemplateAsync(ItemMasterSheet.Schema, EnsureTemplateOptions.Headers);
+var ensureMsg = await store.EnsureTemplateAsync(
+    ItemMasterSheet.Schema,
+    EnsureTemplateOptions.Headers
+);
 Console.WriteLine($"EnsureTemplate: {ensureMsg}");
 
 var csvPath = store.GetPath(ItemMasterSheet.Schema);
 var lines = await File.ReadAllLinesAsync(csvPath);
 if (lines.Length <= 1)
 {
-    await File.WriteAllTextAsync(csvPath,
+    await File.WriteAllTextAsync(
+        csvPath,
         """
         Unique item id,Display name,Price in gold,Item category
         1001,Potion,50,Consumable
         1002,Iron Sword,200,Equipment
         1003,Herb,10,Material
-        """);
+        """
+    );
     Console.WriteLine($"Seeded demo rows → {csvPath}");
 }
 

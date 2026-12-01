@@ -18,4 +18,18 @@
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
+  <PropertyGroup>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+  <PropertyGroup>
+    <!-- Task 7 で据え置いた3規則だけを TreatWarningsAsErrors から外す。
+         CA1000: ValueArray<T> の静的メンバーは中核 API の形そのもの。
+         CA1711: NodeAttribute / MaterializedAttribute は System.Attribute
+         ではなくドメインの名詞で、公開型名がそのまま仕様。
+         CA1720: 列挙子 String / Integer / Float はシリアライズされる値の
+         種別名。いずれも API / フォーマットの判断なしに直せないため、
+         警告のまま残す（ロールアウト台帳に記録）。 -->
+    <WarningsNotAsErrors>CA1000;CA1711;CA1720</WarningsNotAsErrors>
+  </PropertyGroup>
 </Project>

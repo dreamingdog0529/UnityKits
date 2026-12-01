@@ -21,6 +21,5 @@ public sealed class ValidationProblem
 
     public string Message { get; }
 
-    public override string ToString()
-        => $"{Table}!{Column}{Row}: [{Code}] {Message}";
+    public override string ToString() => $"{Table}!{Column}{Row}: [{Code}] {Message}";
 }

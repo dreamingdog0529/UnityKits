@@ -70,19 +70,45 @@ namespace SceneScope
 
         UniTask PushAsync(SceneReference scene, CancellationToken cancellationToken = default);
 
-        UniTask PushAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default);
+        UniTask PushAsync<TParam>(
+            SceneReference scene,
+            TParam param,
+            CancellationToken cancellationToken = default
+        );
 
-        UniTask PushAsync(SceneLayer layer, SceneReference scene, CancellationToken cancellationToken = default);
+        UniTask PushAsync(
+            SceneLayer layer,
+            SceneReference scene,
+            CancellationToken cancellationToken = default
+        );
 
-        UniTask PushAsync<TParam>(SceneLayer layer, SceneReference scene, TParam param, CancellationToken cancellationToken = default);
+        UniTask PushAsync<TParam>(
+            SceneLayer layer,
+            SceneReference scene,
+            TParam param,
+            CancellationToken cancellationToken = default
+        );
 
         UniTask ReplaceAsync(SceneReference scene, CancellationToken cancellationToken = default);
 
-        UniTask ReplaceAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default);
+        UniTask ReplaceAsync<TParam>(
+            SceneReference scene,
+            TParam param,
+            CancellationToken cancellationToken = default
+        );
 
-        UniTask ReplaceAsync(SceneLayer layer, SceneReference scene, CancellationToken cancellationToken = default);
+        UniTask ReplaceAsync(
+            SceneLayer layer,
+            SceneReference scene,
+            CancellationToken cancellationToken = default
+        );
 
-        UniTask ReplaceAsync<TParam>(SceneLayer layer, SceneReference scene, TParam param, CancellationToken cancellationToken = default);
+        UniTask ReplaceAsync<TParam>(
+            SceneLayer layer,
+            SceneReference scene,
+            TParam param,
+            CancellationToken cancellationToken = default
+        );
 
         UniTask PopAsync(CancellationToken cancellationToken = default);
 
@@ -96,11 +122,24 @@ namespace SceneScope
 
         UniTask ResetToAsync(SceneReference scene, CancellationToken cancellationToken = default);
 
-        UniTask ResetToAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default);
+        UniTask ResetToAsync<TParam>(
+            SceneReference scene,
+            TParam param,
+            CancellationToken cancellationToken = default
+        );
 
-        UniTask ResetToAsync(SceneLayer layer, SceneReference scene, CancellationToken cancellationToken = default);
+        UniTask ResetToAsync(
+            SceneLayer layer,
+            SceneReference scene,
+            CancellationToken cancellationToken = default
+        );
 
-        UniTask ResetToAsync<TParam>(SceneLayer layer, SceneReference scene, TParam param, CancellationToken cancellationToken = default);
+        UniTask ResetToAsync<TParam>(
+            SceneLayer layer,
+            SceneReference scene,
+            TParam param,
+            CancellationToken cancellationToken = default
+        );
 
         UniTask ClearHistoryAsync(CancellationToken cancellationToken = default);
 

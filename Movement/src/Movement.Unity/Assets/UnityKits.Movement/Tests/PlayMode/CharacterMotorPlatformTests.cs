@@ -33,7 +33,9 @@ namespace UnityKits.Movement.Tests
 
                 if (YawRateDegrees != 0f)
                 {
-                    _body.MoveRotation(_body.rotation * Quaternion.Euler(0f, YawRateDegrees * dt, 0f));
+                    _body.MoveRotation(
+                        _body.rotation * Quaternion.Euler(0f, YawRateDegrees * dt, 0f)
+                    );
                 }
             }
         }
@@ -134,7 +136,6 @@ namespace UnityKits.Movement.Tests
             var planar = new Vector3(motor.Velocity.x, 0f, motor.Velocity.z);
             Assert.That(planar.magnitude, Is.EqualTo(3.14f).Within(0.7f));
             Assert.That(motor.Velocity.z, Is.LessThan(-2f));
-
         }
 
         [UnityTest]
@@ -237,7 +238,8 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
 
             // その点の速度 = 並進速度 + 角速度 × 半径（運搬後の位置で測る）。
-            var expected = new Vector3(2f, 0f, 0f) + Vector3.Cross(new Vector3(0f, Mathf.PI, 0f), radius);
+            var expected =
+                new Vector3(2f, 0f, 0f) + Vector3.Cross(new Vector3(0f, Mathf.PI, 0f), radius);
             var planar = new Vector3(motor.Velocity.x, 0f, motor.Velocity.z);
             Assert.That(planar.magnitude, Is.EqualTo(expected.magnitude).Within(0.6f));
             Assert.That(planar.magnitude, Is.GreaterThan(4f));

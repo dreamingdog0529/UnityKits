@@ -14,22 +14,27 @@ namespace SignalRouter.Adapter.Unity.Tests
         public ITckHarness Create()
         {
             var root = Path.Combine(
-                Path.GetTempPath(), "signalrouter-adapter-unity", Guid.NewGuid().ToString("N"));
+                Path.GetTempPath(),
+                "signalrouter-adapter-unity",
+                Guid.NewGuid().ToString("N")
+            );
             Directory.CreateDirectory(root);
-            return new UnityTckHarness(SampleWorldInstance.Create(store: new FileArtifactStore(root)));
+            return new UnityTckHarness(
+                SampleWorldInstance.Create(store: new FileArtifactStore(root))
+            );
         }
     }
 
     public sealed class UnityTckHarness : ITckHarness
     {
-        private readonly SampleWorldInstance world;
+        private readonly SampleWorldInstance _world;
 
         public UnityTckHarness(SampleWorldInstance world)
         {
-            this.world = world ?? throw new ArgumentNullException(nameof(world));
+            this._world = world ?? throw new ArgumentNullException(nameof(world));
         }
 
-        public KernelRuntime Runtime => world.Host.Runtime;
+        public KernelRuntime Runtime => _world.Host.Runtime;
 
         public AdapterDescriptor Descriptor => SampleWorld.Descriptor;
 
@@ -51,45 +56,59 @@ namespace SignalRouter.Adapter.Unity.Tests
 
         public PredicateContractRef CountAtLeastTwo => SampleWorld.CountAtLeastTwo;
 
-        public LogicalTime LogicalNow => world.Host.PumpHost.LogicalNow;
+        public LogicalTime LogicalNow => _world.Host.PumpHost.LogicalNow;
 
-        public void SimulateManagedInput(RequestId request, ISubmissionObserver observer, bool asHuman)
+        public void SimulateManagedInput(
+            RequestId request,
+            ISubmissionObserver observer,
+            bool asHuman
+        )
         {
-            world.Ingress.SimulateManagedClick(
+            _world.Ingress.SimulateManagedClick(
                 request,
                 observer,
                 asHuman ? SampleWorld.Human : SampleWorld.Agent,
-                asHuman ? Provenance.HumanDirected : Provenance.Automation);
+                asHuman ? Provenance.HumanDirected : Provenance.Automation
+            );
         }
 
-        public void SimulateExternalMutation() => world.Ingress.SimulateExternalMutation();
+        public void SimulateExternalMutation() => _world.Ingress.SimulateExternalMutation();
 
         public PublicationAnswer PublishCount(long count)
         {
-            return world.Ingress.Publish(new SourceDocument(ValueArray<NamedField>.From(new[]
-            {
-                new NamedField("count", FieldValue.Of(count)),
-            })));
+            return _world.Ingress.Publish(
+                new SourceDocument(
+                    ValueArray<NamedField>.From(
+                        new[] { new NamedField("count", FieldValue.Of(count)) }
+                    )
+                )
+            );
         }
 
         public PublicationAnswer PublishUndeclaredField()
         {
-            return world.Ingress.Publish(new SourceDocument(ValueArray<NamedField>.From(new[]
-            {
-                new NamedField("undeclared", FieldValue.Of(1L)),
-            })));
+            return _world.Ingress.Publish(
+                new SourceDocument(
+                    ValueArray<NamedField>.From(
+                        new[] { new NamedField("undeclared", FieldValue.Of(1L)) }
+                    )
+                )
+            );
         }
 
         public int DriveFrames(int frames)
         {
             if (frames < 0)
             {
-                throw new ArgumentOutOfRangeException(nameof(frames), "Frames must not be negative.");
+                throw new ArgumentOutOfRangeException(
+                    nameof(frames),
+                    "Frames must not be negative."
+                );
             }
 
             for (var i = 0; i < frames; i++)
             {
-                world.Host.PumpHost.DriveFrame();
+                _world.Host.PumpHost.DriveFrame();
             }
 
             return frames;
@@ -111,15 +130,19 @@ namespace SignalRouter.Adapter.Unity.Tests
                 return SampleWorld.CountPredicate(2);
             }
 
-            throw new ArgumentException("Not a registered sample predicate: " + predicate, nameof(predicate));
+            throw new ArgumentException(
+                "Not a registered sample predicate: " + predicate,
+                nameof(predicate)
+            );
         }
 
         public byte[] ReadArtifact(OperationId recording) =>
-            world.Host.ArtifactStore.ReadAll(recording.Value, 8L * 1024 * 1024);
+            _world.Host.ArtifactStore.ReadAll(recording.Value, 8L * 1024 * 1024);
 
-        public IReplayEnvironmentFactory ReplayEnvironments { get; } = new UnityReplayEnvironmentFactory();
+        public IReplayEnvironmentFactory ReplayEnvironments { get; } =
+            new UnityReplayEnvironmentFactory();
 
-        public void TearDown() => world.Host.TearDown();
+        public void TearDown() => _world.Host.TearDown();
     }
 
     public sealed class UnityReplayEnvironmentFactory : IReplayEnvironmentFactory
@@ -141,14 +164,14 @@ namespace SignalRouter.Adapter.Unity.Tests
 
         private sealed class UnityReplayEnvironment : IReplayEnvironment
         {
-            private readonly SampleWorldInstance world;
+            private readonly SampleWorldInstance _world;
 
             internal UnityReplayEnvironment(SampleWorldInstance world)
             {
-                this.world = world;
+                this._world = world;
             }
 
-            public KernelRuntime Runtime => world.Host.Runtime;
+            public KernelRuntime Runtime => _world.Host.Runtime;
 
             public bool Advance()
             {
@@ -157,8 +180,8 @@ namespace SignalRouter.Adapter.Unity.Tests
                 // pump のターンの間で起きることはありません。アイドルの契約も守られます。残りの仕事を
                 // 見なかったフレームは false を返すので、ドライバーの猶予ウィンドウがカウントダウンを
                 // 数えられるようになります。ステップ上限まで空回りすることはありません。
-                world.Host.PumpHost.DriveFrame();
-                return world.Host.PumpHost.LastFrameHadWork;
+                _world.Host.PumpHost.DriveFrame();
+                return _world.Host.PumpHost.LastFrameHadWork;
             }
 
             public void AdvanceAdmissionOnly()
@@ -167,11 +190,17 @@ namespace SignalRouter.Adapter.Unity.Tests
                 // フックは走らず、効果が始まることもありません。単調時計は動きません
                 // （カーネルの要件は非減少であることだけです）。論理時計はホストの今の
                 // 読み取り値をそのまま出し直します。
-                world.Host.Runtime.Pump(new PumpBudget(
-                    1, long.MaxValue, world.Host.PumpHost.LogicalNow, FramePhase.Update));
+                _world.Host.Runtime.Pump(
+                    new PumpBudget(
+                        1,
+                        long.MaxValue,
+                        _world.Host.PumpHost.LogicalNow,
+                        FramePhase.Update
+                    )
+                );
             }
 
-            public void Dispose() => world.Host.TearDown();
+            public void Dispose() => _world.Host.TearDown();
         }
     }
 }

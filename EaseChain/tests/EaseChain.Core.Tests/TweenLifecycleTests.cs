@@ -27,18 +27,21 @@ namespace EaseChain.Tests
             TweenEngine.Clear();
         }
 
-        private static TweenHandle StartFloat(Recorder recorder, float from = 0f, float to = 10f, float duration = 1f)
+        private static TweenHandle StartFloat(
+            Recorder recorder,
+            float from = 0f,
+            float to = 10f,
+            float duration = 1f
+        )
         {
-            return Tween.Create(from, to, duration)
-                .Start(recorder, (v, r) => r.Values.Add(v));
+            return Tween.Create(from, to, duration).Start(recorder, (v, r) => r.Values.Add(v));
         }
 
         [Test]
         public void TweenProgressesAndCompletes()
         {
             var recorder = new Recorder();
-            TweenHandle handle = StartFloat(recorder)
-                .OnComplete(recorder, r => r.CompletedCount++);
+            TweenHandle handle = StartFloat(recorder).OnComplete(recorder, r => r.CompletedCount++);
 
             TweenEngine.Update(0.25f);
             TweenEngine.Update(0.25f);
@@ -55,8 +58,7 @@ namespace EaseChain.Tests
         public void DelaySuppressesUpdatesThenPlays()
         {
             var recorder = new Recorder();
-            Tween.Create(0f, 10f, 1f).SetDelay(0.5f)
-                .Start(recorder, (v, r) => r.Values.Add(v));
+            Tween.Create(0f, 10f, 1f).SetDelay(0.5f).Start(recorder, (v, r) => r.Values.Add(v));
 
             TweenEngine.Update(0.25f);
             TweenEngine.Update(0.25f);
@@ -70,8 +72,7 @@ namespace EaseChain.Tests
         public void NegativeDelayBehavesAsZero()
         {
             var recorder = new Recorder();
-            Tween.Create(0f, 10f, 1f).SetDelay(-1f)
-                .Start(recorder, (v, r) => r.Values.Add(v));
+            Tween.Create(0f, 10f, 1f).SetDelay(-1f).Start(recorder, (v, r) => r.Values.Add(v));
 
             TweenEngine.Update(0.25f);
             Assert.That(recorder.Values, Is.EqualTo(new[] { 2.5f }));
@@ -96,14 +97,20 @@ namespace EaseChain.Tests
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => Tween.Create(0f, 1f, -1f));
             Assert.Throws<ArgumentOutOfRangeException>(() => Tween.Create(0f, 1f, float.NaN));
-            Assert.Throws<ArgumentOutOfRangeException>(() => Tween.Create(0f, 1f, float.PositiveInfinity));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                Tween.Create(0f, 1f, float.PositiveInfinity)
+            );
         }
 
         [Test]
         public void InvalidDelayThrows()
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => Tween.Create(0f, 1f, 1f).SetDelay(float.NaN));
-            Assert.Throws<ArgumentOutOfRangeException>(() => Tween.Create(0f, 1f, 1f).SetDelay(float.PositiveInfinity));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                Tween.Create(0f, 1f, 1f).SetDelay(float.NaN)
+            );
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                Tween.Create(0f, 1f, 1f).SetDelay(float.PositiveInfinity)
+            );
         }
 
         [Test]
@@ -111,7 +118,9 @@ namespace EaseChain.Tests
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => TweenEngine.Update(-0.1f));
             Assert.Throws<ArgumentOutOfRangeException>(() => TweenEngine.Update(float.NaN));
-            Assert.Throws<ArgumentOutOfRangeException>(() => TweenEngine.Update(float.PositiveInfinity));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                TweenEngine.Update(float.PositiveInfinity)
+            );
             Assert.Throws<ArgumentOutOfRangeException>(() => TweenEngine.UpdateUnscaled(-0.1f));
         }
 
@@ -192,11 +201,12 @@ namespace EaseChain.Tests
             var outer = new Recorder();
             var inner = new Recorder();
             TweenHandle innerHandle = default;
-            StartFloat(outer).OnComplete(outer, r =>
-            {
-                r.CompletedCount++;
-                innerHandle = StartFloat(inner);
-            });
+            StartFloat(outer)
+                .OnComplete(outer, r =>
+                {
+                    r.CompletedCount++;
+                    innerHandle = StartFloat(inner);
+                });
 
             TweenEngine.Update(1f);
             Assert.That(outer.CompletedCount, Is.EqualTo(1));
@@ -214,14 +224,16 @@ namespace EaseChain.Tests
             var b = new Recorder();
             TweenHandle bHandle = default;
             bool armed = false;
-            Tween.Create(0f, 10f, 1f).Start(a, (v, r) =>
-            {
-                r.Values.Add(v);
-                if (armed)
+            Tween
+                .Create(0f, 10f, 1f)
+                .Start(a, (v, r) =>
                 {
-                    bHandle.Cancel();
-                }
-            });
+                    r.Values.Add(v);
+                    if (armed)
+                    {
+                        bHandle.Cancel();
+                    }
+                });
             bHandle = StartFloat(b).OnCancel(b, r => r.CancelledCount++);
 
             TweenEngine.Update(0.25f);
@@ -243,14 +255,16 @@ namespace EaseChain.Tests
             var b = new Recorder();
             TweenHandle bHandle = default;
             bool armed = false;
-            Tween.Create(0f, 10f, 1f).Start(a, (v, r) =>
-            {
-                r.Values.Add(v);
-                if (armed)
+            Tween
+                .Create(0f, 10f, 1f)
+                .Start(a, (v, r) =>
                 {
-                    bHandle.Complete();
-                }
-            });
+                    r.Values.Add(v);
+                    if (armed)
+                    {
+                        bHandle.Complete();
+                    }
+                });
             bHandle = StartFloat(b).OnComplete(b, r => r.CompletedCount++);
 
             TweenEngine.Update(0.25f);
@@ -343,7 +357,9 @@ namespace EaseChain.Tests
         public void ProgressIsRawNotEased()
         {
             var recorder = new Recorder();
-            TweenHandle handle = Tween.Create(0f, 10f, 1f).SetEase(Ease.OutQuad)
+            TweenHandle handle = Tween
+                .Create(0f, 10f, 1f)
+                .SetEase(Ease.OutQuad)
                 .Start(recorder, (v, r) => r.Values.Add(v));
 
             Assert.That(handle.Progress, Is.EqualTo(0f));
@@ -357,7 +373,9 @@ namespace EaseChain.Tests
         public void ProgressIsZeroDuringDelay()
         {
             var recorder = new Recorder();
-            TweenHandle handle = Tween.Create(0f, 10f, 1f).SetDelay(0.5f)
+            TweenHandle handle = Tween
+                .Create(0f, 10f, 1f)
+                .SetDelay(0.5f)
                 .Start(recorder, (v, r) => r.Values.Add(v));
 
             TweenEngine.Update(0.25f);
@@ -368,7 +386,9 @@ namespace EaseChain.Tests
         public void CustomEaseShapesValues()
         {
             var recorder = new Recorder();
-            Tween.Create(0f, 10f, 1f).SetEase(t => t * t)
+            Tween
+                .Create(0f, 10f, 1f)
+                .SetEase(t => t * t)
                 .Start(recorder, (v, r) => r.Values.Add(v));
 
             TweenEngine.Update(0.5f);
@@ -379,8 +399,7 @@ namespace EaseChain.Tests
         public void UnscaledTweenAdvancesOnlyOnUpdateUnscaled()
         {
             var recorder = new Recorder();
-            Tween.Create(0f, 10f, 1f).SetUnscaledTime()
-                .Start(recorder, (v, r) => r.Values.Add(v));
+            Tween.Create(0f, 10f, 1f).SetUnscaledTime().Start(recorder, (v, r) => r.Values.Add(v));
 
             TweenEngine.Update(0.25f);
             Assert.That(recorder.Values, Is.Empty);
@@ -409,11 +428,13 @@ namespace EaseChain.Tests
         {
             var state = new CancelThenThrowState();
             var cancelled = new List<string>();
-            TweenHandle handle = Tween.Create(0f, 10f, 1f).Start(state, (v, s) =>
-            {
-                s.Handle.Cancel();
-                throw new InvalidOperationException("boom");
-            });
+            TweenHandle handle = Tween
+                .Create(0f, 10f, 1f)
+                .Start(state, (v, s) =>
+                {
+                    s.Handle.Cancel();
+                    throw new InvalidOperationException("boom");
+                });
             state.Handle = handle;
             handle.OnCancel(cancelled, s => s.Add("cancelled"));
 

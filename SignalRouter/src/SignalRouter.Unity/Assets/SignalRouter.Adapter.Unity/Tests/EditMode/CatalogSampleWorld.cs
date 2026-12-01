@@ -10,29 +10,32 @@ namespace SignalRouter.Adapter.Unity.Tests
 {
     public sealed class SampleButtonControl : ControlBase
     {
-        private readonly SampleButtonState state;
+        private readonly SampleButtonState _state;
 
         public SampleButtonControl(SampleButtonState state)
             : base("sample-button")
         {
-            this.state = state ?? throw new ArgumentNullException(nameof(state));
+            this._state = state ?? throw new ArgumentNullException(nameof(state));
         }
 
-        public override ControlDescriptor Describe() => new ControlDescriptor(
-            "sample-button",
-            ControlKind.Button,
-            ControlOperations.Invoke | ControlOperations.SetValue | ControlOperations.Close,
-            interactable: !state.Closed,
-            value: FieldValue.Of(state.Label),
-            label: "Sample button",
-            valueFormat: new ValueFormat(
-                new[] { FieldValueKind.String },
-                Array.Empty<NamedField>(),
-                new[] { FieldValue.Of("renamed") }));
+        public override ControlDescriptor Describe() =>
+            new ControlDescriptor(
+                "sample-button",
+                ControlKind.Button,
+                ControlOperations.Invoke | ControlOperations.SetValue | ControlOperations.Close,
+                interactable: !_state.Closed,
+                value: FieldValue.Of(_state.Label),
+                label: "Sample button",
+                valueFormat: new ValueFormat(
+                    new[] { FieldValueKind.String },
+                    Array.Empty<NamedField>(),
+                    new[] { FieldValue.Of("renamed") }
+                )
+            );
 
         public override bool TryInvoke(out string error)
         {
-            state.InvokeCount++;
+            _state.InvokeCount++;
             error = null;
             return true;
         }
@@ -45,14 +48,14 @@ namespace SignalRouter.Adapter.Unity.Tests
                 return false;
             }
 
-            state.Label = value.AsString;
+            _state.Label = value.AsString;
             error = null;
             return true;
         }
 
         public override bool TryClose(out string error)
         {
-            state.Closed = true;
+            _state.Closed = true;
             error = null;
             return true;
         }
@@ -60,27 +63,27 @@ namespace SignalRouter.Adapter.Unity.Tests
 
     public sealed class SampleSliderControl : ControlBase
     {
-        private readonly SliderSpec spec = new SliderSpec(0, 10, 0.5);
+        private readonly SliderSpec _spec = new SliderSpec(0, 10, 0.5);
 
         public SampleSliderControl()
-            : base("sample-slider")
-        {
-        }
+            : base("sample-slider") { }
 
         public double Current { get; private set; } = 2.5;
 
-        public override ControlDescriptor Describe() => new ControlDescriptor(
-            "sample-slider",
-            ControlKind.Slider,
-            ControlOperations.SetValue,
-            interactable: true,
-            value: FieldValue.Of(Current),
-            label: "Sample slider",
-            spec: spec);
+        public override ControlDescriptor Describe() =>
+            new ControlDescriptor(
+                "sample-slider",
+                ControlKind.Slider,
+                ControlOperations.SetValue,
+                interactable: true,
+                value: FieldValue.Of(Current),
+                label: "Sample slider",
+                spec: _spec
+            );
 
         public override bool TrySetValue(FieldValue value, out string error)
         {
-            if (!spec.TryNormalize(value, out var normalized, out error))
+            if (!_spec.TryNormalize(value, out var normalized, out error))
             {
                 return false;
             }
@@ -92,47 +95,74 @@ namespace SignalRouter.Adapter.Unity.Tests
 
     public sealed class SampleCatalog : ControlCatalog
     {
-        private readonly IReadOnlyList<ManifestEntry> manifest;
+        private readonly IReadOnlyList<ManifestEntry> _manifest;
 
         public SampleCatalog(IReadOnlyList<ManifestEntry> manifest)
-            : base(ValueArray<SecurityDomainId>.From(new[]
-            {
-                SampleWorld.AgentDomain,
-                SampleWorld.HumanDomain,
-                SampleWorld.RecordDomain,
-            }))
+            : base(
+                ValueArray<SecurityDomainId>.From(
+                    new[]
+                    {
+                        SampleWorld.AgentDomain,
+                        SampleWorld.HumanDomain,
+                        SampleWorld.RecordDomain,
+                    }
+                )
+            )
         {
-            this.manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
+            this._manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
         }
 
         protected override void RegisterAdditionalBootstrap(IBootstrapRegistry bootstrap)
         {
-            bootstrap.RegisterStateSource(new StateSourceRegistration(
-                SampleWorld.CounterSource,
-                new StateSourceContractDescriptor(
-                    new StateSourceContractRef(
-                        new StateSourceContractId("sample-counter"), UiCapabilities.ContractVersion10),
-                    ValueArray<SourceFieldSchema>.From(new[]
-                    {
-                        new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard),
-                    }),
-                    agentVisible: true,
-                    recordVisible: true,
-                    maxDocumentBytes: 4096),
-                StateSourceClass.RevisionBound));
+            bootstrap.RegisterStateSource(
+                new StateSourceRegistration(
+                    SampleWorld.CounterSource,
+                    new StateSourceContractDescriptor(
+                        new StateSourceContractRef(
+                            new StateSourceContractId("sample-counter"),
+                            UiCapabilities.ContractVersion10
+                        ),
+                        ValueArray<SourceFieldSchema>.From(
+                            new[]
+                            {
+                                new SourceFieldSchema(
+                                    "count",
+                                    FieldType.Integer,
+                                    Sensitivity.Standard
+                                ),
+                            }
+                        ),
+                        agentVisible: true,
+                        recordVisible: true,
+                        maxDocumentBytes: 4096
+                    ),
+                    StateSourceClass.RevisionBound
+                )
+            );
 
             bootstrap.RegisterPredicateContract(
-                SampleWorld.CountAtLeastOne, SampleWorld.CountPredicate(1));
+                SampleWorld.CountAtLeastOne,
+                SampleWorld.CountPredicate(1)
+            );
             bootstrap.RegisterPredicateContract(
-                SampleWorld.CountAtLeastTwo, SampleWorld.CountPredicate(2));
+                SampleWorld.CountAtLeastTwo,
+                SampleWorld.CountPredicate(2)
+            );
 
-            bootstrap.RegisterViewContract(new ViewContractDescriptor(
-                SampleWorld.RecordView, ViewFamily.Record, "root",
-                maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
+            bootstrap.RegisterViewContract(
+                new ViewContractDescriptor(
+                    SampleWorld.RecordView,
+                    ViewFamily.Record,
+                    "root",
+                    maxNodes: 256,
+                    maxFieldBytes: 4096,
+                    includeKeylessNodes: false
+                )
+            );
 
-            if (manifest.Count > 0)
+            if (_manifest.Count > 0)
             {
-                EnvironmentManifest.RegisterSource(bootstrap, manifest);
+                EnvironmentManifest.RegisterSource(bootstrap, _manifest);
             }
         }
     }
@@ -150,7 +180,8 @@ namespace SignalRouter.Adapter.Unity.Tests
             SampleCatalog catalog,
             SampleButtonState buttonState,
             SampleSliderControl slider,
-            IReadOnlyList<ManifestEntry> manifest)
+            IReadOnlyList<ManifestEntry> manifest
+        )
         {
             Host = host;
             SampleCatalog = catalog;
@@ -195,13 +226,17 @@ namespace SignalRouter.Adapter.Unity.Tests
                 return SampleWorld.CountPredicate(2);
             }
 
-            throw new ArgumentException("Not a registered sample predicate: " + predicate, nameof(predicate));
+            throw new ArgumentException(
+                "Not a registered sample predicate: " + predicate,
+                nameof(predicate)
+            );
         }
 
         public static CatalogSampleWorldInstance Create(
             IEvidenceCoordinator evidence = null,
             IArtifactStore store = null,
-            IReadOnlyList<ManifestEntry> manifest = null)
+            IReadOnlyList<ManifestEntry> manifest = null
+        )
         {
             manifest = manifest ?? DefaultManifest;
             var buttonState = new SampleButtonState();
@@ -213,13 +248,22 @@ namespace SignalRouter.Adapter.Unity.Tests
             var options = new UnityAdapterHostOptions(
                 "unity-catalog-sample",
                 SampleWorld.RedactionKey,
-                ValueArray<PrincipalDomainBinding>.From(new[]
-                {
-                    new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, SampleWorld.AgentDomain),
-                    new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, SampleWorld.HumanDomain),
-                }),
+                ValueArray<PrincipalDomainBinding>.From(
+                    new[]
+                    {
+                        new PrincipalDomainBinding(
+                            Principal.WellKnownKinds.AgentSession,
+                            SampleWorld.AgentDomain
+                        ),
+                        new PrincipalDomainBinding(
+                            Principal.WellKnownKinds.LocalUser,
+                            SampleWorld.HumanDomain
+                        ),
+                    }
+                ),
                 SampleWorld.RecordDomain,
-                SampleWorld.RecordingProfile())
+                SampleWorld.RecordingProfile()
+            )
             {
                 ArtifactStore = store,
                 AllowNonDurableStore = store == null,
@@ -228,15 +272,24 @@ namespace SignalRouter.Adapter.Unity.Tests
             var host = UnityAdapterHost.Create(options, catalog, ingress, evidence);
             host.Start(catalog);
 
-            var instance = new CatalogSampleWorldInstance(host, catalog, buttonState, slider, manifest);
+            var instance = new CatalogSampleWorldInstance(
+                host,
+                catalog,
+                buttonState,
+                slider,
+                manifest
+            );
             instance.ReplayEnvironments = new CatalogReplayEnvironmentFactory(manifest);
 
             if (manifest.Count > 0)
             {
-                host.Runtime.Ingress.PublishSourceDocument(new SourcePublication(
-                    EnvironmentManifest.SourceKey,
-                    EnvironmentManifest.BuildDocument(manifest),
-                    EventCausation.None));
+                host.Runtime.Ingress.PublishSourceDocument(
+                    new SourcePublication(
+                        EnvironmentManifest.SourceKey,
+                        EnvironmentManifest.BuildDocument(manifest),
+                        EventCausation.None
+                    )
+                );
             }
 
             return instance;
@@ -245,11 +298,11 @@ namespace SignalRouter.Adapter.Unity.Tests
 
     public sealed class CatalogReplayEnvironmentFactory : IReplayEnvironmentFactory
     {
-        private readonly IReadOnlyList<ManifestEntry> manifest;
+        private readonly IReadOnlyList<ManifestEntry> _manifest;
 
         public CatalogReplayEnvironmentFactory(IReadOnlyList<ManifestEntry> manifest)
         {
-            this.manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
+            this._manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
         }
 
         public IReplayEnvironment Create(RecordingOpened opened, IEvidenceCoordinator evidence)
@@ -264,7 +317,7 @@ namespace SignalRouter.Adapter.Unity.Tests
                 throw new ArgumentNullException(nameof(evidence));
             }
 
-            var instance = CatalogSampleWorldInstance.Create(evidence, store: null, manifest);
+            var instance = CatalogSampleWorldInstance.Create(evidence, store: null, _manifest);
             for (var frame = 0; frame < 120; frame++)
             {
                 instance.Host.PumpHost.DriveFrame();
@@ -279,28 +332,34 @@ namespace SignalRouter.Adapter.Unity.Tests
 
         private sealed class CatalogReplayEnvironment : IReplayEnvironment
         {
-            private readonly CatalogSampleWorldInstance world;
+            private readonly CatalogSampleWorldInstance _world;
 
             internal CatalogReplayEnvironment(CatalogSampleWorldInstance world)
             {
-                this.world = world;
+                this._world = world;
             }
 
-            public KernelRuntime Runtime => world.Host.Runtime;
+            public KernelRuntime Runtime => _world.Host.Runtime;
 
             public bool Advance()
             {
-                world.Host.PumpHost.DriveFrame();
-                return world.Host.PumpHost.LastFrameHadWork;
+                _world.Host.PumpHost.DriveFrame();
+                return _world.Host.PumpHost.LastFrameHadWork;
             }
 
             public void AdvanceAdmissionOnly()
             {
-                world.Host.Runtime.Pump(new PumpBudget(
-                    1, long.MaxValue, world.Host.PumpHost.LogicalNow, FramePhase.Update));
+                _world.Host.Runtime.Pump(
+                    new PumpBudget(
+                        1,
+                        long.MaxValue,
+                        _world.Host.PumpHost.LogicalNow,
+                        FramePhase.Update
+                    )
+                );
             }
 
-            public void Dispose() => world.Host.TearDown();
+            public void Dispose() => _world.Host.TearDown();
         }
     }
 }

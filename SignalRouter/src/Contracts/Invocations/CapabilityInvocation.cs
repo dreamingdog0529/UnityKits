@@ -4,24 +4,34 @@ namespace SignalRouter.Contracts
 {
     public sealed class CapabilityInvocation : IEquatable<CapabilityInvocation>
     {
-        public CapabilityInvocation(CapabilityContractRef contract, TargetReference target, ArgumentDigest arguments)
+        public CapabilityInvocation(
+            CapabilityContractRef contract,
+            TargetReference target,
+            ArgumentDigest arguments
+        )
         {
             if (contract.IsDefault)
             {
                 throw new ArgumentException(
-                    "CapabilityInvocation requires a non-default contract reference.", nameof(contract));
+                    "CapabilityInvocation requires a non-default contract reference.",
+                    nameof(contract)
+                );
             }
 
             if (target.IsDefault)
             {
                 throw new ArgumentException(
-                    "CapabilityInvocation requires a non-default target reference.", nameof(target));
+                    "CapabilityInvocation requires a non-default target reference.",
+                    nameof(target)
+                );
             }
 
             if (arguments.IsDefault)
             {
                 throw new ArgumentException(
-                    "CapabilityInvocation requires a non-default argument digest.", nameof(arguments));
+                    "CapabilityInvocation requires a non-default argument digest.",
+                    nameof(arguments)
+                );
             }
 
             Contract = contract;
@@ -36,10 +46,10 @@ namespace SignalRouter.Contracts
         public ArgumentDigest Arguments { get; }
 
         public bool Equals(CapabilityInvocation? other) =>
-            other != null &&
-            Contract.Equals(other.Contract) &&
-            Target.Equals(other.Target) &&
-            Arguments.Equals(other.Arguments);
+            other != null
+            && Contract.Equals(other.Contract)
+            && Target.Equals(other.Target)
+            && Arguments.Equals(other.Arguments);
 
         public override bool Equals(object? obj) => Equals(obj as CapabilityInvocation);
 

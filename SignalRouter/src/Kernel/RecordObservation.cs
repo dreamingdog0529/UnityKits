@@ -8,7 +8,8 @@ namespace SignalRouter.Kernel
         internal RecordMaterialization(
             ObservationSnapshot snapshot,
             ObservationMaterialization materialization,
-            CanonicalStateResult canonical)
+            CanonicalStateResult canonical
+        )
         {
             Snapshot = snapshot;
             Materialization = materialization;
@@ -39,11 +40,15 @@ namespace SignalRouter.Kernel
             string scope,
             SourceRevision? expectedBasis,
             out RecordMaterialization? materialization,
-            out bool basisMismatch);
+            out bool basisMismatch
+        );
 
         LeaseAnswer TryLease(RecordMaterialization materialization, OperationId recording);
 
-        bool TryGetAfterMaterialization(RequestId request, out RecordMaterialization? materialization);
+        bool TryGetAfterMaterialization(
+            RequestId request,
+            out RecordMaterialization? materialization
+        );
 
         RecordingCatalog SnapshotCatalog();
 

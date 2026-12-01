@@ -48,7 +48,8 @@ namespace SignalRouter.Adapter.Unity.Tests
             {
                 Assert.That(
                     FieldValueJson.ToCanonicalJson(document.RootElement),
-                    Is.EqualTo("{\"a\":0,\"z\":{\"c\":3,\"d\":4}}"));
+                    Is.EqualTo("{\"a\":0,\"z\":{\"c\":3,\"d\":4}}")
+                );
             }
         }
 
@@ -75,7 +76,11 @@ namespace SignalRouter.Adapter.Unity.Tests
         {
             using (var document = JsonDocument.Parse(json))
             {
-                Assert.That(FieldValueJson.FromJson(document.RootElement), Is.EqualTo(expected), json);
+                Assert.That(
+                    FieldValueJson.FromJson(document.RootElement),
+                    Is.EqualTo(expected),
+                    json
+                );
             }
 
             Assert.That(FieldValueJson.ToJsonText(expected), Is.EqualTo(json), json);

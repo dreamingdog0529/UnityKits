@@ -6,21 +6,29 @@ namespace EaseChain.Tests
     [TestFixture]
     public class EasingTests
     {
-        private static readonly Ease[] AllEases = (Ease[])Enum.GetValues(typeof(Ease));
+        private static readonly Ease[] _allEases = (Ease[])Enum.GetValues(typeof(Ease));
 
         [Test]
         public void ThereAre31Eases()
         {
-            Assert.That(AllEases.Length, Is.EqualTo(31));
+            Assert.That(_allEases.Length, Is.EqualTo(31));
         }
 
         [Test]
         public void EveryEaseStartsAtZeroAndEndsAtOne()
         {
-            foreach (Ease ease in AllEases)
+            foreach (Ease ease in _allEases)
             {
-                Assert.That(Easing.Evaluate(ease, 0f), Is.EqualTo(0f).Within(0.001f), $"{ease} at 0");
-                Assert.That(Easing.Evaluate(ease, 1f), Is.EqualTo(1f).Within(0.001f), $"{ease} at 1");
+                Assert.That(
+                    Easing.Evaluate(ease, 0f),
+                    Is.EqualTo(0f).Within(0.001f),
+                    $"{ease} at 0"
+                );
+                Assert.That(
+                    Easing.Evaluate(ease, 1f),
+                    Is.EqualTo(1f).Within(0.001f),
+                    $"{ease} at 1"
+                );
             }
         }
 

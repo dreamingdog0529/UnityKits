@@ -17,7 +17,8 @@ namespace SignalRouter.Replay
             EvidenceSequence? stoppedAt,
             ReplayStopKind? stopKind,
             string? detailCode,
-            SemanticDiff? diff)
+            SemanticDiff? diff
+        )
         {
             Outcome = outcome;
             StoppedAt = stoppedAt;
@@ -47,17 +48,32 @@ namespace SignalRouter.Replay
                 stop.Position,
                 stop.Kind,
                 null,
-                null);
+                null
+            );
 
         internal static ReplayReport Diverged(
-            EvidenceSequence position, string detailCode, SemanticDiff? diff) =>
+            EvidenceSequence position,
+            string detailCode,
+            SemanticDiff? diff
+        ) =>
             new ReplayReport(
-                ReplayComparisonOutcome.Diverged, position, null,
-                ContractGrammar.ValidateCode(detailCode, nameof(detailCode)), diff);
+                ReplayComparisonOutcome.Diverged,
+                position,
+                null,
+                ContractGrammar.ValidateCode(detailCode, nameof(detailCode)),
+                diff
+            );
 
         internal static ReplayReport Incomparable(
-            EvidenceSequence position, IncomparableReason reason) =>
+            EvidenceSequence position,
+            IncomparableReason reason
+        ) =>
             new ReplayReport(
-                ReplayComparisonOutcome.Incomparable(reason), position, null, null, null);
+                ReplayComparisonOutcome.Incomparable(reason),
+                position,
+                null,
+                null,
+                null
+            );
     }
 }

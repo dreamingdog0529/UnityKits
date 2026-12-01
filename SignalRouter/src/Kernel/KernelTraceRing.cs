@@ -19,7 +19,8 @@ namespace SignalRouter.Kernel
                 SourceRevision? revision,
                 string? detailCode,
                 int gapDroppedCount,
-                int estimatedBytes)
+                int estimatedBytes
+            )
             {
                 Kind = kind;
                 Incarnation = incarnation;
@@ -56,23 +57,25 @@ namespace SignalRouter.Kernel
 
         private const int GapReservedBytes = 96;
 
-        private static readonly EventKind TraceGapKind = EventKind.TraceGap;
+        private static readonly EventKind _traceGapKind = EventKind.TraceGap;
 
-        private readonly object gate = new object();
-        private readonly TraceEntry[] slots;
-        private readonly int capacity;
-        private readonly int byteCapacity;
-        private int head;
-        private int count;
-        private int approximateBytes;
-        private long totalDropped;
+        private readonly object _gate = new object();
+        private readonly TraceEntry[] _slots;
+        private readonly int _capacity;
+        private readonly int _byteCapacity;
+        private int _head;
+        private int _count;
+        private int _approximateBytes;
+        private long _totalDropped;
 
         public KernelTraceRing(int capacity, int byteCapacity)
         {
             if (capacity < 2)
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(capacity), "The ring holds at least an event and a gap marker.");
+                    nameof(capacity),
+                    "The ring holds at least an event and a gap marker."
+                );
             }
 
             if (byteCapacity < 1)
@@ -80,18 +83,18 @@ namespace SignalRouter.Kernel
                 throw new ArgumentOutOfRangeException(nameof(byteCapacity));
             }
 
-            this.capacity = capacity;
-            this.byteCapacity = byteCapacity;
-            slots = new TraceEntry[capacity];
+            this._capacity = capacity;
+            this._byteCapacity = byteCapacity;
+            _slots = new TraceEntry[capacity];
         }
 
         public long TotalDropped
         {
             get
             {
-                lock (gate)
+                lock (_gate)
                 {
-                    return totalDropped;
+                    return _totalDropped;
                 }
             }
         }
@@ -111,7 +114,8 @@ namespace SignalRouter.Kernel
                 semanticEvent.Operation,
                 semanticEvent.Order,
                 semanticEvent.Revision,
-                semanticEvent.DetailCode);
+                semanticEvent.DetailCode
+            );
         }
 
         internal void Emit(
@@ -122,7 +126,8 @@ namespace SignalRouter.Kernel
             OperationId? operation = null,
             LogicalOrder? order = null,
             SourceRevision? revision = null,
-            string? detailCode = null)
+            string? detailCode = null
+        )
         {
             if (kind.IsDefault)
             {
@@ -131,7 +136,10 @@ namespace SignalRouter.Kernel
 
             if (incarnation.IsDefault)
             {
-                throw new ArgumentException("Event requires a non-default incarnation.", nameof(incarnation));
+                throw new ArgumentException(
+                    "Event requires a non-default incarnation.",
+                    nameof(incarnation)
+                );
             }
 
             if (detailCode != null)
@@ -140,46 +148,51 @@ namespace SignalRouter.Kernel
             }
 
             var estimated = EstimateBytes(kind, incarnation, detailCode?.Length ?? 0);
-            lock (gate)
+            lock (_gate)
             {
                 // 新しいイベントを含めた仮想の状態に対して、書く前に追い出します。
                 // 以前の「入れてから追い出す」やり方と同じ不動点になります（到着時点で
                 // 上限を超えている場合は、上限より1つ下まで追い出すので、ギャップ
                 // マーカー自体がリングを上限の向こうへ押し出すことはありません。
                 // いちばん新しいイベントは必ず生き残ります）。
-                var virtualCount = count + 1;
-                var virtualBytes = approximateBytes + estimated;
-                var overLimit = virtualCount > capacity || virtualBytes > byteCapacity;
+                var virtualCount = _count + 1;
+                var virtualBytes = _approximateBytes + estimated;
+                var overLimit = virtualCount > _capacity || virtualBytes > _byteCapacity;
                 var droppedNow = 0;
-                while (overLimit &&
-                    (virtualCount > capacity - 1 || virtualBytes > byteCapacity - GapReservedBytes))
+                while (
+                    overLimit
+                    && (
+                        virtualCount > _capacity - 1
+                        || virtualBytes > _byteCapacity - GapReservedBytes
+                    )
+                )
                 {
                     if (virtualCount == 1)
                     {
                         break;
                     }
 
-                    ref var evicted = ref slots[head];
+                    ref var evicted = ref _slots[_head];
                     virtualBytes -= evicted.EstimatedBytes;
 
                     // 以前と同じく、種類で判断します。公開 API 経由で呼び出し側が
                     // 発行した TraceGap も帳簿上のもので、数えられる欠落にはなりません。
-                    if (!evicted.Kind.Equals(TraceGapKind))
+                    if (!evicted.Kind.Equals(_traceGapKind))
                     {
                         droppedNow++;
                     }
 
                     evicted = default; // 文字列への参照を手放します
-                    head = (head + 1) % capacity;
+                    _head = (_head + 1) % _capacity;
                     virtualCount--;
                 }
 
-                count = virtualCount - 1;
-                approximateBytes = virtualBytes - estimated;
+                _count = virtualCount - 1;
+                _approximateBytes = virtualBytes - estimated;
 
                 if (droppedNow > 0)
                 {
-                    totalDropped += droppedNow;
+                    _totalDropped += droppedNow;
                     var gap = new TraceEntry(
                         EventKind.TraceGap,
                         incarnation,
@@ -190,54 +203,73 @@ namespace SignalRouter.Kernel
                         revision: null,
                         detailCode: null,
                         gapDroppedCount: droppedNow,
-                        EstimateBytes(EventKind.TraceGap, incarnation, GapDetailLength(droppedNow)));
+                        EstimateBytes(EventKind.TraceGap, incarnation, GapDetailLength(droppedNow))
+                    );
 
                     // マーカーは欠落した地点に立ちます。保持している末尾の手前、
                     // 追い出しでちょうど空いたスロットです。
-                    head = (head - 1 + capacity) % capacity;
-                    slots[head] = gap;
-                    count++;
-                    approximateBytes += gap.EstimatedBytes;
+                    _head = (_head - 1 + _capacity) % _capacity;
+                    _slots[_head] = gap;
+                    _count++;
+                    _approximateBytes += gap.EstimatedBytes;
                 }
 
-                slots[(head + count) % capacity] = new TraceEntry(
-                    kind, incarnation, causation, request, operation, order, revision,
-                    detailCode, gapDroppedCount: 0, estimated);
-                count++;
-                approximateBytes += estimated;
+                _slots[(_head + _count) % _capacity] = new TraceEntry(
+                    kind,
+                    incarnation,
+                    causation,
+                    request,
+                    operation,
+                    order,
+                    revision,
+                    detailCode,
+                    gapDroppedCount: 0,
+                    estimated
+                );
+                _count++;
+                _approximateBytes += estimated;
             }
         }
 
         public ValueArray<SemanticEvent> Snapshot()
         {
-            lock (gate)
+            lock (_gate)
             {
-                var events = new List<SemanticEvent>(count);
-                for (var i = 0; i < count; i++)
+                var events = new List<SemanticEvent>(_count);
+                for (var i = 0; i < _count; i++)
                 {
-                    ref var entry = ref slots[(head + i) % capacity];
-                    events.Add(entry.GapDroppedCount > 0
-                        ? new SemanticEvent(
-                            entry.Kind,
-                            entry.Incarnation,
-                            entry.Causation,
-                            detailCode: "Dropped" + entry.GapDroppedCount.ToString(CultureInfo.InvariantCulture))
-                        : new SemanticEvent(
-                            entry.Kind,
-                            entry.Incarnation,
-                            entry.Causation,
-                            entry.Request,
-                            entry.Operation,
-                            entry.Order,
-                            entry.Revision,
-                            entry.DetailCode));
+                    ref var entry = ref _slots[(_head + i) % _capacity];
+                    events.Add(
+                        entry.GapDroppedCount > 0
+                            ? new SemanticEvent(
+                                entry.Kind,
+                                entry.Incarnation,
+                                entry.Causation,
+                                detailCode: "Dropped"
+                                    + entry.GapDroppedCount.ToString(CultureInfo.InvariantCulture)
+                            )
+                            : new SemanticEvent(
+                                entry.Kind,
+                                entry.Incarnation,
+                                entry.Causation,
+                                entry.Request,
+                                entry.Operation,
+                                entry.Order,
+                                entry.Revision,
+                                entry.DetailCode
+                            )
+                    );
                 }
 
                 return ValueArray<SemanticEvent>.From(events);
             }
         }
 
-        private static int EstimateBytes(EventKind kind, RuntimeIncarnationId incarnation, int detailLength)
+        private static int EstimateBytes(
+            EventKind kind,
+            RuntimeIncarnationId incarnation,
+            int detailLength
+        )
         {
             var bytes = 64;
             bytes += kind.Value.Length * 2;

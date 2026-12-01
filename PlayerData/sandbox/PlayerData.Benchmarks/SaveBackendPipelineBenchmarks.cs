@@ -43,7 +43,8 @@ public class SaveBackendPipelineBenchmarks
         _plainBundle = new SaveBundle(1, documents);
 
         var key = new byte[32];
-        for (var i = 0; i < key.Length; i++) key[i] = (byte)(i * 7 + 3);
+        for (var i = 0; i < key.Length; i++)
+            key[i] = (byte)(i * 7 + 3);
 
         _obfuscatedWrite = new ObfuscatedSaveBackend(new NullSaveBackend());
         _encryptedWrite = new EncryptedSaveBackend(new NullSaveBackend(), key);
@@ -51,13 +52,22 @@ public class SaveBackendPipelineBenchmarks
         // 保護された読み取り用のひな形は、公開されている書き込み経路を通して作ります。
         // このベンチマークが、内部の Transform / Protect ヘルパーに触ることはありません。
         var obfuscatedCapture = new CaptureSaveBackend();
-        new ObfuscatedSaveBackend(obfuscatedCapture).WriteAsync(_plainBundle).AsTask().GetAwaiter().GetResult();
-        _obfuscatedRead = new ObfuscatedSaveBackend(new FreshCloneReadBackend(obfuscatedCapture.Bundle!));
+        new ObfuscatedSaveBackend(obfuscatedCapture)
+            .WriteAsync(_plainBundle)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult();
+        _obfuscatedRead = new ObfuscatedSaveBackend(
+            new FreshCloneReadBackend(obfuscatedCapture.Bundle!)
+        );
 
         var encryptedCapture = new CaptureSaveBackend();
         using (var protector = new EncryptedSaveBackend(encryptedCapture, key))
             protector.WriteAsync(_plainBundle).AsTask().GetAwaiter().GetResult();
-        _encryptedRead = new EncryptedSaveBackend(new FreshCloneReadBackend(encryptedCapture.Bundle!), key);
+        _encryptedRead = new EncryptedSaveBackend(
+            new FreshCloneReadBackend(encryptedCapture.Bundle!),
+            key
+        );
     }
 
     [GlobalCleanup]
@@ -98,9 +108,13 @@ public class SaveBackendPipelineBenchmarks
     {
         public SaveBundle? Bundle { get; private set; }
 
-        public ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default) => new(Bundle);
+        public ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default) =>
+            new(Bundle);
 
-        public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
+        public ValueTask WriteAsync(
+            SaveBundle bundle,
+            CancellationToken cancellationToken = default
+        )
         {
             Bundle = DeepClone(bundle);
             return default;
@@ -118,7 +132,10 @@ public class SaveBackendPipelineBenchmarks
         public ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default) =>
             new(DeepClone(_template));
 
-        public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default) => default;
+        public ValueTask WriteAsync(
+            SaveBundle bundle,
+            CancellationToken cancellationToken = default
+        ) => default;
     }
 
     private static SaveBundle DeepClone(SaveBundle bundle)

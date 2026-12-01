@@ -9,7 +9,9 @@ namespace SignalRouter.Contracts
             if (incarnation.IsDefault)
             {
                 throw new ArgumentException(
-                    "NodeRef requires a non-default incarnation.", nameof(incarnation));
+                    "NodeRef requires a non-default incarnation.",
+                    nameof(incarnation)
+                );
             }
 
             Incarnation = incarnation;
@@ -30,8 +32,7 @@ namespace SignalRouter.Contracts
         public override int GetHashCode() =>
             ContractGrammar.CombineHashes(Incarnation.GetHashCode(), Value.GetHashCode());
 
-        public override string ToString() =>
-            IsDefault ? "(default)" : $"{Incarnation}/{Value}";
+        public override string ToString() => IsDefault ? "(default)" : $"{Incarnation}/{Value}";
 
         public static bool operator ==(NodeRef left, NodeRef right) => left.Equals(right);
 

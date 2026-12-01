@@ -34,18 +34,25 @@ public sealed class IdentifierFamilyTests
     {
         var digest = DigestValue.From(new byte[] { 1, 2, 3 });
         var contentId = new ContentId("sha256", 1, digest);
-        Assert.That(contentId, Is.EqualTo(new ContentId("sha256", 1, DigestValue.From(new byte[] { 1, 2, 3 }))));
+        Assert.That(
+            contentId,
+            Is.EqualTo(new ContentId("sha256", 1, DigestValue.From(new byte[] { 1, 2, 3 })))
+        );
         Assert.That(contentId, Is.Not.EqualTo(new ContentId("sha512", 1, digest)));
         Assert.That(contentId, Is.Not.EqualTo(new ContentId("sha256", 2, digest)));
-        Assert.That(contentId, Is.Not.EqualTo(new ContentId("sha256", 1, DigestValue.From(new byte[] { 9 }))));
+        Assert.That(
+            contentId,
+            Is.Not.EqualTo(new ContentId("sha256", 1, DigestValue.From(new byte[] { 9 })))
+        );
     }
 
     [Test]
     public void ContentIdRejectsDefaultComponents()
     {
         AssertEx.Throws<ArgumentException>(() => _ = new ContentId("sha256", 1, default));
-        AssertEx.Throws<ArgumentOutOfRangeException>(
-            () => _ = new ContentId("sha256", 0, DigestValue.From(new byte[] { 1 })));
+        AssertEx.Throws<ArgumentOutOfRangeException>(() =>
+            _ = new ContentId("sha256", 0, DigestValue.From(new byte[] { 1 }))
+        );
     }
 
     [Test]
@@ -83,14 +90,18 @@ public sealed class IdentifierFamilyTests
     {
         var reference = new NodeRef(TestData.Incarnation, 42);
         Assert.That(reference, Is.EqualTo(new NodeRef(TestData.Incarnation, 42)));
-        Assert.That(reference, Is.Not.EqualTo(new NodeRef(new RuntimeIncarnationId("incarnation-2"), 42)));
+        Assert.That(
+            reference,
+            Is.Not.EqualTo(new NodeRef(new RuntimeIncarnationId("incarnation-2"), 42))
+        );
         AssertEx.Throws<ArgumentException>(() => _ = new NodeRef(default, 42));
     }
 
     [Test]
     public void ContractRefsRequireANonDefaultId()
     {
-        AssertEx.Throws<ArgumentException>(
-            () => _ = new CapabilityContractRef(default, new ContractVersion(1, 0)));
+        AssertEx.Throws<ArgumentException>(() =>
+            _ = new CapabilityContractRef(default, new ContractVersion(1, 0))
+        );
     }
 }
