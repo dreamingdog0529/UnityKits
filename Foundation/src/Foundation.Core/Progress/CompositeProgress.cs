@@ -15,6 +15,9 @@ namespace Foundation.Progress
         private readonly ProgressDefinition<TValue> _definition;
         private readonly List<ProgressInfo> _progressInfos = new List<ProgressInfo>();
         private readonly object _lock = new object();
+        private readonly object _reportLock = new object();
+        private long _version;
+        private long _lastReportedVersion;
 
         public CompositeProgress(
             IProgress<float> combinedProgress,
@@ -31,7 +34,7 @@ namespace Foundation.Progress
         /// <summary>重みを指定して子の進捗を受け取る。重みは正の数でなければならない。</summary>
         public IProgress<TValue> CreateSubProgress(float weight = 1f)
         {
-            if (float.IsNaN(weight) || weight <= 0f)
+            if (float.IsNaN(weight) || float.IsInfinity(weight) || weight <= 0f)
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(weight),
@@ -54,24 +57,39 @@ namespace Foundation.Progress
         {
             float fraction = _definition.Project(value);
             float combinedValue;
+            long version;
 
             lock (_lock)
             {
                 _progressInfos[index] = _progressInfos[index] with { Current = fraction };
 
-                float totalWeight = 0f;
-                float weightedSum = 0f;
+                // 重みと加重和は double で積む。float 同士だと大きな重みで
+                // Infinity / Infinity になって NaN が出る。
+                double totalWeight = 0d;
+                double weightedSum = 0d;
 
                 foreach (ProgressInfo info in _progressInfos)
                 {
                     totalWeight += info.Weight;
-                    weightedSum += info.Current * info.Weight;
+                    weightedSum += (double)info.Current * info.Weight;
                 }
 
-                combinedValue = totalWeight > 0f ? weightedSum / totalWeight : 0f;
+                combinedValue = totalWeight > 0d ? (float)(weightedSum / totalWeight) : 0f;
+                version = ++_version;
             }
 
-            _combinedProgress.Report(combinedValue);
+            // 合成先への通知は直列化し、版の古い値を新しい値より後に流さない。
+            // 状態のロックは通知中には持たないので、通知先からの再入でも詰まらない。
+            lock (_reportLock)
+            {
+                if (version <= _lastReportedVersion)
+                {
+                    return;
+                }
+
+                _lastReportedVersion = version;
+                _combinedProgress.Report(combinedValue);
+            }
         }
 
         private sealed class SubProgress : IProgress<TValue>
