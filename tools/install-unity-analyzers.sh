@@ -8,14 +8,13 @@ SRC="$ROOT/eng/analyzers"
 PROJECTS="
 DebugContracts/src/DebugContracts.Unity
 EaseChain/src/EaseChain.Unity
-Graphics/src/Graphics.Unity
+Foundation/src/Foundation.Unity
 MasterSheet/src/MasterSheet.Unity
 Movement/src/Movement.Unity
 PlayerData/src/PlayerData.Unity
 RefinedUGUI/src/RefinedUGUI.Unity
 SceneScope/src/SceneScope.Unity
 SignalRouter/src/SignalRouter.Unity
-Time/src/Time.Unity
 "
 if [ $# -ge 1 ]; then PROJECTS="$1"; fi
 for proj in $PROJECTS; do
