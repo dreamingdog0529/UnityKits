@@ -20,21 +20,27 @@ namespace SignalRouter.Adapter.Unity
             return new GatewayOptions { Port = _port, ConnectionFilePath = string.IsNullOrEmpty(_connectionFileName) ? null : Path.Combine(Application.persistentDataPath, _connectionFileName) };
         }
 
-        protected void Start()
+#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
+        private void Start()
         {
             Host = new GatewayHost(CreateWorld(), CreateOptions());
             Host.Start();
         }
+#pragma warning restore UNT0021
 
-        protected void LateUpdate()
+#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
+        private void LateUpdate()
         {
             Host?.ProcessPending();
         }
+#pragma warning restore UNT0021
 
-        protected void OnDestroy()
+#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
+        private void OnDestroy()
         {
             Host?.Dispose();
             Host = null;
         }
+#pragma warning restore UNT0021
     }
 }
