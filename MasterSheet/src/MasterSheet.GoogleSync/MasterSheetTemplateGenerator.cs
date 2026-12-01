@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Google.Apis.Sheets.v4.Data;
@@ -17,6 +18,7 @@ public static class MasterSheetTemplateGenerator
 
     public static Task<string> CreateSheetAsync(GoogleAuthOptions authOptions, string spreadsheetId, MasterSchema schema, CancellationToken cancellationToken) => CreateSheetAsync(authOptions, spreadsheetId, schema, templateOptions: null, cancellationToken);
 
+    [SuppressMessage("Design", "CA1068", Justification = "公開 API の引数順であり、呼び出し側との互換を保つため CancellationToken の位置は変えない。")]
     public static Task<string> CreateSheetAsync(GoogleAuthOptions authOptions, string spreadsheetId, MasterSchema schema, CancellationToken cancellationToken, IReadOnlyDictionary<string, MasterSchema>? schemasByTableName) => CreateSheetAsync(authOptions, spreadsheetId, schema, templateOptions: null, cancellationToken, schemasByTableName);
 
     public static async Task<string> CreateSheetAsync(GoogleAuthOptions authOptions, string spreadsheetId, MasterSchema schema, SheetTemplateOptions? templateOptions, CancellationToken cancellationToken, IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null)

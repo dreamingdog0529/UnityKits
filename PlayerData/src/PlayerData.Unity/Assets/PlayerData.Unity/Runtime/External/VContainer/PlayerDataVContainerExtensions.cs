@@ -1,3 +1,4 @@
+#nullable enable
 #if PLAYERDATA_VCONTAINER_SUPPORT
 
 using System;

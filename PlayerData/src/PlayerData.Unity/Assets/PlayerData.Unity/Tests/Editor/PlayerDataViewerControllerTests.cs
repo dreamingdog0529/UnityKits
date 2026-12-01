@@ -1,4 +1,5 @@
-﻿using System;
+#nullable enable
+using System;
 using System.IO;
 using NUnit.Framework;
 
@@ -6,9 +7,9 @@ namespace PlayerData.Unity.Editor.Tests
 {
     public sealed class PlayerDataViewerControllerTests
     {
-        private string _root;
-        private string _saveRoot;
-        private PlayerDataViewerController _controller;
+        private string _root = null!;
+        private string _saveRoot = null!;
+        private PlayerDataViewerController _controller = null!;
 
         [SetUp]
         public void SetUp()
@@ -36,8 +37,8 @@ namespace PlayerData.Unity.Editor.Tests
         {
             DocumentView? view = _controller.GetDocumentView("SampleProfile");
             Assert.That(view, Is.Not.Null);
-            Assert.That(view.Json, Is.Not.Null);
-            return view.Json;
+            Assert.That(view!.Json, Is.Not.Null);
+            return view!.Json!;
         }
 
         private DateTime ManifestStampUtc() => File.GetLastWriteTimeUtc(Path.Combine(_saveRoot, "current.bin"));
@@ -61,10 +62,10 @@ namespace PlayerData.Unity.Editor.Tests
             fresh.SelectSave(fresh.Saves[0]);
             DocumentView? reloaded = fresh.GetDocumentView("SampleProfile");
             Assert.That(reloaded, Is.Not.Null);
-            Assert.That(reloaded.Json, Does.Contain("edited"));
+            Assert.That(reloaded!.Json, Does.Contain("edited"));
             DocumentView? mystery = fresh.GetDocumentView("mystery");
             Assert.That(mystery, Is.Not.Null);
-            Assert.That(mystery.Entry.Bytes, Is.EqualTo(new byte[] { 1, 2, 3, 4 }));
+            Assert.That(mystery!.Entry.Bytes, Is.EqualTo(new byte[] { 1, 2, 3, 4 }));
         }
 
         [Test]

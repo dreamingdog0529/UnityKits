@@ -115,10 +115,10 @@ static class Program
     /// CLI からはゲーム側のレコード型が見えないので、ヘッダーを扱うためだけに、文字列の列だけでスキーマを作っています。
     /// 型付きの取り込みチェックは、アプリ側のコードで MasterSchemaFactory や生成されたヘルパーを使って行います。
     /// </summary>
-    static MasterSchema BuildLightweightSchema(string tableName, IReadOnlyList<string> columns)
+    static MasterSchema BuildLightweightSchema(string tableName, string[] columns)
     {
-        var cols = new List<MasterColumn>(columns.Count);
-        for (var i = 0; i < columns.Count; i++)
+        var cols = new List<MasterColumn>(columns.Length);
+        for (var i = 0; i < columns.Length; i++)
         {
             cols.Add(new MasterColumn(name: columns[i], order: i, clrType: typeof(string), valueType: MasterValueType.String, typeLabel: "string", isPrimaryKey: false, isSecondaryKey: false, description: string.Empty, example: string.Empty, hint: null, validation: null));
         }

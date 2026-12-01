@@ -17,8 +17,14 @@ namespace PlayerData.Benchmarks;
 // そのコピーのコストは前後の実行で一定なので、Allocated に差が出たら、それはラッパー自身の分です。
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 1, warmupCount: 3, iterationCount: 5)]
-public class SaveBackendPipelineBenchmarks
+public class SaveBackendPipelineBenchmarks : IDisposable
 {
+    public void Dispose()
+    {
+        _encryptedWrite.Dispose();
+        _encryptedRead.Dispose();
+    }
+
     private const int DocumentCount = 4;
     private const int PayloadSize = 4096;
 
@@ -61,12 +67,9 @@ public class SaveBackendPipelineBenchmarks
         _encryptedRead = new EncryptedSaveBackend(new FreshCloneReadBackend(encryptedCapture.Bundle!), key);
     }
 
+    // BenchmarkDotNet はベンチマークインスタンスの Dispose を呼ばないため、後片付けは GlobalCleanup から行う。
     [GlobalCleanup]
-    public void GlobalCleanup()
-    {
-        _encryptedWrite.Dispose();
-        _encryptedRead.Dispose();
-    }
+    public void GlobalCleanup() => Dispose();
 
     [Benchmark(Baseline = true)]
     public async Task Obfuscated_WriteAsync()

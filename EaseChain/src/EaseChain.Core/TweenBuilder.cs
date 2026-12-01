@@ -33,13 +33,13 @@ namespace EaseChain
         internal TValue To { get; }
         internal float Duration { get; }
         internal Ease EaseValue { get; private set; }
-        internal Func<float, float> CustomEase { get; private set; }
+        internal Func<float, float>? CustomEase { get; private set; }
         internal float Delay { get; private set; }
         internal int Loops { get; private set; }
         internal LoopType LoopTypeValue { get; private set; }
         internal bool Relative { get; private set; }
         internal bool HasConflictKey { get; private set; }
-        internal object ConflictTarget { get; private set; }
+        internal object? ConflictTarget { get; private set; }
         internal int ConflictProperty { get; private set; }
         internal bool Unscaled { get; private set; }
 
@@ -132,7 +132,7 @@ namespace EaseChain
                 }
                 catch
                 {
-                    IPoolOps ops = PoolRegistry.GetOps(handle.PoolId);
+                    IPoolOps? ops = PoolRegistry.GetOps(handle.PoolId);
                     if (ops != null)
                     {
                         ops.Abandon(handle.SlotId, handle.Generation);

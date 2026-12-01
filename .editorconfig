@@ -216,6 +216,13 @@ dotnet_diagnostic.CA1816.severity = none
 # graduated globally in Task 10 once every library was clean)
 dotnet_diagnostic.IDE1006.severity = error
 
+# Naming-word checks (CA1711 / CA1716 / CA1720) are disabled repo-wide
+# (user decision, 2026-12-01): identifiers that are domain terms stay as
+# they are; the per-site SuppressMessage attributes were removed with this.
+dotnet_diagnostic.CA1711.severity = none
+dotnet_diagnostic.CA1716.severity = none
+dotnet_diagnostic.CA1720.severity = none
+
 
 #Remove unnecessary suppression
 dotnet_diagnostic.IDE0079.severity = none
@@ -278,3 +285,12 @@ dotnet_naming_style.camel_case_style.capitalization = camel_case
 [*.{asmdef,json}]
 indent_size = 2
 
+
+# CA1707 (underscores in identifiers) does not apply to test or sandbox
+# code: test names follow the Method_Scenario_Result convention there.
+# The rule stays at full strength in all src code.
+[**/tests/**/*.cs]
+dotnet_diagnostic.CA1707.severity = none
+
+[**/sandbox/**/*.cs]
+dotnet_diagnostic.CA1707.severity = none

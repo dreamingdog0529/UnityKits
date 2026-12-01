@@ -10,6 +10,8 @@ namespace PlayerData.Core.Tests;
 
 public class KeyedDocumentStoreTests
 {
+    private static readonly string[] _expected = new[] { "a", "b" };
+
     private static KeyedDocumentStore<string, SampleItem> CreateStore() => new(item => item.ItemId);
 
     [Test]
@@ -91,7 +93,7 @@ public class KeyedDocumentStoreTests
         store.Upsert(new SampleItem("b", 2));
 
         Assert.That(store.Snapshot.Count, Is.EqualTo(2));
-        Assert.That(store.Snapshot.Keys.OrderBy(k => k), Is.EqualTo(new[] { "a", "b" }));
+        Assert.That(store.Snapshot.Keys.OrderBy(k => k), Is.EqualTo(_expected));
     }
 
     [Test]

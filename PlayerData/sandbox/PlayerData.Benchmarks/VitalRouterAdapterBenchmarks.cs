@@ -1,3 +1,4 @@
+using System;
 using BenchmarkDotNet.Attributes;
 using PlayerData.Documents;
 using PlayerData.VitalRouter;
@@ -11,8 +12,17 @@ namespace PlayerData.Benchmarks;
 // たびに、ローカル関数の Handler クロージャと、ActionDisposable で包むラムダのクロージャを確保します。
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 3, warmupCount: 5, iterationCount: 10)]
-public class VitalRouterAdapterBenchmarks
+public class VitalRouterAdapterBenchmarks : IDisposable
 {
+    public void Dispose()
+    {
+        _router.Dispose();
+    }
+
+    // BenchmarkDotNet はベンチマークインスタンスの Dispose を呼ばないため、後片付けは GlobalCleanup から行う。
+    [GlobalCleanup]
+    public void GlobalCleanup() => Dispose();
+
     private Router _router = null!;
     private DocumentStore<PlayerProfile> _store = null!;
     private KeyedDocumentStore<string, InventoryItem> _collection = null!;

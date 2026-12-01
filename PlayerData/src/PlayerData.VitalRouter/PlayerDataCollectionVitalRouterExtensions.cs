@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using global::VitalRouter;
 using PlayerData.Documents;
@@ -31,6 +32,7 @@ public static class PlayerDataCollectionVitalRouterExtensions
             collection.Changed += OnChanged;
         }
 
+        [SuppressMessage("Usage", "CA2012", Justification = "Changed イベントのハンドラは同期シグネチャであり、発行はファイア・アンド・フォーゲットが設計。購読解除は Dispose で行う。")]
         private void OnChanged(BagChange<TKey, T> change) => _publisher.PublishAsync(new PlayerDataCollectionChangedCommand<TKey, T>(change));
 
         public void Dispose()

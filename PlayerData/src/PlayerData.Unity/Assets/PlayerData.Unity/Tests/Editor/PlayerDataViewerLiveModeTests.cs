@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,10 +14,10 @@ namespace PlayerData.Unity.Editor.Tests
     // 動いているセッションへ流れます。登録を解除すると、ツリーとペインの両方がクリアされます。
     public sealed class PlayerDataViewerLiveModeTests
     {
-        private string _root;
-        private SampleEditorSession _session;
-        private VisualElement _rootElement;
-        private ViewerPanel _panel;
+        private string _root = null!;
+        private SampleEditorSession _session = null!;
+        private VisualElement _rootElement = null!;
+        private ViewerPanel _panel = null!;
 
         [SetUp]
         public void SetUp()
@@ -223,7 +224,7 @@ namespace PlayerData.Unity.Editor.Tests
                 _panel.SetViewModeForTests(json: false);
 
                 Assert.That(FieldsToggle.enabledSelf, Is.True);
-                CollectionFieldsEditor collection = _panel.CollectionFieldsForTests;
+                CollectionFieldsEditor collection = _panel.CollectionFieldsForTests!;
                 Assert.That(collection, Is.Not.Null, "live collections get one field sub-form per entry");
                 Assert.That(collection!.EntryKeysForTests, Has.Member("potion"));
             }

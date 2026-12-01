@@ -116,12 +116,18 @@ namespace UnityKits.Movement.Input
 
         internal void ApplyJumpDown()
         {
-            _motor?.Jump();
+            if (_motor != null)
+            {
+                _motor.Jump();
+            }
         }
 
         internal void ApplyJumpUp()
         {
-            _motor?.StopJumping();
+            if (_motor != null)
+            {
+                _motor.StopJumping();
+            }
         }
 
         internal void ApplyCrouchPressed()

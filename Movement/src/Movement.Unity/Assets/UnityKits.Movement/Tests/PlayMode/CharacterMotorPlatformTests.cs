@@ -11,6 +11,7 @@ namespace UnityKits.Movement.Tests
         private readonly List<GameObject> _created = new List<GameObject>();
 
         // テスト用のプラットフォーム駆動。FixedUpdate で剛体を等速移動・等速回転させる。
+        [RequireComponent(typeof(Rigidbody))]
         private sealed class PlatformDriver : MonoBehaviour
         {
             public Vector3 LinearVelocity;

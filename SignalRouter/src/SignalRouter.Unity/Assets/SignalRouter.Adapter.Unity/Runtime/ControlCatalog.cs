@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -401,6 +402,7 @@ namespace SignalRouter.Adapter.Unity
         }
     }
 
+    [SuppressMessage("Performance", "CA1510", Justification = "ArgumentNullException.ThrowIfNull は Unity の .NET Standard 2.1 プロファイルに存在しないため、明示的な throw を使う。")]
     public class ControlCatalog : UnityNodeSourceBase, IEffectExecutor, IUnityEffectFrameHooks
     {
         private sealed class Entry
@@ -595,6 +597,7 @@ namespace SignalRouter.Adapter.Unity
             }
         }
 
+        [SuppressMessage("Naming", "CA1725", Justification = "引数名は具象クラスの公開 API の一部（名前付き引数と ArgumentNullException.ParamName）であり、互換を保つためインターフェース側の名前には合わせない。")]
         public void Attach(IEffectCompletionSink completionSink) => _sink = completionSink ?? throw new ArgumentNullException(nameof(completionSink));
 
         public EffectAdoption Execute(EffectRequest request)

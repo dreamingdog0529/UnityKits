@@ -7,6 +7,13 @@ namespace EaseChain.Tests
     [TestFixture]
     public class LoopTests
     {
+        private static readonly float[] _expected6 = new[] { 15f };
+        private static readonly float[] _expected5 = new[] { 105f, 110f, 105f, 100f };
+        private static readonly float[] _expected4 = new[] { 5f, 10f, 15f, 20f };
+        private static readonly float[] _expected3 = new[] { 10f };
+        private static readonly float[] _expected2 = new[] { 5f, 10f, 5f, 0f };
+        private static readonly float[] _expected = new[] { 5f, 0f, 5f, 10f };
+
         private sealed class Recorder
         {
             public readonly List<float> Values = new List<float>();
@@ -37,7 +44,7 @@ namespace EaseChain.Tests
             Assert.That(handle.IsAlive, Is.True);
             TweenEngine.Update(0.5f);
 
-            Assert.That(recorder.Values, Is.EqualTo(new[] { 5f, 0f, 5f, 10f }));
+            Assert.That(recorder.Values, Is.EqualTo(_expected));
             Assert.That(recorder.CompletedCount, Is.EqualTo(1));
             Assert.That(handle.IsAlive, Is.False);
         }
@@ -53,7 +60,7 @@ namespace EaseChain.Tests
             TweenEngine.Update(0.5f);
             TweenEngine.Update(0.5f);
 
-            Assert.That(recorder.Values, Is.EqualTo(new[] { 5f, 10f, 5f, 0f }));
+            Assert.That(recorder.Values, Is.EqualTo(_expected2));
             Assert.That(recorder.CompletedCount, Is.EqualTo(1));
         }
 
@@ -99,7 +106,7 @@ namespace EaseChain.Tests
 
             handle.Complete();
 
-            Assert.That(recorder.Values, Is.EqualTo(new[] { 10f }));
+            Assert.That(recorder.Values, Is.EqualTo(_expected3));
             Assert.That(recorder.CompletedCount, Is.EqualTo(1));
             Assert.That(handle.IsAlive, Is.False);
         }
@@ -121,9 +128,9 @@ namespace EaseChain.Tests
 
             TweenEngine.Update(0.25f);
 
-            Assert.That(finite.Values, Is.EqualTo(new[] { 10f }));
+            Assert.That(finite.Values, Is.EqualTo(_expected3));
             Assert.That(finite.CompletedCount, Is.EqualTo(1));
-            Assert.That(infinite.Values, Is.EqualTo(new[] { 10f }));
+            Assert.That(infinite.Values, Is.EqualTo(_expected3));
             Assert.That(infinite.CompletedCount, Is.EqualTo(1));
         }
 
@@ -138,7 +145,7 @@ namespace EaseChain.Tests
             TweenEngine.Update(0.5f);
             TweenEngine.Update(0.5f);
 
-            Assert.That(recorder.Values, Is.EqualTo(new[] { 5f, 10f, 15f, 20f }));
+            Assert.That(recorder.Values, Is.EqualTo(_expected4));
         }
 
         [Test]
@@ -152,7 +159,7 @@ namespace EaseChain.Tests
             TweenEngine.Update(0.5f);
             TweenEngine.Update(0.5f);
 
-            Assert.That(recorder.Values, Is.EqualTo(new[] { 105f, 110f, 105f, 100f }));
+            Assert.That(recorder.Values, Is.EqualTo(_expected5));
         }
 
         [Test]
@@ -163,7 +170,7 @@ namespace EaseChain.Tests
 
             TweenEngine.Update(1f);
 
-            Assert.That(recorder.Values, Is.EqualTo(new[] { 15f }));
+            Assert.That(recorder.Values, Is.EqualTo(_expected6));
         }
     }
 }

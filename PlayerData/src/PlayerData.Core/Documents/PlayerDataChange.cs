@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace PlayerData.Documents;
 
 public enum DataChangeCause
@@ -25,5 +27,6 @@ public readonly record struct PlayerDataChange<TKey, T>(TKey Key, PlayerDataChan
     where TKey : notnull
     where T : class
 {
+    [SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "From は PlayerDataChange<TKey, T> の中核 API の形であり、意図的に静的メンバーとして公開している")]
     public static PlayerDataChange<TKey, T> From(BagChange<TKey, T> change) => new(change.Key, change.Kind, change.Value);
 }

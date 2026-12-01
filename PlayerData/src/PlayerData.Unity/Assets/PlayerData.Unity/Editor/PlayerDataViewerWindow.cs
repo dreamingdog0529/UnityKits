@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -985,20 +986,20 @@ namespace PlayerData.Unity.Editor
         // グループとライブのノードにはディスクの裏付けがないので、項目は出しません。
         private static void PopulateTreeContextMenu(ContextualMenuPopulateEvent evt)
         {
-            VisualElement element = evt.target as VisualElement;
+            VisualElement? element = evt.target as VisualElement;
             while (element != null && element.userData is not SaveTreeNode)
                 element = element.parent;
 
             if (element?.userData is not SaveTreeNode node)
                 return;
 
-            string directory = RevealableDirectory(node);
+            string? directory = RevealableDirectory(node);
             if (!string.IsNullOrEmpty(directory))
             {
                 evt.menu.AppendAction(ViewerDisplayNames.RevealLabel(Application.platform), _ => EditorUtility.RevealInFinder(directory));
             }
 
-            string filePath = DocumentFilePath(node);
+            string? filePath = DocumentFilePath(node);
             if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
             {
                 evt.menu.AppendAction(ViewerDisplayNames.OpenFileLabel, _ => EditorUtility.OpenWithDefaultApp(filePath));
@@ -1007,16 +1008,16 @@ namespace PlayerData.Unity.Editor
 
         // ノードについて表示すべきディスク上のフォルダーです。ディスク上の場所がないノード
         // （グループとライブのセッション／ドキュメント）では null です。
-        internal static string RevealableDirectory(SaveTreeNode node) => node?.Location?.Directory;
+        internal static string? RevealableDirectory(SaveTreeNode node) => node?.Location?.Directory;
 
         // ディスクのドキュメント自身のファイルです。ディスクのドキュメントでないものは null です。パスは
         // DirectorySaveBackend のレイアウトに従うので、名前が書き込まれたものと合います。
-        internal static string DocumentFilePath(SaveTreeNode node)
+        internal static string? DocumentFilePath(SaveTreeNode node)
         {
             if (node is null || node.Kind != SaveTreeNodeKind.Document || node.Location is null || string.IsNullOrEmpty(node.StorageKey))
                 return null;
 
-            return DirectorySaveBackend.DocumentFilePath(node.Location.Directory, node.StorageKey);
+            return DirectorySaveBackend.DocumentFilePath(node.Location.Directory, node.StorageKey!);
         }
 
         // ドキュメントの詳細を表示し、空状態のプレースホルダーを取り下げます。
@@ -1056,8 +1057,8 @@ namespace PlayerData.Unity.Editor
 
         private static void BindTreeIcon(VisualElement icon, SaveTreeNodeKind kind)
         {
-            Texture2D texture = TreeIcon(kind);
-            if (texture is null)
+            Texture2D? texture = TreeIcon(kind);
+            if (texture == null)
             {
                 icon.style.display = DisplayStyle.None;
                 return;
@@ -1102,7 +1103,7 @@ namespace PlayerData.Unity.Editor
             return string.IsNullOrEmpty(description) ? label : $"{label} — {description}";
         }
 
-        private static Texture2D TreeIcon(SaveTreeNodeKind kind)
+        private static Texture2D? TreeIcon(SaveTreeNodeKind kind)
         {
             string iconName;
             switch (kind)

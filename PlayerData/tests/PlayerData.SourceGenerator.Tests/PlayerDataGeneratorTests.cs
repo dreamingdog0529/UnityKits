@@ -48,7 +48,7 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var generated = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs"));
+        var generated = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal));
         Assert.That(generated, Is.Not.Null);
         var text = generated!.GetText().ToString();
         Assert.That(text, Does.Contain("namespace Sample"));
@@ -91,7 +91,7 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs")).GetText().ToString();
+        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)).GetText().ToString();
         Assert.That(text, Does.Contain("IDoc<global::Sample.PlayerProfile> PlayerProfile"));
         Assert.That(text, Does.Contain("AddDocument(\"PlayerProfile\""));
     }
@@ -122,7 +122,7 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs")).GetText().ToString();
+        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)).GetText().ToString();
         Assert.That(text, Does.Contain("\"custom_key\""));
         Assert.That(text, Does.Not.Contain("AddDocument(\"Profile\""));
     }
@@ -179,7 +179,7 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics.Select(d => d.Id), Does.Contain("PD0002"));
-        var session = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs"));
+        var session = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal));
         if (session is not null)
             Assert.That(session.GetText().ToString(), Does.Not.Contain("InventoryItem"));
     }
@@ -216,7 +216,7 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        Assert.That(generatedTrees.Count(t => t.FilePath.EndsWith("PlayerDataSession.g.cs")), Is.EqualTo(2));
+        Assert.That(generatedTrees.Count(t => t.FilePath.EndsWith("PlayerDataSession.g.cs", StringComparison.Ordinal)), Is.EqualTo(2));
     }
 
     [Test]
@@ -252,7 +252,7 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs")).GetText().ToString();
+        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)).GetText().ToString();
         Assert.That(text, Does.Contain("partial class GameSave : global::PlayerData.Sessions.ISaveSession"));
         Assert.That(text, Does.Contain("public GameSave(global::PlayerData.Persistence.ISaveBackend backend"));
         Assert.That(text, Does.Contain("OpenAsync"));
@@ -453,7 +453,7 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics.Select(d => d.Id), Does.Contain("PD0011"));
-        var session = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs")).GetText().ToString();
+        var session = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)).GetText().ToString();
         Assert.That(session, Does.Not.Contain("Level"));
     }
 
@@ -581,7 +581,7 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs")).GetText().ToString();
+        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)).GetText().ToString();
         Assert.That(text, Does.Contain("\"bag\""));
         Assert.That(text, Does.Contain("IBag<string, global::Sample.InventoryItem> Inventory"));
     }
@@ -613,7 +613,7 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs")).GetText().ToString();
+        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)).GetText().ToString();
         Assert.That(text, Does.Contain("PlayerProfile.Create()"));
     }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -230,7 +231,7 @@ namespace SignalRouter.Adapter.Unity
                 {
                     var chunk = new byte[8192];
                     int read;
-                    while ((read = await context.Request.InputStream.ReadAsync(chunk, 0, chunk.Length).ConfigureAwait(false)) > 0)
+                    while ((read = await context.Request.InputStream.ReadAsync(chunk.AsMemory(0, chunk.Length), CancellationToken.None).ConfigureAwait(false)) > 0)
                     {
                         if (buffer.Length + read > _maxRequestBodyBytes)
                         {
@@ -259,7 +260,8 @@ namespace SignalRouter.Adapter.Unity
             return GatewayResponse.Error(413, "PayloadTooLarge", "The request body exceeds the limit of " + _maxRequestBodyBytes.ToString(CultureInfo.InvariantCulture) + " bytes.");
         }
 
-        private static IReadOnlyDictionary<string, string> ParseQuery(string query)
+        [SuppressMessage("Performance", "CA1846", Justification = "Uri.UnescapeDataString の Span 版オーバーロードは Unity の .NET Standard 2.1 プロファイルに存在しないため、Substring を使う。")]
+        private static Dictionary<string, string> ParseQuery(string query)
         {
             var result = new Dictionary<string, string>();
             if (string.IsNullOrEmpty(query))
@@ -296,7 +298,7 @@ namespace SignalRouter.Adapter.Unity
             context.Response.StatusCode = statusCode;
             context.Response.ContentType = "application/json; charset=utf-8";
             context.Response.ContentLength64 = bytes.Length;
-            await context.Response.OutputStream.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
+            await context.Response.OutputStream.WriteAsync(bytes.AsMemory(0, bytes.Length), CancellationToken.None).ConfigureAwait(false);
             context.Response.OutputStream.Close();
             context.Response.Close();
         }

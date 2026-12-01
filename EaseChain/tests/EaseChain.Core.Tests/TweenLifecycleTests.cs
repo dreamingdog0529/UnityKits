@@ -7,6 +7,16 @@ namespace EaseChain.Tests
     [TestFixture]
     public class TweenLifecycleTests
     {
+        private static readonly float[] _expected9 = new[] { 5f };
+        private static readonly string[] _expected8 = new[] { "completed" };
+        private static readonly string[] _expected7 = new[] { "cancelled" };
+        private static readonly double[] _expected6 = new[] { 0.5 };
+        private static readonly float[] _expected5 = new[] { 7.5f };
+        private static readonly string[] _expected4 = new[] { "first", "second" };
+        private static readonly float[] _expected3 = new[] { 10f };
+        private static readonly float[] _expected2 = new[] { 2.5f };
+        private static readonly float[] _expected = new[] { 2.5f, 5f, 7.5f, 10f };
+
         private sealed class Recorder
         {
             public readonly List<float> Values = new List<float>();
@@ -44,7 +54,7 @@ namespace EaseChain.Tests
             Assert.That(handle.IsAlive, Is.True);
             TweenEngine.Update(0.25f);
 
-            Assert.That(recorder.Values, Is.EqualTo(new[] { 2.5f, 5f, 7.5f, 10f }));
+            Assert.That(recorder.Values, Is.EqualTo(_expected));
             Assert.That(recorder.CompletedCount, Is.EqualTo(1));
             Assert.That(handle.IsAlive, Is.False);
         }
@@ -60,7 +70,7 @@ namespace EaseChain.Tests
             Assert.That(recorder.Values, Is.Empty);
 
             TweenEngine.Update(0.25f);
-            Assert.That(recorder.Values, Is.EqualTo(new[] { 2.5f }));
+            Assert.That(recorder.Values, Is.EqualTo(_expected2));
         }
 
         [Test]
@@ -70,7 +80,7 @@ namespace EaseChain.Tests
             Tween.Create(0f, 10f, 1f).SetDelay(-1f).Start(recorder, (v, r) => r.Values.Add(v));
 
             TweenEngine.Update(0.25f);
-            Assert.That(recorder.Values, Is.EqualTo(new[] { 2.5f }));
+            Assert.That(recorder.Values, Is.EqualTo(_expected2));
         }
 
         [Test]
@@ -81,7 +91,7 @@ namespace EaseChain.Tests
 
             TweenEngine.Update(0.25f);
 
-            Assert.That(recorder.Values, Is.EqualTo(new[] { 10f }));
+            Assert.That(recorder.Values, Is.EqualTo(_expected3));
             Assert.That(recorder.CompletedCount, Is.EqualTo(1));
             Assert.That(handle.IsAlive, Is.False);
         }
@@ -121,7 +131,7 @@ namespace EaseChain.Tests
             handle.Cancel();
             TweenEngine.Update(0.25f);
 
-            Assert.That(recorder.Values, Is.EqualTo(new[] { 2.5f }));
+            Assert.That(recorder.Values, Is.EqualTo(_expected2));
             Assert.That(recorder.CancelledCount, Is.EqualTo(1));
             Assert.That(recorder.CompletedCount, Is.EqualTo(0));
             Assert.That(handle.IsAlive, Is.False);
@@ -147,7 +157,7 @@ namespace EaseChain.Tests
             Assert.That(live.IsAlive, Is.True);
 
             TweenEngine.Update(0.25f);
-            Assert.That(second.Values, Is.EqualTo(new[] { 2.5f }));
+            Assert.That(second.Values, Is.EqualTo(_expected2));
         }
 
         [Test]
@@ -198,7 +208,7 @@ namespace EaseChain.Tests
             Assert.That(innerHandle.IsAlive, Is.True);
 
             TweenEngine.Update(0.25f);
-            Assert.That(inner.Values, Is.EqualTo(new[] { 2.5f }));
+            Assert.That(inner.Values, Is.EqualTo(_expected2));
         }
 
         [Test]
@@ -272,7 +282,7 @@ namespace EaseChain.Tests
 
             TweenEngine.Update(1f);
 
-            Assert.That(recorder.Order, Is.EqualTo(new[] { "first", "second" }));
+            Assert.That(recorder.Order, Is.EqualTo(_expected4));
         }
 
         [Test]
@@ -344,7 +354,7 @@ namespace EaseChain.Tests
             Assert.That(handle.Progress, Is.EqualTo(0f));
             TweenEngine.Update(0.5f);
 
-            Assert.That(recorder.Values, Is.EqualTo(new[] { 7.5f }));
+            Assert.That(recorder.Values, Is.EqualTo(_expected5));
             Assert.That(handle.Progress, Is.EqualTo(0.5f).Within(1e-6f));
         }
 
@@ -365,7 +375,7 @@ namespace EaseChain.Tests
             Tween.Create(0f, 10f, 1f).SetEase(t => t * t).Start(recorder, (v, r) => r.Values.Add(v));
 
             TweenEngine.Update(0.5f);
-            Assert.That(recorder.Values, Is.EqualTo(new[] { 2.5f }));
+            Assert.That(recorder.Values, Is.EqualTo(_expected2));
         }
 
         [Test]
@@ -378,7 +388,7 @@ namespace EaseChain.Tests
             Assert.That(recorder.Values, Is.Empty);
 
             TweenEngine.UpdateUnscaled(0.25f);
-            Assert.That(recorder.Values, Is.EqualTo(new[] { 2.5f }));
+            Assert.That(recorder.Values, Is.EqualTo(_expected2));
         }
 
         [Test]
@@ -388,7 +398,7 @@ namespace EaseChain.Tests
             Tween.Create(0.0, 1.0, 1.0f).Start(values, (v, s) => s.Add(v));
 
             TweenEngine.Update(0.5f);
-            Assert.That(values, Is.EqualTo(new[] { 0.5 }));
+            Assert.That(values, Is.EqualTo(_expected6));
         }
 
         private sealed class CancelThenThrowState
@@ -415,7 +425,7 @@ namespace EaseChain.Tests
 
             Assert.That(handle.IsAlive, Is.False);
             Assert.That(handle.Finish, Is.EqualTo(TweenFinish.Cancelled));
-            Assert.That(cancelled, Is.EqualTo(new[] { "cancelled" }));
+            Assert.That(cancelled, Is.EqualTo(_expected7));
         }
 
         [Test]
@@ -431,8 +441,8 @@ namespace EaseChain.Tests
             cancelled.Cancel();
             TweenEngine.Update(1f);
 
-            Assert.That(completeState, Is.EqualTo(new[] { "completed" }));
-            Assert.That(cancelState, Is.EqualTo(new[] { "cancelled" }));
+            Assert.That(completeState, Is.EqualTo(_expected8));
+            Assert.That(cancelState, Is.EqualTo(_expected7));
             Assert.That(completed.IsAlive, Is.False);
         }
 
@@ -443,7 +453,7 @@ namespace EaseChain.Tests
             Tween.Create(0f, 10f, 1f).Start(v => values.Add(v));
 
             TweenEngine.Update(0.5f);
-            Assert.That(values, Is.EqualTo(new[] { 5f }));
+            Assert.That(values, Is.EqualTo(_expected9));
         }
     }
 }

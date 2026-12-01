@@ -16,8 +16,17 @@ namespace PlayerData.Benchmarks;
 // 同じキーの値にそろえる必要はありません。
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 1, warmupCount: 3, iterationCount: 5)]
-public class EncryptedSaveBackendBenchmarks
+public class EncryptedSaveBackendBenchmarks : IDisposable
 {
+    public void Dispose()
+    {
+        _backend.Dispose();
+    }
+
+    // BenchmarkDotNet はベンチマークインスタンスの Dispose を呼ばないため、後片付けは GlobalCleanup から行う。
+    [GlobalCleanup]
+    public void GlobalCleanup() => Dispose();
+
     private const int FormatVersion = 1;
     private const string DocumentKey = "profile";
 

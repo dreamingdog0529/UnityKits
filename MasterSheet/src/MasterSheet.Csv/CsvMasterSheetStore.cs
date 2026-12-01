@@ -105,7 +105,7 @@ public sealed class CsvMasterSheetStore : IMasterSheetStore
         return Task.FromResult(CsvIO.ReadFile(path, schema.TableName));
     }
 
-    static IReadOnlyList<SheetRow> RemapRows(SheetTable existing, MasterSchema schema)
+    static List<SheetRow> RemapRows(SheetTable existing, MasterSchema schema)
     {
         var indexByHeader = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = 0; i < existing.Headers.Count; i++)

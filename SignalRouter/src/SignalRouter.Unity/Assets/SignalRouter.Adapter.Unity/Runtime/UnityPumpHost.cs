@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using SignalRouter.AdapterSdk;
 
 namespace SignalRouter.Adapter.Unity
@@ -34,6 +35,7 @@ namespace SignalRouter.Adapter.Unity
 
         public bool FrameOpen => _frameOpen;
 
+        [SuppressMessage("Naming", "CA1725", Justification = "引数名は具象クラスの公開 API の一部（名前付き引数と ArgumentNullException.ParamName）であり、互換を保つためインターフェース側の名前には合わせない。")]
         public void Attach(IPumpable pumpable) => _kernel = pumpable ?? throw new ArgumentNullException(nameof(pumpable));
 
         public void Detach() => _kernel = null;

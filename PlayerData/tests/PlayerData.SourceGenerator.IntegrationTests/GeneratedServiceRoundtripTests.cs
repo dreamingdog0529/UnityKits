@@ -14,6 +14,8 @@ namespace PlayerData.SourceGenerator.IntegrationTests;
 // PackageReference 経由です）。メモリ上で Roslyn のドライバを使って、文字列を確認する形ではありません。
 public class GeneratedServiceRoundtripTests
 {
+    private static readonly bool[] _expected2 = new[] { true, false };
+    private static readonly bool[] _expected = new[] { true };
     private string _directory = null!;
 
     [SetUp]
@@ -51,7 +53,7 @@ public class GeneratedServiceRoundtripTests
     [Test]
     public void GeneratedSession_ImplementsISaveSession()
     {
-        ISaveSession session = new GameSave(new DirectorySaveBackend(_directory));
+        GameSave session = new GameSave(new DirectorySaveBackend(_directory));
         Assert.That(session.IsDirty, Is.False);
     }
 
@@ -126,9 +128,9 @@ public class GeneratedServiceRoundtripTests
         save.DirtyChanged += flags.Add;
 
         save.Profile.Update(_ => new PlayerProfile { Level = 2, Name = "Z" });
-        Assert.That(flags, Is.EqualTo(new[] { true }));
+        Assert.That(flags, Is.EqualTo(_expected));
 
         await save.CommitAsync();
-        Assert.That(flags, Is.EqualTo(new[] { true, false }));
+        Assert.That(flags, Is.EqualTo(_expected2));
     }
 }

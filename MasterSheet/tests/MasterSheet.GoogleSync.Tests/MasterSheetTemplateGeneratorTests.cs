@@ -12,6 +12,8 @@ namespace MasterSheet.GoogleSync.Tests;
 
 public class MasterSheetTemplateGeneratorTests
 {
+    private static readonly string[] _expected = new[] { "Unit", "Magic" };
+
     [Test]
     public void BuildHeaderNote_PrimaryKeyFieldWithDescriptionAndExample_IncludesFieldIdentifierAndMetadata()
     {
@@ -74,7 +76,7 @@ public class MasterSheetTemplateGeneratorTests
 
         Assert.That(request, Is.Not.Null);
         Assert.That(request!.Rule.Condition.Type, Is.EqualTo("ONE_OF_LIST"));
-        Assert.That(request.Rule.Condition.Values.Select(v => v.UserEnteredValue), Is.EqualTo(new[] { "Unit", "Magic" }));
+        Assert.That(request.Rule.Condition.Values.Select(v => v.UserEnteredValue), Is.EqualTo(_expected));
         Assert.That(request.Rule.ShowCustomUi, Is.True);
         Assert.That(request.Rule.Strict, Is.True);
         Assert.That(request.Range.SheetId, Is.EqualTo(123));
@@ -179,7 +181,7 @@ public class MasterSheetTemplateGeneratorTests
     [Test]
     public void BuildDataValidationRequest_CombinedSourcesContainingUiKind_Throws()
     {
-        var field = CreateField("Type", "SampleType (Unit/Magic)", new MasterFieldValidation(new[] { new MasterFieldValidationSource(MasterFieldValidationKind.OneOfList, choices: new[] { "Unit", "Magic" }), new MasterFieldValidationSource(MasterFieldValidationKind.NotBlank) }));
+        var field = CreateField("Type", "SampleType (Unit/Magic)", new MasterFieldValidation(new[] { new MasterFieldValidationSource(MasterFieldValidationKind.OneOfList, choices: _expected), new MasterFieldValidationSource(MasterFieldValidationKind.NotBlank) }));
 
         Assert.Throws<ArgumentException>(() => MasterSheetTemplateGenerator.BuildDataValidationRequest(field, sheetId: 0, columnIndex: 2, startDataRowIndex: 1, endDataRowIndex: 100));
     }
@@ -259,7 +261,7 @@ public class MasterSheetTemplateGeneratorTests
         var typeRequest = requests[0];
         Assert.That(typeRequest.SetDataValidation, Is.Not.Null);
         Assert.That(typeRequest.SetDataValidation!.Rule.Condition.Type, Is.EqualTo("ONE_OF_LIST"));
-        Assert.That(typeRequest.SetDataValidation.Rule.Condition.Values.Select(v => v.UserEnteredValue), Is.EqualTo(new[] { "Unit", "Magic" }));
+        Assert.That(typeRequest.SetDataValidation.Rule.Condition.Values.Select(v => v.UserEnteredValue), Is.EqualTo(_expected));
         Assert.That(typeRequest.SetDataValidation.Range.SheetId, Is.EqualTo(42));
         Assert.That(typeRequest.SetDataValidation.Range.StartColumnIndex, Is.EqualTo(typeColumnIndex));
         Assert.That(typeRequest.SetDataValidation.Range.EndColumnIndex, Is.EqualTo(typeColumnIndex + 1));
@@ -487,7 +489,7 @@ public class MasterSheetTemplateGeneratorTests
 
     static readonly string[] _conditionalFormatFixtureHeader = { nameof(ConditionalFormatFixture.Id), nameof(ConditionalFormatFixture.Name), nameof(ConditionalFormatFixture.Memo), nameof(ConditionalFormatFixture.Cost), nameof(ConditionalFormatFixture.IsEnabled) };
 
-    class ConditionalFormatFixture
+    sealed class ConditionalFormatFixture
     {
         [PrimaryKey]
         public int Id { get; init; }
@@ -504,14 +506,14 @@ public class MasterSheetTemplateGeneratorTests
         public bool IsEnabled { get; init; }
     }
 
-    class ConditionalFormatRangedKeyFixture
+    sealed class ConditionalFormatRangedKeyFixture
     {
         [PrimaryKey]
         [MasterRange(1, 9999)]
         public int Id { get; init; }
     }
 
-    class ConditionalFormatEnumFixture
+    sealed class ConditionalFormatEnumFixture
     {
         public string First { get; init; } = string.Empty;
 
@@ -520,13 +522,13 @@ public class MasterSheetTemplateGeneratorTests
         public SampleType Type { get; init; }
     }
 
-    class ConditionalFormatRequiredWithoutKeyFixture
+    sealed class ConditionalFormatRequiredWithoutKeyFixture
     {
         [MasterRequired]
         public string Name { get; init; } = string.Empty;
     }
 
-    class ConditionalFormatPatternAndDateFixture
+    sealed class ConditionalFormatPatternAndDateFixture
     {
         [MasterPattern("^[A-Z]+$")]
         public string Code { get; init; } = string.Empty;
@@ -534,7 +536,7 @@ public class MasterSheetTemplateGeneratorTests
         public DateTime CreatedAt { get; init; }
     }
 
-    class ReferenceChildFixture
+    sealed class ReferenceChildFixture
     {
         [PrimaryKey]
         public int Id { get; init; }

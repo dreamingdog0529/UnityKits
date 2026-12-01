@@ -6,7 +6,7 @@ namespace EaseChain.Tests
     [TestFixture]
     public class EasingTests
     {
-        private static readonly Ease[] _allEases = (Ease[])Enum.GetValues(typeof(Ease));
+        private static readonly Ease[] _allEases = Enum.GetValues<Ease>();
 
         [Test]
         public void ThereAre31Eases()

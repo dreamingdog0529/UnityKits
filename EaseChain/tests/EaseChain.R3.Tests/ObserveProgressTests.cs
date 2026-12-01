@@ -8,11 +8,15 @@ namespace EaseChain.Tests
     [TestFixture]
     public class ObserveProgressTests
     {
+        private static readonly float[] _expected3 = new[] { 0.25f, 1f };
+        private static readonly float[] _expected2 = new[] { 0.25f };
+        private static readonly float[] _expected = new[] { 0.25f, 0.5f, 0.75f, 1f };
+
         private sealed class TestObserver : Observer<float>
         {
             public readonly List<float> Values = new List<float>();
             public Result? Completion;
-            public Exception Error;
+            public Exception? Error;
 
             protected override void OnNextCore(float value)
             {
@@ -62,7 +66,7 @@ namespace EaseChain.Tests
                 TweenEngine.Update(0.25f);
             }
 
-            Assert.That(observer.Values, Is.EqualTo(new[] { 0.25f, 0.5f, 0.75f, 1f }));
+            Assert.That(observer.Values, Is.EqualTo(_expected));
             Assert.That(observer.Completion, Is.EqualTo(Result.Success));
             Assert.That(observer.Error, Is.Null);
         }
@@ -78,7 +82,7 @@ namespace EaseChain.Tests
                 handle.Cancel();
             }
 
-            Assert.That(observer.Values, Is.EqualTo(new[] { 0.25f }));
+            Assert.That(observer.Values, Is.EqualTo(_expected2));
             Assert.That(observer.Completion, Is.EqualTo(Result.Success));
             Assert.That(observer.Error, Is.Null);
         }
@@ -95,7 +99,7 @@ namespace EaseChain.Tests
             TweenEngine.Update(0.25f);
             TweenEngine.Update(0.5f);
 
-            Assert.That(observer.Values, Is.EqualTo(new[] { 0.25f }));
+            Assert.That(observer.Values, Is.EqualTo(_expected2));
             Assert.That(observer.Completion, Is.Null);
         }
 
@@ -125,7 +129,7 @@ namespace EaseChain.Tests
                 TweenEngine.Update(0.25f);
             }
 
-            Assert.That(observer.Values, Is.EqualTo(new[] { 0.25f, 1f }));
+            Assert.That(observer.Values, Is.EqualTo(_expected3));
             Assert.That(observer.Completion, Is.EqualTo(Result.Success));
         }
     }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Codec.Recording;
 using SignalRouter.Contracts;
@@ -175,6 +176,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         }
     }
 
+    [SuppressMessage("Performance", "CA1510", Justification = "ArgumentNullException.ThrowIfNull は Unity の .NET Standard 2.1 プロファイルに存在しないため、明示的な throw を使う。")]
     public sealed class CatalogReplayEnvironmentFactory : IReplayEnvironmentFactory
     {
         private readonly IReadOnlyList<ManifestEntry> _manifest;

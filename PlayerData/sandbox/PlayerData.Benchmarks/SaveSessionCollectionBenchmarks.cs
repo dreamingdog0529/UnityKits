@@ -1,3 +1,5 @@
+using System;
+using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
 using PlayerData.Documents;
 using PlayerData.Sessions;
@@ -18,8 +20,18 @@ namespace PlayerData.Benchmarks;
 // プロセスを複数回起動して平均を取ることで、それをならしています。
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 3, warmupCount: 3, iterationCount: 5)]
-public class SaveSessionCollectionBenchmarks
+public class SaveSessionCollectionBenchmarks : IAsyncDisposable
 {
+    public async ValueTask DisposeAsync()
+    {
+        await _session50.DisposeAsync();
+        await _session200.DisposeAsync();
+    }
+
+    // BenchmarkDotNet はベンチマークインスタンスの DisposeAsync を呼ばないため、後片付けは GlobalCleanup から行う。
+    [GlobalCleanup]
+    public async Task GlobalCleanup() => await DisposeAsync();
+
     private const int SeedCountSmall = 50;
     private const int SeedCountLarge = 200;
 

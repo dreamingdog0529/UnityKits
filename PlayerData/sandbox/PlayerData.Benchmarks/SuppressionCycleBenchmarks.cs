@@ -1,3 +1,5 @@
+using System;
+using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
 using PlayerData.Documents;
 using PlayerData.Sessions;
@@ -14,8 +16,17 @@ namespace PlayerData.Benchmarks;
 // ばらつきに効果が埋もれてしまうことがあります。launchCount 3 で、別プロセスの平均を取ります。
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 3, warmupCount: 5, iterationCount: 10)]
-public class SuppressionCycleBenchmarks
+public class SuppressionCycleBenchmarks : IAsyncDisposable
 {
+    public async ValueTask DisposeAsync()
+    {
+        await _session.DisposeAsync();
+    }
+
+    // BenchmarkDotNet はベンチマークインスタンスの DisposeAsync を呼ばないため、後片付けは GlobalCleanup から行う。
+    [GlobalCleanup]
+    public async Task GlobalCleanup() => await DisposeAsync();
+
     private const int BurstSize = 8;
 
     private SaveSession _session = null!;

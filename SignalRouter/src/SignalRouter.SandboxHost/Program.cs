@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using SignalRouter.Adapter.Unity;
@@ -24,7 +25,7 @@ for (var i = 0; i < args.Length; i++)
             storeDir = args[++i];
             break;
         case "--frame-ms" when i + 1 < args.Length:
-            frameMilliseconds = int.Parse(args[++i]);
+            frameMilliseconds = int.Parse(args[++i], CultureInfo.InvariantCulture);
             break;
         default:
             Console.Error.WriteLine("Unknown argument: " + args[i]);

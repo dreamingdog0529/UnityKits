@@ -1,6 +1,6 @@
-### 新しいルール
+### New Rules
 
-ルール ID | カテゴリ | 深刻度 | メモ
+Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 PD0001 | PlayerData.SourceGenerator | Error | ドキュメントの型に [MemoryPackable(GenerateType.VersionTolerant)] が付いていません
 PD0002 | PlayerData.SourceGenerator | Error | コレクションのエンティティには [PlayerDataKey] メンバーがちょうど 1 つ必要です
