@@ -1165,8 +1165,9 @@ namespace SignalRouter.Kernel
             {
                 materialization = MaterializeRecord(KernelRecordDescriptor(), new ObservationBudget(Math.Min(_pumpObservationBytesRemaining, _options.MaxMaterializationBytes), Math.Min(_pumpObservationNodesRemaining, _options.MaxMaterializationNodes)), out projection);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                _options.Logger.LogException(ex);
                 // 投げるコーデックで失敗するのは診断レーンだけです。ギャップが記録され、
                 // リビジョンは飛ばされます（このリビジョンでは恒久的です）。
                 Emit(EventKind.StateTransition, EventCausation.None, detailCode: "CheckpointUnavailable");
