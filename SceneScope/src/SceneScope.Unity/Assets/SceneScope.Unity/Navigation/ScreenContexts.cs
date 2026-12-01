@@ -1,4 +1,3 @@
-#nullable enable
 namespace SceneScope.Navigation
 {
     /// <summary>画面インスタンスの生成時にファクトリへ渡る情報</summary>

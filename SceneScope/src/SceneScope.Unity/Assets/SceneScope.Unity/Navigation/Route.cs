@@ -1,4 +1,3 @@
-#nullable enable
 namespace SceneScope.Navigation
 {
     /// <summary>画面遷移の行き先と、その画面への入力を表す型の基底</summary>
