@@ -8,14 +8,19 @@ namespace MasterSheet.Core.Tests;
 
 public class MasterImportTests
 {
+    private static readonly string[] _namespaceName = new[] { "Id", "Value", "Name" };
+    private static readonly string[] _expected3 = new[] { "Unique id", "Display name" };
+    private static readonly string[] _expected2 = new[] { "Id", "Name" };
+    private static readonly string[] _expected = new[] { "Id", "Name", "Value" };
+
     [Test]
     public void FromRecordType_SampleMaster_BuildsSchemaWithMemoryTableNameAndColumns()
     {
         var schema = MasterSchemaFactory.FromRecordType<SampleMaster>();
 
         Assert.That(schema.TableName, Is.EqualTo("sample_master"));
-        Assert.That(schema.ColumnNames, Is.EqualTo(new[] { "Id", "Name", "Value" }));
-        Assert.That(schema.HeaderLabels, Is.EqualTo(new[] { "Id", "Name", "Value" }));
+        Assert.That(schema.ColumnNames, Is.EqualTo(_expected));
+        Assert.That(schema.HeaderLabels, Is.EqualTo(_expected));
         Assert.That(schema.Columns[0].IsPrimaryKey, Is.True);
         Assert.That(schema.Fingerprint, Is.Not.Empty);
     }
@@ -25,8 +30,8 @@ public class MasterImportTests
     {
         var schema = MasterSchemaFactory.FromRecordType<DescribedMaster>();
 
-        Assert.That(schema.ColumnNames, Is.EqualTo(new[] { "Id", "Name" }));
-        Assert.That(schema.HeaderLabels, Is.EqualTo(new[] { "Unique id", "Display name" }));
+        Assert.That(schema.ColumnNames, Is.EqualTo(_expected2));
+        Assert.That(schema.HeaderLabels, Is.EqualTo(_expected3));
 
         var table = SheetTable.FromRawRows(
             schema.TableName,
@@ -205,7 +210,7 @@ public class MasterImportTests
     public void GeneratedSheetHelper_ExposesSchemaAndParseAll()
     {
         Assert.That(SampleMasterSheet.TableName, Is.EqualTo("sample_master"));
-        Assert.That(SampleMasterSheet.ColumnNames, Is.EqualTo(new[] { "Id", "Name", "Value" }));
+        Assert.That(SampleMasterSheet.ColumnNames, Is.EqualTo(_expected));
 
         var table = SheetTable.FromRawRows(
             SampleMasterSheet.TableName,
@@ -241,7 +246,7 @@ public class MasterImportTests
     public void Fingerprint_ChangesWhenColumnOrValidationChanges()
     {
         var baseSchema = MasterSchemaFactory.FromRecordType<SampleMaster>();
-        var otherOrder = MasterSchemaFactory.FromRecordType(typeof(SampleMaster), columnNames: new[] { "Id", "Value", "Name" });
+        var otherOrder = MasterSchemaFactory.FromRecordType<SampleMaster>(columnNames: _namespaceName);
 
         Assert.That(otherOrder.Fingerprint, Is.Not.EqualTo(baseSchema.Fingerprint));
         Assert.That(baseSchema.Fingerprint, Is.EqualTo(MasterSchemaFactory.FromRecordType<SampleMaster>().Fingerprint));

@@ -46,7 +46,7 @@ public static class GoogleCredentialFactory
         return await GoogleOAuthClientAuth.AuthorizeAsync(options.OAuthClientSecretPath!, options.TokenStoreDirectory!, cancellationToken, options.UserId, scopes).ConfigureAwait(false);
     }
 
-    static ICredential CreateServiceAccount(GoogleAuthOptions options, string[] scopes)
+    static GoogleCredential CreateServiceAccount(GoogleAuthOptions options, string[] scopes)
     {
         if (string.IsNullOrWhiteSpace(options.ServiceAccountJsonPath))
         {

@@ -115,7 +115,7 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
         return SheetTable.FromRawRows(schema.TableName, ConvertSerialDates(raw, schema));
     }
 
-    static IReadOnlyList<SheetRow> RemapRows(SheetTable existing, MasterSchema schema)
+    static List<SheetRow> RemapRows(SheetTable existing, MasterSchema schema)
     {
         var indexByHeader = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = 0; i < existing.Headers.Count; i++)

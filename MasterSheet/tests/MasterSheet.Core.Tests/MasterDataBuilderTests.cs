@@ -7,6 +7,8 @@ namespace MasterSheet.Core.Tests;
 
 public class MasterDataBuilderTests
 {
+    private static readonly string[] _expected = new[] { "noop_a", "sample_master", "noop_b" };
+
     static List<SampleMaster> CreateSampleRows() =>
         new()
         {
@@ -95,7 +97,7 @@ public class MasterDataBuilderTests
             }
         });
 
-        Assert.That(invocationOrder, Is.EqualTo(new[] { "noop_a", "sample_master", "noop_b" }));
+        Assert.That(invocationOrder, Is.EqualTo(_expected));
 
         var database = new MemoryDatabase(binary);
         Assert.That(database.SampleMasterTable.FindById(1).Name, Is.EqualTo("Alpha"));

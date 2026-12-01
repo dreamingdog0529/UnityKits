@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -28,7 +29,7 @@ public class MasterSheetGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var generated = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("ItemMaster.MasterSheet.g.cs"));
+        var generated = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("ItemMaster.MasterSheet.g.cs", StringComparison.Ordinal));
         Assert.That(generated, Is.Not.Null);
         var text = generated!.GetText().ToString();
         Assert.That(text, Does.Contain("namespace Sample"));
@@ -187,7 +188,7 @@ public class MasterSheetGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var generated = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs"));
+        var generated = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs", StringComparison.Ordinal));
         Assert.That(generated, Is.Not.Null);
         var text = generated!.GetText().ToString();
         Assert.That(text, Does.Contain("MasterFieldValidationKind.Reference"));
@@ -223,7 +224,7 @@ public class MasterSheetGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics.Select(d => d.Id), Does.Contain("MS0004"));
-        Assert.That(generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs")), Is.False);
+        Assert.That(generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs", StringComparison.Ordinal)), Is.False);
     }
 
     [Test]
@@ -255,7 +256,7 @@ public class MasterSheetGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics.Select(d => d.Id), Does.Contain("MS0004"));
-        Assert.That(generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs")), Is.False);
+        Assert.That(generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs", StringComparison.Ordinal)), Is.False);
     }
 
     [Test]
@@ -291,7 +292,7 @@ public class MasterSheetGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics.Select(d => d.Id), Does.Contain("MS0004"));
-        Assert.That(generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs")), Is.False);
+        Assert.That(generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs", StringComparison.Ordinal)), Is.False);
     }
 
     [Test]
@@ -324,7 +325,7 @@ public class MasterSheetGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics.Select(d => d.Id), Does.Contain("MS0004"));
-        Assert.That(generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs")), Is.False);
+        Assert.That(generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSheet.g.cs", StringComparison.Ordinal)), Is.False);
     }
 
     static (System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics, System.Collections.Immutable.ImmutableArray<SyntaxTree> GeneratedTrees) RunGenerator(string additionalSource)

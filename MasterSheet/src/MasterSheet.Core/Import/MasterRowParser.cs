@@ -22,7 +22,7 @@ public static class MasterRowParser
         object instance;
         try
         {
-            instance = Activator.CreateInstance(typeof(T)) ?? throw new InvalidOperationException($"Could not create instance of '{typeof(T)}'.");
+            instance = Activator.CreateInstance<T>() ?? throw new InvalidOperationException($"Could not create instance of '{typeof(T)}'.");
         }
         catch (Exception ex)
         {

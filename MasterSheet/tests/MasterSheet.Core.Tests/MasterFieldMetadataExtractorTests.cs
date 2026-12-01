@@ -9,6 +9,9 @@ namespace MasterSheet.Core.Tests;
 
 public class MasterFieldMetadataExtractorTests
 {
+    private static readonly string[] _expected = new[] { "A", "B" };
+    private static readonly string[] _columnNames = new[] { "NoSuchProperty" };
+
     [Test]
     public void Extract_SampleMaster_ReturnsMetadataInColumnOrderWithAttributeValues()
     {
@@ -29,7 +32,7 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_UnknownColumnName_Throws()
     {
-        Assert.Throws<ArgumentException>(() => MasterFieldMetadataExtractor.Extract(typeof(MetadataSampleMaster), new[] { "NoSuchProperty" }));
+        Assert.Throws<ArgumentException>(() => MasterFieldMetadataExtractor.Extract(typeof(MetadataSampleMaster), _columnNames));
     }
 
     [Test]
@@ -66,7 +69,7 @@ public class MasterFieldMetadataExtractorTests
         Assert.That(validation, Is.Not.Null);
         Assert.That(validation!.Sources.Count, Is.EqualTo(1));
         Assert.That(validation.Sources[0].Kind, Is.EqualTo(MasterFieldValidationKind.OneOfList));
-        Assert.That(validation.Sources[0].Choices, Is.EqualTo(Enum.GetNames(typeof(SampleStatus))));
+        Assert.That(validation.Sources[0].Choices, Is.EqualTo(Enum.GetNames<SampleStatus>()));
         Assert.That(validation.Hint, Is.Null);
     }
 
@@ -114,7 +117,7 @@ public class MasterFieldMetadataExtractorTests
         Assert.That(validation, Is.Not.Null);
         Assert.That(validation!.Sources.Count, Is.EqualTo(1));
         Assert.That(validation.Sources[0].Kind, Is.EqualTo(MasterFieldValidationKind.OneOfList));
-        Assert.That(validation.Sources[0].Choices, Is.EqualTo(new[] { "A", "B" }));
+        Assert.That(validation.Sources[0].Choices, Is.EqualTo(_expected));
     }
 
     [Test]
@@ -313,7 +316,7 @@ public class MasterFieldMetadataExtractorTests
         Magic,
     }
 
-    class MetadataSampleMaster
+    sealed class MetadataSampleMaster
     {
         [PrimaryKey]
         [MasterDescription("Unique identifier for the sample", Example = "1")]
@@ -332,7 +335,7 @@ public class MasterFieldMetadataExtractorTests
         public static readonly string[] ColumnNames = { nameof(Id), nameof(Name), nameof(Type), nameof(Cost) };
     }
 
-    class RecordWithoutAttribute
+    sealed class RecordWithoutAttribute
     {
         public string PlainField { get; init; } = string.Empty;
     }
@@ -343,7 +346,7 @@ public class MasterFieldMetadataExtractorTests
         Inactive,
     }
 
-    class RecordWithValidationFields
+    sealed class RecordWithValidationFields
     {
         public SampleStatus Status { get; init; }
 
@@ -369,20 +372,20 @@ public class MasterFieldMetadataExtractorTests
         public List<int> NumberList { get; init; } = new();
     }
 
-    class RecordWithConflictingTypeDrivenAndExplicitAttribute
+    sealed class RecordWithConflictingTypeDrivenAndExplicitAttribute
     {
         [MasterChoices("Active", "Inactive")]
         public SampleStatus Status { get; init; }
     }
 
-    class RecordWithMultipleExplicitAttributes
+    sealed class RecordWithMultipleExplicitAttributes
     {
         [MasterRange(1, 10)]
         [MasterPattern("^[0-9]+$")]
         public string Value { get; init; } = string.Empty;
     }
 
-    class RecordWithKeyAndRequiredFields
+    sealed class RecordWithKeyAndRequiredFields
     {
         [PrimaryKey]
         public int Id { get; init; }
@@ -397,7 +400,7 @@ public class MasterFieldMetadataExtractorTests
         public int RequiredNumber { get; init; }
     }
 
-    class RecordWithHintFields
+    sealed class RecordWithHintFields
     {
         [MasterHint("Please select a kind")]
         public SampleStatus Status { get; init; }
@@ -406,7 +409,7 @@ public class MasterFieldMetadataExtractorTests
         public int PlainNumber { get; init; }
     }
 
-    class RecordWithUiKindConflicts
+    sealed class RecordWithUiKindConflicts
     {
         [MasterRequired]
         public SampleStatus RequiredStatus { get; init; }
@@ -416,31 +419,31 @@ public class MasterFieldMetadataExtractorTests
         public string KeyedChoice { get; init; } = string.Empty;
     }
 
-    class NotAMemoryTableTarget
+    sealed class NotAMemoryTableTarget
     {
         [PrimaryKey]
         public int Id { get; init; }
     }
 
-    class RecordReferencingNonMemoryTable
+    sealed class RecordReferencingNonMemoryTable
     {
         [MasterReference(typeof(NotAMemoryTableTarget))]
         public int TargetId { get; init; }
     }
 
-    class RecordReferencingTargetWithTwoPrimaryKeys
+    sealed class RecordReferencingTargetWithTwoPrimaryKeys
     {
         [MasterReference(typeof(TargetWithTwoPrimaryKeys))]
         public int TargetId { get; init; }
     }
 
-    class RecordReferencingTargetWithMismatchedKeyType
+    sealed class RecordReferencingTargetWithMismatchedKeyType
     {
         [MasterReference(typeof(TargetWithStringPrimaryKey))]
         public int TargetId { get; init; }
     }
 
-    class RecordWithReferenceAndRequired
+    sealed class RecordWithReferenceAndRequired
     {
         [MasterReference(typeof(RefParentMaster))]
         [MasterRequired]

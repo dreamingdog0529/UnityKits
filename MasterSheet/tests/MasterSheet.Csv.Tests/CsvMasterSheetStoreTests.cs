@@ -7,6 +7,8 @@ namespace MasterSheet.Csv.Tests;
 
 public class CsvMasterSheetStoreTests
 {
+    private static readonly string[] _expected2 = new[] { "1", "Hello, World", "3" };
+    private static readonly string[] _expected = new[] { "Id", "Name", "Value" };
     string _tempDir = null!;
 
     [SetUp]
@@ -50,7 +52,7 @@ public class CsvMasterSheetStoreTests
 
         Assert.That(msg, Does.Contain("Value"));
         var table = await store.DownloadAsync(SampleMasterSheet.Schema);
-        Assert.That(table.Headers, Is.EqualTo(new[] { "Id", "Name", "Value" }));
+        Assert.That(table.Headers, Is.EqualTo(_expected));
         Assert.That(table.Rows.Count, Is.EqualTo(1));
         Assert.That(table.Rows[0][0].Text, Is.EqualTo("1"));
         Assert.That(table.Rows[0][1].Text, Is.EqualTo("Alpha"));
@@ -82,7 +84,7 @@ public class CsvMasterSheetStoreTests
         await store.EnsureTemplateAsync(SampleMasterSheet.Schema, EnsureTemplateOptions.Rebuild);
 
         var table = await store.DownloadAsync(SampleMasterSheet.Schema);
-        Assert.That(table.Headers, Is.EqualTo(new[] { "Id", "Name", "Value" }));
+        Assert.That(table.Headers, Is.EqualTo(_expected));
         var records = SampleMasterSheet.ParseAll(table);
         Assert.That(records[0].Id, Is.EqualTo(1));
         Assert.That(records[0].Name, Is.EqualTo("Alpha"));
@@ -92,7 +94,7 @@ public class CsvMasterSheetStoreTests
     public void CsvIO_EscapesQuotedFields()
     {
         var line = CsvIO.ParseLine("1,\"Hello, World\",3");
-        Assert.That(line, Is.EqualTo(new[] { "1", "Hello, World", "3" }));
+        Assert.That(line, Is.EqualTo(_expected2));
         Assert.That(CsvIO.Escape("a,b"), Is.EqualTo("\"a,b\""));
     }
 }

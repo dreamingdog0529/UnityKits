@@ -10,6 +10,13 @@ namespace MasterSheet.GoogleSync.Tests;
 
 public class GoogleSheetsStoreTests
 {
+    private static readonly string?[] _expected6 = new string?[] { "1", "Alpha" };
+    private static readonly string[] _expected5 = new[] { "Unique id", "Display name" };
+    private static readonly string?[] _expected4 = new string?[] { "2", "Beta", "" };
+    private static readonly string?[] _expected3 = new string?[] { "1", "Alpha", "" };
+    private static readonly string[] _expected2 = new[] { "Id", "Name", "Price" };
+    private static readonly string[] _expected = new[] { "Id", "Name" };
+
     static MasterSchema CreateSchema(params string[] columns) => CreateSchemaWithDescriptions(columns.Select(c => (c, string.Empty)).ToArray());
 
     static MasterSchema CreateSchemaWithDescriptions(params (string name, string description)[] columns)
@@ -38,7 +45,7 @@ public class GoogleSheetsStoreTests
         Assert.That(fake.BatchUpdateCount, Is.GreaterThan(0));
 
         var table = await store.DownloadAsync(schema);
-        Assert.That(table.Headers, Is.EqualTo(new[] { "Id", "Name" }));
+        Assert.That(table.Headers, Is.EqualTo(_expected));
     }
 
     [Test]
@@ -104,7 +111,7 @@ public class GoogleSheetsStoreTests
 
         Assert.That(message, Does.Contain("appended"));
         var table = await store.DownloadAsync(schema);
-        Assert.That(table.Headers, Is.EqualTo(new[] { "Id", "Name", "Price" }));
+        Assert.That(table.Headers, Is.EqualTo(_expected2));
     }
 
     [Test]
@@ -139,7 +146,7 @@ public class GoogleSheetsStoreTests
 
         Assert.That(message, Does.Contain("item_master"));
         var table = await store.DownloadAsync(schema);
-        Assert.That(table.Headers, Is.EqualTo(new[] { "Id", "Name" }));
+        Assert.That(table.Headers, Is.EqualTo(_expected));
     }
 
     [Test]
@@ -164,10 +171,10 @@ public class GoogleSheetsStoreTests
 
         Assert.That(message, Does.Contain("item_master"));
         var table = await store.DownloadAsync(schema);
-        Assert.That(table.Headers, Is.EqualTo(new[] { "Id", "Name", "Price" }));
+        Assert.That(table.Headers, Is.EqualTo(_expected2));
         Assert.That(table.Rows.Count, Is.EqualTo(2));
-        Assert.That(table.Rows[0].Cells.Select(c => c.Text), Is.EqualTo(new string?[] { "1", "Alpha", "" }));
-        Assert.That(table.Rows[1].Cells.Select(c => c.Text), Is.EqualTo(new string?[] { "2", "Beta", "" }));
+        Assert.That(table.Rows[0].Cells.Select(c => c.Text), Is.EqualTo(_expected3));
+        Assert.That(table.Rows[1].Cells.Select(c => c.Text), Is.EqualTo(_expected4));
     }
 
     [Test]
@@ -190,9 +197,9 @@ public class GoogleSheetsStoreTests
         await store.EnsureTemplateAsync(schema, EnsureTemplateOptions.Rebuild);
 
         var table = await store.DownloadAsync(schema);
-        Assert.That(table.Headers, Is.EqualTo(new[] { "Id", "Name", "Price" }));
+        Assert.That(table.Headers, Is.EqualTo(_expected2));
         Assert.That(table.Rows.Count, Is.EqualTo(1));
-        Assert.That(table.Rows[0].Cells.Select(c => c.Text), Is.EqualTo(new string?[] { "1", "Alpha", "" }));
+        Assert.That(table.Rows[0].Cells.Select(c => c.Text), Is.EqualTo(_expected3));
     }
 
     [Test]
@@ -215,9 +222,9 @@ public class GoogleSheetsStoreTests
         await store.EnsureTemplateAsync(schema, EnsureTemplateOptions.Rebuild);
 
         var table = await store.DownloadAsync(schema);
-        Assert.That(table.Headers, Is.EqualTo(new[] { "Unique id", "Display name" }));
+        Assert.That(table.Headers, Is.EqualTo(_expected5));
         Assert.That(table.Rows.Count, Is.EqualTo(1));
-        Assert.That(table.Rows[0].Cells.Select(c => c.Text), Is.EqualTo(new string?[] { "1", "Alpha" }));
+        Assert.That(table.Rows[0].Cells.Select(c => c.Text), Is.EqualTo(_expected6));
     }
 
     [Test]
@@ -258,7 +265,7 @@ public class GoogleSheetsStoreTests
         await store.EnsureTemplateAsync(schema, new EnsureTemplateOptions { Mode = EnsureTemplateMode.CreateOnly });
 
         var table = await store.DownloadAsync(schema);
-        Assert.That(table.Headers, Is.EqualTo(new[] { "Unique id", "Display name" }));
-        Assert.That(schema.ColumnNames, Is.EqualTo(new[] { "Id", "Name" }));
+        Assert.That(table.Headers, Is.EqualTo(_expected5));
+        Assert.That(schema.ColumnNames, Is.EqualTo(_expected));
     }
 }

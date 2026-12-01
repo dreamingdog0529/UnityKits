@@ -18,7 +18,7 @@
     </PackageReference>
     <PackageReference Include="MasterMemory" Version="3.0.4" />
     <PackageReference Include="MasterMemory.Annotations" Version="3.0.4" />
-    <PackageReference Include="MessagePack" Version="3.1.8" />
+    <PackageReference Include="MessagePack" Version="3.1.10" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MasterSheet.SourceGenerator\MasterSheet.SourceGenerator.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />

@@ -9,6 +9,8 @@ namespace MasterSheet.Csv;
 
 public static class CsvIO
 {
+    private static readonly char[] _anyOf = new[] { ',', '"', '\r', '\n' };
+
     public static SheetTable ReadFile(string path, string sheetName)
     {
         if (!File.Exists(path))
@@ -163,7 +165,7 @@ public static class CsvIO
 
     public static string Escape(string value)
     {
-        if (value.IndexOfAny(new[] { ',', '"', '\r', '\n' }) < 0)
+        if (value.IndexOfAny(_anyOf) < 0)
         {
             return value;
         }

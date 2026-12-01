@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -142,7 +143,7 @@ public sealed class MasterSchema
         var hex = new StringBuilder(16);
         for (var i = 0; i < 8; i++)
         {
-            hex.Append(hash[i].ToString("x2"));
+            hex.Append(hash[i].ToString("x2", CultureInfo.InvariantCulture));
         }
 
         return hex.ToString();
