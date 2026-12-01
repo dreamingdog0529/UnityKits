@@ -8,8 +8,8 @@ namespace SignalRouter.Contracts.Tests;
 /// 凍結された、テストだけの参照モデルです。observation-state.md §3 の完全性の領域の意味を、
 /// 仕様の文章から直接書き写して、<see cref="string.Split(char[])"/> だけで作ってあります。
 /// 本番の <see cref="CompletenessMap"/> や <see cref="FieldPath"/> からは、わざと独立させて
-/// あります。その表現が変わっても、ものさしとして使えるようにするためです
-/// （性能トラックの計画 P0a/P3a）。書き写した仕様の決まりは、こうです。
+/// あります。その表現が変わっても、ものさしとして使えるようにするためです。
+/// 書き写した仕様の決まりは、こうです。
 ///
 /// - 領域は、区間ごとに一致する FieldPath の前半部分です（`nodes/save` は
 /// `nodes/save/attributes/label` を覆いますが、`nodes/save2` は決して覆いません）。

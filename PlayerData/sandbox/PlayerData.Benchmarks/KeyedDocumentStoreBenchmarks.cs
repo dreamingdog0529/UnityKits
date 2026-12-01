@@ -16,7 +16,7 @@ public class KeyedDocumentStoreBenchmarks
 
     private KeyedDocumentStore<string, InventoryItem> _store = null!;
 
-    // IsDirty 専用の、きれいな状態と汚れた状態のストアです（ラウンド2の性能計画 ST-2）。Volatile.Read(_version) と
+    // IsDirty 専用の、きれいな状態と汚れた状態のストアです。Volatile.Read(_version) と
     // Volatile.Read(_cleanVersion) の比較そのものを、このクラスのほかのベンチマークが使う
     // Upsert / TryUpdate / GetOrAdd の呼び出し経路から切り離して測ります。
     private KeyedDocumentStore<string, InventoryItem> _cleanStore = null!;

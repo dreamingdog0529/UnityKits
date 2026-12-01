@@ -112,7 +112,7 @@ public class EncryptedSaveBackendTests
     [Test]
     public async Task ReadAsync_SwappedDocumentCiphertexts_ThrowsSaveTamperDetectedException()
     {
-        // 計画で Decided D2 として挙げられた、ドキュメントの差し替え攻撃への備えです。
+        // ドキュメントの差し替え攻撃への備えです。
         // 暗号化されたデータがどのキーの下に保持されているかを入れ替えたら、検出されなければなりません。
         // ドキュメントのキーが、関連データとして HMAC に結び付けられているためです。
         var plaintextA = MakePlaintext(20);

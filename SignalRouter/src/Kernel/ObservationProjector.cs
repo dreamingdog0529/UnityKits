@@ -37,7 +37,7 @@ namespace SignalRouter.Kernel
     {
         // キャッシュした比較です。集約側は、変更できない入力を並べ直す代わりに
         // 正規の順序を検証するので、プロジェクターは正規の順序で出力でき、
-        // 構築はコピーなしで済みます（plan P3c）。
+        // 構築はコピーなしで済みます。
         private static readonly Comparison<MaterializedAttribute> _attributeOrder = static (left, right) => string.CompareOrdinal(left.Name, right.Name);
 
         private static readonly Comparison<MaterializedCapability> _capabilityOrder = MaterializedCapability.CompareCanonical;

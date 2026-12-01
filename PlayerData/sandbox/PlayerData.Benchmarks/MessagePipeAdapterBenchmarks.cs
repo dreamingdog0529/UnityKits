@@ -7,9 +7,9 @@ using PlayerData.MessagePipe;
 namespace PlayerData.Benchmarks;
 
 // PlayerDataStoreMessagePipeExtensions / PlayerDataCollectionMessagePipeExtensions.PublishChangesTo 経由で、
-// 購読してから破棄するまでの往復を1回分だけ測ります（ラウンド2の性能計画 ST-3 で、ST-4 の基準に
-// なるものです）。[Benchmark] の呼び出し1回が、測りたい仕事の単位です。PublishChangesTo は呼び出しの
-// たびに、ローカル関数の Handler クロージャと、ActionDisposable で包むラムダのクロージャを確保します。
+// 購読してから破棄するまでの往復を1回分だけ測ります。[Benchmark] の呼び出し1回が、
+// 測りたい仕事の単位です。PublishChangesTo は呼び出しのたびに、ローカル関数の Handler
+// クロージャと、ActionDisposable で包むラムダのクロージャを確保します。
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 3, warmupCount: 5, iterationCount: 10)]
 public class MessagePipeAdapterBenchmarks

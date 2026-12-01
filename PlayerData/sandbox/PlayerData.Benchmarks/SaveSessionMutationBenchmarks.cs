@@ -8,7 +8,7 @@ namespace PlayerData.Benchmarks;
 
 // SaveSession につながった DocumentStore / KeyedDocumentStore の変更まわりだけを切り出して測ります
 // （Update / Upsert のみで、CommitAsync やバックエンドへの入出力は含みません）。onMutated や抑制状態の
-// 問い合わせをまとめた変更（ラウンド2の性能計画 ST-1）の効果を、SaveSessionBenchmarks がすでに
+// 問い合わせをまとめた変更の効果を、SaveSessionBenchmarks がすでに
 // カバーしている CommitAsync 側のコストと分けて見るためです。抑制されていない経路
 // （SaveSession.OnMutated が抑制状態を1回だけ問い合わせて PublishDirty を進める経路）も、
 // SuppressNotifications が有効な経路（RaiseChanged が _pendingChange / _pendingChanges に

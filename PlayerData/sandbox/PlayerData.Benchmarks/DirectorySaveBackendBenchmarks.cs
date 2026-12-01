@@ -6,9 +6,8 @@ using PlayerData.Sessions;
 
 namespace PlayerData.Benchmarks;
 
-// 現在の DirectorySaveBackend.BuildManifest / ParseManifest（固定ポインタと BinaryPrimitives を使う形です。
-// PlayerData.Core 側と、計画 202607131429-playerdata-extreme-perf の ST-2 をご覧ください）と、最適化前の
-// 実装を凍結したコピー（MemoryStream と BinaryWriter / BinaryReader を使う形です）を比べます。
+// 現在の DirectorySaveBackend.BuildManifest / ParseManifest（固定ポインタと BinaryPrimitives を使う形です）と、
+// 最適化前の実装を凍結したコピー（MemoryStream と BinaryWriter / BinaryReader を使う形です）を比べます。
 // 古いコードは、比べるための基準としてここに置いているだけです。
 // 本番のコードではなく、この比較の外では使われません。
 [MemoryDiagnoser]

@@ -14,7 +14,7 @@ public class DocumentStoreBenchmarks
     private DocumentStore<PlayerProfile> _store = null!;
     private PlayerProfile _replacement = null!;
 
-    // IsDirty 専用の、きれいな状態と汚れた状態のストアです（ラウンド2の性能計画 ST-2）。Volatile.Read(_version) と
+    // IsDirty 専用の、きれいな状態と汚れた状態のストアです。Volatile.Read(_version) と
     // Volatile.Read(_cleanVersion) の比較そのものを、このクラスのほかのベンチマークが使う
     // Update / Replace の呼び出し経路から切り離して測ります。
     private DocumentStore<PlayerProfile> _cleanStore = null!;
@@ -49,7 +49,7 @@ public class DocumentStoreBenchmarks
     // ここでの updater は、確保済みの `_replacement` をそのまま返すので、自分では何も確保しません。
     // このベンチマークの Allocated がだいたい 0B（Value_Read と同じくらい）なら、Update_WithState の
     // 40B はすべて、PlayerProfile の `with` 式が新しいレコードのインスタンスを作る分であり、
-    // DocumentStore<T> 自身の分ではないことが分かります（計画の ST-3 をご覧ください）。
+    // DocumentStore<T> 自身の分ではないことが分かります。
     [Benchmark]
     public PlayerProfile Update_WithState_UpdaterAllocatesNothing()
     {
