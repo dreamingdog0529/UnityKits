@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using Foundation.Pooling;
 using NUnit.Framework;
@@ -11,26 +12,41 @@ namespace Foundation.Tests
     {
         private sealed class Widget
         {
+            private int _inUse;
+
             public bool WasReturnedToPolicy { get; set; }
+
+            public bool TryMarkInUse()
+            {
+                return Interlocked.CompareExchange(ref _inUse, 1, 0) == 0;
+            }
+
+            public void MarkReturned()
+            {
+                Interlocked.Exchange(ref _inUse, 0);
+            }
         }
 
         private sealed class CountingPolicy : PooledObjectPolicy<Widget>
         {
-            public int CreatedCount { get; private set; }
+            private int _createdCount;
+            private int _returnedCount;
 
-            public int ReturnedCount { get; private set; }
+            public int CreatedCount => _createdCount;
+
+            public int ReturnedCount => _returnedCount;
 
             public bool AcceptReturns { get; set; } = true;
 
             public override Widget Create()
             {
-                CreatedCount++;
+                Interlocked.Increment(ref _createdCount);
                 return new Widget();
             }
 
             public override bool Return(Widget obj)
             {
-                ReturnedCount++;
+                Interlocked.Increment(ref _returnedCount);
                 obj.WasReturnedToPolicy = true;
                 return AcceptReturns;
             }
@@ -186,12 +202,21 @@ namespace Foundation.Tests
         {
             var policy = new CountingPolicy();
             var pool = new ObjectPool<Widget>(policy, 8);
+            int duplicateCheckouts = 0;
 
             Parallel.For(0, 200, _ =>
             {
                 Widget widget = pool.Get();
+                if (!widget.TryMarkInUse())
+                {
+                    Interlocked.Increment(ref duplicateCheckouts);
+                }
+
+                widget.MarkReturned();
                 pool.Return(widget);
             });
+
+            Assert.That(duplicateCheckouts, Is.EqualTo(0));
 
             var retained = new HashSet<Widget>();
             for (int i = 0; i < pool.MaximumRetained; i++)
