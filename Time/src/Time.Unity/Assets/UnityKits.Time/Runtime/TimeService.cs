@@ -12,8 +12,7 @@ namespace UnityKits.Time
 
         public ReadOnlyReactiveProperty<bool> IsGloballyPaused => _isGloballyPaused;
 
-        public ITimeChannelState GetChannel(TimeChannel channel) =>
-            GetOrCreate(channel, null, null);
+        public ITimeChannelState GetChannel(TimeChannel channel) => GetOrCreate(channel, null, null);
 
         public ITimeChannelState CreateChannel(TimeChannel channel, TimeChannel parent)
         {
@@ -28,9 +27,7 @@ namespace UnityKits.Time
             {
                 if (existing.Parent != parent)
                 {
-                    throw new InvalidOperationException(
-                        $"チャンネル '{channel}' の親は作成時に決まっていて、後から変えられません"
-                    );
+                    throw new InvalidOperationException($"チャンネル '{channel}' の親は作成時に決まっていて、後から変えられません");
                 }
 
                 return existing;
@@ -43,17 +40,14 @@ namespace UnityKits.Time
             {
                 if (ancestor.Channel == channel)
                 {
-                    throw new InvalidOperationException(
-                        $"チャンネル '{channel}' の子孫を親にすることはできません（循環します）"
-                    );
+                    throw new InvalidOperationException($"チャンネル '{channel}' の子孫を親にすることはできません（循環します）");
                 }
             }
 
             return GetOrCreate(channel, parent, parentState);
         }
 
-        public float GetDeltaTime(TimeChannel channel) =>
-            GetOrCreate(channel, null, null).DeltaTime.CurrentValue;
+        public float GetDeltaTime(TimeChannel channel) => GetOrCreate(channel, null, null).DeltaTime.CurrentValue;
 
         public void PauseAll() => _isGloballyPaused.Value = true;
 
@@ -93,19 +87,11 @@ namespace UnityKits.Time
         {
             if (float.IsNaN(value) || float.IsInfinity(value) || value < 0f)
             {
-                throw new ArgumentOutOfRangeException(
-                    paramName,
-                    value,
-                    "有限の0以上の値で指定してください"
-                );
+                throw new ArgumentOutOfRangeException(paramName, value, "有限の0以上の値で指定してください");
             }
         }
 
-        private ChannelState GetOrCreate(
-            TimeChannel channel,
-            TimeChannel? parent,
-            ChannelState parentState
-        )
+        private ChannelState GetOrCreate(TimeChannel channel, TimeChannel? parent, ChannelState parentState)
         {
             ValidateName(channel, nameof(channel));
 
@@ -146,9 +132,7 @@ namespace UnityKits.Time
                 _subscriptions.Add(_isPaused.Subscribe(_ => RefreshEffectiveScale()));
                 if (parentState != null)
                 {
-                    _subscriptions.Add(
-                        parentState.EffectiveScale.Subscribe(_ => RefreshEffectiveScale())
-                    );
+                    _subscriptions.Add(parentState.EffectiveScale.Subscribe(_ => RefreshEffectiveScale()));
                 }
             }
 
