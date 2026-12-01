@@ -12,48 +12,7 @@ public class GoogleDownloadReviewFixTests
 {
     static MasterSchema CreateSchema()
     {
-        var cols = new List<MasterColumn>
-        {
-            new(
-                "Id",
-                0,
-                typeof(int),
-                MasterValueType.Int32,
-                "int",
-                true,
-                false,
-                string.Empty,
-                string.Empty,
-                null,
-                null
-            ),
-            new(
-                "Price",
-                1,
-                typeof(double),
-                MasterValueType.Double,
-                "double",
-                false,
-                false,
-                string.Empty,
-                string.Empty,
-                null,
-                null
-            ),
-            new(
-                "At",
-                2,
-                typeof(DateTime),
-                MasterValueType.DateTime,
-                "DateTime",
-                false,
-                false,
-                string.Empty,
-                string.Empty,
-                null,
-                null
-            ),
-        };
+        var cols = new List<MasterColumn> { new("Id", 0, typeof(int), MasterValueType.Int32, "int", true, false, string.Empty, string.Empty, null, null), new("Price", 1, typeof(double), MasterValueType.Double, "double", false, false, string.Empty, string.Empty, null, null), new("At", 2, typeof(DateTime), MasterValueType.DateTime, "DateTime", false, false, string.Empty, string.Empty, null, null) };
         return new MasterSchema("item_master", null, typeof(object), cols);
     }
 
@@ -83,10 +42,7 @@ public class GoogleDownloadReviewFixTests
             Assert.That(table.Rows.Count, Is.EqualTo(1));
             Assert.That(table.Rows[0][0].Text, Is.EqualTo("1"));
             Assert.That(table.Rows[0][1].Text, Is.EqualTo("1234.5"));
-            Assert.That(
-                DateTime.Parse(table.Rows[0][2].Text!, CultureInfo.InvariantCulture),
-                Is.EqualTo(serial)
-            );
+            Assert.That(DateTime.Parse(table.Rows[0][2].Text!, CultureInfo.InvariantCulture), Is.EqualTo(serial));
         }
         finally
         {

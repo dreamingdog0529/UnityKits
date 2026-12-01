@@ -4,19 +4,7 @@ namespace MasterSheet.Core;
 
 public sealed class MasterColumn
 {
-    public MasterColumn(
-        string name,
-        int order,
-        Type clrType,
-        MasterValueType valueType,
-        string typeLabel,
-        bool isPrimaryKey,
-        bool isSecondaryKey,
-        string description,
-        string example,
-        string? hint,
-        MasterFieldValidation? validation
-    )
+    public MasterColumn(string name, int order, Type clrType, MasterValueType valueType, string typeLabel, bool isPrimaryKey, bool isSecondaryKey, string description, string example, string? hint, MasterFieldValidation? validation)
     {
         Name = name ?? throw new ArgumentNullException(nameof(name));
         Order = order;
@@ -55,14 +43,5 @@ public sealed class MasterColumn
 
     public string HeaderLabel => string.IsNullOrWhiteSpace(Description) ? Name : Description;
 
-    public MasterFieldMetadata ToMetadata() =>
-        new(
-            name: Name,
-            description: Description,
-            example: Example,
-            isPrimaryKey: IsPrimaryKey,
-            isSecondaryKey: IsSecondaryKey,
-            typeLabel: TypeLabel,
-            validation: Validation
-        );
+    public MasterFieldMetadata ToMetadata() => new(name: Name, description: Description, example: Example, isPrimaryKey: IsPrimaryKey, isSecondaryKey: IsSecondaryKey, typeLabel: TypeLabel, validation: Validation);
 }

@@ -8,11 +8,7 @@ namespace MasterSheet.Core;
 
 public static class MasterSchemaFactory
 {
-    public static MasterSchema FromRecordType(
-        Type recordType,
-        string? namespaceName = null,
-        IReadOnlyList<string>? columnNames = null
-    )
+    public static MasterSchema FromRecordType(Type recordType, string? namespaceName = null, IReadOnlyList<string>? columnNames = null)
     {
         if (recordType == null)
         {
@@ -25,49 +21,20 @@ public static class MasterSchemaFactory
         for (var i = 0; i < metadata.Count; i++)
         {
             var field = metadata[i];
-            var property = recordType.GetProperty(
-                field.Name,
-                BindingFlags.Public | BindingFlags.Instance
-            )
-                ?? throw new ArgumentException(
-                    $"Property '{field.Name}' was not found on type '{recordType.FullName}'.",
-                    nameof(recordType)
-                );
+            var property = recordType.GetProperty(field.Name, BindingFlags.Public | BindingFlags.Instance) ?? throw new ArgumentException($"Property '{field.Name}' was not found on type '{recordType.FullName}'.", nameof(recordType));
 
-            columns.Add(
-                new MasterColumn(
-                    name: field.Name,
-                    order: i,
-                    clrType: property.PropertyType,
-                    valueType: MapValueType(property.PropertyType),
-                    typeLabel: field.TypeLabel,
-                    isPrimaryKey: field.IsPrimaryKey,
-                    isSecondaryKey: field.IsSecondaryKey,
-                    description: field.Description,
-                    example: field.Example,
-                    hint: field.Validation?.Hint,
-                    validation: field.Validation
-                )
-            );
+            columns.Add(new MasterColumn(name: field.Name, order: i, clrType: property.PropertyType, valueType: MapValueType(property.PropertyType), typeLabel: field.TypeLabel, isPrimaryKey: field.IsPrimaryKey, isSecondaryKey: field.IsSecondaryKey, description: field.Description, example: field.Example, hint: field.Validation?.Hint, validation: field.Validation));
         }
 
         var tableName = ResolveTableName(recordType);
         return new MasterSchema(tableName, namespaceName, recordType, columns);
     }
 
-    public static MasterSchema FromRecordType<T>(
-        string? namespaceName = null,
-        IReadOnlyList<string>? columnNames = null
-    ) => FromRecordType(typeof(T), namespaceName, columnNames);
+    public static MasterSchema FromRecordType<T>(string? namespaceName = null, IReadOnlyList<string>? columnNames = null) => FromRecordType(typeof(T), namespaceName, columnNames);
 
     public static IReadOnlyList<string> InferColumnNames(Type recordType)
     {
-        return recordType
-            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.CanRead && p.GetIndexParameters().Length == 0)
-            .OrderBy(p => p.MetadataToken)
-            .Select(p => p.Name)
-            .ToList();
+        return recordType.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.CanRead && p.GetIndexParameters().Length == 0).OrderBy(p => p.MetadataToken).Select(p => p.Name).ToList();
     }
 
     internal static string ResolveTableName(Type recordType)

@@ -10,41 +10,15 @@ namespace MasterSheet.GoogleSync.Tests;
 
 public class GoogleSheetsStoreTests
 {
-    static MasterSchema CreateSchema(params string[] columns) =>
-        CreateSchemaWithDescriptions(columns.Select(c => (c, string.Empty)).ToArray());
+    static MasterSchema CreateSchema(params string[] columns) => CreateSchemaWithDescriptions(columns.Select(c => (c, string.Empty)).ToArray());
 
-    static MasterSchema CreateSchemaWithDescriptions(
-        params (string name, string description)[] columns
-    )
+    static MasterSchema CreateSchemaWithDescriptions(params (string name, string description)[] columns)
     {
         var cols = new List<MasterColumn>(columns.Length);
         for (var i = 0; i < columns.Length; i++)
         {
             var (name, description) = columns[i];
-            cols.Add(
-                new MasterColumn(
-                    name,
-                    i,
-                    typeof(string),
-                    MasterValueType.String,
-                    "string",
-                    isPrimaryKey: i == 0,
-                    isSecondaryKey: false,
-                    description: description,
-                    example: string.Empty,
-                    hint: null,
-                    validation: i == 0
-                        ? new MasterFieldValidation(
-                            new[]
-                            {
-                                new MasterFieldValidationSource(
-                                    MasterFieldValidationKind.UniqueValue
-                                ),
-                            }
-                        )
-                        : null
-                )
-            );
+            cols.Add(new MasterColumn(name, i, typeof(string), MasterValueType.String, "string", isPrimaryKey: i == 0, isSecondaryKey: false, description: description, example: string.Empty, hint: null, validation: i == 0 ? new MasterFieldValidation(new[] { new MasterFieldValidationSource(MasterFieldValidationKind.UniqueValue) }) : null));
         }
 
         return new MasterSchema("item_master", null, typeof(object), cols);
@@ -58,10 +32,7 @@ public class GoogleSheetsStoreTests
         var store = new GoogleSheetsStore(fake, "ss1");
         var schema = CreateSchema("Id", "Name");
 
-        var message = await store.EnsureTemplateAsync(
-            schema,
-            new EnsureTemplateOptions { Mode = EnsureTemplateMode.CreateOnly }
-        );
+        var message = await store.EnsureTemplateAsync(schema, new EnsureTemplateOptions { Mode = EnsureTemplateMode.CreateOnly });
 
         Assert.That(message, Does.Contain("item_master"));
         Assert.That(fake.BatchUpdateCount, Is.GreaterThan(0));
@@ -86,12 +57,7 @@ public class GoogleSheetsStoreTests
         var store = new GoogleSheetsStore(fake, "ss1");
         var schema = CreateSchema("Id", "Name");
 
-        Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await store.EnsureTemplateAsync(
-                schema,
-                new EnsureTemplateOptions { Mode = EnsureTemplateMode.CreateOnly }
-            )
-        );
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await store.EnsureTemplateAsync(schema, new EnsureTemplateOptions { Mode = EnsureTemplateMode.CreateOnly }));
     }
 
     [Test]
@@ -157,9 +123,7 @@ public class GoogleSheetsStoreTests
         var store = new GoogleSheetsStore(fake, "ss1");
         var schema = CreateSchema("Id", "Name");
 
-        Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await store.EnsureTemplateAsync(schema, EnsureTemplateOptions.Headers)
-        );
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await store.EnsureTemplateAsync(schema, EnsureTemplateOptions.Headers));
     }
 
     [Test]
@@ -167,11 +131,7 @@ public class GoogleSheetsStoreTests
     {
         var fake = new FakeSheetsService();
         fake.SeedSpreadsheet("ss1", "item_master", "other");
-        fake.SeedSheetValues(
-            "ss1",
-            "item_master",
-            new List<IList<object>> { new List<object> { "Old" } }
-        );
+        fake.SeedSheetValues("ss1", "item_master", new List<IList<object>> { new List<object> { "Old" } });
         var store = new GoogleSheetsStore(fake, "ss1");
         var schema = CreateSchema("Id", "Name");
 
@@ -206,14 +166,8 @@ public class GoogleSheetsStoreTests
         var table = await store.DownloadAsync(schema);
         Assert.That(table.Headers, Is.EqualTo(new[] { "Id", "Name", "Price" }));
         Assert.That(table.Rows.Count, Is.EqualTo(2));
-        Assert.That(
-            table.Rows[0].Cells.Select(c => c.Text),
-            Is.EqualTo(new string?[] { "1", "Alpha", "" })
-        );
-        Assert.That(
-            table.Rows[1].Cells.Select(c => c.Text),
-            Is.EqualTo(new string?[] { "2", "Beta", "" })
-        );
+        Assert.That(table.Rows[0].Cells.Select(c => c.Text), Is.EqualTo(new string?[] { "1", "Alpha", "" }));
+        Assert.That(table.Rows[1].Cells.Select(c => c.Text), Is.EqualTo(new string?[] { "2", "Beta", "" }));
     }
 
     [Test]
@@ -238,10 +192,7 @@ public class GoogleSheetsStoreTests
         var table = await store.DownloadAsync(schema);
         Assert.That(table.Headers, Is.EqualTo(new[] { "Id", "Name", "Price" }));
         Assert.That(table.Rows.Count, Is.EqualTo(1));
-        Assert.That(
-            table.Rows[0].Cells.Select(c => c.Text),
-            Is.EqualTo(new string?[] { "1", "Alpha", "" })
-        );
+        Assert.That(table.Rows[0].Cells.Select(c => c.Text), Is.EqualTo(new string?[] { "1", "Alpha", "" }));
     }
 
     [Test]
@@ -266,10 +217,7 @@ public class GoogleSheetsStoreTests
         var table = await store.DownloadAsync(schema);
         Assert.That(table.Headers, Is.EqualTo(new[] { "Unique id", "Display name" }));
         Assert.That(table.Rows.Count, Is.EqualTo(1));
-        Assert.That(
-            table.Rows[0].Cells.Select(c => c.Text),
-            Is.EqualTo(new string?[] { "1", "Alpha" })
-        );
+        Assert.That(table.Rows[0].Cells.Select(c => c.Text), Is.EqualTo(new string?[] { "1", "Alpha" }));
     }
 
     [Test]
@@ -287,48 +235,7 @@ public class GoogleSheetsStoreTests
             }
         );
         var store = new GoogleSheetsStore(fake, "ss1");
-        var cols = new List<MasterColumn>
-        {
-            new(
-                "Id",
-                0,
-                typeof(int),
-                MasterValueType.Int32,
-                "int",
-                true,
-                false,
-                string.Empty,
-                string.Empty,
-                null,
-                null
-            ),
-            new(
-                "At",
-                1,
-                typeof(DateTime),
-                MasterValueType.DateTime,
-                "DateTime",
-                false,
-                false,
-                string.Empty,
-                string.Empty,
-                null,
-                null
-            ),
-            new(
-                "Name",
-                2,
-                typeof(string),
-                MasterValueType.String,
-                "string",
-                false,
-                false,
-                string.Empty,
-                string.Empty,
-                null,
-                null
-            ),
-        };
+        var cols = new List<MasterColumn> { new("Id", 0, typeof(int), MasterValueType.Int32, "int", true, false, string.Empty, string.Empty, null, null), new("At", 1, typeof(DateTime), MasterValueType.DateTime, "DateTime", false, false, string.Empty, string.Empty, null, null), new("Name", 2, typeof(string), MasterValueType.String, "string", false, false, string.Empty, string.Empty, null, null) };
         var schema = new MasterSchema("item_master", null, typeof(object), cols);
 
         await store.EnsureTemplateAsync(schema, EnsureTemplateOptions.Rebuild);
@@ -336,10 +243,7 @@ public class GoogleSheetsStoreTests
         var table = await store.DownloadAsync(schema);
         Assert.That(table.Rows.Count, Is.EqualTo(1));
         Assert.That(table.Rows[0][0].Text, Is.EqualTo("1"));
-        Assert.That(
-            DateTime.Parse(table.Rows[0][1].Text!, CultureInfo.InvariantCulture),
-            Is.EqualTo(DateTime.FromOADate(45000))
-        );
+        Assert.That(DateTime.Parse(table.Rows[0][1].Text!, CultureInfo.InvariantCulture), Is.EqualTo(DateTime.FromOADate(45000)));
         Assert.That(table.Rows[0][2].Text, Is.EqualTo("Alpha"));
     }
 
@@ -351,10 +255,7 @@ public class GoogleSheetsStoreTests
         var store = new GoogleSheetsStore(fake, "ss1");
         var schema = CreateSchemaWithDescriptions(("Id", "Unique id"), ("Name", "Display name"));
 
-        await store.EnsureTemplateAsync(
-            schema,
-            new EnsureTemplateOptions { Mode = EnsureTemplateMode.CreateOnly }
-        );
+        await store.EnsureTemplateAsync(schema, new EnsureTemplateOptions { Mode = EnsureTemplateMode.CreateOnly });
 
         var table = await store.DownloadAsync(schema);
         Assert.That(table.Headers, Is.EqualTo(new[] { "Unique id", "Display name" }));

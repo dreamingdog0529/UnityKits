@@ -41,14 +41,7 @@ public static class SheetTemplateService
         Blue = 0.953f,
     };
 
-    public static async Task<string> CreateSheetAsync(
-        ISheetsService sheets,
-        string spreadsheetId,
-        MasterSchema schema,
-        SheetTemplateOptions? templateOptions,
-        CancellationToken cancellationToken,
-        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null
-    )
+    public static async Task<string> CreateSheetAsync(ISheetsService sheets, string spreadsheetId, MasterSchema schema, SheetTemplateOptions? templateOptions, CancellationToken cancellationToken, IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null)
     {
         if (schema == null)
         {
@@ -65,51 +58,19 @@ public static class SheetTemplateService
         var sheetTitle = schema.TableName;
         var header = schema.HeaderLabels;
 
-        if (
-            await SheetLifecycle
-                .SheetExistsAsync(sheets, spreadsheetId, sheetTitle, cancellationToken)
-                .ConfigureAwait(false)
-        )
+        if (await SheetLifecycle.SheetExistsAsync(sheets, spreadsheetId, sheetTitle, cancellationToken).ConfigureAwait(false))
         {
             throw new InvalidOperationException($"Sheet '{sheetTitle}' already exists.");
         }
 
-        var addSheetRequest = new BatchUpdateSpreadsheetRequest
-        {
-            Requests = new List<Request>
-            {
-                new Request
-                {
-                    AddSheet = new AddSheetRequest
-                    {
-                        Properties = new SheetProperties { Title = sheetTitle },
-                    },
-                },
-            },
-        };
-        var addSheetResponse = await sheets
-            .BatchUpdateAsync(spreadsheetId, addSheetRequest, cancellationToken)
-            .ConfigureAwait(false);
-        var sheetId = addSheetResponse.Replies[0].AddSheet.Properties.SheetId
-            ?? throw new InvalidOperationException(
-                $"Failed to obtain SheetId after adding sheet '{sheetTitle}'."
-            );
+        var addSheetRequest = new BatchUpdateSpreadsheetRequest { Requests = new List<Request> { new Request { AddSheet = new AddSheetRequest { Properties = new SheetProperties { Title = sheetTitle } } } } };
+        var addSheetResponse = await sheets.BatchUpdateAsync(spreadsheetId, addSheetRequest, cancellationToken).ConfigureAwait(false);
+        var sheetId = addSheetResponse.Replies[0].AddSheet.Properties.SheetId ?? throw new InvalidOperationException($"Failed to obtain SheetId after adding sheet '{sheetTitle}'.");
 
         var metadata = schema.ToFieldMetadata();
         var notes = SheetHeaderNoteBuilder.BuildHeaderNotes(metadata);
-        var dataValidationRequests = SheetDataValidationBuilder.BuildRequests(
-            metadata,
-            sheetId,
-            endDataRow,
-            schemasByTableName
-        );
-        var conditionalFormatRequests = SheetConditionalFormatBuilder.BuildRequests(
-            metadata,
-            sheetId,
-            endDataRow,
-            schema.PrimaryKeyColumnIndex,
-            schemasByTableName
-        );
+        var dataValidationRequests = SheetDataValidationBuilder.BuildRequests(metadata, sheetId, endDataRow, schemasByTableName);
+        var conditionalFormatRequests = SheetConditionalFormatBuilder.BuildRequests(metadata, sheetId, endDataRow, schema.PrimaryKeyColumnIndex, schemasByTableName);
 
         var headerRow = new RowData
         {
@@ -120,13 +81,7 @@ public static class SheetTemplateService
                         {
                             UserEnteredValue = new ExtendedValue { StringValue = headerLabel },
                             Note = notes[i],
-                            UserEnteredFormat = new CellFormat
-                            {
-                                BackgroundColorStyle = new ColorStyle
-                                {
-                                    RgbColor = _headerBackgroundColor,
-                                },
-                            },
+                            UserEnteredFormat = new CellFormat { BackgroundColorStyle = new ColorStyle { RgbColor = _headerBackgroundColor } },
                         }
                 )
                 .ToList(),
@@ -177,11 +132,7 @@ public static class SheetTemplateService
                 },
                 new Request
                 {
-                    UpdateBorders = new UpdateBordersRequest
-                    {
-                        Range = headerRange,
-                        Bottom = gridBorder,
-                    },
+                    UpdateBorders = new UpdateBordersRequest { Range = headerRange, Bottom = gridBorder },
                 },
                 new Request
                 {
@@ -200,10 +151,7 @@ public static class SheetTemplateService
                             RowProperties = new BandingProperties
                             {
                                 FirstBandColorStyle = new ColorStyle { RgbColor = _firstBandColor },
-                                SecondBandColorStyle = new ColorStyle
-                                {
-                                    RgbColor = _secondBandColor,
-                                },
+                                SecondBandColorStyle = new ColorStyle { RgbColor = _secondBandColor },
                             },
                         },
                     },
@@ -220,30 +168,15 @@ public static class SheetTemplateService
             updateCellsRequest.Requests.Add(conditionalFormatRequest);
         }
 
-        await sheets
-            .BatchUpdateAsync(spreadsheetId, updateCellsRequest, cancellationToken)
-            .ConfigureAwait(false);
+        await sheets.BatchUpdateAsync(spreadsheetId, updateCellsRequest, cancellationToken).ConfigureAwait(false);
 
-        var readBack = await sheets
-            .GetValuesAsync(spreadsheetId, $"'{sheetTitle}'!A1:Z1", cancellationToken)
-            .ConfigureAwait(false);
-        var readBackHeader =
-            readBack.Values != null && readBack.Values.Count > 0
-                ? string.Join(",", readBack.Values[0])
-                : "(read-back was empty)";
+        var readBack = await sheets.GetValuesAsync(spreadsheetId, $"'{sheetTitle}'!A1:Z1", cancellationToken).ConfigureAwait(false);
+        var readBackHeader = readBack.Values != null && readBack.Values.Count > 0 ? string.Join(",", readBack.Values[0]) : "(read-back was empty)";
 
-        return $"[{sheetTitle}] spreadsheetId={spreadsheetId} sheetId={sheetId} "
-            + $"readBackHeader={readBackHeader} "
-            + $"url=https://docs.google.com/spreadsheets/d/{spreadsheetId}/edit#gid={sheetId}";
+        return $"[{sheetTitle}] spreadsheetId={spreadsheetId} sheetId={sheetId} " + $"readBackHeader={readBackHeader} " + $"url=https://docs.google.com/spreadsheets/d/{spreadsheetId}/edit#gid={sheetId}";
     }
 
-    public static async Task WriteRowsAsync(
-        ISheetsService sheets,
-        string spreadsheetId,
-        MasterSchema schema,
-        IReadOnlyList<SheetRow> rows,
-        CancellationToken cancellationToken
-    )
+    public static async Task WriteRowsAsync(ISheetsService sheets, string spreadsheetId, MasterSchema schema, IReadOnlyList<SheetRow> rows, CancellationToken cancellationToken)
     {
         if (schema == null)
         {
@@ -260,13 +193,9 @@ public static class SheetTemplateService
             return;
         }
 
-        var spreadsheet = await sheets
-            .GetSpreadsheetAsync(spreadsheetId, cancellationToken)
-            .ConfigureAwait(false);
-        var sheet = spreadsheet.Sheets?.FirstOrDefault(s => s.Properties.Title == schema.TableName)
-            ?? throw new InvalidOperationException($"Sheet '{schema.TableName}' was not found.");
-        var sheetId = sheet.Properties.SheetId
-            ?? throw new InvalidOperationException($"SheetId missing for '{schema.TableName}'.");
+        var spreadsheet = await sheets.GetSpreadsheetAsync(spreadsheetId, cancellationToken).ConfigureAwait(false);
+        var sheet = spreadsheet.Sheets?.FirstOrDefault(s => s.Properties.Title == schema.TableName) ?? throw new InvalidOperationException($"Sheet '{schema.TableName}' was not found.");
+        var sheetId = sheet.Properties.SheetId ?? throw new InvalidOperationException($"SheetId missing for '{schema.TableName}'.");
 
         var rowData = new List<RowData>(rows.Count);
         foreach (var row in rows)
@@ -275,14 +204,7 @@ public static class SheetTemplateService
             for (var i = 0; i < schema.Columns.Count; i++)
             {
                 var text = row[i].Text;
-                values.Add(
-                    string.IsNullOrEmpty(text)
-                        ? new CellData()
-                        : new CellData
-                        {
-                            UserEnteredValue = new ExtendedValue { StringValue = text },
-                        }
-                );
+                values.Add(string.IsNullOrEmpty(text) ? new CellData() : new CellData { UserEnteredValue = new ExtendedValue { StringValue = text } });
             }
 
             rowData.Add(new RowData { Values = values });
@@ -310,19 +232,10 @@ public static class SheetTemplateService
                 },
             },
         };
-        await sheets
-            .BatchUpdateAsync(spreadsheetId, request, cancellationToken)
-            .ConfigureAwait(false);
+        await sheets.BatchUpdateAsync(spreadsheetId, request, cancellationToken).ConfigureAwait(false);
     }
 
-    public static async Task<string> AppendColumnsAsync(
-        ISheetsService sheets,
-        string spreadsheetId,
-        MasterSchema schema,
-        int startColumnIndex,
-        SheetTemplateOptions? templateOptions,
-        CancellationToken cancellationToken
-    )
+    public static async Task<string> AppendColumnsAsync(ISheetsService sheets, string spreadsheetId, MasterSchema schema, int startColumnIndex, SheetTemplateOptions? templateOptions, CancellationToken cancellationToken)
     {
         if (schema == null)
         {
@@ -337,13 +250,9 @@ public static class SheetTemplateService
         templateOptions ??= SheetTemplateOptions.Default;
         var endDataRow = templateOptions.EndDataRowIndexExclusive;
 
-        var spreadsheet = await sheets
-            .GetSpreadsheetAsync(spreadsheetId, cancellationToken)
-            .ConfigureAwait(false);
-        var sheet = spreadsheet.Sheets?.FirstOrDefault(s => s.Properties.Title == schema.TableName)
-            ?? throw new InvalidOperationException($"Sheet '{schema.TableName}' was not found.");
-        var sheetId = sheet.Properties.SheetId
-            ?? throw new InvalidOperationException($"SheetId missing for '{schema.TableName}'.");
+        var spreadsheet = await sheets.GetSpreadsheetAsync(spreadsheetId, cancellationToken).ConfigureAwait(false);
+        var sheet = spreadsheet.Sheets?.FirstOrDefault(s => s.Properties.Title == schema.TableName) ?? throw new InvalidOperationException($"Sheet '{schema.TableName}' was not found.");
+        var sheetId = sheet.Properties.SheetId ?? throw new InvalidOperationException($"SheetId missing for '{schema.TableName}'.");
 
         var allMetadata = schema.ToFieldMetadata();
         var appendMetadata = allMetadata.Skip(startColumnIndex).ToList();
@@ -357,13 +266,7 @@ public static class SheetTemplateService
                     {
                         UserEnteredValue = new ExtendedValue { StringValue = label },
                         Note = notes[i],
-                        UserEnteredFormat = new CellFormat
-                        {
-                            BackgroundColorStyle = new ColorStyle
-                            {
-                                RgbColor = _headerBackgroundColor,
-                            },
-                        },
+                        UserEnteredFormat = new CellFormat { BackgroundColorStyle = new ColorStyle { RgbColor = _headerBackgroundColor } },
                     }
             )
             .ToList();
@@ -391,13 +294,7 @@ public static class SheetTemplateService
         for (var i = 0; i < appendMetadata.Count; i++)
         {
             var columnIndex = startColumnIndex + i;
-            var validationRequest = SheetDataValidationBuilder.BuildRequest(
-                appendMetadata[i],
-                sheetId,
-                columnIndex,
-                startDataRowIndex: 1,
-                endDataRowIndex: endDataRow
-            );
+            var validationRequest = SheetDataValidationBuilder.BuildRequest(appendMetadata[i], sheetId, columnIndex, startDataRowIndex: 1, endDataRowIndex: endDataRow);
             if (validationRequest != null)
             {
                 requests.Add(new Request { SetDataValidation = validationRequest });
@@ -414,13 +311,7 @@ public static class SheetTemplateService
             }
 
             var columnIndex = startColumnIndex + i;
-            var formula = SheetFormulaBuilder.BuildViolationFormula(
-                validation,
-                columnIndex,
-                startDataRowIndex: 1,
-                endDataRowIndex: endDataRow,
-                primaryKeyColumnIndex: primaryKeyColumnIndex
-            );
+            var formula = SheetFormulaBuilder.BuildViolationFormula(validation, columnIndex, startDataRowIndex: 1, endDataRowIndex: endDataRow, primaryKeyColumnIndex: primaryKeyColumnIndex);
             requests.Add(
                 new Request
                 {
@@ -445,18 +336,9 @@ public static class SheetTemplateService
                                 Condition = new BooleanCondition
                                 {
                                     Type = "CUSTOM_FORMULA",
-                                    Values = new List<ConditionValue>
-                                    {
-                                        new ConditionValue { UserEnteredValue = formula },
-                                    },
+                                    Values = new List<ConditionValue> { new ConditionValue { UserEnteredValue = formula } },
                                 },
-                                Format = new CellFormat
-                                {
-                                    BackgroundColorStyle = new ColorStyle
-                                    {
-                                        RgbColor = _violationBackgroundColor,
-                                    },
-                                },
+                                Format = new CellFormat { BackgroundColorStyle = new ColorStyle { RgbColor = _violationBackgroundColor } },
                             },
                         },
                     },
@@ -464,13 +346,7 @@ public static class SheetTemplateService
             );
         }
 
-        await sheets
-            .BatchUpdateAsync(
-                spreadsheetId,
-                new BatchUpdateSpreadsheetRequest { Requests = requests },
-                cancellationToken
-            )
-            .ConfigureAwait(false);
+        await sheets.BatchUpdateAsync(spreadsheetId, new BatchUpdateSpreadsheetRequest { Requests = requests }, cancellationToken).ConfigureAwait(false);
 
         return $"[{schema.TableName}] appended columns [{string.Join(", ", appendLabels)}] starting at index {startColumnIndex}.";
     }

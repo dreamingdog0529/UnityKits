@@ -5,16 +5,9 @@ namespace MasterSheet.Core;
 
 public static class MasterFieldValidationRules
 {
-    public static bool IsUiKind(MasterFieldValidationKind kind) =>
-        kind
-            is MasterFieldValidationKind.OneOfList
-                or MasterFieldValidationKind.Boolean
-                or MasterFieldValidationKind.Reference;
+    public static bool IsUiKind(MasterFieldValidationKind kind) => kind is MasterFieldValidationKind.OneOfList or MasterFieldValidationKind.Boolean or MasterFieldValidationKind.Reference;
 
-    public static bool TryValidateComposition(
-        IReadOnlyList<MasterFieldValidationSource> sources,
-        out string? errorMessage
-    )
+    public static bool TryValidateComposition(IReadOnlyList<MasterFieldValidationSource> sources, out string? errorMessage)
     {
         if (sources == null)
         {
@@ -32,8 +25,7 @@ public static class MasterFieldValidationRules
 
         if (uiCount > 0 && sources.Count > 1)
         {
-            errorMessage =
-                "Dropdown/checkbox validation (OneOfList/Boolean/Reference) cannot be combined with other validation sources.";
+            errorMessage = "Dropdown/checkbox validation (OneOfList/Boolean/Reference) cannot be combined with other validation sources.";
             return false;
         }
 

@@ -12,28 +12,14 @@ public static class GoogleSheetsAuth
 {
     static readonly ConcurrentDictionary<string, Task<SheetsService>> _sharedServices = new();
 
-    public static async Task<SheetsService> CreateServiceAsync(
-        GoogleAuthOptions options,
-        CancellationToken cancellationToken
-    )
+    public static async Task<SheetsService> CreateServiceAsync(GoogleAuthOptions options, CancellationToken cancellationToken)
     {
-        var credential = await GoogleCredentialFactory
-            .CreateAsync(options, GoogleOAuthClientAuth.SheetsAndDriveScopes, cancellationToken)
-            .ConfigureAwait(false);
+        var credential = await GoogleCredentialFactory.CreateAsync(options, GoogleOAuthClientAuth.SheetsAndDriveScopes, cancellationToken).ConfigureAwait(false);
 
-        return new SheetsService(
-            new BaseClientService.Initializer
-            {
-                HttpClientInitializer = credential,
-                ApplicationName = options.ApplicationName,
-            }
-        );
+        return new SheetsService(new BaseClientService.Initializer { HttpClientInitializer = credential, ApplicationName = options.ApplicationName });
     }
 
-    public static async Task<SheetsService> GetOrCreateSharedAsync(
-        GoogleAuthOptions options,
-        CancellationToken cancellationToken
-    )
+    public static async Task<SheetsService> GetOrCreateSharedAsync(GoogleAuthOptions options, CancellationToken cancellationToken)
     {
         if (options == null)
         {

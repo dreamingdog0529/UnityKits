@@ -15,10 +15,7 @@ public class SchemaHeaderDiffTests
     [Test]
     public void Compare_Prefix_ReturnsMissingTrailing()
     {
-        var diff = SchemaHeaderDiff.Compare(
-            new[] { "Id", "Name" },
-            new[] { "Id", "Name", "Value" }
-        );
+        var diff = SchemaHeaderDiff.Compare(new[] { "Id", "Name" }, new[] { "Id", "Name", "Value" });
         Assert.That(diff.Kind, Is.EqualTo(HeaderDiffKind.MissingTrailingColumns));
         Assert.That(diff.MissingTrailingColumns, Is.EqualTo(new[] { "Value" }));
         Assert.That(diff.IsCompatibleWithEnsureHeaders, Is.True);
@@ -27,10 +24,7 @@ public class SchemaHeaderDiffTests
     [Test]
     public void Compare_Extra_ReturnsExtraColumns()
     {
-        var diff = SchemaHeaderDiff.Compare(
-            new[] { "Id", "Name", "Extra" },
-            new[] { "Id", "Name" }
-        );
+        var diff = SchemaHeaderDiff.Compare(new[] { "Id", "Name", "Extra" }, new[] { "Id", "Name" });
         Assert.That(diff.Kind, Is.EqualTo(HeaderDiffKind.ExtraColumns));
         Assert.That(diff.IsCompatibleWithEnsureHeaders, Is.False);
         Assert.That(diff.IsValidForImport, Is.False);

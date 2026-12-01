@@ -9,40 +9,22 @@ namespace MasterSheet.GoogleSync;
 
 public static class SheetLifecycle
 {
-    public static async Task<bool> SheetExistsAsync(
-        ISheetsService sheets,
-        string spreadsheetId,
-        string sheetTitle,
-        CancellationToken cancellationToken
-    )
+    public static async Task<bool> SheetExistsAsync(ISheetsService sheets, string spreadsheetId, string sheetTitle, CancellationToken cancellationToken)
     {
-        var spreadsheet = await sheets
-            .GetSpreadsheetAsync(spreadsheetId, cancellationToken)
-            .ConfigureAwait(false);
-        return spreadsheet.Sheets != null
-            && spreadsheet.Sheets.Any(s => s.Properties.Title == sheetTitle);
+        var spreadsheet = await sheets.GetSpreadsheetAsync(spreadsheetId, cancellationToken).ConfigureAwait(false);
+        return spreadsheet.Sheets != null && spreadsheet.Sheets.Any(s => s.Properties.Title == sheetTitle);
     }
 
-    public static async Task DeleteSheetAsync(
-        ISheetsService sheets,
-        string spreadsheetId,
-        string sheetTitle,
-        CancellationToken cancellationToken
-    )
+    public static async Task DeleteSheetAsync(ISheetsService sheets, string spreadsheetId, string sheetTitle, CancellationToken cancellationToken)
     {
-        var spreadsheet = await sheets
-            .GetSpreadsheetAsync(spreadsheetId, cancellationToken)
-            .ConfigureAwait(false);
+        var spreadsheet = await sheets.GetSpreadsheetAsync(spreadsheetId, cancellationToken).ConfigureAwait(false);
         var sheetList = spreadsheet.Sheets ?? new List<Sheet>();
-        var target = sheetList.FirstOrDefault(s => s.Properties.Title == sheetTitle)
-            ?? throw new InvalidOperationException($"Sheet '{sheetTitle}' was not found.");
+        var target = sheetList.FirstOrDefault(s => s.Properties.Title == sheetTitle) ?? throw new InvalidOperationException($"Sheet '{sheetTitle}' was not found.");
 
         if (sheetList.Count <= 1)
         {
             // スプレッドシートには最低1つシートが要るので、消すのではなく中身を空にします。
-            await sheets
-                .ClearValuesAsync(spreadsheetId, $"'{sheetTitle}'", cancellationToken)
-                .ConfigureAwait(false);
+            await sheets.ClearValuesAsync(spreadsheetId, $"'{sheetTitle}'", cancellationToken).ConfigureAwait(false);
             var clearFormats = new BatchUpdateSpreadsheetRequest
             {
                 Requests = new List<Request>
@@ -57,9 +39,7 @@ public static class SheetLifecycle
                     },
                 },
             };
-            await sheets
-                .BatchUpdateAsync(spreadsheetId, clearFormats, cancellationToken)
-                .ConfigureAwait(false);
+            await sheets.BatchUpdateAsync(spreadsheetId, clearFormats, cancellationToken).ConfigureAwait(false);
 
             // いったん名前を変えておいて、Create が元の名前で作り直せるようにします。
             var rename = new BatchUpdateSpreadsheetRequest
@@ -70,46 +50,23 @@ public static class SheetLifecycle
                     {
                         UpdateSheetProperties = new UpdateSheetPropertiesRequest
                         {
-                            Properties = new SheetProperties
-                            {
-                                SheetId = target.Properties.SheetId,
-                                Title = $"__mastersheet_deleted_{Guid.NewGuid():N}",
-                            },
+                            Properties = new SheetProperties { SheetId = target.Properties.SheetId, Title = $"__mastersheet_deleted_{Guid.NewGuid():N}" },
                             Fields = "title",
                         },
                     },
                 },
             };
-            await sheets
-                .BatchUpdateAsync(spreadsheetId, rename, cancellationToken)
-                .ConfigureAwait(false);
+            await sheets.BatchUpdateAsync(spreadsheetId, rename, cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        var deleteRequest = new BatchUpdateSpreadsheetRequest
-        {
-            Requests = new List<Request>
-            {
-                new Request
-                {
-                    DeleteSheet = new DeleteSheetRequest { SheetId = target.Properties.SheetId },
-                },
-            },
-        };
-        await sheets
-            .BatchUpdateAsync(spreadsheetId, deleteRequest, cancellationToken)
-            .ConfigureAwait(false);
+        var deleteRequest = new BatchUpdateSpreadsheetRequest { Requests = new List<Request> { new Request { DeleteSheet = new DeleteSheetRequest { SheetId = target.Properties.SheetId } } } };
+        await sheets.BatchUpdateAsync(spreadsheetId, deleteRequest, cancellationToken).ConfigureAwait(false);
     }
 
-    public static async Task RemoveEmptyDefaultSheetsAsync(
-        ISheetsService sheets,
-        string spreadsheetId,
-        CancellationToken cancellationToken
-    )
+    public static async Task RemoveEmptyDefaultSheetsAsync(ISheetsService sheets, string spreadsheetId, CancellationToken cancellationToken)
     {
-        var spreadsheet = await sheets
-            .GetSpreadsheetAsync(spreadsheetId, cancellationToken)
-            .ConfigureAwait(false);
+        var spreadsheet = await sheets.GetSpreadsheetAsync(spreadsheetId, cancellationToken).ConfigureAwait(false);
         var sheetList = spreadsheet.Sheets;
         if (sheetList == null)
         {
@@ -124,27 +81,14 @@ public static class SheetLifecycle
                 break;
             }
 
-            var valueRange = await sheets
-                .GetValuesAsync(spreadsheetId, $"'{sheet.Properties.Title}'", cancellationToken)
-                .ConfigureAwait(false);
+            var valueRange = await sheets.GetValuesAsync(spreadsheetId, $"'{sheet.Properties.Title}'", cancellationToken).ConfigureAwait(false);
             if (valueRange.Values is { Count: > 0 })
             {
                 continue;
             }
 
-            var deleteRequest = new BatchUpdateSpreadsheetRequest
-            {
-                Requests = new List<Request>
-                {
-                    new Request
-                    {
-                        DeleteSheet = new DeleteSheetRequest { SheetId = sheet.Properties.SheetId },
-                    },
-                },
-            };
-            await sheets
-                .BatchUpdateAsync(spreadsheetId, deleteRequest, cancellationToken)
-                .ConfigureAwait(false);
+            var deleteRequest = new BatchUpdateSpreadsheetRequest { Requests = new List<Request> { new Request { DeleteSheet = new DeleteSheetRequest { SheetId = sheet.Properties.SheetId } } } };
+            await sheets.BatchUpdateAsync(spreadsheetId, deleteRequest, cancellationToken).ConfigureAwait(false);
             remainingCount--;
         }
     }

@@ -12,10 +12,7 @@ public class CsvReviewFixTests
     [SetUp]
     public void SetUp()
     {
-        _tempDir = Path.Combine(
-            Path.GetTempPath(),
-            "mastersheet-csv-review-" + Path.GetRandomFileName()
-        );
+        _tempDir = Path.Combine(Path.GetTempPath(), "mastersheet-csv-review-" + Path.GetRandomFileName());
         Directory.CreateDirectory(_tempDir);
     }
 

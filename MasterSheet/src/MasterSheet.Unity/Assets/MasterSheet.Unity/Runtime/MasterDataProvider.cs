@@ -8,11 +8,7 @@ namespace MasterSheet.Unity
     {
         TDatabase? _database;
 
-        public TDatabase Database =>
-            _database
-            ?? throw new InvalidOperationException(
-                $"{nameof(MasterDataProvider<TDatabase>)} has not been initialized yet."
-            );
+        public TDatabase Database => _database ?? throw new InvalidOperationException($"{nameof(MasterDataProvider<TDatabase>)} has not been initialized yet.");
 
         public void Initialize(TDatabase database)
         {

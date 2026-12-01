@@ -4,38 +4,17 @@ using System.Threading.Tasks;
 
 namespace MasterSheet.GoogleDrive;
 
-public sealed record DriveFileInfo(
-    string? OwnerEmail,
-    IReadOnlyList<string> ParentIds,
-    string? SharedDriveId,
-    bool IsTrashed
-);
+public sealed record DriveFileInfo(string? OwnerEmail, IReadOnlyList<string> ParentIds, string? SharedDriveId, bool IsTrashed);
 
 public interface IDriveService
 {
-    Task<string?> FindChildFolderAsync(
-        string parentFolderId,
-        string name,
-        CancellationToken cancellationToken
-    );
+    Task<string?> FindChildFolderAsync(string parentFolderId, string name, CancellationToken cancellationToken);
 
-    Task<string> CreateFolderAsync(
-        string parentFolderId,
-        string name,
-        CancellationToken cancellationToken
-    );
+    Task<string> CreateFolderAsync(string parentFolderId, string name, CancellationToken cancellationToken);
 
-    Task<string?> FindChildFileAsync(
-        string parentFolderId,
-        string name,
-        CancellationToken cancellationToken
-    );
+    Task<string?> FindChildFileAsync(string parentFolderId, string name, CancellationToken cancellationToken);
 
-    Task<string> CreateSpreadsheetAsync(
-        string parentFolderId,
-        string name,
-        CancellationToken cancellationToken
-    );
+    Task<string> CreateSpreadsheetAsync(string parentFolderId, string name, CancellationToken cancellationToken);
 
     Task<bool> FileExistsAsync(string fileId, CancellationToken cancellationToken);
 
@@ -45,16 +24,7 @@ public interface IDriveService
     // 「親は合っているのにフォルダに見えない」状態と、本当の移動とを見分けられます。
     Task<DriveFileInfo> GetFileInfoAsync(string fileId, CancellationToken cancellationToken);
 
-    Task MoveFileAsync(
-        string fileId,
-        string destinationFolderId,
-        CancellationToken cancellationToken
-    );
+    Task MoveFileAsync(string fileId, string destinationFolderId, CancellationToken cancellationToken);
 
-    Task<string> CopyFileAsync(
-        string fileId,
-        string destinationFolderId,
-        string newName,
-        CancellationToken cancellationToken
-    );
+    Task<string> CopyFileAsync(string fileId, string destinationFolderId, string newName, CancellationToken cancellationToken);
 }

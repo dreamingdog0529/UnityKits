@@ -46,9 +46,7 @@ public class MasterImportTests
     [Test]
     public void FromRecordType_DuplicateDescriptions_Throws()
     {
-        Assert.Throws<System.ArgumentException>(() =>
-            MasterSchemaFactory.FromRecordType<DuplicateDescriptionMaster>()
-        );
+        Assert.Throws<System.ArgumentException>(() => MasterSchemaFactory.FromRecordType<DuplicateDescriptionMaster>());
     }
 
     [Test]
@@ -112,10 +110,7 @@ public class MasterImportTests
         var result = MasterImport.TryParseAll<SampleMaster>(schema, table);
 
         Assert.That(result.IsValid, Is.False);
-        Assert.That(
-            result.Report.Problems,
-            Has.Some.Matches<ValidationProblem>(p => p.Code == "Unique")
-        );
+        Assert.That(result.Report.Problems, Has.Some.Matches<ValidationProblem>(p => p.Code == "Unique"));
     }
 
     [Test]
@@ -230,9 +225,7 @@ public class MasterImportTests
     public void GeneratedSchema_IsStaticAndMatchesFactoryFingerprint()
     {
         var generated = SampleMasterSheet.Schema;
-        var reflected = MasterSchemaFactory.FromRecordType<SampleMaster>(
-            columnNames: SampleMasterSheet.ColumnNames
-        );
+        var reflected = MasterSchemaFactory.FromRecordType<SampleMaster>(columnNames: SampleMasterSheet.ColumnNames);
 
         Assert.That(generated.TableName, Is.EqualTo(reflected.TableName));
         Assert.That(generated.ColumnNames, Is.EqualTo(reflected.ColumnNames));
@@ -248,16 +241,10 @@ public class MasterImportTests
     public void Fingerprint_ChangesWhenColumnOrValidationChanges()
     {
         var baseSchema = MasterSchemaFactory.FromRecordType<SampleMaster>();
-        var otherOrder = MasterSchemaFactory.FromRecordType(
-            typeof(SampleMaster),
-            columnNames: new[] { "Id", "Value", "Name" }
-        );
+        var otherOrder = MasterSchemaFactory.FromRecordType(typeof(SampleMaster), columnNames: new[] { "Id", "Value", "Name" });
 
         Assert.That(otherOrder.Fingerprint, Is.Not.EqualTo(baseSchema.Fingerprint));
-        Assert.That(
-            baseSchema.Fingerprint,
-            Is.EqualTo(MasterSchemaFactory.FromRecordType<SampleMaster>().Fingerprint)
-        );
+        Assert.That(baseSchema.Fingerprint, Is.EqualTo(MasterSchemaFactory.FromRecordType<SampleMaster>().Fingerprint));
     }
 }
 

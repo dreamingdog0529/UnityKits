@@ -21,18 +21,9 @@ public class MasterSyncPipelineTests
             }
         );
 
-        var store = new InMemorySheetStore(
-            new Dictionary<string, SheetTable> { [SampleMasterSheet.TableName] = table }
-        );
+        var store = new InMemorySheetStore(new Dictionary<string, SheetTable> { [SampleMasterSheet.TableName] = table });
 
-        var registry = MasterRegistry
-            .CreateBuilder()
-            .Add(
-                SampleMasterSheet.CreateBinding(
-                    (builder, rows) => ((DatabaseBuilder)builder).Append(rows)
-                )
-            )
-            .Build();
+        var registry = MasterRegistry.CreateBuilder().Add(SampleMasterSheet.CreateBinding((builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Build();
 
         var pipeline = new MasterSyncPipeline(store, () => new DatabaseBuilder());
         var result = await pipeline.PullAndBuildAsync(registry);
@@ -57,28 +48,16 @@ public class MasterSyncPipelineTests
             }
         );
 
-        var store = new InMemorySheetStore(
-            new Dictionary<string, SheetTable> { [SampleMasterSheet.TableName] = table }
-        );
+        var store = new InMemorySheetStore(new Dictionary<string, SheetTable> { [SampleMasterSheet.TableName] = table });
 
-        var registry = MasterRegistry
-            .CreateBuilder()
-            .Add(
-                SampleMasterSheet.CreateBinding(
-                    (builder, rows) => ((DatabaseBuilder)builder).Append(rows)
-                )
-            )
-            .Build();
+        var registry = MasterRegistry.CreateBuilder().Add(SampleMasterSheet.CreateBinding((builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Build();
 
         var pipeline = new MasterSyncPipeline(store, () => new DatabaseBuilder());
         var result = await pipeline.PullAndBuildAsync(registry);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Binary, Is.Empty);
-        Assert.That(
-            result.Report.Problems,
-            Has.Some.Matches<ValidationProblem>(p => p.Code == "HeaderExtra")
-        );
+        Assert.That(result.Report.Problems, Has.Some.Matches<ValidationProblem>(p => p.Code == "HeaderExtra"));
     }
 
     [Test]
@@ -104,37 +83,16 @@ public class MasterSyncPipelineTests
             }
         );
 
-        var store = new InMemorySheetStore(
-            new Dictionary<string, SheetTable>
-            {
-                [parentTableName] = parentTable,
-                [childTableName] = childTable,
-            }
-        );
+        var store = new InMemorySheetStore(new Dictionary<string, SheetTable> { [parentTableName] = parentTable, [childTableName] = childTable });
 
-        var registry = MasterRegistry
-            .CreateBuilder()
-            .Add(
-                MasterTableBinding.CreateWithReflection<RefParentMaster>(null, (builder, rows) =>
-                    ((DatabaseBuilder)builder).Append(rows)
-                )
-            )
-            .Add(
-                MasterTableBinding.CreateWithReflection<RefChildMaster>(null, (builder, rows) =>
-                    ((DatabaseBuilder)builder).Append(rows)
-                )
-            )
-            .Build();
+        var registry = MasterRegistry.CreateBuilder().Add(MasterTableBinding.CreateWithReflection<RefParentMaster>(null, (builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Add(MasterTableBinding.CreateWithReflection<RefChildMaster>(null, (builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Build();
 
         var pipeline = new MasterSyncPipeline(store, () => new DatabaseBuilder());
         var result = await pipeline.PullAndBuildAsync(registry);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Binary, Is.Empty);
-        Assert.That(
-            result.Report.Problems,
-            Has.Some.Matches<ValidationProblem>(p => p.Code == "Reference")
-        );
+        Assert.That(result.Report.Problems, Has.Some.Matches<ValidationProblem>(p => p.Code == "Reference"));
     }
 
     sealed class InMemorySheetStore : IMasterSheetStore
@@ -146,16 +104,9 @@ public class MasterSyncPipelineTests
             this._tables = tables;
         }
 
-        public Task<string> EnsureTemplateAsync(
-            MasterSchema schema,
-            EnsureTemplateOptions? options = null,
-            CancellationToken cancellationToken = default
-        ) => Task.FromResult("ok");
+        public Task<string> EnsureTemplateAsync(MasterSchema schema, EnsureTemplateOptions? options = null, CancellationToken cancellationToken = default) => Task.FromResult("ok");
 
-        public Task<SheetTable> DownloadAsync(
-            MasterSchema schema,
-            CancellationToken cancellationToken = default
-        )
+        public Task<SheetTable> DownloadAsync(MasterSchema schema, CancellationToken cancellationToken = default)
         {
             if (!_tables.TryGetValue(schema.TableName, out var table))
             {
