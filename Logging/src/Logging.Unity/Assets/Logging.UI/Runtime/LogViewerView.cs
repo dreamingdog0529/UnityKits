@@ -175,7 +175,7 @@ namespace UnityKits.Logging.UI
                 }
             }
 
-            _bodyText.text = builder.ToString();
+            _bodyText.SetText(builder);
 
             if (_scrollRect != null)
             {
