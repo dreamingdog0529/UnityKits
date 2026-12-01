@@ -1,20 +1,12 @@
 #!/bin/sh
-# Microsoft.Unity.Analyzers (eng/analyzers/ のピン留め済み DLL) を各 Unity プロジェクトの
+# Microsoft.Unity.Analyzers (eng/analyzers/ のピン留め済み DLL) を統合 Unity プロジェクト（UnityKits.Unity）の
 # Assets/RoslynAnalyzers/ へ配置する。冪等。引数で1プロジェクトだけにもできる。
 # usage: tools/install-unity-analyzers.sh [プロジェクトの相対パス]
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 SRC="$ROOT/eng/analyzers"
 PROJECTS="
-DebugContracts/src/DebugContracts.Unity
-EaseChain/src/EaseChain.Unity
-Foundation/src/Foundation.Unity
-MasterSheet/src/MasterSheet.Unity
-Movement/src/Movement.Unity
-PlayerData/src/PlayerData.Unity
-RefinedUGUI/src/RefinedUGUI.Unity
-SceneScope/src/SceneScope.Unity
-SignalRouter/src/SignalRouter.Unity
+UnityKits.Unity
 "
 if [ $# -ge 1 ]; then PROJECTS="$1"; fi
 for proj in $PROJECTS; do
