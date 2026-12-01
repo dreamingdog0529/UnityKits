@@ -132,6 +132,14 @@ private void Start()
 }
 ```
 
+## Foundation（0.1.0）
+
+共通部品をまとめた .NET コアです。引数チェック（Throw）、進捗の合成（CompositeProgress、型付きの定義つき）、階層つきステートマシン、使い回せる CancellationTokenSource、Microsoft.Extensions.ObjectPool と同じ設計のオブジェクトプール、アセットパスと Addressables 識別子の値オブジェクト、netstandard2.0 向けのポリフィル。
+
+```bash
+dotnet add package Foundation.Core
+```
+
 ## 開発者向け
 
 clone したら一度だけ、コミット時チェック（フォーマット検査と影響する .NET ソリューションのビルド）を有効化してください。

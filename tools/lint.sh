@@ -71,6 +71,7 @@ for f in "${all_paths[@]}"; do
       mark PlayerData/PlayerData.slnx
       mark MasterSheet/MasterSheet.sln
       mark EaseChain/EaseChain.slnx
+      mark Foundation/Foundation.slnx
       ;;
     SignalRouter/src/SignalRouter.Unity/Assets/SignalRouter.Adapter.Unity/*)
       # SandboxHost が Unity アダプタのソースをリンクしているため対象に含める
@@ -81,6 +82,7 @@ for f in "${all_paths[@]}"; do
     PlayerData/*) mark PlayerData/PlayerData.slnx ;;
     MasterSheet/*) mark MasterSheet/MasterSheet.sln ;;
     EaseChain/*) mark EaseChain/EaseChain.slnx ;;
+    Foundation/*) mark Foundation/Foundation.slnx ;;
   esac
 done
 
@@ -106,6 +108,7 @@ lib_of() {
     PlayerData/*) echo "PlayerData/PlayerData.slnx" ;;
     MasterSheet/*) echo "MasterSheet/MasterSheet.sln" ;;
     EaseChain/*) echo "EaseChain/EaseChain.slnx" ;;
+    Foundation/*) echo "Foundation/Foundation.slnx" ;;
   esac
 }
 coverage_fail=""
