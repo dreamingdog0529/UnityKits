@@ -9,9 +9,9 @@ namespace SignalRouter.Adapter.Unity
 
         protected INodeRegistry Registry => _registry ?? throw new InvalidOperationException("The node source is not attached.");
 
-        public void Attach(IBootstrapRegistry bootstrap, INodeRegistry nodeRegistry)
+        public void Attach(IBootstrapRegistry bootstrap, INodeRegistry registry)
         {
-            _registry = nodeRegistry ?? throw new ArgumentNullException(nameof(nodeRegistry));
+            _registry = registry ?? throw new ArgumentNullException(nameof(registry));
             RegisterBootstrap(bootstrap ?? throw new ArgumentNullException(nameof(bootstrap)));
         }
 

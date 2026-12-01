@@ -972,11 +972,11 @@ namespace SignalRouter.Adapter.Unity
         }
 #else
         [DllImport("libc", SetLastError = true)]
-        private static extern int chmod(string path, int mode);
+        private static extern int chmod(byte[] path, int mode);
 
         private static void Chmod(string path, int mode)
         {
-            if (chmod(path, mode) != 0)
+            if (chmod(Encoding.UTF8.GetBytes(path + "\0"), mode) != 0)
             {
                 throw new IOException("Failed to restrict permissions on '" + path + "' (errno " + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture) + ").");
             }

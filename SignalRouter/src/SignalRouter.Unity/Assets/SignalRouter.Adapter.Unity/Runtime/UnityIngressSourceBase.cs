@@ -9,7 +9,7 @@ namespace SignalRouter.Adapter.Unity
 
         protected IIngressSink Sink => _sink ?? throw new InvalidOperationException("The ingress source is not attached.");
 
-        public void Attach(IIngressSink ingressSink) => _sink = ingressSink ?? throw new ArgumentNullException(nameof(ingressSink));
+        public void Attach(IIngressSink sink) => _sink = sink ?? throw new ArgumentNullException(nameof(sink));
 
         public virtual void Detach() => _sink = null;
 

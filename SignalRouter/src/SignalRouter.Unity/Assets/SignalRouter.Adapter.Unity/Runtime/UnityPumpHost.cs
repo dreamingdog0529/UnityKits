@@ -34,7 +34,7 @@ namespace SignalRouter.Adapter.Unity
 
         public bool FrameOpen => _frameOpen;
 
-        public void Attach(IPumpable pumpable) => _kernel = pumpable ?? throw new ArgumentNullException(nameof(pumpable));
+        public void Attach(IPumpable kernel) => _kernel = kernel ?? throw new ArgumentNullException(nameof(kernel));
 
         public void Detach() => _kernel = null;
 

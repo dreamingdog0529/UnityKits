@@ -10,7 +10,7 @@ namespace SignalRouter.Adapter.Unity
 
         protected IEffectCompletionSink CompletionSink => _sink ?? throw new InvalidOperationException("The executor is not attached.");
 
-        public void Attach(IEffectCompletionSink completionSink) => _sink = completionSink ?? throw new ArgumentNullException(nameof(completionSink));
+        public void Attach(IEffectCompletionSink sink) => _sink = sink ?? throw new ArgumentNullException(nameof(sink));
 
         public virtual void Detach() => _sink = null;
 

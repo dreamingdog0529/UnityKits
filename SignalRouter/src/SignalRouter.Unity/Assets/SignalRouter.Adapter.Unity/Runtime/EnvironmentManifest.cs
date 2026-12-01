@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Codec.CanonicalState;
 using SignalRouter.Codec.Recording;
@@ -25,6 +26,7 @@ namespace SignalRouter.Adapter.Unity
         public FieldValue Value { get; }
     }
 
+    [SuppressMessage("Performance", "CA1510", Justification = "ArgumentNullException.ThrowIfNull は Unity の .NET Standard 2.1 プロファイルに存在しないため、明示的な throw を使う。")]
     public static class EnvironmentManifest
     {
         public static readonly StateSourceKey SourceKey = new StateSourceKey("environment-manifest");
@@ -127,9 +129,9 @@ namespace SignalRouter.Adapter.Unity
             Mismatches = mismatches;
         }
 
-        public static readonly ManifestGateResult Pass = new ManifestGateResult(true, null, new ManifestMismatch[0]);
+        public static readonly ManifestGateResult Pass = new ManifestGateResult(true, null, Array.Empty<ManifestMismatch>());
 
-        public static ManifestGateResult Fail(string code, IReadOnlyList<ManifestMismatch> mismatches) => new ManifestGateResult(false, code, mismatches ?? new ManifestMismatch[0]);
+        public static ManifestGateResult Fail(string code, IReadOnlyList<ManifestMismatch> mismatches) => new ManifestGateResult(false, code, mismatches ?? Array.Empty<ManifestMismatch>());
 
         public bool Passed { get; }
 
@@ -138,6 +140,7 @@ namespace SignalRouter.Adapter.Unity
         public IReadOnlyList<ManifestMismatch> Mismatches { get; }
     }
 
+    [SuppressMessage("Performance", "CA1510", Justification = "ArgumentNullException.ThrowIfNull は Unity の .NET Standard 2.1 プロファイルに存在しないため、明示的な throw を使う。")]
     public static class EnvironmentManifestGate
     {
         public const string MismatchCode = "EnvironmentManifestMismatch";
