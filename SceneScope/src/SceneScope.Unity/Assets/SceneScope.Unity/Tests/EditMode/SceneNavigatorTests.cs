@@ -27,10 +27,7 @@ namespace SceneScope.Tests.EditMode
             _entryA = new FakeSceneEntrypoint();
             _entryB = new FakeSceneEntrypoint();
             _entryC = new FakeSceneEntrypoint();
-            _loader
-                .Register(_sceneA, _entryA)
-                .Register(_sceneB, _entryB)
-                .Register(_sceneC, _entryC);
+            _loader.Register(_sceneA, _entryA).Register(_sceneB, _entryB).Register(_sceneC, _entryC);
             _navigator = new SceneNavigator(_loader);
         }
 
@@ -75,10 +72,7 @@ namespace SceneScope.Tests.EditMode
             Assert.AreEqual(1, _entryA.ExitContexts.Count);
             Assert.AreEqual(SceneTransitionMode.Push, _entryA.ExitContexts[0].Mode);
             Assert.AreSame(_sceneB, _entryA.ExitContexts[0].To);
-            Assert.IsNull(
-                _loader.FindLoaded(_sceneA),
-                "The outgoing scene should be unloaded after a Push on the Screen layer."
-            );
+            Assert.IsNull(_loader.FindLoaded(_sceneA), "The outgoing scene should be unloaded after a Push on the Screen layer.");
 
             Assert.AreEqual(1, _entryB.EnterContexts.Count);
             Assert.AreEqual(SceneTransitionMode.Push, _entryB.EnterContexts[0].Mode);
@@ -106,15 +100,8 @@ namespace SceneScope.Tests.EditMode
 
             Assert.AreEqual(1, _navigator.Depth);
             Assert.AreSame(_sceneA, _navigator.Current);
-            Assert.AreEqual(
-                2,
-                _loader.LoadCounts[_sceneA],
-                "The previous scene is rebuilt from its descriptor on Pop."
-            );
-            Assert.IsNull(
-                _loader.FindLoaded(_sceneB),
-                "The popped scene is unloaded (the Screen layer does not preserve on pop)."
-            );
+            Assert.AreEqual(2, _loader.LoadCounts[_sceneA], "The previous scene is rebuilt from its descriptor on Pop.");
+            Assert.IsNull(_loader.FindLoaded(_sceneB), "The popped scene is unloaded (the Screen layer does not preserve on pop).");
 
             var context = _entryA.EnterContexts[^1];
             Assert.AreEqual(SceneTransitionMode.Back, context.Mode);
@@ -132,11 +119,7 @@ namespace SceneScope.Tests.EditMode
 
             Assert.AreEqual(2, _navigator.Depth);
             Assert.AreSame(_sceneC, _navigator.Current);
-            Assert.AreEqual(
-                0,
-                _entryB.CaptureCount,
-                "A replaced scene is discarded, so its state is not captured."
-            );
+            Assert.AreEqual(0, _entryB.CaptureCount, "A replaced scene is discarded, so its state is not captured.");
             Assert.AreEqual(1, _entryB.ExitContexts.Count);
             Assert.AreEqual(SceneTransitionMode.Replace, _entryB.ExitContexts[0].Mode);
             Assert.IsNull(_loader.FindLoaded(_sceneB));
@@ -168,15 +151,8 @@ namespace SceneScope.Tests.EditMode
 
             Assert.AreEqual(1, _navigator.Depth);
             Assert.AreSame(_sceneA, _navigator.Current);
-            Assert.NotNull(
-                _loader.FindLoaded(_sceneA),
-                "The current scene must stay loaded when the incoming load fails."
-            );
-            Assert.AreEqual(
-                0,
-                _entryA.ExitContexts.Count,
-                "The current scene is not exited when the incoming load fails."
-            );
+            Assert.NotNull(_loader.FindLoaded(_sceneA), "The current scene must stay loaded when the incoming load fails.");
+            Assert.AreEqual(0, _entryA.ExitContexts.Count, "The current scene is not exited when the incoming load fails.");
 
             Run(_navigator.PushAsync(_sceneC));
             Assert.AreEqual(2, _navigator.Depth);
@@ -192,14 +168,8 @@ namespace SceneScope.Tests.EditMode
 
             Assert.AreEqual(1, _navigator.Depth);
             Assert.AreSame(_sceneA, _navigator.Current);
-            Assert.IsNull(
-                _loader.FindLoaded(_sceneB),
-                "The newly loaded scene is rolled back when the outgoing exit fails."
-            );
-            Assert.NotNull(
-                _loader.FindLoaded(_sceneA),
-                "The outgoing scene stays loaded when its exit fails."
-            );
+            Assert.IsNull(_loader.FindLoaded(_sceneB), "The newly loaded scene is rolled back when the outgoing exit fails.");
+            Assert.NotNull(_loader.FindLoaded(_sceneA), "The outgoing scene stays loaded when its exit fails.");
 
             _entryA.ExitException = null;
             Run(_navigator.PushAsync(_sceneB));
@@ -224,9 +194,7 @@ namespace SceneScope.Tests.EditMode
         [Test]
         public void Push_ToUnregisteredLayer_Throws()
         {
-            Assert.Throws<InvalidOperationException>(() =>
-                Run(_navigator.PushAsync(new SceneLayer("Unregistered"), _sceneA))
-            );
+            Assert.Throws<InvalidOperationException>(() => Run(_navigator.PushAsync(new SceneLayer("Unregistered"), _sceneA)));
         }
 
         [Test]
@@ -237,9 +205,7 @@ namespace SceneScope.Tests.EditMode
             // 取り込みができるのは最初の遷移より前だけです。レイヤーにエントリがすでにあると、
             // アクティブなシーンを見るまでもなく呼び出しが断られます（だから EditMode でも
             // 確認できます）。
-            Assert.Throws<InvalidOperationException>(() =>
-                Run(_navigator.TryEnterLoadedSceneAsync())
-            );
+            Assert.Throws<InvalidOperationException>(() => Run(_navigator.TryEnterLoadedSceneAsync()));
             Assert.AreEqual(1, _navigator.Depth);
         }
 

@@ -84,11 +84,9 @@ namespace SceneScope
 
         public SceneKind Kind => _kind;
 
-        public static SceneKey FromBuiltin(string scenePath) =>
-            new() { _kind = SceneKind.Builtin, _builtin = scenePath };
+        public static SceneKey FromBuiltin(string scenePath) => new() { _kind = SceneKind.Builtin, _builtin = scenePath };
 
-        public static SceneKey FromAddressable(string address) =>
-            new() { _kind = SceneKind.Addressable, _address = address };
+        public static SceneKey FromAddressable(string address) => new() { _kind = SceneKind.Addressable, _address = address };
 
         public SceneReference ToSceneReference()
         {
@@ -135,9 +133,7 @@ namespace SceneScope
 
         public State GetState()
         {
-            return GetUnsafeReason() == UnsafeReason.None
-                ? (_kind == SceneKind.Builtin ? State.Regular : State.Addressable)
-                : State.Unsafe;
+            return GetUnsafeReason() == UnsafeReason.None ? (_kind == SceneKind.Builtin ? State.Regular : State.Addressable) : State.Unsafe;
         }
 
         public UnsafeReason GetUnsafeReason()
@@ -147,9 +143,7 @@ namespace SceneScope
                 case SceneKind.Builtin:
                     if (string.IsNullOrEmpty(_builtin))
                         return UnsafeReason.Empty;
-                    return IsRegisteredBuiltinScene(_builtin)
-                        ? UnsafeReason.None
-                        : UnsafeReason.NotInBuild;
+                    return IsRegisteredBuiltinScene(_builtin) ? UnsafeReason.None : UnsafeReason.NotInBuild;
                 case SceneKind.Addressable:
                     return string.IsNullOrEmpty(_address) ? UnsafeReason.Empty : UnsafeReason.None;
                 default:

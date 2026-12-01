@@ -19,9 +19,6 @@ namespace SceneScope
         /// キャンセルのときは、シーンが裏で読み込まれ続けるまま、例外が呼び出し側へ伝わります。
         /// その結果の <see cref="ILoadedScene"/> は、誰にも回収されないままになることがあります。
         /// </summary>
-        internal abstract UniTask<ILoadedScene> LoadAsync(
-            CancellationToken cancellationToken,
-            IProgress<float> progress
-        );
+        internal abstract UniTask<ILoadedScene> LoadAsync(CancellationToken cancellationToken, IProgress<float> progress);
     }
 }

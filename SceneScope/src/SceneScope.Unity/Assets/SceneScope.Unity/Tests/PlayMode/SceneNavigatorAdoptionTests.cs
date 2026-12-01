@@ -105,10 +105,7 @@ namespace SceneScope.Tests
             UniTask.ToCoroutine(async () =>
             {
                 var scope = CreateStandaloneScene(DynamicSceneName);
-                Assert.IsNotNull(
-                    scope.Container,
-                    "The standalone scope must have built its container before adoption."
-                );
+                Assert.IsNotNull(scope.Container, "The standalone scope must have built its container before adoption.");
 
                 var entered = await _navigator.TryEnterLoadedSceneAsync();
 
@@ -137,16 +134,10 @@ namespace SceneScope.Tests
                 await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
 
                 var exited = FindEvent(DynamicSceneName, TestSceneEventKind.Exited);
-                Assert.IsTrue(
-                    exited.HasValue,
-                    "Expected the adopted scene to be exited by the ResetTo."
-                );
+                Assert.IsTrue(exited.HasValue, "Expected the adopted scene to be exited by the ResetTo.");
                 Assert.AreEqual(SceneTransitionMode.Reset, exited.Value.Mode);
                 Assert.AreEqual(Ref(TestSceneNames.SceneAPath), exited.Value.ToScene);
-                Assert.IsFalse(
-                    _dynamicScene.isLoaded,
-                    "The adopted scene must be unloaded by the transition away."
-                );
+                Assert.IsFalse(_dynamicScene.isLoaded, "The adopted scene must be unloaded by the transition away.");
                 Assert.AreEqual(Ref(TestSceneNames.SceneAPath), _navigator.Current.ToString());
             });
 
@@ -154,9 +145,7 @@ namespace SceneScope.Tests
         public IEnumerator TryEnter_SampleScene_PushCapturesState_PopReloadsAndRestoresIt() =>
             UniTask.ToCoroutine(async () =>
             {
-                await SceneManager
-                    .LoadSceneAsync(SampleSceneName, LoadSceneMode.Additive)
-                    .ToUniTask();
+                await SceneManager.LoadSceneAsync(SampleSceneName, LoadSceneMode.Additive).ToUniTask();
                 var sampleScene = SceneManager.GetSceneByName(SampleSceneName);
                 SceneManager.SetActiveScene(sampleScene);
 
@@ -164,10 +153,7 @@ namespace SceneScope.Tests
                 Assert.IsTrue(entered);
                 Assert.AreEqual(Ref(SampleScenePath), _navigator.Current.ToString());
                 var adopted = FindEvent(SampleSceneName, TestSceneEventKind.Entered);
-                Assert.IsTrue(
-                    adopted.HasValue,
-                    "Expected the sample scene's entrypoint to be entered on adoption."
-                );
+                Assert.IsTrue(adopted.HasValue, "Expected the sample scene's entrypoint to be entered on adoption.");
                 Assert.AreEqual(SceneTransitionMode.Reset, adopted.Value.Mode);
 
                 TestSceneLifecycleRecorder.Clear();
@@ -176,15 +162,9 @@ namespace SceneScope.Tests
                 await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
 
                 var captured = FindEvent(SampleSceneName, TestSceneEventKind.Captured);
-                Assert.IsTrue(
-                    captured.HasValue,
-                    "Expected the adopted scene to capture its state on Push."
-                );
+                Assert.IsTrue(captured.HasValue, "Expected the adopted scene to capture its state on Push.");
                 Assert.AreEqual(7, captured.Value.CapturedValue);
-                Assert.IsFalse(
-                    sampleScene.isLoaded,
-                    "The adopted scene must be unloaded by the Push."
-                );
+                Assert.IsFalse(sampleScene.isLoaded, "The adopted scene must be unloaded by the Push.");
 
                 TestSceneLifecycleRecorder.Clear();
                 await _navigator.PopAsync();
@@ -193,10 +173,7 @@ namespace SceneScope.Tests
                 // Pop ではパスでシーンを読み直して、覚えておいた状態を渡し直します。
                 Assert.IsTrue(SceneManager.GetSceneByName(SampleSceneName).isLoaded);
                 var restored = FindEvent(SampleSceneName, TestSceneEventKind.Entered);
-                Assert.IsTrue(
-                    restored.HasValue,
-                    "Expected the sample scene to be re-entered on Pop."
-                );
+                Assert.IsTrue(restored.HasValue, "Expected the sample scene to be re-entered on Pop.");
                 Assert.AreEqual(SceneTransitionMode.Back, restored.Value.Mode);
                 Assert.AreEqual(7, restored.Value.RestoredValue);
                 Assert.AreEqual(Ref(SampleScenePath), _navigator.Current.ToString());
@@ -235,10 +212,7 @@ namespace SceneScope.Tests
                     threw = true;
                 }
 
-                Assert.IsTrue(
-                    threw,
-                    "Expected TryEnterLoadedSceneAsync to throw once a scene has been entered."
-                );
+                Assert.IsTrue(threw, "Expected TryEnterLoadedSceneAsync to throw once a scene has been entered.");
                 Assert.AreEqual(Ref(TestSceneNames.SceneAPath), _navigator.Current.ToString());
             });
     }

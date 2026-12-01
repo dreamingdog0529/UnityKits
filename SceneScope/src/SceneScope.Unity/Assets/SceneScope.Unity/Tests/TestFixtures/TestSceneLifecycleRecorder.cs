@@ -24,16 +24,7 @@ namespace SceneScope.TestFixtures
         public int? RestoredValue { get; }
         public int? CapturedValue { get; }
 
-        public TestSceneEvent(
-            string sceneName,
-            TestSceneEventKind kind,
-            SceneTransitionMode mode,
-            string fromScene,
-            string toScene,
-            string paramValue,
-            int? restoredValue,
-            int? capturedValue
-        )
+        public TestSceneEvent(string sceneName, TestSceneEventKind kind, SceneTransitionMode mode, string fromScene, string toScene, string paramValue, int? restoredValue, int? capturedValue)
         {
             SceneName = sceneName;
             Kind = kind;
@@ -60,53 +51,13 @@ namespace SceneScope.TestFixtures
 
         public static int NextCaptureValue { get; set; }
 
-        public static BackInputResult BackInputResultToReturn { get; set; } =
-            BackInputResult.GoBack;
+        public static BackInputResult BackInputResultToReturn { get; set; } = BackInputResult.GoBack;
 
-        public static void RecordEnter(
-            string sceneName,
-            SceneEnterContext<TestParam, TestSceneState> context
-        ) =>
-            _events.Add(
-                new TestSceneEvent(
-                    sceneName,
-                    TestSceneEventKind.Entered,
-                    context.Mode,
-                    context.From?.ToString(),
-                    null,
-                    context.Param?.Value,
-                    context.RestoredState?.Value,
-                    null
-                )
-            );
+        public static void RecordEnter(string sceneName, SceneEnterContext<TestParam, TestSceneState> context) => _events.Add(new TestSceneEvent(sceneName, TestSceneEventKind.Entered, context.Mode, context.From?.ToString(), null, context.Param?.Value, context.RestoredState?.Value, null));
 
-        public static void RecordExit(string sceneName, SceneExitContext context) =>
-            _events.Add(
-                new TestSceneEvent(
-                    sceneName,
-                    TestSceneEventKind.Exited,
-                    context.Mode,
-                    null,
-                    context.To?.ToString(),
-                    null,
-                    null,
-                    null
-                )
-            );
+        public static void RecordExit(string sceneName, SceneExitContext context) => _events.Add(new TestSceneEvent(sceneName, TestSceneEventKind.Exited, context.Mode, null, context.To?.ToString(), null, null, null));
 
-        public static void RecordCapture(string sceneName, TestSceneState state) =>
-            _events.Add(
-                new TestSceneEvent(
-                    sceneName,
-                    TestSceneEventKind.Captured,
-                    default,
-                    null,
-                    null,
-                    null,
-                    null,
-                    state.Value
-                )
-            );
+        public static void RecordCapture(string sceneName, TestSceneState state) => _events.Add(new TestSceneEvent(sceneName, TestSceneEventKind.Captured, default, null, null, null, null, state.Value));
 
         public static void Clear()
         {

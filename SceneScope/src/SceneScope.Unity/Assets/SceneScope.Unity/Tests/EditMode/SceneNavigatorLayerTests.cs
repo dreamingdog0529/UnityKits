@@ -23,10 +23,7 @@ namespace SceneScope.Tests.EditMode
             _entryA = new FakeSceneEntrypoint();
             _entryB = new FakeSceneEntrypoint();
             _entryC = new FakeSceneEntrypoint();
-            _loader
-                .Register(_sceneA, _entryA)
-                .Register(_sceneB, _entryB)
-                .Register(_sceneC, _entryC);
+            _loader.Register(_sceneA, _entryA).Register(_sceneB, _entryB).Register(_sceneC, _entryC);
             _navigator = new SceneNavigator(_loader);
         }
 
@@ -41,29 +38,15 @@ namespace SceneScope.Tests.EditMode
             Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB));
 
             Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
-            Assert.NotNull(
-                _loader.FindLoaded(_sceneA),
-                "Pushing onto Overlay must not unload the Screen scene."
-            );
-            Assert.AreEqual(
-                0,
-                _entryA.ExitContexts.Count,
-                "Pushing onto Overlay must not exit the Screen scene."
-            );
+            Assert.NotNull(_loader.FindLoaded(_sceneA), "Pushing onto Overlay must not unload the Screen scene.");
+            Assert.AreEqual(0, _entryA.ExitContexts.Count, "Pushing onto Overlay must not exit the Screen scene.");
 
             Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneC));
 
             Assert.AreEqual(2, _navigator.Layer(SceneLayer.Overlay).Depth);
-            Assert.NotNull(
-                _loader.FindLoaded(_sceneB),
-                "Overlay uses the Stack policy, so the entry below stays loaded."
-            );
+            Assert.NotNull(_loader.FindLoaded(_sceneB), "Overlay uses the Stack policy, so the entry below stays loaded.");
             Assert.AreEqual(0, _entryB.ExitContexts.Count);
-            Assert.AreEqual(
-                1,
-                _navigator.Depth,
-                "The Screen layer is untouched by Overlay pushes."
-            );
+            Assert.AreEqual(1, _navigator.Depth, "The Screen layer is untouched by Overlay pushes.");
         }
 
         [Test]
@@ -75,11 +58,7 @@ namespace SceneScope.Tests.EditMode
             Run(_navigator.PopAsync(SceneLayer.Overlay));
 
             Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
-            Assert.AreEqual(
-                1,
-                _loader.LoadCounts[_sceneA],
-                "The lower entry stayed loaded under the Stack policy, so Pop must not reload it."
-            );
+            Assert.AreEqual(1, _loader.LoadCounts[_sceneA], "The lower entry stayed loaded under the Stack policy, so Pop must not reload it.");
 
             // 下のエントリにはそのまま入り直します。そのエントリの状態は覚えられたことが
             // ないので、復元状態は null です（Screen レイヤーの作り直し方式とは違います）。
@@ -89,10 +68,7 @@ namespace SceneScope.Tests.EditMode
             Assert.AreEqual(0, _entryA.CaptureCount);
 
             Assert.AreEqual(1, _entryB.ExitContexts.Count);
-            Assert.NotNull(
-                _loader.FindLoaded(_sceneB),
-                "Overlay's PreserveOnPopDefault is true, so the popped entry is not unloaded."
-            );
+            Assert.NotNull(_loader.FindLoaded(_sceneB), "Overlay's PreserveOnPopDefault is true, so the popped entry is not unloaded.");
         }
 
         [Test]
@@ -119,59 +95,37 @@ namespace SceneScope.Tests.EditMode
         public void CustomLayer_ReplacePolicy_CapturesOnPushAndRestoresOnPop()
         {
             var layer = new SceneLayer("ReplaceModal");
-            _navigator.RegisterLayer(
-                layer,
-                new LayerPolicy(PushBehavior.Replace, preserveOnPopDefault: false)
-            );
+            _navigator.RegisterLayer(layer, new LayerPolicy(PushBehavior.Replace, preserveOnPopDefault: false));
 
             Run(_navigator.PushAsync(layer, _sceneA));
             _entryA.StateToCapture = new FakeSceneState { Value = 3 };
             Run(_navigator.PushAsync(layer, _sceneB));
 
             Assert.AreEqual(1, _entryA.CaptureCount);
-            Assert.IsNull(
-                _loader.FindLoaded(_sceneA),
-                "A Replace-policy layer unloads the previous scene on Push."
-            );
+            Assert.IsNull(_loader.FindLoaded(_sceneA), "A Replace-policy layer unloads the previous scene on Push.");
 
             Run(_navigator.PopAsync(layer));
 
             Assert.AreEqual(2, _loader.LoadCounts[_sceneA]);
             Assert.AreEqual(3, _entryA.EnterContexts[^1].RestoredState?.Value);
-            Assert.IsNull(
-                _loader.FindLoaded(_sceneB),
-                "This layer does not preserve on pop, so the popped scene is unloaded."
-            );
+            Assert.IsNull(_loader.FindLoaded(_sceneB), "This layer does not preserve on pop, so the popped scene is unloaded.");
         }
 
         [Test]
         public void CustomLayer_StackPolicyWithoutPreserve_PopUnloadsOutgoing()
         {
             var layer = new SceneLayer("StackTemp");
-            _navigator.RegisterLayer(
-                layer,
-                new LayerPolicy(PushBehavior.Stack, preserveOnPopDefault: false)
-            );
+            _navigator.RegisterLayer(layer, new LayerPolicy(PushBehavior.Stack, preserveOnPopDefault: false));
 
             Run(_navigator.PushAsync(layer, _sceneA));
             Run(_navigator.PushAsync(layer, _sceneB));
-            Assert.NotNull(
-                _loader.FindLoaded(_sceneA),
-                "Under the Stack policy the lower entry stays loaded."
-            );
+            Assert.NotNull(_loader.FindLoaded(_sceneA), "Under the Stack policy the lower entry stays loaded.");
             Assert.AreEqual(0, _entryA.ExitContexts.Count);
 
             Run(_navigator.PopAsync(layer));
 
-            Assert.IsNull(
-                _loader.FindLoaded(_sceneB),
-                "PreserveOnPopDefault is false, so the popped entry is unloaded even on a Stack layer."
-            );
-            Assert.AreEqual(
-                1,
-                _loader.LoadCounts[_sceneA],
-                "The lower entry is reused without reloading."
-            );
+            Assert.IsNull(_loader.FindLoaded(_sceneB), "PreserveOnPopDefault is false, so the popped entry is unloaded even on a Stack layer.");
+            Assert.AreEqual(1, _loader.LoadCounts[_sceneA], "The lower entry is reused without reloading.");
             Assert.IsNull(_entryA.EnterContexts[^1].RestoredState);
         }
 
@@ -200,10 +154,7 @@ namespace SceneScope.Tests.EditMode
             Assert.IsNull(_loader.FindLoaded(_sceneC));
             Assert.AreEqual(1, _entryB.ExitContexts.Count);
             Assert.AreEqual(1, _entryC.ExitContexts.Count);
-            Assert.NotNull(
-                _loader.FindLoaded(_sceneA),
-                "The Screen layer is untouched by an Overlay reset."
-            );
+            Assert.NotNull(_loader.FindLoaded(_sceneA), "The Screen layer is untouched by an Overlay reset.");
             Assert.AreEqual(1, _navigator.Depth);
         }
 
@@ -217,19 +168,12 @@ namespace SceneScope.Tests.EditMode
 
             Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
             Assert.AreSame(_sceneB, _navigator.Layer(SceneLayer.Overlay).Current);
-            Assert.IsNull(
-                _loader.FindLoaded(_sceneA),
-                "A dropped entry that was loaded is exited and unloaded, never left loaded outside the navigator's tracking."
-            );
+            Assert.IsNull(_loader.FindLoaded(_sceneA), "A dropped entry that was loaded is exited and unloaded, never left loaded outside the navigator's tracking.");
             Assert.AreEqual(1, _entryA.ExitContexts.Count);
             Assert.AreEqual(SceneTransitionMode.Reset, _entryA.ExitContexts[0].Mode);
             Assert.AreSame(_sceneB, _entryA.ExitContexts[0].To);
             Assert.NotNull(_loader.FindLoaded(_sceneB), "The surviving top entry stays loaded.");
-            Assert.AreEqual(
-                0,
-                _entryB.ExitContexts.Count,
-                "The surviving top entry is not exited."
-            );
+            Assert.AreEqual(0, _entryB.ExitContexts.Count, "The surviving top entry is not exited.");
         }
 
         [Test]
@@ -257,17 +201,9 @@ namespace SceneScope.Tests.EditMode
             var handled = Run(_navigator.HandleBackInputAsync());
 
             Assert.IsTrue(handled);
-            Assert.AreEqual(
-                1,
-                _navigator.Layer(SceneLayer.Overlay).Depth,
-                "Back input is routed to the frontmost (Overlay) layer."
-            );
+            Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth, "Back input is routed to the frontmost (Overlay) layer.");
             Assert.AreSame(_sceneB, _navigator.Layer(SceneLayer.Overlay).Current);
-            Assert.AreEqual(
-                1,
-                _navigator.Depth,
-                "The Screen layer is not popped while an Overlay scene is in front."
-            );
+            Assert.AreEqual(1, _navigator.Depth, "The Screen layer is not popped while an Overlay scene is in front.");
             Assert.AreEqual(0, _entryA.ExitContexts.Count);
         }
 
@@ -281,41 +217,24 @@ namespace SceneScope.Tests.EditMode
             var handled = Run(_navigator.HandleBackInputAsync());
 
             Assert.IsTrue(handled);
-            Assert.AreEqual(
-                0,
-                _navigator.Layer(SceneLayer.Overlay).Depth,
-                "A single-entry non-Screen layer is closed by back input."
-            );
+            Assert.AreEqual(0, _navigator.Layer(SceneLayer.Overlay).Depth, "A single-entry non-Screen layer is closed by back input.");
             Assert.AreEqual(1, _entryB.ExitContexts.Count);
-            Assert.NotNull(
-                _loader.FindLoaded(_sceneB),
-                "Overlay preserves on pop by default, so the closed layer's scene stays loaded (untracked)."
-            );
-            Assert.AreEqual(
-                2,
-                screenHandle.ActivationCount,
-                "The active scene falls back to the Screen scene when the Overlay layer closes."
-            );
+            Assert.NotNull(_loader.FindLoaded(_sceneB), "Overlay preserves on pop by default, so the closed layer's scene stays loaded (untracked).");
+            Assert.AreEqual(2, screenHandle.ActivationCount, "The active scene falls back to the Screen scene when the Overlay layer closes.");
         }
 
         [Test]
         public void BackInput_SingleEntryOnNonPreservingLayer_ClosesAndUnloads()
         {
             var layer = new SceneLayer("Temp");
-            _navigator.RegisterLayer(
-                layer,
-                new LayerPolicy(PushBehavior.Stack, preserveOnPopDefault: false)
-            );
+            _navigator.RegisterLayer(layer, new LayerPolicy(PushBehavior.Stack, preserveOnPopDefault: false));
             Run(_navigator.PushAsync(layer, _sceneA));
 
             var handled = Run(_navigator.HandleBackInputAsync());
 
             Assert.IsTrue(handled);
             Assert.AreEqual(0, _navigator.Layer(layer).Depth);
-            Assert.IsNull(
-                _loader.FindLoaded(_sceneA),
-                "This layer does not preserve on pop, so closing it unloads its scene."
-            );
+            Assert.IsNull(_loader.FindLoaded(_sceneA), "This layer does not preserve on pop, so closing it unloads its scene.");
         }
 
         [Test]
@@ -338,10 +257,7 @@ namespace SceneScope.Tests.EditMode
 
             var handled = Run(_navigator.HandleBackInputAsync());
 
-            Assert.IsFalse(
-                handled,
-                "The Screen layer's only scene did not consume the input, so the caller decides (e.g. quit dialog)."
-            );
+            Assert.IsFalse(handled, "The Screen layer's only scene did not consume the input, so the caller decides (e.g. quit dialog).");
             Assert.AreEqual(1, _navigator.Depth);
             Assert.AreEqual(0, _entryA.ExitContexts.Count);
         }

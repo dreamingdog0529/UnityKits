@@ -21,11 +21,7 @@ namespace SceneScope
             AddressableAssetSettings.OnModificationGlobal += OnAddressablesChanged;
         }
 
-        static void OnAddressablesChanged(
-            AddressableAssetSettings settings,
-            AddressableAssetSettings.ModificationEvent modificationEvent,
-            object data
-        )
+        static void OnAddressablesChanged(AddressableAssetSettings settings, AddressableAssetSettings.ModificationEvent modificationEvent, object data)
         {
             Schedule();
         }
@@ -54,17 +50,9 @@ namespace SceneScope
 
     internal sealed class SceneConstantsAssetPostprocessor : AssetPostprocessor
     {
-        static void OnPostprocessAllAssets(
-            string[] importedAssets,
-            string[] deletedAssets,
-            string[] movedAssets,
-            string[] movedFromAssetPaths
-        )
+        static void OnPostprocessAllAssets(string[] importedAssets, string[] deletedAssets, string[] movedAssets, string[] movedFromAssetPaths)
         {
-            var sceneTouched = importedAssets
-                .Concat(deletedAssets)
-                .Concat(movedAssets)
-                .Any(path => path.EndsWith(".unity"));
+            var sceneTouched = importedAssets.Concat(deletedAssets).Concat(movedAssets).Any(path => path.EndsWith(".unity"));
             if (sceneTouched)
                 SceneConstantsAutoGenerator.Schedule();
         }

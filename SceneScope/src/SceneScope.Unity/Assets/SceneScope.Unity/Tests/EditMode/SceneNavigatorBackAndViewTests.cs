@@ -31,21 +31,12 @@ namespace SceneScope.Tests.EditMode
         [Test]
         public void RegisteredLayers_ContainsDefaultsInRegistrationOrder()
         {
-            Assert.AreEqual(
-                new[] { SceneLayer.Screen, SceneLayer.Overlay },
-                _navigator.RegisteredLayers.ToArray()
-            );
+            Assert.AreEqual(new[] { SceneLayer.Screen, SceneLayer.Overlay }, _navigator.RegisteredLayers.ToArray());
 
             var custom = new SceneLayer("Custom");
-            _navigator.RegisterLayer(
-                custom,
-                new LayerPolicy(PushBehavior.Stack, preserveOnPopDefault: false)
-            );
+            _navigator.RegisterLayer(custom, new LayerPolicy(PushBehavior.Stack, preserveOnPopDefault: false));
 
-            Assert.AreEqual(
-                new[] { SceneLayer.Screen, SceneLayer.Overlay, custom },
-                _navigator.RegisteredLayers.ToArray()
-            );
+            Assert.AreEqual(new[] { SceneLayer.Screen, SceneLayer.Overlay, custom }, _navigator.RegisteredLayers.ToArray());
         }
 
         [Test]
@@ -57,14 +48,8 @@ namespace SceneScope.Tests.EditMode
             Run(_navigator.PushAsync(_sceneB));
             Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB));
 
-            Assert.AreEqual(
-                new[] { _sceneA, _sceneB },
-                _navigator.Layer(SceneLayer.Screen).Stack.ToArray()
-            );
-            Assert.AreEqual(
-                new[] { _sceneB },
-                _navigator.Layer(SceneLayer.Overlay).Stack.ToArray()
-            );
+            Assert.AreEqual(new[] { _sceneA, _sceneB }, _navigator.Layer(SceneLayer.Screen).Stack.ToArray());
+            Assert.AreEqual(new[] { _sceneB }, _navigator.Layer(SceneLayer.Overlay).Stack.ToArray());
         }
 
         [Test]
