@@ -8,8 +8,7 @@ using PlayerData.Persistence;
 namespace PlayerData.Benchmarks;
 
 // 現在の EncryptedSaveBackend.Protect / Unprotect（バッファへ直接 AES で書き込み、IncrementalHash で
-// MAC を流し込む形です。PlayerData.Core 側と、計画 202607141500-playerdata-core-perf-tuning の ST-2 を
-// ご覧ください）と、ST-2 より前の実装を凍結したコピー（暗号文、ivAndCiphertext、macInput の配列を
+// MAC を流し込む形です）と、最適化前の実装を凍結したコピー（暗号文、ivAndCiphertext、macInput の配列を
 // 別々に持つ形です）を比べます。古いコードは、比べるための基準として
 // ここに置いているだけです。本番のコードではなく、この比較の外では使われません。両側では別々に生成した
 // キーを使っています。性能や確保のコストはキーの中身ではなく長さだけで決まるので、古い側と新しい側で
@@ -70,7 +69,7 @@ public class EncryptedSaveBackendBenchmarks : IDisposable
     [Benchmark]
     public byte[] Unprotect_New_DirectBuffer() => _backend.Unprotect(FormatVersion, DocumentKey, _newPayload);
 
-    // --- ここから凍結した基準です。PlayerData.Core/EncryptedSaveBackend.cs の ST-2 より前のものを、そのままコピーしています ---
+    // --- ここから凍結した基準です。PlayerData.Core/EncryptedSaveBackend.cs の最適化前のものを、そのままコピーしています ---
 
     private const int OldIvSize = 16;
     private const int OldTagSize = 32;

@@ -28,8 +28,8 @@ public sealed class KernelAllocationCharacterizationTests
 
         var bytes = AllocationMeter.BytesPerOperation(() => world.Pump());
 
-        // 計画の受け入れ条件5（保持した状態に寄らないこと）では、この数字を IdlePump と比べる
-        // 予定です。今は、保持したターミナルの数で大きくなります。
+        // 保持した状態に寄らないかを見るため、この数字を IdlePump と比べます。
+        // 今は、保持したターミナルの数で大きくなります。
         Report(nameof(IdlePumpWithRetainedTerminals), bytes);
         Assert.That(bytes, Is.GreaterThanOrEqualTo(0));
     }

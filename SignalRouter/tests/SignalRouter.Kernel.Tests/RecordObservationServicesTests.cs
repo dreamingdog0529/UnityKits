@@ -97,7 +97,7 @@ public sealed class RecordObservationServicesTests
     [Test]
     public void ReleasingARecordingFreesOnlyItsOwnLeases()
     {
-        // codex のレビューで見つかったケースです（性能トラックの統合）。ReleaseOwner は今は
+        // ReleaseOwner は今は
         // ストア全体の走査ではなく、owner から lease への逆引きインデックスで動いています。
         // ここでは、そのインデックスが守らないといけない、外から見えるリースの意味を固定します。
         // 解放すると、解放した本人のピンだけが外れて、別の人の証拠のピンは追い出しを
