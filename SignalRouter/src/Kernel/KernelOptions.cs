@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Contracts;
 
@@ -43,7 +45,7 @@ namespace SignalRouter.Kernel
     {
         private readonly Dictionary<string, SecurityDomainId> _domainsByKind;
 
-        public KernelOptions(IMonotonicClock monotonicClock, byte[] redactionKey, ValueArray<PrincipalDomainBinding> principalDomains, SecurityDomainId recordDomain, int mailboxControlCapacity = 4096, int mailboxMaxOutstandingPostFenceOperations = 64, int mailboxMutationCapacity = 256, int sourcePublicationCapacity = 512, int sourcePublicationAggregateBytes = 16 * 1024 * 1024, int sourcePublicationPendingPerSource = 16, int recoveryIndexPendingCapacity = 4096, int recoveryIndexTerminalCapacity = 4096, long recoveryIndexTerminalRetentionLogicalTime = 300, int traceRingCapacity = 8192, int traceRingByteCapacity = 4 * 1024 * 1024, int maxArmedWaits = 256, int maxContinuationsPerParent = 32, int maxRegisteredPredicateContracts = 1024, int observationBudgetBytes = 256 * 1024, int observationBudgetNodes = 2048, int maxRegisteredViewContracts = 64, int maxPinnedSnapshots = 32, int maxCompletenessEntries = 1024, int maxObservationFieldBytes = 4096, int maxMaterializationNodes = 2048, int maxMaterializationBytes = 256 * 1024, ICanonicalStateCodec? canonicalStateCodec = null, int stateStoreMaxBlobBytes = 1024 * 1024, long stateStoreMaxTotalBytes = 64L * 1024 * 1024, int timelineRetentionEntries = 128, long timelineRetentionBytes = 8L * 1024 * 1024, IKernelLogger? logger = null)
+        public KernelOptions(IMonotonicClock monotonicClock, byte[] redactionKey, ValueArray<PrincipalDomainBinding> principalDomains, SecurityDomainId recordDomain, int mailboxControlCapacity = 4096, int mailboxMaxOutstandingPostFenceOperations = 64, int mailboxMutationCapacity = 256, int sourcePublicationCapacity = 512, int sourcePublicationAggregateBytes = 16 * 1024 * 1024, int sourcePublicationPendingPerSource = 16, int recoveryIndexPendingCapacity = 4096, int recoveryIndexTerminalCapacity = 4096, long recoveryIndexTerminalRetentionLogicalTime = 300, int traceRingCapacity = 8192, int traceRingByteCapacity = 4 * 1024 * 1024, int maxArmedWaits = 256, int maxContinuationsPerParent = 32, int maxRegisteredPredicateContracts = 1024, int observationBudgetBytes = 256 * 1024, int observationBudgetNodes = 2048, int maxRegisteredViewContracts = 64, int maxPinnedSnapshots = 32, int maxCompletenessEntries = 1024, int maxObservationFieldBytes = 4096, int maxMaterializationNodes = 2048, int maxMaterializationBytes = 256 * 1024, ICanonicalStateCodec? canonicalStateCodec = null, int stateStoreMaxBlobBytes = 1024 * 1024, long stateStoreMaxTotalBytes = 64L * 1024 * 1024, int timelineRetentionEntries = 128, long timelineRetentionBytes = 8L * 1024 * 1024, ILogger? logger = null)
         {
             MonotonicClock = monotonicClock ?? throw new ArgumentNullException(nameof(monotonicClock));
             if (redactionKey == null || redactionKey.Length == 0)
@@ -109,7 +111,7 @@ namespace SignalRouter.Kernel
             StateStoreMaxTotalBytes = stateStoreMaxTotalBytes;
             TimelineRetentionEntries = timelineRetentionEntries;
             TimelineRetentionBytes = timelineRetentionBytes;
-            Logger = logger ?? NullKernelLogger.Instance;
+            Logger = logger ?? NullLogger.Instance;
         }
 
         public IMonotonicClock MonotonicClock { get; }
@@ -172,7 +174,7 @@ namespace SignalRouter.Kernel
 
         public long TimelineRetentionBytes { get; }
 
-        public IKernelLogger Logger { get; }
+        public ILogger Logger { get; }
 
         public bool TryResolveDomain(Principal principal, out SecurityDomainId domain)
         {

@@ -1,46 +1,49 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
-namespace EaseChain.Logging.Tests
+namespace EaseChain.Core.Tests
 {
-    public sealed class MelEaseChainLoggerTests
+    public sealed class EaseChainLogTests
     {
         [TearDown]
-        public void ResetLogger() => EaseChainLog.Current = NullEaseChainLogger.Instance;
+        public void ResetLogger() => EaseChainLog.Current = NullLogger.Instance;
 
         [Test]
         public void DefaultLogger_IsTheNullLogger()
         {
-            Assert.That(EaseChainLog.Current, Is.SameAs(NullEaseChainLogger.Instance));
+            Assert.That(EaseChainLog.Current, Is.SameAs(NullLogger.Instance));
         }
 
         [Test]
         public void InfoWarningError_MapToMelLevels()
         {
             var capture = new CaptureLogger();
-            var logger = new MelEaseChainLogger(capture);
+            EaseChainLog.Current = capture;
 
-            logger.Info("one");
-            logger.Warning("two");
-            logger.Error("three");
+            EaseChainLog.Info("one");
+            EaseChainLog.Warning("two");
+            EaseChainLog.Error("three");
 
             Assert.That(capture.Entries.Count, Is.EqualTo(3));
             Assert.That(capture.Entries[0].Level, Is.EqualTo(LogLevel.Information));
             Assert.That(capture.Entries[0].Message, Is.EqualTo("one"));
             Assert.That(capture.Entries[1].Level, Is.EqualTo(LogLevel.Warning));
+            Assert.That(capture.Entries[1].Message, Is.EqualTo("two"));
             Assert.That(capture.Entries[2].Level, Is.EqualTo(LogLevel.Error));
+            Assert.That(capture.Entries[2].Message, Is.EqualTo("three"));
         }
 
         [Test]
         public void LogException_ForwardsTheExceptionAsError()
         {
             var capture = new CaptureLogger();
-            var logger = new MelEaseChainLogger(capture);
+            EaseChainLog.Current = capture;
             var exception = new InvalidOperationException("boom");
 
-            logger.LogException(exception);
+            EaseChainLog.LogException(exception);
 
             Assert.That(capture.Entries.Count, Is.EqualTo(1));
             Assert.That(capture.Entries[0].Level, Is.EqualTo(LogLevel.Error));
@@ -48,15 +51,40 @@ namespace EaseChain.Logging.Tests
         }
 
         [Test]
-        public void Holder_ForwardsToTheInstalledLogger()
+        public void Configure_InstallsACategoryLoggerAndNullRestoresTheNullLogger()
         {
             var capture = new CaptureLogger();
-            EaseChainLog.Current = new MelEaseChainLogger(capture);
+            var factory = new CaptureLoggerFactory(capture);
 
-            EaseChainLog.Warning("via holder");
+            EaseChainLog.Configure(factory);
+            EaseChainLog.Warning("via factory");
 
+            Assert.That(factory.Categories, Has.Count.EqualTo(1));
+            Assert.That(factory.Categories[0], Is.EqualTo("EaseChain"));
             Assert.That(capture.Entries.Count, Is.EqualTo(1));
-            Assert.That(capture.Entries[0].Message, Is.EqualTo("via holder"));
+            Assert.That(capture.Entries[0].Message, Is.EqualTo("via factory"));
+
+            EaseChainLog.Configure(null);
+            Assert.That(EaseChainLog.Current, Is.SameAs(NullLogger.Instance));
+        }
+
+        private sealed class CaptureLoggerFactory : ILoggerFactory
+        {
+            private readonly ILogger _logger;
+
+            public CaptureLoggerFactory(ILogger logger) => _logger = logger;
+
+            public readonly List<string> Categories = new List<string>();
+
+            public ILogger CreateLogger(string categoryName)
+            {
+                Categories.Add(categoryName);
+                return _logger;
+            }
+
+            public void AddProvider(ILoggerProvider provider) { }
+
+            public void Dispose() { }
         }
 
         private sealed class CaptureLogger : ILogger

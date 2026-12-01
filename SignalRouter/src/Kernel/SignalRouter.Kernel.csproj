@@ -6,11 +6,14 @@
     <LangVersion>9.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <!-- Single-owner kernel (kernel-execution.md, ADR 0001/0010). BCL-only per ADR 0007;
-         packaged per ADR 0017. -->
+    <!-- Single-owner kernel (kernel-execution.md, ADR 0001/0010). Logging goes through
+         Microsoft.Extensions.Logging.Abstractions (2026-12-02 decision); packaged per ADR 0017. -->
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../AdapterSdk/SignalRouter.AdapterSdk.csproj" />
     <ProjectReference Include="../Contracts/SignalRouter.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 </Project>
