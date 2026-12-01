@@ -19,6 +19,10 @@ public class VitalRouterAdapterBenchmarks : IDisposable
         _router.Dispose();
     }
 
+    // BenchmarkDotNet はベンチマークインスタンスの Dispose を呼ばないため、後片付けは GlobalCleanup から行う。
+    [GlobalCleanup]
+    public void GlobalCleanup() => Dispose();
+
     private Router _router = null!;
     private DocumentStore<PlayerProfile> _store = null!;
     private KeyedDocumentStore<string, InventoryItem> _collection = null!;

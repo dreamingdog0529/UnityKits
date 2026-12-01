@@ -30,6 +30,10 @@ public class ZeroAllocationBenchmarks : IAsyncDisposable
         await _cleanSession.DisposeAsync();
     }
 
+    // BenchmarkDotNet はベンチマークインスタンスの DisposeAsync を呼ばないため、後片付けは GlobalCleanup から行う。
+    [GlobalCleanup]
+    public async Task GlobalCleanup() => await DisposeAsync();
+
     private SaveSession _session = null!;
     private IDoc<PlayerProfile> _profile = null!;
     private IBag<string, InventoryItem> _items = null!;

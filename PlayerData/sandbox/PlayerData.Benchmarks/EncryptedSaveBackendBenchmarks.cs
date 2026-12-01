@@ -23,6 +23,10 @@ public class EncryptedSaveBackendBenchmarks : IDisposable
         _backend.Dispose();
     }
 
+    // BenchmarkDotNet はベンチマークインスタンスの Dispose を呼ばないため、後片付けは GlobalCleanup から行う。
+    [GlobalCleanup]
+    public void GlobalCleanup() => Dispose();
+
     private const int FormatVersion = 1;
     private const string DocumentKey = "profile";
 

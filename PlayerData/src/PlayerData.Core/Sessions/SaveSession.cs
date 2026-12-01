@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -139,6 +140,7 @@ public sealed class SaveSession : ISaveSession
         AddValidator(new DelegateSaveValidator(validate));
     }
 
+    [SuppressMessage("Performance", "CA2016", Justification = "Task.Run へトークンを渡すと、キュー済みのデリゲートが実行前にキャンセルされ、複数文書の読み込みが部分的にしか行われなくなる。読み込みの原子性を保つため、トークンはスケジューリングには使わない。")]
     public async ValueTask<LoadResult> LoadAsync(CancellationToken cancellationToken = default)
     {
         var bundle = await _backend.ReadAsync(cancellationToken).ConfigureAwait(false);
@@ -194,7 +196,7 @@ public sealed class SaveSession : ISaveSession
                 if (bundle.Documents.TryGetValue(participant.Key, out var bytes))
                 {
                     var (p, b) = (participant, bytes);
-                    tasks.Add(Task.Run(() => p.LoadBytes(b), cancellationToken));
+                    tasks.Add(Task.Run(() => p.LoadBytes(b)));
                 }
                 else
                 {

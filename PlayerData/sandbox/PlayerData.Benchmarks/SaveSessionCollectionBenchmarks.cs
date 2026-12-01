@@ -28,6 +28,10 @@ public class SaveSessionCollectionBenchmarks : IAsyncDisposable
         await _session200.DisposeAsync();
     }
 
+    // BenchmarkDotNet はベンチマークインスタンスの DisposeAsync を呼ばないため、後片付けは GlobalCleanup から行う。
+    [GlobalCleanup]
+    public async Task GlobalCleanup() => await DisposeAsync();
+
     private const int SeedCountSmall = 50;
     private const int SeedCountLarge = 200;
 

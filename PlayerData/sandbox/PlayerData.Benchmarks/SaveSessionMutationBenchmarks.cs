@@ -24,6 +24,7 @@ public class SaveSessionMutationBenchmarks : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _session.DisposeAsync();
+        await _suppressedSession.DisposeAsync();
     }
 
     private SaveSession _session = null!;
@@ -54,10 +55,12 @@ public class SaveSessionMutationBenchmarks : IAsyncDisposable
         _suppressScope = _suppressedSession.SuppressNotifications();
     }
 
+    // BenchmarkDotNet はベンチマークインスタンスの DisposeAsync を呼ばないため、後片付けは GlobalCleanup から行う。
     [GlobalCleanup]
-    public void GlobalCleanup()
+    public async Task GlobalCleanup()
     {
         _suppressScope.Dispose();
+        await DisposeAsync();
     }
 
     [Benchmark(Baseline = true)]

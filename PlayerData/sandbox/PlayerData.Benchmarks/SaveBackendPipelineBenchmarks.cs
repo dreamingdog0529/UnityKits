@@ -67,12 +67,9 @@ public class SaveBackendPipelineBenchmarks : IDisposable
         _encryptedRead = new EncryptedSaveBackend(new FreshCloneReadBackend(encryptedCapture.Bundle!), key);
     }
 
+    // BenchmarkDotNet はベンチマークインスタンスの Dispose を呼ばないため、後片付けは GlobalCleanup から行う。
     [GlobalCleanup]
-    public void GlobalCleanup()
-    {
-        _encryptedWrite.Dispose();
-        _encryptedRead.Dispose();
-    }
+    public void GlobalCleanup() => Dispose();
 
     [Benchmark(Baseline = true)]
     public async Task Obfuscated_WriteAsync()

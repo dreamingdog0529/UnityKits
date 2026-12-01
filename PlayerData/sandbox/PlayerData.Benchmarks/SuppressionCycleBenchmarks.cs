@@ -23,6 +23,10 @@ public class SuppressionCycleBenchmarks : IAsyncDisposable
         await _session.DisposeAsync();
     }
 
+    // BenchmarkDotNet はベンチマークインスタンスの DisposeAsync を呼ばないため、後片付けは GlobalCleanup から行う。
+    [GlobalCleanup]
+    public async Task GlobalCleanup() => await DisposeAsync();
+
     private const int BurstSize = 8;
 
     private SaveSession _session = null!;
