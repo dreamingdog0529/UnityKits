@@ -27,9 +27,7 @@ namespace DebugContracts.Tests
             var registry = new DebugControlRegistry();
             using var first = registry.Register(new DummyControl("test/button"));
 
-            Assert.Throws<InvalidOperationException>(() =>
-                registry.Register(new DummyControl("test/button"))
-            );
+            Assert.Throws<InvalidOperationException>(() => registry.Register(new DummyControl("test/button")));
         }
 
         [Test]
@@ -72,16 +70,7 @@ namespace DebugContracts.Tests
         [Test]
         public void Descriptor_SliderSpec_CarriesRangeAndStep()
         {
-            var control = new DummyControl(
-                "test/slider",
-                new DebugControlDescriptor(
-                    "test/slider",
-                    DebugControlKind.Slider,
-                    DebugControlOperations.SetValue,
-                    interactable: true,
-                    spec: new SliderSpec(0, 1, 0.25)
-                )
-            );
+            var control = new DummyControl("test/slider", new DebugControlDescriptor("test/slider", DebugControlKind.Slider, DebugControlOperations.SetValue, interactable: true, spec: new SliderSpec(0, 1, 0.25)));
 
             var descriptor = control.Describe();
 
@@ -104,18 +93,9 @@ namespace DebugContracts.Tests
         [Test]
         public void Spec_SliderSerializesAsNestedObjectWithTypeDiscriminator()
         {
-            var spec = new DebugControlDescriptor(
-                "test/slider",
-                DebugControlKind.Slider,
-                DebugControlOperations.SetValue,
-                interactable: true,
-                spec: new SliderSpec(0, 1, 0.25)
-            );
+            var spec = new DebugControlDescriptor("test/slider", DebugControlKind.Slider, DebugControlOperations.SetValue, interactable: true, spec: new SliderSpec(0, 1, 0.25));
 
-            var json = JsonSerializer.Serialize(
-                spec,
-                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }
-            );
+            var json = JsonSerializer.Serialize(spec, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
 
             StringAssert.Contains("\"spec\":{\"type\":\"slider\"", json.Replace(" ", ""));
             StringAssert.Contains("\"min\":0", json);
@@ -125,18 +105,9 @@ namespace DebugContracts.Tests
         [Test]
         public void Spec_SelectSerializesWithOptions()
         {
-            var descriptor = new DebugControlDescriptor(
-                "test/select",
-                DebugControlKind.Select,
-                DebugControlOperations.SetValue,
-                interactable: true,
-                spec: new SelectSpec(new[] { "a", "b" })
-            );
+            var descriptor = new DebugControlDescriptor("test/select", DebugControlKind.Select, DebugControlOperations.SetValue, interactable: true, spec: new SelectSpec(new[] { "a", "b" }));
 
-            var json = JsonSerializer.Serialize(
-                descriptor,
-                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }
-            );
+            var json = JsonSerializer.Serialize(descriptor, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
 
             StringAssert.Contains("\"type\":\"select\"", json);
             StringAssert.Contains("\"options\":[\"a\",\"b\"]", json.Replace(" ", ""));
@@ -182,9 +153,7 @@ namespace DebugContracts.Tests
         public void SliderControl_NonFiniteInitialValue_Throws()
         {
             Assert.Catch<ArgumentException>(() => new TestSlider(new SliderSpec(0, 1), double.NaN));
-            Assert.Catch<ArgumentException>(() =>
-                new TestSlider(new SliderSpec(0, 1), double.PositiveInfinity)
-            );
+            Assert.Catch<ArgumentException>(() => new TestSlider(new SliderSpec(0, 1), double.PositiveInfinity));
         }
 
         [Test]
@@ -372,10 +341,7 @@ namespace DebugContracts.Tests
         {
             var slider = new TestSlider(new SliderSpec(0, 1, 0.25));
 
-            var json = JsonSerializer.Serialize(
-                slider.Describe(),
-                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }
-            );
+            var json = JsonSerializer.Serialize(slider.Describe(), new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
 
             StringAssert.Contains("\"valueKinds\":[\"number\"]", json.Replace(" ", ""));
             StringAssert.Contains("\"type\":\"slider\"", json);
@@ -448,10 +414,7 @@ namespace DebugContracts.Tests
 
             var setValue = button.TrySetValue(Parse("1"));
             Assert.That(setValue.Success, Is.False);
-            Assert.That(
-                setValue.Error!.Code,
-                Is.EqualTo(DebugControlErrorCodes.OperationNotSupported)
-            );
+            Assert.That(setValue.Error!.Code, Is.EqualTo(DebugControlErrorCodes.OperationNotSupported));
 
             Assert.That(button.Describe().ValueFormat, Is.Null);
         }
@@ -466,10 +429,7 @@ namespace DebugContracts.Tests
 
             var invoke = dialog.TryInvoke();
             Assert.That(invoke.Success, Is.False);
-            Assert.That(
-                invoke.Error!.Code,
-                Is.EqualTo(DebugControlErrorCodes.OperationNotSupported)
-            );
+            Assert.That(invoke.Error!.Code, Is.EqualTo(DebugControlErrorCodes.OperationNotSupported));
         }
 
         [Test]
@@ -480,10 +440,7 @@ namespace DebugContracts.Tests
             var result = control.TryInvoke();
 
             Assert.That(result.Success, Is.False);
-            Assert.That(
-                result.Error!.Code,
-                Is.EqualTo(DebugControlErrorCodes.OperationNotSupported)
-            );
+            Assert.That(result.Error!.Code, Is.EqualTo(DebugControlErrorCodes.OperationNotSupported));
         }
 
         private static JsonElement Parse(string json)
@@ -502,13 +459,7 @@ namespace DebugContracts.Tests
             public DummyControl(string id, DebugControlDescriptor? descriptor)
                 : base(id)
             {
-                _descriptor = descriptor
-                    ?? new DebugControlDescriptor(
-                        id,
-                        DebugControlKind.Button,
-                        DebugControlOperations.Invoke,
-                        interactable: true
-                    );
+                _descriptor = descriptor ?? new DebugControlDescriptor(id, DebugControlKind.Button, DebugControlOperations.Invoke, interactable: true);
             }
 
             public override DebugControlDescriptor Describe() => _descriptor;
