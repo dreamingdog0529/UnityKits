@@ -2,8 +2,6 @@
     "name": "UnityKits.Logging",
     "rootNamespace": "UnityKits.Logging",
     "references": [
-        "ZLogger.Unity",
-        "ZString",
         "R3.Unity"
     ],
     "includePlatforms": [],

@@ -16,20 +16,6 @@
       "dependencies": {},
       "hash": "a77a1b4a89824fb6df293099de3060daf2a432c1"
     },
-    "com.cysharp.zlogger": {
-      "version": "https://github.com/Cysharp/ZLogger.git?path=src/ZLogger.Unity/Assets/ZLogger.Unity",
-      "depth": 0,
-      "source": "git",
-      "dependencies": {},
-      "hash": "1b10e3d529e58e44297469d566eb8f678dbd7871"
-    },
-    "com.cysharp.zstring": {
-      "version": "https://github.com/Cysharp/ZString.git?path=src/ZString.Unity/Assets/Scripts/ZString",
-      "depth": 0,
-      "source": "git",
-      "dependencies": {},
-      "hash": "b9c1d8a8a10d37f344b63384d3c44ed814fda1d7"
-    },
     "com.dreamingdog0529.debug-contracts": {
       "version": "file:../../DebugContracts/src/DebugContracts.Unity/Assets/DebugContracts.Unity",
       "depth": 0,

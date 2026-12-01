@@ -1,19 +1,19 @@
 #nullable enable
 using System;
+using System.Globalization;
 using System.IO;
-using Cysharp.Text;
 using Microsoft.Extensions.Logging;
 using UnityEngine;
 using ZLogger;
 using ZLogger.Providers;
-using ZLogger.Unity;
 
 namespace UnityKits.Logging
 {
     /// <summary>
     /// 全体で使う <see cref="ILoggerFactory"/> の生成を担う。
-    /// 既定構成では Unity コンソールと、Application.persistentDataPath 配下の
-    /// Logs フォルダへのローリングファイル（日次・1MB）の両方へ出力する。
+    /// 既定構成ではコンソールと、Application.persistentDataPath 配下の
+    /// Logs フォルダへのローリングファイル（日次・1MB）へ出力する。Unity コンソールへの出力は、
+    /// ZLogger の UPM パッケージがある環境では UnityKitsLoggerFactoryWithUnityDebug が担う。
     /// </summary>
     public static class UnityKitsLoggerFactory
     {
@@ -30,7 +30,7 @@ namespace UnityKits.Logging
         /// ローリングファイルの出力先フォルダ、レベル制御、ログバッファを指定して生成する。
         /// 出力可否は <see cref="LogLevelController"/> を都度参照するため、最小レベルの実行時変更が即座に効く。
         /// </summary>
-        public static ILoggerFactory Create(string logDirectory, LogLevelController levelController, LogBuffer buffer)
+        public static ILoggerFactory Create(string logDirectory, LogLevelController levelController, LogBuffer buffer, Action<ILoggingBuilder>? configureProviders = null)
         {
             if (logDirectory is null)
                 throw new ArgumentNullException(nameof(logDirectory));
@@ -46,13 +46,13 @@ namespace UnityKits.Logging
                 builder.SetMinimumLevel(LogLevel.Trace);
                 builder.AddFilter((category, level) => levelController.IsEnabled(category ?? string.Empty, level));
                 builder.AddProvider(new LogBufferProvider(buffer));
-                builder.AddZLoggerUnityDebug();
+                configureProviders?.Invoke(builder);
                 builder.AddZLoggerRollingFile(options =>
                 {
                     options.FilePathSelector = (timestamp, sequenceNumber) =>
                     {
                         LogFileRetention.Prune(logDirectory);
-                        return Path.Combine(logDirectory, ZString.Format("app-{0:yyyy-MM-dd}_{1:000}.log", timestamp.ToLocalTime(), sequenceNumber));
+                        return Path.Combine(logDirectory, string.Format(CultureInfo.InvariantCulture, "app-{0:yyyy-MM-dd}_{1:000}.log", timestamp.ToLocalTime(), sequenceNumber));
                     };
                     options.RollingInterval = RollingInterval.Day;
                     options.RollingSizeKB = 1024;

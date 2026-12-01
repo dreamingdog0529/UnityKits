@@ -1,0 +1,28 @@
+{
+    "name": "UnityKits.Logging.Unity",
+    "rootNamespace": "UnityKits.Logging",
+    "references": [
+        "UnityKits.Logging",
+        "ZLogger.Unity"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Microsoft.Extensions.Logging.Abstractions.dll",
+        "ZLogger.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITYKITS_LOGGING_ZLOGGER"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.cysharp.zlogger",
+            "expression": "",
+            "define": "UNITYKITS_LOGGING_ZLOGGER"
+        }
+    ],
+    "noEngineReferences": false
+}

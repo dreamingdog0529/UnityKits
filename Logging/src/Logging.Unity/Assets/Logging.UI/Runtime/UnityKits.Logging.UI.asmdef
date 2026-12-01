@@ -5,8 +5,7 @@
         "UnityKits.Logging",
         "Unity.TextMeshPro",
         "UnityEngine.UI",
-        "R3.Unity",
-        "ZString"
+        "R3.Unity"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

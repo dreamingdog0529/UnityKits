@@ -1,6 +1,7 @@
 #nullable enable
 using System;
-using Cysharp.Text;
+using System.Globalization;
+using System.Text;
 using Microsoft.Extensions.Logging;
 using R3;
 using TMPro;
@@ -20,6 +21,7 @@ namespace UnityKits.Logging.UI
 
         private static readonly LogLevel[] LevelCycle = { LogLevel.Trace, LogLevel.Debug, LogLevel.Information, LogLevel.Warning, LogLevel.Error, LogLevel.Critical, LogLevel.None };
 
+        private readonly StringBuilder _refreshBuilder = new StringBuilder();
         private LogViewerModel? _model;
         private DisposableBag _disposables;
         private GameObject? _panel;
@@ -157,11 +159,12 @@ namespace UnityKits.Logging.UI
             if (_model == null || _bodyText == null || !IsVisible)
                 return;
 
-            _levelButtonLabel!.text = ZString.Format("レベル: {0}", _model.MinimumLevel.CurrentValue);
+            _levelButtonLabel!.text = string.Format(CultureInfo.InvariantCulture, "レベル: {0}", _model.MinimumLevel.CurrentValue);
             var category = _model.CategoryFilter.CurrentValue;
-            _categoryButtonLabel!.text = category.Length == 0 ? "カテゴリ: すべて" : ZString.Format("カテゴリ: {0}", ShortenCategory(category));
+            _categoryButtonLabel!.text = category.Length == 0 ? "カテゴリ: すべて" : string.Format(CultureInfo.InvariantCulture, "カテゴリ: {0}", ShortenCategory(category));
 
-            var builder = ZString.CreateStringBuilder();
+            var builder = _refreshBuilder;
+            builder.Clear();
             foreach (var entry in _model.GetVisibleEntries())
             {
                 builder.AppendFormat("[{0:HH:mm:ss}] [{1}] {2}: {3}\n", entry.Timestamp.ToLocalTime(), entry.Level, ShortenCategory(entry.Category), entry.Message);
@@ -209,7 +212,7 @@ namespace UnityKits.Logging.UI
 
         private TextMeshProUGUI CreateButtonLabel(Transform parent, string text, Action onClick)
         {
-            var gameObject = CreateUiObject(ZString.Format("Button_{0}", text), parent);
+            var gameObject = CreateUiObject(string.Format(CultureInfo.InvariantCulture, "Button_{0}", text), parent);
             var image = gameObject.AddComponent<Image>();
             image.color = new Color(0.22f, 0.22f, 0.26f, 1f);
             var button = gameObject.AddComponent<Button>();
