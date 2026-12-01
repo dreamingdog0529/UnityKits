@@ -62,9 +62,7 @@ namespace Foundation.Assets
             {
                 string fileName = FileName;
                 string extension = Extension;
-                return extension.Length == 0
-                    ? fileName
-                    : fileName.Substring(0, fileName.Length - extension.Length);
+                return extension.Length == 0 ? fileName : fileName.Substring(0, fileName.Length - extension.Length);
             }
         }
 
@@ -126,28 +124,19 @@ namespace Foundation.Assets
             string[] segments = path.Replace('\\', '/').Split('/');
             if (segments.Length < 2)
             {
-                throw new ArgumentException(
-                    "Asset path must contain a root and at least one more segment.",
-                    nameof(path)
-                );
+                throw new ArgumentException("Asset path must contain a root and at least one more segment.", nameof(path));
             }
 
             if (segments[0] != "Assets" && segments[0] != "Packages")
             {
-                throw new ArgumentException(
-                    "Asset path must start with 'Assets/' or 'Packages/'.",
-                    nameof(path)
-                );
+                throw new ArgumentException("Asset path must start with 'Assets/' or 'Packages/'.", nameof(path));
             }
 
             foreach (string segment in segments)
             {
                 if (segment.Length == 0 || segment == "." || segment == "..")
                 {
-                    throw new ArgumentException(
-                        "Asset path must not contain empty, '.' or '..' segments.",
-                        nameof(path)
-                    );
+                    throw new ArgumentException("Asset path must not contain empty, '.' or '..' segments.", nameof(path));
                 }
             }
 

@@ -25,13 +25,9 @@ namespace Foundation.StateMachines
     {
         private readonly HashSet<State<TEvent>> _states = new HashSet<State<TEvent>>();
 
-        private readonly Dictionary<
-            (State<TEvent>, TEvent),
-            List<EventTransition>
-        > _eventTransitions = new Dictionary<(State<TEvent>, TEvent), List<EventTransition>>();
+        private readonly Dictionary<(State<TEvent>, TEvent), List<EventTransition>> _eventTransitions = new Dictionary<(State<TEvent>, TEvent), List<EventTransition>>();
 
-        private readonly Dictionary<State<TEvent>, List<GuardedTransition>> _guardedTransitions =
-            new Dictionary<State<TEvent>, List<GuardedTransition>>();
+        private readonly Dictionary<State<TEvent>, List<GuardedTransition>> _guardedTransitions = new Dictionary<State<TEvent>, List<GuardedTransition>>();
 
         private readonly List<State<TEvent>> _activePath = new List<State<TEvent>>();
         private bool _isStarted;
@@ -58,11 +54,7 @@ namespace Foundation.StateMachines
         /// ステートを登録する。親を指定すると子ステートになる（親は先に登録しておく）。
         /// 最初に登録した子が初期子になり、<paramref name="isInitialChild"/> を付けた子が優先される。
         /// </summary>
-        public void AddState(
-            State<TEvent> state,
-            State<TEvent>? parent = null,
-            bool isInitialChild = false
-        )
+        public void AddState(State<TEvent> state, State<TEvent>? parent = null, bool isInitialChild = false)
         {
             Throw.IfArgumentNull(state);
 
@@ -93,12 +85,7 @@ namespace Foundation.StateMachines
         /// <summary>
         /// イベントで発火する遷移を登録する。<paramref name="guard"/> が false を返す間は発火しない。
         /// </summary>
-        public void AddTransition(
-            State<TEvent> from,
-            TEvent evt,
-            State<TEvent> to,
-            Func<bool>? guard = null
-        )
+        public void AddTransition(State<TEvent> from, TEvent evt, State<TEvent> to, Func<bool>? guard = null)
         {
             EnsureRegistered(from);
             EnsureRegistered(to);
@@ -167,12 +154,7 @@ namespace Foundation.StateMachines
             for (int i = _activePath.Count - 1; i >= 0; i--)
             {
                 State<TEvent> source = _activePath[i];
-                if (
-                    !_eventTransitions.TryGetValue(
-                        (source, evt),
-                        out List<EventTransition> transitions
-                    )
-                )
+                if (!_eventTransitions.TryGetValue((source, evt), out List<EventTransition> transitions))
                 {
                     continue;
                 }
@@ -209,12 +191,7 @@ namespace Foundation.StateMachines
             for (int i = _activePath.Count - 1; i >= 0; i--)
             {
                 State<TEvent> source = _activePath[i];
-                if (
-                    !_guardedTransitions.TryGetValue(
-                        source,
-                        out List<GuardedTransition> transitions
-                    )
-                )
+                if (!_guardedTransitions.TryGetValue(source, out List<GuardedTransition> transitions))
                 {
                     continue;
                 }
@@ -307,11 +284,7 @@ namespace Foundation.StateMachines
             }
 
             int commonLength = 0;
-            while (
-                commonLength < _activePath.Count
-                && commonLength < explicitLength
-                && ReferenceEquals(_activePath[commonLength], newPath[commonLength])
-            )
+            while (commonLength < _activePath.Count && commonLength < explicitLength && ReferenceEquals(_activePath[commonLength], newPath[commonLength]))
             {
                 commonLength++;
             }
@@ -361,9 +334,7 @@ namespace Foundation.StateMachines
 
             if (!_states.Contains(state))
             {
-                throw new InvalidOperationException(
-                    "The state is not registered with this machine."
-                );
+                throw new InvalidOperationException("The state is not registered with this machine.");
             }
         }
 

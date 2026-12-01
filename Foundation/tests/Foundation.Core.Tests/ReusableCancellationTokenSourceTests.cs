@@ -64,10 +64,7 @@ namespace Foundation.Tests
 
             source.CancelAfter(TimeSpan.FromMilliseconds(20));
 
-            bool cancelled = SpinWait.SpinUntil(
-                () => source.IsCancellationRequested,
-                TimeSpan.FromSeconds(5)
-            );
+            bool cancelled = SpinWait.SpinUntil(() => source.IsCancellationRequested, TimeSpan.FromSeconds(5));
             Assert.That(cancelled, Is.True);
         }
 
@@ -76,10 +73,7 @@ namespace Foundation.Tests
         {
             using var source = new ReusableCancellationTokenSource();
             source.CancelAfter(TimeSpan.FromMilliseconds(20));
-            Assert.That(
-                SpinWait.SpinUntil(() => source.IsCancellationRequested, TimeSpan.FromSeconds(5)),
-                Is.True
-            );
+            Assert.That(SpinWait.SpinUntil(() => source.IsCancellationRequested, TimeSpan.FromSeconds(5)), Is.True);
 
             source.Reset();
             Thread.Sleep(100);

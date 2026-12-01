@@ -15,12 +15,7 @@ namespace Foundation.StateMachines
         private readonly Action? _onExit;
         private readonly Func<bool>? _canEnter;
 
-        public LambdaState(
-            Action? onEnter = null,
-            Action<float>? onTick = null,
-            Action? onExit = null,
-            Func<bool>? canEnter = null
-        )
+        public LambdaState(Action? onEnter = null, Action<float>? onTick = null, Action? onExit = null, Func<bool>? canEnter = null)
         {
             _onEnter = onEnter;
             _onTick = onTick;

@@ -10,11 +10,7 @@ namespace Foundation.Assets
         Address,
 
         /// <summary>アセットの GUID で指している。</summary>
-        [SuppressMessage(
-            "Naming",
-            "CA1720",
-            Justification = "Guid は Addressables のドメイン用語であり、種類の名前そのもの。"
-        )]
+        [SuppressMessage("Naming", "CA1720", Justification = "Guid は Addressables のドメイン用語であり、種類の名前そのもの。")]
         Guid,
     }
 
@@ -51,10 +47,7 @@ namespace Foundation.Assets
 
             if (HasGuidShape(address))
             {
-                throw new ArgumentException(
-                    "The value has the shape of a GUID. Use FromGuid so the kind stays unambiguous.",
-                    nameof(address)
-                );
+                throw new ArgumentException("The value has the shape of a GUID. Use FromGuid so the kind stays unambiguous.", nameof(address));
             }
 
             return new AddressableAssetId(AddressableAssetIdKind.Address, address);
@@ -63,11 +56,7 @@ namespace Foundation.Assets
         /// <summary>
         /// GUID 文字列から作る。32 桁の 16 進数で、ハイフンが入っていてもよい。
         /// </summary>
-        [SuppressMessage(
-            "Naming",
-            "CA1720",
-            Justification = "引数名 guid は Addressables のドメイン用語。"
-        )]
+        [SuppressMessage("Naming", "CA1720", Justification = "引数名 guid は Addressables のドメイン用語。")]
         public static AddressableAssetId FromGuid(string guid)
         {
             Throw.IfArgumentNullOrEmpty(guid);
@@ -75,10 +64,7 @@ namespace Foundation.Assets
             string normalized = guid.Replace("-", string.Empty).ToLowerInvariant();
             if (normalized.Length != GuidHexLength || !IsHex(normalized))
             {
-                throw new ArgumentException(
-                    "Value is not a valid asset GUID (32 hexadecimal digits).",
-                    nameof(guid)
-                );
+                throw new ArgumentException("Value is not a valid asset GUID (32 hexadecimal digits).", nameof(guid));
             }
 
             return new AddressableAssetId(AddressableAssetIdKind.Guid, normalized);
@@ -91,8 +77,7 @@ namespace Foundation.Assets
 
         public bool Equals(AddressableAssetId other)
         {
-            return Kind == other.Kind
-                && string.Equals(Value, other.Value, StringComparison.Ordinal);
+            return Kind == other.Kind && string.Equals(Value, other.Value, StringComparison.Ordinal);
         }
 
         public override bool Equals(object? obj)
@@ -128,8 +113,7 @@ namespace Foundation.Assets
         {
             foreach (char c in value)
             {
-                bool isHexDigit =
-                    (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                bool isHexDigit = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
                 if (!isHexDigit)
                 {
                     return false;

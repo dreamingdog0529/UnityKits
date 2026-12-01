@@ -49,11 +49,7 @@ namespace Foundation.Tests
             }
         }
 
-        private static (
-            StateMachine<TestEvent> Machine,
-            RecordingState A,
-            RecordingState B
-        ) CreateFlat(List<string> log)
+        private static (StateMachine<TestEvent> Machine, RecordingState A, RecordingState B) CreateFlat(List<string> log)
         {
             var machine = new StateMachine<TestEvent>();
             var a = new RecordingState("A", log);
@@ -243,11 +239,7 @@ namespace Foundation.Tests
         {
             var log = new List<string>();
             var machine = new StateMachine<TestEvent>();
-            var lambda = new LambdaState<TestEvent>(
-                onEnter: () => log.Add("enter"),
-                onTick: _ => log.Add("tick"),
-                onExit: () => log.Add("exit")
-            );
+            var lambda = new LambdaState<TestEvent>(onEnter: () => log.Add("enter"), onTick: _ => log.Add("tick"), onExit: () => log.Add("exit"));
             var other = new RecordingState("B", log);
             machine.AddState(lambda);
             machine.AddState(other);

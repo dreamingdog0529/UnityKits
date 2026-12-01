@@ -24,9 +24,7 @@ namespace Foundation.Tests
         {
             string? myValue = null;
 
-            ArgumentNullException? ex = Assert.Throws<ArgumentNullException>(() =>
-                Throw.IfArgumentNull(myValue)
-            );
+            ArgumentNullException? ex = Assert.Throws<ArgumentNullException>(() => Throw.IfArgumentNull(myValue));
 
             Assert.That(ex!.ParamName, Is.EqualTo("myValue"));
         }
@@ -43,9 +41,7 @@ namespace Foundation.Tests
         {
             int? structValue = null;
 
-            ArgumentNullException? ex = Assert.Throws<ArgumentNullException>(() =>
-                Throw.IfArgumentNull(structValue)
-            );
+            ArgumentNullException? ex = Assert.Throws<ArgumentNullException>(() => Throw.IfArgumentNull(structValue));
 
             Assert.That(ex!.ParamName, Is.EqualTo("structValue"));
         }
@@ -62,9 +58,7 @@ namespace Foundation.Tests
         {
             string text = string.Empty;
 
-            ArgumentException? ex = Assert.Throws<ArgumentException>(() =>
-                Throw.IfArgumentNullOrEmpty(text)
-            );
+            ArgumentException? ex = Assert.Throws<ArgumentException>(() => Throw.IfArgumentNullOrEmpty(text));
 
             Assert.That(ex!.GetType(), Is.EqualTo(typeof(ArgumentException)));
             Assert.That(ex.ParamName, Is.EqualTo("text"));
@@ -107,9 +101,7 @@ namespace Foundation.Tests
         {
             int level = 11;
 
-            ArgumentOutOfRangeException? ex = Assert.Throws<ArgumentOutOfRangeException>(() =>
-                Throw.IfArgumentOutOfRange(level, 0, 10)
-            );
+            ArgumentOutOfRangeException? ex = Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentOutOfRange(level, 0, 10));
 
             Assert.That(ex!.ParamName, Is.EqualTo("level"));
             Assert.That(ex.ActualValue, Is.EqualTo(11));
@@ -118,9 +110,7 @@ namespace Foundation.Tests
         [Test]
         public void IfArgumentOutOfRangeWorksForFloat()
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() =>
-                Throw.IfArgumentOutOfRange(1.5f, 0f, 1f)
-            );
+            Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentOutOfRange(1.5f, 0f, 1f));
         }
 
         [Test]
@@ -134,9 +124,7 @@ namespace Foundation.Tests
         {
             SampleEnum invalid = (SampleEnum)99;
 
-            ArgumentOutOfRangeException? ex = Assert.Throws<ArgumentOutOfRangeException>(() =>
-                Throw.IfArgumentOutOfRange(invalid)
-            );
+            ArgumentOutOfRangeException? ex = Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentOutOfRange(invalid));
 
             Assert.That(ex!.ParamName, Is.EqualTo("invalid"));
         }

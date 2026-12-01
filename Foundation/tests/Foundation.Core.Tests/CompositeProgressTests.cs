@@ -81,9 +81,7 @@ namespace Foundation.Tests
 
             Assert.Throws<ArgumentOutOfRangeException>(() => composite.CreateSubProgress(0f));
             Assert.Throws<ArgumentOutOfRangeException>(() => composite.CreateSubProgress(-1f));
-            Assert.Throws<ArgumentOutOfRangeException>(() =>
-                composite.CreateSubProgress(float.NaN)
-            );
+            Assert.Throws<ArgumentOutOfRangeException>(() => composite.CreateSubProgress(float.NaN));
         }
 
         [Test]
@@ -110,9 +108,7 @@ namespace Foundation.Tests
         {
             var composite = new CompositeProgress(new Collector());
 
-            Assert.Throws<ArgumentOutOfRangeException>(() =>
-                composite.CreateSubProgress(float.PositiveInfinity)
-            );
+            Assert.Throws<ArgumentOutOfRangeException>(() => composite.CreateSubProgress(float.PositiveInfinity));
         }
 
         [Test]
@@ -136,11 +132,9 @@ namespace Foundation.Tests
             private int _calls;
             private int _inside;
 
-            public ManualResetEventSlim FirstReportEntered { get; } =
-                new ManualResetEventSlim(false);
+            public ManualResetEventSlim FirstReportEntered { get; } = new ManualResetEventSlim(false);
 
-            public ManualResetEventSlim ReleaseFirstReport { get; } =
-                new ManualResetEventSlim(false);
+            public ManualResetEventSlim ReleaseFirstReport { get; } = new ManualResetEventSlim(false);
 
             public int MaxConcurrentCalls { get; private set; }
 
@@ -193,11 +187,7 @@ namespace Foundation.Tests
 
             var threadA = new Thread(() => first.Report(1f));
             threadA.Start();
-            Assert.That(
-                collector.FirstReportEntered.Wait(TimeSpan.FromSeconds(10)),
-                Is.True,
-                "first report did not reach the collector"
-            );
+            Assert.That(collector.FirstReportEntered.Wait(TimeSpan.FromSeconds(10)), Is.True, "first report did not reach the collector");
 
             // A が合成先への通知の中で止まっている間に、B が新しい合計（1.0）を報告する。
             var threadB = new Thread(() => second.Report(1f));
@@ -262,26 +252,20 @@ namespace Foundation.Tests
 
         private static CompositeProgress<DownloadProgress> CreateComposite(Collector collector)
         {
-            var definition = new ProgressDefinition<DownloadProgress>(progress =>
-                progress.Total == 0 ? 1f : (float)progress.Downloaded / progress.Total
-            );
+            var definition = new ProgressDefinition<DownloadProgress>(progress => progress.Total == 0 ? 1f : (float)progress.Downloaded / progress.Total);
             return new CompositeProgress<DownloadProgress>(collector, definition);
         }
 
         [Test]
         public void NullDefinitionThrows()
         {
-            Assert.Throws<ArgumentNullException>(() =>
-                new CompositeProgress<DownloadProgress>(new Collector(), null!)
-            );
+            Assert.Throws<ArgumentNullException>(() => new CompositeProgress<DownloadProgress>(new Collector(), null!));
         }
 
         [Test]
         public void NullProjectorThrows()
         {
-            Assert.Throws<ArgumentNullException>(() =>
-                new ProgressDefinition<DownloadProgress>(null!)
-            );
+            Assert.Throws<ArgumentNullException>(() => new ProgressDefinition<DownloadProgress>(null!));
         }
 
         [Test]
