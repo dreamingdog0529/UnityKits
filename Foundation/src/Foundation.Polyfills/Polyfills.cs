@@ -1,5 +1,4 @@
 // netstandard2.0 には無い、C# の新しい言語機能が必要とする属性などの補完。
-// 旧リポジトリ（NoSurrender / Dreadnoutght）が持ち回っていた最小セットを引き継ぐ。
 // この DLL を参照する netstandard2.0 向けプロジェクトでも、init アクセサ、
 // required メンバー、CallerArgumentExpression が使えるようにするためのもの。
 

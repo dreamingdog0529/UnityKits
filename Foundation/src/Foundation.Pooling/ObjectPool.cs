@@ -4,7 +4,6 @@ using System.Threading;
 namespace Foundation.Pooling
 {
     /// <summary>
-    /// Microsoft.Extensions.ObjectPool の DefaultObjectPool と同じ設計のプール。
     /// 保持する数には上限があり、上限を超えた返却は（ポリシーの後始末を受けたうえで）
     /// 捨てられる。スレッドセーフ。
     /// </summary>
@@ -12,7 +11,7 @@ namespace Foundation.Pooling
     public sealed class ObjectPool<T>
         where T : class
     {
-        // Microsoft.Extensions.ObjectPool の既定（ProcessorCount * 2 - 1）と同じ倍率。
+        // 保持上限の既定値に使う、プロセッサあたりの倍率。
         private const int DefaultRetainedPerProcessor = 2;
 
         private readonly IPooledObjectPolicy<T> _policy;

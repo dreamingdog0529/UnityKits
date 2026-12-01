@@ -7,8 +7,7 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.Movement.Box3D.Tests
 {
-    // PhysX 側の GroundProbeTests / CharacterMotorTests の地形シナリオを
-    // 鏡のある形状に置き換えた移植。主張は原典とそろえる。
+    // 地形まわりのシナリオを、鏡のある形状を使って検証する。
     public sealed class Box3DGroundTests
     {
         private readonly List<GameObject> _created = new List<GameObject>();

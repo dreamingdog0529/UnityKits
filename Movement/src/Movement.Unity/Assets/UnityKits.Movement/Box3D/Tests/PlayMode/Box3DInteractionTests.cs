@@ -7,9 +7,7 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.Movement.Box3D.Tests
 {
-    // PhysX 側の CharacterMotorPlatformTests / CharacterMotorPushTests /
-    // CharacterMotorIgnoreTests の台・押し・荷重・無視のシナリオを
-    // 鏡のある形状に置き換えた移植。主張は原典とそろえる。
+    // 台・押し・荷重・無視のシナリオを、鏡のある形状を使って検証する。
     public sealed class Box3DInteractionTests
     {
         private readonly List<GameObject> _created = new List<GameObject>();
@@ -243,7 +241,7 @@ namespace UnityKits.Movement.Box3D.Tests
         public IEnumerator Box3D_Standing_OnDynamicSlab_PushesItDown()
         {
             // 重力の無い板。モーターの荷重だけで下がることを見るため、
-            // 原典と同じく板自身の重力は切る。
+            // 板自身の重力は切る。
             var slab = CreateDynamicBox(new Vector3(0f, -0.5f, 0f), new Vector3(4f, 1f, 4f), 1f, 0f);
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return Box3DScene.WaitSteps(3);
@@ -252,7 +250,7 @@ namespace UnityKits.Movement.Box3D.Tests
             yield return Box3DScene.WaitSteps(25);
 
             // 質量1のキャラクターの荷重（質量×重力）で板が下へ加速する。
-            // 板の開始位置は y=-0.5 で、原典の「0.6m以上沈む」に当たる。
+            // 板の開始位置は y=-0.5 なので、0.6m以上沈むと y=-1.1 を下回る。
             Assert.That(slab.transform.position.y, Is.LessThan(-1.1f));
             Assert.That(motor.IsGrounded, Is.True);
         }

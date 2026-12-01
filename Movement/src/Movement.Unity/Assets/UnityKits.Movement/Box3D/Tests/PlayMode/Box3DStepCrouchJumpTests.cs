@@ -6,9 +6,7 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.Movement.Box3D.Tests
 {
-    // PhysX 側の CharacterMotorStepTests / CharacterMotorCrouchTests /
-    // CharacterMotorJumpTests / CharacterMotorTests の段差・しゃがみ・
-    // ジャンプのシナリオを鏡のある形状に置き換えた移植。主張は原典とそろえる。
+    // 段差・しゃがみ・ジャンプのシナリオを、鏡のある形状を使って検証する。
     public sealed class Box3DStepCrouchJumpTests
     {
         private readonly List<GameObject> _created = new List<GameObject>();

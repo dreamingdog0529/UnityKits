@@ -8,8 +8,8 @@ using UnityEngine.TestTools;
 namespace UnityKits.Movement.Box3D.Tests
 {
     // 段差以下の縁が進路の両脇から食い込む「くぼみ」の再現。
-    // M4U の Debug_MovementScene で見つかった、傾いた2つの箱（Cube_25 / Cube_31）
-    // の間に挟まって横へ抜けられなくなるケースを、実シーンの傾きと配置で再現する。
+    // 傾いた2つの箱の間に挟まって横へ抜けられなくなるケースを、
+    // その傾きと配置のまま再現する。
     public sealed class Box3DPocketTests
     {
         private readonly List<GameObject> _created = new List<GameObject>();

@@ -9,7 +9,7 @@ using Box3DWorld = Box3D.Hybrid.Box3DWorld;
 
 namespace UnityKits.Movement.Box3D.Tests
 {
-    // PhysX 側のテレポート・着地・力のシナリオの移植と、Box3D 固有の
+    // テレポート・着地・力のシナリオと、Box3D 固有の
     // 2件（鏡の無いトリガー、生 API だけの面）を検証する。
     public sealed class Box3DMiscTests
     {

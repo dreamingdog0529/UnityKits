@@ -34,7 +34,7 @@ namespace UnityKits.Movement
         public float CrouchSpeed = 3f;
     }
 
-    // キャラクター移動の調整値。M4U のデバッグシーンで詰めた値が初期値。
+    // キャラクター移動の調整値。
     // 振る舞いごとの値は Locomotion / Jump / Crouch に分かれている。
     [Serializable]
     public sealed class MotorSettings
