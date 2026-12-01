@@ -12,7 +12,6 @@ public readonly record struct PlayerDataChangedCommand<T>(T Value, T? Previous) 
         : this(value, null) { }
 }
 
-public readonly record struct PlayerDataCollectionChangedCommand<TKey, T>(BagChange<TKey, T> Change)
-    : ICommand
+public readonly record struct PlayerDataCollectionChangedCommand<TKey, T>(BagChange<TKey, T> Change) : ICommand
     where TKey : notnull
     where T : class;

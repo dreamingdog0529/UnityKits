@@ -14,10 +14,7 @@ public class DirectorySaveBackendTests
     [SetUp]
     public void SetUp()
     {
-        _directory = Path.Combine(
-            Path.GetTempPath(),
-            "PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N")
-        );
+        _directory = Path.Combine(Path.GetTempPath(), "PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
     }
 
     [TearDown]
@@ -52,11 +49,7 @@ public class DirectorySaveBackendTests
     public async Task WriteAsync_ThenReadAsync_RoundTripsMultipleDocuments()
     {
         var backend = new DirectorySaveBackend(_directory);
-        var documents = new Dictionary<string, byte[]>
-        {
-            ["a"] = new byte[] { 1, 2 },
-            ["b"] = new byte[] { 3, 4, 5 },
-        };
+        var documents = new Dictionary<string, byte[]> { ["a"] = new byte[] { 1, 2 }, ["b"] = new byte[] { 3, 4, 5 } };
         await backend.WriteAsync(new SaveBundle(2, documents));
 
         var result = await backend.ReadAsync();
@@ -71,29 +64,12 @@ public class DirectorySaveBackendTests
     public async Task WriteAsync_RemovesOrphanedDocumentFiles()
     {
         var backend = new DirectorySaveBackend(_directory);
-        await backend.WriteAsync(
-            new SaveBundle(
-                1,
-                new Dictionary<string, byte[]>
-                {
-                    ["keep"] = new byte[] { 1 },
-                    ["drop"] = new byte[] { 2 },
-                }
-            )
-        );
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["keep"] = new byte[] { 1 }, ["drop"] = new byte[] { 2 } }));
 
-        await backend.WriteAsync(
-            new SaveBundle(1, new Dictionary<string, byte[]> { ["keep"] = new byte[] { 9 } })
-        );
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["keep"] = new byte[] { 9 } }));
 
-        Assert.That(
-            File.Exists(DirectorySaveBackend.DocumentFilePath(_directory, "keep")),
-            Is.True
-        );
-        Assert.That(
-            File.Exists(DirectorySaveBackend.DocumentFilePath(_directory, "drop")),
-            Is.False
-        );
+        Assert.That(File.Exists(DirectorySaveBackend.DocumentFilePath(_directory, "keep")), Is.True);
+        Assert.That(File.Exists(DirectorySaveBackend.DocumentFilePath(_directory, "drop")), Is.False);
 
         var result = await backend.ReadAsync();
         Assert.That(result!.Documents.Keys, Is.EquivalentTo(new[] { "keep" }));
@@ -105,20 +81,9 @@ public class DirectorySaveBackendTests
     {
         // パスの区切り文字を含むキーは、docs/ の下にネストしたディレクトリを作ってはいけません。
         var backend = new DirectorySaveBackend(_directory);
-        await backend.WriteAsync(
-            new SaveBundle(
-                1,
-                new Dictionary<string, byte[]>
-                {
-                    ["player/profile"] = new byte[] { 1, 2, 3 },
-                    ["nested\\key"] = new byte[] { 4 },
-                }
-            )
-        );
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["player/profile"] = new byte[] { 1, 2, 3 }, ["nested\\key"] = new byte[] { 4 } }));
 
-        var docsDir = Path.GetDirectoryName(
-            DirectorySaveBackend.DocumentFilePath(_directory, "player/profile")
-        )!;
+        var docsDir = Path.GetDirectoryName(DirectorySaveBackend.DocumentFilePath(_directory, "player/profile"))!;
         Assert.That(Directory.GetDirectories(docsDir), Is.Empty);
         var files = Directory.GetFiles(docsDir, "*.bin");
         Assert.That(files, Has.Length.EqualTo(2));
@@ -138,16 +103,7 @@ public class DirectorySaveBackendTests
     public async Task ReadAsync_ManifestListsMissingDocumentFile_Throws()
     {
         var backend = new DirectorySaveBackend(_directory);
-        await backend.WriteAsync(
-            new SaveBundle(
-                1,
-                new Dictionary<string, byte[]>
-                {
-                    ["player"] = new byte[] { 1 },
-                    ["items"] = new byte[] { 2 },
-                }
-            )
-        );
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["player"] = new byte[] { 1 }, ["items"] = new byte[] { 2 } }));
 
         File.Delete(DirectorySaveBackend.DocumentFilePath(_directory, "items"));
 
@@ -159,10 +115,7 @@ public class DirectorySaveBackendTests
     {
         Directory.CreateDirectory(_directory);
         // フォーマットのバージョンの int32 のあとで切り詰められています。ParseManifest がきれいに失敗するはずです。
-        await File.WriteAllBytesAsync(
-            Path.Combine(_directory, "manifest.bin"),
-            new byte[] { 1, 0, 0, 0 }
-        );
+        await File.WriteAllBytesAsync(Path.Combine(_directory, "manifest.bin"), new byte[] { 1, 0, 0, 0 });
 
         var backend = new DirectorySaveBackend(_directory);
         Assert.ThrowsAsync<EndOfStreamException>(async () => await backend.ReadAsync());
@@ -172,12 +125,8 @@ public class DirectorySaveBackendTests
     public async Task WriteAsync_OverwriteExisting_ReplacesContents()
     {
         var backend = new DirectorySaveBackend(_directory);
-        await backend.WriteAsync(
-            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 1, 1, 1 } })
-        );
-        await backend.WriteAsync(
-            new SaveBundle(3, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 9, 9 } })
-        );
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 1, 1, 1 } }));
+        await backend.WriteAsync(new SaveBundle(3, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 9, 9 } }));
 
         var result = await backend.ReadAsync();
         Assert.That(result!.FormatVersion, Is.EqualTo(3));
@@ -188,9 +137,7 @@ public class DirectorySaveBackendTests
     public async Task WriteAsync_EmptyDocumentPayload_RoundTrips()
     {
         var backend = new DirectorySaveBackend(_directory);
-        await backend.WriteAsync(
-            new SaveBundle(1, new Dictionary<string, byte[]> { ["empty"] = Array.Empty<byte>() })
-        );
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["empty"] = Array.Empty<byte>() }));
 
         var result = await backend.ReadAsync();
         Assert.That(result!.Documents["empty"], Is.EqualTo(Array.Empty<byte>()));
@@ -228,12 +175,8 @@ public class DirectorySaveBackendTests
     {
         // C1: 最新の世代が壊れても、直前の世代のセーブが読めなければなりません。
         var backend = new DirectorySaveBackend(_directory);
-        await backend.WriteAsync(
-            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 1 } })
-        );
-        await backend.WriteAsync(
-            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 2 } })
-        );
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 1 } }));
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 2 } }));
 
         File.Delete(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));
 
@@ -247,14 +190,9 @@ public class DirectorySaveBackendTests
     {
         // C1: ポインタの切り替え途中で落ちて一時ファイルが残っても、直前のセーブが読めなければなりません。
         var backend = new DirectorySaveBackend(_directory);
-        await backend.WriteAsync(
-            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 7 } })
-        );
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 7 } }));
 
-        await File.WriteAllBytesAsync(
-            Path.Combine(_directory, "current.deadbeef.tmp"),
-            new byte[] { 0xFF, 0xFF }
-        );
+        await File.WriteAllBytesAsync(Path.Combine(_directory, "current.deadbeef.tmp"), new byte[] { 0xFF, 0xFF });
 
         var result = await backend.ReadAsync();
         Assert.That(result!.Documents["doc"], Is.EqualTo(new byte[] { 7 }));
@@ -267,10 +205,7 @@ public class DirectorySaveBackendTests
         Directory.CreateDirectory(_directory);
         var manifest = new byte[8];
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(manifest.AsSpan(0, 4), 1);
-        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(
-            manifest.AsSpan(4, 4),
-            int.MaxValue
-        );
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(manifest.AsSpan(4, 4), int.MaxValue);
         await File.WriteAllBytesAsync(Path.Combine(_directory, "manifest.bin"), manifest);
 
         var backend = new DirectorySaveBackend(_directory);
@@ -286,16 +221,10 @@ public class DirectorySaveBackendTests
         var manifest = new byte[8 + 4 + key.Length];
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(manifest.AsSpan(0, 4), 1);
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(manifest.AsSpan(4, 4), 1);
-        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(
-            manifest.AsSpan(8, 4),
-            key.Length
-        );
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(manifest.AsSpan(8, 4), key.Length);
         key.CopyTo(manifest.AsSpan(12));
         await File.WriteAllBytesAsync(Path.Combine(_directory, "manifest.bin"), manifest);
-        await File.WriteAllBytesAsync(
-            Path.Combine(_directory, "docs", "doc.bin"),
-            new byte[] { 5, 6 }
-        );
+        await File.WriteAllBytesAsync(Path.Combine(_directory, "docs", "doc.bin"), new byte[] { 5, 6 });
 
         var backend = new DirectorySaveBackend(_directory);
         var result = await backend.ReadAsync();

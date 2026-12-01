@@ -20,10 +20,7 @@ public class SaveSessionTests
     [SetUp]
     public void SetUp()
     {
-        _directory = Path.Combine(
-            Path.GetTempPath(),
-            "PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N")
-        );
+        _directory = Path.Combine(Path.GetTempPath(), "PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
     }
 
     [TearDown]
@@ -33,10 +30,7 @@ public class SaveSessionTests
             Directory.Delete(_directory, recursive: true);
     }
 
-    private SaveSession CreateSession(
-        out IDoc<SamplePlayerData> player,
-        out IBag<string, SampleItem> items
-    )
+    private SaveSession CreateSession(out IDoc<SamplePlayerData> player, out IBag<string, SampleItem> items)
     {
         var session = new SaveSession(new DirectorySaveBackend(_directory));
         player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
@@ -87,19 +81,8 @@ public class SaveSessionTests
         // 共有しています。そのため、古い Dictionary 経由の経路で書かれたセーブも、新しいコードで正しく
         // 読み込めなければなりません。
         var backend = new DirectorySaveBackend(_directory);
-        var legacyItems = new Dictionary<string, SampleItem>
-        {
-            ["sword"] = new SampleItem("sword", 3),
-            ["shield"] = new SampleItem("shield", 1),
-        };
-        var bundle = new SaveBundle(
-            SaveSession.CurrentFormatVersion,
-            new Dictionary<string, byte[]>
-            {
-                ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(1, "Legacy")),
-                ["items"] = MemoryPackSerializer.Serialize(legacyItems),
-            }
-        );
+        var legacyItems = new Dictionary<string, SampleItem> { ["sword"] = new SampleItem("sword", 3), ["shield"] = new SampleItem("shield", 1) };
+        var bundle = new SaveBundle(SaveSession.CurrentFormatVersion, new Dictionary<string, byte[]> { ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(1, "Legacy")), ["items"] = MemoryPackSerializer.Serialize(legacyItems) });
         await backend.WriteAsync(bundle);
 
         var reader = CreateSession(out var player, out var items);
@@ -174,16 +157,11 @@ public class SaveSessionTests
     [Test]
     public async Task CommitAsync_InvalidDirectory_ThrowsInsteadOfSwallowing()
     {
-        var blockerPath = Path.Combine(
-            Path.GetTempPath(),
-            "PlayerData.Core.Tests_blocker_" + Guid.NewGuid().ToString("N")
-        );
+        var blockerPath = Path.Combine(Path.GetTempPath(), "PlayerData.Core.Tests_blocker_" + Guid.NewGuid().ToString("N"));
         await File.WriteAllBytesAsync(blockerPath, new byte[] { 0 });
         try
         {
-            var session = new SaveSession(
-                new DirectorySaveBackend(Path.Combine(blockerPath, "sub"))
-            );
+            var session = new SaveSession(new DirectorySaveBackend(Path.Combine(blockerPath, "sub")));
             var store = session.AddDocument("player", () => new SamplePlayerData(1, "X"));
             store.Update(p => p with { Level = 2 });
 
@@ -202,9 +180,7 @@ public class SaveSessionTests
     {
         var session = new SaveSession(new DirectorySaveBackend(_directory));
         session.AddDocument("player", () => new SamplePlayerData(1, "A"));
-        Assert.Throws<InvalidOperationException>(() =>
-            session.AddDocument("player", () => new SamplePlayerData(1, "B"))
-        );
+        Assert.Throws<InvalidOperationException>(() => session.AddDocument("player", () => new SamplePlayerData(1, "B")));
     }
 
     [Test]
@@ -217,30 +193,22 @@ public class SaveSessionTests
     public void AddDocument_EmptyKey_Throws()
     {
         var session = new SaveSession(new DirectorySaveBackend(_directory));
-        Assert.Throws<ArgumentException>(() =>
-            session.AddDocument("", () => new SamplePlayerData(1, "A"))
-        );
-        Assert.Throws<ArgumentException>(() =>
-            session.AddDocument(null!, () => new SamplePlayerData(1, "A"))
-        );
+        Assert.Throws<ArgumentException>(() => session.AddDocument("", () => new SamplePlayerData(1, "A")));
+        Assert.Throws<ArgumentException>(() => session.AddDocument(null!, () => new SamplePlayerData(1, "A")));
     }
 
     [Test]
     public void AddDocument_NullFactory_Throws()
     {
         var session = new SaveSession(new DirectorySaveBackend(_directory));
-        Assert.Throws<ArgumentNullException>(() =>
-            session.AddDocument<SamplePlayerData>("player", null!)
-        );
+        Assert.Throws<ArgumentNullException>(() => session.AddDocument<SamplePlayerData>("player", null!));
     }
 
     [Test]
     public void AddCollection_NullKeySelector_Throws()
     {
         var session = new SaveSession(new DirectorySaveBackend(_directory));
-        Assert.Throws<ArgumentNullException>(() =>
-            session.AddCollection<string, SampleItem>("items", null!)
-        );
+        Assert.Throws<ArgumentNullException>(() => session.AddCollection<string, SampleItem>("items", null!));
     }
 
     [Test]
@@ -248,9 +216,7 @@ public class SaveSessionTests
     {
         var session = new SaveSession(new DirectorySaveBackend(_directory));
         session.AddDocument("shared", () => new SamplePlayerData(1, "A"));
-        Assert.Throws<InvalidOperationException>(() =>
-            session.AddCollection<string, SampleItem>("shared", i => i.ItemId)
-        );
+        Assert.Throws<InvalidOperationException>(() => session.AddCollection<string, SampleItem>("shared", i => i.ItemId));
     }
 
     [Test]
@@ -258,9 +224,7 @@ public class SaveSessionTests
     {
         var session = new SaveSession(new DirectorySaveBackend(_directory));
         Assert.Throws<ArgumentNullException>(() => session.AddValidator((ISaveValidator)null!));
-        Assert.Throws<ArgumentNullException>(() =>
-            session.AddValidator((Action<ISaveSession>)null!)
-        );
+        Assert.Throws<ArgumentNullException>(() => session.AddValidator((Action<ISaveSession>)null!));
     }
 
     [Test]
@@ -470,9 +434,7 @@ public class SaveSessionTests
             new Dictionary<string, byte[]>
             {
                 ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(3, "P")),
-                ["items"] = MemoryPackSerializer.Serialize(
-                    new Dictionary<string, SampleItem> { ["sword"] = new SampleItem("sword", 1) }
-                ),
+                ["items"] = MemoryPackSerializer.Serialize(new Dictionary<string, SampleItem> { ["sword"] = new SampleItem("sword", 1) }),
                 ["future_feature"] = new byte[] { 1, 2, 3 },
             }
         );
@@ -509,27 +471,9 @@ public class SaveSessionTests
     {
         var backend = new DirectorySaveBackend(_directory);
         // バージョン0のセーブです。マイグレーションが書き換えるドキュメントのキーが、1つだけ入っています。
-        await backend.WriteAsync(
-            new SaveBundle(
-                0,
-                new Dictionary<string, byte[]>
-                {
-                    ["legacy_player"] = MemoryPackSerializer.Serialize(
-                        new SamplePlayerData(9, "Legacy")
-                    ),
-                }
-            )
-        );
+        await backend.WriteAsync(new SaveBundle(0, new Dictionary<string, byte[]> { ["legacy_player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(9, "Legacy")) }));
 
-        var migrations = new ISaveMigration[]
-        {
-            new RenameDocumentMigration(
-                fromVersion: 0,
-                toVersion: 1,
-                fromKey: "legacy_player",
-                toKey: "player"
-            ),
-        };
+        var migrations = new ISaveMigration[] { new RenameDocumentMigration(fromVersion: 0, toVersion: 1, fromKey: "legacy_player", toKey: "player") };
         var session = new SaveSession(backend, migrations);
         var player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
 
@@ -544,15 +488,7 @@ public class SaveSessionTests
     public async Task LoadAsync_FutureFormatVersion_Throws()
     {
         var backend = new DirectorySaveBackend(_directory);
-        await backend.WriteAsync(
-            new SaveBundle(
-                SaveSession.CurrentFormatVersion + 1,
-                new Dictionary<string, byte[]>
-                {
-                    ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(1, "X")),
-                }
-            )
-        );
+        await backend.WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion + 1, new Dictionary<string, byte[]> { ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(1, "X")) }));
 
         var session = CreateSession(out _, out _);
         Assert.ThrowsAsync<InvalidDataException>(async () => await session.LoadAsync());
@@ -562,15 +498,7 @@ public class SaveSessionTests
     public async Task LoadAsync_MissingMigration_Throws()
     {
         var backend = new DirectorySaveBackend(_directory);
-        await backend.WriteAsync(
-            new SaveBundle(
-                0,
-                new Dictionary<string, byte[]>
-                {
-                    ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(1, "X")),
-                }
-            )
-        );
+        await backend.WriteAsync(new SaveBundle(0, new Dictionary<string, byte[]> { ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(1, "X")) }));
 
         // バージョン 0 → 1 のマイグレーションは登録されていません。
         var session = CreateSession(out _, out _);
@@ -581,15 +509,7 @@ public class SaveSessionTests
     public async Task LoadAsync_MigrationReturningNull_Throws()
     {
         var backend = new DirectorySaveBackend(_directory);
-        await backend.WriteAsync(
-            new SaveBundle(
-                0,
-                new Dictionary<string, byte[]>
-                {
-                    ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(1, "X")),
-                }
-            )
-        );
+        await backend.WriteAsync(new SaveBundle(0, new Dictionary<string, byte[]> { ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(1, "X")) }));
 
         var session = new SaveSession(backend, new[] { new NullMigration(0, 1) });
         session.AddDocument("player", () => new SamplePlayerData(1, "New"));
@@ -600,15 +520,7 @@ public class SaveSessionTests
     public async Task LoadAsync_MigrationWrongToVersion_Throws()
     {
         var backend = new DirectorySaveBackend(_directory);
-        await backend.WriteAsync(
-            new SaveBundle(
-                0,
-                new Dictionary<string, byte[]>
-                {
-                    ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(1, "X")),
-                }
-            )
-        );
+        await backend.WriteAsync(new SaveBundle(0, new Dictionary<string, byte[]> { ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(1, "X")) }));
 
         var session = new SaveSession(backend, new[] { new WrongVersionMigration(0, 1) });
         session.AddDocument("player", () => new SamplePlayerData(1, "New"));
@@ -865,16 +777,7 @@ public class SaveSessionTests
     {
         // I4: 読み込みで無視した未知のドキュメントも、次のコミットで残らなければなりません。
         var backend = new DirectorySaveBackend(_directory);
-        await backend.WriteAsync(
-            new SaveBundle(
-                SaveSession.CurrentFormatVersion,
-                new Dictionary<string, byte[]>
-                {
-                    ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(3, "P")),
-                    ["future_feature"] = new byte[] { 1, 2, 3 },
-                }
-            )
-        );
+        await backend.WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, new Dictionary<string, byte[]> { ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(3, "P")), ["future_feature"] = new byte[] { 1, 2, 3 } }));
 
         var session = CreateSession(out var player, out _);
         await session.LoadAsync();
@@ -893,21 +796,9 @@ public class SaveSessionTests
     {
         // I4: マイグレーションが明示的に消したドキュメントは、保持の対象からも外れます。
         var backend = new DirectorySaveBackend(_directory);
-        await backend.WriteAsync(
-            new SaveBundle(
-                0,
-                new Dictionary<string, byte[]>
-                {
-                    ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(3, "P")),
-                    ["future_feature"] = new byte[] { 1, 2, 3 },
-                }
-            )
-        );
+        await backend.WriteAsync(new SaveBundle(0, new Dictionary<string, byte[]> { ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(3, "P")), ["future_feature"] = new byte[] { 1, 2, 3 } }));
 
-        var session = new SaveSession(
-            backend,
-            new ISaveMigration[] { new RemovingMigration(0, 1, "future_feature") }
-        );
+        var session = new SaveSession(backend, new ISaveMigration[] { new RemovingMigration(0, 1, "future_feature") });
         var player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
         await session.LoadAsync();
         player.Update(p => p with { Level = 4 });
@@ -922,12 +813,8 @@ public class SaveSessionTests
     {
         // I6: 版が進まないマイグレーションは、読み込みを無限に回すので登録時に拒否します。
         var backend = new DirectorySaveBackend(_directory);
-        Assert.Throws<ArgumentException>(() =>
-            new SaveSession(backend, new ISaveMigration[] { new StuckMigration(0, 0) })
-        );
-        Assert.Throws<ArgumentException>(() =>
-            new SaveSession(backend, new ISaveMigration[] { new StuckMigration(1, 0) })
-        );
+        Assert.Throws<ArgumentException>(() => new SaveSession(backend, new ISaveMigration[] { new StuckMigration(0, 0) }));
+        Assert.Throws<ArgumentException>(() => new SaveSession(backend, new ISaveMigration[] { new StuckMigration(1, 0) }));
     }
 
     private sealed class StuckMigration : ISaveMigration
@@ -973,16 +860,11 @@ public class SaveSessionTests
 
         public DelayFirstWriteBackend(ISaveBackend inner) => _inner = inner;
 
-        public TaskCompletionSource<bool> FirstWriteStarted { get; } =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<bool> FirstWriteStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default) =>
-            _inner.ReadAsync(cancellationToken);
+        public ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default) => _inner.ReadAsync(cancellationToken);
 
-        public async ValueTask WriteAsync(
-            SaveBundle bundle,
-            CancellationToken cancellationToken = default
-        )
+        public async ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
         {
             if (Interlocked.Increment(ref _writes) == 1)
             {

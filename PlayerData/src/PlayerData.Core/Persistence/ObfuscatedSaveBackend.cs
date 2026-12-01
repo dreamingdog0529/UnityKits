@@ -19,41 +19,7 @@ public sealed class ObfuscatedSaveBackend : ISaveBackend
     // 任意に決めた固定のバイト列です。XOR は自身が逆演算ですので、同じマスクで文書のバイト列を
     // 分かりにくくもでき、元に戻すこともできます（data[i] ^ Mask[i % Mask.Length] を2回適用すると
     // 元に戻ります）。
-    private static readonly byte[] _mask =
-    {
-        0x5A,
-        0xE3,
-        0x1C,
-        0x7F,
-        0x92,
-        0x08,
-        0xB6,
-        0xD4,
-        0x3E,
-        0xC1,
-        0x77,
-        0x0A,
-        0xF9,
-        0x64,
-        0x2D,
-        0x8B,
-        0x11,
-        0x9C,
-        0x45,
-        0xE0,
-        0x6F,
-        0x82,
-        0x1A,
-        0xD7,
-        0x53,
-        0xC8,
-        0x3F,
-        0x96,
-        0x0D,
-        0xB1,
-        0x7A,
-        0x29,
-    };
+    private static readonly byte[] _mask = { 0x5A, 0xE3, 0x1C, 0x7F, 0x92, 0x08, 0xB6, 0xD4, 0x3E, 0xC1, 0x77, 0x0A, 0xF9, 0x64, 0x2D, 0x8B, 0x11, 0x9C, 0x45, 0xE0, 0x6F, 0x82, 0x1A, 0xD7, 0x53, 0xC8, 0x3F, 0x96, 0x0D, 0xB1, 0x7A, 0x29 };
 
     private readonly ISaveBackend _inner;
 
@@ -85,24 +51,18 @@ public sealed class ObfuscatedSaveBackend : ISaveBackend
         return bundle;
     }
 
-    public async ValueTask WriteAsync(
-        SaveBundle bundle,
-        CancellationToken cancellationToken = default
-    )
+    public async ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
     {
         if (bundle is null)
             throw new ArgumentNullException(nameof(bundle));
 
         // 入力の配列は呼び出し側のものです（SaveSession が clean な状態のバイト列としてキャッシュして
         // います）ので、書き込み経路では新しい配列へ変換します。使い回すのはディクショナリだけです。
-        var documents = Interlocked.Exchange(ref _writeScratch, null)
-            ?? new Dictionary<string, byte[]>(bundle.Documents.Count);
+        var documents = Interlocked.Exchange(ref _writeScratch, null) ?? new Dictionary<string, byte[]>(bundle.Documents.Count);
         foreach (var pair in bundle.Documents)
             documents[pair.Key] = Transform(pair.Value);
 
-        await _inner
-            .WriteAsync(new SaveBundle(bundle.FormatVersion, documents), cancellationToken)
-            .ConfigureAwait(false);
+        await _inner.WriteAsync(new SaveBundle(bundle.FormatVersion, documents), cancellationToken).ConfigureAwait(false);
 
         documents.Clear();
         Volatile.Write(ref _writeScratch, documents);

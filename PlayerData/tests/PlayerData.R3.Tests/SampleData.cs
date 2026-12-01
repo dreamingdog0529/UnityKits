@@ -3,7 +3,4 @@ using MemoryPack;
 namespace PlayerData.R3.Tests;
 
 [MemoryPackable]
-public partial record SampleData(
-    [property: MemoryPackOrder(0)] string Id,
-    [property: MemoryPackOrder(1)] int Value
-);
+public partial record SampleData([property: MemoryPackOrder(0)] string Id, [property: MemoryPackOrder(1)] int Value);

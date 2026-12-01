@@ -34,17 +34,14 @@ public sealed class DirectorySaveBackend : ISaveBackend
     // 直列化されます。インスタンスごとのロックでは守れないため、ルートの絶対パスをキーにした
     // 静的な表にしています。エントリはプロセスの間ずっと残りますが、キーはセーブの置き場所の
     // 数だけですので、増え続けることはありません。
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> _rootGates = new(
-        StringComparer.Ordinal
-    );
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> _rootGates = new(StringComparer.Ordinal);
 
     public DirectorySaveBackend(string rootDirectory)
     {
         _root = rootDirectory ?? throw new ArgumentNullException(nameof(rootDirectory));
     }
 
-    private SemaphoreSlim Gate =>
-        _rootGates.GetOrAdd(Path.GetFullPath(_root), static _ => new SemaphoreSlim(1, 1));
+    private SemaphoreSlim Gate => _rootGates.GetOrAdd(Path.GetFullPath(_root), static _ => new SemaphoreSlim(1, 1));
 
     public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
     {
@@ -84,11 +81,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
         {
             try
             {
-                return await ReadBundleFromDirectoryAsync(
-                        GenerationDirectory(generation),
-                        cancellationToken
-                    )
-                    .ConfigureAwait(false);
+                return await ReadBundleFromDirectoryAsync(GenerationDirectory(generation), cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException)
             {
@@ -104,8 +97,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
         {
             try
             {
-                return await ReadBundleFromDirectoryAsync(_root, cancellationToken)
-                    .ConfigureAwait(false);
+                return await ReadBundleFromDirectoryAsync(_root, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException)
             {
@@ -118,10 +110,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
         return null;
     }
 
-    public async ValueTask WriteAsync(
-        SaveBundle bundle,
-        CancellationToken cancellationToken = default
-    )
+    public async ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
     {
         if (bundle is null)
             throw new ArgumentNullException(nameof(bundle));
@@ -160,21 +149,11 @@ public sealed class DirectorySaveBackend : ISaveBackend
         foreach (var pair in bundle.Documents)
         {
             keys[index] = pair.Key;
-            writeTasks[index] = WriteAllBytesAsync(
-                    Path.Combine(generationDocs, ToFileName(pair.Key)),
-                    pair.Value,
-                    cancellationToken
-                )
-                .AsTask();
+            writeTasks[index] = WriteAllBytesAsync(Path.Combine(generationDocs, ToFileName(pair.Key)), pair.Value, cancellationToken).AsTask();
             index++;
         }
 
-        writeTasks[count] = WriteAllBytesAsync(
-                Path.Combine(generationDir, "manifest.bin"),
-                BuildManifest(bundle.FormatVersion, keys),
-                cancellationToken
-            )
-            .AsTask();
+        writeTasks[count] = WriteAllBytesAsync(Path.Combine(generationDir, "manifest.bin"), BuildManifest(bundle.FormatVersion, keys), cancellationToken).AsTask();
 
         await Task.WhenAll(writeTasks).ConfigureAwait(false);
 
@@ -195,15 +174,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
 
         Span<byte> bytes = stackalloc byte[sizeof(long)];
         BinaryPrimitives.WriteInt64LittleEndian(bytes, generation);
-        using (
-            var stream = new FileStream(
-                tempPath,
-                FileMode.CreateNew,
-                FileAccess.Write,
-                FileShare.None,
-                bufferSize: 1
-            )
-        )
+        using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 1))
         {
             stream.Write(bytes);
             stream.Flush(flushToDisk: true);
@@ -229,12 +200,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
         return generation >= 1 ? generation : null;
     }
 
-    private string GenerationDirectory(long generation) =>
-        Path.Combine(
-            _root,
-            GenerationsDirectoryName,
-            "gen-" + generation.ToString(CultureInfo.InvariantCulture)
-        );
+    private string GenerationDirectory(long generation) => Path.Combine(_root, GenerationsDirectoryName, "gen-" + generation.ToString(CultureInfo.InvariantCulture));
 
     private long? LatestGeneration()
     {
@@ -252,15 +218,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
         foreach (var dir in Directory.GetDirectories(generationsDir, "gen-*"))
         {
             var name = Path.GetFileName(dir);
-            if (
-                long.TryParse(
-                    name.AsSpan(4),
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out var generation
-                )
-                && generation >= 1
-            )
+            if (long.TryParse(name.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out var generation) && generation >= 1)
             {
                 result.Add(generation);
             }
@@ -300,10 +258,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
         catch (UnauthorizedAccessException) { }
     }
 
-    private async ValueTask<SaveBundle> ReadBundleFromDirectoryAsync(
-        string directory,
-        CancellationToken cancellationToken
-    )
+    private async ValueTask<SaveBundle> ReadBundleFromDirectoryAsync(string directory, CancellationToken cancellationToken)
     {
         var manifestPath = Path.Combine(directory, "manifest.bin");
         if (!File.Exists(manifestPath))
@@ -318,11 +273,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
         // プールして安全なのは一時的なバッファだけです：このメソッドを越えて生き残った ArrayPool の
         // 貸し出しがあると、SaveSession がまだ保持している間に、別の Rent() が同じ土台の配列を
         // 関係のないコードへ渡してしまうおそれがあります。
-        var (manifestBuffer, manifestLength) = await ReadPooledAsync(
-                manifestPath,
-                cancellationToken
-            )
-            .ConfigureAwait(false);
+        var (manifestBuffer, manifestLength) = await ReadPooledAsync(manifestPath, cancellationToken).ConfigureAwait(false);
         try
         {
             (formatVersion, keys) = ParseManifest(manifestBuffer.AsSpan(0, manifestLength));
@@ -340,9 +291,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
         {
             var path = Path.Combine(directory, "docs", ToFileName(keys[i]));
             if (!File.Exists(path))
-                throw new InvalidDataException(
-                    $"Manifest lists document '{keys[i]}' but file '{path}' is missing."
-                );
+                throw new InvalidDataException($"Manifest lists document '{keys[i]}' but file '{path}' is missing.");
 
             readTasks[i] = ReadAllBytesAsync(path, cancellationToken).AsTask();
         }
@@ -375,13 +324,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
                 var generation = BinaryPrimitives.ReadInt64LittleEndian(bytes);
                 if (generation >= 1)
                 {
-                    return Path.Combine(
-                        rootDirectory,
-                        GenerationsDirectoryName,
-                        "gen-" + generation.ToString(CultureInfo.InvariantCulture),
-                        "docs",
-                        ToFileName(key)
-                    );
+                    return Path.Combine(rootDirectory, GenerationsDirectoryName, "gen-" + generation.ToString(CultureInfo.InvariantCulture), "docs", ToFileName(key));
                 }
             }
         }
@@ -436,8 +379,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
         return builder.ToString();
     }
 
-    private static bool IsSafeFileNameChar(char c) =>
-        c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or '_';
+    private static bool IsSafeFileNameChar(char c) => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or '_';
 
     private static char HexDigit(int value) => (char)(value < 10 ? '0' + value : 'A' + value - 10);
 
@@ -461,10 +403,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
         int[]? rentedByteCounts = null;
         try
         {
-            Span<int> byteCounts =
-                keys.Length <= MaxStackKeys
-                    ? stackalloc int[keys.Length]
-                    : (rentedByteCounts = ArrayPool<int>.Shared.Rent(keys.Length));
+            Span<int> byteCounts = keys.Length <= MaxStackKeys ? stackalloc int[keys.Length] : (rentedByteCounts = ArrayPool<int>.Shared.Rent(keys.Length));
 
             var totalSize = sizeof(int) + sizeof(int);
             for (var i = 0; i < keys.Length; i++)
@@ -478,34 +417,20 @@ public sealed class DirectorySaveBackend : ISaveBackend
             fixed (byte* basePtr = result)
             {
                 var ptr = basePtr;
-                BinaryPrimitives.WriteInt32LittleEndian(
-                    new Span<byte>(ptr, sizeof(int)),
-                    formatVersion
-                );
+                BinaryPrimitives.WriteInt32LittleEndian(new Span<byte>(ptr, sizeof(int)), formatVersion);
                 ptr += sizeof(int);
-                BinaryPrimitives.WriteInt32LittleEndian(
-                    new Span<byte>(ptr, sizeof(int)),
-                    keys.Length
-                );
+                BinaryPrimitives.WriteInt32LittleEndian(new Span<byte>(ptr, sizeof(int)), keys.Length);
                 ptr += sizeof(int);
 
                 for (var i = 0; i < keys.Length; i++)
                 {
                     var byteCount = byteCounts[i];
-                    BinaryPrimitives.WriteInt32LittleEndian(
-                        new Span<byte>(ptr, sizeof(int)),
-                        byteCount
-                    );
+                    BinaryPrimitives.WriteInt32LittleEndian(new Span<byte>(ptr, sizeof(int)), byteCount);
                     ptr += sizeof(int);
-                    var written = Encoding.UTF8.GetBytes(
-                        keys[i].AsSpan(),
-                        new Span<byte>(ptr, byteCount)
-                    );
+                    var written = Encoding.UTF8.GetBytes(keys[i].AsSpan(), new Span<byte>(ptr, byteCount));
                     if ((uint)written > (uint)byteCount)
                     {
-                        throw new InvalidOperationException(
-                            "Encoding produced an invalid byte count."
-                        );
+                        throw new InvalidOperationException("Encoding produced an invalid byte count.");
                     }
                     ptr += written;
                 }
@@ -545,9 +470,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
                 if (len < 0)
                     throw new InvalidDataException("Manifest key length is negative.");
                 if (offset + len > length)
-                    throw new EndOfStreamException(
-                        "Unexpected end of manifest while reading a key."
-                    );
+                    throw new EndOfStreamException("Unexpected end of manifest while reading a key.");
                 keys[i] = Encoding.UTF8.GetString(basePtr + offset, len);
                 offset += len;
             }
@@ -561,9 +484,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
     {
         if (offset + sizeof(int) > length)
             throw new EndOfStreamException("Unexpected end of manifest.");
-        var value = BinaryPrimitives.ReadInt32LittleEndian(
-            new ReadOnlySpan<byte>(basePtr + offset, sizeof(int))
-        );
+        var value = BinaryPrimitives.ReadInt32LittleEndian(new ReadOnlySpan<byte>(basePtr + offset, sizeof(int)));
         offset += sizeof(int);
         return value;
     }
@@ -574,79 +495,43 @@ public sealed class DirectorySaveBackend : ISaveBackend
     // 中間のバッファは、それより小さいペイロードに対してアロケーションと memcpy を増やすだけに
     // なってしまいます。SequentialScan は、各ファイルが先頭から末尾までちょうど1回読まれることを
     // OS のキャッシュへ伝えるためのものです。
-    private static FileStream OpenRead(string path) =>
-        new(
-            path,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            bufferSize: 1,
-            FileOptions.Asynchronous | FileOptions.SequentialScan
-        );
+    private static FileStream OpenRead(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
 
-    private static async ValueTask ReadExactAsync(
-        FileStream stream,
-        string path,
-        byte[] buffer,
-        int length,
-        CancellationToken cancellationToken
-    )
+    private static async ValueTask ReadExactAsync(FileStream stream, string path, byte[] buffer, int length, CancellationToken cancellationToken)
     {
         var offset = 0;
         while (offset < length)
         {
-            var read = await stream
-                .ReadAsync(buffer, offset, length - offset, cancellationToken)
-                .ConfigureAwait(false);
+            var read = await stream.ReadAsync(buffer, offset, length - offset, cancellationToken).ConfigureAwait(false);
             if (read == 0)
                 throw new EndOfStreamException($"Unexpected end of stream while reading '{path}'.");
             offset += read;
         }
     }
 
-    private static async ValueTask<byte[]> ReadAllBytesAsync(
-        string path,
-        CancellationToken cancellationToken
-    )
+    private static async ValueTask<byte[]> ReadAllBytesAsync(string path, CancellationToken cancellationToken)
     {
         using var stream = OpenRead(path);
         var buffer = new byte[stream.Length];
-        await ReadExactAsync(stream, path, buffer, buffer.Length, cancellationToken)
-            .ConfigureAwait(false);
+        await ReadExactAsync(stream, path, buffer, buffer.Length, cancellationToken).ConfigureAwait(false);
         return buffer;
     }
 
-    private static async ValueTask<(byte[] Buffer, int Length)> ReadPooledAsync(
-        string path,
-        CancellationToken cancellationToken
-    )
+    private static async ValueTask<(byte[] Buffer, int Length)> ReadPooledAsync(string path, CancellationToken cancellationToken)
     {
         using var stream = OpenRead(path);
         // 壊れたマニフェストが巨大なファイルだった場合に、そのまま全量を確保しないための上限です。
         if (stream.Length > MaxManifestBytes)
-            throw new InvalidDataException(
-                $"Manifest file '{path}' is too large ({stream.Length} bytes)."
-            );
+            throw new InvalidDataException($"Manifest file '{path}' is too large ({stream.Length} bytes).");
         var length = checked((int)stream.Length);
         var buffer = ArrayPool<byte>.Shared.Rent(length);
         await ReadExactAsync(stream, path, buffer, length, cancellationToken).ConfigureAwait(false);
         return (buffer, length);
     }
 
-    private static async ValueTask WriteAllBytesAsync(
-        string path,
-        byte[] data,
-        CancellationToken cancellationToken
-    )
+    private static async ValueTask WriteAllBytesAsync(string path, byte[] data, CancellationToken cancellationToken)
     {
-        using var stream = new FileStream(
-            path,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 1,
-            FileOptions.Asynchronous
-        );
+        using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
         await stream.WriteAsync(data, 0, data.Length, cancellationToken).ConfigureAwait(false);
         // ポインタを切り替える前に、世代の内容がディスクへ出ていることを保証します。
         stream.Flush(flushToDisk: true);

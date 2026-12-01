@@ -45,8 +45,7 @@ namespace PlayerData.Unity.Editor.Tests
   ""Numbers"": [1, 2]
 }";
 
-        private static FieldEditorModel CreateMatrixModel() =>
-            FieldEditorModel.Create(MatrixJson, typeof(FieldMatrixDoc));
+        private static FieldEditorModel CreateMatrixModel() => FieldEditorModel.Create(MatrixJson, typeof(FieldMatrixDoc));
 
         private static FieldRow Row(FieldEditorModel model, string memberName)
         {
@@ -74,11 +73,7 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(Row(model, "DecimalValue").Kind, Is.EqualTo(FieldEditorKind.Number));
             Assert.That(Row(model, "Rank").Kind, Is.EqualTo(FieldEditorKind.Enum));
             Assert.That(Row(model, "Timestamp").Kind, Is.EqualTo(FieldEditorKind.ReadOnly));
-            Assert.That(
-                Row(model, "MaybeInt").Kind,
-                Is.EqualTo(FieldEditorKind.ReadOnly),
-                "nullable primitives are read-only in v1"
-            );
+            Assert.That(Row(model, "MaybeInt").Kind, Is.EqualTo(FieldEditorKind.ReadOnly), "nullable primitives are read-only in v1");
             Assert.That(Row(model, "Numbers").Kind, Is.EqualTo(FieldEditorKind.ReadOnly));
         }
 
@@ -107,10 +102,7 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void Create_MemoryPackIgnoredMember_IsAbsent()
         {
-            string json = MemoryPackJsonConverter.ToJson(
-                new SampleWithIgnored { BaseValue = 4 },
-                typeof(SampleWithIgnored)
-            );
+            string json = MemoryPackJsonConverter.ToJson(new SampleWithIgnored { BaseValue = 4 }, typeof(SampleWithIgnored));
 
             FieldEditorModel model = FieldEditorModel.Create(json, typeof(SampleWithIgnored));
 
@@ -124,10 +116,7 @@ namespace PlayerData.Unity.Editor.Tests
             SampleWithPrivateIncluded value = new SampleWithPrivateIncluded { Secret = 9 };
             string json = MemoryPackJsonConverter.ToJson(value, typeof(SampleWithPrivateIncluded));
 
-            FieldEditorModel model = FieldEditorModel.Create(
-                json,
-                typeof(SampleWithPrivateIncluded)
-            );
+            FieldEditorModel model = FieldEditorModel.Create(json, typeof(SampleWithPrivateIncluded));
 
             Assert.That(model.Rows.Count, Is.EqualTo(1));
             FieldRow row = Row(model, "_secret");
@@ -135,11 +124,7 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(row.DisplayValue, Is.EqualTo("9"));
 
             Assert.That(model.TrySetNumber("_secret", "5"), Is.True);
-            SampleWithPrivateIncluded updated = (SampleWithPrivateIncluded)
-                MemoryPackJsonConverter.ObjectFromJson(
-                    model.ToJson(),
-                    typeof(SampleWithPrivateIncluded)
-                );
+            SampleWithPrivateIncluded updated = (SampleWithPrivateIncluded)MemoryPackJsonConverter.ObjectFromJson(model.ToJson(), typeof(SampleWithPrivateIncluded));
             Assert.That(updated.Secret, Is.EqualTo(5));
         }
 
@@ -162,8 +147,7 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(model.TrySetNumber("Hp", "42"), Is.True);
             model.SetEnum("Rank", nameof(SampleRank.Bronze));
 
-            SampleStats updated = (SampleStats)
-                MemoryPackJsonConverter.ObjectFromJson(model.ToJson(), typeof(SampleStats));
+            SampleStats updated = (SampleStats)MemoryPackJsonConverter.ObjectFromJson(model.ToJson(), typeof(SampleStats));
             Assert.That(updated.Hp, Is.EqualTo(42));
             Assert.That(updated.Rank, Is.EqualTo(SampleRank.Bronze));
             Assert.That(updated.Shield, Is.EqualTo(4), "untouched member must be preserved");
@@ -182,11 +166,7 @@ namespace PlayerData.Unity.Editor.Tests
             JObject result = JObject.Parse(model.ToJson());
             Assert.That((string)result["Name"], Is.EqualTo("renamed"));
             Assert.That((bool)result["Flag"], Is.False);
-            Assert.That(
-                (int)result["IntValue"],
-                Is.EqualTo(3),
-                "untouched member must be preserved"
-            );
+            Assert.That((int)result["IntValue"], Is.EqualTo(3), "untouched member must be preserved");
         }
 
         // ---- 数値のパースの検証 ----
@@ -199,11 +179,7 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(model.TrySetNumber("IntValue", "abc"), Is.False);
             Assert.That(Row(model, "IntValue").IsValid, Is.False);
             Assert.That(model.HasInvalid, Is.True, "Apply must be blocked while input is invalid");
-            Assert.That(
-                (int)JObject.Parse(model.ToJson())["IntValue"],
-                Is.EqualTo(3),
-                "working copy keeps the last valid value"
-            );
+            Assert.That((int)JObject.Parse(model.ToJson())["IntValue"], Is.EqualTo(3), "working copy keeps the last valid value");
 
             Assert.That(model.TrySetNumber("IntValue", "7"), Is.True);
             Assert.That(Row(model, "IntValue").IsValid, Is.True);
@@ -227,11 +203,7 @@ namespace PlayerData.Unity.Editor.Tests
 
             model.TrySetNumber("IntValue", "abc");
 
-            Assert.That(
-                model.IsDirty,
-                Is.True,
-                "unparseable text sitting in a field is still an unapplied edit"
-            );
+            Assert.That(model.IsDirty, Is.True, "unparseable text sitting in a field is still an unapplied edit");
         }
 
         // ---- Enum の編集 ----
@@ -256,10 +228,7 @@ namespace PlayerData.Unity.Editor.Tests
 
             model.SetEnum("Rank", "Gold");
 
-            Assert.That(
-                (int)JObject.Parse(model.ToJson())["Rank"],
-                Is.EqualTo((int)SampleRank.Gold)
-            );
+            Assert.That((int)JObject.Parse(model.ToJson())["Rank"], Is.EqualTo((int)SampleRank.Gold));
         }
 
         // ---- 読み取り専用の行 ----
@@ -335,12 +304,9 @@ namespace PlayerData.Unity.Editor.Tests
 
         // ---- コレクションのサブフォーム ----
 
-        private const string TwoItemsJson =
-            "{ \"potion\": { \"ItemId\": \"potion\", \"Count\": 3 },"
-            + " \"sword\": { \"ItemId\": \"sword\", \"Count\": 1 } }";
+        private const string TwoItemsJson = "{ \"potion\": { \"ItemId\": \"potion\", \"Count\": 3 }," + " \"sword\": { \"ItemId\": \"sword\", \"Count\": 1 } }";
 
-        private static CollectionFieldsEditor Items(string json) =>
-            new CollectionFieldsEditor(json, typeof(SampleItem), typeof(string));
+        private static CollectionFieldsEditor Items(string json) => new CollectionFieldsEditor(json, typeof(SampleItem), typeof(string));
 
         [Test]
         public void CollectionEditor_BuildsOneSubFormPerEntry_WithEntityRows()
@@ -350,15 +316,8 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(editor.EntryKeysForTests.Count, Is.EqualTo(2));
             Assert.That(editor.EntryKeysForTests, Has.Member("potion"));
             Assert.That(editor.EntryKeysForTests, Has.Member("sword"));
-            Assert.That(
-                editor.EntryModelForTests("potion").Rows.Count,
-                Is.EqualTo(2),
-                "each entry exposes the entity's members"
-            );
-            Assert.That(
-                editor.Root.Q<VisualElement>(CollectionFieldsEditor.EntrySectionName("potion")),
-                Is.Not.Null
-            );
+            Assert.That(editor.EntryModelForTests("potion").Rows.Count, Is.EqualTo(2), "each entry exposes the entity's members");
+            Assert.That(editor.Root.Q<VisualElement>(CollectionFieldsEditor.EntrySectionName("potion")), Is.Not.Null);
         }
 
         [Test]
@@ -370,11 +329,7 @@ namespace PlayerData.Unity.Editor.Tests
 
             JObject result = JObject.Parse(editor.ToJson());
             Assert.That((int)result["potion"]["Count"], Is.EqualTo(42));
-            Assert.That(
-                (int)result["sword"]["Count"],
-                Is.EqualTo(1),
-                "untouched entry must be preserved"
-            );
+            Assert.That((int)result["sword"]["Count"], Is.EqualTo(1), "untouched entry must be preserved");
         }
 
         [Test]

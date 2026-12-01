@@ -20,25 +20,16 @@ namespace PlayerData.Unity.Editor.Tests
         {
             string root = Path.Combine(baseDirectory, SampleFolderName);
 
-            new DirectorySaveBackend(root)
-                .WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, BuildDocuments()))
-                .AsTask()
-                .GetAwaiter()
-                .GetResult();
+            new DirectorySaveBackend(root).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, BuildDocuments())).AsTask().GetAwaiter().GetResult();
 
-            new SlotSaveBackend(root, slot: 1)
-                .WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, BuildDocuments()))
-                .AsTask()
-                .GetAwaiter()
-                .GetResult();
+            new SlotSaveBackend(root, slot: 1).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, BuildDocuments())).AsTask().GetAwaiter().GetResult();
 
             return root;
         }
 
         private static Dictionary<string, byte[]> BuildDocuments()
         {
-            ConcurrentDictionary<string, SampleItem> items =
-                new ConcurrentDictionary<string, SampleItem>();
+            ConcurrentDictionary<string, SampleItem> items = new ConcurrentDictionary<string, SampleItem>();
             items["potion"] = new SampleItem { ItemId = "potion", Count = 3 };
             items["sword"] = new SampleItem { ItemId = "sword", Count = 1 };
 

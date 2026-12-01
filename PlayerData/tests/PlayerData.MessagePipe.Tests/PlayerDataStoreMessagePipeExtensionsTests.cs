@@ -88,18 +88,7 @@ public class PlayerDataStoreMessagePipeExtensionsTests
         collection.Upsert(new SampleData("b", 2));
         collection.Clear();
 
-        Assert.That(
-            received,
-            Is.EqualTo(
-                new[]
-                {
-                    PlayerDataChangeKind.Upserted,
-                    PlayerDataChangeKind.Removed,
-                    PlayerDataChangeKind.Upserted,
-                    PlayerDataChangeKind.Cleared,
-                }
-            )
-        );
+        Assert.That(received, Is.EqualTo(new[] { PlayerDataChangeKind.Upserted, PlayerDataChangeKind.Removed, PlayerDataChangeKind.Upserted, PlayerDataChangeKind.Cleared }));
     }
 
     [Test]

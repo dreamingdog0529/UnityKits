@@ -133,8 +133,7 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
                 addValueFactory: static (_, _) => throw KeyMissingSignal.Instance,
                 updateValueFactory: static (k, existing, ctx) =>
                 {
-                    var next = ctx.Updater(ctx.State, existing)
-                        ?? throw new InvalidOperationException("updater must not return null.");
+                    var next = ctx.Updater(ctx.State, existing) ?? throw new InvalidOperationException("updater must not return null.");
                     ctx.Self.EnsureKeyMatches(k, next);
                     return next;
                 },
@@ -162,11 +161,7 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
     // 両方の factory を `static` にでき、呼び出しごとのクロージャやデリゲートのアロケーションが要りません。
     private readonly struct UpdateContext<TState>
     {
-        public UpdateContext(
-            TState state,
-            Func<TState, T, T> updater,
-            KeyedDocumentStore<TKey, T> self
-        )
+        public UpdateContext(TState state, Func<TState, T, T> updater, KeyedDocumentStore<TKey, T> self)
         {
             State = state;
             Updater = updater;
@@ -215,8 +210,7 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
             if (_items.TryGetValue(key, out var existing))
                 return existing;
 
-            var created = factory(key, state)
-                ?? throw new InvalidOperationException("factory must not return null.");
+            var created = factory(key, state) ?? throw new InvalidOperationException("factory must not return null.");
             EnsureKeyMatches(key, created);
 
             if (_items.TryAdd(key, created))
@@ -243,16 +237,7 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
 
         Interlocked.Increment(ref _version);
         var suppressed = _onMutated?.Invoke() ?? false;
-        RaiseChanged(
-            new BagChange<TKey, T>(
-                default!,
-                PlayerDataChangeKind.Cleared,
-                null,
-                null,
-                DataChangeCause.UserWrite
-            ),
-            suppressed
-        );
+        RaiseChanged(new BagChange<TKey, T>(default!, PlayerDataChangeKind.Cleared, null, null, DataChangeCause.UserWrite), suppressed);
     }
 
     internal void ReplaceFromLoad(ConcurrentDictionary<TKey, T> items)
@@ -354,19 +339,14 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
     {
         var entityKey = _keySelector(entity);
         if (!EqualityComparer<TKey>.Default.Equals(key, entityKey))
-            throw new InvalidOperationException(
-                $"Entity key '{entityKey}' does not match the provided key '{key}'."
-            );
+            throw new InvalidOperationException($"Entity key '{entityKey}' does not match the provided key '{key}'.");
     }
 
     private void BumpAndNotify(TKey key, PlayerDataChangeKind kind, T? previous, T? value)
     {
         Interlocked.Increment(ref _version);
         var suppressed = _onMutated?.Invoke() ?? false;
-        RaiseChanged(
-            new BagChange<TKey, T>(key, kind, previous, value, DataChangeCause.UserWrite),
-            suppressed
-        );
+        RaiseChanged(new BagChange<TKey, T>(key, kind, previous, value, DataChangeCause.UserWrite), suppressed);
     }
 
     private void RaiseChanged(BagChange<TKey, T> change, bool suppressed)
@@ -392,18 +372,9 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
                 {
                     var lastIndex = _pendingChanges.Count - 1;
                     var last = _pendingChanges[lastIndex];
-                    if (
-                        last.Kind == PlayerDataChangeKind.Upserted
-                        && EqualityComparer<TKey>.Default.Equals(last.Key, change.Key)
-                    )
+                    if (last.Kind == PlayerDataChangeKind.Upserted && EqualityComparer<TKey>.Default.Equals(last.Key, change.Key))
                     {
-                        _pendingChanges[lastIndex] = new BagChange<TKey, T>(
-                            change.Key,
-                            PlayerDataChangeKind.Upserted,
-                            last.Previous,
-                            change.Value,
-                            change.Cause
-                        );
+                        _pendingChanges[lastIndex] = new BagChange<TKey, T>(change.Key, PlayerDataChangeKind.Upserted, last.Previous, change.Value, change.Cause);
                         return;
                     }
                 }

@@ -46,7 +46,6 @@ namespace PlayerData.Unity.Editor
 
         public static Color BadgeBorder(Color accent) => WithAlpha(accent, 0.5f);
 
-        private static Color WithAlpha(Color color, float alpha) =>
-            new Color(color.r, color.g, color.b, alpha);
+        private static Color WithAlpha(Color color, float alpha) => new Color(color.r, color.g, color.b, alpha);
     }
 }

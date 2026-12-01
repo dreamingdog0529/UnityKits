@@ -20,11 +20,7 @@ namespace PlayerData.Unity.Editor.Tests
         [SetUp]
         public void SetUp()
         {
-            _root = Path.Combine(
-                Path.GetTempPath(),
-                "PlayerDataEditorTests",
-                Guid.NewGuid().ToString("N")
-            );
+            _root = Path.Combine(Path.GetTempPath(), "PlayerDataEditorTests", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_root);
             _controller = new PlayerDataViewerController();
             _rootElement = new VisualElement();
@@ -41,13 +37,11 @@ namespace PlayerData.Unity.Editor.Tests
 
         // ---- 要素へのアクセス ----
 
-        private VisualElement DetailContent =>
-            _rootElement.Q<VisualElement>(ViewerUI.DetailContentName);
+        private VisualElement DetailContent => _rootElement.Q<VisualElement>(ViewerUI.DetailContentName);
         private Label Header => _rootElement.Q<Label>(ViewerUI.DetailHeaderName);
         private Label StateLabel => _rootElement.Q<Label>(ViewerUI.DetailStateLabelName);
         private Label PathLabel => _rootElement.Q<Label>(ViewerUI.DetailPathLabelName);
-        private ToolbarToggle FieldsToggle =>
-            _rootElement.Q<ToolbarToggle>(ViewerUI.FieldsToggleName);
+        private ToolbarToggle FieldsToggle => _rootElement.Q<ToolbarToggle>(ViewerUI.FieldsToggleName);
         private ToolbarToggle JsonToggle => _rootElement.Q<ToolbarToggle>(ViewerUI.JsonToggleName);
         private TextField JsonField => _rootElement.Q<TextField>(ViewerUI.JsonTextFieldName);
         private Button ApplyButton => _rootElement.Q<Button>(ViewerUI.ApplyButtonName);
@@ -55,8 +49,7 @@ namespace PlayerData.Unity.Editor.Tests
         private HelpBox ErrorBox => _rootElement.Q<HelpBox>(ViewerUI.ErrorBoxName);
         private VisualElement EmptyState => _rootElement.Q<VisualElement>(ViewerUI.EmptyStateName);
 
-        private static bool IsShown(VisualElement element) =>
-            element.style.display.value == DisplayStyle.Flex;
+        private static bool IsShown(VisualElement element) => element.style.display.value == DisplayStyle.Flex;
 
         // ---- フィクスチャ ----
 
@@ -70,13 +63,9 @@ namespace PlayerData.Unity.Editor.Tests
 
         // SampleEditorSession はテスト用のフィクスチャで、ドロップダウンからは除外されるので、
         // ドロップダウンのインデックスではなく、直接選ぶようにしています。
-        private void SelectSampleSession() =>
-            _panel.SelectSessionByTypeForTests(typeof(SampleEditorSession));
+        private void SelectSampleSession() => _panel.SelectSessionByTypeForTests(typeof(SampleEditorSession));
 
-        private static void Flatten(
-            IEnumerable<TreeViewItemData<SaveTreeNode>> items,
-            List<SaveTreeNode> into
-        )
+        private static void Flatten(IEnumerable<TreeViewItemData<SaveTreeNode>> items, List<SaveTreeNode> into)
         {
             foreach (TreeViewItemData<SaveTreeNode> item in items)
             {
@@ -96,10 +85,7 @@ namespace PlayerData.Unity.Editor.Tests
         {
             foreach (SaveTreeNode node in AllNodes())
             {
-                if (
-                    node.Kind == SaveTreeNodeKind.Document
-                    && node.DisplayName.StartsWith(displayNamePrefix, StringComparison.Ordinal)
-                )
+                if (node.Kind == SaveTreeNodeKind.Document && node.DisplayName.StartsWith(displayNamePrefix, StringComparison.Ordinal))
                 {
                     return node;
                 }
@@ -129,17 +115,9 @@ namespace PlayerData.Unity.Editor.Tests
             return node;
         }
 
-        private static void WriteBundle(
-            string directory,
-            int formatVersion,
-            Dictionary<string, byte[]> documents
-        )
+        private static void WriteBundle(string directory, int formatVersion, Dictionary<string, byte[]> documents)
         {
-            new DirectorySaveBackend(directory)
-                .WriteAsync(new SaveBundle(formatVersion, documents))
-                .AsTask()
-                .GetAwaiter()
-                .GetResult();
+            new DirectorySaveBackend(directory).WriteAsync(new SaveBundle(formatVersion, documents)).AsTask().GetAwaiter().GetResult();
         }
 
         private static SampleProfile ReadProfileFromDisk(SaveLocation location)
@@ -157,10 +135,7 @@ namespace PlayerData.Unity.Editor.Tests
             throw new InvalidOperationException("unreachable");
         }
 
-        private static System.Collections.Concurrent.ConcurrentDictionary<
-            string,
-            SampleItem
-        > ReadItemsFromDisk(SaveLocation location)
+        private static System.Collections.Concurrent.ConcurrentDictionary<string, SampleItem> ReadItemsFromDisk(SaveLocation location)
         {
             SessionSchema schema = SessionSchemaResolver.Resolve(typeof(SampleEditorSession));
             LoadedSave? save = SaveDataStore.TryLoad(location, schema, out string? error);
@@ -169,10 +144,7 @@ namespace PlayerData.Unity.Editor.Tests
             {
                 if (entry.StorageKey == "items-v1")
                 {
-                    return MemoryPackSerializer.Deserialize<System.Collections.Concurrent.ConcurrentDictionary<
-                        string,
-                        SampleItem
-                    >>(entry.Bytes)!;
+                    return MemoryPackSerializer.Deserialize<System.Collections.Concurrent.ConcurrentDictionary<string, SampleItem>>(entry.Bytes)!;
                 }
             }
 
@@ -211,10 +183,7 @@ namespace PlayerData.Unity.Editor.Tests
 
             Assert.That(IsShown(DetailContent), Is.True);
             Assert.That(Header.text, Is.EqualTo("SampleProfile"));
-            Assert.That(
-                StateLabel.text,
-                Is.EqualTo(ViewerDisplayNames.StateLabel(DocumentState.Editable))
-            );
+            Assert.That(StateLabel.text, Is.EqualTo(ViewerDisplayNames.StateLabel(DocumentState.Editable)));
             Assert.That(PathLabel.text, Is.EqualTo(node.Location!.Directory));
             // 編集はできますが、まだ触っていません。どちらのボタンも、実際の変更があるまでは待ちます。
             Assert.That(ApplyButton.enabledSelf, Is.False);
@@ -249,11 +218,7 @@ namespace PlayerData.Unity.Editor.Tests
 
             _panel.RefreshForTests();
 
-            Assert.That(
-                IsShown(DetailContent),
-                Is.True,
-                "Refresh must keep the selected document shown."
-            );
+            Assert.That(IsShown(DetailContent), Is.True, "Refresh must keep the selected document shown.");
             Assert.That(Header.text, Is.EqualTo("SampleProfile"));
             Assert.That(PathLabel.text, Is.EqualTo(node.Location!.Directory));
         }
@@ -314,11 +279,7 @@ namespace PlayerData.Unity.Editor.Tests
             _panel.SetJsonTextForTests("{ this is not json");
             _panel.SetViewModeForTests(json: false);
 
-            Assert.That(
-                _panel.IsJsonViewActiveForTests,
-                Is.True,
-                "must stay on JSON, not silently fall back"
-            );
+            Assert.That(_panel.IsJsonViewActiveForTests, Is.True, "must stay on JSON, not silently fall back");
             Assert.That(_panel.FieldsModelForTests, Is.Null);
             Assert.That(IsShown(ErrorBox), Is.True);
             Assert.That(ErrorBox.text, Does.StartWith("JSON error"));
@@ -410,26 +371,16 @@ namespace PlayerData.Unity.Editor.Tests
             ShowSampleSaves();
 
             _panel.SelectTreeNodeForTests(FindDocument("mystery"));
-            Assert.That(
-                StateLabel.text,
-                Is.EqualTo(ViewerDisplayNames.StateLabel(DocumentState.UnknownKey))
-            );
+            Assert.That(StateLabel.text, Is.EqualTo(ViewerDisplayNames.StateLabel(DocumentState.UnknownKey)));
             Assert.That(ApplyButton.enabledSelf, Is.False);
             Assert.That(RevertButton.enabledSelf, Is.False);
             Assert.That(JsonField.isReadOnly, Is.True);
             Assert.That(FieldsToggle.enabledSelf, Is.False);
-            Assert.That(
-                FieldsToggle.tooltip,
-                Is.Not.Empty,
-                "disabled Fields toggle must carry a reason"
-            );
+            Assert.That(FieldsToggle.tooltip, Is.Not.Empty, "disabled Fields toggle must carry a reason");
             Assert.That(_panel.IsJsonViewActiveForTests, Is.True);
 
             _panel.SelectTreeNodeForTests(FindDocument("Stats"));
-            Assert.That(
-                StateLabel.text,
-                Is.EqualTo(ViewerDisplayNames.StateLabel(DocumentState.Unreadable))
-            );
+            Assert.That(StateLabel.text, Is.EqualTo(ViewerDisplayNames.StateLabel(DocumentState.Unreadable)));
             Assert.That(ApplyButton.enabledSelf, Is.False);
             Assert.That(JsonField.isReadOnly, Is.True);
             Assert.That(FieldsToggle.enabledSelf, Is.False);
@@ -440,35 +391,20 @@ namespace PlayerData.Unity.Editor.Tests
         public void OldFormatVersionSave_IsReadOnly_FieldEditorsDisabled_ApplyDisabled()
         {
             string dir = Path.Combine(_root, "old-format");
-            WriteBundle(
-                dir,
-                SaveSession.CurrentFormatVersion + 1,
-                new Dictionary<string, byte[]>
-                {
-                    ["SampleProfile"] = MemoryPackSerializer.Serialize(
-                        new SampleProfile { Name = "old", Level = 1 }
-                    ),
-                }
-            );
+            WriteBundle(dir, SaveSession.CurrentFormatVersion + 1, new Dictionary<string, byte[]> { ["SampleProfile"] = MemoryPackSerializer.Serialize(new SampleProfile { Name = "old", Level = 1 }) });
             SelectSampleSession();
             _panel.SetRootForTests(dir);
 
             _panel.SelectTreeNodeForTests(FindDocument("SampleProfile"));
 
-            Assert.That(
-                StateLabel.text,
-                Is.EqualTo(ViewerDisplayNames.StateLabel(DocumentState.ReadOnlyFormatVersion))
-            );
+            Assert.That(StateLabel.text, Is.EqualTo(ViewerDisplayNames.StateLabel(DocumentState.ReadOnlyFormatVersion)));
             Assert.That(ApplyButton.enabledSelf, Is.False);
             Assert.That(JsonField.isReadOnly, Is.True);
             // 往復変換はできるので Fields の切り替えは使えますが、エディタ自体は無効になっています。
             Assert.That(FieldsToggle.enabledSelf, Is.True);
             _panel.SetViewModeForTests(json: false);
             Assert.That(_panel.FieldsViewForTests, Is.Not.Null);
-            Assert.That(
-                _rootElement.Q<VisualElement>(ViewerUI.FieldsSectionName).enabledSelf,
-                Is.False
-            );
+            Assert.That(_rootElement.Q<VisualElement>(ViewerUI.FieldsSectionName).enabledSelf, Is.False);
         }
 
         [Test]
@@ -495,10 +431,7 @@ namespace PlayerData.Unity.Editor.Tests
 
             _panel.SelectTreeNodeForTests(FindDocument("Wide"));
 
-            Assert.That(
-                StateLabel.text,
-                Is.EqualTo(ViewerDisplayNames.StateLabel(DocumentState.ReadOnlyRoundTrip))
-            );
+            Assert.That(StateLabel.text, Is.EqualTo(ViewerDisplayNames.StateLabel(DocumentState.ReadOnlyRoundTrip)));
             Assert.That(FieldsToggle.enabledSelf, Is.False);
             Assert.That(FieldsToggle.tooltip, Is.Not.Empty);
             Assert.That(_panel.IsJsonViewActiveForTests, Is.True);
@@ -520,11 +453,7 @@ namespace PlayerData.Unity.Editor.Tests
             _panel.SetViewModeForTests(json: false);
 
             CollectionFieldsEditor collection = _panel.CollectionFieldsForTests;
-            Assert.That(
-                collection,
-                Is.Not.Null,
-                "collection documents get one field sub-form per entry"
-            );
+            Assert.That(collection, Is.Not.Null, "collection documents get one field sub-form per entry");
             Assert.That(collection!.EntryKeysForTests, Has.Member("potion"));
             Assert.That(collection.EntryKeysForTests, Has.Member("sword"));
             // 各エントリは、エンティティ自身のメンバーを、同じ種類のエディタを通して公開しています。
@@ -541,15 +470,12 @@ namespace PlayerData.Unity.Editor.Tests
             _panel.SelectTreeNodeForTests(node);
             _panel.SetViewModeForTests(json: false);
 
-            _panel
-                .CollectionFieldsForTests!.EntryViewForTests("potion")
-                .SetTextForTests("Count", "42");
+            _panel.CollectionFieldsForTests!.EntryViewForTests("potion").SetTextForTests("Count", "42");
             Assert.That(ApplyButton.enabledSelf, Is.True);
             _panel.ApplyForTests();
 
             Assert.That(IsShown(ErrorBox), Is.False, ErrorBox.text);
-            System.Collections.Concurrent.ConcurrentDictionary<string, SampleItem> items =
-                ReadItemsFromDisk(node.Location!);
+            System.Collections.Concurrent.ConcurrentDictionary<string, SampleItem> items = ReadItemsFromDisk(node.Location!);
             Assert.That(items["potion"].Count, Is.EqualTo(42));
             Assert.That(items["sword"].Count, Is.EqualTo(1), "untouched entry must be preserved");
         }
@@ -561,9 +487,7 @@ namespace PlayerData.Unity.Editor.Tests
             _panel.SelectTreeNodeForTests(FindDocument("Items"));
             _panel.SetViewModeForTests(json: false);
 
-            _panel
-                .CollectionFieldsForTests!.EntryViewForTests("sword")
-                .SetTextForTests("Count", "7");
+            _panel.CollectionFieldsForTests!.EntryViewForTests("sword").SetTextForTests("Count", "7");
             _panel.SetViewModeForTests(json: true);
 
             Assert.That(_panel.IsJsonViewActiveForTests, Is.True);
@@ -584,8 +508,7 @@ namespace PlayerData.Unity.Editor.Tests
             _panel.ApplyForTests();
 
             Assert.That(IsShown(ErrorBox), Is.False, ErrorBox.text);
-            System.Collections.Concurrent.ConcurrentDictionary<string, SampleItem> items =
-                ReadItemsFromDisk(node.Location!);
+            System.Collections.Concurrent.ConcurrentDictionary<string, SampleItem> items = ReadItemsFromDisk(node.Location!);
             Assert.That(items.Count, Is.EqualTo(3));
             Assert.That(items.ContainsKey("newEntry"), Is.True);
             Assert.That(items.ContainsKey("potion"), Is.True, "existing entries must be preserved");
@@ -604,8 +527,7 @@ namespace PlayerData.Unity.Editor.Tests
             _panel.ApplyForTests();
 
             Assert.That(IsShown(ErrorBox), Is.False, ErrorBox.text);
-            System.Collections.Concurrent.ConcurrentDictionary<string, SampleItem> items =
-                ReadItemsFromDisk(node.Location!);
+            System.Collections.Concurrent.ConcurrentDictionary<string, SampleItem> items = ReadItemsFromDisk(node.Location!);
             Assert.That(items.Count, Is.EqualTo(1));
             Assert.That(items.ContainsKey("sword"), Is.False);
             Assert.That(items.ContainsKey("potion"), Is.True);
@@ -619,9 +541,7 @@ namespace PlayerData.Unity.Editor.Tests
             _panel.SetViewModeForTests(json: false);
 
             // sword のキーメンバーを、potion のキーに合わせてリネームします。
-            _panel
-                .CollectionFieldsForTests!.EntryViewForTests("sword")
-                .SetTextForTests("ItemId", "potion");
+            _panel.CollectionFieldsForTests!.EntryViewForTests("sword").SetTextForTests("ItemId", "potion");
 
             Assert.That(ApplyButton.enabledSelf, Is.False, "a duplicate key must block Apply");
         }

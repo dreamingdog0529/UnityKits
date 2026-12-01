@@ -41,23 +41,14 @@ public class KeyedDocumentStoreBenchmarks
     public InventoryItem TryUpdate_ClosureCapture()
     {
         var amount = Amount;
-        _store.TryUpdate(
-            "item0",
-            existing => existing with { Count = existing.Count + amount },
-            out var updated
-        );
+        _store.TryUpdate("item0", existing => existing with { Count = existing.Count + amount }, out var updated);
         return updated;
     }
 
     [Benchmark]
     public InventoryItem TryUpdate_WithState()
     {
-        _store.TryUpdate(
-            "item0",
-            Amount,
-            static (amount, existing) => existing with { Count = existing.Count + amount },
-            out var updated
-        );
+        _store.TryUpdate("item0", Amount, static (amount, existing) => existing with { Count = existing.Count + amount }, out var updated);
         return updated;
     }
 

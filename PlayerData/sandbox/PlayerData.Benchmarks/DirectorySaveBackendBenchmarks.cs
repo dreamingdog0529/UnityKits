@@ -31,16 +31,13 @@ public class DirectorySaveBackendBenchmarks
     public byte[] BuildManifest_Old_MemoryStreamBinaryWriter() => OldBuildManifest(1, _keys);
 
     [Benchmark]
-    public byte[] BuildManifest_New_UnsafeBinaryPrimitives() =>
-        DirectorySaveBackend.BuildManifest(1, _keys);
+    public byte[] BuildManifest_New_UnsafeBinaryPrimitives() => DirectorySaveBackend.BuildManifest(1, _keys);
 
     [Benchmark]
-    public (int FormatVersion, string[] Keys) ParseManifest_Old_MemoryStreamBinaryReader() =>
-        OldParseManifest(_manifestBytes);
+    public (int FormatVersion, string[] Keys) ParseManifest_Old_MemoryStreamBinaryReader() => OldParseManifest(_manifestBytes);
 
     [Benchmark]
-    public (int FormatVersion, string[] Keys) ParseManifest_New_UnsafeBinaryPrimitives() =>
-        DirectorySaveBackend.ParseManifest(_manifestBytes);
+    public (int FormatVersion, string[] Keys) ParseManifest_New_UnsafeBinaryPrimitives() => DirectorySaveBackend.ParseManifest(_manifestBytes);
 
     // --- ここから凍結した基準です。PlayerData.Core/DirectorySaveBackend.cs の e982877 時点のものを、そのままコピーしています ---
 

@@ -19,10 +19,7 @@ public class GeneratedServiceRoundtripTests
     [SetUp]
     public void SetUp()
     {
-        _directory = Path.Combine(
-            Path.GetTempPath(),
-            "PlayerData.SG.IntegrationTests_" + Guid.NewGuid().ToString("N")
-        );
+        _directory = Path.Combine(Path.GetTempPath(), "PlayerData.SG.IntegrationTests_" + Guid.NewGuid().ToString("N"));
     }
 
     [TearDown]
@@ -105,10 +102,7 @@ public class GeneratedServiceRoundtripTests
         save.Profile.Update(_ => new PlayerProfile { Level = 9, Name = "X" });
 
         Assert.ThrowsAsync<SaveValidationException>(async () => await save.CommitAsync());
-        Assert.That(
-            System.IO.File.Exists(System.IO.Path.Combine(_directory, "manifest.bin")),
-            Is.False
-        );
+        Assert.That(System.IO.File.Exists(System.IO.Path.Combine(_directory, "manifest.bin")), Is.False);
         Assert.That(save.IsDirty, Is.True);
     }
 

@@ -28,9 +28,7 @@ public class MessagePipeAdapterBenchmarks
         _provider = services.BuildServiceProvider();
 
         _profilePublisher = _provider.GetRequiredService<IPublisher<PlayerProfile>>();
-        _itemsPublisher = _provider.GetRequiredService<
-            IPublisher<BagChange<string, InventoryItem>>
-        >();
+        _itemsPublisher = _provider.GetRequiredService<IPublisher<BagChange<string, InventoryItem>>>();
 
         _store = new DocumentStore<PlayerProfile>(() => new PlayerProfile(1, "Hero", 0));
         _collection = new KeyedDocumentStore<string, InventoryItem>(i => i.ItemId);

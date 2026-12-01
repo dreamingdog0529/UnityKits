@@ -33,9 +33,7 @@ public class R3AdapterBenchmarks
     [Benchmark]
     public void DocumentChangeSubscribeUnsubscribe()
     {
-        using var subscription = _store
-            .AsChangeObservable(replayCurrent: false)
-            .Subscribe(_ => { });
+        using var subscription = _store.AsChangeObservable(replayCurrent: false).Subscribe(_ => { });
     }
 
     [Benchmark]

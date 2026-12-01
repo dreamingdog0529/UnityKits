@@ -52,17 +52,13 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void FromJson_ConcurrentDictionaryPayload_ReproducesExactBytes()
         {
-            ConcurrentDictionary<string, SampleProfile> value =
-                new ConcurrentDictionary<string, SampleProfile>();
+            ConcurrentDictionary<string, SampleProfile> value = new ConcurrentDictionary<string, SampleProfile>();
             value["a"] = new SampleProfile { Name = "alpha", Level = 1 };
             value["b"] = new SampleProfile { Name = "beta", Level = 2 };
             value["c"] = new SampleProfile { Name = "gamma", Level = 3 };
             byte[] bytes = MemoryPackSerializer.Serialize(value);
 
-            byte[] roundTripped = RoundTripThroughJson(
-                bytes,
-                typeof(ConcurrentDictionary<string, SampleProfile>)
-            );
+            byte[] roundTripped = RoundTripThroughJson(bytes, typeof(ConcurrentDictionary<string, SampleProfile>));
 
             Assert.That(roundTripped, Is.EqualTo(bytes));
         }
@@ -87,10 +83,7 @@ namespace PlayerData.Unity.Editor.Tests
             byte[] bytes = MemoryPackSerializer.Serialize(value);
 
             string json = MemoryPackJsonConverter.ToJson(bytes, typeof(SampleWithPrivateIncluded));
-            byte[] roundTripped = MemoryPackJsonConverter.FromJson(
-                json,
-                typeof(SampleWithPrivateIncluded)
-            );
+            byte[] roundTripped = MemoryPackJsonConverter.FromJson(json, typeof(SampleWithPrivateIncluded));
 
             Assert.That(json, Does.Contain("_secret"));
             Assert.That(roundTripped, Is.EqualTo(bytes));
@@ -102,24 +95,8 @@ namespace PlayerData.Unity.Editor.Tests
             byte[] statsBytes = MemoryPackSerializer.Serialize(new SampleStats { Hp = 1 });
             byte[] profileBytes = MemoryPackSerializer.Serialize(new SampleProfile { Name = "x" });
 
-            Assert.That(
-                MemoryPackJsonConverter.CanRoundTrip(
-                    statsBytes,
-                    typeof(SampleStats),
-                    out string? statsReason
-                ),
-                Is.True,
-                statsReason
-            );
-            Assert.That(
-                MemoryPackJsonConverter.CanRoundTrip(
-                    profileBytes,
-                    typeof(SampleProfile),
-                    out string? profileReason
-                ),
-                Is.True,
-                profileReason
-            );
+            Assert.That(MemoryPackJsonConverter.CanRoundTrip(statsBytes, typeof(SampleStats), out string? statsReason), Is.True, statsReason);
+            Assert.That(MemoryPackJsonConverter.CanRoundTrip(profileBytes, typeof(SampleProfile), out string? profileReason), Is.True, profileReason);
         }
 
         [Test]
@@ -134,11 +111,7 @@ namespace PlayerData.Unity.Editor.Tests
                 }
             );
 
-            bool canRoundTrip = MemoryPackJsonConverter.CanRoundTrip(
-                v2Bytes,
-                typeof(SampleWideDocV1),
-                out string? reason
-            );
+            bool canRoundTrip = MemoryPackJsonConverter.CanRoundTrip(v2Bytes, typeof(SampleWideDocV1), out string? reason);
 
             Assert.That(canRoundTrip, Is.False);
             Assert.That(reason, Is.Not.Null);
@@ -147,19 +120,13 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void FromJson_MalformedJson_Throws()
         {
-            Assert.That(
-                () => MemoryPackJsonConverter.FromJson("{ not valid json", typeof(SampleStats)),
-                Throws.InstanceOf<JsonException>()
-            );
+            Assert.That(() => MemoryPackJsonConverter.FromJson("{ not valid json", typeof(SampleStats)), Throws.InstanceOf<JsonException>());
         }
 
         [Test]
         public void FromJson_UnknownPropertyName_Throws()
         {
-            Assert.That(
-                () => MemoryPackJsonConverter.FromJson("{ \"Hpp\": 5 }", typeof(SampleStats)),
-                Throws.InstanceOf<JsonException>()
-            );
+            Assert.That(() => MemoryPackJsonConverter.FromJson("{ \"Hpp\": 5 }", typeof(SampleStats)), Throws.InstanceOf<JsonException>());
         }
     }
 }

@@ -50,20 +50,16 @@ public class EncryptedSaveBackendBenchmarks
     }
 
     [Benchmark(Baseline = true)]
-    public byte[] Protect_Old_SeparateArrays() =>
-        OldProtect(_oldAesKey, _oldHmacKey, FormatVersion, DocumentKey, _plaintext);
+    public byte[] Protect_Old_SeparateArrays() => OldProtect(_oldAesKey, _oldHmacKey, FormatVersion, DocumentKey, _plaintext);
 
     [Benchmark]
-    public byte[] Protect_New_DirectBuffer() =>
-        _backend.Protect(FormatVersion, DocumentKey, _plaintext);
+    public byte[] Protect_New_DirectBuffer() => _backend.Protect(FormatVersion, DocumentKey, _plaintext);
 
     [Benchmark]
-    public byte[] Unprotect_Old_SeparateArrays() =>
-        OldUnprotect(_oldAesKey, _oldHmacKey, FormatVersion, DocumentKey, _oldPayload);
+    public byte[] Unprotect_Old_SeparateArrays() => OldUnprotect(_oldAesKey, _oldHmacKey, FormatVersion, DocumentKey, _oldPayload);
 
     [Benchmark]
-    public byte[] Unprotect_New_DirectBuffer() =>
-        _backend.Unprotect(FormatVersion, DocumentKey, _newPayload);
+    public byte[] Unprotect_New_DirectBuffer() => _backend.Unprotect(FormatVersion, DocumentKey, _newPayload);
 
     // --- ここから凍結した基準です。PlayerData.Core/EncryptedSaveBackend.cs の ST-2 より前のものを、そのままコピーしています ---
 
@@ -71,13 +67,7 @@ public class EncryptedSaveBackendBenchmarks
     private const int OldTagSize = 32;
     private const byte OldFormatTag = 0x01;
 
-    private static byte[] OldProtect(
-        byte[] aesKey,
-        byte[] hmacKey,
-        int formatVersion,
-        string documentKey,
-        byte[] plaintext
-    )
+    private static byte[] OldProtect(byte[] aesKey, byte[] hmacKey, int formatVersion, string documentKey, byte[] plaintext)
     {
         using var aes = Aes.Create();
         aes.Key = aesKey;
@@ -102,13 +92,7 @@ public class EncryptedSaveBackendBenchmarks
         return payload;
     }
 
-    private static byte[] OldUnprotect(
-        byte[] aesKey,
-        byte[] hmacKey,
-        int formatVersion,
-        string documentKey,
-        byte[] payload
-    )
+    private static byte[] OldUnprotect(byte[] aesKey, byte[] hmacKey, int formatVersion, string documentKey, byte[] payload)
     {
         var ivAndCiphertextLength = payload.Length - 1 - OldTagSize;
         var ivAndCiphertext = payload.AsSpan(1, ivAndCiphertextLength);
@@ -131,12 +115,7 @@ public class EncryptedSaveBackendBenchmarks
         return decryptor.TransformFinalBlock(ciphertext, 0, ciphertext.Length);
     }
 
-    private static byte[] OldComputeMac(
-        byte[] hmacKey,
-        int formatVersion,
-        string documentKey,
-        ReadOnlySpan<byte> ivAndCiphertext
-    )
+    private static byte[] OldComputeMac(byte[] hmacKey, int formatVersion, string documentKey, ReadOnlySpan<byte> ivAndCiphertext)
     {
         var keyBytes = Encoding.UTF8.GetBytes(documentKey);
         var macInput = new byte[1 + 4 + 4 + keyBytes.Length + ivAndCiphertext.Length];

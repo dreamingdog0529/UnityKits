@@ -12,10 +12,7 @@ namespace PlayerData.Unity.Editor.Tests
         [SetUp]
         public void SetUp()
         {
-            _exportRoot = Path.Combine(
-                Path.GetTempPath(),
-                "PlayerDataDocumentAsset_" + Guid.NewGuid().ToString("N")
-            );
+            _exportRoot = Path.Combine(Path.GetTempPath(), "PlayerDataDocumentAsset_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_exportRoot);
         }
 
@@ -26,14 +23,9 @@ namespace PlayerData.Unity.Editor.Tests
                 Directory.Delete(_exportRoot, recursive: true);
         }
 
-        private static PlayerDataDocumentAsset CreateAsset(
-            string sessionTypeName,
-            string storageKey,
-            string json
-        )
+        private static PlayerDataDocumentAsset CreateAsset(string sessionTypeName, string storageKey, string json)
         {
-            PlayerDataDocumentAsset asset =
-                ScriptableObject.CreateInstance<PlayerDataDocumentAsset>();
+            PlayerDataDocumentAsset asset = ScriptableObject.CreateInstance<PlayerDataDocumentAsset>();
             asset.SessionTypeName = sessionTypeName;
             asset.StorageKey = storageKey;
             asset.Json = json;
@@ -43,18 +35,9 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void TryResolve_ValidSampleSession_ResolvesDescriptor()
         {
-            PlayerDataDocumentAsset asset = CreateAsset(
-                typeof(SampleEditorSession).FullName!,
-                "SampleProfile",
-                "{}"
-            );
+            PlayerDataDocumentAsset asset = CreateAsset(typeof(SampleEditorSession).FullName!, "SampleProfile", "{}");
 
-            bool ok = PlayerDataDocumentAssetUtility.TryResolve(
-                asset,
-                out Type sessionType,
-                out DocumentDescriptor descriptor,
-                out string? error
-            );
+            bool ok = PlayerDataDocumentAssetUtility.TryResolve(asset, out Type sessionType, out DocumentDescriptor descriptor, out string? error);
 
             Assert.That(ok, Is.True, error);
             Assert.That(sessionType, Is.EqualTo(typeof(SampleEditorSession)));
@@ -67,12 +50,7 @@ namespace PlayerData.Unity.Editor.Tests
         {
             PlayerDataDocumentAsset asset = CreateAsset("No.Such.Session", "SampleProfile", "{}");
 
-            bool ok = PlayerDataDocumentAssetUtility.TryResolve(
-                asset,
-                out _,
-                out _,
-                out string? error
-            );
+            bool ok = PlayerDataDocumentAssetUtility.TryResolve(asset, out _, out _, out string? error);
 
             Assert.That(ok, Is.False);
             Assert.That(error, Does.Contain("not found"));
@@ -81,18 +59,9 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void TryResolve_UnknownDocumentKey_FailsWithReason()
         {
-            PlayerDataDocumentAsset asset = CreateAsset(
-                typeof(SampleEditorSession).FullName!,
-                "missing-key",
-                "{}"
-            );
+            PlayerDataDocumentAsset asset = CreateAsset(typeof(SampleEditorSession).FullName!, "missing-key", "{}");
 
-            bool ok = PlayerDataDocumentAssetUtility.TryResolve(
-                asset,
-                out _,
-                out _,
-                out string? error
-            );
+            bool ok = PlayerDataDocumentAssetUtility.TryResolve(asset, out _, out _, out string? error);
 
             Assert.That(ok, Is.False);
             Assert.That(error, Does.Contain("missing-key"));
@@ -101,21 +70,10 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void TryValidate_ValidProfileJson_Passes()
         {
-            string json = MemoryPackJsonConverter.ToJson(
-                new SampleProfile { Name = "hero", Level = 3 },
-                typeof(SampleProfile)
-            );
-            PlayerDataDocumentAsset asset = CreateAsset(
-                typeof(SampleEditorSession).FullName!,
-                "SampleProfile",
-                json
-            );
+            string json = MemoryPackJsonConverter.ToJson(new SampleProfile { Name = "hero", Level = 3 }, typeof(SampleProfile));
+            PlayerDataDocumentAsset asset = CreateAsset(typeof(SampleEditorSession).FullName!, "SampleProfile", json);
 
-            bool ok = PlayerDataDocumentAssetUtility.TryValidate(
-                asset,
-                out DocumentDescriptor descriptor,
-                out string? error
-            );
+            bool ok = PlayerDataDocumentAssetUtility.TryValidate(asset, out DocumentDescriptor descriptor, out string? error);
 
             Assert.That(ok, Is.True, error);
             Assert.That(descriptor.StorageKey, Is.EqualTo("SampleProfile"));
@@ -124,11 +82,7 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void TryValidate_MalformedJson_FailsWithoutMutatingAsset()
         {
-            PlayerDataDocumentAsset asset = CreateAsset(
-                typeof(SampleEditorSession).FullName!,
-                "SampleProfile",
-                "{ not json"
-            );
+            PlayerDataDocumentAsset asset = CreateAsset(typeof(SampleEditorSession).FullName!, "SampleProfile", "{ not json");
             string original = asset.Json;
 
             bool ok = PlayerDataDocumentAssetUtility.TryValidate(asset, out _, out string? error);
@@ -141,15 +95,8 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void TrySetJson_ValidEdit_UpdatesAsset()
         {
-            PlayerDataDocumentAsset asset = CreateAsset(
-                typeof(SampleEditorSession).FullName!,
-                "SampleProfile",
-                "{}"
-            );
-            string json = MemoryPackJsonConverter.ToJson(
-                new SampleProfile { Name = "edited", Level = 9 },
-                typeof(SampleProfile)
-            );
+            PlayerDataDocumentAsset asset = CreateAsset(typeof(SampleEditorSession).FullName!, "SampleProfile", "{}");
+            string json = MemoryPackJsonConverter.ToJson(new SampleProfile { Name = "edited", Level = 9 }, typeof(SampleProfile));
 
             bool ok = PlayerDataDocumentAssetUtility.TrySetJson(asset, json, out string? error);
 
@@ -161,21 +108,10 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void TrySetJson_UnknownProperty_FailsAndLeavesAssetUnchanged()
         {
-            string original = MemoryPackJsonConverter.ToJson(
-                new SampleProfile { Name = "keep", Level = 1 },
-                typeof(SampleProfile)
-            );
-            PlayerDataDocumentAsset asset = CreateAsset(
-                typeof(SampleEditorSession).FullName!,
-                "SampleProfile",
-                original
-            );
+            string original = MemoryPackJsonConverter.ToJson(new SampleProfile { Name = "keep", Level = 1 }, typeof(SampleProfile));
+            PlayerDataDocumentAsset asset = CreateAsset(typeof(SampleEditorSession).FullName!, "SampleProfile", original);
 
-            bool ok = PlayerDataDocumentAssetUtility.TrySetJson(
-                asset,
-                "{ \"Name\": \"x\", \"Level\": 1, \"NoSuch\": 1 }",
-                out string? error
-            );
+            bool ok = PlayerDataDocumentAssetUtility.TrySetJson(asset, "{ \"Name\": \"x\", \"Level\": 1, \"NoSuch\": 1 }", out string? error);
 
             Assert.That(ok, Is.False);
             Assert.That(error, Is.Not.Null);
@@ -196,78 +132,28 @@ namespace PlayerData.Unity.Editor.Tests
                     items = document;
             }
 
-            Assert.That(
-                PlayerDataDocumentAssetUtility.TryCreateDefaultJson(
-                    profile,
-                    out string profileJson,
-                    out string? e1
-                ),
-                Is.True,
-                e1
-            );
+            Assert.That(PlayerDataDocumentAssetUtility.TryCreateDefaultJson(profile, out string profileJson, out string? e1), Is.True, e1);
             Assert.That(profileJson, Does.Contain("Name"));
 
-            Assert.That(
-                PlayerDataDocumentAssetUtility.TryCreateDefaultJson(
-                    items,
-                    out string itemsJson,
-                    out string? e2
-                ),
-                Is.True,
-                e2
-            );
+            Assert.That(PlayerDataDocumentAssetUtility.TryCreateDefaultJson(items, out string itemsJson, out string? e2), Is.True, e2);
             Assert.That(itemsJson, Is.Not.Empty);
         }
 
         [Test]
         public void TryExportToFolder_CreatesReadableSave_AndMergesSecondDocument()
         {
-            string profileJson = MemoryPackJsonConverter.ToJson(
-                new SampleProfile { Name = "export-hero", Level = 7 },
-                typeof(SampleProfile)
-            );
-            PlayerDataDocumentAsset profileAsset = CreateAsset(
-                typeof(SampleEditorSession).FullName!,
-                "SampleProfile",
-                profileJson
-            );
+            string profileJson = MemoryPackJsonConverter.ToJson(new SampleProfile { Name = "export-hero", Level = 7 }, typeof(SampleProfile));
+            PlayerDataDocumentAsset profileAsset = CreateAsset(typeof(SampleEditorSession).FullName!, "SampleProfile", profileJson);
 
-            Assert.That(
-                PlayerDataDocumentAssetUtility.TryExportToFolder(
-                    profileAsset,
-                    _exportRoot,
-                    out string? error1
-                ),
-                Is.True,
-                error1
-            );
+            Assert.That(PlayerDataDocumentAssetUtility.TryExportToFolder(profileAsset, _exportRoot, out string? error1), Is.True, error1);
 
-            string statsJson = MemoryPackJsonConverter.ToJson(
-                new SampleStats { Hp = 42 },
-                typeof(SampleStats)
-            );
-            PlayerDataDocumentAsset statsAsset = CreateAsset(
-                typeof(SampleEditorSession).FullName!,
-                "Stats",
-                statsJson
-            );
+            string statsJson = MemoryPackJsonConverter.ToJson(new SampleStats { Hp = 42 }, typeof(SampleStats));
+            PlayerDataDocumentAsset statsAsset = CreateAsset(typeof(SampleEditorSession).FullName!, "Stats", statsJson);
 
-            Assert.That(
-                PlayerDataDocumentAssetUtility.TryExportToFolder(
-                    statsAsset,
-                    _exportRoot,
-                    out string? error2
-                ),
-                Is.True,
-                error2
-            );
+            Assert.That(PlayerDataDocumentAssetUtility.TryExportToFolder(statsAsset, _exportRoot, out string? error2), Is.True, error2);
 
             SessionSchema schema = SessionSchemaResolver.Resolve(typeof(SampleEditorSession));
-            LoadedSave? save = SaveDataStore.TryLoad(
-                new SaveLocation(_exportRoot, slot: null),
-                schema,
-                out string? loadError
-            );
+            LoadedSave? save = SaveDataStore.TryLoad(new SaveLocation(_exportRoot, slot: null), schema, out string? loadError);
             Assert.That(save, Is.Not.Null, loadError);
             Assert.That(save!.Documents.Count, Is.EqualTo(2));
 
@@ -286,8 +172,7 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(profileEntry!.State, Is.EqualTo(DocumentState.Editable));
             Assert.That(statsEntry!.State, Is.EqualTo(DocumentState.Editable));
 
-            SampleProfile loadedProfile =
-                MemoryPack.MemoryPackSerializer.Deserialize<SampleProfile>(profileEntry.Bytes)!;
+            SampleProfile loadedProfile = MemoryPack.MemoryPackSerializer.Deserialize<SampleProfile>(profileEntry.Bytes)!;
             Assert.That(loadedProfile.Name, Is.EqualTo("export-hero"));
             Assert.That(loadedProfile.Level, Is.EqualTo(7));
         }
@@ -295,9 +180,7 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void DocumentKeyChoices_ReturnsSampleKeys()
         {
-            var keys = PlayerDataDocumentAssetUtility.DocumentKeyChoices(
-                typeof(SampleEditorSession).FullName!
-            );
+            var keys = PlayerDataDocumentAssetUtility.DocumentKeyChoices(typeof(SampleEditorSession).FullName!);
             Assert.That(keys, Is.EquivalentTo(new[] { "SampleProfile", "Stats", "items-v1" }));
         }
 

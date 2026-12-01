@@ -22,18 +22,9 @@ namespace PlayerData.Unity.Editor
         private const string FixedLabel = "PlayerData.AnalyzerImportFixed";
         private const string RoslynAnalyzerLabel = "RoslynAnalyzer";
 
-        private static readonly PropertyInfo? _validateReferencesProperty =
-            typeof(PluginImporter).GetProperty(
-                "ValidateReferences",
-                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
-            );
+        private static readonly PropertyInfo? _validateReferencesProperty = typeof(PluginImporter).GetProperty("ValidateReferences", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
-        private static void OnPostprocessAllAssets(
-            string[] importedAssets,
-            string[] deletedAssets,
-            string[] movedAssets,
-            string[] movedFromAssetPaths
-        )
+        private static void OnPostprocessAllAssets(string[] importedAssets, string[] deletedAssets, string[] movedAssets, string[] movedFromAssetPaths)
         {
             if (importedAssets == null || importedAssets.Length == 0)
             {
@@ -61,9 +52,7 @@ namespace PlayerData.Unity.Editor
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogWarning(
-                        $"[PlayerData] Failed to fix Roslyn analyzer import settings: {ex.Message}"
-                    );
+                    Debug.LogWarning($"[PlayerData] Failed to fix Roslyn analyzer import settings: {ex.Message}");
                 }
             };
         }
@@ -75,13 +64,7 @@ namespace PlayerData.Unity.Editor
                 yield break;
             }
 
-            foreach (
-                var fullPath in Directory.EnumerateFiles(
-                    "Assets",
-                    "*.dll",
-                    SearchOption.AllDirectories
-                )
-            )
+            foreach (var fullPath in Directory.EnumerateFiles("Assets", "*.dll", SearchOption.AllDirectories))
             {
                 var assetPath = fullPath.Replace('\\', '/');
                 if (IsAnalyzerDllPath(assetPath))
@@ -93,10 +76,7 @@ namespace PlayerData.Unity.Editor
 
         private static bool IsAnalyzerDllPath(string assetPath)
         {
-            if (
-                string.IsNullOrEmpty(assetPath)
-                || !assetPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
-            )
+            if (string.IsNullOrEmpty(assetPath) || !assetPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
@@ -128,11 +108,7 @@ namespace PlayerData.Unity.Editor
             plugin.SetCompatibleWithEditor(false);
             SetValidateReferences(plugin, false);
 
-            var newLabels = labels
-                .Append(RoslynAnalyzerLabel)
-                .Append(FixedLabel)
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
+            var newLabels = labels.Append(RoslynAnalyzerLabel).Append(FixedLabel).Distinct(StringComparer.Ordinal).ToArray();
             AssetDatabase.SetLabels(plugin, newLabels);
 
             // ラベルと ValidateReferences を .meta に保存し、Unity の読み込み失敗の状態を消します。
@@ -143,10 +119,7 @@ namespace PlayerData.Unity.Editor
         {
             if (_validateReferencesProperty == null)
             {
-                Debug.LogWarning(
-                    "[PlayerData] PluginImporter.ValidateReferences is unavailable; "
-                        + "disable Validate References manually on analyzer DLLs under Assets/Packages/**/analyzers/**."
-                );
+                Debug.LogWarning("[PlayerData] PluginImporter.ValidateReferences is unavailable; " + "disable Validate References manually on analyzer DLLs under Assets/Packages/**/analyzers/**.");
                 return;
             }
 
