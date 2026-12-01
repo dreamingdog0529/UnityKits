@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 
 namespace SignalRouter.Contracts
 {
-    [SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "System.Attribute ではなくドメインの名詞であり、公開型名そのものが仕様である")]
     public sealed class MaterializedAttribute : IEquatable<MaterializedAttribute>
     {
         public MaterializedAttribute(string name, FieldValue value, bool redacted)
