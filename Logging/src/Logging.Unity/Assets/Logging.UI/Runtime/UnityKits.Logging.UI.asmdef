@@ -1,0 +1,24 @@
+{
+    "name": "UnityKits.Logging.UI",
+    "rootNamespace": "UnityKits.Logging.UI",
+    "references": [
+        "UnityKits.Logging",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
+        "R3.Unity",
+        "ZString"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "R3.dll",
+        "Utf8StringInterpolation.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

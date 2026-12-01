@@ -1,0 +1,11 @@
+{
+  "name": "com.dreamingdog0529.logging.ui",
+  "version": "0.1.0",
+  "displayName": "Logging UI for Unity",
+  "description": "Logging パッケージのリングバッファとレベル制御に接続する、ゲーム内ログビューアです。レベル・カテゴリ・キーワードで絞り込んで表示します。",
+  "unity": "6000.0",
+  "dependencies": {
+    "com.dreamingdog0529.logging": "0.1.0",
+    "com.unity.ugui": "2.5.0"
+  }
+}

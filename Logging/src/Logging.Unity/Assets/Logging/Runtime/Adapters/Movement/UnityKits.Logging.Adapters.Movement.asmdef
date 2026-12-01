@@ -1,0 +1,26 @@
+{
+    "name": "UnityKits.Logging.Adapters.Movement",
+    "rootNamespace": "UnityKits.Logging.Adapters",
+    "references": [
+        "UnityKits.Movement"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITYKITS_LOGGING_MOVEMENT"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.dreamingdog0529.movement",
+            "expression": "",
+            "define": "UNITYKITS_LOGGING_MOVEMENT"
+        }
+    ],
+    "noEngineReferences": false
+}

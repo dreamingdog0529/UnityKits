@@ -1,0 +1,26 @@
+{
+    "name": "UnityKits.Logging.Adapters.DebugContracts",
+    "rootNamespace": "UnityKits.Logging.Adapters",
+    "references": [
+        "DebugContracts.Unity"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITYKITS_LOGGING_DEBUGCONTRACTS"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.dreamingdog0529.debug-contracts",
+            "expression": "",
+            "define": "UNITYKITS_LOGGING_DEBUGCONTRACTS"
+        }
+    ],
+    "noEngineReferences": false
+}

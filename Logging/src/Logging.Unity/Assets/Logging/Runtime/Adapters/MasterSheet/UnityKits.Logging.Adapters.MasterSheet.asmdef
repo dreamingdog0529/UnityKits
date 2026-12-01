@@ -1,0 +1,26 @@
+{
+    "name": "UnityKits.Logging.Adapters.MasterSheet",
+    "rootNamespace": "UnityKits.Logging.Adapters",
+    "references": [
+        "MasterSheet.Unity"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITYKITS_LOGGING_MASTERSHEET"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.dreamingdog0529.mastersheet",
+            "expression": "",
+            "define": "UNITYKITS_LOGGING_MASTERSHEET"
+        }
+    ],
+    "noEngineReferences": false
+}

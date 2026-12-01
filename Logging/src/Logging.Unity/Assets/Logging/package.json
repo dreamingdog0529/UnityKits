@@ -1,0 +1,8 @@
+{
+  "name": "com.dreamingdog0529.logging",
+  "version": "0.1.0",
+  "displayName": "Logging for Unity",
+  "description": "Microsoft.Extensions.Logging ベースのロギング基盤です。ZLogger による Unity コンソールとローリングファイルへの出力、実行時に変更できるレベル制御、ビューア向けのリングバッファを提供します。",
+  "unity": "6000.0",
+  "dependencies": {}
+}
