@@ -4,11 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace SignalRouter.Contracts
 {
-    [SuppressMessage(
-        "Naming",
-        "CA1720:Identifiers should not contain type names",
-        Justification = "String / Integer / Float はシリアライズされる値の種別名であり、形式の仕様として固定している"
-    )]
+    [SuppressMessage("Naming", "CA1720:Identifiers should not contain type names", Justification = "String / Integer / Float はシリアライズされる値の種別名であり、形式の仕様として固定している")]
     public enum FieldType
     {
         String,
