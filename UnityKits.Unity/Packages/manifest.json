@@ -54,7 +54,8 @@
     "com.unity.test-framework": "1.7.0",
     "com.unity.ugui": "2.5.0",
     "jp.hadashikick.vcontainer": "https://github.com/hadashiA/VContainer.git?path=VContainer/Assets/VContainer",
-    "com.dreamingdog0529.audio": "file:../../Audio/src/Audio.Unity/Assets/UnityKits.Audio"
+    "com.dreamingdog0529.audio": "file:../../Audio/src/Audio.Unity/Assets/UnityKits.Audio",
+    "com.dreamingdog0529.input": "file:../../Input/src/Input.Unity/Assets/UnityKits.Input"
   },
   "testables": [
     "com.dreamingdog0529.assets",
@@ -67,6 +68,7 @@
     "com.dreamingdog0529.playerdata",
     "com.dreamingdog0529.scenescope",
     "com.dreamingdog0529.signalrouter.unity",
-    "com.dreamingdog0529.audio"
+    "com.dreamingdog0529.audio",
+    "com.dreamingdog0529.input"
   ]
 }

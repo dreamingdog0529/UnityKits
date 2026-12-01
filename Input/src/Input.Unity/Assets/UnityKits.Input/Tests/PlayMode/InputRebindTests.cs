@@ -1,0 +1,78 @@
+#nullable enable
+using System;
+using System.Collections;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using NUnit.Framework;
+using UnityEngine.InputSystem;
+using UnityEngine.TestTools;
+using UnityKits.Input;
+
+namespace UnityKits.Input.Tests
+{
+    public sealed class InputRebindTests : InputTestFixture
+    {
+        private const string JumpKeyboardPath = "<Keyboard>/space";
+
+        [UnityTest]
+        public IEnumerator Rebind_PressingNewKey_CompletesAndAppliesOverride() =>
+            UniTask.ToCoroutine(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                var master = new TestInputMaster();
+                var store = new FakeStore();
+                var service = new InputConfigService(master.Asset, store);
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpKeyboardPath);
+
+                var task = service.RebindAsync(jump, index, CancellationToken.None);
+                Press(keyboard.fKey);
+
+                var result = await task.Timeout(TimeSpan.FromSeconds(10));
+                Assert.That(result.Status, Is.EqualTo(RebindStatus.Completed));
+                Assert.That(jump.bindings[index].effectivePath, Is.EqualTo("<Keyboard>/f"));
+                Assert.That(store.Content, Is.Not.Null.And.Not.Empty);
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_PressingEscape_CancelsAndKeepsOriginalBinding() =>
+            UniTask.ToCoroutine(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                var master = new TestInputMaster();
+                var store = new FakeStore();
+                var service = new InputConfigService(master.Asset, store);
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpKeyboardPath);
+
+                var task = service.RebindAsync(jump, index, CancellationToken.None);
+                Press(keyboard.escapeKey);
+
+                var result = await task.Timeout(TimeSpan.FromSeconds(10));
+                Assert.That(result.Status, Is.EqualTo(RebindStatus.Canceled));
+                Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
+            });
+
+        private static int FindBindingIndex(InputAction action, string path)
+        {
+            for (var i = 0; i < action.bindings.Count; i++)
+            {
+                if (action.bindings[i].path == path)
+                    return i;
+            }
+
+            throw new AssertionException($"Binding not found: {action.name} {path}");
+        }
+
+        private sealed class FakeStore : IInputBindingStore
+        {
+            public string? Content { get; private set; }
+
+            public string? Load() => Content;
+
+            public void Save(string json) => Content = json;
+
+            public void Clear() => Content = null;
+        }
+    }
+}
