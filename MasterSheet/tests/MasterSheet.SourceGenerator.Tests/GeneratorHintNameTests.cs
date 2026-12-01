@@ -41,29 +41,11 @@ public class GeneratorHintNameTests
         Assert.That(generatedTrees.Select(t => t.FilePath).Distinct().Count(), Is.EqualTo(2));
     }
 
-    static (
-        System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics,
-        System.Collections.Immutable.ImmutableArray<SyntaxTree> GeneratedTrees
-    ) RunGenerator(string additionalSource)
+    static (System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics, System.Collections.Immutable.ImmutableArray<SyntaxTree> GeneratedTrees) RunGenerator(string additionalSource)
     {
-        var references = Basic
-            .Reference.Assemblies.Net90.References.All.Append(
-                MetadataReference.CreateFromFile(
-                    typeof(MasterSheet.Core.MasterSchema).Assembly.Location
-                )
-            )
-            .Append(
-                MetadataReference.CreateFromFile(
-                    typeof(MasterMemory.MemoryTableAttribute).Assembly.Location
-                )
-            );
+        var references = Basic.Reference.Assemblies.Net90.References.All.Append(MetadataReference.CreateFromFile(typeof(MasterSheet.Core.MasterSchema).Assembly.Location)).Append(MetadataReference.CreateFromFile(typeof(MasterMemory.MemoryTableAttribute).Assembly.Location));
 
-        var compilation = CSharpCompilation.Create(
-            assemblyName: "MasterSheet.SourceGenerator.Tests.HintCompilation",
-            syntaxTrees: new[] { CSharpSyntaxTree.ParseText(additionalSource) },
-            references: references,
-            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-        );
+        var compilation = CSharpCompilation.Create(assemblyName: "MasterSheet.SourceGenerator.Tests.HintCompilation", syntaxTrees: new[] { CSharpSyntaxTree.ParseText(additionalSource) }, references: references, options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new MasterSheetGenerator());
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out _, out _);

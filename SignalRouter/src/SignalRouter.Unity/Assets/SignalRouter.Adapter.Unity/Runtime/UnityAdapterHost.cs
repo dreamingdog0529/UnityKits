@@ -20,13 +20,7 @@ namespace SignalRouter.Adapter.Unity
         private bool _started;
         private bool _tornDown;
 
-        private UnityAdapterHost(
-            KernelRuntime runtime,
-            INodeSource nodeSource,
-            IIngressSource ingress,
-            IArtifactStore artifactStore,
-            UnityMonotonicClock clock
-        )
+        private UnityAdapterHost(KernelRuntime runtime, INodeSource nodeSource, IIngressSource ingress, IArtifactStore artifactStore, UnityMonotonicClock clock)
         {
             Runtime = runtime;
             this._nodeSource = nodeSource;
@@ -39,15 +33,9 @@ namespace SignalRouter.Adapter.Unity
 
         public IArtifactStore ArtifactStore { get; }
 
-        public UnityPumpHost PumpHost =>
-            _pumpHost ?? throw new InvalidOperationException("The host is not started.");
+        public UnityPumpHost PumpHost => _pumpHost ?? throw new InvalidOperationException("The host is not started.");
 
-        public static UnityAdapterHost Create(
-            UnityAdapterHostOptions options,
-            INodeSource nodeSource,
-            IIngressSource ingress,
-            IEvidenceCoordinator evidence = null
-        )
+        public static UnityAdapterHost Create(UnityAdapterHostOptions options, INodeSource nodeSource, IIngressSource ingress, IEvidenceCoordinator evidence = null)
         {
             if (options == null)
             {
@@ -65,33 +53,17 @@ namespace SignalRouter.Adapter.Unity
             }
 
             var clock = new UnityMonotonicClock();
-            var kernelOptions = new KernelOptions(
-                clock,
-                options.RedactionKey,
-                options.PrincipalDomains,
-                options.RecordDomain,
-                canonicalStateCodec: new CanonicalStateCodec()
-            );
+            var kernelOptions = new KernelOptions(clock, options.RedactionKey, options.PrincipalDomains, options.RecordDomain, canonicalStateCodec: new CanonicalStateCodec());
 
             var store = options.ArtifactStore;
             if (evidence == null)
             {
                 store = store ?? new MemoryArtifactStore();
-                evidence = new DurableEvidenceCoordinator(
-                    store,
-                    new RecordingCoordinatorOptions(
-                        options.RecordingProfile,
-                        allowNonDurableStore: options.AllowNonDurableStore
-                    )
-                );
+                evidence = new DurableEvidenceCoordinator(store, new RecordingCoordinatorOptions(options.RecordingProfile, allowNonDurableStore: options.AllowNonDurableStore));
             }
 
             var incarnation = Interlocked.Increment(ref _incarnationCounter);
-            var runtime = new KernelRuntime(
-                new RuntimeIncarnationId(options.IncarnationPrefix + "-" + incarnation),
-                kernelOptions,
-                evidence
-            );
+            var runtime = new KernelRuntime(new RuntimeIncarnationId(options.IncarnationPrefix + "-" + incarnation), kernelOptions, evidence);
 
             nodeSource.Attach(runtime.Bootstrap, runtime.Registry);
             ingress.Attach(runtime.Ingress);

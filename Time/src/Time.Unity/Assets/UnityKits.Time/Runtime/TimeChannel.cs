@@ -23,8 +23,7 @@ namespace UnityKits.Time
 
         public static implicit operator TimeChannel(string name) => new(name);
 
-        public bool Equals(TimeChannel other) =>
-            string.Equals(Name, other.Name, StringComparison.Ordinal);
+        public bool Equals(TimeChannel other) => string.Equals(Name, other.Name, StringComparison.Ordinal);
 
         public override bool Equals(object obj) => obj is TimeChannel other && Equals(other);
 

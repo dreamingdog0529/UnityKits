@@ -23,11 +23,7 @@ namespace PlayerData.Unity.Editor.Tests
         [SetUp]
         public void SetUp()
         {
-            _root = Path.Combine(
-                Path.GetTempPath(),
-                "PlayerDataEditorTests",
-                Guid.NewGuid().ToString("N")
-            );
+            _root = Path.Combine(Path.GetTempPath(), "PlayerDataEditorTests", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_root);
             _controller = new PlayerDataViewerController();
             _rootElement = new VisualElement();
@@ -46,13 +42,9 @@ namespace PlayerData.Unity.Editor.Tests
 
         // SampleEditorSession はテスト用のフィクスチャで、ドロップダウンからは除外されるので、
         // ドロップダウンのインデックスではなく、直接選ぶようにしています。
-        private void SelectSampleSession() =>
-            _panel.SelectSessionByTypeForTests(typeof(SampleEditorSession));
+        private void SelectSampleSession() => _panel.SelectSessionByTypeForTests(typeof(SampleEditorSession));
 
-        private static void Flatten(
-            IEnumerable<TreeViewItemData<SaveTreeNode>> items,
-            List<SaveTreeNode> into
-        )
+        private static void Flatten(IEnumerable<TreeViewItemData<SaveTreeNode>> items, List<SaveTreeNode> into)
         {
             foreach (TreeViewItemData<SaveTreeNode> item in items)
             {
@@ -70,25 +62,9 @@ namespace PlayerData.Unity.Editor.Tests
 
         private static void WriteExtraSave(string directory)
         {
-            ConcurrentDictionary<string, SampleItem> items =
-                new ConcurrentDictionary<string, SampleItem>();
+            ConcurrentDictionary<string, SampleItem> items = new ConcurrentDictionary<string, SampleItem>();
             items["potion"] = new SampleItem { ItemId = "potion", Count = 1 };
-            new DirectorySaveBackend(directory)
-                .WriteAsync(
-                    new SaveBundle(
-                        SaveSession.CurrentFormatVersion,
-                        new Dictionary<string, byte[]>
-                        {
-                            ["SampleProfile"] = MemoryPackSerializer.Serialize(
-                                new SampleProfile { Name = "extra", Level = 1 }
-                            ),
-                            ["items-v1"] = MemoryPackSerializer.Serialize(items),
-                        }
-                    )
-                )
-                .AsTask()
-                .GetAwaiter()
-                .GetResult();
+            new DirectorySaveBackend(directory).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, new Dictionary<string, byte[]> { ["SampleProfile"] = MemoryPackSerializer.Serialize(new SampleProfile { Name = "extra", Level = 1 }), ["items-v1"] = MemoryPackSerializer.Serialize(items) })).AsTask().GetAwaiter().GetResult();
         }
 
         [Test]
@@ -101,8 +77,7 @@ namespace PlayerData.Unity.Editor.Tests
             {
                 Assert.DoesNotThrow(static () =>
                 {
-                    PlayerDataViewerWindow window =
-                        EditorWindow.GetWindow<PlayerDataViewerWindow>();
+                    PlayerDataViewerWindow window = EditorWindow.GetWindow<PlayerDataViewerWindow>();
                     window.Close();
                 });
             }
@@ -134,10 +109,7 @@ namespace PlayerData.Unity.Editor.Tests
             // TreeView コントロール自体も同じデータを持っています（テスト用フックのリストだけではありません）。
             List<int> rootIds = Tree.GetRootIds().ToList();
             Assert.That(rootIds, Has.Count.EqualTo(1));
-            Assert.That(
-                Tree.GetItemDataForId<SaveTreeNode>(rootIds[0]).DisplayName,
-                Is.EqualTo(ViewerDisplayNames.SavedFilesLabel)
-            );
+            Assert.That(Tree.GetItemDataForId<SaveTreeNode>(rootIds[0]).DisplayName, Is.EqualTo(ViewerDisplayNames.SavedFilesLabel));
         }
 
         [Test]
@@ -195,11 +167,7 @@ namespace PlayerData.Unity.Editor.Tests
 
             List<string> names = VisibleNames();
             Assert.That(names, Has.Some.StartsWith("SampleProfile"));
-            Assert.That(
-                names,
-                Has.Member(ViewerDisplayNames.SavedFilesLabel),
-                "ancestors of matches stay visible"
-            );
+            Assert.That(names, Has.Member(ViewerDisplayNames.SavedFilesLabel), "ancestors of matches stay visible");
             Assert.That(names, Has.Member(SaveTreeModel.RootSaveLabel));
             Assert.That(names, Has.Member("slot_1"));
             Assert.That(names, Has.None.StartsWith("Items"));
@@ -217,26 +185,10 @@ namespace PlayerData.Unity.Editor.Tests
         {
             // 旧フローの要素名はあえてハードコードしています。その ViewerUI 定数は
             // 段階的なフローと一緒に削除されていて、このテストで存在しないことを固定しています。
-            string[] oldNames =
-            {
-                "guide-box",
-                "advanced-foldout",
-                "source-dropdown",
-                "scan-button",
-                "save-dropdown",
-                "documents-list",
-                "disk-section",
-                "live-section",
-                "root-path-label",
-                "browse-button",
-            };
+            string[] oldNames = { "guide-box", "advanced-foldout", "source-dropdown", "scan-button", "save-dropdown", "documents-list", "disk-section", "live-section", "root-path-label", "browse-button" };
 
             foreach (string oldName in oldNames)
-                Assert.That(
-                    _rootElement.Q<VisualElement>(oldName),
-                    Is.Null,
-                    $"'{oldName}' must not exist in the new UI"
-                );
+                Assert.That(_rootElement.Q<VisualElement>(oldName), Is.Null, $"'{oldName}' must not exist in the new UI");
         }
     }
 }

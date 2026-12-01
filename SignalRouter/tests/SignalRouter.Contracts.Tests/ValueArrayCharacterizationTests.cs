@@ -33,9 +33,7 @@ public sealed class ValueArrayCharacterizationTests
     public void FromRejectsNullSourceAndNullElements()
     {
         AssertEx.Throws<ArgumentNullException>(() => ValueArray<string>.From(null!));
-        AssertEx.Throws<ArgumentException>(() =>
-            ValueArray<string>.From(new[] { "a", null!, "c" })
-        );
+        AssertEx.Throws<ArgumentException>(() => ValueArray<string>.From(new[] { "a", null!, "c" }));
     }
 
     [Test]
@@ -69,11 +67,7 @@ public sealed class ValueArrayCharacterizationTests
             seen.Add(item);
         }
 
-        Assert.That(
-            seen,
-            Is.EqualTo(_source),
-            "the list never reorders; sorting is the caller's job"
-        );
+        Assert.That(seen, Is.EqualTo(_source), "the list never reorders; sorting is the caller's job");
     }
 
     [Test]
@@ -95,12 +89,8 @@ public sealed class ValueArrayCharacterizationTests
     [Test]
     public void ValueTypeElementsCompareByValueEquality()
     {
-        var left = ValueArray<SourceRevision>.From(
-            new[] { new SourceRevision(1), new SourceRevision(2) }
-        );
-        var right = ValueArray<SourceRevision>.From(
-            new[] { new SourceRevision(1), new SourceRevision(2) }
-        );
+        var left = ValueArray<SourceRevision>.From(new[] { new SourceRevision(1), new SourceRevision(2) });
+        var right = ValueArray<SourceRevision>.From(new[] { new SourceRevision(1), new SourceRevision(2) });
 
         Assert.That(left.Equals(right), Is.True);
         Assert.That(left.GetHashCode(), Is.EqualTo(right.GetHashCode()));
@@ -109,10 +99,7 @@ public sealed class ValueArrayCharacterizationTests
     [Test]
     public void WorksAsADictionaryKey()
     {
-        var index = new Dictionary<ValueArray<string>, int>
-        {
-            [ValueArray<string>.From(_source5)] = 1,
-        };
+        var index = new Dictionary<ValueArray<string>, int> { [ValueArray<string>.From(_source5)] = 1 };
 
         Assert.That(index[ValueArray<string>.From(_source5)], Is.EqualTo(1));
         Assert.That(index.ContainsKey(ValueArray<string>.From(_source6)), Is.False);

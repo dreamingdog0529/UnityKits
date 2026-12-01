@@ -12,13 +12,7 @@ namespace PlayerData.Unity.Editor
 {
     public sealed class DocumentDescriptor
     {
-        public DocumentDescriptor(
-            string storageKey,
-            Type documentType,
-            Type payloadType,
-            Type? keyType,
-            string propertyName
-        )
+        public DocumentDescriptor(string storageKey, Type documentType, Type payloadType, Type? keyType, string propertyName)
         {
             StorageKey = storageKey;
             DocumentType = documentType;
@@ -46,11 +40,7 @@ namespace PlayerData.Unity.Editor
 
     public sealed class SessionSchema
     {
-        public SessionSchema(
-            Type sessionType,
-            IReadOnlyList<DocumentDescriptor> documents,
-            IReadOnlyList<string> diagnostics
-        )
+        public SessionSchema(Type sessionType, IReadOnlyList<DocumentDescriptor> documents, IReadOnlyList<string> diagnostics)
         {
             SessionType = sessionType;
             Documents = documents;
@@ -73,31 +63,14 @@ namespace PlayerData.Unity.Editor
     public static class SessionSchemaResolver
     {
         // PlayerDataGenerator.ReservedPropertyNames と同期を保ってください。
-        private static readonly HashSet<string> _reservedPropertyNames = new HashSet<string>(
-            StringComparer.Ordinal
-        )
-        {
-            "IsDirty",
-            "IsLoaded",
-            "Loaded",
-            "Committed",
-            "DirtyChanged",
-            "LoadAsync",
-            "CommitAsync",
-            "SuppressNotifications",
-            "AddValidator",
-            "DisposeAsync",
-            "OpenAsync",
-        };
+        private static readonly HashSet<string> _reservedPropertyNames = new HashSet<string>(StringComparer.Ordinal) { "IsDirty", "IsLoaded", "Loaded", "Committed", "DirtyChanged", "LoadAsync", "CommitAsync", "SuppressNotifications", "AddValidator", "DisposeAsync", "OpenAsync" };
 
         public static List<Type> FindSessionTypes()
         {
             List<Type> types = new List<Type>();
             foreach (Type type in TypeCache.GetTypesWithAttribute<PlayerDataSessionAttribute>())
                 types.Add(type);
-            types.Sort(
-                static (left, right) => string.CompareOrdinal(left.FullName, right.FullName)
-            );
+            types.Sort(static (left, right) => string.CompareOrdinal(left.FullName, right.FullName));
             return types;
         }
 
@@ -111,10 +84,7 @@ namespace PlayerData.Unity.Editor
             HashSet<string> seenPropertyNames = new HashSet<string>(StringComparer.Ordinal);
             // 「_session」はあらかじめ種として入れてあります。ジェネレーターはいつも `SaveSession _session` という
             // バッキングフィールドを出すためです（PlayerDataGenerator も、その seenFieldNames に同じように種を入れています）。
-            HashSet<string> seenFieldNames = new HashSet<string>(StringComparer.Ordinal)
-            {
-                "_session",
-            };
+            HashSet<string> seenFieldNames = new HashSet<string>(StringComparer.Ordinal) { "_session" };
             HashSet<string> seenStorageKeys = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (Attribute attribute in sessionType.GetCustomAttributes(inherit: false))
@@ -141,53 +111,35 @@ namespace PlayerData.Unity.Editor
                         continue;
                 }
 
-                if (
-                    documentType is not { IsClass: true, IsAbstract: false }
-                    || documentType.ContainsGenericParameters
-                )
+                if (documentType is not { IsClass: true, IsAbstract: false } || documentType.ContainsGenericParameters)
                 {
-                    diagnostics.Add(
-                        $"'{documentType?.Name ?? "?"}' cannot be used as a document; it must be a concrete, closed class type."
-                    );
+                    diagnostics.Add($"'{documentType?.Name ?? "?"}' cannot be used as a document; it must be a concrete, closed class type.");
                     continue;
                 }
 
-                string propertyName = string.IsNullOrEmpty(rawPropertyName)
-                    ? documentType.Name
-                    : rawPropertyName!;
+                string propertyName = string.IsNullOrEmpty(rawPropertyName) ? documentType.Name : rawPropertyName!;
 
                 if (!IsValidIdentifier(propertyName))
                 {
-                    diagnostics.Add(
-                        $"Property name '{propertyName}' is not a valid C# identifier."
-                    );
+                    diagnostics.Add($"Property name '{propertyName}' is not a valid C# identifier.");
                     continue;
                 }
 
                 if (!seenPropertyNames.Add(propertyName))
                 {
-                    diagnostics.Add(
-                        $"Multiple documents resolve to the same property name '{propertyName}'."
-                    );
+                    diagnostics.Add($"Multiple documents resolve to the same property name '{propertyName}'.");
                     continue;
                 }
 
-                if (
-                    _reservedPropertyNames.Contains(propertyName)
-                    || !seenFieldNames.Add(ToFieldName(propertyName))
-                )
+                if (_reservedPropertyNames.Contains(propertyName) || !seenFieldNames.Add(ToFieldName(propertyName)))
                 {
-                    diagnostics.Add(
-                        $"Property name '{propertyName}' collides with a member the generator always emits."
-                    );
+                    diagnostics.Add($"Property name '{propertyName}' collides with a member the generator always emits.");
                     continue;
                 }
 
                 if (!HasVersionTolerantMemoryPackable(documentType))
                 {
-                    diagnostics.Add(
-                        $"Document type '{documentType.Name}' is not annotated with [MemoryPackable(GenerateType.VersionTolerant)]."
-                    );
+                    diagnostics.Add($"Document type '{documentType.Name}' is not annotated with [MemoryPackable(GenerateType.VersionTolerant)].");
                     continue;
                 }
 
@@ -197,33 +149,18 @@ namespace PlayerData.Unity.Editor
                 {
                     if (!TryGetKeyType(documentType, out Type? keyType, out int keyMemberCount))
                     {
-                        diagnostics.Add(
-                            $"Type '{documentType.Name}' is used as an IBag entity but has {keyMemberCount} member(s) marked [PlayerDataKey]; exactly one is required."
-                        );
+                        diagnostics.Add($"Type '{documentType.Name}' is used as an IBag entity but has {keyMemberCount} member(s) marked [PlayerDataKey]; exactly one is required.");
                         continue;
                     }
 
                     if (!seenStorageKeys.Add(storageKey))
                     {
-                        diagnostics.Add(
-                            $"Multiple documents share the storage key '{storageKey}'."
-                        );
+                        diagnostics.Add($"Multiple documents share the storage key '{storageKey}'.");
                         continue;
                     }
 
-                    Type payloadType = typeof(ConcurrentDictionary<,>).MakeGenericType(
-                        keyType!,
-                        documentType
-                    );
-                    documents.Add(
-                        new DocumentDescriptor(
-                            storageKey,
-                            documentType,
-                            payloadType,
-                            keyType,
-                            propertyName
-                        )
-                    );
+                    Type payloadType = typeof(ConcurrentDictionary<,>).MakeGenericType(keyType!, documentType);
+                    documents.Add(new DocumentDescriptor(storageKey, documentType, payloadType, keyType, propertyName));
                 }
                 else
                 {
@@ -231,21 +168,11 @@ namespace PlayerData.Unity.Editor
                     // エディターではデフォルトを構築することはないので、そのチェックは再現していません。
                     if (!seenStorageKeys.Add(storageKey))
                     {
-                        diagnostics.Add(
-                            $"Multiple documents share the storage key '{storageKey}'."
-                        );
+                        diagnostics.Add($"Multiple documents share the storage key '{storageKey}'.");
                         continue;
                     }
 
-                    documents.Add(
-                        new DocumentDescriptor(
-                            storageKey,
-                            documentType,
-                            documentType,
-                            keyType: null,
-                            propertyName
-                        )
-                    );
+                    documents.Add(new DocumentDescriptor(storageKey, documentType, documentType, keyType: null, propertyName));
                 }
             }
 
@@ -254,23 +181,14 @@ namespace PlayerData.Unity.Editor
 
         private static bool HasVersionTolerantMemoryPackable(Type documentType)
         {
-            MemoryPackableAttribute? attribute =
-                documentType.GetCustomAttribute<MemoryPackableAttribute>(inherit: false);
+            MemoryPackableAttribute? attribute = documentType.GetCustomAttribute<MemoryPackableAttribute>(inherit: false);
             return attribute is not null && attribute.GenerateType == GenerateType.VersionTolerant;
         }
 
-        private static bool TryGetKeyType(
-            Type documentType,
-            out Type? keyType,
-            out int keyMemberCount
-        )
+        private static bool TryGetKeyType(Type documentType, out Type? keyType, out int keyMemberCount)
         {
             // ジェネレーターは、宣言されたメンバーだけを見ます（INamedTypeSymbol.GetMembers() です）。
-            const BindingFlags declaredInstance =
-                BindingFlags.Instance
-                | BindingFlags.Public
-                | BindingFlags.NonPublic
-                | BindingFlags.DeclaredOnly;
+            const BindingFlags declaredInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
             keyType = null;
             keyMemberCount = 0;
@@ -302,8 +220,7 @@ namespace PlayerData.Unity.Editor
             return true;
         }
 
-        private static string ToFieldName(string propertyName) =>
-            "_" + char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1);
+        private static string ToFieldName(string propertyName) => "_" + char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1);
 
         // 字句レベルの識別子チェックです。ジェネレーターの SyntaxFacts.IsValidIdentifier を、診断に十分な程度に
         // 近く再現しています（キーワードは、使う側のコンパイルですでに弾かれます）。

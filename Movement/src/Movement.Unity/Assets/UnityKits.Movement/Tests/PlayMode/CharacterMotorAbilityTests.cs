@@ -46,10 +46,7 @@ namespace UnityKits.Movement.Tests
                 StepStartOverride.Add(step.VelocityOverrideActive);
             }
 
-            public override void AccumulateDisplacement(
-                in AbilityStep step,
-                ref Vector3 displacement
-            )
+            public override void AccumulateDisplacement(in AbilityStep step, ref Vector3 displacement)
             {
                 DisplacementCount++;
                 DisplacementOverride.Add(step.VelocityOverrideActive);
@@ -150,10 +147,7 @@ namespace UnityKits.Movement.Tests
             return obj.AddComponent<CharacterMotor>();
         }
 
-        private CharacterMotor CreateConfiguredMotor(
-            Vector3 position,
-            System.Action<MotorSettings> configure
-        )
+        private CharacterMotor CreateConfiguredMotor(Vector3 position, System.Action<MotorSettings> configure)
         {
             var obj = new GameObject("Motor");
             _created.Add(obj);

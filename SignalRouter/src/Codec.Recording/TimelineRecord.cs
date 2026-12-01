@@ -12,13 +12,7 @@ namespace SignalRouter.Codec.Recording
 
     public sealed class TimelineRecord
     {
-        private TimelineRecord(
-            string kind,
-            OperationId operation,
-            PredicateContractRef predicate,
-            SourceRevision revision,
-            long droppedCount
-        )
+        private TimelineRecord(string kind, OperationId operation, PredicateContractRef predicate, SourceRevision revision, long droppedCount)
         {
             Kind = kind;
             Operation = operation;
@@ -37,54 +31,29 @@ namespace SignalRouter.Codec.Recording
 
         public long DroppedCount { get; }
 
-        public static TimelineRecord WaitPoll(
-            OperationId operation,
-            PredicateContractRef predicate,
-            SourceRevision revision
-        )
+        public static TimelineRecord WaitPoll(OperationId operation, PredicateContractRef predicate, SourceRevision revision)
         {
             if (operation.IsDefault)
             {
-                throw new ArgumentException(
-                    "A wait poll requires a non-default operation.",
-                    nameof(operation)
-                );
+                throw new ArgumentException("A wait poll requires a non-default operation.", nameof(operation));
             }
 
             if (predicate.IsDefault)
             {
-                throw new ArgumentException(
-                    "A wait poll requires a non-default predicate reference.",
-                    nameof(predicate)
-                );
+                throw new ArgumentException("A wait poll requires a non-default predicate reference.", nameof(predicate));
             }
 
-            return new TimelineRecord(
-                TimelineRecordKinds.WaitPoll,
-                operation,
-                predicate,
-                revision,
-                droppedCount: 0
-            );
+            return new TimelineRecord(TimelineRecordKinds.WaitPoll, operation, predicate, revision, droppedCount: 0);
         }
 
         public static TimelineRecord Gap(long droppedCount)
         {
             if (droppedCount < 1)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(droppedCount),
-                    "A gap marks at least one dropped event."
-                );
+                throw new ArgumentOutOfRangeException(nameof(droppedCount), "A gap marks at least one dropped event.");
             }
 
-            return new TimelineRecord(
-                TimelineRecordKinds.Gap,
-                default,
-                default,
-                default,
-                droppedCount
-            );
+            return new TimelineRecord(TimelineRecordKinds.Gap, default, default, default, droppedCount);
         }
     }
 }

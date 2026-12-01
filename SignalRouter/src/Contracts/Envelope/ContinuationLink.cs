@@ -4,34 +4,21 @@ namespace SignalRouter.Contracts
 {
     public readonly struct ContinuationLink : IEquatable<ContinuationLink>
     {
-        public ContinuationLink(
-            RequestId parentRequestId,
-            int continuationOrdinal,
-            SemanticFingerprint fingerprint
-        )
+        public ContinuationLink(RequestId parentRequestId, int continuationOrdinal, SemanticFingerprint fingerprint)
         {
             if (parentRequestId.IsDefault)
             {
-                throw new ArgumentException(
-                    "ContinuationLink requires a non-default parent RequestId.",
-                    nameof(parentRequestId)
-                );
+                throw new ArgumentException("ContinuationLink requires a non-default parent RequestId.", nameof(parentRequestId));
             }
 
             if (continuationOrdinal < 0)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(continuationOrdinal),
-                    "Continuation ordinal must not be negative."
-                );
+                throw new ArgumentOutOfRangeException(nameof(continuationOrdinal), "Continuation ordinal must not be negative.");
             }
 
             if (fingerprint.IsDefault)
             {
-                throw new ArgumentException(
-                    "ContinuationLink requires a non-default fingerprint.",
-                    nameof(fingerprint)
-                );
+                throw new ArgumentException("ContinuationLink requires a non-default fingerprint.", nameof(fingerprint));
             }
 
             ParentRequestId = parentRequestId;
@@ -47,29 +34,20 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => ParentRequestId.IsDefault;
 
-        public bool Equals(ContinuationLink other) =>
-            ParentRequestId.Equals(other.ParentRequestId)
-            && ContinuationOrdinal == other.ContinuationOrdinal
-            && Fingerprint.Equals(other.Fingerprint);
+        public bool Equals(ContinuationLink other) => ParentRequestId.Equals(other.ParentRequestId) && ContinuationOrdinal == other.ContinuationOrdinal && Fingerprint.Equals(other.Fingerprint);
 
         public override bool Equals(object? obj) => obj is ContinuationLink other && Equals(other);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes(
-                ParentRequestId.GetHashCode(),
-                ContinuationOrdinal
-            );
+            var hash = ContractGrammar.CombineHashes(ParentRequestId.GetHashCode(), ContinuationOrdinal);
             return ContractGrammar.CombineHashes(hash, Fingerprint.GetHashCode());
         }
 
-        public override string ToString() =>
-            IsDefault ? "(default)" : $"{ParentRequestId}#{ContinuationOrdinal}";
+        public override string ToString() => IsDefault ? "(default)" : $"{ParentRequestId}#{ContinuationOrdinal}";
 
-        public static bool operator ==(ContinuationLink left, ContinuationLink right) =>
-            left.Equals(right);
+        public static bool operator ==(ContinuationLink left, ContinuationLink right) => left.Equals(right);
 
-        public static bool operator !=(ContinuationLink left, ContinuationLink right) =>
-            !left.Equals(right);
+        public static bool operator !=(ContinuationLink left, ContinuationLink right) => !left.Equals(right);
     }
 }

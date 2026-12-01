@@ -5,11 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace SignalRouter.Contracts
 {
-    [SuppressMessage(
-        "Design",
-        "CA1000:Do not declare static members on generic types",
-        Justification = "Empty / From は ValueArray<T> の中核 API の形であり、意図的に静的メンバーとして公開している"
-    )]
+    [SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "Empty / From は ValueArray<T> の中核 API の形であり、意図的に静的メンバーとして公開している")]
     public readonly struct ValueArray<T> : IReadOnlyList<T>, IEquatable<ValueArray<T>>
     {
         private readonly T[]? _items; // null ⇔ empty ⇔ default
@@ -77,10 +73,7 @@ namespace SignalRouter.Contracts
             {
                 if (item == null)
                 {
-                    throw new ArgumentException(
-                        "ValueArray elements must not be null.",
-                        nameof(source)
-                    );
+                    throw new ArgumentException("ValueArray elements must not be null.", nameof(source));
                 }
             }
 
@@ -89,8 +82,7 @@ namespace SignalRouter.Contracts
 
         public Enumerator GetEnumerator() => new Enumerator(_items);
 
-        IEnumerator<T> IEnumerable<T>.GetEnumerator() =>
-            ((IEnumerable<T>)(_items ?? Array.Empty<T>())).GetEnumerator();
+        IEnumerator<T> IEnumerable<T>.GetEnumerator() => ((IEnumerable<T>)(_items ?? Array.Empty<T>())).GetEnumerator();
 
         IEnumerator IEnumerable.GetEnumerator() => (_items ?? Array.Empty<T>()).GetEnumerator();
 
@@ -132,21 +124,16 @@ namespace SignalRouter.Contracts
             {
                 foreach (var item in array)
                 {
-                    hash = ContractGrammar.CombineHashes(
-                        hash,
-                        item == null ? 0 : comparer.GetHashCode(item)
-                    );
+                    hash = ContractGrammar.CombineHashes(hash, item == null ? 0 : comparer.GetHashCode(item));
                 }
             }
 
             return hash;
         }
 
-        public static bool operator ==(ValueArray<T> left, ValueArray<T> right) =>
-            left.Equals(right);
+        public static bool operator ==(ValueArray<T> left, ValueArray<T> right) => left.Equals(right);
 
-        public static bool operator !=(ValueArray<T> left, ValueArray<T> right) =>
-            !left.Equals(right);
+        public static bool operator !=(ValueArray<T> left, ValueArray<T> right) => !left.Equals(right);
 
         public struct Enumerator
         {

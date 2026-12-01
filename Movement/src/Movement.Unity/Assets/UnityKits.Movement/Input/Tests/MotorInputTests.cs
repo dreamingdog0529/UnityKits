@@ -66,11 +66,7 @@ namespace UnityKits.Movement.Input.Tests
             _asset = ScriptableObject.CreateInstance<InputActionAsset>();
             var map = _asset.AddActionMap("gameplay");
             var move = map.AddAction("move", InputActionType.Value);
-            move.AddCompositeBinding("2DVector")
-                .With("Up", "<Keyboard>/w")
-                .With("Down", "<Keyboard>/s")
-                .With("Left", "<Keyboard>/a")
-                .With("Right", "<Keyboard>/d");
+            move.AddCompositeBinding("2DVector").With("Up", "<Keyboard>/w").With("Down", "<Keyboard>/s").With("Left", "<Keyboard>/a").With("Right", "<Keyboard>/d");
             var jump = map.AddAction("jump", InputActionType.Button, "<Keyboard>/space");
             var crouch = map.AddAction("crouch", InputActionType.Button, "<Keyboard>/c");
             _crouchAction = crouch;
@@ -160,10 +156,7 @@ namespace UnityKits.Movement.Input.Tests
         // 条件が満たされるまで実時間で待つ。このバッチ実行環境ではフレームと
         // 物理ステップの進み方がばらばらで、どちらか一方の回数で待つと
         // 配送や適用を取りこぼすため、締め切りは実時間で取る。
-        private static IEnumerator WaitUntil(
-            System.Func<bool> condition,
-            float timeoutSeconds = 10f
-        )
+        private static IEnumerator WaitUntil(System.Func<bool> condition, float timeoutSeconds = 10f)
         {
             var deadline = Time.realtimeSinceStartup + timeoutSeconds;
             while (!condition() && Time.realtimeSinceStartup < deadline)

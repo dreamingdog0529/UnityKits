@@ -19,11 +19,7 @@ namespace SignalRouter.Kernel
 
     internal sealed class ProjectionResult
     {
-        internal ProjectionResult(
-            ObservationMaterialization materialization,
-            bool truncated,
-            int approximateBytes
-        )
+        internal ProjectionResult(ObservationMaterialization materialization, bool truncated, int approximateBytes)
         {
             Materialization = materialization;
             Truncated = truncated;
@@ -42,28 +38,13 @@ namespace SignalRouter.Kernel
         // キャッシュした比較です。集約側は、変更できない入力を並べ直す代わりに
         // 正規の順序を検証するので、プロジェクターは正規の順序で出力でき、
         // 構築はコピーなしで済みます（plan P3c）。
-        private static readonly Comparison<MaterializedAttribute> _attributeOrder = static (
-            left,
-            right
-        ) => string.CompareOrdinal(left.Name, right.Name);
+        private static readonly Comparison<MaterializedAttribute> _attributeOrder = static (left, right) => string.CompareOrdinal(left.Name, right.Name);
 
-        private static readonly Comparison<MaterializedCapability> _capabilityOrder =
-            MaterializedCapability.CompareCanonical;
+        private static readonly Comparison<MaterializedCapability> _capabilityOrder = MaterializedCapability.CompareCanonical;
 
-        private static readonly Comparison<NamedField> _fieldOrder = static (left, right) =>
-            string.CompareOrdinal(left.Name, right.Name);
+        private static readonly Comparison<NamedField> _fieldOrder = static (left, right) => string.CompareOrdinal(left.Name, right.Name);
 
-        internal static ProjectionResult Materialize(
-            NodeStore store,
-            SourceSlotTable sourceTable,
-            ViewContractDescriptor descriptor,
-            SecurityDomainId domain,
-            long logicalNow,
-            ObservationBudget budget,
-            int maxFieldBytes,
-            int maxCompletenessEntries,
-            ProjectionScratch scratch
-        )
+        internal static ProjectionResult Materialize(NodeStore store, SourceSlotTable sourceTable, ViewContractDescriptor descriptor, SecurityDomainId domain, long logicalNow, ObservationBudget budget, int maxFieldBytes, int maxCompletenessEntries, ProjectionScratch scratch)
         {
             var effectiveFieldBytes = Math.Min(maxFieldBytes, descriptor.MaxFieldBytes);
             var maxNodes = Math.Min(budget.MaxNodes, descriptor.MaxNodes);
@@ -96,13 +77,7 @@ namespace SignalRouter.Kernel
                     candidates.Add(record);
                 }
 
-                candidates.Sort(
-                    (left, right) =>
-                        string.CompareOrdinal(
-                            left.Registration.AuthorKey!.Value.Value,
-                            right.Registration.AuthorKey!.Value.Value
-                        )
-                );
+                candidates.Sort((left, right) => string.CompareOrdinal(left.Registration.AuthorKey!.Value.Value, right.Registration.AuthorKey!.Value.Value));
 
                 // 決定的な予算での切り捨てです。キーの序数順で最初の N 個の候補。
                 var included = scratch._included;
@@ -126,11 +101,7 @@ namespace SignalRouter.Kernel
                 var childCounts = scratch._childCounts;
                 foreach (var record in store.LiveRecords)
                 {
-                    if (
-                        !record.Registration.Parent.HasValue
-                        || !record.Registration.Exposure.IsVisibleTo(domain)
-                        || !IsInScope(store, record, descriptor.Scope)
-                    )
+                    if (!record.Registration.Parent.HasValue || !record.Registration.Exposure.IsVisibleTo(domain) || !IsInScope(store, record, descriptor.Scope))
                     {
                         continue;
                     }
@@ -156,32 +127,17 @@ namespace SignalRouter.Kernel
                         if (attribute.Sensitivity == Sensitivity.Sensitive)
                         {
                             // 値を作る時点での伏せ字です。存在だけがあり、中身はありません。
-                            attributes.Add(
-                                new MaterializedAttribute(attribute.Name, default, redacted: true)
-                            );
+                            attributes.Add(new MaterializedAttribute(attribute.Name, default, redacted: true));
                             continue;
                         }
 
                         if (ValueUnits(attribute.Value) > effectiveFieldBytes)
                         {
-                            completeness.Add(
-                                new CompletenessEntry(
-                                    new FieldPath(
-                                        "nodes/" + key.Value + "/attributes/" + attribute.Name
-                                    ),
-                                    CompletenessReason.BudgetTruncated
-                                )
-                            );
+                            completeness.Add(new CompletenessEntry(new FieldPath("nodes/" + key.Value + "/attributes/" + attribute.Name), CompletenessReason.BudgetTruncated));
                             continue;
                         }
 
-                        attributes.Add(
-                            new MaterializedAttribute(
-                                attribute.Name,
-                                attribute.Value,
-                                redacted: false
-                            )
-                        );
+                        attributes.Add(new MaterializedAttribute(attribute.Name, attribute.Value, redacted: false));
                     }
 
                     attributes.Sort(_attributeOrder);
@@ -190,9 +146,7 @@ namespace SignalRouter.Kernel
                     capabilities.Clear();
                     foreach (var availability in record.Availability)
                     {
-                        capabilities.Add(
-                            new MaterializedCapability(availability.Key, availability.Value)
-                        );
+                        capabilities.Add(new MaterializedCapability(availability.Key, availability.Value));
                     }
 
                     capabilities.Sort(_capabilityOrder);
@@ -210,26 +164,12 @@ namespace SignalRouter.Kernel
                         }
                         else
                         {
-                            completeness.Add(
-                                new CompletenessEntry(
-                                    new FieldPath("nodes/" + key.Value + "/parent"),
-                                    CompletenessReason.OutOfScope
-                                )
-                            );
+                            completeness.Add(new CompletenessEntry(new FieldPath("nodes/" + key.Value + "/parent"), CompletenessReason.OutOfScope));
                         }
                     }
 
                     childCounts.TryGetValue(key.Value, out var childCount);
-                    nodes.Add(
-                        new MaterializedNode(
-                            key,
-                            record.Registration.Role,
-                            parent,
-                            ValueArray<MaterializedAttribute>.From(attributes),
-                            ValueArray<MaterializedCapability>.From(capabilities),
-                            childCount
-                        )
-                    );
+                    nodes.Add(new MaterializedNode(key, record.Registration.Role, parent, ValueArray<MaterializedAttribute>.From(attributes), ValueArray<MaterializedCapability>.From(capabilities), childCount));
                 }
 
                 // ソースです。ファミリーが、公開へのオプトインを選びます（observation-state.md
@@ -238,32 +178,19 @@ namespace SignalRouter.Kernel
                 var sourceCandidates = scratch._sourceCandidates;
                 foreach (var registration in sourceTable.Registrations)
                 {
-                    var visible =
-                        descriptor.Family == ViewFamily.Record
-                            ? registration.Descriptor.RecordVisible
-                            : registration.Descriptor.AgentVisible;
+                    var visible = descriptor.Family == ViewFamily.Record ? registration.Descriptor.RecordVisible : registration.Descriptor.AgentVisible;
                     if (visible)
                     {
                         sourceCandidates.Add(registration);
                     }
                 }
 
-                sourceCandidates.Sort(
-                    (left, right) => string.CompareOrdinal(left.Key.Value, right.Key.Value)
-                );
+                sourceCandidates.Sort((left, right) => string.CompareOrdinal(left.Key.Value, right.Key.Value));
 
                 var sources = scratch._sources;
                 foreach (var registration in sourceCandidates)
                 {
-                    var materialized = MaterializeSource(
-                        sourceTable,
-                        registration,
-                        logicalNow,
-                        effectiveFieldBytes,
-                        completeness,
-                        scratch,
-                        out var cost
-                    );
+                    var materialized = MaterializeSource(sourceTable, registration, logicalNow, effectiveFieldBytes, completeness, scratch, out var cost);
                     if (bytesUsed + cost > budget.MaxBytes)
                     {
                         truncated = true;
@@ -273,34 +200,14 @@ namespace SignalRouter.Kernel
                     bytesUsed += cost;
                     if (materialized.Omission.HasValue)
                     {
-                        completeness.Add(
-                            new CompletenessEntry(
-                                new FieldPath("sources/" + registration.Key.Value),
-                                materialized.Omission.Value
-                            )
-                        );
+                        completeness.Add(new CompletenessEntry(new FieldPath("sources/" + registration.Key.Value), materialized.Omission.Value));
                     }
 
                     sources.Add(materialized);
                 }
 
-                var basis = new ObservationBasis(
-                    store.Incarnation,
-                    store.Revision,
-                    descriptor.Contract,
-                    domain,
-                    descriptor.Scope
-                );
-                var materialization = new ObservationMaterialization(
-                    basis,
-                    ValueArray<MaterializedNode>.From(nodes),
-                    ValueArray<MaterializedSource>.From(sources),
-                    CompletenessMap.From(
-                        completeness,
-                        maxCompletenessEntries,
-                        rootTruncated: truncated
-                    )
-                );
+                var basis = new ObservationBasis(store.Incarnation, store.Revision, descriptor.Contract, domain, descriptor.Scope);
+                var materialization = new ObservationMaterialization(basis, ValueArray<MaterializedNode>.From(nodes), ValueArray<MaterializedSource>.From(sources), CompletenessMap.From(completeness, maxCompletenessEntries, rootTruncated: truncated));
                 return new ProjectionResult(materialization, truncated, bytesUsed);
             }
             finally
@@ -309,15 +216,7 @@ namespace SignalRouter.Kernel
             }
         }
 
-        private static MaterializedSource MaterializeSource(
-            SourceSlotTable sourceTable,
-            StateSourceRegistration registration,
-            long logicalNow,
-            int maxFieldUnits,
-            List<CompletenessEntry> completeness,
-            ProjectionScratch scratch,
-            out int approximateBytes
-        )
+        private static MaterializedSource MaterializeSource(SourceSlotTable sourceTable, StateSourceRegistration registration, long logicalNow, int maxFieldUnits, List<CompletenessEntry> completeness, ProjectionScratch scratch, out int approximateBytes)
         {
             var descriptor = registration.Descriptor;
             var redactedNames = scratch._redactedNames;
@@ -350,10 +249,7 @@ namespace SignalRouter.Kernel
                 {
                     omission = CompletenessReason.SourceUnavailable;
                 }
-                else if (
-                    logicalNow - reading.ProducedAtLogicalTime
-                    > registration.FreshnessBoundLogicalTime!.Value
-                )
+                else if (logicalNow - reading.ProducedAtLogicalTime > registration.FreshnessBoundLogicalTime!.Value)
                 {
                     omission = CompletenessReason.Stale;
                 }
@@ -399,14 +295,7 @@ namespace SignalRouter.Kernel
 
                     if (ValueUnits(field.Value) > maxFieldUnits)
                     {
-                        completeness.Add(
-                            new CompletenessEntry(
-                                new FieldPath(
-                                    "sources/" + registration.Key.Value + "/" + field.Name
-                                ),
-                                CompletenessReason.BudgetTruncated
-                            )
-                        );
+                        completeness.Add(new CompletenessEntry(new FieldPath("sources/" + registration.Key.Value + "/" + field.Name), CompletenessReason.BudgetTruncated));
                         continue;
                     }
 
@@ -417,19 +306,10 @@ namespace SignalRouter.Kernel
 
             fields.Sort(_fieldOrder);
             redactedNames.Sort(StringComparer.Ordinal);
-            return new MaterializedSource(
-                registration.Key,
-                descriptor.Contract,
-                ValueArray<NamedField>.From(fields),
-                ValueArray<string>.From(redactedNames),
-                omission
-            );
+            return new MaterializedSource(registration.Key, descriptor.Contract, ValueArray<NamedField>.From(fields), ValueArray<string>.From(redactedNames), omission);
         }
 
-        private static bool ConformsToContract(
-            StateSourceContractDescriptor descriptor,
-            SourceDocument document
-        )
+        private static bool ConformsToContract(StateSourceContractDescriptor descriptor, SourceDocument document)
         {
             var totalBytes = 32;
             foreach (var field in document.Fields)
@@ -449,10 +329,7 @@ namespace SignalRouter.Kernel
                     return false; // 宣言されていないフィールドです
                 }
 
-                if (
-                    field.Value.Kind != FieldValueKind.Null
-                    && !TypeMatches(declared.Value.Type, field.Value.Kind)
-                )
+                if (field.Value.Kind != FieldValueKind.Null && !TypeMatches(declared.Value.Type, field.Value.Kind))
                 {
                     return false; // 実行時の型がスキーマと食い違っています
                 }
@@ -490,22 +367,12 @@ namespace SignalRouter.Kernel
             var current = record;
             while (true)
             {
-                if (
-                    current.Registration.AuthorKey.HasValue
-                    && string.Equals(
-                        current.Registration.AuthorKey.Value.Value,
-                        scope,
-                        StringComparison.Ordinal
-                    )
-                )
+                if (current.Registration.AuthorKey.HasValue && string.Equals(current.Registration.AuthorKey.Value.Value, scope, StringComparison.Ordinal))
                 {
                     return true;
                 }
 
-                if (
-                    !current.Registration.Parent.HasValue
-                    || !store.TryResolveByKey(current.Registration.Parent.Value, out current!)
-                )
+                if (!current.Registration.Parent.HasValue || !store.TryResolveByKey(current.Registration.Parent.Value, out current!))
                 {
                     return false;
                 }
@@ -517,10 +384,7 @@ namespace SignalRouter.Kernel
             var cost = 64 + 2 * record.Registration.AuthorKey!.Value.Value.Length;
             foreach (var attribute in record.Attributes.Values)
             {
-                var units =
-                    attribute.Sensitivity == Sensitivity.Sensitive
-                        ? 0
-                        : Math.Min(ValueUnits(attribute.Value), maxFieldBytes);
+                var units = attribute.Sensitivity == Sensitivity.Sensitive ? 0 : Math.Min(ValueUnits(attribute.Value), maxFieldBytes);
                 cost += 2 * attribute.Name.Length + units * 2 + 16;
             }
 

@@ -9,13 +9,7 @@ public static class MasterCellParser
 {
     static readonly TimeSpan _regexTimeout = TimeSpan.FromMilliseconds(250);
 
-    public static bool TryParse(
-        CellValue cell,
-        MasterColumn column,
-        out object? value,
-        out string? errorCode,
-        out string? errorMessage
-    )
+    public static bool TryParse(CellValue cell, MasterColumn column, out object? value, out string? errorCode, out string? errorMessage)
     {
         value = null;
         errorCode = null;
@@ -26,10 +20,7 @@ public static class MasterCellParser
 
         if (isBlank)
         {
-            if (
-                column.Validation?.Sources.Any(s => s.Kind == MasterFieldValidationKind.NotBlank)
-                == true
-            )
+            if (column.Validation?.Sources.Any(s => s.Kind == MasterFieldValidationKind.NotBlank) == true)
             {
                 errorCode = "Required";
                 errorMessage = $"Column '{column.Name}' is required.";
@@ -57,17 +48,10 @@ public static class MasterCellParser
         {
             value = ParseNonBlank(text!, column);
         }
-        catch (Exception ex)
-            when (ex
-                    is FormatException
-                        or OverflowException
-                        or ArgumentException
-                        or InvalidCastException
-            )
+        catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException or InvalidCastException)
         {
             errorCode = "TypeMismatch";
-            errorMessage =
-                $"Column '{column.Name}' could not parse '{text}' as {column.TypeLabel}.";
+            errorMessage = $"Column '{column.Name}' could not parse '{text}' as {column.TypeLabel}.";
             return false;
         }
 
@@ -80,11 +64,7 @@ public static class MasterCellParser
     }
 
     // 一意性・参照チェック用に、セルテキストをパース後の値へ寄せる。パースできない値はトリム済みテキストのまま比べる。
-    internal static bool TryNormalizeForComparison(
-        MasterColumn column,
-        string? rawText,
-        out object? normalized
-    )
+    internal static bool TryNormalizeForComparison(MasterColumn column, string? rawText, out object? normalized)
     {
         normalized = null;
         var text = rawText?.Trim();
@@ -97,13 +77,7 @@ public static class MasterCellParser
         {
             normalized = ParseNonBlank(text!, column);
         }
-        catch (Exception ex)
-            when (ex
-                    is FormatException
-                        or OverflowException
-                        or ArgumentException
-                        or InvalidCastException
-            )
+        catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException or InvalidCastException)
         {
             normalized = text;
         }
@@ -162,11 +136,7 @@ public static class MasterCellParser
 
         if (targetType == typeof(DateTime))
         {
-            return DateTime.Parse(
-                text,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AllowWhiteSpaces
-            );
+            return DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AllowWhiteSpaces);
         }
 
         if (targetType.IsEnum)
@@ -177,13 +147,7 @@ public static class MasterCellParser
         return Convert.ChangeType(text, targetType, CultureInfo.InvariantCulture);
     }
 
-    static bool TryValidateValue(
-        object? value,
-        MasterColumn column,
-        string text,
-        out string? errorCode,
-        out string? errorMessage
-    )
+    static bool TryValidateValue(object? value, MasterColumn column, string text, out string? errorCode, out string? errorMessage)
     {
         errorCode = null;
         errorMessage = null;
@@ -204,8 +168,7 @@ public static class MasterCellParser
                     if (number < source.Min || number > source.Max)
                     {
                         errorCode = "Range";
-                        errorMessage =
-                            $"Column '{column.Name}' value {number} is outside [{source.Min}, {source.Max}].";
+                        errorMessage = $"Column '{column.Name}' value {number} is outside [{source.Min}, {source.Max}].";
                         return false;
                     }
 
@@ -215,41 +178,32 @@ public static class MasterCellParser
                     if (source.Pattern == null)
                     {
                         errorCode = "Pattern";
-                        errorMessage =
-                            $"Column '{column.Name}' value '{text}' does not match pattern '{source.Pattern}'.";
+                        errorMessage = $"Column '{column.Name}' value '{text}' does not match pattern '{source.Pattern}'.";
                         return false;
                     }
 
                     bool matched;
                     try
                     {
-                        matched = Regex.IsMatch(
-                            text,
-                            source.Pattern,
-                            RegexOptions.None,
-                            _regexTimeout
-                        );
+                        matched = Regex.IsMatch(text, source.Pattern, RegexOptions.None, _regexTimeout);
                     }
                     catch (RegexMatchTimeoutException)
                     {
                         errorCode = "Pattern";
-                        errorMessage =
-                            $"Column '{column.Name}' pattern '{source.Pattern}' timed out.";
+                        errorMessage = $"Column '{column.Name}' pattern '{source.Pattern}' timed out.";
                         return false;
                     }
                     catch (ArgumentException)
                     {
                         errorCode = "Pattern";
-                        errorMessage =
-                            $"Column '{column.Name}' pattern '{source.Pattern}' is invalid.";
+                        errorMessage = $"Column '{column.Name}' pattern '{source.Pattern}' is invalid.";
                         return false;
                     }
 
                     if (!matched)
                     {
                         errorCode = "Pattern";
-                        errorMessage =
-                            $"Column '{column.Name}' value '{text}' does not match pattern '{source.Pattern}'.";
+                        errorMessage = $"Column '{column.Name}' value '{text}' does not match pattern '{source.Pattern}'.";
                         return false;
                     }
 
@@ -264,17 +218,7 @@ public static class MasterCellParser
                     var match = false;
                     foreach (var choice in source.Choices)
                     {
-                        if (
-                            string.Equals(choice, text, StringComparison.OrdinalIgnoreCase)
-                            || (
-                                value != null
-                                && string.Equals(
-                                    choice,
-                                    value.ToString(),
-                                    StringComparison.OrdinalIgnoreCase
-                                )
-                            )
-                        )
+                        if (string.Equals(choice, text, StringComparison.OrdinalIgnoreCase) || (value != null && string.Equals(choice, value.ToString(), StringComparison.OrdinalIgnoreCase)))
                         {
                             match = true;
                             break;
@@ -284,8 +228,7 @@ public static class MasterCellParser
                     if (!match)
                     {
                         errorCode = "Choices";
-                        errorMessage =
-                            $"Column '{column.Name}' value '{text}' is not one of: {string.Join(", ", source.Choices)}.";
+                        errorMessage = $"Column '{column.Name}' value '{text}' is not one of: {string.Join(", ", source.Choices)}.";
                         return false;
                     }
 
@@ -301,6 +244,5 @@ public static class MasterCellParser
         return true;
     }
 
-    static bool IsNullable(Type type) =>
-        !type.IsValueType || Nullable.GetUnderlyingType(type) != null;
+    static bool IsNullable(Type type) => !type.IsValueType || Nullable.GetUnderlyingType(type) != null;
 }

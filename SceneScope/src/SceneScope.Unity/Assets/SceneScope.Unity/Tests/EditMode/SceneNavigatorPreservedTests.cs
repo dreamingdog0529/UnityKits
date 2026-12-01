@@ -22,10 +22,7 @@ namespace SceneScope.Tests.EditMode
             _entryA = new FakeSceneEntrypoint();
             _entryB = new FakeSceneEntrypoint();
             _entryC = new FakeSceneEntrypoint();
-            _loader
-                .Register(_sceneA, _entryA)
-                .Register(_sceneB, _entryB)
-                .Register(_sceneC, _entryC);
+            _loader.Register(_sceneA, _entryA).Register(_sceneB, _entryB).Register(_sceneC, _entryC);
             _navigator = new SceneNavigator(_loader);
         }
 
@@ -43,11 +40,7 @@ namespace SceneScope.Tests.EditMode
 
             Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB, "second"));
 
-            Assert.AreEqual(
-                1,
-                _loader.LoadCounts[_sceneB],
-                "The preserved scene must not be loaded again."
-            );
+            Assert.AreEqual(1, _loader.LoadCounts[_sceneB], "The preserved scene must not be loaded again.");
             Assert.AreEqual(2, _navigator.Layer(SceneLayer.Overlay).Depth);
             var context = _entryB.EnterContexts[^1];
             Assert.AreEqual(SceneTransitionMode.Push, context.Mode);
@@ -64,10 +57,7 @@ namespace SceneScope.Tests.EditMode
 
             Run(_navigator.ResetToAsync(SceneLayer.Overlay, _sceneC));
 
-            Assert.IsNull(
-                _loader.FindLoaded(_sceneB),
-                "ResetTo unloads the layer's preserved scenes."
-            );
+            Assert.IsNull(_loader.FindLoaded(_sceneB), "ResetTo unloads the layer's preserved scenes.");
             Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
         }
 
@@ -81,10 +71,7 @@ namespace SceneScope.Tests.EditMode
 
             Run(_navigator.ClearHistoryAsync(SceneLayer.Overlay));
 
-            Assert.IsNull(
-                _loader.FindLoaded(_sceneB),
-                "ClearHistory unloads the layer's preserved scenes."
-            );
+            Assert.IsNull(_loader.FindLoaded(_sceneB), "ClearHistory unloads the layer's preserved scenes.");
             Assert.NotNull(_loader.FindLoaded(_sceneA), "The top entry is untouched.");
             Assert.AreEqual(1, _navigator.Layer(SceneLayer.Overlay).Depth);
         }
@@ -100,11 +87,7 @@ namespace SceneScope.Tests.EditMode
 
             Run(_navigator.PushAsync(SceneLayer.Overlay, _sceneB, "second"));
 
-            Assert.AreEqual(
-                1,
-                _loader.LoadCounts[_sceneB],
-                "The preserved scene is reused, not reloaded."
-            );
+            Assert.AreEqual(1, _loader.LoadCounts[_sceneB], "The preserved scene is reused, not reloaded.");
             Assert.AreEqual("second", _entryB.EnterContexts[^1].Param);
         }
 

@@ -19,10 +19,7 @@ namespace Foundation.Progress
         private long _version;
         private long _lastReportedVersion;
 
-        public CompositeProgress(
-            IProgress<float> combinedProgress,
-            ProgressDefinition<TValue> definition
-        )
+        public CompositeProgress(IProgress<float> combinedProgress, ProgressDefinition<TValue> definition)
         {
             Throw.IfArgumentNull(combinedProgress);
             Throw.IfArgumentNull(definition);
@@ -36,11 +33,7 @@ namespace Foundation.Progress
         {
             if (float.IsNaN(weight) || float.IsInfinity(weight) || weight <= 0f)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(weight),
-                    weight,
-                    "Weight must be a positive number."
-                );
+                throw new ArgumentOutOfRangeException(nameof(weight), weight, "Weight must be a positive number.");
             }
 
             int index;
@@ -129,10 +122,7 @@ namespace Foundation.Progress
         {
             Throw.IfArgumentNull(combinedProgress);
 
-            _engine = new CompositeProgress<float>(
-                combinedProgress,
-                new ProgressDefinition<float>(static value => value)
-            );
+            _engine = new CompositeProgress<float>(combinedProgress, new ProgressDefinition<float>(static value => value));
         }
 
         /// <summary>重みを指定して子の進捗を受け取る。重みは正の数でなければならない。</summary>

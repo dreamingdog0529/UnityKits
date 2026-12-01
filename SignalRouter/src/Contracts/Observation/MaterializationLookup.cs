@@ -8,8 +8,7 @@ namespace SignalRouter.Contracts
 
         public MaterializationLookup(ObservationMaterialization materialization)
         {
-            this._materialization = materialization
-                ?? throw new ArgumentNullException(nameof(materialization));
+            this._materialization = materialization ?? throw new ArgumentNullException(nameof(materialization));
         }
 
         public ObservationBasis Basis => _materialization.Basis;
@@ -24,11 +23,7 @@ namespace SignalRouter.Contracts
                 var key = NextSegment(ref remaining);
                 var kind = NextSegment(ref remaining);
                 var name = NextSegment(ref remaining);
-                if (
-                    remaining.Length == 0
-                    && !name.IsEmpty
-                    && kind.SequenceEqual("attributes".AsSpan())
-                )
+                if (remaining.Length == 0 && !name.IsEmpty && kind.SequenceEqual("attributes".AsSpan()))
                 {
                     if (!TryFindNode(key, out var node))
                     {
@@ -44,9 +39,7 @@ namespace SignalRouter.Contracts
                         var attribute = attributes[i];
                         if (attribute.Name.AsSpan().SequenceEqual(name))
                         {
-                            return attribute.Redacted
-                                ? FieldLookup.Redacted
-                                : FieldLookup.Present(attribute.Value);
+                            return attribute.Redacted ? FieldLookup.Redacted : FieldLookup.Present(attribute.Value);
                         }
                     }
 
@@ -81,9 +74,7 @@ namespace SignalRouter.Contracts
                 {
                     if (!TryFindNode(key, out var node))
                     {
-                        return _materialization.Completeness.TryGetReason(path, out var reason)
-                            ? CollectionCountLookup.Incomplete(reason)
-                            : CollectionCountLookup.OutOfScope;
+                        return _materialization.Completeness.TryGetReason(path, out var reason) ? CollectionCountLookup.Incomplete(reason) : CollectionCountLookup.OutOfScope;
                     }
 
                     return CollectionCountLookup.Present(node.VisibleChildCount);
@@ -108,11 +99,7 @@ namespace SignalRouter.Contracts
             return segment;
         }
 
-        private FieldLookup LookupSource(
-            FieldPath path,
-            ReadOnlySpan<char> sourceKey,
-            ReadOnlySpan<char> fieldName
-        )
+        private FieldLookup LookupSource(FieldPath path, ReadOnlySpan<char> sourceKey, ReadOnlySpan<char> fieldName)
         {
             if (!TryFindSource(sourceKey, out var source))
             {
@@ -149,9 +136,7 @@ namespace SignalRouter.Contracts
 
         private FieldLookup IncompleteOr(FieldPath path, FieldLookup fallback)
         {
-            return _materialization.Completeness.TryGetReason(path, out var reason)
-                ? FieldLookup.Incomplete(reason)
-                : fallback;
+            return _materialization.Completeness.TryGetReason(path, out var reason) ? FieldLookup.Incomplete(reason) : fallback;
         }
 
         private bool TryFindNode(ReadOnlySpan<char> key, out MaterializedNode node)
@@ -165,9 +150,7 @@ namespace SignalRouter.Contracts
             while (low <= high)
             {
                 var middle = low + ((high - low) >> 1);
-                var comparison = nodes[middle]
-                    .Key.Value.AsSpan()
-                    .CompareTo(key, StringComparison.Ordinal);
+                var comparison = nodes[middle].Key.Value.AsSpan().CompareTo(key, StringComparison.Ordinal);
                 if (comparison == 0)
                 {
                     node = nodes[middle];
@@ -197,9 +180,7 @@ namespace SignalRouter.Contracts
             while (low <= high)
             {
                 var middle = low + ((high - low) >> 1);
-                var comparison = sources[middle]
-                    .Key.Value.AsSpan()
-                    .CompareTo(key, StringComparison.Ordinal);
+                var comparison = sources[middle].Key.Value.AsSpan().CompareTo(key, StringComparison.Ordinal);
                 if (comparison == 0)
                 {
                     source = sources[middle];

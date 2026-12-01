@@ -22,8 +22,7 @@ public sealed class DocumentStore<T> : IDoc<T>
     {
         if (initialValueFactory is null)
             throw new ArgumentNullException(nameof(initialValueFactory));
-        _current = initialValueFactory()
-            ?? throw new InvalidOperationException("initialValueFactory must not return null.");
+        _current = initialValueFactory() ?? throw new InvalidOperationException("initialValueFactory must not return null.");
         _onMutated = onMutated;
         _version = 0;
         _cleanVersion = 0;
@@ -61,8 +60,7 @@ public sealed class DocumentStore<T> : IDoc<T>
         do
         {
             before = Volatile.Read(ref _current)!;
-            after = updater(state, before)
-                ?? throw new InvalidOperationException("updater must not return null.");
+            after = updater(state, before) ?? throw new InvalidOperationException("updater must not return null.");
         } while (Interlocked.CompareExchange(ref _current, after, before) != before);
 
         Interlocked.Increment(ref _version);

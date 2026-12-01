@@ -10,10 +10,7 @@ public static class PlayerDataStoreMessagePipeExtensions
     public static IDisposable PublishChangesTo<T>(this IDoc<T> store, IPublisher<T> publisher)
         where T : class => new ValueSubscription<T>(store, publisher);
 
-    public static IDisposable PublishChangesTo<T>(
-        this IDoc<T> store,
-        IPublisher<DocChange<T>> publisher
-    )
+    public static IDisposable PublishChangesTo<T>(this IDoc<T> store, IPublisher<DocChange<T>> publisher)
         where T : class => new ChangeSubscription<T>(store, publisher);
 
     // 対象のストアと publisher をフィールドに持って、自分のインスタンスメソッドを

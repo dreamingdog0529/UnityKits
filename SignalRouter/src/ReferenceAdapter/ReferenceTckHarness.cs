@@ -11,15 +11,12 @@ namespace SignalRouter.ReferenceAdapter
     {
         private readonly Func<IEffectExecutor, IEffectExecutor>? _decorateExecutor;
 
-        public ReferenceTckHarnessFactory(
-            Func<IEffectExecutor, IEffectExecutor>? decorateExecutor = null
-        )
+        public ReferenceTckHarnessFactory(Func<IEffectExecutor, IEffectExecutor>? decorateExecutor = null)
         {
             this._decorateExecutor = decorateExecutor;
         }
 
-        public ITckHarness Create() =>
-            new ReferenceTckHarness(ReferenceAdapterHost.Create(_decorateExecutor));
+        public ITckHarness Create() => new ReferenceTckHarness(ReferenceAdapterHost.Create(_decorateExecutor));
     }
 
     public sealed class ReferenceTckHarness : ITckHarness
@@ -55,42 +52,21 @@ namespace SignalRouter.ReferenceAdapter
 
         public LogicalTime LogicalNow => _host.PumpHost.LogicalNow;
 
-        public void SimulateManagedInput(
-            RequestId request,
-            ISubmissionObserver observer,
-            bool asHuman
-        )
+        public void SimulateManagedInput(RequestId request, ISubmissionObserver observer, bool asHuman)
         {
-            _host.Ingress.SimulateManagedClick(
-                request,
-                observer,
-                asHuman ? ReferenceWorld.Human : ReferenceWorld.Agent,
-                asHuman ? Provenance.HumanDirected : Provenance.Automation
-            );
+            _host.Ingress.SimulateManagedClick(request, observer, asHuman ? ReferenceWorld.Human : ReferenceWorld.Agent, asHuman ? Provenance.HumanDirected : Provenance.Automation);
         }
 
         public void SimulateExternalMutation() => _host.Ingress.SimulateExternalMutation();
 
         public PublicationAnswer PublishCount(long count)
         {
-            return _host.Ingress.Publish(
-                new SourceDocument(
-                    ValueArray<NamedField>.From(
-                        new[] { new NamedField("count", FieldValue.Of(count)) }
-                    )
-                )
-            );
+            return _host.Ingress.Publish(new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(count)) })));
         }
 
         public PublicationAnswer PublishUndeclaredField()
         {
-            return _host.Ingress.Publish(
-                new SourceDocument(
-                    ValueArray<NamedField>.From(
-                        new[] { new NamedField("undeclared", FieldValue.Of(1L)) }
-                    )
-                )
-            );
+            return _host.Ingress.Publish(new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("undeclared", FieldValue.Of(1L)) })));
         }
 
         public int DriveFrames(int frames) => _host.PumpHost.DriveFrames(frames);
@@ -111,17 +87,12 @@ namespace SignalRouter.ReferenceAdapter
                 return ReferenceWorld.CountPredicate(2);
             }
 
-            throw new ArgumentException(
-                "Not a registered reference predicate: " + predicate,
-                nameof(predicate)
-            );
+            throw new ArgumentException("Not a registered reference predicate: " + predicate, nameof(predicate));
         }
 
-        public byte[] ReadArtifact(OperationId recording) =>
-            _host.ArtifactStore!.ReadAll(recording.Value, 8L * 1024 * 1024);
+        public byte[] ReadArtifact(OperationId recording) => _host.ArtifactStore!.ReadAll(recording.Value, 8L * 1024 * 1024);
 
-        public IReplayEnvironmentFactory ReplayEnvironments { get; } =
-            new ReferenceReplayEnvironmentFactory();
+        public IReplayEnvironmentFactory ReplayEnvironments { get; } = new ReferenceReplayEnvironmentFactory();
 
         public void TearDown() => _host.TearDown();
     }

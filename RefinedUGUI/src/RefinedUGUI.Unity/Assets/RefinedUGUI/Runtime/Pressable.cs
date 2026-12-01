@@ -3,12 +3,7 @@ using UnityEngine.EventSystems;
 
 namespace RefinedUGUI
 {
-    public class Pressable
-        : Interactable,
-            IPointerDownHandler,
-            IPointerUpHandler,
-            IPointerEnterHandler,
-            IPointerExitHandler
+    public class Pressable : Interactable, IPointerDownHandler, IPointerUpHandler, IPointerEnterHandler, IPointerExitHandler
     {
         public event Action<PointerEventData> Pressed;
 
@@ -59,10 +54,7 @@ namespace RefinedUGUI
             {
                 CancelPress();
 
-                if (
-                    EventSystem.current is { } eventSystem
-                    && eventSystem.currentSelectedGameObject == gameObject
-                )
+                if (EventSystem.current is { } eventSystem && eventSystem.currentSelectedGameObject == gameObject)
                 {
                     eventSystem.SetSelectedGameObject(null);
                 }

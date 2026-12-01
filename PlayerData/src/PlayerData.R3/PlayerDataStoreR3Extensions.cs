@@ -8,9 +8,6 @@ public static class PlayerDataStoreR3Extensions
     public static Observable<T> AsObservable<T>(this IDoc<T> store, bool replayCurrent = true)
         where T : class => new PlayerDataStoreObservable<T>(store, replayCurrent);
 
-    public static Observable<DocChange<T>> AsChangeObservable<T>(
-        this IDoc<T> store,
-        bool replayCurrent = false
-    )
+    public static Observable<DocChange<T>> AsChangeObservable<T>(this IDoc<T> store, bool replayCurrent = false)
         where T : class => new PlayerDataStoreChangeObservable<T>(store, replayCurrent);
 }

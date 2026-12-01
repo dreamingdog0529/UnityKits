@@ -21,9 +21,7 @@ namespace SceneScope
             PreserveOnPopDefault = preserveOnPopDefault;
         }
 
-        public bool Equals(LayerPolicy other) =>
-            PushBehavior == other.PushBehavior
-            && PreserveOnPopDefault == other.PreserveOnPopDefault;
+        public bool Equals(LayerPolicy other) => PushBehavior == other.PushBehavior && PreserveOnPopDefault == other.PreserveOnPopDefault;
 
         public override bool Equals(object obj) => obj is LayerPolicy other && Equals(other);
 

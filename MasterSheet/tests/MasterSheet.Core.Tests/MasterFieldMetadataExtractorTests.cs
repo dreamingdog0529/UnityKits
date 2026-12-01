@@ -12,10 +12,7 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_SampleMaster_ReturnsMetadataInColumnOrderWithAttributeValues()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(MetadataSampleMaster),
-            MetadataSampleMaster.ColumnNames
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(MetadataSampleMaster), MetadataSampleMaster.ColumnNames);
 
         Assert.That(result.Count, Is.EqualTo(MetadataSampleMaster.ColumnNames.Length));
         for (var i = 0; i < result.Count; i++)
@@ -32,21 +29,13 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_UnknownColumnName_Throws()
     {
-        Assert.Throws<ArgumentException>(() =>
-            MasterFieldMetadataExtractor.Extract(
-                typeof(MetadataSampleMaster),
-                new[] { "NoSuchProperty" }
-            )
-        );
+        Assert.Throws<ArgumentException>(() => MasterFieldMetadataExtractor.Extract(typeof(MetadataSampleMaster), new[] { "NoSuchProperty" }));
     }
 
     [Test]
     public void Extract_PropertyWithoutAttribute_ReturnsEmptyDescriptionAndExampleWithoutThrowing()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(RecordWithoutAttribute),
-            new[] { nameof(RecordWithoutAttribute.PlainField) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(RecordWithoutAttribute), new[] { nameof(RecordWithoutAttribute.PlainField) });
 
         Assert.That(result[0].Description, Is.EqualTo(string.Empty));
         Assert.That(result[0].Example, Is.EqualTo(string.Empty));
@@ -55,10 +44,7 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_SampleMaster_ReturnsExpectedPrimaryKeySecondaryKeyAndTypeLabel()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(MetadataSampleMaster),
-            MetadataSampleMaster.ColumnNames
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(MetadataSampleMaster), MetadataSampleMaster.ColumnNames);
 
         var idMetadata = Find(result, nameof(MetadataSampleMaster.Id));
         Assert.That(idMetadata.IsPrimaryKey, Is.True);
@@ -74,10 +60,7 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_EnumPropertyWithoutAttribute_ReturnsOneOfListValidationWithEnumNames()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(RecordWithValidationFields),
-            new[] { nameof(RecordWithValidationFields.Status) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(RecordWithValidationFields), new[] { nameof(RecordWithValidationFields.Status) });
 
         var validation = result[0].Validation;
         Assert.That(validation, Is.Not.Null);
@@ -90,10 +73,7 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_BoolPropertyWithoutAttribute_ReturnsBooleanValidation()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(RecordWithValidationFields),
-            new[] { nameof(RecordWithValidationFields.IsEnabled) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(RecordWithValidationFields), new[] { nameof(RecordWithValidationFields.IsEnabled) });
 
         var validation = result[0].Validation;
         Assert.That(validation, Is.Not.Null);
@@ -104,10 +84,7 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_DateTimePropertyWithoutAttribute_ReturnsDateIsValidValidation()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(RecordWithValidationFields),
-            new[] { nameof(RecordWithValidationFields.CreatedAt) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(RecordWithValidationFields), new[] { nameof(RecordWithValidationFields.CreatedAt) });
 
         var validation = result[0].Validation;
         Assert.That(validation, Is.Not.Null);
@@ -118,18 +95,12 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_PropertyWithRangeAttribute_ReturnsNumberBetweenValidationWithMinAndMax()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(RecordWithValidationFields),
-            new[] { nameof(RecordWithValidationFields.Score) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(RecordWithValidationFields), new[] { nameof(RecordWithValidationFields.Score) });
 
         var validation = result[0].Validation;
         Assert.That(validation, Is.Not.Null);
         Assert.That(validation!.Sources.Count, Is.EqualTo(1));
-        Assert.That(
-            validation.Sources[0].Kind,
-            Is.EqualTo(MasterFieldValidationKind.NumberBetween)
-        );
+        Assert.That(validation.Sources[0].Kind, Is.EqualTo(MasterFieldValidationKind.NumberBetween));
         Assert.That(validation.Sources[0].Min, Is.EqualTo(1));
         Assert.That(validation.Sources[0].Max, Is.EqualTo(10));
     }
@@ -137,10 +108,7 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_PropertyWithChoicesAttribute_ReturnsOneOfListValidationWithAttributeValues()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(RecordWithValidationFields),
-            new[] { nameof(RecordWithValidationFields.Grade) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(RecordWithValidationFields), new[] { nameof(RecordWithValidationFields.Grade) });
 
         var validation = result[0].Validation;
         Assert.That(validation, Is.Not.Null);
@@ -152,10 +120,7 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_PropertyWithPatternAttribute_ReturnsCustomRegexValidationWithPattern()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(RecordWithValidationFields),
-            new[] { nameof(RecordWithValidationFields.Code) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(RecordWithValidationFields), new[] { nameof(RecordWithValidationFields.Code) });
 
         var validation = result[0].Validation;
         Assert.That(validation, Is.Not.Null);
@@ -167,39 +132,25 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_EnumPropertyWithChoicesAttribute_Throws()
     {
-        Assert.Throws<ArgumentException>(() =>
-            MasterFieldMetadataExtractor.Extract(
-                typeof(RecordWithConflictingTypeDrivenAndExplicitAttribute),
-                new[] { nameof(RecordWithConflictingTypeDrivenAndExplicitAttribute.Status) }
-            )
-        );
+        Assert.Throws<ArgumentException>(() => MasterFieldMetadataExtractor.Extract(typeof(RecordWithConflictingTypeDrivenAndExplicitAttribute), new[] { nameof(RecordWithConflictingTypeDrivenAndExplicitAttribute.Status) }));
     }
 
     [Test]
     public void Extract_PropertyWithRangeAndPatternAttributes_ReturnsCombinedSourcesInCollectionOrder()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(RecordWithMultipleExplicitAttributes),
-            new[] { nameof(RecordWithMultipleExplicitAttributes.Value) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(RecordWithMultipleExplicitAttributes), new[] { nameof(RecordWithMultipleExplicitAttributes.Value) });
 
         var validation = result[0].Validation;
         Assert.That(validation, Is.Not.Null);
         Assert.That(validation!.Sources.Count, Is.EqualTo(2));
-        Assert.That(
-            validation.Sources[0].Kind,
-            Is.EqualTo(MasterFieldValidationKind.NumberBetween)
-        );
+        Assert.That(validation.Sources[0].Kind, Is.EqualTo(MasterFieldValidationKind.NumberBetween));
         Assert.That(validation.Sources[1].Kind, Is.EqualTo(MasterFieldValidationKind.CustomRegex));
     }
 
     [Test]
     public void Extract_PropertyWithRequiredAttribute_ReturnsSingleNotBlankSource()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(RecordWithKeyAndRequiredFields),
-            new[] { nameof(RecordWithKeyAndRequiredFields.RequiredNumber) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(RecordWithKeyAndRequiredFields), new[] { nameof(RecordWithKeyAndRequiredFields.RequiredNumber) });
 
         var validation = result[0].Validation;
         Assert.That(validation, Is.Not.Null);
@@ -210,10 +161,7 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_PrimaryKeyProperty_ReturnsSingleUniqueValueSource()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(RecordWithKeyAndRequiredFields),
-            new[] { nameof(RecordWithKeyAndRequiredFields.Id) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(RecordWithKeyAndRequiredFields), new[] { nameof(RecordWithKeyAndRequiredFields.Id) });
 
         var validation = result[0].Validation;
         Assert.That(validation, Is.Not.Null);
@@ -224,10 +172,7 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_SecondaryKeyPropertyWithoutNonUnique_ReturnsSingleUniqueValueSource()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(RecordWithKeyAndRequiredFields),
-            new[] { nameof(RecordWithKeyAndRequiredFields.UniqueCode) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(RecordWithKeyAndRequiredFields), new[] { nameof(RecordWithKeyAndRequiredFields.UniqueCode) });
 
         var validation = result[0].Validation;
         Assert.That(validation, Is.Not.Null);
@@ -238,10 +183,7 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_SecondaryKeyPropertyWithNonUnique_ReturnsNullValidation()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(RecordWithKeyAndRequiredFields),
-            new[] { nameof(RecordWithKeyAndRequiredFields.GroupCode) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(RecordWithKeyAndRequiredFields), new[] { nameof(RecordWithKeyAndRequiredFields.GroupCode) });
 
         Assert.That(result[0].Validation, Is.Null);
     }
@@ -249,10 +191,7 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_EnumPropertyWithHintAttribute_ReturnsOneOfListWithHint()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(RecordWithHintFields),
-            new[] { nameof(RecordWithHintFields.Status) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(RecordWithHintFields), new[] { nameof(RecordWithHintFields.Status) });
 
         var validation = result[0].Validation;
         Assert.That(validation, Is.Not.Null);
@@ -264,72 +203,41 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_HintAttributeWithoutValidationSource_Throws()
     {
-        Assert.Throws<ArgumentException>(() =>
-            MasterFieldMetadataExtractor.Extract(
-                typeof(RecordWithHintFields),
-                new[] { nameof(RecordWithHintFields.PlainNumber) }
-            )
-        );
+        Assert.Throws<ArgumentException>(() => MasterFieldMetadataExtractor.Extract(typeof(RecordWithHintFields), new[] { nameof(RecordWithHintFields.PlainNumber) }));
     }
 
     [Test]
     public void Extract_EnumPropertyWithRequiredAttribute_Throws()
     {
-        Assert.Throws<ArgumentException>(() =>
-            MasterFieldMetadataExtractor.Extract(
-                typeof(RecordWithUiKindConflicts),
-                new[] { nameof(RecordWithUiKindConflicts.RequiredStatus) }
-            )
-        );
+        Assert.Throws<ArgumentException>(() => MasterFieldMetadataExtractor.Extract(typeof(RecordWithUiKindConflicts), new[] { nameof(RecordWithUiKindConflicts.RequiredStatus) }));
     }
 
     [Test]
     public void Extract_ChoicesPropertyWithPrimaryKey_Throws()
     {
-        Assert.Throws<ArgumentException>(() =>
-            MasterFieldMetadataExtractor.Extract(
-                typeof(RecordWithUiKindConflicts),
-                new[] { nameof(RecordWithUiKindConflicts.KeyedChoice) }
-            )
-        );
+        Assert.Throws<ArgumentException>(() => MasterFieldMetadataExtractor.Extract(typeof(RecordWithUiKindConflicts), new[] { nameof(RecordWithUiKindConflicts.KeyedChoice) }));
     }
 
     [Test]
     public void Extract_SampleMaster_IdHasUniqueValueTypeHasOneOfListAndOthersHaveNullValidation()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(MetadataSampleMaster),
-            MetadataSampleMaster.ColumnNames
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(MetadataSampleMaster), MetadataSampleMaster.ColumnNames);
 
         var idValidation = Find(result, nameof(MetadataSampleMaster.Id)).Validation;
         Assert.That(idValidation, Is.Not.Null);
         Assert.That(idValidation!.Sources.Count, Is.EqualTo(1));
-        Assert.That(
-            idValidation.Sources[0].Kind,
-            Is.EqualTo(MasterFieldValidationKind.UniqueValue)
-        );
+        Assert.That(idValidation.Sources[0].Kind, Is.EqualTo(MasterFieldValidationKind.UniqueValue));
 
         var typeValidation = Find(result, nameof(MetadataSampleMaster.Type)).Validation;
         Assert.That(typeValidation, Is.Not.Null);
         Assert.That(typeValidation!.Sources.Count, Is.EqualTo(1));
-        Assert.That(
-            typeValidation.Sources[0].Kind,
-            Is.EqualTo(MasterFieldValidationKind.OneOfList)
-        );
+        Assert.That(typeValidation.Sources[0].Kind, Is.EqualTo(MasterFieldValidationKind.OneOfList));
 
         foreach (var metadata in result)
         {
-            if (
-                metadata.Name != nameof(MetadataSampleMaster.Id)
-                && metadata.Name != nameof(MetadataSampleMaster.Type)
-            )
+            if (metadata.Name != nameof(MetadataSampleMaster.Id) && metadata.Name != nameof(MetadataSampleMaster.Type))
             {
-                Assert.That(
-                    metadata.Validation,
-                    Is.Null,
-                    $"Column '{metadata.Name}' should have no validation."
-                );
+                Assert.That(metadata.Validation, Is.Null, $"Column '{metadata.Name}' should have no validation.");
             }
         }
     }
@@ -337,16 +245,7 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_PropertiesWithoutTypeDrivenOrExplicitValidation_ReturnsNullValidation()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(RecordWithValidationFields),
-            new[]
-            {
-                nameof(RecordWithValidationFields.PlainNumber),
-                nameof(RecordWithValidationFields.PlainText),
-                nameof(RecordWithValidationFields.NullableNumber),
-                nameof(RecordWithValidationFields.NumberList),
-            }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(RecordWithValidationFields), new[] { nameof(RecordWithValidationFields.PlainNumber), nameof(RecordWithValidationFields.PlainText), nameof(RecordWithValidationFields.NullableNumber), nameof(RecordWithValidationFields.NumberList) });
 
         foreach (var metadata in result)
         {
@@ -357,10 +256,7 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_PropertyWithMasterReferenceAttribute_ReturnsSingleReferenceSourceWithResolvedTableName()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(RefChildMaster),
-            new[] { nameof(RefChildMaster.ParentId) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(RefChildMaster), new[] { nameof(RefChildMaster.ParentId) });
 
         var validation = result[0].Validation;
         Assert.That(validation, Is.Not.Null);
@@ -372,12 +268,7 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_MasterReferenceTargetingNonMemoryTable_Throws()
     {
-        Assert.Throws<ArgumentException>(() =>
-            MasterFieldMetadataExtractor.Extract(
-                typeof(RecordReferencingNonMemoryTable),
-                new[] { nameof(RecordReferencingNonMemoryTable.TargetId) }
-            )
-        );
+        Assert.Throws<ArgumentException>(() => MasterFieldMetadataExtractor.Extract(typeof(RecordReferencingNonMemoryTable), new[] { nameof(RecordReferencingNonMemoryTable.TargetId) }));
     }
 
     // [PrimaryKey] が1つもない [MemoryTable] レコードは、コンパイルできるコードとしては作れません。
@@ -388,34 +279,19 @@ public class MasterFieldMetadataExtractorTests
     [Test]
     public void Extract_MasterReferenceTargetingRecordWithTwoPrimaryKeys_Throws()
     {
-        Assert.Throws<ArgumentException>(() =>
-            MasterFieldMetadataExtractor.Extract(
-                typeof(RecordReferencingTargetWithTwoPrimaryKeys),
-                new[] { nameof(RecordReferencingTargetWithTwoPrimaryKeys.TargetId) }
-            )
-        );
+        Assert.Throws<ArgumentException>(() => MasterFieldMetadataExtractor.Extract(typeof(RecordReferencingTargetWithTwoPrimaryKeys), new[] { nameof(RecordReferencingTargetWithTwoPrimaryKeys.TargetId) }));
     }
 
     [Test]
     public void Extract_MasterReferenceWithMismatchedKeyType_Throws()
     {
-        Assert.Throws<ArgumentException>(() =>
-            MasterFieldMetadataExtractor.Extract(
-                typeof(RecordReferencingTargetWithMismatchedKeyType),
-                new[] { nameof(RecordReferencingTargetWithMismatchedKeyType.TargetId) }
-            )
-        );
+        Assert.Throws<ArgumentException>(() => MasterFieldMetadataExtractor.Extract(typeof(RecordReferencingTargetWithMismatchedKeyType), new[] { nameof(RecordReferencingTargetWithMismatchedKeyType.TargetId) }));
     }
 
     [Test]
     public void Extract_MasterReferenceCombinedWithRequired_Throws()
     {
-        Assert.Throws<ArgumentException>(() =>
-            MasterFieldMetadataExtractor.Extract(
-                typeof(RecordWithReferenceAndRequired),
-                new[] { nameof(RecordWithReferenceAndRequired.TargetId) }
-            )
-        );
+        Assert.Throws<ArgumentException>(() => MasterFieldMetadataExtractor.Extract(typeof(RecordWithReferenceAndRequired), new[] { nameof(RecordWithReferenceAndRequired.TargetId) }));
     }
 
     static MasterFieldMetadata Find(IReadOnlyList<MasterFieldMetadata> metadata, string name)
@@ -453,13 +329,7 @@ public class MasterFieldMetadataExtractorTests
         [MasterDescription("Sample cost", Example = "1")]
         public int Cost { get; init; }
 
-        public static readonly string[] ColumnNames =
-        {
-            nameof(Id),
-            nameof(Name),
-            nameof(Type),
-            nameof(Cost),
-        };
+        public static readonly string[] ColumnNames = { nameof(Id), nameof(Name), nameof(Type), nameof(Cost) };
     }
 
     class RecordWithoutAttribute

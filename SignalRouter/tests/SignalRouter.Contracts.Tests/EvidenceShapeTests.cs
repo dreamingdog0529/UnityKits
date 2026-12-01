@@ -9,11 +9,7 @@ public sealed class EvidenceShapeTests
     {
         // 1行目です。「E2 + E4 で effectPermitted = false | 拒否、エフェクト前の
         // キャンセル、またはエフェクト前の証拠の失敗。エフェクトはゼロです」。
-        var facts = new EvidenceFixture()
-            .Open()
-            .Admit("r1")
-            .Terminal("r1", InteractionOutcome.Rejected)
-            .Build();
+        var facts = new EvidenceFixture().Open().Admit("r1").Terminal("r1", InteractionOutcome.Rejected).Build();
 
         var classification = EvidenceSemantics.ClassifyInteractions(facts)[0];
         Assert.That(classification.Shape, Is.EqualTo(InteractionShape.TerminalWithoutEffect));
@@ -26,12 +22,7 @@ public sealed class EvidenceShapeTests
     public void E2E3E4IsTheNormalReplayableShape()
     {
         // 2行目です。「E2 + E3 + E4 | エフェクトは許可されていて、ターミナルは分かっています」。
-        var facts = new EvidenceFixture()
-            .Open()
-            .Admit("r1")
-            .Permit("r1")
-            .Terminal("r1", InteractionOutcome.Succeeded)
-            .Build();
+        var facts = new EvidenceFixture().Open().Admit("r1").Permit("r1").Terminal("r1", InteractionOutcome.Succeeded).Build();
 
         var classification = EvidenceSemantics.ClassifyInteractions(facts)[0];
         Assert.That(classification.Shape, Is.EqualTo(InteractionShape.TerminalWithEffect));

@@ -34,11 +34,7 @@ namespace SceneScope
             _name = name;
         }
 
-        public string Name =>
-            _name
-            ?? throw new InvalidOperationException(
-                $"{nameof(SceneLayer)} is not initialized. Use {nameof(SceneLayer)}.{nameof(Screen)}, {nameof(SceneLayer)}.{nameof(Overlay)}, or construct with a name."
-            );
+        public string Name => _name ?? throw new InvalidOperationException($"{nameof(SceneLayer)} is not initialized. Use {nameof(SceneLayer)}.{nameof(Screen)}, {nameof(SceneLayer)}.{nameof(Overlay)}, or construct with a name.");
 
         public bool Equals(SceneLayer other) => _name == other._name;
 

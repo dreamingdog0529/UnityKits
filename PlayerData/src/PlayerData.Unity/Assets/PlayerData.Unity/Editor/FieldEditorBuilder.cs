@@ -23,16 +23,7 @@ namespace PlayerData.Unity.Editor
 
     public sealed class FieldRow
     {
-        internal FieldRow(
-            string memberName,
-            Type memberType,
-            FieldEditorKind kind,
-            string displayValue,
-            bool initialBool,
-            IReadOnlyList<string> enumChoices,
-            string enumValue,
-            string? hint
-        )
+        internal FieldRow(string memberName, Type memberType, FieldEditorKind kind, string displayValue, bool initialBool, IReadOnlyList<string> enumChoices, string enumValue, string? hint)
         {
             MemberName = memberName;
             MemberType = memberType;
@@ -78,25 +69,16 @@ namespace PlayerData.Unity.Editor
 
         private readonly JObject _root;
         private readonly List<FieldRow> _rows = new List<FieldRow>();
-        private readonly HashSet<string> _invalidMembers = new HashSet<string>(
-            StringComparer.Ordinal
-        );
+        private readonly HashSet<string> _invalidMembers = new HashSet<string>(StringComparer.Ordinal);
         private bool _dirty;
 
         private FieldEditorModel(JObject root, Type documentType)
         {
             _root = root;
-            JsonObjectContract contract = MemoryPackJsonConverter.ResolveObjectContract(
-                documentType
-            );
+            JsonObjectContract contract = MemoryPackJsonConverter.ResolveObjectContract(documentType);
             foreach (JsonProperty property in contract.Properties)
             {
-                if (
-                    property.Ignored
-                    || !property.Readable
-                    || property.PropertyName is null
-                    || property.PropertyType is null
-                )
+                if (property.Ignored || !property.Readable || property.PropertyName is null || property.PropertyType is null)
                     continue;
                 _rows.Add(CreateRow(property));
             }
@@ -111,12 +93,7 @@ namespace PlayerData.Unity.Editor
 
             JObject root;
             // DateParseHandling.None は MemoryPackJsonConverter に合わせています。日付っぽく見える文字列は、文字列のままにします。
-            using (
-                JsonTextReader reader = new JsonTextReader(new StringReader(json))
-                {
-                    DateParseHandling = DateParseHandling.None,
-                }
-            )
+            using (JsonTextReader reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None })
                 root = JObject.Load(reader);
             return new FieldEditorModel(root, documentType);
         }
@@ -184,61 +161,22 @@ namespace PlayerData.Unity.Editor
             {
                 case FieldEditorKind.Toggle:
                 {
-                    bool current =
-                        token is JValue boolValue
-                        && boolValue.Type == JTokenType.Boolean
-                        && (bool)boolValue;
-                    return new FieldRow(
-                        name,
-                        type,
-                        kind,
-                        current.ToString(),
-                        current,
-                        Array.Empty<string>(),
-                        string.Empty,
-                        hint: null
-                    );
+                    bool current = token is JValue boolValue && boolValue.Type == JTokenType.Boolean && (bool)boolValue;
+                    return new FieldRow(name, type, kind, current.ToString(), current, Array.Empty<string>(), string.Empty, hint: null);
                 }
                 case FieldEditorKind.Text:
                 case FieldEditorKind.Number:
-                    return new FieldRow(
-                        name,
-                        type,
-                        kind,
-                        TokenToText(token),
-                        initialBool: false,
-                        Array.Empty<string>(),
-                        string.Empty,
-                        hint: null
-                    );
+                    return new FieldRow(name, type, kind, TokenToText(token), initialBool: false, Array.Empty<string>(), string.Empty, hint: null);
                 case FieldEditorKind.Enum:
                 {
                     string current = EnumNameFromToken(type, token);
                     List<string> choices = new List<string>(Enum.GetNames(type));
                     if (!choices.Contains(current))
                         choices.Insert(0, current); // 保存されていた値が未定義です。構築で例外にならないよう、選べるままにしておきます
-                    return new FieldRow(
-                        name,
-                        type,
-                        kind,
-                        current,
-                        initialBool: false,
-                        choices,
-                        current,
-                        hint: null
-                    );
+                    return new FieldRow(name, type, kind, current, initialBool: false, choices, current, hint: null);
                 }
                 default:
-                    return new FieldRow(
-                        name,
-                        type,
-                        kind,
-                        Preview(token),
-                        initialBool: false,
-                        Array.Empty<string>(),
-                        string.Empty,
-                        JsonOnlyHint
-                    );
+                    return new FieldRow(name, type, kind, Preview(token), initialBool: false, Array.Empty<string>(), string.Empty, JsonOnlyHint);
             }
         }
 
@@ -366,9 +304,7 @@ namespace PlayerData.Unity.Editor
             if (token is null)
                 return string.Empty;
             string text = token.ToString(Formatting.None);
-            return text.Length <= PreviewMaxLength
-                ? text
-                : text.Substring(0, PreviewMaxLength) + "…";
+            return text.Length <= PreviewMaxLength ? text : text.Substring(0, PreviewMaxLength) + "…";
         }
 
         private FieldRow RequireRow(string memberName, FieldEditorKind kind)
@@ -381,15 +317,11 @@ namespace PlayerData.Unity.Editor
                 if (!string.Equals(row.MemberName, memberName, StringComparison.Ordinal))
                     continue;
                 if (row.Kind != kind)
-                    throw new InvalidOperationException(
-                        $"Member '{memberName}' is a {row.Kind} field, not {kind}."
-                    );
+                    throw new InvalidOperationException($"Member '{memberName}' is a {row.Kind} field, not {kind}.");
                 return row;
             }
 
-            throw new KeyNotFoundException(
-                $"No serializable member named '{memberName}' exists on this document."
-            );
+            throw new KeyNotFoundException($"No serializable member named '{memberName}' exists on this document.");
         }
     }
 
@@ -422,18 +354,9 @@ namespace PlayerData.Unity.Editor
         internal const string HintClassName = "playerdata-field-hint";
 
         private readonly FieldEditorModel _model;
-        private readonly Dictionary<string, Action<string>> _textSetters = new Dictionary<
-            string,
-            Action<string>
-        >(StringComparer.Ordinal);
-        private readonly Dictionary<string, Action<bool>> _toggleSetters = new Dictionary<
-            string,
-            Action<bool>
-        >(StringComparer.Ordinal);
-        private readonly Dictionary<string, Action<string>> _enumSetters = new Dictionary<
-            string,
-            Action<string>
-        >(StringComparer.Ordinal);
+        private readonly Dictionary<string, Action<string>> _textSetters = new Dictionary<string, Action<string>>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Action<bool>> _toggleSetters = new Dictionary<string, Action<bool>>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Action<string>> _enumSetters = new Dictionary<string, Action<string>>(StringComparer.Ordinal);
 
         internal FieldEditorView(FieldEditorModel model)
         {
@@ -461,25 +384,17 @@ namespace PlayerData.Unity.Editor
         // 切り離された要素（パネルがないもの）は ChangeEvent を送らないので、EditMode テストでは、コントロールに
         // つながっているのと同じハンドラーを直接動かします。
 
-        internal void SetTextForTests(string memberName, string text) =>
-            RequireSetter(_textSetters, memberName)(text);
+        internal void SetTextForTests(string memberName, string text) => RequireSetter(_textSetters, memberName)(text);
 
-        internal void SetToggleForTests(string memberName, bool value) =>
-            RequireSetter(_toggleSetters, memberName)(value);
+        internal void SetToggleForTests(string memberName, bool value) => RequireSetter(_toggleSetters, memberName)(value);
 
-        internal void SetEnumForTests(string memberName, string choice) =>
-            RequireSetter(_enumSetters, memberName)(choice);
+        internal void SetEnumForTests(string memberName, string choice) => RequireSetter(_enumSetters, memberName)(choice);
 
-        private static Action<T> RequireSetter<T>(
-            Dictionary<string, Action<T>> setters,
-            string memberName
-        )
+        private static Action<T> RequireSetter<T>(Dictionary<string, Action<T>> setters, string memberName)
         {
             if (setters.TryGetValue(memberName, out Action<T> setter))
                 return setter;
-            throw new KeyNotFoundException(
-                $"No editor of the requested kind exists for member '{memberName}'."
-            );
+            throw new KeyNotFoundException($"No editor of the requested kind exists for member '{memberName}'.");
         }
 
         private VisualElement BuildRow(FieldRow row)
@@ -515,9 +430,7 @@ namespace PlayerData.Unity.Editor
                 {
                     TextField number = new TextField(member) { value = row.DisplayValue };
                     number.name = FieldName(member);
-                    number.RegisterValueChangedCallback(e =>
-                        ApplyNumber(number, member, e.newValue)
-                    );
+                    number.RegisterValueChangedCallback(e => ApplyNumber(number, member, e.newValue));
                     _textSetters[member] = value =>
                     {
                         number.SetValueWithoutNotify(value);
@@ -529,11 +442,7 @@ namespace PlayerData.Unity.Editor
                 {
                     List<string> choices = new List<string>(row.EnumChoices);
                     int index = choices.IndexOf(row.EnumValue);
-                    DropdownField dropdown = new DropdownField(
-                        member,
-                        choices,
-                        index < 0 ? 0 : index
-                    );
+                    DropdownField dropdown = new DropdownField(member, choices, index < 0 ? 0 : index);
                     dropdown.name = FieldName(member);
                     dropdown.RegisterValueChangedCallback(e => ApplyEnum(member, e.newValue));
                     _enumSetters[member] = value =>
@@ -667,12 +576,7 @@ namespace PlayerData.Unity.Editor
             JObject dictionary;
             // DateParseHandling.None は FieldEditorModel と MemoryPackJsonConverter に合わせています。日付っぽく
             // 見える文字列は文字列のままにし、手を入れていないエントリがそのまま往復できるようにします。
-            using (
-                JsonTextReader reader = new JsonTextReader(new StringReader(json))
-                {
-                    DateParseHandling = DateParseHandling.None,
-                }
-            )
+            using (JsonTextReader reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None })
                 dictionary = JObject.Load(reader);
 
             Root = new VisualElement();
@@ -698,8 +602,7 @@ namespace PlayerData.Unity.Editor
                 // 構築できない entity には、追加するためのテンプレートがありません。ボタンは見えるままにしておきますが、
                 // 無効にしておき、エントリの追加は JSON タブからしてもらいます。
                 _addButton.SetEnabled(false);
-                _addButton.tooltip =
-                    $"Cannot create a default {ViewerDisplayNames.ShortTypeName(entityType)}.";
+                _addButton.tooltip = $"Cannot create a default {ViewerDisplayNames.ShortTypeName(entityType)}.";
             }
 
             Root.Add(_addButton);
@@ -764,19 +667,13 @@ namespace PlayerData.Unity.Editor
         internal FieldEditorView EntryViewForTests(string key)
         {
             Entry entry = RequireEntry(key);
-            return entry.View
-                ?? throw new InvalidOperationException(
-                    $"Collection entry '{key}' has no editable fields."
-                );
+            return entry.View ?? throw new InvalidOperationException($"Collection entry '{key}' has no editable fields.");
         }
 
         internal FieldEditorModel EntryModelForTests(string key)
         {
             Entry entry = RequireEntry(key);
-            return entry.Model
-                ?? throw new InvalidOperationException(
-                    $"Collection entry '{key}' has no editable fields."
-                );
+            return entry.Model ?? throw new InvalidOperationException($"Collection entry '{key}' has no editable fields.");
         }
 
         internal void AddEntryForTests() => AddEntry();
@@ -828,22 +725,11 @@ namespace PlayerData.Unity.Editor
                 Label preview = new Label(value is null ? "null" : value.ToString(Formatting.None));
                 preview.style.marginLeft = EntryIndent;
                 section.Add(preview);
-                entry = new Entry(
-                    key,
-                    model: null,
-                    view: null,
-                    value ?? JValue.CreateNull(),
-                    section,
-                    header,
-                    duplicateWarning
-                );
+                entry = new Entry(key, model: null, view: null, value ?? JValue.CreateNull(), section, header, duplicateWarning);
             }
             else
             {
-                FieldEditorModel model = FieldEditorModel.Create(
-                    entityJson.ToString(Formatting.Indented),
-                    _entityType
-                );
+                FieldEditorModel model = FieldEditorModel.Create(entityJson.ToString(Formatting.Indented), _entityType);
                 FieldEditorView view = new FieldEditorView(model);
                 view.Changed += OnEntryChanged;
                 view.Root.style.marginLeft = EntryIndent;
@@ -852,10 +738,7 @@ namespace PlayerData.Unity.Editor
                 entry = new Entry(key, model, view, value, section, header, duplicateWarning);
             }
 
-            Button remove = new Button(() => RemoveEntry(entry))
-            {
-                text = ViewerDisplayNames.RemoveEntryLabel,
-            };
+            Button remove = new Button(() => RemoveEntry(entry)) { text = ViewerDisplayNames.RemoveEntryLabel };
             remove.name = RemoveButtonName;
             headerRow.Add(remove);
             return entry;
@@ -903,12 +786,8 @@ namespace PlayerData.Unity.Editor
             Dictionary<string, int> counts = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (Entry entry in _entries)
             {
-                entry.DerivedKey = entry.Model is not null
-                    ? DeriveKey(entry.Model)
-                    : entry.OriginalKey;
-                counts[entry.DerivedKey] = counts.TryGetValue(entry.DerivedKey, out int count)
-                    ? count + 1
-                    : 1;
+                entry.DerivedKey = entry.Model is not null ? DeriveKey(entry.Model) : entry.OriginalKey;
+                counts[entry.DerivedKey] = counts.TryGetValue(entry.DerivedKey, out int count) ? count + 1 : 1;
             }
 
             _hasDuplicate = false;
@@ -922,11 +801,9 @@ namespace PlayerData.Unity.Editor
             _emptyLabel.style.display = _entries.Count == 0 ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
-        private string DeriveKey(FieldEditorModel model) =>
-            _keyMemberName is null ? string.Empty : KeyString(model.GetMemberToken(_keyMemberName));
+        private string DeriveKey(FieldEditorModel model) => _keyMemberName is null ? string.Empty : KeyString(model.GetMemberToken(_keyMemberName));
 
-        private string DeriveKey(JObject entityJson) =>
-            _keyMemberName is null ? string.Empty : KeyString(entityJson[_keyMemberName]);
+        private string DeriveKey(JObject entityJson) => _keyMemberName is null ? string.Empty : KeyString(entityJson[_keyMemberName]);
 
         private static string KeyString(JToken? token)
         {
@@ -952,14 +829,7 @@ namespace PlayerData.Unity.Editor
                 long max = -1;
                 foreach (string key in existing)
                 {
-                    if (
-                        long.TryParse(
-                            key,
-                            NumberStyles.Integer,
-                            CultureInfo.InvariantCulture,
-                            out long parsed
-                        )
-                    )
+                    if (long.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed))
                         max = Math.Max(max, parsed);
                 }
 
@@ -1000,11 +870,7 @@ namespace PlayerData.Unity.Editor
         // キーの導出と追加が無効になります（その場合、エントリは元のキーのままです）。
         private static string? ResolveKeyMemberJsonName(Type entityType)
         {
-            const BindingFlags declaredInstance =
-                BindingFlags.Instance
-                | BindingFlags.Public
-                | BindingFlags.NonPublic
-                | BindingFlags.DeclaredOnly;
+            const BindingFlags declaredInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
             string? memberName = null;
             foreach (PropertyInfo property in entityType.GetProperties(declaredInstance))
@@ -1033,14 +899,10 @@ namespace PlayerData.Unity.Editor
 
             try
             {
-                JsonObjectContract contract = MemoryPackJsonConverter.ResolveObjectContract(
-                    entityType
-                );
+                JsonObjectContract contract = MemoryPackJsonConverter.ResolveObjectContract(entityType);
                 foreach (JsonProperty property in contract.Properties)
                 {
-                    if (
-                        string.Equals(property.UnderlyingName, memberName, StringComparison.Ordinal)
-                    )
+                    if (string.Equals(property.UnderlyingName, memberName, StringComparison.Ordinal))
                         return property.PropertyName ?? memberName;
                 }
             }
@@ -1054,9 +916,7 @@ namespace PlayerData.Unity.Editor
 
         private static string? TryBuildDefaultEntityJson(Type entityType)
         {
-            return ViewerDisplayNames.TryCreateDefaultJson(entityType, out string json, out _)
-                ? json
-                : null;
+            return ViewerDisplayNames.TryCreateDefaultJson(entityType, out string json, out _) ? json : null;
         }
 
         private void RaiseChanged() => Changed?.Invoke();
@@ -1066,15 +926,7 @@ namespace PlayerData.Unity.Editor
             private readonly Label _header;
             private readonly Label _duplicateWarning;
 
-            public Entry(
-                string originalKey,
-                FieldEditorModel? model,
-                FieldEditorView? view,
-                JToken rawValue,
-                VisualElement section,
-                Label header,
-                Label duplicateWarning
-            )
+            public Entry(string originalKey, FieldEditorModel? model, FieldEditorView? view, JToken rawValue, VisualElement section, Label header, Label duplicateWarning)
             {
                 OriginalKey = originalKey;
                 DerivedKey = originalKey;

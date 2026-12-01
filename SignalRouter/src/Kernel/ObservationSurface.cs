@@ -12,14 +12,10 @@ namespace SignalRouter.Kernel
 
     public sealed class PinnedSnapshot
     {
-        public PinnedSnapshot(
-            ObservationSnapshot snapshot,
-            ObservationMaterialization materialization
-        )
+        public PinnedSnapshot(ObservationSnapshot snapshot, ObservationMaterialization materialization)
         {
             Snapshot = snapshot ?? throw new ArgumentNullException(nameof(snapshot));
-            Materialization = materialization
-                ?? throw new ArgumentNullException(nameof(materialization));
+            Materialization = materialization ?? throw new ArgumentNullException(nameof(materialization));
             Lookup = new MaterializationLookup(materialization);
         }
 

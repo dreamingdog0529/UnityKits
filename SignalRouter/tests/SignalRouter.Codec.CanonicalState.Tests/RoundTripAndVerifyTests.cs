@@ -12,11 +12,7 @@ public sealed class RoundTripAndVerifyTests
     private static ObservationMaterialization RoundTrip(ObservationMaterialization original)
     {
         var encoded = _codec.Encode(original);
-        return _codec.Decode(
-            encoded.CopyPayload(),
-            original.Basis.Incarnation,
-            original.Basis.Revision
-        );
+        return _codec.Decode(encoded.CopyPayload(), original.Basis.Incarnation, original.Basis.Revision);
     }
 
     [Test]
@@ -34,28 +30,8 @@ public sealed class RoundTripAndVerifyTests
     [Test]
     public void EveryValueKindRoundTrips()
     {
-        var source = new MaterializedSource(
-            new StateSourceKey("s"),
-            new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)),
-            ValueArray<NamedField>.From(
-                new[]
-                {
-                    new NamedField("b", FieldValue.Of(true)),
-                    new NamedField("f", FieldValue.Of(-123.456)),
-                    new NamedField("i", FieldValue.Of(-9007199254740993L)),
-                    new NamedField("n", FieldValue.Null),
-                    new NamedField("s", FieldValue.Of("text-\U0001F600")),
-                }
-            ),
-            ValueArray<string>.Empty,
-            omission: null
-        );
-        var original = new ObservationMaterialization(
-            CodecFixtures.Basis(),
-            ValueArray<MaterializedNode>.Empty,
-            ValueArray<MaterializedSource>.From(new[] { source }),
-            CompletenessMap.Complete
-        );
+        var source = new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ValueArray<NamedField>.From(new[] { new NamedField("b", FieldValue.Of(true)), new NamedField("f", FieldValue.Of(-123.456)), new NamedField("i", FieldValue.Of(-9007199254740993L)), new NamedField("n", FieldValue.Null), new NamedField("s", FieldValue.Of("text-\U0001F600")) }), ValueArray<string>.Empty, omission: null);
+        var original = new ObservationMaterialization(CodecFixtures.Basis(), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.From(new[] { source }), CompletenessMap.Complete);
 
         Assert.That(RoundTrip(original).Sources, Is.EqualTo(original.Sources));
     }
@@ -63,33 +39,7 @@ public sealed class RoundTripAndVerifyTests
     [Test]
     public void OmittedSourcesAndRootTruncationRoundTrip()
     {
-        var original = new ObservationMaterialization(
-            CodecFixtures.Basis(),
-            ValueArray<MaterializedNode>.Empty,
-            ValueArray<MaterializedSource>.From(
-                new[]
-                {
-                    new MaterializedSource(
-                        new StateSourceKey("s"),
-                        new StateSourceContractRef(
-                            new StateSourceContractId("s"),
-                            new ContractVersion(1, 0)
-                        ),
-                        ValueArray<NamedField>.Empty,
-                        ValueArray<string>.From(_source),
-                        CompletenessReason.Stale
-                    ),
-                }
-            ),
-            CompletenessMap.From(
-                new[]
-                {
-                    new CompletenessEntry(new FieldPath("sources/s"), CompletenessReason.Stale),
-                },
-                maxEntries: 2,
-                rootTruncated: true
-            )
-        );
+        var original = new ObservationMaterialization(CodecFixtures.Basis(), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.From(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ValueArray<NamedField>.Empty, ValueArray<string>.From(_source), CompletenessReason.Stale) }), CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("sources/s"), CompletenessReason.Stale) }, maxEntries: 2, rootTruncated: true));
         var decoded = RoundTrip(original);
 
         Assert.That(decoded.Sources, Is.EqualTo(original.Sources));
@@ -101,16 +51,8 @@ public sealed class RoundTripAndVerifyTests
     public void DecodeReencodesToTheIdenticalBytes()
     {
         var encoded = _codec.Encode(CodecFixtures.Representative());
-        var decoded = _codec.Decode(
-            encoded.CopyPayload(),
-            CodecFixtures._incarnation,
-            CodecFixtures._revision
-        );
-        Assert.That(
-            _codec.Encode(decoded).CopyPayload(),
-            Is.EqualTo(encoded.CopyPayload()),
-            "Encode(Decode(b)) == b holds by construction"
-        );
+        var decoded = _codec.Decode(encoded.CopyPayload(), CodecFixtures._incarnation, CodecFixtures._revision);
+        Assert.That(_codec.Encode(decoded).CopyPayload(), Is.EqualTo(encoded.CopyPayload()), "Encode(Decode(b)) == b holds by construction");
     }
 
     [Test]
@@ -119,11 +61,7 @@ public sealed class RoundTripAndVerifyTests
         // タプルが時間についての権威です（ADR 0012）。同じペイロードでも、参照するカットが渡す
         // incarnation やリビジョンのもとでデコードされます。
         var encoded = _codec.Encode(CodecFixtures.Minimal());
-        var later = _codec.Decode(
-            encoded.CopyPayload(),
-            new RuntimeIncarnationId("incarnation-9"),
-            new SourceRevision(42)
-        );
+        var later = _codec.Decode(encoded.CopyPayload(), new RuntimeIncarnationId("incarnation-9"), new SourceRevision(42));
 
         Assert.That(later.Basis.Incarnation, Is.EqualTo(new RuntimeIncarnationId("incarnation-9")));
         Assert.That(later.Basis.Revision, Is.EqualTo(new SourceRevision(42)));
@@ -141,11 +79,7 @@ public sealed class RoundTripAndVerifyTests
         {
             var tampered = encoded.CopyPayload();
             tampered[offset] ^= 0x01;
-            Assert.That(
-                CanonicalStateCodec.Verify(encoded.Id, tampered),
-                Is.False,
-                $"a flip at offset {offset} must fail verification"
-            );
+            Assert.That(CanonicalStateCodec.Verify(encoded.Id, tampered), Is.False, $"a flip at offset {offset} must fail verification");
         }
     }
 
@@ -155,16 +89,8 @@ public sealed class RoundTripAndVerifyTests
         var encoded = _codec.Encode(CodecFixtures.Minimal());
         var payload = encoded.CopyPayload();
 
-        Assert.That(
-            CanonicalStateCodec.Verify(new ContentId("sha512", 1, encoded.Id.Digest), payload),
-            Is.False,
-            "a foreign algorithm never verifies, it answers false"
-        );
-        Assert.That(
-            CanonicalStateCodec.Verify(new ContentId("sha256", 2, encoded.Id.Digest), payload),
-            Is.False,
-            "a foreign representation version answers false"
-        );
+        Assert.That(CanonicalStateCodec.Verify(new ContentId("sha512", 1, encoded.Id.Digest), payload), Is.False, "a foreign algorithm never verifies, it answers false");
+        Assert.That(CanonicalStateCodec.Verify(new ContentId("sha256", 2, encoded.Id.Digest), payload), Is.False, "a foreign representation version answers false");
         Assert.That(CanonicalStateCodec.Verify(default, payload), Is.False);
         AssertEx.Throws<ArgumentNullException>(() => CanonicalStateCodec.Verify(encoded.Id, null!));
     }
@@ -181,11 +107,7 @@ public sealed class RoundTripAndVerifyTests
         Assert.That(third.Id, Is.EqualTo(first.Id));
         Assert.That(second.Id, Is.Not.EqualTo(first.Id));
         AssertEx.Throws<ArgumentNullException>(() => codec.Encode(null!));
-        AssertEx.Throws<ArgumentNullException>(() =>
-            codec.Decode(null!, CodecFixtures._incarnation, CodecFixtures._revision)
-        );
-        AssertEx.Throws<ArgumentException>(() =>
-            codec.Decode(first.CopyPayload(), default, CodecFixtures._revision)
-        );
+        AssertEx.Throws<ArgumentNullException>(() => codec.Decode(null!, CodecFixtures._incarnation, CodecFixtures._revision));
+        AssertEx.Throws<ArgumentException>(() => codec.Decode(first.CopyPayload(), default, CodecFixtures._revision));
     }
 }

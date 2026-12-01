@@ -27,14 +27,7 @@ namespace System.Runtime.CompilerServices
     }
 
     /// <summary>required メンバーのためにコンパイラが必要とする属性。</summary>
-    [AttributeUsage(
-        AttributeTargets.Class
-            | AttributeTargets.Struct
-            | AttributeTargets.Field
-            | AttributeTargets.Property,
-        AllowMultiple = false,
-        Inherited = false
-    )]
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Field | AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
     [EditorBrowsable(EditorBrowsableState.Never)]
     public sealed class RequiredMemberAttribute : Attribute { }
 

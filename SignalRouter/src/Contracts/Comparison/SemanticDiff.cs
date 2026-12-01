@@ -28,20 +28,14 @@ namespace SignalRouter.Contracts
 
             if (value.Length > MaxPathLength)
             {
-                throw new ArgumentException(
-                    $"A diff path must not exceed {MaxPathLength} characters.",
-                    parameterName
-                );
+                throw new ArgumentException($"A diff path must not exceed {MaxPathLength} characters.", parameterName);
             }
 
             foreach (var character in value)
             {
                 if (char.IsControl(character))
                 {
-                    throw new ArgumentException(
-                        "A diff path must not contain control characters.",
-                        parameterName
-                    );
+                    throw new ArgumentException("A diff path must not contain control characters.", parameterName);
                 }
             }
 
@@ -56,25 +50,14 @@ namespace SignalRouter.Contracts
 
         public string Actual { get; }
 
-        public bool Equals(SemanticDiffEntry? other) =>
-            other != null
-            && string.Equals(Path, other.Path, StringComparison.Ordinal)
-            && string.Equals(DetailCode, other.DetailCode, StringComparison.Ordinal)
-            && string.Equals(Recorded, other.Recorded, StringComparison.Ordinal)
-            && string.Equals(Actual, other.Actual, StringComparison.Ordinal);
+        public bool Equals(SemanticDiffEntry? other) => other != null && string.Equals(Path, other.Path, StringComparison.Ordinal) && string.Equals(DetailCode, other.DetailCode, StringComparison.Ordinal) && string.Equals(Recorded, other.Recorded, StringComparison.Ordinal) && string.Equals(Actual, other.Actual, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => Equals(obj as SemanticDiffEntry);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes(
-                StringComparer.Ordinal.GetHashCode(Path),
-                StringComparer.Ordinal.GetHashCode(DetailCode)
-            );
-            hash = ContractGrammar.CombineHashes(
-                hash,
-                StringComparer.Ordinal.GetHashCode(Recorded)
-            );
+            var hash = ContractGrammar.CombineHashes(StringComparer.Ordinal.GetHashCode(Path), StringComparer.Ordinal.GetHashCode(DetailCode));
+            hash = ContractGrammar.CombineHashes(hash, StringComparer.Ordinal.GetHashCode(Recorded));
             return ContractGrammar.CombineHashes(hash, StringComparer.Ordinal.GetHashCode(Actual));
         }
     }

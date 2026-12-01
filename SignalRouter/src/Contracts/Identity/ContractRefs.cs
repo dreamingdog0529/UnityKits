@@ -8,10 +8,7 @@ namespace SignalRouter.Contracts
         {
             if (id.IsDefault)
             {
-                throw new ArgumentException(
-                    "Contract reference requires a non-default id.",
-                    nameof(id)
-                );
+                throw new ArgumentException("Contract reference requires a non-default id.", nameof(id));
             }
 
             Id = id;
@@ -24,22 +21,17 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => Id.IsDefault;
 
-        public bool Equals(CapabilityContractRef other) =>
-            Id.Equals(other.Id) && Version.Equals(other.Version);
+        public bool Equals(CapabilityContractRef other) => Id.Equals(other.Id) && Version.Equals(other.Version);
 
-        public override bool Equals(object? obj) =>
-            obj is CapabilityContractRef other && Equals(other);
+        public override bool Equals(object? obj) => obj is CapabilityContractRef other && Equals(other);
 
-        public override int GetHashCode() =>
-            ContractGrammar.CombineHashes(Id.GetHashCode(), Version.GetHashCode());
+        public override int GetHashCode() => ContractGrammar.CombineHashes(Id.GetHashCode(), Version.GetHashCode());
 
         public override string ToString() => IsDefault ? "(default)" : $"{Id}@{Version}";
 
-        public static bool operator ==(CapabilityContractRef left, CapabilityContractRef right) =>
-            left.Equals(right);
+        public static bool operator ==(CapabilityContractRef left, CapabilityContractRef right) => left.Equals(right);
 
-        public static bool operator !=(CapabilityContractRef left, CapabilityContractRef right) =>
-            !left.Equals(right);
+        public static bool operator !=(CapabilityContractRef left, CapabilityContractRef right) => !left.Equals(right);
     }
 
     public readonly struct CompletionProfileRef : IEquatable<CompletionProfileRef>
@@ -48,10 +40,7 @@ namespace SignalRouter.Contracts
         {
             if (id.IsDefault)
             {
-                throw new ArgumentException(
-                    "Contract reference requires a non-default id.",
-                    nameof(id)
-                );
+                throw new ArgumentException("Contract reference requires a non-default id.", nameof(id));
             }
 
             Id = id;
@@ -64,22 +53,17 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => Id.IsDefault;
 
-        public bool Equals(CompletionProfileRef other) =>
-            Id.Equals(other.Id) && Version.Equals(other.Version);
+        public bool Equals(CompletionProfileRef other) => Id.Equals(other.Id) && Version.Equals(other.Version);
 
-        public override bool Equals(object? obj) =>
-            obj is CompletionProfileRef other && Equals(other);
+        public override bool Equals(object? obj) => obj is CompletionProfileRef other && Equals(other);
 
-        public override int GetHashCode() =>
-            ContractGrammar.CombineHashes(Id.GetHashCode(), Version.GetHashCode());
+        public override int GetHashCode() => ContractGrammar.CombineHashes(Id.GetHashCode(), Version.GetHashCode());
 
         public override string ToString() => IsDefault ? "(default)" : $"{Id}@{Version}";
 
-        public static bool operator ==(CompletionProfileRef left, CompletionProfileRef right) =>
-            left.Equals(right);
+        public static bool operator ==(CompletionProfileRef left, CompletionProfileRef right) => left.Equals(right);
 
-        public static bool operator !=(CompletionProfileRef left, CompletionProfileRef right) =>
-            !left.Equals(right);
+        public static bool operator !=(CompletionProfileRef left, CompletionProfileRef right) => !left.Equals(right);
     }
 
     public readonly struct ViewContractRef : IEquatable<ViewContractRef>
@@ -88,10 +72,7 @@ namespace SignalRouter.Contracts
         {
             if (id.IsDefault)
             {
-                throw new ArgumentException(
-                    "Contract reference requires a non-default id.",
-                    nameof(id)
-                );
+                throw new ArgumentException("Contract reference requires a non-default id.", nameof(id));
             }
 
             Id = id;
@@ -104,21 +85,17 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => Id.IsDefault;
 
-        public bool Equals(ViewContractRef other) =>
-            Id.Equals(other.Id) && Version.Equals(other.Version);
+        public bool Equals(ViewContractRef other) => Id.Equals(other.Id) && Version.Equals(other.Version);
 
         public override bool Equals(object? obj) => obj is ViewContractRef other && Equals(other);
 
-        public override int GetHashCode() =>
-            ContractGrammar.CombineHashes(Id.GetHashCode(), Version.GetHashCode());
+        public override int GetHashCode() => ContractGrammar.CombineHashes(Id.GetHashCode(), Version.GetHashCode());
 
         public override string ToString() => IsDefault ? "(default)" : $"{Id}@{Version}";
 
-        public static bool operator ==(ViewContractRef left, ViewContractRef right) =>
-            left.Equals(right);
+        public static bool operator ==(ViewContractRef left, ViewContractRef right) => left.Equals(right);
 
-        public static bool operator !=(ViewContractRef left, ViewContractRef right) =>
-            !left.Equals(right);
+        public static bool operator !=(ViewContractRef left, ViewContractRef right) => !left.Equals(right);
     }
 
     public readonly struct StateSourceContractRef : IEquatable<StateSourceContractRef>
@@ -127,10 +104,7 @@ namespace SignalRouter.Contracts
         {
             if (id.IsDefault)
             {
-                throw new ArgumentException(
-                    "Contract reference requires a non-default id.",
-                    nameof(id)
-                );
+                throw new ArgumentException("Contract reference requires a non-default id.", nameof(id));
             }
 
             Id = id;
@@ -143,22 +117,17 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => Id.IsDefault;
 
-        public bool Equals(StateSourceContractRef other) =>
-            Id.Equals(other.Id) && Version.Equals(other.Version);
+        public bool Equals(StateSourceContractRef other) => Id.Equals(other.Id) && Version.Equals(other.Version);
 
-        public override bool Equals(object? obj) =>
-            obj is StateSourceContractRef other && Equals(other);
+        public override bool Equals(object? obj) => obj is StateSourceContractRef other && Equals(other);
 
-        public override int GetHashCode() =>
-            ContractGrammar.CombineHashes(Id.GetHashCode(), Version.GetHashCode());
+        public override int GetHashCode() => ContractGrammar.CombineHashes(Id.GetHashCode(), Version.GetHashCode());
 
         public override string ToString() => IsDefault ? "(default)" : $"{Id}@{Version}";
 
-        public static bool operator ==(StateSourceContractRef left, StateSourceContractRef right) =>
-            left.Equals(right);
+        public static bool operator ==(StateSourceContractRef left, StateSourceContractRef right) => left.Equals(right);
 
-        public static bool operator !=(StateSourceContractRef left, StateSourceContractRef right) =>
-            !left.Equals(right);
+        public static bool operator !=(StateSourceContractRef left, StateSourceContractRef right) => !left.Equals(right);
     }
 
     public readonly struct PredicateContractRef : IEquatable<PredicateContractRef>
@@ -167,10 +136,7 @@ namespace SignalRouter.Contracts
         {
             if (id.IsDefault)
             {
-                throw new ArgumentException(
-                    "Contract reference requires a non-default id.",
-                    nameof(id)
-                );
+                throw new ArgumentException("Contract reference requires a non-default id.", nameof(id));
             }
 
             Id = id;
@@ -183,22 +149,17 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => Id.IsDefault;
 
-        public bool Equals(PredicateContractRef other) =>
-            Id.Equals(other.Id) && Version.Equals(other.Version);
+        public bool Equals(PredicateContractRef other) => Id.Equals(other.Id) && Version.Equals(other.Version);
 
-        public override bool Equals(object? obj) =>
-            obj is PredicateContractRef other && Equals(other);
+        public override bool Equals(object? obj) => obj is PredicateContractRef other && Equals(other);
 
-        public override int GetHashCode() =>
-            ContractGrammar.CombineHashes(Id.GetHashCode(), Version.GetHashCode());
+        public override int GetHashCode() => ContractGrammar.CombineHashes(Id.GetHashCode(), Version.GetHashCode());
 
         public override string ToString() => IsDefault ? "(default)" : $"{Id}@{Version}";
 
-        public static bool operator ==(PredicateContractRef left, PredicateContractRef right) =>
-            left.Equals(right);
+        public static bool operator ==(PredicateContractRef left, PredicateContractRef right) => left.Equals(right);
 
-        public static bool operator !=(PredicateContractRef left, PredicateContractRef right) =>
-            !left.Equals(right);
+        public static bool operator !=(PredicateContractRef left, PredicateContractRef right) => !left.Equals(right);
     }
 
     public readonly struct ReplayComparisonProfileRef : IEquatable<ReplayComparisonProfileRef>
@@ -207,10 +168,7 @@ namespace SignalRouter.Contracts
         {
             if (id.IsDefault)
             {
-                throw new ArgumentException(
-                    "Contract reference requires a non-default id.",
-                    nameof(id)
-                );
+                throw new ArgumentException("Contract reference requires a non-default id.", nameof(id));
             }
 
             Id = id;
@@ -223,25 +181,16 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => Id.IsDefault;
 
-        public bool Equals(ReplayComparisonProfileRef other) =>
-            Id.Equals(other.Id) && Version.Equals(other.Version);
+        public bool Equals(ReplayComparisonProfileRef other) => Id.Equals(other.Id) && Version.Equals(other.Version);
 
-        public override bool Equals(object? obj) =>
-            obj is ReplayComparisonProfileRef other && Equals(other);
+        public override bool Equals(object? obj) => obj is ReplayComparisonProfileRef other && Equals(other);
 
-        public override int GetHashCode() =>
-            ContractGrammar.CombineHashes(Id.GetHashCode(), Version.GetHashCode());
+        public override int GetHashCode() => ContractGrammar.CombineHashes(Id.GetHashCode(), Version.GetHashCode());
 
         public override string ToString() => IsDefault ? "(default)" : $"{Id}@{Version}";
 
-        public static bool operator ==(
-            ReplayComparisonProfileRef left,
-            ReplayComparisonProfileRef right
-        ) => left.Equals(right);
+        public static bool operator ==(ReplayComparisonProfileRef left, ReplayComparisonProfileRef right) => left.Equals(right);
 
-        public static bool operator !=(
-            ReplayComparisonProfileRef left,
-            ReplayComparisonProfileRef right
-        ) => !left.Equals(right);
+        public static bool operator !=(ReplayComparisonProfileRef left, ReplayComparisonProfileRef right) => !left.Equals(right);
     }
 }

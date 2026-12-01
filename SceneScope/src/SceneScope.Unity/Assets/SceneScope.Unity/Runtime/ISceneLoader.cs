@@ -16,10 +16,6 @@ namespace SceneScope
     /// </summary>
     internal interface ISceneLoader
     {
-        UniTask<ILoadedScene> LoadAsync(
-            SceneReference scene,
-            IInstaller paramInstaller,
-            IProgress<float> progress
-        );
+        UniTask<ILoadedScene> LoadAsync(SceneReference scene, IInstaller paramInstaller, IProgress<float> progress);
     }
 }

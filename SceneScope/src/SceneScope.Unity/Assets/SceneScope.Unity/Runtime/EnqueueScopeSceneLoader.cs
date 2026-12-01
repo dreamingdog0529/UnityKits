@@ -27,11 +27,7 @@ namespace SceneScope
             _root = root ?? throw new ArgumentNullException(nameof(root));
         }
 
-        public async UniTask<ILoadedScene> LoadAsync(
-            SceneReference scene,
-            IInstaller paramInstaller,
-            IProgress<float> progress
-        )
+        public async UniTask<ILoadedScene> LoadAsync(SceneReference scene, IInstaller paramInstaller, IProgress<float> progress)
         {
             using (LifetimeScope.EnqueueParent(_root))
             using (LifetimeScope.Enqueue(paramInstaller))

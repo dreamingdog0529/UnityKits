@@ -71,19 +71,12 @@ public static class CsvIO
             sb.AppendLine(string.Join(",", cells));
         }
 
-        File.WriteAllText(
-            path,
-            sb.ToString(),
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
-        );
+        File.WriteAllText(path, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 
     public static void WriteHeaderOnly(string path, IReadOnlyList<string> headers)
     {
-        WriteTable(
-            path,
-            new SheetTable(Path.GetFileNameWithoutExtension(path), headers, Array.Empty<SheetRow>())
-        );
+        WriteTable(path, new SheetTable(Path.GetFileNameWithoutExtension(path), headers, Array.Empty<SheetRow>()));
     }
 
     public static IReadOnlyList<string> ParseLine(string line)

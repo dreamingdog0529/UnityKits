@@ -17,13 +17,7 @@ namespace SignalRouter.Adapter.Unity
 
         protected virtual GatewayOptions CreateOptions()
         {
-            return new GatewayOptions
-            {
-                Port = _port,
-                ConnectionFilePath = string.IsNullOrEmpty(_connectionFileName)
-                    ? null
-                    : Path.Combine(Application.persistentDataPath, _connectionFileName),
-            };
+            return new GatewayOptions { Port = _port, ConnectionFilePath = string.IsNullOrEmpty(_connectionFileName) ? null : Path.Combine(Application.persistentDataPath, _connectionFileName) };
         }
 
         private void Start()

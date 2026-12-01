@@ -7,10 +7,7 @@ namespace PlayerData.VitalRouter;
 
 public static class PlayerDataCollectionVitalRouterExtensions
 {
-    public static IDisposable PublishChangesTo<TKey, T>(
-        this IBag<TKey, T> collection,
-        ICommandPublisher publisher
-    )
+    public static IDisposable PublishChangesTo<TKey, T>(this IBag<TKey, T> collection, ICommandPublisher publisher)
         where TKey : notnull
         where T : class => new Subscription<TKey, T>(collection, publisher);
 
@@ -34,8 +31,7 @@ public static class PlayerDataCollectionVitalRouterExtensions
             collection.Changed += OnChanged;
         }
 
-        private void OnChanged(BagChange<TKey, T> change) =>
-            _publisher.PublishAsync(new PlayerDataCollectionChangedCommand<TKey, T>(change));
+        private void OnChanged(BagChange<TKey, T> change) => _publisher.PublishAsync(new PlayerDataCollectionChangedCommand<TKey, T>(change));
 
         public void Dispose()
         {

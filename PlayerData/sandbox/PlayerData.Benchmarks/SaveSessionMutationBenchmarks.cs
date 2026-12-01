@@ -41,12 +41,8 @@ public class SaveSessionMutationBenchmarks
 
         _suppressedSession = new SaveSession(new InMemorySaveBackend());
         _suppressedSession.DirtyChanged += static _ => { };
-        _suppressedProfile = _suppressedSession.AddDocument("profile", () =>
-            new PlayerProfile(1, "Hero", 0)
-        );
-        _suppressedItems = _suppressedSession.AddCollection<string, InventoryItem>("items", i =>
-            i.ItemId
-        );
+        _suppressedProfile = _suppressedSession.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
+        _suppressedItems = _suppressedSession.AddCollection<string, InventoryItem>("items", i => i.ItemId);
         _suppressedItems.Upsert(new InventoryItem("item0", 0));
         _suppressScope = _suppressedSession.SuppressNotifications();
     }

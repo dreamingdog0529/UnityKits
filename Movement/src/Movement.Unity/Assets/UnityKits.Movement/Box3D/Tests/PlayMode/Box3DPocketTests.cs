@@ -94,11 +94,7 @@ namespace UnityKits.Movement.Box3D.Tests
             motor.Move(new Vector2(0f, -1f));
             yield return Box3DScene.WaitSteps(150);
 
-            Assert.That(
-                motor.transform.position.z,
-                Is.LessThan(-0.5f),
-                "両脇の縁が段差以下なら、挟まっても横へ抜けられること"
-            );
+            Assert.That(motor.transform.position.z, Is.LessThan(-0.5f), "両脇の縁が段差以下なら、挟まっても横へ抜けられること");
             Assert.That(motor.IsGrounded, Is.True);
         }
 
@@ -140,11 +136,7 @@ namespace UnityKits.Movement.Box3D.Tests
             motor.Move(Vector2.up);
             yield return Box3DScene.WaitSteps(150);
 
-            Assert.That(
-                motor.transform.position.z,
-                Is.GreaterThan(2.6f),
-                "南へ抜けられるなら、北へも同じく抜けられること"
-            );
+            Assert.That(motor.transform.position.z, Is.GreaterThan(2.6f), "南へ抜けられるなら、北へも同じく抜けられること");
             Assert.That(motor.IsGrounded, Is.True);
         }
 
@@ -158,11 +150,7 @@ namespace UnityKits.Movement.Box3D.Tests
             motor.Move(Vector2.left);
             yield return Box3DScene.WaitSteps(150);
 
-            Assert.That(
-                motor.transform.position.x,
-                Is.LessThan(9.6f),
-                "東の縁を越えられるなら、西の縁も越えられること"
-            );
+            Assert.That(motor.transform.position.x, Is.LessThan(9.6f), "東の縁を越えられるなら、西の縁も越えられること");
             Assert.That(motor.IsGrounded, Is.True);
         }
     }

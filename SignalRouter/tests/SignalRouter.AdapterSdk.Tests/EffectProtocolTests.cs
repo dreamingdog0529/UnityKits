@@ -11,14 +11,8 @@ public sealed class EffectProtocolTests
     {
         Assert.That(SdkTestData.Permit(), Is.EqualTo(SdkTestData.Permit()));
         Assert.That(SdkTestData.Permit(nonce: 2), Is.Not.EqualTo(SdkTestData.Permit(nonce: 1)));
-        Assert.That(
-            new EffectPermitToken(SdkTestData.Request("r1"), new RuntimeIncarnationId("other"), 1),
-            Is.Not.EqualTo(SdkTestData.Permit()),
-            "a token is incarnation-scoped; stale-incarnation tokens never match"
-        );
-        AssertEx.Throws<ArgumentException>(() =>
-            _ = new EffectPermitToken(default, SdkTestData.Incarnation, 1)
-        );
+        Assert.That(new EffectPermitToken(SdkTestData.Request("r1"), new RuntimeIncarnationId("other"), 1), Is.Not.EqualTo(SdkTestData.Permit()), "a token is incarnation-scoped; stale-incarnation tokens never match");
+        AssertEx.Throws<ArgumentException>(() => _ = new EffectPermitToken(default, SdkTestData.Incarnation, 1));
     }
 
     [Test]
@@ -52,73 +46,28 @@ public sealed class EffectProtocolTests
     public void AnAdoptedEffectCannotCancelBeforeEffect()
     {
         // 許可が出る前のキャンセルは、実行役まで届きません（kernel-execution.md §8）。
-        AssertEx.Throws<ArgumentException>(() =>
-            EffectResolution.Cancelled(CancellationPhase.BeforeEffect, "Honored")
-        );
+        AssertEx.Throws<ArgumentException>(() => EffectResolution.Cancelled(CancellationPhase.BeforeEffect, "Honored"));
     }
 
     [Test]
     public void CompletionsBindAPermitAndOrderedContinuations()
     {
-        var completion = new EffectCompletion(
-            SdkTestData.Permit(),
-            EffectResolution.Succeeded(SdkTestData.Completion),
-            ValueArray<ContinuationRequest>.From(
-                new[]
-                {
-                    new ContinuationRequest(
-                        SdkTestData.Capability,
-                        TargetReference.ForKey(new AuthorKey("save")),
-                        InvocationPayload.Empty
-                    ),
-                }
-            )
-        );
+        var completion = new EffectCompletion(SdkTestData.Permit(), EffectResolution.Succeeded(SdkTestData.Completion), ValueArray<ContinuationRequest>.From(new[] { new ContinuationRequest(SdkTestData.Capability, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) }));
         Assert.That(completion.Continuations.Count, Is.EqualTo(1));
 
-        var withoutContinuations = new EffectCompletion(
-            SdkTestData.Permit(),
-            EffectResolution.Faulted(new FaultCode("AppFault"))
-        );
-        Assert.That(
-            withoutContinuations.Continuations,
-            Is.EqualTo(ValueArray<ContinuationRequest>.Empty)
-        );
+        var withoutContinuations = new EffectCompletion(SdkTestData.Permit(), EffectResolution.Faulted(new FaultCode("AppFault")));
+        Assert.That(withoutContinuations.Continuations, Is.EqualTo(ValueArray<ContinuationRequest>.Empty));
 
-        AssertEx.Throws<ArgumentException>(() =>
-            _ = new EffectCompletion(default, EffectResolution.Faulted(new FaultCode("AppFault")))
-        );
+        AssertEx.Throws<ArgumentException>(() => _ = new EffectCompletion(default, EffectResolution.Faulted(new FaultCode("AppFault"))));
     }
 
     [Test]
     public void EffectRequestsRequireEveryComponent()
     {
-        var request = new EffectRequest(
-            SdkTestData.Invocation,
-            InvocationPayload.Empty,
-            SdkTestData.Node(1),
-            SdkTestData.Permit(),
-            SdkTestData.Applied
-        );
+        var request = new EffectRequest(SdkTestData.Invocation, InvocationPayload.Empty, SdkTestData.Node(1), SdkTestData.Permit(), SdkTestData.Applied);
         Assert.That(request.Profile, Is.EqualTo(SdkTestData.Applied));
 
-        AssertEx.Throws<ArgumentException>(() =>
-            _ = new EffectRequest(
-                SdkTestData.Invocation,
-                InvocationPayload.Empty,
-                default,
-                SdkTestData.Permit(),
-                SdkTestData.Applied
-            )
-        );
-        AssertEx.Throws<ArgumentException>(() =>
-            _ = new EffectRequest(
-                SdkTestData.Invocation,
-                InvocationPayload.Empty,
-                SdkTestData.Node(1),
-                default,
-                SdkTestData.Applied
-            )
-        );
+        AssertEx.Throws<ArgumentException>(() => _ = new EffectRequest(SdkTestData.Invocation, InvocationPayload.Empty, default, SdkTestData.Permit(), SdkTestData.Applied));
+        AssertEx.Throws<ArgumentException>(() => _ = new EffectRequest(SdkTestData.Invocation, InvocationPayload.Empty, SdkTestData.Node(1), default, SdkTestData.Applied));
     }
 }

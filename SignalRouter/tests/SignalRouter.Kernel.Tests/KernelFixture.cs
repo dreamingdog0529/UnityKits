@@ -27,17 +27,14 @@ internal sealed class RecordingObserver : ISubmissionObserver
 
     public void OnAccepted(RequestId request) => Accepted.Add(request);
 
-    public void OnRejected(RequestId request, RejectionReason reason) =>
-        Rejected.Add((request, reason));
+    public void OnRejected(RequestId request, RejectionReason reason) => Rejected.Add((request, reason));
 }
 
 internal sealed class RecordingWaitObserver : IWaitObserver
 {
-    internal List<(OperationId Operation, PredicateResolution Resolution)> Resolutions { get; } =
-        new();
+    internal List<(OperationId Operation, PredicateResolution Resolution)> Resolutions { get; } = new();
 
-    public void OnResolved(OperationId operation, PredicateResolution resolution) =>
-        Resolutions.Add((operation, resolution));
+    public void OnResolved(OperationId operation, PredicateResolution resolution) => Resolutions.Add((operation, resolution));
 }
 
 internal sealed class RecordingAssertionObserver : IAssertionObserver
@@ -59,40 +56,18 @@ internal sealed class TestCanonicalStateCodec : ICanonicalStateCodec
     {
         var text = new System.Text.StringBuilder();
         var basis = materialization.Basis;
-        text.Append(basis.Incarnation)
-            .Append('|')
-            .Append(basis.Revision.Value)
-            .Append('|')
-            .Append(basis.View)
-            .Append('|')
-            .Append(basis.Domain)
-            .Append('|')
-            .Append(basis.Scope)
-            .Append('\n');
+        text.Append(basis.Incarnation).Append('|').Append(basis.Revision.Value).Append('|').Append(basis.View).Append('|').Append(basis.Domain).Append('|').Append(basis.Scope).Append('\n');
         foreach (var node in materialization.Nodes)
         {
-            text.Append("n:")
-                .Append(node.Key.Value)
-                .Append('|')
-                .Append(node.Role)
-                .Append('|')
-                .Append(node.Parent?.Value ?? "-")
-                .Append('|')
-                .Append(node.VisibleChildCount);
+            text.Append("n:").Append(node.Key.Value).Append('|').Append(node.Role).Append('|').Append(node.Parent?.Value ?? "-").Append('|').Append(node.VisibleChildCount);
             foreach (var attribute in node.Attributes)
             {
-                text.Append('|')
-                    .Append(attribute.Name)
-                    .Append('=')
-                    .Append(attribute.Redacted ? "<redacted>" : attribute.Value.ToString());
+                text.Append('|').Append(attribute.Name).Append('=').Append(attribute.Redacted ? "<redacted>" : attribute.Value.ToString());
             }
 
             foreach (var capability in node.Capabilities)
             {
-                text.Append('|')
-                    .Append(capability.Contract)
-                    .Append(':')
-                    .Append(capability.Available);
+                text.Append('|').Append(capability.Contract).Append(':').Append(capability.Available);
             }
 
             text.Append('\n');
@@ -100,10 +75,7 @@ internal sealed class TestCanonicalStateCodec : ICanonicalStateCodec
 
         foreach (var source in materialization.Sources)
         {
-            text.Append("s:")
-                .Append(source.Key.Value)
-                .Append('|')
-                .Append(source.Omission?.ToString() ?? "-");
+            text.Append("s:").Append(source.Key.Value).Append('|').Append(source.Omission?.ToString() ?? "-");
             foreach (var field in source.Fields)
             {
                 text.Append('|').Append(field.Name).Append('=').Append(field.Value.ToString());
@@ -128,10 +100,7 @@ internal sealed class TestCanonicalStateCodec : ICanonicalStateCodec
             digest[i] = (byte)(hash >> (8 * i));
         }
 
-        return new CanonicalStateResult(
-            new ContentId("fnv1a64", 1, DigestValue.From(digest)),
-            payload
-        );
+        return new CanonicalStateResult(new ContentId("fnv1a64", 1, DigestValue.From(digest)), payload);
     }
 }
 
@@ -141,11 +110,9 @@ internal sealed class RecordingSnapshotObserver : ISnapshotObserver
 
     internal List<(OperationId Operation, string Reason)> Refused { get; } = new();
 
-    public void OnPinned(OperationId operation, PinnedSnapshot snapshot) =>
-        Pinned.Add((operation, snapshot));
+    public void OnPinned(OperationId operation, PinnedSnapshot snapshot) => Pinned.Add((operation, snapshot));
 
-    public void OnRefused(OperationId operation, string reasonCode) =>
-        Refused.Add((operation, reasonCode));
+    public void OnRefused(OperationId operation, string reasonCode) => Refused.Add((operation, reasonCode));
 }
 
 internal sealed class ScriptedExecutor : IEffectExecutor
@@ -169,8 +136,7 @@ internal sealed class ScriptedExecutor : IEffectExecutor
 
     internal Action<EffectRequest>? OnExecute { get; set; }
 
-    internal IEffectCompletionSink Sink =>
-        _sink ?? throw new InvalidOperationException("Not attached.");
+    internal IEffectCompletionSink Sink => _sink ?? throw new InvalidOperationException("Not attached.");
 
     public void Attach(IEffectCompletionSink completionSink) => _sink = completionSink;
 
@@ -190,10 +156,7 @@ internal sealed class ScriptedExecutor : IEffectExecutor
 
     public void RequestCancel(EffectPermitToken permit) => CancelRequests.Add(permit);
 
-    internal void CompleteLast(
-        EffectResolution resolution,
-        ValueArray<ContinuationRequest>? continuations = null
-    )
+    internal void CompleteLast(EffectResolution resolution, ValueArray<ContinuationRequest>? continuations = null)
     {
         Sink.ReportCompletion(new EffectCompletion(Requests[^1].Permit, resolution, continuations));
     }
@@ -210,26 +173,14 @@ internal sealed class KernelFixture
     internal static readonly SecurityDomainId _humanDomain = new("human-domain");
     internal static readonly SecurityDomainId _recordDomain = new("record-domain");
 
-    internal static readonly Principal _agent = new(
-        Principal.WellKnownKinds.AgentSession,
-        "agent-1"
-    );
+    internal static readonly Principal _agent = new(Principal.WellKnownKinds.AgentSession, "agent-1");
     internal static readonly Principal _human = new(Principal.WellKnownKinds.LocalUser, "user-1");
 
-    internal static readonly CapabilityContractRef _invoke = new(
-        new CapabilityContractId("Invoke"),
-        new ContractVersion(1, 0)
-    );
+    internal static readonly CapabilityContractRef _invoke = new(new CapabilityContractId("Invoke"), new ContractVersion(1, 0));
 
-    internal static readonly CompletionProfileRef _applied = new(
-        new CompletionProfileId("Applied"),
-        new ContractVersion(1, 0)
-    );
+    internal static readonly CompletionProfileRef _applied = new(new CompletionProfileId("Applied"), new ContractVersion(1, 0));
 
-    internal static readonly PredicateContractRef _labelExists = new(
-        new PredicateContractId("labelExists"),
-        new ContractVersion(1, 0)
-    );
+    internal static readonly PredicateContractRef _labelExists = new(new PredicateContractId("labelExists"), new ContractVersion(1, 0));
 
     internal ManualClock Clock { get; } = new();
 
@@ -241,155 +192,23 @@ internal sealed class KernelFixture
 
     internal long LogicalNow { get; set; } = 100;
 
-    internal KernelFixture(
-        int mutationCapacity = 256,
-        int pendingCapacity = 4096,
-        int terminalCapacity = 4096,
-        long terminalRetention = 300,
-        int traceCapacity = 8192,
-        int perSourcePending = 16,
-        PredicateDefinition? invokePrecondition = null,
-        PredicateDefinition? invokePostcondition = null,
-        ArgumentSchema? invokeSchema = null,
-        CompletionProfileRef? invokeProfile = null,
-        IEvidenceCoordinator? coordinator = null,
-        int observationBudgetBytes = 256 * 1024,
-        int observationBudgetNodes = 2048,
-        int maxPinnedSnapshots = 32,
-        int maxObservationFieldBytes = 4096,
-        ICanonicalStateCodec? codec = null,
-        int stateStoreMaxBlobBytes = 1024 * 1024,
-        long stateStoreMaxTotalBytes = 64L * 1024 * 1024,
-        int timelineRetentionEntries = 128,
-        long timelineRetentionBytes = 8L * 1024 * 1024,
-        bool start = true
-    )
+    internal KernelFixture(int mutationCapacity = 256, int pendingCapacity = 4096, int terminalCapacity = 4096, long terminalRetention = 300, int traceCapacity = 8192, int perSourcePending = 16, PredicateDefinition? invokePrecondition = null, PredicateDefinition? invokePostcondition = null, ArgumentSchema? invokeSchema = null, CompletionProfileRef? invokeProfile = null, IEvidenceCoordinator? coordinator = null, int observationBudgetBytes = 256 * 1024, int observationBudgetNodes = 2048, int maxPinnedSnapshots = 32, int maxObservationFieldBytes = 4096, ICanonicalStateCodec? codec = null, int stateStoreMaxBlobBytes = 1024 * 1024, long stateStoreMaxTotalBytes = 64L * 1024 * 1024, int timelineRetentionEntries = 128, long timelineRetentionBytes = 8L * 1024 * 1024, bool start = true)
     {
-        var options = new KernelOptions(
-            Clock,
-            new byte[] { 1, 2, 3, 4 },
-            ValueArray<PrincipalDomainBinding>.From(
-                new[]
-                {
-                    new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, _agentDomain),
-                    new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, _humanDomain),
-                    new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, _recordDomain),
-                }
-            ),
-            _recordDomain,
-            mailboxMutationCapacity: mutationCapacity,
-            recoveryIndexPendingCapacity: pendingCapacity,
-            recoveryIndexTerminalCapacity: terminalCapacity,
-            recoveryIndexTerminalRetentionLogicalTime: terminalRetention,
-            traceRingCapacity: traceCapacity,
-            sourcePublicationPendingPerSource: perSourcePending,
-            observationBudgetBytes: observationBudgetBytes,
-            observationBudgetNodes: observationBudgetNodes,
-            maxPinnedSnapshots: maxPinnedSnapshots,
-            maxObservationFieldBytes: maxObservationFieldBytes,
-            canonicalStateCodec: codec,
-            stateStoreMaxBlobBytes: stateStoreMaxBlobBytes,
-            stateStoreMaxTotalBytes: stateStoreMaxTotalBytes,
-            timelineRetentionEntries: timelineRetentionEntries,
-            timelineRetentionBytes: timelineRetentionBytes
-        );
-        Runtime = new KernelRuntime(
-            new RuntimeIncarnationId("incarnation-1"),
-            options,
-            coordinator
-        );
+        var options = new KernelOptions(Clock, new byte[] { 1, 2, 3, 4 }, ValueArray<PrincipalDomainBinding>.From(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, _agentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, _humanDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, _recordDomain) }), _recordDomain, mailboxMutationCapacity: mutationCapacity, recoveryIndexPendingCapacity: pendingCapacity, recoveryIndexTerminalCapacity: terminalCapacity, recoveryIndexTerminalRetentionLogicalTime: terminalRetention, traceRingCapacity: traceCapacity, sourcePublicationPendingPerSource: perSourcePending, observationBudgetBytes: observationBudgetBytes, observationBudgetNodes: observationBudgetNodes, maxPinnedSnapshots: maxPinnedSnapshots, maxObservationFieldBytes: maxObservationFieldBytes, canonicalStateCodec: codec, stateStoreMaxBlobBytes: stateStoreMaxBlobBytes, stateStoreMaxTotalBytes: stateStoreMaxTotalBytes, timelineRetentionEntries: timelineRetentionEntries, timelineRetentionBytes: timelineRetentionBytes);
+        Runtime = new KernelRuntime(new RuntimeIncarnationId("incarnation-1"), options, coordinator);
 
-        var visibleToAll = new ExposurePolicy(
-            ValueArray<SecurityDomainId>.From(new[] { _agentDomain, _humanDomain, _recordDomain })
-        );
+        var visibleToAll = new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { _agentDomain, _humanDomain, _recordDomain }));
 
-        Runtime.Bootstrap.RegisterCapabilityContract(
-            new CapabilityContractDescriptor(
-                _invoke,
-                invokeSchema ?? ArgumentSchema.Empty,
-                invokePrecondition,
-                invokeProfile ?? _applied,
-                invokePostcondition
-            )
-        );
+        Runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(_invoke, invokeSchema ?? ArgumentSchema.Empty, invokePrecondition, invokeProfile ?? _applied, invokePostcondition));
 
-        SaveNode = Runtime.Bootstrap.RegisterNode(
-            new NodeRegistration(
-                new AuthorKey("save"),
-                NodeRole.Button,
-                parent: null,
-                ValueArray<NodeAttribute>.From(
-                    new[]
-                    {
-                        new NodeAttribute("label", FieldValue.Of("Save"), Sensitivity.Standard),
-                    }
-                ),
-                ValueArray<CapabilityDeclaration>.From(
-                    new[] { new CapabilityDeclaration(_invoke, initiallyAvailable: true) }
-                ),
-                visibleToAll
-            )
-        );
+        SaveNode = Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("save"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Save"), Sensitivity.Standard) }), ValueArray<CapabilityDeclaration>.From(new[] { new CapabilityDeclaration(_invoke, initiallyAvailable: true) }), visibleToAll));
 
         // 登録はされているけれど隠れているノードです。公開は既定では拒否されます。
-        Runtime.Bootstrap.RegisterNode(
-            new NodeRegistration(
-                new AuthorKey("secret"),
-                NodeRole.Button,
-                parent: null,
-                ValueArray<NodeAttribute>.Empty,
-                ValueArray<CapabilityDeclaration>.From(
-                    new[] { new CapabilityDeclaration(_invoke, initiallyAvailable: true) }
-                ),
-                ExposurePolicy.Hidden
-            )
-        );
+        Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("secret"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.From(new[] { new CapabilityDeclaration(_invoke, initiallyAvailable: true) }), ExposurePolicy.Hidden));
 
-        Runtime.Bootstrap.RegisterStateSource(
-            new StateSourceRegistration(
-                new StateSourceKey("inventory"),
-                new StateSourceContractDescriptor(
-                    new StateSourceContractRef(
-                        new StateSourceContractId("inventory"),
-                        new ContractVersion(1, 0)
-                    ),
-                    ValueArray<SourceFieldSchema>.From(
-                        new[]
-                        {
-                            new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard),
-                            new SourceFieldSchema(
-                                "secret",
-                                FieldType.String,
-                                Sensitivity.Sensitive
-                            ),
-                        }
-                    ),
-                    agentVisible: true,
-                    recordVisible: true,
-                    maxDocumentBytes: 4096
-                ),
-                StateSourceClass.RevisionBound
-            )
-        );
+        Runtime.Bootstrap.RegisterStateSource(new StateSourceRegistration(new StateSourceKey("inventory"), new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ValueArray<SourceFieldSchema>.From(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard), new SourceFieldSchema("secret", FieldType.String, Sensitivity.Sensitive) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.RevisionBound));
 
-        Runtime.Bootstrap.RegisterPredicateContract(
-            _labelExists,
-            new PredicateDefinition(
-                ValueArray<PredicateClause>.From(
-                    new[]
-                    {
-                        new PredicateClause(
-                            new ClauseId("c0"),
-                            new ComparisonExpression(
-                                new FieldPath("nodes/save/attributes/label"),
-                                ComparisonOperator.Eq,
-                                PredicateOperand.Of("Saved")
-                            )
-                        ),
-                    }
-                )
-            )
-        );
+        Runtime.Bootstrap.RegisterPredicateContract(_labelExists, new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Saved"))) })));
 
         if (start)
         {
@@ -397,43 +216,16 @@ internal sealed class KernelFixture
         }
     }
 
-    internal RecordingObserver Submit(
-        string request,
-        string targetKey = "save",
-        Principal? principal = null,
-        Provenance provenance = Provenance.Automation,
-        InvocationPayload? payload = null
-    )
+    internal RecordingObserver Submit(string request, string targetKey = "save", Principal? principal = null, Provenance provenance = Provenance.Automation, InvocationPayload? payload = null)
     {
         var observer = new RecordingObserver();
-        Runtime.Ingress.Submit(
-            new IntentSubmission(
-                new RequestId(request),
-                _invoke,
-                TargetReference.ForKey(new AuthorKey(targetKey)),
-                payload ?? InvocationPayload.Empty,
-                new IdentityEnvelope(
-                    principal ?? _agent,
-                    IngressPath.InProcessApi,
-                    provenance,
-                    Causality.Root()
-                ),
-                observer
-            )
-        );
+        Runtime.Ingress.Submit(new IntentSubmission(new RequestId(request), _invoke, TargetReference.ForKey(new AuthorKey(targetKey)), payload ?? InvocationPayload.Empty, new IdentityEnvelope(principal ?? _agent, IngressPath.InProcessApi, provenance, Causality.Root()), observer));
         return observer;
     }
 
     internal PumpReport Pump(int maxTurns = 64)
     {
-        return Runtime.Pump(
-            new PumpBudget(
-                maxTurns,
-                deadline: long.MaxValue,
-                new LogicalTime(LogicalNow),
-                FramePhase.Update
-            )
-        );
+        return Runtime.Pump(new PumpBudget(maxTurns, deadline: long.MaxValue, new LogicalTime(LogicalNow), FramePhase.Update));
     }
 
     internal void PumpUntilIdle(int maxPumps = 16)
@@ -450,18 +242,14 @@ internal sealed class KernelFixture
         throw new InvalidOperationException("The kernel did not become idle.");
     }
 
-    internal QueryAnswer Query(string request, Principal? principal = null) =>
-        Runtime.Queries.Query(new RequestId(request), principal ?? _agent);
+    internal QueryAnswer Query(string request, Principal? principal = null) => Runtime.Queries.Query(new RequestId(request), principal ?? _agent);
 
     internal List<string> TraceKinds()
     {
         var kinds = new List<string>();
         foreach (var semanticEvent in Runtime.Trace.Snapshot())
         {
-            kinds.Add(
-                semanticEvent.Kind.Value
-                    + (semanticEvent.DetailCode == null ? "" : ":" + semanticEvent.DetailCode)
-            );
+            kinds.Add(semanticEvent.Kind.Value + (semanticEvent.DetailCode == null ? "" : ":" + semanticEvent.DetailCode));
         }
 
         return kinds;
@@ -469,17 +257,7 @@ internal sealed class KernelFixture
 
     internal void PublishInventory(long count, EventCausation? causation = null)
     {
-        var answer = Runtime.Ingress.PublishSourceDocument(
-            new SourcePublication(
-                new StateSourceKey("inventory"),
-                new SourceDocument(
-                    ValueArray<NamedField>.From(
-                        new[] { new NamedField("count", FieldValue.Of(count)) }
-                    )
-                ),
-                causation ?? EventCausation.None
-            )
-        );
+        var answer = Runtime.Ingress.PublishSourceDocument(new SourcePublication(new StateSourceKey("inventory"), new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(count)) })), causation ?? EventCausation.None));
         Assert.That(answer, Is.EqualTo(PublicationAnswer.Accepted));
     }
 }

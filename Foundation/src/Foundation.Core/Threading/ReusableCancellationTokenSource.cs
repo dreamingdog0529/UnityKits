@@ -21,8 +21,7 @@ namespace Foundation.Threading
     public sealed class ReusableCancellationTokenSource : IDisposable
     {
         private readonly object _lock = new object();
-        private readonly List<CancellationTokenSource> _retiredSources =
-            new List<CancellationTokenSource>();
+        private readonly List<CancellationTokenSource> _retiredSources = new List<CancellationTokenSource>();
         private CancellationTokenSource _source = new CancellationTokenSource();
         private bool _disposed;
 

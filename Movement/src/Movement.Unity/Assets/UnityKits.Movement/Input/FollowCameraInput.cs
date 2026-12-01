@@ -91,9 +91,7 @@ namespace UnityKits.Movement.Input
 
             _followCamera.YawDegrees += delta.x * LookSpeed;
             var pitchDelta = (InvertPitch ? -delta.y : delta.y) * LookSpeed;
-            _followCamera.PitchDegrees = FollowCameraMath.ClampPitch(
-                _followCamera.PitchDegrees + pitchDelta
-            );
+            _followCamera.PitchDegrees = FollowCameraMath.ClampPitch(_followCamera.PitchDegrees + pitchDelta);
         }
 
         internal void ApplyZoom(float value)
@@ -103,9 +101,7 @@ namespace UnityKits.Movement.Input
                 return;
             }
 
-            _followCamera.Distance = FollowCameraMath.ClampDistance(
-                _followCamera.Distance - value * ZoomSpeed
-            );
+            _followCamera.Distance = FollowCameraMath.ClampDistance(_followCamera.Distance - value * ZoomSpeed);
         }
     }
 }

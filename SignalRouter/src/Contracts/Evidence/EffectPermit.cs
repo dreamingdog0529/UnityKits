@@ -4,30 +4,17 @@ namespace SignalRouter.Contracts
 {
     public sealed class EffectPermit : EvidenceCut
     {
-        public EffectPermit(
-            EvidenceSequence sequence,
-            RequestId requestId,
-            LogicalOrder logicalOrder,
-            SourceRevision watermark,
-            ContentId beforeView,
-            bool reusedCheckpointBlob
-        )
+        public EffectPermit(EvidenceSequence sequence, RequestId requestId, LogicalOrder logicalOrder, SourceRevision watermark, ContentId beforeView, bool reusedCheckpointBlob)
             : base(sequence)
         {
             if (requestId.IsDefault)
             {
-                throw new ArgumentException(
-                    "E3 requires a non-default RequestId.",
-                    nameof(requestId)
-                );
+                throw new ArgumentException("E3 requires a non-default RequestId.", nameof(requestId));
             }
 
             if (beforeView.IsDefault)
             {
-                throw new ArgumentException(
-                    "E3 requires a non-default before-view ContentId.",
-                    nameof(beforeView)
-                );
+                throw new ArgumentException("E3 requires a non-default before-view ContentId.", nameof(beforeView));
             }
 
             RequestId = requestId;

@@ -17,11 +17,7 @@ namespace SignalRouter.Contracts
 
     public sealed class ArtifactFacts
     {
-        public ArtifactFacts(
-            bool baseSnapshotDurable,
-            ValueArray<EvidenceCut> cuts,
-            bool externalIntegrityFailure = false
-        )
+        public ArtifactFacts(bool baseSnapshotDurable, ValueArray<EvidenceCut> cuts, bool externalIntegrityFailure = false)
         {
             BaseSnapshotDurable = baseSnapshotDurable;
             Cuts = cuts;

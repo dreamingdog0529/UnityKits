@@ -13,28 +13,19 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => _value == null;
 
-        public string Value =>
-            _value
-            ?? throw new InvalidOperationException(
-                "A default SemanticFingerprint carries no value."
-            );
+        public string Value => _value ?? throw new InvalidOperationException("A default SemanticFingerprint carries no value.");
 
-        public bool Equals(SemanticFingerprint other) =>
-            string.Equals(_value, other._value, StringComparison.Ordinal);
+        public bool Equals(SemanticFingerprint other) => string.Equals(_value, other._value, StringComparison.Ordinal);
 
-        public override bool Equals(object? obj) =>
-            obj is SemanticFingerprint other && Equals(other);
+        public override bool Equals(object? obj) => obj is SemanticFingerprint other && Equals(other);
 
-        public override int GetHashCode() =>
-            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
+        public override int GetHashCode() => _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
         public override string ToString() => _value ?? "(default)";
 
-        public static bool operator ==(SemanticFingerprint left, SemanticFingerprint right) =>
-            left.Equals(right);
+        public static bool operator ==(SemanticFingerprint left, SemanticFingerprint right) => left.Equals(right);
 
-        public static bool operator !=(SemanticFingerprint left, SemanticFingerprint right) =>
-            !left.Equals(right);
+        public static bool operator !=(SemanticFingerprint left, SemanticFingerprint right) => !left.Equals(right);
     }
 
     public readonly struct ArgumentDigest : IEquatable<ArgumentDigest>
@@ -48,25 +39,19 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => _value == null;
 
-        public string Value =>
-            _value
-            ?? throw new InvalidOperationException("A default ArgumentDigest carries no value.");
+        public string Value => _value ?? throw new InvalidOperationException("A default ArgumentDigest carries no value.");
 
-        public bool Equals(ArgumentDigest other) =>
-            string.Equals(_value, other._value, StringComparison.Ordinal);
+        public bool Equals(ArgumentDigest other) => string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is ArgumentDigest other && Equals(other);
 
-        public override int GetHashCode() =>
-            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
+        public override int GetHashCode() => _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
         public override string ToString() => _value ?? "(default)";
 
-        public static bool operator ==(ArgumentDigest left, ArgumentDigest right) =>
-            left.Equals(right);
+        public static bool operator ==(ArgumentDigest left, ArgumentDigest right) => left.Equals(right);
 
-        public static bool operator !=(ArgumentDigest left, ArgumentDigest right) =>
-            !left.Equals(right);
+        public static bool operator !=(ArgumentDigest left, ArgumentDigest right) => !left.Equals(right);
     }
 
     public readonly struct RedactionPolicyId : IEquatable<RedactionPolicyId>
@@ -80,25 +65,19 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => _value == null;
 
-        public string Value =>
-            _value
-            ?? throw new InvalidOperationException("A default RedactionPolicyId carries no value.");
+        public string Value => _value ?? throw new InvalidOperationException("A default RedactionPolicyId carries no value.");
 
-        public bool Equals(RedactionPolicyId other) =>
-            string.Equals(_value, other._value, StringComparison.Ordinal);
+        public bool Equals(RedactionPolicyId other) => string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is RedactionPolicyId other && Equals(other);
 
-        public override int GetHashCode() =>
-            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
+        public override int GetHashCode() => _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
         public override string ToString() => _value ?? "(default)";
 
-        public static bool operator ==(RedactionPolicyId left, RedactionPolicyId right) =>
-            left.Equals(right);
+        public static bool operator ==(RedactionPolicyId left, RedactionPolicyId right) => left.Equals(right);
 
-        public static bool operator !=(RedactionPolicyId left, RedactionPolicyId right) =>
-            !left.Equals(right);
+        public static bool operator !=(RedactionPolicyId left, RedactionPolicyId right) => !left.Equals(right);
     }
 
     public readonly struct SecurityDomainId : IEquatable<SecurityDomainId>
@@ -112,24 +91,18 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => _value == null;
 
-        public string Value =>
-            _value
-            ?? throw new InvalidOperationException("A default SecurityDomainId carries no value.");
+        public string Value => _value ?? throw new InvalidOperationException("A default SecurityDomainId carries no value.");
 
-        public bool Equals(SecurityDomainId other) =>
-            string.Equals(_value, other._value, StringComparison.Ordinal);
+        public bool Equals(SecurityDomainId other) => string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is SecurityDomainId other && Equals(other);
 
-        public override int GetHashCode() =>
-            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
+        public override int GetHashCode() => _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
         public override string ToString() => _value ?? "(default)";
 
-        public static bool operator ==(SecurityDomainId left, SecurityDomainId right) =>
-            left.Equals(right);
+        public static bool operator ==(SecurityDomainId left, SecurityDomainId right) => left.Equals(right);
 
-        public static bool operator !=(SecurityDomainId left, SecurityDomainId right) =>
-            !left.Equals(right);
+        public static bool operator !=(SecurityDomainId left, SecurityDomainId right) => !left.Equals(right);
     }
 }

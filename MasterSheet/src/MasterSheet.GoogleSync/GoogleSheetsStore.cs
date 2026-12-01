@@ -13,11 +13,7 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
     readonly string _spreadsheetId;
     readonly SheetTemplateOptions _templateOptions;
 
-    public GoogleSheetsStore(
-        GoogleAuthOptions authOptions,
-        string spreadsheetId,
-        SheetTemplateOptions? templateOptions = null
-    )
+    public GoogleSheetsStore(GoogleAuthOptions authOptions, string spreadsheetId, SheetTemplateOptions? templateOptions = null)
     {
         if (authOptions == null)
         {
@@ -33,18 +29,12 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
         this._templateOptions = templateOptions ?? SheetTemplateOptions.Default;
         _sheetsFactory = async ct =>
         {
-            var service = await GoogleSheetsAuth
-                .GetOrCreateSharedAsync(authOptions, ct)
-                .ConfigureAwait(false);
+            var service = await GoogleSheetsAuth.GetOrCreateSharedAsync(authOptions, ct).ConfigureAwait(false);
             return new GoogleSheetsServiceAdapter(service);
         };
     }
 
-    public GoogleSheetsStore(
-        ISheetsService sheets,
-        string spreadsheetId,
-        SheetTemplateOptions? templateOptions = null
-    )
+    public GoogleSheetsStore(ISheetsService sheets, string spreadsheetId, SheetTemplateOptions? templateOptions = null)
     {
         if (sheets == null)
         {
@@ -65,29 +55,15 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
 
     public SheetTemplateOptions TemplateOptions => _templateOptions;
 
-    public async Task<string> EnsureTemplateAsync(
-        MasterSchema schema,
-        EnsureTemplateOptions? options = null,
-        CancellationToken cancellationToken = default
-    )
+    public async Task<string> EnsureTemplateAsync(MasterSchema schema, EnsureTemplateOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= EnsureTemplateOptions.Default;
         var sheets = await _sheetsFactory(cancellationToken).ConfigureAwait(false);
-        var exists = await SheetLifecycle
-            .SheetExistsAsync(sheets, _spreadsheetId, schema.TableName, cancellationToken)
-            .ConfigureAwait(false);
+        var exists = await SheetLifecycle.SheetExistsAsync(sheets, _spreadsheetId, schema.TableName, cancellationToken).ConfigureAwait(false);
 
         if (!exists)
         {
-            return await SheetTemplateService
-                .CreateSheetAsync(
-                    sheets,
-                    _spreadsheetId,
-                    schema,
-                    _templateOptions,
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
+            return await SheetTemplateService.CreateSheetAsync(sheets, _spreadsheetId, schema, _templateOptions, cancellationToken).ConfigureAwait(false);
         }
 
         switch (options.Mode)
@@ -99,70 +75,42 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
                 return $"Sheet '{schema.TableName}' already exists; skipped.";
 
             case EnsureTemplateMode.RebuildTemplate:
-                return await RebuildTemplateAsync(sheets, schema, cancellationToken)
-                    .ConfigureAwait(false);
+                return await RebuildTemplateAsync(sheets, schema, cancellationToken).ConfigureAwait(false);
 
             case EnsureTemplateMode.EnsureHeaders:
-                return await EnsureHeadersAsync(sheets, schema, cancellationToken)
-                    .ConfigureAwait(false);
+                return await EnsureHeadersAsync(sheets, schema, cancellationToken).ConfigureAwait(false);
 
             default:
-                throw new ArgumentOutOfRangeException(
-                    nameof(options),
-                    options.Mode,
-                    "Unknown ensure mode."
-                );
+                throw new ArgumentOutOfRangeException(nameof(options), options.Mode, "Unknown ensure mode.");
         }
     }
 
-    public async Task<SheetTable> DownloadAsync(
-        MasterSchema schema,
-        CancellationToken cancellationToken = default
-    )
+    public async Task<SheetTable> DownloadAsync(MasterSchema schema, CancellationToken cancellationToken = default)
     {
         var sheets = await _sheetsFactory(cancellationToken).ConfigureAwait(false);
-        return await SheetDownloader
-            .DownloadTableAsync(sheets, _spreadsheetId, schema, cancellationToken)
-            .ConfigureAwait(false);
+        return await SheetDownloader.DownloadTableAsync(sheets, _spreadsheetId, schema, cancellationToken).ConfigureAwait(false);
     }
 
-    async Task<string> RebuildTemplateAsync(
-        ISheetsService sheets,
-        MasterSchema schema,
-        CancellationToken cancellationToken
-    )
+    async Task<string> RebuildTemplateAsync(ISheetsService sheets, MasterSchema schema, CancellationToken cancellationToken)
     {
-        var existing = await DownloadExistingTableAsync(sheets, schema, cancellationToken)
-            .ConfigureAwait(false);
+        var existing = await DownloadExistingTableAsync(sheets, schema, cancellationToken).ConfigureAwait(false);
         var rebuiltRows = RemapRows(existing, schema);
 
-        await SheetLifecycle
-            .DeleteSheetAsync(sheets, _spreadsheetId, schema.TableName, cancellationToken)
-            .ConfigureAwait(false);
-        var message = await SheetTemplateService
-            .CreateSheetAsync(sheets, _spreadsheetId, schema, _templateOptions, cancellationToken)
-            .ConfigureAwait(false);
+        await SheetLifecycle.DeleteSheetAsync(sheets, _spreadsheetId, schema.TableName, cancellationToken).ConfigureAwait(false);
+        var message = await SheetTemplateService.CreateSheetAsync(sheets, _spreadsheetId, schema, _templateOptions, cancellationToken).ConfigureAwait(false);
 
         if (rebuiltRows.Count > 0)
         {
-            await SheetTemplateService
-                .WriteRowsAsync(sheets, _spreadsheetId, schema, rebuiltRows, cancellationToken)
-                .ConfigureAwait(false);
+            await SheetTemplateService.WriteRowsAsync(sheets, _spreadsheetId, schema, rebuiltRows, cancellationToken).ConfigureAwait(false);
         }
 
         return $"{message} Preserved {rebuiltRows.Count} existing row(s).";
     }
 
-    async Task<SheetTable> DownloadExistingTableAsync(
-        ISheetsService sheets,
-        MasterSchema schema,
-        CancellationToken cancellationToken
-    )
+    async Task<SheetTable> DownloadExistingTableAsync(ISheetsService sheets, MasterSchema schema, CancellationToken cancellationToken)
     {
         // 再構築前のシートは新しいスキーマより列が多いことがあるため、範囲を絞らずシート全体を読みます。
-        var response = await sheets
-            .GetValuesAsync(_spreadsheetId, $"'{schema.TableName}'", cancellationToken)
-            .ConfigureAwait(false);
+        var response = await sheets.GetValuesAsync(_spreadsheetId, $"'{schema.TableName}'", cancellationToken).ConfigureAwait(false);
         var raw = response.Values ?? new List<IList<object>>();
         return SheetTable.FromRawRows(schema.TableName, ConvertSerialDates(raw, schema));
     }
@@ -185,10 +133,7 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
             foreach (var column in schema.Columns)
             {
                 // 今のヘッダーラベルを優先します。なければ、0.6 より前のテンプレート向けに C# の名前を使います。
-                if (
-                    indexByHeader.TryGetValue(column.HeaderLabel, out var idx)
-                    || indexByHeader.TryGetValue(column.Name, out idx)
-                )
+                if (indexByHeader.TryGetValue(column.HeaderLabel, out var idx) || indexByHeader.TryGetValue(column.Name, out idx))
                 {
                     cells.Add(row[idx]);
                 }
@@ -231,10 +176,7 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
                 continue;
             }
 
-            if (
-                indexByHeader.TryGetValue(column.HeaderLabel, out var idx)
-                || indexByHeader.TryGetValue(column.Name, out idx)
-            )
+            if (indexByHeader.TryGetValue(column.HeaderLabel, out var idx) || indexByHeader.TryGetValue(column.Name, out idx))
             {
                 dateColumns.Add(idx);
             }
@@ -255,9 +197,7 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
                 var cell = row[c];
                 if (dateColumns.Contains(c) && cell is double or float or int or long or decimal)
                 {
-                    cell = DateTime.FromOADate(
-                        Convert.ToDouble(cell, System.Globalization.CultureInfo.InvariantCulture)
-                    );
+                    cell = DateTime.FromOADate(Convert.ToDouble(cell, System.Globalization.CultureInfo.InvariantCulture));
                 }
 
                 converted.Add(cell);
@@ -269,15 +209,9 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
         return result;
     }
 
-    async Task<string> EnsureHeadersAsync(
-        ISheetsService sheets,
-        MasterSchema schema,
-        CancellationToken cancellationToken
-    )
+    async Task<string> EnsureHeadersAsync(ISheetsService sheets, MasterSchema schema, CancellationToken cancellationToken)
     {
-        var table = await SheetDownloader
-            .DownloadTableAsync(sheets, _spreadsheetId, schema, cancellationToken)
-            .ConfigureAwait(false);
+        var table = await SheetDownloader.DownloadTableAsync(sheets, _spreadsheetId, schema, cancellationToken).ConfigureAwait(false);
         var diff = SchemaHeaderDiff.Compare(table.Headers, schema.HeaderLabels);
         if (diff.Kind == HeaderDiffKind.Match)
         {
@@ -286,20 +220,9 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
 
         if (diff.Kind != HeaderDiffKind.MissingTrailingColumns)
         {
-            throw new InvalidOperationException(
-                $"Cannot EnsureHeaders for sheet '{schema.TableName}': {diff}. Use RebuildTemplate or fix manually."
-            );
+            throw new InvalidOperationException($"Cannot EnsureHeaders for sheet '{schema.TableName}': {diff}. Use RebuildTemplate or fix manually.");
         }
 
-        return await SheetTemplateService
-            .AppendColumnsAsync(
-                sheets,
-                _spreadsheetId,
-                schema,
-                startColumnIndex: diff.ActualHeaders.Count,
-                _templateOptions,
-                cancellationToken
-            )
-            .ConfigureAwait(false);
+        return await SheetTemplateService.AppendColumnsAsync(sheets, _spreadsheetId, schema, startColumnIndex: diff.ActualHeaders.Count, _templateOptions, cancellationToken).ConfigureAwait(false);
     }
 }

@@ -56,8 +56,7 @@ public sealed class RecordingStateMachineTests
 
         public IncompleteReason? CloseRequested { get; set; }
 
-        public RecordingAdmissionPolicy AdmissionPolicy =>
-            RecordingAdmissionPolicy.RefuseUnkeyedTargets;
+        public RecordingAdmissionPolicy AdmissionPolicy => RecordingAdmissionPolicy.RefuseUnkeyedTargets;
 
         public List<WaitPollEvidence> WaitPolls { get; } = new List<WaitPollEvidence>();
 
@@ -105,8 +104,7 @@ public sealed class RecordingStateMachineTests
             return EvidenceReadiness.Ready;
         }
 
-        public EvidenceReadiness PrepareEffectPermit(PermitEvidence evidence) =>
-            EvidenceReadiness.Ready;
+        public EvidenceReadiness PrepareEffectPermit(PermitEvidence evidence) => EvidenceReadiness.Ready;
 
         public EvidenceReadiness CommitTerminalEvidence(TerminalEvidence evidence)
         {
@@ -123,9 +121,7 @@ public sealed class RecordingStateMachineTests
                 CommitOrder.Add("E5");
             }
 
-            return BarrierCloseRequest.HasValue
-                ? BarrierAnswer.RequestClose(BarrierReadiness, BarrierCloseRequest.Value)
-                : BarrierAnswer.Continue(BarrierReadiness);
+            return BarrierCloseRequest.HasValue ? BarrierAnswer.RequestClose(BarrierReadiness, BarrierCloseRequest.Value) : BarrierAnswer.Continue(BarrierReadiness);
         }
 
         public EvidenceReadiness CommitWaitArmed(WaitArmedEvidence evidence)
@@ -170,8 +166,7 @@ public sealed class RecordingStateMachineTests
 
         public void OnOpened(OperationId recording) => Answers.Add("Opened");
 
-        public void OnOpenRefused(OperationId recording, string reasonCode) =>
-            Answers.Add("OpenRefused:" + reasonCode);
+        public void OnOpenRefused(OperationId recording, string reasonCode) => Answers.Add("OpenRefused:" + reasonCode);
 
         public void OnClosed(OperationId recording, RecordingCloseReason reason)
         {
@@ -179,42 +174,16 @@ public sealed class RecordingStateMachineTests
             Answers.Add("Closed");
         }
 
-        public void OnFailed(OperationId recording, string reasonCode) =>
-            Answers.Add("Failed:" + reasonCode);
+        public void OnFailed(OperationId recording, string reasonCode) => Answers.Add("Failed:" + reasonCode);
     }
 
-    private static RecordingOpenRequest Request() =>
-        new(
-            new ReplayComparisonProfileRef(
-                new ReplayComparisonProfileId("strict"),
-                new ContractVersion(1, 0)
-            ),
-            new ViewContractRef(new ViewContractId("record-standard"), new ContractVersion(1, 0)),
-            "root",
-            new RedactionPolicyId("default-redaction")
-        );
+    private static RecordingOpenRequest Request() => new(new ReplayComparisonProfileRef(new ReplayComparisonProfileId("strict"), new ContractVersion(1, 0)), new ViewContractRef(new ViewContractId("record-standard"), new ContractVersion(1, 0)), "root", new RedactionPolicyId("default-redaction"));
 
     private static (KernelFixture Fixture, ScriptedRecordingCoordinator Coordinator) Build()
     {
         var coordinator = new ScriptedRecordingCoordinator();
-        var fixture = new KernelFixture(
-            coordinator: coordinator,
-            codec: new TestCanonicalStateCodec(),
-            start: false
-        );
-        fixture.Runtime.Bootstrap.RegisterViewContract(
-            new ViewContractDescriptor(
-                new ViewContractRef(
-                    new ViewContractId("record-standard"),
-                    new ContractVersion(1, 0)
-                ),
-                ViewFamily.Record,
-                "root",
-                maxNodes: 256,
-                maxFieldBytes: 4096,
-                includeKeylessNodes: false
-            )
-        );
+        var fixture = new KernelFixture(coordinator: coordinator, codec: new TestCanonicalStateCodec(), start: false);
+        fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(new ViewContractRef(new ViewContractId("record-standard"), new ContractVersion(1, 0)), ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         fixture.Runtime.Start(fixture.Executor);
         return (fixture, coordinator);
     }
@@ -243,29 +212,13 @@ public sealed class RecordingStateMachineTests
         Assert.That(observer.Answers, Is.Empty, "the fence is draining, not done");
         Assert.That(coordinator.Opens, Is.Empty);
 
-        fixture.Executor.CompleteLast(
-            EffectResolution.Succeeded(
-                new CompletionEvidence(
-                    KernelFixture._applied,
-                    CompletionEvidenceKind.Applied,
-                    default
-                )
-            )
-        );
+        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
         fixture.PumpUntilIdle();
 
         Assert.That(observer.Answers, Is.EqualTo(_expected));
         Assert.That(coordinator.Opens, Has.Count.EqualTo(1));
-        Assert.That(
-            coordinator.Terminals[0].Request,
-            Is.EqualTo(new RequestId("r-1")),
-            "the pre-fence member drained to its terminal before E1"
-        );
-        Assert.That(
-            fixture.TraceKinds().FindAll(kind => kind == "Admitted"),
-            Has.Count.EqualTo(2),
-            "the held admission proceeded after the fence lifted"
-        );
+        Assert.That(coordinator.Terminals[0].Request, Is.EqualTo(new RequestId("r-1")), "the pre-fence member drained to its terminal before E1");
+        Assert.That(fixture.TraceKinds().FindAll(kind => kind == "Admitted"), Has.Count.EqualTo(2), "the held admission proceeded after the fence lifted");
         Assert.That(coordinator.Opens[0].BaseSnapshot.Snapshot.IsAddressed, Is.True);
         Assert.That(coordinator.Opens[0].Catalog.CompletionBindings.Count, Is.GreaterThan(0));
     }
@@ -295,12 +248,7 @@ public sealed class RecordingStateMachineTests
         fixture.PumpUntilIdle();
 
         var waitObserver = new RecordingWaitObserver();
-        fixture.Runtime.Control.ArmWait(
-            KernelFixture._labelExists,
-            KernelFixture._agent,
-            timeoutAtLogicalTime: long.MaxValue,
-            waitObserver
-        );
+        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, timeoutAtLogicalTime: long.MaxValue, waitObserver);
         fixture.Pump();
 
         fixture.Runtime.Recording.CloseRecording(recording, observer);
@@ -309,11 +257,7 @@ public sealed class RecordingStateMachineTests
         Assert.That(observer.Answers, Is.EqualTo(_expected2));
         Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.True);
         Assert.That(coordinator.Closes, Has.Count.EqualTo(1));
-        Assert.That(
-            waitObserver.Resolutions[0].Resolution,
-            Is.EqualTo(PredicateResolution.Cancelled),
-            "armed waits resolve as Cancelled before E7 (guarantees.md §5.9)"
-        );
+        Assert.That(waitObserver.Resolutions[0].Resolution, Is.EqualTo(PredicateResolution.Cancelled), "armed waits resolve as Cancelled before E7 (guarantees.md §5.9)");
     }
 
     [Test]
@@ -336,43 +280,9 @@ public sealed class RecordingStateMachineTests
     public void AnUnkeyedTargetIsRefusedWhileRecording()
     {
         var coordinator = new ScriptedRecordingCoordinator();
-        var fixture = new KernelFixture(
-            coordinator: coordinator,
-            codec: new TestCanonicalStateCodec(),
-            start: false
-        );
-        fixture.Runtime.Bootstrap.RegisterViewContract(
-            new ViewContractDescriptor(
-                new ViewContractRef(
-                    new ViewContractId("record-standard"),
-                    new ContractVersion(1, 0)
-                ),
-                ViewFamily.Record,
-                "root",
-                maxNodes: 256,
-                maxFieldBytes: 4096,
-                includeKeylessNodes: false
-            )
-        );
-        var keyless = fixture.Runtime.Bootstrap.RegisterNode(
-            new NodeRegistration(
-                authorKey: null,
-                NodeRole.Button,
-                parent: null,
-                ValueArray<NodeAttribute>.Empty,
-                ValueArray<CapabilityDeclaration>.From(
-                    new[]
-                    {
-                        new CapabilityDeclaration(KernelFixture._invoke, initiallyAvailable: true),
-                    }
-                ),
-                new ExposurePolicy(
-                    ValueArray<SecurityDomainId>.From(
-                        new[] { KernelFixture._agentDomain, KernelFixture._recordDomain }
-                    )
-                )
-            )
-        );
+        var fixture = new KernelFixture(coordinator: coordinator, codec: new TestCanonicalStateCodec(), start: false);
+        fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(new ViewContractRef(new ViewContractId("record-standard"), new ContractVersion(1, 0)), ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
+        var keyless = fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(authorKey: null, NodeRole.Button, parent: null, ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.From(new[] { new CapabilityDeclaration(KernelFixture._invoke, initiallyAvailable: true) }), new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain, KernelFixture._recordDomain }))));
         fixture.Runtime.Start(fixture.Executor);
 
         var observer = new RecordingObserver();
@@ -391,21 +301,7 @@ public sealed class RecordingStateMachineTests
         internal RecordingObserverlessSubmit(KernelFixture fixture, NodeRef keyless)
         {
             var observer = new RecordingObserver2();
-            fixture.Runtime.Ingress.Submit(
-                new IntentSubmission(
-                    new RequestId("r-keyless"),
-                    KernelFixture._invoke,
-                    TargetReference.ForNode(keyless),
-                    InvocationPayload.Empty,
-                    new IdentityEnvelope(
-                        KernelFixture._agent,
-                        IngressPath.InProcessApi,
-                        Provenance.Automation,
-                        Causality.Root()
-                    ),
-                    observer
-                )
-            );
+            fixture.Runtime.Ingress.Submit(new IntentSubmission(new RequestId("r-keyless"), KernelFixture._invoke, TargetReference.ForNode(keyless), InvocationPayload.Empty, new IdentityEnvelope(KernelFixture._agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()), observer));
             fixture.PumpUntilIdle();
             Rejected = observer.Rejected;
         }
@@ -416,8 +312,7 @@ public sealed class RecordingStateMachineTests
 
             public void OnAccepted(RequestId request) { }
 
-            public void OnRejected(RequestId request, RejectionReason reason) =>
-                Rejected.Add((request, reason));
+            public void OnRejected(RequestId request, RejectionReason reason) => Rejected.Add((request, reason));
         }
     }
 
@@ -441,15 +336,7 @@ public sealed class RecordingStateMachineTests
         // 未知の記録ビューのケースです。
         var (fixture, _) = Build();
         var observer3 = new RecordingObserver();
-        fixture.Runtime.Recording.OpenRecording(
-            new RecordingOpenRequest(
-                Request().Profile,
-                new ViewContractRef(new ViewContractId("nope"), new ContractVersion(1, 0)),
-                "root",
-                Request().RedactionPolicy
-            ),
-            observer3
-        );
+        fixture.Runtime.Recording.OpenRecording(new RecordingOpenRequest(Request().Profile, new ViewContractRef(new ViewContractId("nope"), new ContractVersion(1, 0)), "root", Request().RedactionPolicy), observer3);
         fixture.PumpUntilIdle();
         Assert.That(observer3.Answers, Is.EqualTo(_expected6));
 
@@ -476,11 +363,7 @@ public sealed class RecordingStateMachineTests
         fixture.PumpUntilIdle();
 
         Assert.That(coordinator.TornDown, Is.True);
-        Assert.That(
-            coordinator.AddressableAtTeardown,
-            Is.True,
-            "the coordinator's Incomplete(IncarnationChanged) attempt needs live services"
-        );
+        Assert.That(coordinator.AddressableAtTeardown, Is.True, "the coordinator's Incomplete(IncarnationChanged) attempt needs live services");
         Assert.That(observer.Answers, Is.EqualTo(_expected5));
     }
 }

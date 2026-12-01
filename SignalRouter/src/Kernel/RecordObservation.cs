@@ -5,11 +5,7 @@ namespace SignalRouter.Kernel
 {
     public sealed class RecordMaterialization
     {
-        internal RecordMaterialization(
-            ObservationSnapshot snapshot,
-            ObservationMaterialization materialization,
-            CanonicalStateResult canonical
-        )
+        internal RecordMaterialization(ObservationSnapshot snapshot, ObservationMaterialization materialization, CanonicalStateResult canonical)
         {
             Snapshot = snapshot;
             Materialization = materialization;
@@ -35,20 +31,11 @@ namespace SignalRouter.Kernel
     {
         bool CanAddress { get; }
 
-        bool TryMaterializeView(
-            ViewContractRef view,
-            string scope,
-            SourceRevision? expectedBasis,
-            out RecordMaterialization? materialization,
-            out bool basisMismatch
-        );
+        bool TryMaterializeView(ViewContractRef view, string scope, SourceRevision? expectedBasis, out RecordMaterialization? materialization, out bool basisMismatch);
 
         LeaseAnswer TryLease(RecordMaterialization materialization, OperationId recording);
 
-        bool TryGetAfterMaterialization(
-            RequestId request,
-            out RecordMaterialization? materialization
-        );
+        bool TryGetAfterMaterialization(RequestId request, out RecordMaterialization? materialization);
 
         RecordingCatalog SnapshotCatalog();
 

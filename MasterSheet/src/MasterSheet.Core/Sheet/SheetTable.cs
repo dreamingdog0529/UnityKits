@@ -25,11 +25,7 @@ public sealed class SheetRow
     {
         if (sheetRowNumber < 1)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(sheetRowNumber),
-                sheetRowNumber,
-                "Sheet row number must be 1-based."
-            );
+            throw new ArgumentOutOfRangeException(nameof(sheetRowNumber), sheetRowNumber, "Sheet row number must be 1-based.");
         }
 
         SheetRowNumber = sheetRowNumber;
@@ -40,8 +36,7 @@ public sealed class SheetRow
 
     public IReadOnlyList<CellValue> Cells { get; }
 
-    public CellValue this[int columnIndex] =>
-        columnIndex >= 0 && columnIndex < Cells.Count ? Cells[columnIndex] : default;
+    public CellValue this[int columnIndex] => columnIndex >= 0 && columnIndex < Cells.Count ? Cells[columnIndex] : default;
 }
 
 public sealed class SheetTable
@@ -111,9 +106,7 @@ public sealed class SheetTable
         var diff = SchemaHeaderDiff.Compare(this, schema);
         if (!diff.IsValidForImport)
         {
-            throw new InvalidOperationException(
-                $"Sheet '{SheetName}' headers are not valid for import ({diff.Kind}): {diff}"
-            );
+            throw new InvalidOperationException($"Sheet '{SheetName}' headers are not valid for import ({diff.Kind}): {diff}");
         }
     }
 }

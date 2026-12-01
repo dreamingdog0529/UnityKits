@@ -159,10 +159,7 @@ namespace RefinedUGUI.Tests
             return gameObject;
         }
 
-        private GameObject CreateCanvasGroupParent(
-            bool interactable,
-            bool ignoreParentGroups = false
-        )
+        private GameObject CreateCanvasGroupParent(bool interactable, bool ignoreParentGroups = false)
         {
             var gameObject = CreateRoot("Parent");
             var canvasGroup = gameObject.AddComponent<CanvasGroup>();
@@ -173,8 +170,7 @@ namespace RefinedUGUI.Tests
 
         private TestInteractable CreateInteractable(Transform parent = null)
         {
-            var gameObject =
-                parent == null ? CreateRoot("Interactable") : new GameObject("Interactable");
+            var gameObject = parent == null ? CreateRoot("Interactable") : new GameObject("Interactable");
             if (parent != null)
                 gameObject.transform.SetParent(parent, false);
             var interactable = gameObject.AddComponent<TestInteractable>();

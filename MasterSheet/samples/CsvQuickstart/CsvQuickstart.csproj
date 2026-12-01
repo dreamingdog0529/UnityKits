@@ -17,11 +17,6 @@
     <ProjectReference Include="..\..\src\MasterSheet.Core\MasterSheet.Core.csproj" />
     <ProjectReference Include="..\..\src\MasterSheet.Csv\MasterSheet.Csv.csproj" />
     <!-- ProjectReference does not transitively flow OutputItemType=Analyzer; wire generator explicitly. -->
-    <ProjectReference
-      Include="..\..\src\MasterSheet.SourceGenerator\MasterSheet.SourceGenerator.csproj"
-      PrivateAssets="all"
-      ReferenceOutputAssembly="false"
-      OutputItemType="Analyzer"
-    />
+    <ProjectReference Include="..\..\src\MasterSheet.SourceGenerator\MasterSheet.SourceGenerator.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
   </ItemGroup>
 </Project>

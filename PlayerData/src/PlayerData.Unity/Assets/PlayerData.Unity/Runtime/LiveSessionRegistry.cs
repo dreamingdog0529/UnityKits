@@ -41,10 +41,7 @@ namespace PlayerData.Unity
         public static IDisposable Register(string name, ISaveSession session)
         {
             if (string.IsNullOrWhiteSpace(name))
-                throw new ArgumentException(
-                    "Name must be a non-empty, non-whitespace string.",
-                    nameof(name)
-                );
+                throw new ArgumentException("Name must be a non-empty, non-whitespace string.", nameof(name));
             if (session is null)
                 throw new ArgumentNullException(nameof(session));
 
@@ -70,10 +67,7 @@ namespace PlayerData.Unity
                 {
                     var snapshot = new LiveSessionEntry[_registrations.Count];
                     for (int i = 0; i < snapshot.Length; i++)
-                        snapshot[i] = new LiveSessionEntry(
-                            _registrations[i].Name,
-                            _registrations[i].Session
-                        );
+                        snapshot[i] = new LiveSessionEntry(_registrations[i].Name, _registrations[i].Session);
                     return snapshot;
                 }
 #else

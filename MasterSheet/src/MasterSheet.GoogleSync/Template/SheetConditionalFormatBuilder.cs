@@ -13,30 +13,11 @@ public static class SheetConditionalFormatBuilder
         Blue = 0.765f,
     };
 
-    public static IReadOnlyList<Request> BuildRequests(
-        MasterSchema schema,
-        int sheetId,
-        int? endDataRowIndexExclusive = null,
-        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null
-    ) =>
-        BuildRequests(
-            schema.ToFieldMetadata(),
-            sheetId,
-            endDataRowIndexExclusive,
-            schema.PrimaryKeyColumnIndex,
-            schemasByTableName
-        );
+    public static IReadOnlyList<Request> BuildRequests(MasterSchema schema, int sheetId, int? endDataRowIndexExclusive = null, IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null) => BuildRequests(schema.ToFieldMetadata(), sheetId, endDataRowIndexExclusive, schema.PrimaryKeyColumnIndex, schemasByTableName);
 
-    public static IReadOnlyList<Request> BuildRequests(
-        IReadOnlyList<MasterFieldMetadata> metadata,
-        int sheetId,
-        int? endDataRowIndexExclusive = null,
-        int? primaryKeyColumnIndex = null,
-        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null
-    )
+    public static IReadOnlyList<Request> BuildRequests(IReadOnlyList<MasterFieldMetadata> metadata, int sheetId, int? endDataRowIndexExclusive = null, int? primaryKeyColumnIndex = null, IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null)
     {
-        var endDataRow = endDataRowIndexExclusive
-            ?? SheetTemplateOptions.Default.EndDataRowIndexExclusive;
+        var endDataRow = endDataRowIndexExclusive ?? SheetTemplateOptions.Default.EndDataRowIndexExclusive;
         if (primaryKeyColumnIndex == null)
         {
             for (var i = 0; i < metadata.Count; i++)
@@ -58,14 +39,7 @@ public static class SheetConditionalFormatBuilder
                 continue;
             }
 
-            var formula = SheetFormulaBuilder.BuildViolationFormula(
-                validation,
-                columnIndex: i,
-                startDataRowIndex: 1,
-                endDataRowIndex: endDataRow,
-                primaryKeyColumnIndex: primaryKeyColumnIndex,
-                schemasByTableName: schemasByTableName
-            );
+            var formula = SheetFormulaBuilder.BuildViolationFormula(validation, columnIndex: i, startDataRowIndex: 1, endDataRowIndex: endDataRow, primaryKeyColumnIndex: primaryKeyColumnIndex, schemasByTableName: schemasByTableName);
             requests.Add(
                 new Request
                 {
@@ -90,18 +64,9 @@ public static class SheetConditionalFormatBuilder
                                 Condition = new BooleanCondition
                                 {
                                     Type = "CUSTOM_FORMULA",
-                                    Values = new List<ConditionValue>
-                                    {
-                                        new ConditionValue { UserEnteredValue = formula },
-                                    },
+                                    Values = new List<ConditionValue> { new ConditionValue { UserEnteredValue = formula } },
                                 },
-                                Format = new CellFormat
-                                {
-                                    BackgroundColorStyle = new ColorStyle
-                                    {
-                                        RgbColor = _violationBackgroundColor,
-                                    },
-                                },
+                                Format = new CellFormat { BackgroundColorStyle = new ColorStyle { RgbColor = _violationBackgroundColor } },
                             },
                         },
                     },

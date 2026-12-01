@@ -2,26 +2,18 @@ using System;
 
 namespace SignalRouter.Contracts
 {
-    public readonly struct ContractVersion
-        : IEquatable<ContractVersion>,
-            IComparable<ContractVersion>
+    public readonly struct ContractVersion : IEquatable<ContractVersion>, IComparable<ContractVersion>
     {
         public ContractVersion(int major, int minor)
         {
             if (major < 0)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(major),
-                    "Major version must not be negative."
-                );
+                throw new ArgumentOutOfRangeException(nameof(major), "Major version must not be negative.");
             }
 
             if (minor < 0)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(minor),
-                    "Minor version must not be negative."
-                );
+                throw new ArgumentOutOfRangeException(nameof(minor), "Minor version must not be negative.");
             }
 
             Major = major;
@@ -46,22 +38,16 @@ namespace SignalRouter.Contracts
 
         public override string ToString() => $"{Major}.{Minor}";
 
-        public static bool operator ==(ContractVersion left, ContractVersion right) =>
-            left.Equals(right);
+        public static bool operator ==(ContractVersion left, ContractVersion right) => left.Equals(right);
 
-        public static bool operator !=(ContractVersion left, ContractVersion right) =>
-            !left.Equals(right);
+        public static bool operator !=(ContractVersion left, ContractVersion right) => !left.Equals(right);
 
-        public static bool operator <(ContractVersion left, ContractVersion right) =>
-            left.CompareTo(right) < 0;
+        public static bool operator <(ContractVersion left, ContractVersion right) => left.CompareTo(right) < 0;
 
-        public static bool operator >(ContractVersion left, ContractVersion right) =>
-            left.CompareTo(right) > 0;
+        public static bool operator >(ContractVersion left, ContractVersion right) => left.CompareTo(right) > 0;
 
-        public static bool operator <=(ContractVersion left, ContractVersion right) =>
-            left.CompareTo(right) <= 0;
+        public static bool operator <=(ContractVersion left, ContractVersion right) => left.CompareTo(right) <= 0;
 
-        public static bool operator >=(ContractVersion left, ContractVersion right) =>
-            left.CompareTo(right) >= 0;
+        public static bool operator >=(ContractVersion left, ContractVersion right) => left.CompareTo(right) >= 0;
     }
 }

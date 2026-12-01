@@ -71,26 +71,13 @@ namespace SceneScope.Tests
             return null;
         }
 
-        static void AssertEntered(
-            string sceneName,
-            SceneTransitionMode mode,
-            string paramValue,
-            int? restoredValue
-        )
+        static void AssertEntered(string sceneName, SceneTransitionMode mode, string paramValue, int? restoredValue)
         {
             var e = FindEvent(sceneName, TestSceneEventKind.Entered);
             Assert.IsTrue(e.HasValue, $"Expected an Entered event for scene '{sceneName}'.");
             Assert.AreEqual(mode, e.Value.Mode, $"Unexpected enter mode for scene '{sceneName}'.");
-            Assert.AreEqual(
-                paramValue,
-                e.Value.ParamValue,
-                $"Unexpected param for scene '{sceneName}'."
-            );
-            Assert.AreEqual(
-                restoredValue,
-                e.Value.RestoredValue,
-                $"Unexpected restored state for scene '{sceneName}'."
-            );
+            Assert.AreEqual(paramValue, e.Value.ParamValue, $"Unexpected param for scene '{sceneName}'.");
+            Assert.AreEqual(restoredValue, e.Value.RestoredValue, $"Unexpected restored state for scene '{sceneName}'.");
         }
 
         static void AssertExited(string sceneName, SceneTransitionMode mode, string toScenePath)
@@ -98,11 +85,7 @@ namespace SceneScope.Tests
             var e = FindEvent(sceneName, TestSceneEventKind.Exited);
             Assert.IsTrue(e.HasValue, $"Expected an Exited event for scene '{sceneName}'.");
             Assert.AreEqual(mode, e.Value.Mode, $"Unexpected exit mode for scene '{sceneName}'.");
-            Assert.AreEqual(
-                Ref(toScenePath),
-                e.Value.ToScene,
-                $"Unexpected exit destination for scene '{sceneName}'."
-            );
+            Assert.AreEqual(Ref(toScenePath), e.Value.ToScene, $"Unexpected exit destination for scene '{sceneName}'.");
         }
 
         static int CountStarted(string sceneName)
@@ -122,10 +105,7 @@ namespace SceneScope.Tests
         public IEnumerator Push_CapturesOutgoingState_Pop_RestoresIt() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(
-                    new BuiltinSceneReference(TestSceneNames.SceneAPath),
-                    new TestParam("a-param")
-                );
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath), new TestParam("a-param"));
                 TestSceneLifecycleRecorder.Clear();
                 TestSceneLifecycleRecorder.NextCaptureValue = 42;
 
@@ -134,21 +114,13 @@ namespace SceneScope.Tests
                 var captured = FindEvent(TestSceneNames.SceneA, TestSceneEventKind.Captured);
                 Assert.IsTrue(captured.HasValue, "Expected scene A to capture its state on Push.");
                 Assert.AreEqual(42, captured.Value.CapturedValue);
-                AssertExited(
-                    TestSceneNames.SceneA,
-                    SceneTransitionMode.Push,
-                    TestSceneNames.SceneBPath
-                );
+                AssertExited(TestSceneNames.SceneA, SceneTransitionMode.Push, TestSceneNames.SceneBPath);
                 AssertEntered(TestSceneNames.SceneB, SceneTransitionMode.Push, null, null);
 
                 TestSceneLifecycleRecorder.Clear();
                 await _navigator.PopAsync();
 
-                AssertExited(
-                    TestSceneNames.SceneB,
-                    SceneTransitionMode.Back,
-                    TestSceneNames.SceneAPath
-                );
+                AssertExited(TestSceneNames.SceneB, SceneTransitionMode.Back, TestSceneNames.SceneAPath);
                 AssertEntered(TestSceneNames.SceneA, SceneTransitionMode.Back, "a-param", 42);
             });
 
@@ -156,23 +128,13 @@ namespace SceneScope.Tests
         public IEnumerator Replace_ExitsOutgoingWithoutCapturing() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(
-                    new BuiltinSceneReference(TestSceneNames.SceneAPath),
-                    new TestParam("a-param")
-                );
+                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath), new TestParam("a-param"));
                 TestSceneLifecycleRecorder.Clear();
 
                 await _navigator.ReplaceAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
 
-                AssertExited(
-                    TestSceneNames.SceneA,
-                    SceneTransitionMode.Replace,
-                    TestSceneNames.SceneBPath
-                );
-                Assert.IsFalse(
-                    FindEvent(TestSceneNames.SceneA, TestSceneEventKind.Captured).HasValue,
-                    "Replace must not capture the outgoing scene's state."
-                );
+                AssertExited(TestSceneNames.SceneA, SceneTransitionMode.Replace, TestSceneNames.SceneBPath);
+                Assert.IsFalse(FindEvent(TestSceneNames.SceneA, TestSceneEventKind.Captured).HasValue, "Replace must not capture the outgoing scene's state.");
                 var entered = FindEvent(TestSceneNames.SceneB, TestSceneEventKind.Entered);
                 Assert.IsTrue(entered.HasValue, "Expected an Entered event for scene B.");
                 Assert.AreEqual(SceneTransitionMode.Replace, entered.Value.Mode);
@@ -189,11 +151,7 @@ namespace SceneScope.Tests
 
                 await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
 
-                AssertExited(
-                    TestSceneNames.SceneB,
-                    SceneTransitionMode.Reset,
-                    TestSceneNames.SceneAPath
-                );
+                AssertExited(TestSceneNames.SceneB, SceneTransitionMode.Reset, TestSceneNames.SceneAPath);
                 AssertEntered(TestSceneNames.SceneA, SceneTransitionMode.Reset, null, null);
                 Assert.AreEqual(1, _navigator.Depth);
             });
@@ -203,56 +161,25 @@ namespace SceneScope.Tests
             UniTask.ToCoroutine(async () =>
             {
                 await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
-                await _navigator.PushAsync(
-                    SceneLayer.Overlay,
-                    new BuiltinSceneReference(TestSceneNames.SceneBPath)
-                );
+                await _navigator.PushAsync(SceneLayer.Overlay, new BuiltinSceneReference(TestSceneNames.SceneBPath));
 
-                Assert.IsFalse(
-                    FindEvent(TestSceneNames.SceneA, TestSceneEventKind.Exited).HasValue,
-                    "Pushing onto a stacked layer must not exit the scene below."
-                );
-                Assert.IsFalse(
-                    FindEvent(TestSceneNames.SceneA, TestSceneEventKind.Captured).HasValue,
-                    "Pushing onto a stacked layer must not capture the scene below."
-                );
+                Assert.IsFalse(FindEvent(TestSceneNames.SceneA, TestSceneEventKind.Exited).HasValue, "Pushing onto a stacked layer must not exit the scene below.");
+                Assert.IsFalse(FindEvent(TestSceneNames.SceneA, TestSceneEventKind.Captured).HasValue, "Pushing onto a stacked layer must not capture the scene below.");
 
                 TestSceneLifecycleRecorder.Clear();
-                await _navigator.PushAsync(
-                    SceneLayer.Overlay,
-                    new AddressableSceneReference(TestSceneNames.AddressableSceneAddress)
-                );
+                await _navigator.PushAsync(SceneLayer.Overlay, new AddressableSceneReference(TestSceneNames.AddressableSceneAddress));
 
-                Assert.IsFalse(
-                    FindEvent(TestSceneNames.SceneB, TestSceneEventKind.Exited).HasValue,
-                    "Pushing onto a stacked layer must not exit the scene below in the same layer."
-                );
-                Assert.IsFalse(
-                    FindEvent(TestSceneNames.SceneB, TestSceneEventKind.Captured).HasValue,
-                    "Pushing onto a stacked layer must not capture the scene below in the same layer."
-                );
-                AssertEntered(
-                    TestSceneNames.AddressableScene,
-                    SceneTransitionMode.Push,
-                    null,
-                    null
-                );
+                Assert.IsFalse(FindEvent(TestSceneNames.SceneB, TestSceneEventKind.Exited).HasValue, "Pushing onto a stacked layer must not exit the scene below in the same layer.");
+                Assert.IsFalse(FindEvent(TestSceneNames.SceneB, TestSceneEventKind.Captured).HasValue, "Pushing onto a stacked layer must not capture the scene below in the same layer.");
+                AssertEntered(TestSceneNames.AddressableScene, SceneTransitionMode.Push, null, null);
 
                 TestSceneLifecycleRecorder.Clear();
                 TestLifecycleRecorder.Clear();
                 await _navigator.PopAsync(SceneLayer.Overlay);
 
-                AssertExited(
-                    TestSceneNames.AddressableScene,
-                    SceneTransitionMode.Back,
-                    TestSceneNames.SceneBPath
-                );
+                AssertExited(TestSceneNames.AddressableScene, SceneTransitionMode.Back, TestSceneNames.SceneBPath);
                 AssertEntered(TestSceneNames.SceneB, SceneTransitionMode.Back, null, null);
-                Assert.AreEqual(
-                    0,
-                    CountStarted(TestSceneNames.SceneB),
-                    "The scene below in a stacked layer must be reused as-is, not reloaded."
-                );
+                Assert.AreEqual(0, CountStarted(TestSceneNames.SceneB), "The scene below in a stacked layer must be reused as-is, not reloaded.");
                 Assert.IsTrue(SceneManager.GetSceneByName(TestSceneNames.SceneB).isLoaded);
             });
 
@@ -276,10 +203,7 @@ namespace SceneScope.Tests
             UniTask.ToCoroutine(async () =>
             {
                 await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
-                await _navigator.PushAsync(
-                    SceneLayer.Overlay,
-                    new BuiltinSceneReference(TestSceneNames.SceneBPath)
-                );
+                await _navigator.PushAsync(SceneLayer.Overlay, new BuiltinSceneReference(TestSceneNames.SceneBPath));
 
                 var handled = await _navigator.HandleBackInputAsync();
 

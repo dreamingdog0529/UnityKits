@@ -21,17 +21,13 @@ namespace SignalRouter.Contracts
 
         public bool IsDefault => _value == null;
 
-        public string Value =>
-            _value
-            ?? throw new InvalidOperationException("A default IngressPath carries no value.");
+        public string Value => _value ?? throw new InvalidOperationException("A default IngressPath carries no value.");
 
-        public bool Equals(IngressPath other) =>
-            string.Equals(_value, other._value, StringComparison.Ordinal);
+        public bool Equals(IngressPath other) => string.Equals(_value, other._value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is IngressPath other && Equals(other);
 
-        public override int GetHashCode() =>
-            _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
+        public override int GetHashCode() => _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
         public override string ToString() => _value ?? "(default)";
 

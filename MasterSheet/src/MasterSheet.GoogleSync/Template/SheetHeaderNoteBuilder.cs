@@ -29,10 +29,7 @@ public static class SheetHeaderNoteBuilder
         return string.Join("\n", lines);
     }
 
-    public static IReadOnlyList<string> BuildHeaderNotes(MasterSchema schema) =>
-        schema.ToFieldMetadata().Select(BuildHeaderNote).ToList();
+    public static IReadOnlyList<string> BuildHeaderNotes(MasterSchema schema) => schema.ToFieldMetadata().Select(BuildHeaderNote).ToList();
 
-    public static IReadOnlyList<string> BuildHeaderNotes(
-        IReadOnlyList<MasterFieldMetadata> metadata
-    ) => metadata.Select(BuildHeaderNote).ToList();
+    public static IReadOnlyList<string> BuildHeaderNotes(IReadOnlyList<MasterFieldMetadata> metadata) => metadata.Select(BuildHeaderNote).ToList();
 }

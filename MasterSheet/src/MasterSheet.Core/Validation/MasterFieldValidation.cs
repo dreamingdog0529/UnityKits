@@ -17,14 +17,7 @@ public enum MasterFieldValidationKind
 
 public sealed class MasterFieldValidationSource
 {
-    public MasterFieldValidationSource(
-        MasterFieldValidationKind kind,
-        IReadOnlyList<string>? choices = null,
-        double? min = null,
-        double? max = null,
-        string? pattern = null,
-        string? referencedTableName = null
-    )
+    public MasterFieldValidationSource(MasterFieldValidationKind kind, IReadOnlyList<string>? choices = null, double? min = null, double? max = null, string? pattern = null, string? referencedTableName = null)
     {
         Kind = kind;
         Choices = choices;
@@ -49,10 +42,7 @@ public sealed class MasterFieldValidationSource
 
 public sealed class MasterFieldValidation
 {
-    public MasterFieldValidation(
-        IReadOnlyList<MasterFieldValidationSource> sources,
-        string? hint = null
-    )
+    public MasterFieldValidation(IReadOnlyList<MasterFieldValidationSource> sources, string? hint = null)
     {
         if (sources == null)
         {
@@ -61,10 +51,7 @@ public sealed class MasterFieldValidation
 
         if (sources.Count == 0)
         {
-            throw new ArgumentException(
-                "Sources must contain at least one validation source.",
-                nameof(sources)
-            );
+            throw new ArgumentException("Sources must contain at least one validation source.", nameof(sources));
         }
 
         Sources = sources;

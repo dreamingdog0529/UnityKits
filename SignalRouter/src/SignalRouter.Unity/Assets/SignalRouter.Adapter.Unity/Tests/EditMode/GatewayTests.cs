@@ -30,10 +30,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         [SetUp]
         public void SetUp()
         {
-            _storeDir = Path.Combine(
-                Path.GetTempPath(),
-                "sr-gateway-" + Guid.NewGuid().ToString("N")
-            );
+            _storeDir = Path.Combine(Path.GetTempPath(), "sr-gateway-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_storeDir);
             _store = new FileArtifactStore(_storeDir);
         }
@@ -55,10 +52,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         public IEnumerator NodesInvokeSetAndRecordReplayRoundTrip()
         {
             StartGateway(CatalogSampleWorldInstance.DefaultManifest);
-            Assert.IsTrue(
-                File.Exists(ConnectionFilePath),
-                "The connection file is written at start."
-            );
+            Assert.IsTrue(File.Exists(ConnectionFilePath), "The connection file is written at start.");
 
             var unauthorized = SendAsync("GET", "/nodes", auth: false);
             yield return DriveUntil(() => unauthorized.IsCompleted);
@@ -107,11 +101,7 @@ namespace SignalRouter.Adapter.Unity.Tests
 
             // 違う環境でこの記録をリプレイしてはいけません。
             StopGateway();
-            var otherManifest = new List<ManifestEntry>
-            {
-                new ManifestEntry("build", FieldValue.Of("sample-build-2")),
-                new ManifestEntry("data-version", FieldValue.Of(3L)),
-            };
+            var otherManifest = new List<ManifestEntry> { new ManifestEntry("build", FieldValue.Of("sample-build-2")), new ManifestEntry("data-version", FieldValue.Of(3L)) };
             StartGateway(otherManifest);
 
             var refused = SendAsync("POST", "/replay", "{\"recording\":\"" + recordingId + "\"}");
@@ -166,11 +156,7 @@ namespace SignalRouter.Adapter.Unity.Tests
             {
                 var invoke = SendAsync("POST", "/invoke", body);
                 yield return DriveUntil(() => invoke.IsCompleted);
-                Assert.AreEqual(
-                    400,
-                    invoke.Result._status,
-                    "body: " + body + " -> " + invoke.Result._body
-                );
+                Assert.AreEqual(400, invoke.Result._status, "body: " + body + " -> " + invoke.Result._body);
                 StringAssert.Contains("InvalidJson", invoke.Result._body);
             }
 
@@ -192,26 +178,16 @@ namespace SignalRouter.Adapter.Unity.Tests
 
             // Linux x86_64 の struct stat では st_mode がオフセット24にあります。
             var buffer = new byte[144];
-            Assert.AreEqual(
-                0,
-                stat(ConnectionFilePath, buffer),
-                "stat failed for the connection file."
-            );
+            Assert.AreEqual(0, stat(ConnectionFilePath, buffer), "stat failed for the connection file.");
             var mode = BitConverter.ToUInt32(buffer, 24) & 0x1FFu;
-            Assert.AreEqual(
-                0x180u,
-                mode,
-                "The connection file must be owner read/write only (0600)."
-            );
+            Assert.AreEqual(0x180u, mode, "The connection file must be owner read/write only (0600).");
         }
 #endif
 
         [UnityTest]
         public IEnumerator OversizedBodyIsRejectedWithPayloadTooLarge()
         {
-            StartGateway(CatalogSampleWorldInstance.DefaultManifest, options =>
-                options.MaxRequestBodyBytes = 64
-            );
+            StartGateway(CatalogSampleWorldInstance.DefaultManifest, options => options.MaxRequestBodyBytes = 64);
 
             var body = "{\"id\":\"sample-button\",\"padding\":\"" + new string('x', 256) + "\"}";
             var invoke = SendAsync("POST", "/invoke", body);
@@ -224,9 +200,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         [UnityTest]
         public IEnumerator FullPendingQueueRejectsNewRequestsWithTooManyRequests()
         {
-            StartGateway(CatalogSampleWorldInstance.DefaultManifest, options =>
-                options.MaxPendingRequests = 1
-            );
+            StartGateway(CatalogSampleWorldInstance.DefaultManifest, options => options.MaxPendingRequests = 1);
 
             var first = SendAsync("GET", "/nodes");
             yield return new WaitForSecondsRealtime(1f);
@@ -234,10 +208,7 @@ namespace SignalRouter.Adapter.Unity.Tests
 
             var second = SendAsync("GET", "/nodes");
             yield return new WaitForSecondsRealtime(1f);
-            Assert.IsTrue(
-                second.IsCompleted,
-                "The overflowing request should be answered, not queued."
-            );
+            Assert.IsTrue(second.IsCompleted, "The overflowing request should be answered, not queued.");
             Assert.AreEqual(429, second.Result._status, second.Result._body);
             StringAssert.Contains("Overloaded", second.Result._body);
 
@@ -248,16 +219,9 @@ namespace SignalRouter.Adapter.Unity.Tests
         [UnityTest]
         public IEnumerator ProcessPendingHonoursThePerFrameBudget()
         {
-            StartGateway(CatalogSampleWorldInstance.DefaultManifest, options =>
-                options.MaxRequestsPerFrame = 1
-            );
+            StartGateway(CatalogSampleWorldInstance.DefaultManifest, options => options.MaxRequestsPerFrame = 1);
 
-            var requests = new[]
-            {
-                SendAsync("GET", "/nodes"),
-                SendAsync("GET", "/nodes"),
-                SendAsync("GET", "/nodes"),
-            };
+            var requests = new[] { SendAsync("GET", "/nodes"), SendAsync("GET", "/nodes"), SendAsync("GET", "/nodes") };
             yield return new WaitForSecondsRealtime(1f);
 
             _gateway.ProcessPending();
@@ -272,11 +236,7 @@ namespace SignalRouter.Adapter.Unity.Tests
                 }
             }
 
-            Assert.AreEqual(
-                1,
-                completed,
-                "One ProcessPending call must start at most the per-frame budget."
-            );
+            Assert.AreEqual(1, completed, "One ProcessPending call must start at most the per-frame budget.");
 
             yield return DriveUntil(() => requests[2].IsCompleted);
             foreach (var request in requests)
@@ -288,9 +248,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         [UnityTest]
         public IEnumerator TimedOutSubmissionReportsItsRequestIdAndMayStillComplete()
         {
-            StartGateway(CatalogSampleWorldInstance.DefaultManifest, options =>
-                options.OperationTimeout = TimeSpan.Zero
-            );
+            StartGateway(CatalogSampleWorldInstance.DefaultManifest, options => options.OperationTimeout = TimeSpan.Zero);
 
             var invoke = SendAsync("POST", "/invoke", "{\"id\":\"sample-button\"}");
             yield return DriveUntil(() => invoke.IsCompleted);
@@ -309,9 +267,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         [UnityTest]
         public IEnumerator TimedOutRecordStartIsTrackedIndependentlyOfTheHttpWaiter()
         {
-            StartGateway(CatalogSampleWorldInstance.DefaultManifest, options =>
-                options.OperationTimeout = TimeSpan.Zero
-            );
+            StartGateway(CatalogSampleWorldInstance.DefaultManifest, options => options.OperationTimeout = TimeSpan.Zero);
 
             var start = SendAsync("POST", "/record/start", "{}");
             yield return DriveUntil(() => start.IsCompleted);
@@ -340,10 +296,7 @@ namespace SignalRouter.Adapter.Unity.Tests
 
         private string ConnectionFilePath => Path.Combine(_storeDir, "signalrouter.json");
 
-        private void StartGateway(
-            IReadOnlyList<ManifestEntry> manifest,
-            Action<GatewayOptions> configure = null
-        )
+        private void StartGateway(IReadOnlyList<ManifestEntry> manifest, Action<GatewayOptions> configure = null)
         {
             _world = CatalogSampleWorldInstance.Create(store: _store, manifest: manifest);
             var options = new GatewayOptions { Port = 0, ConnectionFilePath = ConnectionFilePath };
@@ -370,18 +323,10 @@ namespace SignalRouter.Adapter.Unity.Tests
                 yield return null;
             }
 
-            Assert.IsTrue(
-                done(),
-                "The gateway operation did not complete within the frame budget."
-            );
+            Assert.IsTrue(done(), "The gateway operation did not complete within the frame budget.");
         }
 
-        private Task<HttpResult> SendAsync(
-            string method,
-            string path,
-            string json = null,
-            bool auth = true
-        )
+        private Task<HttpResult> SendAsync(string method, string path, string json = null, bool auth = true)
         {
             var url = _gateway.Url + path;
             var token = _gateway.Token;
@@ -426,11 +371,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         {
             using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
             {
-                return new HttpResult
-                {
-                    _status = (int)response.StatusCode,
-                    _body = reader.ReadToEnd(),
-                };
+                return new HttpResult { _status = (int)response.StatusCode, _body = reader.ReadToEnd() };
             }
         }
 

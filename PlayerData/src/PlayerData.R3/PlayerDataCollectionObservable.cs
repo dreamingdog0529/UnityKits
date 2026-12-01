@@ -5,8 +5,7 @@ using R3;
 
 namespace PlayerData.R3;
 
-internal sealed class PlayerDataCollectionObservable<TKey, T>(IBag<TKey, T> collection)
-    : Observable<BagChange<TKey, T>>
+internal sealed class PlayerDataCollectionObservable<TKey, T>(IBag<TKey, T> collection) : Observable<BagChange<TKey, T>>
     where TKey : notnull
     where T : class
 {

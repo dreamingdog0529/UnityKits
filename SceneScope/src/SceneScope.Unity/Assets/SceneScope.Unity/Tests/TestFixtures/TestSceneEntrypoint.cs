@@ -22,10 +22,7 @@ namespace SceneScope.TestFixtures
 
         string SceneName => _scope.gameObject.scene.name;
 
-        public override UniTask EnterAsync(
-            SceneEnterContext<TestParam, TestSceneState> context,
-            CancellationToken cancellationToken
-        )
+        public override UniTask EnterAsync(SceneEnterContext<TestParam, TestSceneState> context, CancellationToken cancellationToken)
         {
             TestSceneLifecycleRecorder.RecordEnter(SceneName, context);
             return UniTask.CompletedTask;
@@ -38,17 +35,12 @@ namespace SceneScope.TestFixtures
             return state;
         }
 
-        public override UniTask ExitAsync(
-            SceneExitContext context,
-            CancellationToken cancellationToken
-        )
+        public override UniTask ExitAsync(SceneExitContext context, CancellationToken cancellationToken)
         {
             TestSceneLifecycleRecorder.RecordExit(SceneName, context);
             return UniTask.CompletedTask;
         }
 
-        public override UniTask<BackInputResult> HandleBackInputAsync(
-            CancellationToken cancellationToken
-        ) => UniTask.FromResult(TestSceneLifecycleRecorder.BackInputResultToReturn);
+        public override UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken) => UniTask.FromResult(TestSceneLifecycleRecorder.BackInputResultToReturn);
     }
 }

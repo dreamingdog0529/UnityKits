@@ -94,35 +94,29 @@ namespace EaseChain
 
         private static float OutQuad(float t) => 1f - (1f - t) * (1f - t);
 
-        private static float InOutQuad(float t) =>
-            t < 0.5f ? 2f * t * t : 1f - (float)Math.Pow(-2.0 * t + 2.0, 2.0) / 2f;
+        private static float InOutQuad(float t) => t < 0.5f ? 2f * t * t : 1f - (float)Math.Pow(-2.0 * t + 2.0, 2.0) / 2f;
 
         private static float InCubic(float t) => t * t * t;
 
         private static float OutCubic(float t) => 1f - (1f - t) * (1f - t) * (1f - t);
 
-        private static float InOutCubic(float t) =>
-            t < 0.5f ? 4f * t * t * t : 1f - (float)Math.Pow(-2.0 * t + 2.0, 3.0) / 2f;
+        private static float InOutCubic(float t) => t < 0.5f ? 4f * t * t * t : 1f - (float)Math.Pow(-2.0 * t + 2.0, 3.0) / 2f;
 
         private static float InQuart(float t) => t * t * t * t;
 
         private static float OutQuart(float t) => 1f - (float)Math.Pow(1f - t, 4.0);
 
-        private static float InOutQuart(float t) =>
-            t < 0.5f ? 8f * t * t * t * t : 1f - (float)Math.Pow(-2.0 * t + 2.0, 4.0) / 2f;
+        private static float InOutQuart(float t) => t < 0.5f ? 8f * t * t * t * t : 1f - (float)Math.Pow(-2.0 * t + 2.0, 4.0) / 2f;
 
         private static float InQuint(float t) => t * t * t * t * t;
 
         private static float OutQuint(float t) => 1f - (float)Math.Pow(1f - t, 5.0);
 
-        private static float InOutQuint(float t) =>
-            t < 0.5f ? 16f * t * t * t * t * t : 1f - (float)Math.Pow(-2.0 * t + 2.0, 5.0) / 2f;
+        private static float InOutQuint(float t) => t < 0.5f ? 16f * t * t * t * t * t : 1f - (float)Math.Pow(-2.0 * t + 2.0, 5.0) / 2f;
 
-        private static float InExpo(float t) =>
-            t == 0f ? 0f : (float)Math.Pow(2.0, 10.0 * t - 10.0);
+        private static float InExpo(float t) => t == 0f ? 0f : (float)Math.Pow(2.0, 10.0 * t - 10.0);
 
-        private static float OutExpo(float t) =>
-            t == 1f ? 1f : 1f - (float)Math.Pow(2.0, -10.0 * t);
+        private static float OutExpo(float t) => t == 1f ? 1f : 1f - (float)Math.Pow(2.0, -10.0 * t);
 
         private static float InOutExpo(float t)
         {
@@ -130,9 +124,7 @@ namespace EaseChain
                 return 0f;
             if (t == 1f)
                 return 1f;
-            return t < 0.5f
-                ? (float)Math.Pow(2.0, 20.0 * t - 10.0) / 2f
-                : (2f - (float)Math.Pow(2.0, -20.0 * t + 10.0)) / 2f;
+            return t < 0.5f ? (float)Math.Pow(2.0, 20.0 * t - 10.0) / 2f : (2f - (float)Math.Pow(2.0, -20.0 * t + 10.0)) / 2f;
         }
 
         private static float InCirc(float t) => 1f - (float)Math.Sqrt(1.0 - t * t);
@@ -141,23 +133,16 @@ namespace EaseChain
 
         private static float InOutCirc(float t)
         {
-            return t < 0.5f
-                ? (1f - (float)Math.Sqrt(1.0 - Math.Pow(2.0 * t, 2.0))) / 2f
-                : ((float)Math.Sqrt(1.0 - Math.Pow(-2.0 * t + 2.0, 2.0)) + 1f) / 2f;
+            return t < 0.5f ? (1f - (float)Math.Sqrt(1.0 - Math.Pow(2.0 * t, 2.0))) / 2f : ((float)Math.Sqrt(1.0 - Math.Pow(-2.0 * t + 2.0, 2.0)) + 1f) / 2f;
         }
 
         private static float InBack(float t) => BackC3 * t * t * t - BackC1 * t * t;
 
-        private static float OutBack(float t) =>
-            1f + BackC3 * (float)Math.Pow(t - 1f, 3.0) + BackC1 * (float)Math.Pow(t - 1f, 2.0);
+        private static float OutBack(float t) => 1f + BackC3 * (float)Math.Pow(t - 1f, 3.0) + BackC1 * (float)Math.Pow(t - 1f, 2.0);
 
         private static float InOutBack(float t)
         {
-            return t < 0.5f
-                ? (float)(Math.Pow(2.0 * t, 2.0) * ((BackC2 + 1f) * 2.0 * t - BackC2)) / 2f
-                : (float)(
-                    Math.Pow(2.0 * t - 2.0, 2.0) * ((BackC2 + 1f) * (2.0 * t - 2.0) + BackC2) + 2.0
-                ) / 2f;
+            return t < 0.5f ? (float)(Math.Pow(2.0 * t, 2.0) * ((BackC2 + 1f) * 2.0 * t - BackC2)) / 2f : (float)(Math.Pow(2.0 * t - 2.0, 2.0) * ((BackC2 + 1f) * (2.0 * t - 2.0) + BackC2) + 2.0) / 2f;
         }
 
         private static float InElastic(float t)
@@ -166,10 +151,7 @@ namespace EaseChain
                 return 0f;
             if (t == 1f)
                 return 1f;
-            return -(float)(
-                Math.Pow(2.0, 10.0 * t - 10.0)
-                * Math.Sin((10.0 * t - 10.75) * (2.0 * Math.PI / 3.0))
-            );
+            return -(float)(Math.Pow(2.0, 10.0 * t - 10.0) * Math.Sin((10.0 * t - 10.75) * (2.0 * Math.PI / 3.0)));
         }
 
         private static float OutElastic(float t)
@@ -178,9 +160,7 @@ namespace EaseChain
                 return 0f;
             if (t == 1f)
                 return 1f;
-            return (float)(
-                    Math.Pow(2.0, -10.0 * t) * Math.Sin((10.0 * t - 0.75) * (2.0 * Math.PI / 3.0))
-                ) + 1f;
+            return (float)(Math.Pow(2.0, -10.0 * t) * Math.Sin((10.0 * t - 0.75) * (2.0 * Math.PI / 3.0))) + 1f;
         }
 
         private static float InOutElastic(float t)
@@ -190,10 +170,7 @@ namespace EaseChain
                 return 0f;
             if (t == 1f)
                 return 1f;
-            return t < 0.5f
-                ? -(float)(Math.Pow(2.0, 20.0 * t - 10.0) * Math.Sin((20.0 * t - 11.125) * c)) / 2f
-                : (float)(Math.Pow(2.0, -20.0 * t + 10.0) * Math.Sin((20.0 * t - 11.125) * c)) / 2f
-                    + 1f;
+            return t < 0.5f ? -(float)(Math.Pow(2.0, 20.0 * t - 10.0) * Math.Sin((20.0 * t - 11.125) * c)) / 2f : (float)(Math.Pow(2.0, -20.0 * t + 10.0) * Math.Sin((20.0 * t - 11.125) * c)) / 2f + 1f;
         }
 
         private static float InBounce(float t) => 1f - OutBounce(1f - t);
@@ -220,9 +197,7 @@ namespace EaseChain
 
         private static float InOutBounce(float t)
         {
-            return t < 0.5f
-                ? (1f - OutBounce(1f - 2f * t)) / 2f
-                : (1f + OutBounce(2f * t - 1f)) / 2f;
+            return t < 0.5f ? (1f - OutBounce(1f - 2f * t)) / 2f : (1f + OutBounce(2f * t - 1f)) / 2f;
         }
     }
 }

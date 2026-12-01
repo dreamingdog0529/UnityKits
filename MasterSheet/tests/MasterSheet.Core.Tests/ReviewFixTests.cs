@@ -52,28 +52,13 @@ public class ReviewFixTests
         var result = MasterImport.TryParseAll<SampleMaster>(schema, table);
 
         Assert.That(result.IsValid, Is.False);
-        Assert.That(
-            result.Report.Problems,
-            Has.Some.Matches<ValidationProblem>(p => p.Code == "Unique")
-        );
+        Assert.That(result.Report.Problems, Has.Some.Matches<ValidationProblem>(p => p.Code == "Unique"));
     }
 
     [Test]
     public void ReferenceValidator_EquivalentNumericNotation_ReturnsNoProblems()
     {
-        var registry = MasterRegistry
-            .CreateBuilder()
-            .Add(
-                MasterTableBinding.CreateWithReflection<RefParentMaster>(null, (builder, rows) =>
-                    ((DatabaseBuilder)builder).Append(rows)
-                )
-            )
-            .Add(
-                MasterTableBinding.CreateWithReflection<RefChildMaster>(null, (builder, rows) =>
-                    ((DatabaseBuilder)builder).Append(rows)
-                )
-            )
-            .Build();
+        var registry = MasterRegistry.CreateBuilder().Add(MasterTableBinding.CreateWithReflection<RefParentMaster>(null, (builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Add(MasterTableBinding.CreateWithReflection<RefChildMaster>(null, (builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Build();
 
         var tables = new Dictionary<string, SheetTable>
         {
@@ -103,41 +88,20 @@ public class ReviewFixTests
     [Test]
     public void Extract_NullableEnum_ReturnsOneOfListValidation()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(NullableEnumMaster),
-            new[] { nameof(NullableEnumMaster.Status) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(NullableEnumMaster), new[] { nameof(NullableEnumMaster.Status) });
 
         Assert.That(result[0].Validation, Is.Not.Null);
-        Assert.That(
-            result[0].Validation!.Sources,
-            Has.Some.Matches<MasterFieldValidationSource>(s =>
-                s.Kind == MasterFieldValidationKind.OneOfList
-            )
-        );
+        Assert.That(result[0].Validation!.Sources, Has.Some.Matches<MasterFieldValidationSource>(s => s.Kind == MasterFieldValidationKind.OneOfList));
         Assert.That(result[0].TypeLabel, Does.Contain("ReviewStatus"));
     }
 
     [Test]
     public void Extract_NullableBoolAndDateTime_ReturnTypeDrivenValidation()
     {
-        var result = MasterFieldMetadataExtractor.Extract(
-            typeof(NullableScalarMaster),
-            new[] { nameof(NullableScalarMaster.Flag), nameof(NullableScalarMaster.At) }
-        );
+        var result = MasterFieldMetadataExtractor.Extract(typeof(NullableScalarMaster), new[] { nameof(NullableScalarMaster.Flag), nameof(NullableScalarMaster.At) });
 
-        Assert.That(
-            result[0].Validation!.Sources,
-            Has.Some.Matches<MasterFieldValidationSource>(s =>
-                s.Kind == MasterFieldValidationKind.Boolean
-            )
-        );
-        Assert.That(
-            result[1].Validation!.Sources,
-            Has.Some.Matches<MasterFieldValidationSource>(s =>
-                s.Kind == MasterFieldValidationKind.DateIsValid
-            )
-        );
+        Assert.That(result[0].Validation!.Sources, Has.Some.Matches<MasterFieldValidationSource>(s => s.Kind == MasterFieldValidationKind.Boolean));
+        Assert.That(result[1].Validation!.Sources, Has.Some.Matches<MasterFieldValidationSource>(s => s.Kind == MasterFieldValidationKind.DateIsValid));
     }
 
     [Test]
@@ -174,10 +138,7 @@ public class ReviewFixTests
         var result = MasterImport.TryParseAll<PatternMaster>(schema, table);
 
         Assert.That(result.IsValid, Is.False);
-        Assert.That(
-            result.Report.Problems,
-            Has.Some.Matches<ValidationProblem>(p => p.Code == "Pattern")
-        );
+        Assert.That(result.Report.Problems, Has.Some.Matches<ValidationProblem>(p => p.Code == "Pattern"));
     }
 
     [Test]

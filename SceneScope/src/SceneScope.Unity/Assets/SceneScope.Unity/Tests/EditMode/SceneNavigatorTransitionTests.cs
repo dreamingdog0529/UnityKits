@@ -57,22 +57,14 @@ namespace SceneScope.Tests.EditMode
             Assert.IsTrue(_navigator.IsTransitioning);
             Assert.IsTrue(_navigator.IsTransitioningState.Value);
             Assert.AreEqual(SceneLayer.Screen, _navigator.TransitioningLayer);
-            Assert.AreEqual(
-                0.5f,
-                _navigator.TransitionProgress,
-                "The fake reports 0.5 mid-load, and the navigator republishes it."
-            );
+            Assert.AreEqual(0.5f, _navigator.TransitionProgress, "The fake reports 0.5 mid-load, and the navigator republishes it.");
 
             _loader.CompleteDeferredLoad(_sceneB);
             Run(push);
 
             Assert.IsFalse(_navigator.IsTransitioning);
             Assert.IsNull(_navigator.TransitioningLayer);
-            Assert.AreEqual(
-                1f,
-                _navigator.TransitionProgress,
-                "Progress is held at 1 after a successful transition."
-            );
+            Assert.AreEqual(1f, _navigator.TransitionProgress, "Progress is held at 1 after a successful transition.");
             Assert.AreSame(_sceneB, _navigator.Current);
         }
 
@@ -179,11 +171,7 @@ namespace SceneScope.Tests.EditMode
             Assert.AreSame(_sceneB, _navigator.Current);
             Assert.IsFalse(_navigator.CanGoBack);
             Assert.NotNull(_loader.FindLoaded(_sceneB));
-            Assert.AreEqual(
-                0,
-                _entryB.ExitContexts.Count,
-                "The surviving top entry is not exited."
-            );
+            Assert.AreEqual(0, _entryB.ExitContexts.Count, "The surviving top entry is not exited.");
         }
 
         [Test]
@@ -204,10 +192,7 @@ namespace SceneScope.Tests.EditMode
             // Navigator が、漏らさずにアンロードします。
             _loader.CompleteDeferredLoad(_sceneB);
 
-            Assert.IsNull(
-                _loader.FindLoaded(_sceneB),
-                "The orphaned load must be unloaded by the navigator's cleanup."
-            );
+            Assert.IsNull(_loader.FindLoaded(_sceneB), "The orphaned load must be unloaded by the navigator's cleanup.");
             Assert.AreEqual(1, _navigator.Depth);
             Assert.AreSame(_sceneA, _navigator.Current);
 

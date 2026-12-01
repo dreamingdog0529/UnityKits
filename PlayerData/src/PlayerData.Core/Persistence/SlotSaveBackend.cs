@@ -16,18 +16,13 @@ public sealed class SlotSaveBackend : ISaveBackend
         if (slot < 0)
             throw new ArgumentOutOfRangeException(nameof(slot), slot, "Slot must be non-negative.");
         Slot = slot;
-        var path = Path.Combine(
-            rootDirectory,
-            "slot_" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture)
-        );
+        var path = Path.Combine(rootDirectory, "slot_" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture));
         _inner = new DirectorySaveBackend(path);
     }
 
     public int Slot { get; }
 
-    public ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default) =>
-        _inner.ReadAsync(cancellationToken);
+    public ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default) => _inner.ReadAsync(cancellationToken);
 
-    public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default) =>
-        _inner.WriteAsync(bundle, cancellationToken);
+    public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default) => _inner.WriteAsync(bundle, cancellationToken);
 }

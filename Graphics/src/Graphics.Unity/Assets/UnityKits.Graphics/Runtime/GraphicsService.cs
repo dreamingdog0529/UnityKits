@@ -38,12 +38,8 @@ namespace UnityKits.Graphics
                 throw new ArgumentNullException(nameof(displaySource));
 
             // 利用者がキャストで書き換えられないよう、コピーを読み取り専用ラッパーで返す
-            _availableResolutions = new ReadOnlyCollection<Resolution>(
-                new List<Resolution>(displaySource.AvailableResolutions)
-            );
-            _qualityLevelNames = new ReadOnlyCollection<string>(
-                new List<string>(QualitySettings.names)
-            );
+            _availableResolutions = new ReadOnlyCollection<Resolution>(new List<Resolution>(displaySource.AvailableResolutions));
+            _qualityLevelNames = new ReadOnlyCollection<string>(new List<string>(QualitySettings.names));
 
             _resolutionWidth = new ReactiveProperty<int>(displaySource.CurrentWidth);
             _resolutionHeight = new ReactiveProperty<int>(displaySource.CurrentHeight);
@@ -66,17 +62,9 @@ namespace UnityKits.Graphics
         {
             ThrowIfDisposed();
             if (width <= 0)
-                throw new ArgumentOutOfRangeException(
-                    nameof(width),
-                    width,
-                    "Resolution width must be positive"
-                );
+                throw new ArgumentOutOfRangeException(nameof(width), width, "Resolution width must be positive");
             if (height <= 0)
-                throw new ArgumentOutOfRangeException(
-                    nameof(height),
-                    height,
-                    "Resolution height must be positive"
-                );
+                throw new ArgumentOutOfRangeException(nameof(height), height, "Resolution height must be positive");
 
             _resolutionWidth.Value = width;
             _resolutionHeight.Value = height;

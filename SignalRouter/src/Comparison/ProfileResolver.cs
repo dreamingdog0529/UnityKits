@@ -10,10 +10,7 @@ namespace SignalRouter.Comparison
     /// </summary>
     public sealed class ProfileResolution
     {
-        private ProfileResolution(
-            ReplayComparisonProfile? effective,
-            IncomparableReason? incomparableReason
-        )
+        private ProfileResolution(ReplayComparisonProfile? effective, IncomparableReason? incomparableReason)
         {
             Effective = effective;
             IncomparableReason = incomparableReason;
@@ -25,20 +22,14 @@ namespace SignalRouter.Comparison
 
         public IncomparableReason? IncomparableReason { get; }
 
-        internal static ProfileResolution Resolved(ReplayComparisonProfile effective) =>
-            new ProfileResolution(effective, null);
+        internal static ProfileResolution Resolved(ReplayComparisonProfile effective) => new ProfileResolution(effective, null);
 
-        internal static ProfileResolution Incomparable(IncomparableReason reason) =>
-            new ProfileResolution(null, reason);
+        internal static ProfileResolution Incomparable(IncomparableReason reason) => new ProfileResolution(null, reason);
     }
 
     public static class ProfileResolver
     {
-        public static ProfileResolution Resolve(
-            ReplayComparisonProfile recorded,
-            ReplayComparisonProfile supported,
-            ComparisonVocabulary vocabulary
-        )
+        public static ProfileResolution Resolve(ReplayComparisonProfile recorded, ReplayComparisonProfile supported, ComparisonVocabulary vocabulary)
         {
             if (recorded == null)
             {

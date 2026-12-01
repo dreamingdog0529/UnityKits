@@ -20,11 +20,7 @@ namespace PlayerData.Unity.Editor.Tests
         [SetUp]
         public void SetUp()
         {
-            _root = Path.Combine(
-                Path.GetTempPath(),
-                "PlayerDataEditorTests",
-                Guid.NewGuid().ToString("N")
-            );
+            _root = Path.Combine(Path.GetTempPath(), "PlayerDataEditorTests", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_root);
             _session = new SampleEditorSession(new DirectorySaveBackend(_root));
             _view = new LiveSessionView(_session);
@@ -126,11 +122,7 @@ namespace PlayerData.Unity.Editor.Tests
             BagChange<string, SampleItem>? observed = null;
             _session.Items.Changed += change => observed = change;
 
-            bool added = _view.AddEntryJson(
-                "Items",
-                "{ \"ItemId\": \"potion\", \"Count\": 3 }",
-                out string? error
-            );
+            bool added = _view.AddEntryJson("Items", "{ \"ItemId\": \"potion\", \"Count\": 3 }", out string? error);
 
             Assert.That(added, Is.True, error);
             Assert.That(_session.Items.Snapshot["potion"].Count, Is.EqualTo(3));
@@ -146,12 +138,7 @@ namespace PlayerData.Unity.Editor.Tests
             BagChange<string, SampleItem>? observed = null;
             _session.Items.Changed += change => observed = change;
 
-            bool applied = _view.ApplyEntryJson(
-                "Items",
-                "potion",
-                "{ \"ItemId\": \"potion\", \"Count\": 5 }",
-                out string? error
-            );
+            bool applied = _view.ApplyEntryJson("Items", "potion", "{ \"ItemId\": \"potion\", \"Count\": 5 }", out string? error);
 
             Assert.That(applied, Is.True, error);
             Assert.That(_session.Items.Snapshot["potion"].Count, Is.EqualTo(5));
@@ -164,12 +151,7 @@ namespace PlayerData.Unity.Editor.Tests
         {
             _session.Items.Upsert(new SampleItem { ItemId = "potion", Count = 3 });
 
-            bool applied = _view.ApplyEntryJson(
-                "Items",
-                "potion",
-                "{ \"ItemId\": \"elixir\", \"Count\": 9 }",
-                out string? error
-            );
+            bool applied = _view.ApplyEntryJson("Items", "potion", "{ \"ItemId\": \"elixir\", \"Count\": 9 }", out string? error);
 
             Assert.That(applied, Is.False);
             Assert.That(error, Is.Not.Null);
@@ -309,18 +291,15 @@ namespace PlayerData.Unity.Editor.Tests
                 remove => _inner.DirtyChanged -= value;
             }
 
-            public ValueTask<LoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
-                _inner.LoadAsync(cancellationToken);
+            public ValueTask<LoadResult> LoadAsync(CancellationToken cancellationToken = default) => _inner.LoadAsync(cancellationToken);
 
-            public ValueTask CommitAsync(CancellationToken cancellationToken = default) =>
-                _inner.CommitAsync(cancellationToken);
+            public ValueTask CommitAsync(CancellationToken cancellationToken = default) => _inner.CommitAsync(cancellationToken);
 
             public SuppressionScope SuppressNotifications() => _inner.SuppressNotifications();
 
             public void AddValidator(ISaveValidator validator) => _inner.AddValidator(validator);
 
-            public void AddValidator(Action<ISaveSession> validate) =>
-                _inner.AddValidator(validate);
+            public void AddValidator(Action<ISaveSession> validate) => _inner.AddValidator(validate);
 
             public ValueTask DisposeAsync() => _inner.DisposeAsync();
         }

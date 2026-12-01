@@ -8,14 +8,7 @@ namespace SignalRouter.Replay
 {
     public static class ReplayPreScan
     {
-        public static PreScanResult Scan(
-            byte[] artifact,
-            ArtifactReadLimits limits,
-            ReplayAllowlist allowlist,
-            ComparisonVocabulary vocabulary,
-            ISecretReferenceResolver? secretResolver,
-            ReplayTrustOptions trust
-        )
+        public static PreScanResult Scan(byte[] artifact, ArtifactReadLimits limits, ReplayAllowlist allowlist, ComparisonVocabulary vocabulary, ISecretReferenceResolver? secretResolver, ReplayTrustOptions trust)
         {
             if (artifact == null)
             {
@@ -48,9 +41,7 @@ namespace SignalRouter.Replay
             // 閉じる側に倒します)。
             if (trust.Provenance != ArtifactProvenance.Trusted && !trust.AcceptUntrustedArtifacts)
             {
-                return PreScanResult.Refused(
-                    new ReplayRefusal(ReplayRefusalCodes.UntrustedProvenance)
-                );
+                return PreScanResult.Refused(new ReplayRefusal(ReplayRefusalCodes.UntrustedProvenance));
             }
 
             ArtifactReadResult reading;
@@ -63,20 +54,12 @@ namespace SignalRouter.Replay
                 // 上限のあるリーダーは、予算を超えた入力や、末尾の破れのルールでは
                 // 吸収できない壊れたフレーミングで例外を投げます。拒否を決めるのは
                 // 安定したコードで、例外の内部ではありません。
-                return PreScanResult.Refused(
-                    new ReplayRefusal(
-                        string.Equals(exception.Code, "OverBudget", StringComparison.Ordinal)
-                            ? ReplayRefusalCodes.ResourceLimit
-                            : ReplayRefusalCodes.ArtifactIntegrity
-                    )
-                );
+                return PreScanResult.Refused(new ReplayRefusal(string.Equals(exception.Code, "OverBudget", StringComparison.Ordinal) ? ReplayRefusalCodes.ResourceLimit : ReplayRefusalCodes.ArtifactIntegrity));
             }
 
             if (reading.IntegrityFailure)
             {
-                return PreScanResult.Refused(
-                    new ReplayRefusal(ReplayRefusalCodes.ArtifactIntegrity)
-                );
+                return PreScanResult.Refused(new ReplayRefusal(ReplayRefusalCodes.ArtifactIntegrity));
             }
 
             var classification = EvidenceSemantics.ClassifyArtifact(reading.Facts);
@@ -88,9 +71,7 @@ namespace SignalRouter.Replay
 
             if (reading.Profile == null)
             {
-                return PreScanResult.Refused(
-                    new ReplayRefusal(ReplayRefusalCodes.ArtifactIntegrity)
-                );
+                return PreScanResult.Refused(new ReplayRefusal(ReplayRefusalCodes.ArtifactIntegrity));
             }
 
             // 読む側自身の判定も信頼の境界に加わります (§7 の「完全性」はバイト
@@ -103,27 +84,16 @@ namespace SignalRouter.Replay
             {
                 if (!IsHonestIncompleteness(classification.Violations[index]))
                 {
-                    return PreScanResult.Refused(
-                        new ReplayRefusal(ReplayRefusalCodes.ArtifactIntegrity)
-                    );
+                    return PreScanResult.Refused(new ReplayRefusal(ReplayRefusalCodes.ArtifactIntegrity));
                 }
             }
 
-            if (
-                classification.Closure != ClosureCheckResult.Verified
-                && classification.Closure != ClosureCheckResult.MissingClose
-            )
+            if (classification.Closure != ClosureCheckResult.Verified && classification.Closure != ClosureCheckResult.MissingClose)
             {
-                return PreScanResult.Refused(
-                    new ReplayRefusal(ReplayRefusalCodes.ArtifactIntegrity)
-                );
+                return PreScanResult.Refused(new ReplayRefusal(ReplayRefusalCodes.ArtifactIntegrity));
             }
 
-            var resolution = ProfileResolver.Resolve(
-                reading.Profile,
-                allowlist.SupportedProfile,
-                vocabulary
-            );
+            var resolution = ProfileResolver.Resolve(reading.Profile, allowlist.SupportedProfile, vocabulary);
             if (!resolution.IsResolved)
             {
                 return PreScanResult.Incomparable(resolution.IncomparableReason!.Value);
@@ -132,9 +102,7 @@ namespace SignalRouter.Replay
             var opened = FindOpened(reading.Cuts);
             if (opened == null)
             {
-                return PreScanResult.Refused(
-                    new ReplayRefusal(ReplayRefusalCodes.ArtifactIntegrity)
-                );
+                return PreScanResult.Refused(new ReplayRefusal(ReplayRefusalCodes.ArtifactIntegrity));
             }
 
             var allowlistRefusal = CheckAllowlist(opened, reading.Cuts, allowlist);
@@ -146,40 +114,14 @@ namespace SignalRouter.Replay
             var entries = BuildEntries(reading.Cuts, out var structural);
             if (structural)
             {
-                return PreScanResult.Refused(
-                    new ReplayRefusal(ReplayRefusalCodes.ArtifactIntegrity)
-                );
+                return PreScanResult.Refused(new ReplayRefusal(ReplayRefusalCodes.ArtifactIntegrity));
             }
 
             var stop = PlanStop(reading.Cuts, classification, entries, secretResolver);
-            return PreScanResult.Planned(
-                new ReplayPlan(
-                    opened,
-                    resolution.Effective!,
-                    classification,
-                    entries,
-                    stop,
-                    reading
-                )
-            );
+            return PreScanResult.Planned(new ReplayPlan(opened, resolution.Effective!, classification, entries, stop, reading));
         }
 
-        private static bool IsHonestIncompleteness(RuleViolation violation) =>
-            string.Equals(
-                violation.Description,
-                "Permitted interaction without terminal",
-                StringComparison.Ordinal
-            )
-            || string.Equals(
-                violation.Description,
-                "Admitted interaction without terminal",
-                StringComparison.Ordinal
-            )
-            || string.Equals(
-                violation.Description,
-                "PredicateArmed without a matching PredicateResolved",
-                StringComparison.Ordinal
-            );
+        private static bool IsHonestIncompleteness(RuleViolation violation) => string.Equals(violation.Description, "Permitted interaction without terminal", StringComparison.Ordinal) || string.Equals(violation.Description, "Admitted interaction without terminal", StringComparison.Ordinal) || string.Equals(violation.Description, "PredicateArmed without a matching PredicateResolved", StringComparison.Ordinal);
 
         private static RecordingOpened? FindOpened(ValueArray<EvidenceCut> cuts)
         {
@@ -194,11 +136,7 @@ namespace SignalRouter.Replay
             return null;
         }
 
-        private static ReplayRefusal? CheckAllowlist(
-            RecordingOpened opened,
-            ValueArray<EvidenceCut> cuts,
-            ReplayAllowlist allowlist
-        )
+        private static ReplayRefusal? CheckAllowlist(RecordingOpened opened, ValueArray<EvidenceCut> cuts, ReplayAllowlist allowlist)
         {
             // E1 で固定された表は、対象の実行環境で再現できないといけません。
             // 双子のブートストラップが等しいことが、あとのすべての実体化の比較の
@@ -244,11 +182,7 @@ namespace SignalRouter.Replay
                             return new ReplayRefusal(ReplayRefusalCodes.ContractAllowlist);
                         }
 
-                        if (
-                            !PredicateCanonicalizer
-                                .DigestOf(entry.Definition)
-                                .Equals(armed.Operands)
-                        )
+                        if (!PredicateCanonicalizer.DigestOf(entry.Definition).Equals(armed.Operands))
                         {
                             return new ReplayRefusal(ReplayRefusalCodes.PredicateDigestMismatch);
                         }
@@ -264,11 +198,7 @@ namespace SignalRouter.Replay
                             return new ReplayRefusal(ReplayRefusalCodes.ContractAllowlist);
                         }
 
-                        if (
-                            !PredicateCanonicalizer
-                                .DigestOf(entry.Definition)
-                                .Equals(assertion.Operands)
-                        )
+                        if (!PredicateCanonicalizer.DigestOf(entry.Definition).Equals(assertion.Operands))
                         {
                             return new ReplayRefusal(ReplayRefusalCodes.PredicateDigestMismatch);
                         }
@@ -277,12 +207,7 @@ namespace SignalRouter.Replay
                     }
 
                     case AdmissionCut admission:
-                        if (
-                            !ContainsCapability(
-                                allowlist.Capabilities,
-                                admission.Invocation.Contract
-                            )
-                        )
+                        if (!ContainsCapability(allowlist.Capabilities, admission.Invocation.Contract))
                         {
                             return new ReplayRefusal(ReplayRefusalCodes.ContractAllowlist);
                         }
@@ -294,10 +219,7 @@ namespace SignalRouter.Replay
             return null;
         }
 
-        private static bool ContainsBinding(
-            ValueArray<CompletionBinding> bindings,
-            CompletionBinding candidate
-        )
+        private static bool ContainsBinding(ValueArray<CompletionBinding> bindings, CompletionBinding candidate)
         {
             for (var index = 0; index < bindings.Count; index++)
             {
@@ -310,10 +232,7 @@ namespace SignalRouter.Replay
             return false;
         }
 
-        private static bool ContainsCapability(
-            ValueArray<CompletionBinding> bindings,
-            CapabilityContractRef capability
-        )
+        private static bool ContainsCapability(ValueArray<CompletionBinding> bindings, CapabilityContractRef capability)
         {
             for (var index = 0; index < bindings.Count; index++)
             {
@@ -326,10 +245,7 @@ namespace SignalRouter.Replay
             return false;
         }
 
-        private static bool ContainsSource(
-            ValueArray<StateSourceBinding> sources,
-            StateSourceBinding candidate
-        )
+        private static bool ContainsSource(ValueArray<StateSourceBinding> sources, StateSourceBinding candidate)
         {
             for (var index = 0; index < sources.Count; index++)
             {
@@ -342,10 +258,7 @@ namespace SignalRouter.Replay
             return false;
         }
 
-        private static PredicateAllowlistEntry? FindPredicate(
-            ReplayAllowlist allowlist,
-            PredicateContractRef reference
-        )
+        private static PredicateAllowlistEntry? FindPredicate(ReplayAllowlist allowlist, PredicateContractRef reference)
         {
             for (var index = 0; index < allowlist.Predicates.Count; index++)
             {
@@ -358,10 +271,7 @@ namespace SignalRouter.Replay
             return null;
         }
 
-        private static ValueArray<ReplayEntry> BuildEntries(
-            ValueArray<EvidenceCut> cuts,
-            out bool structuralViolation
-        )
+        private static ValueArray<ReplayEntry> BuildEntries(ValueArray<EvidenceCut> cuts, out bool structuralViolation)
         {
             structuralViolation = false;
             var order = new List<RequestId>();
@@ -376,10 +286,7 @@ namespace SignalRouter.Replay
                         // 厳密な比較の範囲には AuthorKey が必要です
                         // (recording-replay.md §5.3)。キーのない記録された対象は、
                         // 再生のときに宛て直すことができません。
-                        if (
-                            admissions.ContainsKey(admission.RequestId)
-                            || !admission.ResolvedTarget.HasAuthorKey
-                        )
+                        if (admissions.ContainsKey(admission.RequestId) || !admission.ResolvedTarget.HasAuthorKey)
                         {
                             structuralViolation = true;
                             return ValueArray<ReplayEntry>.Empty;
@@ -391,11 +298,7 @@ namespace SignalRouter.Replay
                     case EffectPermit permit:
                         // 終端のあとに来る許可は、順序の違う連なりです
                         // (R1: 1つのやり取りの E2 → E3 → E4 はこの順です)。
-                        if (
-                            !admissions.ContainsKey(permit.RequestId)
-                            || permits.ContainsKey(permit.RequestId)
-                            || terminals.ContainsKey(permit.RequestId)
-                        )
+                        if (!admissions.ContainsKey(permit.RequestId) || permits.ContainsKey(permit.RequestId) || terminals.ContainsKey(permit.RequestId))
                         {
                             structuralViolation = true;
                             return ValueArray<ReplayEntry>.Empty;
@@ -404,10 +307,7 @@ namespace SignalRouter.Replay
                         permits.Add(permit.RequestId, permit);
                         break;
                     case TerminalCut terminal:
-                        if (
-                            !admissions.ContainsKey(terminal.RequestId)
-                            || terminals.ContainsKey(terminal.RequestId)
-                        )
+                        if (!admissions.ContainsKey(terminal.RequestId) || terminals.ContainsKey(terminal.RequestId))
                         {
                             structuralViolation = true;
                             return ValueArray<ReplayEntry>.Empty;
@@ -430,17 +330,7 @@ namespace SignalRouter.Replay
                 // 効果の境界です)。PreCancelled として扱ってしまうと、許可された
                 // 効果が、合成された効果なしの経路を通ってしまいます。許可された
                 // かどうかのフラグも、許可の有無と一致していないといけません (R1)。
-                if (
-                    terminal != null
-                    && (
-                        terminal.EffectPermitted != (permit != null)
-                        || (
-                            permit != null
-                            && terminal.Cancellation != null
-                            && terminal.Cancellation.Phase == CancellationPhase.BeforeEffect
-                        )
-                    )
-                )
+                if (terminal != null && (terminal.EffectPermitted != (permit != null) || (permit != null && terminal.Cancellation != null && terminal.Cancellation.Phase == CancellationPhase.BeforeEffect)))
                 {
                     structuralViolation = true;
                     return ValueArray<ReplayEntry>.Empty;
@@ -459,18 +349,12 @@ namespace SignalRouter.Replay
             return ValueArray<ReplayEntry>.From(entries);
         }
 
-        private static ReplayEntryKind ClassifyEntry(
-            EffectPermit? permit,
-            TerminalCut? terminal,
-            out bool shapeViolation
-        )
+        private static ReplayEntryKind ClassifyEntry(EffectPermit? permit, TerminalCut? terminal, out bool shapeViolation)
         {
             shapeViolation = false;
             if (terminal == null)
             {
-                return permit == null
-                    ? ReplayEntryKind.AdmittedOnly
-                    : ReplayEntryKind.OutcomeUnknown;
+                return permit == null ? ReplayEntryKind.AdmittedOnly : ReplayEntryKind.OutcomeUnknown;
             }
 
             if (permit != null)
@@ -478,10 +362,7 @@ namespace SignalRouter.Replay
                 return ReplayEntryKind.Completed;
             }
 
-            if (
-                terminal.Cancellation != null
-                && terminal.Cancellation.Phase == CancellationPhase.BeforeEffect
-            )
+            if (terminal.Cancellation != null && terminal.Cancellation.Phase == CancellationPhase.BeforeEffect)
             {
                 return ReplayEntryKind.PreCancelled;
             }
@@ -502,12 +383,7 @@ namespace SignalRouter.Replay
             return ReplayEntryKind.Rejected;
         }
 
-        private static PlannedStop? PlanStop(
-            ValueArray<EvidenceCut> cuts,
-            ArtifactClassification classification,
-            ValueArray<ReplayEntry> entries,
-            ISecretReferenceResolver? secretResolver
-        )
+        private static PlannedStop? PlanStop(ValueArray<EvidenceCut> cuts, ArtifactClassification classification, ValueArray<ReplayEntry> entries, ISecretReferenceResolver? secretResolver)
         {
             var candidates = new List<PlannedStop>();
 
@@ -532,13 +408,7 @@ namespace SignalRouter.Replay
                 var position = FirstComparedAtOrBeyond(cuts, barrier.FirstObservedCut);
                 if (position != null)
                 {
-                    candidates.Add(
-                        new PlannedStop(
-                            position.Value,
-                            ReplayStopKind.Contamination,
-                            IncomparableReason.Contamination
-                        )
-                    );
+                    candidates.Add(new PlannedStop(position.Value, ReplayStopKind.Contamination, IncomparableReason.Contamination));
                 }
             }
 
@@ -546,18 +416,9 @@ namespace SignalRouter.Replay
             // そのまま答えます (guarantees.md §5.10, §3.3)。
             for (var index = 0; index < cuts.Count; index++)
             {
-                if (
-                    cuts[index] is AssertionEvaluated assertion
-                    && assertion.Outcome.Kind == PredicateEvaluationKind.Unevaluable
-                )
+                if (cuts[index] is AssertionEvaluated assertion && assertion.Outcome.Kind == PredicateEvaluationKind.Unevaluable)
                 {
-                    candidates.Add(
-                        new PlannedStop(
-                            assertion.Sequence,
-                            ReplayStopKind.RecordedUnevaluable,
-                            IncomparableReason.FromUnevaluable(assertion.Outcome.Reason)
-                        )
-                    );
+                    candidates.Add(new PlannedStop(assertion.Sequence, ReplayStopKind.RecordedUnevaluable, IncomparableReason.FromUnevaluable(assertion.Outcome.Reason)));
                 }
             }
 
@@ -568,13 +429,7 @@ namespace SignalRouter.Replay
             {
                 if (entries[index].Kind == ReplayEntryKind.PreEffectFault)
                 {
-                    candidates.Add(
-                        new PlannedStop(
-                            entries[index].Admission.Sequence,
-                            ReplayStopKind.PreEffectFault,
-                            incomparability: null
-                        )
-                    );
+                    candidates.Add(new PlannedStop(entries[index].Admission.Sequence, ReplayStopKind.PreEffectFault, incomparability: null));
                 }
             }
 
@@ -590,18 +445,9 @@ namespace SignalRouter.Replay
                         continue;
                     }
 
-                    if (
-                        secretResolver == null
-                        || !secretResolver.CanResolve(arguments[field].Secret)
-                    )
+                    if (secretResolver == null || !secretResolver.CanResolve(arguments[field].Secret))
                     {
-                        candidates.Add(
-                            new PlannedStop(
-                                entries[index].Admission.Sequence,
-                                ReplayStopKind.SecretUnresolvable,
-                                incomparability: null
-                            )
-                        );
+                        candidates.Add(new PlannedStop(entries[index].Admission.Sequence, ReplayStopKind.SecretUnresolvable, incomparability: null));
                         break;
                     }
                 }
@@ -617,13 +463,7 @@ namespace SignalRouter.Replay
             for (var index = 1; index < candidates.Count; index++)
             {
                 var candidate = candidates[index];
-                if (
-                    candidate.Position < earliest.Position
-                    || (
-                        candidate.Position.Equals(earliest.Position)
-                        && candidate.Kind < earliest.Kind
-                    )
-                )
+                if (candidate.Position < earliest.Position || (candidate.Position.Equals(earliest.Position) && candidate.Kind < earliest.Kind))
                 {
                     earliest = candidate;
                 }
@@ -637,20 +477,13 @@ namespace SignalRouter.Replay
             {
                 StaticReplayHazardKind.OutcomeUnknownShape => ReplayStopKind.OutcomeUnknown,
                 StaticReplayHazardKind.ContaminatedEffect => ReplayStopKind.Contamination,
-                StaticReplayHazardKind.DuringEffectCancellation =>
-                    ReplayStopKind.CancellationTiming,
-                StaticReplayHazardKind.CancelledAfterEffectTerminal =>
-                    ReplayStopKind.CancellationTiming,
-                StaticReplayHazardKind.PredicateResolutionNotSatisfied => hazard.Reason.HasValue
-                && hazard.Reason.Value.Equals(IncomparableReason.PredicateFault)
-                    ? ReplayStopKind.PredicateFault
-                    : ReplayStopKind.WaitTiming,
+                StaticReplayHazardKind.DuringEffectCancellation => ReplayStopKind.CancellationTiming,
+                StaticReplayHazardKind.CancelledAfterEffectTerminal => ReplayStopKind.CancellationTiming,
+                StaticReplayHazardKind.PredicateResolutionNotSatisfied => hazard.Reason.HasValue && hazard.Reason.Value.Equals(IncomparableReason.PredicateFault) ? ReplayStopKind.PredicateFault : ReplayStopKind.WaitTiming,
 
                 // 閉じる側に倒します。このスキャナーが知らない危険の種類を、
                 // 静かに軽い停止へ格下げすることはできません。
-                _ => throw new InvalidOperationException(
-                    "Unknown static replay hazard kind: " + hazard.Kind
-                ),
+                _ => throw new InvalidOperationException("Unknown static replay hazard kind: " + hazard.Kind),
             };
 
         private static ExternalMutationBarrier? FirstBarrier(ValueArray<EvidenceCut> cuts)
@@ -666,10 +499,7 @@ namespace SignalRouter.Replay
             return null;
         }
 
-        private static EvidenceSequence? FirstComparedAtOrBeyond(
-            ValueArray<EvidenceCut> cuts,
-            EvidenceSequence boundary
-        )
+        private static EvidenceSequence? FirstComparedAtOrBeyond(ValueArray<EvidenceCut> cuts, EvidenceSequence boundary)
         {
             for (var index = 0; index < cuts.Count; index++)
             {

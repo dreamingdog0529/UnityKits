@@ -35,11 +35,7 @@ public sealed class FakeSheetsService : ISheetsService
         _spreadsheets[spreadsheetId] = state;
     }
 
-    public void SeedSheetValues(
-        string spreadsheetId,
-        string sheetTitle,
-        IList<IList<object>> values
-    )
+    public void SeedSheetValues(string spreadsheetId, string sheetTitle, IList<IList<object>> values)
     {
         var sheet = GetSheet(spreadsheetId, sheetTitle);
         if (values.Count == 0)
@@ -53,10 +49,7 @@ public sealed class FakeSheetsService : ISheetsService
         sheet.Rows = values.Skip(1).Select(r => (IList<object>)r.ToList()).ToList();
     }
 
-    public Task<Spreadsheet> GetSpreadsheetAsync(
-        string spreadsheetId,
-        CancellationToken cancellationToken
-    )
+    public Task<Spreadsheet> GetSpreadsheetAsync(string spreadsheetId, CancellationToken cancellationToken)
     {
         var state = GetSpreadsheet(spreadsheetId);
         return Task.FromResult(
@@ -73,11 +66,7 @@ public sealed class FakeSheetsService : ISheetsService
         );
     }
 
-    public Task<BatchUpdateSpreadsheetResponse> BatchUpdateAsync(
-        string spreadsheetId,
-        BatchUpdateSpreadsheetRequest request,
-        CancellationToken cancellationToken
-    )
+    public Task<BatchUpdateSpreadsheetResponse> BatchUpdateAsync(string spreadsheetId, BatchUpdateSpreadsheetRequest request, CancellationToken cancellationToken)
     {
         BatchUpdateCount++;
         var state = GetSpreadsheet(spreadsheetId);
@@ -150,18 +139,11 @@ public sealed class FakeSheetsService : ISheetsService
         return Task.FromResult(new BatchUpdateSpreadsheetResponse { Replies = replies });
     }
 
-    public Task<ValueRange> GetValuesAsync(
-        string spreadsheetId,
-        string range,
-        CancellationToken cancellationToken
-    )
+    public Task<ValueRange> GetValuesAsync(string spreadsheetId, string range, CancellationToken cancellationToken)
     {
         GetValuesCount++;
         var (sheetTitle, _) = ParseRange(range);
-        if (
-            !_spreadsheets.TryGetValue(spreadsheetId, out var state)
-            || !state.Sheets.TryGetValue(sheetTitle, out var sheet)
-        )
+        if (!_spreadsheets.TryGetValue(spreadsheetId, out var state) || !state.Sheets.TryGetValue(sheetTitle, out var sheet))
         {
             return Task.FromResult(new ValueRange { Values = null });
         }
@@ -179,17 +161,10 @@ public sealed class FakeSheetsService : ISheetsService
         return Task.FromResult(new ValueRange { Values = values.Count == 0 ? null : values });
     }
 
-    public Task ClearValuesAsync(
-        string spreadsheetId,
-        string range,
-        CancellationToken cancellationToken
-    )
+    public Task ClearValuesAsync(string spreadsheetId, string range, CancellationToken cancellationToken)
     {
         var (sheetTitle, _) = ParseRange(range);
-        if (
-            _spreadsheets.TryGetValue(spreadsheetId, out var state)
-            && state.Sheets.TryGetValue(sheetTitle, out var sheet)
-        )
+        if (_spreadsheets.TryGetValue(spreadsheetId, out var state) && state.Sheets.TryGetValue(sheetTitle, out var sheet))
         {
             sheet.Headers = new List<string>();
             sheet.Rows = new List<IList<object>>();
@@ -219,8 +194,7 @@ public sealed class FakeSheetsService : ISheetsService
             EnsureHeaderCapacity(sheet, startCol + cells.Count);
             for (var i = 0; i < cells.Count; i++)
             {
-                sheet.Headers[startCol + i] = cells[i].UserEnteredValue?.StringValue
-                    ?? string.Empty;
+                sheet.Headers[startCol + i] = cells[i].UserEnteredValue?.StringValue ?? string.Empty;
             }
 
             return;

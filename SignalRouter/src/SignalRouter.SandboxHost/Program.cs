@@ -35,10 +35,7 @@ for (var i = 0; i < args.Length; i++)
 Directory.CreateDirectory(storeDir);
 var store = new FileArtifactStore(storeDir);
 var world = CatalogSampleWorldInstance.Create(store: store);
-using var gateway = new GatewayHost(
-    world,
-    new GatewayOptions { Port = 0, ConnectionFilePath = Path.GetFullPath(connectionFile) }
-);
+using var gateway = new GatewayHost(world, new GatewayOptions { Port = 0, ConnectionFilePath = Path.GetFullPath(connectionFile) });
 gateway.Start();
 Console.WriteLine("sandbox gateway listening at " + gateway.Url);
 Console.WriteLine("connection file: " + Path.GetFullPath(connectionFile));

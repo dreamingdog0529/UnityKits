@@ -31,8 +31,7 @@ namespace SignalRouter.ReferenceAdapter
 
         public LogicalTime LogicalNow => new LogicalTime(_logicalNow);
 
-        public void Attach(IPumpable kernel) =>
-            _kernel = kernel ?? throw new ArgumentNullException(nameof(kernel));
+        public void Attach(IPumpable kernel) => _kernel = kernel ?? throw new ArgumentNullException(nameof(kernel));
 
         public void Detach() => _kernel = null;
 
@@ -40,14 +39,10 @@ namespace SignalRouter.ReferenceAdapter
         {
             if (frames < 0)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(frames),
-                    "Frames must not be negative."
-                );
+                throw new ArgumentOutOfRangeException(nameof(frames), "Frames must not be negative.");
             }
 
-            var pumpable = _kernel
-                ?? throw new InvalidOperationException("The pump host is not attached.");
+            var pumpable = _kernel ?? throw new InvalidOperationException("The pump host is not attached.");
             for (var i = 0; i < frames; i++)
             {
                 _logicalNow++;
@@ -63,14 +58,7 @@ namespace SignalRouter.ReferenceAdapter
         private void PumpPhase(IPumpable pumpable, FramePhase phase)
         {
             _clock.Advance();
-            var report = pumpable.Pump(
-                new PumpBudget(
-                    TurnsPerPhase,
-                    deadline: long.MaxValue,
-                    new LogicalTime(_logicalNow),
-                    phase
-                )
-            );
+            var report = pumpable.Pump(new PumpBudget(TurnsPerPhase, deadline: long.MaxValue, new LogicalTime(_logicalNow), phase));
             LastFrameHadWork |= report.WorkRemaining || report.AwaitingAdapterCompletion;
 
             // このフェーズでのエンジンのフレーム仕事は、pump が戻った後に走ります。

@@ -13,25 +13,13 @@ namespace SignalRouter.Replay
         private readonly SemanticComparator _comparator;
         private bool _executed;
 
-        public ReplayDriver(
-            Codec.CanonicalState.CanonicalStateCodec codec,
-            ComparisonVocabulary vocabulary
-        )
+        public ReplayDriver(Codec.CanonicalState.CanonicalStateCodec codec, ComparisonVocabulary vocabulary)
         {
             this._codec = codec ?? throw new ArgumentNullException(nameof(codec));
-            _comparator = new SemanticComparator(
-                vocabulary ?? throw new ArgumentNullException(nameof(vocabulary))
-            );
+            _comparator = new SemanticComparator(vocabulary ?? throw new ArgumentNullException(nameof(vocabulary)));
         }
 
-        public ReplayReport Execute(
-            ReplayPlan plan,
-            ReplayAllowlist allowlist,
-            IReplayEnvironmentFactory factory,
-            ISecretReferenceResolver? secretResolver,
-            byte[] redactionKey,
-            ReplayMode mode
-        )
+        public ReplayReport Execute(ReplayPlan plan, ReplayAllowlist allowlist, IReplayEnvironmentFactory factory, ISecretReferenceResolver? secretResolver, byte[] redactionKey, ReplayMode mode)
         {
             if (plan == null)
             {
@@ -65,16 +53,7 @@ namespace SignalRouter.Replay
 
             var capture = new ReplayCaptureCoordinator(plan.Profile.RecordView, plan.Profile.Scope);
             using var environment = factory.Create(plan.Opened, capture);
-            var run = new Run(
-                this,
-                plan,
-                allowlist,
-                environment,
-                capture,
-                secretResolver,
-                redactionKey,
-                mode
-            );
+            var run = new Run(this, plan, allowlist, environment, capture, secretResolver, redactionKey, mode);
             return run.Execute();
         }
 
@@ -89,26 +68,14 @@ namespace SignalRouter.Replay
             private readonly ISecretReferenceResolver? _secrets;
             private readonly byte[] _redactionKey;
             private readonly ReplayMode _mode;
-            private readonly Dictionary<RequestId, ReplayEntry> _entriesByRequest =
-                new Dictionary<RequestId, ReplayEntry>();
-            private readonly Dictionary<RequestId, SubmissionProbe> _probes =
-                new Dictionary<RequestId, SubmissionProbe>();
+            private readonly Dictionary<RequestId, ReplayEntry> _entriesByRequest = new Dictionary<RequestId, ReplayEntry>();
+            private readonly Dictionary<RequestId, SubmissionProbe> _probes = new Dictionary<RequestId, SubmissionProbe>();
 
             // 記録されたもの → 双子のリクエスト id です。再提出されたルートでは
             // そのまま、双子自身が受け入れる継続の子では結び直します (§5.8)。
-            private readonly Dictionary<RequestId, RequestId> _requestMap =
-                new Dictionary<RequestId, RequestId>();
+            private readonly Dictionary<RequestId, RequestId> _requestMap = new Dictionary<RequestId, RequestId>();
 
-            internal Run(
-                ReplayDriver driver,
-                ReplayPlan plan,
-                ReplayAllowlist allowlist,
-                IReplayEnvironment environment,
-                ReplayCaptureCoordinator capture,
-                ISecretReferenceResolver? secrets,
-                byte[] redactionKey,
-                ReplayMode mode
-            )
+            internal Run(ReplayDriver driver, ReplayPlan plan, ReplayAllowlist allowlist, IReplayEnvironment environment, ReplayCaptureCoordinator capture, ISecretReferenceResolver? secrets, byte[] redactionKey, ReplayMode mode)
             {
                 this._driver = driver;
                 this._plan = plan;
@@ -163,26 +130,14 @@ namespace SignalRouter.Replay
             {
                 var recorded = DecodeBlob(opened.BaseSnapshot, default);
                 var twin = MaterializeTwinView();
-                return CompareStates(
-                    opened.Sequence,
-                    "BaseState",
-                    recorded,
-                    opened.BaseSnapshot,
-                    twin
-                );
+                return CompareStates(opened.Sequence, "BaseState", recorded, opened.BaseSnapshot, twin);
             }
 
             private ReplayReport? CompareFinal(RecordingClosed closed)
             {
                 var recorded = DecodeBlob(closed.FinalCheckpoint, default);
                 var twin = MaterializeTwinView();
-                return CompareStates(
-                    closed.Sequence,
-                    "FinalState",
-                    recorded,
-                    closed.FinalCheckpoint,
-                    twin
-                );
+                return CompareStates(closed.Sequence, "FinalState", recorded, closed.FinalCheckpoint, twin);
             }
 
             private ReplayReport? ReplayAdmission(AdmissionCut admission)
@@ -206,16 +161,7 @@ namespace SignalRouter.Replay
                 _requestMap[admission.RequestId] = admission.RequestId;
                 var probe = new SubmissionProbe();
                 _probes[admission.RequestId] = probe;
-                _runtime.Ingress.Submit(
-                    new IntentSubmission(
-                        admission.RequestId,
-                        admission.Invocation.Contract,
-                        TargetReference.ForKey(admission.ResolvedTarget.AuthorKey!.Value),
-                        payload,
-                        admission.Envelope,
-                        probe
-                    )
-                );
+                _runtime.Ingress.Submit(new IntentSubmission(admission.RequestId, admission.Invocation.Contract, TargetReference.ForKey(admission.ResolvedTarget.AuthorKey!.Value), payload, admission.Envelope, probe));
 
                 if (entry.Kind == ReplayEntryKind.PreCancelled)
                 {
@@ -234,17 +180,9 @@ namespace SignalRouter.Replay
                     // 受け入れのあとの拒否でも、E2 の同一性は残ります。双子が
                     // 断る前に受け入れていたら、フィンガープリントが一致しないと
                     // いけません。
-                    if (
-                        _capture.TryGet(admission.RequestId, out var rejectedCapture)
-                        && rejectedCapture.Admission != null
-                        && !rejectedCapture.Admission.Fingerprint.Equals(admission.Fingerprint)
-                    )
+                    if (_capture.TryGet(admission.RequestId, out var rejectedCapture) && rejectedCapture.Admission != null && !rejectedCapture.Admission.Fingerprint.Equals(admission.Fingerprint))
                     {
-                        return ReplayReport.Diverged(
-                            admission.Sequence,
-                            "AdmissionFingerprint",
-                            null
-                        );
+                        return ReplayReport.Diverged(admission.Sequence, "AdmissionFingerprint", null);
                     }
 
                     return null;
@@ -254,24 +192,10 @@ namespace SignalRouter.Replay
                 // 効果の間に置かれていることがあります (効果が保留の間に評価された
                 // 表明など)。ここで粗く刻んでしまうと、ドライバーがそれらの位置を
                 // 比べる前に効果が動いてしまいます。
-                PumpUntilAdmitted(() =>
-                    probe.Answered
-                    || (
-                        _capture.TryGet(admission.RequestId, out var captured)
-                        && captured.Admission != null
-                    )
-                );
+                PumpUntilAdmitted(() => probe.Answered || (_capture.TryGet(admission.RequestId, out var captured) && captured.Admission != null));
                 if (probe.RejectionReason != null)
                 {
-                    return ReplayReport.Diverged(
-                        admission.Sequence,
-                        "AdmissionRefused",
-                        ReasonDiff(
-                            "entries/" + admission.RequestId.Value,
-                            "accepted",
-                            probe.RejectionReason.Value.Value
-                        )
-                    );
+                    return ReplayReport.Diverged(admission.Sequence, "AdmissionRefused", ReasonDiff("entries/" + admission.RequestId.Value, "accepted", probe.RejectionReason.Value.Value));
                 }
 
                 _capture.TryGet(admission.RequestId, out var entry2);
@@ -294,11 +218,7 @@ namespace SignalRouter.Replay
                 var captured = FindContinuation(link)!;
                 if (!captured.Fingerprint.Equals(admission.Fingerprint))
                 {
-                    return ReplayReport.Diverged(
-                        admission.Sequence,
-                        "ContinuationFingerprint",
-                        null
-                    );
+                    return ReplayReport.Diverged(admission.Sequence, "ContinuationFingerprint", null);
                 }
 
                 // (親, 序数) で結びます。id では結びません (guarantees.md §5.8)。
@@ -312,12 +232,7 @@ namespace SignalRouter.Replay
             {
                 for (var index = 0; index < _capture.AdmissionOrder.Count; index++)
                 {
-                    if (
-                        _capture.TryGet(_capture.AdmissionOrder[index], out var captured)
-                        && captured.Admission != null
-                        && captured.Admission.Envelope.Causality.Kind == CausalityKind.Continuation
-                        && captured.Admission.Envelope.Causality.Continuation!.Value.Equals(link)
-                    )
+                    if (_capture.TryGet(_capture.AdmissionOrder[index], out var captured) && captured.Admission != null && captured.Admission.Envelope.Causality.Kind == CausalityKind.Continuation && captured.Admission.Envelope.Causality.Continuation!.Value.Equals(link))
                     {
                         return captured.Admission;
                     }
@@ -334,14 +249,7 @@ namespace SignalRouter.Replay
                     var argument = admission.Arguments.Fields[index];
                     if (argument.IsSecret)
                     {
-                        if (
-                            _secrets == null
-                            || !_secrets.TryResolve(
-                                argument.Secret,
-                                argument.SecretValueDigest,
-                                out var resolved
-                            )
-                        )
+                        if (_secrets == null || !_secrets.TryResolve(argument.Secret, argument.SecretValueDigest, out var resolved))
                         {
                             payload = InvocationPayload.Empty;
                             return "SecretUnresolvable";
@@ -351,11 +259,7 @@ namespace SignalRouter.Replay
                         // です。項目が実行される前に行います (ADR 0015)。置き換えられた
                         // 秘密はここで止まります。静かな置き換えはしませんし、
                         // 受け入れが消費されることもありません。
-                        if (
-                            !InvocationCanonicalizer
-                                .SensitiveValueDigest(_redactionKey, resolved)
-                                .Equals(argument.SecretValueDigest)
-                        )
+                        if (!InvocationCanonicalizer.SensitiveValueDigest(_redactionKey, resolved).Equals(argument.SecretValueDigest))
                         {
                             payload = InvocationPayload.Empty;
                             return "SecretDigestMismatch";
@@ -376,30 +280,18 @@ namespace SignalRouter.Replay
             private ReplayReport? ComparePermit(EffectPermit permit)
             {
                 var twinId = MapId(permit.RequestId);
-                PumpUntil(() =>
-                    _capture.TryGet(twinId, out var captured)
-                    && (captured.Before != null || captured.MaterializationFailed)
-                );
+                PumpUntil(() => _capture.TryGet(twinId, out var captured) && (captured.Before != null || captured.MaterializationFailed));
                 _capture.TryGet(twinId, out var entry);
                 if (entry.Before == null)
                 {
-                    throw new InvalidOperationException(
-                        "The twin's before view did not materialize."
-                    );
+                    throw new InvalidOperationException("The twin's before view did not materialize.");
                 }
 
                 var recorded = DecodeBlob(permit.BeforeView, permit.Watermark);
-                return CompareStates(
-                    permit.Sequence,
-                    "BeforeState",
-                    recorded,
-                    permit.BeforeView,
-                    entry.Before
-                );
+                return CompareStates(permit.Sequence, "BeforeState", recorded, permit.BeforeView, entry.Before);
             }
 
-            private RequestId MapId(RequestId recorded) =>
-                _requestMap.TryGetValue(recorded, out var twin) ? twin : recorded;
+            private RequestId MapId(RequestId recorded) => _requestMap.TryGetValue(recorded, out var twin) ? twin : recorded;
 
             private ReplayReport? CompareTerminal(TerminalCut terminal)
             {
@@ -410,23 +302,13 @@ namespace SignalRouter.Replay
                 }
 
                 var twinId = MapId(terminal.RequestId);
-                PumpUntil(() =>
-                    _capture.TryGet(twinId, out var captured) && captured.Terminal != null
-                );
+                PumpUntil(() => _capture.TryGet(twinId, out var captured) && captured.Terminal != null);
                 _capture.TryGet(twinId, out var twin);
                 var observed = twin.Terminal!;
 
                 if (observed.Outcome != terminal.Outcome)
                 {
-                    return ReplayReport.Diverged(
-                        terminal.Sequence,
-                        "TerminalOutcome",
-                        ReasonDiff(
-                            "entries/" + terminal.RequestId.Value,
-                            terminal.Outcome.ToString(),
-                            observed.Outcome.ToString()
-                        )
-                    );
+                    return ReplayReport.Diverged(terminal.Sequence, "TerminalOutcome", ReasonDiff("entries/" + terminal.RequestId.Value, terminal.Outcome.ToString(), observed.Outcome.ToString()));
                 }
 
                 if (observed.EffectPermitted != terminal.EffectPermitted)
@@ -458,19 +340,14 @@ namespace SignalRouter.Replay
                 // Cancelled でない終端についているキャンセルは、厳密な比較の外にある
                 // タイミングのメタデータです (guarantees.md §5.7)。ここでの Cancelled の
                 // 終端は、事前スキャンの作りとして BeforeEffect です。
-                if (
-                    terminal.Outcome == InteractionOutcome.Cancelled
-                    && observed.Cancellation?.Phase != terminal.Cancellation!.Phase
-                )
+                if (terminal.Outcome == InteractionOutcome.Cancelled && observed.Cancellation?.Phase != terminal.Cancellation!.Phase)
                 {
                     return ReplayReport.Diverged(terminal.Sequence, "CancellationPhase", null);
                 }
 
                 if (twin.MaterializationFailed && twin.After == null)
                 {
-                    throw new InvalidOperationException(
-                        "The twin's after view did not materialize."
-                    );
+                    throw new InvalidOperationException("The twin's after view did not materialize.");
                 }
 
                 var after = twin.After;
@@ -482,13 +359,7 @@ namespace SignalRouter.Replay
                 }
 
                 var recorded = DecodeBlob(terminal.AfterView, default);
-                return CompareStates(
-                    terminal.Sequence,
-                    "AfterState",
-                    recorded,
-                    terminal.AfterView,
-                    after
-                );
+                return CompareStates(terminal.Sequence, "AfterState", recorded, terminal.AfterView, after);
             }
 
             private ReplayReport? CompareRejectedTerminal(TerminalCut terminal)
@@ -498,24 +369,12 @@ namespace SignalRouter.Replay
                 var observedReason = twin?.Terminal?.RejectionReason ?? probe?.RejectionReason;
                 if (observedReason == null)
                 {
-                    return ReplayReport.Diverged(
-                        terminal.Sequence,
-                        "TerminalOutcome",
-                        ReasonDiff("entries/" + terminal.RequestId.Value, "Rejected", "accepted")
-                    );
+                    return ReplayReport.Diverged(terminal.Sequence, "TerminalOutcome", ReasonDiff("entries/" + terminal.RequestId.Value, "Rejected", "accepted"));
                 }
 
                 if (!observedReason.Value.Equals(terminal.RejectionReason!.Value))
                 {
-                    return ReplayReport.Diverged(
-                        terminal.Sequence,
-                        "RejectionReason",
-                        ReasonDiff(
-                            "entries/" + terminal.RequestId.Value,
-                            terminal.RejectionReason.Value.Value,
-                            observedReason.Value.Value
-                        )
-                    );
+                    return ReplayReport.Diverged(terminal.Sequence, "RejectionReason", ReasonDiff("entries/" + terminal.RequestId.Value, terminal.RejectionReason.Value.Value, observedReason.Value.Value));
                 }
 
                 // 効果ゼロの保証です。双子の側で許可は発行されていません。
@@ -526,19 +385,10 @@ namespace SignalRouter.Replay
                 }
 
                 var recorded = DecodeBlob(terminal.AfterView, default);
-                return CompareStates(
-                    terminal.Sequence,
-                    "AfterState",
-                    recorded,
-                    terminal.AfterView,
-                    MaterializeTwinView()
-                );
+                return CompareStates(terminal.Sequence, "AfterState", recorded, terminal.AfterView, MaterializeTwinView());
             }
 
-            private ReplayReport? CompareCommitments(
-                TerminalCut terminal,
-                TerminalEvidence observed
-            )
+            private ReplayReport? CompareCommitments(TerminalCut terminal, TerminalEvidence observed)
             {
                 if (observed.Commitments.Count != terminal.Continuations.Count)
                 {
@@ -562,19 +412,12 @@ namespace SignalRouter.Replay
                 // 停止です)。この位置で評価し直して、真になることを求めます。
                 // 証人のバイト単位の一致ではありません (§5.6)。
                 var definition = DefinitionFor(resolved.OperationId);
-                var result = PredicateEvaluator.Evaluate(
-                    definition,
-                    new MaterializationLookup(MaterializeTwinView().Materialization),
-                    PredicateStructuralBounds.Default
-                );
+                var result = PredicateEvaluator.Evaluate(definition, new MaterializationLookup(MaterializeTwinView().Materialization), PredicateStructuralBounds.Default);
                 if (result.Outcome.Kind == PredicateEvaluationKind.Unevaluable)
                 {
                     // 再生で実行できない評価は、Incomparable(reason) をそのまま
                     // 答えます (guarantees.md §3.3)。
-                    return ReplayReport.Incomparable(
-                        resolved.Sequence,
-                        IncomparableReason.FromUnevaluable(result.Outcome.Reason)
-                    );
+                    return ReplayReport.Incomparable(resolved.Sequence, IncomparableReason.FromUnevaluable(result.Outcome.Reason));
                 }
 
                 if (result.Outcome.Kind != PredicateEvaluationKind.Satisfied)
@@ -590,32 +433,17 @@ namespace SignalRouter.Replay
                 // 記録された Unevaluable は計画された停止です。Satisfied と False は
                 // 再び現れないといけません (§5.10。ケースの判定ではなく、再生の忠実さです)。
                 var definition = PredicateDefinitionFor(assertion.Predicate);
-                var result = PredicateEvaluator.Evaluate(
-                    definition,
-                    new MaterializationLookup(MaterializeTwinView().Materialization),
-                    PredicateStructuralBounds.Default
-                );
+                var result = PredicateEvaluator.Evaluate(definition, new MaterializationLookup(MaterializeTwinView().Materialization), PredicateStructuralBounds.Default);
                 if (result.Outcome.Kind == PredicateEvaluationKind.Unevaluable)
                 {
                     // 再生で実行できない評価は、Incomparable(reason) と答えます
                     // (guarantees.md §5.10, §3.3)。
-                    return ReplayReport.Incomparable(
-                        assertion.Sequence,
-                        IncomparableReason.FromUnevaluable(result.Outcome.Reason)
-                    );
+                    return ReplayReport.Incomparable(assertion.Sequence, IncomparableReason.FromUnevaluable(result.Outcome.Reason));
                 }
 
                 if (result.Outcome.Kind != assertion.Outcome.Kind)
                 {
-                    return ReplayReport.Diverged(
-                        assertion.Sequence,
-                        "AssertionOutcome",
-                        ReasonDiff(
-                            "assertions/" + assertion.Predicate.Id.Value,
-                            assertion.Outcome.ToString(),
-                            result.Outcome.ToString()
-                        )
-                    );
+                    return ReplayReport.Diverged(assertion.Sequence, "AssertionOutcome", ReasonDiff("assertions/" + assertion.Predicate.Id.Value, assertion.Outcome.ToString(), result.Outcome.ToString()));
                 }
 
                 return null;
@@ -627,18 +455,13 @@ namespace SignalRouter.Replay
                 // 事前スキャンでダイジェストによりそれに固定されています。
                 for (var index = 0; index < _plan.Reading.Cuts.Count; index++)
                 {
-                    if (
-                        _plan.Reading.Cuts[index] is PredicateArmed armed
-                        && armed.OperationId.Equals(operation)
-                    )
+                    if (_plan.Reading.Cuts[index] is PredicateArmed armed && armed.OperationId.Equals(operation))
                     {
                         return PredicateDefinitionFor(armed.Predicate);
                     }
                 }
 
-                throw new InvalidOperationException(
-                    "A resolved wait without its armed cut survived the pre-scan."
-                );
+                throw new InvalidOperationException("A resolved wait without its armed cut survived the pre-scan.");
             }
 
             private PredicateDefinition PredicateDefinitionFor(PredicateContractRef reference)
@@ -651,18 +474,10 @@ namespace SignalRouter.Replay
                     }
                 }
 
-                throw new InvalidOperationException(
-                    "A predicate outside the allowlist survived the pre-scan."
-                );
+                throw new InvalidOperationException("A predicate outside the allowlist survived the pre-scan.");
             }
 
-            private ReplayReport? CompareStates(
-                EvidenceSequence position,
-                string site,
-                ObservationMaterialization recorded,
-                ContentId recordedId,
-                RecordMaterialization twin
-            )
+            private ReplayReport? CompareStates(EvidenceSequence position, string site, ObservationMaterialization recorded, ContentId recordedId, RecordMaterialization twin)
             {
                 if (_mode == ReplayMode.ExactArtifact)
                 {
@@ -674,18 +489,8 @@ namespace SignalRouter.Replay
                         return null;
                     }
 
-                    var explanation = _driver._comparator.CompareState(
-                        recorded,
-                        twin.Materialization,
-                        _plan.Profile
-                    );
-                    return ReplayReport.Diverged(
-                        position,
-                        "CanonicalMismatch",
-                        explanation.Outcome.Kind == ReplayComparisonKind.Diverged
-                            ? explanation.Diff
-                            : null
-                    );
+                    var explanation = _driver._comparator.CompareState(recorded, twin.Materialization, _plan.Profile);
+                    return ReplayReport.Diverged(position, "CanonicalMismatch", explanation.Outcome.Kind == ReplayComparisonKind.Diverged ? explanation.Diff : null);
                 }
 
                 // StrictSemantic では、型付きの比較器が判定です。その適格性の
@@ -693,11 +498,7 @@ namespace SignalRouter.Replay
                 // 動かないといけません。ここでハッシュの近道をしてしまうと、
                 // Incomparable の答えを飛ばしてしまいます (§5.1 では、近道は
                 // 最適化であって、違う意味論ではありません)。
-                var typed = _driver._comparator.CompareState(
-                    recorded,
-                    twin.Materialization,
-                    _plan.Profile
-                );
+                var typed = _driver._comparator.CompareState(recorded, twin.Materialization, _plan.Profile);
                 switch (typed.Outcome.Kind)
                 {
                     case ReplayComparisonKind.Incomparable:
@@ -715,9 +516,7 @@ namespace SignalRouter.Replay
                 {
                     // 読む側はすべての参照を検証済みです。ここで blob が無いことは、
                     // 作りとして起こりません。
-                    throw new InvalidOperationException(
-                        "A referenced blob survived the pre-scan unresolved."
-                    );
+                    throw new InvalidOperationException("A referenced blob survived the pre-scan unresolved.");
                 }
 
                 // 時間の脚は出所の情報で、比較の材料ではありません (ADR 0012)。
@@ -730,26 +529,15 @@ namespace SignalRouter.Replay
             {
                 // ドライバーは双子の唯一の消費者のスレッドです。ポンプの合間の
                 // 読み取りは、ポンプが見ているのと同じ静かな状態を観測します。
-                if (
-                    !_runtime.RecordObservation.TryMaterializeView(
-                        _plan.Profile.RecordView,
-                        _plan.Profile.Scope,
-                        null,
-                        out var materialization,
-                        out _
-                    )
-                )
+                if (!_runtime.RecordObservation.TryMaterializeView(_plan.Profile.RecordView, _plan.Profile.Scope, null, out var materialization, out _))
                 {
-                    throw new InvalidOperationException(
-                        "The twin's record view did not materialize."
-                    );
+                    throw new InvalidOperationException("The twin's record view did not materialize.");
                 }
 
                 return materialization!;
             }
 
-            private bool HasTerminal(RequestId request) =>
-                _capture.TryGet(MapId(request), out var captured) && captured.Terminal != null;
+            private bool HasTerminal(RequestId request) => _capture.TryGet(MapId(request), out var captured) && captured.Terminal != null;
 
             private void PumpUntilAdmitted(Func<bool> condition)
             {
@@ -769,9 +557,7 @@ namespace SignalRouter.Replay
 
                 if (!condition())
                 {
-                    throw new InvalidOperationException(
-                        "The twin stalled: the admission never completed."
-                    );
+                    throw new InvalidOperationException("The twin stalled: the admission never completed.");
                 }
             }
 
@@ -796,9 +582,7 @@ namespace SignalRouter.Replay
                     {
                         if (--idleGrace <= 0)
                         {
-                            throw new InvalidOperationException(
-                                "The twin stalled: the expected evidence never arrived."
-                            );
+                            throw new InvalidOperationException("The twin stalled: the expected evidence never arrived.");
                         }
 
                         System.Threading.Thread.Sleep(1);
@@ -807,18 +591,11 @@ namespace SignalRouter.Replay
 
                 if (!condition())
                 {
-                    throw new InvalidOperationException(
-                        "The twin stalled: the expected evidence never arrived."
-                    );
+                    throw new InvalidOperationException("The twin stalled: the expected evidence never arrived.");
                 }
             }
 
-            private static SemanticDiff ReasonDiff(string path, string recorded, string actual) =>
-                new SemanticDiff(
-                    ValueArray<SemanticDiffEntry>.From(
-                        new[] { new SemanticDiffEntry(path, "ValueMismatch", recorded, actual) }
-                    )
-                );
+            private static SemanticDiff ReasonDiff(string path, string recorded, string actual) => new SemanticDiff(ValueArray<SemanticDiffEntry>.From(new[] { new SemanticDiffEntry(path, "ValueMismatch", recorded, actual) }));
 
             private sealed class SubmissionProbe : ISubmissionObserver
             {

@@ -23,13 +23,7 @@ namespace PlayerData.Unity
         // ISaveBackend（UnitySaveBackend で、必要に応じて wrapBackend でラップできます）と TSession を
         // シングルトンとして登録し、開始時に LoadAsync を呼びます。TSession には
         // (ISaveBackend, IEnumerable<ISaveMigration>?) というコンストラクタが必要です。
-        public static void RegisterPlayerDataSession<TSession>(
-            this IContainerBuilder builder,
-            string relativeFolder = "PlayerData",
-            int? slot = null,
-            IEnumerable<ISaveMigration>? migrations = null,
-            Func<ISaveBackend, ISaveBackend>? wrapBackend = null
-        )
+        public static void RegisterPlayerDataSession<TSession>(this IContainerBuilder builder, string relativeFolder = "PlayerData", int? slot = null, IEnumerable<ISaveMigration>? migrations = null, Func<ISaveBackend, ISaveBackend>? wrapBackend = null)
             where TSession : class, ISaveSession
         {
             if (builder is null)
@@ -48,8 +42,7 @@ namespace PlayerData.Unity
                 resolver =>
                 {
                     var backend = resolver.Resolve<ISaveBackend>();
-                    var session = (TSession)
-                        Activator.CreateInstance(typeof(TSession), backend, migrations)!;
+                    var session = (TSession)Activator.CreateInstance(typeof(TSession), backend, migrations)!;
                     return session;
                 },
                 Lifetime.Singleton

@@ -25,10 +25,7 @@ namespace PlayerData.Unity.Editor.Tests
 
             Assert.That(schema.Diagnostics, Is.Empty);
             // ソースジェネレータと同じルールです。Key ?? propertyName ?? DocumentType.Name の順に使います。
-            Assert.That(
-                schema.Documents.Select(d => d.StorageKey),
-                Is.EqualTo(new[] { "SampleProfile", "Stats", "items-v1" })
-            );
+            Assert.That(schema.Documents.Select(d => d.StorageKey), Is.EqualTo(new[] { "SampleProfile", "Stats", "items-v1" }));
         }
 
         [Test]
@@ -36,14 +33,8 @@ namespace PlayerData.Unity.Editor.Tests
         {
             SessionSchema schema = SessionSchemaResolver.Resolve(typeof(SampleEditorSession));
 
-            Assert.That(
-                schema.Documents.Select(d => d.PropertyName),
-                Is.EqualTo(new[] { "SampleProfile", "Stats", "Items" })
-            );
-            Assert.That(
-                schema.Documents.Single(d => d.StorageKey == "items-v1").PropertyName,
-                Is.EqualTo("Items")
-            );
+            Assert.That(schema.Documents.Select(d => d.PropertyName), Is.EqualTo(new[] { "SampleProfile", "Stats", "Items" }));
+            Assert.That(schema.Documents.Single(d => d.StorageKey == "items-v1").PropertyName, Is.EqualTo("Items"));
         }
 
         [Test]
@@ -67,18 +58,13 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(document.IsCollection, Is.True);
             Assert.That(document.DocumentType, Is.EqualTo(typeof(SampleItem)));
             Assert.That(document.KeyType, Is.EqualTo(typeof(string)));
-            Assert.That(
-                document.PayloadType,
-                Is.EqualTo(typeof(ConcurrentDictionary<string, SampleItem>))
-            );
+            Assert.That(document.PayloadType, Is.EqualTo(typeof(ConcurrentDictionary<string, SampleItem>)));
         }
 
         [Test]
         public void Resolve_CollectionWithoutKeyMember_SkipsDocumentWithDiagnostic()
         {
-            SessionSchema schema = SessionSchemaResolver.Resolve(
-                typeof(SessionWithKeylessCollection)
-            );
+            SessionSchema schema = SessionSchemaResolver.Resolve(typeof(SessionWithKeylessCollection));
 
             Assert.That(schema.Documents, Is.Empty);
             Assert.That(schema.Diagnostics, Has.Count.EqualTo(1));
@@ -88,9 +74,7 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void Resolve_CollectionWithTwoKeyMembers_SkipsDocumentWithDiagnostic()
         {
-            SessionSchema schema = SessionSchemaResolver.Resolve(
-                typeof(SessionWithDoubleKeyedCollection)
-            );
+            SessionSchema schema = SessionSchemaResolver.Resolve(typeof(SessionWithDoubleKeyedCollection));
 
             Assert.That(schema.Documents, Is.Empty);
             Assert.That(schema.Diagnostics, Has.Count.EqualTo(1));
@@ -100,9 +84,7 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void Resolve_DuplicateStorageKey_KeepsFirstAndSkipsSecond()
         {
-            SessionSchema schema = SessionSchemaResolver.Resolve(
-                typeof(SessionWithDuplicateStorageKey)
-            );
+            SessionSchema schema = SessionSchemaResolver.Resolve(typeof(SessionWithDuplicateStorageKey));
 
             Assert.That(schema.Documents, Has.Count.EqualTo(1));
             Assert.That(schema.Documents[0].StorageKey, Is.EqualTo("dup"));
@@ -114,9 +96,7 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void Resolve_DocumentWithoutVersionTolerantMemoryPackable_SkipsWithDiagnostic()
         {
-            SessionSchema schema = SessionSchemaResolver.Resolve(
-                typeof(SessionWithNonMemoryPackableDocument)
-            );
+            SessionSchema schema = SessionSchemaResolver.Resolve(typeof(SessionWithNonMemoryPackableDocument));
 
             Assert.That(schema.Documents, Is.Empty);
             Assert.That(schema.Diagnostics, Has.Count.EqualTo(1));
@@ -139,16 +119,10 @@ namespace PlayerData.Unity.Editor.Tests
         public void SourceGenerator_RunsInUnity_GeneratesSessionMembers()
         {
             PropertyInfo statsProperty = typeof(SampleEditorSession).GetProperty("Stats");
-            MethodInfo openAsync = typeof(SampleEditorSession).GetMethod(
-                "OpenAsync",
-                BindingFlags.Public | BindingFlags.Static
-            );
+            MethodInfo openAsync = typeof(SampleEditorSession).GetMethod("OpenAsync", BindingFlags.Public | BindingFlags.Static);
 
             Assert.That(statsProperty, Is.Not.Null, "generated IDoc property missing");
-            Assert.That(
-                typeof(IDoc<SampleStats>).IsAssignableFrom(statsProperty.PropertyType),
-                Is.True
-            );
+            Assert.That(typeof(IDoc<SampleStats>).IsAssignableFrom(statsProperty.PropertyType), Is.True);
             Assert.That(openAsync, Is.Not.Null, "generated OpenAsync missing");
         }
     }

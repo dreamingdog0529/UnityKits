@@ -27,10 +27,7 @@ namespace SignalRouter.Contracts
         {
             if (clauses.Count == 0)
             {
-                throw new ArgumentException(
-                    "A predicate requires at least one clause.",
-                    nameof(clauses)
-                );
+                throw new ArgumentException("A predicate requires at least one clause.", nameof(clauses));
             }
 
             var seen = new HashSet<ClauseId>();
@@ -38,10 +35,7 @@ namespace SignalRouter.Contracts
             {
                 if (!seen.Add(clause.Id))
                 {
-                    throw new ArgumentException(
-                        "Clause ids must be unique within a predicate.",
-                        nameof(clauses)
-                    );
+                    throw new ArgumentException("Clause ids must be unique within a predicate.", nameof(clauses));
                 }
             }
 

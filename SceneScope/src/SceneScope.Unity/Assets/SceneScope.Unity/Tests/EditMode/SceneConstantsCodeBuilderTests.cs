@@ -11,12 +11,7 @@ namespace SceneScope.Tests.EditMode
     {
         static string Build(string[] builtin, string[] addressable, string namespaceName = "")
         {
-            return SceneConstantsCodeBuilder.BuildSource(
-                builtin,
-                addressable,
-                namespaceName,
-                "Scenes"
-            );
+            return SceneConstantsCodeBuilder.BuildSource(builtin, addressable, namespaceName, "Scenes");
         }
 
         [Test]
@@ -26,15 +21,9 @@ namespace SceneScope.Tests.EditMode
 
             StringAssert.Contains("public static class Scenes", source);
             StringAssert.Contains("public static class Builtin", source);
-            StringAssert.Contains(
-                "public static SceneKey Title => SceneKey.FromBuiltin(\"Title\");",
-                source
-            );
+            StringAssert.Contains("public static SceneKey Title => SceneKey.FromBuiltin(\"Title\");", source);
             StringAssert.Contains("public static class Addressable", source);
-            StringAssert.Contains(
-                "public static SceneKey Hud => SceneKey.FromAddressable(\"ui/hud\");",
-                source
-            );
+            StringAssert.Contains("public static SceneKey Hud => SceneKey.FromAddressable(\"ui/hud\");", source);
         }
 
         [Test]
@@ -42,10 +31,7 @@ namespace SceneScope.Tests.EditMode
         {
             var source = Build(new[] { "test_scene-a" }, Array.Empty<string>());
 
-            StringAssert.Contains(
-                "public static SceneKey TestSceneA => SceneKey.FromBuiltin(\"test_scene-a\");",
-                source
-            );
+            StringAssert.Contains("public static SceneKey TestSceneA => SceneKey.FromBuiltin(\"test_scene-a\");", source);
         }
 
         [Test]
@@ -78,14 +64,8 @@ namespace SceneScope.Tests.EditMode
         {
             var source = Build(Array.Empty<string>(), new[] { "ui/hud", "menu/hud" });
 
-            StringAssert.Contains(
-                "public static SceneKey UiHud => SceneKey.FromAddressable(\"ui/hud\");",
-                source
-            );
-            StringAssert.Contains(
-                "public static SceneKey MenuHud => SceneKey.FromAddressable(\"menu/hud\");",
-                source
-            );
+            StringAssert.Contains("public static SceneKey UiHud => SceneKey.FromAddressable(\"ui/hud\");", source);
+            StringAssert.Contains("public static SceneKey MenuHud => SceneKey.FromAddressable(\"menu/hud\");", source);
         }
 
         [Test]
@@ -93,14 +73,8 @@ namespace SceneScope.Tests.EditMode
         {
             var source = Build(Array.Empty<string>(), new[] { "a/x/hud", "b/x/hud" });
 
-            StringAssert.Contains(
-                "public static SceneKey AXHud => SceneKey.FromAddressable(\"a/x/hud\");",
-                source
-            );
-            StringAssert.Contains(
-                "public static SceneKey BXHud => SceneKey.FromAddressable(\"b/x/hud\");",
-                source
-            );
+            StringAssert.Contains("public static SceneKey AXHud => SceneKey.FromAddressable(\"a/x/hud\");", source);
+            StringAssert.Contains("public static SceneKey BXHud => SceneKey.FromAddressable(\"b/x/hud\");", source);
         }
 
         [Test]
@@ -108,14 +82,8 @@ namespace SceneScope.Tests.EditMode
         {
             var source = Build(new[] { "Test Scene", "Test-Scene" }, Array.Empty<string>());
 
-            StringAssert.Contains(
-                "public static SceneKey TestScene => SceneKey.FromBuiltin(\"Test Scene\");",
-                source
-            );
-            StringAssert.Contains(
-                "public static SceneKey TestScene2 => SceneKey.FromBuiltin(\"Test-Scene\");",
-                source
-            );
+            StringAssert.Contains("public static SceneKey TestScene => SceneKey.FromBuiltin(\"Test Scene\");", source);
+            StringAssert.Contains("public static SceneKey TestScene2 => SceneKey.FromBuiltin(\"Test-Scene\");", source);
         }
 
         [Test]
@@ -124,10 +92,7 @@ namespace SceneScope.Tests.EditMode
             var source = Build(new[] { "Builtin" }, Array.Empty<string>());
 
             StringAssert.DoesNotContain("public static SceneKey Builtin =>", source);
-            StringAssert.Contains(
-                "public static SceneKey Builtin2 => SceneKey.FromBuiltin(\"Builtin\");",
-                source
-            );
+            StringAssert.Contains("public static SceneKey Builtin2 => SceneKey.FromBuiltin(\"Builtin\");", source);
         }
 
         [Test]
@@ -135,27 +100,16 @@ namespace SceneScope.Tests.EditMode
         {
             var source = Build(new[] { "3DStage" }, Array.Empty<string>());
 
-            StringAssert.Contains(
-                "public static SceneKey Scene3DStage => SceneKey.FromBuiltin(\"3DStage\");",
-                source
-            );
+            StringAssert.Contains("public static SceneKey Scene3DStage => SceneKey.FromBuiltin(\"3DStage\");", source);
         }
 
         [Test]
         public void RejectsInvalidNamespace()
         {
-            Assert.Throws<ArgumentException>(() =>
-                Build(new[] { "Title" }, Array.Empty<string>(), "My Game")
-            );
-            Assert.Throws<ArgumentException>(() =>
-                Build(new[] { "Title" }, Array.Empty<string>(), "MyGame.class")
-            );
-            Assert.Throws<ArgumentException>(() =>
-                Build(new[] { "Title" }, Array.Empty<string>(), "1abc")
-            );
-            Assert.Throws<ArgumentException>(() =>
-                Build(new[] { "Title" }, Array.Empty<string>(), "a..b")
-            );
+            Assert.Throws<ArgumentException>(() => Build(new[] { "Title" }, Array.Empty<string>(), "My Game"));
+            Assert.Throws<ArgumentException>(() => Build(new[] { "Title" }, Array.Empty<string>(), "MyGame.class"));
+            Assert.Throws<ArgumentException>(() => Build(new[] { "Title" }, Array.Empty<string>(), "1abc"));
+            Assert.Throws<ArgumentException>(() => Build(new[] { "Title" }, Array.Empty<string>(), "a..b"));
         }
 
         [Test]
@@ -190,19 +144,10 @@ namespace SceneScope.Tests.EditMode
         [Test]
         public void ResolvesBuiltinPathCollisionsWithFolderPrefix()
         {
-            var source = Build(
-                new[] { "Assets/Stages/Foo.unity", "Assets/Ui/Foo.unity" },
-                Array.Empty<string>()
-            );
+            var source = Build(new[] { "Assets/Stages/Foo.unity", "Assets/Ui/Foo.unity" }, Array.Empty<string>());
 
-            StringAssert.Contains(
-                "public static SceneKey StagesFoo => SceneKey.FromBuiltin(\"Assets/Stages/Foo.unity\");",
-                source
-            );
-            StringAssert.Contains(
-                "public static SceneKey UiFoo => SceneKey.FromBuiltin(\"Assets/Ui/Foo.unity\");",
-                source
-            );
+            StringAssert.Contains("public static SceneKey StagesFoo => SceneKey.FromBuiltin(\"Assets/Stages/Foo.unity\");", source);
+            StringAssert.Contains("public static SceneKey UiFoo => SceneKey.FromBuiltin(\"Assets/Ui/Foo.unity\");", source);
         }
 
         [Test]
@@ -210,10 +155,7 @@ namespace SceneScope.Tests.EditMode
         {
             var source = Build(new[] { "Assets/Scenes/Title.unity" }, Array.Empty<string>());
 
-            StringAssert.Contains(
-                "public static SceneKey Title => SceneKey.FromBuiltin(\"Assets/Scenes/Title.unity\");",
-                source
-            );
+            StringAssert.Contains("public static SceneKey Title => SceneKey.FromBuiltin(\"Assets/Scenes/Title.unity\");", source);
         }
 
         [Test]
@@ -221,9 +163,7 @@ namespace SceneScope.Tests.EditMode
         {
             var source = Build(new[] { "Title", "Title" }, Array.Empty<string>());
 
-            var occurrences =
-                source.Split(new[] { "FromBuiltin(\"Title\")" }, StringSplitOptions.None).Length
-                - 1;
+            var occurrences = source.Split(new[] { "FromBuiltin(\"Title\")" }, StringSplitOptions.None).Length - 1;
             Assert.AreEqual(1, occurrences);
         }
 

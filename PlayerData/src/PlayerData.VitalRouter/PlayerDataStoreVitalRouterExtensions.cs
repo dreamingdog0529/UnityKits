@@ -29,10 +29,7 @@ public static class PlayerDataStoreVitalRouterExtensions
             store.Changed += OnChanged;
         }
 
-        private void OnChanged(DocChange<T> change) =>
-            _publisher.PublishAsync(
-                new PlayerDataChangedCommand<T>(change.Current, change.Previous)
-            );
+        private void OnChanged(DocChange<T> change) => _publisher.PublishAsync(new PlayerDataChangedCommand<T>(change.Current, change.Previous));
 
         public void Dispose()
         {

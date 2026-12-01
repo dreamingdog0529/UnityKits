@@ -22,23 +22,17 @@ namespace SignalRouter.Contracts
 
         public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 
-        public static bool operator ==(SourceRevision left, SourceRevision right) =>
-            left.Equals(right);
+        public static bool operator ==(SourceRevision left, SourceRevision right) => left.Equals(right);
 
-        public static bool operator !=(SourceRevision left, SourceRevision right) =>
-            !left.Equals(right);
+        public static bool operator !=(SourceRevision left, SourceRevision right) => !left.Equals(right);
 
-        public static bool operator <(SourceRevision left, SourceRevision right) =>
-            left.Value < right.Value;
+        public static bool operator <(SourceRevision left, SourceRevision right) => left.Value < right.Value;
 
-        public static bool operator >(SourceRevision left, SourceRevision right) =>
-            left.Value > right.Value;
+        public static bool operator >(SourceRevision left, SourceRevision right) => left.Value > right.Value;
 
-        public static bool operator <=(SourceRevision left, SourceRevision right) =>
-            left.Value <= right.Value;
+        public static bool operator <=(SourceRevision left, SourceRevision right) => left.Value <= right.Value;
 
-        public static bool operator >=(SourceRevision left, SourceRevision right) =>
-            left.Value >= right.Value;
+        public static bool operator >=(SourceRevision left, SourceRevision right) => left.Value >= right.Value;
     }
 
     public readonly struct LogicalOrder : IEquatable<LogicalOrder>, IComparable<LogicalOrder>
@@ -62,20 +56,15 @@ namespace SignalRouter.Contracts
 
         public static bool operator ==(LogicalOrder left, LogicalOrder right) => left.Equals(right);
 
-        public static bool operator !=(LogicalOrder left, LogicalOrder right) =>
-            !left.Equals(right);
+        public static bool operator !=(LogicalOrder left, LogicalOrder right) => !left.Equals(right);
 
-        public static bool operator <(LogicalOrder left, LogicalOrder right) =>
-            left.Value < right.Value;
+        public static bool operator <(LogicalOrder left, LogicalOrder right) => left.Value < right.Value;
 
-        public static bool operator >(LogicalOrder left, LogicalOrder right) =>
-            left.Value > right.Value;
+        public static bool operator >(LogicalOrder left, LogicalOrder right) => left.Value > right.Value;
 
-        public static bool operator <=(LogicalOrder left, LogicalOrder right) =>
-            left.Value <= right.Value;
+        public static bool operator <=(LogicalOrder left, LogicalOrder right) => left.Value <= right.Value;
 
-        public static bool operator >=(LogicalOrder left, LogicalOrder right) =>
-            left.Value >= right.Value;
+        public static bool operator >=(LogicalOrder left, LogicalOrder right) => left.Value >= right.Value;
     }
 
     public readonly struct ViewSequence : IEquatable<ViewSequence>, IComparable<ViewSequence>
@@ -99,25 +88,18 @@ namespace SignalRouter.Contracts
 
         public static bool operator ==(ViewSequence left, ViewSequence right) => left.Equals(right);
 
-        public static bool operator !=(ViewSequence left, ViewSequence right) =>
-            !left.Equals(right);
+        public static bool operator !=(ViewSequence left, ViewSequence right) => !left.Equals(right);
 
-        public static bool operator <(ViewSequence left, ViewSequence right) =>
-            left.Value < right.Value;
+        public static bool operator <(ViewSequence left, ViewSequence right) => left.Value < right.Value;
 
-        public static bool operator >(ViewSequence left, ViewSequence right) =>
-            left.Value > right.Value;
+        public static bool operator >(ViewSequence left, ViewSequence right) => left.Value > right.Value;
 
-        public static bool operator <=(ViewSequence left, ViewSequence right) =>
-            left.Value <= right.Value;
+        public static bool operator <=(ViewSequence left, ViewSequence right) => left.Value <= right.Value;
 
-        public static bool operator >=(ViewSequence left, ViewSequence right) =>
-            left.Value >= right.Value;
+        public static bool operator >=(ViewSequence left, ViewSequence right) => left.Value >= right.Value;
     }
 
-    public readonly struct EvidenceSequence
-        : IEquatable<EvidenceSequence>,
-            IComparable<EvidenceSequence>
+    public readonly struct EvidenceSequence : IEquatable<EvidenceSequence>, IComparable<EvidenceSequence>
     {
         public EvidenceSequence(ulong value)
         {
@@ -136,22 +118,16 @@ namespace SignalRouter.Contracts
 
         public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 
-        public static bool operator ==(EvidenceSequence left, EvidenceSequence right) =>
-            left.Equals(right);
+        public static bool operator ==(EvidenceSequence left, EvidenceSequence right) => left.Equals(right);
 
-        public static bool operator !=(EvidenceSequence left, EvidenceSequence right) =>
-            !left.Equals(right);
+        public static bool operator !=(EvidenceSequence left, EvidenceSequence right) => !left.Equals(right);
 
-        public static bool operator <(EvidenceSequence left, EvidenceSequence right) =>
-            left.Value < right.Value;
+        public static bool operator <(EvidenceSequence left, EvidenceSequence right) => left.Value < right.Value;
 
-        public static bool operator >(EvidenceSequence left, EvidenceSequence right) =>
-            left.Value > right.Value;
+        public static bool operator >(EvidenceSequence left, EvidenceSequence right) => left.Value > right.Value;
 
-        public static bool operator <=(EvidenceSequence left, EvidenceSequence right) =>
-            left.Value <= right.Value;
+        public static bool operator <=(EvidenceSequence left, EvidenceSequence right) => left.Value <= right.Value;
 
-        public static bool operator >=(EvidenceSequence left, EvidenceSequence right) =>
-            left.Value >= right.Value;
+        public static bool operator >=(EvidenceSequence left, EvidenceSequence right) => left.Value >= right.Value;
     }
 }

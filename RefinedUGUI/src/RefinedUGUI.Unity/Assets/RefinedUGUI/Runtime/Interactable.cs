@@ -51,10 +51,7 @@ namespace RefinedUGUI
 
             while (currentTransform != null)
             {
-                if (
-                    currentTransform.TryGetComponent(out CanvasGroup canvasGroup)
-                    && canvasGroup.enabled
-                )
+                if (currentTransform.TryGetComponent(out CanvasGroup canvasGroup) && canvasGroup.enabled)
                 {
                     if (!canvasGroup.interactable)
                         return false;

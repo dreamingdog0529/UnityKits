@@ -8,12 +8,7 @@ namespace MasterSheet.Core;
 
 public sealed class MasterSchema
 {
-    public MasterSchema(
-        string tableName,
-        string? namespaceName,
-        Type recordType,
-        IReadOnlyList<MasterColumn> columns
-    )
+    public MasterSchema(string tableName, string? namespaceName, Type recordType, IReadOnlyList<MasterColumn> columns)
     {
         if (string.IsNullOrWhiteSpace(tableName))
         {
@@ -26,10 +21,7 @@ public sealed class MasterSchema
         Columns = columns ?? throw new ArgumentNullException(nameof(columns));
         if (Columns.Count == 0)
         {
-            throw new ArgumentException(
-                "Schema must contain at least one column.",
-                nameof(columns)
-            );
+            throw new ArgumentException("Schema must contain at least one column.", nameof(columns));
         }
 
         ColumnNames = Columns.Select(c => c.Name).ToList();
@@ -80,31 +72,20 @@ public sealed class MasterSchema
                 }
             }
 
-            throw new KeyNotFoundException(
-                $"Column '{columnName}' was not found on schema '{TableName}'."
-            );
+            throw new KeyNotFoundException($"Column '{columnName}' was not found on schema '{TableName}'.");
         }
     }
 
-    public IReadOnlyList<MasterFieldMetadata> ToFieldMetadata() =>
-        Columns.Select(c => c.ToMetadata()).ToList();
+    public IReadOnlyList<MasterFieldMetadata> ToFieldMetadata() => Columns.Select(c => c.ToMetadata()).ToList();
 
-    static void EnsureUniqueHeaderLabels(
-        string tableName,
-        IReadOnlyList<string> headerLabels,
-        string paramName
-    )
+    static void EnsureUniqueHeaderLabels(string tableName, IReadOnlyList<string> headerLabels, string paramName)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var label in headerLabels)
         {
             if (!seen.Add(label))
             {
-                throw new ArgumentException(
-                    $"Duplicate sheet header label '{label}' on schema '{tableName}'. "
-                        + "Each [MasterDescription] must be unique (or leave it empty to fall back to the C# field name).",
-                    paramName
-                );
+                throw new ArgumentException($"Duplicate sheet header label '{label}' on schema '{tableName}'. " + "Each [MasterDescription] must be unique (or leave it empty to fall back to the C# field name).", paramName);
             }
         }
     }

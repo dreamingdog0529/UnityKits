@@ -7,40 +7,14 @@ namespace SignalRouter.Kernel.Tests;
 
 public sealed class RecordObservationServicesTests
 {
-    private static readonly ViewContractRef _recordView = new(
-        new ViewContractId("record-standard"),
-        new ContractVersion(1, 0)
-    );
+    private static readonly ViewContractRef _recordView = new(new ViewContractId("record-standard"), new ContractVersion(1, 0));
 
-    private static readonly Principal _recorder = new(
-        Principal.WellKnownKinds.TestHarness,
-        "recorder"
-    );
+    private static readonly Principal _recorder = new(Principal.WellKnownKinds.TestHarness, "recorder");
 
-    private static KernelFixture BuildWithRecordView(
-        ICanonicalStateCodec? codec,
-        long stateStoreMaxTotalBytes = 64L * 1024 * 1024,
-        int stateStoreMaxBlobBytes = 1024 * 1024,
-        IEvidenceCoordinator? coordinator = null
-    )
+    private static KernelFixture BuildWithRecordView(ICanonicalStateCodec? codec, long stateStoreMaxTotalBytes = 64L * 1024 * 1024, int stateStoreMaxBlobBytes = 1024 * 1024, IEvidenceCoordinator? coordinator = null)
     {
-        var fixture = new KernelFixture(
-            codec: codec,
-            stateStoreMaxTotalBytes: stateStoreMaxTotalBytes,
-            stateStoreMaxBlobBytes: stateStoreMaxBlobBytes,
-            coordinator: coordinator,
-            start: false
-        );
-        fixture.Runtime.Bootstrap.RegisterViewContract(
-            new ViewContractDescriptor(
-                _recordView,
-                ViewFamily.Record,
-                "root",
-                maxNodes: 256,
-                maxFieldBytes: 4096,
-                includeKeylessNodes: false
-            )
-        );
+        var fixture = new KernelFixture(codec: codec, stateStoreMaxTotalBytes: stateStoreMaxTotalBytes, stateStoreMaxBlobBytes: stateStoreMaxBlobBytes, coordinator: coordinator, start: false);
+        fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_recordView, ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         fixture.Runtime.Start(fixture.Executor);
         return fixture;
     }
@@ -52,9 +26,7 @@ public sealed class RecordObservationServicesTests
         var services = fixture.Runtime.RecordObservation;
 
         Assert.That(services.CanAddress, Is.False);
-        AssertEx.Throws<KernelFaultException>(() =>
-            services.TryMaterializeView(_recordView, "root", null, out _, out _)
-        );
+        AssertEx.Throws<KernelFaultException>(() => services.TryMaterializeView(_recordView, "root", null, out _, out _));
     }
 
     [Test]
@@ -64,10 +36,7 @@ public sealed class RecordObservationServicesTests
         var services = fixture.Runtime.RecordObservation;
         Assert.That(services.CanAddress, Is.True);
 
-        Assert.That(
-            services.TryMaterializeView(_recordView, "root", null, out var first, out var mismatch),
-            Is.True
-        );
+        Assert.That(services.TryMaterializeView(_recordView, "root", null, out var first, out var mismatch), Is.True);
         Assert.That(mismatch, Is.False);
         Assert.That(first!.Snapshot.IsAddressed, Is.True);
         Assert.That(first.Canonical.Length, Is.GreaterThan(0));
@@ -76,33 +45,12 @@ public sealed class RecordObservationServicesTests
         // マテリアライゼーションが黙って返ってくることはありません。
         fixture.PublishInventory(1);
         fixture.PumpUntilIdle();
-        Assert.That(
-            services.TryMaterializeView(
-                _recordView,
-                "root",
-                first.Snapshot.Basis.Revision,
-                out var stale,
-                out var staleMismatch
-            ),
-            Is.False
-        );
+        Assert.That(services.TryMaterializeView(_recordView, "root", first.Snapshot.Basis.Revision, out var stale, out var staleMismatch), Is.False);
         Assert.That(staleMismatch, Is.True);
         Assert.That(stale, Is.Null);
 
-        Assert.That(
-            services.TryMaterializeView(_recordView, "root", null, out var fresh, out _),
-            Is.True
-        );
-        Assert.That(
-            services.TryMaterializeView(
-                _recordView,
-                "root",
-                fresh!.Snapshot.Basis.Revision,
-                out var pinned,
-                out _
-            ),
-            Is.True
-        );
+        Assert.That(services.TryMaterializeView(_recordView, "root", null, out var fresh, out _), Is.True);
+        Assert.That(services.TryMaterializeView(_recordView, "root", fresh!.Snapshot.Basis.Revision, out var pinned, out _), Is.True);
         Assert.That(pinned!.Snapshot.Basis.Revision, Is.EqualTo(fresh.Snapshot.Basis.Revision));
     }
 
@@ -110,15 +58,7 @@ public sealed class RecordObservationServicesTests
     public void AnUnregisteredOrAgentViewFailsFast()
     {
         var fixture = BuildWithRecordView(new TestCanonicalStateCodec());
-        AssertEx.Throws<KernelFaultException>(() =>
-            fixture.Runtime.RecordObservation.TryMaterializeView(
-                new ViewContractRef(new ViewContractId("nope"), new ContractVersion(1, 0)),
-                "root",
-                null,
-                out _,
-                out _
-            )
-        );
+        AssertEx.Throws<KernelFaultException>(() => fixture.Runtime.RecordObservation.TryMaterializeView(new ViewContractRef(new ViewContractId("nope"), new ContractVersion(1, 0)), "root", null, out _, out _));
     }
 
     [Test]
@@ -127,30 +67,13 @@ public sealed class RecordObservationServicesTests
         // codex のレビューで見つかったケースです。ふつうのスナップショットの経路では、その操作のリースの
         // もとで、エンコードして、保持して、ピン留めしないといけません。コーデックがある構成こそが、
         // アドレスつきのスナップショットを作るためのものだからです。
-        var agentView = new ViewContractRef(
-            new ViewContractId("agent-standard"),
-            new ContractVersion(1, 0)
-        );
+        var agentView = new ViewContractRef(new ViewContractId("agent-standard"), new ContractVersion(1, 0));
         var fixture = new KernelFixture(codec: new TestCanonicalStateCodec(), start: false);
-        fixture.Runtime.Bootstrap.RegisterViewContract(
-            new ViewContractDescriptor(
-                agentView,
-                ViewFamily.Agent,
-                "root",
-                maxNodes: 256,
-                maxFieldBytes: 4096,
-                includeKeylessNodes: false
-            )
-        );
+        fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(agentView, ViewFamily.Agent, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         fixture.Runtime.Start(fixture.Executor);
 
         var observer = new RecordingSnapshotObserver();
-        var operation = fixture.Runtime.Control.RequestSnapshot(
-            agentView,
-            KernelFixture._agent,
-            "root",
-            observer
-        );
+        var operation = fixture.Runtime.Control.RequestSnapshot(agentView, KernelFixture._agent, "root", observer);
         fixture.PumpUntilIdle();
         Assert.That(observer.Pinned.Single().Snapshot.Snapshot.IsAddressed, Is.True);
 
@@ -166,15 +89,8 @@ public sealed class RecordObservationServicesTests
         services.TryMaterializeView(_recordView, "root", null, out var materialization, out _);
         var recording = new OperationId("recording-1");
 
-        Assert.That(
-            services.TryLease(materialization!, recording),
-            Is.EqualTo(LeaseAnswer.Retained)
-        );
-        Assert.That(
-            services.TryLease(materialization!, recording),
-            Is.EqualTo(LeaseAnswer.Retained),
-            "Put is idempotent by content"
-        );
+        Assert.That(services.TryLease(materialization!, recording), Is.EqualTo(LeaseAnswer.Retained));
+        Assert.That(services.TryLease(materialization!, recording), Is.EqualTo(LeaseAnswer.Retained), "Put is idempotent by content");
         services.ReleaseRecording(recording);
     }
 
@@ -186,24 +102,8 @@ public sealed class RecordObservationServicesTests
         // ここでは、そのインデックスが守らないといけない、外から見えるリースの意味を固定します。
         // 解放すると、解放した本人のピンだけが外れて、別の人の証拠のピンは追い出しを
         // 引き続き止めてくれます。
-        var fixture = BuildWithRecordView(
-            new TestCanonicalStateCodec(),
-            stateStoreMaxTotalBytes: 700
-        );
-        fixture.Runtime.Registry.UpdateAttributes(
-            fixture.SaveNode,
-            ValueArray<NodeAttribute>.From(
-                new[]
-                {
-                    new NodeAttribute(
-                        "label",
-                        FieldValue.Of(new string('x', 400)),
-                        Sensitivity.Standard
-                    ),
-                }
-            ),
-            observer: null
-        );
+        var fixture = BuildWithRecordView(new TestCanonicalStateCodec(), stateStoreMaxTotalBytes: 700);
+        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of(new string('x', 400)), Sensitivity.Standard) }), observer: null);
         fixture.PumpUntilIdle();
 
         var services = fixture.Runtime.RecordObservation;
@@ -215,18 +115,10 @@ public sealed class RecordObservationServicesTests
         fixture.PumpUntilIdle();
         services.TryMaterializeView(_recordView, "root", null, out var second, out _);
         var newer = new OperationId("recording-newer");
-        Assert.That(
-            services.TryLease(second!, newer),
-            Is.EqualTo(LeaseAnswer.OverBudget),
-            "another recording's evidence pin is never sacrificed for a new lease"
-        );
+        Assert.That(services.TryLease(second!, newer), Is.EqualTo(LeaseAnswer.OverBudget), "another recording's evidence pin is never sacrificed for a new lease");
 
         services.ReleaseRecording(older);
-        Assert.That(
-            services.TryLease(second!, newer),
-            Is.EqualTo(LeaseAnswer.Retained),
-            "the released recording's blob is evictable, so the new lease fits"
-        );
+        Assert.That(services.TryLease(second!, newer), Is.EqualTo(LeaseAnswer.Retained), "the released recording's blob is evictable, so the new lease fits");
 
         // リースがもう残っていない人を解放しても、何も起きません。障害にはなりません。
         services.ReleaseRecording(older);
@@ -239,10 +131,7 @@ public sealed class RecordObservationServicesTests
         var services = fixture.Runtime.RecordObservation;
         services.TryMaterializeView(_recordView, "root", null, out var materialization, out _);
 
-        Assert.That(
-            services.TryLease(materialization!, new OperationId("recording-1")),
-            Is.EqualTo(LeaseAnswer.OverBlobBound)
-        );
+        Assert.That(services.TryLease(materialization!, new OperationId("recording-1")), Is.EqualTo(LeaseAnswer.OverBlobBound));
     }
 
     [Test]
@@ -251,46 +140,18 @@ public sealed class RecordObservationServicesTests
         // タイムラインのチェックポイントと新しい証拠 blob が同時には入らない大きさにストアを設定します。
         // そのときリースは、診断用のピンを追い出して、うまくいかないといけません
         // （observation-state.md §5.1）。
-        var fixture = BuildWithRecordView(
-            new TestCanonicalStateCodec(),
-            stateStoreMaxTotalBytes: 700
-        );
-        fixture.Runtime.Registry.UpdateAttributes(
-            fixture.SaveNode,
-            ValueArray<NodeAttribute>.From(
-                new[]
-                {
-                    new NodeAttribute(
-                        "label",
-                        FieldValue.Of(new string('x', 400)),
-                        Sensitivity.Standard
-                    ),
-                }
-            ),
-            observer: null
-        );
+        var fixture = BuildWithRecordView(new TestCanonicalStateCodec(), stateStoreMaxTotalBytes: 700);
+        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of(new string('x', 400)), Sensitivity.Standard) }), observer: null);
         fixture.PumpUntilIdle();
-        Assert.That(
-            fixture.Runtime.Timeline.Snapshot(_recorder),
-            Is.Not.Empty,
-            "the checkpoint holds the store's budget"
-        );
+        Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder), Is.Not.Empty, "the checkpoint holds the store's budget");
 
         fixture.PublishInventory(1);
         fixture.PumpUntilIdle();
         var services = fixture.Runtime.RecordObservation;
         services.TryMaterializeView(_recordView, "root", null, out var materialization, out _);
 
-        Assert.That(
-            services.TryLease(materialization!, new OperationId("recording-1")),
-            Is.EqualTo(LeaseAnswer.Retained),
-            "timeline pins release oldest-first before an evidence lease is refused"
-        );
-        Assert.That(
-            fixture.Runtime.Timeline.Snapshot(_recorder),
-            Is.Empty,
-            "the diagnostic entries were sacrificed for the evidence blob"
-        );
+        Assert.That(services.TryLease(materialization!, new OperationId("recording-1")), Is.EqualTo(LeaseAnswer.Retained), "timeline pins release oldest-first before an evidence lease is refused");
+        Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder), Is.Empty, "the diagnostic entries were sacrificed for the evidence blob");
     }
 
     [Test]
@@ -298,39 +159,15 @@ public sealed class RecordObservationServicesTests
     {
         var coordinator = new ScriptedCoordinator { TerminalAnswer = EvidenceReadiness.Pending };
         var fixture = BuildWithRecordView(new TestCanonicalStateCodec(), coordinator: coordinator);
-        fixture.Executor.OnExecute = _ =>
-            fixture.Runtime.Registry.UpdateAttributes(
-                fixture.SaveNode,
-                ValueArray<NodeAttribute>.From(
-                    new[]
-                    {
-                        new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard),
-                    }
-                ),
-                observer: null
-            );
+        fixture.Executor.OnExecute = _ => fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
         fixture.Submit("r1");
         fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(
-            EffectResolution.Succeeded(
-                new CompletionEvidence(
-                    KernelFixture._applied,
-                    CompletionEvidenceKind.Applied,
-                    default
-                )
-            )
-        );
+        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
         fixture.Pump();
 
         var services = fixture.Runtime.RecordObservation;
-        Assert.That(
-            services.TryGetAfterMaterialization(new RequestId("r1"), out var after),
-            Is.True,
-            "the terminal evidence is Pending, so the exact after-basis stays held"
-        );
-        var label = after!
-            .Materialization.Nodes.Single(node => node.Key.Value == "save")
-            .Attributes.Single(attribute => attribute.Name == "label");
+        Assert.That(services.TryGetAfterMaterialization(new RequestId("r1"), out var after), Is.True, "the terminal evidence is Pending, so the exact after-basis stays held");
+        var label = after!.Materialization.Nodes.Single(node => node.Key.Value == "save").Attributes.Single(attribute => attribute.Name == "label");
         Assert.That(label.Value, Is.EqualTo(FieldValue.Of("Saved")));
 
         // あとからの変更で、保持している基準が乱されることはありません。
@@ -341,16 +178,8 @@ public sealed class RecordObservationServicesTests
 
         coordinator.TerminalAnswer = EvidenceReadiness.Ready;
         fixture.PumpUntilIdle();
-        Assert.That(
-            coordinator.Terminals.Single().AfterWatermark,
-            Is.EqualTo(after.Snapshot.Basis.Revision),
-            "the retained basis is exactly the E4 after-watermark"
-        );
-        Assert.That(
-            services.TryGetAfterMaterialization(new RequestId("r1"), out _),
-            Is.False,
-            "the commit releases the retained basis"
-        );
+        Assert.That(coordinator.Terminals.Single().AfterWatermark, Is.EqualTo(after.Snapshot.Basis.Revision), "the retained basis is exactly the E4 after-watermark");
+        Assert.That(services.TryGetAfterMaterialization(new RequestId("r1"), out _), Is.False, "the commit releases the retained basis");
     }
 
     [Test]
@@ -358,54 +187,17 @@ public sealed class RecordObservationServicesTests
     {
         // 事前条件で拒否されたものは Observing に入りませんが、E4 はどれも記録ビュー側の
         // after を持っています（guarantees.md §5.4、kernel-execution.md §5）。
-        var failingPrecondition = new PredicateDefinition(
-            ValueArray<PredicateClause>.From(
-                new[]
-                {
-                    new PredicateClause(
-                        new ClauseId("c0"),
-                        new ComparisonExpression(
-                            new FieldPath("nodes/save/attributes/label"),
-                            ComparisonOperator.Eq,
-                            PredicateOperand.Of("NeverThisValue")
-                        )
-                    ),
-                }
-            )
-        );
+        var failingPrecondition = new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("NeverThisValue"))) }));
         var coordinator = new ScriptedCoordinator { TerminalAnswer = EvidenceReadiness.Pending };
-        var fixture = new KernelFixture(
-            codec: new TestCanonicalStateCodec(),
-            invokePrecondition: failingPrecondition,
-            coordinator: coordinator,
-            start: false
-        );
-        fixture.Runtime.Bootstrap.RegisterViewContract(
-            new ViewContractDescriptor(
-                _recordView,
-                ViewFamily.Record,
-                "root",
-                maxNodes: 256,
-                maxFieldBytes: 4096,
-                includeKeylessNodes: false
-            )
-        );
+        var fixture = new KernelFixture(codec: new TestCanonicalStateCodec(), invokePrecondition: failingPrecondition, coordinator: coordinator, start: false);
+        fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_recordView, ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         fixture.Runtime.Start(fixture.Executor);
 
         fixture.Submit("r1");
         fixture.Pump();
 
-        Assert.That(
-            fixture.Runtime.RecordObservation.TryGetAfterMaterialization(
-                new RequestId("r1"),
-                out var after
-            ),
-            Is.True
-        );
+        Assert.That(fixture.Runtime.RecordObservation.TryGetAfterMaterialization(new RequestId("r1"), out var after), Is.True);
         Assert.That(after!.Snapshot.IsAddressed, Is.True);
-        Assert.That(
-            fixture.Query("r1"),
-            Is.EqualTo(QueryAnswer.Rejected(RejectionReason.PreconditionFailed))
-        );
+        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Rejected(RejectionReason.PreconditionFailed)));
     }
 }

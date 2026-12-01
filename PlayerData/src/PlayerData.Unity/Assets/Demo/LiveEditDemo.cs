@@ -85,16 +85,12 @@ namespace PlayerData.Unity.Demo
 
         void OnProfileChanged(DocChange<DemoProfile> change)
         {
-            Debug.Log(
-                $"[LiveEditDemo] Profile Changed cause={change.Cause} Level={change.Current.Level} Name={change.Current.Name}"
-            );
+            Debug.Log($"[LiveEditDemo] Profile Changed cause={change.Cause} Level={change.Current.Level} Name={change.Current.Name}");
         }
 
         void OnItemsChanged(BagChange<string, DemoItem> change)
         {
-            Debug.Log(
-                $"[LiveEditDemo] Items Changed cause={change.Cause} kind={change.Kind} key={change.Key}"
-            );
+            Debug.Log($"[LiveEditDemo] Items Changed cause={change.Cause} kind={change.Kind} key={change.Key}");
         }
 
         void Update()
@@ -116,9 +112,7 @@ namespace PlayerData.Unity.Demo
 
             var profile = _session.DemoProfile.Value;
             GUILayout.BeginArea(new Rect(10, 10, 340, 240), GUI.skin.box);
-            GUILayout.Label(
-                $"Name: {profile.Name}  Level: {profile.Level}  Speed: {profile.Speed}"
-            );
+            GUILayout.Label($"Name: {profile.Name}  Level: {profile.Level}  Speed: {profile.Speed}");
             GUILayout.Label($"Invincible: {profile.Invincible}  Rank: {profile.Rank}");
             GUILayout.Label($"Items: {_session.Items.Snapshot.Count}  IsDirty: {_session.IsDirty}");
 

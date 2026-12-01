@@ -30,39 +30,22 @@ namespace SignalRouter.Contracts
             return new ArgumentDigest(Sha256Hex(builder.ToString()));
         }
 
-        public static SemanticFingerprint FingerprintOf(
-            PredicateContractRef predicate,
-            ArgumentDigest operands
-        )
+        public static SemanticFingerprint FingerprintOf(PredicateContractRef predicate, ArgumentDigest operands)
         {
             if (predicate.IsDefault)
             {
-                throw new ArgumentException(
-                    "A non-default predicate reference is required.",
-                    nameof(predicate)
-                );
+                throw new ArgumentException("A non-default predicate reference is required.", nameof(predicate));
             }
 
             if (operands.IsDefault)
             {
-                throw new ArgumentException(
-                    "A non-default operand digest is required.",
-                    nameof(operands)
-                );
+                throw new ArgumentException("A non-default operand digest is required.", nameof(operands));
             }
 
             var builder = new StringBuilder();
             builder.Append("predicate").Append(FieldSeparator);
             AppendFramed(builder, predicate.Id.Value);
-            builder
-                .Append(FieldSeparator)
-                .Append(predicate.Version.Major.ToString(CultureInfo.InvariantCulture))
-                .Append('.')
-                .Append(predicate.Version.Minor.ToString(CultureInfo.InvariantCulture))
-                .Append(RecordSeparator)
-                .Append("operands")
-                .Append(FieldSeparator)
-                .Append(operands.Value);
+            builder.Append(FieldSeparator).Append(predicate.Version.Major.ToString(CultureInfo.InvariantCulture)).Append('.').Append(predicate.Version.Minor.ToString(CultureInfo.InvariantCulture)).Append(RecordSeparator).Append("operands").Append(FieldSeparator).Append(operands.Value);
             return new SemanticFingerprint(Sha256Hex(builder.ToString()));
         }
 
@@ -77,10 +60,7 @@ namespace SignalRouter.Contracts
                 case ComparisonExpression comparison:
                     builder.Append("cmp").Append(FieldSeparator);
                     AppendFramed(builder, comparison.Path.Value);
-                    builder
-                        .Append(FieldSeparator)
-                        .Append(OperatorTag(comparison.Operator))
-                        .Append(FieldSeparator);
+                    builder.Append(FieldSeparator).Append(OperatorTag(comparison.Operator)).Append(FieldSeparator);
                     AppendOperand(builder, comparison.Operand);
                     break;
                 case StringMatchExpression match:
@@ -102,17 +82,10 @@ namespace SignalRouter.Contracts
                 case CountExpression count:
                     builder.Append("count").Append(FieldSeparator);
                     AppendFramed(builder, count.Path.Value);
-                    builder
-                        .Append(FieldSeparator)
-                        .Append(OperatorTag(count.Operator))
-                        .Append(FieldSeparator)
-                        .Append(count.Operand.ToString(CultureInfo.InvariantCulture));
+                    builder.Append(FieldSeparator).Append(OperatorTag(count.Operator)).Append(FieldSeparator).Append(count.Operand.ToString(CultureInfo.InvariantCulture));
                     break;
                 case BooleanExpression boolean:
-                    builder
-                        .Append(boolean.Operator == BooleanOperator.And ? "and" : "or")
-                        .Append(FieldSeparator)
-                        .Append(boolean.Operands.Count.ToString(CultureInfo.InvariantCulture));
+                    builder.Append(boolean.Operator == BooleanOperator.And ? "and" : "or").Append(FieldSeparator).Append(boolean.Operands.Count.ToString(CultureInfo.InvariantCulture));
                     for (var i = 0; i < boolean.Operands.Count; i++)
                     {
                         builder.Append(FieldSeparator);
@@ -125,10 +98,7 @@ namespace SignalRouter.Contracts
                     AppendExpression(builder, not.Operand);
                     break;
                 default:
-                    throw new ArgumentException(
-                        "Unknown predicate expression kind.",
-                        nameof(expression)
-                    );
+                    throw new ArgumentException("Unknown predicate expression kind.", nameof(expression));
             }
         }
 
@@ -152,14 +122,7 @@ namespace SignalRouter.Contracts
                     }
                 )
                 .Append(FieldSeparator);
-            AppendFramed(
-                builder,
-                operand.Kind == PredicateOperandKind.Float
-                    ? BitConverter
-                        .DoubleToInt64Bits(operand.Literal.AsFloat)
-                        .ToString("x16", CultureInfo.InvariantCulture)
-                    : operand.Literal.ToString()
-            );
+            AppendFramed(builder, operand.Kind == PredicateOperandKind.Float ? BitConverter.DoubleToInt64Bits(operand.Literal.AsFloat).ToString("x16", CultureInfo.InvariantCulture) : operand.Literal.ToString());
         }
 
         private static string OperatorTag(ComparisonOperator value) =>
@@ -175,10 +138,7 @@ namespace SignalRouter.Contracts
 
         private static void AppendFramed(StringBuilder builder, string text)
         {
-            builder
-                .Append(text.Length.ToString(CultureInfo.InvariantCulture))
-                .Append(':')
-                .Append(text);
+            builder.Append(text.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(text);
         }
 
         private static string Sha256Hex(string material)

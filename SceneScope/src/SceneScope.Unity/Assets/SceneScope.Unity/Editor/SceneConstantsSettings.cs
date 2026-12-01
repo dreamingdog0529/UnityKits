@@ -8,10 +8,7 @@ namespace SceneScope
     /// シーン定数の生成設定です。ProjectSettings フォルダーに置かれるので、プロジェクトと
     /// 一緒にバージョン管理できます。
     /// </summary>
-    [FilePath(
-        "ProjectSettings/SceneScopeSceneConstantsSettings.asset",
-        FilePathAttribute.Location.ProjectFolder
-    )]
+    [FilePath("ProjectSettings/SceneScopeSceneConstantsSettings.asset", FilePathAttribute.Location.ProjectFolder)]
     internal sealed class SceneConstantsSettings : ScriptableSingleton<SceneConstantsSettings>
     {
         [SerializeField]
@@ -26,15 +23,13 @@ namespace SceneScope
         [SerializeField]
         string _lastGeneratedFilePath = "";
 
-        public string OutputFolder =>
-            string.IsNullOrWhiteSpace(_outputFolder) ? "Assets/Generated" : _outputFolder.Trim();
+        public string OutputFolder => string.IsNullOrWhiteSpace(_outputFolder) ? "Assets/Generated" : _outputFolder.Trim();
 
         public string NamespaceName => _namespaceName?.Trim() ?? "";
 
         public bool AutoGenerate => _autoGenerate;
 
-        public string OutputFilePath =>
-            OutputFolder.TrimEnd('/') + "/" + SceneConstantsGenerator.FileName;
+        public string OutputFilePath => OutputFolder.TrimEnd('/') + "/" + SceneConstantsGenerator.FileName;
 
         /// <summary>
         /// 出力先がプロジェクトの Assets フォルダーの中にあることを確かめたうえで、
@@ -44,14 +39,7 @@ namespace SceneScope
         public bool TryGetOutputFilePath(out string path, out string error)
         {
             var projectRoot = Directory.GetParent(Application.dataPath).FullName;
-            if (
-                !SceneConstantsOutputPath.TryResolveFolder(
-                    projectRoot,
-                    OutputFolder,
-                    out var relativeFolder,
-                    out error
-                )
-            )
+            if (!SceneConstantsOutputPath.TryResolveFolder(projectRoot, OutputFolder, out var relativeFolder, out error))
             {
                 path = null;
                 return false;

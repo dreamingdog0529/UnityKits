@@ -148,9 +148,7 @@ namespace Foundation.Tests
         public void FromAddressRejectsGuidShapedStrings()
         {
             Assert.Throws<ArgumentException>(() => AddressableAssetId.FromAddress(SampleGuid));
-            Assert.Throws<ArgumentException>(() =>
-                AddressableAssetId.FromAddress("01234567-89ab-cdef-0123-456789abcdef")
-            );
+            Assert.Throws<ArgumentException>(() => AddressableAssetId.FromAddress("01234567-89ab-cdef-0123-456789abcdef"));
         }
 
         [Test]
@@ -163,9 +161,7 @@ namespace Foundation.Tests
         [Test]
         public void FromGuidNormalizesCaseAndHyphens()
         {
-            AddressableAssetId id = AddressableAssetId.FromGuid(
-                "01234567-89AB-CDEF-0123-456789ABCDEF"
-            );
+            AddressableAssetId id = AddressableAssetId.FromGuid("01234567-89AB-CDEF-0123-456789ABCDEF");
 
             Assert.That(id.Kind, Is.EqualTo(AddressableAssetIdKind.Guid));
             Assert.That(id.IsGuid, Is.True);
@@ -187,9 +183,7 @@ namespace Foundation.Tests
             AddressableAssetId address = AddressableAssetId.FromAddress("stage1");
             AddressableAssetId sameAddress = AddressableAssetId.FromAddress("stage1");
             AddressableAssetId guid = AddressableAssetId.FromGuid(SampleGuid);
-            AddressableAssetId sameGuid = AddressableAssetId.FromGuid(
-                SampleGuid.ToUpperInvariant()
-            );
+            AddressableAssetId sameGuid = AddressableAssetId.FromGuid(SampleGuid.ToUpperInvariant());
 
             Assert.That(address, Is.EqualTo(sameAddress));
             Assert.That(guid, Is.EqualTo(sameGuid));

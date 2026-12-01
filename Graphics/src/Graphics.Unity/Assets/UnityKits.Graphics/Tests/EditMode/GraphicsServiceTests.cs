@@ -34,18 +34,9 @@ namespace UnityKits.Graphics.Tests
             Assert.That(_service.ResolutionWidth.CurrentValue, Is.EqualTo(Screen.width));
             Assert.That(_service.ResolutionHeight.CurrentValue, Is.EqualTo(Screen.height));
             Assert.That(_service.IsFullScreen.CurrentValue, Is.EqualTo(Screen.fullScreen));
-            Assert.That(
-                _service.QualityLevel.CurrentValue,
-                Is.EqualTo(QualitySettings.GetQualityLevel())
-            );
-            Assert.That(
-                _service.VSyncEnabled.CurrentValue,
-                Is.EqualTo(QualitySettings.vSyncCount > 0)
-            );
-            Assert.That(
-                _service.TargetFrameRate.CurrentValue,
-                Is.EqualTo(Application.targetFrameRate)
-            );
+            Assert.That(_service.QualityLevel.CurrentValue, Is.EqualTo(QualitySettings.GetQualityLevel()));
+            Assert.That(_service.VSyncEnabled.CurrentValue, Is.EqualTo(QualitySettings.vSyncCount > 0));
+            Assert.That(_service.TargetFrameRate.CurrentValue, Is.EqualTo(Application.targetFrameRate));
             Assert.That(_applier.ResolutionCalls, Is.Empty, "生成時点では適用しない");
             Assert.That(_applier.QualityCalls, Is.Empty);
         }
@@ -60,11 +51,7 @@ namespace UnityKits.Graphics.Tests
             long previousArea = -1;
             foreach (var resolution in resolutions)
             {
-                Assert.That(
-                    seen.Add((resolution.width, resolution.height)),
-                    Is.True,
-                    "幅×高さで重複しない"
-                );
+                Assert.That(seen.Add((resolution.width, resolution.height)), Is.True, "幅×高さで重複しない");
                 var area = (long)resolution.width * resolution.height;
                 Assert.That(area, Is.GreaterThanOrEqualTo(previousArea), "小さい順に並ぶ");
                 previousArea = area;
@@ -95,14 +82,8 @@ namespace UnityKits.Graphics.Tests
         [Test]
         public void SetResolution_NonPositive_Throws()
         {
-            Assert.That(
-                () => _service.SetResolution(0, 720),
-                Throws.TypeOf<ArgumentOutOfRangeException>()
-            );
-            Assert.That(
-                () => _service.SetResolution(1280, -1),
-                Throws.TypeOf<ArgumentOutOfRangeException>()
-            );
+            Assert.That(() => _service.SetResolution(0, 720), Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => _service.SetResolution(1280, -1), Throws.TypeOf<ArgumentOutOfRangeException>());
             Assert.That(_applier.ResolutionCalls, Is.Empty);
         }
 
@@ -136,17 +117,11 @@ namespace UnityKits.Graphics.Tests
         public void SetQualityLevel_OutOfRange_Clamps()
         {
             _service.SetQualityLevel(int.MaxValue);
-            Assert.That(
-                _service.QualityLevel.CurrentValue,
-                Is.EqualTo(_service.QualityLevelNames.Count - 1)
-            );
+            Assert.That(_service.QualityLevel.CurrentValue, Is.EqualTo(_service.QualityLevelNames.Count - 1));
 
             _service.SetQualityLevel(-5);
             Assert.That(_service.QualityLevel.CurrentValue, Is.EqualTo(0));
-            Assert.That(
-                _applier.QualityCalls,
-                Is.EqualTo(new[] { _service.QualityLevelNames.Count - 1, 0 })
-            );
+            Assert.That(_applier.QualityCalls, Is.EqualTo(new[] { _service.QualityLevelNames.Count - 1, 0 }));
         }
 
         [Test]
@@ -236,31 +211,23 @@ namespace UnityKits.Graphics.Tests
 
         private sealed class FakeApplier : IGraphicsApplier
         {
-            public List<(int Width, int Height, bool IsFullScreen)> ResolutionCalls { get; } =
-                new();
+            public List<(int Width, int Height, bool IsFullScreen)> ResolutionCalls { get; } = new();
             public List<int> QualityCalls { get; } = new();
             public List<bool> VSyncCalls { get; } = new();
             public List<int> FrameRateCalls { get; } = new();
 
-            public void ApplyResolution(int width, int height, bool isFullScreen) =>
-                ResolutionCalls.Add((width, height, isFullScreen));
+            public void ApplyResolution(int width, int height, bool isFullScreen) => ResolutionCalls.Add((width, height, isFullScreen));
 
             public void ApplyQualityLevel(int qualityLevel) => QualityCalls.Add(qualityLevel);
 
             public void ApplyVSync(bool enabled) => VSyncCalls.Add(enabled);
 
-            public void ApplyTargetFrameRate(int targetFrameRate) =>
-                FrameRateCalls.Add(targetFrameRate);
+            public void ApplyTargetFrameRate(int targetFrameRate) => FrameRateCalls.Add(targetFrameRate);
         }
 
         private sealed class FakeDisplaySource : IGraphicsDisplaySource
         {
-            public FakeDisplaySource(
-                int windowWidth,
-                int windowHeight,
-                bool isFullScreen,
-                List<Resolution> availableResolutions
-            )
+            public FakeDisplaySource(int windowWidth, int windowHeight, bool isFullScreen, List<Resolution> availableResolutions)
             {
                 CurrentWidth = windowWidth;
                 CurrentHeight = windowHeight;

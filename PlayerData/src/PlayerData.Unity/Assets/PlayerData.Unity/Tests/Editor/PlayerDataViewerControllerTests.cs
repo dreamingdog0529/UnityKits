@@ -13,11 +13,7 @@ namespace PlayerData.Unity.Editor.Tests
         [SetUp]
         public void SetUp()
         {
-            _root = Path.Combine(
-                Path.GetTempPath(),
-                "PlayerDataEditorTests",
-                Guid.NewGuid().ToString("N")
-            );
+            _root = Path.Combine(Path.GetTempPath(), "PlayerDataEditorTests", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_root);
             _saveRoot = SampleSaveMenu.Create(_root);
 
@@ -44,8 +40,7 @@ namespace PlayerData.Unity.Editor.Tests
             return view.Json;
         }
 
-        private DateTime ManifestStampUtc() =>
-            File.GetLastWriteTimeUtc(Path.Combine(_saveRoot, "current.bin"));
+        private DateTime ManifestStampUtc() => File.GetLastWriteTimeUtc(Path.Combine(_saveRoot, "current.bin"));
 
         [Test]
         public void ApplyJson_EditableDocument_PersistsNewValue()
@@ -77,11 +72,7 @@ namespace PlayerData.Unity.Editor.Tests
         {
             DateTime stampBefore = ManifestStampUtc();
 
-            bool applied = _controller.ApplyJson(
-                "SampleProfile",
-                "{ not valid json",
-                out string? error
-            );
+            bool applied = _controller.ApplyJson("SampleProfile", "{ not valid json", out string? error);
 
             Assert.That(applied, Is.False);
             Assert.That(error, Does.Contain("JSON"));
@@ -94,11 +85,7 @@ namespace PlayerData.Unity.Editor.Tests
         {
             DateTime stampBefore = ManifestStampUtc();
 
-            bool applied = _controller.ApplyJson(
-                "SampleProfile",
-                "{ \"NoSuchProperty\": 1 }",
-                out string? error
-            );
+            bool applied = _controller.ApplyJson("SampleProfile", "{ \"NoSuchProperty\": 1 }", out string? error);
 
             Assert.That(applied, Is.False);
             Assert.That(error, Does.Contain("JSON"));
@@ -110,15 +97,9 @@ namespace PlayerData.Unity.Editor.Tests
         {
             Assert.That(_controller.ApplyJson("mystery", "{}", out string? unknownError), Is.False);
             Assert.That(unknownError, Does.Contain("not editable"));
-            Assert.That(
-                _controller.ApplyJson("Stats", "{}", out string? unreadableError),
-                Is.False
-            );
+            Assert.That(_controller.ApplyJson("Stats", "{}", out string? unreadableError), Is.False);
             Assert.That(unreadableError, Does.Contain("not editable"));
-            Assert.That(
-                _controller.ApplyJson("no-such-key", "{}", out string? missingError),
-                Is.False
-            );
+            Assert.That(_controller.ApplyJson("no-such-key", "{}", out string? missingError), Is.False);
             Assert.That(missingError, Does.Contain("does not exist"));
         }
     }

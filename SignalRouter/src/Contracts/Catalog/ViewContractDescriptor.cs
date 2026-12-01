@@ -10,45 +10,26 @@ namespace SignalRouter.Contracts
 
     public sealed class ViewContractDescriptor
     {
-        public ViewContractDescriptor(
-            ViewContractRef contract,
-            ViewFamily family,
-            string scope,
-            int maxNodes,
-            int maxFieldBytes,
-            bool includeKeylessNodes
-        )
+        public ViewContractDescriptor(ViewContractRef contract, ViewFamily family, string scope, int maxNodes, int maxFieldBytes, bool includeKeylessNodes)
         {
             if (contract.IsDefault)
             {
-                throw new ArgumentException(
-                    "A view contract descriptor requires a non-default contract.",
-                    nameof(contract)
-                );
+                throw new ArgumentException("A view contract descriptor requires a non-default contract.", nameof(contract));
             }
 
             if (maxNodes < 1)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(maxNodes),
-                    "MaxNodes is at least one."
-                );
+                throw new ArgumentOutOfRangeException(nameof(maxNodes), "MaxNodes is at least one.");
             }
 
             if (maxFieldBytes < 1)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(maxFieldBytes),
-                    "MaxFieldBytes is at least one."
-                );
+                throw new ArgumentOutOfRangeException(nameof(maxFieldBytes), "MaxFieldBytes is at least one.");
             }
 
             if (family == ViewFamily.Record && includeKeylessNodes)
             {
-                throw new ArgumentException(
-                    "A Record-family view MUST exclude keyless nodes (semantic-model.md 3.2).",
-                    nameof(includeKeylessNodes)
-                );
+                throw new ArgumentException("A Record-family view MUST exclude keyless nodes (semantic-model.md 3.2).", nameof(includeKeylessNodes));
             }
 
             Contract = contract;

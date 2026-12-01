@@ -6,10 +6,7 @@ var mastersDir = Path.Combine(AppContext.BaseDirectory, "masters");
 Directory.CreateDirectory(mastersDir);
 
 var store = new CsvMasterSheetStore(mastersDir);
-var ensureMsg = await store.EnsureTemplateAsync(
-    ItemMasterSheet.Schema,
-    EnsureTemplateOptions.Headers
-);
+var ensureMsg = await store.EnsureTemplateAsync(ItemMasterSheet.Schema, EnsureTemplateOptions.Headers);
 Console.WriteLine($"EnsureTemplate: {ensureMsg}");
 
 var csvPath = store.GetPath(ItemMasterSheet.Schema);

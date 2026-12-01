@@ -9,11 +9,7 @@ namespace PlayerData.Unity.Editor
     /// プランナーや QA の方が Core のバイナリに触らなくても、Inspector でサンプルのペイロードを作れます。
     /// ランタイムのゲームコードからこの型を読み込まないでください（Editor アセンブリの中にあります）。
     /// </summary>
-    [CreateAssetMenu(
-        fileName = "PlayerData Document",
-        menuName = "PlayerData/Document Asset",
-        order = 0
-    )]
+    [CreateAssetMenu(fileName = "PlayerData Document", menuName = "PlayerData/Document Asset", order = 0)]
     public sealed class PlayerDataDocumentAsset : ScriptableObject
     {
         [SerializeField]

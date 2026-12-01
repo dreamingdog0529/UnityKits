@@ -35,9 +35,7 @@ namespace SceneScope
             var operation = SceneManager.UnloadSceneAsync(Scene);
             if (operation == null)
             {
-                throw new SceneLoadException(
-                    $"Failed to begin unloading builtin scene '{Scene.name}'."
-                );
+                throw new SceneLoadException($"Failed to begin unloading builtin scene '{Scene.name}'.");
             }
             await operation.ToUniTask();
         }

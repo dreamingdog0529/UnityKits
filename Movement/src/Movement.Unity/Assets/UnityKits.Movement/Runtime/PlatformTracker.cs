@@ -48,8 +48,7 @@ namespace UnityKits.Movement
             var angularVelocity = axis * (angleDegrees * Mathf.Deg2Rad / dt);
             var carried = newPosition + rotationDelta * (characterPosition - _position);
             // 接線速度の半径は、運搬後の位置から測る（並進と回転が同時でも正しくなる）。
-            PointVelocity =
-                linearDelta / dt + Vector3.Cross(angularVelocity, carried - newPosition);
+            PointVelocity = linearDelta / dt + Vector3.Cross(angularVelocity, carried - newPosition);
             var forward = rotationDelta * Vector3.forward;
             yawDeltaDegrees = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
 

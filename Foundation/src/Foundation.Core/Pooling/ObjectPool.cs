@@ -29,11 +29,7 @@ namespace Foundation.Pooling
 
             if (maximumRetained <= 0)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(maximumRetained),
-                    maximumRetained,
-                    "Maximum retained must be a positive number."
-                );
+                throw new ArgumentOutOfRangeException(nameof(maximumRetained), maximumRetained, "Maximum retained must be a positive number.");
             }
 
             _policy = policy;

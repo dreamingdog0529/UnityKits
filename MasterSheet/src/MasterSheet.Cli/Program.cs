@@ -52,8 +52,7 @@ static class Program
     {
         var dir = RequireOption(args, "--dir");
         var table = RequireOption(args, "--table");
-        var columns = RequireOption(args, "--columns")
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var columns = RequireOption(args, "--columns").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var mode = GetOption(args, "--mode") ?? "ensure-headers";
 
         var schema = BuildLightweightSchema(table, columns);
@@ -64,9 +63,7 @@ static class Program
             "skip" => EnsureTemplateOptions.Skip,
             "ensure-headers" => EnsureTemplateOptions.Headers,
             "rebuild" => EnsureTemplateOptions.Rebuild,
-            _ => throw new ArgumentException(
-                $"Unknown --mode '{mode}'. Use create-only|skip|ensure-headers|rebuild."
-            ),
+            _ => throw new ArgumentException($"Unknown --mode '{mode}'. Use create-only|skip|ensure-headers|rebuild."),
         };
 
         var message = await store.EnsureTemplateAsync(schema, options);
@@ -78,8 +75,7 @@ static class Program
     {
         var dir = RequireOption(args, "--dir");
         var table = RequireOption(args, "--table");
-        var columns = RequireOption(args, "--columns")
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var columns = RequireOption(args, "--columns").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var path = Path.Combine(dir, table + ".csv");
         if (!File.Exists(path))
         {
@@ -100,8 +96,7 @@ static class Program
     {
         var dir = RequireOption(args, "--dir");
         var table = RequireOption(args, "--table");
-        var columns = RequireOption(args, "--columns")
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var columns = RequireOption(args, "--columns").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var schema = BuildLightweightSchema(table, columns);
         var store = new CsvMasterSheetStore(dir);
         var sheet = await store.DownloadAsync(schema);
@@ -112,9 +107,7 @@ static class Program
             return 2;
         }
 
-        Console.WriteLine(
-            $"OK: {table} headers match ({sheet.Rows.Count} data row(s)). fingerprint={schema.Fingerprint}"
-        );
+        Console.WriteLine($"OK: {table} headers match ({sheet.Rows.Count} data row(s)). fingerprint={schema.Fingerprint}");
         return 0;
     }
 
@@ -127,29 +120,10 @@ static class Program
         var cols = new List<MasterColumn>(columns.Count);
         for (var i = 0; i < columns.Count; i++)
         {
-            cols.Add(
-                new MasterColumn(
-                    name: columns[i],
-                    order: i,
-                    clrType: typeof(string),
-                    valueType: MasterValueType.String,
-                    typeLabel: "string",
-                    isPrimaryKey: false,
-                    isSecondaryKey: false,
-                    description: string.Empty,
-                    example: string.Empty,
-                    hint: null,
-                    validation: null
-                )
-            );
+            cols.Add(new MasterColumn(name: columns[i], order: i, clrType: typeof(string), valueType: MasterValueType.String, typeLabel: "string", isPrimaryKey: false, isSecondaryKey: false, description: string.Empty, example: string.Empty, hint: null, validation: null));
         }
 
-        return new MasterSchema(
-            tableName,
-            namespaceName: null,
-            recordType: typeof(object),
-            columns: cols
-        );
+        return new MasterSchema(tableName, namespaceName: null, recordType: typeof(object), columns: cols);
     }
 
     static string RequireOption(string[] args, string name)

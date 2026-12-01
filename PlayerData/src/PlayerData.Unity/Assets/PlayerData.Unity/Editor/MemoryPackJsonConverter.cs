@@ -17,8 +17,7 @@ namespace PlayerData.Unity.Editor
     {
         // 共有インスタンスです。DefaultContractResolver はインスタンスごとにコントラクトをキャッシュしますし、
         // 下の ResolveObjectContract では、まったく同じメンバー選択ルールを見ないといけないためです。
-        private static readonly MemoryPackContractResolver _resolver =
-            new MemoryPackContractResolver();
+        private static readonly MemoryPackContractResolver _resolver = new MemoryPackContractResolver();
 
         private static readonly JsonSerializerSettings _settings = new JsonSerializerSettings
         {
@@ -73,9 +72,7 @@ namespace PlayerData.Unity.Editor
 
             object? value = JsonConvert.DeserializeObject(json, documentType, _settings);
             if (value is null)
-                throw new JsonSerializationException(
-                    $"JSON deserialized to null for document type '{documentType.Name}'."
-                );
+                throw new JsonSerializationException($"JSON deserialized to null for document type '{documentType.Name}'.");
             return value;
         }
 
@@ -91,8 +88,7 @@ namespace PlayerData.Unity.Editor
                     return true;
                 }
 
-                failureReason =
-                    "Re-serialized bytes differ from the stored payload; JSON cannot represent this document losslessly (e.g. the payload was written by a newer schema).";
+                failureReason = "Re-serialized bytes differ from the stored payload; JSON cannot represent this document losslessly (e.g. the payload was written by a newer schema).";
                 return false;
             }
             catch (Exception ex)
@@ -114,9 +110,7 @@ namespace PlayerData.Unity.Editor
 
             if (_resolver.ResolveContract(documentType) is JsonObjectContract contract)
                 return contract;
-            throw new InvalidOperationException(
-                $"Type '{documentType.Name}' does not resolve to an object contract; per-field editing applies to document objects only."
-            );
+            throw new InvalidOperationException($"Type '{documentType.Name}' does not resolve to an object contract; per-field editing applies to document objects only.");
         }
 
         /// <summary>
@@ -129,36 +123,24 @@ namespace PlayerData.Unity.Editor
             {
                 List<MemberInfo> members = base.GetSerializableMembers(objectType);
 
-                const BindingFlags nonPublicInstance =
-                    BindingFlags.Instance | BindingFlags.NonPublic;
+                const BindingFlags nonPublicInstance = BindingFlags.Instance | BindingFlags.NonPublic;
                 foreach (PropertyInfo property in objectType.GetProperties(nonPublicInstance))
                 {
-                    if (
-                        property.IsDefined(typeof(MemoryPackIncludeAttribute), inherit: true)
-                        && !members.Contains(property)
-                    )
+                    if (property.IsDefined(typeof(MemoryPackIncludeAttribute), inherit: true) && !members.Contains(property))
                         members.Add(property);
                 }
 
                 foreach (FieldInfo field in objectType.GetFields(nonPublicInstance))
                 {
-                    if (
-                        field.IsDefined(typeof(MemoryPackIncludeAttribute), inherit: true)
-                        && !members.Contains(field)
-                    )
+                    if (field.IsDefined(typeof(MemoryPackIncludeAttribute), inherit: true) && !members.Contains(field))
                         members.Add(field);
                 }
 
-                members.RemoveAll(static member =>
-                    member.IsDefined(typeof(MemoryPackIgnoreAttribute), inherit: true)
-                );
+                members.RemoveAll(static member => member.IsDefined(typeof(MemoryPackIgnoreAttribute), inherit: true));
                 return members;
             }
 
-            protected override JsonProperty CreateProperty(
-                MemberInfo member,
-                MemberSerialization memberSerialization
-            )
+            protected override JsonProperty CreateProperty(MemberInfo member, MemberSerialization memberSerialization)
             {
                 JsonProperty property = base.CreateProperty(member, memberSerialization);
 

@@ -38,10 +38,7 @@ namespace SceneScope.Tests.EditMode
 
         public Func<UniTask<BackInputResult>> BackInputHook { get; set; }
 
-        public override async UniTask EnterAsync(
-            SceneEnterContext<string, FakeSceneState> context,
-            CancellationToken cancellationToken
-        )
+        public override async UniTask EnterAsync(SceneEnterContext<string, FakeSceneState> context, CancellationToken cancellationToken)
         {
             EnterContexts.Add(context);
             if (EnterHook is not null)
@@ -56,10 +53,7 @@ namespace SceneScope.Tests.EditMode
             return StateToCapture;
         }
 
-        public override async UniTask ExitAsync(
-            SceneExitContext context,
-            CancellationToken cancellationToken
-        )
+        public override async UniTask ExitAsync(SceneExitContext context, CancellationToken cancellationToken)
         {
             ExitContexts.Add(context);
             if (ExitHook is not null)
@@ -68,8 +62,6 @@ namespace SceneScope.Tests.EditMode
                 throw ExitException;
         }
 
-        public override UniTask<BackInputResult> HandleBackInputAsync(
-            CancellationToken cancellationToken
-        ) => BackInputHook is not null ? BackInputHook() : UniTask.FromResult(BackInputToReturn);
+        public override UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken) => BackInputHook is not null ? BackInputHook() : UniTask.FromResult(BackInputToReturn);
     }
 }

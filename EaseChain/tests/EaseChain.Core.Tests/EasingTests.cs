@@ -19,16 +19,8 @@ namespace EaseChain.Tests
         {
             foreach (Ease ease in _allEases)
             {
-                Assert.That(
-                    Easing.Evaluate(ease, 0f),
-                    Is.EqualTo(0f).Within(0.001f),
-                    $"{ease} at 0"
-                );
-                Assert.That(
-                    Easing.Evaluate(ease, 1f),
-                    Is.EqualTo(1f).Within(0.001f),
-                    $"{ease} at 1"
-                );
+                Assert.That(Easing.Evaluate(ease, 0f), Is.EqualTo(0f).Within(0.001f), $"{ease} at 0");
+                Assert.That(Easing.Evaluate(ease, 1f), Is.EqualTo(1f).Within(0.001f), $"{ease} at 1");
             }
         }
 

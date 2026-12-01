@@ -16,20 +16,13 @@ namespace SignalRouter.Adapter.Unity
 
         // 締め切りはストップウォッチの tick で計算するので、注入される時計は
         // ストップウォッチベースであることを想定しています（UnityMonotonicClock）。
-        public UnityPumpHost(
-            IMonotonicClock clock,
-            IUnityEffectFrameHooks hooks = null,
-            int pumpDeadlineMilliseconds = 4
-        )
+        public UnityPumpHost(IMonotonicClock clock, IUnityEffectFrameHooks hooks = null, int pumpDeadlineMilliseconds = 4)
         {
             this._clock = clock ?? throw new ArgumentNullException(nameof(clock));
             this._hooks = hooks;
             if (pumpDeadlineMilliseconds < 1)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(pumpDeadlineMilliseconds),
-                    "The pump deadline is at least one millisecond."
-                );
+                throw new ArgumentOutOfRangeException(nameof(pumpDeadlineMilliseconds), "The pump deadline is at least one millisecond.");
             }
 
             this._pumpDeadlineMilliseconds = pumpDeadlineMilliseconds;
@@ -41,8 +34,7 @@ namespace SignalRouter.Adapter.Unity
 
         public bool FrameOpen => _frameOpen;
 
-        public void Attach(IPumpable pumpable) =>
-            _kernel = pumpable ?? throw new ArgumentNullException(nameof(pumpable));
+        public void Attach(IPumpable pumpable) => _kernel = pumpable ?? throw new ArgumentNullException(nameof(pumpable));
 
         public void Detach() => _kernel = null;
 
@@ -56,9 +48,7 @@ namespace SignalRouter.Adapter.Unity
         {
             if (_frameOpen)
             {
-                throw new InvalidOperationException(
-                    "A frame is already open; drive the LateUpdate phase before beginning another frame."
-                );
+                throw new InvalidOperationException("A frame is already open; drive the LateUpdate phase before beginning another frame.");
             }
 
             _frameOpen = true;
@@ -76,9 +66,7 @@ namespace SignalRouter.Adapter.Unity
         {
             if (!_frameOpen)
             {
-                throw new InvalidOperationException(
-                    "No frame is open; drive the Update phase before the LateUpdate phase."
-                );
+                throw new InvalidOperationException("No frame is open; drive the Update phase before the LateUpdate phase.");
             }
 
             PumpPhase(FramePhase.LateUpdate);
@@ -87,13 +75,9 @@ namespace SignalRouter.Adapter.Unity
 
         private void PumpPhase(FramePhase phase)
         {
-            var pumpable = _kernel
-                ?? throw new InvalidOperationException("The pump host is not attached.");
-            var deadline =
-                _clock.Now + UnityMonotonicClock.MillisecondsToTicks(_pumpDeadlineMilliseconds);
-            var report = pumpable.Pump(
-                new PumpBudget(TurnsPerPhase, deadline, new LogicalTime(_logicalNow), phase)
-            );
+            var pumpable = _kernel ?? throw new InvalidOperationException("The pump host is not attached.");
+            var deadline = _clock.Now + UnityMonotonicClock.MillisecondsToTicks(_pumpDeadlineMilliseconds);
+            var report = pumpable.Pump(new PumpBudget(TurnsPerPhase, deadline, new LogicalTime(_logicalNow), phase));
             LastFrameHadWork |= report.WorkRemaining || report.AwaitingAdapterCompletion;
 
             // このフェーズでのフレームの仕事は、pump が戻った後に走ります：

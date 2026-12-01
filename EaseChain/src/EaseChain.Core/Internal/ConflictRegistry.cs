@@ -27,23 +27,17 @@ namespace EaseChain.Internal
             }
         }
 
-        private static readonly Dictionary<ConflictKey, TweenHandle> _claims =
-            new Dictionary<ConflictKey, TweenHandle>();
+        private static readonly Dictionary<ConflictKey, TweenHandle> _claims = new Dictionary<ConflictKey, TweenHandle>();
 
         public static void Claim(TweenHandle handle, object target, int property)
         {
             var key = new ConflictKey { Target = target, Property = property };
             while (true)
             {
-                if (
-                    _claims.TryGetValue(key, out TweenHandle holder)
-                    && holder != handle
-                    && holder.IsAlive
-                )
+                if (_claims.TryGetValue(key, out TweenHandle holder) && holder != handle && holder.IsAlive)
                 {
                     IPoolOps ops = PoolRegistry.GetOps(holder.PoolId);
-                    bool finishing =
-                        ops != null && ops.HasPendingFinish(holder.SlotId, holder.Generation);
+                    bool finishing = ops != null && ops.HasPendingFinish(holder.SlotId, holder.Generation);
                     if (!finishing)
                     {
                         holder.Cancel();

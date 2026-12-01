@@ -35,9 +35,7 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
     private const int MinPayloadSizeV2 = 1 + SaltSize + IvSize + TagSize;
     private const int Pbkdf2Iterations = 210_000; // PBKDF2-HMAC-SHA256 についての OWASP 2023 の推奨値です
 
-    private static readonly byte[] _pbkdf2Salt = Encoding.UTF8.GetBytes(
-        "PlayerData.Core.EncryptedSaveBackend.v1"
-    );
+    private static readonly byte[] _pbkdf2Salt = Encoding.UTF8.GetBytes("PlayerData.Core.EncryptedSaveBackend.v1");
     private static readonly byte[] _aesInfo = Encoding.UTF8.GetBytes("PlayerData.Core.v1.AES");
     private static readonly byte[] _hmacInfo = Encoding.UTF8.GetBytes("PlayerData.Core.v1.HMAC");
 
@@ -104,12 +102,7 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
 
     private (byte[] AesKey, byte[] HmacKey) DeriveKeysFromPassphrase(byte[] salt)
     {
-        using var pbkdf2 = new Rfc2898DeriveBytes(
-            _passphrase!,
-            salt,
-            Pbkdf2Iterations,
-            HashAlgorithmName.SHA256
-        );
+        using var pbkdf2 = new Rfc2898DeriveBytes(_passphrase!, salt, Pbkdf2Iterations, HashAlgorithmName.SHA256);
         var ikm = pbkdf2.GetBytes(32);
         return DeriveKeys(ikm);
     }
@@ -136,10 +129,7 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
         return keys;
     }
 
-    private static (Aes Aes, IncrementalHash Hmac) CreateCryptoPrimitives(
-        byte[] aesKey,
-        byte[] hmacKey
-    )
+    private static (Aes Aes, IncrementalHash Hmac) CreateCryptoPrimitives(byte[] aesKey, byte[] hmacKey)
     {
         var aes = Aes.Create();
         aes.Key = aesKey;
@@ -167,10 +157,7 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
         return new SaveBundle(bundle.FormatVersion, documents);
     }
 
-    public async ValueTask WriteAsync(
-        SaveBundle bundle,
-        CancellationToken cancellationToken = default
-    )
+    public async ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
     {
         if (bundle is null)
             throw new ArgumentNullException(nameof(bundle));
@@ -180,8 +167,7 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
         // 完了したあとだけです（所有権の約束ごとにより、内側のバックエンドがその時点を越えてバンドルを
         // 保持することはありません）。書き込みが例外を投げたときは捨てます。暗号化したペイロード自体は
         // 呼び出しごとに新しいもので、再利用するのはディクショナリだけです。
-        var documents = Interlocked.Exchange(ref _writeScratch, null)
-            ?? new Dictionary<string, byte[]>(bundle.Documents.Count);
+        var documents = Interlocked.Exchange(ref _writeScratch, null) ?? new Dictionary<string, byte[]>(bundle.Documents.Count);
 
         // パスフレーズ方式では、セーブ（バンドル）ごとにランダムなソルトを1つ作り、鍵の導出を
         // バンドルあたり1回にまとめます。ソルトは各ペイロードの中に保存されます。
@@ -196,22 +182,10 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
 
         foreach (var pair in bundle.Documents)
         {
-            documents[pair.Key] = bundleSalt is not null
-                ? ProtectCore(
-                    bundle.FormatVersion,
-                    pair.Key,
-                    pair.Value,
-                    FormatTagV2,
-                    bundleSalt,
-                    bundleKeys.AesKey,
-                    bundleKeys.HmacKey
-                )
-                : Protect(bundle.FormatVersion, pair.Key, pair.Value);
+            documents[pair.Key] = bundleSalt is not null ? ProtectCore(bundle.FormatVersion, pair.Key, pair.Value, FormatTagV2, bundleSalt, bundleKeys.AesKey, bundleKeys.HmacKey) : Protect(bundle.FormatVersion, pair.Key, pair.Value);
         }
 
-        await _inner
-            .WriteAsync(new SaveBundle(bundle.FormatVersion, documents), cancellationToken)
-            .ConfigureAwait(false);
+        await _inner.WriteAsync(new SaveBundle(bundle.FormatVersion, documents), cancellationToken).ConfigureAwait(false);
 
         documents.Clear();
         Volatile.Write(ref _writeScratch, documents);
@@ -233,37 +207,13 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
             var salt = new byte[SaltSize];
             RandomNumberGenerator.Fill(salt);
             var (aesKey, hmacKey) = DeriveKeysFromPassphrase(salt);
-            return ProtectCore(
-                formatVersion,
-                documentKey,
-                plaintext,
-                FormatTagV2,
-                salt,
-                aesKey,
-                hmacKey
-            );
+            return ProtectCore(formatVersion, documentKey, plaintext, FormatTagV2, salt, aesKey, hmacKey);
         }
 
-        return ProtectCore(
-            formatVersion,
-            documentKey,
-            plaintext,
-            FormatTag,
-            null,
-            _aesKey,
-            _hmacKey
-        );
+        return ProtectCore(formatVersion, documentKey, plaintext, FormatTag, null, _aesKey, _hmacKey);
     }
 
-    private byte[] ProtectCore(
-        int formatVersion,
-        string documentKey,
-        byte[] plaintext,
-        byte formatTag,
-        byte[]? salt,
-        byte[] aesKey,
-        byte[] hmacKey
-    )
+    private byte[] ProtectCore(int formatVersion, string documentKey, byte[] plaintext, byte formatTag, byte[]? salt, byte[] aesKey, byte[] hmacKey)
     {
         // IV は最終的な置き場所であるペイロードの中へ直接生成します。コピーは、CreateEncryptor が
         // byte[] として必要とする使い回しの作業バッファへの1回だけです。aes.GenerateIV() と
@@ -287,33 +237,13 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
                 using (var encryptor = aes.CreateEncryptor(aesKey, _ivScratch))
                 {
                     var fullBlockBytes = (plaintext.Length / 16) * 16;
-                    var written =
-                        fullBlockBytes > 0
-                            ? encryptor.TransformBlock(
-                                plaintext,
-                                0,
-                                fullBlockBytes,
-                                payload,
-                                ciphertextOffset
-                            )
-                            : 0;
-                    var finalBlock = encryptor.TransformFinalBlock(
-                        plaintext,
-                        fullBlockBytes,
-                        plaintext.Length - fullBlockBytes
-                    );
+                    var written = fullBlockBytes > 0 ? encryptor.TransformBlock(plaintext, 0, fullBlockBytes, payload, ciphertextOffset) : 0;
+                    var finalBlock = encryptor.TransformFinalBlock(plaintext, fullBlockBytes, plaintext.Length - fullBlockBytes);
                     finalBlock.CopyTo(payload.AsSpan(ciphertextOffset + written));
                 }
 
                 var ivAndCiphertext = payload.AsSpan(headerSize, IvSize + ciphertextLength);
-                var tag = ComputeMac(
-                    formatTag,
-                    formatVersion,
-                    documentKey,
-                    salt,
-                    ivAndCiphertext,
-                    hmacKey
-                );
+                var tag = ComputeMac(formatTag, formatVersion, documentKey, salt, ivAndCiphertext, hmacKey);
                 tag.CopyTo(payload.AsSpan(headerSize + IvSize + ciphertextLength));
             }
             finally
@@ -336,13 +266,9 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
             return UnprotectV2(formatVersion, documentKey, payload);
 
         if (payload.Length < MinPayloadSize)
-            throw new SaveTamperDetectedException(
-                $"Encrypted document '{documentKey}' payload is too short ({payload.Length} bytes, minimum {MinPayloadSize})."
-            );
+            throw new SaveTamperDetectedException($"Encrypted document '{documentKey}' payload is too short ({payload.Length} bytes, minimum {MinPayloadSize}).");
         if (payload[0] != FormatTag)
-            throw new SaveTamperDetectedException(
-                $"Encrypted document '{documentKey}' has an unrecognized format tag (0x{payload[0]:X2})."
-            );
+            throw new SaveTamperDetectedException($"Encrypted document '{documentKey}' has an unrecognized format tag (0x{payload[0]:X2}).");
 
         var ivAndCiphertextLength = payload.Length - 1 - TagSize;
         var ciphertextOffset = 1 + IvSize;
@@ -350,23 +276,9 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
 
         lock (_cryptoGate)
         {
-            var expectedTag = ComputeMac(
-                FormatTag,
-                formatVersion,
-                documentKey,
-                null,
-                payload.AsSpan(1, ivAndCiphertextLength),
-                _hmacKey
-            );
-            if (
-                !CryptographicOperations.FixedTimeEquals(
-                    payload.AsSpan(1 + ivAndCiphertextLength, TagSize),
-                    expectedTag
-                )
-            )
-                throw new SaveTamperDetectedException(
-                    $"Encrypted document '{documentKey}' failed integrity verification (HMAC mismatch)."
-                );
+            var expectedTag = ComputeMac(FormatTag, formatVersion, documentKey, null, payload.AsSpan(1, ivAndCiphertextLength), _hmacKey);
+            if (!CryptographicOperations.FixedTimeEquals(payload.AsSpan(1 + ivAndCiphertextLength, TagSize), expectedTag))
+                throw new SaveTamperDetectedException($"Encrypted document '{documentKey}' failed integrity verification (HMAC mismatch).");
 
             payload.AsSpan(1, IvSize).CopyTo(_ivScratch);
 
@@ -380,10 +292,7 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
                 // ここでパディングが失敗するのは、上の HMAC は通ったのに平文がそれでも壊れている
                 // ということで、鍵が壊れているような場合でもない限り起きないはずです。より詳しい
                 // 別のエラーの経路を表に出さず、同じ例外にまとめて扱います。
-                throw new SaveTamperDetectedException(
-                    $"Encrypted document '{documentKey}' failed to decrypt after passing integrity verification.",
-                    ex
-                );
+                throw new SaveTamperDetectedException($"Encrypted document '{documentKey}' failed to decrypt after passing integrity verification.", ex);
             }
         }
     }
@@ -391,13 +300,9 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
     private byte[] UnprotectV2(int formatVersion, string documentKey, byte[] payload)
     {
         if (_passphrase is null)
-            throw new SaveTamperDetectedException(
-                $"Encrypted document '{documentKey}' uses the per-save salt format (tag 0x02), which requires a passphrase-based backend."
-            );
+            throw new SaveTamperDetectedException($"Encrypted document '{documentKey}' uses the per-save salt format (tag 0x02), which requires a passphrase-based backend.");
         if (payload.Length < MinPayloadSizeV2)
-            throw new SaveTamperDetectedException(
-                $"Encrypted document '{documentKey}' payload is too short ({payload.Length} bytes, minimum {MinPayloadSizeV2})."
-            );
+            throw new SaveTamperDetectedException($"Encrypted document '{documentKey}' payload is too short ({payload.Length} bytes, minimum {MinPayloadSizeV2}).");
 
         var salt = payload.AsSpan(1, SaltSize).ToArray();
         var ivAndCiphertextLength = payload.Length - 1 - SaltSize - TagSize;
@@ -407,23 +312,9 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
         lock (_cryptoGate)
         {
             var (aesKey, hmacKey) = GetDerivedKeys(salt);
-            var expectedTag = ComputeMac(
-                FormatTagV2,
-                formatVersion,
-                documentKey,
-                salt,
-                payload.AsSpan(1 + SaltSize, ivAndCiphertextLength),
-                hmacKey
-            );
-            if (
-                !CryptographicOperations.FixedTimeEquals(
-                    payload.AsSpan(1 + SaltSize + ivAndCiphertextLength, TagSize),
-                    expectedTag
-                )
-            )
-                throw new SaveTamperDetectedException(
-                    $"Encrypted document '{documentKey}' failed integrity verification (HMAC mismatch)."
-                );
+            var expectedTag = ComputeMac(FormatTagV2, formatVersion, documentKey, salt, payload.AsSpan(1 + SaltSize, ivAndCiphertextLength), hmacKey);
+            if (!CryptographicOperations.FixedTimeEquals(payload.AsSpan(1 + SaltSize + ivAndCiphertextLength, TagSize), expectedTag))
+                throw new SaveTamperDetectedException($"Encrypted document '{documentKey}' failed integrity verification (HMAC mismatch).");
 
             payload.AsSpan(1 + SaltSize, IvSize).CopyTo(_ivScratch);
 
@@ -435,10 +326,7 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
             }
             catch (CryptographicException ex)
             {
-                throw new SaveTamperDetectedException(
-                    $"Encrypted document '{documentKey}' failed to decrypt after passing integrity verification.",
-                    ex
-                );
+                throw new SaveTamperDetectedException($"Encrypted document '{documentKey}' failed to decrypt after passing integrity verification.", ex);
             }
         }
     }
@@ -462,46 +350,22 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
     // v2 では、ヘッダーのタグに FormatTagV2 を使い、ソルトも MAC の入力に含めます。ソルト自体は
     // 秘密ではありませんが、書き換えられたソルトで導出した鍵ではタグが一致しないことを、鍵の
     // 導出だけに頼らず MAC でも保証するためです。
-    private byte[] ComputeMac(
-        byte formatTag,
-        int formatVersion,
-        string documentKey,
-        byte[]? salt,
-        ReadOnlySpan<byte> ivAndCiphertext,
-        byte[] hmacKey
-    )
+    private byte[] ComputeMac(byte formatTag, int formatVersion, string documentKey, byte[]? salt, ReadOnlySpan<byte> ivAndCiphertext, byte[] hmacKey)
     {
         if (ReferenceEquals(hmacKey, _hmacKey))
-            return ComputeMacWith(
-                _hmac,
-                formatTag,
-                formatVersion,
-                documentKey,
-                salt,
-                ivAndCiphertext
-            );
+            return ComputeMacWith(_hmac, formatTag, formatVersion, documentKey, salt, ivAndCiphertext);
 
         using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, hmacKey);
         return ComputeMacWith(hmac, formatTag, formatVersion, documentKey, salt, ivAndCiphertext);
     }
 
-    private byte[] ComputeMacWith(
-        IncrementalHash hmac,
-        byte formatTag,
-        int formatVersion,
-        string documentKey,
-        byte[]? salt,
-        ReadOnlySpan<byte> ivAndCiphertext
-    )
+    private byte[] ComputeMacWith(IncrementalHash hmac, byte formatTag, int formatVersion, string documentKey, byte[]? salt, ReadOnlySpan<byte> ivAndCiphertext)
     {
         var maxKeyByteCount = Encoding.UTF8.GetMaxByteCount(documentKey.Length);
         byte[]? rentedKeyBuffer = null;
         try
         {
-            Span<byte> keyBuffer =
-                maxKeyByteCount <= MaxStackKeyBytes
-                    ? stackalloc byte[maxKeyByteCount]
-                    : (rentedKeyBuffer = ArrayPool<byte>.Shared.Rent(maxKeyByteCount));
+            Span<byte> keyBuffer = maxKeyByteCount <= MaxStackKeyBytes ? stackalloc byte[maxKeyByteCount] : (rentedKeyBuffer = ArrayPool<byte>.Shared.Rent(maxKeyByteCount));
             var keyByteLength = Encoding.UTF8.GetBytes(documentKey, keyBuffer);
 
             Span<byte> header = stackalloc byte[1 + 4 + 4];

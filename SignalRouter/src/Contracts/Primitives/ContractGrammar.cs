@@ -22,20 +22,14 @@ namespace SignalRouter.Contracts
 
             if (value.Length > MaxIdentifierLength)
             {
-                throw new ArgumentException(
-                    $"Identifier must not exceed {MaxIdentifierLength} characters.",
-                    parameterName
-                );
+                throw new ArgumentException($"Identifier must not exceed {MaxIdentifierLength} characters.", parameterName);
             }
 
             foreach (var character in value)
             {
                 if (char.IsControl(character))
                 {
-                    throw new ArgumentException(
-                        "Identifier must not contain control characters.",
-                        parameterName
-                    );
+                    throw new ArgumentException("Identifier must not contain control characters.", parameterName);
                 }
             }
 
@@ -56,20 +50,14 @@ namespace SignalRouter.Contracts
                 {
                     if (i + 1 >= value.Length || !char.IsLowSurrogate(value[i + 1]))
                     {
-                        throw new ArgumentException(
-                            "Text must not contain unpaired surrogates.",
-                            parameterName
-                        );
+                        throw new ArgumentException("Text must not contain unpaired surrogates.", parameterName);
                     }
 
                     i++;
                 }
                 else if (char.IsLowSurrogate(value[i]))
                 {
-                    throw new ArgumentException(
-                        "Text must not contain unpaired surrogates.",
-                        parameterName
-                    );
+                    throw new ArgumentException("Text must not contain unpaired surrogates.", parameterName);
                 }
             }
 
@@ -90,24 +78,15 @@ namespace SignalRouter.Contracts
 
             if (value.Length > MaxCodeLength)
             {
-                throw new ArgumentException(
-                    $"Code must not exceed {MaxCodeLength} characters.",
-                    parameterName
-                );
+                throw new ArgumentException($"Code must not exceed {MaxCodeLength} characters.", parameterName);
             }
 
             foreach (var character in value)
             {
-                var isAsciiLetterOrDigit =
-                    (character >= 'A' && character <= 'Z')
-                    || (character >= 'a' && character <= 'z')
-                    || (character >= '0' && character <= '9');
+                var isAsciiLetterOrDigit = (character >= 'A' && character <= 'Z') || (character >= 'a' && character <= 'z') || (character >= '0' && character <= '9');
                 if (!isAsciiLetterOrDigit)
                 {
-                    throw new ArgumentException(
-                        "Code must contain only ASCII letters and digits.",
-                        parameterName
-                    );
+                    throw new ArgumentException("Code must contain only ASCII letters and digits.", parameterName);
                 }
             }
 

@@ -14,10 +14,7 @@ namespace SignalRouter.Contracts
             {
                 if (_byName.ContainsKey(field.Name))
                 {
-                    throw new ArgumentException(
-                        "Payload field names must be unique.",
-                        nameof(fields)
-                    );
+                    throw new ArgumentException("Payload field names must be unique.", nameof(fields));
                 }
 
                 _byName.Add(field.Name, field.Value);
@@ -26,8 +23,7 @@ namespace SignalRouter.Contracts
             Fields = fields;
         }
 
-        public static InvocationPayload Empty { get; } =
-            new InvocationPayload(ValueArray<NamedField>.Empty);
+        public static InvocationPayload Empty { get; } = new InvocationPayload(ValueArray<NamedField>.Empty);
 
         public ValueArray<NamedField> Fields { get; }
 

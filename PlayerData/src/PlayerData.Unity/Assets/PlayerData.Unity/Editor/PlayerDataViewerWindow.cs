@@ -23,10 +23,7 @@ namespace PlayerData.Unity.Editor
 
         public void CreateGUI()
         {
-            string rootPath = EditorPrefs.GetString(
-                ViewerUI.RootPathPrefsKey,
-                Application.persistentDataPath
-            );
+            string rootPath = EditorPrefs.GetString(ViewerUI.RootPathPrefsKey, Application.persistentDataPath);
             _panel = ViewerUI.BuildInto(rootVisualElement, _controller, rootPath);
         }
 
@@ -63,18 +60,12 @@ namespace PlayerData.Unity.Editor
         internal const string EmptyStateName = "empty-state";
 
         // プロジェクトごとのキーです。このマシンを共有するプロジェクト同士で、ビューワーのルートが独立したままになるようにしています。
-        internal static string RootPathPrefsKey =>
-            "PlayerData.Viewer.RootPath." + PlayerSettings.productGUID;
+        internal static string RootPathPrefsKey => "PlayerData.Viewer.RootPath." + PlayerSettings.productGUID;
 
         // ビューワー全体で 1 つの設定です（ドキュメントごとではありません）。true なら JSON ビューです。
-        internal static string JsonViewPrefsKey =>
-            "PlayerData.Viewer.JsonView." + PlayerSettings.productGUID;
+        internal static string JsonViewPrefsKey => "PlayerData.Viewer.JsonView." + PlayerSettings.productGUID;
 
-        internal static ViewerPanel BuildInto(
-            VisualElement root,
-            PlayerDataViewerController controller,
-            string initialRootPath
-        )
+        internal static ViewerPanel BuildInto(VisualElement root, PlayerDataViewerController controller, string initialRootPath)
         {
             return new ViewerPanel(root, controller, initialRootPath);
         }
@@ -101,12 +92,8 @@ namespace PlayerData.Unity.Editor
         private readonly Button _revertButton;
         private readonly HelpBox _errorBox;
         private readonly VisualElement _emptyState;
-        private readonly List<TreeViewItemData<SaveTreeNode>> _visibleItems =
-            new List<TreeViewItemData<SaveTreeNode>>();
-        private readonly Dictionary<string, LiveSessionView> _liveViews = new Dictionary<
-            string,
-            LiveSessionView
-        >(StringComparer.Ordinal);
+        private readonly List<TreeViewItemData<SaveTreeNode>> _visibleItems = new List<TreeViewItemData<SaveTreeNode>>();
+        private readonly Dictionary<string, LiveSessionView> _liveViews = new Dictionary<string, LiveSessionView>(StringComparer.Ordinal);
         private readonly Action _registryChangedHandler;
         private readonly Action<PlayModeStateChange> _playModeChangedHandler;
         private bool _disposed;
@@ -124,11 +111,7 @@ namespace PlayerData.Unity.Editor
         private string? _originalJson;
         private IFieldsEditor? _fields;
 
-        internal ViewerPanel(
-            VisualElement root,
-            PlayerDataViewerController controller,
-            string initialRootPath
-        )
+        internal ViewerPanel(VisualElement root, PlayerDataViewerController controller, string initialRootPath)
         {
             _controller = controller;
             _rootPath = initialRootPath;
@@ -140,15 +123,9 @@ namespace PlayerData.Unity.Editor
             // UPM 経由で Packages/ から使うときも、どちらでも解決できるようにするためです。
             string[] styleGuids = AssetDatabase.FindAssets("PlayerDataViewerWindow t:StyleSheet");
             if (styleGuids.Length > 0)
-                root.styleSheets.Add(
-                    AssetDatabase.LoadAssetAtPath<StyleSheet>(
-                        AssetDatabase.GUIDToAssetPath(styleGuids[0])
-                    )
-                );
+                root.styleSheets.Add(AssetDatabase.LoadAssetAtPath<StyleSheet>(AssetDatabase.GUIDToAssetPath(styleGuids[0])));
             else
-                Debug.LogWarning(
-                    "PlayerDataViewerWindow.uss was not found; the split divider will render unstyled."
-                );
+                Debug.LogWarning("PlayerDataViewerWindow.uss was not found; the split divider will render unstyled.");
 
             Toolbar toolbar = new Toolbar();
             root.Add(toolbar);
@@ -165,13 +142,8 @@ namespace PlayerData.Unity.Editor
             refreshButton.name = ViewerUI.RefreshButtonName;
             toolbar.Add(refreshButton);
 
-            List<string> sessionNames = ViewerDisplayNames.DisambiguatedShortNames(
-                controller.SessionTypes
-            );
-            _sessionDropdown = new DropdownField(
-                sessionNames,
-                controller.SessionTypes.Count > 0 ? 0 : -1
-            );
+            List<string> sessionNames = ViewerDisplayNames.DisambiguatedShortNames(controller.SessionTypes);
+            _sessionDropdown = new DropdownField(sessionNames, controller.SessionTypes.Count > 0 ? 0 : -1);
             _sessionDropdown.name = ViewerUI.SessionDropdownName;
             _sessionDropdown.style.minWidth = 120;
             _sessionDropdown.RegisterValueChangedCallback(_ => OnSessionChanged());
@@ -381,10 +353,7 @@ namespace PlayerData.Unity.Editor
         {
             // Entered* のときだけです。Exiting* の間はシーンが撤収の途中ですし、レジストリはプレイモードを抜けるときに
             // エントリを消す際に自分で Changed を上げます。
-            if (
-                change == PlayModeStateChange.EnteredPlayMode
-                || change == PlayModeStateChange.EnteredEditMode
-            )
+            if (change == PlayModeStateChange.EnteredPlayMode || change == PlayModeStateChange.EnteredEditMode)
                 Rescan();
         }
 
@@ -413,11 +382,7 @@ namespace PlayerData.Unity.Editor
                     return;
                 // 詳細ペインの minWidth（160）と仕切りそのもの（5）に届く状態を保ちます。
                 float max = Mathf.Max(120f, splitContainer.resolvedStyle.width - 165f);
-                _treeView.style.flexBasis = Mathf.Clamp(
-                    dragStartWidth + evt.position.x - dragStartX,
-                    120f,
-                    max
-                );
+                _treeView.style.flexBasis = Mathf.Clamp(dragStartWidth + evt.position.x - dragStartX, 120f, max);
             });
             divider.RegisterCallback<PointerUpEvent>(evt => divider.ReleasePointer(evt.pointerId));
             return divider;
@@ -425,11 +390,7 @@ namespace PlayerData.Unity.Editor
 
         private void OnChooseFolder()
         {
-            string picked = EditorUtility.OpenFolderPanel(
-                "Select save data folder",
-                _rootPath,
-                string.Empty
-            );
+            string picked = EditorUtility.OpenFolderPanel("Select save data folder", _rootPath, string.Empty);
             if (string.IsNullOrEmpty(picked))
                 return;
             SetRoot(picked, persist: true);
@@ -449,21 +410,13 @@ namespace PlayerData.Unity.Editor
         // それ以外ではパスそのものを表示します。ツールチップには、いつも解決済みのパスが入っています。
         private void UpdateRootMenu()
         {
-            bool isDefault = string.Equals(
-                NormalizePathForComparison(_rootPath),
-                NormalizePathForComparison(Application.persistentDataPath),
-                StringComparison.Ordinal
-            );
+            bool isDefault = string.Equals(NormalizePathForComparison(_rootPath), NormalizePathForComparison(Application.persistentDataPath), StringComparison.Ordinal);
 
             _rootMenu.text = isDefault ? ViewerDisplayNames.DefaultRootLabel : _rootPath;
             _rootMenu.tooltip = _rootPath;
 
             _rootMenu.menu.MenuItems().Clear();
-            _rootMenu.menu.AppendAction(
-                ViewerDisplayNames.DefaultRootLabel,
-                _ => SetRoot(Application.persistentDataPath, persist: true),
-                isDefault ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal
-            );
+            _rootMenu.menu.AppendAction(ViewerDisplayNames.DefaultRootLabel, _ => SetRoot(Application.persistentDataPath, persist: true), isDefault ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
             if (!isDefault)
             {
                 // DropdownMenu は、項目名の中の '/' をサブメニューの区切りとして扱います。なので、
@@ -475,16 +428,11 @@ namespace PlayerData.Unity.Editor
                 );
             }
 
-            _rootMenu.menu.AppendAction(
-                ViewerDisplayNames.ChooseFolderLabel,
-                _ => OnChooseFolder(),
-                DropdownMenuAction.Status.Normal
-            );
+            _rootMenu.menu.AppendAction(ViewerDisplayNames.ChooseFolderLabel, _ => OnChooseFolder(), DropdownMenuAction.Status.Normal);
         }
 
         // スラッシュで統一し、末尾の区切りは付けません。もとの表記が違っても、同じフォルダーとして比べます。
-        private static string NormalizePathForComparison(string path) =>
-            path.Replace('\\', '/').TrimEnd('/');
+        private static string NormalizePathForComparison(string path) => path.Replace('\\', '/').TrimEnd('/');
 
         private void OnSessionChanged()
         {
@@ -500,20 +448,13 @@ namespace PlayerData.Unity.Editor
         {
             SaveTreeNode? previous = _selectedNode;
             _controller.Scan(_rootPath);
-            _treeRoots = SaveTreeModel.Build(
-                _rootPath,
-                _controller.LoadScannedSaves(),
-                CollectLiveSessions()
-            );
+            _treeRoots = SaveTreeModel.Build(_rootPath, _controller.LoadScannedSaves(), CollectLiveSessions());
             RebuildTree();
             // スキャンすると、すべてのセーブを読み直し（ライブビューも作り直し）ます。なので、表示中のドキュメントは
             // 同一性で解決し直します。まだあれば、新しく読み込んで再表示し（未適用の編集は、ほかのノードを選んだときと
             // 同じように破棄されます）、なければ、詳細は消えたままにします。
             ClearDetail();
-            if (
-                previous is not null
-                && TryFindSameDocument(_visibleItems, previous, out SaveTreeNode match)
-            )
+            if (previous is not null && TryFindSameDocument(_visibleItems, previous, out SaveTreeNode match))
             {
                 _treeView.SetSelectionByIdWithoutNotify(new[] { match.Id });
                 ShowNode(match);
@@ -521,20 +462,12 @@ namespace PlayerData.Unity.Editor
         }
 
         // ツリーの id ではなく、同一性で見ます。id は位置によるものなので、セーブが現れたり消えたりするとずれてしまいます。
-        private static bool TryFindSameDocument(
-            IEnumerable<TreeViewItemData<SaveTreeNode>> items,
-            SaveTreeNode previous,
-            out SaveTreeNode match
-        )
+        private static bool TryFindSameDocument(IEnumerable<TreeViewItemData<SaveTreeNode>> items, SaveTreeNode previous, out SaveTreeNode match)
         {
             foreach (TreeViewItemData<SaveTreeNode> item in items)
             {
                 SaveTreeNode node = item.data;
-                if (
-                    node.Kind == previous.Kind
-                    && node.IsSelectableForDetail
-                    && IsSameDocument(node, previous)
-                )
+                if (node.Kind == previous.Kind && node.IsSelectableForDetail && IsSameDocument(node, previous))
                 {
                     match = node;
                     return true;
@@ -551,18 +484,9 @@ namespace PlayerData.Unity.Editor
         private static bool IsSameDocument(SaveTreeNode left, SaveTreeNode right)
         {
             if (left.Kind == SaveTreeNodeKind.Document)
-                return left.Location is not null
-                    && right.Location is not null
-                    && string.Equals(
-                        left.Location.Directory,
-                        right.Location.Directory,
-                        StringComparison.Ordinal
-                    )
-                    && string.Equals(left.StorageKey, right.StorageKey, StringComparison.Ordinal);
+                return left.Location is not null && right.Location is not null && string.Equals(left.Location.Directory, right.Location.Directory, StringComparison.Ordinal) && string.Equals(left.StorageKey, right.StorageKey, StringComparison.Ordinal);
 
-            return string.Equals(left.SessionName, right.SessionName, StringComparison.Ordinal)
-                && string.Equals(left.StorageKey, right.StorageKey, StringComparison.Ordinal)
-                && string.Equals(left.PropertyName, right.PropertyName, StringComparison.Ordinal);
+            return string.Equals(left.SessionName, right.SessionName, StringComparison.Ordinal) && string.Equals(left.StorageKey, right.StorageKey, StringComparison.Ordinal) && string.Equals(left.PropertyName, right.PropertyName, StringComparison.Ordinal);
         }
 
         // レジストリからライブビューを作り直します。セッションの表示名がツリーの検索キーなので、
@@ -583,11 +507,8 @@ namespace PlayerData.Unity.Editor
             Dictionary<string, int> seen = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (LiveSessionEntry entry in entries)
             {
-                seen[entry.Name] = seen.TryGetValue(entry.Name, out int occurrence)
-                    ? occurrence + 1
-                    : 1;
-                string name =
-                    totals[entry.Name] > 1 ? $"{entry.Name} ({seen[entry.Name]})" : entry.Name;
+                seen[entry.Name] = seen.TryGetValue(entry.Name, out int occurrence) ? occurrence + 1 : 1;
+                string name = totals[entry.Name] > 1 ? $"{entry.Name} ({seen[entry.Name]})" : entry.Name;
                 LiveSessionView view = new LiveSessionView(entry.Session);
                 _liveViews.Add(name, view);
                 sessions.Add(new SaveTreeLiveSession(name, view.Documents));
@@ -626,8 +547,7 @@ namespace PlayerData.Unity.Editor
         // すべて見えるままにして、リーフが文脈を失わないようにします。
         private bool TryBuildItem(SaveTreeNode node, out TreeViewItemData<SaveTreeNode> item)
         {
-            List<TreeViewItemData<SaveTreeNode>> children =
-                new List<TreeViewItemData<SaveTreeNode>>();
+            List<TreeViewItemData<SaveTreeNode>> children = new List<TreeViewItemData<SaveTreeNode>>();
             foreach (SaveTreeNode child in node.Children)
             {
                 if (TryBuildItem(child, out TreeViewItemData<SaveTreeNode> childItem))
@@ -669,21 +589,13 @@ namespace PlayerData.Unity.Editor
             if (node is null)
                 return;
 
-            if (
-                node.Kind == SaveTreeNodeKind.Document
-                && node.Location is not null
-                && node.StorageKey is not null
-            )
+            if (node.Kind == SaveTreeNodeKind.Document && node.Location is not null && node.StorageKey is not null)
             {
                 _controller.SelectSave(node.Location);
                 _selectedNode = node;
                 PopulateDetail();
             }
-            else if (
-                node.Kind == SaveTreeNodeKind.LiveDocument
-                && node.SessionName is not null
-                && node.PropertyName is not null
-            )
+            else if (node.Kind == SaveTreeNodeKind.LiveDocument && node.SessionName is not null && node.PropertyName is not null)
             {
                 _selectedNode = node;
                 PopulateDetail();
@@ -707,8 +619,7 @@ namespace PlayerData.Unity.Editor
             DocumentView? view = _controller.GetDocumentView(node.StorageKey!);
             if (view is null)
             {
-                string error = _controller.LoadError
-                    ?? $"Document '{node.StorageKey}' no longer exists. Refresh the tree.";
+                string error = _controller.LoadError ?? $"Document '{node.StorageKey}' no longer exists. Refresh the tree.";
                 ClearDetail();
                 ShowError(error);
                 return;
@@ -716,11 +627,7 @@ namespace PlayerData.Unity.Editor
 
             DocumentEntry entry = view.Entry;
             ShowDetailContent();
-            _detailHeader.text = ViewerDisplayNames.DocumentDisplayName(
-                entry.StorageKey,
-                entry.Descriptor?.PropertyName,
-                entry.Descriptor?.DocumentType.Name
-            );
+            _detailHeader.text = ViewerDisplayNames.DocumentDisplayName(entry.StorageKey, entry.Descriptor?.PropertyName, entry.Descriptor?.DocumentType.Name);
             string stateReason = ViewerDisplayNames.StateDescription(entry.State);
             if (string.IsNullOrEmpty(stateReason))
                 stateReason = entry.StateReason ?? string.Empty;
@@ -754,13 +661,7 @@ namespace PlayerData.Unity.Editor
             LiveDocumentDescriptor? descriptor = null;
             foreach (LiveDocumentDescriptor candidate in view.Documents)
             {
-                if (
-                    string.Equals(
-                        candidate.PropertyName,
-                        node.PropertyName,
-                        StringComparison.Ordinal
-                    )
-                )
+                if (string.Equals(candidate.PropertyName, node.PropertyName, StringComparison.Ordinal))
                 {
                     descriptor = candidate;
                     break;
@@ -786,17 +687,13 @@ namespace PlayerData.Unity.Editor
             }
 
             string? editBlockReason = null;
-            bool editable =
-                json is not null && view.CanEdit(descriptor.PropertyName, out editBlockReason);
+            bool editable = json is not null && view.CanEdit(descriptor.PropertyName, out editBlockReason);
 
             ShowDetailContent();
             _detailHeader.text = $"{descriptor.PropertyName} ({node.SessionName})";
             // ライブのドキュメントには、ディスク上の DocumentState がありません。ライブの往復のガードは、ディスク側のペインが
             // 使うのと同じ 2 つの状態（と色）に対応付けます。
-            SetStatusBadge(
-                editable ? DocumentState.Editable : DocumentState.ReadOnlyRoundTrip,
-                editBlockReason ?? jsonError ?? string.Empty
-            );
+            SetStatusBadge(editable ? DocumentState.Editable : DocumentState.ReadOnlyRoundTrip, editBlockReason ?? jsonError ?? string.Empty);
             _detailPathLabel.text = SaveTreeModel.PlayingNowLabel;
 
             _editable = editable;
@@ -809,8 +706,7 @@ namespace PlayerData.Unity.Editor
             if (json is null)
                 fieldsBlockReason = jsonError ?? "The current value cannot be shown.";
             else if (!editable)
-                fieldsBlockReason = editBlockReason
-                    ?? "This value can't be edited safely in the viewer.";
+                fieldsBlockReason = editBlockReason ?? "This value can't be edited safely in the viewer.";
 
             PresentDocument(json, jsonError, fieldsBlockReason);
         }
@@ -841,27 +737,14 @@ namespace PlayerData.Unity.Editor
 
         // Fields には、解決済みのスキーマと、表示できる JSON ペイロードと、バイト列を保持する JSON の往復が必要です。
         // それ以外は JSON ビューだけになります（Editable でない限り読み取り専用です）。
-        private static string? FieldsBlockReason(
-            DocumentEntry entry,
-            DocumentView view,
-            string stateReason
-        )
+        private static string? FieldsBlockReason(DocumentEntry entry, DocumentView view, string stateReason)
         {
             if (entry.Descriptor is null)
-                return string.IsNullOrEmpty(stateReason)
-                    ? "Not part of the selected save type."
-                    : stateReason;
+                return string.IsNullOrEmpty(stateReason) ? "Not part of the selected save type." : stateReason;
             if (view.Json is null)
-                return view.JsonError
-                    ?? (
-                        string.IsNullOrEmpty(stateReason)
-                            ? "The stored values cannot be shown."
-                            : stateReason
-                    );
+                return view.JsonError ?? (string.IsNullOrEmpty(stateReason) ? "The stored values cannot be shown." : stateReason);
             if (entry.State == DocumentState.ReadOnlyRoundTrip)
-                return string.IsNullOrEmpty(stateReason)
-                    ? entry.StateReason ?? "View only"
-                    : stateReason;
+                return string.IsNullOrEmpty(stateReason) ? entry.StateReason ?? "View only" : stateReason;
             return null;
         }
 
@@ -925,10 +808,7 @@ namespace PlayerData.Unity.Editor
 
             try
             {
-                _fields = _isCollection
-                    ? new CollectionFieldsEditor(json, surfaceType, _keyType)
-                    : (IFieldsEditor)
-                        new FieldEditorView(FieldEditorModel.Create(json, surfaceType));
+                _fields = _isCollection ? new CollectionFieldsEditor(json, surfaceType, _keyType) : (IFieldsEditor)new FieldEditorView(FieldEditorModel.Create(json, surfaceType));
             }
             catch (Exception ex)
             {
@@ -1032,27 +912,16 @@ namespace PlayerData.Unity.Editor
                 return false;
 
             if (!_jsonViewActive && _fields is not null)
-                return _fields.HasInvalid
-                    || !string.Equals(
-                        CanonicalJson(_fields.ToJson()),
-                        CanonicalJson(_originalJson),
-                        StringComparison.Ordinal
-                    );
+                return _fields.HasInvalid || !string.Equals(CanonicalJson(_fields.ToJson()), CanonicalJson(_originalJson), StringComparison.Ordinal);
 
-            return !string.Equals(
-                CanonicalJson(_jsonField.value),
-                CanonicalJson(_originalJson),
-                StringComparison.Ordinal
-            );
+            return !string.Equals(CanonicalJson(_jsonField.value), CanonicalJson(_originalJson), StringComparison.Ordinal);
         }
 
         private static string CanonicalJson(string json)
         {
             try
             {
-                return Newtonsoft
-                    .Json.Linq.JToken.Parse(json)
-                    .ToString(Newtonsoft.Json.Formatting.None);
+                return Newtonsoft.Json.Linq.JToken.Parse(json).ToString(Newtonsoft.Json.Formatting.None);
             }
             catch (Newtonsoft.Json.JsonException)
             {
@@ -1126,17 +995,13 @@ namespace PlayerData.Unity.Editor
             string directory = RevealableDirectory(node);
             if (!string.IsNullOrEmpty(directory))
             {
-                evt.menu.AppendAction(ViewerDisplayNames.RevealLabel(Application.platform), _ =>
-                    EditorUtility.RevealInFinder(directory)
-                );
+                evt.menu.AppendAction(ViewerDisplayNames.RevealLabel(Application.platform), _ => EditorUtility.RevealInFinder(directory));
             }
 
             string filePath = DocumentFilePath(node);
             if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
             {
-                evt.menu.AppendAction(ViewerDisplayNames.OpenFileLabel, _ =>
-                    EditorUtility.OpenWithDefaultApp(filePath)
-                );
+                evt.menu.AppendAction(ViewerDisplayNames.OpenFileLabel, _ => EditorUtility.OpenWithDefaultApp(filePath));
             }
         }
 
@@ -1148,12 +1013,7 @@ namespace PlayerData.Unity.Editor
         // DirectorySaveBackend のレイアウトに従うので、名前が書き込まれたものと合います。
         internal static string DocumentFilePath(SaveTreeNode node)
         {
-            if (
-                node is null
-                || node.Kind != SaveTreeNodeKind.Document
-                || node.Location is null
-                || string.IsNullOrEmpty(node.StorageKey)
-            )
+            if (node is null || node.Kind != SaveTreeNodeKind.Document || node.Location is null || string.IsNullOrEmpty(node.StorageKey))
                 return null;
 
             return DirectorySaveBackend.DocumentFilePath(node.Location.Directory, node.StorageKey);
@@ -1213,11 +1073,7 @@ namespace PlayerData.Unity.Editor
         // 「このドキュメントはどうなっているの？」に答えられます。
         private static void BindTreeDot(VisualElement dot, SaveTreeNode node)
         {
-            if (
-                node.Kind == SaveTreeNodeKind.Document
-                && node.State.HasValue
-                && node.State.Value != DocumentState.Editable
-            )
+            if (node.Kind == SaveTreeNodeKind.Document && node.State.HasValue && node.State.Value != DocumentState.Editable)
             {
                 DocumentState state = node.State.Value;
                 dot.style.display = DisplayStyle.Flex;
@@ -1270,8 +1126,7 @@ namespace PlayerData.Unity.Editor
         // 切り離された要素（パネルがないもの）は ChangeEvent/ClickEvent を送らないので、EditMode テストでは、
         // コントロールにつながっているのと同じハンドラーを直接動かします。
 
-        internal IReadOnlyList<TreeViewItemData<SaveTreeNode>> VisibleTreeItemsForTests =>
-            _visibleItems;
+        internal IReadOnlyList<TreeViewItemData<SaveTreeNode>> VisibleTreeItemsForTests => _visibleItems;
 
         internal void SelectSessionForTests(int index)
         {
@@ -1319,7 +1174,6 @@ namespace PlayerData.Unity.Editor
 
         internal FieldEditorView? FieldsViewForTests => _fields as FieldEditorView;
 
-        internal CollectionFieldsEditor? CollectionFieldsForTests =>
-            _fields as CollectionFieldsEditor;
+        internal CollectionFieldsEditor? CollectionFieldsForTests => _fields as CollectionFieldsEditor;
     }
 }

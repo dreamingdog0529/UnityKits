@@ -77,13 +77,7 @@ namespace UnityKits.Movement.Box3D
                     return _platform;
                 }
 
-                if (
-                    _bodyComponent != null
-                    && (
-                        _bodyComponent.BodyType == Box3DBodyType.Kinematic
-                        || _bodyComponent.BodyType == Box3DBodyType.Dynamic
-                    )
-                )
+                if (_bodyComponent != null && (_bodyComponent.BodyType == Box3DBodyType.Kinematic || _bodyComponent.BodyType == Box3DBodyType.Dynamic))
                 {
                     _platform = new Box3DPlatformBody(_body);
                 }
@@ -92,8 +86,7 @@ namespace UnityKits.Movement.Box3D
             }
         }
 
-        public bool HasDynamicBody =>
-            _bodyComponent != null && _bodyComponent.BodyType == Box3DBodyType.Dynamic;
+        public bool HasDynamicBody => _bodyComponent != null && _bodyComponent.BodyType == Box3DBodyType.Dynamic;
 
         public float BodyMass => _body.GetMass();
 

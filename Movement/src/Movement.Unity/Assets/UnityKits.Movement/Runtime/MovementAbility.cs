@@ -5,19 +5,7 @@ namespace UnityKits.Movement
     // 1ステップぶんの判断材料。フックの呼び出し地点ごとに、その時点の速度で組み直される。
     public readonly struct AbilityStep
     {
-        public AbilityStep(
-            float deltaTime,
-            Vector2 input,
-            Vector3 desiredDirection,
-            Vector3 currentVelocity,
-            Vector3 currentPosition,
-            bool isGrounded,
-            bool wasGrounded,
-            GroundInfo ground,
-            MotorSettings settings,
-            bool velocityOverrideActive,
-            bool locomotionOwnedVelocity
-        )
+        public AbilityStep(float deltaTime, Vector2 input, Vector3 desiredDirection, Vector3 currentVelocity, Vector3 currentPosition, bool isGrounded, bool wasGrounded, GroundInfo ground, MotorSettings settings, bool velocityOverrideActive, bool locomotionOwnedVelocity)
         {
             DeltaTime = deltaTime;
             Input = input;
@@ -137,10 +125,7 @@ namespace UnityKits.Movement
         public virtual void OnStepStart(in AbilityStep step) { }
 
         // 速度とは別枠の変位を足すための口。ルートモーションと同じ列に並ぶ。
-        public virtual void AccumulateDisplacement(
-            in AbilityStep step,
-            ref Vector3 displacement
-        ) { }
+        public virtual void AccumulateDisplacement(in AbilityStep step, ref Vector3 displacement) { }
 
         public virtual void OnGroundedChanged(bool grounded) { }
 

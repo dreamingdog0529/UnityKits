@@ -13,9 +13,7 @@ namespace DebugContracts.Tests
         public void Capture_ReturnsStandardFormSortedById()
         {
             var registry = new DebugEntityRegistry();
-            using var regB = registry.Register(
-                new FakeEntity("b", "enemy", life: 30, maxLife: 50, state: "alive")
-            );
+            using var regB = registry.Register(new FakeEntity("b", "enemy", life: 30, maxLife: 50, state: "alive"));
             using var regA = registry.Register(new FakeEntity("a"));
 
             var state = DebugEntitiesState.Capture(registry);
@@ -43,23 +41,15 @@ namespace DebugContracts.Tests
         public void Position_NonFiniteCoordinate_Throws()
         {
             Assert.Catch<ArgumentException>(() => new DebugEntityPosition(double.NaN, 0, 0));
-            Assert.Catch<ArgumentException>(() =>
-                new DebugEntityPosition(0, double.PositiveInfinity, 0)
-            );
-            Assert.Catch<ArgumentException>(() =>
-                new DebugEntityPosition(0, 0, double.NegativeInfinity)
-            );
+            Assert.Catch<ArgumentException>(() => new DebugEntityPosition(0, double.PositiveInfinity, 0));
+            Assert.Catch<ArgumentException>(() => new DebugEntityPosition(0, 0, double.NegativeInfinity));
         }
 
         [Test]
         public void EntityState_NonFiniteLifeOrMaxLife_Throws()
         {
-            Assert.Catch<ArgumentException>(() =>
-                new DebugEntityState("a", "ally", life: double.NaN)
-            );
-            Assert.Catch<ArgumentException>(() =>
-                new DebugEntityState("a", "ally", life: 10, maxLife: double.PositiveInfinity)
-            );
+            Assert.Catch<ArgumentException>(() => new DebugEntityState("a", "ally", life: double.NaN));
+            Assert.Catch<ArgumentException>(() => new DebugEntityState("a", "ally", life: 10, maxLife: double.PositiveInfinity));
         }
 
         [Test]
@@ -79,19 +69,7 @@ namespace DebugContracts.Tests
         [Test]
         public void EntitiesState_SerializesToJson()
         {
-            var state = new DebugEntitiesState(
-                new[]
-                {
-                    new DebugEntityState(
-                        "a",
-                        "ally",
-                        new DebugEntityPosition(1, 2, 3),
-                        life: 30,
-                        maxLife: 50,
-                        state: "alive"
-                    ),
-                }
-            );
+            var state = new DebugEntitiesState(new[] { new DebugEntityState("a", "ally", new DebugEntityPosition(1, 2, 3), life: 30, maxLife: 50, state: "alive") });
 
             string json = null!;
             Assert.DoesNotThrow(() => json = JsonSerializer.Serialize(state));
@@ -125,23 +103,10 @@ namespace DebugContracts.Tests
         {
             private readonly DebugEntityState _state;
 
-            public FakeEntity(
-                string id,
-                string kind = "ally",
-                double? life = null,
-                double? maxLife = null,
-                string? state = null
-            )
+            public FakeEntity(string id, string kind = "ally", double? life = null, double? maxLife = null, string? state = null)
             {
                 Id = id;
-                _state = new DebugEntityState(
-                    id,
-                    kind,
-                    new DebugEntityPosition(1, 2, 3),
-                    life,
-                    maxLife,
-                    state
-                );
+                _state = new DebugEntityState(id, kind, new DebugEntityPosition(1, 2, 3), life, maxLife, state);
             }
 
             public string Id { get; }

@@ -27,14 +27,7 @@ namespace DebugContracts
 
     public sealed class DebugEntityState
     {
-        public DebugEntityState(
-            string id,
-            string kind,
-            DebugEntityPosition? position = null,
-            double? life = null,
-            double? maxLife = null,
-            string? state = null
-        )
+        public DebugEntityState(string id, string kind, DebugEntityPosition? position = null, double? life = null, double? maxLife = null, string? state = null)
         {
             if (id is null)
                 throw new ArgumentNullException(nameof(id));
@@ -127,9 +120,7 @@ namespace DebugContracts
 
             if (_entities.ContainsKey(entity.Id))
             {
-                throw new InvalidOperationException(
-                    $"A debug entity is already registered: {entity.Id}"
-                );
+                throw new InvalidOperationException($"A debug entity is already registered: {entity.Id}");
             }
 
             _entities.Add(entity.Id, entity);
@@ -154,10 +145,7 @@ namespace DebugContracts
         private void Unregister(IDebugEntity entity)
         {
             // 解除後に同じ ID が別対象で再登録されていた場合は、そちらを消さない
-            if (
-                _entities.TryGetValue(entity.Id, out var current)
-                && ReferenceEquals(current, entity)
-            )
+            if (_entities.TryGetValue(entity.Id, out var current) && ReferenceEquals(current, entity))
             {
                 _entities.Remove(entity.Id);
             }

@@ -22,9 +22,7 @@ namespace EaseChain.Tests
         public void CustomStructTypeTweensComponentWise()
         {
             var values = new List<Vec>();
-            TweenHandle handle = Tween
-                .Create<Vec, VecInterpolator>(new Vec(0f, 0f), new Vec(10f, 20f), 1f)
-                .Start(values, (v, s) => s.Add(v));
+            TweenHandle handle = Tween.Create<Vec, VecInterpolator>(new Vec(0f, 0f), new Vec(10f, 20f), 1f).Start(values, (v, s) => s.Add(v));
 
             TweenEngine.Update(0.5f);
             Assert.That(values.Count, Is.EqualTo(1));

@@ -13,36 +13,23 @@ namespace SignalRouter.Contracts
 
     public sealed class PredicateValidationError
     {
-        public PredicateValidationError(
-            ClauseId clause,
-            PredicateValidationErrorKind kind,
-            string description
-        )
+        public PredicateValidationError(ClauseId clause, PredicateValidationErrorKind kind, string description)
         {
             if (clause.IsDefault)
             {
-                throw new ArgumentException(
-                    "An error requires a non-default clause id.",
-                    nameof(clause)
-                );
+                throw new ArgumentException("An error requires a non-default clause id.", nameof(clause));
             }
 
             if (string.IsNullOrEmpty(description))
             {
-                throw new ArgumentException(
-                    "An error requires a description.",
-                    nameof(description)
-                );
+                throw new ArgumentException("An error requires a description.", nameof(description));
             }
 
             Clause = clause;
             Kind = kind;
             // 診断には呼び出し側が選んだ値が埋め込まれます (たとえば最大長のフィールドパスです)。
             // なので、拒むのではなく、文法の上限へ切り詰めます。
-            Description =
-                description.Length <= ContractGrammar.MaxIdentifierLength
-                    ? description
-                    : description.Substring(0, ContractGrammar.MaxIdentifierLength);
+            Description = description.Length <= ContractGrammar.MaxIdentifierLength ? description : description.Substring(0, ContractGrammar.MaxIdentifierLength);
         }
 
         public ClauseId Clause { get; }
@@ -68,11 +55,7 @@ namespace SignalRouter.Contracts
 
     public static class PredicateTypeChecker
     {
-        public static PredicateValidationResult Check(
-            PredicateDefinition definition,
-            PredicateCatalog catalog,
-            PredicateStructuralBounds bounds
-        )
+        public static PredicateValidationResult Check(PredicateDefinition definition, PredicateCatalog catalog, PredicateStructuralBounds bounds)
         {
             if (definition == null)
             {
@@ -92,24 +75,12 @@ namespace SignalRouter.Contracts
             var errors = new List<PredicateValidationError>();
             if (definition.Depth > bounds.MaxDepth)
             {
-                errors.Add(
-                    new PredicateValidationError(
-                        definition.Clauses[0].Id,
-                        PredicateValidationErrorKind.BoundViolation,
-                        $"AST depth {definition.Depth} exceeds {bounds.MaxDepth}"
-                    )
-                );
+                errors.Add(new PredicateValidationError(definition.Clauses[0].Id, PredicateValidationErrorKind.BoundViolation, $"AST depth {definition.Depth} exceeds {bounds.MaxDepth}"));
             }
 
             if (definition.NodeCount > bounds.MaxNodeCount)
             {
-                errors.Add(
-                    new PredicateValidationError(
-                        definition.Clauses[0].Id,
-                        PredicateValidationErrorKind.BoundViolation,
-                        $"AST node count {definition.NodeCount} exceeds {bounds.MaxNodeCount}"
-                    )
-                );
+                errors.Add(new PredicateValidationError(definition.Clauses[0].Id, PredicateValidationErrorKind.BoundViolation, $"AST node count {definition.NodeCount} exceeds {bounds.MaxNodeCount}"));
             }
 
             foreach (var clause in definition.Clauses)
@@ -120,13 +91,7 @@ namespace SignalRouter.Contracts
             return new PredicateValidationResult(ValueArray<PredicateValidationError>.From(errors));
         }
 
-        private static void CheckExpression(
-            ClauseId clause,
-            PredicateExpression expression,
-            PredicateCatalog catalog,
-            PredicateStructuralBounds bounds,
-            List<PredicateValidationError> errors
-        )
+        private static void CheckExpression(ClauseId clause, PredicateExpression expression, PredicateCatalog catalog, PredicateStructuralBounds bounds, List<PredicateValidationError> errors)
         {
             switch (expression)
             {
@@ -143,13 +108,7 @@ namespace SignalRouter.Contracts
 
                     if (fieldType == FieldType.KeyedCollection)
                     {
-                        errors.Add(
-                            new PredicateValidationError(
-                                clause,
-                                PredicateValidationErrorKind.UnsupportedOperator,
-                                $"Collections are counted, not compared: {comparison.Path}"
-                            )
-                        );
+                        errors.Add(new PredicateValidationError(clause, PredicateValidationErrorKind.UnsupportedOperator, $"Collections are counted, not compared: {comparison.Path}"));
                         break;
                     }
 
@@ -157,28 +116,12 @@ namespace SignalRouter.Contracts
                     var operandType = OperandFieldType(comparison.Operand);
                     if (operandType != null && operandType != fieldType)
                     {
-                        errors.Add(
-                            new PredicateValidationError(
-                                clause,
-                                PredicateValidationErrorKind.TypeMismatch,
-                                $"Field {comparison.Path} is {fieldType}, operand is {operandType}"
-                            )
-                        );
+                        errors.Add(new PredicateValidationError(clause, PredicateValidationErrorKind.TypeMismatch, $"Field {comparison.Path} is {fieldType}, operand is {operandType}"));
                     }
 
-                    if (
-                        fieldType == FieldType.Boolean
-                        && comparison.Operator != ComparisonOperator.Eq
-                        && comparison.Operator != ComparisonOperator.Ne
-                    )
+                    if (fieldType == FieldType.Boolean && comparison.Operator != ComparisonOperator.Eq && comparison.Operator != ComparisonOperator.Ne)
                     {
-                        errors.Add(
-                            new PredicateValidationError(
-                                clause,
-                                PredicateValidationErrorKind.UnsupportedOperator,
-                                $"Boolean field {comparison.Path} supports only equality"
-                            )
-                        );
+                        errors.Add(new PredicateValidationError(clause, PredicateValidationErrorKind.UnsupportedOperator, $"Boolean field {comparison.Path} supports only equality"));
                     }
 
                     break;
@@ -194,13 +137,7 @@ namespace SignalRouter.Contracts
                     CheckOperandLength(clause, match.Operand, bounds, errors);
                     if (fieldType != FieldType.String)
                     {
-                        errors.Add(
-                            new PredicateValidationError(
-                                clause,
-                                PredicateValidationErrorKind.TypeMismatch,
-                                $"String match requires a string field: {match.Path} is {fieldType}"
-                            )
-                        );
+                        errors.Add(new PredicateValidationError(clause, PredicateValidationErrorKind.TypeMismatch, $"String match requires a string field: {match.Path} is {fieldType}"));
                     }
 
                     break;
@@ -215,13 +152,7 @@ namespace SignalRouter.Contracts
 
                     if (fieldType != FieldType.KeyedCollection)
                     {
-                        errors.Add(
-                            new PredicateValidationError(
-                                clause,
-                                PredicateValidationErrorKind.UnsupportedOperator,
-                                $"Count requires a keyed collection: {count.Path} is {fieldType}"
-                            )
-                        );
+                        errors.Add(new PredicateValidationError(clause, PredicateValidationErrorKind.UnsupportedOperator, $"Count requires a keyed collection: {count.Path} is {fieldType}"));
                     }
 
                     break;
@@ -240,56 +171,28 @@ namespace SignalRouter.Contracts
                     break;
 
                 default:
-                    errors.Add(
-                        new PredicateValidationError(
-                            clause,
-                            PredicateValidationErrorKind.UnsupportedOperator,
-                            $"Unknown expression type {expression.GetType().Name}"
-                        )
-                    );
+                    errors.Add(new PredicateValidationError(clause, PredicateValidationErrorKind.UnsupportedOperator, $"Unknown expression type {expression.GetType().Name}"));
                     break;
             }
         }
 
-        private static bool RequireKnown(
-            ClauseId clause,
-            FieldPath path,
-            PredicateCatalog catalog,
-            List<PredicateValidationError> errors
-        )
+        private static bool RequireKnown(ClauseId clause, FieldPath path, PredicateCatalog catalog, List<PredicateValidationError> errors)
         {
             return RequireKnown(clause, path, catalog, errors, out _);
         }
 
-        private static bool RequireKnown(
-            ClauseId clause,
-            FieldPath path,
-            PredicateCatalog catalog,
-            List<PredicateValidationError> errors,
-            out FieldType type
-        )
+        private static bool RequireKnown(ClauseId clause, FieldPath path, PredicateCatalog catalog, List<PredicateValidationError> errors, out FieldType type)
         {
             if (catalog.TryGetType(path, out type))
             {
                 return true;
             }
 
-            errors.Add(
-                new PredicateValidationError(
-                    clause,
-                    PredicateValidationErrorKind.UnknownField,
-                    $"Unknown field {path}"
-                )
-            );
+            errors.Add(new PredicateValidationError(clause, PredicateValidationErrorKind.UnknownField, $"Unknown field {path}"));
             return false;
         }
 
-        private static void CheckOperandLength(
-            ClauseId clause,
-            PredicateOperand operand,
-            PredicateStructuralBounds bounds,
-            List<PredicateValidationError> errors
-        )
+        private static void CheckOperandLength(ClauseId clause, PredicateOperand operand, PredicateStructuralBounds bounds, List<PredicateValidationError> errors)
         {
             var length =
                 operand.Kind == PredicateOperandKind.String ? operand.Literal.AsString.Length
@@ -297,13 +200,7 @@ namespace SignalRouter.Contracts
                 : 0;
             if (length > bounds.MaxOperandLength)
             {
-                errors.Add(
-                    new PredicateValidationError(
-                        clause,
-                        PredicateValidationErrorKind.BoundViolation,
-                        $"Operand length exceeds {bounds.MaxOperandLength} UTF-16 code units"
-                    )
-                );
+                errors.Add(new PredicateValidationError(clause, PredicateValidationErrorKind.BoundViolation, $"Operand length exceeds {bounds.MaxOperandLength} UTF-16 code units"));
             }
         }
 

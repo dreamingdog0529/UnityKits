@@ -21,13 +21,9 @@ namespace SignalRouter.Comparison
             public FieldValue Normalize(FieldValue value) => value;
         }
 
-        private readonly Dictionary<string, IValueNormalizer> _normalizers = new Dictionary<
-            string,
-            IValueNormalizer
-        >(StringComparer.Ordinal);
+        private readonly Dictionary<string, IValueNormalizer> _normalizers = new Dictionary<string, IValueNormalizer>(StringComparer.Ordinal);
 
-        private readonly Dictionary<ReplayComparisonProfileRef, IProfileMigration> _migrations =
-            new Dictionary<ReplayComparisonProfileRef, IProfileMigration>();
+        private readonly Dictionary<ReplayComparisonProfileRef, IProfileMigration> _migrations = new Dictionary<ReplayComparisonProfileRef, IProfileMigration>();
 
         public ComparisonVocabulary()
         {
@@ -47,17 +43,11 @@ namespace SignalRouter.Comparison
             _normalizers.Add(code, normalizer);
         }
 
-        public void RegisterMigration(
-            ReplayComparisonProfileRef recordedVersion,
-            IProfileMigration migration
-        )
+        public void RegisterMigration(ReplayComparisonProfileRef recordedVersion, IProfileMigration migration)
         {
             if (recordedVersion.IsDefault)
             {
-                throw new ArgumentException(
-                    "A migration requires a non-default recorded version.",
-                    nameof(recordedVersion)
-                );
+                throw new ArgumentException("A migration requires a non-default recorded version.", nameof(recordedVersion));
             }
 
             if (migration == null)
@@ -80,10 +70,7 @@ namespace SignalRouter.Comparison
             return false;
         }
 
-        public bool TryGetMigration(
-            ReplayComparisonProfileRef recordedVersion,
-            out IProfileMigration migration
-        )
+        public bool TryGetMigration(ReplayComparisonProfileRef recordedVersion, out IProfileMigration migration)
         {
             if (_migrations.TryGetValue(recordedVersion, out var found))
             {

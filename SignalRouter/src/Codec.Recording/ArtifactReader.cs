@@ -10,20 +10,7 @@ namespace SignalRouter.Codec.Recording
     {
         private readonly Dictionary<ContentId, byte[]> _blobs;
 
-        internal ArtifactReadResult(
-            int majorVersion,
-            int minorVersion,
-            string artifactId,
-            RuntimeIncarnationId incarnation,
-            ReplayComparisonProfile? profile,
-            ValueArray<EvidenceCut> cuts,
-            Dictionary<ContentId, byte[]> blobs,
-            bool truncatedTail,
-            bool integrityFailure,
-            string? integrityDetail,
-            ValueArray<TimelineRecord> timeline,
-            int deltaBlobCount
-        )
+        internal ArtifactReadResult(int majorVersion, int minorVersion, string artifactId, RuntimeIncarnationId incarnation, ReplayComparisonProfile? profile, ValueArray<EvidenceCut> cuts, Dictionary<ContentId, byte[]> blobs, bool truncatedTail, bool integrityFailure, string? integrityDetail, ValueArray<TimelineRecord> timeline, int deltaBlobCount)
         {
             MajorVersion = majorVersion;
             MinorVersion = minorVersion;
@@ -105,11 +92,7 @@ namespace SignalRouter.Codec.Recording
 
             if (data.LongLength > limits.MaxArtifactBytes)
             {
-                throw new RecordingFormatException(
-                    "OverBudget",
-                    -1,
-                    "The artifact exceeds the caller's read budget."
-                );
+                throw new RecordingFormatException("OverBudget", -1, "The artifact exceeds the caller's read budget.");
             }
 
             var position = 0;
@@ -120,29 +103,16 @@ namespace SignalRouter.Codec.Recording
             try
             {
                 var header = new PayloadReader(data, limits.MaxStringLength);
-                if (
-                    header.ReadByte() != 0x53
-                    || header.ReadByte() != 0x52
-                    || header.ReadByte() != 0x52
-                    || header.ReadByte() != 0x45
-                )
+                if (header.ReadByte() != 0x53 || header.ReadByte() != 0x52 || header.ReadByte() != 0x52 || header.ReadByte() != 0x45)
                 {
-                    throw new RecordingFormatException(
-                        "BadMagic",
-                        0,
-                        "The file does not start with the SRRE magic."
-                    );
+                    throw new RecordingFormatException("BadMagic", 0, "The file does not start with the SRRE magic.");
                 }
 
                 major = header.ReadVaruint();
                 minor = header.ReadVaruint();
                 if (major != RecordingSchema.MajorVersion)
                 {
-                    throw new RecordingFormatException(
-                        "UnsupportedVersion",
-                        4,
-                        "Unsupported RecordingEventSchema major version " + major + "."
-                    );
+                    throw new RecordingFormatException("UnsupportedVersion", 4, "Unsupported RecordingEventSchema major version " + major + ".");
                 }
 
                 artifactId = header.ReadString();
@@ -151,22 +121,14 @@ namespace SignalRouter.Codec.Recording
             }
             catch (CodecFormatException exception)
             {
-                throw new RecordingFormatException(
-                    exception.Code,
-                    exception.Position,
-                    exception.Message
-                );
+                throw new RecordingFormatException(exception.Code, exception.Position, exception.Message);
             }
             catch (ArgumentException exception)
             {
                 // フレーム化されたヘッダーでも、識別子が契約の文法に反していれば、
                 // それもアーティファクトではありません（リーダーの契約として、読めない
                 // ヘッダーは構造化された例外を投げます）。
-                throw new RecordingFormatException(
-                    "InvalidStructure",
-                    0,
-                    "The header is invalid: " + exception.Message
-                );
+                throw new RecordingFormatException("InvalidStructure", 0, "The header is invalid: " + exception.Message);
             }
 
             var cuts = new List<EvidenceCut>();
@@ -195,23 +157,10 @@ namespace SignalRouter.Codec.Recording
             {
                 if (++recordCount > limits.MaxRecordCount)
                 {
-                    throw new RecordingFormatException(
-                        "OverBudget",
-                        position,
-                        "The artifact exceeds the record-count budget."
-                    );
+                    throw new RecordingFormatException("OverBudget", position, "The artifact exceeds the record-count budget.");
                 }
 
-                if (
-                    !TryReadRecord(
-                        data,
-                        ref position,
-                        limits,
-                        out var kind,
-                        out var payloadStart,
-                        out var payloadLength
-                    )
-                )
+                if (!TryReadRecord(data, ref position, limits, out var kind, out var payloadStart, out var payloadLength))
                 {
                     truncated = true;
                     break;
@@ -236,11 +185,7 @@ namespace SignalRouter.Codec.Recording
                             {
                                 if (!blobs.ContainsKey(reference))
                                 {
-                                    Degrade(
-                                        "Record "
-                                            + recordCount
-                                            + " references a blob the artifact does not carry before it."
-                                    );
+                                    Degrade("Record " + recordCount + " references a blob the artifact does not carry before it.");
                                 }
                             }
 
@@ -253,9 +198,7 @@ namespace SignalRouter.Codec.Recording
                                 }
                                 else if (!profile.Reference.Equals(openedCut.Profile))
                                 {
-                                    Degrade(
-                                        "The embedded profile does not match E1's pinned reference."
-                                    );
+                                    Degrade("The embedded profile does not match E1's pinned reference.");
                                 }
                             }
 
@@ -270,21 +213,13 @@ namespace SignalRouter.Codec.Recording
                             var length = reader.ReadCount(1);
                             if (length > limits.MaxBlobBytes)
                             {
-                                throw new RecordingFormatException(
-                                    "OverBudget",
-                                    payloadStart,
-                                    "A blob exceeds the blob budget."
-                                );
+                                throw new RecordingFormatException("OverBudget", payloadStart, "A blob exceeds the blob budget.");
                             }
 
                             totalBlobBytes += length;
                             if (totalBlobBytes > limits.MaxTotalBlobBytes)
                             {
-                                throw new RecordingFormatException(
-                                    "OverBudget",
-                                    payloadStart,
-                                    "The artifact exceeds the aggregate decoded-blob budget."
-                                );
+                                throw new RecordingFormatException("OverBudget", payloadStart, "The artifact exceeds the aggregate decoded-blob budget.");
                             }
 
                             var bytes = new byte[length];
@@ -322,11 +257,7 @@ namespace SignalRouter.Codec.Recording
                             var resultLength = reader.ReadVaruint();
                             if (resultLength > limits.MaxBlobBytes)
                             {
-                                throw new RecordingFormatException(
-                                    "OverBudget",
-                                    payloadStart,
-                                    "A delta blob exceeds the blob budget."
-                                );
+                                throw new RecordingFormatException("OverBudget", payloadStart, "A delta blob exceeds the blob budget.");
                             }
 
                             // 増幅への備えです。小さな差分レコードが大きな結果を宣言する
@@ -336,11 +267,7 @@ namespace SignalRouter.Codec.Recording
                             totalBlobBytes += resultLength;
                             if (totalBlobBytes > limits.MaxTotalBlobBytes)
                             {
-                                throw new RecordingFormatException(
-                                    "OverBudget",
-                                    payloadStart,
-                                    "The artifact exceeds the aggregate decoded-blob budget."
-                                );
+                                throw new RecordingFormatException("OverBudget", payloadStart, "The artifact exceeds the aggregate decoded-blob budget.");
                             }
 
                             var prefix = reader.ReadVaruint();
@@ -355,46 +282,27 @@ namespace SignalRouter.Codec.Recording
                             reader.ExpectEnd();
                             if (!blobs.TryGetValue(baseId, out var baseBytes))
                             {
-                                Degrade(
-                                    "Record "
-                                        + recordCount
-                                        + " delta-references a blob the artifact does not carry before it."
-                                );
+                                Degrade("Record " + recordCount + " delta-references a blob the artifact does not carry before it.");
                                 break;
                             }
 
-                            if (
-                                (long)prefix + insert + suffix != resultLength
-                                || (long)prefix + suffix > baseBytes.Length
-                            )
+                            if ((long)prefix + insert + suffix != resultLength || (long)prefix + suffix > baseBytes.Length)
                             {
-                                Degrade(
-                                    "Record " + recordCount + " carries an inconsistent delta."
-                                );
+                                Degrade("Record " + recordCount + " carries an inconsistent delta.");
                                 break;
                             }
 
                             var depth = chainDepths[baseId] + 1;
                             if (depth > RecordingSchema.MaxDeltaChainDepth)
                             {
-                                Degrade(
-                                    "Record "
-                                        + recordCount
-                                        + " exceeds the delta chain depth bound."
-                                );
+                                Degrade("Record " + recordCount + " exceeds the delta chain depth bound.");
                                 break;
                             }
 
                             var bytes = new byte[resultLength];
                             Array.Copy(baseBytes, 0, bytes, 0, prefix);
                             Array.Copy(insertBytes, 0, bytes, prefix, insert);
-                            Array.Copy(
-                                baseBytes,
-                                baseBytes.Length - suffix,
-                                bytes,
-                                prefix + insert,
-                                suffix
-                            );
+                            Array.Copy(baseBytes, baseBytes.Length - suffix, bytes, prefix + insert, suffix);
                             if (!VerifyBlob(id, bytes))
                             {
                                 Degrade("A delta blob does not verify against its ContentId.");
@@ -413,9 +321,7 @@ namespace SignalRouter.Codec.Recording
                         {
                             if (profile != null)
                             {
-                                Degrade(
-                                    "The artifact carries more than one comparison-profile record."
-                                );
+                                Degrade("The artifact carries more than one comparison-profile record.");
                                 break;
                             }
 
@@ -452,22 +358,13 @@ namespace SignalRouter.Codec.Recording
                     // まったく同じようにアーティファクトを切り捨てます。そのうえで、状態も
                     // 落とします。「最初に現れた、切れたレコードか不正なレコードで切り捨てる」
                     // という決まりです（ADR 0016）。
-                    Degrade(
-                        "Record "
-                            + recordCount
-                            + " is malformed: "
-                            + exception.Code
-                            + " — "
-                            + exception.Message
-                    );
+                    Degrade("Record " + recordCount + " is malformed: " + exception.Code + " — " + exception.Message);
                     truncated = true;
                     break;
                 }
                 catch (ArgumentException exception)
                 {
-                    Degrade(
-                        "Record " + recordCount + " violates a cut invariant: " + exception.Message
-                    );
+                    Degrade("Record " + recordCount + " violates a cut invariant: " + exception.Message);
                     truncated = true;
                     break;
                 }
@@ -489,30 +386,10 @@ namespace SignalRouter.Codec.Recording
                 }
             }
 
-            return new ArtifactReadResult(
-                major,
-                minor,
-                artifactId,
-                incarnation,
-                profile,
-                ValueArray<EvidenceCut>.From(cuts.ToArray()),
-                blobs,
-                truncated,
-                integrityFailure,
-                integrityDetail,
-                ValueArray<TimelineRecord>.From(timeline.ToArray()),
-                deltaBlobCount
-            );
+            return new ArtifactReadResult(major, minor, artifactId, incarnation, profile, ValueArray<EvidenceCut>.From(cuts.ToArray()), blobs, truncated, integrityFailure, integrityDetail, ValueArray<TimelineRecord>.From(timeline.ToArray()), deltaBlobCount);
         }
 
-        private static bool TryReadRecord(
-            byte[] data,
-            ref int position,
-            ArtifactReadLimits limits,
-            out byte kind,
-            out int payloadStart,
-            out int payloadLength
-        )
+        private static bool TryReadRecord(byte[] data, ref int position, ArtifactReadLimits limits, out byte kind, out int payloadStart, out int payloadLength)
         {
             kind = 0;
             payloadStart = 0;
@@ -561,11 +438,7 @@ namespace SignalRouter.Codec.Recording
                 var overEnd = (long)cursor + value + 5;
                 if (overEnd <= data.LongLength && IsCommitted(data, start, cursor, (long)value))
                 {
-                    throw new RecordingFormatException(
-                        "OverBudget",
-                        start,
-                        "A committed record exceeds the record budget."
-                    );
+                    throw new RecordingFormatException("OverBudget", start, "A committed record exceeds the record budget.");
                 }
 
                 position = start;
@@ -582,11 +455,7 @@ namespace SignalRouter.Codec.Recording
             }
 
             var crcOffset = (int)afterPayload;
-            var expectedCrc =
-                ((uint)data[crcOffset] << 24)
-                | ((uint)data[crcOffset + 1] << 16)
-                | ((uint)data[crcOffset + 2] << 8)
-                | data[crcOffset + 3];
+            var expectedCrc = ((uint)data[crcOffset] << 24) | ((uint)data[crcOffset + 1] << 16) | ((uint)data[crcOffset + 2] << 8) | data[crcOffset + 3];
             var actualCrc = Crc32C.Compute(new ReadOnlySpan<byte>(data, start, crcOffset - start));
             if (expectedCrc != actualCrc || data[crcOffset + 4] != RecordingSchema.CommitByte)
             {
@@ -598,22 +467,11 @@ namespace SignalRouter.Codec.Recording
             return true;
         }
 
-        private static bool IsCommitted(
-            byte[] data,
-            int recordStart,
-            int payloadStart,
-            long payloadLength
-        )
+        private static bool IsCommitted(byte[] data, int recordStart, int payloadStart, long payloadLength)
         {
             var crcOffset = payloadStart + payloadLength;
-            var expectedCrc =
-                ((uint)data[crcOffset] << 24)
-                | ((uint)data[crcOffset + 1] << 16)
-                | ((uint)data[crcOffset + 2] << 8)
-                | data[crcOffset + 3];
-            var actualCrc = Crc32C.Compute(
-                new ReadOnlySpan<byte>(data, recordStart, (int)(crcOffset - recordStart))
-            );
+            var expectedCrc = ((uint)data[crcOffset] << 24) | ((uint)data[crcOffset + 1] << 16) | ((uint)data[crcOffset + 2] << 8) | data[crcOffset + 3];
+            var actualCrc = Crc32C.Compute(new ReadOnlySpan<byte>(data, recordStart, (int)(crcOffset - recordStart)));
             return expectedCrc == actualCrc && data[crcOffset + 4] == RecordingSchema.CommitByte;
         }
 

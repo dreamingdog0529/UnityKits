@@ -19,11 +19,7 @@ public sealed class MasterDataBootstrap : MonoBehaviour
         MasterDataResolverSetup.EnsureRegisteredResolvers(MasterMemoryResolver.Instance);
 
         provider = new MasterDataProvider<MemoryDatabase>();
-        var initializer = new MasterDataInitializer<MemoryDatabase>(
-            provider,
-            runtimeSettings,
-            bytes => new MemoryDatabase(bytes)
-        );
+        var initializer = new MasterDataInitializer<MemoryDatabase>(provider, runtimeSettings, bytes => new MemoryDatabase(bytes));
 
         await initializer.LoadAsync(destroyCancellationToken);
 

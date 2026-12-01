@@ -20,42 +20,22 @@ namespace SignalRouter.Recording
     {
         public const int StoreMaxChainLength = 32;
 
-        public RecordingCoordinatorOptions(
-            ReplayComparisonProfile profile,
-            long maxArtifactBytes = 64L * 1024 * 1024,
-            int maxEventCount = 65536,
-            int maxBlobBytes = 8 * 1024 * 1024,
-            RecordingCapacityPolicy capacityPolicy =
-                RecordingCapacityPolicy.CloseIncompleteOnSizeLimit,
-            bool allowNonDurableStore = false,
-            ExternalMutationPolicy externalMutationPolicy = ExternalMutationPolicy.BarrierContinue,
-            int maxDeltaChainLength = 8,
-            long timelineByteBudget = 0
-        )
+        public RecordingCoordinatorOptions(ReplayComparisonProfile profile, long maxArtifactBytes = 64L * 1024 * 1024, int maxEventCount = 65536, int maxBlobBytes = 8 * 1024 * 1024, RecordingCapacityPolicy capacityPolicy = RecordingCapacityPolicy.CloseIncompleteOnSizeLimit, bool allowNonDurableStore = false, ExternalMutationPolicy externalMutationPolicy = ExternalMutationPolicy.BarrierContinue, int maxDeltaChainLength = 8, long timelineByteBudget = 0)
         {
             Profile = profile ?? throw new ArgumentNullException(nameof(profile));
             if (maxArtifactBytes < 1 || maxEventCount < 2 || maxBlobBytes < 1)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(maxArtifactBytes),
-                    "Recording bounds must be positive (and allow E1+E7)."
-                );
+                throw new ArgumentOutOfRangeException(nameof(maxArtifactBytes), "Recording bounds must be positive (and allow E1+E7).");
             }
 
             if (maxDeltaChainLength < 0 || maxDeltaChainLength > StoreMaxChainLength)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(maxDeltaChainLength),
-                    "The delta chain bound is 0 (no deltas) through StateStore.MaxChainLength."
-                );
+                throw new ArgumentOutOfRangeException(nameof(maxDeltaChainLength), "The delta chain bound is 0 (no deltas) through StateStore.MaxChainLength.");
             }
 
             if (timelineByteBudget < 0)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(timelineByteBudget),
-                    "The timeline budget is 0 (lane off) or positive."
-                );
+                throw new ArgumentOutOfRangeException(nameof(timelineByteBudget), "The timeline budget is 0 (lane off) or positive.");
             }
 
             MaxArtifactBytes = maxArtifactBytes;

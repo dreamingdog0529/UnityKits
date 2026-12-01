@@ -22,16 +22,11 @@ namespace MasterSheet.Unity
         readonly MasterDataRuntimeSettings _runtimeSettings;
         readonly Func<byte[], TDatabase> _databaseFactory;
 
-        public MasterDataInitializer(
-            MasterDataProvider<TDatabase> provider,
-            MasterDataRuntimeSettings runtimeSettings,
-            Func<byte[], TDatabase> databaseFactory
-        )
+        public MasterDataInitializer(MasterDataProvider<TDatabase> provider, MasterDataRuntimeSettings runtimeSettings, Func<byte[], TDatabase> databaseFactory)
         {
             _provider = provider;
             _runtimeSettings = runtimeSettings;
-            _databaseFactory = databaseFactory
-                ?? throw new ArgumentNullException(nameof(databaseFactory));
+            _databaseFactory = databaseFactory ?? throw new ArgumentNullException(nameof(databaseFactory));
         }
 
         public async UniTask LoadAsync(CancellationToken cancellationToken)
@@ -50,10 +45,7 @@ namespace MasterSheet.Unity
 
                 if (failed)
                 {
-                    throw new MasterDataLoadException(
-                        $"Failed to load master data asset '{address}'.",
-                        ex
-                    );
+                    throw new MasterDataLoadException($"Failed to load master data asset '{address}'.", ex);
                 }
 
                 throw;

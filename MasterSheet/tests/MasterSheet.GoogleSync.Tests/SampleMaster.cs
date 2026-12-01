@@ -25,11 +25,5 @@ public class SampleMaster
     [MasterDescription("Sample cost", Example = "1")]
     public int Cost { get; init; }
 
-    public static readonly string[] ColumnNames =
-    {
-        nameof(Id),
-        nameof(Name),
-        nameof(Type),
-        nameof(Cost),
-    };
+    public static readonly string[] ColumnNames = { nameof(Id), nameof(Name), nameof(Type), nameof(Cost) };
 }

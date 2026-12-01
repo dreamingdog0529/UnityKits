@@ -33,19 +33,11 @@ public sealed class AdmissionTests
         Assert.That(duplicate.Rejected, Is.Empty);
 
         // 同じ RequestId で違うペイロードのときは、RequestIdConflict になります。
-        var conflicting = fixture.Submit(
-            "r1",
-            targetKey: "save",
-            payload: new InvocationPayload(ValueArray<NamedField>.Empty)
-        );
+        var conflicting = fixture.Submit("r1", targetKey: "save", payload: new InvocationPayload(ValueArray<NamedField>.Empty));
         _ = conflicting; // スキーマが空なのでそのままだと同一になってしまいます。target で違いを作ります。
         var conflictObserver = fixture.Submit("r1", targetKey: "secret");
         fixture.Pump(maxTurns: 4);
-        Assert.That(
-            conflictObserver.Rejected.Single().Reason,
-            Is.EqualTo(RejectionReason.TargetNotFound),
-            "a hidden target conceals before dedup can conflict"
-        );
+        Assert.That(conflictObserver.Rejected.Single().Reason, Is.EqualTo(RejectionReason.TargetNotFound), "a hidden target conceals before dedup can conflict");
     }
 
     [Test]
@@ -54,10 +46,7 @@ public sealed class AdmissionTests
         var fixture = new KernelFixture(mutationCapacity: 1);
         fixture.Submit("r1");
         var overflow = fixture.Submit("r2");
-        Assert.That(
-            overflow.Rejected.Single().Reason,
-            Is.EqualTo(RejectionReason.CapacityExhausted)
-        );
+        Assert.That(overflow.Rejected.Single().Reason, Is.EqualTo(RejectionReason.CapacityExhausted));
     }
 
     [Test]
@@ -69,10 +58,7 @@ public sealed class AdmissionTests
 
         var refused = fixture.Submit("r2");
         fixture.Pump(maxTurns: 1);
-        Assert.That(
-            refused.Rejected.Single().Reason,
-            Is.EqualTo(RejectionReason.CapacityExhausted)
-        );
+        Assert.That(refused.Rejected.Single().Reason, Is.EqualTo(RejectionReason.CapacityExhausted));
     }
 
     [Test]
@@ -91,30 +77,14 @@ public sealed class AdmissionTests
         Assert.That(hidden.Rejected.Single().Reason, Is.EqualTo(RejectionReason.TargetNotFound));
         Assert.That(fixture.Query("g1").Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown));
         Assert.That(fixture.Query("h1").Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown));
-        Assert.That(
-            fixture
-                .TraceKinds()
-                .Count(kind => kind.StartsWith("Admitted", StringComparison.Ordinal)),
-            Is.Zero,
-            "neither leaves a trace footprint"
-        );
+        Assert.That(fixture.TraceKinds().Count(kind => kind.StartsWith("Admitted", StringComparison.Ordinal)), Is.Zero, "neither leaves a trace footprint");
 
         // どちらも LogicalOrder を消費していないので、次の本当の受け付けが order 1 になります。
         fixture.Submit("r1");
         fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(
-            EffectResolution.Succeeded(
-                new CompletionEvidence(
-                    KernelFixture._applied,
-                    CompletionEvidenceKind.Applied,
-                    default
-                )
-            )
-        );
+        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
         fixture.PumpUntilIdle();
-        var admittedEvent = fixture
-            .Runtime.Trace.Snapshot()
-            .Single(e => e.Kind == EventKind.Admitted);
+        var admittedEvent = fixture.Runtime.Trace.Snapshot().Single(e => e.Kind == EventKind.Admitted);
         Assert.That(admittedEvent.Order, Is.EqualTo(new LogicalOrder(1)));
     }
 

@@ -68,10 +68,7 @@ namespace UnityKits.Movement.Camera.Tests
         [Test]
         public void ResolveDistance_HitPullsIn()
         {
-            Assert.That(
-                FollowCameraMath.ResolveDistance(5f, 3f, 0.05f),
-                Is.EqualTo(2.95f).Within(0.001f)
-            );
+            Assert.That(FollowCameraMath.ResolveDistance(5f, 3f, 0.05f), Is.EqualTo(2.95f).Within(0.001f));
         }
 
         [Test]

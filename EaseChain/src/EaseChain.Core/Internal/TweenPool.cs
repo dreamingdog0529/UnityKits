@@ -56,11 +56,7 @@ namespace EaseChain.Internal
 
         public int ActiveCount => _activeCount;
 
-        public TweenHandle Start(
-            in TweenConfig<TValue, TInterpolator> config,
-            TState state,
-            TweenUpdateCallback<TValue, TState> onUpdate
-        )
+        public TweenHandle Start(in TweenConfig<TValue, TInterpolator> config, TState state, TweenUpdateCallback<TValue, TState> onUpdate)
         {
             int index = AllocateSlot();
             ref Slot slot = ref _slots[index];
@@ -112,10 +108,7 @@ namespace EaseChain.Internal
 
         public bool IsAlive(int slotId, int generation)
         {
-            return slotId >= 0
-                && slotId < _slots.Length
-                && _slots[slotId].Active
-                && _slots[slotId].Generation == generation;
+            return slotId >= 0 && slotId < _slots.Length && _slots[slotId].Active && _slots[slotId].Generation == generation;
         }
 
         public bool HasPendingFinish(int slotId, int generation)
@@ -211,13 +204,7 @@ namespace EaseChain.Internal
             }
         }
 
-        public void AddCompleteCallback(
-            int slotId,
-            int generation,
-            Delegate callback,
-            object state,
-            Action<Delegate, object> invoker
-        )
+        public void AddCompleteCallback(int slotId, int generation, Delegate callback, object state, Action<Delegate, object> invoker)
         {
             if (!IsAlive(slotId, generation))
             {
@@ -238,13 +225,7 @@ namespace EaseChain.Internal
             );
         }
 
-        public void AddCancelCallback(
-            int slotId,
-            int generation,
-            Delegate callback,
-            object state,
-            Action<Delegate, object> invoker
-        )
+        public void AddCancelCallback(int slotId, int generation, Delegate callback, object state, Action<Delegate, object> invoker)
         {
             if (!IsAlive(slotId, generation))
             {
@@ -413,11 +394,7 @@ namespace EaseChain.Internal
                 }
                 else
                 {
-                    TValue endValue = ComputeValue(
-                        in _slots[index],
-                        _slots[index].IterationIndex,
-                        1f
-                    );
+                    TValue endValue = ComputeValue(in _slots[index], _slots[index].IterationIndex, 1f);
                     InvokeUpdate(index, endValue);
                     if (!_slots[index].Active)
                     {
@@ -445,17 +422,9 @@ namespace EaseChain.Internal
                 {
                     return;
                 }
-                progress =
-                    reason == TweenFinish.Completed
-                        ? 1f
-                        : (
-                            slot.DelayRemaining > 0f || slot.Duration == 0f
-                                ? 0f
-                                : Math.Min(1f, slot.Elapsed / slot.Duration)
-                        );
+                progress = reason == TweenFinish.Completed ? 1f : (slot.DelayRemaining > 0f || slot.Duration == 0f ? 0f : Math.Min(1f, slot.Elapsed / slot.Duration));
                 handle = new TweenHandle(PoolId, index, slot.Generation);
-                callbacks =
-                    reason == TweenFinish.Completed ? slot.CompleteCallbacks : slot.CancelCallbacks;
+                callbacks = reason == TweenFinish.Completed ? slot.CompleteCallbacks : slot.CancelCallbacks;
                 hasConflictKey = slot.HasConflictKey;
                 conflictTarget = slot.ConflictTarget;
                 conflictProperty = slot.ConflictProperty;
@@ -537,15 +506,9 @@ namespace EaseChain.Internal
             if (slot.LoopType == LoopType.Restart)
             {
                 float k = iteration + eased;
-                return slot.Interpolator.Add(
-                    slot.From,
-                    slot.Interpolator.Lerp(slot.Interpolator.Zero, slot.To, k)
-                );
+                return slot.Interpolator.Add(slot.From, slot.Interpolator.Lerp(slot.Interpolator.Zero, slot.To, k));
             }
-            return slot.Interpolator.Add(
-                slot.From,
-                slot.Interpolator.Lerp(slot.Interpolator.Zero, slot.To, eased)
-            );
+            return slot.Interpolator.Add(slot.From, slot.Interpolator.Lerp(slot.Interpolator.Zero, slot.To, eased));
         }
 
         private static float EvaluateEase(in Slot slot, float t)

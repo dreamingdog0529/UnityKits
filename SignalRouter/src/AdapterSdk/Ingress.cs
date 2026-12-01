@@ -12,37 +12,21 @@ namespace SignalRouter.AdapterSdk
 
     public sealed class IntentSubmission
     {
-        public IntentSubmission(
-            RequestId request,
-            CapabilityContractRef capability,
-            TargetReference target,
-            InvocationPayload payload,
-            IdentityEnvelope envelope,
-            ISubmissionObserver? observer
-        )
+        public IntentSubmission(RequestId request, CapabilityContractRef capability, TargetReference target, InvocationPayload payload, IdentityEnvelope envelope, ISubmissionObserver? observer)
         {
             if (request.IsDefault)
             {
-                throw new ArgumentException(
-                    "Submission requires a non-default RequestId.",
-                    nameof(request)
-                );
+                throw new ArgumentException("Submission requires a non-default RequestId.", nameof(request));
             }
 
             if (capability.IsDefault)
             {
-                throw new ArgumentException(
-                    "Submission requires a non-default capability.",
-                    nameof(capability)
-                );
+                throw new ArgumentException("Submission requires a non-default capability.", nameof(capability));
             }
 
             if (target.IsDefault)
             {
-                throw new ArgumentException(
-                    "Submission requires a non-default target.",
-                    nameof(target)
-                );
+                throw new ArgumentException("Submission requires a non-default target.", nameof(target));
             }
 
             Request = request;
@@ -78,10 +62,7 @@ namespace SignalRouter.AdapterSdk
 
             if (authorKey.HasValue && authorKey.Value.IsDefault)
             {
-                throw new ArgumentException(
-                    "A present author key must be non-default.",
-                    nameof(authorKey)
-                );
+                throw new ArgumentException("A present author key must be non-default.", nameof(authorKey));
             }
 
             Node = node;
@@ -97,18 +78,11 @@ namespace SignalRouter.AdapterSdk
 
     public sealed class SourcePublication
     {
-        public SourcePublication(
-            StateSourceKey source,
-            SourceDocument document,
-            EventCausation causation
-        )
+        public SourcePublication(StateSourceKey source, SourceDocument document, EventCausation causation)
         {
             if (source.IsDefault)
             {
-                throw new ArgumentException(
-                    "Publication requires a non-default source key.",
-                    nameof(source)
-                );
+                throw new ArgumentException("Publication requires a non-default source key.", nameof(source));
             }
 
             Source = source;
