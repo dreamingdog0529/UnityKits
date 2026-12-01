@@ -1,7 +1,6 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/Foundation.Polyfills/Foundation.Polyfills.csproj" />
-    <Project Path="src/Foundation.Throw/Foundation.Throw.csproj" />
+    <Project Path="src/Foundation.Base/Foundation.Base.csproj" />
     <Project Path="src/Foundation.Progress/Foundation.Progress.csproj" />
     <Project Path="src/Foundation.StateMachines/Foundation.StateMachines.csproj" />
     <Project Path="src/Foundation.Threading/Foundation.Threading.csproj" />
@@ -9,8 +8,7 @@
     <Project Path="src/Foundation.Assets/Foundation.Assets.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Foundation.Polyfills.Tests/Foundation.Polyfills.Tests.csproj" />
-    <Project Path="tests/Foundation.Throw.Tests/Foundation.Throw.Tests.csproj" />
+    <Project Path="tests/Foundation.Base.Tests/Foundation.Base.Tests.csproj" />
     <Project Path="tests/Foundation.Progress.Tests/Foundation.Progress.Tests.csproj" />
     <Project Path="tests/Foundation.StateMachines.Tests/Foundation.StateMachines.Tests.csproj" />
     <Project Path="tests/Foundation.Threading.Tests/Foundation.Threading.Tests.csproj" />
