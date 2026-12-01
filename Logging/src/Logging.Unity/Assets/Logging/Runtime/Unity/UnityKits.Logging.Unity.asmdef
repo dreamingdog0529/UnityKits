@@ -13,7 +13,7 @@
         "Microsoft.Extensions.Logging.Abstractions.dll",
         "ZLogger.dll"
     ],
-    "autoReferenced": false,
+    "autoReferenced": true,
     "defineConstraints": [
         "UNITYKITS_LOGGING_ZLOGGER"
     ],

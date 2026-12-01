@@ -17,10 +17,10 @@ namespace UnityKits.Logging
     /// </summary>
     public static class UnityKitsLoggerFactory
     {
-        /// <summary>既定の出力先（Unity コンソール＋ローリングファイル）で生成する</summary>
+        /// <summary>既定の出力先（ログバッファ＋ローリングファイル）で生成する</summary>
         public static ILoggerFactory CreateDefault() => Create(Path.Combine(Application.persistentDataPath, "Logs"));
 
-        /// <summary>レベル制御とログバッファを指定し、既定の出力先で生成する</summary>
+        /// <summary>レベル制御とログバッファを指定し、既定の出力先（ログバッファ＋ローリングファイル）で生成する</summary>
         public static ILoggerFactory CreateDefault(LogLevelController levelController, LogBuffer buffer) => Create(Path.Combine(Application.persistentDataPath, "Logs"), levelController, buffer);
 
         /// <summary>ローリングファイルの出力先フォルダを指定して生成する</summary>
