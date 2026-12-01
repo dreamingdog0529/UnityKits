@@ -216,18 +216,6 @@ dotnet_diagnostic.CA1816.severity = none
 # graduated globally in Task 10 once every library was clean)
 dotnet_diagnostic.IDE1006.severity = error
 
-# SignalRouter graduation (Task 7): three rules stay warnings by decision.
-# CA1000: the static members of ValueArray<T> are its core API shape.
-# CA1711: NodeAttribute / MaterializedAttribute are domain nouns (not
-# System.Attribute) and their public type names are the specification.
-# CA1720: the enum members String / Integer / Float name serialized value
-# kinds. None of the three can be fixed without an API / format decision;
-# they are recorded in the rollout ledger and stay warnings here (and in
-# SignalRouter's WarningsNotAsErrors) until such a decision is made.
-dotnet_diagnostic.CA1000.severity = warning
-dotnet_diagnostic.CA1711.severity = warning
-dotnet_diagnostic.CA1720.severity = warning
-
 
 #Remove unnecessary suppression
 dotnet_diagnostic.IDE0079.severity = none

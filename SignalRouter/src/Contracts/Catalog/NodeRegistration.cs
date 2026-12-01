@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace SignalRouter.Contracts
 {
@@ -42,6 +43,11 @@ namespace SignalRouter.Contracts
         public static bool operator !=(NodeRole left, NodeRole right) => !left.Equals(right);
     }
 
+    [SuppressMessage(
+        "Naming",
+        "CA1711:Identifiers should not have incorrect suffix",
+        Justification = "System.Attribute ではなくドメインの名詞であり、公開型名そのものが仕様である"
+    )]
     public readonly struct NodeAttribute : IEquatable<NodeAttribute>
     {
         public NodeAttribute(string name, FieldValue value, Sensitivity sensitivity)
