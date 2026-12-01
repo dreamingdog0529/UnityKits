@@ -3,22 +3,6 @@
 Unity / C# 向けの自作ライブラリをまとめたリポジトリです。
 ライブラリごとにフォルダが分かれているので、使いたいものだけを取り込めます。
 
-## Time（0.3.1）
-
-時間の流れを、名前付きチャンネルと階層で調整するためのパッケージです。
-
-```json
-"com.dreamingdog0529.time": "https://github.com/dreamingdog0529/UnityKits.git?path=/Time/src/Time.Unity/Assets/UnityKits.Time"
-```
-
-## Graphics（0.3.0）
-
-グラフィック設定（解像度・画質など）の保持と適用をするパッケージです。
-
-```json
-"com.dreamingdog0529.graphics": "https://github.com/dreamingdog0529/UnityKits.git?path=/Graphics/src/Graphics.Unity/Assets/UnityKits.Graphics"
-```
-
 ## Movement（0.4.3）
 
 カプセル型キャラクターの移動パッケージです（接地・坂・段差・動く床・押し）。
@@ -134,10 +118,16 @@ private void Start()
 
 ## Foundation（0.1.0）
 
-共通部品をまとめた .NET コアです。引数チェック（Throw）、進捗の合成（CompositeProgress、型付きの定義つき）、階層つきステートマシン、使い回せる CancellationTokenSource、Microsoft.Extensions.ObjectPool と同じ設計のオブジェクトプール、アセットパスと Addressables 識別子の値オブジェクト、netstandard2.0 向けのポリフィル。
+共通部品をまとめたパッケージです。.NET 側はコンポーネントごとに NuGet が分かれていて、引数チェック（Foundation.Throw）、進捗の合成（Foundation.Progress、型付きの定義つき）、階層つきステートマシン（Foundation.StateMachines）、使い回せる CancellationTokenSource（Foundation.Threading）、Microsoft.Extensions.ObjectPool と同じ設計のオブジェクトプール（Foundation.Pooling）、アセットパスと Addressables 識別子の値オブジェクト（Foundation.Assets）、netstandard2.0 向けのポリフィル（Foundation.Polyfills）があります。
 
 ```bash
-dotnet add package Foundation.Core
+dotnet add package Foundation.Throw
+```
+
+Unity 側は UPM で入れます。時間の流れをチャンネルごとに調整する Time と、グラフィック設定（解像度・画質など）の保持と適用をする Graphics が、それぞれ Foundation.Time / Foundation.Graphics アセンブリで入っています。
+
+```json
+"com.dreamingdog0529.foundation": "https://github.com/dreamingdog0529/UnityKits.git?path=/Foundation/src/Foundation.Unity/Assets/Foundation"
 ```
 
 部品をここに入れるかの基準は、(1) 特定のドメインに属さない汎用の仕組みか、ドメインの基本型（値オブジェクト）までで、ドメインの振る舞い自体は入れない、(2) 実装とアダプタと運用面を持つサブシステムではなく、小さく自己完結した部品である、(3) 一番下の層で、自分の他のパッケージに依存しない（Unity と標準スタック（R3 / UniTask / VContainer）への依存は可）、の3つをすべて満たすことです。Foundation の中でも、アセンブリはコンポーネントごとに分けています。

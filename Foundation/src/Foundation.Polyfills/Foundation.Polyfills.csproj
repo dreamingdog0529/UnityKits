@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>10.0</LangVersion>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <PropertyGroup>
+    <PackageId>Foundation.Polyfills</PackageId>
+    <Version>0.1.0</Version>
+    <Description>netstandard2.0 向けのポリフィル（init アクセサ、required メンバー、CallerArgumentExpression 用の型）。</Description>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\\..\\.local-feed</PackageOutputPath>
+  </PropertyGroup>
+</Project>
