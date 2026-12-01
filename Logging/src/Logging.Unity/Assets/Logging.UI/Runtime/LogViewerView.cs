@@ -175,7 +175,9 @@ namespace UnityKits.Logging.UI
                 }
             }
 
-            _bodyText.SetText(builder);
+#pragma warning disable UNT0044 // SetText(StringBuilder) はテキスト処理を即時に走らせ、TMP の設定が無いヘッドレス環境では例外になるため使わない
+            _bodyText.text = builder.ToString();
+#pragma warning restore UNT0044
 
             if (_scrollRect != null)
             {
