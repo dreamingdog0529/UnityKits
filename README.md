@@ -119,7 +119,7 @@ Addressables の上に、参照カウントつきのリースでアセットを�
 
 ## Input（0.1.0）
 
-キーバインド変更の仕組みを担うパッケージです。
+キーバインド変更の仕組みを担うパッケージ
 
 ```json
 "com.dreamingdog0529.input": "https://github.com/dreamingdog0529/UnityKits.git?path=/Input/src/Input.Unity/Assets/UnityKits.Input"
@@ -135,7 +135,7 @@ BGM と SE の再生と音量を担うパッケージです。BGM は1つのソ�
 
 ## Foundation（0.1.0）
 
-共通部品をまとめたパッケージです。
+共通部品をまとめたパッケージ
 
 ```bash
 dotnet add package Foundation.Base
