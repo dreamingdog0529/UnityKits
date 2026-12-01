@@ -20,18 +20,18 @@ namespace SignalRouter.Adapter.Unity
             return new GatewayOptions { Port = _port, ConnectionFilePath = string.IsNullOrEmpty(_connectionFileName) ? null : Path.Combine(Application.persistentDataPath, _connectionFileName) };
         }
 
-        private void Start()
+        protected void Start()
         {
             Host = new GatewayHost(CreateWorld(), CreateOptions());
             Host.Start();
         }
 
-        private void LateUpdate()
+        protected void LateUpdate()
         {
             Host?.ProcessPending();
         }
 
-        private void OnDestroy()
+        protected void OnDestroy()
         {
             Host?.Dispose();
             Host = null;

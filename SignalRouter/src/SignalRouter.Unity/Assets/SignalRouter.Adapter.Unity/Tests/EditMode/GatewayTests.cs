@@ -22,6 +22,10 @@ namespace SignalRouter.Adapter.Unity.Tests
             internal string _body;
         }
 
+        private static readonly WaitForSecondsRealtime _waitOneSecond = new WaitForSecondsRealtime(1f);
+
+        private static readonly WaitForSecondsRealtime _waitHalfSecond = new WaitForSecondsRealtime(0.5f);
+
         private string _storeDir;
         private FileArtifactStore _store;
         private CatalogSampleWorldInstance _world;
@@ -203,11 +207,11 @@ namespace SignalRouter.Adapter.Unity.Tests
             StartGateway(CatalogSampleWorldInstance.DefaultManifest, options => options.MaxPendingRequests = 1);
 
             var first = SendAsync("GET", "/nodes");
-            yield return new WaitForSecondsRealtime(1f);
+            yield return _waitOneSecond;
             Assert.IsFalse(first.IsCompleted, "The first request should still be queued.");
 
             var second = SendAsync("GET", "/nodes");
-            yield return new WaitForSecondsRealtime(1f);
+            yield return _waitOneSecond;
             Assert.IsTrue(second.IsCompleted, "The overflowing request should be answered, not queued.");
             Assert.AreEqual(429, second.Result._status, second.Result._body);
             StringAssert.Contains("Overloaded", second.Result._body);
@@ -222,10 +226,10 @@ namespace SignalRouter.Adapter.Unity.Tests
             StartGateway(CatalogSampleWorldInstance.DefaultManifest, options => options.MaxRequestsPerFrame = 1);
 
             var requests = new[] { SendAsync("GET", "/nodes"), SendAsync("GET", "/nodes"), SendAsync("GET", "/nodes") };
-            yield return new WaitForSecondsRealtime(1f);
+            yield return _waitOneSecond;
 
             _gateway.ProcessPending();
-            yield return new WaitForSecondsRealtime(0.5f);
+            yield return _waitHalfSecond;
 
             var completed = 0;
             foreach (var request in requests)
