@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Foundation.Assets
 {
@@ -9,6 +10,11 @@ namespace Foundation.Assets
         Address,
 
         /// <summary>アセットの GUID で指している。</summary>
+        [SuppressMessage(
+            "Naming",
+            "CA1720",
+            Justification = "Guid は Addressables のドメイン用語であり、種類の名前そのもの。"
+        )]
         Guid,
     }
 
@@ -57,6 +63,11 @@ namespace Foundation.Assets
         /// <summary>
         /// GUID 文字列から作る。32 桁の 16 進数で、ハイフンが入っていてもよい。
         /// </summary>
+        [SuppressMessage(
+            "Naming",
+            "CA1720",
+            Justification = "引数名 guid は Addressables のドメイン用語。"
+        )]
         public static AddressableAssetId FromGuid(string guid)
         {
             Throw.IfArgumentNullOrEmpty(guid);

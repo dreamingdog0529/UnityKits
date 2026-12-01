@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Foundation.Pooling
 {
     /// <summary>
@@ -15,6 +17,11 @@ namespace Foundation.Pooling
         /// 返却されたオブジェクトを再利用できる状態に戻す。
         /// false を返すと、そのオブジェクトはプールに残らず捨てられる。
         /// </summary>
+        [SuppressMessage(
+            "Naming",
+            "CA1716",
+            Justification = "Microsoft.Extensions.ObjectPool の IPooledObjectPolicy と同じ API 形状を保つため。"
+        )]
         bool Return(T obj);
     }
 
@@ -28,6 +35,11 @@ namespace Foundation.Pooling
     {
         public abstract T Create();
 
+        [SuppressMessage(
+            "Naming",
+            "CA1716",
+            Justification = "Microsoft.Extensions.ObjectPool の PooledObjectPolicy と同じ API 形状を保つため。"
+        )]
         public abstract bool Return(T obj);
     }
 }

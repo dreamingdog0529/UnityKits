@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace Foundation
@@ -7,6 +8,11 @@ namespace Foundation
     /// 引数チェックのヘルパー。条件に反する引数が渡されたら例外を投げる。
     /// パラメータ名は <see cref="CallerArgumentExpressionAttribute"/> で呼び出し側の式から取る。
     /// </summary>
+    [SuppressMessage(
+        "Naming",
+        "CA1716",
+        Justification = "Throw は旧リポジトリ以来の API 名であり、予約語との衝突より一貫性を取る。"
+    )]
     public static class Throw
     {
         /// <summary>参照型の引数が null なら <see cref="ArgumentNullException"/> を投げる。</summary>
