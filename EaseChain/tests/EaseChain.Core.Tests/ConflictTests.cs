@@ -28,12 +28,7 @@ namespace EaseChain.Tests
 
         private static TweenHandle StartKeyed(Recorder recorder, object target, int property)
         {
-            return Tween
-                .Create(0f, 10f, 1f)
-                .SetConflictKey(target, property)
-                .Start(recorder, (v, r) => r.Values.Add(v))
-                .OnComplete(recorder, r => r.CompletedCount++)
-                .OnCancel(recorder, r => r.CancelledCount++);
+            return Tween.Create(0f, 10f, 1f).SetConflictKey(target, property).Start(recorder, (v, r) => r.Values.Add(v)).OnComplete(recorder, r => r.CompletedCount++).OnCancel(recorder, r => r.CancelledCount++);
         }
 
         [Test]
@@ -101,12 +96,7 @@ namespace EaseChain.Tests
             var relative = new Recorder();
 
             TweenHandle absoluteHandle = StartKeyed(absolute, target, 1);
-            TweenHandle relativeHandle = Tween
-                .Create(0f, 10f, 1f)
-                .SetRelative()
-                .SetConflictKey(target, 1)
-                .Start(relative, (v, r) => r.Values.Add(v))
-                .OnCancel(relative, r => r.CancelledCount++);
+            TweenHandle relativeHandle = Tween.Create(0f, 10f, 1f).SetRelative().SetConflictKey(target, 1).Start(relative, (v, r) => r.Values.Add(v)).OnCancel(relative, r => r.CancelledCount++);
 
             Assert.That(absoluteHandle.IsAlive, Is.True);
             Assert.That(relativeHandle.IsAlive, Is.True);
@@ -176,11 +166,7 @@ namespace EaseChain.Tests
 
             var vecValues = new List<Vec>();
             int vecCancelled = 0;
-            TweenHandle vecHandle = Tween
-                .Create<Vec, VecInterpolator>(new Vec(0f, 0f), new Vec(10f, 10f), 1f)
-                .SetConflictKey(target, 1)
-                .Start(vecValues, (v, s) => s.Add(v))
-                .OnCancel(vecValues, s => vecCancelled++);
+            TweenHandle vecHandle = Tween.Create<Vec, VecInterpolator>(new Vec(0f, 0f), new Vec(10f, 10f), 1f).SetConflictKey(target, 1).Start(vecValues, (v, s) => s.Add(v)).OnCancel(vecValues, s => vecCancelled++);
 
             Assert.That(floatHandle.IsAlive, Is.False);
             Assert.That(floatRecorder.CancelledCount, Is.EqualTo(1));

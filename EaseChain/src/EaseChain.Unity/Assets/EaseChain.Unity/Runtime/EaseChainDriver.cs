@@ -38,9 +38,7 @@ namespace EaseChain.Unity
                         }
                     }
                 }
-                children.Add(
-                    new PlayerLoopSystem { type = typeof(EaseChainDriver), updateDelegate = Tick }
-                );
+                children.Add(new PlayerLoopSystem { type = typeof(EaseChainDriver), updateDelegate = Tick });
                 root.subSystemList[i].subSystemList = children.ToArray();
                 PlayerLoop.SetPlayerLoop(root);
                 return;

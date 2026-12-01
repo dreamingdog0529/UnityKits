@@ -67,10 +67,7 @@ namespace EaseChain.Unity.Tests
         {
             Transform transform = _gameObject.transform;
             var curve = new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(1f, 0.5f));
-            Tween
-                .Create<Vector3, Vector3Interpolator>(Vector3.zero, new Vector3(4f, 0f, 0f), 1f)
-                .SetCurve(curve)
-                .Start(transform, static (value, target) => target.position = value);
+            Tween.Create<Vector3, Vector3Interpolator>(Vector3.zero, new Vector3(4f, 0f, 0f), 1f).SetCurve(curve).Start(transform, static (value, target) => target.position = value);
 
             TweenEngine.Update(1f);
 
@@ -81,10 +78,7 @@ namespace EaseChain.Unity.Tests
         public void UnscaledTweenIgnoresScaledChannel()
         {
             Transform transform = _gameObject.transform;
-            Tween
-                .Create<Vector3, Vector3Interpolator>(Vector3.zero, new Vector3(4f, 0f, 0f), 1f)
-                .SetUnscaledTime()
-                .Start(transform, static (value, target) => target.position = value);
+            Tween.Create<Vector3, Vector3Interpolator>(Vector3.zero, new Vector3(4f, 0f, 0f), 1f).SetUnscaledTime().Start(transform, static (value, target) => target.position = value);
 
             TweenEngine.Update(1f);
             Assert.That(transform.position, Is.EqualTo(Vector3.zero));
@@ -122,24 +116,15 @@ namespace EaseChain.Unity.Tests
         public void InterpolatorsMatchUnityAtHalfway()
         {
             var v3 = new Vector3Interpolator();
-            Assert.That(
-                v3.Lerp(Vector3.zero, new Vector3(2f, 4f, 6f), 0.5f),
-                Is.EqualTo(Vector3.Lerp(Vector3.zero, new Vector3(2f, 4f, 6f), 0.5f))
-            );
+            Assert.That(v3.Lerp(Vector3.zero, new Vector3(2f, 4f, 6f), 0.5f), Is.EqualTo(Vector3.Lerp(Vector3.zero, new Vector3(2f, 4f, 6f), 0.5f)));
 
             var color = new ColorInterpolator();
-            Assert.That(
-                color.Lerp(Color.black, Color.white, 0.5f),
-                Is.EqualTo(Color.Lerp(Color.black, Color.white, 0.5f))
-            );
+            Assert.That(color.Lerp(Color.black, Color.white, 0.5f), Is.EqualTo(Color.Lerp(Color.black, Color.white, 0.5f)));
 
             var quaternion = new QuaternionInterpolator();
             Quaternion from = Quaternion.Euler(0f, 0f, 0f);
             Quaternion to = Quaternion.Euler(0f, 90f, 0f);
-            Assert.That(
-                Quaternion.Angle(quaternion.Lerp(from, to, 0.5f), Quaternion.Slerp(from, to, 0.5f)),
-                Is.LessThan(0.01f)
-            );
+            Assert.That(Quaternion.Angle(quaternion.Lerp(from, to, 0.5f), Quaternion.Slerp(from, to, 0.5f)), Is.LessThan(0.01f));
             Assert.That(quaternion.Zero, Is.EqualTo(Quaternion.identity));
         }
     }

@@ -21,20 +21,8 @@ namespace EaseChain.Internal
         void Cancel(int slotId, int generation);
         void Complete(int slotId, int generation);
         void Abandon(int slotId, int generation);
-        void AddCompleteCallback(
-            int slotId,
-            int generation,
-            System.Delegate callback,
-            object state,
-            System.Action<System.Delegate, object> invoker
-        );
-        void AddCancelCallback(
-            int slotId,
-            int generation,
-            System.Delegate callback,
-            object state,
-            System.Action<System.Delegate, object> invoker
-        );
+        void AddCompleteCallback(int slotId, int generation, System.Delegate callback, object state, System.Action<System.Delegate, object> invoker);
+        void AddCancelCallback(int slotId, int generation, System.Delegate callback, object state, System.Action<System.Delegate, object> invoker);
     }
 
     internal static class PoolRegistry
