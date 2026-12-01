@@ -496,6 +496,7 @@ namespace UnityKits.Movement
 
         private void Awake()
         {
+#pragma warning disable UNT0039 // Rigidbody と CapsuleCollider は、無ければ追加する get-or-add が設計のため RequireComponent は使わない
             if (_settings == null)
             {
                 _settings = new MotorSettings();
@@ -518,6 +519,7 @@ namespace UnityKits.Movement
             {
                 _capsule = gameObject.AddComponent<CapsuleCollider>();
             }
+#pragma warning restore UNT0039
 
             _capsule.radius = _settings.Radius;
             _capsule.height = _settings.Height;

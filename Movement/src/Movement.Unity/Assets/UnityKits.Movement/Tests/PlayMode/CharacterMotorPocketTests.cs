@@ -27,8 +27,7 @@ namespace UnityKits.Movement.Tests
         {
             var obj = new GameObject("TiltedBox");
             _created.Add(obj);
-            obj.transform.position = position;
-            obj.transform.rotation = Quaternion.Euler(euler);
+            obj.transform.SetPositionAndRotation(position, Quaternion.Euler(euler));
             var collider = obj.AddComponent<BoxCollider>();
             collider.size = size;
             return obj;

@@ -34,8 +34,7 @@ namespace UnityKits.Movement.Box3D.Tests
         private GameObject CreateTiltedBox(Vector3 position, Vector3 euler, Vector3 size)
         {
             var obj = new GameObject("TiltedBox");
-            obj.transform.position = position;
-            obj.transform.rotation = Quaternion.Euler(euler);
+            obj.transform.SetPositionAndRotation(position, Quaternion.Euler(euler));
             obj.transform.localScale = size;
             var collider = obj.AddComponent<BoxCollider>();
             collider.size = Vector3.one;

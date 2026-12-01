@@ -21,8 +21,7 @@ namespace UnityKits.Movement.Tests
         {
             var floor = new GameObject("Floor");
             _created.Add(floor);
-            floor.transform.position = position;
-            floor.transform.rotation = Quaternion.Euler(0f, 0f, zRotationDegrees);
+            floor.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, 0f, zRotationDegrees));
             var collider = floor.AddComponent<BoxCollider>();
             collider.size = size;
             return floor;

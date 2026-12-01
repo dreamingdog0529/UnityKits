@@ -15,8 +15,7 @@ namespace UnityKits.Movement.Box3D.Tests
         public static GameObject CreateMirroredBox(Vector3 position, Vector3 size, float zRotationDegrees = 0f, Box3DBodyType bodyType = Box3DBodyType.Static)
         {
             var obj = new GameObject("MirroredBox");
-            obj.transform.position = position;
-            obj.transform.rotation = Quaternion.Euler(0f, 0f, zRotationDegrees);
+            obj.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, 0f, zRotationDegrees));
             obj.transform.localScale = size;
             var collider = obj.AddComponent<BoxCollider>();
             collider.size = Vector3.one;
