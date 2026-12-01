@@ -33,7 +33,8 @@
       "depth": 0,
       "source": "local",
       "dependencies": {
-        "com.cysharp.r3": "1.3.1"
+        "com.cysharp.r3": "1.3.1",
+        "com.unity.ugui": "2.5.0"
       }
     },
     "com.dreamingdog0529.movement": {
@@ -50,14 +51,6 @@
       "source": "local",
       "dependencies": {
         "com.unity.nuget.newtonsoft-json": "3.2.1"
-      }
-    },
-    "com.dreamingdog0529.refinedugui": {
-      "version": "file:../../RefinedUGUI/src/RefinedUGUI.Unity/Assets/RefinedUGUI",
-      "depth": 0,
-      "source": "local",
-      "dependencies": {
-        "com.unity.ugui": "2.5.0"
       }
     },
     "com.dreamingdog0529.scenescope": {
