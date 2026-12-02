@@ -37,7 +37,7 @@ public sealed class EffectProtocolKernelTests
         fixture.PumpUntilIdle();
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
 
-        fixture.Executor.Sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Faulted(new FaultCode("Late"))));
+        fixture.Executor.Sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Faulted(new OutcomeReason("Late"))));
         fixture.PumpUntilIdle();
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)), "the late duplicate never alters interaction state");
         Assert.That(fixture.TraceKinds(), Has.Some.Contains("CompletionRejected"));

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using NUnit.Framework;
 using SignalRouter.Comparison;
 using SignalRouter.Contracts;
@@ -10,7 +11,7 @@ public sealed class ProfileResolverTests
 
     private static ReplayComparisonProfile Profile(string id, ContractVersion version, ContractVersion[]? projectableFrom = null)
     {
-        return new ReplayComparisonProfile(new ReplayComparisonProfileRef(new ReplayComparisonProfileId(id), version), _recordView, "root", new RedactionPolicyId("default-redaction"), ReplayComparisonProfile.MatchByAuthorKey, ValueArray<ComparedNodeRule>.Empty, ValueArray<ComparedSourceRule>.Empty, ValueArray<ItemKeyRule>.Empty, ValueArray<CollectionRule>.Empty, ValueArray<NormalizationRule>.Empty, requireCompleteForScope: true, ValueArray<ExtensionPolicy>.Empty, projectableFrom == null ? ValueArray<ContractVersion>.Empty : ValueArray<ContractVersion>.From(projectableFrom));
+        return new ReplayComparisonProfile(new ReplayComparisonProfileRef(new ReplayComparisonProfileId(id), version), _recordView, "root", new RedactionPolicyId("default-redaction"), ReplayComparisonProfile.MatchByAuthorKey, ImmutableArray<ComparedNodeRule>.Empty, ImmutableArray<ComparedSourceRule>.Empty, ImmutableArray<ItemKeyRule>.Empty, ImmutableArray<CollectionRule>.Empty, ImmutableArray<NormalizationRule>.Empty, requireCompleteForScope: true, ImmutableArray<ExtensionPolicy>.Empty, projectableFrom == null ? ImmutableArray<ContractVersion>.Empty : ImmutableArray.CreateRange(projectableFrom));
     }
 
     private sealed class ProjectToSupported : IProfileMigration
@@ -46,7 +47,7 @@ public sealed class ProfileResolverTests
     {
         var resolution = ProfileResolver.Resolve(Profile("other", new ContractVersion(1, 0)), Profile("strict", new ContractVersion(1, 0)), new ComparisonVocabulary());
         Assert.That(resolution.IsResolved, Is.False);
-        Assert.That(resolution.IncomparableReason, Is.EqualTo(IncomparableReason.UnsupportedProfileVersion));
+        Assert.That(resolution.IncomparableReason, Is.EqualTo(OutcomeReason.UnsupportedProfileVersion));
         Assert.That(resolution.Effective, Is.Null);
     }
 
@@ -54,21 +55,21 @@ public sealed class ProfileResolverTests
     public void ANewerRecordedVersionIsUnsupported()
     {
         var resolution = ProfileResolver.Resolve(Profile("strict", new ContractVersion(3, 0)), Profile("strict", new ContractVersion(2, 0), new[] { new ContractVersion(1, 0) }), new ComparisonVocabulary());
-        Assert.That(resolution.IncomparableReason, Is.EqualTo(IncomparableReason.UnsupportedProfileVersion));
+        Assert.That(resolution.IncomparableReason, Is.EqualTo(OutcomeReason.UnsupportedProfileVersion));
     }
 
     [Test]
     public void AnUndeclaredOlderVersionIsUnsupported()
     {
         var resolution = ProfileResolver.Resolve(Profile("strict", new ContractVersion(1, 0)), Profile("strict", new ContractVersion(2, 0)), new ComparisonVocabulary());
-        Assert.That(resolution.IncomparableReason, Is.EqualTo(IncomparableReason.UnsupportedProfileVersion));
+        Assert.That(resolution.IncomparableReason, Is.EqualTo(OutcomeReason.UnsupportedProfileVersion));
     }
 
     [Test]
     public void ADeclaredVersionWithoutARegisteredMigrationIsMissingMigration()
     {
         var resolution = ProfileResolver.Resolve(Profile("strict", new ContractVersion(1, 0)), Profile("strict", new ContractVersion(2, 0), new[] { new ContractVersion(1, 0) }), new ComparisonVocabulary());
-        Assert.That(resolution.IncomparableReason, Is.EqualTo(IncomparableReason.MissingMigration));
+        Assert.That(resolution.IncomparableReason, Is.EqualTo(OutcomeReason.MissingMigration));
     }
 
     [Test]
@@ -93,6 +94,6 @@ public sealed class ProfileResolverTests
         vocabulary.RegisterMigration(recorded.Reference, new ProjectToWrongVersion());
 
         var resolution = ProfileResolver.Resolve(recorded, supported, vocabulary);
-        Assert.That(resolution.IncomparableReason, Is.EqualTo(IncomparableReason.MissingMigration));
+        Assert.That(resolution.IncomparableReason, Is.EqualTo(OutcomeReason.MissingMigration));
     }
 }

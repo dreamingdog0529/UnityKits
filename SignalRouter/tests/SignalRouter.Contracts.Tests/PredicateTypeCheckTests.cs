@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 
@@ -5,12 +6,12 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class PredicateTypeCheckTests
 {
-    private static readonly PredicateCatalog _catalog = new(ValueArray<FieldSchema>.From(new[] { new FieldSchema(new FieldPath("nodes/save/attributes/label"), FieldType.String), new FieldSchema(new FieldPath("nodes/save/attributes/enabled"), FieldType.Boolean), new FieldSchema(new FieldPath("sources/inventory/count"), FieldType.Integer), new FieldSchema(new FieldPath("sources/inventory/items"), FieldType.KeyedCollection) }));
+    private static readonly PredicateCatalog _catalog = new(ImmutableArray.CreateRange(new[] { new FieldSchema(new FieldPath("nodes/save/attributes/label"), FieldType.String), new FieldSchema(new FieldPath("nodes/save/attributes/enabled"), FieldType.Boolean), new FieldSchema(new FieldPath("sources/inventory/count"), FieldType.Integer), new FieldSchema(new FieldPath("sources/inventory/items"), FieldType.KeyedCollection) }));
 
     private static PredicateDefinition Define(params PredicateExpression[] expressions)
     {
         var clauses = expressions.Select((expression, index) => new PredicateClause(new ClauseId($"c{index}"), expression));
-        return new PredicateDefinition(ValueArray<PredicateClause>.From(clauses));
+        return new PredicateDefinition(ImmutableArray.CreateRange(clauses));
     }
 
     [Test]

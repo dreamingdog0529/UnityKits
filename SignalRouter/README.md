@@ -12,15 +12,9 @@ UI 操作を構造化コマンドとして扱うライブラリ。操作を記�
 
 コアは NuGet から参照する。バージョンは 0.2.1 で、ローカルのフィードから配布している。
 
-- SignalRouter.Contracts — 操作と結果の語彙。BCL のみに依存する
-- SignalRouter.AdapterSdk — アダプタ作者向けの受け口
-- SignalRouter.Kernel — 実行時
-- SignalRouter.Recording — 記録の調整
-- SignalRouter.Codec.Recording — 記録成果物の読み書き
-- SignalRouter.Replay — 再生の実行
-- SignalRouter.Comparison — 意味の比較
-- SignalRouter.Codec.CanonicalState — 状態の正規化符号化
-- SignalRouter.Tck — アダプタの適合性を確かめるキット
+- SignalRouter.Core — 操作と結果の語彙、アダプタ作者向けの受け口、実行時
+- SignalRouter.Recording — 記録の調整と、記録成果物の読み書き
+- SignalRouter.Replay — 再生の実行、意味の比較、状態の正規化符号化
 
 CLI は .NET ツールとして入れる。ツール名は signalrouter。
 

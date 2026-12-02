@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 using SignalRouter.AdapterSdk;
@@ -68,7 +69,7 @@ public sealed class CancellationAndContinuationTests
         fixture.Submit("r1");
         fixture.PumpUntilIdle();
 
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()), ValueArray<ContinuationRequest>.From(new[] { new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) }));
+        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()), ImmutableArray.CreateRange(new[] { new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) }));
         fixture.PumpUntilIdle();
 
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
@@ -90,7 +91,7 @@ public sealed class CancellationAndContinuationTests
         fixture.Submit("caller-chosen-name");
         fixture.PumpUntilIdle();
 
-        var continuations = ValueArray<ContinuationRequest>.From(new[] { new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty), new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) });
+        var continuations = ImmutableArray.CreateRange(new[] { new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty), new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) });
         fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()), continuations);
         fixture.PumpUntilIdle();
 
@@ -143,7 +144,7 @@ public sealed class CancellationAndContinuationTests
         fixture.Pump();
         Assert.That(observer.Answers, Is.EqualTo(_openedOnly), "the close fence is draining the in-flight parent");
 
-        var continuations = ValueArray<ContinuationRequest>.From(new[] { new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) });
+        var continuations = ImmutableArray.CreateRange(new[] { new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) });
         fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()), continuations);
         fixture.Pump();
         fixture.Pump();
@@ -192,7 +193,7 @@ public sealed class CancellationAndContinuationTests
             tooMany[i] = new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty);
         }
 
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()), ValueArray<ContinuationRequest>.From(tooMany));
+        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()), ImmutableArray.CreateRange(tooMany));
         fixture.PumpUntilIdle();
 
         Assert.That(fixture.Query("continuation-1-0").Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown));

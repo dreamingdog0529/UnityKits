@@ -13,10 +13,10 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Kernel/SignalRouter.Kernel.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Core/SignalRouter.Core.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Replay/SignalRouter.Replay.csproj" />
     <!-- Test-only edge: integration coverage of the production codec through the
          kernel seam. The src-level module boundaries (architecture.md §2) are
          untouched — the kernel itself never references the leaf. -->
-    <ProjectReference Include="../../src/Codec.CanonicalState/SignalRouter.Codec.CanonicalState.csproj" />
   </ItemGroup>
 </Project>

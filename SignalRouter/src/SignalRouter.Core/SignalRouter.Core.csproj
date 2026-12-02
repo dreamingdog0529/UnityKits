@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>SignalRouter.Core</AssemblyName>
+    <RootNamespace>SignalRouter.Core</RootNamespace>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <!-- The merged core: contracts, the adapter SDK shape, and the single-owner
+         kernel. Logging goes through Microsoft.Extensions.Logging.Abstractions. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Collections.Immutable" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SignalRouter.Kernel.Tests" />
+    <InternalsVisibleTo Include="SignalRouter.Benchmarks" />
+  </ItemGroup>
+</Project>

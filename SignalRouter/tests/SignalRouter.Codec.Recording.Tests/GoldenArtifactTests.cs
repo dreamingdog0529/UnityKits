@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using NUnit.Framework;
 using SignalRouter.Codec.Recording;
 using SignalRouter.Contracts;
@@ -16,7 +17,7 @@ public sealed class GoldenArtifactTests
         using (var writer = new ArtifactWriter(store.Create("golden")))
         {
             writer.WriteHeader("golden", new RuntimeIncarnationId("inc-1"));
-            writer.AppendCut(new ExternalMutationBarrier(new EvidenceSequence(0), new EvidenceSequence(0), new EvidenceSequence(0), new SourceRevision(1), "ext", ValueArray<RequestId>.Empty));
+            writer.AppendCut(EvidenceCut.ExternalMutationBarrier(new EvidenceSequence(0), new EvidenceSequence(0), new EvidenceSequence(0), new SourceRevision(1), "ext", ImmutableArray<RequestId>.Empty));
         }
 
         var actual = Convert.ToHexString(store.ReadAll("golden", ArtifactRoundTripTests._limits.MaxArtifactBytes));
@@ -30,7 +31,7 @@ public sealed class GoldenArtifactTests
         using (var writer = new ArtifactWriter(store.Create("prims")))
         {
             writer.WriteHeader("prims", new RuntimeIncarnationId("inc-1"));
-            writer.AppendCut(new ExternalMutationBarrier(new EvidenceSequence(127), new EvidenceSequence(0), new EvidenceSequence(0), new SourceRevision(128), "ext", ValueArray<RequestId>.Empty));
+            writer.AppendCut(EvidenceCut.ExternalMutationBarrier(new EvidenceSequence(127), new EvidenceSequence(0), new EvidenceSequence(0), new SourceRevision(128), "ext", ImmutableArray<RequestId>.Empty));
         }
 
         var hex = Convert.ToHexString(store.ReadAll("prims", ArtifactRoundTripTests._limits.MaxArtifactBytes));

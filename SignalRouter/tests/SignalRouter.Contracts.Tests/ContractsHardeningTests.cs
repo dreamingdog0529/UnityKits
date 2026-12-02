@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using NUnit.Framework;
 
 namespace SignalRouter.Contracts.Tests;
@@ -35,7 +36,7 @@ public sealed class ContractsHardeningTests
         var contract = new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0));
         AssertEx.Throws<ArgumentException>(() =>
         {
-            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ValueArray<NamedField>.From(new[] { default(NamedField) }), ValueArray<string>.Empty, omission: null);
+            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray.CreateRange(new[] { default(NamedField) }), ImmutableArray<string>.Empty, omission: null);
         });
     }
 
@@ -45,11 +46,11 @@ public sealed class ContractsHardeningTests
         var contract = new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0));
         AssertEx.Throws<ArgumentException>(() =>
         {
-            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(1L)) }), ValueArray<string>.From(_source), omission: null);
+            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(1L)) }), ImmutableArray.CreateRange(_source), omission: null);
         });
 
-        var omitted = new MaterializedSource(new StateSourceKey("inventory"), contract, ValueArray<NamedField>.Empty, ValueArray<string>.From(_source2), CompletenessReason.SourceUnavailable);
-        Assert.That(omitted.RedactedFieldNames.Count, Is.EqualTo(1));
+        var omitted = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray<NamedField>.Empty, ImmutableArray.CreateRange(_source2), CompletenessReason.SourceUnavailable);
+        Assert.That(omitted.RedactedFieldNames.Length, Is.EqualTo(1));
     }
 
     [Test]
@@ -58,11 +59,11 @@ public sealed class ContractsHardeningTests
         var contract = new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0));
         AssertEx.Throws<ArgumentException>(() =>
         {
-            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ValueArray<NamedField>.Empty, ValueArray<string>.From(_source3), omission: null);
+            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray<NamedField>.Empty, ImmutableArray.CreateRange(_source3), omission: null);
         });
         AssertEx.Throws<ArgumentException>(() =>
         {
-            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ValueArray<NamedField>.Empty, ValueArray<string>.From(new[] { "bad" + LoneHighSurrogate }), omission: null);
+            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray<NamedField>.Empty, ImmutableArray.CreateRange(new[] { "bad" + LoneHighSurrogate }), omission: null);
         });
     }
 

@@ -45,14 +45,14 @@ public sealed class OutcomeTaxonomyTests
         AssertEx.Throws<ArgumentException>(() => RecordingOutcome.Incomplete(default));
         AssertEx.Throws<InvalidOperationException>(() => _ = RecordingOutcome.Completed.Reason);
         AssertEx.Throws<InvalidOperationException>(() => _ = RecordingOutcome.Interrupted.Reason);
-        Assert.That(RecordingOutcome.Incomplete(IncompleteReason.SizeLimit).Reason, Is.EqualTo(IncompleteReason.SizeLimit));
+        Assert.That(RecordingOutcome.Incomplete(OutcomeReason.SizeLimit).Reason, Is.EqualTo(OutcomeReason.SizeLimit));
     }
 
     [Test]
     public void IncomparableRequiresAReasonAndIsDistinctFromDiverged()
     {
         AssertEx.Throws<ArgumentException>(() => ReplayComparisonOutcome.Incomparable(default));
-        var incomparable = ReplayComparisonOutcome.Incomparable(IncomparableReason.CancellationTiming);
+        var incomparable = ReplayComparisonOutcome.Incomparable(OutcomeReason.CancellationTiming);
         Assert.That(incomparable, Is.Not.EqualTo(ReplayComparisonOutcome.Diverged));
         Assert.That(incomparable.Kind, Is.Not.EqualTo(ReplayComparisonKind.Diverged));
     }
@@ -61,12 +61,12 @@ public sealed class OutcomeTaxonomyTests
     public void RejectedQueryAnswersCarryTheirReasonAndOthersRefuseIt()
     {
         AssertEx.Throws<ArgumentException>(() => QueryAnswer.Rejected(default));
-        var rejected = QueryAnswer.Rejected(RejectionReason.CapacityExhausted);
+        var rejected = QueryAnswer.Rejected(OutcomeReason.CapacityExhausted);
         Assert.That(rejected.Kind, Is.EqualTo(QueryAnswerKind.Terminal));
         Assert.That(rejected.TerminalOutcome, Is.EqualTo(InteractionOutcome.Rejected));
-        Assert.That(rejected.RejectionReason, Is.EqualTo(RejectionReason.CapacityExhausted));
+        Assert.That(rejected.RejectionReason, Is.EqualTo(OutcomeReason.CapacityExhausted));
         Assert.That(rejected, Is.Not.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Rejected)));
-        Assert.That(rejected, Is.Not.EqualTo(QueryAnswer.Rejected(RejectionReason.TargetNotFound)));
+        Assert.That(rejected, Is.Not.EqualTo(QueryAnswer.Rejected(OutcomeReason.TargetNotFound)));
         AssertEx.Throws<InvalidOperationException>(() => _ = QueryAnswer.Terminal(InteractionOutcome.Rejected).RejectionReason);
         AssertEx.Throws<InvalidOperationException>(() => _ = QueryAnswer.Terminal(InteractionOutcome.Succeeded).RejectionReason);
         AssertEx.Throws<InvalidOperationException>(() => _ = QueryAnswer.Pending.RejectionReason);

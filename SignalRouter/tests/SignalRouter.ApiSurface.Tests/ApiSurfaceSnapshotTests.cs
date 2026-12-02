@@ -8,7 +8,7 @@ namespace SignalRouter.ApiSurface.Tests;
 [TestFixture]
 public sealed class ApiSurfaceSnapshotTests
 {
-    private static readonly string[] _assemblyNames = { "SignalRouter.AdapterSdk", "SignalRouter.Codec.CanonicalState", "SignalRouter.Codec.Recording", "SignalRouter.Comparison", "SignalRouter.Recording", "SignalRouter.Replay", "SignalRouter.Contracts", "SignalRouter.Kernel", "SignalRouter.ReferenceAdapter", "SignalRouter.Tck" };
+    private static readonly string[] _assemblyNames = { "SignalRouter.Core", "SignalRouter.Recording", "SignalRouter.Replay" };
 
     [TestCaseSource(nameof(_assemblyNames))]
     public void TheExportedSurfaceMatchesTheBaseline(string assemblyName)

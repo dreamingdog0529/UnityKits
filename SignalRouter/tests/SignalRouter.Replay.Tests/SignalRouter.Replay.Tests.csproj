@@ -13,13 +13,8 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Replay/SignalRouter.Replay.csproj" />
-    <ProjectReference Include="../../src/Recording/SignalRouter.Recording.csproj" />
-    <ProjectReference Include="../../src/Comparison/SignalRouter.Comparison.csproj" />
-    <ProjectReference Include="../../src/Codec.CanonicalState/SignalRouter.Codec.CanonicalState.csproj" />
-    <ProjectReference Include="../../src/Codec.Recording/SignalRouter.Codec.Recording.csproj" />
-    <ProjectReference Include="../../src/Contracts/SignalRouter.Contracts.csproj" />
-    <ProjectReference Include="../../src/Kernel/SignalRouter.Kernel.csproj" />
-    <ProjectReference Include="../../src/AdapterSdk/SignalRouter.AdapterSdk.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Replay/SignalRouter.Replay.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Recording/SignalRouter.Recording.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Core/SignalRouter.Core.csproj" />
   </ItemGroup>
 </Project>

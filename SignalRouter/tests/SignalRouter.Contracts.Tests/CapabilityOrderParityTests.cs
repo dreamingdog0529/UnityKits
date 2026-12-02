@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using NUnit.Framework;
 using SignalRouter.Contracts;
 
@@ -39,19 +40,19 @@ public sealed class CapabilityOrderParityTests
     [Test]
     public void ConstructionKeepsAlreadySortedImmutableInputWithoutReordering()
     {
-        var sorted = ValueArray<MaterializedCapability>.From(
+        var sorted = ImmutableArray.CreateRange(
             new[]
             {
                 Capability("Cap2", 1, 0), // "Cap2@1.0" < "Cap@1.0" です（'2' < '@'）。
                 Capability("Cap", 1, 0),
             }
         );
-        var node = new MaterializedNode(new AuthorKey("n"), NodeRole.Button, null, ValueArray<MaterializedAttribute>.Empty, sorted, 0);
+        var node = new MaterializedNode(new AuthorKey("n"), NodeRole.Button, null, ImmutableArray<MaterializedAttribute>.Empty, sorted, 0);
 
         Assert.That(node.Capabilities, Is.EqualTo(sorted), "canonical order verified, input kept");
 
-        var reversed = ValueArray<MaterializedCapability>.From(new[] { Capability("Cap", 1, 0), Capability("Cap2", 1, 0) });
-        var normalized = new MaterializedNode(new AuthorKey("n"), NodeRole.Button, null, ValueArray<MaterializedAttribute>.Empty, reversed, 0);
+        var reversed = ImmutableArray.CreateRange(new[] { Capability("Cap", 1, 0), Capability("Cap2", 1, 0) });
+        var normalized = new MaterializedNode(new AuthorKey("n"), NodeRole.Button, null, ImmutableArray<MaterializedAttribute>.Empty, reversed, 0);
 
         Assert.That(normalized.Capabilities[0].Contract.Id.Value, Is.EqualTo("Cap2"), "unordered input is normalized to the same canonical order");
     }

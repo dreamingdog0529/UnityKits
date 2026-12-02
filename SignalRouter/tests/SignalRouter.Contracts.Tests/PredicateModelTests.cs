@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using NUnit.Framework;
 
 namespace SignalRouter.Contracts.Tests;
@@ -12,16 +13,16 @@ public sealed class PredicateModelTests
     [Test]
     public void ClauseIdsMustBeUniqueAndDefinitionNonEmpty()
     {
-        AssertEx.Throws<ArgumentException>(() => _ = new PredicateDefinition(ValueArray<PredicateClause>.Empty));
+        AssertEx.Throws<ArgumentException>(() => _ = new PredicateDefinition(ImmutableArray<PredicateClause>.Empty));
 
         var clause = new PredicateClause(new ClauseId("c1"), Leaf());
-        AssertEx.Throws<ArgumentException>(() => _ = new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { clause, new PredicateClause(new ClauseId("c1"), Leaf("nodes/b/attributes/y")) })));
+        AssertEx.Throws<ArgumentException>(() => _ = new PredicateDefinition(ImmutableArray.CreateRange(new[] { clause, new PredicateClause(new ClauseId("c1"), Leaf("nodes/b/attributes/y")) })));
     }
 
     [Test]
     public void BooleanCompositionRequiresAtLeastTwoOperands()
     {
-        AssertEx.Throws<ArgumentException>(() => _ = new BooleanExpression(BooleanOperator.And, ValueArray<PredicateExpression>.From(new[] { Leaf() })));
+        AssertEx.Throws<ArgumentException>(() => _ = new BooleanExpression(BooleanOperator.And, ImmutableArray.CreateRange<PredicateExpression>(new[] { Leaf() })));
     }
 
     [Test]
@@ -45,7 +46,7 @@ public sealed class PredicateModelTests
     [Test]
     public void StructuralAccountingCountsNodesAndDepth()
     {
-        var tree = new NotExpression(new BooleanExpression(BooleanOperator.And, ValueArray<PredicateExpression>.From(new[] { Leaf(), Leaf("nodes/b/attributes/y") })));
+        var tree = new NotExpression(new BooleanExpression(BooleanOperator.And, ImmutableArray.CreateRange<PredicateExpression>(new[] { Leaf(), Leaf("nodes/b/attributes/y") })));
 
         Assert.That(tree.NodeCount, Is.EqualTo(4));
         Assert.That(tree.Depth, Is.EqualTo(3));
@@ -57,7 +58,7 @@ public sealed class PredicateModelTests
         AssertEx.Throws<ArgumentException>(() => _ = new ComparisonExpression(new FieldPath("nodes/a/attributes/x"), (ComparisonOperator)99, PredicateOperand.Of(1L)));
         AssertEx.Throws<ArgumentException>(() => _ = new StringMatchExpression(new FieldPath("nodes/a/attributes/x"), (StringMatchKind)99, PredicateOperand.Of("v")));
         AssertEx.Throws<ArgumentException>(() => _ = new CountExpression(new FieldPath("sources/s/items"), (ComparisonOperator)99, 1));
-        AssertEx.Throws<ArgumentException>(() => _ = new BooleanExpression((BooleanOperator)99, ValueArray<PredicateExpression>.From(new[] { Leaf(), Leaf("b/c") })));
+        AssertEx.Throws<ArgumentException>(() => _ = new BooleanExpression((BooleanOperator)99, ImmutableArray.CreateRange<PredicateExpression>(new[] { Leaf(), Leaf("b/c") })));
     }
 
     [Test]

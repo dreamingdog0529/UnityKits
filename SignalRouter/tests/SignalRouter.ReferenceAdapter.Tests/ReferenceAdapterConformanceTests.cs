@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using NUnit.Framework;
@@ -38,11 +39,11 @@ public sealed class ReferenceAdapterConformanceTests
     {
         internal int AcceptedCount { get; private set; }
 
-        internal RejectionReason? LastRejection { get; private set; }
+        internal OutcomeReason? LastRejection { get; private set; }
 
         public void OnAccepted(RequestId request) => AcceptedCount++;
 
-        public void OnRejected(RequestId request, RejectionReason reason) => LastRejection = reason;
+        public void OnRejected(RequestId request, OutcomeReason reason) => LastRejection = reason;
     }
 
     [Test]
@@ -113,7 +114,7 @@ public sealed class ReferenceAdapterConformanceTests
         {
             var observer = Submit(host, new CapabilityContractRef(new CapabilityContractId("Undeclared"), new ContractVersion(1, 0)), "undeclared-1");
             host.PumpHost.DriveFrames(1);
-            Assert.That(observer.LastRejection, Is.EqualTo(RejectionReason.CapabilityUnavailable));
+            Assert.That(observer.LastRejection, Is.EqualTo(OutcomeReason.CapabilityUnavailable));
         }
         finally
         {
@@ -133,8 +134,8 @@ public sealed class ReferenceAdapterConformanceTests
     {
         var first = ReferenceAdapterHost.Create();
         var register = new RegistrationObserver();
-        var visible = new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { ReferenceWorld.AgentDomain, ReferenceWorld.HumanDomain }));
-        first.Runtime.Registry.Register(new NodeRegistration(new AuthorKey("retained"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.Empty, visible), register);
+        var visible = new ExposurePolicy(ImmutableArray.CreateRange(new[] { ReferenceWorld.AgentDomain, ReferenceWorld.HumanDomain }));
+        first.Runtime.Registry.Register(new NodeRegistration(new AuthorKey("retained"), NodeRole.Button, parent: null, ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, visible), register);
         first.PumpHost.DriveFrames(1);
         Assert.That(register.Receipt!.Succeeded, Is.True);
         var retained = register.Receipt.Node!.Value;
@@ -146,7 +147,7 @@ public sealed class ReferenceAdapterConformanceTests
             Assert.That(second.Runtime.Incarnation, Is.Not.EqualTo(retained.Incarnation), "each runtime incarnation gets a unique id");
 
             var update = new RegistrationObserver();
-            second.Runtime.Registry.UpdateAttributes(retained, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Hijacked"), Sensitivity.Standard) }), update);
+            second.Runtime.Registry.UpdateAttributes(retained, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Hijacked"), Sensitivity.Standard) }), update);
             second.PumpHost.DriveFrames(1);
             Assert.That(update.Receipt!.Succeeded, Is.False, "a NodeRef retained across teardown reads as stale in the later world — it never resolves into it");
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Contracts;
 
@@ -56,7 +57,7 @@ namespace SignalRouter.Adapter.Unity.Tests
             {
                 if (!UiCapabilities.TryGetSetValue(request.Payload, out var value))
                 {
-                    return EffectAdoption.Refused(new FaultCode("MissingValueArgument"));
+                    return EffectAdoption.Refused(new OutcomeReason("MissingValueArgument"));
                 }
 
                 _pendingSetValue.Add(new PendingSetValue { _permit = request.Permit, _value = value });
@@ -75,7 +76,7 @@ namespace SignalRouter.Adapter.Unity.Tests
                 return EffectAdoption.Adopted;
             }
 
-            return EffectAdoption.Refused(new FaultCode("UnsupportedCapability"));
+            return EffectAdoption.Refused(new OutcomeReason("UnsupportedCapability"));
         }
 
         public override void RequestCancel(EffectPermitToken permit)
@@ -128,7 +129,7 @@ namespace SignalRouter.Adapter.Unity.Tests
                 foreach (var permit in _pendingClose)
                 {
                     _button.Closed = true;
-                    _registry.UpdateAttributes(_target, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("closed", FieldValue.Of(true), Sensitivity.Standard) }), observer: null);
+                    _registry.UpdateAttributes(_target, ImmutableArray.CreateRange(new[] { new NodeAttribute("closed", FieldValue.Of(true), Sensitivity.Standard) }), observer: null);
                     _registry.SetCapabilityAvailability(_target, UiCapabilities.Invoke, false, observer: null);
                     _registry.SetCapabilityAvailability(_target, UiCapabilities.SetValue, false, observer: null);
                     ReportSucceeded(permit, UiCapabilities.AppliedProfile, CompletionEvidenceKind.Applied);
@@ -172,7 +173,7 @@ namespace SignalRouter.Adapter.Unity.Tests
 
         private void PublishLabel()
         {
-            _registry.UpdateAttributes(_target, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of(_button.Label), Sensitivity.Standard) }), observer: null);
+            _registry.UpdateAttributes(_target, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of(_button.Label), Sensitivity.Standard) }), observer: null);
         }
 
         private static bool RemoveToken(List<EffectPermitToken> tokens, EffectPermitToken permit)

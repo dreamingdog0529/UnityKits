@@ -17,9 +17,7 @@
     <PackageReference Include="BenchmarkDotNet" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/AdapterSdk/SignalRouter.AdapterSdk.csproj" />
-    <ProjectReference Include="../../src/Codec.CanonicalState/SignalRouter.Codec.CanonicalState.csproj" />
-    <ProjectReference Include="../../src/Contracts/SignalRouter.Contracts.csproj" />
-    <ProjectReference Include="../../src/Kernel/SignalRouter.Kernel.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Core/SignalRouter.Core.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Replay/SignalRouter.Replay.csproj" />
   </ItemGroup>
 </Project>

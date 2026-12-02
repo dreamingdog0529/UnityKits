@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 using SignalRouter.Contracts;
@@ -75,7 +76,7 @@ public sealed class TckSelfVerificationTests
         Assert.DoesNotThrow((System.Action)(() => report = TckSuite.Run(new ReferenceTckHarnessFactory(executor => new BadHarnesses.ThrowingExecutor(executor)))), "an adapter exception is a conformance failure of the world under test, not a suite crash");
 
         Assert.That(report.Aggregate, Is.EqualTo(TckAggregate.Failed));
-        Assert.That(report.Checks.Count, Is.EqualTo(clean.Checks.Count), "every check still ran and recorded a result after the throwing checks");
+        Assert.That(report.Checks.Length, Is.EqualTo(clean.Checks.Length), "every check still ran and recorded a result after the throwing checks");
         Assert.That(report.Checks.Any(check => check.Status == TckCheckStatus.Failed), Is.True);
     }
 
@@ -84,21 +85,21 @@ public sealed class TckSelfVerificationTests
     [Test]
     public void AllRequiredChecksPassingAggregateToPassed()
     {
-        var report = new TckReport(TckSuite.Version, ValueArray<TckCheckResult>.From(new[] { Result("a", required: true, TckCheckStatus.Passed), Result("b", required: false, TckCheckStatus.Skipped) }));
+        var report = new TckReport(TckSuite.Version, ImmutableArray.CreateRange(new[] { Result("a", required: true, TckCheckStatus.Passed), Result("b", required: false, TckCheckStatus.Skipped) }));
         Assert.That(report.Aggregate, Is.EqualTo(TckAggregate.Passed));
     }
 
     [Test]
     public void ARequiredSkipAggregatesToIncompleteNeverPassed()
     {
-        var report = new TckReport(TckSuite.Version, ValueArray<TckCheckResult>.From(new[] { Result("a", required: true, TckCheckStatus.Passed), Result("b", required: true, TckCheckStatus.Skipped) }));
+        var report = new TckReport(TckSuite.Version, ImmutableArray.CreateRange(new[] { Result("a", required: true, TckCheckStatus.Passed), Result("b", required: true, TckCheckStatus.Skipped) }));
         Assert.That(report.Aggregate, Is.EqualTo(TckAggregate.Incomplete));
     }
 
     [Test]
     public void ARequiredFailureDominatesSkips()
     {
-        var report = new TckReport(TckSuite.Version, ValueArray<TckCheckResult>.From(new[] { Result("a", required: true, TckCheckStatus.Skipped), Result("b", required: true, TckCheckStatus.Failed) }));
+        var report = new TckReport(TckSuite.Version, ImmutableArray.CreateRange(new[] { Result("a", required: true, TckCheckStatus.Skipped), Result("b", required: true, TckCheckStatus.Failed) }));
         Assert.That(report.Aggregate, Is.EqualTo(TckAggregate.Failed));
     }
 }

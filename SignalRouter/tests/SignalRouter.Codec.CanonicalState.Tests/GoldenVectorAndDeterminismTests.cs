@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 using SignalRouter.Contracts;
@@ -71,7 +72,7 @@ public sealed class GoldenVectorAndDeterminismTests
     [Test]
     public void DistinctValueStatesProduceDistinctPayloads()
     {
-        ObservationMaterialization WithAttribute(MaterializedAttribute[] attributes) => new(CodecFixtures.Basis(), ValueArray<MaterializedNode>.From(new[] { new MaterializedNode(new AuthorKey("n"), NodeRole.Button, null, ValueArray<MaterializedAttribute>.From(attributes), ValueArray<MaterializedCapability>.Empty, 0) }), ValueArray<MaterializedSource>.Empty, CompletenessMap.Complete);
+        ObservationMaterialization WithAttribute(MaterializedAttribute[] attributes) => new(CodecFixtures.Basis(), ImmutableArray.CreateRange(new[] { new MaterializedNode(new AuthorKey("n"), NodeRole.Button, null, ImmutableArray.CreateRange(attributes), ImmutableArray<MaterializedCapability>.Empty, 0) }), ImmutableArray<MaterializedSource>.Empty, CompletenessMap.Complete);
 
         var absent = _codec.Encode(WithAttribute(System.Array.Empty<MaterializedAttribute>()));
         var nullValue = _codec.Encode(WithAttribute(new[] { new MaterializedAttribute("a", FieldValue.Null, redacted: false) }));
@@ -85,7 +86,7 @@ public sealed class GoldenVectorAndDeterminismTests
     [Test]
     public void LengthFramingSeparatesAdjacentText()
     {
-        ObservationMaterialization WithSourceField(string name, string value) => new(CodecFixtures.Basis(), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.From(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ValueArray<NamedField>.From(new[] { new NamedField(name, FieldValue.Of(value)) }), ValueArray<string>.Empty, omission: null) }), CompletenessMap.Complete);
+        ObservationMaterialization WithSourceField(string name, string value) => new(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray.CreateRange(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new NamedField(name, FieldValue.Of(value)) }), ImmutableArray<string>.Empty, omission: null) }), CompletenessMap.Complete);
 
         Assert.That(CodecFixtures.ToHex(_codec.Encode(WithSourceField("ab", "c")).CopyPayload()), Is.Not.EqualTo(CodecFixtures.ToHex(_codec.Encode(WithSourceField("a", "bc")).CopyPayload())), "framing keeps ('ab','c') and ('a','bc') apart by construction");
     }
@@ -93,7 +94,7 @@ public sealed class GoldenVectorAndDeterminismTests
     [Test]
     public void FloatBitPatternsAreFaithful()
     {
-        ObservationMaterialization WithFloat(double value) => new(CodecFixtures.Basis(), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.From(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ValueArray<NamedField>.From(new[] { new NamedField("f", FieldValue.Of(value)) }), ValueArray<string>.Empty, omission: null) }), CompletenessMap.Complete);
+        ObservationMaterialization WithFloat(double value) => new(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray.CreateRange(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new NamedField("f", FieldValue.Of(value)) }), ImmutableArray<string>.Empty, omission: null) }), CompletenessMap.Complete);
 
         Assert.That(_codec.Encode(WithFloat(-0.0)).Id, Is.Not.EqualTo(_codec.Encode(WithFloat(0.0)).Id));
         Assert.That(_codec.Encode(WithFloat(double.PositiveInfinity)).Id, Is.Not.EqualTo(_codec.Encode(WithFloat(double.NegativeInfinity)).Id));
@@ -103,10 +104,10 @@ public sealed class GoldenVectorAndDeterminismTests
     public void RootTruncationAndAvailabilityAreDistinct()
     {
         var complete = _codec.Encode(CodecFixtures.Minimal());
-        var truncated = _codec.Encode(new ObservationMaterialization(CodecFixtures.Basis(), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.Empty, CompletenessMap.From(System.Array.Empty<CompletenessEntry>(), maxEntries: 1, rootTruncated: true)));
+        var truncated = _codec.Encode(new ObservationMaterialization(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CompletenessMap.From(System.Array.Empty<CompletenessEntry>(), maxEntries: 1, rootTruncated: true)));
         Assert.That(truncated.Id, Is.Not.EqualTo(complete.Id));
 
-        ObservationMaterialization WithAvailability(bool available) => new(CodecFixtures.Basis(), ValueArray<MaterializedNode>.From(new[] { new MaterializedNode(new AuthorKey("n"), NodeRole.Button, null, ValueArray<MaterializedAttribute>.Empty, ValueArray<MaterializedCapability>.From(new[] { new MaterializedCapability(new CapabilityContractRef(new CapabilityContractId("Invoke"), new ContractVersion(1, 0)), available) }), 0) }), ValueArray<MaterializedSource>.Empty, CompletenessMap.Complete);
+        ObservationMaterialization WithAvailability(bool available) => new(CodecFixtures.Basis(), ImmutableArray.CreateRange(new[] { new MaterializedNode(new AuthorKey("n"), NodeRole.Button, null, ImmutableArray<MaterializedAttribute>.Empty, ImmutableArray.CreateRange(new[] { new MaterializedCapability(new CapabilityContractRef(new CapabilityContractId("Invoke"), new ContractVersion(1, 0)), available) }), 0) }), ImmutableArray<MaterializedSource>.Empty, CompletenessMap.Complete);
         Assert.That(_codec.Encode(WithAvailability(true)).Id, Is.Not.EqualTo(_codec.Encode(WithAvailability(false)).Id));
     }
 }

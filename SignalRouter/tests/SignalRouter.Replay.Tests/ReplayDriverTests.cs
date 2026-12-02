@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 using SignalRouter.AdapterSdk;
@@ -47,7 +48,7 @@ public sealed class ReplayDriverTests
             this._sensitiveArgument = sensitiveArgument;
         }
 
-        public IReplayEnvironment Create(RecordingOpened opened, IEvidenceCoordinator evidence)
+        public IReplayEnvironment Create(EvidenceCut opened, IEvidenceCoordinator evidence)
         {
             var runtime = ReplayArtifactWorld.BuildRuntime(evidence, _sensitiveArgument, "twin-incarnation-1");
             var executor = new ReplayArtifactWorld.AutoCompletingExecutor { Runtime = runtime, PublishCountOnEffect = _publishCount };
@@ -77,8 +78,8 @@ public sealed class ReplayDriverTests
     private static ReplayAllowlist AllowlistFor(byte[] artifact)
     {
         var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
-        var opened = (RecordingOpened)reading.Cuts[0];
-        return new ReplayAllowlist(opened.CompletionBindings, opened.StateSourceContracts, ValueArray<PredicateAllowlistEntry>.From(new[] { new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, ReplayArtifactWorld.CountIsFiveDefinition()) }), ReplayArtifactWorld.Profile());
+        var opened = (EvidenceCut)reading.Cuts[0];
+        return new ReplayAllowlist(opened.CompletionBindings, opened.StateSourceContracts, ImmutableArray.CreateRange(new[] { new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, ReplayArtifactWorld.CountIsFiveDefinition()) }), ReplayArtifactWorld.Profile());
     }
 
     private static ReplayPlan Plan(byte[] artifact)
@@ -171,7 +172,7 @@ public sealed class ReplayDriverTests
     {
         var world = new ReplayArtifactWorld(sensitiveArgument: true, autoPublishCount: null);
         world.Open();
-        world.SubmitAndComplete("r-secret", new InvocationPayload(ValueArray<NamedField>.From(new[] { new NamedField("token", FieldValue.Of("hunter2")) })));
+        world.SubmitAndComplete("r-secret", new InvocationPayload(ImmutableArray.CreateRange(new[] { new NamedField("token", FieldValue.Of("hunter2")) })));
         world.Close();
         var artifact = world.Artifact();
 
@@ -227,7 +228,7 @@ public sealed class ReplayDriverTests
         var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
 
         Assert.That(report.StopKind, Is.EqualTo(ReplayStopKind.Contamination));
-        Assert.That(report.Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(IncomparableReason.Contamination)));
+        Assert.That(report.Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(OutcomeReason.Contamination)));
         Assert.That(report.StoppedAt, Is.EqualTo(plan.Stop!.Position));
     }
 
@@ -248,7 +249,7 @@ public sealed class ReplayDriverTests
 
         Assert.That(report.Outcome, Is.Not.EqualTo(ReplayComparisonOutcome.Equal), "a satisfaction the twin cannot reproduce degrades the run instead of passing as Equal or silently recording an unreplayable pair");
         Assert.That(report.Outcome.Kind, Is.EqualTo(ReplayComparisonKind.Incomparable));
-        var resolved = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits).Cuts.OfType<PredicateResolved>().Single();
+        var resolved = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits).Cuts.Where(cut => cut.Kind == EvidenceCutKind.PredicateResolved).Single();
         Assert.That(report.StoppedAt, Is.EqualTo(resolved.Sequence), "the run stops at the unreproducible E6b instead of silently recording an unreplayable pair");
     }
 
@@ -307,7 +308,7 @@ public sealed class ReplayDriverTests
     {
         internal CountingExecutor Executor { get; } = new();
 
-        public IReplayEnvironment Create(RecordingOpened opened, IEvidenceCoordinator evidence)
+        public IReplayEnvironment Create(EvidenceCut opened, IEvidenceCoordinator evidence)
         {
             var runtime = ReplayArtifactWorld.BuildRuntime(evidence, sensitiveArgument: false, "twin-incarnation-1");
             runtime.Start(Executor);

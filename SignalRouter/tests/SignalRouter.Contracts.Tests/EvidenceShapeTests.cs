@@ -52,7 +52,7 @@ public sealed class EvidenceShapeTests
         Assert.That(EvidenceSemantics.ClassifyInteractions(orphanTerminal), Is.Empty, "an orphan E4 is a violation, not an accepted interaction");
 
         var mixed = new EvidenceFixture().Open().Admit("r1").Permit("ghost").Terminal("ghost2", InteractionOutcome.Rejected).Build();
-        Assert.That(EvidenceSemantics.ClassifyInteractions(mixed).Count, Is.EqualTo(1), "only the real E2 produces a classification");
+        Assert.That(EvidenceSemantics.ClassifyInteractions(mixed).Length, Is.EqualTo(1), "only the real E2 produces a classification");
     }
 
     [Test]

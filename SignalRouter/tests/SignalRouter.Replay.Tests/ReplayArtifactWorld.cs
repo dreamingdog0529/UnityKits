@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using NUnit.Framework;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Codec.CanonicalState;
@@ -22,9 +23,9 @@ internal sealed class ReplayArtifactWorld
 
     internal static readonly ArtifactReadLimits _limits = new(maxArtifactBytes: 8L * 1024 * 1024, maxRecordCount: 4096, maxRecordBytes: 1024 * 1024, maxBlobBytes: 1024 * 1024, maxStringLength: 64 * 1024);
 
-    internal static PredicateDefinition CountIsFiveDefinition() => new(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("sources/inventory/count"), ComparisonOperator.Eq, PredicateOperand.Of(5L))) }));
+    internal static PredicateDefinition CountIsFiveDefinition() => new(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("sources/inventory/count"), ComparisonOperator.Eq, PredicateOperand.Of(5L))) }));
 
-    internal static ReplayComparisonProfile Profile(ContractVersion? version = null) => new(new ReplayComparisonProfileRef(new ReplayComparisonProfileId("strict"), version ?? new ContractVersion(1, 0)), _recordView, "root", new RedactionPolicyId("default-redaction"), ReplayComparisonProfile.MatchByAuthorKey, ValueArray<ComparedNodeRule>.Empty, ValueArray<ComparedSourceRule>.Empty, ValueArray<ItemKeyRule>.Empty, ValueArray<CollectionRule>.Empty, ValueArray<NormalizationRule>.Empty, requireCompleteForScope: false, ValueArray<ExtensionPolicy>.Empty, ValueArray<ContractVersion>.Empty);
+    internal static ReplayComparisonProfile Profile(ContractVersion? version = null) => new(new ReplayComparisonProfileRef(new ReplayComparisonProfileId("strict"), version ?? new ContractVersion(1, 0)), _recordView, "root", new RedactionPolicyId("default-redaction"), ReplayComparisonProfile.MatchByAuthorKey, ImmutableArray<ComparedNodeRule>.Empty, ImmutableArray<ComparedSourceRule>.Empty, ImmutableArray<ItemKeyRule>.Empty, ImmutableArray<CollectionRule>.Empty, ImmutableArray<NormalizationRule>.Empty, requireCompleteForScope: false, ImmutableArray<ExtensionPolicy>.Empty, ImmutableArray<ContractVersion>.Empty);
 
     private sealed class Executor : IEffectExecutor
     {
@@ -71,7 +72,7 @@ internal sealed class ReplayArtifactWorld
         {
             if (PublishCountOnEffect.HasValue)
             {
-                var answer = Runtime!.Ingress.PublishSourceDocument(new SourcePublication(new StateSourceKey("inventory"), new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(PublishCountOnEffect.Value)) })), EventCausation.OfRequest(request.Permit.Request)));
+                var answer = Runtime!.Ingress.PublishSourceDocument(new SourcePublication(new StateSourceKey("inventory"), new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(PublishCountOnEffect.Value)) })), EventCausation.OfRequest(request.Permit.Request)));
                 Assert.That(answer, Is.EqualTo(PublicationAnswer.Accepted));
             }
 
@@ -102,7 +103,7 @@ internal sealed class ReplayArtifactWorld
 
     private sealed class AssertionObserver : IAssertionObserver
     {
-        public void OnEvaluated(ValueArray<PredicateEvaluationResult> results) { }
+        public void OnEvaluated(ImmutableArray<PredicateEvaluationResult> results) { }
     }
 
     private sealed class ManualClock : IMonotonicClock
@@ -136,19 +137,18 @@ internal sealed class ReplayArtifactWorld
 
     internal static KernelRuntime BuildRuntime(IEvidenceCoordinator? coordinator, bool sensitiveArgument, string incarnation)
     {
-        var options = new KernelOptions(new ManualClock(), new byte[] { 9, 9, 9, 9 }, ValueArray<PrincipalDomainBinding>.From(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, _agentDomain) }), _recordDomain, canonicalStateCodec: new CanonicalStateCodec());
+        var options = new KernelOptions(new ManualClock(), new byte[] { 9, 9, 9, 9 }, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, _agentDomain) }), _recordDomain, canonicalStateCodec: new CanonicalStateCodec());
         var runtime = new KernelRuntime(new RuntimeIncarnationId(incarnation), options, coordinator);
-        runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(_invoke, sensitiveArgument ? new ArgumentSchema(ValueArray<ArgumentField>.From(new[] { new ArgumentField("token", FieldType.String, required: true, Sensitivity.Sensitive) })) : ArgumentSchema.Empty, precondition: null, _applied, postcondition: null));
+        runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(_invoke, sensitiveArgument ? new ArgumentSchema(ImmutableArray.CreateRange(new[] { new ArgumentField("token", FieldType.String, required: true, Sensitivity.Sensitive) })) : ArgumentSchema.Empty, precondition: null, _applied, postcondition: null));
         runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_recordView, ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
-        runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("save"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Save"), Sensitivity.Standard) }), ValueArray<CapabilityDeclaration>.From(new[] { new CapabilityDeclaration(_invoke, initiallyAvailable: true) }), new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { _agentDomain, _recordDomain }))));
-        runtime.Bootstrap.RegisterStateSource(new StateSourceRegistration(new StateSourceKey("inventory"), new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ValueArray<SourceFieldSchema>.From(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.RevisionBound));
-        runtime.Bootstrap.RegisterPredicateContract(_countIsFive, CountIsFiveDefinition());
+        runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("save"), NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Save"), Sensitivity.Standard) }), ImmutableArray.CreateRange(new[] { new CapabilityDeclaration(_invoke, initiallyAvailable: true) }), new ExposurePolicy(ImmutableArray.CreateRange(new[] { _agentDomain, _recordDomain }))));
+        runtime.Bootstrap.RegisterStateSource(new StateSourceRegistration(new StateSourceKey("inventory"), new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.RevisionBound));
         return runtime;
     }
 
     internal void Open()
     {
-        _recording = Runtime.Recording.OpenRecording(new RecordingOpenRequest(Profile().Reference, _recordView, "root", new RedactionPolicyId("default-redaction")), _observer);
+        _recording = Runtime.Recording.OpenRecording(new RecordingOpenRequest(Profile().Reference, _recordView, "root", new RedactionPolicyId("default-redaction"), ImmutableArray.CreateRange(new[] { _countIsFive })), _observer);
         PumpUntilIdle();
         Assert.That(_observer.Answers, Does.Contain("Opened"));
     }
@@ -168,7 +168,7 @@ internal sealed class ReplayArtifactWorld
 
     internal void ArmWait()
     {
-        Runtime.Control.ArmWait(_countIsFive, _agent, long.MaxValue, new WaitObserver());
+        Runtime.Control.ArmWait(_countIsFive, CountIsFiveDefinition(), _agent, long.MaxValue, new WaitObserver());
         PumpUntilIdle();
     }
 
@@ -221,7 +221,7 @@ internal sealed class ReplayArtifactWorld
 
     internal void ArmWaitWithTimeout(long timeoutAtLogicalTime)
     {
-        Runtime.Control.ArmWait(_countIsFive, _agent, timeoutAtLogicalTime, new WaitObserver());
+        Runtime.Control.ArmWait(_countIsFive, CountIsFiveDefinition(), _agent, timeoutAtLogicalTime, new WaitObserver());
         PumpUntilIdle();
     }
 
@@ -233,13 +233,13 @@ internal sealed class ReplayArtifactWorld
 
     internal void EvaluateAssertion()
     {
-        Runtime.Control.EvaluateAssertions(new AssertionBatch(ValueArray<PredicateContractRef>.From(new[] { _countIsFive }), _agent, new AssertionObserver()));
+        Runtime.Control.EvaluateAssertions(new AssertionBatch(ImmutableArray.CreateRange(new[] { new PredicateAssertion(_countIsFive, CountIsFiveDefinition()) }), _agent, new AssertionObserver()));
         PumpUntilIdle();
     }
 
     internal void PublishCount(long count)
     {
-        var answer = Runtime.Ingress.PublishSourceDocument(new SourcePublication(new StateSourceKey("inventory"), new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(count)) })), EventCausation.OfRequest(new RequestId("pub-cause"))));
+        var answer = Runtime.Ingress.PublishSourceDocument(new SourcePublication(new StateSourceKey("inventory"), new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(count)) })), EventCausation.OfRequest(new RequestId("pub-cause"))));
         Assert.That(answer, Is.EqualTo(PublicationAnswer.Accepted));
         PumpUntilIdle();
     }

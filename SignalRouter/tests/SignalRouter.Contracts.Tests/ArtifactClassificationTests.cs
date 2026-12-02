@@ -28,9 +28,9 @@ public sealed class ArtifactClassificationTests
     [Test]
     public void DeclaredIncompleteIsHonoredWhenClosureVerifies()
     {
-        var facts = new EvidenceFixture().Open().Admit("r1").Close(RecordingCloseReason.Incomplete(IncompleteReason.SizeLimit)).Build();
+        var facts = new EvidenceFixture().Open().Admit("r1").Close(RecordingCloseReason.Incomplete(OutcomeReason.SizeLimit)).Build();
 
-        Assert.That(EvidenceSemantics.ClassifyArtifact(facts).Outcome, Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.SizeLimit)));
+        Assert.That(EvidenceSemantics.ClassifyArtifact(facts).Outcome, Is.EqualTo(RecordingOutcome.Incomplete(OutcomeReason.SizeLimit)));
     }
 
     [Test]
@@ -84,7 +84,7 @@ public sealed class ArtifactClassificationTests
     [Test]
     public void SelfDeclaredIncompleteWithFailingClosureReadsInterrupted()
     {
-        var facts = new EvidenceFixture().Open().Close(RecordingCloseReason.Incomplete(IncompleteReason.SinkFault), declaredEventCountOverride: 42).Build();
+        var facts = new EvidenceFixture().Open().Close(RecordingCloseReason.Incomplete(OutcomeReason.SinkFault), declaredEventCountOverride: 42).Build();
 
         Assert.That(EvidenceSemantics.ClassifyArtifact(facts).Outcome, Is.EqualTo(RecordingOutcome.Interrupted));
     }

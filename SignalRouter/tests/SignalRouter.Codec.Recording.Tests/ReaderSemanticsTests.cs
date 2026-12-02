@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 using SignalRouter.Codec.Recording;
@@ -15,9 +16,9 @@ public sealed class ReaderSemanticsTests
         return writer;
     }
 
-    private static ExternalMutationBarrier Barrier(ulong sequence) => new(new EvidenceSequence(sequence), new EvidenceSequence(0), new EvidenceSequence(0), new SourceRevision(1), "external-source", ValueArray<RequestId>.Empty);
+    private static EvidenceCut Barrier(ulong sequence) => EvidenceCut.ExternalMutationBarrier(new EvidenceSequence(sequence), new EvidenceSequence(0), new EvidenceSequence(0), new SourceRevision(1), "external-source", ImmutableArray<RequestId>.Empty);
 
-    private static EffectPermit PermitReferencing(ulong sequence, ContentId blob) => new(new EvidenceSequence(sequence), new RequestId("r-1"), new LogicalOrder(1), new SourceRevision(1), blob, reusedCheckpointBlob: false);
+    private static EvidenceCut PermitReferencing(ulong sequence, ContentId blob) => EvidenceCut.EffectPermit(new EvidenceSequence(sequence), new RequestId("r-1"), new LogicalOrder(1), new SourceRevision(1), blob, reusedCheckpointBlob: false);
 
     [Test]
     public void ACutReferencingAnAbsentBlobDegrades()
@@ -84,7 +85,7 @@ public sealed class ReaderSemanticsTests
         var store = new MemoryArtifactStore();
         var (bytes, _, _) = ArtifactRoundTripTests.BuildCompleteArtifact(store, "src");
         var intact = ArtifactReader.Read(bytes, ArtifactRoundTripTests._limits);
-        var opened = (RecordingOpened)intact.Cuts[0];
+        var opened = (EvidenceCut)intact.Cuts[0];
 
         var late = new MemoryArtifactStore();
         using (var writer = Open(late, "late"))
@@ -173,7 +174,7 @@ public sealed class ReaderSemanticsTests
         var hostile = clean.Take(headerLength).Concat(framed).ToArray();
         var result = ArtifactReader.Read(hostile, ArtifactRoundTripTests._limits);
 
-        Assert.That(result.Cuts.Count, Is.Zero, "an invalid record is never evidence");
+        Assert.That(result.Cuts.Length, Is.Zero, "an invalid record is never evidence");
         Assert.That(result.TruncatedTail, Is.True, "the first invalid record truncates");
         Assert.That(result.IntegrityFailure, Is.True);
     }
@@ -192,16 +193,16 @@ public sealed class ReaderSemanticsTests
     {
         switch (cut)
         {
-            case RecordingOpened opened:
+            case EvidenceCut opened when opened.Kind == EvidenceCutKind.RecordingOpened:
                 yield return opened.BaseSnapshot;
                 break;
-            case EffectPermit permit:
+            case EvidenceCut permit when permit.Kind == EvidenceCutKind.EffectPermit:
                 yield return permit.BeforeView;
                 break;
-            case TerminalCut terminal:
+            case EvidenceCut terminal when terminal.Kind == EvidenceCutKind.TerminalCut:
                 yield return terminal.AfterView;
                 break;
-            case RecordingClosed closed:
+            case EvidenceCut closed when closed.Kind == EvidenceCutKind.RecordingClosed:
                 yield return closed.FinalCheckpoint;
                 break;
         }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 using SignalRouter.AdapterSdk;
@@ -29,14 +30,14 @@ public sealed class RuntimeEquivalenceTests
 
         private long _logicalNow = 100;
 
-        private readonly ExposurePolicy _visibleToAll = new(ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain, KernelFixture._humanDomain, KernelFixture._recordDomain }));
+        private readonly ExposurePolicy _visibleToAll = new(ImmutableArray.CreateRange(new[] { KernelFixture._agentDomain, KernelFixture._humanDomain, KernelFixture._recordDomain }));
 
         internal World(bool reversedBootstrap, bool churn)
         {
             var options = new KernelOptions(
                 Clock,
                 new byte[] { 1, 2, 3, 4 },
-                ValueArray<PrincipalDomainBinding>.From(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, KernelFixture._agentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, KernelFixture._humanDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, KernelFixture._recordDomain) }),
+                ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, KernelFixture._agentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, KernelFixture._humanDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, KernelFixture._recordDomain) }),
                 KernelFixture._recordDomain,
                 // TestCanonicalStateCodecではなく本物のコーデックを使う。FNVのテスト用ダブルはリビジョンをペイロードに描いてしまうので、ここで固定したい性質がずれてしまうため
                 canonicalStateCodec: new SignalRouter.Codec.CanonicalState.CanonicalStateCodec()
@@ -45,7 +46,7 @@ public sealed class RuntimeEquivalenceTests
 
             Runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(KernelFixture._invoke, ArgumentSchema.Empty, precondition: null, KernelFixture._applied, postcondition: null));
 
-            var steps = new Action[] { () => Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("save"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Save"), Sensitivity.Standard) }), ValueArray<CapabilityDeclaration>.From(new[] { new CapabilityDeclaration(KernelFixture._invoke, initiallyAvailable: true) }), _visibleToAll)), () => Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("secret"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.From(new[] { new CapabilityDeclaration(KernelFixture._invoke, initiallyAvailable: true) }), ExposurePolicy.Hidden)), () => Runtime.Bootstrap.RegisterStateSource(new StateSourceRegistration(new StateSourceKey("inventory"), new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ValueArray<SourceFieldSchema>.From(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard), new SourceFieldSchema("secret", FieldType.String, Sensitivity.Sensitive) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.RevisionBound)), () => Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_agentView, ViewFamily.Agent, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false)) };
+            var steps = new Action[] { () => Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("save"), NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Save"), Sensitivity.Standard) }), ImmutableArray.CreateRange(new[] { new CapabilityDeclaration(KernelFixture._invoke, initiallyAvailable: true) }), _visibleToAll)), () => Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("secret"), NodeRole.Button, parent: null, ImmutableArray<NodeAttribute>.Empty, ImmutableArray.CreateRange(new[] { new CapabilityDeclaration(KernelFixture._invoke, initiallyAvailable: true) }), ExposurePolicy.Hidden)), () => Runtime.Bootstrap.RegisterStateSource(new StateSourceRegistration(new StateSourceKey("inventory"), new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard), new SourceFieldSchema("secret", FieldType.String, Sensitivity.Sensitive) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.RevisionBound)), () => Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_agentView, ViewFamily.Agent, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false)) };
             if (reversedBootstrap)
             {
                 Array.Reverse(steps);
@@ -63,7 +64,7 @@ public sealed class RuntimeEquivalenceTests
                 var observer = new RecordingRegistrationObserver();
                 for (var i = 0; i < 3; i++)
                 {
-                    Runtime.Registry.Register(new NodeRegistration(new AuthorKey("churn-" + i), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.Empty, _visibleToAll), observer);
+                    Runtime.Registry.Register(new NodeRegistration(new AuthorKey("churn-" + i), NodeRole.Button, parent: null, ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, _visibleToAll), observer);
                 }
 
                 PumpUntilIdle();
@@ -78,7 +79,7 @@ public sealed class RuntimeEquivalenceTests
             }
 
             var lateObserver = new RecordingRegistrationObserver();
-            Runtime.Registry.Register(new NodeRegistration(new AuthorKey("late"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("marker", FieldValue.Of("fresh"), Sensitivity.Standard) }), ValueArray<CapabilityDeclaration>.Empty, _visibleToAll), lateObserver);
+            Runtime.Registry.Register(new NodeRegistration(new AuthorKey("late"), NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new NodeAttribute("marker", FieldValue.Of("fresh"), Sensitivity.Standard) }), ImmutableArray<CapabilityDeclaration>.Empty, _visibleToAll), lateObserver);
             PumpUntilIdle();
             Assert.That(lateObserver.Receipts.Single().Succeeded, Is.True);
         }
@@ -99,7 +100,7 @@ public sealed class RuntimeEquivalenceTests
 
         internal void RunStandardEpisode()
         {
-            var answer = Runtime.Ingress.PublishSourceDocument(new SourcePublication(new StateSourceKey("inventory"), new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(3L)) })), EventCausation.None));
+            var answer = Runtime.Ingress.PublishSourceDocument(new SourcePublication(new StateSourceKey("inventory"), new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(3L)) })), EventCausation.None));
             Assert.That(answer, Is.EqualTo(PublicationAnswer.Accepted));
             PumpUntilIdle();
 
@@ -204,26 +205,26 @@ public sealed class RuntimeEquivalenceTests
         fixture.Runtime.Start(fixture.Executor);
 
         var observer = new RecordingLifecycleObserver();
-        fixture.Runtime.Recording.OpenRecording(new RecordingOpenRequest(new ReplayComparisonProfileRef(new ReplayComparisonProfileId("strict"), new ContractVersion(1, 0)), recordView, "root", new RedactionPolicyId("default-redaction")), observer);
+        fixture.Runtime.Recording.OpenRecording(new RecordingOpenRequest(new ReplayComparisonProfileRef(new ReplayComparisonProfileId("strict"), new ContractVersion(1, 0)), recordView, "root", new RedactionPolicyId("default-redaction"), ImmutableArray.CreateRange(new[] { KernelFixture._labelExists })), observer);
         fixture.PumpUntilIdle();
         Assert.That(coordinator.Opens, Has.Count.EqualTo(1));
         var catalogVersion = coordinator.Opens[0].Catalog.StateSourceTableVersion;
 
         var assertions = new RecordingAssertionObserver();
-        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ValueArray<PredicateContractRef>.From(new[] { KernelFixture._labelExists }), KernelFixture._agent, assertions));
+        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ImmutableArray.CreateRange(new[] { new PredicateAssertion(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition) }), KernelFixture._agent, assertions));
         fixture.PumpUntilIdle();
         Assert.That(coordinator.Assertions, Has.Count.EqualTo(1));
         Assert.That(coordinator.Assertions[0].StateSourceTableVersion, Is.EqualTo(catalogVersion), "the E8 cut agrees with the SnapshotCatalog captured at E1");
 
         var registration = new RecordingRegistrationObserver();
-        fixture.Runtime.Registry.Register(new NodeRegistration(new AuthorKey("late-node"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.Empty, new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain, KernelFixture._recordDomain }))), registration);
+        fixture.Runtime.Registry.Register(new NodeRegistration(new AuthorKey("late-node"), NodeRole.Button, parent: null, ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, new ExposurePolicy(ImmutableArray.CreateRange(new[] { KernelFixture._agentDomain, KernelFixture._recordDomain }))), registration);
         fixture.PumpUntilIdle();
         Assert.That(registration.Receipts.Single().Succeeded, Is.True);
         fixture.PublishInventory(4);
         fixture.PumpUntilIdle();
 
         var assertionsAfterChurn = new RecordingAssertionObserver();
-        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ValueArray<PredicateContractRef>.From(new[] { KernelFixture._labelExists }), KernelFixture._agent, assertionsAfterChurn));
+        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ImmutableArray.CreateRange(new[] { new PredicateAssertion(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition) }), KernelFixture._agent, assertionsAfterChurn));
         fixture.PumpUntilIdle();
         Assert.That(coordinator.Assertions, Has.Count.EqualTo(2));
         Assert.That(coordinator.Assertions[1].StateSourceTableVersion, Is.EqualTo(catalogVersion), "registration happens only at bootstrap, so runtime churn never moves the table version for this incarnation");

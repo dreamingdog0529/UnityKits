@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using NUnit.Framework;
 using SignalRouter.Contracts;
 
@@ -21,9 +22,9 @@ public sealed class EffectProtocolTests
         Assert.That(EffectAdoption.Adopted.IsAdopted, Is.True);
         AssertEx.Throws<InvalidOperationException>(() => _ = EffectAdoption.Adopted.RefusalCode);
 
-        var refused = EffectAdoption.Refused(new FaultCode("TargetGone"));
+        var refused = EffectAdoption.Refused(new OutcomeReason("TargetGone"));
         Assert.That(refused.IsAdopted, Is.False);
-        Assert.That(refused.RefusalCode, Is.EqualTo(new FaultCode("TargetGone")));
+        Assert.That(refused.RefusalCode, Is.EqualTo(new OutcomeReason("TargetGone")));
         AssertEx.Throws<ArgumentException>(() => EffectAdoption.Refused(default));
     }
 
@@ -34,7 +35,7 @@ public sealed class EffectProtocolTests
         Assert.That(succeeded.CompletionEvidence, Is.SameAs(SdkTestData.Completion));
         AssertEx.Throws<InvalidOperationException>(() => _ = succeeded.FaultCode);
 
-        var faulted = EffectResolution.Faulted(new FaultCode("AppFault"));
+        var faulted = EffectResolution.Faulted(new OutcomeReason("AppFault"));
         AssertEx.Throws<InvalidOperationException>(() => _ = faulted.CompletionEvidence);
 
         var cancelled = EffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored");
@@ -51,13 +52,13 @@ public sealed class EffectProtocolTests
     [Test]
     public void CompletionsBindAPermitAndOrderedContinuations()
     {
-        var completion = new EffectCompletion(SdkTestData.Permit(), EffectResolution.Succeeded(SdkTestData.Completion), ValueArray<ContinuationRequest>.From(new[] { new ContinuationRequest(SdkTestData.Capability, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) }));
-        Assert.That(completion.Continuations.Count, Is.EqualTo(1));
+        var completion = new EffectCompletion(SdkTestData.Permit(), EffectResolution.Succeeded(SdkTestData.Completion), ImmutableArray.CreateRange(new[] { new ContinuationRequest(SdkTestData.Capability, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) }));
+        Assert.That(completion.Continuations.Length, Is.EqualTo(1));
 
-        var withoutContinuations = new EffectCompletion(SdkTestData.Permit(), EffectResolution.Faulted(new FaultCode("AppFault")));
-        Assert.That(withoutContinuations.Continuations, Is.EqualTo(ValueArray<ContinuationRequest>.Empty));
+        var withoutContinuations = new EffectCompletion(SdkTestData.Permit(), EffectResolution.Faulted(new OutcomeReason("AppFault")));
+        Assert.That(withoutContinuations.Continuations, Is.EqualTo(ImmutableArray<ContinuationRequest>.Empty));
 
-        AssertEx.Throws<ArgumentException>(() => _ = new EffectCompletion(default, EffectResolution.Faulted(new FaultCode("AppFault"))));
+        AssertEx.Throws<ArgumentException>(() => _ = new EffectCompletion(default, EffectResolution.Faulted(new OutcomeReason("AppFault"))));
     }
 
     [Test]

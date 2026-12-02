@@ -15,7 +15,7 @@ public sealed class StaticReplayHazardTests
         var hazard = EvidenceSemantics.ScanStaticReplayHazards(facts).Single(h => h.Kind == StaticReplayHazardKind.ContaminatedEffect);
         Assert.That(hazard.Position, Is.EqualTo(fixture.SequenceOfPermit("r1")));
         Assert.That(hazard.Position.Value, Is.LessThan(e5Position));
-        Assert.That(hazard.Reason, Is.EqualTo(IncomparableReason.Contamination));
+        Assert.That(hazard.Reason, Is.EqualTo(OutcomeReason.Contamination));
 
         var classification = EvidenceSemantics.ClassifyInteractions(facts)[0];
         Assert.That(classification.Contaminated, Is.True);
@@ -33,7 +33,7 @@ public sealed class StaticReplayHazardTests
         var faultedFixture = new EvidenceFixture().Open().Arm("op1");
         var faulted = faultedFixture.Resolve("op1", PredicateResolution.Faulted).Build();
         var faultedHazard = EvidenceSemantics.ScanStaticReplayHazards(faulted).Single();
-        Assert.That(faultedHazard.Reason, Is.EqualTo(IncomparableReason.PredicateFault));
+        Assert.That(faultedHazard.Reason, Is.EqualTo(OutcomeReason.PredicateFault));
         Assert.That(faultedHazard.Position, Is.EqualTo(faultedFixture.SequenceOfArmed("op1")));
 
         var satisfied = new EvidenceFixture().Open().Arm("op1").Resolve("op1", PredicateResolution.Satisfied).Build();
@@ -47,7 +47,7 @@ public sealed class StaticReplayHazardTests
 
         var hazard = EvidenceSemantics.ScanStaticReplayHazards(facts).Single();
         Assert.That(hazard.Kind, Is.EqualTo(StaticReplayHazardKind.DuringEffectCancellation));
-        Assert.That(hazard.Reason, Is.EqualTo(IncomparableReason.CancellationTiming));
+        Assert.That(hazard.Reason, Is.EqualTo(OutcomeReason.CancellationTiming));
     }
 
     [Test]
@@ -67,7 +67,7 @@ public sealed class StaticReplayHazardTests
         var cancelledAfterEffect = new EvidenceFixture().Open().Admit("r1").Permit("r1").Terminal("r1", InteractionOutcome.Cancelled, cancellationPhase: CancellationPhase.AfterEffect).Build();
         var hazard = EvidenceSemantics.ScanStaticReplayHazards(cancelledAfterEffect).Single();
         Assert.That(hazard.Kind, Is.EqualTo(StaticReplayHazardKind.CancelledAfterEffectTerminal));
-        Assert.That(hazard.Reason, Is.EqualTo(IncomparableReason.CancellationTiming));
+        Assert.That(hazard.Reason, Is.EqualTo(OutcomeReason.CancellationTiming));
     }
 
     [Test]
@@ -76,7 +76,7 @@ public sealed class StaticReplayHazardTests
         var facts = new EvidenceFixture().Open().Admit("r1").Permit("r1").Arm("op1").Resolve("op1", PredicateResolution.TimedOut).Build();
 
         var hazards = EvidenceSemantics.ScanStaticReplayHazards(facts);
-        Assert.That(hazards.Count, Is.EqualTo(2));
+        Assert.That(hazards.Length, Is.EqualTo(2));
         Assert.That(hazards[0].Position.Value, Is.LessThan(hazards[1].Position.Value));
         Assert.That(hazards[0].Kind, Is.EqualTo(StaticReplayHazardKind.OutcomeUnknownShape));
     }

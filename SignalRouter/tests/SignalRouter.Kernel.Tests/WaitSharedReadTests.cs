@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 using SignalRouter.Contracts;
@@ -15,7 +16,7 @@ public sealed class WaitSharedReadTests
         public SampledDocument? Read()
         {
             _readCount++;
-            return new SampledDocument(new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("flag", FieldValue.Of(true)) })), _producedAt);
+            return new SampledDocument(new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("flag", FieldValue.Of(true)) })), _producedAt);
         }
     }
 
@@ -23,7 +24,7 @@ public sealed class WaitSharedReadTests
     {
         var fixture = new KernelFixture(start: false);
         reader = new CountingSampledReader();
-        fixture.Runtime.Bootstrap.RegisterStateSource(new StateSourceRegistration(new StateSourceKey("sampled"), new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("sampled"), new ContractVersion(1, 0)), ValueArray<SourceFieldSchema>.From(new[] { new SourceFieldSchema("flag", FieldType.Boolean, Sensitivity.Standard) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.Sampled, reader, freshnessBoundLogicalTime: 1_000_000));
+        fixture.Runtime.Bootstrap.RegisterStateSource(new StateSourceRegistration(new StateSourceKey("sampled"), new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("sampled"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new SourceFieldSchema("flag", FieldType.Boolean, Sensitivity.Standard) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.Sampled, reader, freshnessBoundLogicalTime: 1_000_000));
         fixture.Runtime.Start(fixture.Executor);
         return fixture;
     }
@@ -35,7 +36,7 @@ public sealed class WaitSharedReadTests
         var observer = new RecordingWaitObserver();
         for (var i = 0; i < 3; i++)
         {
-            fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, long.MaxValue, observer);
+            fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, long.MaxValue, observer);
         }
 
         fixture.PumpUntilIdle();
@@ -56,13 +57,13 @@ public sealed class WaitSharedReadTests
         var observer = new RecordingWaitObserver();
         for (var i = 0; i < 8; i++)
         {
-            fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, long.MaxValue, observer);
+            fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, long.MaxValue, observer);
         }
 
         fixture.PumpUntilIdle();
         Assert.That(observer.Resolutions, Is.Empty);
 
-        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
+        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
         fixture.PumpUntilIdle();
 
         Assert.That(observer.Resolutions.Count, Is.EqualTo(8), "every wait saw the satisfying state");

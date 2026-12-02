@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
@@ -38,7 +39,7 @@ public sealed class CheckpointTimelineTests
     public void RevisionAdvancesProduceCheckpointsWithCausationMetadata()
     {
         var fixture = new KernelFixture(codec: new TestCanonicalStateCodec());
-        fixture.Executor.OnExecute = _ => fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
+        fixture.Executor.OnExecute = _ => fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
         fixture.PumpUntilIdle();
 
         fixture.Submit("r1");
@@ -67,19 +68,19 @@ public sealed class CheckpointTimelineTests
         fixture.Runtime.Start(fixture.Executor);
         fixture.PublishInventory(1);
         fixture.PumpUntilIdle();
-        var baseline = fixture.Runtime.Timeline.Snapshot(_recorder).Count;
+        var baseline = fixture.Runtime.Timeline.Snapshot(_recorder).Length;
 
         var observer = new RecordingSnapshotObserver();
         fixture.Runtime.Control.RequestSnapshot(view, KernelFixture._agent, "root", observer);
         fixture.PublishInventory(2);
         fixture.Pump();
         Assert.That(observer.Pinned, Has.Count.EqualTo(1), "the snapshot consumed the pump budget");
-        Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder).Count, Is.EqualTo(baseline), "no checkpoint could be retained this pump — the advance is a gap");
+        Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder).Length, Is.EqualTo(baseline), "no checkpoint could be retained this pump — the advance is a gap");
 
         fixture.PublishInventory(3);
         fixture.PumpUntilIdle();
         var entries = fixture.Runtime.Timeline.Snapshot(_recorder);
-        Assert.That(entries.Count, Is.GreaterThan(baseline));
+        Assert.That(entries.Length, Is.GreaterThan(baseline));
         Assert.That(entries[^1].AfterGap, Is.True, "the resynchronizing checkpoint carries the mark");
     }
 
@@ -146,15 +147,15 @@ public sealed class CheckpointTimelineTests
     {
         var fixture = new KernelFixture(codec: new TestCanonicalStateCodec());
         fixture.PumpUntilIdle();
-        var baseline = fixture.Runtime.Timeline.Snapshot(_recorder).Count;
+        var baseline = fixture.Runtime.Timeline.Snapshot(_recorder).Length;
 
         fixture.PublishInventory(1);
         fixture.Clock._value = 10;
         fixture.Runtime.Pump(new PumpBudget(maxTurns: 64, deadline: 5, new LogicalTime(fixture.LogicalNow), FramePhase.Update));
-        Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder).Count, Is.EqualTo(baseline), "no checkpoint work past the deadline");
+        Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder).Length, Is.EqualTo(baseline), "no checkpoint work past the deadline");
 
         fixture.PumpUntilIdle();
-        Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder).Count, Is.GreaterThan(baseline), "the unobserved revision is checkpointed at the next pump without another mutation");
+        Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder).Length, Is.GreaterThan(baseline), "the unobserved revision is checkpointed at the next pump without another mutation");
     }
 
     [Test]
@@ -166,24 +167,24 @@ public sealed class CheckpointTimelineTests
         fixture.Runtime.Start(fixture.Executor);
         fixture.PublishInventory(1);
         fixture.PumpUntilIdle();
-        var baseline = fixture.Runtime.Timeline.Snapshot(_recorder).Count;
+        var baseline = fixture.Runtime.Timeline.Snapshot(_recorder).Length;
 
         var observer = new RecordingSnapshotObserver();
         fixture.Runtime.Control.RequestSnapshot(view, KernelFixture._agent, "root", observer);
         fixture.PublishInventory(2);
         fixture.Pump();
-        Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder).Count, Is.EqualTo(baseline));
+        Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder).Length, Is.EqualTo(baseline));
 
         fixture.Pump();
         var entries = fixture.Runtime.Timeline.Snapshot(_recorder);
-        Assert.That(entries.Count, Is.GreaterThan(baseline), "retried against the fresh budget");
+        Assert.That(entries.Length, Is.GreaterThan(baseline), "retried against the fresh budget");
         Assert.That(entries[^1].AfterGap, Is.True);
     }
 
     [Test]
     public void MixedCausesInOnePumpNeverMisattributeASourceAdvance()
     {
-        var failingPrecondition = new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("NeverThisValue"))) }));
+        var failingPrecondition = new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("NeverThisValue"))) }));
         var fixture = new KernelFixture(codec: new TestCanonicalStateCodec(), invokePrecondition: failingPrecondition);
         fixture.PumpUntilIdle();
 
@@ -191,7 +192,7 @@ public sealed class CheckpointTimelineTests
         fixture.PublishInventory(1);
         fixture.PumpUntilIdle();
 
-        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Rejected(RejectionReason.PreconditionFailed)));
+        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Rejected(OutcomeReason.PreconditionFailed)));
         var entries = fixture.Runtime.Timeline.Snapshot(_recorder);
         Assert.That(entries[^1].CausingOrder, Is.Null, "the advance was the publication's; the rejected interaction mutated nothing");
     }
@@ -203,12 +204,12 @@ public sealed class CheckpointTimelineTests
         fixture.PumpUntilIdle();
         Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder), Is.Not.Empty, "the small world fits");
 
-        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of(new string('x', 600)), Sensitivity.Standard) }), observer: null);
+        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of(new string('x', 600)), Sensitivity.Standard) }), observer: null);
         fixture.PumpUntilIdle();
         var afterBig = fixture.Runtime.Timeline.Snapshot(_recorder);
-        Assert.That(afterBig.All(entry => entry.Revision.Value < 100) && afterBig.Count <= 1, Is.True, "the oversized checkpoint never pretends to be retained");
+        Assert.That(afterBig.All(entry => entry.Revision.Value < 100) && afterBig.Length <= 1, Is.True, "the oversized checkpoint never pretends to be retained");
 
-        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("small"), Sensitivity.Standard) }), observer: null);
+        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("small"), Sensitivity.Standard) }), observer: null);
         fixture.PumpUntilIdle();
         var entries = fixture.Runtime.Timeline.Snapshot(_recorder);
         Assert.That(entries[^1].AfterGap, Is.True, "the resynchronizing checkpoint carries the mark");
@@ -225,7 +226,7 @@ public sealed class CheckpointTimelineTests
         }
 
         var entries = fixture.Runtime.Timeline.Snapshot(_recorder);
-        Assert.That(entries, Has.Count.EqualTo(2));
+        Assert.That(entries, Has.Length.EqualTo(2));
         Assert.That(entries.Select(entry => entry.Revision.Value), Is.Ordered.Ascending, "the ring keeps the newest checkpoints");
     }
 }

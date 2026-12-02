@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using NUnit.Framework;
 
 namespace SignalRouter.Contracts.Tests;
@@ -10,9 +11,9 @@ public sealed class MaterializationLookupTests
     private static MaterializationLookup Build(CompletenessMap? completeness = null, CompletenessReason? sourceOmission = null)
     {
         var basis = new ObservationBasis(new RuntimeIncarnationId("incarnation-1"), new SourceRevision(3), _view, new SecurityDomainId("agent-domain"), "root");
-        var node = new MaterializedNode(new AuthorKey("save"), NodeRole.Button, parent: null, ValueArray<MaterializedAttribute>.From(new[] { new MaterializedAttribute("label", FieldValue.Of("Save"), redacted: false), new MaterializedAttribute("nullable", FieldValue.Null, redacted: false), new MaterializedAttribute("secret", default, redacted: true) }), ValueArray<MaterializedCapability>.Empty, visibleChildCount: 2);
-        var source = new MaterializedSource(new StateSourceKey("inventory"), new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), sourceOmission.HasValue ? ValueArray<NamedField>.Empty : ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(5L)) }), ValueArray<string>.From(_source), sourceOmission);
-        return new MaterializationLookup(new ObservationMaterialization(basis, ValueArray<MaterializedNode>.From(new[] { node }), ValueArray<MaterializedSource>.From(new[] { source }), completeness ?? CompletenessMap.Complete));
+        var node = new MaterializedNode(new AuthorKey("save"), NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new MaterializedAttribute("label", FieldValue.Of("Save"), redacted: false), new MaterializedAttribute("nullable", FieldValue.Null, redacted: false), new MaterializedAttribute("secret", default, redacted: true) }), ImmutableArray<MaterializedCapability>.Empty, visibleChildCount: 2);
+        var source = new MaterializedSource(new StateSourceKey("inventory"), new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), sourceOmission.HasValue ? ImmutableArray<NamedField>.Empty : ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(5L)) }), ImmutableArray.CreateRange(_source), sourceOmission);
+        return new MaterializationLookup(new ObservationMaterialization(basis, ImmutableArray.CreateRange(new[] { node }), ImmutableArray.CreateRange(new[] { source }), completeness ?? CompletenessMap.Complete));
     }
 
     [Test]
@@ -68,7 +69,7 @@ public sealed class MaterializationLookupTests
     public void TheMirrorToUnevaluableStaysSingleSourced()
     {
         Assert.That(FieldLookup.Incomplete(CompletenessReason.BudgetTruncated).ToUnevaluable(), Is.EqualTo(CompletenessReasons.ToUnevaluable(CompletenessReason.BudgetTruncated)));
-        Assert.That(FieldLookup.Incomplete(CompletenessReason.Virtualized).ToUnevaluable(), Is.EqualTo(UnevaluableReason.Incompleteness));
-        Assert.That(FieldLookup.Incomplete(CompletenessReason.Stale).ToUnevaluable(), Is.EqualTo(UnevaluableReason.Stale));
+        Assert.That(FieldLookup.Incomplete(CompletenessReason.Virtualized).ToUnevaluable(), Is.EqualTo(OutcomeReason.Incompleteness));
+        Assert.That(FieldLookup.Incomplete(CompletenessReason.Stale).ToUnevaluable(), Is.EqualTo(OutcomeReason.Stale));
     }
 }

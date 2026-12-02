@@ -9,11 +9,11 @@ namespace SignalRouter.Adapter.Unity.Tests
     {
         private sealed class SubmissionObserver : ISubmissionObserver
         {
-            internal RejectionReason? _rejected;
+            internal OutcomeReason? _rejected;
 
             public void OnAccepted(RequestId request) { }
 
-            public void OnRejected(RequestId request, RejectionReason reason) => _rejected = reason;
+            public void OnRejected(RequestId request, OutcomeReason reason) => _rejected = reason;
         }
 
         private CatalogSampleWorldInstance _world;
@@ -104,7 +104,7 @@ namespace SignalRouter.Adapter.Unity.Tests
 
             var invoke = SubmitAndDrive("catalog-invoke-2", UiCapabilities.Invoke, "sample-button", InvocationPayload.Empty, out var invokeObserver);
             Assert.AreEqual(InteractionOutcome.Rejected, invoke.TerminalOutcome);
-            Assert.AreEqual(RejectionReason.CapabilityUnavailable, invoke.RejectionReason);
+            Assert.AreEqual(OutcomeReason.CapabilityUnavailable, invoke.OutcomeReason);
             Assert.IsFalse(invokeObserver._rejected.HasValue, "a dispatch rejection is not an admission answer");
             Assert.AreEqual(0, _world.ButtonState.InvokeCount);
         }

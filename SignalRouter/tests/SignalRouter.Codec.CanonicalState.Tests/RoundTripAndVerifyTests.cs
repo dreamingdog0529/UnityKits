@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Collections.Immutable;
 using NUnit.Framework;
 using SignalRouter.Contracts;
 
@@ -31,8 +32,8 @@ public sealed class RoundTripAndVerifyTests
     [Test]
     public void EveryValueKindRoundTrips()
     {
-        var source = new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ValueArray<NamedField>.From(new[] { new NamedField("b", FieldValue.Of(true)), new NamedField("f", FieldValue.Of(-123.456)), new NamedField("i", FieldValue.Of(-9007199254740993L)), new NamedField("n", FieldValue.Null), new NamedField("s", FieldValue.Of("text-\U0001F600")) }), ValueArray<string>.Empty, omission: null);
-        var original = new ObservationMaterialization(CodecFixtures.Basis(), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.From(new[] { source }), CompletenessMap.Complete);
+        var source = new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new NamedField("b", FieldValue.Of(true)), new NamedField("f", FieldValue.Of(-123.456)), new NamedField("i", FieldValue.Of(-9007199254740993L)), new NamedField("n", FieldValue.Null), new NamedField("s", FieldValue.Of("text-\U0001F600")) }), ImmutableArray<string>.Empty, omission: null);
+        var original = new ObservationMaterialization(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray.CreateRange(new[] { source }), CompletenessMap.Complete);
 
         Assert.That(RoundTrip(original).Sources, Is.EqualTo(original.Sources));
     }
@@ -40,7 +41,7 @@ public sealed class RoundTripAndVerifyTests
     [Test]
     public void OmittedSourcesAndRootTruncationRoundTrip()
     {
-        var original = new ObservationMaterialization(CodecFixtures.Basis(), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.From(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ValueArray<NamedField>.Empty, ValueArray<string>.From(_source), CompletenessReason.Stale) }), CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("sources/s"), CompletenessReason.Stale) }, maxEntries: 2, rootTruncated: true));
+        var original = new ObservationMaterialization(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray.CreateRange(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ImmutableArray<NamedField>.Empty, ImmutableArray.CreateRange(_source), CompletenessReason.Stale) }), CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("sources/s"), CompletenessReason.Stale) }, maxEntries: 2, rootTruncated: true));
         var decoded = RoundTrip(original);
 
         Assert.That(decoded.Sources, Is.EqualTo(original.Sources));
@@ -98,12 +99,12 @@ public sealed class RoundTripAndVerifyTests
     public void ReconstructionAtTheCapDoesNotFoldEntries()
     {
         var entries = new[] { new CompletenessEntry(new FieldPath("nodes/a"), CompletenessReason.BudgetTruncated), new CompletenessEntry(new FieldPath("nodes/b"), CompletenessReason.Stale), new CompletenessEntry(new FieldPath("sources/s"), CompletenessReason.SourceUnavailable) };
-        var original = new ObservationMaterialization(CodecFixtures.Basis(), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.Empty, CompletenessMap.From(entries, maxEntries: entries.Length, rootTruncated: false));
+        var original = new ObservationMaterialization(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CompletenessMap.From(entries, maxEntries: entries.Length, rootTruncated: false));
 
         var decoded = RoundTrip(original);
 
         Assert.That(decoded.Completeness, Is.EqualTo(original.Completeness));
-        Assert.That(decoded.Completeness.Entries.Count, Is.EqualTo(entries.Length), "at the cap the reconstruction budget equals the entry count, so no entry folds");
+        Assert.That(decoded.Completeness.Entries.Length, Is.EqualTo(entries.Length), "at the cap the reconstruction budget equals the entry count, so no entry folds");
         Assert.That(decoded.Completeness.RootTruncated, Is.False);
     }
 

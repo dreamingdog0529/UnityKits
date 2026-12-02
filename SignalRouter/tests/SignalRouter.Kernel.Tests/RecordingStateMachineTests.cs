@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using NUnit.Framework;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Contracts;
@@ -29,7 +30,7 @@ public sealed class RecordingStateMachineTests
 
         internal EvidenceReadiness BarrierReadiness { get; set; } = EvidenceReadiness.Ready;
 
-        internal IncompleteReason? BarrierCloseRequest { get; set; }
+        internal OutcomeReason? BarrierCloseRequest { get; set; }
 
         internal EvidenceReadiness WaitArmedAnswer { get; set; } = EvidenceReadiness.Ready;
 
@@ -57,7 +58,7 @@ public sealed class RecordingStateMachineTests
 
         internal bool AddressableAtTeardown { get; private set; }
 
-        public IncompleteReason? CloseRequested { get; set; }
+        public OutcomeReason? CloseRequested { get; set; }
 
         public RecordingAdmissionPolicy AdmissionPolicy => RecordingAdmissionPolicy.RefuseUnkeyedTargets;
 
@@ -221,7 +222,7 @@ public sealed class RecordingStateMachineTests
         Assert.That(coordinator.Terminals[0].Request, Is.EqualTo(new RequestId("r-1")), "the pre-fence member drained to its terminal before E1");
         Assert.That(fixture.TraceKinds().FindAll(kind => kind == "Admitted"), Has.Count.EqualTo(2), "the held admission proceeded after the fence lifted");
         Assert.That(coordinator.Opens[0].BaseSnapshot.Snapshot.IsAddressed, Is.True);
-        Assert.That(coordinator.Opens[0].Catalog.CompletionBindings.Count, Is.GreaterThan(0));
+        Assert.That(coordinator.Opens[0].Catalog.CompletionBindings.Length, Is.GreaterThan(0));
     }
 
     [Test]
@@ -249,7 +250,7 @@ public sealed class RecordingStateMachineTests
         fixture.PumpUntilIdle();
 
         var waitObserver = new RecordingWaitObserver();
-        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, timeoutAtLogicalTime: long.MaxValue, waitObserver);
+        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeoutAtLogicalTime: long.MaxValue, waitObserver);
         fixture.Pump();
 
         fixture.Runtime.Recording.CloseRecording(recording, observer);
@@ -269,7 +270,7 @@ public sealed class RecordingStateMachineTests
         fixture.Runtime.Recording.OpenRecording(Request(), observer);
         fixture.PumpUntilIdle();
 
-        coordinator.CloseRequested = new IncompleteReason("SizeLimit");
+        coordinator.CloseRequested = new OutcomeReason("SizeLimit");
         fixture.PumpUntilIdle();
 
         Assert.That(observer.Answers, Is.EqualTo(_expected2));
@@ -283,7 +284,7 @@ public sealed class RecordingStateMachineTests
         var coordinator = new ScriptedRecordingCoordinator();
         var fixture = new KernelFixture(coordinator: coordinator, codec: new TestCanonicalStateCodec(), start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(new ViewContractRef(new ViewContractId("record-standard"), new ContractVersion(1, 0)), ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
-        var keyless = fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(authorKey: null, NodeRole.Button, parent: null, ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.From(new[] { new CapabilityDeclaration(KernelFixture._invoke, initiallyAvailable: true) }), new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain, KernelFixture._recordDomain }))));
+        var keyless = fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(authorKey: null, NodeRole.Button, parent: null, ImmutableArray<NodeAttribute>.Empty, ImmutableArray.CreateRange(new[] { new CapabilityDeclaration(KernelFixture._invoke, initiallyAvailable: true) }), new ExposurePolicy(ImmutableArray.CreateRange(new[] { KernelFixture._agentDomain, KernelFixture._recordDomain }))));
         fixture.Runtime.Start(fixture.Executor);
 
         var observer = new RecordingObserver();
@@ -297,7 +298,7 @@ public sealed class RecordingStateMachineTests
 
     private sealed class RecordingObserverlessSubmit
     {
-        internal List<(RequestId Request, RejectionReason Reason)> Rejected { get; }
+        internal List<(RequestId Request, OutcomeReason Reason)> Rejected { get; }
 
         internal RecordingObserverlessSubmit(KernelFixture fixture, NodeRef keyless)
         {
@@ -309,11 +310,11 @@ public sealed class RecordingStateMachineTests
 
         private sealed class RecordingObserver2 : ISubmissionObserver
         {
-            internal List<(RequestId Request, RejectionReason Reason)> Rejected { get; } = new();
+            internal List<(RequestId Request, OutcomeReason Reason)> Rejected { get; } = new();
 
             public void OnAccepted(RequestId request) { }
 
-            public void OnRejected(RequestId request, RejectionReason reason) => Rejected.Add((request, reason));
+            public void OnRejected(RequestId request, OutcomeReason reason) => Rejected.Add((request, reason));
         }
     }
 
@@ -351,8 +352,8 @@ public sealed class RecordingStateMachineTests
     [Test]
     public void ExplicitNoRecordingSkipsAdmissionEvidenceCreation()
     {
-        var schema = new ArgumentSchema(ValueArray<ArgumentField>.From(new[] { new ArgumentField("token", FieldType.String, required: true, Sensitivity.Sensitive) }));
-        var payload = new InvocationPayload(ValueArray<NamedField>.From(new[] { new NamedField("token", FieldValue.Of("hunter2")) }));
+        var schema = new ArgumentSchema(ImmutableArray.CreateRange(new[] { new ArgumentField("token", FieldType.String, required: true, Sensitivity.Sensitive) }));
+        var payload = new InvocationPayload(ImmutableArray.CreateRange(new[] { new NamedField("token", FieldValue.Of("hunter2")) }));
 
         var plain = new KernelFixture(invokeSchema: schema);
         var observer = plain.Submit("r-1", payload: payload);
@@ -465,7 +466,7 @@ public sealed class RecordingStateMachineTests
         fixture.Runtime.Recording.CloseRecording(recording, observer);
 
         var waitObserver = new RecordingWaitObserver();
-        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, timeoutAtLogicalTime: long.MaxValue, waitObserver);
+        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeoutAtLogicalTime: long.MaxValue, waitObserver);
         fixture.Pump();
 
         fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
@@ -486,7 +487,7 @@ public sealed class RecordingStateMachineTests
         fixture.PumpUntilIdle();
 
         var waitObserver = new RecordingWaitObserver();
-        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, timeoutAtLogicalTime: long.MaxValue, waitObserver);
+        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeoutAtLogicalTime: long.MaxValue, waitObserver);
         fixture.PumpUntilIdle();
 
         coordinator.WaitResolvedAnswer = EvidenceReadiness.Pending;

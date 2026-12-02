@@ -13,6 +13,6 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/ReferenceAdapter/SignalRouter.ReferenceAdapter.csproj" />
+    <ProjectReference Include="../../tests/SignalRouter.ReferenceAdapter/SignalRouter.ReferenceAdapter.csproj" />
   </ItemGroup>
 </Project>

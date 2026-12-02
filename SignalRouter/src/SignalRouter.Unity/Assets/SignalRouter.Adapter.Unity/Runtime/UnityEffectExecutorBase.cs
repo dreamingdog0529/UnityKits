@@ -29,7 +29,7 @@ namespace SignalRouter.Adapter.Unity
             CompletionSink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Succeeded(new CompletionEvidence(profile, kind, default))));
         }
 
-        protected void ReportFaulted(EffectPermitToken permit, FaultCode code)
+        protected void ReportFaulted(EffectPermitToken permit, OutcomeReason code)
         {
             CompletionSink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Faulted(code)));
         }

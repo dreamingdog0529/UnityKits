@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 using SignalRouter.AdapterSdk;
@@ -75,7 +76,7 @@ public sealed class RecordObservationServicesTests
         Assert.That(observer.Refused, Is.Empty, "the read itself still succeeds when the codec throws");
         Assert.That(observer.Pinned, Has.Count.EqualTo(1));
         var pinned = observer.Pinned[0].Snapshot;
-        Assert.That(pinned.Materialization.Nodes.Count, Is.GreaterThan(0), "the materialized content is really there");
+        Assert.That(pinned.Materialization.Nodes.Length, Is.GreaterThan(0), "the materialized content is really there");
         Assert.That(pinned.Snapshot.IsAddressed, Is.False, "only the addressing degrades — the snapshot honestly carries no ContentId");
     }
 
@@ -86,23 +87,23 @@ public sealed class RecordObservationServicesTests
         var coordinator = new RecordingStateMachineTests.ScriptedRecordingCoordinator();
         var fixture = new KernelFixture(coordinator: coordinator, codec: new TestCanonicalStateCodec(), start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_recordView, ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
-        fixture.Runtime.Bootstrap.RegisterPredicateContract(agentOnlyLabelExists, new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ExistsExpression(new FieldPath("nodes/agentonly/attributes/label"))) })));
-        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("agentonly"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("AgentOnly"), Sensitivity.Standard) }), ValueArray<CapabilityDeclaration>.Empty, new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain }))));
+        var agentOnlyDefinition = new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ExistsExpression(new FieldPath("nodes/agentonly/attributes/label"))) }));
+        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("agentonly"), NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("AgentOnly"), Sensitivity.Standard) }), ImmutableArray<CapabilityDeclaration>.Empty, new ExposurePolicy(ImmutableArray.CreateRange(new[] { KernelFixture._agentDomain }))));
         fixture.Runtime.Start(fixture.Executor);
 
         var observer = new RecordingLifecycleObserver();
-        fixture.Runtime.Recording.OpenRecording(new RecordingOpenRequest(new ReplayComparisonProfileRef(new ReplayComparisonProfileId("strict"), new ContractVersion(1, 0)), _recordView, "root", new RedactionPolicyId("default-redaction")), observer);
+        fixture.Runtime.Recording.OpenRecording(new RecordingOpenRequest(new ReplayComparisonProfileRef(new ReplayComparisonProfileId("strict"), new ContractVersion(1, 0)), _recordView, "root", new RedactionPolicyId("default-redaction"), ImmutableArray.CreateRange(new[] { agentOnlyLabelExists })), observer);
         fixture.PumpUntilIdle();
         Assert.That(observer.Answers, Is.EqualTo(_opened));
 
         var refused = new RecordingAssertionObserver();
-        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ValueArray<PredicateContractRef>.From(new[] { agentOnlyLabelExists }), KernelFixture._agent, refused));
+        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ImmutableArray.CreateRange(new[] { new PredicateAssertion(agentOnlyLabelExists, agentOnlyDefinition) }), KernelFixture._agent, refused));
         fixture.PumpUntilIdle();
-        Assert.That(refused.Results!.Value[0].Outcome, Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(new UnevaluableReason("RecordExposure"))), "material outside the record view's exposure is refused with the dedicated error, so the record opt-in is never bypassed through assertion evidence");
+        Assert.That(refused.Results!.Value[0].Outcome, Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(new OutcomeReason("RecordExposure"))), "material outside the record view's exposure is refused with the dedicated error, so the record opt-in is never bypassed through assertion evidence");
         Assert.That(coordinator.Assertions, Is.Empty, "the refused batch produces no E8");
 
         var diagnostic = new RecordingAssertionObserver();
-        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ValueArray<PredicateContractRef>.From(new[] { agentOnlyLabelExists }), KernelFixture._agent, diagnostic, diagnosticOnly: true));
+        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ImmutableArray.CreateRange(new[] { new PredicateAssertion(agentOnlyLabelExists, agentOnlyDefinition) }), KernelFixture._agent, diagnostic, diagnosticOnly: true));
         fixture.PumpUntilIdle();
         Assert.That(diagnostic.Results!.Value[0].Outcome, Is.EqualTo(PredicateEvaluationOutcome.Satisfied), "the same predicate evaluates live for the agent — only the recorded path is refused");
     }
@@ -161,7 +162,7 @@ public sealed class RecordObservationServicesTests
     public void ReleasingARecordingFreesOnlyItsOwnLeases()
     {
         var fixture = BuildWithRecordView(new TestCanonicalStateCodec(), stateStoreMaxTotalBytes: 700);
-        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of(new string('x', 400)), Sensitivity.Standard) }), observer: null);
+        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of(new string('x', 400)), Sensitivity.Standard) }), observer: null);
         fixture.PumpUntilIdle();
 
         var services = fixture.Runtime.RecordObservation;
@@ -195,7 +196,7 @@ public sealed class RecordObservationServicesTests
     public void DiagnosticRetentionNeverFailsAnEvidenceLease()
     {
         var fixture = BuildWithRecordView(new TestCanonicalStateCodec(), stateStoreMaxTotalBytes: 700);
-        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of(new string('x', 400)), Sensitivity.Standard) }), observer: null);
+        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of(new string('x', 400)), Sensitivity.Standard) }), observer: null);
         fixture.PumpUntilIdle();
         Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder), Is.Not.Empty, "the checkpoint holds the store's budget");
 
@@ -213,7 +214,7 @@ public sealed class RecordObservationServicesTests
     {
         var coordinator = new ScriptedCoordinator { TerminalAnswer = EvidenceReadiness.Pending };
         var fixture = BuildWithRecordView(new TestCanonicalStateCodec(), coordinator: coordinator);
-        fixture.Executor.OnExecute = _ => fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
+        fixture.Executor.OnExecute = _ => fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
         fixture.Submit("r1");
         fixture.PumpUntilIdle();
         fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
@@ -238,7 +239,7 @@ public sealed class RecordObservationServicesTests
     [Test]
     public void ZeroEffectTerminalsCarryAnAfterBasisToo()
     {
-        var failingPrecondition = new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("NeverThisValue"))) }));
+        var failingPrecondition = new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("NeverThisValue"))) }));
         var coordinator = new ScriptedCoordinator { TerminalAnswer = EvidenceReadiness.Pending };
         var fixture = new KernelFixture(codec: new TestCanonicalStateCodec(), invokePrecondition: failingPrecondition, coordinator: coordinator, start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_recordView, ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
@@ -249,6 +250,6 @@ public sealed class RecordObservationServicesTests
 
         Assert.That(fixture.Runtime.RecordObservation.TryGetAfterMaterialization(new RequestId("r1"), out var after), Is.True);
         Assert.That(after!.Snapshot.IsAddressed, Is.True);
-        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Rejected(RejectionReason.PreconditionFailed)));
+        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Rejected(OutcomeReason.PreconditionFailed)));
     }
 }

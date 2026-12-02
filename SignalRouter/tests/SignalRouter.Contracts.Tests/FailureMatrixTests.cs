@@ -41,8 +41,8 @@ public sealed class FailureMatrixTests
     [Test]
     public void EffectDoneE4AppendFailsRecordingAloneFails()
     {
-        var writable = new EvidenceFixture().Open().Admit("r1").Permit("r1").Close(RecordingCloseReason.Incomplete(IncompleteReason.SinkFault)).Build();
-        Assert.That(EvidenceSemantics.ClassifyArtifact(writable).Outcome, Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.SinkFault)));
+        var writable = new EvidenceFixture().Open().Admit("r1").Permit("r1").Close(RecordingCloseReason.Incomplete(OutcomeReason.SinkFault)).Build();
+        Assert.That(EvidenceSemantics.ClassifyArtifact(writable).Outcome, Is.EqualTo(RecordingOutcome.Incomplete(OutcomeReason.SinkFault)));
 
         var unwritable = new EvidenceFixture().Open().Admit("r1").Permit("r1").Build();
         Assert.That(EvidenceSemantics.ClassifyArtifact(unwritable).Outcome, Is.EqualTo(RecordingOutcome.Interrupted));
@@ -87,7 +87,7 @@ public sealed class FailureMatrixTests
         Assert.That(classification.ReaderOutcome, Is.EqualTo(InteractionOutcome.Cancelled));
 
         var hazard = EvidenceSemantics.ScanStaticReplayHazards(facts).Single();
-        Assert.That(hazard.Reason, Is.EqualTo(IncomparableReason.CancellationTiming));
+        Assert.That(hazard.Reason, Is.EqualTo(OutcomeReason.CancellationTiming));
     }
 
     [Test]
@@ -102,8 +102,8 @@ public sealed class FailureMatrixTests
         Assert.That(classification.StrictReplayStopsBeforeEffect, Is.True);
 
         var terminatedFixture = new EvidenceFixture().Open().Admit("r2").Permit("r2").Terminal("r2", InteractionOutcome.Succeeded);
-        var terminated = terminatedFixture.Barrier(2, terminatedFixture.LastSequence.Value, "r2").Close(RecordingCloseReason.Incomplete(IncompleteReason.ExternalMutation)).Build();
-        Assert.That(EvidenceSemantics.ClassifyArtifact(terminated).Outcome, Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.ExternalMutation)));
+        var terminated = terminatedFixture.Barrier(2, terminatedFixture.LastSequence.Value, "r2").Close(RecordingCloseReason.Incomplete(OutcomeReason.ExternalMutation)).Build();
+        Assert.That(EvidenceSemantics.ClassifyArtifact(terminated).Outcome, Is.EqualTo(RecordingOutcome.Incomplete(OutcomeReason.ExternalMutation)));
     }
 
     [Test]
@@ -119,8 +119,8 @@ public sealed class FailureMatrixTests
     [Test]
     public void IncarnationChangeClosesIncompleteIncarnationChangedIfWritableElseInterrupted()
     {
-        var writable = new EvidenceFixture().Open().Close(RecordingCloseReason.Incomplete(IncompleteReason.IncarnationChanged)).Build();
-        Assert.That(EvidenceSemantics.ClassifyArtifact(writable).Outcome, Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.IncarnationChanged)));
+        var writable = new EvidenceFixture().Open().Close(RecordingCloseReason.Incomplete(OutcomeReason.IncarnationChanged)).Build();
+        Assert.That(EvidenceSemantics.ClassifyArtifact(writable).Outcome, Is.EqualTo(RecordingOutcome.Incomplete(OutcomeReason.IncarnationChanged)));
 
         var unwritable = new EvidenceFixture().Open().Build();
         Assert.That(EvidenceSemantics.ClassifyArtifact(unwritable).Outcome, Is.EqualTo(RecordingOutcome.Interrupted));
@@ -129,9 +129,9 @@ public sealed class FailureMatrixTests
     [Test]
     public void CapacityExhaustionBothColumnsCarryTheirReservedCodes()
     {
-        Assert.That(RejectionReason.CapacityExhausted.IsCanonical, Is.True);
+        Assert.That(OutcomeReason.CapacityExhausted.IsCanonical, Is.True);
 
-        var sizeLimited = new EvidenceFixture().Open().Close(RecordingCloseReason.Incomplete(IncompleteReason.SizeLimit)).Build();
-        Assert.That(EvidenceSemantics.ClassifyArtifact(sizeLimited).Outcome, Is.EqualTo(RecordingOutcome.Incomplete(IncompleteReason.SizeLimit)));
+        var sizeLimited = new EvidenceFixture().Open().Close(RecordingCloseReason.Incomplete(OutcomeReason.SizeLimit)).Build();
+        Assert.That(EvidenceSemantics.ClassifyArtifact(sizeLimited).Outcome, Is.EqualTo(RecordingOutcome.Incomplete(OutcomeReason.SizeLimit)));
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using NUnit.Framework;
 using SignalRouter.Contracts;
 
@@ -20,7 +21,7 @@ internal static class CodecFixtures
 
     internal static ObservationBasis Basis(string view = "v", string domain = "d", string scope = "root", RuntimeIncarnationId? incarnation = null, SourceRevision? revision = null) => new(incarnation ?? _incarnation, revision ?? _revision, new ViewContractRef(new ViewContractId(view), new ContractVersion(1, 0)), new SecurityDomainId(domain), scope);
 
-    internal static ObservationMaterialization Minimal(string view = "v", string domain = "d", string scope = "root", RuntimeIncarnationId? incarnation = null, SourceRevision? revision = null) => new(Basis(view, domain, scope, incarnation, revision), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.Empty, CompletenessMap.Complete);
+    internal static ObservationMaterialization Minimal(string view = "v", string domain = "d", string scope = "root", RuntimeIncarnationId? incarnation = null, SourceRevision? revision = null) => new(Basis(view, domain, scope, incarnation, revision), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CompletenessMap.Complete);
 
     internal static ObservationMaterialization Representative(bool permuteInputOrder = false)
     {
@@ -30,9 +31,9 @@ internal static class CodecFixtures
             Array.Reverse(attributes);
         }
 
-        var node = new MaterializedNode(new AuthorKey("save"), NodeRole.Button, new AuthorKey("panel"), ValueArray<MaterializedAttribute>.From(attributes), ValueArray<MaterializedCapability>.From(new[] { new MaterializedCapability(new CapabilityContractRef(new CapabilityContractId("Invoke"), new ContractVersion(1, 0)), available: true) }), visibleChildCount: 2);
-        var source = new MaterializedSource(new StateSourceKey("inventory"), new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(5L)) }), ValueArray<string>.From(_source), omission: null);
-        return new ObservationMaterialization(Basis("agent-standard", "agent-domain"), ValueArray<MaterializedNode>.From(new[] { node }), ValueArray<MaterializedSource>.From(new[] { source }), CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("nodes/cut"), CompletenessReason.BudgetTruncated) }, maxEntries: 2, rootTruncated: true));
+        var node = new MaterializedNode(new AuthorKey("save"), NodeRole.Button, new AuthorKey("panel"), ImmutableArray.CreateRange(attributes), ImmutableArray.CreateRange(new[] { new MaterializedCapability(new CapabilityContractRef(new CapabilityContractId("Invoke"), new ContractVersion(1, 0)), available: true) }), visibleChildCount: 2);
+        var source = new MaterializedSource(new StateSourceKey("inventory"), new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(5L)) }), ImmutableArray.CreateRange(_source), omission: null);
+        return new ObservationMaterialization(Basis("agent-standard", "agent-domain"), ImmutableArray.CreateRange(new[] { node }), ImmutableArray.CreateRange(new[] { source }), CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("nodes/cut"), CompletenessReason.BudgetTruncated) }, maxEntries: 2, rootTruncated: true));
     }
 
     internal static byte[] FromHex(string hex)

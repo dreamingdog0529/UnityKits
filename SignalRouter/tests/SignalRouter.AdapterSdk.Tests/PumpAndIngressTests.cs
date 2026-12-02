@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using NUnit.Framework;
 using SignalRouter.Contracts;
 
@@ -43,9 +44,9 @@ public sealed class PumpAndIngressTests
     [Test]
     public void SourceDocumentsHaveUniqueFieldsAndPublicationsCarryCausation()
     {
-        AssertEx.Throws<ArgumentException>(() => _ = new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(1L)), new NamedField("count", FieldValue.Of(2L)) })));
+        AssertEx.Throws<ArgumentException>(() => _ = new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(1L)), new NamedField("count", FieldValue.Of(2L)) })));
 
-        var publication = new SourcePublication(new StateSourceKey("inventory"), new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(1L)) })), EventCausation.OfRequest(SdkTestData.Request("r1")));
+        var publication = new SourcePublication(new StateSourceKey("inventory"), new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(1L)) })), EventCausation.OfRequest(SdkTestData.Request("r1")));
         Assert.That(publication.Causation.Kind, Is.EqualTo(EventCausationKind.Request));
     }
 

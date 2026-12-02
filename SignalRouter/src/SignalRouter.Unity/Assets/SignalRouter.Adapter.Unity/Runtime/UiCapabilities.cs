@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using SignalRouter.Contracts;
 
 namespace SignalRouter.Adapter.Unity
@@ -29,7 +30,7 @@ namespace SignalRouter.Adapter.Unity
 
         public static CapabilityContractDescriptor CloseDescriptor() => new CapabilityContractDescriptor(Close, ArgumentSchema.Empty, null, AppliedProfile, null);
 
-        public static CapabilityContractDescriptor SetValueDescriptor() => new CapabilityContractDescriptor(SetValue, new ArgumentSchema(ValueArray<ArgumentField>.From(new[] { new ArgumentField(SetValueStringArgumentName, FieldType.String, required: false, Sensitivity.Standard), new ArgumentField(SetValueIntegerArgumentName, FieldType.Integer, required: false, Sensitivity.Standard), new ArgumentField(SetValueFloatArgumentName, FieldType.Float, required: false, Sensitivity.Standard), new ArgumentField(SetValueBooleanArgumentName, FieldType.Boolean, required: false, Sensitivity.Standard) })), null, AppliedProfile, null);
+        public static CapabilityContractDescriptor SetValueDescriptor() => new CapabilityContractDescriptor(SetValue, new ArgumentSchema(ImmutableArray.CreateRange(new[] { new ArgumentField(SetValueStringArgumentName, FieldType.String, required: false, Sensitivity.Standard), new ArgumentField(SetValueIntegerArgumentName, FieldType.Integer, required: false, Sensitivity.Standard), new ArgumentField(SetValueFloatArgumentName, FieldType.Float, required: false, Sensitivity.Standard), new ArgumentField(SetValueBooleanArgumentName, FieldType.Boolean, required: false, Sensitivity.Standard) })), null, AppliedProfile, null);
 
         public static InvocationPayload SetValuePayload(FieldValue value)
         {
@@ -55,7 +56,7 @@ namespace SignalRouter.Adapter.Unity
                     break;
             }
 
-            return new InvocationPayload(ValueArray<NamedField>.From(new[] { new NamedField(name, value) }));
+            return new InvocationPayload(ImmutableArray.CreateRange(new[] { new NamedField(name, value) }));
         }
 
         public static bool TryGetSetValue(InvocationPayload payload, out FieldValue value)

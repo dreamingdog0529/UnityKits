@@ -19,7 +19,7 @@ public sealed class DeterminismTests
         fixture.PublishInventory(3);
         var second = fixture.Submit("r2");
         fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(EffectResolution.Faulted(new FaultCode("AppFault")));
+        fixture.Executor.CompleteLast(EffectResolution.Faulted(new OutcomeReason("AppFault")));
         fixture.PumpUntilIdle();
 
         foreach (var observer in new[] { first, hidden, second })

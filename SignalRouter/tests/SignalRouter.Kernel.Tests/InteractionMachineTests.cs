@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 using SignalRouter.AdapterSdk;
@@ -36,7 +37,7 @@ public sealed class InteractionMachineTests
         fixture.PumpUntilIdle();
 
         Assert.That(receipt.Receipt!.Succeeded, Is.True);
-        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Rejected(RejectionReason.CapabilityUnavailable)));
+        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Rejected(OutcomeReason.CapabilityUnavailable)));
         Assert.That(observer.Rejected, Is.Empty, "a dispatch rejection is not an admission answer");
         Assert.That(fixture.Executor.Requests, Is.Empty, "no permit, zero effects");
     }
@@ -44,12 +45,12 @@ public sealed class InteractionMachineTests
     [Test]
     public void ValidatingRejectsAFailedPrecondition()
     {
-        var precondition = new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Ready"))) }));
+        var precondition = new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Ready"))) }));
         var fixture = new KernelFixture(invokePrecondition: precondition);
         var observer = fixture.Submit("r1");
         fixture.PumpUntilIdle();
 
-        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Rejected(RejectionReason.PreconditionFailed)));
+        Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Rejected(OutcomeReason.PreconditionFailed)));
         Assert.That(observer.Rejected, Is.Empty, "a dispatch rejection is not an admission answer");
         Assert.That(fixture.Executor.Requests, Is.Empty);
     }
@@ -85,13 +86,13 @@ public sealed class InteractionMachineTests
         fixture.Submit("r1");
         fixture.PumpUntilIdle();
 
-        Assert.That(nested!.Rejected.Single().Reason, Is.EqualTo(RejectionReason.ReentrantDispatch));
+        Assert.That(nested!.Rejected.Single().Reason, Is.EqualTo(OutcomeReason.ReentrantDispatch));
     }
 
     [Test]
     public void APostconditionDeterminesTheTerminal()
     {
-        var postcondition = new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Saved"))) }));
+        var postcondition = new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Saved"))) }));
         var failing = new KernelFixture(invokePostcondition: postcondition);
         failing.Submit("r1");
         failing.PumpUntilIdle();
@@ -100,7 +101,7 @@ public sealed class InteractionMachineTests
         Assert.That(failing.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Faulted)));
 
         var satisfied = new KernelFixture(invokePostcondition: postcondition);
-        satisfied.Executor.OnExecute = _ => satisfied.Runtime.Registry.UpdateAttributes(satisfied.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
+        satisfied.Executor.OnExecute = _ => satisfied.Runtime.Registry.UpdateAttributes(satisfied.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
         satisfied.Submit("r1");
         satisfied.PumpUntilIdle();
         satisfied.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));

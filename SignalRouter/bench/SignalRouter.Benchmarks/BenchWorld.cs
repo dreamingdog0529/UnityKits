@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.Globalization;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Codec.CanonicalState;
@@ -22,6 +23,8 @@ public sealed class BenchWorld
 
     public static readonly PredicateContractRef NeverSatisfied = new(new PredicateContractId("neverSatisfied"), new ContractVersion(1, 0));
 
+    private static PredicateDefinition NeverSatisfiedDefinition() => new(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/node-00000/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("never"))) }));
+
     private sealed class FixedClock : IMonotonicClock
     {
         public long Now => 0;
@@ -33,7 +36,7 @@ public sealed class BenchWorld
 
         public void Detach() { }
 
-        public EffectAdoption Execute(EffectRequest request) => EffectAdoption.Refused(new FaultCode("BenchRefusal"));
+        public EffectAdoption Execute(EffectRequest request) => EffectAdoption.Refused(new OutcomeReason("BenchRefusal"));
 
         public void RequestCancel(EffectPermitToken permit) { }
     }
@@ -44,7 +47,7 @@ public sealed class BenchWorld
 
         public void OnAccepted(RequestId request) { }
 
-        public void OnRejected(RequestId request, RejectionReason reason) { }
+        public void OnRejected(RequestId request, OutcomeReason reason) { }
     }
 
     private sealed class NullSnapshotObserver : ISnapshotObserver
@@ -89,23 +92,21 @@ public sealed class BenchWorld
 
     public static BenchWorld Create(int nodeCount, bool withCodec)
     {
-        var options = new KernelOptions(new FixedClock(), new byte[] { 1, 2, 3, 4 }, ValueArray<PrincipalDomainBinding>.From(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, RecordDomain) }), RecordDomain, canonicalStateCodec: withCodec ? new CanonicalStateCodec() : null, limits: new KernelLimits(observationBudgetBytes: 8 * 1024 * 1024, observationBudgetNodes: 4096, maxMaterializationNodes: 4096, maxMaterializationBytes: 8 * 1024 * 1024));
+        var options = new KernelOptions(new FixedClock(), new byte[] { 1, 2, 3, 4 }, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, RecordDomain) }), RecordDomain, canonicalStateCodec: withCodec ? new CanonicalStateCodec() : null, limits: new KernelLimits(observationBudgetBytes: 8 * 1024 * 1024, observationBudgetNodes: 4096, maxMaterializationNodes: 4096, maxMaterializationBytes: 8 * 1024 * 1024));
         var runtime = new KernelRuntime(new RuntimeIncarnationId("bench-incarnation"), options);
 
         runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(Invoke, ArgumentSchema.Empty, precondition: null, Applied, postcondition: null));
 
-        var visible = new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { AgentDomain, RecordDomain }));
+        var visible = new ExposurePolicy(ImmutableArray.CreateRange(new[] { AgentDomain, RecordDomain }));
         for (var i = 0; i < nodeCount; i++)
         {
             var ordinal = i.ToString("D5", CultureInfo.InvariantCulture);
-            runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("node-" + ordinal), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Label " + ordinal), Sensitivity.Standard), new NodeAttribute("value", FieldValue.Of((long)i), Sensitivity.Standard) }), ValueArray<CapabilityDeclaration>.From(new[] { new CapabilityDeclaration(Invoke, initiallyAvailable: true) }), visible));
+            runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("node-" + ordinal), NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Label " + ordinal), Sensitivity.Standard), new NodeAttribute("value", FieldValue.Of((long)i), Sensitivity.Standard) }), ImmutableArray.CreateRange(new[] { new CapabilityDeclaration(Invoke, initiallyAvailable: true) }), visible));
         }
 
-        runtime.Bootstrap.RegisterStateSource(new StateSourceRegistration(new StateSourceKey("inventory"), new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ValueArray<SourceFieldSchema>.From(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.RevisionBound));
+        runtime.Bootstrap.RegisterStateSource(new StateSourceRegistration(new StateSourceKey("inventory"), new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.RevisionBound));
 
         runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(AgentView, ViewFamily.Agent, "root", maxNodes: 4096, maxFieldBytes: 4096, includeKeylessNodes: false));
-
-        runtime.Bootstrap.RegisterPredicateContract(NeverSatisfied, new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/node-00000/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("never"))) })));
 
         runtime.Start(new RefusingExecutor());
         var world = new BenchWorld(runtime);
@@ -165,9 +166,9 @@ public sealed class BenchWorld
             throw new InvalidOperationException("The verification snapshot is incomplete; the bench world must materialize fully.");
         }
 
-        if (snapshot.Materialization.Nodes.Count != expectedNodes)
+        if (snapshot.Materialization.Nodes.Length != expectedNodes)
         {
-            throw new InvalidOperationException($"Expected {expectedNodes} materialized nodes, got {snapshot.Materialization.Nodes.Count}.");
+            throw new InvalidOperationException($"Expected {expectedNodes} materialized nodes, got {snapshot.Materialization.Nodes.Length}.");
         }
 
         ReleaseSnapshot(operation);
@@ -178,7 +179,7 @@ public sealed class BenchWorld
     {
         for (var i = 0; i < count; i++)
         {
-            Runtime.Control.ArmWait(NeverSatisfied, Agent, timeoutAtLogicalTime: long.MaxValue, NullWaitObserver.Instance);
+            Runtime.Control.ArmWait(NeverSatisfied, NeverSatisfiedDefinition(), Agent, timeoutAtLogicalTime: long.MaxValue, NullWaitObserver.Instance);
         }
 
         PumpUntilIdle();
@@ -186,7 +187,7 @@ public sealed class BenchWorld
 
     public void PublishInventory(long count)
     {
-        var answer = Runtime.Ingress.PublishSourceDocument(new SourcePublication(new StateSourceKey("inventory"), new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(count)) })), EventCausation.None));
+        var answer = Runtime.Ingress.PublishSourceDocument(new SourcePublication(new StateSourceKey("inventory"), new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(count)) })), EventCausation.None));
         if (answer != PublicationAnswer.Accepted)
         {
             throw new InvalidOperationException("Publication refused: " + answer);

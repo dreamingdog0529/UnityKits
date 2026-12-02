@@ -101,7 +101,7 @@ namespace SignalRouter.Adapter.Unity.Tests
             }
             var profile = SampleWorld.RecordingProfile();
             var observer = new RecordingObserver();
-            var recording = _world.Runtime.Recording.OpenRecording(new RecordingOpenRequest(profile.Reference, profile.RecordView, profile.Scope, profile.RedactionPolicy), observer);
+            var recording = _world.Runtime.Recording.OpenRecording(new RecordingOpenRequest(profile.Reference, profile.RecordView, profile.Scope, profile.RedactionPolicy, System.Collections.Immutable.ImmutableArray.CreateRange(new[] { SampleWorld.CountAtLeastOne, SampleWorld.CountAtLeastTwo })), observer);
             DriveUntil(() => observer._opened || observer._failureCode != null);
             Assert.IsTrue(observer._opened, observer._failureCode);
 

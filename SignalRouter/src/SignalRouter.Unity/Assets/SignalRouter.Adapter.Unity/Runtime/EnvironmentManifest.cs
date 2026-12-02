@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Codec.CanonicalState;
@@ -57,7 +58,7 @@ namespace SignalRouter.Adapter.Unity
                 fields.Add(new SourceFieldSchema(entry.Name, FieldTypeOf(entry.Value), Sensitivity.Standard));
             }
 
-            bootstrap.RegisterStateSource(new StateSourceRegistration(SourceKey, new StateSourceContractDescriptor(Contract, ValueArray<SourceFieldSchema>.From(fields), agentVisible: false, recordVisible: true, maxDocumentBytes: 8192), StateSourceClass.RevisionBound));
+            bootstrap.RegisterStateSource(new StateSourceRegistration(SourceKey, new StateSourceContractDescriptor(Contract, ImmutableArray.CreateRange(fields), agentVisible: false, recordVisible: true, maxDocumentBytes: 8192), StateSourceClass.RevisionBound));
         }
 
         public static SourceDocument BuildDocument(IReadOnlyList<ManifestEntry> entries)
@@ -73,7 +74,7 @@ namespace SignalRouter.Adapter.Unity
                 fields.Add(new NamedField(entry.Name, entry.Value));
             }
 
-            return new SourceDocument(ValueArray<NamedField>.From(fields));
+            return new SourceDocument(ImmutableArray.CreateRange(fields));
         }
 
         public static PublicationAnswer Publish(IIngressSink sink, IReadOnlyList<ManifestEntry> entries)
@@ -170,10 +171,10 @@ namespace SignalRouter.Adapter.Unity
                 return ManifestGateResult.Fail(UnreadableCode, null);
             }
 
-            RecordingOpened opened = null;
+            EvidenceCut opened = null;
             for (var i = 0; i < reading.Cuts.Count; i++)
             {
-                if (reading.Cuts[i] is RecordingOpened candidate)
+                if (reading.Cuts[i] is EvidenceCut candidate && candidate.Kind == EvidenceCutKind.RecordingOpened)
                 {
                     opened = candidate;
                     break;

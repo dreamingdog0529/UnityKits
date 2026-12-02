@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.IO;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Codec.Recording;
@@ -61,12 +62,12 @@ namespace SignalRouter.Adapter.Unity.Tests
 
         public PublicationAnswer PublishCount(long count)
         {
-            return _world.Ingress.Publish(new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(count)) })));
+            return _world.Ingress.Publish(new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(count)) })));
         }
 
         public PublicationAnswer PublishUndeclaredField()
         {
-            return _world.Ingress.Publish(new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("undeclared", FieldValue.Of(1L)) })));
+            return _world.Ingress.Publish(new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("undeclared", FieldValue.Of(1L)) })));
         }
 
         public int DriveFrames(int frames)
@@ -112,7 +113,7 @@ namespace SignalRouter.Adapter.Unity.Tests
 
     public sealed class UnityReplayEnvironmentFactory : IReplayEnvironmentFactory
     {
-        public IReplayEnvironment Create(RecordingOpened opened, IEvidenceCoordinator evidence)
+        public IReplayEnvironment Create(EvidenceCut opened, IEvidenceCoordinator evidence)
         {
             if (opened == null)
             {

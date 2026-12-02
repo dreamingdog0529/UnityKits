@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
@@ -476,7 +477,7 @@ namespace SignalRouter.Adapter.Unity
         private IEffectCompletionSink _sink;
         private bool _attached;
 
-        public ControlCatalog(ValueArray<SecurityDomainId> exposureDomains)
+        public ControlCatalog(ImmutableArray<SecurityDomainId> exposureDomains)
         {
             _exposure = new ExposurePolicy(exposureDomains);
         }
@@ -604,7 +605,7 @@ namespace SignalRouter.Adapter.Unity
         {
             if (!_byNode.TryGetValue(request.Target, out var entry))
             {
-                return EffectAdoption.Refused(new FaultCode("UnknownControlTarget"));
+                return EffectAdoption.Refused(new OutcomeReason("UnknownControlTarget"));
             }
 
             var contract = request.Invocation.Contract;
@@ -626,7 +627,7 @@ namespace SignalRouter.Adapter.Unity
             {
                 if (!UiCapabilities.TryGetSetValue(request.Payload, out var value))
                 {
-                    return EffectAdoption.Refused(new FaultCode("MissingValueArgument"));
+                    return EffectAdoption.Refused(new OutcomeReason("MissingValueArgument"));
                 }
 
                 _pending.Add(
@@ -656,7 +657,7 @@ namespace SignalRouter.Adapter.Unity
                 return EffectAdoption.Adopted;
             }
 
-            return EffectAdoption.Refused(new FaultCode("UnsupportedCapability"));
+            return EffectAdoption.Refused(new OutcomeReason("UnsupportedCapability"));
         }
 
         public void RequestCancel(EffectPermitToken permit)
@@ -709,7 +710,7 @@ namespace SignalRouter.Adapter.Unity
 
             if (!ok)
             {
-                ReportFaulted(op._permit, new FaultCode("ControlOperationFailed"));
+                ReportFaulted(op._permit, new OutcomeReason("ControlOperationFailed"));
                 return;
             }
 
@@ -787,10 +788,10 @@ namespace SignalRouter.Adapter.Unity
                 capabilities.Add(new CapabilityDeclaration(UiCapabilities.Close, Available(descriptor, ControlOperations.Close)));
             }
 
-            return new NodeRegistration(descriptor.Key, descriptor.Role, parent: null, BuildAttributes(descriptor), ValueArray<CapabilityDeclaration>.From(capabilities), _exposure);
+            return new NodeRegistration(descriptor.Key, descriptor.Role, parent: null, BuildAttributes(descriptor), ImmutableArray.CreateRange(capabilities), _exposure);
         }
 
-        private static ValueArray<NodeAttribute> BuildAttributes(ControlDescriptor descriptor)
+        private static ImmutableArray<NodeAttribute> BuildAttributes(ControlDescriptor descriptor)
         {
             var attributes = new List<NodeAttribute>();
             if (descriptor.Value.HasValue)
@@ -823,7 +824,7 @@ namespace SignalRouter.Adapter.Unity
                 attributes.Add(new NodeAttribute("options", FieldValue.Of(string.Join("\n", select.Options)), Sensitivity.Standard));
             }
 
-            return ValueArray<NodeAttribute>.From(attributes);
+            return ImmutableArray.CreateRange(attributes);
         }
 
         private void ReportSucceeded(EffectPermitToken permit, CompletionProfileRef profile)
@@ -831,7 +832,7 @@ namespace SignalRouter.Adapter.Unity
             _sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Succeeded(new CompletionEvidence(profile, CompletionEvidenceKind.Applied, default))));
         }
 
-        private void ReportFaulted(EffectPermitToken permit, FaultCode code)
+        private void ReportFaulted(EffectPermitToken permit, OutcomeReason code)
         {
             _sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Faulted(code)));
         }

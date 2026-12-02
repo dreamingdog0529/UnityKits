@@ -3,27 +3,14 @@
     <Project Path="bench/SignalRouter.Benchmarks/SignalRouter.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/src/">
-    <Project Path="src/AdapterSdk/SignalRouter.AdapterSdk.csproj" />
-    <Project Path="src/Codec.CanonicalState/SignalRouter.Codec.CanonicalState.csproj" />
-    <Project Path="src/Codec.Recording/SignalRouter.Codec.Recording.csproj" />
-    <Project Path="src/Comparison/SignalRouter.Comparison.csproj" />
-    <Project Path="src/Contracts/SignalRouter.Contracts.csproj" />
-    <Project Path="src/Kernel/SignalRouter.Kernel.csproj" />
-    <Project Path="src/Recording/SignalRouter.Recording.csproj" />
-    <Project Path="src/Replay/SignalRouter.Replay.csproj" />
-    <Project Path="src/ReferenceAdapter/SignalRouter.ReferenceAdapter.csproj" />
+    <Project Path="src/SignalRouter.Core/SignalRouter.Core.csproj" />
+    <Project Path="src/SignalRouter.Recording/SignalRouter.Recording.csproj" />
+    <Project Path="src/SignalRouter.Replay/SignalRouter.Replay.csproj" />
     <Project Path="src/SignalRouter.Cli/SignalRouter.Cli.csproj" />
-    <Project Path="src/Tck/SignalRouter.Tck.csproj" />
   </Folder>
-  <Folder Name="/src/AdapterSdk/" />
-  <Folder Name="/src/Codec.CanonicalState/" />
-  <Folder Name="/src/Codec.Recording/" />
-  <Folder Name="/src/Comparison/" />
-  <Folder Name="/src/Contracts/" />
-  <Folder Name="/src/Kernel/" />
-  <Folder Name="/src/Recording/" />
-  <Folder Name="/src/Replay/" />
   <Folder Name="/tests/">
+    <Project Path="tests/SignalRouter.Tck/SignalRouter.Tck.csproj" />
+    <Project Path="tests/SignalRouter.ReferenceAdapter/SignalRouter.ReferenceAdapter.csproj" />
     <Project Path="tests/SignalRouter.AdapterSdk.Tests/SignalRouter.AdapterSdk.Tests.csproj" />
     <Project Path="tests/SignalRouter.ApiSurface.Tests/SignalRouter.ApiSurface.Tests.csproj" />
     <Project Path="tests/SignalRouter.Codec.CanonicalState.Tests/SignalRouter.Codec.CanonicalState.Tests.csproj" />

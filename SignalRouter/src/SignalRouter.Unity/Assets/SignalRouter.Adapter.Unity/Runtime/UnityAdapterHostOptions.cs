@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using SignalRouter.Codec.Recording;
 using SignalRouter.Contracts;
 using SignalRouter.Kernel;
@@ -7,7 +8,7 @@ namespace SignalRouter.Adapter.Unity
 {
     public sealed class UnityAdapterHostOptions
     {
-        public UnityAdapterHostOptions(string incarnationPrefix, byte[] redactionKey, ValueArray<PrincipalDomainBinding> principalDomains, SecurityDomainId recordDomain, ReplayComparisonProfile recordingProfile)
+        public UnityAdapterHostOptions(string incarnationPrefix, byte[] redactionKey, ImmutableArray<PrincipalDomainBinding> principalDomains, SecurityDomainId recordDomain, ReplayComparisonProfile recordingProfile)
         {
             IncarnationPrefix = ContractGrammar.ValidateIdentifier(incarnationPrefix, nameof(incarnationPrefix));
             RedactionKey = redactionKey ?? throw new ArgumentNullException(nameof(redactionKey));
@@ -25,7 +26,7 @@ namespace SignalRouter.Adapter.Unity
 
         public byte[] RedactionKey { get; }
 
-        public ValueArray<PrincipalDomainBinding> PrincipalDomains { get; }
+        public ImmutableArray<PrincipalDomainBinding> PrincipalDomains { get; }
 
         public SecurityDomainId RecordDomain { get; }
 

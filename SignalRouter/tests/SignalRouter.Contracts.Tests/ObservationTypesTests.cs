@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using NUnit.Framework;
 
 namespace SignalRouter.Contracts.Tests;
@@ -48,7 +49,7 @@ public sealed class ObservationTypesTests
     {
         var invoke = new CapabilityContractRef(new CapabilityContractId("Invoke"), new ContractVersion(1, 0));
         var abort = new CapabilityContractRef(new CapabilityContractId("Abort"), new ContractVersion(1, 0));
-        var node = new MaterializedNode(new AuthorKey("save"), NodeRole.Button, parent: null, ValueArray<MaterializedAttribute>.From(new[] { new MaterializedAttribute("zeta", FieldValue.Of("z"), redacted: false), new MaterializedAttribute("alpha", FieldValue.Of("a"), redacted: false) }), ValueArray<MaterializedCapability>.From(new[] { new MaterializedCapability(invoke, available: true), new MaterializedCapability(abort, available: false) }), visibleChildCount: 0);
+        var node = new MaterializedNode(new AuthorKey("save"), NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new MaterializedAttribute("zeta", FieldValue.Of("z"), redacted: false), new MaterializedAttribute("alpha", FieldValue.Of("a"), redacted: false) }), ImmutableArray.CreateRange(new[] { new MaterializedCapability(invoke, available: true), new MaterializedCapability(abort, available: false) }), visibleChildCount: 0);
 
         Assert.That(node.Attributes[0].Name, Is.EqualTo("alpha"));
         Assert.That(node.Capabilities[0].Contract, Is.EqualTo(abort));
@@ -75,11 +76,11 @@ public sealed class ObservationTypesTests
         var contract = new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0));
         AssertEx.Throws<ArgumentException>(() =>
         {
-            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ValueArray<NamedField>.Empty, ValueArray<string>.Empty, CompletenessReason.Redacted);
+            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray<NamedField>.Empty, ImmutableArray<string>.Empty, CompletenessReason.Redacted);
         });
         AssertEx.Throws<ArgumentException>(() =>
         {
-            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(1L)) }), ValueArray<string>.Empty, CompletenessReason.Stale);
+            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(1L)) }), ImmutableArray<string>.Empty, CompletenessReason.Stale);
         });
     }
 
@@ -87,8 +88,8 @@ public sealed class ObservationTypesTests
     public void SourceFieldsNormalizeOrdinallyRegardlessOfInputOrder()
     {
         var contract = new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0));
-        var shuffled = new MaterializedSource(new StateSourceKey("inventory"), contract, ValueArray<NamedField>.From(new[] { new NamedField("zeta", FieldValue.Of(1L)), new NamedField("alpha", FieldValue.Of(2L)) }), ValueArray<string>.From(_source), omission: null);
-        var ordered = new MaterializedSource(new StateSourceKey("inventory"), contract, ValueArray<NamedField>.From(new[] { new NamedField("alpha", FieldValue.Of(2L)), new NamedField("zeta", FieldValue.Of(1L)) }), ValueArray<string>.From(_source2), omission: null);
+        var shuffled = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray.CreateRange(new[] { new NamedField("zeta", FieldValue.Of(1L)), new NamedField("alpha", FieldValue.Of(2L)) }), ImmutableArray.CreateRange(_source), omission: null);
+        var ordered = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray.CreateRange(new[] { new NamedField("alpha", FieldValue.Of(2L)), new NamedField("zeta", FieldValue.Of(1L)) }), ImmutableArray.CreateRange(_source2), omission: null);
 
         Assert.That(shuffled, Is.EqualTo(ordered));
         Assert.That(shuffled.Fields[0].Name, Is.EqualTo("alpha"));
@@ -98,14 +99,14 @@ public sealed class ObservationTypesTests
     [Test]
     public void TheMaterializationRejectsDuplicateKeysAndSortsMembers()
     {
-        var node = new MaterializedNode(new AuthorKey("save"), NodeRole.Button, null, ValueArray<MaterializedAttribute>.Empty, ValueArray<MaterializedCapability>.Empty, 0);
+        var node = new MaterializedNode(new AuthorKey("save"), NodeRole.Button, null, ImmutableArray<MaterializedAttribute>.Empty, ImmutableArray<MaterializedCapability>.Empty, 0);
         AssertEx.Throws<ArgumentException>(() =>
         {
-            _ = new ObservationMaterialization(Basis(), ValueArray<MaterializedNode>.From(new[] { node, node }), ValueArray<MaterializedSource>.Empty, CompletenessMap.Complete);
+            _ = new ObservationMaterialization(Basis(), ImmutableArray.CreateRange(new[] { node, node }), ImmutableArray<MaterializedSource>.Empty, CompletenessMap.Complete);
         });
 
-        var zebra = new MaterializedNode(new AuthorKey("zebra"), NodeRole.Button, null, ValueArray<MaterializedAttribute>.Empty, ValueArray<MaterializedCapability>.Empty, 0);
-        var materialization = new ObservationMaterialization(Basis(), ValueArray<MaterializedNode>.From(new[] { zebra, node }), ValueArray<MaterializedSource>.Empty, CompletenessMap.Complete);
+        var zebra = new MaterializedNode(new AuthorKey("zebra"), NodeRole.Button, null, ImmutableArray<MaterializedAttribute>.Empty, ImmutableArray<MaterializedCapability>.Empty, 0);
+        var materialization = new ObservationMaterialization(Basis(), ImmutableArray.CreateRange(new[] { zebra, node }), ImmutableArray<MaterializedSource>.Empty, CompletenessMap.Complete);
         Assert.That(materialization.Nodes[0].Key, Is.EqualTo(new AuthorKey("save")));
     }
 }

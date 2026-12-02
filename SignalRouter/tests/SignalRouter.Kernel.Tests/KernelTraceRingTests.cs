@@ -112,7 +112,7 @@ public sealed class KernelTraceRingTests
         var before = ring.Snapshot();
         ring.Emit(Event("E1"));
 
-        Assert.That(before.Count, Is.EqualTo(1), "a snapshot never observes later emissions");
-        Assert.That(ring.Snapshot().Count, Is.EqualTo(2));
+        Assert.That(before.Length, Is.EqualTo(1), "a snapshot never observes later emissions");
+        Assert.That(ring.Snapshot().Length, Is.EqualTo(2));
     }
 }

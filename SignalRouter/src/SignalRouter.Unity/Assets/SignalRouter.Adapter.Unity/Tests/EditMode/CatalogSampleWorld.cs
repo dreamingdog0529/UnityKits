@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Codec.Recording;
@@ -77,17 +78,14 @@ namespace SignalRouter.Adapter.Unity.Tests
         private readonly IReadOnlyList<ManifestEntry> _manifest;
 
         public SampleCatalog(IReadOnlyList<ManifestEntry> manifest)
-            : base(ValueArray<SecurityDomainId>.From(new[] { SampleWorld.AgentDomain, SampleWorld.HumanDomain, SampleWorld.RecordDomain }))
+            : base(ImmutableArray.CreateRange(new[] { SampleWorld.AgentDomain, SampleWorld.HumanDomain, SampleWorld.RecordDomain }))
         {
             this._manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
         }
 
         protected override void RegisterAdditionalBootstrap(IBootstrapRegistry bootstrap)
         {
-            bootstrap.RegisterStateSource(new StateSourceRegistration(SampleWorld.CounterSource, new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("sample-counter"), UiCapabilities.ContractVersion10), ValueArray<SourceFieldSchema>.From(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.RevisionBound));
-
-            bootstrap.RegisterPredicateContract(SampleWorld.CountAtLeastOne, SampleWorld.CountPredicate(1));
-            bootstrap.RegisterPredicateContract(SampleWorld.CountAtLeastTwo, SampleWorld.CountPredicate(2));
+            bootstrap.RegisterStateSource(new StateSourceRegistration(SampleWorld.CounterSource, new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("sample-counter"), UiCapabilities.ContractVersion10), ImmutableArray.CreateRange(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.RevisionBound));
 
             bootstrap.RegisterViewContract(new ViewContractDescriptor(SampleWorld.RecordView, ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
 
@@ -159,7 +157,7 @@ namespace SignalRouter.Adapter.Unity.Tests
             catalog.Register(new SampleButtonControl(buttonState));
             catalog.Register(slider);
             var ingress = new SampleIngress();
-            var options = new UnityAdapterHostOptions("unity-catalog-sample", SampleWorld.RedactionKey, ValueArray<PrincipalDomainBinding>.From(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, SampleWorld.AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, SampleWorld.HumanDomain) }), SampleWorld.RecordDomain, SampleWorld.RecordingProfile()) { ArtifactStore = store, AllowNonDurableStore = store == null };
+            var options = new UnityAdapterHostOptions("unity-catalog-sample", SampleWorld.RedactionKey, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, SampleWorld.AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, SampleWorld.HumanDomain) }), SampleWorld.RecordDomain, SampleWorld.RecordingProfile()) { ArtifactStore = store, AllowNonDurableStore = store == null };
 
             var host = UnityAdapterHost.Create(options, catalog, ingress, evidence);
             host.Start(catalog);
@@ -186,7 +184,7 @@ namespace SignalRouter.Adapter.Unity.Tests
             this._manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
         }
 
-        public IReplayEnvironment Create(RecordingOpened opened, IEvidenceCoordinator evidence)
+        public IReplayEnvironment Create(EvidenceCut opened, IEvidenceCoordinator evidence)
         {
             if (opened == null)
             {

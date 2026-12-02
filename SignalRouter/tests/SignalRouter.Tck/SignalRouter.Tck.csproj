@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>SignalRouter.Tck</AssemblyName>
+    <RootNamespace>SignalRouter.Tck</RootNamespace>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <!-- Test-side fixture: the versioned, black-box TCK core, deliberately free
+         of any test-framework dependency so the same suite runs under plain
+         .NET CI and inside engine test runners. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/SignalRouter.Core/SignalRouter.Core.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Replay/SignalRouter.Replay.csproj" />
+  </ItemGroup>
+</Project>

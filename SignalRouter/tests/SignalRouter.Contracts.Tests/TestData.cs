@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text;
 
 namespace SignalRouter.Contracts.Tests;
@@ -34,7 +35,7 @@ internal static class TestData
 
     internal static CapabilityInvocation Invocation(string seed) => new(Capability, TargetReference.ForKey(new AuthorKey($"target-{seed}")), InvocationCanonicalizer.DigestOf(Recorded(seed)));
 
-    internal static RecordedArguments Recorded(string seed) => new(ValueArray<RecordedArgument>.From(new[] { RecordedArgument.OfValue("label", FieldValue.Of(seed)) }));
+    internal static RecordedArguments Recorded(string seed) => new(ImmutableArray.CreateRange(new[] { RecordedArgument.OfValue("label", FieldValue.Of(seed)) }));
 
     internal static CompletionEvidence Completion() => new(CompletionProfile, CompletionEvidenceKind.Applied, default);
 

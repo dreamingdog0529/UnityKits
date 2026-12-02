@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 using SignalRouter.AdapterSdk;
@@ -65,7 +66,7 @@ public sealed class ViewProjectionAndSnapshotTests
         var snapshot = Pin(fixture, _agentView, KernelFixture._agent);
         var pinnedRevision = snapshot.Snapshot.Basis.Revision;
 
-        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Changed"), Sensitivity.Standard) }), observer: null);
+        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Changed"), Sensitivity.Standard) }), observer: null);
         fixture.PumpUntilIdle();
 
         Assert.That(snapshot.Lookup.Lookup(new FieldPath("nodes/save/attributes/label")), Is.EqualTo(FieldLookup.Present(FieldValue.Of("Save"))), "every page of a pinned snapshot describes one revision (observation-state.md §4)");
@@ -79,7 +80,7 @@ public sealed class ViewProjectionAndSnapshotTests
         var fixture = new KernelFixture(start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_agentView, ViewFamily.Agent, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_recordView, ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
-        fixture.Runtime.Bootstrap.RegisterStateSource(new StateSourceRegistration(new StateSourceKey("record-only"), new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("record-only"), new ContractVersion(1, 0)), ValueArray<SourceFieldSchema>.From(new[] { new SourceFieldSchema("flag", FieldType.Boolean, Sensitivity.Standard) }), agentVisible: false, recordVisible: true, maxDocumentBytes: 1024), StateSourceClass.RevisionBound));
+        fixture.Runtime.Bootstrap.RegisterStateSource(new StateSourceRegistration(new StateSourceKey("record-only"), new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("record-only"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new SourceFieldSchema("flag", FieldType.Boolean, Sensitivity.Standard) }), agentVisible: false, recordVisible: true, maxDocumentBytes: 1024), StateSourceClass.RevisionBound));
         fixture.Runtime.Start(fixture.Executor);
         fixture.PumpUntilIdle();
 
@@ -144,9 +145,9 @@ public sealed class ViewProjectionAndSnapshotTests
     {
         var fixture = new KernelFixture(start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_agentView, ViewFamily.Agent, "panel", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
-        var visibleToAll = new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain, KernelFixture._humanDomain, KernelFixture._recordDomain }));
-        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("panel"), NodeRole.Container, parent: null, ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.Empty, visibleToAll));
-        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("inside"), NodeRole.Button, new AuthorKey("panel"), ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.Empty, visibleToAll));
+        var visibleToAll = new ExposurePolicy(ImmutableArray.CreateRange(new[] { KernelFixture._agentDomain, KernelFixture._humanDomain, KernelFixture._recordDomain }));
+        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("panel"), NodeRole.Container, parent: null, ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, visibleToAll));
+        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("inside"), NodeRole.Button, new AuthorKey("panel"), ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, visibleToAll));
         fixture.Runtime.Start(fixture.Executor);
 
         var snapshot = Pin(fixture, _agentView, KernelFixture._agent, scope: "panel");
@@ -159,9 +160,9 @@ public sealed class ViewProjectionAndSnapshotTests
     {
         var fixture = new KernelFixture(start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_agentView, ViewFamily.Agent, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
-        var agentVisible = new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain }));
-        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("hidden-parent"), NodeRole.Container, parent: null, ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.Empty, ExposurePolicy.Hidden));
-        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("orphaned"), NodeRole.Button, new AuthorKey("hidden-parent"), ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.Empty, agentVisible));
+        var agentVisible = new ExposurePolicy(ImmutableArray.CreateRange(new[] { KernelFixture._agentDomain }));
+        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("hidden-parent"), NodeRole.Container, parent: null, ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, ExposurePolicy.Hidden));
+        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("orphaned"), NodeRole.Button, new AuthorKey("hidden-parent"), ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, agentVisible));
         fixture.Runtime.Start(fixture.Executor);
 
         var snapshot = Pin(fixture, _agentView, KernelFixture._agent);
@@ -176,10 +177,10 @@ public sealed class ViewProjectionAndSnapshotTests
     {
         var fixture = new KernelFixture(start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_agentView, ViewFamily.Agent, "panel", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
-        var visibleToAgent = new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain }));
-        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("panel"), NodeRole.Container, parent: null, ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.Empty, visibleToAgent));
-        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("inside"), NodeRole.Button, new AuthorKey("panel"), ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.Empty, visibleToAgent));
-        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("hidden-inside"), NodeRole.Button, new AuthorKey("panel"), ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.Empty, ExposurePolicy.Hidden));
+        var visibleToAgent = new ExposurePolicy(ImmutableArray.CreateRange(new[] { KernelFixture._agentDomain }));
+        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("panel"), NodeRole.Container, parent: null, ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, visibleToAgent));
+        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("inside"), NodeRole.Button, new AuthorKey("panel"), ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, visibleToAgent));
+        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("hidden-inside"), NodeRole.Button, new AuthorKey("panel"), ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, ExposurePolicy.Hidden));
         fixture.Runtime.Start(fixture.Executor);
 
         var widened = new RecordingSnapshotObserver();
@@ -210,7 +211,7 @@ public sealed class ViewProjectionAndSnapshotTests
         Assert.That(baseline.Materialization.Nodes.Single(node => node.Key.Value == "save").Attributes.Single(attribute => attribute.Name == "label").Redacted, Is.False);
 
         var raise = new RecordingRegistrationObserver();
-        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Classified"), Sensitivity.Sensitive) }), raise);
+        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Classified"), Sensitivity.Sensitive) }), raise);
         fixture.PumpUntilIdle();
         Assert.That(raise.Receipt!.Succeeded, Is.True, "raising an attribute's confidentiality against the registered attribute is allowed");
 
@@ -218,7 +219,7 @@ public sealed class ViewProjectionAndSnapshotTests
         Assert.That(raised.Materialization.Nodes.Single(node => node.Key.Value == "save").Attributes.Single(attribute => attribute.Name == "label").Redacted, Is.True);
 
         var lower = new RecordingRegistrationObserver();
-        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Public"), Sensitivity.Standard) }), lower);
+        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Public"), Sensitivity.Standard) }), lower);
         fixture.PumpUntilIdle();
         Assert.That(lower.Receipt!.Succeeded, Is.False, "lowering a Sensitive attribute back to Standard is refused");
 

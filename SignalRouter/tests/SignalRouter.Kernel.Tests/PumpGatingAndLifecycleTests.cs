@@ -68,7 +68,7 @@ public sealed class PumpGatingAndLifecycleTests
 
         var human = fixture.Submit("h1", principal: KernelFixture._human, provenance: Provenance.HumanDirected);
         fixture.PumpUntilIdle();
-        Assert.That(human.Rejected.Single().Reason, Is.EqualTo(new RejectionReason("AdmissionGated")));
+        Assert.That(human.Rejected.Single().Reason, Is.EqualTo(new OutcomeReason("AdmissionGated")));
         Assert.That(fixture.TraceKinds(), Has.Some.StartsWith("HumanIntentBlocked"));
 
         var owner = fixture.Submit("a1");
@@ -165,7 +165,7 @@ public sealed class PumpGatingAndLifecycleTests
         var fixture = new KernelFixture();
         fixture.Submit("r1");
         var waitObserver = new RecordingWaitObserver();
-        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, timeoutAtLogicalTime: 1000, waitObserver);
+        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeoutAtLogicalTime: 1000, waitObserver);
         fixture.PumpUntilIdle();
         var oldPermit = fixture.Executor.Requests.Single().Permit;
         var staleSink = fixture.Executor.Sink; // 切り離されたアダプターが、古い参照を持ち続けているケースです
@@ -178,7 +178,7 @@ public sealed class PumpGatingAndLifecycleTests
 
         var late = fixture.Submit("r2");
         fixture.Pump();
-        Assert.That(late.Rejected.Single().Reason, Is.EqualTo(RejectionReason.IncarnationMismatch));
+        Assert.That(late.Rejected.Single().Reason, Is.EqualTo(OutcomeReason.IncarnationMismatch));
 
         staleSink.ReportCompletion(new EffectCompletion(oldPermit, EffectResolution.Succeeded(Applied())));
         fixture.Pump();

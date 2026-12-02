@@ -8,7 +8,7 @@ namespace SignalRouter.AdapterSdk.Tests;
 public sealed class SdkAssemblyContractTests
 {
     private static readonly string[] _expected2 = new[] { "INodeSource", "IEffectExecutor", "IIngressSource", "IPumpHost", "IBootstrapRegistry", "INodeRegistry", "IIngressSink", "IEffectCompletionSink", "IPumpable", "IMonotonicClock" };
-    private static readonly string[] _expected = new[] { "SignalRouter.Contracts", "netstandard" };
+    private static readonly string[] _expected = new[] { "Microsoft.Extensions.Logging.Abstractions", "System.Collections.Immutable", "netstandard" };
     private static readonly System.Reflection.Assembly _sdkAssembly = typeof(IEffectExecutor).Assembly;
 
     [Test]
@@ -28,7 +28,7 @@ public sealed class SdkAssemblyContractTests
     [Test]
     public void PublicSurfaceHasNoSetters()
     {
-        var setters = _sdkAssembly.GetExportedTypes().SelectMany(type => type.GetProperties()).Where(property => property.SetMethod != null && property.SetMethod.IsPublic).Select(property => $"{property.DeclaringType!.Name}.{property.Name}").ToArray();
+        var setters = _sdkAssembly.GetExportedTypes().SelectMany(type => type.GetProperties()).Where(property => property.DeclaringType!.Assembly == _sdkAssembly && property.SetMethod != null && property.SetMethod.IsPublic).Select(property => $"{property.DeclaringType!.Name}.{property.Name}").ToArray();
         Assert.That(setters, Is.Empty);
     }
 

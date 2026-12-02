@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 using SignalRouter.Contracts;
@@ -67,14 +68,14 @@ public sealed class MalformedInputTests
     {
         foreach (var length in new[] { 127, 128 })
         {
-            var materialization = new ObservationMaterialization(CodecFixtures.Basis(scope: new string('x', length)), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.Empty, CompletenessMap.Complete);
+            var materialization = new ObservationMaterialization(CodecFixtures.Basis(scope: new string('x', length)), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CompletenessMap.Complete);
             var decoded = _codec.Decode(_codec.Encode(materialization).CopyPayload(), CodecFixtures._incarnation, CodecFixtures._revision);
             Assert.That(decoded.Basis.Scope.Length, Is.EqualTo(length));
         }
 
         foreach (var length in new[] { 16383, 16384 })
         {
-            var materialization = new ObservationMaterialization(CodecFixtures.Basis(), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.From(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ValueArray<NamedField>.From(new[] { new NamedField("v", FieldValue.Of(new string('x', length))) }), ValueArray<string>.Empty, omission: null) }), CompletenessMap.Complete);
+            var materialization = new ObservationMaterialization(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray.CreateRange(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new NamedField("v", FieldValue.Of(new string('x', length))) }), ImmutableArray<string>.Empty, omission: null) }), CompletenessMap.Complete);
             var decoded = _codec.Decode(_codec.Encode(materialization).CopyPayload(), CodecFixtures._incarnation, CodecFixtures._revision);
             Assert.That(decoded.Sources[0].Fields[0].Value.AsString.Length, Is.EqualTo(length));
         }

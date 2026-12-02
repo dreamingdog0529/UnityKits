@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.Text;
 using NUnit.Framework;
 
@@ -9,9 +10,9 @@ public sealed class InvocationCanonicalizerTests
     private static readonly byte[] _keyA = Encoding.UTF8.GetBytes("incarnation-key-a");
     private static readonly byte[] _keyB = Encoding.UTF8.GetBytes("incarnation-key-b");
 
-    private static readonly ArgumentSchema _schema = new(ValueArray<ArgumentField>.From(new[] { new ArgumentField("value", FieldType.String, required: true, Sensitivity.Standard), new ArgumentField("token", FieldType.String, required: false, Sensitivity.Sensitive), new ArgumentField("times", FieldType.Integer, required: false, Sensitivity.Standard) }));
+    private static readonly ArgumentSchema _schema = new(ImmutableArray.CreateRange(new[] { new ArgumentField("value", FieldType.String, required: true, Sensitivity.Standard), new ArgumentField("token", FieldType.String, required: false, Sensitivity.Sensitive), new ArgumentField("times", FieldType.Integer, required: false, Sensitivity.Standard) }));
 
-    private static InvocationPayload Payload(params NamedField[] fields) => new(ValueArray<NamedField>.From(fields));
+    private static InvocationPayload Payload(params NamedField[] fields) => new(ImmutableArray.CreateRange(fields));
 
     private static CanonicalInvocation Canonicalize(InvocationPayload payload, byte[]? key = null) => InvocationCanonicalizer.Canonicalize(TestData.Capability, TestData.KeyedTarget("save"), payload, _schema, key ?? _keyA);
 

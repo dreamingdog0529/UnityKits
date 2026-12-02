@@ -149,8 +149,8 @@ public sealed class DeltaAndTimelineTests
 
         var read = Read(store, "timeline");
         Assert.That(read.IntegrityFailure, Is.False, read.IntegrityDetail);
-        Assert.That(read.Cuts.Count, Is.Zero, "timeline records are never evidence");
-        Assert.That(read.Timeline.Count, Is.EqualTo(2));
+        Assert.That(read.Cuts.Length, Is.Zero, "timeline records are never evidence");
+        Assert.That(read.Timeline.Length, Is.EqualTo(2));
         Assert.That(read.Timeline[0].Kind, Is.EqualTo(TimelineRecordKinds.WaitPoll));
         Assert.That(read.Timeline[0].Operation, Is.EqualTo(new OperationId("wait-1")));
         Assert.That(read.Timeline[0].Predicate, Is.EqualTo(_probe));
@@ -191,7 +191,7 @@ public sealed class DeltaAndTimelineTests
         var read = ArtifactReader.Read(extended, ArtifactRoundTripTests._limits);
         Assert.That(read.IntegrityFailure, Is.False, read.IntegrityDetail);
         Assert.That(read.TruncatedTail, Is.False);
-        Assert.That(read.Timeline.Count, Is.EqualTo(1), "only the known kind decodes");
+        Assert.That(read.Timeline.Length, Is.EqualTo(1), "only the known kind decodes");
         Assert.That(read.Timeline[0].Kind, Is.EqualTo(TimelineRecordKinds.Gap));
     }
 

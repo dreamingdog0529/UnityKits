@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using NUnit.Framework;
 using SignalRouter.Codec.Recording;
 using SignalRouter.Contracts;
@@ -16,7 +17,7 @@ public sealed class ArtifactCrashAndIntegrityTests
         using (var writer = new ArtifactWriter(store.Create("crc")))
         {
             writer.WriteHeader("crc", ArtifactRoundTripTests._incarnation);
-            writer.AppendCut(new ExternalMutationBarrier(new EvidenceSequence(0), new EvidenceSequence(0), new EvidenceSequence(0), new SourceRevision(1), "external-source", ValueArray<RequestId>.Empty));
+            writer.AppendCut(EvidenceCut.ExternalMutationBarrier(new EvidenceSequence(0), new EvidenceSequence(0), new EvidenceSequence(0), new SourceRevision(1), "external-source", ImmutableArray<RequestId>.Empty));
         }
 
         var bytes = store.ReadAll("crc", ArtifactRoundTripTests._limits.MaxArtifactBytes);
@@ -64,7 +65,7 @@ public sealed class ArtifactCrashAndIntegrityTests
         var store = new MemoryArtifactStore();
         var (bytes, _, _) = ArtifactRoundTripTests.BuildCompleteArtifact(store);
         var intact = ArtifactReader.Read(bytes, ArtifactRoundTripTests._limits);
-        Assert.That(intact.Cuts.Count, Is.EqualTo(5));
+        Assert.That(intact.Cuts.Length, Is.EqualTo(5));
 
         for (var length = bytes.Length - 1; length > 0; length--)
         {
@@ -81,7 +82,7 @@ public sealed class ArtifactCrashAndIntegrityTests
                 continue;
             }
 
-            Assert.That(result.Cuts.Count, Is.LessThanOrEqualTo(5));
+            Assert.That(result.Cuts.Length, Is.LessThanOrEqualTo(5));
             if (!result.TruncatedTail)
             {
                 Assert.That(EvidenceSemantics.ClassifyArtifact(result.Facts).Outcome.Kind, Is.Not.EqualTo(RecordingOutcomeKind.Completed), $"length {length} lost bytes silently");
@@ -101,7 +102,7 @@ public sealed class ArtifactCrashAndIntegrityTests
 
         var result = ArtifactReader.Read(corrupted, ArtifactRoundTripTests._limits);
         Assert.That(result.TruncatedTail, Is.True, "a CRC mismatch reads as a torn record");
-        Assert.That(result.Cuts.Count, Is.LessThan(5));
+        Assert.That(result.Cuts.Length, Is.LessThan(5));
     }
 
     [Test]
@@ -127,15 +128,15 @@ public sealed class ArtifactCrashAndIntegrityTests
         using (var writer = new ArtifactWriter(store.Create("gap")))
         {
             writer.WriteHeader("gap", ArtifactRoundTripTests._incarnation);
-            writer.AppendCut(new ExternalMutationBarrier(new EvidenceSequence(0), new EvidenceSequence(0), new EvidenceSequence(0), new SourceRevision(1), "external-source", ValueArray<RequestId>.Empty));
+            writer.AppendCut(EvidenceCut.ExternalMutationBarrier(new EvidenceSequence(0), new EvidenceSequence(0), new EvidenceSequence(0), new SourceRevision(1), "external-source", ImmutableArray<RequestId>.Empty));
             writer.AppendCut(
-                new ExternalMutationBarrier(
+                EvidenceCut.ExternalMutationBarrier(
                     new EvidenceSequence(2), // ギャップです。1 が欠けています
                     new EvidenceSequence(0),
                     new EvidenceSequence(0),
                     new SourceRevision(2),
                     "external-source",
-                    ValueArray<RequestId>.Empty
+                    ImmutableArray<RequestId>.Empty
                 )
             );
         }
@@ -188,7 +189,7 @@ public sealed class ArtifactCrashAndIntegrityTests
         writer.WriteHeader("faulty", ArtifactRoundTripTests._incarnation);
         store.ScriptedAnswers.Enqueue(WriteAnswer.Fault);
 
-        var answer = writer.AppendCut(new ExternalMutationBarrier(new EvidenceSequence(0), new EvidenceSequence(0), new EvidenceSequence(0), new SourceRevision(1), "external-source", ValueArray<RequestId>.Empty));
+        var answer = writer.AppendCut(EvidenceCut.ExternalMutationBarrier(new EvidenceSequence(0), new EvidenceSequence(0), new EvidenceSequence(0), new SourceRevision(1), "external-source", ImmutableArray<RequestId>.Empty));
         Assert.That(answer, Is.EqualTo(WriteAnswer.Fault));
         Assert.That(storage.IsDurable, Is.False, "the memory store is test-only by contract");
     }

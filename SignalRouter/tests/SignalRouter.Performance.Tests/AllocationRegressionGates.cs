@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using NUnit.Framework;
 using SignalRouter.Benchmarks;
 
@@ -54,8 +55,8 @@ public sealed class AllocationRegressionGates
     [Test]
     public void AggregateConstructionFromSortedInputAllocatesOnlyTheObject()
     {
-        var attributes = SignalRouter.Contracts.ValueArray<SignalRouter.Contracts.MaterializedAttribute>.From(new[] { new SignalRouter.Contracts.MaterializedAttribute("label", SignalRouter.Contracts.FieldValue.Of("x"), redacted: false), new SignalRouter.Contracts.MaterializedAttribute("value", SignalRouter.Contracts.FieldValue.Of(1L), redacted: false) });
-        var capabilities = SignalRouter.Contracts.ValueArray<SignalRouter.Contracts.MaterializedCapability>.From(new[] { new SignalRouter.Contracts.MaterializedCapability(new SignalRouter.Contracts.CapabilityContractRef(new SignalRouter.Contracts.CapabilityContractId("Invoke"), new SignalRouter.Contracts.ContractVersion(1, 0)), available: true) });
+        var attributes = System.Collections.Immutable.ImmutableArray.CreateRange(new[] { new SignalRouter.Contracts.MaterializedAttribute("label", SignalRouter.Contracts.FieldValue.Of("x"), redacted: false), new SignalRouter.Contracts.MaterializedAttribute("value", SignalRouter.Contracts.FieldValue.Of(1L), redacted: false) });
+        var capabilities = System.Collections.Immutable.ImmutableArray.CreateRange(new[] { new SignalRouter.Contracts.MaterializedCapability(new SignalRouter.Contracts.CapabilityContractRef(new SignalRouter.Contracts.CapabilityContractId("Invoke"), new SignalRouter.Contracts.ContractVersion(1, 0)), available: true) });
         var key = new SignalRouter.Contracts.AuthorKey("n");
         var role = SignalRouter.Contracts.NodeRole.Button;
         object? sink = null;
@@ -80,7 +81,7 @@ public sealed class AllocationRegressionGates
         var sourceField = new SignalRouter.Contracts.FieldPath("sources/inventory/count");
         var children = new SignalRouter.Contracts.FieldPath("nodes/node-00300/children");
 
-        var incompleteLookup = new SignalRouter.Contracts.MaterializationLookup(new SignalRouter.Contracts.ObservationMaterialization(new SignalRouter.Contracts.ObservationBasis(new SignalRouter.Contracts.RuntimeIncarnationId("gate-incarnation"), new SignalRouter.Contracts.SourceRevision(1), BenchWorld.AgentView, BenchWorld.AgentDomain, "root"), SignalRouter.Contracts.ValueArray<SignalRouter.Contracts.MaterializedNode>.Empty, SignalRouter.Contracts.ValueArray<SignalRouter.Contracts.MaterializedSource>.Empty, SignalRouter.Contracts.CompletenessMap.From(new[] { new SignalRouter.Contracts.CompletenessEntry(new SignalRouter.Contracts.FieldPath("nodes/virtual"), SignalRouter.Contracts.CompletenessReason.Virtualized), new SignalRouter.Contracts.CompletenessEntry(new SignalRouter.Contracts.FieldPath("nodes/virtual/attributes/label"), SignalRouter.Contracts.CompletenessReason.Redacted), new SignalRouter.Contracts.CompletenessEntry(new SignalRouter.Contracts.FieldPath("sources/gone"), SignalRouter.Contracts.CompletenessReason.SourceUnavailable) }, maxEntries: 8)));
+        var incompleteLookup = new SignalRouter.Contracts.MaterializationLookup(new SignalRouter.Contracts.ObservationMaterialization(new SignalRouter.Contracts.ObservationBasis(new SignalRouter.Contracts.RuntimeIncarnationId("gate-incarnation"), new SignalRouter.Contracts.SourceRevision(1), BenchWorld.AgentView, BenchWorld.AgentDomain, "root"), System.Collections.Immutable.ImmutableArray<SignalRouter.Contracts.MaterializedNode>.Empty, System.Collections.Immutable.ImmutableArray<SignalRouter.Contracts.MaterializedSource>.Empty, SignalRouter.Contracts.CompletenessMap.From(new[] { new SignalRouter.Contracts.CompletenessEntry(new SignalRouter.Contracts.FieldPath("nodes/virtual"), SignalRouter.Contracts.CompletenessReason.Virtualized), new SignalRouter.Contracts.CompletenessEntry(new SignalRouter.Contracts.FieldPath("nodes/virtual/attributes/label"), SignalRouter.Contracts.CompletenessReason.Redacted), new SignalRouter.Contracts.CompletenessEntry(new SignalRouter.Contracts.FieldPath("sources/gone"), SignalRouter.Contracts.CompletenessReason.SourceUnavailable) }, maxEntries: 8)));
         var underRegion = new SignalRouter.Contracts.FieldPath("nodes/virtual/attributes/value");
         var noRegion = new SignalRouter.Contracts.FieldPath("nodes/other/attributes/value");
 

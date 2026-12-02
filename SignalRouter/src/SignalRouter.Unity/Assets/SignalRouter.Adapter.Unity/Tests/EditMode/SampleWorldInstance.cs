@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using SignalRouter.Codec.Recording;
 using SignalRouter.Contracts;
 using SignalRouter.Kernel;
@@ -28,7 +29,7 @@ namespace SignalRouter.Adapter.Unity.Tests
             var button = new SampleButtonState();
             var nodes = new SampleNodeSource(button);
             var ingress = new SampleIngress();
-            var options = new UnityAdapterHostOptions("unity-sample", SampleWorld.RedactionKey, ValueArray<PrincipalDomainBinding>.From(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, SampleWorld.AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, SampleWorld.HumanDomain) }), SampleWorld.RecordDomain, SampleWorld.RecordingProfile()) { ArtifactStore = store, AllowNonDurableStore = store == null };
+            var options = new UnityAdapterHostOptions("unity-sample", SampleWorld.RedactionKey, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, SampleWorld.AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, SampleWorld.HumanDomain) }), SampleWorld.RecordDomain, SampleWorld.RecordingProfile()) { ArtifactStore = store, AllowNonDurableStore = store == null };
 
             var host = UnityAdapterHost.Create(options, nodes, ingress, evidence);
             var executor = new SampleEffectExecutor(host.Runtime.Registry, nodes.ButtonNode, button);

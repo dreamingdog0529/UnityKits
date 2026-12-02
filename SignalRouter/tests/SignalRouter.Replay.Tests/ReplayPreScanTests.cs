@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using NUnit.Framework;
 using SignalRouter.Codec.Recording;
 using SignalRouter.Comparison;
@@ -24,8 +25,8 @@ public sealed class ReplayPreScanTests
     private static ReplayAllowlist AllowlistFor(byte[] artifact)
     {
         var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
-        var opened = (RecordingOpened)reading.Cuts[0];
-        return new ReplayAllowlist(opened.CompletionBindings, opened.StateSourceContracts, ValueArray<PredicateAllowlistEntry>.From(new[] { new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, ReplayArtifactWorld.CountIsFiveDefinition()) }), ReplayArtifactWorld.Profile());
+        var opened = (EvidenceCut)reading.Cuts[0];
+        return new ReplayAllowlist(opened.CompletionBindings, opened.StateSourceContracts, ImmutableArray.CreateRange(new[] { new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, ReplayArtifactWorld.CountIsFiveDefinition()) }), ReplayArtifactWorld.Profile());
     }
 
     private static byte[] HappyArtifact()
@@ -47,7 +48,7 @@ public sealed class ReplayPreScanTests
         Assert.That(result.Incomparability, Is.Null);
         var plan = result.Plan!;
         Assert.That(plan.Classification.Outcome.Kind, Is.EqualTo(RecordingOutcomeKind.Completed));
-        Assert.That(plan.Entries.Count, Is.EqualTo(1));
+        Assert.That(plan.Entries.Length, Is.EqualTo(1));
         Assert.That(plan.Entries[0].Kind, Is.EqualTo(ReplayEntryKind.Completed));
         Assert.That(plan.Entries[0].Permit, Is.Not.Null);
         Assert.That(plan.Entries[0].Terminal, Is.Not.Null);
@@ -99,14 +100,14 @@ public sealed class ReplayPreScanTests
     {
         var artifact = HappyArtifact();
         var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
-        var opened = (RecordingOpened)reading.Cuts[0];
-        Assert.That(opened.StateSourceContracts.Count, Is.GreaterThan(0), "the E1 catalog declares a state source no cut in this artifact references");
+        var opened = (EvidenceCut)reading.Cuts[0];
+        Assert.That(opened.StateSourceContracts.Length, Is.GreaterThan(0), "the E1 catalog declares a state source no cut in this artifact references");
 
-        var withoutSources = new ReplayAllowlist(opened.CompletionBindings, ValueArray<StateSourceBinding>.Empty, ValueArray<PredicateAllowlistEntry>.From(new[] { new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, ReplayArtifactWorld.CountIsFiveDefinition()) }), ReplayArtifactWorld.Profile());
+        var withoutSources = new ReplayAllowlist(opened.CompletionBindings, ImmutableArray<StateSourceBinding>.Empty, ImmutableArray.CreateRange(new[] { new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, ReplayArtifactWorld.CountIsFiveDefinition()) }), ReplayArtifactWorld.Profile());
         var sourceResult = ReplayPreScan.Scan(artifact, ReplayArtifactWorld._limits, withoutSources, new ComparisonVocabulary(), null, Trusted());
         Assert.That(sourceResult.Refusal!.Code, Is.EqualTo(ReplayRefusalCodes.ContractAllowlist), "an unreferenced catalog entry is still checked — the whole E1 table must be reproducible in the target environment");
 
-        var withoutPredicates = new ReplayAllowlist(opened.CompletionBindings, opened.StateSourceContracts, ValueArray<PredicateAllowlistEntry>.Empty, ReplayArtifactWorld.Profile());
+        var withoutPredicates = new ReplayAllowlist(opened.CompletionBindings, opened.StateSourceContracts, ImmutableArray<PredicateAllowlistEntry>.Empty, ReplayArtifactWorld.Profile());
         var predicateResult = ReplayPreScan.Scan(artifact, ReplayArtifactWorld._limits, withoutPredicates, new ComparisonVocabulary(), null, Trusted());
         Assert.That(predicateResult.Refusal!.Code, Is.EqualTo(ReplayRefusalCodes.ContractAllowlist), "the pinned predicate contracts are verified even though this artifact never arms or asserts them");
     }
@@ -123,19 +124,19 @@ public sealed class ReplayPreScanTests
         var basePayload = new byte[] { 1, 2, 3, 4 };
         var baseId = Sha256Id(basePayload);
         Assert.That(writer.AppendBlob(baseId, basePayload), Is.EqualTo(WriteAnswer.Committed));
-        Assert.That(writer.AppendCut(new RecordingOpened(new EvidenceSequence(0), ReplayArtifactWorld.Profile().Reference, ReplayArtifactWorld._recordView, new RedactionPolicyId("default-redaction"), ValueArray<CompletionBinding>.From(new[] { new CompletionBinding(ReplayArtifactWorld._invoke, ReplayArtifactWorld._applied) }), ValueArray<StateSourceBinding>.Empty, ValueArray<PredicateContractRef>.Empty, new RuntimeIncarnationId("incarnation-x"), baseId)), Is.EqualTo(WriteAnswer.Committed));
+        Assert.That(writer.AppendCut(EvidenceCut.RecordingOpened(new EvidenceSequence(0), ReplayArtifactWorld.Profile().Reference, ReplayArtifactWorld._recordView, new RedactionPolicyId("default-redaction"), ImmutableArray.CreateRange(new[] { new CompletionBinding(ReplayArtifactWorld._invoke, ReplayArtifactWorld._applied) }), ImmutableArray<StateSourceBinding>.Empty, ImmutableArray<PredicateContractRef>.Empty, new RuntimeIncarnationId("incarnation-x"), baseId)), Is.EqualTo(WriteAnswer.Committed));
 
-        var recorded = new RecordedArguments(ValueArray<RecordedArgument>.From(new[] { RecordedArgument.OfValue("label", FieldValue.Of("x")) }));
+        var recorded = new RecordedArguments(ImmutableArray.CreateRange(new[] { RecordedArgument.OfValue("label", FieldValue.Of("x")) }));
         var invocation = new CapabilityInvocation(ReplayArtifactWorld._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationCanonicalizer.DigestOf(recorded));
         var target = new ResolvedTarget(new NodeRef(new RuntimeIncarnationId("incarnation-x"), 1), keylessTarget ? null : new AuthorKey("save"));
         var envelope = new IdentityEnvelope(ReplayArtifactWorld._agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root());
-        Assert.That(writer.AppendCut(new AdmissionCut(new EvidenceSequence(1), new RequestId("r-1"), new LogicalOrder(1), new SemanticFingerprint("fp-r-1"), invocation, recorded, target, envelope)), Is.EqualTo(WriteAnswer.Committed));
+        Assert.That(writer.AppendCut(EvidenceCut.AdmissionCut(new EvidenceSequence(1), new RequestId("r-1"), new LogicalOrder(1), new SemanticFingerprint("fp-r-1"), invocation, recorded, target, envelope)), Is.EqualTo(WriteAnswer.Committed));
 
         if (permittedBeforeEffectCancellation)
         {
-            Assert.That(writer.AppendCut(new EffectPermit(new EvidenceSequence(2), new RequestId("r-1"), new LogicalOrder(1), new SourceRevision(1), baseId, reusedCheckpointBlob: false)), Is.EqualTo(WriteAnswer.Committed));
+            Assert.That(writer.AppendCut(EvidenceCut.EffectPermit(new EvidenceSequence(2), new RequestId("r-1"), new LogicalOrder(1), new SourceRevision(1), baseId, reusedCheckpointBlob: false)), Is.EqualTo(WriteAnswer.Committed));
             var cancellation = new CancellationEvidence(new LogicalOrder(1), new LogicalOrder(2), CancellationPhase.BeforeEffect, "Honored", effectPermitted: false, effectStarted: false);
-            Assert.That(writer.AppendCut(new TerminalCut(new EvidenceSequence(3), new RequestId("r-1"), new LogicalOrder(1), InteractionOutcome.Cancelled, effectPermitted: false, baseId, cancellation: cancellation)), Is.EqualTo(WriteAnswer.Committed));
+            Assert.That(writer.AppendCut(EvidenceCut.TerminalCut(new EvidenceSequence(3), new RequestId("r-1"), new LogicalOrder(1), InteractionOutcome.Cancelled, effectPermitted: false, baseId, cancellation: cancellation)), Is.EqualTo(WriteAnswer.Committed));
         }
 
         return (store, "hand-built");
@@ -146,7 +147,7 @@ public sealed class ReplayPreScanTests
     {
         var (store, id) = HandBuiltArtifact(keylessTarget: true, permittedBeforeEffectCancellation: false);
         var artifact = store.ReadAll(id, ReplayArtifactWorld._limits.MaxArtifactBytes);
-        var allowlist = new ReplayAllowlist(ValueArray<CompletionBinding>.From(new[] { new CompletionBinding(ReplayArtifactWorld._invoke, ReplayArtifactWorld._applied) }), ValueArray<StateSourceBinding>.Empty, ValueArray<PredicateAllowlistEntry>.Empty, ReplayArtifactWorld.Profile());
+        var allowlist = new ReplayAllowlist(ImmutableArray.CreateRange(new[] { new CompletionBinding(ReplayArtifactWorld._invoke, ReplayArtifactWorld._applied) }), ImmutableArray<StateSourceBinding>.Empty, ImmutableArray<PredicateAllowlistEntry>.Empty, ReplayArtifactWorld.Profile());
 
         var result = ReplayPreScan.Scan(artifact, ReplayArtifactWorld._limits, allowlist, new ComparisonVocabulary(), null, Trusted());
         Assert.That(result.Plan, Is.Null, "a recorded target without an AuthorKey cannot be re-addressed at replay, so no plan is built");
@@ -158,7 +159,7 @@ public sealed class ReplayPreScanTests
     {
         var (store, id) = HandBuiltArtifact(keylessTarget: false, permittedBeforeEffectCancellation: true);
         var artifact = store.ReadAll(id, ReplayArtifactWorld._limits.MaxArtifactBytes);
-        var allowlist = new ReplayAllowlist(ValueArray<CompletionBinding>.From(new[] { new CompletionBinding(ReplayArtifactWorld._invoke, ReplayArtifactWorld._applied) }), ValueArray<StateSourceBinding>.Empty, ValueArray<PredicateAllowlistEntry>.Empty, ReplayArtifactWorld.Profile());
+        var allowlist = new ReplayAllowlist(ImmutableArray.CreateRange(new[] { new CompletionBinding(ReplayArtifactWorld._invoke, ReplayArtifactWorld._applied) }), ImmutableArray<StateSourceBinding>.Empty, ImmutableArray<PredicateAllowlistEntry>.Empty, ReplayArtifactWorld.Profile());
 
         var result = ReplayPreScan.Scan(artifact, ReplayArtifactWorld._limits, allowlist, new ComparisonVocabulary(), null, Trusted());
         Assert.That(result.Plan, Is.Null, "a stream whose permit flag and cancellation phase contradict each other is refused, never planned as a PreCancelled entry");
@@ -170,8 +171,8 @@ public sealed class ReplayPreScanTests
     {
         var artifact = HappyArtifact();
         var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
-        var opened = (RecordingOpened)reading.Cuts[0];
-        var withoutCapabilities = new ReplayAllowlist(ValueArray<CompletionBinding>.Empty, opened.StateSourceContracts, ValueArray<PredicateAllowlistEntry>.From(new[] { new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, ReplayArtifactWorld.CountIsFiveDefinition()) }), ReplayArtifactWorld.Profile());
+        var opened = (EvidenceCut)reading.Cuts[0];
+        var withoutCapabilities = new ReplayAllowlist(ImmutableArray<CompletionBinding>.Empty, opened.StateSourceContracts, ImmutableArray.CreateRange(new[] { new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, ReplayArtifactWorld.CountIsFiveDefinition()) }), ReplayArtifactWorld.Profile());
 
         var result = ReplayPreScan.Scan(artifact, ReplayArtifactWorld._limits, withoutCapabilities, new ComparisonVocabulary(), null, Trusted());
         Assert.That(result.Refusal!.Code, Is.EqualTo(ReplayRefusalCodes.ContractAllowlist));
@@ -188,8 +189,8 @@ public sealed class ReplayPreScanTests
         var artifact = world.Artifact();
 
         var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
-        var opened = (RecordingOpened)reading.Cuts[0];
-        var drifted = new ReplayAllowlist(opened.CompletionBindings, opened.StateSourceContracts, ValueArray<PredicateAllowlistEntry>.From(new[] { new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("sources/inventory/count"), ComparisonOperator.Eq, PredicateOperand.Of(6L))) }))) }), ReplayArtifactWorld.Profile());
+        var opened = (EvidenceCut)reading.Cuts[0];
+        var drifted = new ReplayAllowlist(opened.CompletionBindings, opened.StateSourceContracts, ImmutableArray.CreateRange(new[] { new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("sources/inventory/count"), ComparisonOperator.Eq, PredicateOperand.Of(6L))) }))) }), ReplayArtifactWorld.Profile());
 
         var result = ReplayPreScan.Scan(artifact, ReplayArtifactWorld._limits, drifted, new ComparisonVocabulary(), null, Trusted());
         Assert.That(result.Refusal!.Code, Is.EqualTo(ReplayRefusalCodes.PredicateDigestMismatch), "the target runtime's definition is not the recorded one (ADR 0015)");
@@ -200,11 +201,11 @@ public sealed class ReplayPreScanTests
     {
         var artifact = HappyArtifact();
         var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
-        var opened = (RecordingOpened)reading.Cuts[0];
-        var newerProfile = new ReplayAllowlist(opened.CompletionBindings, opened.StateSourceContracts, ValueArray<PredicateAllowlistEntry>.From(new[] { new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, ReplayArtifactWorld.CountIsFiveDefinition()) }), ReplayArtifactWorld.Profile(new ContractVersion(2, 0)));
+        var opened = (EvidenceCut)reading.Cuts[0];
+        var newerProfile = new ReplayAllowlist(opened.CompletionBindings, opened.StateSourceContracts, ImmutableArray.CreateRange(new[] { new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, ReplayArtifactWorld.CountIsFiveDefinition()) }), ReplayArtifactWorld.Profile(new ContractVersion(2, 0)));
 
         var result = ReplayPreScan.Scan(artifact, ReplayArtifactWorld._limits, newerProfile, new ComparisonVocabulary(), null, Trusted());
-        Assert.That(result.Incomparability, Is.EqualTo((IncomparableReason?)IncomparableReason.UnsupportedProfileVersion));
+        Assert.That(result.Incomparability, Is.EqualTo((OutcomeReason?)OutcomeReason.UnsupportedProfileVersion));
         Assert.That(result.Plan, Is.Null);
     }
 
@@ -224,7 +225,7 @@ public sealed class ReplayPreScanTests
         Assert.That(plan.Stop, Is.Not.Null);
         Assert.That(plan.Stop!.Kind, Is.EqualTo(ReplayStopKind.Contamination));
         Assert.That(plan.Stop.Position, Is.EqualTo(plan.Entries[0].Permit!.Sequence), "the stop is before the contaminated effect's permit, not at E5 (guarantees.md §5.5)");
-        Assert.That(plan.Stop.Incomparability, Is.EqualTo((IncomparableReason?)IncomparableReason.Contamination));
+        Assert.That(plan.Stop.Incomparability, Is.EqualTo((OutcomeReason?)OutcomeReason.Contamination));
     }
 
     [Test]
@@ -269,7 +270,7 @@ public sealed class ReplayPreScanTests
 
         var result = ReplayPreScan.Scan(artifact, ReplayArtifactWorld._limits, AllowlistFor(artifact), new ComparisonVocabulary(), null, Trusted());
         var plan = result.Plan!;
-        Assert.That(plan.Entries.Count, Is.EqualTo(1));
+        Assert.That(plan.Entries.Length, Is.EqualTo(1));
         Assert.That(plan.Entries[0].Kind, Is.EqualTo(ReplayEntryKind.PreCancelled));
         Assert.That(plan.Entries[0].Permit, Is.Null);
         Assert.That(plan.Stop, Is.Null, "a BeforeEffect cancellation replays with a synthetic token (guarantees.md §5.7)");
@@ -304,7 +305,7 @@ public sealed class ReplayPreScanTests
         var result = ReplayPreScan.Scan(artifact, ReplayArtifactWorld._limits, AllowlistFor(artifact), new ComparisonVocabulary(), null, Trusted());
         var plan = result.Plan!;
         Assert.That(plan.Stop!.Kind, Is.EqualTo(ReplayStopKind.RecordedUnevaluable));
-        Assert.That(plan.Stop.Incomparability, Is.EqualTo((IncomparableReason?)new IncomparableReason("SourceUnavailable")), "the reason passes through verbatim (guarantees.md §3.3)");
+        Assert.That(plan.Stop.Incomparability, Is.EqualTo((OutcomeReason?)new OutcomeReason("SourceUnavailable")), "the reason passes through verbatim (guarantees.md §3.3)");
     }
 
     [Test]
@@ -336,11 +337,11 @@ public sealed class ReplayPreScanTests
         var basePayload = new byte[] { 1, 2, 3, 4 };
         var baseId = Sha256ContentId(basePayload);
         Assert.That(writer.AppendBlob(baseId, basePayload), Is.EqualTo(WriteAnswer.Committed));
-        Assert.That(writer.AppendCut(new RecordingOpened(new EvidenceSequence(0), ReplayArtifactWorld.Profile().Reference, ReplayArtifactWorld._recordView, new RedactionPolicyId("default-redaction"), ValueArray<CompletionBinding>.From(new[] { new CompletionBinding(ReplayArtifactWorld._invoke, ReplayArtifactWorld._applied) }), ValueArray<StateSourceBinding>.Empty, ValueArray<PredicateContractRef>.Empty, new RuntimeIncarnationId("incarnation-x"), baseId)), Is.EqualTo(WriteAnswer.Committed));
-        Assert.That(writer.AppendCut(new EffectPermit(new EvidenceSequence(1), new RequestId("orphan"), new LogicalOrder(1), new SourceRevision(1), baseId, reusedCheckpointBlob: true)), Is.EqualTo(WriteAnswer.Committed));
+        Assert.That(writer.AppendCut(EvidenceCut.RecordingOpened(new EvidenceSequence(0), ReplayArtifactWorld.Profile().Reference, ReplayArtifactWorld._recordView, new RedactionPolicyId("default-redaction"), ImmutableArray.CreateRange(new[] { new CompletionBinding(ReplayArtifactWorld._invoke, ReplayArtifactWorld._applied) }), ImmutableArray<StateSourceBinding>.Empty, ImmutableArray<PredicateContractRef>.Empty, new RuntimeIncarnationId("incarnation-x"), baseId)), Is.EqualTo(WriteAnswer.Committed));
+        Assert.That(writer.AppendCut(EvidenceCut.EffectPermit(new EvidenceSequence(1), new RequestId("orphan"), new LogicalOrder(1), new SourceRevision(1), baseId, reusedCheckpointBlob: true)), Is.EqualTo(WriteAnswer.Committed));
 
         var artifact = store.ReadAll("malformed", ReplayArtifactWorld._limits.MaxArtifactBytes);
-        var allowlist = new ReplayAllowlist(ValueArray<CompletionBinding>.Empty, ValueArray<StateSourceBinding>.Empty, ValueArray<PredicateAllowlistEntry>.Empty, ReplayArtifactWorld.Profile());
+        var allowlist = new ReplayAllowlist(ImmutableArray<CompletionBinding>.Empty, ImmutableArray<StateSourceBinding>.Empty, ImmutableArray<PredicateAllowlistEntry>.Empty, ReplayArtifactWorld.Profile());
 
         var result = ReplayPreScan.Scan(artifact, ReplayArtifactWorld._limits, allowlist, new ComparisonVocabulary(), null, Trusted());
         Assert.That(result.Refusal!.Code, Is.EqualTo(ReplayRefusalCodes.ArtifactIntegrity));
@@ -372,7 +373,7 @@ public sealed class ReplayPreScanTests
     {
         var world = new ReplayArtifactWorld(sensitiveArgument: true);
         world.Open();
-        world.SubmitAndComplete("r-1", new InvocationPayload(ValueArray<NamedField>.From(new[] { new NamedField("token", FieldValue.Of("hunter2")) })));
+        world.SubmitAndComplete("r-1", new InvocationPayload(ImmutableArray.CreateRange(new[] { new NamedField("token", FieldValue.Of("hunter2")) })));
         world.Close();
         var artifact = world.Artifact();
 

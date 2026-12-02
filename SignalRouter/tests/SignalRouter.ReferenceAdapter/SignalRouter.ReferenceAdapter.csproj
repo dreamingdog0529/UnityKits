@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>SignalRouter.ReferenceAdapter</AssemblyName>
+    <RootNamespace>SignalRouter.ReferenceAdapter</RootNamespace>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <!-- Test-side fixture: the in-process reference adapter, the executable
+         model of the adapter contract against a synthetic two-phase frame
+         loop, and the known-good subject of the TCK. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/SignalRouter.Core/SignalRouter.Core.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Recording/SignalRouter.Recording.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Replay/SignalRouter.Replay.csproj" />
+    <ProjectReference Include="../SignalRouter.Tck/SignalRouter.Tck.csproj" />
+  </ItemGroup>
+</Project>

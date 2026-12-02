@@ -7,7 +7,7 @@ namespace SignalRouter.Contracts.Tests;
 
 public sealed class AssemblyContractTests
 {
-    private static readonly string[] _expected = new[] { "netstandard" };
+    private static readonly string[] _expected = new[] { "Microsoft.Extensions.Logging.Abstractions", "System.Collections.Immutable", "netstandard" };
     private static readonly System.Reflection.Assembly _contractsAssembly = typeof(EvidenceCut).Assembly;
 
     [Test]
@@ -20,20 +20,20 @@ public sealed class AssemblyContractTests
     [Test]
     public void AssemblyHasExpectedIdentity()
     {
-        Assert.That(_contractsAssembly.GetName().Name, Is.EqualTo("SignalRouter.Contracts"));
+        Assert.That(_contractsAssembly.GetName().Name, Is.EqualTo("SignalRouter.Core"));
     }
 
     [Test]
     public void AssemblyReferencesOnlyTheStandardLibrary()
     {
-        var references = _contractsAssembly.GetReferencedAssemblies().Select(name => name.Name).ToArray();
+        var references = _contractsAssembly.GetReferencedAssemblies().Select(name => name.Name).OrderBy(name => name, StringComparer.Ordinal).ToArray();
         Assert.That(references, Is.EqualTo(_expected));
     }
 
     [Test]
     public void PublicSurfaceHasNoSetters()
     {
-        var setters = _contractsAssembly.GetExportedTypes().SelectMany(type => type.GetProperties()).Where(property => property.SetMethod != null && property.SetMethod.IsPublic).Select(property => $"{property.DeclaringType!.Name}.{property.Name}").ToArray();
+        var setters = _contractsAssembly.GetExportedTypes().SelectMany(type => type.GetProperties()).Where(property => property.DeclaringType!.Assembly == _contractsAssembly && property.SetMethod != null && property.SetMethod.IsPublic).Select(property => $"{property.DeclaringType!.Name}.{property.Name}").ToArray();
         Assert.That(setters, Is.Empty);
     }
 

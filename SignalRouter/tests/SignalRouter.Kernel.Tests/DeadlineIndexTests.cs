@@ -12,7 +12,7 @@ public sealed class DeadlineIndexTests
         observer = new RecordingWaitObserver();
         foreach (var timeout in timeouts)
         {
-            fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, timeout, observer);
+            fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeout, observer);
         }
 
         fixture.PumpUntilIdle();
@@ -28,7 +28,7 @@ public sealed class DeadlineIndexTests
         var operations = new OperationId[timeouts.Length];
         for (var i = 0; i < timeouts.Length; i++)
         {
-            operations[i] = fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, timeouts[i], observer);
+            operations[i] = fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeouts[i], observer);
         }
 
         fixture.PumpUntilIdle();
@@ -72,7 +72,7 @@ public sealed class DeadlineIndexTests
     {
         var fixture = new KernelFixture();
         var observer = new RecordingWaitObserver();
-        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, timeoutAtLogicalTime: 50, observer);
+        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeoutAtLogicalTime: 50, observer);
 
         fixture.Pump();
 
@@ -91,7 +91,7 @@ public sealed class DeadlineIndexTests
         var operations = new OperationId[256];
         for (var i = 0; i < 256; i++)
         {
-            operations[i] = fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, long.MaxValue, observer);
+            operations[i] = fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, long.MaxValue, observer);
         }
 
         fixture.PumpUntilIdle();
@@ -106,7 +106,7 @@ public sealed class DeadlineIndexTests
         var second = new RecordingWaitObserver();
         for (var i = 0; i < 256; i++)
         {
-            fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, 500 + i, second);
+            fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, 500 + i, second);
         }
 
         fixture.PumpUntilIdle();
@@ -126,7 +126,7 @@ public sealed class DeadlineIndexTests
         var operations = new OperationId[16];
         for (var i = 0; i < 16; i++)
         {
-            operations[i] = fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, 400 - 10 * i, observer);
+            operations[i] = fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, 400 - 10 * i, observer);
         }
 
         fixture.PumpUntilIdle();

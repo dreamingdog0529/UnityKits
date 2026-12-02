@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.Text;
 using NUnit.Framework;
 
@@ -8,9 +9,9 @@ public sealed class RecordedArgumentsTests
 {
     private static readonly byte[] _key = Encoding.UTF8.GetBytes("incarnation-key-a");
 
-    private static readonly ArgumentSchema _schema = new(ValueArray<ArgumentField>.From(new[] { new ArgumentField("value", FieldType.String, required: true, Sensitivity.Standard), new ArgumentField("token", FieldType.String, required: false, Sensitivity.Sensitive), new ArgumentField("times", FieldType.Integer, required: false, Sensitivity.Standard) }));
+    private static readonly ArgumentSchema _schema = new(ImmutableArray.CreateRange(new[] { new ArgumentField("value", FieldType.String, required: true, Sensitivity.Standard), new ArgumentField("token", FieldType.String, required: false, Sensitivity.Sensitive), new ArgumentField("times", FieldType.Integer, required: false, Sensitivity.Standard) }));
 
-    private static InvocationPayload Payload(params NamedField[] fields) => new(ValueArray<NamedField>.From(fields));
+    private static InvocationPayload Payload(params NamedField[] fields) => new(ImmutableArray.CreateRange(fields));
 
     private static RecordedArguments Project(InvocationPayload payload) => InvocationCanonicalizer.Project(TestData.Capability, payload, _schema, _key);
 
@@ -73,10 +74,10 @@ public sealed class RecordedArgumentsTests
     [Test]
     public void RecordedArgumentsRejectDisorderDuplicatesAndDefaults()
     {
-        AssertEx.Throws<ArgumentException>(() => _ = new RecordedArguments(ValueArray<RecordedArgument>.From(new[] { RecordedArgument.OfValue("b", FieldValue.Of("1")), RecordedArgument.OfValue("a", FieldValue.Of("2")) })));
-        AssertEx.Throws<ArgumentException>(() => _ = new RecordedArguments(ValueArray<RecordedArgument>.From(new[] { RecordedArgument.OfValue("a", FieldValue.Of("1")), RecordedArgument.OfValue("a", FieldValue.Of("2")) })));
-        AssertEx.Throws<ArgumentException>(() => _ = new RecordedArguments(ValueArray<RecordedArgument>.From(new RecordedArgument[] { default })));
-        Assert.That(RecordedArguments.Empty.Fields.Count, Is.Zero);
+        AssertEx.Throws<ArgumentException>(() => _ = new RecordedArguments(ImmutableArray.CreateRange(new[] { RecordedArgument.OfValue("b", FieldValue.Of("1")), RecordedArgument.OfValue("a", FieldValue.Of("2")) })));
+        AssertEx.Throws<ArgumentException>(() => _ = new RecordedArguments(ImmutableArray.CreateRange(new[] { RecordedArgument.OfValue("a", FieldValue.Of("1")), RecordedArgument.OfValue("a", FieldValue.Of("2")) })));
+        AssertEx.Throws<ArgumentException>(() => _ = new RecordedArguments(ImmutableArray.CreateRange(new RecordedArgument[] { default })));
+        Assert.That(RecordedArguments.Empty.Fields.Length, Is.Zero);
     }
 
     [Test]
@@ -96,22 +97,22 @@ public sealed class RecordedArgumentsTests
     [Test]
     public void TheAdmissionCutCarriesTheRecordedForm()
     {
-        var cut = new AdmissionCut(new EvidenceSequence(1), TestData.Request("r-1"), new LogicalOrder(1), TestData.Fingerprint("r-1"), TestData.Invocation("r-1"), TestData.Recorded("r-1"), TestData.KeyedTarget("key-r-1"), TestData.Envelope(null));
+        var cut = EvidenceCut.AdmissionCut(new EvidenceSequence(1), TestData.Request("r-1"), new LogicalOrder(1), TestData.Fingerprint("r-1"), TestData.Invocation("r-1"), TestData.Recorded("r-1"), TestData.KeyedTarget("key-r-1"), TestData.Envelope(null));
 
         Assert.That(cut.Arguments, Is.EqualTo(TestData.Recorded("r-1")));
 
-        Action nullArguments = () => _ = new AdmissionCut(new EvidenceSequence(1), TestData.Request("r-1"), new LogicalOrder(1), TestData.Fingerprint("r-1"), TestData.Invocation("r-1"), null!, TestData.KeyedTarget("key-r-1"), TestData.Envelope(null));
+        Action nullArguments = () => _ = EvidenceCut.AdmissionCut(new EvidenceSequence(1), TestData.Request("r-1"), new LogicalOrder(1), TestData.Fingerprint("r-1"), TestData.Invocation("r-1"), null!, TestData.KeyedTarget("key-r-1"), TestData.Envelope(null));
         AssertEx.Throws<ArgumentNullException>(nullArguments);
     }
 
     [Test]
     public void ThePredicateArmedCutCarriesTheObservationScope()
     {
-        var cut = new PredicateArmed(new EvidenceSequence(1), TestData.Operation("w-1"), TestData.Predicate, TestData.Arguments("w-1"), TestData.Fingerprint("w-1"), TestData.RecordView, "root", Causality.Root(), new ViewSequence(1));
+        var cut = EvidenceCut.PredicateArmed(new EvidenceSequence(1), TestData.Operation("w-1"), TestData.Predicate, TestData.Arguments("w-1"), TestData.Fingerprint("w-1"), TestData.RecordView, "root", Causality.Root(), new ViewSequence(1));
 
         Assert.That(cut.ObservationScope, Is.EqualTo("root"));
 
-        Action emptyScope = () => _ = new PredicateArmed(new EvidenceSequence(1), TestData.Operation("w-1"), TestData.Predicate, TestData.Arguments("w-1"), TestData.Fingerprint("w-1"), TestData.RecordView, string.Empty, Causality.Root(), new ViewSequence(1));
+        Action emptyScope = () => _ = EvidenceCut.PredicateArmed(new EvidenceSequence(1), TestData.Operation("w-1"), TestData.Predicate, TestData.Arguments("w-1"), TestData.Fingerprint("w-1"), TestData.RecordView, string.Empty, Causality.Root(), new ViewSequence(1));
         AssertEx.Throws<ArgumentException>(emptyScope);
     }
 }

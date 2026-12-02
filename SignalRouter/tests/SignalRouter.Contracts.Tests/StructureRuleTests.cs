@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 
@@ -38,14 +39,14 @@ public sealed class StructureRuleTests
         Assert.That(EvidenceSemantics.CheckStructure(orphanTerminal).Any(v => v.Rule == ShapeRule.R1 && v.Description.Contains("without a preceding E2")), Is.True);
         Assert.That(EvidenceSemantics.ClassifyInteractions(orphanTerminal), Is.Empty, "an orphan cut is a violation, never an admitted interaction");
 
-        var outOfOrder = new EvidenceFixture().Open().Append(sequence => new EffectPermit(sequence, TestData.Request("r1"), new LogicalOrder(1), new SourceRevision(1), TestData.Content("before-r1"), reusedCheckpointBlob: false)).Admit("r1").Build();
+        var outOfOrder = new EvidenceFixture().Open().Append(sequence => EvidenceCut.EffectPermit(sequence, TestData.Request("r1"), new LogicalOrder(1), new SourceRevision(1), TestData.Content("before-r1"), reusedCheckpointBlob: false)).Admit("r1").Build();
         Assert.That(EvidenceSemantics.CheckStructure(outOfOrder).Any(v => v.Rule == ShapeRule.R1 && v.Description.Contains("out of order")), Is.True);
     }
 
     [Test]
     public void R1FlagsATerminalWhosePermitFlagDisagreesWithE3Presence()
     {
-        var facts = new EvidenceFixture().Open().Admit("r1").Append(sequence => new TerminalCut(sequence, TestData.Request("r1"), new LogicalOrder(1), InteractionOutcome.Succeeded, effectPermitted: true, TestData.Content("after-r1"), completionEvidence: TestData.Completion())).Build();
+        var facts = new EvidenceFixture().Open().Admit("r1").Append(sequence => EvidenceCut.TerminalCut(sequence, TestData.Request("r1"), new LogicalOrder(1), InteractionOutcome.Succeeded, effectPermitted: true, TestData.Content("after-r1"), completionEvidence: TestData.Completion())).Build();
 
         Assert.That(EvidenceSemantics.CheckStructure(facts).Any(v => v.Rule == ShapeRule.R1 && v.Description.Contains("permit flag")), Is.True);
     }
@@ -56,7 +57,7 @@ public sealed class StructureRuleTests
         var invertedAdmissions = new EvidenceFixture().Open().Admit("a", order: 5).Admit("b", order: 3).Build();
         Assert.That(EvidenceSemantics.CheckStructure(invertedAdmissions).Any(v => v.Rule == ShapeRule.R1 && v.Description.Contains("E2 cuts out of LogicalOrder")), Is.True);
 
-        var mismatchedPermit = new EvidenceFixture().Open().Admit("a", order: 1).Append(sequence => new EffectPermit(sequence, TestData.Request("a"), new LogicalOrder(9), new SourceRevision(1), TestData.Content("before-a"), reusedCheckpointBlob: false)).Build();
+        var mismatchedPermit = new EvidenceFixture().Open().Admit("a", order: 1).Append(sequence => EvidenceCut.EffectPermit(sequence, TestData.Request("a"), new LogicalOrder(9), new SourceRevision(1), TestData.Content("before-a"), reusedCheckpointBlob: false)).Build();
         Assert.That(EvidenceSemantics.CheckStructure(mismatchedPermit).Any(v => v.Rule == ShapeRule.R1 && v.Description.Contains("E3 LogicalOrder disagrees")), Is.True);
     }
 
@@ -80,7 +81,7 @@ public sealed class StructureRuleTests
         var commitment = new ContinuationCommitment(0, TestData.Fingerprint("child"));
         var link = new ContinuationLink(TestData.Request("parent"), 0, TestData.Fingerprint("child"));
 
-        var resolved = new EvidenceFixture().Open().Admit("parent").Permit("parent").Terminal("parent", InteractionOutcome.Succeeded, continuations: ValueArray<ContinuationCommitment>.From(new[] { commitment })).Admit("child", Causality.OfContinuation(link)).Permit("child").Terminal("child", InteractionOutcome.Succeeded).Close().Build();
+        var resolved = new EvidenceFixture().Open().Admit("parent").Permit("parent").Terminal("parent", InteractionOutcome.Succeeded, continuations: ImmutableArray.CreateRange(new[] { commitment })).Admit("child", Causality.OfContinuation(link)).Permit("child").Terminal("child", InteractionOutcome.Succeeded).Close().Build();
         Assert.That(EvidenceSemantics.CheckStructure(resolved).Any(v => v.Rule == ShapeRule.R3), Is.False);
         Assert.That(EvidenceSemantics.ClassifyArtifact(resolved).Outcome, Is.EqualTo(RecordingOutcome.Completed));
     }
@@ -89,7 +90,7 @@ public sealed class StructureRuleTests
     public void R3UnresolvedCommitmentsBlockCompleted()
     {
         var commitment = new ContinuationCommitment(0, TestData.Fingerprint("child"));
-        var facts = new EvidenceFixture().Open().Admit("parent").Permit("parent").Terminal("parent", InteractionOutcome.Succeeded, continuations: ValueArray<ContinuationCommitment>.From(new[] { commitment })).Close().Build();
+        var facts = new EvidenceFixture().Open().Admit("parent").Permit("parent").Terminal("parent", InteractionOutcome.Succeeded, continuations: ImmutableArray.CreateRange(new[] { commitment })).Close().Build();
 
         Assert.That(EvidenceSemantics.CheckStructure(facts).Any(v => v.Rule == ShapeRule.R3 && v.Description.Contains("Unresolved")), Is.True);
         Assert.That(EvidenceSemantics.ClassifyArtifact(facts).Outcome, Is.Not.EqualTo(RecordingOutcome.Completed));
@@ -100,7 +101,7 @@ public sealed class StructureRuleTests
     {
         var commitment = new ContinuationCommitment(0, TestData.Fingerprint("child"));
         var link = new ContinuationLink(TestData.Request("parent"), 0, TestData.Fingerprint("child"));
-        var facts = new EvidenceFixture().Open().Admit("parent").Permit("parent").Admit("child", Causality.OfContinuation(link)).Permit("child").Terminal("child", InteractionOutcome.Succeeded).Terminal("parent", InteractionOutcome.Succeeded, continuations: ValueArray<ContinuationCommitment>.From(new[] { commitment })).Build();
+        var facts = new EvidenceFixture().Open().Admit("parent").Permit("parent").Admit("child", Causality.OfContinuation(link)).Permit("child").Terminal("child", InteractionOutcome.Succeeded).Terminal("parent", InteractionOutcome.Succeeded, continuations: ImmutableArray.CreateRange(new[] { commitment })).Build();
 
         Assert.That(EvidenceSemantics.CheckStructure(facts).Any(v => v.Rule == ShapeRule.R3 && v.Description.Contains("before its parent terminal")), Is.True);
     }
@@ -110,7 +111,7 @@ public sealed class StructureRuleTests
     {
         var commitment = new ContinuationCommitment(0, TestData.Fingerprint("expected"));
         var wrongLink = new ContinuationLink(TestData.Request("parent"), 0, TestData.Fingerprint("actual"));
-        var mismatch = new EvidenceFixture().Open().Admit("parent").Permit("parent").Terminal("parent", InteractionOutcome.Succeeded, continuations: ValueArray<ContinuationCommitment>.From(new[] { commitment })).Admit("child", Causality.OfContinuation(wrongLink)).Permit("child").Terminal("child", InteractionOutcome.Succeeded).Build();
+        var mismatch = new EvidenceFixture().Open().Admit("parent").Permit("parent").Terminal("parent", InteractionOutcome.Succeeded, continuations: ImmutableArray.CreateRange(new[] { commitment })).Admit("child", Causality.OfContinuation(wrongLink)).Permit("child").Terminal("child", InteractionOutcome.Succeeded).Build();
         Assert.That(EvidenceSemantics.CheckStructure(mismatch).Any(v => v.Rule == ShapeRule.R3 && v.Description.Contains("fingerprint")), Is.True);
 
         var orphanLink = new ContinuationLink(TestData.Request("nobody"), 3, TestData.Fingerprint("x"));
@@ -127,7 +128,7 @@ public sealed class StructureRuleTests
     [Test]
     public void R5AssertionsAreClosureFree()
     {
-        var facts = new EvidenceFixture().Open().Assertion(PredicateEvaluationOutcome.Satisfied, "a1").Assertion(PredicateEvaluationOutcome.False, "a2").Assertion(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.Redacted), "a3").Close().Build();
+        var facts = new EvidenceFixture().Open().Assertion(PredicateEvaluationOutcome.Satisfied, "a1").Assertion(PredicateEvaluationOutcome.False, "a2").Assertion(PredicateEvaluationOutcome.Unevaluable(OutcomeReason.Redacted), "a3").Close().Build();
 
         Assert.That(EvidenceSemantics.CheckStructure(facts), Is.Empty);
         Assert.That(EvidenceSemantics.ClassifyArtifact(facts).Outcome, Is.EqualTo(RecordingOutcome.Completed));

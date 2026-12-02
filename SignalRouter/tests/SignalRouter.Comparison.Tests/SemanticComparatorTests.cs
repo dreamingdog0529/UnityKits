@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using NUnit.Framework;
 using SignalRouter.Comparison;
 using SignalRouter.Contracts;
@@ -26,22 +27,22 @@ public sealed class SemanticComparatorTests
 
     private static MaterializedNode Node(string key, string role = "button", string? parent = null, int children = 0, MaterializedAttribute[]? attributes = null, MaterializedCapability[]? capabilities = null)
     {
-        return new MaterializedNode(new AuthorKey(key), new NodeRole(role), parent == null ? null : new AuthorKey(parent), attributes == null ? ValueArray<MaterializedAttribute>.Empty : ValueArray<MaterializedAttribute>.From(attributes), capabilities == null ? ValueArray<MaterializedCapability>.Empty : ValueArray<MaterializedCapability>.From(capabilities), children);
+        return new MaterializedNode(new AuthorKey(key), new NodeRole(role), parent == null ? null : new AuthorKey(parent), attributes == null ? ImmutableArray<MaterializedAttribute>.Empty : ImmutableArray.CreateRange(attributes), capabilities == null ? ImmutableArray<MaterializedCapability>.Empty : ImmutableArray.CreateRange(capabilities), children);
     }
 
     private static MaterializedSource Source(string key, NamedField[]? fields = null, string[]? redacted = null, CompletenessReason? omission = null)
     {
-        return new MaterializedSource(new StateSourceKey(key), _inventoryContract, fields == null ? ValueArray<NamedField>.Empty : ValueArray<NamedField>.From(fields), redacted == null ? ValueArray<string>.Empty : ValueArray<string>.From(redacted), omission);
+        return new MaterializedSource(new StateSourceKey(key), _inventoryContract, fields == null ? ImmutableArray<NamedField>.Empty : ImmutableArray.CreateRange(fields), redacted == null ? ImmutableArray<string>.Empty : ImmutableArray.CreateRange(redacted), omission);
     }
 
     private static ObservationMaterialization State(MaterializedNode[]? nodes = null, MaterializedSource[]? sources = null, CompletenessMap? completeness = null)
     {
-        return new ObservationMaterialization(Basis(), nodes == null ? ValueArray<MaterializedNode>.Empty : ValueArray<MaterializedNode>.From(nodes), sources == null ? ValueArray<MaterializedSource>.Empty : ValueArray<MaterializedSource>.From(sources), completeness ?? CompletenessMap.Complete);
+        return new ObservationMaterialization(Basis(), nodes == null ? ImmutableArray<MaterializedNode>.Empty : ImmutableArray.CreateRange(nodes), sources == null ? ImmutableArray<MaterializedSource>.Empty : ImmutableArray.CreateRange(sources), completeness ?? CompletenessMap.Complete);
     }
 
     private static ReplayComparisonProfile Profile(ComparedNodeRule[]? nodeRules = null, ComparedSourceRule[]? sourceRules = null, ItemKeyRule[]? itemKeyRules = null, CollectionRule[]? collectionRules = null, NormalizationRule[]? normalizationRules = null, bool requireCompleteForScope = true, ExtensionPolicy[]? extensions = null, string nodeMatching = ReplayComparisonProfile.MatchByAuthorKey, ContractVersion? version = null, ContractVersion[]? projectableFrom = null)
     {
-        return new ReplayComparisonProfile(new ReplayComparisonProfileRef(new ReplayComparisonProfileId("strict"), version ?? new ContractVersion(1, 0)), _recordView, "root", new RedactionPolicyId("default-redaction"), nodeMatching, nodeRules == null ? ValueArray<ComparedNodeRule>.Empty : ValueArray<ComparedNodeRule>.From(nodeRules), sourceRules == null ? ValueArray<ComparedSourceRule>.Empty : ValueArray<ComparedSourceRule>.From(sourceRules), itemKeyRules == null ? ValueArray<ItemKeyRule>.Empty : ValueArray<ItemKeyRule>.From(itemKeyRules), collectionRules == null ? ValueArray<CollectionRule>.Empty : ValueArray<CollectionRule>.From(collectionRules), normalizationRules == null ? ValueArray<NormalizationRule>.Empty : ValueArray<NormalizationRule>.From(normalizationRules), requireCompleteForScope, extensions == null ? ValueArray<ExtensionPolicy>.Empty : ValueArray<ExtensionPolicy>.From(extensions), projectableFrom == null ? ValueArray<ContractVersion>.Empty : ValueArray<ContractVersion>.From(projectableFrom));
+        return new ReplayComparisonProfile(new ReplayComparisonProfileRef(new ReplayComparisonProfileId("strict"), version ?? new ContractVersion(1, 0)), _recordView, "root", new RedactionPolicyId("default-redaction"), nodeMatching, nodeRules == null ? ImmutableArray<ComparedNodeRule>.Empty : ImmutableArray.CreateRange(nodeRules), sourceRules == null ? ImmutableArray<ComparedSourceRule>.Empty : ImmutableArray.CreateRange(sourceRules), itemKeyRules == null ? ImmutableArray<ItemKeyRule>.Empty : ImmutableArray.CreateRange(itemKeyRules), collectionRules == null ? ImmutableArray<CollectionRule>.Empty : ImmutableArray.CreateRange(collectionRules), normalizationRules == null ? ImmutableArray<NormalizationRule>.Empty : ImmutableArray.CreateRange(normalizationRules), requireCompleteForScope, extensions == null ? ImmutableArray<ExtensionPolicy>.Empty : ImmutableArray.CreateRange(extensions), projectableFrom == null ? ImmutableArray<ContractVersion>.Empty : ImmutableArray.CreateRange(projectableFrom));
     }
 
     private static SemanticComparator Comparator() => new(new ComparisonVocabulary());
@@ -59,7 +60,7 @@ public sealed class SemanticComparatorTests
     [Test]
     public void IdenticalInputsCompareEqualUnderNarrowingRulesAndIdentityNormalization()
     {
-        var profile = Profile(nodeRules: new[] { new ComparedNodeRule("button", ValueArray<string>.From(_source)) }, sourceRules: new[] { new ComparedSourceRule(new StateSourceKey("inventory"), ValueArray<string>.From(_source2)) }, normalizationRules: new[] { new NormalizationRule("nodes/save/attributes/label", NormalizationRule.Identity) }, extensions: new[] { new ExtensionPolicy("futureext", mandatory: false) });
+        var profile = Profile(nodeRules: new[] { new ComparedNodeRule("button", ImmutableArray.CreateRange(_source)) }, sourceRules: new[] { new ComparedSourceRule(new StateSourceKey("inventory"), ImmutableArray.CreateRange(_source2)) }, normalizationRules: new[] { new NormalizationRule("nodes/save/attributes/label", NormalizationRule.Identity) }, extensions: new[] { new ExtensionPolicy("futureext", mandatory: false) });
         var result = Comparator().CompareState(Representative(), Representative(), profile);
         Assert.That(result.Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal));
     }
@@ -156,7 +157,7 @@ public sealed class SemanticComparatorTests
     {
         var left = State(nodes: new[] { Node("save", attributes: new[] { new MaterializedAttribute("label", FieldValue.Of("Save"), false), new MaterializedAttribute("tooltip", FieldValue.Of("old"), false) }) });
         var right = State(nodes: new[] { Node("save", attributes: new[] { new MaterializedAttribute("label", FieldValue.Of("Save"), false), new MaterializedAttribute("tooltip", FieldValue.Of("new"), false) }) });
-        var narrowed = Profile(nodeRules: new[] { new ComparedNodeRule("button", ValueArray<string>.From(_source)) });
+        var narrowed = Profile(nodeRules: new[] { new ComparedNodeRule("button", ImmutableArray.CreateRange(_source)) });
 
         Assert.That(Comparator().CompareState(left, right, narrowed).Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), "the rule excludes the differing tooltip");
         Assert.That(Comparator().CompareState(left, right, Profile()).Outcome, Is.EqualTo(ReplayComparisonOutcome.Diverged), "default-strict compares every field");
@@ -167,7 +168,7 @@ public sealed class SemanticComparatorTests
     {
         var left = State(sources: new[] { Source("inventory", fields: new[] { new NamedField("count", FieldValue.Of(1L)) }), Source("noise", fields: new[] { new NamedField("count", FieldValue.Of(10L)) }) });
         var right = State(sources: new[] { Source("inventory", fields: new[] { new NamedField("count", FieldValue.Of(1L)) }), Source("noise", fields: new[] { new NamedField("count", FieldValue.Of(20L)) }) });
-        var scoped = Profile(sourceRules: new[] { new ComparedSourceRule(new StateSourceKey("inventory"), ValueArray<string>.From(_source2)) });
+        var scoped = Profile(sourceRules: new[] { new ComparedSourceRule(new StateSourceKey("inventory"), ImmutableArray.CreateRange(_source2)) });
 
         Assert.That(Comparator().CompareState(left, right, scoped).Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), "unlisted sources are outside strict scope");
         Assert.That(Comparator().CompareState(left, right, Profile()).Outcome, Is.EqualTo(ReplayComparisonOutcome.Diverged), "default-strict compares every source");
@@ -192,17 +193,17 @@ public sealed class SemanticComparatorTests
         var stale = State(sources: new[] { Source("inventory", omission: CompletenessReason.Stale) });
         var fresh = State(sources: new[] { Source("inventory", fields: new[] { new NamedField("count", FieldValue.Of(1L)) }) });
         var result = Comparator().CompareState(stale, fresh, Profile());
-        Assert.That(result.Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new IncomparableReason("Stale"))));
+        Assert.That(result.Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new OutcomeReason("Stale"))));
 
         var unsupported = State(sources: new[] { Source("inventory", omission: CompletenessReason.UnsupportedContract) });
-        Assert.That(Comparator().CompareState(unsupported, fresh, Profile()).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new IncomparableReason("UnsupportedContract"))));
+        Assert.That(Comparator().CompareState(unsupported, fresh, Profile()).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new OutcomeReason("UnsupportedContract"))));
     }
 
     [Test]
     public void ASourceContractMismatchDiverges()
     {
         var left = State(sources: new[] { Source("inventory", fields: new[] { new NamedField("count", FieldValue.Of(1L)) }) });
-        var right = State(sources: new[] { new MaterializedSource(new StateSourceKey("inventory"), new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(2, 0)), ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(1L)) }), ValueArray<string>.Empty, omission: null) });
+        var right = State(sources: new[] { new MaterializedSource(new StateSourceKey("inventory"), new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(2, 0)), ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(1L)) }), ImmutableArray<string>.Empty, omission: null) });
         var result = Comparator().CompareState(left, right, Profile());
         Assert.That(result.Diff!.Entries[0].DetailCode, Is.EqualTo("ContractMismatch"));
         Assert.That(result.Diff.Entries[0].Recorded, Is.EqualTo("inventory@1.0"));
@@ -233,7 +234,7 @@ public sealed class SemanticComparatorTests
     {
         var profile = Profile(normalizationRules: new[] { new NormalizationRule("nodes/save/attributes/label", "Nope") });
         var result = Comparator().CompareState(WithLabelState("value"), WithLabelState("value"), profile);
-        Assert.That(result.Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new IncomparableReason("UnknownNormalizer"))));
+        Assert.That(result.Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new OutcomeReason("UnknownNormalizer"))));
     }
 
     [Test]
@@ -241,7 +242,7 @@ public sealed class SemanticComparatorTests
     {
         var incomplete = State(completeness: CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("nodes/save"), CompletenessReason.BudgetTruncated) }, maxEntries: 8));
         var result = Comparator().CompareState(incomplete, State(), Profile());
-        Assert.That(result.Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(IncomparableReason.Incompleteness)));
+        Assert.That(result.Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(OutcomeReason.Incompleteness)));
     }
 
     [Test]
@@ -251,29 +252,29 @@ public sealed class SemanticComparatorTests
         var relaxed = Profile(requireCompleteForScope: false);
 
         Assert.That(Comparator().CompareState(State(completeness: Truncated()), State(completeness: Truncated()), relaxed).Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), "unknown is the fourth input at region granularity — coinciding regions compare");
-        Assert.That(Comparator().CompareState(State(completeness: Truncated()), State(), relaxed).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(IncomparableReason.Incompleteness)), "differing unknown regions cannot be told apart from divergence");
+        Assert.That(Comparator().CompareState(State(completeness: Truncated()), State(), relaxed).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(OutcomeReason.Incompleteness)), "differing unknown regions cannot be told apart from divergence");
     }
 
     [Test]
     public void AMandatoryUnknownExtensionIsIncomparable()
     {
         var profile = Profile(extensions: new[] { new ExtensionPolicy("futureext", mandatory: true) });
-        Assert.That(Comparator().CompareState(State(), State(), profile).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(IncomparableReason.UnknownMandatoryExtension)));
+        Assert.That(Comparator().CompareState(State(), State(), profile).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(OutcomeReason.UnknownMandatoryExtension)));
     }
 
     [Test]
     public void UnsupportedMatchingAndRulesAreRefused()
     {
-        Assert.That(Comparator().CompareState(State(), State(), Profile(nodeMatching: "Locator")).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new IncomparableReason("UnsupportedNodeMatching"))));
-        Assert.That(Comparator().CompareState(State(), State(), Profile(itemKeyRules: new[] { new ItemKeyRule("nodes/list/children", "id") })).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new IncomparableReason("UnsupportedProfileRule"))));
-        Assert.That(Comparator().CompareState(State(), State(), Profile(collectionRules: new[] { new CollectionRule("nodes/list/children", CollectionComparison.Ordered) })).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new IncomparableReason("UnsupportedProfileRule"))), "v2.0 has no collection-valued fields: accepting Ordered as a no-op would lie");
-        Assert.That(Comparator().CompareState(State(), State(), Profile(nodeRules: new[] { new ComparedNodeRule("button", ValueArray<string>.From(_source3)) })).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new IncomparableReason("UnsupportedProfileRule"))), "a multi-segment rule path would silently select nothing — refused, never fail-open");
+        Assert.That(Comparator().CompareState(State(), State(), Profile(nodeMatching: "Locator")).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new OutcomeReason("UnsupportedNodeMatching"))));
+        Assert.That(Comparator().CompareState(State(), State(), Profile(itemKeyRules: new[] { new ItemKeyRule("nodes/list/children", "id") })).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new OutcomeReason("UnsupportedProfileRule"))));
+        Assert.That(Comparator().CompareState(State(), State(), Profile(collectionRules: new[] { new CollectionRule("nodes/list/children", CollectionComparison.Ordered) })).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new OutcomeReason("UnsupportedProfileRule"))), "v2.0 has no collection-valued fields: accepting Ordered as a no-op would lie");
+        Assert.That(Comparator().CompareState(State(), State(), Profile(nodeRules: new[] { new ComparedNodeRule("button", ImmutableArray.CreateRange(_source3)) })).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new OutcomeReason("UnsupportedProfileRule"))), "a multi-segment rule path would silently select nothing — refused, never fail-open");
     }
 
     [Test]
     public void AListedSourceAbsentOnBothSidesIsEqualAbsence()
     {
-        var scoped = Profile(sourceRules: new[] { new ComparedSourceRule(new StateSourceKey("inventory"), ValueArray<string>.From(_source2)) });
+        var scoped = Profile(sourceRules: new[] { new ComparedSourceRule(new StateSourceKey("inventory"), ImmutableArray.CreateRange(_source2)) });
         Assert.That(Comparator().CompareState(State(), State(), scoped).Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal));
     }
 
@@ -285,7 +286,7 @@ public sealed class SemanticComparatorTests
         var right = State(nodes: new[] { Node("save", capabilities: new[] { new MaterializedCapability(invoke2, true) }) });
         var result = Comparator().CompareState(left, right, Profile());
         Assert.That(result.Outcome, Is.EqualTo(ReplayComparisonOutcome.Diverged));
-        Assert.That(result.Diff!.Entries.Count, Is.EqualTo(1), "1.0 is missing and 2.0 pairs exactly — id-only pairing would mispair the run");
+        Assert.That(result.Diff!.Entries.Length, Is.EqualTo(1), "1.0 is missing and 2.0 pairs exactly — id-only pairing would mispair the run");
         Assert.That(result.Diff.Entries[0].DetailCode, Is.EqualTo("CapabilityMissing"));
         Assert.That(result.Diff.Entries[0].Recorded, Is.EqualTo("1.0"));
     }
@@ -320,7 +321,7 @@ public sealed class SemanticComparatorTests
         var stale = State(sources: new[] { Source("inventory", omission: CompletenessReason.Stale) }, completeness: WithStaleRegion());
 
         var result = Comparator().CompareState(stale, stale, relaxed);
-        Assert.That(result.Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new IncomparableReason("Stale"))));
+        Assert.That(result.Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new OutcomeReason("Stale"))));
     }
 
     [Test]
@@ -342,7 +343,7 @@ public sealed class SemanticComparatorTests
         var right = State(nodes: new[] { Node("save", capabilities: new[] { new MaterializedCapability(a, true) }) });
 
         var result = Comparator().CompareState(left, right, Profile());
-        Assert.That(result.Diff!.Entries.Count, Is.EqualTo(1), "exactly the one absent capability");
+        Assert.That(result.Diff!.Entries.Length, Is.EqualTo(1), "exactly the one absent capability");
         Assert.That(result.Diff.Entries[0].DetailCode, Is.EqualTo("CapabilityMissing"));
         Assert.That(result.Diff.Entries[0].Path, Is.EqualTo("nodes/save/capabilities/a0"));
     }
@@ -350,15 +351,15 @@ public sealed class SemanticComparatorTests
     [Test]
     public void ADomainMismatchBetweenTheSidesIsIncomparable()
     {
-        var otherDomain = new ObservationMaterialization(new ObservationBasis(new RuntimeIncarnationId("incarnation-1"), new SourceRevision(5), _recordView, new SecurityDomainId("agent-domain"), "root"), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.Empty, CompletenessMap.Complete);
-        Assert.That(Comparator().CompareState(State(), otherDomain, Profile()).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new IncomparableReason("ViewMismatch"))), "different exposures are not the same observation surface");
+        var otherDomain = new ObservationMaterialization(new ObservationBasis(new RuntimeIncarnationId("incarnation-1"), new SourceRevision(5), _recordView, new SecurityDomainId("agent-domain"), "root"), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CompletenessMap.Complete);
+        Assert.That(Comparator().CompareState(State(), otherDomain, Profile()).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new OutcomeReason("ViewMismatch"))), "different exposures are not the same observation surface");
     }
 
     [Test]
     public void ABasisOutsideTheProfileIsIncomparable()
     {
-        var otherView = new ObservationMaterialization(new ObservationBasis(new RuntimeIncarnationId("incarnation-1"), new SourceRevision(5), new ViewContractRef(new ViewContractId("other"), new ContractVersion(1, 0)), _recordDomain, "root"), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.Empty, CompletenessMap.Complete);
-        Assert.That(Comparator().CompareState(otherView, State(), Profile()).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new IncomparableReason("ViewMismatch"))));
+        var otherView = new ObservationMaterialization(new ObservationBasis(new RuntimeIncarnationId("incarnation-1"), new SourceRevision(5), new ViewContractRef(new ViewContractId("other"), new ContractVersion(1, 0)), _recordDomain, "root"), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CompletenessMap.Complete);
+        Assert.That(Comparator().CompareState(otherView, State(), Profile()).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new OutcomeReason("ViewMismatch"))));
     }
 
     [Test]

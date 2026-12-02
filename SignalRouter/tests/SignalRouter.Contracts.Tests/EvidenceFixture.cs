@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 
 namespace SignalRouter.Contracts.Tests;
@@ -17,7 +18,7 @@ internal sealed class EvidenceFixture
 
     internal EvidenceFixture Open()
     {
-        _cuts.Add(new RecordingOpened(NextSequence(), TestData.ComparisonProfile, TestData.RecordView, new RedactionPolicyId("default-redaction"), ValueArray<CompletionBinding>.From(new[] { new CompletionBinding(TestData.Capability, TestData.CompletionProfile) }), ValueArray<StateSourceBinding>.Empty, ValueArray<PredicateContractRef>.From(new[] { TestData.Predicate }), TestData.Incarnation, TestData.Content("base")));
+        _cuts.Add(EvidenceCut.RecordingOpened(NextSequence(), TestData.ComparisonProfile, TestData.RecordView, new RedactionPolicyId("default-redaction"), ImmutableArray.CreateRange(new[] { new CompletionBinding(TestData.Capability, TestData.CompletionProfile) }), ImmutableArray<StateSourceBinding>.Empty, ImmutableArray.CreateRange(new[] { TestData.Predicate }), TestData.Incarnation, TestData.Content("base")));
         return this;
     }
 
@@ -25,49 +26,49 @@ internal sealed class EvidenceFixture
     {
         var logicalOrder = order.HasValue ? new LogicalOrder(order.Value) : new LogicalOrder(_nextLogicalOrder++);
         _logicalOrders[request] = logicalOrder;
-        _cuts.Add(new AdmissionCut(NextSequence(), TestData.Request(request), logicalOrder, TestData.Fingerprint(request), TestData.Invocation(request), TestData.Recorded(request), TestData.KeyedTarget($"key-{request}"), TestData.Envelope(causality)));
+        _cuts.Add(EvidenceCut.AdmissionCut(NextSequence(), TestData.Request(request), logicalOrder, TestData.Fingerprint(request), TestData.Invocation(request), TestData.Recorded(request), TestData.KeyedTarget($"key-{request}"), TestData.Envelope(causality)));
         return this;
     }
 
     internal EvidenceFixture Permit(string request)
     {
         _permits[request] = true;
-        _cuts.Add(new EffectPermit(NextSequence(), TestData.Request(request), OrderOf(request), new SourceRevision(_nextSequence), TestData.Content($"before-{request}"), reusedCheckpointBlob: false));
+        _cuts.Add(EvidenceCut.EffectPermit(NextSequence(), TestData.Request(request), OrderOf(request), new SourceRevision(_nextSequence), TestData.Content($"before-{request}"), reusedCheckpointBlob: false));
         return this;
     }
 
-    internal EvidenceFixture Terminal(string request, InteractionOutcome outcome, RejectionReason? rejectionReason = null, FaultCode? faultCode = null, CancellationPhase? cancellationPhase = null, ValueArray<ContinuationCommitment>? continuations = null)
+    internal EvidenceFixture Terminal(string request, InteractionOutcome outcome, OutcomeReason? rejectionReason = null, OutcomeReason? faultCode = null, CancellationPhase? cancellationPhase = null, ImmutableArray<ContinuationCommitment>? continuations = null)
     {
         var effectPermitted = _permits.ContainsKey(request);
         var cancellation =
             cancellationPhase.HasValue ? TestData.Cancellation(cancellationPhase.Value)
             : outcome == InteractionOutcome.Cancelled ? TestData.Cancellation(effectPermitted ? CancellationPhase.DuringEffect : CancellationPhase.BeforeEffect)
             : null;
-        _cuts.Add(new TerminalCut(NextSequence(), TestData.Request(request), OrderOf(request), outcome, effectPermitted, TestData.Content($"after-{request}"), rejectionReason ?? (outcome == InteractionOutcome.Rejected ? RejectionReason.RequestIdConflict : null), faultCode ?? (outcome == InteractionOutcome.Faulted && effectPermitted ? new FaultCode("AppFault") : null), outcome == InteractionOutcome.Succeeded ? TestData.Completion() : null, postcondition: null, cancellation, continuations));
+        _cuts.Add(EvidenceCut.TerminalCut(NextSequence(), TestData.Request(request), OrderOf(request), outcome, effectPermitted, TestData.Content($"after-{request}"), rejectionReason ?? (outcome == InteractionOutcome.Rejected ? OutcomeReason.RequestIdConflict : null), faultCode ?? (outcome == InteractionOutcome.Faulted && effectPermitted ? new OutcomeReason("AppFault") : null), outcome == InteractionOutcome.Succeeded ? TestData.Completion() : null, postcondition: null, cancellation, continuations));
         return this;
     }
 
     internal EvidenceFixture Barrier(ulong lastKnownCleanCut, ulong firstObservedCut, params string[] contaminatedRequests)
     {
-        _cuts.Add(new ExternalMutationBarrier(NextSequence(), new EvidenceSequence(lastKnownCleanCut), new EvidenceSequence(firstObservedCut), new SourceRevision(_nextSequence), "external-source", ValueArray<RequestId>.From(contaminatedRequests.Select(TestData.Request))));
+        _cuts.Add(EvidenceCut.ExternalMutationBarrier(NextSequence(), new EvidenceSequence(lastKnownCleanCut), new EvidenceSequence(firstObservedCut), new SourceRevision(_nextSequence), "external-source", ImmutableArray.CreateRange(contaminatedRequests.Select(TestData.Request))));
         return this;
     }
 
     internal EvidenceFixture Arm(string operation)
     {
-        _cuts.Add(new PredicateArmed(NextSequence(), TestData.Operation(operation), TestData.Predicate, TestData.Arguments(operation), TestData.Fingerprint(operation), TestData.RecordView, "root", Causality.Root(), new ViewSequence(1)));
+        _cuts.Add(EvidenceCut.PredicateArmed(NextSequence(), TestData.Operation(operation), TestData.Predicate, TestData.Arguments(operation), TestData.Fingerprint(operation), TestData.RecordView, "root", Causality.Root(), new ViewSequence(1)));
         return this;
     }
 
     internal EvidenceFixture Resolve(string operation, PredicateResolution resolution)
     {
-        _cuts.Add(new PredicateResolved(NextSequence(), TestData.Operation(operation), resolution, TestData.Content($"resolved-{operation}"), new ViewSequence(2)));
+        _cuts.Add(EvidenceCut.PredicateResolved(NextSequence(), TestData.Operation(operation), resolution, TestData.Content($"resolved-{operation}"), new ViewSequence(2)));
         return this;
     }
 
     internal EvidenceFixture Assertion(PredicateEvaluationOutcome outcome, string seed = "assertion")
     {
-        _cuts.Add(new AssertionEvaluated(NextSequence(), TestData.Incarnation, new SourceRevision(_nextSequence), TestData.RecordView, stateSourceTableVersion: 1, scope: "root", new SecurityDomainId("record"), TestData.Content($"snapshot-{seed}"), completeForScope: true, TestData.Predicate, TestData.Arguments(seed), ValueArray<ClauseEvaluation>.From(new[] { new ClauseEvaluation("clause-1", "true", outcome.Kind == PredicateEvaluationKind.Satisfied ? "true" : "false") }), outcome, ValueArray<string>.Empty));
+        _cuts.Add(EvidenceCut.AssertionEvaluated(NextSequence(), TestData.Incarnation, new SourceRevision(_nextSequence), TestData.RecordView, stateSourceTableVersion: 1, scope: "root", new SecurityDomainId("record"), TestData.Content($"snapshot-{seed}"), completeForScope: true, TestData.Predicate, TestData.Arguments(seed), ImmutableArray.CreateRange(new[] { new ClauseEvaluation("clause-1", "true", outcome.Kind == PredicateEvaluationKind.Satisfied ? "true" : "false") }), outcome, ImmutableArray<string>.Empty));
         return this;
     }
 
@@ -79,19 +80,19 @@ internal sealed class EvidenceFixture
         {
             switch (cut)
             {
-                case RecordingOpened opened:
+                case EvidenceCut opened when opened.Kind == EvidenceCutKind.RecordingOpened:
                     reachable.Add(opened.BaseSnapshot);
                     break;
-                case EffectPermit permit:
+                case EvidenceCut permit when permit.Kind == EvidenceCutKind.EffectPermit:
                     reachable.Add(permit.BeforeView);
                     break;
-                case TerminalCut terminal:
+                case EvidenceCut terminal when terminal.Kind == EvidenceCutKind.TerminalCut:
                     reachable.Add(terminal.AfterView);
                     break;
-                case PredicateResolved resolved:
+                case EvidenceCut resolved when resolved.Kind == EvidenceCutKind.PredicateResolved:
                     reachable.Add(resolved.WitnessOrFinalObservation);
                     break;
-                case AssertionEvaluated assertion:
+                case EvidenceCut assertion when assertion.Kind == EvidenceCutKind.AssertionEvaluated:
                     reachable.Add(assertion.Snapshot);
                     break;
             }
@@ -107,7 +108,7 @@ internal sealed class EvidenceFixture
             reachable.Add(TestData.Content("surplus-never-referenced"));
         }
 
-        _cuts.Add(new RecordingClosed(NextSequence(), reason ?? RecordingCloseReason.Completed, declaredEventCountOverride ?? _cuts.Count + 1, finalCheckpoint, ValueArray<ContentId>.From(reachable.Distinct())));
+        _cuts.Add(EvidenceCut.RecordingClosed(NextSequence(), reason ?? RecordingCloseReason.Completed, declaredEventCountOverride ?? _cuts.Count + 1, finalCheckpoint, ImmutableArray.CreateRange(reachable.Distinct())));
         return this;
     }
 
@@ -119,11 +120,11 @@ internal sealed class EvidenceFixture
 
     internal LogicalOrder OrderOf(string request) => _logicalOrders.TryGetValue(request, out var order) ? order : new LogicalOrder(_nextLogicalOrder++);
 
-    internal EvidenceSequence SequenceOfPermit(string request) => _cuts.OfType<EffectPermit>().First(cut => cut.RequestId == TestData.Request(request)).Sequence;
+    internal EvidenceSequence SequenceOfPermit(string request) => _cuts.Where(cut => cut.Kind == EvidenceCutKind.EffectPermit).First(cut => cut.RequestId == TestData.Request(request)).Sequence;
 
-    internal EvidenceSequence SequenceOfArmed(string operation) => _cuts.OfType<PredicateArmed>().First(cut => cut.OperationId == TestData.Operation(operation)).Sequence;
+    internal EvidenceSequence SequenceOfArmed(string operation) => _cuts.Where(cut => cut.Kind == EvidenceCutKind.PredicateArmed).First(cut => cut.OperationId == TestData.Operation(operation)).Sequence;
 
-    internal ArtifactFacts Build(bool baseSnapshotDurable = true, bool externalIntegrityFailure = false) => new(baseSnapshotDurable, ValueArray<EvidenceCut>.From(_cuts), externalIntegrityFailure);
+    internal ArtifactFacts Build(bool baseSnapshotDurable = true, bool externalIntegrityFailure = false) => new(baseSnapshotDurable, ImmutableArray.CreateRange(_cuts), externalIntegrityFailure);
 
     private EvidenceSequence NextSequence() => new(_nextSequence++);
 }
