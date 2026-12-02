@@ -1,0 +1,1 @@
+{"dependencies":{"com.cysharp.r3":"1.3.1","com.dreamingdog0529.debug-contracts":"0.2.0","com.unity.ugui":"2.5.0"},"description":"デバッグ状態と操作要素をゲーム内のパネルに表示するパッケージ","displayName":"DebugContracts UI for Unity","name":"com.dreamingdog0529.debug-contracts.ui","unity":"6000.0","version":"0.1.0"}

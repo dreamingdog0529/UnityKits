@@ -81,6 +81,12 @@ NuGet は `MasterSheet.Core`（必須）と、使うストアに合わせて `Ma
 
 System.Text.Json 8.0.5（NuGet）を、プロジェクトを開く前に NuGetForUnity で復元しておく必要があります。
 
+登録済みの状態と操作要素をゲーム内のパネルで表示・操作するためのビューア（別パッケージ `com.dreamingdog0529.debug-contracts.ui`）も用意しています。
+
+```json
+"com.dreamingdog0529.debug-contracts.ui": "https://github.com/dreamingdog0529/UnityKits.git?path=/DebugContracts/src/DebugContracts.Unity/Assets/DebugContracts.UI"
+```
+
 ## EaseChain（0.1.0）
 
 値を時間で動かすための、小さなトゥイーンライブラリです。

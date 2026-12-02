@@ -4,6 +4,7 @@
     "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask",
     "com.dreamingdog0529.assets": "file:../../Assets/src/Assets.Unity/Assets/UnityKits.Assets",
     "com.dreamingdog0529.debug-contracts": "file:../../DebugContracts/src/DebugContracts.Unity/Assets/DebugContracts.Unity",
+    "com.dreamingdog0529.debug-contracts.ui": "file:../../DebugContracts/src/DebugContracts.Unity/Assets/DebugContracts.UI",
     "com.dreamingdog0529.easechain": "file:../../EaseChain/src/EaseChain.Unity/Assets/EaseChain.Unity",
     "com.dreamingdog0529.foundation": "file:../../Foundation/src/Foundation.Unity/Assets/Foundation",
     "com.dreamingdog0529.logging": "file:../../Logging/src/Logging.Unity/Assets/Logging",
@@ -60,6 +61,7 @@
   "testables": [
     "com.dreamingdog0529.assets",
     "com.dreamingdog0529.debug-contracts",
+    "com.dreamingdog0529.debug-contracts.ui",
     "com.dreamingdog0529.easechain",
     "com.dreamingdog0529.foundation",
     "com.dreamingdog0529.logging",
