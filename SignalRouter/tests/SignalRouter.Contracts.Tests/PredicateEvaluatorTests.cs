@@ -36,12 +36,10 @@ public sealed class PredicateEvaluatorTests
     {
         var lookup = new FakeObservationLookup().WithValue(Label, FieldValue.Null);
 
-        // Null のケースです。値なしで存在していて、等しさは false、不等しさは true です。
         Assert.That(Evaluate(lookup, new ComparisonExpression(new FieldPath(Label), ComparisonOperator.Eq, PredicateOperand.Of("x"))), Is.EqualTo(PredicateEvaluationOutcome.False));
         Assert.That(Evaluate(lookup, new ComparisonExpression(new FieldPath(Label), ComparisonOperator.Ne, PredicateOperand.Of("x"))), Is.EqualTo(PredicateEvaluationOutcome.Satisfied));
         Assert.That(Evaluate(lookup, new ExistsExpression(new FieldPath(Label))), Is.EqualTo(PredicateEvaluationOutcome.False));
 
-        // 不在のケースです。不在の経路を通して、同じ比較の動きになります。
         Assert.That(Evaluate(lookup, new ComparisonExpression(new FieldPath("nodes/other/attributes/x"), ComparisonOperator.Eq, PredicateOperand.Of("x"))), Is.EqualTo(PredicateEvaluationOutcome.False));
         Assert.That(Evaluate(lookup, new ExistsExpression(new FieldPath("nodes/other/attributes/x"))), Is.EqualTo(PredicateEvaluationOutcome.False));
     }
@@ -49,8 +47,6 @@ public sealed class PredicateEvaluatorTests
     [Test]
     public void HiddenValuesNeverEvaluateFalse()
     {
-        // verification.md §2.3 のとおりです。「呼び出し側が読む資格のない値との比較は、
-        // Unevaluable(Redacted) で、False には決してなりません」。
         var lookup = new FakeObservationLookup().With(Label, FieldLookup.Redacted).With(Enabled, FieldLookup.OutOfScope).With("sources/inventory/count", FieldLookup.Incomplete(CompletenessReason.SourceUnavailable));
 
         Assert.That(Evaluate(lookup, new ComparisonExpression(new FieldPath(Label), ComparisonOperator.Eq, PredicateOperand.Of("secret-guess"))), Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.Redacted)));
@@ -68,7 +64,6 @@ public sealed class PredicateEvaluatorTests
     [Test]
     public void CompositionIsThreeValued()
     {
-        // verification.md §2.3 の組み立ての表です。
         var lookup = new FakeObservationLookup().WithValue(Label, FieldValue.Of("Save")).With(Enabled, FieldLookup.Redacted);
 
         PredicateExpression trueLeaf = new ExistsExpression(new FieldPath(Label));
@@ -81,7 +76,6 @@ public sealed class PredicateEvaluatorTests
         Assert.That(Evaluate(lookup, new BooleanExpression(BooleanOperator.Or, ValueArray<PredicateExpression>.From(new[] { falseLeaf, hiddenLeaf }))), Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.Redacted)), "False OR Unevaluable = Unevaluable");
         Assert.That(Evaluate(lookup, new NotExpression(hiddenLeaf)), Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(UnevaluableReason.Redacted)), "NOT Unevaluable = Unevaluable");
 
-        // 交換性です。被演算子の順番で答えが変わることはありません。
         Assert.That(Evaluate(lookup, new BooleanExpression(BooleanOperator.And, ValueArray<PredicateExpression>.From(new[] { hiddenLeaf, falseLeaf }))), Is.EqualTo(PredicateEvaluationOutcome.False));
     }
 

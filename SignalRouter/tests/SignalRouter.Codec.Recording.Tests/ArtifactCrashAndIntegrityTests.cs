@@ -10,12 +10,8 @@ public sealed class ArtifactCrashAndIntegrityTests
     [Test]
     public void TheWriterEmitsStandardCrc32C()
     {
-        // 独立したビット単位の実装そのものも、標準のチェックベクターに固定してあります
-        // （"123456789" → 0xE3069283）…
         Assert.That(IndependentCrc32C(System.Text.Encoding.ASCII.GetBytes("123456789")), Is.EqualTo(0xE3069283u));
 
-        // …そして、ライターが出した CRC の項目は、本物の記録の kind ‖ length ‖ payload に
-        // 対して、それと一致しないといけません。
         var store = new MemoryArtifactStore();
         using (var writer = new ArtifactWriter(store.Create("crc")))
         {
@@ -24,8 +20,6 @@ public sealed class ArtifactCrashAndIntegrityTests
         }
 
         var bytes = store.ReadAll("crc", ArtifactRoundTripTests._limits.MaxArtifactBytes);
-        // 記録の領域です。ヘッダーのあと全部で、記録は 4 バイトの CRC とコミットバイトで
-        // 終わります。
         var recordStart = FindRecordStart(bytes);
         var crcOffset = bytes.Length - 5;
         var emitted = ((uint)bytes[crcOffset] << 24) | ((uint)bytes[crcOffset + 1] << 16) | ((uint)bytes[crcOffset + 2] << 8) | bytes[crcOffset + 3];
@@ -37,9 +31,6 @@ public sealed class ArtifactCrashAndIntegrityTests
 
     private static int FindRecordStart(byte[] artifact)
     {
-        // ヘッダーは magic(4) + varuint の major + varuint の minor + フレームされた文字列です。
-        // 最初の記録は EvidenceCut の種別バイト（0x01）で始まります。バージョンのあとの2つの
-        // フレームされた文字列をパースして、その場所を見つけます。
         var position = 4;
         position++; // major です（このテストでは1バイトの varuint です）
         position++; // minor です
@@ -75,8 +66,6 @@ public sealed class ArtifactCrashAndIntegrityTests
         var intact = ArtifactReader.Read(bytes, ArtifactRoundTripTests._limits);
         Assert.That(intact.Cuts.Count, Is.EqualTo(5));
 
-        // 最後の記録がどこから始まるかを見つけます。だんだん長い前半部分を読んでいくと、
-        // カットの件数が 5 になるのは、全部の長さのときだけです。
         for (var length = bytes.Length - 1; length > 0; length--)
         {
             var truncatedBytes = new byte[length];
@@ -88,15 +77,10 @@ public sealed class ArtifactCrashAndIntegrityTests
             }
             catch (RecordingFormatException)
             {
-                // 例外になってよいのは、ヘッダー自体の中での切り捨てだけです。そのような入力は、
-                // そもそもアーティファクトではありません。
                 Assert.That(length, Is.LessThan(32), "record-region truncation must not throw");
                 continue;
             }
 
-            // 記録の境界にちょうど落ちた切り捨ては、設計としてフレーミングからは見えません。
-            // 代わりに分類がそれを捉えます。アーティファクトは、検出できる形でちぎれているか、
-            // 検出できる形で Completed ではないかのどちらかです。
             Assert.That(result.Cuts.Count, Is.LessThanOrEqualTo(5));
             if (!result.TruncatedTail)
             {
@@ -111,7 +95,6 @@ public sealed class ArtifactCrashAndIntegrityTests
         var store = new MemoryArtifactStore();
         var (bytes, _, _) = ArtifactRoundTripTests.BuildCompleteArtifact(store);
 
-        // 最後の記録のペイロード領域の中の1バイトを反転させます。
         var corrupted = new byte[bytes.Length];
         Array.Copy(bytes, corrupted, bytes.Length);
         corrupted[bytes.Length - 10] ^= 0xFF;
@@ -128,7 +111,6 @@ public sealed class ArtifactCrashAndIntegrityTests
         using (var writer = new ArtifactWriter(store.Create("bad-blob")))
         {
             writer.WriteHeader("bad-blob", ArtifactRoundTripTests._incarnation);
-            // ダイジェストがペイロードと合わない ContentId のケースです。
             var lyingId = new ContentId("sha256", 1, DigestValue.From(new byte[32]));
             writer.AppendBlob(lyingId, new byte[] { 1, 2, 3 });
         }

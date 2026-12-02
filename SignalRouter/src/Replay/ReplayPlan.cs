@@ -17,8 +17,7 @@ namespace SignalRouter.Replay
         {
             if (provenance != ArtifactProvenance.Trusted && provenance != ArtifactProvenance.Untrusted)
             {
-                // 閉じる側に倒します。未定義の出所 (逆シリアル化された設定) が
-                // 信頼された経路に乗ることがあってはいけません。
+                // 閉じる側に倒す。逆シリアル化された設定から来た未定義の出所が、信頼された経路に乗らないようにするため
                 throw new ArgumentOutOfRangeException(nameof(provenance));
             }
 

@@ -108,9 +108,6 @@ public sealed class ReferenceAdapterConformanceTests
     [Test]
     public void AnUnsupportedCapabilityContractIsRefusedAtAdoption()
     {
-        // 起動の時点で知っている能力は宣言された2つだけなので、宣言されていないものは
-        // 受け付けで拒否されます。観測の上では、能力がないのと同じです
-        // （guarantees.md §3.5）。
         var host = ReferenceAdapterHost.Create();
         try
         {

@@ -41,8 +41,6 @@ public sealed class RecordObservationServicesTests
         Assert.That(first!.Snapshot.IsAddressed, Is.True);
         Assert.That(first.Canonical.Length, Is.GreaterThan(0));
 
-        // リビジョンが動いたケースです。古くなった期待基準は不一致と答えます。違うリビジョンの
-        // マテリアライゼーションが黙って返ってくることはありません。
         fixture.PublishInventory(1);
         fixture.PumpUntilIdle();
         Assert.That(services.TryMaterializeView(_recordView, "root", first.Snapshot.Basis.Revision, out var stale, out var staleMismatch), Is.False);
@@ -64,9 +62,6 @@ public sealed class RecordObservationServicesTests
     [Test]
     public void PinnedSnapshotsAreAddressedWhenTheCodecIsPresent()
     {
-        // codex のレビューで見つかったケースです。ふつうのスナップショットの経路では、その操作のリースの
-        // もとで、エンコードして、保持して、ピン留めしないといけません。コーデックがある構成こそが、
-        // アドレスつきのスナップショットを作るためのものだからです。
         var agentView = new ViewContractRef(new ViewContractId("agent-standard"), new ContractVersion(1, 0));
         var fixture = new KernelFixture(codec: new TestCanonicalStateCodec(), start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(agentView, ViewFamily.Agent, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
@@ -97,11 +92,6 @@ public sealed class RecordObservationServicesTests
     [Test]
     public void ReleasingARecordingFreesOnlyItsOwnLeases()
     {
-        // ReleaseOwner は今は
-        // ストア全体の走査ではなく、owner から lease への逆引きインデックスで動いています。
-        // ここでは、そのインデックスが守らないといけない、外から見えるリースの意味を固定します。
-        // 解放すると、解放した本人のピンだけが外れて、別の人の証拠のピンは追い出しを
-        // 引き続き止めてくれます。
         var fixture = BuildWithRecordView(new TestCanonicalStateCodec(), stateStoreMaxTotalBytes: 700);
         fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of(new string('x', 400)), Sensitivity.Standard) }), observer: null);
         fixture.PumpUntilIdle();
@@ -120,7 +110,6 @@ public sealed class RecordObservationServicesTests
         services.ReleaseRecording(older);
         Assert.That(services.TryLease(second!, newer), Is.EqualTo(LeaseAnswer.Retained), "the released recording's blob is evictable, so the new lease fits");
 
-        // リースがもう残っていない人を解放しても、何も起きません。障害にはなりません。
         services.ReleaseRecording(older);
     }
 
@@ -137,9 +126,6 @@ public sealed class RecordObservationServicesTests
     [Test]
     public void DiagnosticRetentionNeverFailsAnEvidenceLease()
     {
-        // タイムラインのチェックポイントと新しい証拠 blob が同時には入らない大きさにストアを設定します。
-        // そのときリースは、診断用のピンを追い出して、うまくいかないといけません
-        // （observation-state.md §5.1）。
         var fixture = BuildWithRecordView(new TestCanonicalStateCodec(), stateStoreMaxTotalBytes: 700);
         fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of(new string('x', 400)), Sensitivity.Standard) }), observer: null);
         fixture.PumpUntilIdle();
@@ -170,7 +156,6 @@ public sealed class RecordObservationServicesTests
         var label = after!.Materialization.Nodes.Single(node => node.Key.Value == "save").Attributes.Single(attribute => attribute.Name == "label");
         Assert.That(label.Value, Is.EqualTo(FieldValue.Of("Saved")));
 
-        // あとからの変更で、保持している基準が乱されることはありません。
         fixture.PublishInventory(9);
         fixture.Pump();
         services.TryGetAfterMaterialization(new RequestId("r1"), out var unchanged);
@@ -185,8 +170,6 @@ public sealed class RecordObservationServicesTests
     [Test]
     public void ZeroEffectTerminalsCarryAnAfterBasisToo()
     {
-        // 事前条件で拒否されたものは Observing に入りませんが、E4 はどれも記録ビュー側の
-        // after を持っています（guarantees.md §5.4、kernel-execution.md §5）。
         var failingPrecondition = new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("NeverThisValue"))) }));
         var coordinator = new ScriptedCoordinator { TerminalAnswer = EvidenceReadiness.Pending };
         var fixture = new KernelFixture(codec: new TestCanonicalStateCodec(), invokePrecondition: failingPrecondition, coordinator: coordinator, start: false);

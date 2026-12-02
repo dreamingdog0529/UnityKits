@@ -3,11 +3,7 @@ using SignalRouter.Contracts;
 
 namespace SignalRouter.Comparison
 {
-    /// <summary>
-    /// プロファイル解決の答えです。有効なドキュメントか、それが存在しない理由を表す
-    /// Incomparable の理由のどちらかを持ちます。わざと比較結果とは別にしています。
-    /// 解決できたことは、状態の比較が Equal と答えたこととは違うからです。
-    /// </summary>
+    // プロファイル解決の答えは比較結果とは別にする。解決できたことは、状態の比較がEqualと答えたこととは違うため
     public sealed class ProfileResolution
     {
         private ProfileResolution(ReplayComparisonProfile? effective, IncomparableReason? incomparableReason)
@@ -56,9 +52,6 @@ namespace SignalRouter.Comparison
                 return ProfileResolution.Resolved(recorded);
             }
 
-            // 移行できるのは、射影可能と宣言された古いバージョンだけです。
-            // それ以外、つまり新しいものや、古くても宣言されていないものは、
-            // そのまま未対応として扱います。
             var declared = false;
             for (var index = 0; index < supported.ProjectableFromVersions.Count; index++)
             {
@@ -76,16 +69,12 @@ namespace SignalRouter.Comparison
 
             if (!vocabulary.TryGetMigration(recorded.Reference, out var migration))
             {
-                // 射影可能とは宣言されているのに射影が登録されていません。
-                // 共通の比較プロファイルが存在しない状態です (guarantees.md §3.5)。
                 return ProfileResolution.Incomparable(IncomparableReason.MissingMigration);
             }
 
             var projected = migration.Project(recorded);
             if (projected == null || !projected.Reference.Equals(supported.Reference))
             {
-                // 違うバージョンを返す射影は登録側のバグです。同じく正直に
-                // 断る形で表に出します。推測でごまかすことはしません。
                 return ProfileResolution.Incomparable(IncomparableReason.MissingMigration);
             }
 

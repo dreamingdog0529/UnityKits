@@ -26,10 +26,6 @@ namespace SignalRouter.Codec.Shared
             _written = 0;
             if (rented != null)
             {
-                // 正規ペイロードは秘匿情報を除いた後のものですが、ドメインごとに
-                // 分かれています（observation-state.md §5）。バッファーがプロセス全体の
-                // プールに戻る前に、書き込んだ範囲を消しておきますので、後から借りた側が
-                // 別のドメインの正規バイト列を読めてしまうことはありません（ADR 0013）。
                 Array.Clear(rented, 0, used);
                 ArrayPool<byte>.Shared.Return(rented);
             }
@@ -37,7 +33,7 @@ namespace SignalRouter.Codec.Shared
 
         private void Ensure(int additional)
         {
-            // checked にしています。サイズが回り込んでしまったときは、拡張を飛ばさず、はっきり失敗させます。
+            // checkedにする。サイズが回り込んだとき、拡張を飛ばさずはっきり失敗させるため
             var required = checked(_written + additional);
             if (required <= _buffer.Length)
             {
@@ -46,7 +42,7 @@ namespace SignalRouter.Codec.Shared
 
             var grown = ArrayPool<byte>.Shared.Rent(Math.Max(required, _buffer.Length * 2));
             _buffer.AsSpan(0, _written).CopyTo(grown);
-            Array.Clear(_buffer, 0, _written); // ドメインごとのバイト列が、読める形でプールに戻らないようにします
+            Array.Clear(_buffer, 0, _written); // ドメインごとのバイト列が読める形でプールに戻らないよう消す
             ArrayPool<byte>.Shared.Return(_buffer);
             _buffer = grown;
         }
@@ -100,8 +96,6 @@ namespace SignalRouter.Codec.Shared
             }
             catch (EncoderFallbackException exception)
             {
-                // Contracts の層は、対になっていないサロゲートを生成の時点で断ります。
-                // ここまで来たということは、固められていない入力が来たということです。
                 throw new ArgumentException("Canonical text must be a well-formed Unicode scalar sequence.", exception);
             }
 

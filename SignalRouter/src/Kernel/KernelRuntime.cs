@@ -13,15 +13,11 @@ namespace SignalRouter.Kernel
     {
         private const string KernelViewId = "kernel-raw";
 
-        // このカーネルではコントラクトの登録はブートストラップのときだけなので、
-        // 状態ソースの表のバージョンは、インカーネーションの間ずっと固定です
-        // （SnapshotCatalog と、すべての E8 のカットは、作りからして一致します）。
         private const int BootstrapStateSourceTableVersion = 1;
 
-        // カーネルが決めた、許可証より前のキャンセルの処分です（ADR 0015）。
         private const string PreEffectDisposition = "PreEffect";
 
-        // キャッシュしています。EventKind の構築は、アクセスのたびに検証するためです（performance track D1a）。
+        // EventKindはキャッシュする。構築はアクセスのたびに検証するため
         private static readonly EventKind _recordingLifecycleKind = new EventKind("RecordingLifecycle");
 
         private static readonly Action<ILogger, string, Exception?> _codecFailure = LoggerMessage.Define<string>(LogLevel.Error, new EventId(3, "Error"), "{Message}");
@@ -56,17 +52,10 @@ namespace SignalRouter.Kernel
         private readonly List<Interaction> _committingEvidence = new List<Interaction>();
         private readonly Dictionary<OperationId, WaitEntry> _waits = new Dictionary<OperationId, WaitEntry>();
 
-        // セットされた待機のタイムアウトの順序です。期限が来たエントリは、ポンプごとの
-        // 走査ではなく O(log n) で取り出せますし、どの解決の経路も自分のエントリを
-        // 本当に取り除くので、タイムアウトなしでセットされた待機がトゥームストーンとして
-        // 残ることは決してありません（performance-track finding A4）。
         private readonly DeadlineIndex<OperationId> _waitDeadlines = new DeadlineIndex<OperationId>();
 
         private Interaction? _active;
 
-        // FIFO です。複数の受理が同時に E2 の Pending で止まることがあります（止まった
-        // 人間の提出と継続の子、閉じるフェンスの吸い上げ）。スロットが1つだけだと、
-        // 前のものが黙って上書きされてしまいます。
         private readonly Queue<SubmissionMessage> _stalledAdmissions = new Queue<SubmissionMessage>();
         private bool _started;
         private readonly ProjectionScratch _projectionScratch = new ProjectionScratch();
@@ -96,9 +85,6 @@ namespace SignalRouter.Kernel
         private volatile bool _executingEffect;
         private readonly bool _coordinatorIsNoOp;
 
-        // 記録のライフサイクルです（ADR 0015）。カーネルがフェンスと所属の真実を持ち、
-        // コーディネーターが永続化を持ちます。注入されたコーディネーターに記録の窓口が
-        // ないときは Null です。
         private readonly IRecordingCoordinator? _recordingCoordinator;
         private RecordingPhase _recordingPhase;
         private OperationId _recordingOperation;
@@ -109,14 +95,6 @@ namespace SignalRouter.Kernel
         private RecordingCloseReason _pendingCloseReason;
         private long _recordingCounter;
 
-        // E5/E6/E8 の義務のキューです。厳密な FIFO で、再試行は先頭だけなので、
-        // 成果物のストリームの順序は、作られた順序と一致します。解決のカットが、
-        // セットされたカットより前に永続化されることは決してありません（reader rule R1）。
-        // また、外部の変更のあとに作られた証拠は、そのバリアの後ろに残ります。
-        // 外部の変更は、他の証拠が間に入るまで、キューの末尾のバリアにまとめられます
-        // （ADR 0015。guarantees.md §5.5 は、点ではなく区間を記録します）。Pending の
-        // 答えは、先頭をターンをまたいで留めたままにします。一時的なシンクの圧迫で
-        // 悪くなるのは遅さだけで、成果物は悪くなりません。
         private readonly List<object> _recordingEvidenceQueue = new List<object>();
         private ulong _recordingViewSequence;
 
@@ -135,9 +113,6 @@ namespace SignalRouter.Kernel
             this._options = options ?? throw new ArgumentNullException(nameof(options));
             _logger = logger ?? NullLogger<KernelRuntime>.Instance;
             _coordinator = evidenceCoordinator ?? NoOpEvidenceCoordinator.Instance;
-            // 明示的な何もしない実装では、すべての義務が空なので、カーネルは受理の証拠
-            // （記録された引数の射影を含みます）を作ること自体をまるごと省きます。
-            // 記録がオフの受理で、新しく払うものは何もありません。
             _coordinatorIsNoOp = ReferenceEquals(_coordinator, NoOpEvidenceCoordinator.Instance);
             _recordingCoordinator = _coordinator as IRecordingCoordinator;
             _mailbox = new Mailbox(options);
@@ -190,14 +165,10 @@ namespace SignalRouter.Kernel
             _executor = effectExecutor ?? throw new ArgumentNullException(nameof(effectExecutor));
             _executor.Attach(Completions);
 
-            // ソースの登録はブートストラップのときだけなので、ファミリーごとの
-            // サンプリング公開の答えは、ここから先は凍結されます。セットされた待機の
-            // たびにレジストリを走査し直すのではなく、キャッシュします（review finding on P1d）。
+            // サンプリング公開の答えはキャッシュする。セットされた待機のたびにレジストリを走査し直さないため
             _sampledVisibleToAgent = _sourceTable.HasSampledVisibleTo(ViewFamily.Agent);
             _sampledVisibleToRecord = _sourceTable.HasSampledVisibleTo(ViewFamily.Record);
 
-            // 組み立ての継ぎ目です（ADR 0015）。コーディネーターは、ポンプスレッドの
-            // 観測サービスを、どのコールバックよりも前に、ちょうど1回だけ受け取ります。
             _recordingCoordinator?.Bind(RecordObservation);
             _started = true;
         }
@@ -224,11 +195,6 @@ namespace SignalRouter.Kernel
 
                 if (!_tornDown)
                 {
-                    // ステータスのスナップショットは、変わったときにだけ公開し直します。受理、
-                    // 終端のコミット、撤収は、それぞれの変更の場所で公開しますし、保持期間の
-                    // 期限切れは、エントリを実際に取り除いたときにちょうどここで公開します。
-                    // 静かなポンプは何も作り直しません。アイドル時のコストが、保持している
-                    // 終端の数に比例しなくなります（performance-track finding A1）。
                     if (_recoveryIndex.ExpireTerminals(_currentLogicalNow))
                     {
                         PublishStatus();
@@ -264,9 +230,6 @@ namespace SignalRouter.Kernel
 
         private bool RunOneTurn()
         {
-            // 先送りされたスナップショットは、新しく引き受けた制御の仕事の前に、新しい
-            // ポンプの予算に対して再開します。古い順に、ポンプごとに1回なので、制御の
-            // トラフィックが続いても、それが飢えることは決してありません（ADR 0011）。
             if (!_tornDown && !_deferredSnapshotServed && _deferredSnapshots.Count > 0)
             {
                 _deferredSnapshotServed = true;
@@ -292,8 +255,6 @@ namespace SignalRouter.Kernel
 
             if (_tornDown)
             {
-                // インカーネーションは終わりました。古い提出にはフェンスをかけ、古い
-                // 公開は落とします。必ず、明示的な答えかトレースと一緒にです。
                 if (_mailbox.TryDequeueSubmission(out var staleSubmission))
                 {
                     Reject(staleSubmission.Submission, RejectionReason.IncarnationMismatch);
@@ -309,10 +270,6 @@ namespace SignalRouter.Kernel
                 return false;
             }
 
-            // ソースの公開も変更です。フェンスの間はずっと凍結されたままになります。
-            // とくに重要なのは Committing のフェーズの間です。基盤／最終のスナップショットが
-            // 固定されたあと、E1/E7 が永続化される前にリビジョンが進んでしまうと、
-            // 線形化のカットが無効になってしまいます。
             if (_recordingPhase == RecordingPhase.NotRecording || _recordingPhase == RecordingPhase.Active)
             {
                 if (_mailbox.TryDequeuePublication(out var publication))
@@ -322,10 +279,6 @@ namespace SignalRouter.Kernel
                 }
             }
 
-            // 証拠のキューは、キューに入っていないカットを追加できるターンの行動より前に
-            // 吸い上げられます。変更とそのバリアの間に受理や効果のカットがコミットされると、
-            // 汚染より前だったと誤って読めてしまいます。公開はこの地点より上で取り出される
-            // ので、公開の集中は、キューの末尾のバリアにまとめられ続けます。
             if (TryProgressRecordingEvidence())
             {
                 return true;
@@ -333,18 +286,11 @@ namespace SignalRouter.Kernel
 
             if (_recordingEvidenceQueue.Count > 0)
             {
-                // 先頭が、Pending というシンクの答えで留まっています。変更レーン
-                // （受理と効果のステップ）はその後ろで待つので、E2/E3/E4 のカットが、
-                // キューに入った義務を追い越すことはありません。制御レーンは流れ続けます。
-                // ProcessControl をご覧ください。
                 return false;
             }
 
             if (_stalledAdmissions.Count > 0)
             {
-                // 先頭だけの再試行で、受理の順序が保たれます。あとの足止め（と、メールボックスへの
-                // 新しい提出はすべて）は、いちばん古いものの後ろで待ちます。フェンスより前の
-                // 足止めはフェンスのメンバーで、吸い上げが続きます。
                 if (ProcessSubmission(_stalledAdmissions.Peek()))
                 {
                     _stalledAdmissions.Dequeue();
@@ -353,8 +299,6 @@ namespace SignalRouter.Kernel
                 return true;
             }
 
-            // 記録のフェンスは、専用の受理の凍結です（ADR 0015）。開く／閉じる吸い上げの
-            // 間、新しい変更はメールボックスで待ちます。拒否ではなく、保持です。
             if (_recordingPhase == RecordingPhase.NotRecording || _recordingPhase == RecordingPhase.Active)
             {
                 if (_mailbox.TryDequeueSubmission(out var submission))
@@ -408,11 +352,7 @@ namespace SignalRouter.Kernel
         private PumpReport BuildReport(int turns)
         {
             var awaitingCompletion = _active != null && _active.State == InteractionState.WaitingCompletion;
-            // 3つの深さすべてについて、ロックの取得は1回です（以前はそれぞれ2回ずつ
-            // 読んでいて、ポンプごとにロックの往復が6回ありました）。
             _mailbox.ReadDepths(out var controlDepth, out var publicationDepth, out var submissionDepth);
-            // アダプターでブロックされたレーンがあると、キューに入った変更の仕事は
-            // 処理できなくなります。報告が、それ以外だと主張することは決してありません。
             var workRemaining = controlDepth > 0 || submissionDepth > 0 || (!_tornDown && (publicationDepth > 0 || _stalledAdmissions.Count > 0 || _committingEvidence.Count > 0 || _recordingEvidenceQueue.Count > 0 || _deferredSnapshots.Count > 0 || (_recordingPhase != RecordingPhase.NotRecording && _recordingPhase != RecordingPhase.Active) || (_recordingPhase == RecordingPhase.Active && _recordingCoordinator!.CloseRequested.HasValue) || (!awaitingCompletion && (_admitted.Count > 0 || _active != null))));
             return new PumpReport(turns, workRemaining, controlDepth, publicationDepth, submissionDepth, awaitingCompletion, awaitingFramePhase: null);
         }
@@ -426,8 +366,6 @@ namespace SignalRouter.Kernel
                 return true;
             }
 
-            // このプリンシパルについて対象を解決します。登録されていないもの、解決できないもの、
-            // 公開されていないものは、同じように答えます（guarantees.md §3.5）。
             if (!_options.TryResolveDomain(submission.Envelope.Principal, out var domain) || !TryResolveVisibleTarget(submission.Target, domain, out var record))
             {
                 Reject(submission, RejectionReason.TargetNotFound);
@@ -436,8 +374,6 @@ namespace SignalRouter.Kernel
 
             if (!_capabilityContracts.TryGetValue(submission.Capability, out var descriptor) || !record.Availability.ContainsKey(submission.Capability))
             {
-                // 見えているノードに対する、宣言されていない、登録されていない、公開されて
-                // いないケイパビリティは、1つのコードにまとまります（guarantees.md §3.5）。
                 Reject(submission, RejectionReason.CapabilityUnavailable);
                 return true;
             }
@@ -453,13 +389,8 @@ namespace SignalRouter.Kernel
                 return true;
             }
 
-            // 記録を開くときのポリシーです（ADR 0015、guarantees.md §5.2）。厳密な記録では、
-            // AuthorKey で解決できる対象が必要で、E2 の前に拒否されます。コーディネーターが
-            // 証拠の答えを通してこの拒否を作ることはできません。
             if ((_recordingPhase == RecordingPhase.Active || _recordingPhase == RecordingPhase.ClosingDraining) && _recordingCoordinator!.AdmissionPolicy == RecordingAdmissionPolicy.RefuseUnkeyedTargets && record.Registration.AuthorKey == null)
             {
-                // ClosingDraining も含みます。フェンスのメンバーの継続は、閉じる間に受理され、
-                // 成果物のメンバーでもあります。
                 Reject(submission, new RejectionReason("UnkeyedTarget"));
                 return true;
             }
@@ -475,7 +406,6 @@ namespace SignalRouter.Kernel
                 return true;
             }
 
-            // （incarnation、RequestId）による重複判定です。フィンガープリントの検証付きです。
             if (_recoveryIndex.TryGetPending(submission.Request, out var pendingEntry))
             {
                 if (pendingEntry.Fingerprint.Equals(canonical.Fingerprint))
@@ -515,13 +445,10 @@ namespace SignalRouter.Kernel
             var order = new LogicalOrder(_logicalOrderCounter + 1);
             if (!_coordinatorIsNoOp)
             {
-                // ここで射影が投げることはありません。Canonicalize が、上で同じペイロードを
-                // 同じスキーマに対して検証済みだからです。
                 var recorded = InvocationCanonicalizer.Project(submission.Capability, submission.Payload, descriptor.Arguments, _options.RedactionKey);
                 switch (_coordinator.PrepareAdmissionEvidence(new AdmissionEvidence(submission.Request, order, canonical.Fingerprint, invocation, recorded, resolvedTarget, submission.Envelope)))
                 {
                     case EvidenceReadiness.Pending:
-                        // 呼び出し側がメッセージを留めます。先頭から再試行されます。
                         return false;
                     case EvidenceReadiness.Fault:
                         Reject(submission, new RejectionReason("EvidenceUnavailable"));
@@ -534,8 +461,6 @@ namespace SignalRouter.Kernel
             var interaction = new Interaction(submission.Request, order, canonical.Fingerprint, invocation, submission.Payload, submission.Envelope, domain, record.Reference, descriptor);
             if (message.CancelRequested)
             {
-                // この受理が E2 の Pending で止まっている間に届いたキャンセルは、通常の
-                // BeforeEffect のキャンセルとして扱います。
                 interaction.CancellationRequested = true;
                 interaction.CancelRequestedOrder = order;
             }
@@ -604,7 +529,7 @@ namespace SignalRouter.Kernel
                 return true;
             }
 
-            // 解決し直します。キューに入っている間にノードが変わっているかもしれないからです。
+            // 解決し直す。キューに入っている間にノードが変わっているかもしれないため
             if (!_nodeStore.TryResolveLive(interaction.Target, out var record) || !record.Registration.Exposure.IsVisibleTo(interaction.Domain))
             {
                 Terminate(interaction, TerminalDetails.Rejected(RejectionReason.TargetNotFound));
@@ -646,7 +571,6 @@ namespace SignalRouter.Kernel
                 case EvidenceReadiness.Pending:
                     return false;
                 case EvidenceReadiness.Fault:
-                    // 効果より前の証拠の失敗です（guarantees.md §3.1）。
                     Terminate(interaction, TerminalDetails.Faulted(FaultCode.EvidenceUnavailable, effectPermitted: false, effectStarted: false));
                     return true;
             }
@@ -664,9 +588,6 @@ namespace SignalRouter.Kernel
             }
             catch (Exception)
             {
-                // 例外が投げられただけでは、引き受けの前に効果がないというルールが守られたとは
-                // 証明できません。効果があったかもしれないので、伏せられた安定したコードです
-                // （kernel-execution.md §5）。
                 interaction.EffectStarted = true;
                 Terminate(interaction, TerminalDetails.Faulted(new FaultCode("ExecutorFault"), effectPermitted: true, effectStarted: true));
                 return true;
@@ -689,8 +610,6 @@ namespace SignalRouter.Kernel
 
         private bool StepWaitingCompletion(Interaction interaction)
         {
-            // 変更後の基盤を取るのは、フェンスが本物になってからだけです。
-            // AdapterAcknowledged では、完了がそれを意味することは決してありません（ADR 0010）。
             if (interaction.Completion != null && interaction.Fenced)
             {
                 interaction.State = InteractionState.Observing;
@@ -721,10 +640,6 @@ namespace SignalRouter.Kernel
                     return true;
             }
 
-            // Succeeded です。変更後の基盤をピン留めし、それに対してコントラクトの
-            // 事後条件を評価します（verification.md §2.1）。ピン留めした基盤に対する1回の
-            // 評価です。監視型の事後条件は、後の項目で、フレームのフェンス付きの観測と
-            // 一緒に来ます。
             if (interaction.Descriptor.Postcondition != null)
             {
                 var reader = PinReader(_options.RecordDomain);
@@ -746,21 +661,11 @@ namespace SignalRouter.Kernel
 
         private void Terminate(Interaction interaction, TerminalDetails details)
         {
-            // 本当の終端は、まず RecoveryIndex にコミットされます。記録の失敗で、
-            // インタラクションの本当の結果が書き換わることは決してありません（guarantees.md §7）。
             _recoveryIndex.CommitTerminal(interaction.Request, details.Outcome, details.RejectionReason, _currentLogicalNow);
             PublishStatus();
 
-            // 正確な変更後の基盤です（kernel-execution.md §5、ADR 0011）。終端の判断の時点で
-            // 捕まえます。本当の終端がコミットされたあとなので、コーデックの失敗で悪くなるのは
-            // 記録だけです。そして、終端の証拠がコミットされるまで保持されます。E4 はこれを
-            // 使い、新しく実体化したものは決して使いません。
             CaptureAfterBasis(interaction);
 
-            // 継続の約束は、ここで計算されます。証拠がコミットされる前です。しかも、
-            // すべてか無かです。カーネルがすでに受理できないと分かっているリストは、
-            // まるごと落とします。部分的に守られることは決してないので、E4 の約束と
-            // 後の受理が食い違うことはありません（guarantees.md §5.8）。
             var continuations = details.Outcome == InteractionOutcome.Rejected ? ValueArray<ContinuationRequest>.Empty : interaction.Completion?.Continuations ?? ValueArray<ContinuationRequest>.Empty;
             var commitments = ValueArray<ContinuationCommitment>.Empty;
             if (continuations.Count > 0)
@@ -777,15 +682,10 @@ namespace SignalRouter.Kernel
             CancellationEvidence? cancellation = null;
             if (details.CancellationPhase.HasValue)
             {
-                // requested は、キャンセルのメッセージが処理されたときに捕まえたものです。
-                // observed は、終端の判断です。キューの時点でのキャンセルでは、合法的に
-                // requested == observed になります（ADR 0015）。
                 var observed = new LogicalOrder(_logicalOrderCounter);
                 cancellation = new CancellationEvidence(interaction.CancelRequestedOrder ?? observed, observed, details.CancellationPhase.Value, details.CancellationDisposition ?? PreEffectDisposition, interaction.EffectPermitted, interaction.EffectStarted);
             }
 
-            // 一時的なペイロードの寿命は、終端で終わります
-            // （kernel-execution.md §3）。
             interaction.Payload = null;
             interaction.PendingTerminal = new TerminalEvidence(interaction.Request, interaction.Order, details.Outcome, interaction.EffectPermitted, interaction.EffectStarted, details.RejectionReason, details.FaultCode, cancellation, details.Postcondition, details.Outcome == InteractionOutcome.Succeeded ? interaction.Completion!.Resolution.CompletionEvidence : null, _nodeStore.Revision, continuations, commitments);
             interaction.State = InteractionState.CommittingEvidence;
@@ -805,7 +705,6 @@ namespace SignalRouter.Kernel
 
             if (answer == EvidenceReadiness.Fault)
             {
-                // 失敗するのは記録だけです。終端はすでに立っています。
                 Emit(EventKind.TerminalCommitted, EventCausation.OfRequest(interaction.Request), request: interaction.Request, order: interaction.Order, detailCode: "RecordingCommitFault");
             }
 
@@ -820,9 +719,6 @@ namespace SignalRouter.Kernel
                 var interaction = _committingEvidence[i];
                 if (TryCommitEvidence(interaction))
                 {
-                    // スワップして取り除く形です。留まったコミットの間での再試行の順序は
-                    // 定められていません（要求をまたいだ証拠の混ざり合いは普通のことです。
-                    // guarantees.md §6.2）。そして、これは決定的なままです。
                     var last = _committingEvidence.Count - 1;
                     _committingEvidence[i] = _committingEvidence[last];
                     _committingEvidence.RemoveAt(last);
@@ -835,8 +731,6 @@ namespace SignalRouter.Kernel
 
         private void FinishTerminal(Interaction interaction)
         {
-            // 終端の証拠に最終の答え（Ready か Fault）が出ました。保持していた変更後の
-            // 基盤は解放されます。Pending の再試行では、保持したままになります。
             if (_afterBases.TryGetValue(interaction.Request, out var retainedBasis))
             {
                 _afterBases.Remove(interaction.Request);
@@ -894,17 +788,10 @@ namespace SignalRouter.Kernel
 
         private void AdmitContinuations(Interaction parent, ValueArray<ContinuationRequest> continuations)
         {
-            // フィンガープリントは、終端の判断の時点で計算済みです（すべてか無かです）。
-            // 約束が落とされた終端は継続を持たないので、それなしにここへ来るのは、
-            // カーネルの不変条件への違反です。
             var fingerprints = parent.CommittedChildFingerprints!;
             for (var ordinal = 0; ordinal < continuations.Count; ordinal++)
             {
                 var continuation = continuations[ordinal];
-                // 親の LogicalOrder で、カーネルの名前空間にしています（インカーネーションの中で
-                // 一意で短いものです）。呼び出し側が選んだ id から導くことは決してありません。
-                // 呼び出し側が識別子の長さの上限を使い切ることはできませんし、この id での
-                // 重複のヒットは、トレースされる衝突で、黙って飲み込まれるものではありません。
                 var childRequest = new RequestId("continuation-" + parent.Order.Value.ToString(CultureInfo.InvariantCulture) + "-" + ordinal.ToString(CultureInfo.InvariantCulture));
 
                 var childFingerprint = fingerprints[ordinal];
@@ -913,8 +800,6 @@ namespace SignalRouter.Kernel
                 var childMessage = new SubmissionMessage(submission, humanPriority: false);
                 if (!ProcessSubmission(childMessage))
                 {
-                    // E2 の Pending で止まった子は、既存のどの足止めの後ろにも留まります。
-                    // それらを上書きすることは決してありません。
                     _stalledAdmissions.Enqueue(childMessage);
                 }
             }
@@ -928,15 +813,6 @@ namespace SignalRouter.Kernel
                 return;
             }
 
-            // 制御の操作は、証拠のカットを作ることがあります（完了経由の E4、E6/E8、
-            // 閉じるフェンス）。キューに入った義務、とりわけ保留中のバリアは、それらより
-            // 前に来なければいけません。ObservedExternal は、ため込んでいるメッセージ
-            // そのもので、代わりにまとめられ続けます。この吸い上げのあとも先頭が留まった
-            // ままの場合（スクリプト化された Pending のシンクだけです。v2.0 のファイル
-            // ストアは同期的に答えます）は、完了の E4 に追い越されることがあります。
-            // それが許せるのは、汚染についての意味上の権限が、区間の端点ではなく
-            // 汚染された要求のリストにあるからです（guarantees.md §5.5）。そして、
-            // 効果の最中のインタラクションは、必ずそのリストに入っています。
             if (!(message is ObservedExternalMessage))
             {
                 DrainRecordingEvidence();
@@ -998,25 +874,18 @@ namespace SignalRouter.Kernel
                 return;
             }
 
-            // 紐づけのないプリンシパル、登録されていないビュー、ファミリー／ドメインの不一致は、
-            // 観測上は区別できません（存在を隠すためです。guarantees.md §3.5）。
             if (!_options.TryResolveDomain(message.Principal, out var domain) || !_viewContracts.TryGetValue(message.View, out var descriptor) || (descriptor.Family == ViewFamily.Record) != domain.Equals(_options.RecordDomain))
             {
                 message.Observer.OnRefused(message.Operation, "ViewUnavailable");
                 return;
             }
 
-            // より狭い要求は、登録されたコントラクトのスコープの中に収まらなければいけません。
-            // 要求されたスコープは、コントラクト自身のものか、登録されていてドメインから
-            // 見える、その子孫のどちらかです。未知のもの、見えないもの、コントラクトの外の
-            // スコープは、すべて同じコードで答えます。子孫や存在を聞き出す窓口にはなりません。
             if (!IsRequestableScope(message.Scope, descriptor, domain))
             {
                 message.Observer.OnRefused(message.Operation, "ViewUnavailable");
                 return;
             }
 
-            // 先送り中のピンと有効なピンは、合わせて上限で数えます。
             if (_pinnedSnapshots.Count + _deferredSnapshots.Count >= _options.MaxPinnedSnapshots)
             {
                 message.Observer.OnRefused(message.Operation, "CapacityExhausted");
@@ -1029,9 +898,6 @@ namespace SignalRouter.Kernel
             var result = ObservationProjector.Materialize(_nodeStore, _sourceTable, effective, domain, _currentLogicalNow, budget, _options.MaxObservationFieldBytes, _options.MaxCompletenessEntries, _projectionScratch);
             if (result.Truncated && partialBudget)
             {
-                // ポンプの途中での予算の圧迫です。避けられたはずの切り捨てたスナップショットを
-                // 渡すのではなく、新しいポンプの予算と新しいリビジョンに対して再開します
-                // （observation-state.md §4、ADR 0011 の再開ポリシー）。
                 _deferredSnapshots.Enqueue(message);
                 return;
             }
@@ -1039,9 +905,6 @@ namespace SignalRouter.Kernel
             _pumpObservationBytesRemaining = Math.Max(0, _pumpObservationBytesRemaining - result.ApproximateBytes);
             _pumpObservationNodesRemaining = Math.Max(0, _pumpObservationNodesRemaining - result.Materialization.Nodes.Count);
 
-            // コーデックがあるときは、通常のピン留めされたスナップショットは、操作のリースの
-            // もとでアドレス付けされて保持されます。ないとき、またはキャッシュが blob を
-            // 保持できないときは、スナップショットは正直にアドレスなしになります。
             var contentId = default(ContentId);
             if (_options.CanonicalStateCodec != null)
             {
@@ -1056,7 +919,6 @@ namespace SignalRouter.Kernel
                 }
                 catch (Exception ex)
                 {
-                    // 投げるコーデックで悪くなるのはアドレス付けだけで、読み取りは悪くなりません。
                     _codecFailure(_logger, ex.Message, ex);
                     Emit(EventKind.StateTransition, EventCausation.None, detailCode: "SnapshotUnaddressed");
                 }
@@ -1099,8 +961,6 @@ namespace SignalRouter.Kernel
                 return KernelRecordDescriptor();
             }
 
-            // 開くときの検証で、登録済みで Record ファミリーであることが分かっています。
-            // 観測の窓口とまったく同じように、記録のスコープへ狭めます。
             var registered = _viewContracts[_recordingRequest!.RecordView];
             return string.Equals(_recordingRequest.Scope, registered.Scope, StringComparison.Ordinal) ? registered : new ViewContractDescriptor(registered.Contract, registered.Family, _recordingRequest.Scope, registered.MaxNodes, registered.MaxFieldBytes, registered.IncludeKeylessNodes);
         }
@@ -1120,17 +980,12 @@ namespace SignalRouter.Kernel
             catch (Exception ex)
             {
                 _codecFailure(_logger, ex.Message, ex);
-                // 投げるコーデックは、記録側の失敗です。本当の終端はすでにコミットされて
-                // 立っています。E4 の義務は、自分の経路で失敗します（guarantees.md §7）。
-                // インタラクションが失敗することは決してありません。
                 Emit(EventKind.StateTransition, EventCausation.OfRequest(interaction.Request), request: interaction.Request, detailCode: "AfterBasisUnavailable");
                 return;
             }
 
             _afterBases[interaction.Request] = materialization;
 
-            // ベストエフォートのキャッシュ保持です。上の参照が権限を持ちます。格納が
-            // 断られた場合は、blob がまだアドレスで共有できない、という意味でしかありません。
             if (_stateStore.TryPut(_options.RecordDomain, materialization.Canonical.Id, materialization.Materialization, materialization.Canonical.Length) == PutAnswer.Retained)
             {
                 _stateStore.TryPin(_options.RecordDomain, materialization.Canonical.Id, LeaseOwner.OfRequest(interaction.Request));
@@ -1160,7 +1015,6 @@ namespace SignalRouter.Kernel
 
             if (_pumpObservationBytesRemaining <= 0 || _pumpObservationNodesRemaining <= 0)
             {
-                // 一時的です。次のポンプの新しい予算に対して再試行します。
                 _timelineGapPending = true;
                 return;
             }
@@ -1174,8 +1028,6 @@ namespace SignalRouter.Kernel
             catch (Exception ex)
             {
                 _codecFailure(_logger, ex.Message, ex);
-                // 投げるコーデックで失敗するのは診断レーンだけです。ギャップが記録され、
-                // リビジョンは飛ばされます（このリビジョンでは恒久的です）。
                 Emit(EventKind.StateTransition, EventCausation.None, detailCode: "CheckpointUnavailable");
                 _timelineGapPending = true;
                 _timelineObservedRevision = current.Value;
@@ -1186,13 +1038,11 @@ namespace SignalRouter.Kernel
             _pumpObservationNodesRemaining = Math.Max(0, _pumpObservationNodesRemaining - projection.Materialization.Nodes.Count);
             if (projection.Truncated)
             {
-                // 残りのポンプの予算で実体化が途中で切れました。一時的です。
                 _timelineGapPending = true;
                 return;
             }
 
-            // タイムラインは診断用です。格納が断られてもギャップを記録するだけで、
-            // 証拠優先の追い出しが起きることは決してありません（observation-state.md §5.1）。
+            // タイムラインは診断用で、証拠優先の追い出しはしない。格納が断られてもギャップを記録するだけにする
             if (_stateStore.TryPut(_options.RecordDomain, materialization.Canonical.Id, materialization.Materialization, materialization.Canonical.Length) != PutAnswer.Retained)
             {
                 _timelineGapPending = true;
@@ -1202,14 +1052,9 @@ namespace SignalRouter.Kernel
 
             _stateStore.TryPin(_options.RecordDomain, materialization.Canonical.Id, LeaseOwner.Timeline);
 
-            // 因果のメタデータです（observation-state.md §8）。チェックポイントは、この正確な
-            // リビジョンへの最新の前進について、記録された原因を引用します。ソースだけの
-            // 前進と外部の前進は、何も引用しません（ADR 0009）。
             var causingOrder = _lastCauseRevision == current.Value ? _lastCause : null;
             if (!_timeline.Append(new TimelineEntry(current, materialization.Canonical.Id, causingOrder, _timelineGapPending, _currentLogicalNow, _timelineSequence++), materialization.Canonical.Length))
             {
-                // エントリを保持できませんでした（それ自体が保持の上限を超えています）。
-                // このリビジョンでは恒久的で、ギャップは残ります。
                 _timelineGapPending = true;
                 _timelineObservedRevision = current.Value;
                 return;
@@ -1228,7 +1073,6 @@ namespace SignalRouter.Kernel
 
             if (string.Equals(requestedScope, ViewContractDescriptor.RootScope, StringComparison.Ordinal))
             {
-                // 'root' は、ルートでないコントラクトのスコープをどれも広げてしまいます。決して許可されません。
                 return false;
             }
 
@@ -1297,8 +1141,6 @@ namespace SignalRouter.Kernel
             {
                 if (queued.Request.Equals(request))
                 {
-                    // キューに入ったインタラクションのキャンセルは、常に BeforeEffect です。
-                    // Validating に届いたときに終端します。
                     queued.CancellationRequested = true;
                     if (!queued.CancelRequestedOrder.HasValue)
                     {
@@ -1309,8 +1151,6 @@ namespace SignalRouter.Kernel
                 }
             }
 
-            // E2 の Pending で止まった提出も、キャンセルから見えます。証拠が飛んでいる
-            // 間に、キャンセルの期間が黙って閉じてはいけません（guarantees.md §8）。
             foreach (var stalled in _stalledAdmissions)
             {
                 if (stalled.Submission.Request.Equals(request))
@@ -1341,10 +1181,6 @@ namespace SignalRouter.Kernel
                 return;
             }
 
-            // 成功した完了は、受理の時点で紐づいたプロファイルの証拠を持たなければ
-            // いけません。標準のプロファイルでは、証拠の種類はプロファイル自身のものです
-            // （adapter-conformance.md §3-§4）。それ以外はプロトコル違反で、状態の
-            // 変更には決してなりません。
             if (completion.Resolution.Kind == EffectResolutionKind.Succeeded)
             {
                 var evidence = completion.Resolution.CompletionEvidence;
@@ -1392,8 +1228,8 @@ namespace SignalRouter.Kernel
                 _active!.Contaminated = true;
             }
 
-            _nodeStore.AdvanceRevision(); // 外部の効果は、観測できる変更です
-            NoteRevisionCause(null); // 外部です。引用できる受理の順序はありません（ADR 0009）
+            _nodeStore.AdvanceRevision();
+            NoteRevisionCause(null);
             Emit(intersecting ? EventKind.ContaminationObserved : new EventKind("ObservedExternal"), EventCausation.OfExternal(report.SourceHint), request: intersecting ? _active!.Request : (RequestId?)null, revision: _nodeStore.Revision);
             AccumulateExternalBarrier(report.SourceHint, intersecting ? _active!.Request : (RequestId?)null);
         }
@@ -1429,8 +1265,6 @@ namespace SignalRouter.Kernel
 
             if (_nodeStore.Revision.Value != revisionBefore)
             {
-                // 効果の期間の中でのレジストリの変更は、そのインタラクション自身の変更です。
-                // 外では、引用できる受理の順序はありません。
                 NoteRevisionCause(EffectWindowOrder());
             }
 
@@ -1457,8 +1291,6 @@ namespace SignalRouter.Kernel
                 return;
             }
 
-            // すでに過ぎた期限でセットされた待機は、すぐに解決します。それを保存すると、
-            // アイドルなカーネルでオブザーバーが未解決のままになってしまいます。
             if (message.TimeoutAtLogicalTime <= _currentLogicalNow)
             {
                 RecordWaitResolved(message.Operation, PredicateResolution.TimedOut, recordedArm, definition);
@@ -1473,17 +1305,11 @@ namespace SignalRouter.Kernel
 
         private bool RecordWaitArmed(OperationId operation, PredicateContractRef predicate, PredicateDefinition definition)
         {
-            // E6 が成果物に関わるのは Active の間だけです（ADR 0015 の状態表）。
-            // フェンスの間にセットされた待機は、成果物の証拠なしに解決します。
             if (_recordingPhase != RecordingPhase.Active)
             {
                 return false;
             }
 
-            // オペランドの値は記録されません。待機がセットするのは登録済みのコントラクト
-            // だけで、E1 がその定義をピン留めします。ダイジェストがそれを識別します
-            // （ADR 0015）。今日の制御の窓口が表せる待機はすべて、ルートが原因です。
-            // 継続が原因のセットの API があれば、そのつながりを持つことになります。
             var operands = PredicateCanonicalizer.DigestOf(definition);
             return OfferRecordingEvidence(new WaitArmedEvidence(operation, predicate, operands, PredicateCanonicalizer.FingerprintOf(predicate, operands), Causality.Root(), new ViewSequence(_recordingViewSequence++))) != EvidenceReadiness.Fault;
         }
@@ -1503,11 +1329,6 @@ namespace SignalRouter.Kernel
 
             if (resolution == PredicateResolution.Satisfied)
             {
-                // 再生では、Satisfied の解決をこの証人に対して再評価し、真になることを
-                // 要求します（guarantees.md §5.6）。レコードの射影が再現できない満たされ方
-                // （述語が、エージェントには見えるがレコードでは隠れた材料に触れた場合）は、
-                // 再生できない組を黙って記録するのではなく、劣化させることで成果物を
-                // 正直なものにします。
                 var confirmation = PredicateEvaluator.Evaluate(definition, new MaterializationLookup(witness!.Materialization), PredicateStructuralBounds.Default);
                 if (confirmation.Outcome.Kind != PredicateEvaluationKind.Satisfied)
                 {
@@ -1538,9 +1359,6 @@ namespace SignalRouter.Kernel
 
         private void ResolveTimedOutWaits()
         {
-            // 取り出して解決する形は、イテレーションに対して安全です（無効化される
-            // ディクショナリの列挙がありません）。そして決定的です。期限の順で、
-            // 同点のときはセットした順です。
             while (_waitDeadlines.TryPopExpired(_currentLogicalNow, out var operation))
             {
                 ResolveWait(operation, PredicateResolution.TimedOut);
@@ -1558,12 +1376,6 @@ namespace SignalRouter.Kernel
 
             _lastWaitEvaluationRevision = revision;
 
-            // ドメインごとに評価の読み取りは1つで、そのドメインのすべての待機で共有します
-            // （performance-track finding A3）。サンプリングされるソースがないとき、実体化は
-            // リビジョンの純粋な関数なので、読み取りは交換できます。バッチのアサーションの
-            // 経路は、ずっとこのやり方でした。サンプリングされるソースを公開するドメインでは、
-            // 待機ごとに新しい読み取りを保ちます（observation-state.md §7。サンプリングされる
-            // ソースは実体化の時点で読まれます）。以前の振る舞いそのままです。
             Dictionary<SecurityDomainId, MaterializationLookup>? sharedReaders = null;
             List<OperationId>? satisfied = null;
             foreach (var pair in _waits)
@@ -1575,8 +1387,6 @@ namespace SignalRouter.Kernel
                 }
                 else if (pair.Value.RecordedArm && _recordingPhase == RecordingPhase.Active)
                 {
-                    // TimelineTrack です。記録された待機の、満たされなかったポーリングは、
-                    // 落としてよい診断情報です。差し出されるだけで、義務にはなりません。
                     _recordingCoordinator!.OfferWaitPoll(new WaitPollEvidence(pair.Key, pair.Value.Predicate, new SourceRevision(revision)));
                 }
             }
@@ -1624,7 +1434,6 @@ namespace SignalRouter.Kernel
             }
             else
             {
-                // バッチ全体で、ピン留めされた読み取りは1つです（verification.md §3.2）。
                 var reader = PinReader(domain);
                 foreach (var predicate in batch.Predicates)
                 {
@@ -1651,9 +1460,6 @@ namespace SignalRouter.Kernel
 
             if (snapshot == null)
             {
-                // 射影が使えません。バッチは拒否され、記録は劣化します。レコードビューは
-                // 開くときに固定されているので、これは本当のインフラの破損です。E6b の
-                // 証人の経路が SinkFault として扱うのと同じ信号です。
                 foreach (var _ in batch.Predicates)
                 {
                     results.Add(new PredicateEvaluationResult(PredicateEvaluationOutcome.Unevaluable(new UnevaluableReason("EvidenceUnavailable")), ValueArray<ClauseEvaluation>.Empty));
@@ -1676,11 +1482,6 @@ namespace SignalRouter.Kernel
                 var result = PredicateEvaluator.Evaluate(definition, lookup, PredicateStructuralBounds.Default);
                 if (lookup.OutOfScopeReferenced)
                 {
-                    // 述語が、レコードビューの公開範囲の外にある材料を参照しています。
-                    // 専用のエラーで拒否されます。レコード公開へのオプトインが、アサーションの
-                    // 証拠を通して迂回されることは決してありません（§3.3）。伏せられた参照と、
-                    // 秘密のオペランドの結果は、記録できるままです。レコードビューが伏せた
-                    // 箇所の印を持っているので、再生でそれらが再現されます。
                     results.Add(new PredicateEvaluationResult(PredicateEvaluationOutcome.Unevaluable(new UnevaluableReason("RecordExposure")), ValueArray<ClauseEvaluation>.Empty));
                     Emit(EventKind.AssertionEvaluated, EventCausation.None, detailCode: "RecordExposureRefused");
                     continue;
@@ -1690,8 +1491,6 @@ namespace SignalRouter.Kernel
                 Emit(EventKind.AssertionEvaluated, EventCausation.None);
                 if (RecordObservation.TryLease(snapshot, _recordingOperation) != LeaseAnswer.Retained)
                 {
-                    // 答えはすでに呼び出し側に届いています。その E8 がないまま成果物が
-                    // 黙ってそれを省略するのではなく、劣化しなければいけません。
                     DegradeRecording(IncompleteReason.SizeLimit);
                     continue;
                 }
@@ -1716,8 +1515,6 @@ namespace SignalRouter.Kernel
 
             if (_options.CanonicalStateCodec == null)
             {
-                // 状態をアドレス付けできないランタイムは、記録を支えられません
-                // （observation-state.md §5.1）。正直な拒否で、仮のものは決して作りません。
                 message.Observer.OnOpenRefused(message.Operation, "CodecUnavailable");
                 return;
             }
@@ -1754,18 +1551,11 @@ namespace SignalRouter.Kernel
 
         private void AccumulateExternalBarrier(string sourceHint, RequestId? contaminated)
         {
-            // E5 が成果物に関わるのは Active の間だけです（ADR 0015 の状態表）。
-            // フェンスの間は公開が凍結され、ObservedExternal の報告は、まだ固定されていない
-            // 基盤／最終のスナップショットを動かすだけです。
             if (_recordingPhase != RecordingPhase.Active)
             {
                 return;
             }
 
-            // キューの末尾のバリアにまとめます。最初の変更がその名前になり、リビジョンは
-            // 最新の検出を追い、汚染された集合は和集合になります。2つの変更の間に証拠が
-            // 混ざると、新しいバリアが始まります。区間が、別のカットを誤ってまたいでは
-            // いけません。
             PendingBarrier barrier;
             if (_recordingEvidenceQueue.Count > 0 && _recordingEvidenceQueue[_recordingEvidenceQueue.Count - 1] is PendingBarrier tail)
             {
@@ -1801,8 +1591,6 @@ namespace SignalRouter.Kernel
         {
             if (_recordingEvidenceQueue.Count > 0)
             {
-                // 前の義務（保留中のバリアかもしれません）が、この義務より前に来ます。
-                // キューを飛ばすと、因果的にあとに続く証拠より前にカットが来てしまいます。
                 _recordingEvidenceQueue.Add(evidence);
                 return EvidenceReadiness.Pending;
             }
@@ -1810,9 +1598,6 @@ namespace SignalRouter.Kernel
             var answer = CommitRecordingEvidence(evidence);
             if (answer == EvidenceReadiness.Pending)
             {
-                // 留められて、後のターンで再試行されます（ADR 0015）。一時的なシンクの圧迫で
-                // 悪くなるのは遅さだけで、成果物は悪くなりません。Fault ではカーネルの行動は
-                // 要りません。コーディネーターが自分で CloseRequested を上げます。
                 _recordingEvidenceQueue.Add(evidence);
             }
 
@@ -1833,8 +1618,6 @@ namespace SignalRouter.Kernel
                 var answer = _recordingCoordinator!.CommitExternalMutation(new BarrierEvidence(barrier.Revision, barrier.Hint, ValueArray<RequestId>.From(barrier.Contaminated)));
                 if (answer.RequestedClose.HasValue)
                 {
-                    // 処分はすぐに有効で、準備の側とは独立です（ADR 0015）。すでに劣化して
-                    // 閉じている最中では、最初の劣化の理由が立ちます。
                     if (_recordingPhase == RecordingPhase.Active)
                     {
                         BeginRecordingClose(RecordingCloseReason.Incomplete(answer.RequestedClose.Value));
@@ -1854,8 +1637,6 @@ namespace SignalRouter.Kernel
 
             if (readiness == EvidenceReadiness.Pending)
             {
-                // 先頭だけの再試行です。留まった先頭の後ろにあるものはコミットできないので、
-                // ストリームの順序は作られた順序と一致します。
                 return false;
             }
 
@@ -1912,9 +1693,6 @@ namespace SignalRouter.Kernel
             {
                 case RecordingPhase.Active:
                 {
-                    // コーディネーターの唯一の劣化チャンネルです（ADR 0015）。ターンの粒度で
-                    // ポーリングするので、証拠のコールバックの中で上がった要求（E4 のシンクの
-                    // 障害）が、このポンプで見えます。
                     var requested = _recordingCoordinator!.CloseRequested;
                     if (requested.HasValue)
                     {
@@ -1944,14 +1722,8 @@ namespace SignalRouter.Kernel
 
                 case RecordingPhase.ClosingDraining:
                 {
-                    // キューに入った義務、とりわけ保留中のバリアは、フェンスのメンバーで、
-                    // ここで吸い上げられます。フェンスが、それらを残したまま静まることは
-                    // ありません。
                     DrainRecordingEvidence();
 
-                    // 整然と閉じている最中に吸い上げられているメンバーが上げた劣化は、閉じ方を
-                    // 正直なものにします。理由は Completed から1回だけ格下げされ、戻ることは
-                    // 決してありません。
                     var degraded = _recordingCoordinator!.CloseRequested;
                     if (degraded.HasValue && _pendingCloseReason.IsCompleted)
                     {
@@ -1963,8 +1735,6 @@ namespace SignalRouter.Kernel
                         return false;
                     }
 
-                    // セットされた待機は、最終のスナップショットの前に Cancelled として解決します
-                    // （guarantees.md §5.9）。各解決は、そのオブザーバーに届きます。
                     if (_waits.Count > 0)
                     {
                         var operations = new List<OperationId>(_waits.Keys);
@@ -1976,10 +1746,6 @@ namespace SignalRouter.Kernel
 
                     if (_recordingEvidenceQueue.Count > 0)
                     {
-                        // キャンセルの E6b が、Pending というシンクの答えで留まっています。
-                        // その上に E7 をコミットすると、カットが落ちて、Completed の成果物に
-                        // 対応しない E6a が残ってしまいます（reader rule R1）。フェンスは
-                        // 後のターンで確認し直します。
                         return true;
                     }
 
@@ -2021,8 +1787,6 @@ namespace SignalRouter.Kernel
             }
             catch (KernelFaultException)
             {
-                // 要求の中の、登録されていないビューや Record でないビューは、呼び出し側の
-                // 誤りで、拒否として答えられます。カーネルの障害には決してなりません。
                 FailRecordingOpen("UnknownRecordView");
                 return false;
             }
@@ -2114,8 +1878,6 @@ namespace SignalRouter.Kernel
                 }
 
                 case EvidenceReadiness.Fault:
-                    // E7 は書かれていません。読み手は Interrupted と推測します。制御の操作は
-                    // Failed と答えます（guarantees.md §7）。
                     FailRecordingClose("SinkFault");
                     return true;
                 default:
@@ -2153,10 +1915,6 @@ namespace SignalRouter.Kernel
                 return;
             }
 
-            // 撤収の順序です（ADR 0015）。まず待機が解決し、次に、観測サービスがまだ
-            // アドレス付けできる間にコーディネーターへ通知されます。永続的な
-            // Incomplete(IncarnationChanged) の閉じ方を試せる、唯一の機会です。
-            // そのあとでのみ、ストアが消え、インカーネーションの印自体が撤収されます。
             var operations = new List<OperationId>(_waits.Keys);
             foreach (var operation in operations)
             {
@@ -2184,9 +1942,6 @@ namespace SignalRouter.Kernel
                 Emit(EventKind.IncarnationLifecycle, EventCausation.None, request: stranded, detailCode: "Stranded");
             }
 
-            // 先送りされたスナップショットのオブザーバーはすべて、ちょうど1回だけ答えを
-            // 受け取ります。有効なピン、保持された変更後の基盤、タイムライン、キャッシュは、
-            // インカーネーションと一緒に解放されます。
             foreach (var deferred in _deferredSnapshots)
             {
                 deferred.Observer.OnRefused(deferred.Operation, "TornDown");
@@ -2211,14 +1966,9 @@ namespace SignalRouter.Kernel
                 return;
             }
 
-            // ソースだけの前進は、引用できる受理の順序を持ちません（ADR 0009）。
             NoteRevisionCause(null);
             Emit(EventKind.SourcePublicationAdopted, publication.Causation, revision: _nodeStore.Revision);
 
-            // 有効な、制御された仕事の外で起きた公開が、記録されたインタラクションの効果の
-            // 期間の中に届くと、汚染に参加します（observation-state.md §7.2）。免除されるのは、
-            // 有効な要求自身の因果だけです。別の要求の因果は、この制御された仕事にとっては
-            // 依然として外部のものです。
             var intersecting = _active != null && _active.EffectStarted && !(publication.Causation.Kind == EventCausationKind.Request && publication.Causation.Request.Equals(_active.Request));
             if (intersecting)
             {
@@ -2226,10 +1976,6 @@ namespace SignalRouter.Kernel
                 Emit(EventKind.ContaminationObserved, publication.Causation, request: _active.Request, revision: _nodeStore.Revision);
             }
 
-            // 2つ目の E5 の場所です（ADR 0015）。因果が、制御された仕事の外にあるソースの
-            // 変更です。要求が原因の公開（別の要求のものでも）は、制御された仕事です。
-            // その変更は、その要求自身の証拠の連鎖に帰せられるので、上では汚染しますが、
-            // バリアは上げません。
             if (publication.Causation.Kind != EventCausationKind.Request)
             {
                 AccumulateExternalBarrier(publication.Causation.Kind == EventCausationKind.External ? publication.Causation.ExternalHint : publication.Source.Value, intersecting ? _active!.Request : (RequestId?)null);
@@ -2238,8 +1984,7 @@ namespace SignalRouter.Kernel
 
         private MaterializationLookup PinReader(SecurityDomainId domain)
         {
-            // カーネルの生の記述子は2つとも、オプションだけでパラメーター化されます。
-            // 1回だけ作り、すべての評価の読み取りで使い回します。
+            // カーネルの生の記述子は1回だけ作り、すべての評価の読み取りで使い回す。パラメーターはオプションだけにする
             var record = domain.Equals(_options.RecordDomain);
             var descriptor = record ? _kernelRawRecordView ??= BuildKernelRawView(ViewFamily.Record) : _kernelRawAgentView ??= BuildKernelRawView(ViewFamily.Agent);
             var result = ObservationProjector.Materialize(_nodeStore, _sourceTable, descriptor, domain, _currentLogicalNow, new ObservationBudget(_options.MaxMaterializationBytes, _options.MaxMaterializationNodes), _options.MaxObservationFieldBytes, _options.MaxCompletenessEntries, _projectionScratch);
@@ -2282,8 +2027,7 @@ namespace SignalRouter.Kernel
 
         private void Emit(EventKind kind, EventCausation causation, RequestId? request = null, OperationId? operation = null, LogicalOrder? order = null, SourceRevision? revision = null, string? detailCode = null)
         {
-            // フィールド単位の発行です。トレースのイベントごとに SemanticEvent の確保は
-            // ありません（リングは、スナップショットされたときにだけ公開用のイベントを実体化します）。
+            // フィールド単位で発行し、トレースイベントごとにSemanticEventを確保しない。リングはスナップショットされたときにだけ公開用のイベントを実体化するため
             _trace.Emit(kind, Incarnation, causation, request, operation, order, revision, detailCode);
         }
 
@@ -2580,8 +2324,6 @@ namespace SignalRouter.Kernel
                     throw new ArgumentNullException(nameof(submission));
                 }
 
-                // 同期のエグゼキューター呼び出しの最中の、入れ子の提出は、すべてのスレッドで
-                // 拒否されます（kernel-execution.md §5）。続きは継続です。
                 if (_runtime._executingEffect)
                 {
                     submission.Observer?.OnRejected(submission.Request, RejectionReason.ReentrantDispatch);
@@ -2640,7 +2382,7 @@ namespace SignalRouter.Kernel
                     case FieldValueKind.Float:
                         return value.ToString().Length;
                     default:
-                        return 4; // "null" です
+                        return 4;
                 }
             }
 
@@ -2648,7 +2390,7 @@ namespace SignalRouter.Kernel
             {
                 if (value == long.MinValue)
                 {
-                    return 20; // |-9223372036854775808| の桁数です
+                    return 20;
                 }
 
                 var digits = value < 0 ? 2 : 1;
@@ -2839,8 +2581,6 @@ namespace SignalRouter.Kernel
 
                 if (expectedBasis.HasValue && !expectedBasis.Value.Equals(_runtime._nodeStore.Revision))
                 {
-                    // 基盤が動きました。E3 は新しいリビジョンで再実体化します。黙って別リビジョンの
-                    // 実体化をすることは、禁止されています。
                     materialization = null;
                     basisMismatch = true;
                     return false;
@@ -2880,8 +2620,6 @@ namespace SignalRouter.Kernel
                         case PutAnswer.OverBlobBound:
                             return LeaseAnswer.OverBlobBound;
                         default:
-                            // 診断用の保持で証拠が失敗することは決してありません。タイムラインのピンを
-                            // 古い順に解放し、拒否する前に再試行します。
                             if (!_runtime._timeline.TryEvictOldest())
                             {
                                 return LeaseAnswer.OverBudget;
@@ -2921,8 +2659,6 @@ namespace SignalRouter.Kernel
 
             public RecordingCatalog SnapshotCatalog()
             {
-                // 決定的な順序です。ピン留めされた表はコントラクトの id で並ぶので、同じ
-                // ブートストラップからは同じ E1 のバイト列が得られます。
                 var completions = new CompletionBinding[_runtime._capabilityContracts.Count];
                 var index = 0;
                 foreach (var pair in _runtime._capabilityContracts)

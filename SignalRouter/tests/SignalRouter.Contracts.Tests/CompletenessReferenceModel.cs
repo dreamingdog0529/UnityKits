@@ -4,21 +4,7 @@ using System.Linq;
 
 namespace SignalRouter.Contracts.Tests;
 
-/// <summary>
-/// 凍結された、テストだけの参照モデルです。observation-state.md §3 の完全性の領域の意味を、
-/// 仕様の文章から直接書き写して、<see cref="string.Split(char[])"/> だけで作ってあります。
-/// 本番の <see cref="CompletenessMap"/> や <see cref="FieldPath"/> からは、わざと独立させて
-/// あります。その表現が変わっても、ものさしとして使えるようにするためです。
-/// 書き写した仕様の決まりは、こうです。
-///
-/// - 領域は、区間ごとに一致する FieldPath の前半部分です（`nodes/save` は
-/// `nodes/save/attributes/label` を覆いますが、`nodes/save2` は決して覆いません）。
-/// - パスに答えるのは、一番長く一致する前半部分です。エントリのない領域は完全で、
-/// 空のマップも完全です。
-/// - 枠の1つは、ルート領域の `BudgetTruncated` マーカー用に予約されています。上限を超えそうに
-/// なると、一番深いエントリがそこへ先に畳まれます。同点のときは序数の順番で決まって
-/// （序数で最後のものが先に畳まれます）。
-/// </summary>
+// 参照モデルは本番のCompletenessMapやFieldPathから独立させる。その表現が変わっても、ものさしとして使えるようにするため
 internal sealed class CompletenessReferenceModel
 {
     private readonly List<(string Region, CompletenessReason Reason)> _entries;

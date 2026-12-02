@@ -41,7 +41,6 @@ public sealed class ReaderSemanticsTests
         var intact = ArtifactReader.Read(bytes, ArtifactRoundTripTests._limits);
         Assert.That(intact.IntegrityFailure, Is.False);
 
-        // プロファイルの記録なしで、同じカットと blob を作り直します。
         var bare = new MemoryArtifactStore();
         using (var writer = Open(bare, "no-profile"))
         {
@@ -66,7 +65,6 @@ public sealed class ReaderSemanticsTests
     [Test]
     public void AMismatchedOrDuplicatedOrLateProfileDegrades()
     {
-        // 遅いケースです。プロファイルの記録より前に E1 があります。
         var store = new MemoryArtifactStore();
         var (bytes, _, _) = ArtifactRoundTripTests.BuildCompleteArtifact(store, "src");
         var intact = ArtifactReader.Read(bytes, ArtifactRoundTripTests._limits);
@@ -83,7 +81,6 @@ public sealed class ReaderSemanticsTests
 
         Assert.That(ArtifactReader.Read(late.ReadAll("late", ArtifactRoundTripTests._limits.MaxArtifactBytes), ArtifactRoundTripTests._limits).IntegrityFailure, Is.True, "a profile after E1 violates the pre-E1 rule");
 
-        // プロファイルの記録が重複しているケースです。
         var duplicated = new MemoryArtifactStore();
         using (var writer = Open(duplicated, "dup"))
         {
@@ -111,7 +108,6 @@ public sealed class ReaderSemanticsTests
         var (bytes, _, _) = ArtifactRoundTripTests.BuildCompleteArtifact(store, "strings");
         var tightStrings = new ArtifactReadLimits(maxArtifactBytes: 1024 * 1024, maxRecordCount: 1024, maxRecordBytes: 256 * 1024, maxBlobBytes: 128 * 1024, maxStringLength: 3);
 
-        // ヘッダーのアーティファクト id が、すでに3文字を超えているケースです。
         Assert.That(CodeOfThrow(() => ArtifactReader.Read(bytes, tightStrings)), Is.EqualTo("OverBudget"));
     }
 
@@ -133,9 +129,6 @@ public sealed class ReaderSemanticsTests
     [Test]
     public void AMalformedCommittedRecordTruncatesAndIsExcluded()
     {
-        // ペイロードが、正しいカットに余分なゴミバイトを1つ付けたものになる記録を、手でフレーム
-        // します。コミットはされていて（CRC は正しい）けれど不正です。リーダーはそこで切り捨てて、
-        // そのカットを除いて、劣化しないといけません。
         var store = new MemoryArtifactStore();
         using (var writer = Open(store, "clean"))
         {
@@ -172,8 +165,6 @@ public sealed class ReaderSemanticsTests
     [Test]
     public void TheSharedSourceNamespaceExposesNoPublicTypes()
     {
-        // 共有ソースからコンパイルされた公開型は、両方のコーデックの葉を参照する利用者にとっては
-        // 2つ存在することになってしまいます（ADR 0016）。
         foreach (var assembly in new[] { typeof(ArtifactReader).Assembly, typeof(SignalRouter.Codec.CanonicalState.CanonicalStateCodec).Assembly })
         {
             var leaked = assembly.GetExportedTypes().Where(type => type.Namespace == "SignalRouter.Codec.Shared").Select(type => type.FullName).ToArray();

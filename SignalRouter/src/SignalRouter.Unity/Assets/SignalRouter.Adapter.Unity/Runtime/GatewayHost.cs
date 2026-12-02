@@ -458,9 +458,6 @@ namespace SignalRouter.Adapter.Unity
                     builder.Append('}');
                     return new GatewayResponse(200, builder.ToString());
                 case InteractionOutcome.Rejected:
-                    // 理由は終端の答えそのものに乗って運ばれます。dispatch の拒否は
-                    // admission の観測者に届くことは決してなく、
-                    // カーネルが拒否した終端は、いつも理由を持っています。
                     return GatewayResponse.Error(409, answer.RejectionReason.Value, "The invocation was rejected.");
                 case InteractionOutcome.Cancelled:
                     return GatewayResponse.Error(409, "Cancelled", "The invocation was cancelled.");
@@ -498,8 +495,6 @@ namespace SignalRouter.Adapter.Unity
             RecordingObserver observer;
             if (_openingRecording.HasValue)
             {
-                // 前の試行がタイムアウトしても open は取り消されません。新しい open を
-                // 重ねず、進行中のものの観測者をそのまま待ち直します。
                 recording = _openingRecording.Value;
                 observer = _openObserver;
             }
@@ -541,7 +536,6 @@ namespace SignalRouter.Adapter.Unity
             RecordingObserver observer;
             if (_closingRecording.HasValue)
             {
-                // 進行中の close を重ねず、同じ観測者を待ち直します。
                 recording = _closingRecording.Value;
                 observer = _closeObserver;
             }
@@ -582,11 +576,6 @@ namespace SignalRouter.Adapter.Unity
             return new GatewayResponse(200, "{\"recording\":" + GatewayJson.Quote(recording.Value) + ",\"state\":\"closed\"}");
         }
 
-        /// <summary>
-        /// 記録のライフサイクルを、HTTP の待ち手とは独立に最新の状態へ寄せます。
-        /// タイムアウトで答えた後から完了した open／close をここで取り込み、
-        /// ゲートウェイが閉じるべき記録を見失わないようにします。
-        /// </summary>
         private void SyncRecordingState()
         {
             if (_openingRecording.HasValue && _openObserver != null)
@@ -898,10 +887,7 @@ namespace SignalRouter.Adapter.Unity
             {
                 File.Delete(_options.ConnectionFilePath);
             }
-            catch (Exception)
-            {
-                // 削除に失敗しても、終了を妨げてはいけません。
-            }
+            catch (Exception) { }
         }
 
         private static void Forget(Task task)
@@ -918,12 +904,6 @@ namespace SignalRouter.Adapter.Unity
         }
     }
 
-    /// <summary>
-    /// 所有者だけが読めるファイルの書き方です。接続ファイルには Bearer トークンが
-    /// 入るため、継承／既定の権限のままでは置きません。Unix 系では内容を書く前に
-    /// 空のファイルを作ってモードを落とし（ファイル 0600、ディレクトリ 0700）、
-    /// Windows では所有者だけにフルコントロールを残す ACL に置き換えます。
-    /// </summary>
     internal static class OwnerOnlyFile
     {
         public static void WriteAllText(string path, string contents)
@@ -934,7 +914,7 @@ namespace SignalRouter.Adapter.Unity
 #else
             using (File.Create(path)) { }
 
-            Chmod(path, 0x180); // 0600: 所有者の読み書きのみ
+            Chmod(path, 0x180);
             File.WriteAllText(path, contents);
 #endif
         }
@@ -944,7 +924,7 @@ namespace SignalRouter.Adapter.Unity
 #if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
             RestrictWindows(path, isDirectory: true);
 #else
-            Chmod(path, 0x1C0); // 0700: 所有者のみ
+            Chmod(path, 0x1C0);
 #endif
         }
 

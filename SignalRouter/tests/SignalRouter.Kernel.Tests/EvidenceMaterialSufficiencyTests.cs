@@ -117,8 +117,6 @@ public sealed class EvidenceMaterialSufficiencyTests
     [Test]
     public void AMalformedDispositionNeverReachesTheKernel()
     {
-        // SDK の境界でコードの文法はすでに守られているので、ターミナルでの CancellationEvidence の
-        // 組み立てが、それを理由に例外になることはありません。
         AssertEx.Throws<ArgumentException>(() => _ = EffectResolution.Cancelled(CancellationPhase.DuringEffect, "co-op!"));
     }
 
@@ -223,8 +221,6 @@ public sealed class EvidenceMaterialSufficiencyTests
         fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
         fixture.PumpUntilIdle();
 
-        // 止まっていた受け付けは両方とも（単一スロットでの上書きなしに）順番どおり残っていて、
-        // その間に届いたキャンセルは BeforeEffect として効きました。
         Assert.That(coordinator.Admissions, Has.Count.EqualTo(2));
         Assert.That(coordinator.Admissions[0].Request, Is.EqualTo(new RequestId("r-1")));
         Assert.That(coordinator.Admissions[1].Request, Is.EqualTo(new RequestId("r-2")));

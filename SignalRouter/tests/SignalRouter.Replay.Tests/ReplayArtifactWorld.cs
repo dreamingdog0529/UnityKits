@@ -24,26 +24,7 @@ internal sealed class ReplayArtifactWorld
 
     internal static PredicateDefinition CountIsFiveDefinition() => new(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("sources/inventory/count"), ComparisonOperator.Eq, PredicateOperand.Of(5L))) }));
 
-    internal static ReplayComparisonProfile Profile(ContractVersion? version = null) =>
-        new(
-            new ReplayComparisonProfileRef(new ReplayComparisonProfileId("strict"), version ?? new ContractVersion(1, 0)),
-            _recordView,
-            "root",
-            new RedactionPolicyId("default-redaction"),
-            ReplayComparisonProfile.MatchByAuthorKey,
-            ValueArray<ComparedNodeRule>.Empty,
-            ValueArray<ComparedSourceRule>.Empty,
-            ValueArray<ItemKeyRule>.Empty,
-            ValueArray<CollectionRule>.Empty,
-            ValueArray<NormalizationRule>.Empty,
-            // この世界は、文書のない、リビジョンに結びついたソースで起動します。なので base の
-            // スナップショットには、設計として SourceUnavailable の完全性エントリが入ります。両側が
-            // それを共有していて、重なった unknown の領域は歩行（walk）から隠れます
-            // （recording-replay.md §5.2）。
-            requireCompleteForScope: false,
-            ValueArray<ExtensionPolicy>.Empty,
-            ValueArray<ContractVersion>.Empty
-        );
+    internal static ReplayComparisonProfile Profile(ContractVersion? version = null) => new(new ReplayComparisonProfileRef(new ReplayComparisonProfileId("strict"), version ?? new ContractVersion(1, 0)), _recordView, "root", new RedactionPolicyId("default-redaction"), ReplayComparisonProfile.MatchByAuthorKey, ValueArray<ComparedNodeRule>.Empty, ValueArray<ComparedSourceRule>.Empty, ValueArray<ItemKeyRule>.Empty, ValueArray<CollectionRule>.Empty, ValueArray<NormalizationRule>.Empty, requireCompleteForScope: false, ValueArray<ExtensionPolicy>.Empty, ValueArray<ContractVersion>.Empty);
 
     private sealed class Executor : IEffectExecutor
     {
@@ -181,7 +162,6 @@ internal sealed class ReplayArtifactWorld
 
     internal void SubmitAuto(string request, InvocationPayload? payload = null)
     {
-        // 自動で完了する実行役は、ポンプの中で発行して完了します。
         Runtime.Ingress.Submit(new IntentSubmission(new RequestId(request), _invoke, TargetReference.ForKey(new AuthorKey("save")), payload ?? InvocationPayload.Empty, new IdentityEnvelope(_agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()), observer: null));
         PumpUntilIdle();
     }
@@ -214,8 +194,6 @@ internal sealed class ReplayArtifactWorld
 
     internal void CompleteCancelled()
     {
-        // アダプターはエフェクトの途中のキャンセルを尊重します。エフェクトは、始まったあとで
-        // Cancelled(DuringEffect) として終わります。
         PumpUntilIdle();
         _executor.CompleteCancelledLast();
         PumpUntilIdle();
@@ -229,9 +207,6 @@ internal sealed class ReplayArtifactWorld
 
     internal void SubmitAndCancelBeforeEffect(string request)
     {
-        // ちょうど1ターンで受け付けて、インタラクションがまだ受け付け済みのキューで待っている
-        // あいだにキャンセルします。許可が一度も発行されていない、BeforeEffect のキャンセルです。
-        //
         Runtime.Ingress.Submit(new IntentSubmission(new RequestId(request), _invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty, new IdentityEnvelope(_agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()), observer: null));
         Runtime.Pump(new PumpBudget(1, long.MaxValue, new LogicalTime(_logicalNow++), FramePhase.Update));
         Runtime.Control.RequestCancel(new RequestId(request));

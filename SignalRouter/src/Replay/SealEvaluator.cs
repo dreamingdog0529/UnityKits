@@ -43,16 +43,9 @@ namespace SignalRouter.Replay
                 throw new ArgumentNullException(nameof(artifact));
             }
 
-            // 封印されたケースは実行時に秘密を解決するので、秘密が解決できるかは
-            // 封印の条件ではありません。スキャンではすべての参照を解決できるもの
-            // として扱います。秘密による停止が、ストリームの先にある本物の
-            // 厳密さの適格性の停止を隠してしまわないようにするためです。
             var scan = ReplayPreScan.Scan(artifact, limits, allowlist, vocabulary, SecretsResolveLater.Instance, trust);
             if (scan.Refusal != null)
             {
-                // それぞれの拒否を §5.2 の条件に対応づけます。完全性／閉包の失敗と
-                // アーティファクトの不在は条件1〜2、契約の失敗は条件5です。
-                // 5つの外に落ちるのは、出所の信頼とリソース予算だけです。
                 switch (scan.Refusal.Code)
                 {
                     case ReplayRefusalCodes.ContractAllowlist:
@@ -79,15 +72,9 @@ namespace SignalRouter.Replay
 
             if (plan.Stop != null)
             {
-                // 厳密な再生が止まってしまうものは、どれも封印の資格を失わせます
-                // (§5.2 の条件3)。汚染や OutcomeUnknown の形、Satisfied でない待ち、
-                // 記録された Unevaluable の表明などです。
                 return SealEvaluation.Failed(SealConditions.StrictIneligible);
             }
 
-            // マニフェストは、必要な表明を証拠への参照で指名します
-            // (verification.md §5.1)。判定されるのは選ばれた E8 のカットだけです。
-            // 必要でない表明が False と答えるのは、正当なことです。
             for (var index = 0; index < requiredAssertions.Count; index++)
             {
                 if (!IsSatisfiedAssertionAt(plan, requiredAssertions[index]))
@@ -109,8 +96,7 @@ namespace SignalRouter.Replay
 
             public bool TryResolve(SecretReference reference, ArgumentDigest expectedDigest, out FieldValue value)
             {
-                // 封印の評価が実行することはありません。ここで秘密を実体化するのは
-                // 便利さではなく、方針への違反になります。
+                // 封印の評価では秘密を実体化しない。評価は実行ではないため
                 throw new InvalidOperationException("Seal evaluation never resolves secret values.");
             }
         }

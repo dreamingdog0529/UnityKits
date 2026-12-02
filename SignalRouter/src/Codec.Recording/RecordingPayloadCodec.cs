@@ -204,8 +204,7 @@ namespace SignalRouter.Codec.Recording
                     writer.WriteFloatBits(value.AsFloat);
                     break;
                 default:
-                    // 将来の種類は文法を明示的に広げなければなりません。間違った
-                    // エンコードへそのまま落ちていくことがあってはいけません。
+                    // 将来の種類は文法を明示的に広げる。間違ったエンコードへそのまま落ちる形にはしない
                     throw new CodecFormatException("UnknownValueTag", -1, "Unencodable field value kind.");
             }
         }

@@ -50,7 +50,6 @@ public sealed class PredicateTypeCheckTests
         var operandTooLong = PredicateTypeChecker.Check(Define(new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("long-operand"))), _catalog, tinyBounds);
         Assert.That(operandTooLong.Errors.Any(e => e.Kind == PredicateValidationErrorKind.BoundViolation), Is.True);
 
-        // シークレットへの参照も、設定された被演算子の上限を守ります。
         var secretTooLong = PredicateTypeChecker.Check(Define(new StringMatchExpression(new FieldPath("nodes/save/attributes/label"), StringMatchKind.Contains, PredicateOperand.OfSecret(new SecretReference("secret-longer-than-four")))), _catalog, tinyBounds);
         Assert.That(secretTooLong.Errors.Any(e => e.Kind == PredicateValidationErrorKind.BoundViolation), Is.True);
     }

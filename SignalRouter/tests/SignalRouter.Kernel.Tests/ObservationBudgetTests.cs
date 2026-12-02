@@ -41,10 +41,6 @@ public sealed class ObservationBudgetTests
     [Test]
     public void MidPumpBudgetPressureDefersAndRestartsAgainstAFreshBudget()
     {
-        // ポンプあたりの予算は 4 ノードで、世界にはエージェントから見えるノードが 4 つあります
-        // （'save' と追加の 3 つ）。最初のスナップショットが予算を使い切るので、2つ目は
-        // 後回しになって、次のポンプで完全な形で提供されます。残り物のせいで切り捨てられることは
-        // ありません（ADR 0011 のやり直しの方針です）。
         var fixture = new KernelFixture(observationBudgetNodes: 4, start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_agentView, ViewFamily.Agent, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         RegisterButtons(fixture, 3);
@@ -97,8 +93,6 @@ public sealed class ObservationBudgetTests
     [Test]
     public void ANonConformingSampledReadingIsNeverPartiallyExposed()
     {
-        // codex のレビューで見つかったケースです。サンプリングした読み取りにも、引き受けのときと
-        // 同じ契約の検証がかかります。宣言されていない項目や型の違う項目があると、使える文書にはなりません。
         var reader = new ScriptedSampledReader { Reading = new SampledDocument(new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("phase", FieldValue.Of("loading")), new NamedField("undeclared", FieldValue.Of(1L)) })), producedAtLogicalTime: 100) };
         var fixture = BuildWithSampledSource(reader);
 
@@ -114,8 +108,6 @@ public sealed class ObservationBudgetTests
     [Test]
     public void AnOversizedSourceFieldFollowsTheSamePerFieldCeiling()
     {
-        // codex のレビューで見つかったケースです。項目ごとの上限は、ノードの属性と同じように
-        // ソースの値にもかかります。省いて印を付けるだけで、大きいまま保持したりはしません。
         var reader = new ScriptedSampledReader { Reading = new SampledDocument(new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("phase", FieldValue.Of("this-phase-name-exceeds-the-ceiling")) })), producedAtLogicalTime: 100) };
         var fixture = BuildWithSampledSource(reader, maxObservationFieldBytes: 8);
 

@@ -140,21 +140,12 @@ namespace SignalRouter.Adapter.Unity.Tests
 
             public bool Advance()
             {
-                // フレームフェーズ制のワールドが正直に支えられる一番細かい粒度は、フレーム
-                // まるごと1つです。効果が適用されるのはフレームのフックのところだけで、
-                // pump のターンの間で起きることはありません。アイドルの契約も守られます。残りの仕事を
-                // 見なかったフレームは false を返すので、ドライバーの猶予ウィンドウがカウントダウンを
-                // 数えられるようになります。ステップ上限まで空回りすることはありません。
                 _world.Host.PumpHost.DriveFrame();
                 return _world.Host.PumpHost.LastFrameHadWork;
             }
 
             public void AdvanceAdmissionOnly()
             {
-                // 素の1ターンだけの pump です。admission はカーネルの仕事なので、フレームの
-                // フックは走らず、効果が始まることもありません。単調時計は動きません
-                // （カーネルの要件は非減少であることだけです）。論理時計はホストの今の
-                // 読み取り値をそのまま出し直します。
                 _world.Host.Runtime.Pump(new PumpBudget(1, long.MaxValue, _world.Host.PumpHost.LogicalNow, FramePhase.Update));
             }
 

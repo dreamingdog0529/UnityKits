@@ -125,9 +125,6 @@ namespace SignalRouter.Codec.Recording
             }
             catch (ArgumentException exception)
             {
-                // フレーム化されたヘッダーでも、識別子が契約の文法に反していれば、
-                // それもアーティファクトではありません（リーダーの契約として、読めない
-                // ヘッダーは構造化された例外を投げます）。
                 throw new RecordingFormatException("InvalidStructure", 0, "The header is invalid: " + exception.Message);
             }
 
@@ -178,9 +175,6 @@ namespace SignalRouter.Codec.Recording
                             var cut = RecordingPayloadCodec.ReadCut(reader);
                             reader.ExpectEnd();
 
-                            // blob は参照より先、というのがバイト順です（ADR 0016）。
-                            // アーティファクトがまだ運んでいない、あるいは最後まで運ばない
-                            // blob を参照するカットは、証拠ではなく、完全性の失敗です。
                             foreach (var reference in EvidenceSemantics.ReferencedContentIds(cut))
                             {
                                 if (!blobs.ContainsKey(reference))
@@ -244,26 +238,15 @@ namespace SignalRouter.Codec.Recording
 
                         case (byte)RecordKind.DeltaBlob:
                         {
-                            // 差分 blob は、アーティファクトがすでに運んでいるベースに対して
-                            // その場で再構築します（blob は参照より先、というのがバイト順です）。
-                            // そのあとは丸ごとの blob とまったく同じように確認します。
-                            // 使う前に確認するのであって、ライターを信用するのではありません（1.1）。
                             var reader = new PayloadReader(payload, limits.MaxStringLength);
                             var id = RecordingPayloadCodec.ReadContentId(reader);
                             var baseId = RecordingPayloadCodec.ReadContentId(reader);
-                            // 結果／接頭辞／接尾辞は再構築のための長さで、ストリームに
-                            // あるバイトではありません。ペイロードから読むのは挿入部分だけで、
-                            // その件数をペイロードと照らし合わせます。
                             var resultLength = reader.ReadVaruint();
                             if (resultLength > limits.MaxBlobBytes)
                             {
                                 throw new RecordingFormatException("OverBudget", payloadStart, "A delta blob exceeds the blob budget.");
                             }
 
-                            // 増幅への備えです。小さな差分レコードが大きな結果を宣言する
-                            // ことがあります。デコードした全体の予算はメモリ確保の前に
-                            // 適用しますので、大きさの決まったファイルが際限なく
-                            // 展開されてしまうことはありません。
                             totalBlobBytes += resultLength;
                             if (totalBlobBytes > limits.MaxTotalBlobBytes)
                             {
@@ -333,9 +316,6 @@ namespace SignalRouter.Codec.Recording
 
                         case (byte)RecordKind.Timeline:
                         {
-                            // 落としてもよい診断情報です。種類が分かればデコードし、
-                            // 分からなければ読み飛ばします。どちらでもクロージャと
-                            // 分類からは外してあります（ADR 0016）。
                             var reader = new PayloadReader(payload, limits.MaxStringLength);
                             var entry = RecordingPayloadCodec.ReadTimeline(reader);
                             if (entry != null)
@@ -348,16 +328,11 @@ namespace SignalRouter.Codec.Recording
                         }
 
                         default:
-                            // 新しいマイナー版数で増えたレコードの種類です。追加的なものなので読み飛ばします。
                             break;
                     }
                 }
                 catch (CodecFormatException exception)
                 {
-                    // コミット済みでも形式がおかしいレコードは、書き込みが切れたものと
-                    // まったく同じようにアーティファクトを切り捨てます。そのうえで、状態も
-                    // 落とします。「最初に現れた、切れたレコードか不正なレコードで切り捨てる」
-                    // という決まりです（ADR 0016）。
                     Degrade("Record " + recordCount + " is malformed: " + exception.Code + " — " + exception.Message);
                     truncated = true;
                     break;
@@ -375,8 +350,6 @@ namespace SignalRouter.Codec.Recording
                 Degrade("An opened artifact carries no comparison-profile record.");
             }
 
-            // 証拠シーケンスは追加した位置そのものです。単調に増え、0から途切れなく
-            // 続きます（ADR 0015／0016）。途切れは構造上の失敗です。
             for (var i = 0; i < cuts.Count; i++)
             {
                 if (cuts[i].Sequence.Value != (ulong)i)
@@ -403,7 +376,6 @@ namespace SignalRouter.Codec.Recording
             kind = data[position];
             var cursor = position + 1;
 
-            // ペイロードの長さを、上限のある varint として読み取ります。
             var value = 0L;
             var shift = 0;
             byte group;
@@ -424,17 +396,12 @@ namespace SignalRouter.Codec.Recording
 
             if (bytesRead > 1 && (group & 0x7F) == 0)
             {
-                // 末尾で最小形でないフレーミングがあれば、書き込みが切れたものとして読みます。
                 position = start;
                 return false;
             }
 
             if (value > limits.MaxRecordBytes)
             {
-                // 完全にコミットされたうえで予算を超えているレコードは、予算違反として
-                // 呼び出し側に見えなければなりません。リソースを理由に断ることが、クラッシュで
-                // 切り捨てられたことと見分けがつかなくなるのは避けます。コミットされた
-                // レコードに満たないものは、書き込みが切れたものとして扱います。
                 var overEnd = (long)cursor + value + 5;
                 if (overEnd <= data.LongLength && IsCommitted(data, start, cursor, (long)value))
                 {
@@ -479,8 +446,6 @@ namespace SignalRouter.Codec.Recording
         {
             if (!string.Equals(id.DigestAlgorithmId, "sha256", StringComparison.Ordinal))
             {
-                // このリーダーが確認できないアルゴリズムの blob は、確認できない blob であって、
-                // 信用できる blob ではありません。
                 return false;
             }
 

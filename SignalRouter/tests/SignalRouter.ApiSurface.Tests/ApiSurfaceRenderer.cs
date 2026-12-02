@@ -125,10 +125,7 @@ internal static class ApiSurfaceRenderer
             lines.Add(": " + FriendlyName(type.BaseType));
         }
 
-        // 型自身が名乗るインターフェースだけが（基底クラスから受け継いだものではなく）、その型自身の
-        // 宣言された公開面の一部です。でもリフレクションでは、実装し直したものと区別がつきません。
-        // なので、推移的な集合の全部を固定します。それへの変更も、レビューする価値のある
-        // 公開面の変更です。
+        // 推移的なインターフェース集合の全部を固定する。リフレクションでは実装し直したものと区別がつかないためで、それへの変更も公開面の変更として扱う
         var interfaces = type.GetInterfaces().Where(candidate => candidate.IsPublic || candidate.IsNestedPublic).Select(FriendlyName).OrderBy(name => name, StringComparer.Ordinal).ToArray();
         if (interfaces.Length > 0)
         {
@@ -153,7 +150,6 @@ internal static class ApiSurfaceRenderer
             lines.Add(Accessibility(method) + " " + (method.IsStatic ? "static " : "") + SlotModifier(type, method) + "method " + RenderMethodSignature(method));
         }
 
-        // 演算子と変換は、SpecialName の静的メソッドです（op_*）。
         foreach (var method in type.GetMethods(declared).Where(method => IsSurface(method) && method.IsSpecialName && method.Name.StartsWith("op_", StringComparison.Ordinal)))
         {
             lines.Add(Accessibility(method) + " operator " + RenderMethodSignature(method));
@@ -170,9 +166,6 @@ internal static class ApiSurfaceRenderer
                 continue;
             }
 
-            // アクセスのしやすさは、アクセサーごとに描きます（public な getter と protected な setter の
-            // 組み合わせは、本当にある形です）。仮想スロットの意味は、公開面にあるほうのアクセサーから
-            // 来ます。
             var accessors = new List<string>();
             if (surfaceGet)
             {
@@ -233,13 +226,6 @@ internal static class ApiSurfaceRenderer
         : field.IsFamilyOrAssembly ? "protected internal"
         : "protected";
 
-    /// <summary>
-    /// メンバーの仮想スロットの意味です。abstract／virtual／override／sealed override です。
-    /// sealed override でも IsVirtual は true のままなので、形を実際に区別するのは IsFinal と
-    /// NewSlot のフラグです。暗黙のインターフェース実装（newslot + final）は、上書きできる
-    /// スロットを作らないので、C# のソースと同じように印なしで描きます。
-    ///
-    /// </summary>
     private static string SlotModifier(Type declaringType, MethodInfo method)
     {
         if (declaringType.IsInterface || !method.IsVirtual)

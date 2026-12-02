@@ -88,7 +88,6 @@ public sealed class ArtifactRoundTripTests
         var (bytes, _, _) = BuildCompleteArtifact(store);
         var first = ArtifactReader.Read(bytes, _limits);
 
-        // デコードしたカットを書き直して読み直します。値の意味がバイト単位で同じです。
         var second = new MemoryArtifactStore();
         using (var writer = new ArtifactWriter(second.Create("copy")))
         {

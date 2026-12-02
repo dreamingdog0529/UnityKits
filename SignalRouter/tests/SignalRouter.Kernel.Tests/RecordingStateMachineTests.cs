@@ -201,8 +201,6 @@ public sealed class RecordingStateMachineTests
         var (fixture, coordinator) = Build();
         var observer = new RecordingObserver();
 
-        // 開くリクエストが届いたとき、r-1 はエフェクトの途中です。r-2 はフェンスの後ろの
-        // メールボックスで待っています。
         fixture.Submit("r-1");
         fixture.PumpUntilIdle();
         fixture.Runtime.Recording.OpenRecording(Request(), observer);
@@ -319,28 +317,24 @@ public sealed class RecordingStateMachineTests
     [Test]
     public void OpenRefusalsAnswerHonestly()
     {
-        // 記録のコーディネーターがまったくないケースです。
         var plain = new KernelFixture(codec: new TestCanonicalStateCodec());
         var observer = new RecordingObserver();
         plain.Runtime.Recording.OpenRecording(Request(), observer);
         plain.PumpUntilIdle();
         Assert.That(observer.Answers, Is.EqualTo(_expected3));
 
-        // コーデックがないケースです。
         var codecless = new KernelFixture(coordinator: new ScriptedRecordingCoordinator());
         var observer2 = new RecordingObserver();
         codecless.Runtime.Recording.OpenRecording(Request(), observer2);
         codecless.PumpUntilIdle();
         Assert.That(observer2.Answers, Is.EqualTo(_expected4));
 
-        // 未知の記録ビューのケースです。
         var (fixture, _) = Build();
         var observer3 = new RecordingObserver();
         fixture.Runtime.Recording.OpenRecording(new RecordingOpenRequest(Request().Profile, new ViewContractRef(new ViewContractId("nope"), new ContractVersion(1, 0)), "root", Request().RedactionPolicy), observer3);
         fixture.PumpUntilIdle();
         Assert.That(observer3.Answers, Is.EqualTo(_expected6));
 
-        // すでに記録中のケースです。
         var observer4 = new RecordingObserver();
         fixture.Runtime.Recording.OpenRecording(Request(), observer4);
         fixture.PumpUntilIdle();

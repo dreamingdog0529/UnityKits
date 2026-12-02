@@ -58,12 +58,10 @@ public sealed class CompletenessMapTests
     {
         var map = CompletenessMap.From(new[] { Entry("nodes/a", CompletenessReason.Virtualized), Entry("nodes/b/attributes/x", CompletenessReason.BudgetTruncated), Entry("nodes/c/attributes/y", CompletenessReason.BudgetTruncated), Entry("sources/inventory", CompletenessReason.Stale) }, maxEntries: 3);
 
-        // 枠の1つはルートのマーカー用に予約されていて、一番深いエントリが2つ畳まれます。
         Assert.That(map.RootTruncated, Is.True);
         Assert.That(map.Entries.Count, Is.LessThanOrEqualTo(2));
         Assert.That(map.Entries.Select(entry => entry.Region.Value), Is.EqualTo(_expected2));
 
-        // 畳まれた条件も、ルートのマーカーを通して答えられます。
         Assert.That(map.TryGetReason(new FieldPath("nodes/b/attributes/x"), out var folded), Is.True);
         Assert.That(folded, Is.EqualTo(CompletenessReason.BudgetTruncated));
         Assert.That(map.IsComplete, Is.False);

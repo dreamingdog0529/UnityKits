@@ -33,8 +33,6 @@ public sealed class GoldenCorpusTests
     [Test]
     public void TheMultiEntityVectorDecodesAndSurvivesCanonicalReencodeEnforcement()
     {
-        // デコードは内部でエンコードし直すことで正規の形を守らせるので、デコードがうまくいけば
-        // それだけで Encode(Decode(b)) == b が証明できます。
         var decoded = _codec.Decode(CodecFixtures.FromHex(Vector3Hex), CodecFixtures._incarnation, CodecFixtures._revision);
 
         Assert.That(decoded.Nodes.Count, Is.EqualTo(2));
@@ -54,10 +52,6 @@ public sealed class GoldenCorpusTests
     [Test]
     public void CanonicalOrderFollowsUtf16CodeUnitsNotUtf8Bytes()
     {
-        // U+10000（UTF-16 で D800 DC00、UTF-8 で F0 90 80 80）は、string.CompareOrdinal では
-        // U+FF21（UTF-16 で FF21、UTF-8 で EF BC A1）より前に並びます。一方、生の UTF-8 の
-        // バイト順では逆になってしまいます（EF < F0）。ADR 0012 は CompareOrdinal で並べるので、
-        // エンコードしたバイトで並べる実装は、ここでずれてしまいます。
         var nodeFullwidthA = new MaterializedNode(new AuthorKey("Ａ"), new NodeRole("r"), null, ValueArray<MaterializedAttribute>.Empty, ValueArray<MaterializedCapability>.Empty, 0);
         var nodeLinearB = new MaterializedNode(new AuthorKey("\U00010000"), new NodeRole("r"), null, ValueArray<MaterializedAttribute>.Empty, ValueArray<MaterializedCapability>.Empty, 0);
         var result = _codec.Encode(new ObservationMaterialization(CodecFixtures.Basis(), ValueArray<MaterializedNode>.From(new[] { nodeFullwidthA, nodeLinearB }), ValueArray<MaterializedSource>.Empty, CompletenessMap.Complete));
@@ -89,8 +83,6 @@ public sealed class GoldenCorpusTests
     [Test]
     public void VarintLengthsCrossTheOneByteBoundaryInMinimalForm()
     {
-        // 127 は 0x7F（1バイト）、128 は 0x80 0x01（2バイト、最小形）にエンコードされます。
-        // 最小でない 127 を出したり、128 の分け方を間違えたりするライターは、ずれてしまいます。
         var result = _codec.Encode(new ObservationMaterialization(CodecFixtures.Basis(), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.From(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ValueArray<NamedField>.From(new[] { new NamedField("q", FieldValue.Of(new string('a', 128))), new NamedField("p", FieldValue.Of(new string('a', 127))) }), ValueArray<string>.Empty, omission: null) }), CompletenessMap.Complete));
 
         Assert.That(CodecFixtures.ToHex(result.CopyPayload()), Is.EqualTo(Vector5Hex()));

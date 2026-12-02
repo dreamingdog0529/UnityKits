@@ -92,9 +92,6 @@ namespace SignalRouter.Contracts
                 throw new ArgumentException("Cancellation evidence must agree with the terminal's permit flag.", nameof(cancellation));
             }
 
-            // verification.md §3.4: 予約された事後条件の障害は、安定した
-            // False | TimedOut | Unknown の詳細を持ちます。その詳細が出てくるのは、
-            // その障害のときに限ります。
             var postconditionFailed = postcondition == PostconditionResult.False || postcondition == PostconditionResult.TimedOut || postcondition == PostconditionResult.Unknown;
             var isPostconditionFault = faultCode != null && faultCode.Value == Contracts.FaultCode.CompletionPostconditionNotSatisfied;
             if (isPostconditionFault && !postconditionFailed)

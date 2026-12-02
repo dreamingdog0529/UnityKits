@@ -32,8 +32,6 @@ namespace SignalRouter.Contracts
         {
             for (var index = 0; index < values.Count; index++)
             {
-                // ルールのパスは FieldPath の文法に従います。そうしておくと、区切られた
-                // 具体化パスと決まったやり方で照合できます。
                 _ = new FieldPath(values[index]);
                 if (index > 0)
                 {

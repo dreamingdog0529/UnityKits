@@ -20,7 +20,6 @@ public sealed class MaterializationLookupTests
     {
         var lookup = Build();
 
-        // 値を持って存在する、null で存在する、不在、伏せ字化、の4つの答えです。
         Assert.That(lookup.Lookup(new FieldPath("nodes/save/attributes/label")), Is.EqualTo(FieldLookup.Present(FieldValue.Of("Save"))));
         Assert.That(lookup.Lookup(new FieldPath("nodes/save/attributes/nullable")), Is.EqualTo(FieldLookup.Present(FieldValue.Null)));
         Assert.That(lookup.Lookup(new FieldPath("nodes/save/attributes/missing")), Is.EqualTo(FieldLookup.Absent));
@@ -68,8 +67,6 @@ public sealed class MaterializationLookupTests
     [Test]
     public void TheMirrorToUnevaluableStaysSingleSourced()
     {
-        // guarantees.md §3.5 のとおり、Unevaluable の語彙はわざと CompletenessMap の理由を
-        // 写してあります。その畳み込みは、1つの対応付けを通ります。
         Assert.That(FieldLookup.Incomplete(CompletenessReason.BudgetTruncated).ToUnevaluable(), Is.EqualTo(CompletenessReasons.ToUnevaluable(CompletenessReason.BudgetTruncated)));
         Assert.That(FieldLookup.Incomplete(CompletenessReason.Virtualized).ToUnevaluable(), Is.EqualTo(UnevaluableReason.Incompleteness));
         Assert.That(FieldLookup.Incomplete(CompletenessReason.Stale).ToUnevaluable(), Is.EqualTo(UnevaluableReason.Stale));

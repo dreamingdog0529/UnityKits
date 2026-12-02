@@ -19,8 +19,6 @@ namespace SignalRouter.Contracts
             var results = new List<InteractionClassification>();
             foreach (var chain in CollectChains(facts))
             {
-                // 親のない (E2 のない) E3/E4 のカットは、R1 の違反として表に出ます。受け付けられた
-                // インタラクションとしてではありません。分類は E2 ごとに 1 つの結果です。
                 if (chain.Admission == null)
                 {
                     continue;
@@ -64,8 +62,6 @@ namespace SignalRouter.Contracts
                 return ClosureCheckResult.EventCountMismatch;
             }
 
-            // guarantees.md §5.9 は到達可能な集合をちょうど定義しています。どれかのカットが
-            // 参照するすべての ContentId です。再計算では集合の等しさを比べます。
             var declared = new HashSet<ContentId>(close.DeclaredReachableContentIds);
             var referenced = new HashSet<ContentId>(CollectReferencedContentIds(facts));
             foreach (var contentId in referenced)
@@ -295,7 +291,6 @@ namespace SignalRouter.Contracts
                     violations.Add(new RuleViolation(ShapeRule.R1, chain.Permit != null ? "Permitted interaction without terminal" : "Admitted interaction without terminal", chain.RequestId));
                 }
 
-                // recording-replay.md §2: E3/E4 は、そのインタラクションの LogicalOrder を持ちます。
                 if (chain.Admission != null)
                 {
                     if (chain.Permit != null && chain.Permit.LogicalOrder != chain.Admission.LogicalOrder)
@@ -310,9 +305,6 @@ namespace SignalRouter.Contracts
                 }
             }
 
-            // recording-replay.md §2 の、カット種別ごとのストリーム順の制約です。E2 のカットは
-            // LogicalOrder の順に現れます。変更の実行は直列化されるので、違うインタラクションの
-            // E3 のカットと E4 のカットも同じです。
             CheckLogicalOrderMonotonic(facts.Cuts.OfType<AdmissionCut>().Select(cut => (cut.LogicalOrder, cut.RequestId)), "E2 cuts out of LogicalOrder", violations);
             CheckLogicalOrderMonotonic(facts.Cuts.OfType<EffectPermit>().Select(cut => (cut.LogicalOrder, cut.RequestId)), "E3 cuts out of LogicalOrder", violations);
             CheckLogicalOrderMonotonic(facts.Cuts.OfType<TerminalCut>().Select(cut => (cut.LogicalOrder, cut.RequestId)), "E4 cuts out of LogicalOrder", violations);
@@ -359,8 +351,6 @@ namespace SignalRouter.Contracts
                 violations.Add(new RuleViolation(ShapeRule.R1, "PredicateResolved without a matching PredicateArmed", operation: operation));
             }
 
-            // E6 は、準備されてから解決される組です。解決は、ストリームの中で準備のあとに
-            // 来ないといけません (guarantees.md §5.6)。
             var firstArmed = armedGroups.ToDictionary(group => group.Key, group => group.First());
             foreach (var group in resolvedGroups)
             {
@@ -417,8 +407,6 @@ namespace SignalRouter.Contracts
                         violations.Add(new RuleViolation(ShapeRule.R3, "Continuation fingerprint mismatch", child.RequestId));
                     }
 
-                    // guarantees.md §5.8: 子は、親の E4 が永続化されてからでないと受け付けられません。
-                    // 子の E2 は、ストリームの中でそのあとに来ないといけません。
                     if (child.Sequence <= parent.Sequence)
                     {
                         violations.Add(new RuleViolation(ShapeRule.R3, "Continuation child admitted before its parent terminal", child.RequestId));

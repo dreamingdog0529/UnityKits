@@ -83,8 +83,6 @@ public sealed class ViewProjectionAndSnapshotTests
         fixture.Runtime.Start(fixture.Executor);
         fixture.PumpUntilIdle();
 
-        // 記録の領域の主体には、記録から見えるソースが見えます。エージェントのスナップショットには
-        // 決して入りません（それぞれ独立したオプトインです。observation-state.md §7.2）。
         var record = Pin(fixture, _recordView, recorder);
         Assert.That(record.Materialization.Sources.Any(source => source.Key.Value == "record-only"), Is.True);
 
@@ -99,7 +97,6 @@ public sealed class ViewProjectionAndSnapshotTests
         var fixture = BuildWithViews();
         fixture.Runtime.Start(fixture.Executor);
 
-        // 結びついていない主体、登録されていないビュー、ファミリーや領域の不一致は、どれも同じコードです。
         var unbound = new RecordingSnapshotObserver();
         fixture.Runtime.Control.RequestSnapshot(_agentView, new Principal("UnknownKind", "nobody"), "root", unbound);
         var unregistered = new RecordingSnapshotObserver();
@@ -160,8 +157,6 @@ public sealed class ViewProjectionAndSnapshotTests
     [Test]
     public void AParentOutsideTheMaterializationIsACompletenessConditionNotALeak()
     {
-        // 隠れた親の下に見える子がいるケースです。親へのリンクは、ぶら下がったり隠れたキーを
-        // 漏らしたりしてはいけません（observation-state.md §3）。
         var fixture = new KernelFixture(start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_agentView, ViewFamily.Agent, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         var agentVisible = new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain }));
@@ -179,9 +174,6 @@ public sealed class ViewProjectionAndSnapshotTests
     [Test]
     public void ARequestCanNarrowButNeverWidenTheRegisteredScope()
     {
-        // codex のレビューで見つかったケースです。'panel' のスコープの契約に対して 'root' のリクエストをしても、
-        // 木全体を射影してはいけません。契約のスコープの下にある、登録済みで見える子孫だけが
-        // リクエストできます。それ以外のスコープは、どれも同じコードで答えます。
         var fixture = new KernelFixture(start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_agentView, ViewFamily.Agent, "panel", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         var visibleToAgent = new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain }));

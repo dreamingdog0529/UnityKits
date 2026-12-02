@@ -35,7 +35,6 @@ public sealed class SdkAssemblyContractTests
     [Test]
     public void TheSpeccedInterfacesExist()
     {
-        // adapter-conformance.md §2 のとおり、shape アセンブリが規範として参照されるものです。
         var names = _sdkAssembly.GetExportedTypes().Select(type => type.Name).ToArray();
         Assert.That(names, Is.SupersetOf(_expected2));
         Assert.That(names, Does.Not.Contain("IReplayEnvironmentFactory"), "declared with the recording module, not in the initial SDK surface");

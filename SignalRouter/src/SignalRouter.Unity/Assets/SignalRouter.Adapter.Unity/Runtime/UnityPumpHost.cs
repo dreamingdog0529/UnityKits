@@ -15,8 +15,6 @@ namespace SignalRouter.Adapter.Unity
         private long _logicalNow;
         private bool _frameOpen;
 
-        // 締め切りはストップウォッチの tick で計算するので、注入される時計は
-        // ストップウォッチベースであることを想定しています（UnityMonotonicClock）。
         public UnityPumpHost(IMonotonicClock clock, IUnityEffectFrameHooks hooks = null, int pumpDeadlineMilliseconds = 4)
         {
             this._clock = clock ?? throw new ArgumentNullException(nameof(clock));
@@ -82,9 +80,6 @@ namespace SignalRouter.Adapter.Unity
             var report = pumpable.Pump(new PumpBudget(TurnsPerPhase, deadline, new LogicalTime(_logicalNow), phase));
             LastFrameHadWork |= report.WorkRemaining || report.AwaitingAdapterCompletion;
 
-            // このフェーズでのフレームの仕事は、pump が戻った後に走ります：
-            // 採用された効果が適用され（フェンスフェーズでは FrameCommitted も報告され）、
-            // それは dispatch した pump が終わってからだけです。
             if (_hooks != null)
             {
                 _hooks.OnPhaseCompleted(phase);

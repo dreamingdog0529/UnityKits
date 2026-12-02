@@ -45,7 +45,6 @@ public sealed class EffectProtocolTests
     [Test]
     public void AnAdoptedEffectCannotCancelBeforeEffect()
     {
-        // 許可が出る前のキャンセルは、実行役まで届きません（kernel-execution.md §8）。
         AssertEx.Throws<ArgumentException>(() => EffectResolution.Cancelled(CancellationPhase.BeforeEffect, "Honored"));
     }
 

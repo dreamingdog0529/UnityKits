@@ -88,8 +88,6 @@ public sealed class SealEvaluatorTests
         world.SubmitAuto("r-pub");
         world.Close(); // E8 がまったくないケースです
 
-        // マニフェストが、このアーティファクトの中で AssertionEvaluated のカットを
-        // 指していない証拠の位置を参照しているケースです。
         var evaluation = Evaluate(world.Artifact(), ValueArray<EvidenceSequence>.From(new[] { new EvidenceSequence(9999) }));
         Assert.That(evaluation.IsSealable, Is.False);
         Assert.That(evaluation.FailedCondition, Is.EqualTo(SealConditions.RequiredAssertionNotSatisfied));
@@ -113,9 +111,6 @@ public sealed class SealEvaluatorTests
     [Test]
     public void ANonRequiredFalseAssertionDoesNotBlockTheSeal()
     {
-        // マニフェストは、必要なアサーションを証拠への参照で選びます。マニフェストが名前を
-        // 挙げていない False の評価は、診断の文脈であって、封の条件にはなりません。
-        //
         var world = new ReplayArtifactWorld(autoPublishCount: 5);
         world.Open();
         world.SubmitAuto("r-pub"); // count が 5 になります
@@ -163,8 +158,6 @@ public sealed class SealEvaluatorTests
     [Test]
     public void ASecretBearingRecordingStillSeals()
     {
-        // シークレットは実行時に解決されます（§5.2）。その参照が封を失格させることはなく、
-        // あとに来る本物の停止点を隠すこともありません。
         var world = new ReplayArtifactWorld(sensitiveArgument: true);
         world.Open();
         world.SubmitAndComplete("r-secret", new InvocationPayload(ValueArray<NamedField>.From(new[] { new NamedField("token", FieldValue.Of("hunter2")) })));
@@ -177,9 +170,6 @@ public sealed class SealEvaluatorTests
     [Test]
     public void ADuringEffectCancellationFailsStrictEligibilityAndPlansItsStop()
     {
-        // 再生側のマトリクスの行です（guarantees.md §7）。エフェクトの途中のキャンセルは、その
-        // エントリで Incomparable(CancellationTiming) になります。事前スキャンで計画されて、
-        // 封については失格になります。
         var world = new ReplayArtifactWorld();
         world.Open();
         world.SubmitWithoutCompleting("r-cancel");

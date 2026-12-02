@@ -42,8 +42,6 @@ public sealed class RealCodecIntegrationTests
         fixture.PumpUntilIdle();
         var first = fixture.Runtime.Timeline.Snapshot(_recorder)[^1];
 
-        // 同じ文書をもう一度発行したケースです。リビジョンは進みますが、見える状態は
-        // 変わらないので、チェックポイントは同じ ContentId にアドレスし直されます。
         fixture.PublishInventory(1);
         fixture.PumpUntilIdle();
         var entries = fixture.Runtime.Timeline.Snapshot(_recorder);
@@ -53,7 +51,6 @@ public sealed class RealCodecIntegrationTests
         Assert.That(second.ContentId, Is.EqualTo(first.ContentId), "temporal legs never influence the ContentId (ADR 0012 / guarantees §5.3 reuse)");
         Assert.That(entries.Count(entry => entry.ContentId.Equals(first.ContentId)), Is.GreaterThanOrEqualTo(2), "both timeline entries reference the one deduplicated blob");
 
-        // 本当に違う状態なら、違うアドレスになります。
         fixture.PublishInventory(2);
         fixture.PumpUntilIdle();
         Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder)[^1].ContentId, Is.Not.EqualTo(first.ContentId));

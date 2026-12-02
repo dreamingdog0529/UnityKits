@@ -38,8 +38,6 @@ public sealed class CompletenessDifferentialTests
     [Test]
     public void SegmentBoundariesNeverMatchByStringPrefix()
     {
-        // 仕様自身の例です。`nodes/save` は `nodes/save/attributes/label` を覆いますが、
-        // `nodes/save2` は決して覆いません（observation-state.md §3）。
         var map = CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("nodes/save"), CompletenessReason.Redacted) }, maxEntries: 4);
 
         Assert.That(map.TryGetReason(new FieldPath("nodes/save/attributes/label"), out var reason), Is.True);
@@ -53,9 +51,6 @@ public sealed class CompletenessDifferentialTests
     [Test]
     public void FoldingIsDeepestFirstWithOrdinalLastTies()
     {
-        // 上限が3のところへエントリが4つ入るケースです。枠の1つはルートのマーカーに使われるので、
-        // 残るのは2つです。一番深いもの（"a/b/c"）が最初に畳まれて、深さ2で並んだもの
-        // （"a/b" と "a/a"）は、序数で最後のもの（"a/b"）から畳まれます。
         var map = CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("a/a"), CompletenessReason.Virtualized), new CompletenessEntry(new FieldPath("a/b"), CompletenessReason.Virtualized), new CompletenessEntry(new FieldPath("a/b/c"), CompletenessReason.Virtualized), new CompletenessEntry(new FieldPath("z"), CompletenessReason.Stale) }, maxEntries: 3);
 
         Assert.That(map.RootTruncated, Is.True);
@@ -94,8 +89,6 @@ public sealed class CompletenessDifferentialTests
 
     private static IEnumerable<string> GenerateQueries(Random random, List<string> regions)
     {
-        // 領域そのもの、その下、そして関係のないパスで問い合わせます。最長一致の答えが
-        // ずれやすいのは、ちょうどそういう場所です。
         foreach (var region in regions)
         {
             yield return region;

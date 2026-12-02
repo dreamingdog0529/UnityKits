@@ -39,8 +39,6 @@ public sealed class KernelTraceRingTests
             ring.Emit(Event("E" + i));
         }
 
-        // 容量は 4 です。5つ目の emit で E0 と E1 が追い出されて（容量 - 1 まで。1枠は
-        // マーカー用に空けてあります）、ギャップが末尾の前に立ちます。
         Assert.That(Rendered(ring), Is.EqualTo(_expected2));
         Assert.That(ring.TotalDropped, Is.EqualTo(2));
     }
@@ -56,9 +54,6 @@ public sealed class KernelTraceRingTests
 
         Assert.That(ring.TotalDropped, Is.EqualTo(2), "sanity: the first overflow dropped E0, E1");
 
-        // 次の emit では古いマーカー（帳簿上のもので、失われたイベントとしては数えません）と
-        // E2（こちらは数えます）が追い出されて、新しいまとまりの件数を持った新しいマーカーが
-        // 失われた場所に立ちます。
         ring.Emit(Event("E5"));
 
         Assert.That(Rendered(ring), Is.EqualTo(_expected3));
@@ -83,8 +78,6 @@ public sealed class KernelTraceRingTests
     [Test]
     public void ByteOverflowEvictsUntilTheBudgetHoldsAndMarksTheGap()
     {
-        // 各イベントの見積もりは 64 + kind + incarnation + detail です。バイト数の上限を
-        // きつくすると、件数が容量よりずっと少なくても追い出しが起きます。
         var ring = new KernelTraceRing(capacity: 64, byteCapacity: 600);
         for (var i = 0; i < 6; i++)
         {
@@ -100,8 +93,6 @@ public sealed class KernelTraceRingTests
     [Test]
     public void ACallerEmittedGapKindIsBookkeepingNotACountedLoss()
     {
-        // 公開 API は TraceGap 種別のイベントも受け付けます。それを追い出しても
-        // TotalDropped が膨らんではいけません（いつもどおり、種別ベースで数えます）。
         var ring = new KernelTraceRing(capacity: 4, byteCapacity: 1024 * 1024);
         ring.Emit(new SemanticEvent(new EventKind("TraceGap"), _incarnation, EventCausation.None, detailCode: "Dropped9"));
         for (var i = 0; i < 4; i++)

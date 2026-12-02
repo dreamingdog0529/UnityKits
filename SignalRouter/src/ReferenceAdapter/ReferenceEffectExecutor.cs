@@ -74,9 +74,6 @@ namespace SignalRouter.ReferenceAdapter
 
         public void RequestCancel(EffectPermitToken permit)
         {
-            // キャンセルが効くのは、効果がまだ適用されていない間だけです。
-            // いったん変更が出てしまったら、返す義務のある完了こそが本当の答えになります。
-            // キャンセルと完了の競合は、カーネルが順序で決着させます。
             if (RemoveToken(_pendingFast, permit) || RemoveSlow(permit))
             {
                 Sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored")));
@@ -103,8 +100,6 @@ namespace SignalRouter.ReferenceAdapter
         {
             if (phase == FramePhase.Update)
             {
-                // エンジンは dispatch された仕事をフレームの中で適用します。それは
-                // dispatch した pump が採用を返した後のことです。
                 foreach (var permit in _pendingFast)
                 {
                     ApplyLabel("saved");
@@ -125,8 +120,6 @@ namespace SignalRouter.ReferenceAdapter
 
             if (phase == ReferenceWorld.Descriptor.FencePhase)
             {
-                // ここで初めて、変更が宣言されたフェンスフェーズを生き延びたと言えます。
-                // FrameCommitted の証拠をこれより早く報告してはいけません。
                 foreach (var permit in _awaitingFence)
                 {
                     Sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Succeeded(new CompletionEvidence(ReferenceWorld.FrameCommittedProfile, CompletionEvidenceKind.FrameCommitted, default))));

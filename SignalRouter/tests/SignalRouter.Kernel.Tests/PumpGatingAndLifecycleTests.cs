@@ -71,7 +71,6 @@ public sealed class PumpGatingAndLifecycleTests
         Assert.That(human.Rejected.Single().Reason, Is.EqualTo(new RejectionReason("AdmissionGated")));
         Assert.That(fixture.TraceKinds(), Has.Some.StartsWith("HumanIntentBlocked"));
 
-        // 保持している本人の受け付けは進みます。読み取りだけのクエリが止められることはありません。
         var owner = fixture.Submit("a1");
         fixture.PumpUntilIdle();
         Assert.That(owner.Accepted, Has.Count.EqualTo(1));
@@ -147,7 +146,6 @@ public sealed class PumpGatingAndLifecycleTests
         fixture.Pump();
         Assert.That(late.Rejected.Single().Reason, Is.EqualTo(RejectionReason.IncarnationMismatch));
 
-        // 古い許可を持った完了は、拒否されてトレースに残ります。適用されることはありません。
         staleSink.ReportCompletion(new EffectCompletion(oldPermit, EffectResolution.Succeeded(Applied())));
         fixture.Pump();
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown));

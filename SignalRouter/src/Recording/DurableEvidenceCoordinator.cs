@@ -32,28 +32,15 @@ namespace SignalRouter.Recording
         private SourceRevision _pendingPermitWatermark;
         private long _pendingPermitBarrierEpoch;
 
-        // コミットされた、または試みられた E5 バリアの数を数えます。Pending の
-        // 再試行をまたいでキャッシュされた許可の判断は、リビジョンが動いて
-        // いなくても、間にバリアが入れば無効になります (guarantees.md §5.3。
-        // バリアをまたいだ再利用はしません)。
         private long _barrierEpoch;
 
-        // delta チェーンの状態です (1.1)。最後に追加した blob が次の delta の
-        // 土台になります。深さは ContentId ごとに追っているので、重複排除に
-        // 当たったことで深い delta が新しいチェックポイントに化けることは
-        // ありません。
         private byte[]? _deltaBaseBytes;
         private ContentId _deltaBaseId;
         private readonly Dictionary<ContentId, int> _blobDepths = new Dictionary<ContentId, int>();
 
-        // 無効化トークンによる E3 の再利用です (guarantees.md §5.3)。いちばん
-        // 最近に永続化されたレコードビューの blob と、それが実体化されたときの
-        // ウォーターマークです。E5 バリアで消されます。バリアをまたいだ
-        // チェックポイントの再利用はしません。
         private ContentId _lastPermitBlobId;
         private SourceRevision? _lastPermitBlobBasis;
 
-        // TimelineTrack の集計です (recording-replay.md §3)。
         private long _timelineWrittenBytes;
         private long _droppedTimelineEvents;
         private bool _closeGapWritten;
@@ -89,16 +76,9 @@ namespace SignalRouter.Recording
 
             if (!evidence.Profile.Equals(_options.Profile.Reference) || !evidence.RecordView.Equals(_options.Profile.RecordView) || !string.Equals(evidence.Scope, _options.Profile.Scope, StringComparison.Ordinal) || !evidence.RedactionPolicy.Equals(_options.Profile.RedactionPolicy))
             {
-                // プロファイルを決める open のフィールドは、どれも埋め込まれた
-                // ドキュメントと一致していないといけません。E1 が固定するのは
-                // 参照だけなので、ビューやスコープ、秘匿の方針が食い違っていると、
-                // 再生では適用されないルールのもとで記録してしまいます (ADR 0016)。
                 return EvidenceReadiness.Fault;
             }
 
-            // open は再開できる手順の並びにしています。保存側の答えが Pending
-            // だったとき、足りない手順だけをやり直し、レコードが重複することは
-            // ありません。
             if (_openStep == 0)
             {
                 var created = _store.Create(evidence.Recording.Value);
@@ -181,11 +161,6 @@ namespace SignalRouter.Recording
             _writer?.Dispose();
             _writer = null;
             _openStep = 0;
-            // 失敗した open でも、アーティファクトごとの状態はすでに下準備されて
-            // います (土台の blob が delta の土台とトークンを決め、書き込みの障害は
-            // CloseRequested を立てます)。残ってしまうと次のアーティファクトを
-            // 汚してしまいます。古い delta の土台は例外になり、立ったままの
-            // 閉じる要求はそれを閉じてしまいます。
             ResetPerArtifactState();
             CloseRequested = null;
             return EvidenceReadiness.Fault;
@@ -206,8 +181,6 @@ namespace SignalRouter.Recording
                 _unresolvedCommitments.Remove((link.ParentRequestId, link.ContinuationOrdinal));
             }
 
-            // E2 の障害で断るのはこの受け入れだけです。アーティファクトは
-            // 書き続けられます (ADR 0015 の障害の振り分け)。
             return answer;
         }
 
@@ -218,14 +191,6 @@ namespace SignalRouter.Recording
                 return EvidenceReadiness.Ready;
             }
 
-            // 許可は再開できる手順にしています。再利用の判断とリースは Pending の
-            // 再試行をまたいでキャッシュされるので、再試行で reusedCheckpointBlob が
-            // ひっくり返ることはありません (自分が書いた blob がチェックポイントに
-            // 読めてしまいます) し、リースが漏れたり重複したりもしません。ただ、
-            // キャッシュされた判断が語れるのは、それが下された世界のことだけです。
-            // ウォーターマークが進んだり、間に E5 バリアが入ったりしたら無効に
-            // なります (guarantees.md §5.3)。解放して、現在のウォーターマークで
-            // 判断し直します。
             if (_pendingPermitRequest.HasValue && _pendingPermitRequest.Value.Equals(evidence.Request) && (!_pendingPermitWatermark.Equals(evidence.Watermark) || _pendingPermitBarrierEpoch != _barrierEpoch))
             {
                 ReleasePendingPermitLease(_pendingPermitContentId);
@@ -236,12 +201,6 @@ namespace SignalRouter.Recording
             {
                 if (_lastPermitBlobBasis.HasValue && _lastPermitBlobBasis.Value.Equals(evidence.Watermark) && _services!.RecordViewIsRevisionPure && _writer!.ContainsBlob(_lastPermitBlobId))
                 {
-                    // 無効化トークンです (guarantees.md §5.3)。チェックポイントが
-                    // 実体化されてからウォーターマークは動いておらず、レコードビューは
-                    // リビジョンの純粋な関数なので、NoRelevantMutation が示せます。
-                    // 前のチェックポイントが、実体化し直さなくても、この許可の
-                    // 前の状態になります。E5 がトークンを消すので、バリアのルールも
-                    // 保たれます。
                     _pendingPermitRequest = evidence.Request;
                     _pendingPermitBefore = null;
                     _pendingPermitContentId = _lastPermitBlobId;
@@ -357,9 +316,6 @@ namespace SignalRouter.Recording
                 }
             }
 
-            // 後の状態がいちばん新しいレコードビューのチェックポイントです。
-            // ウォーターマークが動いていない次の E3 では、トークンの条件のもとで
-            // これを再利用します。
             _lastPermitBlobId = afterId;
             _lastPermitBlobBasis = after.Snapshot.Basis.Revision;
 
@@ -383,18 +339,10 @@ namespace SignalRouter.Recording
                 return BarrierAnswer.Continue(EvidenceReadiness.Ready);
             }
 
-            // バリアをまたいだチェックポイントの再利用はしません (guarantees.md
-            // §5.3)。トークンは消されますし、キャッシュされた Pending の許可の
-            // 判断も、エポックを通して無効になります。これは何より先に、
-            // Pending のときでも行います。
             _lastPermitBlobBasis = null;
             _lastPermitBlobId = default;
             _barrierEpoch++;
 
-            // 区間の端点は追加の位置です (guarantees.md §5.5)。すでに永続化された
-            // 最後のカットがきれいな側の境界で、バリア自体が検出と同じか後の
-            // 最初のカットです。recordingActive なら E1 はコミット済みなので、
-            // nextSequence は少なくとも1です。
             var readiness = AppendCut(new ExternalMutationBarrier(new EvidenceSequence(_nextSequence), lastKnownCleanCut: new EvidenceSequence(_nextSequence - 1), firstObservedCut: new EvidenceSequence(_nextSequence), evidence.RevisionAtDetection, evidence.SourceHint, evidence.ContaminatedRequests));
             return _options.ExternalMutation == ExternalMutationPolicy.Terminate ? BarrierAnswer.RequestClose(readiness, IncompleteReason.ExternalMutation) : BarrierAnswer.Continue(readiness);
         }
@@ -406,9 +354,6 @@ namespace SignalRouter.Recording
                 return EvidenceReadiness.Ready;
             }
 
-            // E6a はスナップショットを持ちません。証人は E6b のものです
-            // (guarantees.md §5.6)。ビューの契約と観測のスコープは記録自身の
-            // ものです。再生では、レコードビューの実体化に対して評価し直します。
             return AppendCut(new PredicateArmed(new EvidenceSequence(_nextSequence), evidence.Operation, evidence.Predicate, evidence.Operands, evidence.Fingerprint, _recordView, _scope, evidence.Causality, evidence.ArmedSequence));
         }
 
@@ -438,8 +383,6 @@ namespace SignalRouter.Recording
             var answer = AppendCut(new PredicateResolved(new EvidenceSequence(_nextSequence), evidence.Operation, evidence.Resolution, witnessId, evidence.ResolvedSequence));
             if (answer != EvidenceReadiness.Pending)
             {
-                // カット単位の解放です (ADR 0015)。カーネルはその箇所で証人を
-                // リースしていて、ピンはどちらの場合も最後の答えで終わります。
                 _services!.ReleaseLease(witnessId, _recording);
             }
 
@@ -485,9 +428,7 @@ namespace SignalRouter.Recording
                     evidence.Operands,
                     evidence.Clauses,
                     evidence.Outcome,
-                    // 証人のパスの抽出は診断用の材料で、v2.0 の評価器は作りません。
-                    // 空の集合に bound して、でっち上げることはしません
-                    // (guarantees.md §5.10)。
+                    // 証人のパスの抽出は診断用の材料で、v2.0の評価器は作らない。空の集合にboundし、でっち上げない
                     ValueArray<string>.Empty
                 )
             );
@@ -506,9 +447,6 @@ namespace SignalRouter.Recording
                 return EvidenceReadiness.Fault;
             }
 
-            // 書く側での Completed の事前検証です (ADR 0015)。未解決の継続の約束が
-            // あるまま Completed で閉じてしまうと、読む側の全員 (R3) に覆されて
-            // しまいます。嘘を書くくらいなら、早く失敗させます。
             if (evidence.Reason.IsCompleted && _unresolvedCommitments.Count > 0)
             {
                 EndRecording();
@@ -522,10 +460,6 @@ namespace SignalRouter.Recording
                 var blobAnswer = AppendBlobBounded(finalId, evidence.FinalSnapshot, enforceBounds: false);
                 if (blobAnswer == EvidenceReadiness.Fault)
                 {
-                    // 閉じることがコミットできません。カーネルはこの答えで
-                    // NotRecording に戻り、コーディネーターもそれに合わせて
-                    // 終わらないといけません。ライターが残ってしまうと、
-                    // 次の記録を飲み込んでしまいます。
                     EndRecording();
                     return EvidenceReadiness.Fault;
                 }
@@ -562,10 +496,6 @@ namespace SignalRouter.Recording
                 return;
             }
 
-            // ベストエフォートで永続化する Incomplete(IncarnationChanged) です。
-            // ここでは観測サービスにまだ届きます (ADR 0015 の片付けの順序)。
-            // 失敗した場合は、アーティファクトは読む側が Interrupted に分類する
-            // ために残ります。
             MarkTimelineLoss();
             if (_services!.TryMaterializeView(_recordView, _scope, null, out var final, out _) && final != null)
             {
@@ -583,13 +513,6 @@ namespace SignalRouter.Recording
 
         private EvidenceReadiness AppendCut(EvidenceCut cut, bool enforceBounds = true)
         {
-            // カットの枠を1つ E7 のために空けておきます。宣言された MaxEventCount を
-            // ファイル上で超えることがないようにするためです。閉じる以外のカットは
-            // 1つ手前で止まり、閉じる分は空けておいた枠へ追加されます。バイト数の
-            // ほうは、閉じる以外のレコードがフレーム化された全体の大きさを
-            // MaxArtifactBytes に対して事前に確かめます。最後の blob と E7 は
-            // バイト数の対象外です。アーティファクトはいつでも正直に終われないと
-            // いけません (guarantees.md §8; RecordingCoordinatorOptions)。
             if (enforceBounds && _cutCount + 1 > _options.MaxEventCount - 1)
             {
                 CloseRequested ??= new IncompleteReason("SizeLimit");
@@ -623,12 +546,6 @@ namespace SignalRouter.Recording
                 return EvidenceReadiness.Fault;
             }
 
-            // チェーンの上限が許す間は、前の blob に対して delta で符号化します
-            // (recording-replay.md §4)。どの delta も base → result を記録します。
-            // 上限があるおかげで、定期的にフルのチェックポイントが入ります。
-            // 閉じる経路 (enforceBounds: false) はいつもフルで書きます。
-            // アーティファクトの最後のチェックポイントがチェーンに頼ることは
-            // ありません。
             var budget = enforceBounds ? EvidenceByteBudget() : long.MaxValue;
             var effectiveChain = Math.Min(_options.MaxDeltaChainLength, RecordingCoordinatorOptions.StoreMaxChainLength);
             WriteAnswer written;
@@ -680,9 +597,6 @@ namespace SignalRouter.Recording
                 return;
             }
 
-            // まとめます。(待ち, リビジョン) ごとにポーリングは1回だけです。
-            // 繰り返しても情報は増えません (recording-replay.md §3 の
-            // プロファイルごとの合体)。
             if (evidence.Operation.Equals(_lastPollOperation) && evidence.Revision.Equals(_lastPollRevision))
             {
                 return;
@@ -695,11 +609,6 @@ namespace SignalRouter.Recording
 
         private void AppendTimelineRecord(TimelineRecord entry)
         {
-            // このレーンが使うのは自分自身のバイト予算だけです。タイムラインの
-            // バイトは同じ量だけ証拠の天井を引き上げます (EvidenceByteBudget を
-            // 見てください)。なので、落としてよいレーンが、落としてはいけない
-            // レーンに必要な容量を食うことはありません。宣言されたファイルの
-            // 上限は MaxArtifactBytes + TimelineByteBudget です。
             var before = _writer!.WrittenBytes;
             var budget = SaturatingAdd(before, _options.TimelineByteBudget - _timelineWrittenBytes);
             switch (_writer.AppendTimeline(entry, budget))
@@ -711,15 +620,9 @@ namespace SignalRouter.Recording
                     _droppedTimelineEvents++;
                     break;
                 case WriteAnswer.InFlight:
-                    // v2.0 では InFlight を作るものはありません (ADR 0015)。
-                    // 落としてよいレーンには再試行の義務はないので、このイベントは
-                    // 失われたものとして数えます。
                     _droppedTimelineEvents++;
                     break;
                 default:
-                    // 物理的な書き込みの障害は、あとのすべてのレコードにとって
-                    // ストリームを汚してしまいます。シンクの規律は証拠レーンの
-                    // ものと同じです。
                     _droppedTimelineEvents++;
                     CloseRequested ??= new IncompleteReason("SinkFault");
                     break;
@@ -728,9 +631,6 @@ namespace SignalRouter.Recording
 
         private void MarkTimelineLoss()
         {
-            // 失われたことへの印は1回だけ付けます。閉じるレコード自体と同じく
-            // ベストエフォートで、バイト数の対象外です。ここで失敗しても、
-            // 閉じることを妨げてはいけません。
             if (!_closeGapWritten && _droppedTimelineEvents > 0 && _options.TimelineByteBudget > 0)
             {
                 _closeGapWritten = true;
@@ -756,16 +656,13 @@ namespace SignalRouter.Recording
 
         private void TrackReachable(EvidenceCut cut)
         {
-            // 共有された唯一の定義です (EvidenceSemantics)。新しいカットの種類は、
-            // 書く側と読む側と閉包の検証のために、到達可能性をまとめて1回だけ
-            // 拡張します。
+            // 到達可能性の定義はEvidenceSemanticsの1か所だけにする。新しいカットの種類は、書く側・読む側・閉包の検証のためにまとめて1回だけ拡張する
             foreach (var contentId in EvidenceSemantics.ReferencedContentIds(cut))
             {
                 AddReachable(contentId);
             }
         }
 
-        // 最初に参照された順です。ダイジェストの描き方に頼らずに決定的になります。
         private void AddReachable(ContentId id)
         {
             if (_reachableSet.Add(id))

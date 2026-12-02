@@ -8,8 +8,6 @@ public sealed class StaticReplayHazardTests
     [Test]
     public void ContaminatedEffectStopsBeforeTheEffectNotAtE5Position()
     {
-        // §5.5 のとおりです。「汚染された最初のインタラクションのエフェクトを許可する前に止まります。
-        // E5 がストリームの中で現れる位置に着いたときではありません」。
         var fixture = new EvidenceFixture().Open().Admit("r1").Permit("r1").Terminal("r1", InteractionOutcome.Succeeded);
         var e5Position = fixture.LastSequence.Value + 1;
         var facts = fixture.Barrier(2, e5Position, "r1").Build();
@@ -27,8 +25,6 @@ public sealed class StaticReplayHazardTests
     [Test]
     public void NonSatisfiedPredicateResolutionsStopBeforeTheWait()
     {
-        // §5.6 のとおり、TimedOut／Cancelled／Faulted／Unknown の解決は、待ちの実行の前に厳密な
-        // 再生を止めます。Faulted は Incomparable(PredicateFault) と報告します。
         var timedOut = new EvidenceFixture().Open().Arm("op1").Resolve("op1", PredicateResolution.TimedOut).Build();
         var timedOutHazard = EvidenceSemantics.ScanStaticReplayHazards(timedOut).Single();
         Assert.That(timedOutHazard.Kind, Is.EqualTo(StaticReplayHazardKind.PredicateResolutionNotSatisfied));
@@ -47,7 +43,6 @@ public sealed class StaticReplayHazardTests
     [Test]
     public void DuringEffectCancellationIsACancellationTimingHazard()
     {
-        // §5.7 のとおりです。「DuringEffect のキャンセルは、厳密な再生を Incomparable(CancellationTiming) として止めます」。
         var facts = new EvidenceFixture().Open().Admit("r1").Permit("r1").Terminal("r1", InteractionOutcome.Cancelled, cancellationPhase: CancellationPhase.DuringEffect).Build();
 
         var hazard = EvidenceSemantics.ScanStaticReplayHazards(facts).Single();
@@ -58,8 +53,6 @@ public sealed class StaticReplayHazardTests
     [Test]
     public void BeforeEffectCancellationIsReplayableWithoutAHazard()
     {
-        // §5.7 のとおり、BeforeEffect のキャンセルは、合成した事前にキャンセル済みのトークンで、
-        // 決定的に再生できます。停止候補はありません。
         var facts = new EvidenceFixture().Open().Admit("r1").Terminal("r1", InteractionOutcome.Cancelled, cancellationPhase: CancellationPhase.BeforeEffect).Build();
 
         Assert.That(EvidenceSemantics.ScanStaticReplayHazards(facts), Is.Empty);
@@ -68,9 +61,6 @@ public sealed class StaticReplayHazardTests
     [Test]
     public void AfterEffectSplitsOnItsTerminal()
     {
-        // §5.7 のとおり、Cancelled でないターミナルへの AfterEffect の証拠は、ふつうのターミナルとして
-        // 再生されます（危険はありません）。phase が AfterEffect の Cancelled のターミナルは、
-        // Incomparable(CancellationTiming) として止まります。
         var lateCancelIgnored = new EvidenceFixture().Open().Admit("r1").Permit("r1").Terminal("r1", InteractionOutcome.Succeeded, cancellationPhase: CancellationPhase.AfterEffect).Build();
         Assert.That(EvidenceSemantics.ScanStaticReplayHazards(lateCancelIgnored), Is.Empty);
 

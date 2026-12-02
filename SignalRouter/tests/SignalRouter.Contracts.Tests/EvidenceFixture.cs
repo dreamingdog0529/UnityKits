@@ -4,13 +4,7 @@ using System.Linq;
 
 namespace SignalRouter.Contracts.Tests;
 
-/// <summary>
-/// guarantees.md のものさしのテスト用に、証拠のカットの列を作るものです。このフィクスチャは、
-/// わざと <see cref="EvidenceSemantics"/> から独立させてあります。テストの期待結果は仕様の
-/// 文字どおりの書き写しで、本番の分類器から導いたりはしません。なので、あとの層（カーネルや
-/// 記録や TCK）が、このフィクスチャをブラックボックスの入力として再利用できます。
-///
-/// </summary>
+// このフィクスチャはEvidenceSemanticsから独立させる。テストの期待結果は仕様の文字どおりの書き写しで、本番の分類器から導かないため
 internal sealed class EvidenceFixture
 {
     private readonly List<EvidenceCut> _cuts = new();

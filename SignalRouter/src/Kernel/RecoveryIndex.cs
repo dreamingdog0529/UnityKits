@@ -86,8 +86,7 @@ namespace SignalRouter.Kernel
             _pending.Remove(request);
             if (_terminals.ContainsKey(request))
             {
-                // 防御的な処理です。上書き（受理の重複判定があるので起きるはずは
-                // ありません）が起きても、古い期限を残してはいけません。
+                // 上書きが起きても古い期限を残さない。受理の重複判定があるので起きるはずはないが、防御として処理する
                 _terminalDeadlines.Remove(request);
             }
 

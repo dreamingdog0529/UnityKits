@@ -35,10 +35,6 @@ namespace SignalRouter.Replay
                 throw new ArgumentNullException(nameof(trust));
             }
 
-            // 出所は解析の前にもゲートになります。Trusted ちょうどでないものは、
-            // 逆シリアル化された設定から来た未定義の enum 値も含めて、明示的に
-            // オプトインされていない限り断られます (security-resources.md §6。
-            // 閉じる側に倒します)。
             if (trust.Provenance != ArtifactProvenance.Trusted && !trust.AcceptUntrustedArtifacts)
             {
                 return PreScanResult.Refused(new ReplayRefusal(ReplayRefusalCodes.UntrustedProvenance));
@@ -51,9 +47,6 @@ namespace SignalRouter.Replay
             }
             catch (RecordingFormatException exception)
             {
-                // 上限のあるリーダーは、予算を超えた入力や、末尾の破れのルールでは
-                // 吸収できない壊れたフレーミングで例外を投げます。拒否を決めるのは
-                // 安定したコードで、例外の内部ではありません。
                 return PreScanResult.Refused(new ReplayRefusal(string.Equals(exception.Code, "OverBudget", StringComparison.Ordinal) ? ReplayRefusalCodes.ResourceLimit : ReplayRefusalCodes.ArtifactIntegrity));
             }
 
@@ -65,7 +58,6 @@ namespace SignalRouter.Replay
             var classification = EvidenceSemantics.ClassifyArtifact(reading.Facts);
             if (classification.Outcome.Kind == RecordingOutcomeKind.OpenFailed)
             {
-                // 再生の相手になるアーティファクトが存在しません (guarantees.md §3.2)。
                 return PreScanResult.Refused(new ReplayRefusal(ReplayRefusalCodes.OpenFailed));
             }
 
@@ -74,12 +66,6 @@ namespace SignalRouter.Replay
                 return PreScanResult.Refused(new ReplayRefusal(ReplayRefusalCodes.ArtifactIntegrity));
             }
 
-            // 読む側自身の判定も信頼の境界に加わります (§7 の「完全性」はバイト
-            // だけではなく、閉包や構造も含みます)。ルール違反や、閉包の再計算の
-            // 失敗があると、アーティファクトは入力になれません。正直な不完全さは
-            // 計画できるままにします。閉じの欠けや、失敗の対応表が明示的に停止を
-            // 計画している末尾欠けの形 (終わっていない連なり、解決されていない
-            // アーム) は、改ざんではなく切り取られた事実だからです。
             for (var index = 0; index < classification.Violations.Count; index++)
             {
                 if (!IsHonestIncompleteness(classification.Violations[index]))
@@ -138,10 +124,6 @@ namespace SignalRouter.Replay
 
         private static ReplayRefusal? CheckAllowlist(RecordingOpened opened, ValueArray<EvidenceCut> cuts, ReplayAllowlist allowlist)
         {
-            // E1 で固定された表は、対象の実行環境で再現できないといけません。
-            // 双子のブートストラップが等しいことが、あとのすべての実体化の比較の
-            // 前提だからです。参照されている部分集合だけではなく、カタログ全体を
-            // 確かめます。
             for (var index = 0; index < opened.CompletionBindings.Count; index++)
             {
                 if (!ContainsBinding(allowlist.Capabilities, opened.CompletionBindings[index]))
@@ -166,10 +148,6 @@ namespace SignalRouter.Replay
                 }
             }
 
-            // 登録された定義は、ダイジェストを通して E1 で固定されます
-            // (ADR 0015)。武装された待ちと表明はどれも、許可リストに入った定義から
-            // 記録されたオペランドのダイジェストを導き直せないといけません。
-            // そうでなければ、対象の実行環境の契約は記録されたものとは別です。
             for (var index = 0; index < cuts.Count; index++)
             {
                 switch (cuts[index])
@@ -283,9 +261,6 @@ namespace SignalRouter.Replay
                 switch (cuts[index])
                 {
                     case AdmissionCut admission:
-                        // 厳密な比較の範囲には AuthorKey が必要です
-                        // (recording-replay.md §5.3)。キーのない記録された対象は、
-                        // 再生のときに宛て直すことができません。
                         if (admissions.ContainsKey(admission.RequestId) || !admission.ResolvedTarget.HasAuthorKey)
                         {
                             structuralViolation = true;
@@ -296,8 +271,6 @@ namespace SignalRouter.Replay
                         admissions.Add(admission.RequestId, admission);
                         break;
                     case EffectPermit permit:
-                        // 終端のあとに来る許可は、順序の違う連なりです
-                        // (R1: 1つのやり取りの E2 → E3 → E4 はこの順です)。
                         if (!admissions.ContainsKey(permit.RequestId) || permits.ContainsKey(permit.RequestId) || terminals.ContainsKey(permit.RequestId))
                         {
                             structuralViolation = true;
@@ -326,10 +299,6 @@ namespace SignalRouter.Replay
                 permits.TryGetValue(request, out var permit);
                 terminals.TryGetValue(request, out var terminal);
 
-                // 許可つきの BeforeEffect キャンセルは自己矛盾です (許可こそが
-                // 効果の境界です)。PreCancelled として扱ってしまうと、許可された
-                // 効果が、合成された効果なしの経路を通ってしまいます。許可された
-                // かどうかのフラグも、許可の有無と一致していないといけません (R1)。
                 if (terminal != null && (terminal.EffectPermitted != (permit != null) || (permit != null && terminal.Cancellation != null && terminal.Cancellation.Phase == CancellationPhase.BeforeEffect)))
                 {
                     structuralViolation = true;
@@ -377,8 +346,6 @@ namespace SignalRouter.Replay
                 return ReplayEntryKind.PreEffectFault;
             }
 
-            // 許可のない Succeeded (や、その他の効果のある) 終端は、§6.1 の形では
-            // そもそもありません。
             shapeViolation = true;
             return ReplayEntryKind.Rejected;
         }
@@ -387,21 +354,13 @@ namespace SignalRouter.Replay
         {
             var candidates = new List<PlannedStop>();
 
-            // 共有された静的な危険のスキャンが、仕様で指名された停止の形の
-            // 正本です。事前スキャンはそれを停止の計画へ翻訳するだけです。
+            // 停止の形の正本は共有された静的な危険スキャンにする。事前スキャンはそれを停止の計画へ翻訳するだけにする
             for (var index = 0; index < classification.ReplayHazards.Count; index++)
             {
                 var hazard = classification.ReplayHazards[index];
                 candidates.Add(new PlannedStop(hazard.Position, StopKindOf(hazard), hazard.Reason));
             }
 
-            // 共有スキャンの持ち物ではない、再生固有の候補です。最初の汚染区間と
-            // 同じか先の位置は、効果の窓が重なっていなくても比べられません
-            // (guarantees.md §3.5 の「同じか先」)。境界はバリアのカットの
-            // ストリーム上の位置ではなく、区間自身の記録された端点です。
-            // 時間の述語もここに加わるはずですが (Incomparable(TemporalPredicate),
-            // §5.6)、v2 の述語の文法では表せません。理由は予約されたままにし、
-            // 検出はしません。
             var barrier = FirstBarrier(cuts);
             if (barrier != null)
             {
@@ -412,8 +371,6 @@ namespace SignalRouter.Replay
                 }
             }
 
-            // 記録された Unevaluable の表明は、その位置で Incomparable(reason) を
-            // そのまま答えます (guarantees.md §5.10, §3.3)。
             for (var index = 0; index < cuts.Count; index++)
             {
                 if (cuts[index] is AssertionEvaluated assertion && assertion.Outcome.Kind == PredicateEvaluationKind.Unevaluable)
@@ -422,9 +379,6 @@ namespace SignalRouter.Replay
                 }
             }
 
-            // 効果の前の基盤の障害は、その項目の前で止まります。健全な再生環境では
-            // その障害は再現されませんし、再送すると、許可されたことのない効果を
-            // 行ってしまうおそれがあります。
             for (var index = 0; index < entries.Count; index++)
             {
                 if (entries[index].Kind == ReplayEntryKind.PreEffectFault)
@@ -433,8 +387,6 @@ namespace SignalRouter.Replay
                 }
             }
 
-            // 解決できない秘密への参照は、影響する項目の前で止まります
-            // (recording-replay.md §7)。
             for (var index = 0; index < entries.Count; index++)
             {
                 var arguments = entries[index].Admission.Arguments.Fields;
@@ -458,7 +410,6 @@ namespace SignalRouter.Replay
                 return null;
             }
 
-            // いちばん早い位置が勝ちます。同点のときは種類の順序で決定的に決めます。
             var earliest = candidates[0];
             for (var index = 1; index < candidates.Count; index++)
             {
@@ -481,8 +432,7 @@ namespace SignalRouter.Replay
                 StaticReplayHazardKind.CancelledAfterEffectTerminal => ReplayStopKind.CancellationTiming,
                 StaticReplayHazardKind.PredicateResolutionNotSatisfied => hazard.Reason.HasValue && hazard.Reason.Value.Equals(IncomparableReason.PredicateFault) ? ReplayStopKind.PredicateFault : ReplayStopKind.WaitTiming,
 
-                // 閉じる側に倒します。このスキャナーが知らない危険の種類を、
-                // 静かに軽い停止へ格下げすることはできません。
+                // 閉じる側に倒す。このスキャナーが知らない危険の種類を、静かに軽い停止へ格下げしないため
                 _ => throw new InvalidOperationException("Unknown static replay hazard kind: " + hazard.Kind),
             };
 

@@ -52,9 +52,6 @@ public sealed class WaitSharedReadTests
     [Test]
     public void SharedReadsAnswerWaitsIdenticallyToPerWaitReads()
     {
-        // 共有読み取りの経路の動きの一致です（サンプリングするソースなし）。変更で述語が満たされる
-        // ようになった待ちは、進行のときに全部解決します。前とまったく同じです。
-        //
         var fixture = new KernelFixture();
         var observer = new RecordingWaitObserver();
         for (var i = 0; i < 8; i++)
@@ -65,7 +62,6 @@ public sealed class WaitSharedReadTests
         fixture.PumpUntilIdle();
         Assert.That(observer.Resolutions, Is.Empty);
 
-        // labelExists は nodes/save/attributes/label と "Saved" を比べるものです。
         fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
         fixture.PumpUntilIdle();
 

@@ -6,12 +6,6 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 
-// ゲートウェイのコマンドラインのお供です。形はあえてシナリオ形式にして
-// あります。1回の起動で、動いているゲートウェイ1つに対してちょうど1つの
-// コマンドだけを実行します。引数はリテラルのみで、スクリプトはなし、
-// 起動をまたぐ状態も接続ファイル以外は持ちません。終了コードは、0が成功、
-// 1がゲートウェイまたは通信がエラーを返したとき、2が使い方の誤りです。
-
 var cli = new Cli();
 return await cli.RunAsync(args);
 

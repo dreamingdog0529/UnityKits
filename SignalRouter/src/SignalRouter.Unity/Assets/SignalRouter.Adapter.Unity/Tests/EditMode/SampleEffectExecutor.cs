@@ -80,9 +80,6 @@ namespace SignalRouter.Adapter.Unity.Tests
 
         public override void RequestCancel(EffectPermitToken permit)
         {
-            // キャンセルが効くのは、効果がまだ適用されていない間だけです。
-            // いったん変更が出てしまったら、返す義務のある完了こそが本当の答えになります。
-            // キャンセルと完了の競合は、カーネルが順序で決着させます。
             if (RemoveToken(_pendingInvoke, permit) || RemoveSetValue(permit) || RemoveToken(_pendingClose, permit) || RemoveSlow(permit))
             {
                 ReportCancelled(permit, CancellationPhase.DuringEffect, "Honored");
@@ -153,8 +150,6 @@ namespace SignalRouter.Adapter.Unity.Tests
 
             if (phase == FramePhase.LateUpdate)
             {
-                // ここで初めて、変更が宣言されたフェンスフェーズを生き延びたと言えます。
-                // FrameCommitted の証拠をこれより早く報告してはいけません。
                 foreach (var permit in _awaitingFence)
                 {
                     ReportSucceeded(permit, UiCapabilities.FrameCommittedProfile, CompletionEvidenceKind.FrameCommitted);

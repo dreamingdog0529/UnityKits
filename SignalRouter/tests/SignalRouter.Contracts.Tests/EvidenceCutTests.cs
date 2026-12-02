@@ -14,7 +14,6 @@ public sealed class EvidenceCutTests
     [Test]
     public void RejectedTerminalRequiresNoPermittedEffectAndAReason()
     {
-        // guarantees.md §3.1 のとおりです。「Rejected なら effectPermitted = false でないといけません」。
         AssertEx.Throws<ArgumentException>(() => _ = new TerminalCut(new EvidenceSequence(1), TestData.Request("r1"), new LogicalOrder(1), InteractionOutcome.Rejected, effectPermitted: true, TestData.Content("after"), rejectionReason: RejectionReason.RequestIdConflict));
 
         AssertEx.Throws<ArgumentException>(() => _ = new TerminalCut(new EvidenceSequence(1), TestData.Request("r1"), new LogicalOrder(1), InteractionOutcome.Rejected, effectPermitted: false, TestData.Content("after")));
@@ -25,7 +24,6 @@ public sealed class EvidenceCutTests
     {
         AssertEx.Throws<ArgumentException>(() => _ = new TerminalCut(new EvidenceSequence(1), TestData.Request("r1"), new LogicalOrder(1), InteractionOutcome.Faulted, effectPermitted: true, TestData.Content("after")));
 
-        // guarantees.md §3.1 のとおり、エフェクト前の証拠の失敗が、effectPermitted = false になる唯一の Faulted です。
         AssertEx.Throws<ArgumentException>(() => _ = new TerminalCut(new EvidenceSequence(1), TestData.Request("r1"), new LogicalOrder(1), InteractionOutcome.Faulted, effectPermitted: false, TestData.Content("after"), faultCode: new FaultCode("AppFault")));
 
         var preEffectEvidenceFailure = new TerminalCut(new EvidenceSequence(1), TestData.Request("r1"), new LogicalOrder(1), InteractionOutcome.Faulted, effectPermitted: false, TestData.Content("after"), faultCode: FaultCode.EvidenceUnavailable);
@@ -37,7 +35,6 @@ public sealed class EvidenceCutTests
     [Test]
     public void SucceededRequiresCompletionEvidenceAndOthersRefuseIt()
     {
-        // guarantees.md §5.4 のとおり、完了の証拠が必要なのは Succeeded のときだけです。
         AssertEx.Throws<ArgumentException>(() => _ = new TerminalCut(new EvidenceSequence(1), TestData.Request("r1"), new LogicalOrder(1), InteractionOutcome.Succeeded, effectPermitted: true, TestData.Content("after")));
 
         AssertEx.Throws<ArgumentException>(() => _ = new TerminalCut(new EvidenceSequence(1), TestData.Request("r1"), new LogicalOrder(1), InteractionOutcome.Rejected, effectPermitted: false, TestData.Content("after"), rejectionReason: RejectionReason.RequestIdConflict, completionEvidence: TestData.Completion()));
@@ -46,7 +43,6 @@ public sealed class EvidenceCutTests
     [Test]
     public void EveryTerminalCarriesAnAfterView()
     {
-        // guarantees.md §5.4 のとおり、after の記録ビューの ContentId は、E4 のどれにも入っています。
         AssertEx.Throws<ArgumentException>(() => _ = new TerminalCut(new EvidenceSequence(1), TestData.Request("r1"), new LogicalOrder(1), InteractionOutcome.Rejected, effectPermitted: false, afterView: default, rejectionReason: RejectionReason.RequestIdConflict));
     }
 
@@ -55,7 +51,6 @@ public sealed class EvidenceCutTests
     {
         AssertEx.Throws<ArgumentException>(() => _ = new TerminalCut(new EvidenceSequence(1), TestData.Request("r1"), new LogicalOrder(1), InteractionOutcome.Cancelled, effectPermitted: false, TestData.Content("after")));
 
-        // 証拠の許可フラグは、ターミナルのものと合わないといけません。
         AssertEx.Throws<ArgumentException>(() => _ = new TerminalCut(new EvidenceSequence(1), TestData.Request("r1"), new LogicalOrder(1), InteractionOutcome.Cancelled, effectPermitted: false, TestData.Content("after"), cancellation: TestData.Cancellation(CancellationPhase.DuringEffect)));
     }
 
@@ -70,9 +65,6 @@ public sealed class EvidenceCutTests
     [Test]
     public void PostconditionFaultCouplingIsEnforced()
     {
-        // verification.md §3.4 のとおり、Faulted(CompletionPostconditionNotSatisfied) は、安定した
-        // False | TimedOut | Unknown の詳細を持ちます。その詳細が出てくるのは、ほかのどの
-        // ターミナルでもありません。
         AssertEx.Throws<ArgumentException>(() => _ = new TerminalCut(new EvidenceSequence(1), TestData.Request("r1"), new LogicalOrder(1), InteractionOutcome.Faulted, effectPermitted: true, TestData.Content("after"), faultCode: FaultCode.CompletionPostconditionNotSatisfied));
 
         AssertEx.Throws<ArgumentException>(() => _ = new TerminalCut(new EvidenceSequence(1), TestData.Request("r1"), new LogicalOrder(1), InteractionOutcome.Faulted, effectPermitted: true, TestData.Content("after"), faultCode: FaultCode.CompletionPostconditionNotSatisfied, postcondition: PostconditionResult.Satisfied));
@@ -86,15 +78,12 @@ public sealed class EvidenceCutTests
     [Test]
     public void DuplicateContinuationOrdinalsAreRejected()
     {
-        // guarantees.md §5.8 のとおり、再生は (ParentRequestId, ContinuationOrdinal) で結びつきます。
         AssertEx.Throws<ArgumentException>(() => _ = new TerminalCut(new EvidenceSequence(1), TestData.Request("r1"), new LogicalOrder(1), InteractionOutcome.Succeeded, effectPermitted: true, TestData.Content("after"), completionEvidence: TestData.Completion(), continuations: ValueArray<ContinuationCommitment>.From(new[] { new ContinuationCommitment(0, TestData.Fingerprint("a")), new ContinuationCommitment(0, TestData.Fingerprint("b")) })));
     }
 
     [Test]
     public void CloseRejectsTheDefaultReason()
     {
-        // 既定の RecordingCloseReason は、両方のファクトリーを飛ばしてしまいます。不正な閉じ方は、
-        // 組み立ての時点で拒否しないといけません。あとでリーダーを落としてはいけません。
         AssertEx.Throws<ArgumentException>(() => _ = new RecordingClosed(new EvidenceSequence(2), default, declaredEventCount: 2, TestData.Content("final"), ValueArray<ContentId>.Empty));
         Assert.That(default(RecordingCloseReason).IsDefault, Is.True);
     }

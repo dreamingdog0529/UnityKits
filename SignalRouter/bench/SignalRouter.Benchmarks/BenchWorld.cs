@@ -7,16 +7,6 @@ using SignalRouter.Kernel;
 
 namespace SignalRouter.Benchmarks;
 
-/// <summary>
-/// 計測用にブートストラップ済みのカーネルワールドです。フラットで見えるノードが N 個（それぞれ
-/// 属性2つと capability が1つずつ）、リビジョンに紐づくソースが1つ、登録済みの
-/// エージェントビューが1つ、決して満たされない述語が1つ、そして拒否する
-/// executor が1つ入っています。そのため、どのインタラクションも完了の段取りなしに、
-/// 効果ゼロの終端へ決定的にたどり着きます。ベンチマークと
-/// アロケーション特性のテストと共有していて、両方でまったく同じワールドを測ります。
-/// 階層の深さはまだあえて試していません。親をフラットにしておくことで、この
-/// ベースラインにスコープ走査のコストが混ざりません。
-/// </summary>
 public sealed class BenchWorld
 {
     public static readonly SecurityDomainId AgentDomain = new("agent-domain");
@@ -99,21 +89,7 @@ public sealed class BenchWorld
 
     public static BenchWorld Create(int nodeCount, bool withCodec)
     {
-        var options = new KernelOptions(
-            new FixedClock(),
-            new byte[] { 1, 2, 3, 4 },
-            ValueArray<PrincipalDomainBinding>.From(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, RecordDomain) }),
-            RecordDomain,
-            // 予算と実体化の上限は、2048ノードのワールドがまるごと
-            // 実体化できるサイズにしています。切り捨てが起きると、測っているはずの
-            // 仕事がこっそり小さくなってしまいますし、切り捨てられた projection はさらに、
-            // タイムラインのチェックポイントフィードが pump のたびにリトライし続ける原因にもなります。
-            observationBudgetBytes: 8 * 1024 * 1024,
-            observationBudgetNodes: 4096,
-            maxMaterializationNodes: 4096,
-            maxMaterializationBytes: 8 * 1024 * 1024,
-            canonicalStateCodec: withCodec ? new CanonicalStateCodec() : null
-        );
+        var options = new KernelOptions(new FixedClock(), new byte[] { 1, 2, 3, 4 }, ValueArray<PrincipalDomainBinding>.From(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, RecordDomain) }), RecordDomain, observationBudgetBytes: 8 * 1024 * 1024, observationBudgetNodes: 4096, maxMaterializationNodes: 4096, maxMaterializationBytes: 8 * 1024 * 1024, canonicalStateCodec: withCodec ? new CanonicalStateCodec() : null);
         var runtime = new KernelRuntime(new RuntimeIncarnationId("bench-incarnation"), options);
 
         runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(Invoke, ArgumentSchema.Empty, precondition: null, Applied, postcondition: null));
@@ -129,17 +105,11 @@ public sealed class BenchWorld
 
         runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(AgentView, ViewFamily.Agent, "root", maxNodes: 4096, maxFieldBytes: 4096, includeKeylessNodes: false));
 
-        // 最初のノードのラベルを、決して持たない値と比べます。wait は
-        // 再評価のたびに armed のままで居続けます。
         runtime.Bootstrap.RegisterPredicateContract(NeverSatisfied, new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/node-00000/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("never"))) })));
 
         runtime.Start(new RefusingExecutor());
         var world = new BenchWorld(runtime);
 
-        // ソースを1回 publish して落ち着かせます。publish されていないリビジョン紐づきの
-        // ソースは `SourceUnavailable` の不完全さとして実体化してしまいますし、
-        // チェックポイントされていないブートストラップのリビジョンがあると、最初の
-        // 実体化とエンコードが、最初に測る操作へ漏れてしまうからです。
         world.PublishInventory(0);
         world.PumpUntilIdle();
         return world;

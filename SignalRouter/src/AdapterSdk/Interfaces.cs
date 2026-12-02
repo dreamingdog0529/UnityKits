@@ -3,8 +3,7 @@ using SignalRouter.Contracts;
 
 namespace SignalRouter.AdapterSdk
 {
-    // スレッドの契約はメンバーごとに宣言します。SDK が同期コンテキストを
-    // 前提にすることはありません。
+    // SDKは同期コンテキストを前提にしない。スレッドの契約はメンバーごとに宣言する
 
     public interface INodeSource
     {

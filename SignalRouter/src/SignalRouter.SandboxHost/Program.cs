@@ -6,10 +6,6 @@ using SignalRouter.Adapter.Unity;
 using SignalRouter.Adapter.Unity.Tests;
 using SignalRouter.Codec.Recording;
 
-// サンドボックスのカタログワールドとそのゲートウェイを、エンジンの外でホストします。
-// エディタでは MonoBehaviour が回すフレームループを、ここではタイマーで回しています。
-// おかげで、コマンドラインのお供をどこでも通しで試すことができます。
-
 var connectionFile = "./signalrouter.json";
 var storeDir = "./signalrouter-store";
 var frameMilliseconds = 10;

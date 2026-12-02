@@ -32,8 +32,6 @@ namespace SignalRouter.Contracts
                 throw new ArgumentNullException(nameof(arguments));
             }
 
-            // 記録された形と、呼び出しの秘匿されたダイジェストは、同じアイデンティティです。
-            // カットの両半分が食い違うと、リプレイできなくなってしまいます。
             if (!InvocationCanonicalizer.DigestOf(arguments).Equals(invocation.Arguments))
             {
                 throw new ArgumentException("The recorded arguments do not re-digest to the invocation's argument digest.", nameof(arguments));

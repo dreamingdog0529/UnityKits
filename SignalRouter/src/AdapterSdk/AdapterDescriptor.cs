@@ -167,9 +167,6 @@ namespace SignalRouter.AdapterSdk
                 }
             }
 
-            // 対応しているプロファイルには遅延の行がちょうど1つずつあり、
-            // ぶら下がりの行もありません。TCK とホストは、それぞれに宣言された
-            // MaxFrames がある前提で動きます。
             var supportedProfiles = new HashSet<CompletionProfileRef>();
             foreach (var support in capabilities)
             {

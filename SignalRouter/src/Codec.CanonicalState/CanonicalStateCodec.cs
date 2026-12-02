@@ -48,17 +48,9 @@ namespace SignalRouter.Codec.CanonicalState
             }
             catch (CodecFormatException exception)
             {
-                // 共有プリミティブは、このリーフ内部の例外を投げます。このリーフの
-                // 公開契約としては、同じコードと位置を持った CanonicalStateFormatException に
-                // します（ADR 0016 の共有ソースの決まりです）。
                 throw new CanonicalStateFormatException(exception.Code, exception.Position, exception.Message);
             }
 
-            // 正規形の強制です（ADR 0012）。再エンコードして比べる1回で、別の
-            // エンコードにすり替える類いの攻撃をまとめて防げます。読み取れてしまった
-            // 最小形でないフレーミングや、順序の違うリスト、構造の読み取りでは見えなかった
-            // ものも含まれます。再エンコードはプールしたバッファーに置いてスパンとして
-            // 比べますので、この確認ではメモリ確保はしません。
             var writer = PayloadWriter.Rent();
             try
             {
@@ -110,10 +102,9 @@ namespace SignalRouter.Codec.CanonicalState
 
         private static void WritePayload(ref PayloadWriter writer, ObservationMaterialization materialization)
         {
-            writer.WriteMagic(0x53, 0x52, 0x43, 0x53); // "SRCS"
+            writer.WriteMagic(0x53, 0x52, 0x43, 0x53);
             writer.WriteVaruint(RepresentationVersion);
 
-            // 射影の識別情報です。時間に関する要素は入れません（ADR 0012）。
             WriteContract(ref writer, materialization.Basis.View.Id.Value, materialization.Basis.View.Version);
             writer.WriteString(materialization.Basis.Domain.Value);
             writer.WriteString(materialization.Basis.Scope);
@@ -229,7 +220,6 @@ namespace SignalRouter.Codec.CanonicalState
             }
         }
 
-        // リストの要素1つあたりの、エンコード後の最小サイズです。メモリ確保の爆発を防ぐための事前確認に使います。
         private const int MinNodeBytes = 8;
         private const int MinAttributeBytes = 3;
         private const int MinCapabilityBytes = 5;
@@ -289,8 +279,6 @@ namespace SignalRouter.Codec.CanonicalState
                     entries.Add(new CompletenessEntry(region, reason));
                 }
 
-                // この上限だと予算がエントリ数と等しくなりますので、From が
-                // 折りたたむことはなく、再構築は正確に行えます（ADR 0012）。
                 var completeness = CompletenessMap.From(entries, Math.Max(1, checked(entries.Count + (rootTruncated ? 1 : 0))), rootTruncated);
 
                 var basis = new ObservationBasis(incarnation, revision, view, domain, scope);
@@ -298,8 +286,6 @@ namespace SignalRouter.Codec.CanonicalState
             }
             catch (ArgumentException exception)
             {
-                // Contracts のコンストラクターが検証の通り道です。そこで断られたもの
-                // （重複、文法違反、矛盾した状態）は、ペイロードの構造上の不具合として扱います。
                 throw new CanonicalStateFormatException("InvalidStructure", reader.Position, exception.Message);
             }
         }

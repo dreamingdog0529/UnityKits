@@ -31,10 +31,6 @@ namespace SignalRouter.Contracts
 
     public static class InvocationCanonicalizer
     {
-        // 区切り文字が正規形の構造を作ります。可変のテキスト区間は、それに加えて
-        // 長さで区切ります ("<length>:<text>" の形です)。フィールドの値は任意の文字列で、
-        // 区切り文字そのものを含むかもしれないからです。区切り方があるおかげで、違う
-        // ペイロード同士が、作り方の時点で衝突しなくなります。
         private const char FieldSeparator = '\u001f';
         private const char RecordSeparator = '\u001e';
 
@@ -127,8 +123,6 @@ namespace SignalRouter.Contracts
                 schema.TryGetField(name, out var declared);
                 if (declared.Sensitivity == Sensitivity.Sensitive && value.Kind != FieldValueKind.Null)
                 {
-                    // 可変の要素はどちらも長さで区切ります。コントラクト ID や引数名は
-                    // '@' や '/' を合法的に含めるので、そのままつなげるだけでは単射になりません。
                     var contractId = contract.Id.Value;
                     var reference = new SecretReference(contractId.Length.ToString(CultureInfo.InvariantCulture) + ":" + contractId + "@" + contract.Version.Major.ToString(CultureInfo.InvariantCulture) + "." + contract.Version.Minor.ToString(CultureInfo.InvariantCulture) + "/" + name.Length.ToString(CultureInfo.InvariantCulture) + ":" + name);
                     fields[index] = RecordedArgument.OfSecret(name, reference, new ArgumentDigest(HmacHex(redactionKey, CanonicalRendering(value))));
@@ -181,8 +175,7 @@ namespace SignalRouter.Contracts
             return new ArgumentDigest(HmacHex(redactionKey, CanonicalRendering(value)));
         }
 
-        // フィールド 1 つ分の正規の寄与の、唯一の出どころです。射影とライブの
-        // ダイジェストの通り道が、離れてずれることがないようにしています。
+        // フィールド1つ分の正規の寄与はここだけが出す。射影とライブのダイジェストの通り道が離れてずれないため
         private static void AppendSensitiveContribution(StringBuilder builder, string name, string keyedDigestHex)
         {
             AppendFramed(builder, name);
@@ -197,10 +190,6 @@ namespace SignalRouter.Contracts
             builder.Append(RecordSeparator);
         }
 
-        // 浮動小数点数は IEEE-754 のビットパターンで寄与します。引数のアイデンティティを
-        // 観測コーデックにそろえるためです (ADR 0012)。0.0 と -0.0 は違うペイロードで、
-        // ダイジェストが等しくないことからは何も言えません。FieldValue.Equals は数値のままです。
-        // アイデンティティと DTO の等価性は、あえて違う関係にしています。
         private static string CanonicalRendering(FieldValue value) => value.Kind == FieldValueKind.Float ? BitConverter.DoubleToInt64Bits(value.AsFloat).ToString("x16", CultureInfo.InvariantCulture) : value.ToString();
 
         private static void ValidatePayload(InvocationPayload payload, ArgumentSchema schema)

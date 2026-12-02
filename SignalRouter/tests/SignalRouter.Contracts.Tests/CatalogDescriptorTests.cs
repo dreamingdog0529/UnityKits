@@ -40,9 +40,6 @@ public sealed class CatalogDescriptorTests
     [Test]
     public void SampledSourcesRequireAReaderAndFreshnessBound()
     {
-        // observation-state.md §7.1 のとおり、サンプリングするソースはマテリアライゼーションの時点で
-        // 読まれて、宣言された鮮度の上限を持ちます。リビジョンに結びついたソースには、どちらも
-        // ありません。
         var descriptor = new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("clock"), new ContractVersion(1, 0)), ValueArray<SourceFieldSchema>.Empty, agentVisible: false, recordVisible: false, maxDocumentBytes: 64);
         var reader = new FixedReader();
 

@@ -37,17 +37,11 @@ public sealed class RuntimeEquivalenceTests
                 new byte[] { 1, 2, 3, 4 },
                 ValueArray<PrincipalDomainBinding>.From(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, KernelFixture._agentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, KernelFixture._humanDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, KernelFixture._recordDomain) }),
                 KernelFixture._recordDomain,
-                // TestCanonicalStateCodec ではなく、本物のコーデックを使います。ADR 0012 では時間の脚を
-                // ペイロードの外に置くので、出し入れで進んだリビジョンでも、見える状態が変わらなければ
-                // 同じ ContentId にアドレスし直されます。ここで固定したいのは、まさにその性質です。
-                // （FNV のテスト用ダブルは、リビジョンをペイロードに描いてしまうので、ずれてしまいます。）
-                //
+                // TestCanonicalStateCodecではなく本物のコーデックを使う。FNVのテスト用ダブルはリビジョンをペイロードに描いてしまうので、ここで固定したい性質がずれてしまうため
                 canonicalStateCodec: new SignalRouter.Codec.CanonicalState.CanonicalStateCodec()
             );
             Runtime = new KernelRuntime(new RuntimeIncarnationId("incarnation-1"), options);
 
-            // 能力の契約はいつも最初に登録されます（ノードがそれを宣言するからです）。
-            // 並べ替えるのは、ノードとソースとビューの組です。
             Runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(KernelFixture._invoke, ArgumentSchema.Empty, precondition: null, KernelFixture._applied, postcondition: null));
 
             var steps = new Action[] { () => Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("save"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Save"), Sensitivity.Standard) }), ValueArray<CapabilityDeclaration>.From(new[] { new CapabilityDeclaration(KernelFixture._invoke, initiallyAvailable: true) }), _visibleToAll)), () => Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("secret"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.From(new[] { new CapabilityDeclaration(KernelFixture._invoke, initiallyAvailable: true) }), ExposurePolicy.Hidden)), () => Runtime.Bootstrap.RegisterStateSource(new StateSourceRegistration(new StateSourceKey("inventory"), new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ValueArray<SourceFieldSchema>.From(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard), new SourceFieldSchema("secret", FieldType.String, Sensitivity.Sensitive) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.RevisionBound)), () => Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_agentView, ViewFamily.Agent, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false)) };
@@ -65,9 +59,6 @@ public sealed class RuntimeEquivalenceTests
 
             if (churn)
             {
-                // 登録してから登録解除するダミーを使うケースです。内部のハンドル番号やスロットの
-                // 再利用は、きれいなランタイムとはずれてきますが、持ち運べる出力は
-                // ずれてはいけません。
                 var observer = new RecordingRegistrationObserver();
                 for (var i = 0; i < 3; i++)
                 {
@@ -85,10 +76,6 @@ public sealed class RuntimeEquivalenceTests
                 PumpUntilIdle();
             }
 
-            // どちらの世界でも、開始後の同じノードを最後に登録します。出し入れした世界では、
-            // 登録解除したダミーが空けた再利用スロットに入り、きれいな世界では新しいスロットに
-            // 入ります。本物のスロット再利用ですが、見える世界はどちらも同じです。
-            //
             var lateObserver = new RecordingRegistrationObserver();
             Runtime.Registry.Register(new NodeRegistration(new AuthorKey("late"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("marker", FieldValue.Of("fresh"), Sensitivity.Standard) }), ValueArray<CapabilityDeclaration>.Empty, _visibleToAll), lateObserver);
             PumpUntilIdle();
@@ -115,8 +102,6 @@ public sealed class RuntimeEquivalenceTests
             Assert.That(answer, Is.EqualTo(PublicationAnswer.Accepted));
             PumpUntilIdle();
 
-            // 拒否されたエフェクトは、決定的な、エフェクトなしのターミナルになります。
-            // 完了の段取りはなく、どのランタイムでも同じです。
             Executor.Behavior = ScriptedExecutor.Mode.Refuse;
             Runtime.Ingress.Submit(new IntentSubmission(new RequestId("r1"), KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty, new IdentityEnvelope(KernelFixture._agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()), new RecordingObserver()));
             PumpUntilIdle();
@@ -198,9 +183,6 @@ public sealed class RuntimeEquivalenceTests
     [Test]
     public void AHiddenNodeAnswersExactlyLikeAnUnregisteredOne()
     {
-        // ルックアップの層での存在の隠し方です（guarantees.md §3.5）。登録はされているけれど
-        // 隠れている `secret` ノードと、登録されたことのないノードは、エージェントの領域から
-        // 見て区別がつかないことが大事です。
         var world = new World(reversedBootstrap: false, churn: false);
         world.RunStandardEpisode();
         var pin = world.Pin();

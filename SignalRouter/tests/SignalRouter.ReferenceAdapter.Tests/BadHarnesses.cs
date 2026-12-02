@@ -5,12 +5,7 @@ using SignalRouter.Tck;
 
 namespace SignalRouter.ReferenceAdapter.Tests;
 
-/// <summary>
-/// わざと適合していない世界たちです。どれも、
-/// 適合している参照アダプターを包んで、義務をちょうど1つだけ破ります。そうすることで、
-/// 参照アダプターの合格を信じる前に、このスイートがちゃんと失敗できること自体を証明します。
-///
-/// </summary>
+// わざと適合していない世界は、義務をちょうど1つだけ破る形にする。参照アダプターの合格を信じる前に、このスイートがちゃんと失敗できることを証明するため
 internal static class BadHarnesses
 {
     internal sealed class DuplicatingCompletionExecutor : IEffectExecutor

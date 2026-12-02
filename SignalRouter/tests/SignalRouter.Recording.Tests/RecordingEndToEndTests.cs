@@ -204,18 +204,13 @@ public sealed class RecordingEndToEndTests
         world.Submit("r-1");
         world.PumpUntilIdle();
 
-        // after のビューは記録に登録されたビューのもとでマテリアライズされるので、変わっていない
-        // 状態は E3 の before blob と重複が取れます。なので次の追加は E4 のカットそのものに
-        // なります。そこを台本で障害にします。
         world.Store.ScriptedAnswers.Enqueue(WriteAnswer.Fault); // E4 のカットです
         world.Executor.CompleteLast();
         world.PumpUntilIdle();
 
-        // 本物のターミナルは立ったままです（guarantees.md §7）…
         var query = world.Runtime.Queries.Query(new RequestId("r-1"), _agent);
         Assert.That(query, Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
 
-        // …そして、コーディネーターの劣化のチャンネルがアーティファクトを閉じました。
         world.PumpUntilIdle();
         Assert.That(observer.Answers, Is.EqualTo(_expected2));
         Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.False);
@@ -233,7 +228,6 @@ public sealed class RecordingEndToEndTests
         world.Runtime.Recording.OpenRecording(OpenRequest(), observer);
         world.PumpUntilIdle();
 
-        // E1 がカットを1つ使い、各インタラクションが E2+E3+E4 を使います。
         world.Submit("r-1");
         world.PumpUntilIdle();
         world.Executor.CompleteLast();
@@ -275,25 +269,20 @@ public sealed class RecordingEndToEndTests
         world.PumpUntilIdle();
         Assert.That(observer.Answers, Is.EqualTo(_expected));
 
-        // E6a です。待ちが、満たされないまま武装します（在庫の文書がまだありません）。
         var waitObserver = new WaitObserver();
         world.Runtime.Control.ArmWait(_countIsFive, _agent, timeoutAtLogicalTime: long.MaxValue, waitObserver);
         world.PumpUntilIdle();
         Assert.That(waitObserver.Resolutions, Is.Empty);
 
-        // E6b です。リクエストが原因の発行（制御された仕事なので、バリアは要りません）で
-        // 待ちが満たされます。
         world.PublishCount(5, EventCausation.OfRequest(new RequestId("r-cause")));
         world.PumpUntilIdle();
         Assert.That(waitObserver.Resolutions, Is.EqualTo(new[] { PredicateResolution.Satisfied }));
 
-        // E8 です。記録側の射影に対する、証拠を持つアサーションです。
         var assertionObserver = new AssertionObserver();
         world.Runtime.Control.EvaluateAssertions(new AssertionBatch(ValueArray<PredicateContractRef>.From(new[] { _countIsFive }), _agent, assertionObserver));
         world.PumpUntilIdle();
         Assert.That(assertionObserver.Results!.Value[0].Outcome, Is.EqualTo(PredicateEvaluationOutcome.Satisfied));
 
-        // E5 です。観測された外部の効果があって、それからきちんと閉じます。
         world.Runtime.Ingress.ReportObservedExternal(new ObservedExternalReport("external-effect", null, null));
         world.Runtime.Recording.CloseRecording(recording, observer);
         world.PumpUntilIdle();
@@ -406,9 +395,6 @@ public sealed class RecordingEndToEndTests
     [Test]
     public void ChangedStatesDeltaEncodeTheirBlobsAndReadBackVerified()
     {
-        // base（文書なし）、before（count 1）、after（count 2）です。あとの2つの blob は
-        // 直前のものとほぼ同じなので、どちらもデルタの記録として届きます。リーダーが
-        // それぞれを組み立て直して、ダイジェストまで確かめます。
         var world = new World();
         var (result, _) = RecordMutatingSession(world);
         Assert.That(result.DeltaBlobCount, Is.EqualTo(2));
@@ -427,9 +413,6 @@ public sealed class RecordingEndToEndTests
     [Test]
     public void TheChainBoundForcesAPeriodicFullCheckpoint()
     {
-        // チェーンの上限が1のとき、base に対する before のデルタ（深さ1）と after は、
-        // 完全なチェックポイントにならないといけません。チェーンが min(宣言値, ストア) を
-        // 追い越すことはありません（recording-replay.md §4）。
         var world = new World(new RecordingCoordinatorOptions(Profile(), allowNonDurableStore: true, maxDeltaChainLength: 1));
         var (result, _) = RecordMutatingSession(world);
         Assert.That(result.DeltaBlobCount, Is.EqualTo(1));
@@ -438,10 +421,6 @@ public sealed class RecordingEndToEndTests
     [Test]
     public void AnUnchangedWatermarkReusesTheBeforeCheckpoint()
     {
-        // 変更がまったくないケースです。どの許可の before 状態も記録された base で、
-        // E3 のカットは両方とも再利用を記録して、デルタの記録は出てきません。無効化トークンは、
-        // マテリアライズし直さずに答えます
-        // （guarantees.md §5.3）。
         var world = new World();
         var observer = new Observer();
         var recording = world.Runtime.Recording.OpenRecording(OpenRequest(), observer);
@@ -468,9 +447,6 @@ public sealed class RecordingEndToEndTests
     [Test]
     public void AFailedOpenLeavesNoDeltaOrTokenStateBehind()
     {
-        // 失敗した open は、E1 のカットが障害になる前に、base blob をコミットします（デルタの
-        // 土台とトークンの準備です）。次のアーティファクトは、そのどちらも引き継いではいけません。
-        // 新しいファイルが持っていないデルタの土台があると、例外になります。
         var world = new World();
         world.Store.ScriptedAnswers.Enqueue(WriteAnswer.Committed); // ヘッダーです
         world.Store.ScriptedAnswers.Enqueue(WriteAnswer.Committed); // プロファイルです
@@ -488,12 +464,6 @@ public sealed class RecordingEndToEndTests
     [Test]
     public void APendingPermitDecisionNeverOutlivesItsWorld()
     {
-        // E3 のカットが InFlight と答えて、許可は判断をキャッシュしたまま待たされます。その
-        // やり直しの前に発行が届きます。カーネルがどんな順番に並べ替えても、コミットされた
-        // カットは自分のウォーターマークについて語らないといけません。動いていないウォーター
-        // マークは base のチェックポイントを再利用し、動いたものは新しいマテリアライゼーションを
-        // 持ちます（guarantees.md §5.3）。古い世界のキャッシュした判断が、新しい世界に対して
-        // コミットされてはいけません。
         var control = new World();
         var controlObserver = new Observer();
         var controlRecording = control.Runtime.Recording.OpenRecording(OpenRequest(), controlObserver);
@@ -549,10 +519,6 @@ public sealed class RecordingEndToEndTests
     [Test]
     public void SampledExposureDisablesTheInvalidationToken()
     {
-        // サンプリングするソースは、リビジョンが進まなくても動くことがあります。なので、
-        // ウォーターマークが変わっていないことは何の証明にもなりません（observation-state.md §7）。
-        // 許可ごとにマテリアライズし直します。2つ目の許可には動いたゲージが見えて、
-        // 新しい ContentId になります。再利用されたチェックポイントにはなりません。
         var reader = new MovingSampledReader { Level = 1 };
         var world = new World(sampledReader: reader);
         var observer = new Observer();
@@ -628,10 +594,6 @@ public sealed class RecordingEndToEndTests
         var (control, controlLength) = RecordPollingSession(new World(new RecordingCoordinatorOptions(Profile(), allowNonDurableStore: true)));
         Assert.That(control.Timeline.Count, Is.Zero);
 
-        // 証拠の上限として一番きつい値、つまりレーンを切ったファイルとちょうど同じ大きさです。
-        // タイムラインのバイトは、その分だけ証拠の上限を持ち上げます。なので同じ証拠でも
-        // ちゃんと入ります。落とせるレーンが、落とせないレーンに必要な容量を
-        // 食ってしまうことはありません。
         var (result, _) = RecordPollingSession(new World(new RecordingCoordinatorOptions(Profile(), maxArtifactBytes: controlLength, allowNonDurableStore: true, timelineByteBudget: 4096)));
         Assert.That(result.IntegrityFailure, Is.False, result.IntegrityDetail);
         Assert.That(result.Timeline.Count, Is.EqualTo(2));
@@ -647,9 +609,6 @@ public sealed class RecordingEndToEndTests
     [Test]
     public void TheTimelineByteBudgetDropsAndMarksTheLoss()
     {
-        // どのポーリング記録も入らないくらい小さい予算のケースです。ポーリングは両方とも落ちて、
-        // 閉じるときにギャップの記録を1つ置いて、失われたことを印します（失われるのは許されていて、
-        // 印を付ける決まりです。recording-replay.md §3）。
         var world = new World(new RecordingCoordinatorOptions(Profile(), allowNonDurableStore: true, timelineByteBudget: 4));
         var observer = new Observer();
         var recording = world.Runtime.Recording.OpenRecording(OpenRequest(), observer);

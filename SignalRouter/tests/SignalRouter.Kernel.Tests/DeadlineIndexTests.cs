@@ -70,9 +70,6 @@ public sealed class DeadlineIndexTests
     [Test]
     public void CancelledWaitsLeaveNoResidueBehind()
     {
-        // タイムアウトなしの待ちで武装上限まで埋めて、全部キャンセルしてから、
-        // もう一度上限まで武装します。どこかに墓石（tombstone）が残っていると、漏れてしまうか
-        // （容量不足のお断り）、あとで古い解決が発火してしまいます。
         var fixture = new KernelFixture();
         var observer = new RecordingWaitObserver();
         var operations = new OperationId[256];
@@ -113,7 +110,6 @@ public sealed class DeadlineIndexTests
         var operations = new OperationId[16];
         for (var i = 0; i < 16; i++)
         {
-            // 期限の逆順です。op i の期限は 400 - 10 * i になっています。
             operations[i] = fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, 400 - 10 * i, observer);
         }
 

@@ -97,8 +97,6 @@ namespace SignalRouter.Adapter.Unity
                 case FieldValueKind.Float:
                     return FieldType.Float;
                 default:
-                    // null のエントリは文字列フィールドに乗って運ばれます。スキーマは、宣言された
-                    // どの型に対してもそれを許します（set-value の契約を見てください）。
                     return FieldType.String;
             }
         }
@@ -193,8 +191,6 @@ namespace SignalRouter.Adapter.Unity
                 ObservationMaterialization materialization;
                 try
                 {
-                    // リビジョンの側は来歴であって、比較の材料には決してなりません
-                    // （ADR 0012）。このゲートが比べるのはフィールドの値です。
                     materialization = new CanonicalStateCodec().Decode(payload, opened.Incarnation, new SourceRevision(0));
                 }
                 catch (CanonicalStateFormatException)

@@ -35,8 +35,6 @@ public sealed class PumpAndIngressTests
     [Test]
     public void SubmissionsCarryPayloadAndEnvelope()
     {
-        // 提出する側は能力と対象を名指しします。フィンガープリントとダイジェストは、カーネルが
-        // 自分で導きます（ADR 0010）。
         var submission = new IntentSubmission(SdkTestData.Request("r1"), SdkTestData.Capability, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty, SdkTestData.Envelope, observer: null);
         Assert.That(submission.Observer, Is.Null);
         AssertEx.Throws<ArgumentException>(() => _ = new IntentSubmission(default, SdkTestData.Capability, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty, SdkTestData.Envelope, null));

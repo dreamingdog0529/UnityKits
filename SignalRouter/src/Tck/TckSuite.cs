@@ -155,11 +155,6 @@ namespace SignalRouter.Tck
         {
             Submit(harness, harness.MutatingCapability, "tck-sync");
             harness.DriveFrames(DeclaredMaxFrames(harness, harness.MutatingCapability));
-            // 同期の上限の、論理的な形です。Execute が、それを送り出したポンプの中で
-            // 採用を返した、という形です。許可のトレースだけではそれを証明できません。
-            // カーネルは実行側を呼ぶ前にそれを出すからです。ですので、この確認では、
-            // 返された採用だけが生み出せる Succeeded の終端も求めます。
-            // 実時間の値（SyncExecutionBoundMilliseconds）はティア3で測ります。
             Require(HasTrace(harness, "EffectPermitted"), "the submission must reach effect dispatch (adapter-conformance.md §3)");
             var answer = harness.Runtime.Queries.Query(new RequestId("tck-sync"), harness.AgentPrincipal);
             Require(answer.Equals(QueryAnswer.Terminal(InteractionOutcome.Succeeded)), "Execute must return Adopted synchronously and the effect must succeed — " + "a throwing or deferring executor cannot produce this terminal; observed " + answer);
@@ -176,9 +171,6 @@ namespace SignalRouter.Tck
             Require(HasTrace(harness, "ContaminationObserved"), "an Observed mutation landing inside the effect window must contaminate " + "(observation-state.md §7.2)");
             DriveUntilIdle(harness, options);
 
-            // 証拠への昇格です（guarantees.md §5.5）。変更は、汚染されたやり取りの
-            // 名前を挙げる、永続化された E5 のバリアであって、単なるトレースの
-            // 1行ではありません。
             CloseRecording(harness, recording, options);
             var reading = Codec.Recording.ArtifactReader.Read(harness.ReadArtifact(recording), ReadLimits());
             var contaminated = false;
@@ -233,7 +225,6 @@ namespace SignalRouter.Tck
 
         private static void CheckReplayEnvironmentIsolation(ITckHarness harness, TckOptions options)
         {
-            // 稼働中のハーネスの世界で、やり取りを1つ記録します。
             var recording = OpenRecording(harness, options);
             Submit(harness, harness.MutatingCapability, "tck-replayed");
             harness.DriveFrames(DeclaredMaxFrames(harness, harness.MutatingCapability) + 1);
@@ -246,13 +237,10 @@ namespace SignalRouter.Tck
             Require(scan.Plan != null, "the recorded artifact must pass the trust boundary; refused: " + scan.Refusal?.Code);
             Require(scan.Plan!.Stop == null, "a clean recording must plan no strict-replay stop");
 
-            // アダプターの双子へ再生します。稼働中の世界には手を触れません。
             var traceBefore = TraceKinds(harness);
             var report = new ReplayDriver(new Codec.CanonicalState.CanonicalStateCodec(), new ComparisonVocabulary()).Execute(scan.Plan, allowlist, harness.ReplayEnvironments, secretResolver: null, harness.RedactionKey, ReplayMode.StrictSemantic);
             Require(report.Outcome.Equals(ReplayComparisonOutcome.Equal), "the twin must replay the recording all-Equal (recording-replay.md §6); " + "answered " + report.Outcome + " detail=" + report.DetailCode);
 
-            // 数ではなく、中身と順序です。同じ長さへの置き換えでも、共有された
-            // 状態であることに変わりはありません。
             var traceAfter = TraceKinds(harness);
             var untouched = traceAfter.Count == traceBefore.Count;
             for (var index = 0; untouched && index < traceAfter.Count; index++)
@@ -265,7 +253,6 @@ namespace SignalRouter.Tck
 
         private static void CheckFixtureResetContract(ITckHarness harness, TckOptions options)
         {
-            // 空の記録が、フィクスチャが再現しなければならないベースを定めます。
             var recording = OpenRecording(harness, options);
             CloseRecording(harness, recording, options);
             var reading = ArtifactReader.Read(harness.ReadArtifact(recording), ReadLimits());
@@ -277,13 +264,6 @@ namespace SignalRouter.Tck
 
             Require(opened != null, "the closed recording must carry its E1");
 
-            // 独立した2つの環境です。フィクスチャの契約は、記録されたベースを、
-            // 作るたびに正確に再現します（verification.md §5.3）。ベースは、アダプターが
-            // 宣言したフィクスチャが生み出す世界です。この確認が固定するのは、記録された
-            // E1 に対するフィクスチャの決定性であって、適当に変更された状態を再現する
-            // ファクトリーの能力ではありません（ずれたベースの上で取った記録は、再生のときに
-            // ベースの比較でそのまま失敗します）。最初の双子は破棄の前に本当に汚してありますので、
-            // リセットせずに稼働中の世界を返してしまうファクトリーは、2回目を通れません。
             using (var first = harness.ReplayEnvironments.Create(opened!, NoOpEvidenceCoordinator.Instance))
             {
                 RequireRecordedBase(harness, first, opened!, "the first twin");
@@ -398,8 +378,6 @@ namespace SignalRouter.Tck
             }
             catch (Exception exception)
             {
-                // アダプターやカーネルの例外は、それ自体が、テスト対象の世界の適合の
-                // 失敗です。記録して、スイートを中断することはしません。
                 status = TckCheckStatus.Failed;
                 detail = Describe(exception);
             }

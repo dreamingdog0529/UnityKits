@@ -15,7 +15,7 @@ namespace SignalRouter.Contracts
 
         public FieldLookup Lookup(FieldPath path)
         {
-            // Span でパースしたパスの形です。検索のときに分割も割り当てもしません。
+            // 検索のときに分割も割り当てもしないよう、Spanでパースしたパスの形で持つ
             var remaining = path.Value.AsSpan();
             var first = NextSegment(ref remaining);
             if (first.SequenceEqual("nodes".AsSpan()))
@@ -27,12 +27,10 @@ namespace SignalRouter.Contracts
                 {
                     if (!TryFindNode(key, out var node))
                     {
-                        // 登録されていないノードも、隠されたノードも、スコープ外のノードも、同じように
-                        // 答えます。切り捨てられた領域は、その理由を答えます。
                         return IncompleteOr(path, FieldLookup.OutOfScope);
                     }
 
-                    // インデックスで回します。ValueArray の foreach は列挙子をボックス化するからです (B1)。
+                    // インデックスで回す。ValueArrayのforeachは列挙子をボックス化するため
                     var attributes = node.Attributes;
                     for (var i = 0; i < attributes.Count; i++)
                     {
@@ -103,7 +101,6 @@ namespace SignalRouter.Contracts
         {
             if (!TryFindSource(sourceKey, out var source))
             {
-                // 隠されたソースと登録されていないソースは、同じように答えます。
                 return IncompleteOr(path, FieldLookup.OutOfScope);
             }
 
@@ -112,7 +109,7 @@ namespace SignalRouter.Contracts
                 return FieldLookup.Incomplete(source.Omission.Value);
             }
 
-            // インデックスで回します。ValueArray の foreach は列挙子をボックス化するからです (B1)。
+            // インデックスで回す。ValueArrayのforeachは列挙子をボックス化するため
             var redactedNames = source.RedactedFieldNames;
             for (var i = 0; i < redactedNames.Count; i++)
             {
@@ -141,9 +138,7 @@ namespace SignalRouter.Contracts
 
         private bool TryFindNode(ReadOnlySpan<char> key, out MaterializedNode node)
         {
-            // ノードは構築のときに序数順に並んでいます (ObservationMaterialization の不変条件です)。
-            // なので走査ではなく二分探索をします。Span の CompareTo と Ordinal の組み合わせは、
-            // CompareOrdinal と同じ順序です。
+            // 走査ではなく二分探索にする。ノードは構築時に序数順に並んでいるため
             var nodes = _materialization.Nodes;
             var low = 0;
             var high = nodes.Count - 1;
@@ -173,7 +168,6 @@ namespace SignalRouter.Contracts
 
         private bool TryFindSource(ReadOnlySpan<char> key, out MaterializedSource source)
         {
-            // ソースも、構築のときの同じ序数順の並びを共有します。
             var sources = _materialization.Sources;
             var low = 0;
             var high = sources.Count - 1;

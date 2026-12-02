@@ -61,9 +61,6 @@ namespace SignalRouter.ReferenceAdapter
             var report = pumpable.Pump(new PumpBudget(TurnsPerPhase, deadline: long.MaxValue, new LogicalTime(_logicalNow), phase));
             LastFrameHadWork |= report.WorkRemaining || report.AwaitingAdapterCompletion;
 
-            // このフェーズでのエンジンのフレーム仕事は、pump が戻った後に走ります。
-            // 採用された効果が適用され（フェンスフェーズでは FrameCommitted も報告され）、
-            // それは dispatch した pump が終わってからだけです。
             _executor.AfterPhase(phase);
         }
     }

@@ -17,13 +17,6 @@ namespace SignalRouter.Adapter.Unity
 
         public static readonly CompletionProfileRef FrameCommittedProfile = new CompletionProfileRef(new CompletionProfileId("FrameCommitted"), ContractVersion10);
 
-        // set-value の引数は FieldValue が1つだけです。カーネルは、ペイロードの
-        // すべてのフィールドを契約のスキーマと照らして検証します。
-        // 宣言された名前で種類が合っているかです。そのためスキーマは、スカラーの
-        // 種類ごとに任意フィールドを1つずつ宣言し、整ったペイロードに現れるのは
-        // そのうち値の種類に合うものちょうど1つだけです。null の値は
-        // 文字列フィールドに乗って運ばれます。スキーマは、宣言された
-        // どの型に対してもそれを許すからです。
         public const string SetValueStringArgumentName = "value-string";
 
         public const string SetValueIntegerArgumentName = "value-integer";

@@ -45,8 +45,6 @@ public sealed class RecordingEvidenceHookTests
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(new ViewContractRef(new ViewContractId("record-standard"), new ContractVersion(1, 0)), ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         fixture.Runtime.Bootstrap.RegisterPredicateContract(_countAtLeastOne, CountAtLeastOneDefinition());
         fixture.Runtime.Bootstrap.RegisterPredicateContract(_agentOnlyLabelExists, new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ExistsExpression(new FieldPath("nodes/agentonly/attributes/label"))) })));
-        // エージェントからは見えますが記録からは隠れているものです。記録の公開まわりの拒否の対象です
-        // （verification.md §3.3）。
         fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("agentonly"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("AgentOnly"), Sensitivity.Standard) }), ValueArray<CapabilityDeclaration>.Empty, new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain }))));
         fixture.Runtime.Start(fixture.Executor);
         return (fixture, coordinator);
@@ -88,7 +86,6 @@ public sealed class RecordingEvidenceHookTests
         fixture.PumpUntilIdle();
         Assert.That(coordinator.Barriers, Has.Count.EqualTo(1));
 
-        // リクエストが原因のものは制御された仕事です。帰属できて、バリアは要りません。
         fixture.PublishInventory(2, EventCausation.OfRequest(new RequestId("r-cause")));
         fixture.PumpUntilIdle();
         Assert.That(coordinator.Barriers, Has.Count.EqualTo(1));
@@ -259,7 +256,6 @@ public sealed class RecordingEvidenceHookTests
         var recording = fixture.Runtime.Recording.OpenRecording(Request(), observer);
         fixture.PumpUntilIdle();
 
-        // 待ちが武装するあいだ、r-1 が閉じる側のフェンスを流し続けてくれます。
         fixture.Submit("r-1");
         fixture.PumpUntilIdle();
         fixture.Runtime.Recording.CloseRecording(recording, observer);
@@ -321,15 +317,12 @@ public sealed class RecordingEvidenceHookTests
         var (fixture, coordinator) = Build();
         Open(fixture);
 
-        // 証拠を持つものなので、拒否されます。エージェントだけのノードは記録ビューの公開の
-        // 外にあって、E8 が記録のオプトインを飛ばしてはいけないからです。
         var refused = new RecordingAssertionObserver();
         fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ValueArray<PredicateContractRef>.From(new[] { _agentOnlyLabelExists }), KernelFixture._agent, refused));
         fixture.PumpUntilIdle();
         Assert.That(refused.Results!.Value[0].Outcome, Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(new UnevaluableReason("RecordExposure"))));
         Assert.That(coordinator.Assertions, Is.Empty);
 
-        // 同じ述語でも、生きている呼び出し側のためなら診断として評価できます。
         var diagnostic = new RecordingAssertionObserver();
         fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ValueArray<PredicateContractRef>.From(new[] { _agentOnlyLabelExists }), KernelFixture._agent, diagnostic, diagnosticOnly: true));
         fixture.PumpUntilIdle();
@@ -347,8 +340,6 @@ public sealed class RecordingEvidenceHookTests
         fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, timeoutAtLogicalTime: long.MaxValue, waitObserver);
         fixture.Pump();
 
-        // E6a がまだ飛んでいるあいだに待ちが満たされるケースです。解決は先にコミットせず、
-        // その後ろに並びます。
         fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
         fixture.Pump();
         fixture.Pump();
@@ -393,9 +384,6 @@ public sealed class RecordingEvidenceHookTests
         fixture.Runtime.Ingress.ReportObservedExternal(new ObservedExternalReport("external-effect", null, null));
         fixture.Pump();
 
-        // 武装が変更のあとに起きるケースです。そのカットは、まだ飛んでいるバリアの後ろに並びます。
-        // 先にコミットしてしまうと、武装がその区間のきれいな側にあったように
-        // 見えてしまいます（guarantees.md §5.5）。
         var waitObserver = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, timeoutAtLogicalTime: long.MaxValue, waitObserver);
         fixture.Pump();
@@ -417,9 +405,6 @@ public sealed class RecordingEvidenceHookTests
         fixture.Runtime.Ingress.ReportObservedExternal(new ObservedExternalReport("external-effect", null, null));
         fixture.Pump();
 
-        // 提出の E2 は、変更のあとの受け付けを区間のきれいな側に置いてしまいます。
-        // なので変更のレーンは、バリアが永続化されるまで待ちます。
-        //
         fixture.Submit("r-1");
         fixture.Pump();
         fixture.Pump();
@@ -444,9 +429,6 @@ public sealed class RecordingEvidenceHookTests
         fixture.PumpUntilIdle();
         Assert.That(observer.Answers, Is.EqualTo(_expected));
 
-        // 述語はエージェントビューに対しては満たされますが、記録から隠れたノードを参照しています。
-        // そのため E6b の証人は Satisfied を再現できず、アーティファクトは、再生できないペアを
-        // 記録する代わりに劣化します。
         var waitObserver = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(_agentOnlyLabelExists, KernelFixture._agent, timeoutAtLogicalTime: long.MaxValue, waitObserver);
         fixture.PumpUntilIdle();

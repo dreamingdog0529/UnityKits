@@ -16,8 +16,6 @@ public sealed class ReviewRegressionTests
     [Test]
     public void AnAcknowledgedCompletionNeverImpliesTheFence()
     {
-        // ADR 0010 のとおり、AdapterAcknowledged は、エンジンがフェンスできないエフェクトのために
-        // あります。after 側の基準は、本物のフェンスが届いてから取ります。
         var fixture = new KernelFixture(invokeProfile: _acknowledged);
         fixture.Submit("r1");
         fixture.PumpUntilIdle();
@@ -34,8 +32,6 @@ public sealed class ReviewRegressionTests
     [Test]
     public void PendingTerminalEvidenceIsRetriedAndGatesContinuations()
     {
-        // kernel-execution.md §9 のとおり、子が受け付けられるのは、親のターミナルの証拠が
-        // 永続化されてからです。
         var coordinator = new ScriptedCoordinator { TerminalAnswer = EvidenceReadiness.Pending };
         var fixture = new KernelFixture(coordinator: coordinator);
         fixture.Submit("r1");
@@ -71,9 +67,6 @@ public sealed class ReviewRegressionTests
     [Test]
     public void ACompletionWithMismatchedEvidenceIsRejectedNotApplied()
     {
-        // adapter-conformance.md §3 のとおり、成功した完了は、結びついたプロファイルの証拠を
-        // 持っていないといけません。合わないものはプロトコル違反で、正しい完了は
-        // そのあとに続けて出すことができます。
         var fixture = new KernelFixture();
         fixture.Submit("r1");
         fixture.PumpUntilIdle();
@@ -83,7 +76,6 @@ public sealed class ReviewRegressionTests
         Assert.That(fixture.TraceKinds(), Has.Some.Contains("CompletionRejected"));
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.Pending));
 
-        // 正しい（標準の）プロファイルで、証拠の種類が違うケースです。同じように拒否されます。
         fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.AdapterAcknowledged, default)));
         fixture.PumpUntilIdle();
         Assert.That(fixture.TraceKinds().Count(k => k.Contains("CompletionRejected")), Is.EqualTo(2));
@@ -98,13 +90,11 @@ public sealed class ReviewRegressionTests
     {
         var fixture = new KernelFixture();
 
-        // 宣言されていない項目のケースです。入れ替えやリビジョンの進行の前に拒否されます。
         var undeclared = fixture.Runtime.Ingress.PublishSourceDocument(new SourcePublication(new StateSourceKey("inventory"), new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("bogus", FieldValue.Of(1L)) })), EventCausation.None));
         Assert.That(undeclared, Is.EqualTo(PublicationAnswer.Accepted), "refusal is contract-level, at adoption");
         fixture.PumpUntilIdle();
         Assert.That(fixture.TraceKinds(), Has.Some.Contains("ContractViolationOrUnknownSource"));
 
-        // 実行時の型が違うケースです。同じように拒否されます。
         fixture.Runtime.Ingress.PublishSourceDocument(new SourcePublication(new StateSourceKey("inventory"), new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of("not-a-number")) })), EventCausation.None));
         fixture.PumpUntilIdle();
         Assert.That(fixture.TraceKinds().Count(k => k.Contains("ContractViolationOrUnknownSource")), Is.EqualTo(2));
@@ -114,8 +104,6 @@ public sealed class ReviewRegressionTests
     [Test]
     public void OtherRequestsPublicationsStillContaminateTheActiveEffect()
     {
-        // observation-state.md §7.2 のとおり、制御された仕事の内側にあるのは、実行中のリクエスト
-        // 自身の因果だけです。
         var fixture = new KernelFixture();
         fixture.Submit("r1");
         fixture.PumpUntilIdle();
@@ -139,7 +127,6 @@ public sealed class ReviewRegressionTests
         var childCount = new PredicateContractRef(new PredicateContractId("childCount"), new ContractVersion(1, 0));
         fixture.Runtime.Bootstrap.RegisterPredicateContract(childCount, new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new CountExpression(new FieldPath("nodes/save/children"), ComparisonOperator.Ge, 1)) })));
 
-        // 見える親の下に、隠れた子が1つと見える子が1ついるケースです。
         fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("hidden-child"), NodeRole.Container, new AuthorKey("save"), ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.Empty, ExposurePolicy.Hidden));
         fixture.Runtime.Start(fixture.Executor);
 

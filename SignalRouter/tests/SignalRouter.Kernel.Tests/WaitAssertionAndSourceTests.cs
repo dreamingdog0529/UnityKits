@@ -75,8 +75,6 @@ public sealed class WaitAssertionAndSourceTests
     [Test]
     public void HiddenSourceFieldsNeverEvaluateFalseEndToEnd()
     {
-        // スタック全体を通して、真偽値のものさしにしない規則です。センシティブなソースの項目への
-        // 述語は、Unevaluable(Redacted) と答えます。False にはなりません。
         var fixture = new KernelFixture(start: false);
         var secretProbe = new PredicateContractRef(new PredicateContractId("secretProbe"), new ContractVersion(1, 0));
         fixture.Runtime.Bootstrap.RegisterPredicateContract(secretProbe, new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("sources/inventory/secret"), ComparisonOperator.Eq, PredicateOperand.Of("hunter2"))) })));
@@ -103,8 +101,6 @@ public sealed class WaitAssertionAndSourceTests
     [Test]
     public void AnExternallyCausedPublicationContaminatesTheActiveEffect()
     {
-        // observation-state.md §7.2 のとおり、制御された仕事の外が原因で、エフェクトの窓のあいだに
-        // 届いた発行は、汚染に加わります。
         var fixture = new KernelFixture();
         fixture.Submit("r1");
         fixture.PumpUntilIdle(); // エフェクトは引き受け済みで、完了を待っています
@@ -126,7 +122,6 @@ public sealed class WaitAssertionAndSourceTests
         fixture.PumpUntilIdle();
         Assert.That(fixture.TraceKinds(), Has.Some.StartsWith("ContaminationObserved"));
 
-        // エフェクトの窓の外では、報告はただの診断情報です。
         var idle = new KernelFixture();
         idle.Runtime.Ingress.ReportObservedExternal(new ObservedExternalReport("native-toggle", null, null));
         idle.PumpUntilIdle();

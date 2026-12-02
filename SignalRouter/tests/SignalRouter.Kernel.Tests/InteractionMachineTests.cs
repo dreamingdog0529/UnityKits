@@ -44,7 +44,6 @@ public sealed class InteractionMachineTests
     [Test]
     public void ValidatingRejectsAFailedPrecondition()
     {
-        // 事前条件として、ラベルは "Ready" でないといけません。今は "Save" になっています。
         var precondition = new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Ready"))) }));
         var fixture = new KernelFixture(invokePrecondition: precondition);
         var observer = fixture.Submit("r1");
@@ -58,8 +57,6 @@ public sealed class InteractionMachineTests
     [Test]
     public void AdoptionRefusalIsAFaultedTerminalNotARejection()
     {
-        // ADR 0010 のとおり、許可はすでに出ているので、拒否は effectStarted = false の
-        // Faulted になります。Rejected にはなりません。
         var fixture = new KernelFixture();
         fixture.Executor.Behavior = ScriptedExecutor.Mode.Refuse;
         fixture.Submit("r1");
@@ -94,9 +91,6 @@ public sealed class InteractionMachineTests
     [Test]
     public void APostconditionDeterminesTheTerminal()
     {
-        // 事後条件は label == "Saved" です。エフェクトがそれを変えないので、ターミナルは
-        // Faulted(CompletionPostconditionNotSatisfied) になります
-        // （verification.md §3.4）。
         var postcondition = new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Saved"))) }));
         var failing = new KernelFixture(invokePostcondition: postcondition);
         failing.Submit("r1");
@@ -105,7 +99,6 @@ public sealed class InteractionMachineTests
         failing.PumpUntilIdle();
         Assert.That(failing.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Faulted)));
 
-        // エフェクトが完了前に属性を更新してくれれば、うまくいきます。
         var satisfied = new KernelFixture(invokePostcondition: postcondition);
         satisfied.Executor.OnExecute = _ => satisfied.Runtime.Registry.UpdateAttributes(satisfied.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
         satisfied.Submit("r1");
@@ -135,9 +128,6 @@ public sealed class InteractionMachineTests
     [Test]
     public void EvidenceCoordinationGatesThePermit()
     {
-        // ADR 0010 のとおり、許可は PrepareEffectPermit が Ready と答えてから発行されます。
-        // Pending のあいだはインタラクションが止まり、Fault はエフェクト前の証拠の
-        // 失敗を表します。
         var coordinator = new ScriptedCoordinator { PermitAnswer = EvidenceReadiness.Pending };
         var fixture = new KernelFixture(coordinator: coordinator);
         fixture.Submit("r1");

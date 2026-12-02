@@ -38,8 +38,7 @@ namespace SignalRouter.Comparison
                 throw new ArgumentNullException(nameof(normalizer));
             }
 
-            // 追加だけにしています。正規化をこっそり置き換えてしまうと、
-            // 記録された比較の意味が変わってしまうからです。
+            // 正規化は追加だけにする。置き換えると記録された比較の意味が変わってしまうため
             _normalizers.Add(code, normalizer);
         }
 

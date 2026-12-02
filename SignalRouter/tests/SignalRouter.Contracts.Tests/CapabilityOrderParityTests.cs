@@ -14,8 +14,6 @@ public sealed class CapabilityOrderParityTests
     [Test]
     public void PiecewiseComparisonMatchesTheLegacyStringKeyOverTheCorpus()
     {
-        // 敵意のある識別子たちです。id の中に '@' があるもの、互いの前半部分になっている id、
-        // バージョンの境界に数字がくっついたもの、複数桁のバージョンです。
         var ids = new[] { "Invoke", "Invok", "Invoke2", "Invoke@x", "Invoke@", "a", "a@1", "a@1.0", "Cap", "Cap2", "Cap@", "z", "0", "@", "@@", "com.example.app:Rotate" };
         var versions = new[] { (0, 0), (1, 0), (1, 9), (1, 10), (2, 3), (9, 0), (10, 0), (123, 456) };
         var corpus = new List<MaterializedCapability>();

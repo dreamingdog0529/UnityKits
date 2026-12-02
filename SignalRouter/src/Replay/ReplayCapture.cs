@@ -55,8 +55,6 @@ namespace SignalRouter.Replay
 
         public EvidenceReadiness PrepareEffectPermit(PermitEvidence evidence)
         {
-            // 正確な前の根拠です。コールバックの中で、許可が固定する
-            // ウォーターマークで実体化されます (kernel-execution.md §5)。
             if (_services!.TryMaterializeView(_recordView, _scope, evidence.Watermark, out var before, out _))
             {
                 Entry(evidence.Request).Before = before;
@@ -74,10 +72,6 @@ namespace SignalRouter.Replay
             var entry = Entry(evidence.Request);
             entry.Terminal = evidence;
 
-            // プロファイルのレコードビューのもとでの、正確な後の根拠です。双子は
-            // 記録していないので、カーネルが保持する後の根拠は生のビューを使います。
-            // 比較の面は固定されたほうでないといけません。終端自身の
-            // ウォーターマークで取ります (kernel-execution.md §5)。
             if (_services!.TryMaterializeView(_recordView, _scope, evidence.AfterWatermark, out var after, out _))
             {
                 entry.After = after;
@@ -108,10 +102,7 @@ namespace SignalRouter.Replay
 
         public RecordingAdmissionPolicy AdmissionPolicy => RecordingAdmissionPolicy.RefuseUnkeyedTargets;
 
-        public void OfferWaitPoll(WaitPollEvidence evidence)
-        {
-            // 落としてよい診断です。取り込みが比べるのは証拠で、タイムラインではありません。
-        }
+        public void OfferWaitPoll(WaitPollEvidence evidence) { }
 
         private CapturedEntry Entry(RequestId request)
         {

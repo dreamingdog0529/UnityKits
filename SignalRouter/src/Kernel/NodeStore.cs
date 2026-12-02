@@ -119,8 +119,6 @@ namespace SignalRouter.Kernel
                 return false;
             }
 
-            // 機密性のラチェットです。更新では、登録済みの属性と比べて機密性を上げることは
-            // できますが、下げることは決してできません（semantic-model.md 7）。
             foreach (var update in updates)
             {
                 if (record.Attributes.TryGetValue(update.Name, out var existing) && existing.Sensitivity == Sensitivity.Sensitive && update.Sensitivity == Sensitivity.Standard)
@@ -152,7 +150,6 @@ namespace SignalRouter.Kernel
 
             if (current == available)
             {
-                // 何もしない操作では、リビジョンは決して進みません。
                 return true;
             }
 

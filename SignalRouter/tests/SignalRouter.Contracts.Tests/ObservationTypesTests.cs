@@ -86,8 +86,6 @@ public sealed class ObservationTypesTests
     [Test]
     public void SourceFieldsNormalizeOrdinallyRegardlessOfInputOrder()
     {
-        // codex のレビューで見つかったケースです。論理的に同じ文書は、同じようにマテリアライズ
-        // されないといけません。項目の順番は発行のノイズであって、観測のアイデンティティではありません。
         var contract = new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0));
         var shuffled = new MaterializedSource(new StateSourceKey("inventory"), contract, ValueArray<NamedField>.From(new[] { new NamedField("zeta", FieldValue.Of(1L)), new NamedField("alpha", FieldValue.Of(2L)) }), ValueArray<string>.From(_source), omission: null);
         var ordered = new MaterializedSource(new StateSourceKey("inventory"), contract, ValueArray<NamedField>.From(new[] { new NamedField("alpha", FieldValue.Of(2L)), new NamedField("zeta", FieldValue.Of(1L)) }), ValueArray<string>.From(_source2), omission: null);

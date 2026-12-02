@@ -27,8 +27,6 @@ namespace SignalRouter.Contracts
 
             Clause = clause;
             Kind = kind;
-            // 診断には呼び出し側が選んだ値が埋め込まれます (たとえば最大長のフィールドパスです)。
-            // なので、拒むのではなく、文法の上限へ切り詰めます。
             Description = description.Length <= ContractGrammar.MaxIdentifierLength ? description : description.Substring(0, ContractGrammar.MaxIdentifierLength);
         }
 
@@ -217,7 +215,7 @@ namespace SignalRouter.Contracts
                 case PredicateOperandKind.Float:
                     return FieldType.Float;
                 default:
-                    return null; // 秘密への参照は、解決のときに型チェックされます
+                    return null; // 秘密への参照は解決のときに型チェックする
             }
         }
     }

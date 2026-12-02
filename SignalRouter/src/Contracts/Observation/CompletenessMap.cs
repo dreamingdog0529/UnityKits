@@ -72,15 +72,12 @@ namespace SignalRouter.Contracts
 
                 if (byRegion.ContainsKey(entry.Region.Value))
                 {
-                    // 接頭辞は、理由が何であっても一意なキーです。
                     throw new ArgumentException($"Duplicate completeness region '{entry.Region}'.", nameof(entries));
                 }
 
                 byRegion.Add(entry.Region.Value, entry);
             }
 
-            // スロットが 1 つ、ルートのマーカーのために予約してあります。マップに収まるまで、
-            // 一番深いエントリを (同点なら序数で最後のものを) そこへ折り畳みます。
             var budget = rootTruncated ? maxEntries - 1 : maxEntries;
             if (byRegion.Count > budget)
             {
@@ -116,8 +113,6 @@ namespace SignalRouter.Contracts
                 throw new ArgumentException("A non-default path is required.", nameof(path));
             }
 
-            // 1 つのパスに対する接頭辞同士では、区間が多いほど文字列が長くなります。なので、
-            // 序数の値の長さが、区間を数えなくても同じ「一番長い接頭辞」の順序になります。
             var bestLength = -1;
             reason = default;
             var entries = Entries;
@@ -160,8 +155,6 @@ namespace SignalRouter.Contracts
             var entries = Entries;
             for (var i = 0; i < entries.Count; i++)
             {
-                // サブツリーの中にあるエントリか、それをカバーする祖先のエントリがあると、
-                // その領域は不完全になります。
                 if (regionPrefix.IsSegmentPrefixOf(entries[i].Region) || entries[i].Region.IsSegmentPrefixOf(regionPrefix))
                 {
                     return false;

@@ -86,10 +86,7 @@ namespace SignalRouter.Kernel
 
         private readonly Dictionary<StoreKey, Entry> _entries = new Dictionary<StoreKey, Entry>();
 
-        // 逆向きのリースのインデックスです。所有者から、現在ピンしているキーへの対応です。
-        // Entry.Pins と正確に歩調を合わせているので、ReleaseOwner が触るのはその所有者
-        // 自身のリースだけです。無関係な、保持された blob を走査することは決してありません
-        // （performance.md §2、比例性）。
+        // ReleaseOwnerは所有者自身のリースだけに触れる。無関係な保持blobを走査しないよう、逆向きのリースインデックスをEntry.Pinsと正確に歩調を合わせる
         private readonly Dictionary<LeaseOwner, HashSet<StoreKey>> _ownerLeases = new Dictionary<LeaseOwner, HashSet<StoreKey>>();
 
         private readonly int _maxBlobBytes;
@@ -117,7 +114,6 @@ namespace SignalRouter.Kernel
             var key = new StoreKey(domain, id);
             if (_entries.ContainsKey(key))
             {
-                // 内容によって冪等です。アドレスはバイト列から導かれます。
                 return PutAnswer.Retained;
             }
 
@@ -143,7 +139,6 @@ namespace SignalRouter.Kernel
                 return true;
             }
 
-            // ドメインをまたいだ探索には、ミスとまったく同じように答えます（observation-state.md §5）。
             blob = null!;
             return false;
         }

@@ -50,9 +50,6 @@ public sealed class GoldenVectorAndDeterminismTests
     [Test]
     public void TemporalLegsNeverInfluenceTheContentId()
     {
-        // ADR 0012 のとおり、ペイロードに埋め込まれるのは射影のアイデンティティだけです。なので、
-        // incarnation やリビジョンが違っても、変わっていない状態は同じ blob にアドレスし直されます
-        // （guarantees.md §5.3 の再利用の前提です）。
         var baseline = _codec.Encode(CodecFixtures.Minimal());
         var laterRevision = _codec.Encode(CodecFixtures.Minimal(revision: new SourceRevision(999)));
         var otherIncarnation = _codec.Encode(CodecFixtures.Minimal(incarnation: new RuntimeIncarnationId("incarnation-2")));
@@ -98,8 +95,6 @@ public sealed class GoldenVectorAndDeterminismTests
     {
         ObservationMaterialization WithFloat(double value) => new(CodecFixtures.Basis(), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.From(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ValueArray<NamedField>.From(new[] { new NamedField("f", FieldValue.Of(value)) }), ValueArray<string>.Empty, omission: null) }), CompletenessMap.Complete);
 
-        // -0.0 と 0.0 は別のペイロードです。これは許されています。ContentId が等しくないことは、
-        // 何も意味しません（semantic-model.md §5、ADR 0012）。
         Assert.That(_codec.Encode(WithFloat(-0.0)).Id, Is.Not.EqualTo(_codec.Encode(WithFloat(0.0)).Id));
         Assert.That(_codec.Encode(WithFloat(double.PositiveInfinity)).Id, Is.Not.EqualTo(_codec.Encode(WithFloat(double.NegativeInfinity)).Id));
     }

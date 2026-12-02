@@ -22,7 +22,6 @@ namespace SignalRouter.ReferenceAdapter
             bootstrap.RegisterPredicateContract(ReferenceWorld.CountAtLeastOne, ReferenceWorld.CountPredicate(1));
             bootstrap.RegisterPredicateContract(ReferenceWorld.CountAtLeastTwo, ReferenceWorld.CountPredicate(2));
 
-            // レコードビュー（項目5）です。記録にとって唯一の比較の表面になります。
             bootstrap.RegisterViewContract(new ViewContractDescriptor(ReferenceWorld.RecordView, ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         }
 

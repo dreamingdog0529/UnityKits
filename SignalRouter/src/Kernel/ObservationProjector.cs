@@ -35,9 +35,7 @@ namespace SignalRouter.Kernel
 
     internal static class ObservationProjector
     {
-        // キャッシュした比較です。集約側は、変更できない入力を並べ直す代わりに
-        // 正規の順序を検証するので、プロジェクターは正規の順序で出力でき、
-        // 構築はコピーなしで済みます。
+        // 比較はキャッシュする。集約側が正規の順序を検証するので、並べ直さず正規の順序で出力でき、構築はコピーなしで済むため
         private static readonly Comparison<MaterializedAttribute> _attributeOrder = static (left, right) => string.CompareOrdinal(left.Name, right.Name);
 
         private static readonly Comparison<MaterializedCapability> _capabilityOrder = MaterializedCapability.CompareCanonical;
@@ -55,13 +53,12 @@ namespace SignalRouter.Kernel
                 var truncated = false;
                 var bytesUsed = 0;
 
-                // 候補の選択です。キーがあり、ドメインから見え、スコープの中にあるもの。
                 var candidates = scratch._candidates;
                 foreach (var record in store.LiveRecords)
                 {
                     if (!record.Registration.AuthorKey.HasValue)
                     {
-                        continue; // キーのないノードは、パスでアドレス付けできません
+                        continue;
                     }
 
                     if (!record.Registration.Exposure.IsVisibleTo(domain))
@@ -79,7 +76,6 @@ namespace SignalRouter.Kernel
 
                 candidates.Sort((left, right) => string.CompareOrdinal(left.Registration.AuthorKey!.Value.Value, right.Registration.AuthorKey!.Value.Value));
 
-                // 決定的な予算での切り捨てです。キーの序数順で最初の N 個の候補。
                 var included = scratch._included;
                 var includedKeys = scratch._includedKeys;
                 foreach (var record in candidates)
@@ -96,8 +92,6 @@ namespace SignalRouter.Kernel
                     includedKeys.Add(record.Registration.AuthorKey!.Value.Value);
                 }
 
-                // 見えている子の数です。同じ可視性／スコープのルールで数えます。キーのない
-                // 子は、ビューがそれらを含む場合にだけ参加します。
                 var childCounts = scratch._childCounts;
                 foreach (var record in store.LiveRecords)
                 {
@@ -126,7 +120,6 @@ namespace SignalRouter.Kernel
                     {
                         if (attribute.Sensitivity == Sensitivity.Sensitive)
                         {
-                            // 値を作る時点での伏せ字です。存在だけがあり、中身はありません。
                             attributes.Add(new MaterializedAttribute(attribute.Name, default, redacted: true));
                             continue;
                         }
@@ -151,10 +144,6 @@ namespace SignalRouter.Kernel
 
                     capabilities.Sort(_capabilityOrder);
 
-                    // 実体化された集合の外にいる親は、たどるのを完全性の条件として終わらせます。
-                    // 隠れたノードを明かしてしまうような、ぶら下がったキーには決してなりません
-                    // （observation-state.md §3）。狭い `parent` の領域は、属性の参照を
-                    // 覆い隠すことなく、その条件に印を付けます。
                     AuthorKey? parent = null;
                     if (record.Registration.Parent.HasValue)
                     {
@@ -172,9 +161,6 @@ namespace SignalRouter.Kernel
                     nodes.Add(new MaterializedNode(key, record.Registration.Role, parent, ValueArray<MaterializedAttribute>.From(attributes), ValueArray<MaterializedCapability>.From(capabilities), childCount));
                 }
 
-                // ソースです。ファミリーが、公開へのオプトインを選びます（observation-state.md
-                // §7.2）。候補は予算で切る前にキーで並べ替えるので、登録の順序で
-                // スナップショットの所属が変わることはありません。
                 var sourceCandidates = scratch._sourceCandidates;
                 foreach (var registration in sourceTable.Registrations)
                 {
@@ -255,10 +241,6 @@ namespace SignalRouter.Kernel
                 }
                 else if (!ConformsToContract(descriptor, reading.Document))
                 {
-                    // サンプリングされた読み取りにも、引き受けと同じコントラクトの検証が
-                    // かかります（宣言されたフィールド、合っている型、バイト数の上限）。
-                    // 適合しない読み取りは、使えるドキュメントを作らなかったものとして、
-                    // 部分的に公開されることは決してありません。
                     omission = CompletenessReason.SourceUnavailable;
                 }
                 else
@@ -272,10 +254,6 @@ namespace SignalRouter.Kernel
             fields.Clear();
             if (document != null)
             {
-                // 値を作る時点での伏せ字です。機密のフィールドが、実体化されたコピーに
-                // 入ることは決してありません（リビジョンに紐づいた引き受けは、スロットの表が
-                // すでに伏せています。サンプリングされた読み取りは、ここで伏せます）。
-                // 大きすぎる値は、ノードの属性と同じ、フィールドごとの上限に従います。
                 foreach (var field in document.Fields)
                 {
                     var sensitive = false;
@@ -326,12 +304,12 @@ namespace SignalRouter.Kernel
 
                 if (declared == null)
                 {
-                    return false; // 宣言されていないフィールドです
+                    return false;
                 }
 
                 if (field.Value.Kind != FieldValueKind.Null && !TypeMatches(declared.Value.Type, field.Value.Kind))
                 {
-                    return false; // 実行時の型がスキーマと食い違っています
+                    return false;
                 }
 
                 totalBytes += 2 * field.Name.Length + ValueUnits(field.Value) * 2 + 16;

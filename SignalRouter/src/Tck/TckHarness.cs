@@ -46,10 +46,6 @@ namespace SignalRouter.Tck
 
         int DriveFrames(int frames);
 
-        // ハーネスのランタイムは記録できるものでなければなりません。永続化する証拠の
-        // コーディネーターと、正規状態のコーデックと、下のプロファイルが名前を挙げる
-        // 登録済みのレコードビューを使って作ります。
-
         ReplayComparisonProfile RecordingProfile { get; }
 
         byte[] RedactionKey { get; }

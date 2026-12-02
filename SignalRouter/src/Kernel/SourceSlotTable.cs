@@ -71,12 +71,12 @@ namespace SignalRouter.Kernel
 
                 if (declared == null)
                 {
-                    return false; // 宣言されていないフィールドです
+                    return false;
                 }
 
                 if (field.Value.Kind != FieldValueKind.Null && !Matches(declared.Value.Type, field.Value.Kind))
                 {
-                    return false; // 実行時の型がスキーマと食い違っています
+                    return false;
                 }
 
                 if (declared.Value.Sensitivity != Sensitivity.Sensitive)

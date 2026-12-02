@@ -39,8 +39,6 @@ public sealed class ValueArrayCharacterizationTests
     [Test]
     public void DefaultIsTheEmptyList()
     {
-        // ADR 0013 のとおり、default == Empty です。「ないことと空であること」は、それを囲む型
-        // （nullable）で表します。区別された既定値では表しません。
         ValueArray<string> uninitialized = default;
 
         Assert.That(uninitialized.Count, Is.EqualTo(0));
@@ -120,8 +118,7 @@ public sealed class ValueArrayCharacterizationTests
     [Test]
     public void ImplementsIReadOnlyListWithTheSameOrder()
     {
-        // このテストは IReadOnlyList<T> としての振る舞いを見るため、意図的に
-        // インターフェース型で受ける（CA1859 はここでは対象外とする）
+        // このテストはIReadOnlyList<T>としての振る舞いを見るため、意図的にインターフェース型で受ける
 #pragma warning disable CA1859
         IReadOnlyList<int> list = ValueArray<int>.From(_source8);
 #pragma warning restore CA1859

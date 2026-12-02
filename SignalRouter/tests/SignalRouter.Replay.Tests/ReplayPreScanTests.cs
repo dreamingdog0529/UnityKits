@@ -242,8 +242,6 @@ public sealed class ReplayPreScanTests
         var world = new ReplayArtifactWorld();
         world.Open();
 
-        // E3 のカットの追加を台本で障害にします。許可の blob はコミットされますが、カットは
-        // されません。Faulted(EvidenceUnavailable, effectPermitted: false) になります。
         world.Store.ScriptedAnswers.Enqueue(WriteAnswer.Committed);
         world.Store.ScriptedAnswers.Enqueue(WriteAnswer.Fault);
         world.SubmitWithoutCompleting("r-1");
@@ -259,8 +257,6 @@ public sealed class ReplayPreScanTests
     [Test]
     public void AStructurallyViolatingStreamIsRefused()
     {
-        // 孤児になった許可を持つ、手書きのストリームです。フレーミングは正しくてダイジェストも
-        // きれいですが、リーダーの規則 R1 に反しています。実行の入力にはなりません。
         var store = new MemoryArtifactStore();
         var writer = new ArtifactWriter(store.Create("malformed"));
         Assert.That(writer.WriteHeader("malformed", new RuntimeIncarnationId("incarnation-x")), Is.EqualTo(WriteAnswer.Committed));

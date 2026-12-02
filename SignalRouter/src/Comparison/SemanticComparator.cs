@@ -38,19 +38,11 @@ namespace SignalRouter.Comparison
                 return ComparisonResult.Incomparable(new IncomparableReason("UnsupportedNodeMatching"));
             }
 
-            // v2.0 には、並べたり組にしたり袋として扱ったりするコレクション値の
-            // フィールドがありません。コレクションやアイテムキーのルールは種類を
-            // 問わず、宣言はできても未対応なので、そのまま断ります。何もしない
-            // ルールとして受け入れてしまうと、できるふりをすることになるからです。
             if (profile.ItemKeyRules.Count > 0 || profile.CollectionRules.Count > 0)
             {
                 return ComparisonResult.Incomparable(new IncomparableReason("UnsupportedProfileRule"));
             }
 
-            // v2.0 では、ルールのフィールドは属性名 (ノード) とドキュメントの
-            // フィールド名 (ソース) を選びます。複数セグメントのパスだと、両側とも
-            // 静かに何も選ばれなくなってしまいます。開いたまま通すのではなく、
-            // ここで断ります。
             for (var index = 0; index < profile.NodeRules.Count; index++)
             {
                 if (AnyMultiSegment(profile.NodeRules[index].Fields))
@@ -67,8 +59,6 @@ namespace SignalRouter.Comparison
                 }
             }
 
-            // v2.0 ではプロファイル拡張を実装していません。必須のものは定義上
-            // 不明なものになります。必須でない不明なものは、方針として無視できます。
             for (var index = 0; index < profile.ExtensionPolicies.Count; index++)
             {
                 if (profile.ExtensionPolicies[index].Mandatory)
@@ -79,9 +69,6 @@ namespace SignalRouter.Comparison
 
             if (!BasisMatchesProfile(recorded.Basis, profile) || !BasisMatchesProfile(actual.Basis, profile) || !recorded.Basis.Domain.Equals(actual.Basis.Domain))
             {
-                // プロファイルはビューとスコープを固定します。両側はセキュリティの
-                // ドメインも共有していないといけません。見えている範囲が違えば、
-                // 同じ観測面とは言えないからです。
                 return ComparisonResult.Incomparable(new IncomparableReason("ViewMismatch"));
             }
 
@@ -93,12 +80,6 @@ namespace SignalRouter.Comparison
                     return ComparisonResult.Incomparable(IncomparableReason.Incompleteness);
                 }
 
-                // 不明は、領域の粒度で見る比較器の4つ目の入力です。両側の不明な
-                // 領域がぴったり一致していれば、その外側の残りは比べられます。
-                // 不明な領域そのものとその内側は走査からマスクします。切り取られた
-                // 領域の中に残っている内容は、比較の材料にはならないからです。
-                // 不明な領域が食い違っている場合は、通常の食い違いと見分けが
-                // つきません。
                 if (!recorded.Completeness.Equals(actual.Completeness))
                 {
                     return ComparisonResult.Incomparable(IncomparableReason.Incompleteness);
@@ -111,9 +92,6 @@ namespace SignalRouter.Comparison
             var incomparable = CompareNodes(recorded, actual, profile, mask, entries) ?? CompareSources(recorded, actual, profile, mask, entries);
             if (incomparable.HasValue)
             {
-                // 比較できない入力が1つあると、比較全体が成り立ちません。
-                // 部分的な食い違いを返してしまうと、正直に断ることより
-                // 推測のほうが上に置かれてしまうからです。
                 return ComparisonResult.Incomparable(incomparable.Value);
             }
 
@@ -232,8 +210,6 @@ namespace SignalRouter.Comparison
 
         private IncomparableReason? CompareAttributes(MaterializedNode recorded, MaterializedNode actual, ComparedNodeRule? rule, ReplayComparisonProfile profile, CompletenessMap? mask, List<SemanticDiffEntry> entries, string prefix)
         {
-            // 属性名の和集合の上をマージしながら歩きます。不在も比べられる
-            // 状態の1つなので、どちらか片側にだけある名前も対象に入ります。
             var left = recorded.Attributes;
             var right = actual.Attributes;
             var leftIndex = 0;
@@ -264,8 +240,6 @@ namespace SignalRouter.Comparison
                     rightIndex++;
                 }
 
-                // ルールがあると、そのロールの比べるフィールド集合が絞られます
-                // (ルールがなければ既定で厳密に比べます)。ルールの項目は属性を指します。
                 if (rule != null && !RuleSelects(rule.Fields, name))
                 {
                     continue;
@@ -312,17 +286,6 @@ namespace SignalRouter.Comparison
 
         private static void CompareCapabilities(MaterializedNode recorded, MaterializedNode actual, CompletenessMap? mask, List<SemanticDiffEntry> entries, string prefix)
         {
-            // 各側が id を1回だけ宣言しているときは、契約 id で組にします
-            // (recording-replay.md §5.2 では契約のバージョンを比べるので、
-            // バージョンのずれは、欠けや余分ではなくバージョンの食い違いです)。
-            // 1つの id に対して複数のバージョンを宣言している側がある場合は、
-            // id@version の厳密な組に戻ります。id だけで組にしてしまうと、
-            // 並びを取り違えてしまうからです。どちらのリストも id@version で
-            // 正規の順に並んでいるので、同じ id は隣り合います。
-            // リストは正規の id@version キーで並んでいて、これは id だけの順序
-            // ではありません (識別子の文法では '@' の前後に来る文字があり得ます)。
-            // なので、歩みは正規の比較で進め、分岐は id の一致で判断します。
-            // 生の id を比べて判断することはしません。
             var left = recorded.Capabilities;
             var right = actual.Capabilities;
             var leftIndex = 0;
@@ -417,8 +380,6 @@ namespace SignalRouter.Comparison
 
         private static void CompareCapabilityRuns(ValueArray<MaterializedCapability> left, int leftIndex, int leftEnd, ValueArray<MaterializedCapability> right, int rightIndex, int rightEnd, List<SemanticDiffEntry> entries, string path)
         {
-            // 並びの中では id@version で厳密に組にします (どちらも正規の順に
-            // 並んでいます)。片側にだけあるバージョンは、欠けか余分として扱います。
             while (leftIndex < leftEnd || rightIndex < rightEnd)
             {
                 var order =
@@ -452,18 +413,9 @@ namespace SignalRouter.Comparison
         {
             if (profile.SourceRules.Count == 0)
             {
-                // 既定では厳密に、すべてのソースのすべてのフィールドを比べます。
-                // ノードのルールとはあえて非対称にしてある点に注意してください。
-                // ソースのルール集合は厳密な範囲のソース集合を宣言するのに対して、
-                // ノードのルールはそのロールの属性集合を絞るだけです。ノードの
-                // 所属はいつも比べます。
                 return MergeWalkSources(recorded.Sources, actual.Sources, null, profile, mask, entries);
             }
 
-            // 明示されたルールは、厳密な範囲のソース集合を宣言します。比べるのは
-            // 列挙されたソースだけで、それぞれのフィールドの絞り込みのもとで
-            // 比べます。列挙されたソースが両側とも無ければ、不在同士で等しい
-            // ことになります。
             for (var index = 0; index < profile.SourceRules.Count; index++)
             {
                 var rule = profile.SourceRules[index];
@@ -543,9 +495,6 @@ namespace SignalRouter.Comparison
 
         private IncomparableReason? CompareSourcePair(MaterializedSource? recorded, MaterializedSource? actual, ComparedSourceRule? rule, ReplayComparisonProfile profile, CompletenessMap? mask, List<SemanticDiffEntry> entries)
         {
-            // ティア外の欠落は、不明領域のマスクより前に断ります。古くなった
-            // ソースは自分のパスに完全性の項目も持っているので、マスクで
-            // 消してしまうと、古いドキュメント同士が Equal になってしまいます。
             var incomparableOmission = (recorded == null ? null : IncomparableOmission(recorded.Omission)) ?? (actual == null ? null : IncomparableOmission(actual.Omission));
             if (incomparableOmission.HasValue)
             {
@@ -565,8 +514,6 @@ namespace SignalRouter.Comparison
                 return null;
             }
 
-            // 決定的な不在 (SourceUnavailable) は比べられる状態です。
-            // ティア外の欠落は上で断ってあります。
             var recordedUnavailable = recorded.Omission.HasValue;
             var actualUnavailable = actual.Omission.HasValue;
             if (recordedUnavailable || actualUnavailable)
@@ -594,8 +541,6 @@ namespace SignalRouter.Comparison
                 return null;
             }
 
-            // Unevaluable の語彙は、そのまま Incomparable の理由も兼ねています
-            // (guarantees.md §3.5)。コードはそのまま素通しします。
             return IncomparableReason.FromUnevaluable(omission.Value == CompletenessReason.Stale ? UnevaluableReason.Stale : UnevaluableReason.UnsupportedContract);
         }
 
@@ -603,8 +548,6 @@ namespace SignalRouter.Comparison
 
         private IncomparableReason? CompareSourceFields(MaterializedSource recorded, MaterializedSource actual, ComparedSourceRule? rule, ReplayComparisonProfile profile, CompletenessMap? mask, List<SemanticDiffEntry> entries, string prefix)
         {
-            // 両側にある名前と秘匿された名前の和集合を、序数の順で扱います。
-            // 名前ごとに4つの状態があり、ルールのフィールド集合で絞られます。
             var names = new SortedSet<string>(StringComparer.Ordinal);
             CollectNames(recorded, names);
             CollectNames(actual, names);
@@ -726,8 +669,6 @@ namespace SignalRouter.Comparison
             {
                 if (!_vocabulary.TryGetNormalizer(rule.NormalizerCode, out var normalizer))
                 {
-                    // 知らない正規化コードが出たら比較を断ります。恒等だと
-                    // 推測してしまうと、Equal の意味が変わってしまうからです。
                     return new IncomparableReason("UnknownNormalizer");
                 }
 

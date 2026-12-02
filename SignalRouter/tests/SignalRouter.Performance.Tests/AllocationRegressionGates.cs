@@ -80,9 +80,6 @@ public sealed class AllocationRegressionGates
         var sourceField = new SignalRouter.Contracts.FieldPath("sources/inventory/count");
         var children = new SignalRouter.Contracts.FieldPath("nodes/node-00300/children");
 
-        // 完全性のエントリが入った、別のマテリアライゼーションです。最長一致のループも割り当て
-        // なしでないといけません。上のスナップショットの世界は完全だと確かめてあるので、その
-        // ループを通ることがありません。
         var incompleteLookup = new SignalRouter.Contracts.MaterializationLookup(new SignalRouter.Contracts.ObservationMaterialization(new SignalRouter.Contracts.ObservationBasis(new SignalRouter.Contracts.RuntimeIncarnationId("gate-incarnation"), new SignalRouter.Contracts.SourceRevision(1), BenchWorld.AgentView, BenchWorld.AgentDomain, "root"), SignalRouter.Contracts.ValueArray<SignalRouter.Contracts.MaterializedNode>.Empty, SignalRouter.Contracts.ValueArray<SignalRouter.Contracts.MaterializedSource>.Empty, SignalRouter.Contracts.CompletenessMap.From(new[] { new SignalRouter.Contracts.CompletenessEntry(new SignalRouter.Contracts.FieldPath("nodes/virtual"), SignalRouter.Contracts.CompletenessReason.Virtualized), new SignalRouter.Contracts.CompletenessEntry(new SignalRouter.Contracts.FieldPath("nodes/virtual/attributes/label"), SignalRouter.Contracts.CompletenessReason.Redacted), new SignalRouter.Contracts.CompletenessEntry(new SignalRouter.Contracts.FieldPath("sources/gone"), SignalRouter.Contracts.CompletenessReason.SourceUnavailable) }, maxEntries: 8)));
         var underRegion = new SignalRouter.Contracts.FieldPath("nodes/virtual/attributes/value");
         var noRegion = new SignalRouter.Contracts.FieldPath("nodes/other/attributes/value");

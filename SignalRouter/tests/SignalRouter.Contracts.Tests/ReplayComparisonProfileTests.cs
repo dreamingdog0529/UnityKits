@@ -44,7 +44,6 @@ public sealed class ReplayComparisonProfileTests
     [Test]
     public void ProjectableVersionsMustBeStrictlyOlderAscendingUnique()
     {
-        // テストのプロファイル参照はバージョン 1.0 です。それより古いものはありません。
         AssertEx.Throws<ArgumentException>(() => Profile(projectable: ValueArray<ContractVersion>.From(new[] { new ContractVersion(1, 0) })));
         AssertEx.Throws<ArgumentException>(() => Profile(projectable: ValueArray<ContractVersion>.From(new[] { new ContractVersion(2, 0) })));
     }

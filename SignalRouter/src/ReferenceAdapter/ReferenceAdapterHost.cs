@@ -42,9 +42,6 @@ namespace SignalRouter.ReferenceAdapter
                 evidence = new DurableEvidenceCoordinator(store, new RecordingCoordinatorOptions(ReferenceWorld.RecordingProfile(), allowNonDurableStore: true));
             }
 
-            // ランタイムの incarnation には毎回ユニークな id が付きます。teardown をまたいで
-            // 保持された NodeRef や permit は stale と読めるべきで、
-            // 後のワールドへ解決されてしまうことがあってはいけません（guarantees.md §6.1）。
             var incarnation = System.Threading.Interlocked.Increment(ref _incarnationCounter);
             var runtime = new KernelRuntime(new RuntimeIncarnationId("reference-incarnation-" + incarnation), options, evidence);
 

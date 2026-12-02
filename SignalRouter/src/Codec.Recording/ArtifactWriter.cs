@@ -36,7 +36,7 @@ namespace SignalRouter.Codec.Recording
             var writer = PayloadWriter.Rent();
             try
             {
-                writer.WriteMagic(0x53, 0x52, 0x52, 0x45); // "SRRE"
+                writer.WriteMagic(0x53, 0x52, 0x52, 0x45);
                 writer.WriteVaruint(RecordingSchema.MajorVersion);
                 writer.WriteVaruint(RecordingSchema.MinorVersion);
                 writer.WriteString(artifactId);
@@ -260,8 +260,6 @@ namespace SignalRouter.Codec.Recording
                     framing.WriteRaw(value);
                 }
 
-                // チェックサムが対象にするのは kind ‖ length ‖ payload、つまりここまでに
-                // フレーム化したすべてです。そのあとにコミットバイトが続きます（ADR 0016）。
                 var crc = Crc32C.Compute(framing.WrittenSpan);
                 framing.WriteRaw((byte)(crc >> 24));
                 framing.WriteRaw((byte)(crc >> 16));

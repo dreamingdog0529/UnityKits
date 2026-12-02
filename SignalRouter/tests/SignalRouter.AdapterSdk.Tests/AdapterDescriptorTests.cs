@@ -43,8 +43,6 @@ public sealed class AdapterDescriptorTests
     [Test]
     public void EverySupportedProfileHasExactlyOneLatencyBound()
     {
-        // サポートしているプロファイルに MaxFrames の宣言がないと、TCK にもホストにも
-        // 守らせるものがなくなってしまいます。相手のいない上限は、誰のためでもないレイテンシの宣言です。
         AssertEx.Throws<ArgumentException>(() => Build(latencies: ValueArray<CompletionLatencyBound>.Empty));
         AssertEx.Throws<ArgumentException>(() => Build(latencies: ValueArray<CompletionLatencyBound>.From(new[] { new CompletionLatencyBound(SdkTestData.Applied, 1), new CompletionLatencyBound(SdkTestData.FrameCommitted, 2) })));
     }

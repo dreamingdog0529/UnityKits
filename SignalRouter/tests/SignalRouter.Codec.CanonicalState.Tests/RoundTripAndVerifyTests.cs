@@ -58,8 +58,6 @@ public sealed class RoundTripAndVerifyTests
     [Test]
     public void TheDecodedBasisCarriesTheSuppliedTemporalLegs()
     {
-        // タプルが時間についての権威です（ADR 0012）。同じペイロードでも、参照するカットが渡す
-        // incarnation やリビジョンのもとでデコードされます。
         var encoded = _codec.Encode(CodecFixtures.Minimal());
         var later = _codec.Decode(encoded.CopyPayload(), new RuntimeIncarnationId("incarnation-9"), new SourceRevision(42));
 

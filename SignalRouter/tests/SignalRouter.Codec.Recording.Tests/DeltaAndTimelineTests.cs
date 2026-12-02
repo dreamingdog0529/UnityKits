@@ -134,10 +134,7 @@ public sealed class DeltaAndTimelineTests
             writer.AppendBlobOrDelta(IdOf(Payload(100, 0x42)), Payload(100, 0x42), IdOf(baseBytes), baseBytes, long.MaxValue, out _);
             Assert.Fail("Expected an InvalidOperationException.");
         }
-        catch (InvalidOperationException)
-        {
-            // 参照より前に blob があるのが、バイトの順番です（ADR 0016）。
-        }
+        catch (InvalidOperationException) { }
     }
 
     [Test]
@@ -165,10 +162,6 @@ public sealed class DeltaAndTimelineTests
     [Test]
     public void AnUnknownTimelineKindIsSkippedNotRefused()
     {
-        // このリーダーが知らない種別の文字列を持つタイムライン記録を、手でフレームします。末尾に
-        // 適当なペイロードを付けます。このレーンは落とせる診断情報なので、丸ごと飛ばされて、
-        // 劣化にはなりません。そのあとの記録もちゃんと読めます。
-        //
         var store = new MemoryArtifactStore();
         using (var writer = Open(store, "unknown"))
         {
@@ -205,10 +198,6 @@ public sealed class DeltaAndTimelineTests
     [Test]
     public void TheAggregateDecodedBudgetStopsDeltaAmplification()
     {
-        // 小さいデルタ記録が、それぞれ完全な大きさの結果を宣言するケースです。デコード後の合計の
-        // 予算がないと、上限のあるファイルが際限なく膨らんでしまいます（codex のレビュー）。
-        // Base 64 とデルタ 64 が1つで、予算の 128 にちょうど乗ります。2つ目のデルタは、
-        // 割り当ての前に OverBudget で拒否しないといけません。
         var limits = new ArtifactReadLimits(maxArtifactBytes: 1024 * 1024, maxRecordCount: 128, maxRecordBytes: 64 * 1024, maxBlobBytes: 1024, maxStringLength: 1024, maxTotalBlobBytes: 128);
         var store = new MemoryArtifactStore();
         var previous = Payload(64, 0x41);
@@ -239,11 +228,6 @@ public sealed class DeltaAndTimelineTests
     [Test]
     public void TheDeltaRecordLayoutMatchesTheIndependentDerivation()
     {
-        // 0x41 が100バイトあって、50番目のバイトを 0xEE に変えたものです。前半50、後半49、
-        // EE を差し込みます。Payload := contentId(result) ‖ contentId(base)
-        // ‖ varuint(100) ‖ varuint(50) ‖ varuint(49) ‖ varuint(1) ‖ EE として、
-        // どの記録とも同じようにフレームします。ライターとは独立に、ここで導いています
-        // （1.1 の文法についての、ADR 0016 のゴールデンの決まりです）。
         var baseBytes = Payload(100, 0x41);
         var result = Payload(100, 0x41);
         result[50] = 0xEE;
@@ -269,7 +253,6 @@ public sealed class DeltaAndTimelineTests
     [Test]
     public void TheGapRecordLayoutMatchesTheIndependentDerivation()
     {
-        // Payload := str("TimelineGap") ‖ int64(3) を、8バイトのビッグエンディアンで表したものです。
         var store = new MemoryArtifactStore();
         long headerLength;
         using (var writer = Open(store, "gaplayout"))

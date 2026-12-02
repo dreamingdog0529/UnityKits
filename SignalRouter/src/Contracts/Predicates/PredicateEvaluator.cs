@@ -86,8 +86,6 @@ namespace SignalRouter.Contracts
                         case FieldLookupKind.Present:
                             return CompareValue(answer.Value, comparison.Operator, comparison.Operand.Literal);
                         case FieldLookupKind.Absent:
-                            // 不在のフィールドは値を持ちません。等しいかどうかは偽で、等しくないかどうかは
-                            // 真です。順序については、並べるものがありません。
                             return Verdict.Of(comparison.Operator == ComparisonOperator.Ne);
                         default:
                             return Verdict.Unevaluable(answer.ToUnevaluable());
@@ -167,13 +165,11 @@ namespace SignalRouter.Contracts
         {
             if (value.Kind == FieldValueKind.Null)
             {
-                // Null は比べられる値を持ちません。何とも等しくなく、どこにも順序付きません。
                 return Verdict.Of(@operator == ComparisonOperator.Ne);
             }
 
             if (value.Kind != operand.Kind)
             {
-                // Null は比べられる値を持ちません。何とも等しくなく、順序を付ける先もありません。
                 return Verdict.Unevaluable(UnevaluableReason.UnsupportedContract);
             }
 

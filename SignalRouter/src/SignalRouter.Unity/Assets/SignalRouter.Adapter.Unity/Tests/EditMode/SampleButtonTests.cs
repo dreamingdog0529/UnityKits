@@ -60,8 +60,6 @@ namespace SignalRouter.Adapter.Unity.Tests
                 DriveFrames(world, 2);
 
                 Assert.That(world.Button.InvokeCount, Is.EqualTo(1));
-                // クエリは principal に紐づいています。人間のリクエストが見えるのは
-                // 人間の principal に対してで、エージェントに対してではありません。
                 AssertTerminalSucceeded(world, "sample-click-1", SampleWorld.Human);
             }
             finally

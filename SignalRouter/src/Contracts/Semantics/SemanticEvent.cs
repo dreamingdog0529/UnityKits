@@ -81,9 +81,7 @@ namespace SignalRouter.Contracts
             this._value = ContractGrammar.ValidateCode(value, nameof(value));
         }
 
-        // 予約された種別は一度だけ検証してキャッシュします。出す側はどこもこれを読みます。
-        // 新しいインスタンスを作るプロパティだと、アクセスのたびにコード文法の走査を
-        // やり直してしまうからです (performance-track finding A7)。
+        // 予約された種別は一度だけ検証してキャッシュする。新しいインスタンスを作るプロパティにすると、アクセスのたびにコード文法の走査をやり直すため
         private static readonly EventKind _admittedKind = new EventKind("Admitted");
         private static readonly EventKind _stateTransitionKind = new EventKind("StateTransition");
         private static readonly EventKind _effectPermittedKind = new EventKind("EffectPermitted");

@@ -45,12 +45,6 @@ internal sealed class RecordingAssertionObserver : IAssertionObserver
     public void OnEvaluated(ValueArray<PredicateEvaluationResult> results) => Results = results;
 }
 
-/// <summary>
-/// テスト用の、決定的に動く正規状態コーデックです。マテリアライゼーションを安定した文字列に
-/// 直して、FNV-1a-64 でハッシュを取ります。これで足りるのは、Contracts の層での ContentId の
-/// 意味が「参照と等しさ」だけだからです。本物の正規エンコーディングは
-/// Codec.CanonicalState（項目 4）で入ってきます。
-/// </summary>
 internal sealed class TestCanonicalStateCodec : ICanonicalStateCodec
 {
     public CanonicalStateResult Encode(ObservationMaterialization materialization)
@@ -204,7 +198,6 @@ internal sealed class KernelFixture
 
         SaveNode = Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("save"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Save"), Sensitivity.Standard) }), ValueArray<CapabilityDeclaration>.From(new[] { new CapabilityDeclaration(_invoke, initiallyAvailable: true) }), visibleToAll));
 
-        // 登録はされているけれど隠れているノードです。公開は既定では拒否されます。
         Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("secret"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.From(new[] { new CapabilityDeclaration(_invoke, initiallyAvailable: true) }), ExposurePolicy.Hidden));
 
         Runtime.Bootstrap.RegisterStateSource(new StateSourceRegistration(new StateSourceKey("inventory"), new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ValueArray<SourceFieldSchema>.From(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard), new SourceFieldSchema("secret", FieldType.String, Sensitivity.Sensitive) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.RevisionBound));

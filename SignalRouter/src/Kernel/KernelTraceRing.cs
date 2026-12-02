@@ -115,11 +115,6 @@ namespace SignalRouter.Kernel
             var estimated = EstimateBytes(kind, incarnation, detailCode?.Length ?? 0);
             lock (_gate)
             {
-                // 新しいイベントを含めた仮想の状態に対して、書く前に追い出します。
-                // 以前の「入れてから追い出す」やり方と同じ不動点になります（到着時点で
-                // 上限を超えている場合は、上限より1つ下まで追い出すので、ギャップ
-                // マーカー自体がリングを上限の向こうへ押し出すことはありません。
-                // いちばん新しいイベントは必ず生き残ります）。
                 var virtualCount = _count + 1;
                 var virtualBytes = _approximateBytes + estimated;
                 var overLimit = virtualCount > _capacity || virtualBytes > _byteCapacity;
@@ -134,14 +129,12 @@ namespace SignalRouter.Kernel
                     ref var evicted = ref _slots[_head];
                     virtualBytes -= evicted.EstimatedBytes;
 
-                    // 以前と同じく、種類で判断します。公開 API 経由で呼び出し側が
-                    // 発行した TraceGap も帳簿上のもので、数えられる欠落にはなりません。
                     if (!evicted.Kind.Equals(_traceGapKind))
                     {
                         droppedNow++;
                     }
 
-                    evicted = default; // 文字列への参照を手放します
+                    evicted = default;
                     _head = (_head + 1) % _capacity;
                     virtualCount--;
                 }
@@ -154,8 +147,6 @@ namespace SignalRouter.Kernel
                     _totalDropped += droppedNow;
                     var gap = new TraceEntry(EventKind.TraceGap, incarnation, EventCausation.None, request: null, operation: null, order: null, revision: null, detailCode: null, gapDroppedCount: droppedNow, EstimateBytes(EventKind.TraceGap, incarnation, GapDetailLength(droppedNow)));
 
-                    // マーカーは欠落した地点に立ちます。保持している末尾の手前、
-                    // 追い出しでちょうど空いたスロットです。
                     _head = (_head - 1 + _capacity) % _capacity;
                     _slots[_head] = gap;
                     _count++;

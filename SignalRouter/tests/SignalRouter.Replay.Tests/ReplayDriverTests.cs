@@ -24,13 +24,11 @@ public sealed class ReplayDriverTests
 
         public bool Advance()
         {
-            // ポンプで動く世界にとって、一番細かい正直な粒度は1ターンです。
             return Runtime.Pump(new PumpBudget(1, long.MaxValue, new LogicalTime(_logicalNow++), FramePhase.Update)).WorkRemaining;
         }
 
         public void AdvanceAdmissionOnly()
         {
-            // ポンプ粒度の世界では、受け付けのステップがそのまま1ターンです。
             Advance();
         }
 
@@ -91,9 +89,6 @@ public sealed class ReplayDriverTests
 
     private static byte[] RichArtifact()
     {
-        // 再生できるセッションの、記録される語彙の全部です。状態を発行するエフェクト、それで
-        // 満たされる待ち（証人つきの E6a/E6b）、アサーション（E8）、そして2つ目のエフェクトが
-        // あって、最後にきちんと閉じます。
         var world = new ReplayArtifactWorld(autoPublishCount: 5);
         world.Open();
         world.SubmitAuto("r-pub");
@@ -129,8 +124,6 @@ public sealed class ReplayDriverTests
         var artifact = world.Artifact();
         var plan = Plan(artifact);
 
-        // 双子のエフェクトが違う件数を発行するケースです。最初に食い違う比較は、その発行した
-        // インタラクション自身の after 状態です。
         var driver = new ReplayDriver(new CanonicalStateCodec(), new ComparisonVocabulary());
         var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 7), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
 
@@ -163,8 +156,7 @@ public sealed class ReplayDriverTests
         var driver = new ReplayDriver(new CanonicalStateCodec(), new ComparisonVocabulary());
         driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
 
-        // 直接 try/catch で書きます。この NUnit のバージョンでは、Assert.Throws のラムダの
-        // オーバーロードが曖昧になってしまうからです。
+        // 直接try/catchで書く。このNUnitのバージョンでは、Assert.Throwsのラムダのオーバーロードが曖昧になってしまうため
         try
         {
             driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
@@ -220,8 +212,6 @@ public sealed class ReplayDriverTests
     [Test]
     public void APlannedStopEndsTheRunWithItsVerdict()
     {
-        // 汚染された記録のケースです。ドライバーはきれいな前半を再生して、計画した停止点で
-        // Incomparable(Contamination) として終わります。
         var world = new ReplayArtifactWorld(autoPublishCount: 5);
         world.Open();
         world.SubmitAuto("r-pub");

@@ -170,8 +170,7 @@ namespace SignalRouter.Contracts
 
         internal static string CapabilityOrderKey(CapabilityContractRef contract) => contract.Id.Value + "@" + contract.Version;
 
-        // キャッシュしたデリゲートです。この言語レベルでは、メソッドグループの変換は
-        // 使うたびに割り当てが発生して、構築はホットパスだからです。
+        // デリゲートはキャッシュする。メソッドグループ変換は使うたびに割り当てが発生し、構築はホットパスのため
         private static readonly Comparison<MaterializedAttribute> _attributeOrder = static (left, right) => string.CompareOrdinal(left.Name, right.Name);
 
         private static readonly Comparison<MaterializedCapability> _capabilityOrder = MaterializedCapability.CompareCanonical;
@@ -242,10 +241,6 @@ namespace SignalRouter.Contracts
             Key = key;
             Contract = contract;
 
-            // コピーをしない序数の正規化です (論理的に同じドキュメントは、公開の順序や
-            // スキーマの順序によらず、同じように具体化されます)。要素を確かめて、すでに
-            // 並んでいる不変な入力はそのまま使い、順序がばらばらの入力だけをコピーして
-            // 並べ替えます。
             foreach (var field in fields)
             {
                 if (field.IsDefault)
@@ -263,10 +258,6 @@ namespace SignalRouter.Contracts
 
             RedactedFieldNames = MaterializedNode.SortUnique(redactedFieldNames, static (left, right) => string.CompareOrdinal(left, right), nameof(redactedFieldNames));
 
-            // 比較器の 4 つの状態は重なりません。フィールド名は、値と一緒に存在するか、
-            // 秘匿されているか、不在か、のどれかです。存在と秘匿が同時になることは決して
-            // ありません (observation-state.md §3)。どちらのリストも並んでいるので、
-            // マージしながら歩きます。
             var fieldSpan = Fields.AsSpan();
             var redactedSpan = RedactedFieldNames.AsSpan();
             var fieldIndex = 0;
@@ -322,8 +313,6 @@ namespace SignalRouter.Contracts
             Basis = basis ?? throw new ArgumentNullException(nameof(basis));
             Completeness = completeness ?? throw new ArgumentNullException(nameof(completeness));
 
-            // すでに並んでいる不変な入力はそのまま使います (射影側は正規の順序で出します)。
-            // 順序がばらばらの入力だけが、コピーと並べ替えの代償を払います。
             Nodes = MaterializedNode.SortUnique(nodes, static (left, right) => string.CompareOrdinal(left.Key.Value, right.Key.Value), nameof(nodes));
             Sources = MaterializedNode.SortUnique(sources, static (left, right) => string.CompareOrdinal(left.Key.Value, right.Key.Value), nameof(sources));
         }

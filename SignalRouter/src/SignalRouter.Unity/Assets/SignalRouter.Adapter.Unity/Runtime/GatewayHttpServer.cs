@@ -155,10 +155,7 @@ namespace SignalRouter.Adapter.Unity
                 _listener?.Stop();
                 _listener?.Close();
             }
-            catch (ObjectDisposedException)
-            {
-                // すでに破棄済みです。止めるものは残っていません。
-            }
+            catch (ObjectDisposedException) { }
 
             _listener = null;
             Token = null;
@@ -198,10 +195,7 @@ namespace SignalRouter.Adapter.Unity
                     var fallback = GatewayResponse.Error(500, "internal_error", exception.Message);
                     await RespondAsync(context, fallback.Status, fallback.Body).ConfigureAwait(false);
                 }
-                catch (Exception)
-                {
-                    // 相手はすでにもういません。答えようがありません。
-                }
+                catch (Exception) { }
             }
         }
 

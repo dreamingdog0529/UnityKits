@@ -42,7 +42,6 @@ namespace SignalRouter.Kernel
             var current = Volatile.Read(ref _snapshot);
             if (!current.TryGetValue(request, out var entry) || !entry.Principal.Equals(principal))
             {
-                // 未知の id と、権限のない id は、見た目上は区別できません。
                 return QueryAnswer.OutcomeUnknown;
             }
 

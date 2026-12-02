@@ -6,11 +6,7 @@ using SignalRouter.Contracts;
 
 namespace SignalRouter.Benchmarks;
 
-// カーネル操作全体を測るマクロベンチマークです。ここでは MemoryDiagnoser が
-// 要の診断になります（第一の指標は、操作あたりの
-// 割り当てバイト数です）。DisassemblyDiagnoser はこれらではあえて切っています。
-// Pump() のダンプはカーネルの半分にまたがって何の説明にもならないからです。そちらは
-// 個別の最適化に付けるマイクロベンチマークのほうで使います。
+// DisassemblyDiagnoserはこれらでは使わない。Pump()のダンプはカーネルの半分にまたがり説明にならないためで、個別最適化のマイクロベンチマークで使う
 
 [MemoryDiagnoser]
 public class IdlePumpBenchmarks
@@ -41,9 +37,6 @@ public class SubmitToTerminalBenchmarks
     public void IterationSetup()
     {
         _world = BenchWorld.Create(nodeCount: 64, withCodec: true);
-        // 最初のチェックポイントを落ち着かせておきます（ブートストラップのリビジョンは
-        // 最初の pump で実体化とエンコードが走るので、それを済ませてから測ることで、
-        // 計測区間には submit の仕事だけが入るようにします。
         _world.PumpUntilIdle();
     }
 

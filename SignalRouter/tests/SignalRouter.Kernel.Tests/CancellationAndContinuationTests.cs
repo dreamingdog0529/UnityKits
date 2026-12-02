@@ -70,7 +70,6 @@ public sealed class CancellationAndContinuationTests
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
         Assert.That(fixture.Query("continuation-1-0").Kind, Is.EqualTo(QueryAnswerKind.Pending));
 
-        // 子はふつうの受け付けのひとつで、LogicalOrder の中にも自分の順番を持っています。
         var childAdmission = fixture.Runtime.Trace.Snapshot().Where(e => e.Kind == EventKind.Admitted).Single(e => e.Request!.Value.Equals(new RequestId("continuation-1-0")));
         Assert.That(childAdmission.Order!.Value, Is.EqualTo(new LogicalOrder(2)));
         Assert.That(childAdmission.Causation, Is.EqualTo(EventCausation.OfRequest(new RequestId("r1"))));

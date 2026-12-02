@@ -10,11 +10,7 @@ internal static class AssertEx
         where TException : Exception => Assert.Throws<TException>(action)!;
 }
 
-/// <summary>
-/// コーデックのスイートで共有する、組み立てのお手伝いです。ゴールデンベクターの期待値
-/// そのものは、GoldenVectors.md から書き写したリテラルとしてだけ置いてあります。この
-/// お手伝いは入力を作るもので、期待する出力を作ったりはしません。
-/// </summary>
+// ゴールデンベクターの期待値は書き写したリテラルだけにする。このお手伝いは入力を作るだけで、期待する出力を作らない
 internal static class CodecFixtures
 {
     private static readonly string[] _source = new[] { "secret" };

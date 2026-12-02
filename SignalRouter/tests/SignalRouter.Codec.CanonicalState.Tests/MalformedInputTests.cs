@@ -50,27 +50,21 @@ public sealed class MalformedInputTests
     [Test]
     public void VarintsMustBeMinimalBoundedAndTerminated()
     {
-        // オフセット4のバージョンの varuint を、1 の最小でない2バイト形に書き換えたものです。
         var nonMinimal = Splice(Golden(), 4, 1, new byte[] { 0x81, 0x00 });
         Assert.That(DecodeFails(nonMinimal).Code, Is.EqualTo("NonMinimalVarint"));
 
-        // 6バイトの varint です。継続のグループが5つあって、あふれの答えになります。
         var tooLong = Splice(Golden(), 4, 1, new byte[] { 0x81, 0x81, 0x81, 0x81, 0x81, 0x01 });
         Assert.That(DecodeFails(tooLong).Code, Is.EqualTo("VarintOverflow"));
 
-        // int.MaxValue + 1（2^31）= 0x80 0x80 0x80 0x80 0x08 です。
         var overflow = Splice(Golden(), 4, 1, new byte[] { 0x80, 0x80, 0x80, 0x80, 0x08 });
         Assert.That(DecodeFails(overflow).Code, Is.EqualTo("VarintOverflow"));
 
-        // 継続ビットがペイロードの終わりを越えて続く varint です。
         Assert.That(DecodeFails(new byte[] { 0x53, 0x52, 0x43, 0x53, 0x81 }).Code, Is.EqualTo("Truncated"));
     }
 
     [Test]
     public void VaruintBoundaryValuesRoundTripInsideStrings()
     {
-        // 127/128 は、識別子を通して 1→2 バイトの LEB128 の境界を試します（上限は 1024）。
-        // 16383/16384 は、自由形式の項目の値を通して 2→3 バイトを試します。
         foreach (var length in new[] { 127, 128 })
         {
             var materialization = new ObservationMaterialization(CodecFixtures.Basis(scope: new string('x', length)), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.Empty, CompletenessMap.Complete);
@@ -89,8 +83,6 @@ public sealed class MalformedInputTests
     [Test]
     public void AHostileCountCannotForceAnOversizedAllocation()
     {
-        // ベクター1のペイロードで、ノードの件数を 2^30 に書き換えたものです。残りのバイトに
-        // 対する事前チェックが、割り当ての前に拒否しないといけません。
         var minimal = _codec.Encode(CodecFixtures.Minimal()).CopyPayload();
         var nodeCountOffset = minimal.Length - 4;
         var bombed = Splice(minimal, nodeCountOffset, 1, new byte[] { 0x80, 0x80, 0x80, 0x80, 0x04 });
@@ -100,7 +92,6 @@ public sealed class MalformedInputTests
     [Test]
     public void StrictUtf8RejectsEveryLossyForm()
     {
-        // 最小のペイロードのドメイン文字列 "d"（長さ1）は、オフセット 9..10 にあります。
         byte[] WithDomainBytes(params byte[] raw)
         {
             var minimal = _codec.Encode(CodecFixtures.Minimal()).CopyPayload();
@@ -124,13 +115,6 @@ public sealed class MalformedInputTests
         var payload = Golden();
         var codes = new HashSet<string> { "InvalidBoolean", "InvalidOption", "UnknownValueTag", "BadMagic", "UnsupportedVersion", "NonMinimalVarint", "VarintOverflow", "Truncated", "InvalidUtf8", "UnknownReasonCode", "NonCanonical", "InvalidStructure", "NaNFloat", "TrailingBytes" };
 
-        // 総当たりです。どの1バイトを 0xF6 に変えても、構造化されたコードで失敗するか、自由な
-        // 64ビット値の領域の中に落ちたときは、別の、けれど正規なペイロードとしてデコードされます
-        // （エンコードし直すと、その変えたものとバイト単位で同じです）。部分的な答えや、生の
-        // フレームワーク例外にはなりません。（0xF6 は不正な UTF-8 の先頭で、不正な
-        // bool／option／tag で、varint の継続バイトでもあるので、どの判別の位置も乱します。）
-        //
-        //
         for (var offset = 4; offset < payload.Length; offset++)
         {
             var mutated = Golden();
@@ -155,8 +139,6 @@ public sealed class MalformedInputTests
     [Test]
     public void NaNBitPatternsAreRejected()
     {
-        // 代表のベクターの Integer の値タグ（0x02）のあとに、値のバイトが8つ続きます。そのタグを
-        // Float（0x04）に書き換えて、ペイロードを NaN にしたものです。
         var payload = Golden();
         var tagOffset = FindSequence(payload, new byte[] { 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05 });
         foreach (var nan in new[] { new byte[] { 0x7F, 0xF8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01 }, new byte[] { 0xFF, 0xF8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } })
@@ -171,9 +153,6 @@ public sealed class MalformedInputTests
     [Test]
     public void StructuralViolationsAndNonCanonicalFormsSplitByCode()
     {
-        // 完全性の領域の重複です。代表のペイロードの1つのエントリを倍にして、2つのエントリを手で
-        // エンコードします。コンストラクタの層での重複は InvalidStructure です。
-        //
         var payload = Golden();
         var entry = new byte[] { 0x09, 0x6E, 0x6F, 0x64, 0x65, 0x73, 0x2F, 0x63, 0x75, 0x74, 0x0F, 0x42, 0x75, 0x64, 0x67, 0x65, 0x74, 0x54, 0x72, 0x75, 0x6E, 0x63, 0x61, 0x74, 0x65, 0x64 };
         var entryOffset = FindSequence(payload, entry);
@@ -182,9 +161,6 @@ public sealed class MalformedInputTests
         duplicated.InsertRange(entryOffset + entry.Length, entry);
         Assert.That(DecodeFails(duplicated.ToArray()).Code, Is.EqualTo("InvalidStructure"));
 
-        // 順番が違う（けれど重複はない）ペアは NonCanonical です。構造のパースは通り、コンストラクタ
-        // の並び替えで順番が直って、エンコードし直した比較で、そのペイロードが正規でないと
-        // 報告されます。
         var second = new List<byte>
         {
             0x09,
@@ -219,10 +195,6 @@ public sealed class MalformedInputTests
         unsorted.InsertRange(entryOffset + entry.Length, second); // "aaa" の前に "cut" があるケースです
         Assert.That(DecodeFails(unsorted.ToArray()).Code, Is.EqualTo("NonCanonical"));
 
-        // 存在していて、かつ伏せ字化されている項目は、Contracts の層での矛盾です。
-        // InvalidStructure になります。代表のソースの伏せ字化された名前 "secret" を、存在する
-        // 項目とぶつかるように "count" に書き換えます（長さは同じです）。
-        //
         var collided = Golden();
         var redactedName = new byte[] { 0x06, 0x73, 0x65, 0x63, 0x72, 0x65, 0x74 };
         var redactedOffset = LastSequence(collided, redactedName);
@@ -235,7 +207,6 @@ public sealed class MalformedInputTests
     public void UnknownReasonCodesAreRejected()
     {
         var payload = Golden();
-        // "BudgetTruncated"（長さ 0x0F）を、同じ長さの未知のコードに変えたものです。
         var reason = new byte[] { 0x0F, 0x42, 0x75, 0x64, 0x67, 0x65, 0x74, 0x54, 0x72, 0x75, 0x6E, 0x63, 0x61, 0x74, 0x65, 0x64 };
         var offset = FindSequence(payload, reason);
         var mutated = Golden();

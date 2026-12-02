@@ -103,7 +103,6 @@ namespace SignalRouter.Adapter.Unity.Tests
             Assert.AreEqual(200, replay.Result._status, replay.Result._body);
             StringAssert.Contains("\"outcome\":\"Equal\"", replay.Result._body);
 
-            // 違う環境でこの記録をリプレイしてはいけません。
             StopGateway();
             var otherManifest = new List<ManifestEntry> { new ManifestEntry("build", FieldValue.Of("sample-build-2")), new ManifestEntry("data-version", FieldValue.Of(3L)) };
             StartGateway(otherManifest);
@@ -119,9 +118,6 @@ namespace SignalRouter.Adapter.Unity.Tests
         {
             StartGateway(CatalogSampleWorldInstance.DefaultManifest);
 
-            // 最初の listing は、リスナーとスレッドプールのウォームアップにもなります。
-            // DriveUntil の予算はフレーム単位で、実時間ではありません。冷えた状態での
-            // 最初のリクエストは、遅いホストではフレームの予算を超えてしまうことがあります。
             var nodes = SendAsync("GET", "/nodes");
             yield return DriveUntil(() => nodes.IsCompleted);
             Assert.AreEqual(200, nodes.Result._status, nodes.Result._body);
@@ -131,9 +127,6 @@ namespace SignalRouter.Adapter.Unity.Tests
             yield return DriveUntil(() => close.IsCompleted);
             Assert.AreEqual(200, close.Result._status, close.Result._body);
 
-            // close でボタンの利用可否がオフに反転したので、この invoke は
-            // admission は通ってから dispatch で拒否されます。答えには汎用的な拒否ではなく、
-            // カーネルの理由コードが入っていなければなりません。
             var invoke = SendAsync("POST", "/invoke", "{\"id\":\"sample-button\"}");
             yield return DriveUntil(() => invoke.IsCompleted);
             Assert.AreEqual(409, invoke.Result._status, invoke.Result._body);
@@ -180,7 +173,6 @@ namespace SignalRouter.Adapter.Unity.Tests
             StartGateway(CatalogSampleWorldInstance.DefaultManifest);
             Assert.IsTrue(File.Exists(ConnectionFilePath));
 
-            // Linux x86_64 の struct stat では st_mode がオフセット24にあります。
             var buffer = new byte[144];
             Assert.AreEqual(0, stat(ConnectionFilePath, buffer), "stat failed for the connection file.");
             var mode = BitConverter.ToUInt32(buffer, 24) & 0x1FFu;

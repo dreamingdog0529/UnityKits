@@ -79,7 +79,6 @@ namespace SignalRouter.Kernel
             _keys[_count] = default!;
             _positions[_keys[index]] = index;
 
-            // 移動したエントリは、どちらの向きにも順序を崩している可能性があります。
             if (!SiftUp(index))
             {
                 SiftDown(index);

@@ -3,17 +3,7 @@ using System.Threading;
 
 namespace SignalRouter.Performance.Tests;
 
-/// <summary>
-/// 専用のスレッドで、操作ごとのマネージドな割り当てを正確に測るものです。
-/// 「カーネルの所有者スレッドの割り当て」の範囲です。測る対象の
-/// デリゲートは新しいスレッド1つの上で同期的に動くので、
-/// <see cref="GC.GetAllocatedBytesForCurrentThread"/> が観測するのは、そのコードの割り当て
-/// だけで、プロセスのほかの部分のものは入りません。値は決定的で（タイミングではなく
-/// 割り当てのカウンターです）、だからこそ、あとで正確にゼロであることの門番として使えます。
-/// それまでは、呼び出し側は結果を特性の数字として扱います。見えるのは CoreCLR だけ
-/// です。Mono や IL2CPP やネイティブの割り当ては、このメーターの外にあります
-/// （BASELINE.md の注意書き）。
-/// </summary>
+// このメーターが見えるのはCoreCLRだけにする。MonoやIL2CPPやネイティブの割り当ては、このメーターの外にあるため
 public static class AllocationMeter
 {
     public static long BytesPerOperation(Action operation, int warmupIterations = 64, int measuredIterations = 256)
@@ -36,8 +26,6 @@ public static class AllocationMeter
                     operation();
                 }
 
-                // 測る区間の前に落ち着かせます。暖機のゴミで起きた GC が、その区間の中に
-                // 入り込まないようにするためです。
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
                 GC.Collect();

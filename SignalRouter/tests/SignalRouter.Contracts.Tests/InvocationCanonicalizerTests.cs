@@ -50,9 +50,6 @@ public sealed class InvocationCanonicalizerTests
     [Test]
     public void SensitiveValuesRequireTheKeyAndNeverAppearBare()
     {
-        // security-resources.md §4 のとおりです。エントロピーの低いシークレットは、当て推量のハッシュで
-        // 確かめられてはいけません。センシティブな寄与は鍵つきなので、実行時の鍵がなければ、
-        // 同じペイロードでも違う鍵のもとでは違うダイジェストになります。
         var payload = Payload(new NamedField("value", FieldValue.Of("x")), new NamedField("token", FieldValue.Of("hunter2")));
 
         var underKeyA = Canonicalize(payload, _keyA);
@@ -74,8 +71,6 @@ public sealed class InvocationCanonicalizerTests
     [Test]
     public void SeparatorCharactersInValuesCannotForgeCollisions()
     {
-        // 長さでフレームすることで、値の中に、素朴なエンコーディングが頼るような記録や項目の
-        // 区切りが埋め込まれていても、正規の形は単射のままでいられます。
         var forged = Canonicalize(Payload(new NamedField("value", FieldValue.Of("x\u001etimes\u001fi\u001f2"))));
         var genuine = Canonicalize(Payload(new NamedField("value", FieldValue.Of("x")), new NamedField("times", FieldValue.Of(2L))));
 

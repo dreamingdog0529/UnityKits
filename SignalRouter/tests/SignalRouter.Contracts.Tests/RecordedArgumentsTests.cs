@@ -42,8 +42,6 @@ public sealed class RecordedArgumentsTests
     [Test]
     public void ANullSensitiveValueStaysATypedNullNotAReference()
     {
-        // 正規化器は Null をセンシティブな脚から外します。射影もそれを正確に写さないと、
-        // ダイジェストがずれてしまいます。
         var payload = Payload(new NamedField("value", FieldValue.Of("x")), new NamedField("token", FieldValue.Null));
         var recorded = Project(payload);
 

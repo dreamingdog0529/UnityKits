@@ -296,8 +296,6 @@ public sealed class SemanticComparatorTests
         CompletenessMap Truncated() => CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("nodes/save"), CompletenessReason.BudgetTruncated) }, maxEntries: 8);
         var relaxed = Profile(requireCompleteForScope: false);
 
-        // 切り捨てられた領域の下の残りが違っているケースです。でも、切り捨てられた領域の
-        // 残りは、比較の材料にはなりません。
         var left = State(nodes: new[] { Node("other"), Node("save", attributes: new[] { new MaterializedAttribute("label", FieldValue.Of("partial-a"), false) }) }, completeness: Truncated());
         var right = State(nodes: new[] { Node("other") }, completeness: Truncated());
 
@@ -317,8 +315,6 @@ public sealed class SemanticComparatorTests
     [Test]
     public void AStaleSourceInsideACoincidingUnknownRegionStaysIncomparable()
     {
-        // プロジェクターは、古くなったソースについて省略の領域を記録します。それを隠してしまうと、
-        // 古くなった文書同士が Equal と比べられてしまいます。
         CompletenessMap WithStaleRegion() => CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("sources/inventory"), CompletenessReason.Stale) }, maxEntries: 8);
         var relaxed = Profile(requireCompleteForScope: false);
         var stale = State(sources: new[] { Source("inventory", omission: CompletenessReason.Stale) }, completeness: WithStaleRegion());
@@ -340,8 +336,6 @@ public sealed class SemanticComparatorTests
     [Test]
     public void CapabilityIdsAroundTheCanonicalSeparatorMergeCorrectly()
     {
-        // 正規の id@version の順番では "a0@1.0" が "a@1.0" より前に来ます（'0' < '@'）。
-        // 生の id でこれらのリストをたどると、矛盾したエントリが出てしまいます。
         var a = new CapabilityContractRef(new CapabilityContractId("a"), new ContractVersion(1, 0));
         var a0 = new CapabilityContractRef(new CapabilityContractId("a0"), new ContractVersion(1, 0));
         var left = State(nodes: new[] { Node("save", capabilities: new[] { new MaterializedCapability(a, true), new MaterializedCapability(a0, true) }) });
@@ -370,8 +364,6 @@ public sealed class SemanticComparatorTests
     [Test]
     public void TemporalLegsAreNotCompared()
     {
-        // 中身が同じで incarnation とリビジョンが違うものは、Equal と比べられます。
-        // 時間の脚は由来（provenance）であって、比較の材料にはなりません（ADR 0012）。
         var later = new ObservationMaterialization(new ObservationBasis(new RuntimeIncarnationId("incarnation-2"), new SourceRevision(99), _recordView, _recordDomain, "root"), Representative().Nodes, Representative().Sources, CompletenessMap.Complete);
         Assert.That(Comparator().CompareState(Representative(), later, Profile()).Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal));
     }

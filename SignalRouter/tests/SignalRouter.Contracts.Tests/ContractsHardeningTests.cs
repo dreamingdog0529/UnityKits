@@ -48,8 +48,6 @@ public sealed class ContractsHardeningTests
             _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(1L)) }), ValueArray<string>.From(_source), omission: null);
         });
 
-        // 省かれたソースでも、伏せ字化された名前は宣言できます。センシティブなスキーマを持つ
-        // 利用できないソースについて、プロジェクターが意図している状態です。
         var omitted = new MaterializedSource(new StateSourceKey("inventory"), contract, ValueArray<NamedField>.Empty, ValueArray<string>.From(_source2), CompletenessReason.SourceUnavailable);
         Assert.That(omitted.RedactedFieldNames.Count, Is.EqualTo(1));
     }

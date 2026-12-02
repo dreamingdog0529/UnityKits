@@ -54,7 +54,6 @@ public sealed class PredicateModelTests
     [Test]
     public void TheOperatorAllowlistIsClosedAtConstruction()
     {
-        // デコーダーが、未定義の演算子を AST へ紛れ込ませることはできません。
         AssertEx.Throws<ArgumentException>(() => _ = new ComparisonExpression(new FieldPath("nodes/a/attributes/x"), (ComparisonOperator)99, PredicateOperand.Of(1L)));
         AssertEx.Throws<ArgumentException>(() => _ = new StringMatchExpression(new FieldPath("nodes/a/attributes/x"), (StringMatchKind)99, PredicateOperand.Of("v")));
         AssertEx.Throws<ArgumentException>(() => _ = new CountExpression(new FieldPath("sources/s/items"), (ComparisonOperator)99, 1));
