@@ -18,8 +18,8 @@ namespace SceneScope.Navigation
         private readonly ILogger<ScreenNavigator> _logger;
         private readonly List<ScreenEntry> _entries = new();
         private readonly Dictionary<ScreenDefinition, ScreenInstance> _singleInstances = new();
-        private readonly List<SheetSlot> _sheets = new();
-        private SheetSlot? _activeSheet;
+        private readonly List<ScreenEntry> _sheets = new();
+        private ScreenEntry? _activeSheet;
         private readonly Queue<Func<UniTask>> _postedOperations = new();
         private readonly AsyncReactiveProperty<bool> _isTransitioning = new(false);
         private readonly IScreenNavigation _navigation;
@@ -116,9 +116,9 @@ namespace SceneScope.Navigation
             get
             {
                 var routes = new List<Route>(_sheets.Count);
-                foreach (var slot in _sheets)
+                foreach (var entry in _sheets)
                 {
-                    routes.Add(slot.Route);
+                    routes.Add(entry.Route);
                 }
 
                 return routes;
@@ -133,12 +133,12 @@ namespace SceneScope.Navigation
 
         public UniTask UnregisterSheetAsync(Route route, CancellationToken cancellationToken = default) => ExecuteAsync(() => UnregisterSheetCoreAsync(route, cancellationToken));
 
-        private SheetSlot? FindSheet(Type routeType)
+        private ScreenEntry? FindSheet(Type routeType)
         {
-            foreach (var slot in _sheets)
+            foreach (var entry in _sheets)
             {
-                if (slot.Definition.RouteType == routeType)
-                    return slot;
+                if (entry.Definition.RouteType == routeType)
+                    return entry;
             }
 
             return null;
@@ -150,15 +150,17 @@ namespace SceneScope.Navigation
             if (FindSheet(route.GetType()) != null)
                 throw new InvalidOperationException($"ルート {route.GetType().Name} のシートは既に登録されている");
 
+            // シートのインスタンスは履歴側と共有しない。Single 方針の定義でも必ず専用に作る
             var instance = await CreateInstanceAsync(definition, registerAsSingle: false, cancellationToken);
-            var slot = new SheetSlot
+            var entry = new ScreenEntry
             {
                 Definition = definition,
                 Route = route,
                 Instance = instance,
             };
+            instance.BoundEntry = entry;
             await InvokeEffectAsync(() => instance.Handler.PrepareAsync(route, new ScreenPreparationContext(null, ScreenPreparationReason.NewEntry), cancellationToken));
-            _sheets.Add(slot);
+            _sheets.Add(entry);
             LogTransitionCompleted(_logger, "RegisterSheet", route.GetType().Name, null);
         }
 
@@ -167,21 +169,21 @@ namespace SceneScope.Navigation
             if (route == null)
                 throw new ArgumentNullException(nameof(route));
 
-            var slot = FindSheet(route.GetType()) ?? throw new InvalidOperationException($"ルート {route.GetType().Name} のシートは登録されていない");
-            if (ReferenceEquals(_activeSheet, slot))
+            var entry = FindSheet(route.GetType()) ?? throw new InvalidOperationException($"ルート {route.GetType().Name} のシートは登録されていない");
+            if (ReferenceEquals(_activeSheet, entry))
                 return;
 
             if (_activeSheet != null)
             {
                 if (_activeSheet.IsForeground)
-                    await DeactivateSheetAsync(_activeSheet, cancellationToken);
+                    await DeactivateEntryAsync(_activeSheet, captureState: false, cancellationToken);
                 if (_activeSheet.IsShown)
-                    await HideSheetSlotAsync(_activeSheet, cancellationToken);
+                    await HideEntryAsync(_activeSheet, cancellationToken);
             }
 
-            _activeSheet = slot;
-            await ShowSheetSlotAsync(slot, cancellationToken);
-            await ActivateSheetAsync(slot, cancellationToken);
+            _activeSheet = entry;
+            await ShowEntryAsync(entry, cancellationToken);
+            await ActivateEntryAsync(entry, cancellationToken);
             LogTransitionCompleted(_logger, "ShowSheet", route.GetType().Name, null);
         }
 
@@ -193,9 +195,9 @@ namespace SceneScope.Navigation
 
             _activeSheet = null;
             if (active.IsForeground)
-                await DeactivateSheetAsync(active, cancellationToken);
+                await DeactivateEntryAsync(active, captureState: false, cancellationToken);
             if (active.IsShown)
-                await HideSheetSlotAsync(active, cancellationToken);
+                await HideEntryAsync(active, cancellationToken);
             LogTransitionCompleted(_logger, "HideSheet", active.Route.GetType().Name, null);
         }
 
@@ -204,59 +206,19 @@ namespace SceneScope.Navigation
             if (route == null)
                 throw new ArgumentNullException(nameof(route));
 
-            var slot = FindSheet(route.GetType()) ?? throw new InvalidOperationException($"ルート {route.GetType().Name} のシートは登録されていない");
-            if (ReferenceEquals(_activeSheet, slot))
+            var entry = FindSheet(route.GetType()) ?? throw new InvalidOperationException($"ルート {route.GetType().Name} のシートは登録されていない");
+            if (ReferenceEquals(_activeSheet, entry))
             {
                 _activeSheet = null;
-                if (slot.IsForeground)
-                    await DeactivateSheetAsync(slot, cancellationToken);
-                if (slot.IsShown)
-                    await HideSheetSlotAsync(slot, cancellationToken);
+                if (entry.IsForeground)
+                    await DeactivateEntryAsync(entry, captureState: false, cancellationToken);
+                if (entry.IsShown)
+                    await HideEntryAsync(entry, cancellationToken);
             }
 
-            _sheets.Remove(slot);
-            await ReleaseSheetAsync(slot, cancellationToken);
+            _sheets.Remove(entry);
+            await ReleaseInstanceAsync(entry, cancellationToken);
             LogTransitionCompleted(_logger, "UnregisterSheet", route.GetType().Name, null);
-        }
-
-        private async UniTask ActivateSheetAsync(SheetSlot slot, CancellationToken cancellationToken)
-        {
-            var isFirstActivation = slot.ActivationCount == 0;
-            slot.ActivationCount++;
-            await InvokeEffectAsync(() => slot.Instance.Handler.ActivateAsync(slot.Route, new ScreenActivityContext(_navigation, isFirstActivation), cancellationToken));
-            slot.IsForeground = true;
-        }
-
-        private async UniTask DeactivateSheetAsync(SheetSlot slot, CancellationToken cancellationToken)
-        {
-            await InvokeEffectAsync(() => slot.Instance.Handler.DeactivateAsync(cancellationToken));
-            slot.IsForeground = false;
-        }
-
-        private async UniTask ShowSheetSlotAsync(SheetSlot slot, CancellationToken cancellationToken)
-        {
-            var presentation = slot.Instance.Presentation;
-            if (presentation == null)
-                return;
-
-            await InvokeEffectAsync(() => presentation.ShowAsync(cancellationToken));
-            slot.IsShown = true;
-        }
-
-        private async UniTask HideSheetSlotAsync(SheetSlot slot, CancellationToken cancellationToken)
-        {
-            var presentation = slot.Instance.Presentation;
-            if (presentation == null)
-                return;
-
-            await InvokeEffectAsync(() => presentation.HideAsync(cancellationToken));
-            slot.IsShown = false;
-        }
-
-        private async UniTask ReleaseSheetAsync(SheetSlot slot, CancellationToken cancellationToken)
-        {
-            await InvokeEffectAsync(() => slot.Instance.Handler.TerminateAsync(cancellationToken));
-            slot.Instance.Lifetime.Dispose();
         }
 
         public async UniTask<TResult> InvokeAsync<TResult>(Route<TResult> route, CancellationToken cancellationToken = default)
@@ -311,11 +273,11 @@ namespace SceneScope.Navigation
                     removed.Call?.CancelWait();
                 }
 
-                foreach (var slot in _sheets)
+                foreach (var entry in _sheets)
                 {
-                    if (slot.IsForeground)
-                        await DeactivateSheetAsync(slot, cancellationToken);
-                    await ReleaseSheetAsync(slot, cancellationToken);
+                    if (entry.IsForeground)
+                        await DeactivateEntryAsync(entry, captureState: false, cancellationToken);
+                    await ReleaseInstanceAsync(entry, cancellationToken);
                 }
 
                 _sheets.Clear();
@@ -573,11 +535,7 @@ namespace SceneScope.Navigation
             var top = TopEntry ?? throw new InvalidOperationException("履歴が空だ");
 
             if (top.IsForeground)
-            {
-                var instance = top.Instance!;
-                await InvokeEffectAsync(() => instance.Handler.DeactivateAsync(cancellationToken));
-                top.IsForeground = false;
-            }
+                await DeactivateEntryAsync(top, captureState: false, cancellationToken);
 
             if (top.IsShown)
                 await HideEntryAsync(top, cancellationToken);
@@ -744,7 +702,7 @@ namespace SceneScope.Navigation
             entry.Instance = null;
             instance.BoundEntry = null;
 
-            if (instance.Definition.InstancePolicy == ScreenInstancePolicy.Single)
+            if (instance.Definition.InstancePolicy == ScreenInstancePolicy.Single && _singleInstances.TryGetValue(instance.Definition, out var registered) && ReferenceEquals(registered, instance))
             {
                 _singleInstances.Remove(instance.Definition);
             }
@@ -767,11 +725,17 @@ namespace SceneScope.Navigation
             entry.IsForeground = true;
         }
 
-        private async UniTask DeactivateEntryAsync(ScreenEntry entry, CancellationToken cancellationToken)
+        private async UniTask DeactivateEntryAsync(ScreenEntry entry, CancellationToken cancellationToken) => await DeactivateEntryAsync(entry, captureState: true, cancellationToken);
+
+        // 状態の保存は履歴側の概念なので、シートと Reload では captureState を切って呼ぶ
+        private async UniTask DeactivateEntryAsync(ScreenEntry entry, bool captureState, CancellationToken cancellationToken)
         {
             var instance = entry.Instance!;
             await InvokeEffectAsync(() => instance.Handler.DeactivateAsync(cancellationToken));
             entry.IsForeground = false;
+
+            if (!captureState)
+                return;
 
             var captured = instance.Handler.CaptureState();
             if (captured != null)
@@ -877,16 +841,6 @@ namespace SceneScope.Navigation
         }
 
         // ---- 内部の型 ----
-
-        private sealed class SheetSlot
-        {
-            public ScreenDefinition Definition { get; set; } = null!;
-            public Route Route { get; set; } = null!;
-            public ScreenInstance Instance { get; set; } = null!;
-            public bool IsForeground { get; set; }
-            public bool IsShown { get; set; }
-            public int ActivationCount { get; set; }
-        }
 
         private sealed class ScreenEntry
         {
