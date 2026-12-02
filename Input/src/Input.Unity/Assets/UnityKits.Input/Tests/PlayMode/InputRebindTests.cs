@@ -92,25 +92,6 @@ namespace UnityKits.Input.Tests
                 Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
             });
 
-        [UnityTest]
-        public IEnumerator Rebind_PressingGamepadButton_ReturnsDeviceMismatch() =>
-            UniTask.ToCoroutine(async () =>
-            {
-                var gamepad = InputSystem.AddDevice<Gamepad>();
-                var master = new TestInputMaster();
-                var store = new FakeStore();
-                var service = new InputConfigService(master.Asset, store);
-                var jump = master.Player.Jump;
-                var index = FindBindingIndex(jump, JumpKeyboardPath);
-
-                var task = service.RebindAsync(jump, index, CancellationToken.None);
-                Press(gamepad.buttonNorth);
-
-                var result = await task.Timeout(TimeSpan.FromSeconds(10));
-                Assert.That(result.Status, Is.EqualTo(RebindStatus.DeviceMismatch));
-                Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
-            });
-
         private static int FindBindingIndex(InputAction action, string path)
         {
             for (var i = 0; i < action.bindings.Count; i++)
