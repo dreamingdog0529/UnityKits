@@ -192,6 +192,11 @@ namespace RefinedUGUI
             if (!AcceptsInput)
                 return;
 
+            OnPointerDown(eventData);
+        }
+
+        protected virtual void OnPointerDown(PointerEventData eventData)
+        {
             _lastEventData = eventData;
 
             if (!IsPressing)
@@ -206,6 +211,11 @@ namespace RefinedUGUI
             if (!AcceptsInput)
                 return;
 
+            OnPointerUp(eventData);
+        }
+
+        protected virtual void OnPointerUp(PointerEventData eventData)
+        {
             if (IsPressing)
             {
                 IsPressing = false;
@@ -272,6 +282,11 @@ namespace RefinedUGUI
             if (!AcceptsInput)
                 return;
 
+            OnMove(eventData);
+        }
+
+        protected virtual void OnMove(AxisEventData eventData)
+        {
             var target = FindNavigationTarget(eventData.moveDir);
             if (target != null && EventSystem.current is { } eventSystem)
             {
