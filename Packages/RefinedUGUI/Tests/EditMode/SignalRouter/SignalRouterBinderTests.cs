@@ -13,13 +13,13 @@ namespace UnityKits.RefinedUGUI.Tests
     {
         private readonly List<GameObject> _roots = new();
         private ControlCatalog _catalog;
-        private UnityKits.SignalRouter.SignalRouterBinder _binder;
+        private UnityKits.RefinedUGUI.SignalRouter.SignalRouterBinder _binder;
 
         [SetUp]
         public void SetUp()
         {
             _catalog = new ControlCatalog(ImmutableArray.Create(new SecurityDomainId("test-domain")));
-            _binder = new UnityKits.SignalRouter.SignalRouterBinder(_catalog);
+            _binder = new UnityKits.RefinedUGUI.SignalRouter.SignalRouterBinder(_catalog);
         }
 
         [TearDown]
