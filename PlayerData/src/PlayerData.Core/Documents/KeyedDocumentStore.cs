@@ -88,13 +88,14 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
         if (updater is null)
             throw new ArgumentNullException(nameof(updater));
 
-        if (!_items.TryGetValue(key, out var previous))
+        if (!_items.ContainsKey(key))
         {
             updated = null!;
             return false;
         }
 
         T result;
+        _capturedPrevious = null;
         try
         {
             result = _items.AddOrUpdate(
@@ -104,6 +105,7 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
                 {
                     var next = ctx.Updater(ctx.State, existing) ?? throw new InvalidOperationException("updater must not return null.");
                     ctx.Self.EnsureKeyMatches(k, next);
+                    _capturedPrevious = existing;
                     return next;
                 },
                 new UpdateContext<TState>(state, updater, this)
@@ -111,11 +113,14 @@ public sealed class KeyedDocumentStore<TKey, T> : IBag<TKey, T>
         }
         catch (KeyMissingSignal)
         {
+            _capturedPrevious = null;
             updated = null!;
             return false;
         }
 
         updated = result;
+        var previous = _capturedPrevious;
+        _capturedPrevious = null;
         BumpAndNotify(key, PlayerDataChangeKind.Upserted, previous, updated);
         return true;
     }
