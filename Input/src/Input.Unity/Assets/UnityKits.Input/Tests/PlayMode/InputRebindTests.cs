@@ -13,6 +13,7 @@ namespace UnityKits.Input.Tests
     public sealed class InputRebindTests : InputTestFixture
     {
         private const string JumpKeyboardPath = "<Keyboard>/space";
+        private const string JumpGamepadPath = "<Gamepad>/buttonSouth";
 
         [UnityTest]
         public IEnumerator Rebind_PressingNewKey_CompletesAndAppliesOverride() =>
@@ -90,6 +91,69 @@ namespace UnityKits.Input.Tests
                 Assert.That(result.Status, Is.EqualTo(RebindStatus.Conflict));
                 Assert.That(result.Conflict, Is.Not.Null);
                 Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_PressingGamepadButton_ReturnsDeviceMismatch() =>
+            UniTask.ToCoroutine(async () =>
+            {
+                var gamepad = InputSystem.AddDevice<Gamepad>();
+                var master = new TestInputMaster();
+                var store = new FakeStore();
+                var service = new InputConfigService(master.Asset, store);
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpKeyboardPath);
+
+                var task = service.RebindAsync(jump, index, CancellationToken.None);
+                Press(gamepad.buttonNorth);
+
+                var result = await task.Timeout(TimeSpan.FromSeconds(10));
+                Assert.That(result.Status, Is.EqualTo(RebindStatus.DeviceMismatch));
+                Assert.That(result.NewPath, Is.EqualTo("<Gamepad>/buttonNorth"));
+                Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
+                Assert.That(store.Content, Is.Null);
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_PressingKeyboardKeyOnGamepadBinding_ReturnsDeviceMismatch() =>
+            UniTask.ToCoroutine(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                InputSystem.AddDevice<Gamepad>();
+                var master = new TestInputMaster();
+                var store = new FakeStore();
+                var service = new InputConfigService(master.Asset, store);
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpGamepadPath);
+
+                var task = service.RebindAsync(jump, index, CancellationToken.None);
+                Press(keyboard.fKey);
+
+                var result = await task.Timeout(TimeSpan.FromSeconds(10));
+                Assert.That(result.Status, Is.EqualTo(RebindStatus.DeviceMismatch));
+                Assert.That(result.NewPath, Is.EqualTo("<Keyboard>/f"));
+                Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpGamepadPath));
+                Assert.That(store.Content, Is.Null);
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_PressingEscapeOnGamepadBinding_CancelsAndKeepsOriginalBinding() =>
+            UniTask.ToCoroutine(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                InputSystem.AddDevice<Gamepad>();
+                var master = new TestInputMaster();
+                var store = new FakeStore();
+                var service = new InputConfigService(master.Asset, store);
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpGamepadPath);
+
+                var task = service.RebindAsync(jump, index, CancellationToken.None);
+                Press(keyboard.escapeKey);
+
+                var result = await task.Timeout(TimeSpan.FromSeconds(10));
+                Assert.That(result.Status, Is.EqualTo(RebindStatus.Canceled));
+                Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpGamepadPath));
             });
 
         private static int FindBindingIndex(InputAction action, string path)
