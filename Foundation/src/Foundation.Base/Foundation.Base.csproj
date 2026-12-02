@@ -3,7 +3,12 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>10.0</LangVersion>
     <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Foundation.Unity\Assets\Foundation\Runtime\Base\Polyfills.cs" Link="Polyfills.cs" />
+    <Compile Include="..\Foundation.Unity\Assets\Foundation\Runtime\Base\Throw.cs" Link="Throw.cs" />
+  </ItemGroup>
   <PropertyGroup>
     <PackageId>Foundation.Base</PackageId>
     <Version>0.1.0</Version>
