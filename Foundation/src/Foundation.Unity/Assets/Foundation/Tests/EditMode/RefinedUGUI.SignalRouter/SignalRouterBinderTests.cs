@@ -226,6 +226,132 @@ namespace RefinedUGUI.Tests
         }
 
         [Test]
+        public void BindSlider_RegistersASliderControlWithSetValueAndSpec()
+        {
+            var slider = CreateSlider();
+
+            using var binding = _binder.BindSlider("volume-slider", slider);
+
+            var descriptor = Describe("volume-slider");
+            Assert.IsNotNull(descriptor);
+            Assert.AreEqual(ControlKind.Slider, descriptor.Kind);
+            Assert.AreEqual(ControlOperations.SetValue, descriptor.Operations);
+            Assert.IsTrue(descriptor.Interactable);
+            Assert.AreEqual(0.0, descriptor.Value.Value.AsFloat);
+            var spec = (SliderSpec)descriptor.Spec;
+            Assert.AreEqual(0.0, spec.Min);
+            Assert.AreEqual(1.0, spec.Max);
+            Assert.IsFalse(spec.Step.HasValue);
+        }
+
+        [Test]
+        public void SliderValueChange_RefreshesThePublishedValue()
+        {
+            var slider = CreateSlider();
+            using var binding = _binder.BindSlider("volume-slider", slider);
+            Assert.AreEqual(0.0, Describe("volume-slider").Value.Value.AsFloat);
+
+            slider.Value = 0.5f;
+
+            Assert.AreEqual(0.5, Describe("volume-slider").Value.Value.AsFloat, 0.0001);
+        }
+
+        [Test]
+        public void SliderBecomingNonInteractable_RefreshesThePublishedDescriptor()
+        {
+            var slider = CreateSlider();
+            using var binding = _binder.BindSlider("volume-slider", slider);
+            Assert.IsTrue(Describe("volume-slider").Interactable);
+
+            slider.IsInteractable = false;
+
+            Assert.IsFalse(Describe("volume-slider").Interactable);
+        }
+
+        [Test]
+        public void SliderControl_TrySetValue_SetsTheValueFromAFloat()
+        {
+            var slider = CreateSlider();
+            using var binding = _binder.BindSlider("volume-slider", slider);
+            Assert.IsTrue(_catalog.TryGet("volume-slider", out var control));
+
+            var applied = control.TrySetValue(FieldValue.Of(0.75), out var error);
+
+            Assert.IsTrue(applied, error);
+            Assert.AreEqual(0.75f, slider.Value, 0.0001f);
+        }
+
+        [Test]
+        public void SliderControl_TrySetValue_AcceptsAnInteger()
+        {
+            var slider = CreateSlider();
+            using var binding = _binder.BindSlider("volume-slider", slider);
+            Assert.IsTrue(_catalog.TryGet("volume-slider", out var control));
+
+            var applied = control.TrySetValue(FieldValue.Of(1L), out var error);
+
+            Assert.IsTrue(applied, error);
+            Assert.AreEqual(1f, slider.Value);
+        }
+
+        [Test]
+        public void SliderControl_TrySetValue_OutOfRange_FailsAndLeavesTheValue()
+        {
+            var slider = CreateSlider();
+            slider.Value = 0.25f;
+            using var binding = _binder.BindSlider("volume-slider", slider);
+            Assert.IsTrue(_catalog.TryGet("volume-slider", out var control));
+
+            var applied = control.TrySetValue(FieldValue.Of(2.0), out _);
+
+            Assert.IsFalse(applied);
+            Assert.AreEqual(0.25f, slider.Value);
+        }
+
+        [Test]
+        public void SliderControl_TrySetValue_WithAString_FailsAndLeavesTheValue()
+        {
+            var slider = CreateSlider();
+            using var binding = _binder.BindSlider("volume-slider", slider);
+            Assert.IsTrue(_catalog.TryGet("volume-slider", out var control));
+
+            var applied = control.TrySetValue(FieldValue.Of("loud"), out _);
+
+            Assert.IsFalse(applied);
+            Assert.AreEqual(0f, slider.Value);
+        }
+
+        [Test]
+        public void SliderControl_WholeNumbers_TheSpecCarriesTheStepAndSnaps()
+        {
+            var slider = CreateSlider();
+            slider.WholeNumbers = true;
+            using var binding = _binder.BindSlider("volume-slider", slider);
+
+            var spec = (SliderSpec)Describe("volume-slider").Spec;
+            Assert.AreEqual(1.0, spec.Step.Value);
+
+            Assert.IsTrue(_catalog.TryGet("volume-slider", out var control));
+            var applied = control.TrySetValue(FieldValue.Of(0.6), out var error);
+
+            Assert.IsTrue(applied, error);
+            Assert.AreEqual(1f, slider.Value);
+        }
+
+        [Test]
+        public void DisposingASliderBinding_UnregistersTheControl()
+        {
+            var slider = CreateSlider();
+            var binding = _binder.BindSlider("volume-slider", slider);
+            Assert.IsTrue(_catalog.TryGet("volume-slider", out _));
+
+            binding.Dispose();
+
+            Assert.IsFalse(_catalog.TryGet("volume-slider", out _));
+            Assert.IsNull(Describe("volume-slider"));
+        }
+
+        [Test]
         public void DisposingABinding_UnregistersTheControl()
         {
             var button = CreateButton();
@@ -277,6 +403,13 @@ namespace RefinedUGUI.Tests
             var gameObject = new GameObject("Toggle");
             _roots.Add(gameObject);
             return gameObject.AddComponent<RefinedToggle>();
+        }
+
+        private RefinedSlider CreateSlider()
+        {
+            var gameObject = new GameObject("Slider");
+            _roots.Add(gameObject);
+            return gameObject.AddComponent<RefinedSlider>();
         }
 
         private RefinedToggleGroup CreateGroup()
