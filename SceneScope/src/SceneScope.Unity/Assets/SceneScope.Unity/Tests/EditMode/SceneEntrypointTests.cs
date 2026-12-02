@@ -26,6 +26,13 @@ namespace SceneScope.Tests.EditMode
             public override TestState CaptureState() => StateToCapture;
         }
 
+        sealed class IntParamEntrypoint : SceneEntrypoint<int, TestState>
+        {
+            public override UniTask EnterAsync(SceneEnterContext<int, TestState> context, CancellationToken cancellationToken) => UniTask.CompletedTask;
+
+            public override TestState CaptureState() => default;
+        }
+
         sealed class MinimalEntrypoint : SceneEntrypoint<EmptySceneParam, EmptySceneState>
         {
             public override UniTask EnterAsync(SceneEnterContext<EmptySceneParam, EmptySceneState> context, CancellationToken cancellationToken) => UniTask.CompletedTask;
@@ -58,6 +65,19 @@ namespace SceneScope.Tests.EditMode
 
             var context = (SceneEnterContext<string, TestState>)entrypoint.CreateEnterContext(_sceneA, SceneTransitionMode.Push, null, "param", null);
 
+            Assert.IsNull(context.RestoredState);
+            Assert.IsFalse(context.IsRestored);
+        }
+
+        [Test]
+        public void CreateEnterContext_WithoutParam_HasDefaultParam()
+        {
+            SceneEntrypoint entrypoint = new IntParamEntrypoint();
+
+            var context = (SceneEnterContext<int, TestState>)entrypoint.CreateEnterContext(_sceneA, SceneTransitionMode.Push, null, null, null);
+
+            Assert.AreEqual(default(int), context.Param);
+            Assert.AreEqual(0, context.Param);
             Assert.IsNull(context.RestoredState);
             Assert.IsFalse(context.IsRestored);
         }

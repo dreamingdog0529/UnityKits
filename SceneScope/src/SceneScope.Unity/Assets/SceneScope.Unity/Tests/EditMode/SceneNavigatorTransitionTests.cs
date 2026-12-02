@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using VContainer.Unity;
 
 namespace SceneScope.Tests.EditMode
 {
@@ -158,6 +159,52 @@ namespace SceneScope.Tests.EditMode
 
             Run(_navigator.PushAsync(_sceneC));
             Assert.AreEqual(2, _navigator.Depth);
+        }
+
+        [Test]
+        public void LoaderThatThrowsOperationCanceled_BreaksContract()
+        {
+            var navigator = new SceneNavigator(new OperationCanceledLoader());
+
+            Assert.Throws<OperationCanceledException>(() => Run(navigator.ResetToAsync(_sceneA)));
+
+            Assert.AreEqual(0, navigator.Depth);
+            Assert.IsNull(navigator.Current);
+            Assert.IsFalse(navigator.IsTransitioning);
+            Assert.AreEqual(0f, navigator.TransitionProgress);
+        }
+
+        [Test]
+        public void LoadRace_DecidesOwnerExactlyOnce()
+        {
+            Run(_navigator.ResetToAsync(_sceneA));
+            _loader.DeferLoad(_sceneB);
+            using var cts = new CancellationTokenSource();
+
+            var push = _navigator.PushAsync(_sceneB, cts.Token);
+            _loader.CompleteDeferredLoad(_sceneB);
+            cts.Cancel();
+            Run(push);
+
+            Assert.AreEqual(2, _navigator.Depth);
+            Assert.AreSame(_sceneB, _navigator.Current);
+            Assert.AreEqual(1, _loader.LoadCounts[_sceneB]);
+            var handle = _loader.FindLoaded(_sceneB);
+            Assert.NotNull(handle);
+            Assert.IsFalse(handle.Unloaded);
+            var loadedCount = 0;
+            foreach (var loaded in _loader.Loaded)
+            {
+                if (loaded.Reference == _sceneB)
+                    loadedCount++;
+            }
+
+            Assert.AreEqual(1, loadedCount);
+        }
+
+        sealed class OperationCanceledLoader : ISceneLoader
+        {
+            public UniTask<ILoadedScene> LoadAsync(SceneReference scene, IInstaller paramInstaller, IProgress<float> progress) => UniTask.FromException<ILoadedScene>(new OperationCanceledException("Loader cancelled the load (injected)."));
         }
     }
 }

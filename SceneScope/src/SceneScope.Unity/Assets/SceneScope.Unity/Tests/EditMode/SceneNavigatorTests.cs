@@ -9,6 +9,7 @@ namespace SceneScope.Tests.EditMode
         static readonly SceneReference _sceneA = new BuiltinSceneReference("FakeA");
         static readonly SceneReference _sceneB = new BuiltinSceneReference("FakeB");
         static readonly SceneReference _sceneC = new BuiltinSceneReference("FakeC");
+        static readonly SceneReference _sceneD = new BuiltinSceneReference("FakeD");
 
         FakeSceneLoader _loader;
         FakeSceneEntrypoint _entryA;
@@ -23,7 +24,7 @@ namespace SceneScope.Tests.EditMode
             _entryA = new FakeSceneEntrypoint();
             _entryB = new FakeSceneEntrypoint();
             _entryC = new FakeSceneEntrypoint();
-            _loader.Register(_sceneA, _entryA).Register(_sceneB, _entryB).Register(_sceneC, _entryC);
+            _loader.Register(_sceneA, _entryA).Register(_sceneB, _entryB).Register(_sceneC, _entryC).Register(_sceneD);
             _navigator = new SceneNavigator(_loader);
         }
 
@@ -194,6 +195,74 @@ namespace SceneScope.Tests.EditMode
 
             Assert.Throws<InvalidOperationException>(() => Run(_navigator.TryEnterLoadedSceneAsync()));
             Assert.AreEqual(1, _navigator.Depth);
+        }
+
+        [Test]
+        public void Pop_WhenOutgoingExitFails_KeepsBothEntries()
+        {
+            Run(_navigator.ResetToAsync(_sceneA));
+            Run(_navigator.PushAsync(_sceneB));
+            _entryB.ExitException = new InvalidOperationException("exit failed (injected)");
+
+            Assert.Throws<InvalidOperationException>(() => Run(_navigator.PopAsync()));
+
+            Assert.AreEqual(2, _navigator.Depth);
+            Assert.AreSame(_sceneB, _navigator.Current);
+            Assert.NotNull(_loader.FindLoaded(_sceneB), "The outgoing scene stays loaded when its exit fails.");
+            Assert.IsNull(_loader.FindLoaded(_sceneA), "The reloaded return target is unloaded again when the outgoing exit fails.");
+            Assert.AreEqual(1, _entryA.EnterContexts.Count, "The return target is not entered when the outgoing exit fails.");
+
+            _entryB.ExitException = null;
+            Run(_navigator.PopAsync());
+
+            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreSame(_sceneA, _navigator.Current);
+            Assert.AreEqual(2, _entryA.EnterContexts.Count);
+        }
+
+        [Test]
+        public void Push_WhenRollbackUnloadFails_OriginalExceptionIsThrown()
+        {
+            Run(_navigator.ResetToAsync(_sceneA));
+            _entryA.ExitException = new InvalidOperationException("exit failed (injected)");
+            _loader.FailOnUnload(_sceneB);
+
+            var exception = Assert.Throws<InvalidOperationException>(() => Run(_navigator.PushAsync(_sceneB)));
+
+            Assert.AreEqual("exit failed (injected)", exception.Message);
+            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreSame(_sceneA, _navigator.Current);
+            Assert.NotNull(_loader.FindLoaded(_sceneA));
+            Assert.NotNull(_loader.FindLoaded(_sceneB), "The rollback unload failed, so the new scene handle is left loaded, but the original exception still wins.");
+            Assert.IsFalse(_loader.FindLoaded(_sceneB).Unloaded);
+        }
+
+        [Test]
+        public void SceneWithoutEntrypoint_ReceivesNoLifecycleCalls()
+        {
+            Run(_navigator.ResetToAsync(_sceneD));
+
+            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreSame(_sceneD, _navigator.Current);
+            var firstHandle = _loader.FindLoaded(_sceneD);
+            Assert.NotNull(firstHandle);
+            Assert.AreEqual(1, firstHandle.ActivationCount);
+            Assert.IsNull(firstHandle.Entrypoint);
+
+            Run(_navigator.PushAsync(_sceneA));
+
+            Assert.AreEqual(2, _navigator.Depth);
+            Assert.AreEqual(1, _entryA.EnterContexts.Count);
+            Assert.IsNull(_loader.FindLoaded(_sceneD));
+
+            Run(_navigator.PopAsync());
+
+            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreSame(_sceneD, _navigator.Current);
+            var reloadedHandle = _loader.FindLoaded(_sceneD);
+            Assert.NotNull(reloadedHandle);
+            Assert.AreEqual(1, reloadedHandle.ActivationCount);
+            Assert.AreEqual(1, _entryA.ExitContexts.Count);
         }
 
         [Test]
