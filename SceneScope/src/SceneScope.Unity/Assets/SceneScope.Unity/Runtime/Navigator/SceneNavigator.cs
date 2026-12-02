@@ -610,23 +610,22 @@ namespace SceneScope
 
         async UniTask<ILoadedScene> LoadOrThrowReleasingGateOnFailureAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
         {
+            var raceState = new LoadRaceState();
             try
             {
-                return await LoadWithCancellationRaceAsync(scene, paramInstaller, cancellationToken);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
+                return await LoadWithCancellationRaceAsync(scene, paramInstaller, cancellationToken, raceState);
             }
             catch
             {
-                _gate.Release();
+                // 例外の型では呼び出し側のキャンセルとローダー側のキャンセルを区別できないため、解放の判断は競合の結果で決める。手放しが勝ったときだけ所有権は観測側にあり、ここでは解放しない
+                if (!raceState.WasGivenUp)
+                    _gate.Release();
                 throw;
             }
         }
 
         // UniTaskは同じインスタンスを複数箇所からawaitできないため、ロードのawaitはObserveLoadOnceAsyncの中の1箇所だけにする
-        async UniTask<ILoadedScene> LoadWithCancellationRaceAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
+        async UniTask<ILoadedScene> LoadWithCancellationRaceAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken, LoadRaceState raceState)
         {
             var loadTask = _loader.LoadAsync(scene, paramInstaller, _progressSink);
 
@@ -635,7 +634,6 @@ namespace SceneScope
                 return await loadTask;
             }
 
-            var raceState = new LoadRaceState();
             var completionSource = new UniTaskCompletionSource<ILoadedScene>();
             ObserveLoadOnceAsync(loadTask, completionSource, raceState).Forget();
 
@@ -668,6 +666,8 @@ namespace SceneScope
             const int GaveUp = 2;
 
             int _outcome = Pending;
+
+            public bool WasGivenUp => Volatile.Read(ref _outcome) == GaveUp;
 
             public bool TryDeliver() => Interlocked.CompareExchange(ref _outcome, Delivered, Pending) == Pending;
 
