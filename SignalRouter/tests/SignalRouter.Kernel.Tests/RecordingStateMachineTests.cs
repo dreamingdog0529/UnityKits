@@ -15,6 +15,9 @@ public sealed class RecordingStateMachineTests
     private static readonly string[] _expected3 = new[] { "OpenRefused:NoRecordingCoordinator" };
     private static readonly string[] _expected2 = new[] { "Opened", "Closed" };
     private static readonly string[] _expected = new[] { "Opened" };
+    private static readonly string[] _expectedE2Only = new[] { "E2" };
+    private static readonly string[] _expectedE2ThenE4 = new[] { "E2", "E4" };
+    private static readonly string[] _expectedOvertakeOrder = new[] { "E2", "E4", "E5", "E2" };
 
     internal sealed class ScriptedRecordingCoordinator : IRecordingCoordinator
     {
@@ -392,6 +395,39 @@ public sealed class RecordingStateMachineTests
 
         fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
         fixture.PumpUntilIdle();
+    }
+
+    [Test]
+    public void CompletionE4MayOvertakeOnlyWhileTheHeadIsHeldByAScriptedPendingSink()
+    {
+        var (fixture, coordinator) = Build();
+        var observer = new RecordingObserver();
+        fixture.Runtime.Recording.OpenRecording(Request(), observer);
+        fixture.PumpUntilIdle();
+
+        fixture.Submit("r-1");
+        fixture.PumpUntilIdle();
+        Assert.That(coordinator.CommitOrder, Is.EqualTo(_expectedE2Only));
+
+        coordinator.BarrierReadiness = EvidenceReadiness.Pending;
+        fixture.Runtime.Ingress.ReportObservedExternal(new ObservedExternalReport("external-effect", null, null));
+        fixture.Pump();
+        Assert.That(coordinator.Barriers, Is.Empty, "the barrier head is held by the pending sink");
+
+        fixture.Submit("r-2");
+        fixture.Pump();
+        Assert.That(coordinator.CommitOrder, Is.EqualTo(_expectedE2Only), "a fresh admission does not overtake the held head");
+
+        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.Pump();
+        Assert.That(coordinator.CommitOrder, Is.EqualTo(_expectedE2ThenE4), "the completion E4 overtakes the held head");
+        Assert.That(coordinator.Terminals, Has.Count.EqualTo(1));
+        Assert.That(coordinator.Barriers, Is.Empty);
+
+        coordinator.BarrierReadiness = EvidenceReadiness.Ready;
+        fixture.PumpUntilIdle();
+        Assert.That(coordinator.CommitOrder, Is.EqualTo(_expectedOvertakeOrder));
+        Assert.That(coordinator.Barriers[0].ContaminatedRequests[0], Is.EqualTo(new RequestId("r-1")), "contamination authority sits in the barrier's request list, not in stream order");
     }
 
     [Test]

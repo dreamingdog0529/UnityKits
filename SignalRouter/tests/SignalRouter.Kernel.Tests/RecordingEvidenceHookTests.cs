@@ -361,6 +361,49 @@ public sealed class RecordingEvidenceHookTests
     }
 
     [Test]
+    public void MissingE8ForAnAlreadyDeliveredAnswerDegradesTheArtifact()
+    {
+        var (fixture, coordinator) = Build();
+        fixture.PublishInventory(5);
+        fixture.PumpUntilIdle();
+        var observer = Open(fixture);
+
+        coordinator.AssertionAnswer = EvidenceReadiness.Fault;
+        var assertionObserver = new RecordingAssertionObserver();
+        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ValueArray<PredicateContractRef>.From(new[] { _countAtLeastOne }), KernelFixture._agent, assertionObserver));
+        fixture.PumpUntilIdle();
+
+        Assert.That(assertionObserver.Results!.Value[0].Outcome, Is.EqualTo(PredicateEvaluationOutcome.Satisfied), "the answer reached the caller");
+        Assert.That(coordinator.Assertions, Is.Empty, "the E8 was never committed");
+        Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.False);
+        Assert.That(observer.ClosedReason.Value.Reason.Value, Is.EqualTo("SinkFault"));
+    }
+
+    [Test]
+    public void MissingE8OnAQueuedRetryFaultDegradesTheArtifact()
+    {
+        var (fixture, coordinator) = Build();
+        fixture.PublishInventory(5);
+        fixture.PumpUntilIdle();
+        var observer = Open(fixture);
+
+        coordinator.AssertionAnswer = EvidenceReadiness.Pending;
+        var assertionObserver = new RecordingAssertionObserver();
+        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ValueArray<PredicateContractRef>.From(new[] { _countAtLeastOne }), KernelFixture._agent, assertionObserver));
+        fixture.Pump();
+
+        Assert.That(assertionObserver.Results!.Value[0].Outcome, Is.EqualTo(PredicateEvaluationOutcome.Satisfied), "the answer reached the caller");
+        Assert.That(coordinator.Assertions, Is.Empty, "the E8 is still queued behind its pending answer");
+
+        coordinator.AssertionAnswer = EvidenceReadiness.Fault;
+        fixture.PumpUntilIdle();
+
+        Assert.That(coordinator.Assertions, Is.Empty, "the E8 was never committed");
+        Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.False);
+        Assert.That(observer.ClosedReason.Value.Reason.Value, Is.EqualTo("SinkFault"));
+    }
+
+    [Test]
     public void ADiagnosticOnlyBatchProducesNoEvidence()
     {
         var (fixture, coordinator) = Build();
