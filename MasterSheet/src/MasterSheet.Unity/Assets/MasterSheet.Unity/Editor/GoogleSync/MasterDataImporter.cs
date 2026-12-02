@@ -7,7 +7,6 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using MasterSheet.Core;
 using MasterSheet.GoogleSync;
-using MasterSheet.GoogleSync;
 using UnityEditor;
 using UnityEngine;
 

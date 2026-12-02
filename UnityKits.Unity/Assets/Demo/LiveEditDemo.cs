@@ -5,6 +5,7 @@ using PlayerData;
 using PlayerData.Documents;
 using PlayerData.Schema;
 using PlayerData.Unity;
+using R3;
 using UnityEngine;
 
 namespace PlayerData.Unity.Demo
@@ -66,6 +67,8 @@ namespace PlayerData.Unity.Demo
     {
         DemoSession _session;
         IDisposable _viewerToken;
+        IDisposable _profileSubscription;
+        IDisposable _itemsSubscription;
         bool _autoMutate;
         float _nextAutoMutateAt;
         int _itemSerial;
@@ -74,8 +77,8 @@ namespace PlayerData.Unity.Demo
         {
             _session = await DemoSession.OpenAsync(new UnitySaveBackend("PlayerDataDemo"));
 
-            _session.DemoProfile.Changed += OnProfileChanged;
-            _session.Items.Changed += OnItemsChanged;
+            _profileSubscription = _session.DemoProfile.Changed.Subscribe(OnProfileChanged);
+            _itemsSubscription = _session.Items.Changed.Subscribe(OnItemsChanged);
 
             _viewerToken = LiveSessionRegistry.Register("Demo", _session);
             Debug.Log("[LiveEditDemo] session opened and registered");
@@ -140,8 +143,8 @@ namespace PlayerData.Unity.Demo
             _viewerToken?.Dispose();
             if (_session != null)
             {
-                _session.DemoProfile.Changed -= OnProfileChanged;
-                _session.Items.Changed -= OnItemsChanged;
+                _profileSubscription?.Dispose();
+                _itemsSubscription?.Dispose();
                 await _session.DisposeAsync();
             }
         }

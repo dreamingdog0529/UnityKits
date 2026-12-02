@@ -16,7 +16,7 @@ namespace MasterSheet.Unity.Editor
         public static void WriteAndRegister(byte[] binary, string assetPath = DefaultAssetPath, string address = DefaultAddress)
         {
             var folder = Path.GetDirectoryName(assetPath)?.Replace('\\', '/');
-            if (string.IsNullOrEmpty(folder))
+            if (folder is null || folder.Length == 0)
             {
                 throw new InvalidOperationException($"Cannot resolve parent folder for '{assetPath}'.");
             }
@@ -61,7 +61,7 @@ namespace MasterSheet.Unity.Editor
 
             var parent = Path.GetDirectoryName(path)?.Replace('\\', '/');
             var folderName = Path.GetFileName(path);
-            if (string.IsNullOrEmpty(parent))
+            if (parent is null || parent.Length == 0)
             {
                 throw new InvalidOperationException($"Cannot resolve parent folder for '{path}'.");
             }

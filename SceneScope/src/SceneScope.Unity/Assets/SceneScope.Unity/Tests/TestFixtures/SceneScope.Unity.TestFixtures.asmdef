@@ -4,7 +4,8 @@
     "references": [
         "SceneScope.Unity",
         "VContainer",
-        "UniTask"
+        "UniTask",
+        "SceneScope.Navigation"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
