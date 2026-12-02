@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using R3;
 using UnityEngine;
 
 namespace RefinedUGUI
@@ -13,7 +14,9 @@ namespace RefinedUGUI
 
         private RefinedToggle _selectedToggle;
 
-        public event Action<RefinedToggle> SelectionChanged;
+        private readonly ReactiveProperty<RefinedToggle> _selectedToggleState = new(null);
+
+        public ReadOnlyReactiveProperty<RefinedToggle> SelectedToggleState => _selectedToggleState;
 
         public bool AllowEmptySelection
         {
@@ -42,7 +45,7 @@ namespace RefinedUGUI
                 previous.ApplyIsOn(false);
             }
             toggle.ApplyIsOn(true);
-            SelectionChanged?.Invoke(toggle);
+            _selectedToggleState.Value = toggle;
         }
 
         public void ClearSelection()
@@ -55,7 +58,7 @@ namespace RefinedUGUI
             var previous = _selectedToggle;
             _selectedToggle = null;
             previous.ApplyIsOn(false);
-            SelectionChanged?.Invoke(null);
+            _selectedToggleState.Value = null;
         }
 
         internal void Register(RefinedToggle toggle)
@@ -79,8 +82,15 @@ namespace RefinedUGUI
             if (_selectedToggle == toggle)
             {
                 _selectedToggle = null;
-                SelectionChanged?.Invoke(null);
+                _selectedToggleState.Value = null;
             }
         }
+
+#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
+        private void OnDestroy()
+        {
+            _selectedToggleState.Dispose();
+        }
+#pragma warning restore UNT0021
     }
 }

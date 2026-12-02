@@ -1,3 +1,4 @@
+using R3;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -19,6 +20,8 @@ namespace RefinedUGUI
         [SerializeField]
         private Animator _animator;
 
+        private readonly CompositeDisposable _subscriptions = new();
+
 #pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
         private void Awake()
         {
@@ -37,12 +40,12 @@ namespace RefinedUGUI
             if (_pressable == null)
                 return;
 
-            _pressable.Pressed += OnPressed;
-            _pressable.Released += OnReleased;
-            _pressable.Clicked += OnClicked;
-            _pressable.Entered += OnEntered;
-            _pressable.Exited += OnExited;
-            _pressable.FocusChanged += OnFocusChanged;
+            _pressable.Pressed.Subscribe(OnPressed).AddTo(_subscriptions);
+            _pressable.Released.Subscribe(OnReleased).AddTo(_subscriptions);
+            _pressable.Clicked.Subscribe(OnClicked).AddTo(_subscriptions);
+            _pressable.Entered.Subscribe(OnEntered).AddTo(_subscriptions);
+            _pressable.Exited.Subscribe(OnExited).AddTo(_subscriptions);
+            _pressable.FocusChanged.Subscribe(OnFocusChanged).AddTo(_subscriptions);
         }
 #pragma warning restore UNT0021
 
@@ -52,12 +55,7 @@ namespace RefinedUGUI
             if (_pressable == null)
                 return;
 
-            _pressable.Pressed -= OnPressed;
-            _pressable.Released -= OnReleased;
-            _pressable.Clicked -= OnClicked;
-            _pressable.Entered -= OnEntered;
-            _pressable.Exited -= OnExited;
-            _pressable.FocusChanged -= OnFocusChanged;
+            _subscriptions.Clear();
         }
 #pragma warning restore UNT0021
 

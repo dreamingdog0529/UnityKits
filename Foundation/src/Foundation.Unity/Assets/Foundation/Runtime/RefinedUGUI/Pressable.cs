@@ -1,5 +1,5 @@
-using System;
 using System.Collections.Generic;
+using R3;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -12,21 +12,33 @@ namespace RefinedUGUI
         [SerializeField]
         private FocusNavigation _navigation;
 
-        public event Action<PointerEventData> Pressed;
+        private readonly Subject<PointerEventData> _pressed = new();
 
-        public event Action<PointerEventData> Released;
+        private readonly Subject<PointerEventData> _released = new();
 
-        public event Action<PointerEventData> Clicked;
+        private readonly Subject<PointerEventData> _clicked = new();
 
-        public event Action<PointerEventData> Entered;
+        private readonly Subject<PointerEventData> _entered = new();
 
-        public event Action<PointerEventData> Exited;
+        private readonly Subject<PointerEventData> _exited = new();
 
-        public event Action<bool> InteractableStateChanged;
+        private readonly Subject<bool> _focusChanged = new();
 
-        public event Action<bool> FocusChanged;
+        private readonly Subject<BaseEventData> _cancelled = new();
 
-        public event Action<BaseEventData> Cancelled;
+        public Observable<PointerEventData> Pressed => _pressed;
+
+        public Observable<PointerEventData> Released => _released;
+
+        public Observable<PointerEventData> Clicked => _clicked;
+
+        public Observable<PointerEventData> Entered => _entered;
+
+        public Observable<PointerEventData> Exited => _exited;
+
+        public Observable<bool> FocusChanged => _focusChanged;
+
+        public Observable<BaseEventData> Cancelled => _cancelled;
 
         public bool IsPressing { get; private set; }
 
@@ -46,37 +58,37 @@ namespace RefinedUGUI
 
         protected virtual void OnPressed(PointerEventData eventData)
         {
-            Pressed?.Invoke(eventData);
+            _pressed.OnNext(eventData);
         }
 
         protected virtual void OnReleased(PointerEventData eventData)
         {
-            Released?.Invoke(eventData);
+            _released.OnNext(eventData);
         }
 
         protected virtual void OnClicked(PointerEventData eventData)
         {
-            Clicked?.Invoke(eventData);
+            _clicked.OnNext(eventData);
         }
 
         protected virtual void OnEntered(PointerEventData eventData)
         {
-            Entered?.Invoke(eventData);
+            _entered.OnNext(eventData);
         }
 
         protected virtual void OnExited(PointerEventData eventData)
         {
-            Exited?.Invoke(eventData);
+            _exited.OnNext(eventData);
         }
 
         protected virtual void OnFocusChanged(bool isFocused)
         {
-            FocusChanged?.Invoke(isFocused);
+            _focusChanged.OnNext(isFocused);
         }
 
         protected virtual void OnCancelled(BaseEventData eventData)
         {
-            Cancelled?.Invoke(eventData);
+            _cancelled.OnNext(eventData);
         }
 
         public void PerformClick()
@@ -100,8 +112,18 @@ namespace RefinedUGUI
                 CancelPress();
                 ReleaseFocus();
             }
+        }
 
-            InteractableStateChanged?.Invoke(isInteractable);
+        protected override void OnDestroy()
+        {
+            _pressed.Dispose();
+            _released.Dispose();
+            _clicked.Dispose();
+            _entered.Dispose();
+            _exited.Dispose();
+            _focusChanged.Dispose();
+            _cancelled.Dispose();
+            base.OnDestroy();
         }
 
         protected override void OnInputBlockedChanged(bool isInputBlocked)

@@ -1,4 +1,4 @@
-using System;
+using R3;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -37,7 +37,9 @@ namespace RefinedUGUI
 
         private float _dragOffset;
 
-        public event Action<float> ValueChanged;
+        private readonly ReactiveProperty<float> _valueState = new(0f);
+
+        public ReadOnlyReactiveProperty<float> ValueState => _valueState;
 
         public RectTransform FillRect
         {
@@ -122,12 +124,13 @@ namespace RefinedUGUI
 
         protected virtual void OnValueChanged(float value)
         {
-            ValueChanged?.Invoke(value);
+            _valueState.Value = value;
         }
 
         protected override void Awake()
         {
             base.Awake();
+            _valueState.Value = _value;
             UpdateVisuals();
         }
 
@@ -135,7 +138,14 @@ namespace RefinedUGUI
         {
             base.OnValidate();
             _value = ClampValue(_value);
+            _valueState.Value = _value;
             UpdateVisuals();
+        }
+
+        protected override void OnDestroy()
+        {
+            _valueState.Dispose();
+            base.OnDestroy();
         }
 
         protected override void OnPointerDown(PointerEventData eventData)

@@ -1,6 +1,7 @@
 #if REFINEDUGUI_SUPPORT_SIGNALROUTER
 using System;
 using System.Collections.Generic;
+using R3;
 using SignalRouter.Adapter.Unity;
 
 namespace RefinedUGUI.SignalRouter
@@ -26,9 +27,8 @@ namespace RefinedUGUI.SignalRouter
 
             var control = new PressableControl(id, target, label);
             var binding = new Binding(this, control);
-            Action<bool> onStateChanged = _ => binding.Refresh();
-            target.InteractableStateChanged += onStateChanged;
-            binding.Track(_catalog.Register(control), () => target.InteractableStateChanged -= onStateChanged);
+            var stateSubscription = target.IsInteractableInHierarchyState.Skip(1).Subscribe(_ => binding.Refresh());
+            binding.Track(_catalog.Register(control), stateSubscription.Dispose);
             _bindings.Add(binding);
             return binding;
         }
@@ -43,14 +43,12 @@ namespace RefinedUGUI.SignalRouter
 
             var control = new ToggleControl(id, target, label);
             var binding = new Binding(this, control);
-            Action<bool> onIsOnChanged = _ => binding.Refresh();
-            Action<bool> onStateChanged = _ => binding.Refresh();
-            target.IsOnChanged += onIsOnChanged;
-            target.InteractableStateChanged += onStateChanged;
+            var isOnSubscription = target.IsOnState.Skip(1).Subscribe(_ => binding.Refresh());
+            var stateSubscription = target.IsInteractableInHierarchyState.Skip(1).Subscribe(_ => binding.Refresh());
             binding.Track(_catalog.Register(control), () =>
             {
-                target.IsOnChanged -= onIsOnChanged;
-                target.InteractableStateChanged -= onStateChanged;
+                isOnSubscription.Dispose();
+                stateSubscription.Dispose();
             });
             _toggleIds.Add(target, id);
             _bindings.Add(binding);
@@ -66,14 +64,12 @@ namespace RefinedUGUI.SignalRouter
 
             var control = new SliderControl(id, target, label);
             var binding = new Binding(this, control);
-            Action<float> onValueChanged = _ => binding.Refresh();
-            Action<bool> onStateChanged = _ => binding.Refresh();
-            target.ValueChanged += onValueChanged;
-            target.InteractableStateChanged += onStateChanged;
+            var valueSubscription = target.ValueState.Skip(1).Subscribe(_ => binding.Refresh());
+            var stateSubscription = target.IsInteractableInHierarchyState.Skip(1).Subscribe(_ => binding.Refresh());
             binding.Track(_catalog.Register(control), () =>
             {
-                target.ValueChanged -= onValueChanged;
-                target.InteractableStateChanged -= onStateChanged;
+                valueSubscription.Dispose();
+                stateSubscription.Dispose();
             });
             _bindings.Add(binding);
             return binding;
@@ -91,9 +87,8 @@ namespace RefinedUGUI.SignalRouter
 
             var control = new ToggleGroupControl(id, target, label, ResolveToggleId);
             var binding = new Binding(this, control);
-            Action<RefinedToggle> onSelectionChanged = _ => binding.Refresh();
-            target.SelectionChanged += onSelectionChanged;
-            binding.Track(_catalog.Register(control), () => target.SelectionChanged -= onSelectionChanged);
+            var selectionSubscription = target.SelectedToggleState.Skip(1).Subscribe(_ => binding.Refresh());
+            binding.Track(_catalog.Register(control), selectionSubscription.Dispose);
             _groupControls.Add(target, control);
             _bindings.Add(binding);
             return binding;

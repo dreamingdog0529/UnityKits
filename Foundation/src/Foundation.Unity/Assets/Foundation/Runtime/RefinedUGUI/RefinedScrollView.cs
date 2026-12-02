@@ -1,4 +1,5 @@
 using System;
+using R3;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -75,7 +76,13 @@ namespace RefinedUGUI
 
         private bool _endedByPointerUp;
 
-        public event Action<Vector2> ScrollPositionChanged;
+        private readonly ReactiveProperty<Vector2> _normalizedPositionState = new(new Vector2(0f, 1f));
+
+        private IDisposable _horizontalScrollbarSubscription;
+
+        private IDisposable _verticalScrollbarSubscription;
+
+        public ReadOnlyReactiveProperty<Vector2> NormalizedPositionState => _normalizedPositionState;
 
         public RectTransform Viewport
         {
@@ -191,14 +198,15 @@ namespace RefinedUGUI
 
                 if (_horizontalScrollbar != null)
                 {
-                    _horizontalScrollbar.ValueChanged -= OnHorizontalScrollbarValueChanged;
+                    _horizontalScrollbarSubscription?.Dispose();
+                    _horizontalScrollbarSubscription = null;
                 }
 
                 _horizontalScrollbar = value;
 
                 if (_horizontalScrollbar != null)
                 {
-                    _horizontalScrollbar.ValueChanged += OnHorizontalScrollbarValueChanged;
+                    _horizontalScrollbarSubscription = _horizontalScrollbar.ValueState.Skip(1).Subscribe(OnHorizontalScrollbarValueChanged);
                 }
 
                 ApplyScroll();
@@ -215,14 +223,15 @@ namespace RefinedUGUI
 
                 if (_verticalScrollbar != null)
                 {
-                    _verticalScrollbar.ValueChanged -= OnVerticalScrollbarValueChanged;
+                    _verticalScrollbarSubscription?.Dispose();
+                    _verticalScrollbarSubscription = null;
                 }
 
                 _verticalScrollbar = value;
 
                 if (_verticalScrollbar != null)
                 {
-                    _verticalScrollbar.ValueChanged += OnVerticalScrollbarValueChanged;
+                    _verticalScrollbarSubscription = _verticalScrollbar.ValueState.Skip(1).Subscribe(OnVerticalScrollbarValueChanged);
                 }
 
                 ApplyScroll();
@@ -256,7 +265,7 @@ namespace RefinedUGUI
 
         protected virtual void OnScrollPositionChanged(Vector2 normalizedPosition)
         {
-            ScrollPositionChanged?.Invoke(normalizedPosition);
+            _normalizedPositionState.Value = normalizedPosition;
         }
 
         protected override void Awake()
@@ -270,12 +279,12 @@ namespace RefinedUGUI
 
             if (_horizontalScrollbar != null)
             {
-                _horizontalScrollbar.ValueChanged += OnHorizontalScrollbarValueChanged;
+                _horizontalScrollbarSubscription = _horizontalScrollbar.ValueState.Skip(1).Subscribe(OnHorizontalScrollbarValueChanged);
             }
 
             if (_verticalScrollbar != null)
             {
-                _verticalScrollbar.ValueChanged += OnVerticalScrollbarValueChanged;
+                _verticalScrollbarSubscription = _verticalScrollbar.ValueState.Skip(1).Subscribe(OnVerticalScrollbarValueChanged);
             }
 
             _lastStepOffset = _scrollOffset;
@@ -294,20 +303,15 @@ namespace RefinedUGUI
             ApplyScroll();
         }
 
-#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
-        private void OnDestroy()
+        protected override void OnDestroy()
         {
-            if (_horizontalScrollbar != null)
-            {
-                _horizontalScrollbar.ValueChanged -= OnHorizontalScrollbarValueChanged;
-            }
-
-            if (_verticalScrollbar != null)
-            {
-                _verticalScrollbar.ValueChanged -= OnVerticalScrollbarValueChanged;
-            }
+            _horizontalScrollbarSubscription?.Dispose();
+            _horizontalScrollbarSubscription = null;
+            _verticalScrollbarSubscription?.Dispose();
+            _verticalScrollbarSubscription = null;
+            _normalizedPositionState.Dispose();
+            base.OnDestroy();
         }
-#pragma warning restore UNT0021
 
 #pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
         private void LateUpdate()

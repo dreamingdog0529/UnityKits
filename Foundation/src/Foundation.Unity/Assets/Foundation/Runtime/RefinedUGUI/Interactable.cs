@@ -1,3 +1,4 @@
+using R3;
 using UnityEngine;
 
 namespace RefinedUGUI
@@ -11,6 +12,8 @@ namespace RefinedUGUI
 
         private bool _isInputBlockedInHierarchy;
 
+        private readonly ReactiveProperty<bool> _isInteractableInHierarchyState = new(true);
+
         public bool IsInteractable
         {
             get => _isInteractable;
@@ -20,6 +23,8 @@ namespace RefinedUGUI
         public bool IsInteractableInHierarchy => _isInteractable && _isInteractableInHierarchy;
 
         public bool IsInputBlockedInHierarchy => _isInputBlockedInHierarchy;
+
+        public ReadOnlyReactiveProperty<bool> IsInteractableInHierarchyState => _isInteractableInHierarchyState;
 
         protected abstract void OnInteractionStateChanged(bool isInteractable);
 
@@ -33,7 +38,7 @@ namespace RefinedUGUI
 
             if (_isInteractableInHierarchy)
             {
-                OnInteractionStateChanged(IsInteractableInHierarchy);
+                NotifyInteractionStateChanged();
             }
         }
 
@@ -47,7 +52,7 @@ namespace RefinedUGUI
 
                 if (_isInteractable)
                 {
-                    OnInteractionStateChanged(IsInteractableInHierarchy);
+                    NotifyInteractionStateChanged();
                 }
             }
 
@@ -71,6 +76,17 @@ namespace RefinedUGUI
 
         protected virtual void OnValidate()
         {
+            NotifyInteractionStateChanged();
+        }
+
+        protected virtual void OnDestroy()
+        {
+            _isInteractableInHierarchyState.Dispose();
+        }
+
+        private void NotifyInteractionStateChanged()
+        {
+            _isInteractableInHierarchyState.Value = IsInteractableInHierarchy;
             OnInteractionStateChanged(IsInteractableInHierarchy);
         }
     }

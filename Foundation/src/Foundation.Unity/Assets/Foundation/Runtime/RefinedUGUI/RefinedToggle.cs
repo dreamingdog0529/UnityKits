@@ -1,4 +1,4 @@
-using System;
+using R3;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -12,7 +12,9 @@ namespace RefinedUGUI
         [SerializeField]
         private RefinedToggleGroup _group;
 
-        public event Action<bool> IsOnChanged;
+        private readonly ReactiveProperty<bool> _isOnState = new(false);
+
+        public ReadOnlyReactiveProperty<bool> IsOnState => _isOnState;
 
         public bool IsOn
         {
@@ -67,7 +69,7 @@ namespace RefinedUGUI
 
         protected virtual void OnIsOnChanged(bool isOn)
         {
-            IsOnChanged?.Invoke(isOn);
+            _isOnState.Value = isOn;
         }
 
         internal void ApplyIsOn(bool isOn)
@@ -102,6 +104,7 @@ namespace RefinedUGUI
         protected override void Awake()
         {
             base.Awake();
+            _isOnState.Value = _isOn;
 
             if (_group != null)
             {
@@ -109,14 +112,15 @@ namespace RefinedUGUI
             }
         }
 
-#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
-        private void OnDestroy()
+        protected override void OnDestroy()
         {
             if (_group != null)
             {
                 _group.Unregister(this);
             }
+
+            _isOnState.Dispose();
+            base.OnDestroy();
         }
-#pragma warning restore UNT0021
     }
 }
