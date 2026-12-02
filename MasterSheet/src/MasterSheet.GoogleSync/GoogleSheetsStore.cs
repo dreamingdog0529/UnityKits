@@ -132,7 +132,6 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
             var cells = new List<CellValue>(schema.Columns.Count);
             foreach (var column in schema.Columns)
             {
-                // 今のヘッダーラベルを優先します。なければ、0.6 より前のテンプレート向けに C# の名前を使います。
                 if (indexByHeader.TryGetValue(column.HeaderLabel, out var idx) || indexByHeader.TryGetValue(column.Name, out idx))
                 {
                     cells.Add(row[idx]);
@@ -149,7 +148,6 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
         return result;
     }
 
-    // 書式なし値では日付セルがシリアル値 (数値) で届くため、新スキーマで DateTime になる列だけ日付へ戻します。
     static List<IList<object>> ConvertSerialDates(IList<IList<object>> raw, MasterSchema schema)
     {
         if (raw.Count == 0)

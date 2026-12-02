@@ -61,7 +61,6 @@ public sealed class SchemaHeaderDiff
             throw new ArgumentNullException(nameof(expectedHeaders));
         }
 
-        // スプレッドシートがよく残す、末尾の空っぽなヘッダーのセルを取り除きます。
         var actual = actualHeaders.ToList();
         while (actual.Count > 0 && string.IsNullOrWhiteSpace(actual[actual.Count - 1]))
         {

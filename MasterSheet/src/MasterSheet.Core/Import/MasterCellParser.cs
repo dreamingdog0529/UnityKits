@@ -63,7 +63,6 @@ public static class MasterCellParser
         return true;
     }
 
-    // 一意性・参照チェック用に、セルテキストをパース後の値へ寄せる。パースできない値はトリム済みテキストのまま比べる。
     internal static bool TryNormalizeForComparison(MasterColumn column, string? rawText, out object? normalized)
     {
         normalized = null;

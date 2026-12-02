@@ -19,13 +19,6 @@ namespace MasterSheet.Unity.Editor
         internal void SetSpreadsheetId(string spreadsheetId) => _spreadsheetId = spreadsheetId;
     }
 
-    /// <summary>
-    /// Import settings. The fields here are not secret and may be committed, but the client secret file
-    /// that <see cref="OAuthClientSecretPath"/> points to must live under UserSettings/ (gitignored) and
-    /// never be committed. Service accounts have no Drive storage of their own, so authentication uses an
-    /// OAuth desktop client's browser consent flow as a real user (consent is required once; the token is
-    /// cached and reused afterward).
-    /// </summary>
     [CreateAssetMenu(fileName = "GoogleSheetsMasterDataImportSettings", menuName = "MasterSheet/Google Sheets Import Settings")]
     public sealed class MasterDataImportSettings : ScriptableObject
     {

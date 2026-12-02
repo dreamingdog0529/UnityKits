@@ -122,7 +122,6 @@ public sealed class CsvMasterSheetStore : IMasterSheetStore
             var cells = new List<CellValue>(schema.Columns.Count);
             foreach (var column in schema.Columns)
             {
-                // 今のヘッダーラベルを優先します。なければ、0.6 より前のテンプレート向けに C# の名前を使います。
                 if (indexByHeader.TryGetValue(column.HeaderLabel, out var idx) || indexByHeader.TryGetValue(column.Name, out idx))
                 {
                     cells.Add(row[idx]);

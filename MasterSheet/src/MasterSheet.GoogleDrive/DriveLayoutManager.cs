@@ -33,7 +33,7 @@ public sealed class DriveLayoutManager
         if (info.IsTrashed)
         {
             // ゴミ箱から戻そうとすると、編集権限がある人でも Forbidden が返ってくることがあるので
-            // （実際に起きたことがあります）、元に戻すのではなく代わりを新しく作ります。
+            // （実際に起きたことがある）、元に戻すのではなく代わりを新しく作る。
             var newSpreadsheetId = await _driveService.CreateSpreadsheetAsync(namespaceFolderId, namespaceName, cancellationToken);
             return (newSpreadsheetId, true, false);
         }

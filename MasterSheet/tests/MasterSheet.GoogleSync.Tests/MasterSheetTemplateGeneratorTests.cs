@@ -546,9 +546,9 @@ public class MasterSheetTemplateGeneratorTests
     }
 }
 
-// トップレベルに置いています。このプロジェクトでは推移的に有効になっている MasterMemory の
+// トップレベルに置いている。このプロジェクトでは推移的に有効になっている MasterMemory の
 // ソースジェネレータが、テストクラスの中に入れ子になった [MemoryTable] 型を解決したり
-// 参照したりできないためです（MasterSheet.Core.Tests でも同じ制約がありました）。
+// 参照したりできないためである（MasterSheet.Core.Tests でも同じ制約がある）。
 [MemoryTable("ref_parent_master")]
 public class ReferenceParentFixture
 {

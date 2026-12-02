@@ -57,8 +57,6 @@ namespace MasterSheet.Unity.Editor
 
                     if (wasRecreatedBecauseSourceMissing)
                     {
-                        // Fully deleted (not just trashed) — unlike the trash fallback, this state change
-                        // is easy to miss, so it's logged as a warning separate from the success dialog.
                         Debug.LogWarning($"[MasterSheet] The spreadsheet (ID: {entry.SpreadsheetId}) for namespace '{entry.NamespaceName}' " + "was not found (it may have been permanently deleted). Recreated it as a new empty spreadsheet.");
                     }
 
@@ -85,8 +83,6 @@ namespace MasterSheet.Unity.Editor
 
                 if (wasNewlyCreatedSpreadsheet)
                 {
-                    // A newly created spreadsheet still has Google's auto-generated default sheet
-                    // (e.g. "Sheet1"); remove it after the table sheets above have been added.
                     await MasterSheetTemplateGenerator.RemoveEmptyDefaultSheetsAsync(authOptions, placedSpreadsheetId, cancellationToken);
                 }
 

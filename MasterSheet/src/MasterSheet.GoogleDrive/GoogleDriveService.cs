@@ -74,8 +74,6 @@ public sealed class GoogleDriveService : IDriveService
     public async Task<bool> IsInFolderAsync(string fileId, string folderId, CancellationToken cancellationToken)
     {
         var (parents, trashed) = await GetParentsAndTrashedAsync(fileId, cancellationToken);
-        // ゴミ箱に入ったファイルは親フォルダの情報が残ったままですが、フォルダには表示されません。なのでここでは
-        // 「置かれている」とは数えません。
         return !trashed && parents.Contains(folderId);
     }
 

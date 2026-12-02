@@ -6,12 +6,6 @@ using MasterSheet.Core;
 
 namespace MasterSheet.GoogleSync;
 
-/// <summary>
-/// スキーマのメタデータから、Sheets のデータ検証ルールを作ります。
-/// 本物のデータ検証ルールが付くのは UI の種類（OneOfList のドロップダウンと Boolean のチェックボックス）だけです。
-/// ほかの種類は条件付き書式で対応します（<see cref="SheetConditionalFormatBuilder"/> を見てください）。
-/// UI でない検証でヒントがある場合は、InputMessage だけのために、必ず通る CUSTOM_FORMULA(=TRUE) のルールを付けます。
-/// </summary>
 public static class SheetDataValidationBuilder
 {
     public static IReadOnlyList<Request> BuildRequests(MasterSchema schema, int sheetId, int? endDataRowIndexExclusive = null, IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null) => BuildRequests(schema.ToFieldMetadata(), sheetId, endDataRowIndexExclusive, schemasByTableName);
@@ -110,10 +104,10 @@ public static class SheetDataValidationBuilder
             };
         }
 
-        // Reference の場合: 参照先テーブル自身のタブにある主キー列の範囲をもとにしたドロップダウンにします。
-        // こうすると、参照先マスターの行が変わっても選択肢が連動します（OneOfList の固定の
-        // 選択肢とは違います）。ONE_OF_RANGE の userEnteredValue は数式でないといけないことは、実際の API で確認済みです。
-        // つまり先頭に「=」が要ります。「=」なしの A1 範囲や引用符付きのものは 400 エラーで断られます。
+        // Reference の場合: 参照先テーブル自身のタブにある主キー列の範囲をもとにしたドロップダウンにする。
+        // こうすると、参照先マスターの行が変わっても選択肢が連動する（OneOfList の固定の
+        // 選択肢とは違う）。ONE_OF_RANGE の userEnteredValue は数式でないといけないことは、実際の API で確認済み。
+        // つまり先頭に「=」が要る。「=」なしの A1 範囲や引用符付きのものは 400 エラーで断られる。
         if (schemasByTableName == null)
         {
             throw new ArgumentException("Reference validation requires schemasByTableName (the set of tables being synced together).", nameof(schemasByTableName));

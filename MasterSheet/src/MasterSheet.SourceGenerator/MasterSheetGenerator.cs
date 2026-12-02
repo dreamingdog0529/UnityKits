@@ -281,7 +281,6 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
             sources.Add($"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.CustomRegex, pattern: {ToLiteral(pattern)})");
         }
 
-        // Emit の方で hasInvalidReference のチェックを先に済ませているので、ここで失敗することはありません。
         TryGetMasterReference(prop, out var referencedType, out _, out _);
         if (referencedType != null)
         {

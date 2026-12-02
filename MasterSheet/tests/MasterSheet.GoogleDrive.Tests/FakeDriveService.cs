@@ -18,12 +18,8 @@ public sealed class FakeDriveService : IDriveService
     public int CopyFileCallCount { get; private set; }
     public int MoveFileCallCount { get; private set; }
 
-    // true にすると、MoveFileAsync が呼ばれた記録だけ残して、ノードの親は実際には変えません。
-    // Drive の移動が、こっそり反映されない場合の再現です。
     public bool SimulateSilentMoveFailure { get; set; }
 
-    // true にすると、CopyFileAsync が呼ばれた記録だけ残して、コピー先のノードは実際には追加しません。
-    // Drive のコピーが、こっそり反映されない場合の再現です。
     public bool SimulateSilentCopyFailure { get; set; }
 
     public string SeedFolder(string? parentId, string name)

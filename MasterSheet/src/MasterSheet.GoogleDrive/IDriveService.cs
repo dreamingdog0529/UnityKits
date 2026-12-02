@@ -20,8 +20,6 @@ public interface IDriveService
 
     Task<bool> IsInFolderAsync(string fileId, string folderId, CancellationToken cancellationToken);
 
-    // 調べもの用です。ファイルがゴミ箱に入っている間も親の情報は変わらないので、呼び出し側はこれで
-    // 「親は合っているのにフォルダに見えない」状態と、本当の移動とを見分けられます。
     Task<DriveFileInfo> GetFileInfoAsync(string fileId, CancellationToken cancellationToken);
 
     Task MoveFileAsync(string fileId, string destinationFolderId, CancellationToken cancellationToken);

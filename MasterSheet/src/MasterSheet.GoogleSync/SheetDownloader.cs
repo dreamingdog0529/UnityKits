@@ -24,7 +24,6 @@ public static class SheetDownloader
         return SheetTable.FromRawRows(schema.TableName, ConvertSerialDates(raw, schema));
     }
 
-    // 書式なし値では日付セルがシリアル値 (数値) で届くため、DateTime 列だけ日付へ戻す。
     static List<IList<object>> ConvertSerialDates(IList<IList<object>> raw, MasterSchema schema)
     {
         var result = new List<IList<object>>(raw.Count);

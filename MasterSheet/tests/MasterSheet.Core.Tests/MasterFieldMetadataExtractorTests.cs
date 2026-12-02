@@ -274,10 +274,10 @@ public class MasterFieldMetadataExtractorTests
         Assert.Throws<ArgumentException>(() => MasterFieldMetadataExtractor.Extract(typeof(RecordReferencingNonMemoryTable), new[] { nameof(RecordReferencingNonMemoryTable.TargetId) }));
     }
 
-    // [PrimaryKey] が1つもない [MemoryTable] レコードは、コンパイルできるコードとしては作れません。
+    // [PrimaryKey] が1つもない [MemoryTable] レコードは、コンパイルできるコードとしては作れない。
     // この抽出側の「主キーはちょうど1つ」というチェックが動く前に、MasterMemory 自身の
-    // ソースジェネレータがビルドを失敗させてしまう（MAM001）ためです。なので、その分岐は
-    // 念のための防御として置いてあって、ここでは単独でテストできません。
+    // ソースジェネレータがビルドを失敗させてしまう（MAM001）ためである。その分岐は
+    // 念のための防御として置いてあり、ここでは単独でテストできない。
 
     [Test]
     public void Extract_MasterReferenceTargetingRecordWithTwoPrimaryKeys_Throws()
@@ -452,8 +452,8 @@ public class MasterFieldMetadataExtractorTests
 }
 
 // 上の異常系テストで使う、[MasterReference] の参照先で [MemoryTable] が付いた型は、
-// トップレベルに置く必要があります。MasterMemory と MasterSheet のソースジェネレータが、
-// 入れ子になった [MemoryTable] 付きの型を解決したり参照したりできないためです。
+// トップレベルに置く必要がある。MasterMemory と MasterSheet のソースジェネレータが、
+// 入れ子になった [MemoryTable] 付きの型を解決したり参照したりできないためである。
 [MemoryTable("target_two_pk"), MessagePackObject(true)]
 public record TargetWithTwoPrimaryKeys
 {

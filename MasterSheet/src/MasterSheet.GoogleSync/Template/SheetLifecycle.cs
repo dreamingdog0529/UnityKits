@@ -41,7 +41,6 @@ public static class SheetLifecycle
             };
             await sheets.BatchUpdateAsync(spreadsheetId, clearFormats, cancellationToken).ConfigureAwait(false);
 
-            // いったん名前を変えておいて、Create が元の名前で作り直せるようにします。
             var rename = new BatchUpdateSpreadsheetRequest
             {
                 Requests = new List<Request>

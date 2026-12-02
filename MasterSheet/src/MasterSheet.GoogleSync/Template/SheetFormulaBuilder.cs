@@ -50,9 +50,9 @@ public static class SheetFormulaBuilder
         }
     }
 
-    // 空白チェックでは ISBLANK ではなく `cell=""` を使います。貼り付けられた空白は空文字列に
-    // なって、ISBLANK はそれに FALSE を返すからです。空白でないことの違反チェックは、いつも
-    // `cell<>""` で守ります。空のセルは数値の比較では 0 として扱われてしまうからです。
+    // 空白チェックでは ISBLANK ではなく `cell=""` を使う。貼り付けられた空白は空文字列に
+    // なって、ISBLANK はそれに FALSE を返すからである。空白でないことの違反チェックは、いつも
+    // `cell<>""` で守る。空のセルは数値の比較では 0 として扱われてしまうからである。
     public static string BuildViolationFormula(MasterFieldValidation validation, int columnIndex, int startDataRowIndex, int endDataRowIndex, int? primaryKeyColumnIndex, IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null)
     {
         var startRowNumber = startDataRowIndex + 1;

@@ -112,8 +112,8 @@ static class Program
     }
 
     /// <summary>
-    /// CLI からはゲーム側のレコード型が見えないので、ヘッダーを扱うためだけに、文字列の列だけでスキーマを作っています。
-    /// 型付きの取り込みチェックは、アプリ側のコードで MasterSchemaFactory や生成されたヘルパーを使って行います。
+    /// CLI からはゲーム側のレコード型が見えないので、ヘッダーを扱うためだけに、文字列の列だけでスキーマを作る。
+    /// 型付きの取り込みチェックは、アプリ側のコードで MasterSchemaFactory や生成されたヘルパーを使って行う。
     /// </summary>
     static MasterSchema BuildLightweightSchema(string tableName, string[] columns)
     {

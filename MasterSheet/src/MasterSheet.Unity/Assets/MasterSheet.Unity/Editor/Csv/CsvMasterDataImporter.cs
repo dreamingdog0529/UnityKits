@@ -58,11 +58,6 @@ namespace MasterSheet.Unity.Editor.Csv
 
         public static MasterSchema? FindSchema(IMasterTableRegistryProvider tableRegistry, string tableName) => tableRegistry.GetRegistriesByNamespace().Values.SelectMany(registry => registry.Bindings).Select(binding => binding.Schema).FirstOrDefault(schema => schema.TableName == tableName);
 
-        /// <summary>
-        /// Best-effort 1-based character column for <see cref="UnityEditorInternal.InternalEditorUtility.OpenFileAtLineExternal"/>.
-        /// Re-reads the reported line and sums escaped field widths ahead of the target column; falls back
-        /// to column 1 for row/header-level problems or if the file changed since validation.
-        /// </summary>
         public static int ComputeColumnOffset(string path, int lineNumber, MasterSchema schema, string columnName)
         {
             var columnIndex = -1;

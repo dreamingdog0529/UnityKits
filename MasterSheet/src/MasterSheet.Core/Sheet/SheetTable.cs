@@ -85,7 +85,6 @@ public sealed class SheetTable
         return new SheetTable(sheetName, headers, rows);
     }
 
-    // Sheets の書式なし値など、文字列以外で届いたセルをパーサ前提の不変形式テキストへ寄せる。
     static string? ToCellText(object? cell) =>
         cell switch
         {
