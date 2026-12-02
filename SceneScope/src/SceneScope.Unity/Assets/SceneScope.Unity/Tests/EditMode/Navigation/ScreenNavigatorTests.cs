@@ -215,7 +215,7 @@ namespace SceneScope.Navigation.Tests.EditMode
                 {
                     builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA));
                     builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB, presentationB));
-                    builder.Register<RouteC>(RouteEntryOperations.Replace, LowerPresentationPolicy.Modal, Factory(handlerC, presentationC));
+                    builder.Register<RouteC>(RouteEntryOperations.Replace, LowerPresentationPolicy.Preserve, Factory(handlerC, presentationC));
                 })
             );
 
@@ -462,41 +462,6 @@ namespace SceneScope.Navigation.Tests.EditMode
             Assert.AreSame(routeB, navigator.Current);
             Assert.AreEqual(1, handlerB.Activations.Count);
             Assert.IsFalse(navigator.IsTransitioning);
-        }
-
-        [Test]
-        public void Push_Modal_AlwaysKeepsBoundaryOnLowerScreen()
-        {
-            var handlerA = new FakeScreenHandler<RouteA>("A", _log);
-            var presentationA = new FakePresentation("A", _log);
-            var handlerB = new FakeScreenHandler<RouteB>("B", _log);
-            var presentationB = new FakePresentation("B", _log);
-            var navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA));
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Modal, Factory(handlerB, presentationB));
-                })
-            );
-
-            Run(navigator.PushAsync(new RouteA()));
-            _log.Clear();
-            Run(navigator.PushAsync(new RouteB()));
-
-            AssertEvents("A.Deactivate", "A.Capture", "A.Boundary(True)", "B.Initialize", "B.Prepare", "B.Show", "B.Activate");
-            Assert.IsTrue(presentationA.Shown);
-            Assert.IsTrue(presentationA.Boundary);
-            Assert.AreEqual(0, handlerA.TerminateCount);
-            Assert.AreEqual(2, navigator.Depth);
-
-            _log.Clear();
-            Run(navigator.BackAsync());
-
-            AssertEvents("B.Deactivate", "B.Capture", "B.Hide", "B.Terminate", "A.Boundary(False)", "A.Activate");
-            Assert.IsTrue(presentationA.Shown);
-            Assert.IsFalse(presentationA.Boundary);
-            Assert.AreEqual(1, handlerA.InitializeCount);
-            Assert.AreEqual(1, navigator.Depth);
         }
 
         [Test]

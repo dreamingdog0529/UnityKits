@@ -175,6 +175,35 @@ namespace SceneScope.Tests.EditMode
         }
 
         [Test]
+        public void LoaderCancellation_LeavesGateUsableForLaterOperations()
+        {
+            var navigator = new SceneNavigator(new FailOnceCanceledLoader(_loader));
+
+            Assert.Throws<OperationCanceledException>(() => Run(navigator.ResetToAsync(_sceneA)));
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            Run(navigator.ResetToAsync(_sceneA, timeout.Token));
+
+            Assert.AreEqual(1, navigator.Depth);
+            Assert.AreSame(_sceneA, navigator.Current);
+        }
+
+        [Test]
+        public void LoaderCancellation_WithUncancelledCallerToken_LeavesGateUsableForLaterOperations()
+        {
+            var navigator = new SceneNavigator(new FailOnceCanceledLoader(_loader));
+            using var caller = new CancellationTokenSource();
+
+            Assert.Throws<OperationCanceledException>(() => Run(navigator.ResetToAsync(_sceneA, caller.Token)));
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            Run(navigator.ResetToAsync(_sceneA, timeout.Token));
+
+            Assert.AreEqual(1, navigator.Depth);
+            Assert.AreSame(_sceneA, navigator.Current);
+        }
+
+        [Test]
         public void LoadRace_DecidesOwnerExactlyOnce()
         {
             Run(_navigator.ResetToAsync(_sceneA));
@@ -205,6 +234,25 @@ namespace SceneScope.Tests.EditMode
         sealed class OperationCanceledLoader : ISceneLoader
         {
             public UniTask<ILoadedScene> LoadAsync(SceneReference scene, IInstaller paramInstaller, IProgress<float> progress) => UniTask.FromException<ILoadedScene>(new OperationCanceledException("Loader cancelled the load (injected)."));
+        }
+
+        sealed class FailOnceCanceledLoader : ISceneLoader
+        {
+            readonly ISceneLoader _inner;
+            bool _failed;
+
+            public FailOnceCanceledLoader(ISceneLoader inner) => _inner = inner;
+
+            public UniTask<ILoadedScene> LoadAsync(SceneReference scene, IInstaller paramInstaller, IProgress<float> progress)
+            {
+                if (!_failed)
+                {
+                    _failed = true;
+                    return UniTask.FromException<ILoadedScene>(new OperationCanceledException("Loader cancelled the load (injected)."));
+                }
+
+                return _inner.LoadAsync(scene, paramInstaller, progress);
+            }
         }
     }
 }

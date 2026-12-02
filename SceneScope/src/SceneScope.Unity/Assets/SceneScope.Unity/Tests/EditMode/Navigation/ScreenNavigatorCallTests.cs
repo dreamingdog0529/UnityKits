@@ -26,8 +26,8 @@ namespace SceneScope.Navigation.Tests.EditMode
                 ScreenCatalog.Build(builder =>
                 {
                     builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_handlerA, _presentationA)));
-                    builder.Register<ConfirmRoute>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Modal, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_confirmHandler, _confirmPresentation)));
-                    builder.Register<RouteB>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Modal, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new FakeScreenHandler<RouteB>("B", _log))));
+                    builder.Register<ConfirmRoute>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_confirmHandler, _confirmPresentation)));
+                    builder.Register<RouteB>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new FakeScreenHandler<RouteB>("B", _log))));
                 })
             );
 

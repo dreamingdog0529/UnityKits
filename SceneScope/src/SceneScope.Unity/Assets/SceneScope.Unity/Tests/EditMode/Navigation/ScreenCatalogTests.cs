@@ -54,7 +54,7 @@ namespace SceneScope.Navigation.Tests.EditMode
         public void Push_ResultRoute_Throws()
         {
             var confirmHandler = new FakeResultHandler<ConfirmRoute, bool>("Confirm", _log);
-            var catalog = ScreenCatalog.Build(builder => builder.Register<ConfirmRoute>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Modal, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(confirmHandler))));
+            var catalog = ScreenCatalog.Build(builder => builder.Register<ConfirmRoute>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(confirmHandler))));
             var navigator = new ScreenNavigator(catalog);
 
             Assert.Throws<InvalidOperationException>(() => Run(navigator.PushAsync(new ConfirmRoute())));

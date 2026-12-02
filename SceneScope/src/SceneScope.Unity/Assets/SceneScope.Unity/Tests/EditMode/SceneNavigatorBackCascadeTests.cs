@@ -69,7 +69,7 @@ namespace SceneScope.Tests.EditMode
                 {
                     builder.Register<ScreenRouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new PlainHandler<ScreenRouteA>())));
                     builder.Register<ScreenRouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(topHandler ?? new BackInputHandler<ScreenRouteB>())));
-                    builder.Register<ConfirmRoute>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Modal, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new ConfirmHandler())));
+                    builder.Register<ConfirmRoute>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new ConfirmHandler())));
                 })
             );
         }
