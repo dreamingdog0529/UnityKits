@@ -41,7 +41,6 @@ namespace EaseChain.Tests
                     });
             }
 
-            // Warm up JIT and engine internals on the same shape of work.
             for (int i = 0; i < 10; i++)
             {
                 TweenEngine.Update(0.016f);

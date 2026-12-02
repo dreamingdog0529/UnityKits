@@ -101,7 +101,6 @@ namespace EaseChain.Tests
             Assert.That(absoluteHandle.IsAlive, Is.True);
             Assert.That(relativeHandle.IsAlive, Is.True);
 
-            // An absolute claim also leaves a running relative tween alone.
             var third = new Recorder();
             TweenHandle thirdHandle = StartKeyed(third, target, 1);
             Assert.That(absoluteHandle.IsAlive, Is.False);
