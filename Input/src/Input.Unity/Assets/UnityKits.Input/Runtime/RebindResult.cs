@@ -3,23 +3,17 @@ using System;
 
 namespace UnityKits.Input
 {
-    /// <summary>対話的リバインドの結果種別</summary>
     public enum RebindStatus
     {
-        /// <summary>新しいバインディングが適用され、保存された</summary>
         Completed,
 
-        /// <summary>ESC や呼び出し側のキャンセルで取り消された。バインディングは変わらない</summary>
         Canceled,
 
-        /// <summary>他のバインディングと競合したため、元のバインディングに戻した</summary>
         Conflict,
 
-        /// <summary>対象バインディングのコントロールスキームで使えないデバイスの入力だったため、元のバインディングに戻した</summary>
         DeviceMismatch,
     }
 
-    /// <summary>対話的リバインドの結果</summary>
     public readonly struct RebindResult : IEquatable<RebindResult>
     {
         public RebindResult(RebindStatus status, string? newPath, InputBindingConflict? conflict)

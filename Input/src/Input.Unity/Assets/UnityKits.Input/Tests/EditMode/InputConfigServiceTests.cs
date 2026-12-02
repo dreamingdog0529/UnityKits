@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
+using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityKits.Input;
 
@@ -79,7 +80,6 @@ namespace UnityKits.Input.Tests
             Assert.That(jump.bindings[index].overridePath, Is.Null);
             Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
 
-            // 保存側にも反映されている（新しいアセットへ読み込むと既定のまま）
             var loadedMaster = new TestInputMaster();
             var loadedService = new InputConfigService(loadedMaster.Asset, store);
             loadedService.Load();
@@ -143,10 +143,71 @@ namespace UnityKits.Input.Tests
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
 
-            // Jump 自身のゲームパッド側バインディングと同じパスだが、グループが重ならないので競合にしない
             jump.ApplyBindingOverride(index, JumpGamepadPath);
 
             Assert.That(service.FindConflict(jump, index), Is.Null);
+        }
+
+        [Test]
+        public void FindConflict_CompositePart_IsDetected()
+        {
+            var master = new TestInputMaster();
+            var service = new InputConfigService(master.Asset, new FakeStore());
+            var jump = master.Player.Jump;
+            var index = FindBindingIndex(jump, JumpKeyboardPath);
+            jump.ApplyBindingOverride(index, "<Keyboard>/w");
+
+            var conflict = service.FindConflict(jump, index);
+
+            Assert.That(conflict, Is.Not.Null);
+            Assert.That(conflict!.Value.Action.name, Is.EqualTo("Move"));
+        }
+
+        [Test]
+        public void FindConflict_CompositeHeading_IsIgnored()
+        {
+            var master = new TestInputMaster();
+            var service = new InputConfigService(master.Asset, new FakeStore());
+            var jump = master.Player.Jump;
+            var index = FindBindingIndex(jump, JumpKeyboardPath);
+            jump.ApplyBindingOverride(index, "Dpad");
+
+            Assert.That(service.FindConflict(jump, index), Is.Null);
+        }
+
+        [Test]
+        public void FindConflict_EmptyGroup_OverlapsAllGroups()
+        {
+            var asset = ScriptableObject.CreateInstance<InputActionAsset>();
+            var map = asset.AddActionMap("M");
+            var actionA = map.AddAction("A", InputActionType.Button);
+            var actionB = map.AddAction("B", InputActionType.Button);
+            map.AddBinding("<Keyboard>/space", actionA, groups: "");
+            map.AddBinding("<Keyboard>/space", actionB, groups: "Gamepad");
+            var service = new InputConfigService(asset, new FakeStore());
+
+            var conflict = service.FindConflict(actionA, 0);
+
+            Assert.That(conflict, Is.Not.Null);
+            Assert.That(conflict!.Value.Action.name, Is.EqualTo("B"));
+        }
+
+        [Test]
+        public void IsDeviceAllowed_BindingWithoutGroup_AllowsAnyDevice()
+        {
+            var master = new TestInputMaster();
+            var binding = new InputBinding { path = JumpKeyboardPath, groups = "" };
+
+            Assert.That(InputBindingRules.IsDeviceAllowed(master.Asset, binding, "<Gamepad>/buttonSouth"), Is.True);
+        }
+
+        [Test]
+        public void IsDeviceAllowed_GroupWithoutScheme_AllowsAnyDevice()
+        {
+            var master = new TestInputMaster();
+            var binding = new InputBinding { path = JumpKeyboardPath, groups = "NoSuchGroup" };
+
+            Assert.That(InputBindingRules.IsDeviceAllowed(master.Asset, binding, "<Keyboard>/f"), Is.True);
         }
 
         [Test]
@@ -222,7 +283,6 @@ namespace UnityKits.Input.Tests
             Assert.That(logger.Messages, Has.Count.EqualTo(1));
         }
 
-        /// <summary>メモリ上にだけ保持する保存先フェイク</summary>
         private sealed class FakeStore : IInputBindingStore
         {
             public string? Json { get; private set; }
@@ -234,7 +294,6 @@ namespace UnityKits.Input.Tests
             public void Clear() => Json = null;
         }
 
-        /// <summary>ログの出力先フェイク。整形済みメッセージを貯める</summary>
         private sealed class FakeLogger : ILogger<InputConfigService>
         {
             public List<string> Messages { get; } = new();

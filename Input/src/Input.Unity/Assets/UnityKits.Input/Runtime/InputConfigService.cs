@@ -10,41 +10,21 @@ namespace UnityKits.Input
 {
     public interface IInputConfigService
     {
-        /// <summary>保存済みのバインディング上書きを読み込んでアセットへ適用する。起動時に、入力を有効化する前に1回呼ぶ想定</summary>
         void Load();
 
-        /// <summary>現在のバインディング上書きを保存する</summary>
         void Save();
 
-        /// <summary>
-        /// 対象バインディングへの次の入力を待ち受けて付け替える、対話的リバインド。
-        /// 実行中は対象アクションだけを無効化し、終わったら有効化する。
-        /// マウスの移動・位置・スクロールは付け替え対象にせず、ESC（キーボード）または呼び出し側のトークンでキャンセルできる。
-        /// 対象バインディングのコントロールスキームで使えないデバイスの入力や、他のバインディングと競合する入力は適用せず、元のバインディングに戻して結果で知らせる。
-        /// 成功した場合は自動で保存する。リバインドが既に実行中の場合は <see cref="InvalidOperationException"/> を投げる。
-        /// </summary>
         UniTask<RebindResult> RebindAsync(InputAction action, int bindingIndex, CancellationToken cancellation = default);
 
-        /// <summary>バインディングの表示用文字列（例: "Space"）を返す。設定画面のキー表示に使う想定</summary>
         string GetDisplayString(InputAction action, int bindingIndex);
 
-        /// <summary>
-        /// 対象バインディングの現在の実効パスが他のバインディングと競合していれば、その競合先を返す。競合がなければ null。
-        /// </summary>
         InputBindingConflict? FindConflict(InputAction action, int bindingIndex);
 
-        /// <summary>対象バインディングの上書きを消して既定に戻し、保存する</summary>
         void ResetBinding(InputAction action, int bindingIndex);
 
-        /// <summary>すべてのバインディングの上書きを消して既定に戻し、保存済みの上書きも消す</summary>
         void ResetAll();
     }
 
-    /// <summary>
-    /// 入力コンフィグ（キーバインド変更）のサービス。
-    /// ホストの入力サービスが使うのと同じ InputActionAsset に対してバインディング上書きを適用するので、
-    /// ここでの変更はそのままゲーム中の入力へ反映される。スナップショット方式の読み取りには関与しない。
-    /// </summary>
     public sealed class InputConfigService : IInputConfigService
     {
         private static readonly Action<ILogger, Exception?> _loadAppliedMessage = LoggerMessage.Define(LogLevel.Debug, new EventId(1, "LoadApplied"), "保存済みのバインディング上書きを適用しました");
@@ -58,10 +38,6 @@ namespace UnityKits.Input
         private readonly ILogger<InputConfigService> _logger;
         private InputActionRebindingExtensions.RebindingOperation? _currentOperation;
 
-        /// <summary>
-        /// 保存先はホストが <see cref="IInputBindingStore"/> の実装で渡す。
-        /// ロガーを渡さなければログは出力されない。
-        /// </summary>
         public InputConfigService(InputActionAsset asset, IInputBindingStore store, ILogger<InputConfigService>? logger = null)
         {
             if (asset == null)
@@ -154,7 +130,6 @@ namespace UnityKits.Input
 
             var operation = action
                 .PerformInteractiveRebinding(bindingIndex)
-                // マウスの移動・位置・スクロールは「入力」として拾わない
                 .WithControlsExcluding("<Pointer>/position")
                 .WithControlsExcluding("<Pointer>/delta")
                 .WithControlsExcluding("<Mouse>/scroll")

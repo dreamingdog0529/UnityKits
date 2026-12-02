@@ -5,18 +5,8 @@ using UnityEngine.InputSystem;
 
 namespace UnityKits.Input
 {
-    /// <summary>
-    /// バインディングの競合判定と、コントロールスキームに対するデバイス判定のロジック。
-    /// UI に依存しない純粋な判定だけを集めている。
-    /// </summary>
     internal static class InputBindingRules
     {
-        /// <summary>
-        /// 対象バインディングの現在の実効パスが他のバインディングと競合していれば、その競合先を返す。競合がなければ null。
-        /// 競合は「実効パスが同じで、バインディンググループが重なる」場合に判定する。
-        /// グループが空のバインディングは全グループ対象として扱い、常に重なるものとする。
-        /// コンポジット自体（WASD 等の見出し）は実入力ではないので対象外とし、構成要素は対象に含める。
-        /// </summary>
         public static InputBindingConflict? FindConflict(InputActionAsset asset, InputAction targetAction, int targetBindingIndex)
         {
             var targetBinding = targetAction.bindings[targetBindingIndex];
@@ -49,10 +39,6 @@ namespace UnityKits.Input
             return null;
         }
 
-        /// <summary>
-        /// 入力パス（例: "&lt;Gamepad&gt;/buttonSouth"）のデバイスが、対象バインディングのコントロールスキームで使えるかどうか。
-        /// 対象バインディングにグループが無い、または対応するスキームが見つからない場合は制限なしとして true を返す。
-        /// </summary>
         public static bool IsDeviceAllowed(InputActionAsset asset, InputBinding targetBinding, string? controlPath)
         {
             var deviceName = GetDeviceName(controlPath);
@@ -63,7 +49,6 @@ namespace UnityKits.Input
             return allowedDevices == null || allowedDevices.Contains(deviceName);
         }
 
-        /// <summary>入力パスの先頭にあるデバイス名（"&lt;Keyboard&gt;/space" なら "Keyboard"）を取り出す。取り出せなければ null</summary>
         public static string? GetDeviceName(string? controlPath)
         {
             if (string.IsNullOrEmpty(controlPath))
@@ -75,7 +60,6 @@ namespace UnityKits.Input
             return end > 1 ? controlPath.Substring(1, end - 1) : null;
         }
 
-        /// <summary>バインディンググループの文字列（";" 区切り）をグループ名の列に分解する</summary>
         public static IReadOnlyList<string> SplitGroups(string? groups)
         {
             if (string.IsNullOrEmpty(groups))
@@ -132,7 +116,6 @@ namespace UnityKits.Input
 
         private static bool GroupsOverlap(IReadOnlyList<string> first, IReadOnlyList<string> second)
         {
-            // グループが空のバインディングは全グループ対象なので、常に重なる
             if (first.Count == 0 || second.Count == 0)
                 return true;
 

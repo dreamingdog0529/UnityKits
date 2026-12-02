@@ -3,10 +3,6 @@ using UnityEngine.InputSystem;
 
 namespace UnityKits.Input.Tests
 {
-    /// <summary>
-    /// テスト用の InputActionAsset を JSON から組み立てる、生成コードの代わり。
-    /// 持つ内容はテストが使う分だけに絞ってある。
-    /// </summary>
     internal sealed class TestInputMaster
     {
         private const string Json =
