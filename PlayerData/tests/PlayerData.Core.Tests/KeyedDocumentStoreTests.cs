@@ -217,6 +217,52 @@ public class KeyedDocumentStoreTests
     }
 
     [Test]
+    public void TryUpdate_ExistingKey_ChangedEventReportsActualPreviousValue()
+    {
+        var store = CreateStore();
+        store.Upsert(new SampleItem("sword", 1));
+
+        BagChange<string, SampleItem>? captured = null;
+        store.Changed += change => captured = change;
+        var updated = store.Update("sword", existing => existing with { Count = existing.Count + 1 });
+
+        Assert.That(updated.Count, Is.EqualTo(2));
+        Assert.That(captured, Is.Not.Null);
+        Assert.That(captured!.Value.Previous, Is.EqualTo(new SampleItem("sword", 1)));
+        Assert.That(captured.Value.Value, Is.EqualTo(new SampleItem("sword", 2)));
+    }
+
+    [Test]
+    public void TryUpdate_ConcurrentSameKey_ChangedPreviousIsImmediatelyPrecedingValue()
+    {
+        var store = CreateStore();
+        store.Upsert(new SampleItem("sword", 0));
+
+        const int threads = 8;
+        const int perThread = 5000;
+        var violations = new System.Collections.Concurrent.ConcurrentBag<(int Previous, int Value)>();
+        var eventCount = 0;
+        store.Changed += change =>
+        {
+            if (change.Kind != PlayerDataChangeKind.Upserted)
+                return;
+            Interlocked.Increment(ref eventCount);
+            if (change.Previous is null || change.Value is null || change.Value.Count != change.Previous.Count + 1)
+                violations.Add((change.Previous?.Count ?? -1, change.Value?.Count ?? -1));
+        };
+
+        Parallel.For(0, threads, threadIndex =>
+        {
+            for (var i = 0; i < perThread; i++)
+                store.TryUpdate("sword", 1, static (amount, existing) => existing with { Count = existing.Count + amount }, out _);
+        });
+
+        Assert.That(eventCount, Is.EqualTo(threads * perThread));
+        Assert.That(violations, Is.Empty, "every Changed event's Previous must be the value its own write replaced");
+        Assert.That(store.Get("sword").Count, Is.EqualTo(threads * perThread));
+    }
+
+    [Test]
     public void Upsert_ConcurrentSameKey_PreviousNeverCrossesThreads()
     {
         var store = CreateStore();
