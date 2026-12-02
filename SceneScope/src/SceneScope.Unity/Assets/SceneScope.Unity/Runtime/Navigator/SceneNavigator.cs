@@ -89,8 +89,6 @@ namespace SceneScope
 
         public UniTask<bool> TryPopAsync(CancellationToken cancellationToken = default) => PopCoreAsync(throwIfCannotGoBack: false, cancellationToken);
 
-        public UniTask<bool> TryBackAsync(CancellationToken cancellationToken = default) => PopCoreAsync(throwIfCannotGoBack: false, cancellationToken);
-
         public async UniTask ClearHistoryAsync(CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();

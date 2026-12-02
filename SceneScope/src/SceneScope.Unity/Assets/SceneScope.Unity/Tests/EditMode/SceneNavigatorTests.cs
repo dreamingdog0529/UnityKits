@@ -209,7 +209,7 @@ namespace SceneScope.Tests.EditMode
             _navigator.Dispose();
 
             Assert.Throws<ObjectDisposedException>(() => Run(_navigator.PushAsync(_sceneA)));
-            Assert.Throws<ObjectDisposedException>(() => Run(_navigator.TryBackAsync()));
+            Assert.Throws<ObjectDisposedException>(() => Run(_navigator.TryPopAsync()));
         }
     }
 }

@@ -56,8 +56,6 @@ namespace SceneScope
 
         UniTask<bool> TryPopAsync(CancellationToken cancellationToken = default);
 
-        UniTask<bool> TryBackAsync(CancellationToken cancellationToken = default);
-
         UniTask ResetToAsync(SceneReference scene, CancellationToken cancellationToken = default);
 
         UniTask ResetToAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default);
