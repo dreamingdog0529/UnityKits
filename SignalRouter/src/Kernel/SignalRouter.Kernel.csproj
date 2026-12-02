@@ -18,5 +18,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="SignalRouter.Kernel.Tests" />
+    <InternalsVisibleTo Include="SignalRouter.Benchmarks" />
   </ItemGroup>
 </Project>
