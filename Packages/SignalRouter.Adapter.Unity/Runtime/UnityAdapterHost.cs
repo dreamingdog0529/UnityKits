@@ -1,6 +1,7 @@
-using System;
+﻿using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
+using Microsoft.Extensions.Logging.Abstractions;
 using UnityKits.SignalRouter.AdapterSdk;
 using UnityKits.SignalRouter.Codec.CanonicalState;
 using UnityKits.SignalRouter.Codec.Recording;
