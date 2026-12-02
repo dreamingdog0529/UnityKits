@@ -36,6 +36,16 @@ namespace RefinedUGUI
         {
             return EventObservable.FromEvent<bool>(pressable, h => pressable.InteractableStateChanged += h, h => pressable.InteractableStateChanged -= h, cancellationToken);
         }
+
+        public static Observable<bool> OnFocusChangedAsObservable(this Pressable pressable, CancellationToken cancellationToken = default)
+        {
+            return EventObservable.FromEvent<bool>(pressable, h => pressable.FocusChanged += h, h => pressable.FocusChanged -= h, cancellationToken);
+        }
+
+        public static Observable<BaseEventData> OnCancelledAsObservable(this Pressable pressable, CancellationToken cancellationToken = default)
+        {
+            return EventObservable.FromEvent<BaseEventData>(pressable, h => pressable.Cancelled += h, h => pressable.Cancelled -= h, cancellationToken);
+        }
     }
 }
 #endif

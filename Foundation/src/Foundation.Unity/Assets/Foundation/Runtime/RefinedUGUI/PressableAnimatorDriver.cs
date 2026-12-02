@@ -10,6 +10,8 @@ namespace RefinedUGUI
         private static readonly int _clickedAnimatorTrigger = Animator.StringToHash("Clicked");
         private static readonly int _enteredAnimatorTrigger = Animator.StringToHash("Entered");
         private static readonly int _exitedAnimatorTrigger = Animator.StringToHash("Exited");
+        private static readonly int _focusedAnimatorTrigger = Animator.StringToHash("Focused");
+        private static readonly int _unfocusedAnimatorTrigger = Animator.StringToHash("Unfocused");
 
         [SerializeField]
         private Pressable _pressable;
@@ -40,6 +42,7 @@ namespace RefinedUGUI
             _pressable.Clicked += OnClicked;
             _pressable.Entered += OnEntered;
             _pressable.Exited += OnExited;
+            _pressable.FocusChanged += OnFocusChanged;
         }
 #pragma warning restore UNT0021
 
@@ -54,6 +57,7 @@ namespace RefinedUGUI
             _pressable.Clicked -= OnClicked;
             _pressable.Entered -= OnEntered;
             _pressable.Exited -= OnExited;
+            _pressable.FocusChanged -= OnFocusChanged;
         }
 #pragma warning restore UNT0021
 
@@ -94,6 +98,14 @@ namespace RefinedUGUI
             if (_animator != null)
             {
                 _animator.SetTrigger(_exitedAnimatorTrigger);
+            }
+        }
+
+        private void OnFocusChanged(bool isFocused)
+        {
+            if (_animator != null)
+            {
+                _animator.SetTrigger(isFocused ? _focusedAnimatorTrigger : _unfocusedAnimatorTrigger);
             }
         }
     }

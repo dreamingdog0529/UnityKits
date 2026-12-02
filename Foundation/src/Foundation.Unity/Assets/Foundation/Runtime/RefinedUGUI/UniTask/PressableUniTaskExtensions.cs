@@ -38,6 +38,16 @@ namespace RefinedUGUI
             await WaitUntilEventCoreAsync<bool>(pressable, h => pressable.InteractableStateChanged += h, h => pressable.InteractableStateChanged -= h, cancellationToken);
         }
 
+        public static async UniTask WaitUntilFocusChangedAsync(this Pressable pressable, CancellationToken cancellationToken = default)
+        {
+            await WaitUntilEventCoreAsync<bool>(pressable, h => pressable.FocusChanged += h, h => pressable.FocusChanged -= h, cancellationToken);
+        }
+
+        public static async UniTask WaitUntilCancelledAsync(this Pressable pressable, CancellationToken cancellationToken = default)
+        {
+            await WaitUntilEventCoreAsync<BaseEventData>(pressable, h => pressable.Cancelled += h, h => pressable.Cancelled -= h, cancellationToken);
+        }
+
         private static async UniTask<T> WaitUntilEventCoreAsync<T>(Pressable pressable, Action<Action<T>> addHandler, Action<Action<T>> removeHandler, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
