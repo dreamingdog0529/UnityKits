@@ -66,10 +66,6 @@ namespace DebugContracts
         public DebugControlValueFormat? ValueFormat { get; }
     }
 
-    /// <summary>
-    /// 操作可能要素の種類固有情報の基底。スナップショットの JSON では、種類を表す
-    /// "type" 判別子を持つ入れ子オブジェクトとして表れる。
-    /// </summary>
     [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
     [JsonDerivedType(typeof(SliderSpec), "slider")]
     [JsonDerivedType(typeof(SelectSpec), "select")]
@@ -199,12 +195,7 @@ namespace DebugContracts
         public static DebugControlResult Fail(string code, string message) => new(new DebugControlError(code, message));
     }
 
-    /// <summary>
-    /// <see cref="DebugControlDescriptor.Value"/> として返す <see cref="JsonElement"/> は、
-    /// 元の JsonDocument の寿命に縛られない形（Clone 済み、または SerializeToElement で
-    /// 生成したもの）にすること。呼び出しはゲームのメインスレッドで行われる前提で、
-    /// スレッドセーフ化はしない。
-    /// </summary>
+    // 呼び出しはゲームのメインスレッドで行われる前提で、スレッドセーフ化はしない
     public interface IDebugControl
     {
         string Id { get; }
@@ -218,10 +209,6 @@ namespace DebugContracts
         DebugControlResult TryClose();
     }
 
-    /// <summary>
-    /// 値の意味論は種類別の基底（<see cref="ButtonControlBase"/> 等）とその派生が持ち、
-    /// この共通基底は持たない。
-    /// </summary>
     public abstract class DebugControlBase : IDebugControl
     {
         protected DebugControlBase(string id)
@@ -610,10 +597,6 @@ namespace DebugContracts
         }
     }
 
-    /// <summary>
-    /// System.Text.Json の既定設定は NaN と無限大を書けず例外になるため、
-    /// JSON へ公開する数値は構築時点で有限であることを検証する
-    /// </summary>
     internal static class DebugFiniteValue
     {
         public static void Require(double value, string paramName)

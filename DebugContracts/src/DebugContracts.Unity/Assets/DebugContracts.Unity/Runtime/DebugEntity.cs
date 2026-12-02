@@ -6,7 +6,6 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace DebugContracts
 {
-    /// <summary>エンティティの位置（ワールド座標）。Unity の型に依存しない形で公開する</summary>
     public sealed class DebugEntityPosition
     {
         public DebugEntityPosition(double x, double y, double z)
@@ -90,9 +89,7 @@ namespace DebugContracts
         }
     }
 
-    /// <summary>
-    /// 呼び出しはゲームのメインスレッドで行われる前提で、スレッドセーフ化はしない。
-    /// </summary>
+    // 呼び出しはゲームのメインスレッドで行われる前提で、スレッドセーフ化はしない
     public interface IDebugEntity
     {
         string Id { get; }

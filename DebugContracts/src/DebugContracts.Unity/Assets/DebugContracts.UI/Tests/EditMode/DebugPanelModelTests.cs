@@ -6,7 +6,6 @@ using R3;
 
 namespace DebugContracts.UI.Tests
 {
-    /// <summary>デバッグパネルのモデル（セクション取り込みと操作委譲）のテスト</summary>
     public sealed class DebugPanelModelTests
     {
         [Test]

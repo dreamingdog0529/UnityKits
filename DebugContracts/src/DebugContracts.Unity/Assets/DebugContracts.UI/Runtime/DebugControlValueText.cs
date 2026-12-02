@@ -3,7 +3,6 @@ using System.Text.Json;
 
 namespace DebugContracts.UI
 {
-    /// <summary>操作要素の現在値をパネル表示用の文字列へ写す</summary>
     public static class DebugControlValueText
     {
         public static string Format(JsonElement? value)

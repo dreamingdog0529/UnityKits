@@ -7,7 +7,6 @@ using UnityEngine.UI;
 
 namespace DebugContracts.UI.Tests
 {
-    /// <summary>デバッグパネルの実表示（セクション表示と操作の到達）のテスト</summary>
     public sealed class DebugPanelViewTests
     {
         [UnityTest]
@@ -36,7 +35,6 @@ namespace DebugContracts.UI.Tests
             buttonRow!.GetComponentInChildren<Button>().onClick.Invoke();
             Assert.That(button.Invocations, Is.EqualTo(1));
 
-            // ボタンの操作でパネルが描き直されるため、行を取り直す
             yield return null;
 
             var toggleRow = FindDescendant(gameObject.transform, "Control_test.toggle");

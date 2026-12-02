@@ -9,10 +9,6 @@ using UnityEngine.UI;
 
 namespace DebugContracts.UI
 {
-    /// <summary>
-    /// 登録済みのデバッグ状態と操作要素を表示するゲーム内パネル。
-    /// uGUI の階層はコードで構築する。表示のたびに <see cref="DebugPanelModel"/> の現在内容で描き直す
-    /// </summary>
     public sealed class DebugPanelView : MonoBehaviour
     {
         // ログビューア（2000）より手前に置き、両方を開いても操作側が触れるようにする
@@ -29,13 +25,10 @@ namespace DebugContracts.UI
 
         public bool IsVisible => _panel != null && _panel.activeSelf;
 
-        /// <summary>現在表示しているセクション本文（テスト用）</summary>
         internal string DisplayedSectionText => _sectionText != null ? _sectionText.text : string.Empty;
 
-        /// <summary>現在表示している操作要素の行数（テスト用）</summary>
         internal int DisplayedControlCount => _controlList != null ? _controlList.childCount : 0;
 
-        /// <summary>モデルを接続して UI を構築する。生成直後に1回だけ呼ぶ</summary>
         public void Initialize(DebugPanelModel model)
         {
             _model = model ?? throw new ArgumentNullException(nameof(model));
@@ -44,7 +37,6 @@ namespace DebugContracts.UI
             Hide();
         }
 
-        /// <summary>パネルを表示し、最新の内容に描き直す</summary>
         public void Show()
         {
             if (_panel == null)
