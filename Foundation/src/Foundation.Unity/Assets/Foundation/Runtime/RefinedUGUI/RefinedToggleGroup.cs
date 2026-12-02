@@ -87,8 +87,23 @@ namespace RefinedUGUI
         }
 
 #pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
+        private void OnEnable()
+        {
+            RefinedScopeMembership.SignalChanged(this);
+        }
+#pragma warning restore UNT0021
+
+#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
+        private void OnDisable()
+        {
+            RefinedScopeMembership.SignalChanged(this);
+        }
+#pragma warning restore UNT0021
+
+#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
         private void OnDestroy()
         {
+            RefinedScopeMembership.SignalRemoved(this);
             _selectedToggleState.Dispose();
         }
 #pragma warning restore UNT0021

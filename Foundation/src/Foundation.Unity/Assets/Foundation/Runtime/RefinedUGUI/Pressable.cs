@@ -56,6 +56,10 @@ namespace RefinedUGUI
 
         private PointerEventData _lastEventData;
 
+        private RefinedScope _scope;
+
+        internal RefinedScope Scope => _scope;
+
         protected virtual void OnPressed(PointerEventData eventData)
         {
             _pressed.OnNext(eventData);
@@ -141,18 +145,18 @@ namespace RefinedUGUI
             }
         }
 
-#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
-        private void OnEnable()
+        protected override void OnEnable()
         {
-            if (!_focusCandidates.Contains(this))
+            base.OnEnable();
+            ResolveScope();
+
+            if (_scope == null && !_focusCandidates.Contains(this))
             {
                 _focusCandidates.Add(this);
             }
         }
-#pragma warning restore UNT0021
 
-#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
-        private void OnDisable()
+        protected override void OnDisable()
         {
             _focusCandidates.Remove(this);
 
@@ -164,8 +168,37 @@ namespace RefinedUGUI
                 IsEntering = false;
                 OnExited(_lastEventData);
             }
+
+            base.OnDisable();
         }
-#pragma warning restore UNT0021
+
+        protected override void OnTransformParentChanged()
+        {
+            if (_scope != null)
+            {
+                _scope.NotifyMembershipChanged(false);
+            }
+
+            base.OnTransformParentChanged();
+            ResolveScope();
+
+            if (_scope == null)
+            {
+                if (isActiveAndEnabled && !_focusCandidates.Contains(this))
+                {
+                    _focusCandidates.Add(this);
+                }
+            }
+            else
+            {
+                _focusCandidates.Remove(this);
+            }
+        }
+
+        private void ResolveScope()
+        {
+            _scope = RefinedScope.FindNearest(transform);
+        }
 
         private void CancelPress()
         {
@@ -205,7 +238,8 @@ namespace RefinedUGUI
                     var explicitTarget = _navigation.GetExplicit(direction);
                     return explicitTarget != null && explicitTarget.AcceptsInput ? explicitTarget : null;
                 default:
-                    return FocusNavigationSearch.FindAutomatic(_focusCandidates, this, direction);
+                    var candidates = _scope != null ? _scope.FocusCandidates : _focusCandidates;
+                    return FocusNavigationSearch.FindAutomatic(candidates, this, direction);
             }
         }
 

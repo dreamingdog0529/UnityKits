@@ -3,7 +3,8 @@
     "rootNamespace": "RefinedUGUI",
     "references": [
         "R3.Unity",
-        "UniTask"
+        "UniTask",
+        "VContainer"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

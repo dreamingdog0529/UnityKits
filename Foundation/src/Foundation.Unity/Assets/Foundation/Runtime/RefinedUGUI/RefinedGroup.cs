@@ -70,14 +70,27 @@ namespace RefinedUGUI
         protected virtual void OnEnable()
         {
             Propagate();
+            RefinedScopeMembership.SignalChanged(this);
         }
 
         protected virtual void OnDisable()
         {
             Propagate();
+            RefinedScopeMembership.SignalChanged(this);
         }
 
         protected virtual void OnTransformParentChanged()
+        {
+            Propagate();
+            RefinedScopeMembership.SignalChanged(this);
+        }
+
+        protected virtual void OnDestroy()
+        {
+            RefinedScopeMembership.SignalRemoved(this);
+        }
+
+        internal void RefreshMembership()
         {
             Propagate();
         }
@@ -85,6 +98,7 @@ namespace RefinedUGUI
         protected virtual void OnTransformChildrenChanged()
         {
             ApplyAlphaToSubtree();
+            RefinedScopeMembership.SignalChanged(this);
         }
 
         protected virtual void OnValidate()

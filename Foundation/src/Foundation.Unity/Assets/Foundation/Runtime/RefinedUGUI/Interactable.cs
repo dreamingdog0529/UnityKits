@@ -67,11 +67,23 @@ namespace RefinedUGUI
         protected virtual void Awake()
         {
             RefreshHierarchyState();
+            RefinedScopeMembership.SignalChanged(this);
+        }
+
+        protected virtual void OnEnable()
+        {
+            RefinedScopeMembership.SignalChanged(this);
+        }
+
+        protected virtual void OnDisable()
+        {
+            RefinedScopeMembership.SignalChanged(this);
         }
 
         protected virtual void OnTransformParentChanged()
         {
             RefreshHierarchyState();
+            RefinedScopeMembership.SignalChanged(this);
         }
 
         protected virtual void OnValidate()
@@ -81,6 +93,7 @@ namespace RefinedUGUI
 
         protected virtual void OnDestroy()
         {
+            RefinedScopeMembership.SignalRemoved(this);
             _isInteractableInHierarchyState.Dispose();
         }
 
