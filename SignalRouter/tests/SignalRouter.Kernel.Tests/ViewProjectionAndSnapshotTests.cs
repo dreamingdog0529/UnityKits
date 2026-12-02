@@ -202,6 +202,32 @@ public sealed class ViewProjectionAndSnapshotTests
     }
 
     [Test]
+    public void UpdateMayRaiseButNeverLowerConfidentiality()
+    {
+        var fixture = BuildWithViews();
+        fixture.Runtime.Start(fixture.Executor);
+        var baseline = Pin(fixture, _agentView, KernelFixture._agent);
+        Assert.That(baseline.Materialization.Nodes.Single(node => node.Key.Value == "save").Attributes.Single(attribute => attribute.Name == "label").Redacted, Is.False);
+
+        var raise = new RecordingRegistrationObserver();
+        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Classified"), Sensitivity.Sensitive) }), raise);
+        fixture.PumpUntilIdle();
+        Assert.That(raise.Receipt!.Succeeded, Is.True, "raising an attribute's confidentiality against the registered attribute is allowed");
+
+        var raised = Pin(fixture, _agentView, KernelFixture._agent);
+        Assert.That(raised.Materialization.Nodes.Single(node => node.Key.Value == "save").Attributes.Single(attribute => attribute.Name == "label").Redacted, Is.True);
+
+        var lower = new RecordingRegistrationObserver();
+        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Public"), Sensitivity.Standard) }), lower);
+        fixture.PumpUntilIdle();
+        Assert.That(lower.Receipt!.Succeeded, Is.False, "lowering a Sensitive attribute back to Standard is refused");
+
+        var after = Pin(fixture, _agentView, KernelFixture._agent);
+        Assert.That(after.Materialization.Nodes.Single(node => node.Key.Value == "save").Attributes.Single(attribute => attribute.Name == "label").Redacted, Is.True, "the refused lowering changed nothing");
+        Assert.That(after.Snapshot.Basis.Revision, Is.EqualTo(raised.Snapshot.Basis.Revision), "the refused update does not advance the revision");
+    }
+
+    [Test]
     public void TeardownAnswersEveryObserverExactlyOnce()
     {
         var fixture = BuildWithViews();

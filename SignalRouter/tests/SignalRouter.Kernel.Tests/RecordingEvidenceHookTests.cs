@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Contracts;
+using SignalRouter.Kernel;
 
 namespace SignalRouter.Kernel.Tests;
 
@@ -188,6 +189,70 @@ public sealed class RecordingEvidenceHookTests
         Assert.That(resolved.Resolution, Is.EqualTo(PredicateResolution.Satisfied));
         Assert.That(resolved.Observation.Snapshot.IsAddressed, Is.True, "the witness is the addressed record-view materialization (guarantees.md §5.6)");
         Assert.That(resolved.ResolvedSequence, Is.EqualTo(new ViewSequence(1)));
+    }
+
+    [Test]
+    public void WaitOperandValuesAreNotRecordedOnlyTheirDigest()
+    {
+        var (fixture, coordinator) = Build();
+        Open(fixture);
+
+        var waitObserver = new RecordingWaitObserver();
+        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, timeoutAtLogicalTime: long.MaxValue, waitObserver);
+        fixture.PumpUntilIdle();
+
+        Assert.That(coordinator.ArmedWaits, Has.Count.EqualTo(1));
+        var armed = coordinator.ArmedWaits[0];
+        Assert.That(armed.Operands, Is.EqualTo(PredicateCanonicalizer.DigestOf(LabelExistsDefinition())), "the E6a carries the digest of the registered definition — the operand values themselves are not recorded");
+        Assert.That(armed.Operands, Is.Not.EqualTo(PredicateCanonicalizer.DigestOf(CountAtLeastOneDefinition())), "the digest identifies these operands, not another wait's");
+        Assert.That(armed.Fingerprint, Is.EqualTo(PredicateCanonicalizer.FingerprintOf(KernelFixture._labelExists, armed.Operands)), "E1 pins the definition the digest names");
+    }
+
+    private sealed class PermitCapturingCoordinator : IEvidenceCoordinator
+    {
+        internal EvidenceReadiness PermitAnswer { get; set; } = EvidenceReadiness.Ready;
+
+        internal List<PermitEvidence> Permits { get; } = new();
+
+        public EvidenceReadiness PrepareAdmissionEvidence(AdmissionEvidence evidence) => EvidenceReadiness.Ready;
+
+        public EvidenceReadiness PrepareEffectPermit(PermitEvidence evidence)
+        {
+            Permits.Add(evidence);
+            return PermitAnswer;
+        }
+
+        public EvidenceReadiness CommitTerminalEvidence(TerminalEvidence evidence) => EvidenceReadiness.Ready;
+    }
+
+    [Test]
+    public void E3RematerializesAtTheNewRevisionWhenTheBasisMoves()
+    {
+        var coordinator = new PermitCapturingCoordinator { PermitAnswer = EvidenceReadiness.Pending };
+        var fixture = new KernelFixture(coordinator: coordinator, codec: new TestCanonicalStateCodec(), start: false);
+        fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(new ViewContractRef(new ViewContractId("record-standard"), new ContractVersion(1, 0)), ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
+        fixture.Runtime.Start(fixture.Executor);
+
+        fixture.Submit("r-1");
+        fixture.Pump();
+        fixture.Pump();
+        Assert.That(coordinator.Permits, Has.Count.GreaterThanOrEqualTo(1));
+        var firstRevision = coordinator.Permits[0].Watermark;
+        Assert.That(fixture.Executor.Requests, Is.Empty, "the permit evidence is held at the first revision");
+
+        fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
+        fixture.Pump();
+        fixture.Pump();
+        Assert.That(fixture.Executor.Requests, Is.Empty);
+        Assert.That(coordinator.Permits[^1].Watermark, Is.GreaterThan(firstRevision), "once the basis has moved, the next E3 attempt already speaks for the new revision — it never materializes silently at the stale one");
+
+        coordinator.PermitAnswer = EvidenceReadiness.Ready;
+        fixture.PumpUntilIdle();
+
+        var last = coordinator.Permits[^1];
+        Assert.That(fixture.Runtime.RecordObservation.TryMaterializeView(new ViewContractRef(new ViewContractId("record-standard"), new ContractVersion(1, 0)), "root", null, out var current, out _), Is.True);
+        Assert.That(last.Watermark, Is.EqualTo(current!.Snapshot.Basis.Revision), "the E3 revision is exactly the current basis — never silently a different one");
+        Assert.That(fixture.Executor.Requests, Has.Count.EqualTo(1));
     }
 
     [Test]

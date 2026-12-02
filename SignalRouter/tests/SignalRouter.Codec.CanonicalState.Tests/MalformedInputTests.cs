@@ -204,6 +204,20 @@ public sealed class MalformedInputTests
     }
 
     [Test]
+    public void InternalPrimitiveFailureSurfacesAsCanonicalStateFormatExceptionWithSameCodeAndPosition()
+    {
+        var nonMinimal = Splice(Golden(), 4, 1, new byte[] { 0x81, 0x00 });
+        var exception = DecodeFails(nonMinimal);
+        Assert.That(exception.GetType(), Is.EqualTo(typeof(CanonicalStateFormatException)), "the internal primitive exception type never leaks to callers");
+        Assert.That(exception.Code, Is.EqualTo("NonMinimalVarint"), "the surface exception carries the primitive's code");
+        Assert.That(exception.Offset, Is.EqualTo(4), "the surface exception carries the primitive's position (the varint starts at offset 4)");
+
+        var truncated = DecodeFails(new byte[] { 0x53, 0x52, 0x43, 0x53, 0x81 });
+        Assert.That(truncated.Code, Is.EqualTo("Truncated"));
+        Assert.That(truncated.Offset, Is.EqualTo(5));
+    }
+
+    [Test]
     public void UnknownReasonCodesAreRejected()
     {
         var payload = Golden();

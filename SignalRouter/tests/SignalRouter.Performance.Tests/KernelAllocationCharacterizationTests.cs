@@ -8,6 +8,14 @@ namespace SignalRouter.Performance.Tests;
 public sealed class KernelAllocationCharacterizationTests
 {
     [Test]
+    public void BenchWorldMaterializesFullyWithoutTruncation()
+    {
+        var world = BenchWorld.Create(nodeCount: 2048, withCodec: true);
+
+        world.VerifySnapshotSucceeds(expectedNodes: 2048);
+    }
+
+    [Test]
     public void IdlePump()
     {
         var world = BenchWorld.Create(nodeCount: 64, withCodec: true);

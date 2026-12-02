@@ -2,11 +2,14 @@ using System.Linq;
 using NUnit.Framework;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Contracts;
+using SignalRouter.Kernel;
 
 namespace SignalRouter.Kernel.Tests;
 
 public sealed class RecordObservationServicesTests
 {
+    private static readonly string[] _opened = new[] { "Opened" };
+
     private static readonly ViewContractRef _recordView = new(new ViewContractId("record-standard"), new ContractVersion(1, 0));
 
     private static readonly Principal _recorder = new(Principal.WellKnownKinds.TestHarness, "recorder");
@@ -50,6 +53,71 @@ public sealed class RecordObservationServicesTests
         Assert.That(services.TryMaterializeView(_recordView, "root", null, out var fresh, out _), Is.True);
         Assert.That(services.TryMaterializeView(_recordView, "root", fresh!.Snapshot.Basis.Revision, out var pinned, out _), Is.True);
         Assert.That(pinned!.Snapshot.Basis.Revision, Is.EqualTo(fresh.Snapshot.Basis.Revision));
+    }
+
+    private sealed class ThrowingCodec : ICanonicalStateCodec
+    {
+        public CanonicalStateResult Encode(ObservationMaterialization materialization) => throw new System.InvalidOperationException("codec exploded");
+    }
+
+    [Test]
+    public void ThrowingCodecDegradesAddressingOnlyNeverTheRead()
+    {
+        var agentView = new ViewContractRef(new ViewContractId("agent-standard"), new ContractVersion(1, 0));
+        var fixture = new KernelFixture(codec: new ThrowingCodec(), start: false);
+        fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(agentView, ViewFamily.Agent, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
+        fixture.Runtime.Start(fixture.Executor);
+
+        var observer = new RecordingSnapshotObserver();
+        fixture.Runtime.Control.RequestSnapshot(agentView, KernelFixture._agent, "root", observer);
+        fixture.PumpUntilIdle();
+
+        Assert.That(observer.Refused, Is.Empty, "the read itself still succeeds when the codec throws");
+        Assert.That(observer.Pinned, Has.Count.EqualTo(1));
+        var pinned = observer.Pinned[0].Snapshot;
+        Assert.That(pinned.Materialization.Nodes.Count, Is.GreaterThan(0), "the materialized content is really there");
+        Assert.That(pinned.Snapshot.IsAddressed, Is.False, "only the addressing degrades — the snapshot honestly carries no ContentId");
+    }
+
+    [Test]
+    public void PredicateReferencingMaterialOutsideTheRecordViewIsRefusedWithADedicatedError()
+    {
+        var agentOnlyLabelExists = new PredicateContractRef(new PredicateContractId("agentOnlyLabelExists"), new ContractVersion(1, 0));
+        var coordinator = new RecordingStateMachineTests.ScriptedRecordingCoordinator();
+        var fixture = new KernelFixture(coordinator: coordinator, codec: new TestCanonicalStateCodec(), start: false);
+        fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_recordView, ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
+        fixture.Runtime.Bootstrap.RegisterPredicateContract(agentOnlyLabelExists, new PredicateDefinition(ValueArray<PredicateClause>.From(new[] { new PredicateClause(new ClauseId("c0"), new ExistsExpression(new FieldPath("nodes/agentonly/attributes/label"))) })));
+        fixture.Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("agentonly"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("AgentOnly"), Sensitivity.Standard) }), ValueArray<CapabilityDeclaration>.Empty, new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain }))));
+        fixture.Runtime.Start(fixture.Executor);
+
+        var observer = new RecordingLifecycleObserver();
+        fixture.Runtime.Recording.OpenRecording(new RecordingOpenRequest(new ReplayComparisonProfileRef(new ReplayComparisonProfileId("strict"), new ContractVersion(1, 0)), _recordView, "root", new RedactionPolicyId("default-redaction")), observer);
+        fixture.PumpUntilIdle();
+        Assert.That(observer.Answers, Is.EqualTo(_opened));
+
+        var refused = new RecordingAssertionObserver();
+        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ValueArray<PredicateContractRef>.From(new[] { agentOnlyLabelExists }), KernelFixture._agent, refused));
+        fixture.PumpUntilIdle();
+        Assert.That(refused.Results!.Value[0].Outcome, Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(new UnevaluableReason("RecordExposure"))), "material outside the record view's exposure is refused with the dedicated error, so the record opt-in is never bypassed through assertion evidence");
+        Assert.That(coordinator.Assertions, Is.Empty, "the refused batch produces no E8");
+
+        var diagnostic = new RecordingAssertionObserver();
+        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ValueArray<PredicateContractRef>.From(new[] { agentOnlyLabelExists }), KernelFixture._agent, diagnostic, diagnosticOnly: true));
+        fixture.PumpUntilIdle();
+        Assert.That(diagnostic.Results!.Value[0].Outcome, Is.EqualTo(PredicateEvaluationOutcome.Satisfied), "the same predicate evaluates live for the agent — only the recorded path is refused");
+    }
+
+    private sealed class RecordingLifecycleObserver : IRecordingObserver
+    {
+        internal System.Collections.Generic.List<string> Answers { get; } = new();
+
+        public void OnOpened(OperationId recording) => Answers.Add("Opened");
+
+        public void OnOpenRefused(OperationId recording, string reasonCode) => Answers.Add("OpenRefused:" + reasonCode);
+
+        public void OnClosed(OperationId recording, RecordingCloseReason reason) => Answers.Add("Closed");
+
+        public void OnFailed(OperationId recording, string reasonCode) => Answers.Add("Failed:" + reasonCode);
     }
 
     [Test]

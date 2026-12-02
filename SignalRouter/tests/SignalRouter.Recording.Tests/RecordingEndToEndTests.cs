@@ -49,6 +49,11 @@ public sealed class RecordingEndToEndTests
         {
             _sink!.ReportCompletion(new EffectCompletion(Requests[^1].Permit, EffectResolution.Succeeded(new CompletionEvidence(_applied, CompletionEvidenceKind.Applied, default)), continuations: null));
         }
+
+        internal void CompleteLastWithContinuations(ValueArray<ContinuationRequest> continuations)
+        {
+            _sink!.ReportCompletion(new EffectCompletion(Requests[^1].Permit, EffectResolution.Succeeded(new CompletionEvidence(_applied, CompletionEvidenceKind.Applied, default)), continuations));
+        }
     }
 
     private sealed class Observer : IRecordingObserver
@@ -218,6 +223,175 @@ public sealed class RecordingEndToEndTests
 
         var result = ArtifactReader.Read(world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes), _limits);
         Assert.That(EvidenceSemantics.ClassifyArtifact(result.Facts).Outcome.Kind, Is.Not.EqualTo(RecordingOutcomeKind.Completed));
+    }
+
+    [Test]
+    public void E2FaultRefusesOnlyThatAcceptanceAndTheArtifactKeepsWriting()
+    {
+        var world = new World();
+        var observer = new Observer();
+        var recording = world.Runtime.Recording.OpenRecording(OpenRequest(), observer);
+        world.PumpUntilIdle();
+        Assert.That(observer.Answers, Is.EqualTo(_expected));
+
+        world.Store.ScriptedAnswers.Enqueue(WriteAnswer.Fault); // r-1 の E2 のカットです
+        world.Submit("r-1");
+        world.PumpUntilIdle();
+        Assert.That(world.Executor.Requests, Is.Empty, "the faulted E2 refuses that acceptance — the effect never runs");
+        Assert.That(world.Runtime.Queries.Query(new RequestId("r-1"), _agent), Is.EqualTo(QueryAnswer.OutcomeUnknown), "the refused acceptance leaves no terminal standing — it was never accepted");
+
+        world.Submit("r-2");
+        world.PumpUntilIdle();
+        world.Executor.CompleteLast();
+        world.PumpUntilIdle();
+
+        Assert.That(observer.Answers, Is.EqualTo(_expected2), "the coordinator drives the degraded close itself once the fence has drained");
+        Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.False);
+        Assert.That(observer.ClosedReason.Value.Reason.Value, Is.EqualTo("SinkFault"), "the fault degrades the artifact — it does not silently continue as if nothing happened");
+        Assert.That(world.Runtime.Queries.Query(new RequestId("r-2"), _agent), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)), "the kernel itself kept working — only the one acceptance was refused");
+
+        var result = ArtifactReader.Read(world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes), _limits);
+        Assert.That(result.IntegrityFailure, Is.False, result.IntegrityDetail);
+        Assert.That(result.Cuts.Count, Is.EqualTo(2), "E1 and E7 — the refused acceptance left no cuts, and E7 was still written");
+        Assert.That(EvidenceSemantics.ClassifyArtifact(result.Facts).Outcome.Kind, Is.EqualTo(RecordingOutcomeKind.Incomplete));
+
+        var second = new Observer();
+        var secondRecording = world.Runtime.Recording.OpenRecording(OpenRequest(), second);
+        world.PumpUntilIdle();
+        world.Submit("r-3");
+        world.PumpUntilIdle();
+        world.Executor.CompleteLast();
+        world.PumpUntilIdle();
+        world.Runtime.Recording.CloseRecording(secondRecording, second);
+        world.PumpUntilIdle();
+        Assert.That(second.ClosedReason!.Value.IsCompleted, Is.True, "the writer keeps being written to — the next recording is unaffected");
+        var secondResult = ArtifactReader.Read(world.Store.ReadAll(secondRecording.Value, _limits.MaxArtifactBytes), _limits);
+        Assert.That(EvidenceSemantics.ClassifyArtifact(secondResult.Facts).Outcome.Kind, Is.EqualTo(RecordingOutcomeKind.Completed));
+    }
+
+    [Test]
+    public void ClosingCompletedWithAnUnresolvedContinuationPromiseFailsFast()
+    {
+        var world = new World();
+        var observer = new Observer();
+        var recording = world.Runtime.Recording.OpenRecording(OpenRequest(), observer);
+        world.PumpUntilIdle();
+
+        world.Submit("r-1");
+        world.PumpUntilIdle();
+        var continuations = ValueArray<ContinuationRequest>.From(new[] { new ContinuationRequest(_invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) });
+        world.Store.ScriptedAnswers.Enqueue(WriteAnswer.Committed); // 親の E4 のカットです
+        world.Store.ScriptedAnswers.Enqueue(WriteAnswer.Fault); // 子の E2 のカットです — 約束は未解決のまま残ります
+        world.Executor.CompleteLastWithContinuations(continuations);
+        world.PumpUntilIdle();
+
+        world.Runtime.Recording.CloseRecording(recording, observer);
+        world.PumpUntilIdle();
+
+        Assert.That(observer.ClosedReason, Is.Not.Null, "the close answered");
+        Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.False, "closing as Completed with an unresolved continuation promise is refused fast on the writer side");
+
+        var result = ArtifactReader.Read(world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes), _limits);
+        Assert.That(EvidenceSemantics.ClassifyArtifact(result.Facts).Outcome.Kind, Is.Not.EqualTo(RecordingOutcomeKind.Completed), "no reader would be asked to overturn a Completed claim that was never written");
+    }
+
+    [Test]
+    public void FailedCloseCommitEndsTheCoordinatorAndLeavesNoWriter()
+    {
+        var world = new World();
+        var observer = new Observer();
+        var recording = world.Runtime.Recording.OpenRecording(OpenRequest(), observer);
+        world.PumpUntilIdle();
+        world.Submit("r-1");
+        world.PumpUntilIdle();
+        world.Executor.CompleteLast();
+        world.PumpUntilIdle();
+
+        world.Store.ScriptedAnswers.Enqueue(WriteAnswer.Fault); // E7 のコミットです
+        world.Runtime.Recording.CloseRecording(recording, observer);
+        world.PumpUntilIdle();
+        Assert.That(observer.Answers, Does.Not.Contain("Closed"), "the failed close commit never answers Closed");
+
+        var second = new Observer();
+        var secondRecording = world.Runtime.Recording.OpenRecording(OpenRequest(), second);
+        world.PumpUntilIdle();
+        Assert.That(second.Answers, Is.EqualTo(_expected), "a fresh recording opens — no writer was left behind to swallow it");
+
+        world.Submit("r-2");
+        world.PumpUntilIdle();
+        world.Executor.CompleteLast();
+        world.PumpUntilIdle();
+        world.Runtime.Recording.CloseRecording(secondRecording, second);
+        world.PumpUntilIdle();
+        Assert.That(second.Answers, Is.EqualTo(_expected2));
+        Assert.That(second.ClosedReason!.Value.IsCompleted, Is.True);
+
+        var result = ArtifactReader.Read(world.Store.ReadAll(secondRecording.Value, _limits.MaxArtifactBytes), _limits);
+        Assert.That(EvidenceSemantics.ClassifyArtifact(result.Facts).Outcome.Kind, Is.EqualTo(RecordingOutcomeKind.Completed));
+    }
+
+    [Test]
+    public void TimelineEventThatCannotBeWrittenIsCountedLostWithNoRetry()
+    {
+        var world = new World(new RecordingCoordinatorOptions(Profile(), allowNonDurableStore: true, timelineByteBudget: 4));
+        var observer = new Observer();
+        var recording = world.Runtime.Recording.OpenRecording(OpenRequest(), observer);
+        world.PumpUntilIdle();
+
+        var waitObserver = new WaitObserver();
+        world.Runtime.Control.ArmWait(_countIsFive, _agent, timeoutAtLogicalTime: long.MaxValue, waitObserver);
+        world.PumpUntilIdle();
+        foreach (var count in new long[] { 1, 2, 3 })
+        {
+            world.PublishCount(count, EventCausation.OfRequest(new RequestId("r-c")));
+            world.PumpUntilIdle();
+        }
+
+        world.Runtime.Recording.CloseRecording(recording, observer);
+        world.PumpUntilIdle();
+        Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.True, "lost timeline events are not a retry obligation — the close does not wait for them");
+
+        var result = ArtifactReader.Read(world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes), _limits);
+        Assert.That(result.IntegrityFailure, Is.False, result.IntegrityDetail);
+        Assert.That(result.Timeline.Count, Is.EqualTo(1), "the losses coalesce into a single gap marker");
+        Assert.That(result.Timeline[0].Kind, Is.EqualTo(TimelineRecordKinds.Gap));
+        Assert.That(result.Timeline[0].DroppedCount, Is.EqualTo(3), "every unwritable poll is counted lost");
+        Assert.That(EvidenceSemantics.ClassifyArtifact(result.Facts).Outcome.Kind, Is.EqualTo(RecordingOutcomeKind.Completed));
+    }
+
+    [Test]
+    public void DedupHitNeverTurnsADeepDeltaIntoANewCheckpoint()
+    {
+        var world = new World();
+        var observer = new Observer();
+        var recording = world.Runtime.Recording.OpenRecording(OpenRequest(), observer);
+        world.PumpUntilIdle();
+
+        world.PublishCount(1, EventCausation.OfRequest(new RequestId("r-seed")));
+        world.PumpUntilIdle();
+        world.Submit("r-1");
+        world.PumpUntilIdle();
+        world.PublishCount(2, EventCausation.OfRequest(new RequestId("r-1")));
+        world.Executor.CompleteLast();
+        world.PumpUntilIdle();
+
+        world.Submit("r-2");
+        world.PumpUntilIdle();
+        world.PublishCount(1, EventCausation.OfRequest(new RequestId("r-2")));
+        world.Executor.CompleteLast();
+        world.PumpUntilIdle();
+
+        world.Runtime.Recording.CloseRecording(recording, observer);
+        world.PumpUntilIdle();
+        Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.True);
+
+        var result = ArtifactReader.Read(world.Store.ReadAll(recording.Value, _limits.MaxArtifactBytes), _limits);
+        Assert.That(result.IntegrityFailure, Is.False, result.IntegrityDetail);
+        var firstPermit = (EffectPermit)result.Cuts[2];
+        var secondTerminal = (TerminalCut)result.Cuts[6];
+        Assert.That(secondTerminal.AfterView, Is.EqualTo(firstPermit.BeforeView), "returning to an already-carried state is a dedup hit on the same ContentId");
+        Assert.That(result.DeltaBlobCount, Is.EqualTo(2), "the dedup hit wrote neither a new delta nor a new full checkpoint for the repeated state");
+        Assert.That(result.TryGetBlob(secondTerminal.AfterView, out _), Is.True);
     }
 
     [Test]

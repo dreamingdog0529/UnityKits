@@ -112,6 +112,40 @@ public sealed class PumpGatingAndLifecycleTests
     }
 
     [Test]
+    public void PumpReportStaysTruthfulWhenALaneIsAdapterBlocked()
+    {
+        var fixture = new KernelFixture();
+        fixture.Submit("r1");
+        fixture.PumpUntilIdle();
+        Assert.That(fixture.Executor.Requests, Has.Count.EqualTo(1), "r1 is adopted and awaiting the adapter's completion");
+
+        fixture.Submit("r2");
+        fixture.Pump();
+        Assert.That(fixture.Query("r2").Kind, Is.EqualTo(QueryAnswerKind.Pending), "r2 was admitted and is queued behind the blocked lane");
+
+        var report = fixture.Pump();
+        Assert.That(report.TurnsExecuted, Is.Zero, "the blocked lane executes nothing");
+        Assert.That(report.AwaitingAdapterCompletion, Is.True);
+        Assert.That(report.WorkRemaining, Is.False, "queued mutation work behind an adapter-blocked lane is not processable, and the report must not claim otherwise");
+    }
+
+    [Test]
+    public void UnknownAndUnauthorizedIdsAreIndistinguishable()
+    {
+        var fixture = new KernelFixture();
+        fixture.Submit("r1");
+        fixture.Pump(maxTurns: 1);
+
+        var unknownForAgent = fixture.Query("never-existed", KernelFixture._agent);
+        var unauthorized = fixture.Query("r1", KernelFixture._human);
+        var unknownForHuman = fixture.Query("never-existed", KernelFixture._human);
+
+        Assert.That(unauthorized, Is.EqualTo(unknownForAgent), "an unauthorized id answers exactly like an unknown id — no existence oracle");
+        Assert.That(unknownForHuman, Is.EqualTo(unknownForAgent));
+        Assert.That(unauthorized.Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown));
+    }
+
+    [Test]
     public void TraceLossIsCountedAndGapMarked()
     {
         var fixture = new KernelFixture(traceCapacity: 4);

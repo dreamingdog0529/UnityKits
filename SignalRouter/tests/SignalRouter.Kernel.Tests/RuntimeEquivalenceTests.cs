@@ -4,6 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 using SignalRouter.AdapterSdk;
 using SignalRouter.Contracts;
+using SignalRouter.Kernel;
 
 namespace SignalRouter.Kernel.Tests;
 
@@ -178,6 +179,54 @@ public sealed class RuntimeEquivalenceTests
         {
             Assert.That(second.Lookup.Lookup(new FieldPath(path)), Is.EqualTo(first.Lookup.Lookup(new FieldPath(path))), $"lookup at '{path}' must answer identically at one revision");
         }
+    }
+
+    private sealed class RecordingLifecycleObserver : IRecordingObserver
+    {
+        internal List<string> Answers { get; } = new();
+
+        public void OnOpened(OperationId recording) => Answers.Add("Opened");
+
+        public void OnOpenRefused(OperationId recording, string reasonCode) => Answers.Add("OpenRefused:" + reasonCode);
+
+        public void OnClosed(OperationId recording, RecordingCloseReason reason) => Answers.Add("Closed");
+
+        public void OnFailed(OperationId recording, string reasonCode) => Answers.Add("Failed:" + reasonCode);
+    }
+
+    [Test]
+    public void SourceTableVersionStaysFixedForTheIncarnation()
+    {
+        var coordinator = new RecordingStateMachineTests.ScriptedRecordingCoordinator();
+        var fixture = new KernelFixture(coordinator: coordinator, codec: new TestCanonicalStateCodec(), start: false);
+        var recordView = new ViewContractRef(new ViewContractId("record-standard"), new ContractVersion(1, 0));
+        fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(recordView, ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
+        fixture.Runtime.Start(fixture.Executor);
+
+        var observer = new RecordingLifecycleObserver();
+        fixture.Runtime.Recording.OpenRecording(new RecordingOpenRequest(new ReplayComparisonProfileRef(new ReplayComparisonProfileId("strict"), new ContractVersion(1, 0)), recordView, "root", new RedactionPolicyId("default-redaction")), observer);
+        fixture.PumpUntilIdle();
+        Assert.That(coordinator.Opens, Has.Count.EqualTo(1));
+        var catalogVersion = coordinator.Opens[0].Catalog.StateSourceTableVersion;
+
+        var assertions = new RecordingAssertionObserver();
+        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ValueArray<PredicateContractRef>.From(new[] { KernelFixture._labelExists }), KernelFixture._agent, assertions));
+        fixture.PumpUntilIdle();
+        Assert.That(coordinator.Assertions, Has.Count.EqualTo(1));
+        Assert.That(coordinator.Assertions[0].StateSourceTableVersion, Is.EqualTo(catalogVersion), "the E8 cut agrees with the SnapshotCatalog captured at E1");
+
+        var registration = new RecordingRegistrationObserver();
+        fixture.Runtime.Registry.Register(new NodeRegistration(new AuthorKey("late-node"), NodeRole.Button, parent: null, ValueArray<NodeAttribute>.Empty, ValueArray<CapabilityDeclaration>.Empty, new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { KernelFixture._agentDomain, KernelFixture._recordDomain }))), registration);
+        fixture.PumpUntilIdle();
+        Assert.That(registration.Receipts.Single().Succeeded, Is.True);
+        fixture.PublishInventory(4);
+        fixture.PumpUntilIdle();
+
+        var assertionsAfterChurn = new RecordingAssertionObserver();
+        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ValueArray<PredicateContractRef>.From(new[] { KernelFixture._labelExists }), KernelFixture._agent, assertionsAfterChurn));
+        fixture.PumpUntilIdle();
+        Assert.That(coordinator.Assertions, Has.Count.EqualTo(2));
+        Assert.That(coordinator.Assertions[1].StateSourceTableVersion, Is.EqualTo(catalogVersion), "registration happens only at bootstrap, so runtime churn never moves the table version for this incarnation");
     }
 
     [Test]

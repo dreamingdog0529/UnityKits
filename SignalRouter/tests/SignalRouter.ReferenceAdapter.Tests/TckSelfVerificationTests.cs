@@ -66,6 +66,19 @@ public sealed class TckSelfVerificationTests
         Assert.That(Check(report, "source-publication-atomicity").Status, Is.EqualTo(TckCheckStatus.Failed), "contract-violating documents never swap, so the count waits must never resolve");
     }
 
+    [Test]
+    public void AdapterExceptionIsRecordedAsAConformanceFailureWithoutAbortingTheSuite()
+    {
+        var clean = TckSuite.Run(new ReferenceTckHarnessFactory());
+
+        TckReport report = null!;
+        Assert.DoesNotThrow((System.Action)(() => report = TckSuite.Run(new ReferenceTckHarnessFactory(executor => new BadHarnesses.ThrowingExecutor(executor)))), "an adapter exception is a conformance failure of the world under test, not a suite crash");
+
+        Assert.That(report.Aggregate, Is.EqualTo(TckAggregate.Failed));
+        Assert.That(report.Checks.Count, Is.EqualTo(clean.Checks.Count), "every check still ran and recorded a result after the throwing checks");
+        Assert.That(report.Checks.Any(check => check.Status == TckCheckStatus.Failed), Is.True);
+    }
+
     private static TckCheckResult Result(string id, bool required, TckCheckStatus status) => new(id, "effect-protocol", required, status, null);
 
     [Test]

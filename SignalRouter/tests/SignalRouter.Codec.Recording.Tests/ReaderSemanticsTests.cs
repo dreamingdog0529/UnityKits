@@ -34,6 +34,22 @@ public sealed class ReaderSemanticsTests
     }
 
     [Test]
+    public void BlobWithUnverifiableAlgorithmIsNotTrusted()
+    {
+        var foreignId = new ContentId("sha512", 1, DigestValue.From(new byte[32]));
+        var store = new MemoryArtifactStore();
+        using (var writer = Open(store, "foreign-blob"))
+        {
+            writer.AppendBlob(foreignId, new byte[] { 1, 2, 3 });
+            writer.AppendCut(PermitReferencing(0, foreignId));
+        }
+
+        var result = ArtifactReader.Read(store.ReadAll("foreign-blob", ArtifactRoundTripTests._limits.MaxArtifactBytes), ArtifactRoundTripTests._limits);
+        Assert.That(result.TryGetBlob(foreignId, out _), Is.False, "a blob whose algorithm this reader cannot verify is never handed out as trustworthy");
+        Assert.That(result.IntegrityFailure, Is.True);
+    }
+
+    [Test]
     public void AnOpenedArtifactWithoutAProfileDegrades()
     {
         var store = new MemoryArtifactStore();

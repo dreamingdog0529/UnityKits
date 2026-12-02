@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using NUnit.Framework;
 using SignalRouter.Contracts;
 
@@ -91,6 +92,40 @@ public sealed class RoundTripAndVerifyTests
         Assert.That(CanonicalStateCodec.Verify(new ContentId("sha256", 2, encoded.Id.Digest), payload), Is.False, "a foreign representation version answers false");
         Assert.That(CanonicalStateCodec.Verify(default, payload), Is.False);
         AssertEx.Throws<ArgumentNullException>(() => CanonicalStateCodec.Verify(encoded.Id, null!));
+    }
+
+    [Test]
+    public void ReconstructionAtTheCapDoesNotFoldEntries()
+    {
+        var entries = new[] { new CompletenessEntry(new FieldPath("nodes/a"), CompletenessReason.BudgetTruncated), new CompletenessEntry(new FieldPath("nodes/b"), CompletenessReason.Stale), new CompletenessEntry(new FieldPath("sources/s"), CompletenessReason.SourceUnavailable) };
+        var original = new ObservationMaterialization(CodecFixtures.Basis(), ValueArray<MaterializedNode>.Empty, ValueArray<MaterializedSource>.Empty, CompletenessMap.From(entries, maxEntries: entries.Length, rootTruncated: false));
+
+        var decoded = RoundTrip(original);
+
+        Assert.That(decoded.Completeness, Is.EqualTo(original.Completeness));
+        Assert.That(decoded.Completeness.Entries.Count, Is.EqualTo(entries.Length), "at the cap the reconstruction budget equals the entry count, so no entry folds");
+        Assert.That(decoded.Completeness.RootTruncated, Is.False);
+    }
+
+    [Test]
+    public void ReturnedPoolBufferDoesNotLeakPreviousDomainBytes()
+    {
+        var encoded = _codec.Encode(CodecFixtures.Representative());
+        var payloadLength = encoded.CopyPayload().Length;
+
+        var borrowed = ArrayPool<byte>.Shared.Rent(4096);
+        try
+        {
+            Assert.That(borrowed.Length, Is.GreaterThanOrEqualTo(payloadLength));
+            for (var i = 0; i < payloadLength; i++)
+            {
+                Assert.That(borrowed[i], Is.EqualTo(0), $"byte {i} of a re-borrowed pool buffer must not carry the previous domain's canonical bytes");
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(borrowed);
+        }
     }
 
     [Test]

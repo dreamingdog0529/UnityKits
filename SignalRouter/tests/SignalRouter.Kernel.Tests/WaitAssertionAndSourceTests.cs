@@ -90,6 +90,37 @@ public sealed class WaitAssertionAndSourceTests
     }
 
     [Test]
+    public void NoOpNeverAdvancesTheRevision()
+    {
+        var agentView = new ViewContractRef(new ViewContractId("agent-standard"), new ContractVersion(1, 0));
+        var fixture = new KernelFixture(start: false);
+        fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(agentView, ViewFamily.Agent, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
+        fixture.Runtime.Start(fixture.Executor);
+
+        SourceRevision PinRevision()
+        {
+            var observer = new RecordingSnapshotObserver();
+            fixture.Runtime.Control.RequestSnapshot(agentView, KernelFixture._agent, "root", observer);
+            fixture.PumpUntilIdle();
+            return observer.Pinned.Single().Snapshot.Snapshot.Basis.Revision;
+        }
+
+        var before = PinRevision();
+
+        var noop = new RecordingRegistrationObserver();
+        fixture.Runtime.Registry.SetCapabilityAvailability(fixture.SaveNode, KernelFixture._invoke, available: true, noop);
+        fixture.PumpUntilIdle();
+        Assert.That(noop.Receipt!.Succeeded, Is.True, "setting availability to its current value is a successful no-op");
+        Assert.That(PinRevision(), Is.EqualTo(before), "a no-op never advances the revision");
+
+        var change = new RecordingRegistrationObserver();
+        fixture.Runtime.Registry.SetCapabilityAvailability(fixture.SaveNode, KernelFixture._invoke, available: false, change);
+        fixture.PumpUntilIdle();
+        Assert.That(change.Receipt!.Succeeded, Is.True);
+        Assert.That(PinRevision(), Is.GreaterThan(before), "a real change does advance the revision — the contrast pins the no-op case");
+    }
+
+    [Test]
     public void PublicationOverflowAnswersThePublisherExplicitly()
     {
         var fixture = new KernelFixture(perSourcePending: 1);

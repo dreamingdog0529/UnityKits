@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 
 namespace SignalRouter.Contracts.Tests;
@@ -37,6 +38,31 @@ public sealed class EvidenceShapeTests
         Assert.That(classification.Shape, Is.EqualTo(InteractionShape.AdmittedOnly));
         Assert.That(classification.ReaderOutcome, Is.EqualTo(InteractionOutcome.OutcomeUnknown));
         Assert.That(classification.EvidenceIncomplete, Is.True);
+    }
+
+    [Test]
+    public void OrphanEffectAndTerminalCutsSurfaceAsAnR1Violation()
+    {
+        var orphanPermit = new EvidenceFixture().Open().Permit("ghost").Build();
+        Assert.That(EvidenceSemantics.CheckStructure(orphanPermit).Any(v => v.Rule == ShapeRule.R1 && v.Description.Contains("E3 without a preceding E2")), Is.True);
+        Assert.That(EvidenceSemantics.ClassifyInteractions(orphanPermit), Is.Empty, "classification is one result per E2; an orphan E3 is not an interaction");
+
+        var orphanTerminal = new EvidenceFixture().Open().Terminal("ghost", InteractionOutcome.Rejected).Build();
+        Assert.That(EvidenceSemantics.CheckStructure(orphanTerminal).Any(v => v.Rule == ShapeRule.R1 && v.Description.Contains("E4 without a preceding E2")), Is.True);
+        Assert.That(EvidenceSemantics.ClassifyInteractions(orphanTerminal), Is.Empty, "an orphan E4 is a violation, not an accepted interaction");
+
+        var mixed = new EvidenceFixture().Open().Admit("r1").Permit("ghost").Terminal("ghost2", InteractionOutcome.Rejected).Build();
+        Assert.That(EvidenceSemantics.ClassifyInteractions(mixed).Count, Is.EqualTo(1), "only the real E2 produces a classification");
+    }
+
+    [Test]
+    public void WaitResolutionBeforeItsPreparationIsRejected()
+    {
+        var facts = new EvidenceFixture().Open().Resolve("op1", PredicateResolution.Satisfied).Arm("op1").Build();
+
+        var violations = EvidenceSemantics.CheckStructure(facts);
+        Assert.That(violations.Any(v => v.Rule == ShapeRule.R1 && v.Description.Contains("precedes its PredicateArmed")), Is.True, "an E6 resolution must come after its E6 preparation in the stream");
+        Assert.That(EvidenceSemantics.ClassifyArtifact(facts).Outcome, Is.Not.EqualTo(RecordingOutcome.Completed));
     }
 
     [Test]

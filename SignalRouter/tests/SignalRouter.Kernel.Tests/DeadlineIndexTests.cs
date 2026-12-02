@@ -68,6 +68,22 @@ public sealed class DeadlineIndexTests
     }
 
     [Test]
+    public void WaitArmedWithAPastDeadlineResolvesImmediately()
+    {
+        var fixture = new KernelFixture();
+        var observer = new RecordingWaitObserver();
+        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, timeoutAtLogicalTime: 50, observer);
+
+        fixture.Pump();
+
+        Assert.That(observer.Resolutions.Count, Is.EqualTo(1), "logical now is already 100, so a wait armed with deadline 50 resolves on the first pump instead of being stored");
+        Assert.That(observer.Resolutions[0].Resolution, Is.EqualTo(PredicateResolution.TimedOut));
+
+        fixture.Pump();
+        Assert.That(observer.Resolutions.Count, Is.EqualTo(1), "the immediately resolved wait leaves nothing behind to fire again");
+    }
+
+    [Test]
     public void CancelledWaitsLeaveNoResidueBehind()
     {
         var fixture = new KernelFixture();

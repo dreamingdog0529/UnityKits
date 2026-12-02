@@ -346,6 +346,156 @@ public sealed class RecordingStateMachineTests
     }
 
     [Test]
+    public void ExplicitNoRecordingSkipsAdmissionEvidenceCreation()
+    {
+        var schema = new ArgumentSchema(ValueArray<ArgumentField>.From(new[] { new ArgumentField("token", FieldType.String, required: true, Sensitivity.Sensitive) }));
+        var payload = new InvocationPayload(ValueArray<NamedField>.From(new[] { new NamedField("token", FieldValue.Of("hunter2")) }));
+
+        var plain = new KernelFixture(invokeSchema: schema);
+        var observer = plain.Submit("r-1", payload: payload);
+        plain.PumpUntilIdle();
+        Assert.That(observer.Accepted, Has.Count.EqualTo(1));
+        Assert.That(plain.Executor.Requests, Has.Count.EqualTo(1), "with the no-op recording implementation the admission proceeds without any evidence obligation");
+        plain.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        plain.PumpUntilIdle();
+        Assert.That(plain.Query("r-1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
+
+        var coordinator = new ScriptedCoordinator();
+        var recorded = new KernelFixture(invokeSchema: schema, coordinator: coordinator);
+        recorded.Submit("r-1", payload: payload);
+        recorded.PumpUntilIdle();
+        Assert.That(coordinator.Admissions, Has.Count.EqualTo(1), "the same submission creates admission evidence only when a real coordinator is bound");
+        Assert.That(coordinator.Admissions[0].Arguments.Fields[0].IsSecret, Is.True, "the recorded argument projection exists only on the evidence path the no-op implementation skips");
+    }
+
+    [Test]
+    public void EvidenceQueueDrainsBeforeTurnActionsThatCanAddCuts()
+    {
+        var (fixture, coordinator) = Build();
+        var observer = new RecordingObserver();
+        fixture.Runtime.Recording.OpenRecording(Request(), observer);
+        fixture.PumpUntilIdle();
+
+        coordinator.BarrierReadiness = EvidenceReadiness.Pending;
+        fixture.Runtime.Ingress.ReportObservedExternal(new ObservedExternalReport("external-effect", null, null));
+        fixture.Pump();
+
+        fixture.Submit("r-1");
+        fixture.Pump();
+        fixture.Pump();
+        Assert.That(coordinator.CommitOrder, Is.Empty, "the admission waits behind the queued barrier obligation");
+
+        coordinator.BarrierReadiness = EvidenceReadiness.Ready;
+        fixture.PumpUntilIdle();
+        Assert.That(coordinator.CommitOrder[0], Is.EqualTo("E5"), "the queued obligation commits before the admission cut it was ahead of");
+        Assert.That(coordinator.CommitOrder[1], Is.EqualTo("E2"));
+
+        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.PumpUntilIdle();
+    }
+
+    [Test]
+    public void HeadOnlyRetryPreservesAdmissionOrder()
+    {
+        var coordinator = new ScriptedCoordinator { AdmissionAnswer = EvidenceReadiness.Pending };
+        var fixture = new KernelFixture(coordinator: coordinator);
+        fixture.Submit("r-1");
+        fixture.Pump(maxTurns: 4);
+        fixture.Submit("r-2");
+        fixture.Pump(maxTurns: 4);
+        fixture.Submit("r-3");
+        fixture.Pump(maxTurns: 4);
+        Assert.That(fixture.Executor.Requests, Is.Empty, "every admission waits behind the oldest stalled one");
+
+        coordinator.AdmissionAnswer = EvidenceReadiness.Ready;
+        fixture.PumpUntilIdle();
+
+        Assert.That(coordinator.Admissions, Has.Count.EqualTo(3));
+        Assert.That(coordinator.Admissions[0].Request, Is.EqualTo(new RequestId("r-1")));
+        Assert.That(coordinator.Admissions[1].Request, Is.EqualTo(new RequestId("r-2")));
+        Assert.That(coordinator.Admissions[2].Request, Is.EqualTo(new RequestId("r-3")), "later stalls and new mailbox submissions never overtake the oldest");
+    }
+
+    [Test]
+    public void WaitArmedDuringAFenceResolvesWithoutArtifactEvidence()
+    {
+        var (fixture, coordinator) = Build();
+        var observer = new RecordingObserver();
+        var recording = fixture.Runtime.Recording.OpenRecording(Request(), observer);
+        fixture.PumpUntilIdle();
+
+        fixture.Submit("r-1");
+        fixture.PumpUntilIdle();
+        fixture.Runtime.Recording.CloseRecording(recording, observer);
+
+        var waitObserver = new RecordingWaitObserver();
+        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, timeoutAtLogicalTime: long.MaxValue, waitObserver);
+        fixture.Pump();
+
+        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.PumpUntilIdle();
+
+        Assert.That(observer.Answers, Is.EqualTo(_expected2));
+        Assert.That(waitObserver.Resolutions[0].Resolution, Is.EqualTo(PredicateResolution.Cancelled), "the wait still resolves for its observer");
+        Assert.That(coordinator.ArmedWaits, Is.Empty, "E6 engages the artifact only while Active");
+        Assert.That(coordinator.ResolvedWaits, Is.Empty);
+    }
+
+    [Test]
+    public void E7NeverCommitsOverAHeldCancellationE6b()
+    {
+        var (fixture, coordinator) = Build();
+        var observer = new RecordingObserver();
+        var recording = fixture.Runtime.Recording.OpenRecording(Request(), observer);
+        fixture.PumpUntilIdle();
+
+        var waitObserver = new RecordingWaitObserver();
+        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture._agent, timeoutAtLogicalTime: long.MaxValue, waitObserver);
+        fixture.PumpUntilIdle();
+
+        coordinator.WaitResolvedAnswer = EvidenceReadiness.Pending;
+        fixture.Runtime.Recording.CloseRecording(recording, observer);
+        fixture.Pump();
+        fixture.Pump();
+
+        Assert.That(waitObserver.Resolutions[0].Resolution, Is.EqualTo(PredicateResolution.Cancelled));
+        Assert.That(observer.Answers, Is.EqualTo(_expected), "E7 must not commit while the cancellation E6b is held by a Pending sink answer");
+        Assert.That(coordinator.Closes, Is.Empty);
+
+        coordinator.WaitResolvedAnswer = EvidenceReadiness.Ready;
+        fixture.PumpUntilIdle();
+        Assert.That(observer.Answers, Is.EqualTo(_expected2));
+        Assert.That(coordinator.ResolvedWaits, Has.Count.EqualTo(1), "the fence rechecks on a later turn and the E6b lands before E7");
+        Assert.That(coordinator.Closes, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void PublicationStaysFrozenThroughTheCommittingPhase()
+    {
+        var (fixture, coordinator) = Build();
+        var services = fixture.Runtime.RecordObservation;
+        Assert.That(services.TryMaterializeView(Request().RecordView, "root", null, out var before, out _), Is.True);
+        var frozenRevision = before!.Snapshot.Basis.Revision;
+
+        coordinator.OpenAnswer = EvidenceReadiness.Pending;
+        var observer = new RecordingObserver();
+        fixture.Runtime.Recording.OpenRecording(Request(), observer);
+        fixture.Pump();
+        fixture.PublishInventory(7);
+        fixture.Pump();
+        Assert.That(observer.Answers, Is.Empty, "the open is still committing its E1");
+
+        coordinator.OpenAnswer = EvidenceReadiness.Ready;
+        fixture.PumpUntilIdle();
+
+        Assert.That(observer.Answers, Is.EqualTo(_expected));
+        Assert.That(coordinator.Opens[0].BaseSnapshot.Snapshot.Basis.Revision, Is.EqualTo(frozenRevision), "the basis pinned for E1 predates the publication, which stayed frozen through Committing");
+
+        Assert.That(services.TryMaterializeView(Request().RecordView, "root", null, out var after, out _), Is.True);
+        Assert.That(after!.Snapshot.Basis.Revision, Is.GreaterThan(frozenRevision), "once the fence lifts, the publication is visible");
+    }
+
+    [Test]
     public void TeardownNotifiesTheCoordinatorWhileStillAddressable()
     {
         var (fixture, coordinator) = Build();
