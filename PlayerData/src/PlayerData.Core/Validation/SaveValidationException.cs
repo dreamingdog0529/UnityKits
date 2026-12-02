@@ -1,6 +1,6 @@
 using System;
 
-namespace PlayerData.Validation;
+namespace UnityKits.PlayerData.Validation;
 
 public sealed class SaveValidationException : Exception
 {

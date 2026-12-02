@@ -2,7 +2,7 @@ using System;
 using VContainer;
 using VContainer.Unity;
 
-namespace SceneScope
+namespace UnityKits.SceneScope
 {
     internal sealed class SceneEntry
     {

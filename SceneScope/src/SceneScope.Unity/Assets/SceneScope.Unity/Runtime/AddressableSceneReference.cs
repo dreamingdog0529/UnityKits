@@ -6,7 +6,7 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.ResourceManagement.ResourceProviders;
 using UnityEngine.SceneManagement;
 
-namespace SceneScope
+namespace UnityKits.SceneScope
 {
     public sealed class AddressableSceneReference : SceneReference
     {

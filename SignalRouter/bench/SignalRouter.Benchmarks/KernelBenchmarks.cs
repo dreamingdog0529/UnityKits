@@ -1,11 +1,11 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using BenchmarkDotNet.Attributes;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Codec.CanonicalState;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Codec.CanonicalState;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Benchmarks;
+namespace UnityKits.SignalRouter.Benchmarks;
 
 // DisassemblyDiagnoserはこれらでは使わない。Pump()のダンプはカーネルの半分にまたがり説明にならないためで、個別最適化のマイクロベンチマークで使う
 

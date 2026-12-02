@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace SignalRouter.Codec.Recording
+namespace UnityKits.SignalRouter.Codec.Recording
 {
     public enum WriteAnswer
     {

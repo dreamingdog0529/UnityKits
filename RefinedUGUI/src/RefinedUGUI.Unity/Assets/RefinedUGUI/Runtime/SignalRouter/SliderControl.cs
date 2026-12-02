@@ -1,9 +1,9 @@
 #if REFINEDUGUI_SUPPORT_SIGNALROUTER
 using System;
-using SignalRouter.Adapter.Unity;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Adapter.Unity;
+using UnityKits.SignalRouter.Contracts;
 
-namespace RefinedUGUI.SignalRouter
+namespace UnityKits.RefinedUGUI.SignalRouter
 {
     internal sealed class SliderControl : ControlBase
     {

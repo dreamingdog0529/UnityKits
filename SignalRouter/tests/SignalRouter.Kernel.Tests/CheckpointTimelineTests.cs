@@ -4,11 +4,11 @@ using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
 
-namespace SignalRouter.Kernel.Tests;
+namespace UnityKits.SignalRouter.Kernel.Tests;
 
 public sealed class CheckpointTimelineTests
 {

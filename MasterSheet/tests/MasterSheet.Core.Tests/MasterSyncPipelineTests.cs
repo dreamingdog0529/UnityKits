@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 using MasterMemory;
 using NUnit.Framework;
 
-namespace MasterSheet.Core.Tests;
+namespace UnityKits.MasterSheet.Core.Tests;
 
 public class MasterSyncPipelineTests
 {

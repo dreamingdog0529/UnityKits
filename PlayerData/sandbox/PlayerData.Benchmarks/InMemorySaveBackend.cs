@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using PlayerData.Persistence;
-using PlayerData.Sessions;
+using UnityKits.PlayerData.Persistence;
+using UnityKits.PlayerData.Sessions;
 
-namespace PlayerData.Benchmarks;
+namespace UnityKits.PlayerData.Benchmarks;
 
 internal sealed class InMemorySaveBackend : ISaveBackend
 {

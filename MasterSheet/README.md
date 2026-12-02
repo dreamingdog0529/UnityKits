@@ -1,4 +1,4 @@
-# MasterSheet
+# UnityKits.MasterSheet
 
 マスタデータの管理を担うパッケージ
 
@@ -16,7 +16,7 @@ dotnet run --project MasterSheet/samples/CsvQuickstart
 
 ## 入れ方
 
-NuGet は `MasterSheet.Core` が必須で、使うストアに合わせて `MasterSheet.Csv` / `MasterSheet.GoogleSync` などを足す。Unity 連携は UPM で入れる。NuGet の DLL が先、UPM は後。
+NuGet は `UnityKits.MasterSheet.Core` が必須で、使うストアに合わせて `UnityKits.MasterSheet.Csv` / `UnityKits.MasterSheet.GoogleSync` などを足す。Unity 連携は UPM で入れる。NuGet の DLL が先、UPM は後。
 
 ```json
 "com.dreamingdog0529.mastersheet": "https://github.com/dreamingdog0529/UnityKits.git?path=/MasterSheet/src/MasterSheet.Unity/Assets/MasterSheet.Unity"
@@ -26,7 +26,7 @@ NuGet の生成バージョンは 0.1.2。利用側が入れるバージョン�
 
 ## スキーマ定義
 
-テーブルはホスト側のレコードとして定義する。MemoryTable と MessagePackObject を付け、列の意味と検証は MasterSheet の属性で足す。
+テーブルはホスト側のレコードとして定義する。MemoryTable と MessagePackObject を付け、列の意味と検証は UnityKits.MasterSheet の属性で足す。
 
 ```csharp
 [MemoryTable("item_master"), MessagePackObject(true)]
@@ -56,11 +56,11 @@ public record ItemMaster
 
 ## 主な型
 
-名前空間は MasterSheet.Core を中心に、ストアごとに分かれる。
+名前空間は UnityKits.MasterSheet.Core を中心に、ストアごとに分かれる。
 
 - IMasterSheetStore — ストアの受け口。EnsureTemplateAsync と DownloadAsync を持つ
 - CsvMasterSheetStore — CSV のストア。テーブルごとに <TableName>.csv の1ファイルを持つ
-- GoogleSheetsStore / GoogleMasterWorkspace — Google Sheets 側のストアとワークスペース。MasterSheet.GoogleSync と MasterSheet.GoogleSync が担う
+- GoogleSheetsStore / GoogleMasterWorkspace — Google Sheets 側のストアとワークスペース。UnityKits.MasterSheet.GoogleSync と UnityKits.MasterSheet.GoogleSync が担う
 - MasterRegistry / MasterRegistryBuilder — 取り込み対象テーブルの登録
 - MasterSyncPipeline — ストアから引いて検証し、バイナリまで作る同期処理。PullAndBuildAsync が入口で、結果は MasterBuildResult
 - ValidationReport / ValidationProblem — 検証の結果と、個別の問題

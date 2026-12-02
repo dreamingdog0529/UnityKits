@@ -1,6 +1,6 @@
 using System;
 
-namespace Foundation.Time
+namespace UnityKits.Foundation.Time
 {
     // パッケージ側に定義済みのチャンネルはない。チャンネルは全部アプリ側が決める
     public readonly struct TimeChannel : IEquatable<TimeChannel>

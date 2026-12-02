@@ -1,13 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>UnityKits.MasterSheet.GoogleSync</AssemblyName>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <PropertyGroup>
-    <PackageId>MasterSheet.GoogleSync</PackageId>
+    <PackageId>UnityKits.MasterSheet.GoogleSync</PackageId>
     <Version>0.1.2</Version>
-    <Description>Google Sheets adapter for MasterSheet: template generation, download, IMasterSheetStore. Drive layout lives in MasterSheet.GoogleSync.</Description>
+    <Description>Google Sheets adapter for UnityKits.MasterSheet: template generation, download, IMasterSheetStore. Drive layout lives in UnityKits.MasterSheet.GoogleSync.</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
   </PropertyGroup>

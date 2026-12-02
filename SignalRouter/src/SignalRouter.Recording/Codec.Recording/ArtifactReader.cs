@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Security.Cryptography;
-using SignalRouter.Codec.Shared;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Codec.Shared;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Codec.Recording
+namespace UnityKits.SignalRouter.Codec.Recording
 {
     public sealed class ArtifactReadResult
     {

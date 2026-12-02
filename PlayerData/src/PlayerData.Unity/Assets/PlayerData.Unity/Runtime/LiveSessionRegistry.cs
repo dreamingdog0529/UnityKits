@@ -3,10 +3,10 @@ using System;
 using System.Collections.Generic;
 #if UNITY_EDITOR
 using UnityEditor;
-using PlayerData.Sessions;
+using UnityKits.PlayerData.Sessions;
 #endif
 
-namespace PlayerData.Unity
+namespace UnityKits.PlayerData.Unity
 {
     public readonly struct LiveSessionEntry
     {

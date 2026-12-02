@@ -2,9 +2,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using MasterSheet.GoogleSync;
+using UnityKits.MasterSheet.GoogleSync;
 
-namespace MasterSheet.GoogleSync.Tests;
+namespace UnityKits.MasterSheet.GoogleSync.Tests;
 
 public sealed class FakeDriveService : IDriveService
 {

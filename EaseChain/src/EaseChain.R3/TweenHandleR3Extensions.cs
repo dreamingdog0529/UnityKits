@@ -1,7 +1,7 @@
 using System;
 using R3;
 
-namespace EaseChain
+namespace UnityKits.EaseChain
 {
     public static class TweenHandleR3Extensions
     {

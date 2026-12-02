@@ -1,7 +1,7 @@
 using System;
 using System.Runtime.CompilerServices;
 
-namespace Foundation
+namespace UnityKits.Foundation
 {
     public static class Throw
     {

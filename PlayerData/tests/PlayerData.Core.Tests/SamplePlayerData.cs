@@ -1,7 +1,7 @@
 using MemoryPack;
-using PlayerData.Validation;
+using UnityKits.PlayerData.Validation;
 
-namespace PlayerData.Core.Tests;
+namespace UnityKits.PlayerData.Core.Tests;
 
 [MemoryPackable(GenerateType.VersionTolerant)]
 public partial record SamplePlayerData([property: MemoryPackOrder(0)] int Level, [property: MemoryPackOrder(1)] string Name);

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Immutable;
-using SignalRouter.Codec.Shared;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Codec.Shared;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Codec.Recording
+namespace UnityKits.SignalRouter.Codec.Recording
 {
     internal static class RecordingPayloadCodec
     {

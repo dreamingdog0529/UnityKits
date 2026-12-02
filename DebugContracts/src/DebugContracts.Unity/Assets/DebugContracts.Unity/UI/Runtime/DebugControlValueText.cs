@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace DebugContracts.UI
+namespace UnityKits.DebugContracts.UI
 {
     public static class DebugControlValueText
     {

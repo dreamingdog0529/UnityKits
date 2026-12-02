@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 
-namespace EaseChain.Tests
+namespace UnityKits.EaseChain.Tests
 {
     [TestFixture]
     public class CustomInterpolatorTests

@@ -1,6 +1,6 @@
 using System;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 [AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
 public sealed class MasterDescriptionAttribute(string description) : Attribute

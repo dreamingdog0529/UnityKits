@@ -1,7 +1,7 @@
 using System;
-using PlayerData.Documents;
+using UnityKits.PlayerData.Documents;
 
-namespace PlayerData.Schema;
+namespace UnityKits.PlayerData.Schema;
 
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = true)]
 public sealed class PlayerDataSingleAttribute : Attribute

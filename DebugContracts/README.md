@@ -1,4 +1,4 @@
-# DebugContracts
+# UnityKits.DebugContracts
 
 デバッグ情報の公開契約を担うパッケージ
 
@@ -27,7 +27,7 @@ System.Text.Json 8.0.5 と Microsoft.Extensions.Logging.Abstractions 8.0.0 を�
 
 ## 主な型
 
-名前空間は DebugContracts。
+名前空間は UnityKits.DebugContracts。
 
 - IDebugStateProvider — 状態の出し手。SectionName と CaptureState を持ち、CaptureState は JsonElement を返す
 - IDebugControl — 操作要素の受け口。Id と種類と、実行可否と現在の値を持つ
@@ -47,7 +47,7 @@ System.Text.Json 8.0.5 と Microsoft.Extensions.Logging.Abstractions 8.0.0 を�
 出し手は IDebugStateProvider を実装し、セクション名と、JSON 化した状態を返す。
 
 ```csharp
-using DebugContracts;
+using UnityKits.DebugContracts;
 
 public sealed class LocaleDebugStateProvider : IDebugStateProvider
 {
@@ -154,11 +154,11 @@ builder.Register<IDebugStateProvider, LocaleDebugStateProvider>(Lifetime.Singlet
 #endif
 ```
 
-## DebugContracts.UI
+## UnityKits.DebugContracts.UI
 
 登録済みの状態と操作要素をゲーム内のパネルで表示・操作するためのビューア。本体パッケージに含まれている。
 
-名前空間は DebugContracts.UI。
+名前空間は UnityKits.DebugContracts.UI。
 
 - DebugPanelModel — パネルのモデル。コンストラクタでプロバイダ群と操作レジストリと、任意で ILogger を受け取る
 - DebugPanelSection — 名前と整形済みテキストを持つセクション

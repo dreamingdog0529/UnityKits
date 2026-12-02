@@ -3,12 +3,12 @@ using System.IO;
 using System.Reflection;
 using NUnit.Framework;
 
-namespace SignalRouter.ApiSurface.Tests;
+namespace UnityKits.SignalRouter.ApiSurface.Tests;
 
 [TestFixture]
 public sealed class ApiSurfaceSnapshotTests
 {
-    private static readonly string[] _assemblyNames = { "SignalRouter.Core", "SignalRouter.Recording", "SignalRouter.Replay" };
+    private static readonly string[] _assemblyNames = { "UnityKits.SignalRouter.Core", "UnityKits.SignalRouter.Recording", "UnityKits.SignalRouter.Replay" };
 
     [TestCaseSource(nameof(_assemblyNames))]
     public void TheExportedSurfaceMatchesTheBaseline(string assemblyName)

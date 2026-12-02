@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>UnityKits.Foundation.Threading</AssemblyName>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>10.0</LangVersion>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <PropertyGroup>
-    <PackageId>Foundation.Threading</PackageId>
+    <PackageId>UnityKits.Foundation.Threading</PackageId>
     <Version>0.1.0</Version>
     <Description>使い回せる CancellationTokenSource。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>

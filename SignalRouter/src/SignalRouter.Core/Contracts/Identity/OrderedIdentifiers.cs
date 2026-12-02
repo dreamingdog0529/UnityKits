@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace SignalRouter.Contracts
+namespace UnityKits.SignalRouter.Contracts
 {
     public readonly struct SourceRevision : IEquatable<SourceRevision>, IComparable<SourceRevision>
     {

@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Kernel
+namespace UnityKits.SignalRouter.Kernel
 {
     public sealed class KernelTraceRing
     {

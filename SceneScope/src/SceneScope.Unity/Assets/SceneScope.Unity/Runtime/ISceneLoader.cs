@@ -2,7 +2,7 @@ using System;
 using Cysharp.Threading.Tasks;
 using VContainer.Unity;
 
-namespace SceneScope
+namespace UnityKits.SceneScope
 {
     internal interface ISceneLoader
     {

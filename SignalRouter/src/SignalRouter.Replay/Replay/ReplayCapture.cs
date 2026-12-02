@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
 
-namespace SignalRouter.Replay
+namespace UnityKits.SignalRouter.Replay
 {
     internal sealed class ReplayCaptureCoordinator : IRecordingCoordinator
     {

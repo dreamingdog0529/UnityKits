@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>UnityKits.Foundation.Pooling</AssemblyName>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>10.0</LangVersion>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <PropertyGroup>
-    <PackageId>Foundation.Pooling</PackageId>
+    <PackageId>UnityKits.Foundation.Pooling</PackageId>
     <Version>0.1.0</Version>
     <Description>Microsoft.Extensions.ObjectPool と同じ設計のオブジェクトプール。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>

@@ -3,7 +3,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-namespace EaseChain.Unity.Tests
+namespace UnityKits.EaseChain.Unity.Tests
 {
     public class DriverPlayModeTests
     {

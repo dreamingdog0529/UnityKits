@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using MasterMemory;
 using MessagePack;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 public sealed class MasterBuildResult
 {

@@ -1,13 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>UnityKits.EaseChain.UniTask</AssemblyName>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>9.0</LangVersion>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <PropertyGroup>
-    <PackageId>EaseChain.UniTask</PackageId>
+    <PackageId>UnityKits.EaseChain.UniTask</PackageId>
     <Version>0.1.0</Version>
-    <Description>EaseChain の UniTask 連携。トゥイーンの完了を await で待てる。</Description>
+    <Description>UnityKits.EaseChain の UniTask 連携。トゥイーンの完了を await で待てる。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
   </PropertyGroup>

@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-namespace MasterSheet.GoogleSync.Tests;
+namespace UnityKits.MasterSheet.GoogleSync.Tests;
 
 public class GoogleAuthOptionsTests
 {

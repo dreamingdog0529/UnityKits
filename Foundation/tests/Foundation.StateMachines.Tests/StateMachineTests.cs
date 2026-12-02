@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Foundation.StateMachines;
 using NUnit.Framework;
+using UnityKits.Foundation.StateMachines;
 
-namespace Foundation.Tests
+namespace UnityKits.Foundation.Tests
 {
     [TestFixture]
     public class StateMachineTests

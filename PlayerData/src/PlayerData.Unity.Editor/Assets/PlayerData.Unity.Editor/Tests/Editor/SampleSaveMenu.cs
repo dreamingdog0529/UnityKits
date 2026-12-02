@@ -2,10 +2,10 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using MemoryPack;
-using PlayerData.Persistence;
-using PlayerData.Sessions;
+using UnityKits.PlayerData.Persistence;
+using UnityKits.PlayerData.Sessions;
 
-namespace PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Unity.Editor.Tests
 {
     public static class SampleSaveMenu
     {

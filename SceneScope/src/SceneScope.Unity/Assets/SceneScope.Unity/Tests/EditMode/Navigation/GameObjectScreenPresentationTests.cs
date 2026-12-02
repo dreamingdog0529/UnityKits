@@ -1,9 +1,9 @@
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
-using SceneScope.Navigation.Unity;
 using UnityEngine;
+using UnityKits.SceneScope.Navigation.Unity;
 
-namespace SceneScope.Navigation.Tests.EditMode
+namespace UnityKits.SceneScope.Navigation.Tests.EditMode
 {
     public class GameObjectScreenPresentationTests
     {

@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <AssemblyName>SignalRouter.Core</AssemblyName>
-    <RootNamespace>SignalRouter.Core</RootNamespace>
+    <AssemblyName>UnityKits.SignalRouter.Core</AssemblyName>
+    <PackageId>UnityKits.SignalRouter.Core</PackageId>
+    <RootNamespace>UnityKits.SignalRouter.Core</RootNamespace>
     <LangVersion>9.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
@@ -14,7 +15,7 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="SignalRouter.Kernel.Tests" />
-    <InternalsVisibleTo Include="SignalRouter.Benchmarks" />
+    <InternalsVisibleTo Include="UnityKits.SignalRouter.Kernel.Tests" />
+    <InternalsVisibleTo Include="UnityKits.SignalRouter.Benchmarks" />
   </ItemGroup>
 </Project>

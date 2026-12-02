@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using MasterSheet.Core;
-using MasterSheet.Csv;
+using UnityKits.MasterSheet.Core;
+using UnityKits.MasterSheet.Csv;
 
 static class Program
 {
@@ -160,7 +160,7 @@ static class Program
     {
         Console.WriteLine(
             """
-            MasterSheet CLI
+            UnityKits.MasterSheet CLI
 
             csv ensure   --dir <path> --table <name> --columns Id,Name,Value [--mode ensure-headers|create-only|skip|rebuild]
             csv diff     --dir <path> --table <name> --columns Id,Name,Value
@@ -171,7 +171,7 @@ static class Program
               mastersheet csv validate --dir ./masters --table item_master --columns Id,Name,Price
 
             Note: CLI header tooling uses column names only. Full typed parse/validate uses
-            MasterSheet.Core + generated *Sheet helpers (or MasterSchemaFactory) in your app.
+            UnityKits.MasterSheet.Core + generated *Sheet helpers (or MasterSchemaFactory) in your app.
             """
         );
     }

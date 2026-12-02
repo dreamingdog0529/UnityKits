@@ -1,7 +1,7 @@
 using System.Threading;
 using Cysharp.Threading.Tasks;
 
-namespace SceneScope
+namespace UnityKits.SceneScope
 {
     public abstract class SceneEntrypoint
     {

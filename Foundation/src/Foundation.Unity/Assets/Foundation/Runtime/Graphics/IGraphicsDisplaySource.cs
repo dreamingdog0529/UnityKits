@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Foundation.Graphics
+namespace UnityKits.Foundation.Graphics
 {
     public interface IGraphicsDisplaySource
     {

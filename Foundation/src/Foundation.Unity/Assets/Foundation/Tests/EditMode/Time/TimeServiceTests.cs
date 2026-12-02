@@ -1,9 +1,9 @@
 using System;
-using Foundation.Time;
 using NUnit.Framework;
 using R3;
+using UnityKits.Foundation.Time;
 
-namespace Foundation.Time.Tests
+namespace UnityKits.Foundation.Time.Tests
 {
     public sealed class TimeServiceTests
     {

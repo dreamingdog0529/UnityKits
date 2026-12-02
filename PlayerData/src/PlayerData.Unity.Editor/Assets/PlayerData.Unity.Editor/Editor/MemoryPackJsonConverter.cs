@@ -6,7 +6,7 @@ using MemoryPack;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 
-namespace PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Unity.Editor
 {
     public static class MemoryPackJsonConverter
     {

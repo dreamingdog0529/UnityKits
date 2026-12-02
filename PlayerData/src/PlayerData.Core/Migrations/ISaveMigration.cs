@@ -1,6 +1,6 @@
-using PlayerData.Persistence;
+using UnityKits.PlayerData.Persistence;
 
-namespace PlayerData.Migrations;
+namespace UnityKits.PlayerData.Migrations;
 
 public interface ISaveMigration
 {

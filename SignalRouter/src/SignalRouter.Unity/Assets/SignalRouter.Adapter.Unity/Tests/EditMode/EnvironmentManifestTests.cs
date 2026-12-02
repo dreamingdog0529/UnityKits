@@ -1,11 +1,11 @@
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
 
-namespace SignalRouter.Adapter.Unity.Tests
+namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 {
     public sealed class EnvironmentManifestTests
     {

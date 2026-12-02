@@ -5,13 +5,13 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using PlayerData.Documents;
-using PlayerData.Persistence;
-using PlayerData.Sessions;
-using PlayerData.Validation;
 using R3;
+using UnityKits.PlayerData.Documents;
+using UnityKits.PlayerData.Persistence;
+using UnityKits.PlayerData.Sessions;
+using UnityKits.PlayerData.Validation;
 
-namespace PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Unity.Editor.Tests
 {
     public sealed class LiveSessionViewTests
     {

@@ -7,11 +7,11 @@ using System.Reflection;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
-using PlayerData.Schema;
 using UnityEngine;
 using UnityEngine.UIElements;
+using UnityKits.PlayerData.Schema;
 
-namespace PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Unity.Editor
 {
     public enum FieldEditorKind
     {

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 public delegate bool TryParseSheetRow<T>(SheetRow row, out T? record, out ValidationReport report);
 

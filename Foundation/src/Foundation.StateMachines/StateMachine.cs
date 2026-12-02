@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Foundation.StateMachines
+namespace UnityKits.Foundation.StateMachines
 {
     // ライフサイクルコールバックの中から Send / Tick / ForceState を呼び返すことは想定しない
     public sealed class StateMachine<TEvent>

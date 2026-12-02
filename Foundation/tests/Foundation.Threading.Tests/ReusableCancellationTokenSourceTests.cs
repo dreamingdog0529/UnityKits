@@ -1,9 +1,9 @@
 using System;
 using System.Threading;
-using Foundation.Threading;
 using NUnit.Framework;
+using UnityKits.Foundation.Threading;
 
-namespace Foundation.Tests
+namespace UnityKits.Foundation.Tests
 {
     [TestFixture]
     public class ReusableCancellationTokenSourceTests

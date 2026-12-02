@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using System.IO;
-using MasterSheet.Core;
 using NUnit.Framework;
+using UnityKits.MasterSheet.Core;
 
-namespace MasterSheet.Csv.Tests;
+namespace UnityKits.MasterSheet.Csv.Tests;
 
 public class CsvReviewFixTests
 {

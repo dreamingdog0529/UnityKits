@@ -2,9 +2,9 @@
 using System;
 using System.Collections.Generic;
 using R3;
-using SignalRouter.Adapter.Unity;
+using UnityKits.SignalRouter.Adapter.Unity;
 
-namespace RefinedUGUI.SignalRouter
+namespace UnityKits.RefinedUGUI.SignalRouter
 {
     public sealed class SignalRouterBinder : IDisposable
     {

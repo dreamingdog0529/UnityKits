@@ -1,12 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>UnityKits.MasterSheet.Samples.CsvQuickstart</AssemblyName>
     <OutputType>Exe</OutputType>
     <TargetFramework>net9.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
-    <RootNamespace>MasterSheet.Samples.CsvQuickstart</RootNamespace>
+    <RootNamespace>UnityKits.MasterSheet.Samples.CsvQuickstart</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MasterMemory" Version="3.0.4" />

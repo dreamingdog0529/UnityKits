@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace RefinedUGUI
+namespace UnityKits.RefinedUGUI
 {
     internal readonly struct ComposedGroupState
     {

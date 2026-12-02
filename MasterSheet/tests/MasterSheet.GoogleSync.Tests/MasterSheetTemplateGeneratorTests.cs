@@ -5,10 +5,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using Google.Apis.Sheets.v4.Data;
 using MasterMemory;
-using MasterSheet.Core;
 using NUnit.Framework;
+using UnityKits.MasterSheet.Core;
 
-namespace MasterSheet.GoogleSync.Tests;
+namespace UnityKits.MasterSheet.GoogleSync.Tests;
 
 public class MasterSheetTemplateGeneratorTests
 {
@@ -548,7 +548,7 @@ public class MasterSheetTemplateGeneratorTests
 
 // トップレベルに置いている。このプロジェクトでは推移的に有効になっている MasterMemory の
 // ソースジェネレータが、テストクラスの中に入れ子になった [MemoryTable] 型を解決したり
-// 参照したりできないためである（MasterSheet.Core.Tests でも同じ制約がある）。
+// 参照したりできないためである（UnityKits.MasterSheet.Core.Tests でも同じ制約がある）。
 [MemoryTable("ref_parent_master")]
 public class ReferenceParentFixture
 {

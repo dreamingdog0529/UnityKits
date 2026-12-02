@@ -8,15 +8,15 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
-namespace PlayerData.SourceGenerator;
+namespace UnityKits.PlayerData.SourceGenerator;
 
 [Generator]
 public sealed class PlayerDataGenerator : IIncrementalGenerator
 {
-    private const string SingleAttributeMetadataName = "PlayerData.Schema.PlayerDataSingleAttribute";
-    private const string CollectionAttributeMetadataName = "PlayerData.Schema.PlayerDataCollectionAttribute";
-    private const string SessionAttributeMetadataName = "PlayerData.Schema.PlayerDataSessionAttribute";
-    private const string KeyAttributeMetadataName = "PlayerData.Schema.PlayerDataKeyAttribute";
+    private const string SingleAttributeMetadataName = "UnityKits.PlayerData.Schema.PlayerDataSingleAttribute";
+    private const string CollectionAttributeMetadataName = "UnityKits.PlayerData.Schema.PlayerDataCollectionAttribute";
+    private const string SessionAttributeMetadataName = "UnityKits.PlayerData.Schema.PlayerDataSessionAttribute";
+    private const string KeyAttributeMetadataName = "UnityKits.PlayerData.Schema.PlayerDataKeyAttribute";
     private const string MemoryPackableAttributeMetadataName = "MemoryPack.MemoryPackableAttribute";
 
     private static readonly HashSet<string> _reservedPropertyNames = new(StringComparer.Ordinal) { "IsDirty", "IsLoaded", "Loaded", "Committed", "DirtyChanged", "LoadAsync", "CommitAsync", "SuppressNotifications", "AddValidator", "DisposeAsync", "OpenAsync", "AddDocument", "AddCollection", "CurrentFormatVersion" };
@@ -158,15 +158,15 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
                 var keyRef = doc.KeyType!.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 var typeRef = doc.EntityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 var keyAccess = FormatKeyAccess(doc.KeyMember!);
-                fields.Add($"private readonly global::PlayerData.Documents.IBag<{keyRef}, {typeRef}> {fieldName};");
-                props.Add($"public global::PlayerData.Documents.IBag<{keyRef}, {typeRef}> {propName} => {fieldName};");
+                fields.Add($"private readonly global::UnityKits.PlayerData.Documents.IBag<{keyRef}, {typeRef}> {fieldName};");
+                props.Add($"public global::UnityKits.PlayerData.Documents.IBag<{keyRef}, {typeRef}> {propName} => {fieldName};");
                 ctorBody.Add($"{fieldName} = AddCollection<{keyRef}, {typeRef}>({keyLiteral}, static e => e{keyAccess});");
             }
             else
             {
                 var typeRef = doc.EntityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                fields.Add($"private readonly global::PlayerData.Documents.IDoc<{typeRef}> {fieldName};");
-                props.Add($"public global::PlayerData.Documents.IDoc<{typeRef}> {propName} => {fieldName};");
+                fields.Add($"private readonly global::UnityKits.PlayerData.Documents.IDoc<{typeRef}> {fieldName};");
+                props.Add($"public global::UnityKits.PlayerData.Documents.IDoc<{typeRef}> {propName} => {fieldName};");
                 ctorBody.Add($"{fieldName} = AddDocument({keyLiteral}, {doc.DefaultFactoryExpression});");
             }
         }
@@ -191,18 +191,18 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
             sb.AppendLine("{");
         }
 
-        sb.AppendLine($"{indent}{accessibility}partial class {session.Name} : global::PlayerData.Sessions.SaveSession");
+        sb.AppendLine($"{indent}{accessibility}partial class {session.Name} : global::UnityKits.PlayerData.Sessions.SaveSession");
         sb.AppendLine($"{indent}{{");
         foreach (var f in fields)
             sb.AppendLine($"{indent}    {f}");
         sb.AppendLine();
-        sb.AppendLine($"{indent}    public {session.Name}(global::PlayerData.Persistence.ISaveBackend backend, global::System.Collections.Generic.IEnumerable<global::PlayerData.Migrations.ISaveMigration>? migrations = null) : base(backend, migrations)");
+        sb.AppendLine($"{indent}    public {session.Name}(global::UnityKits.PlayerData.Persistence.ISaveBackend backend, global::System.Collections.Generic.IEnumerable<global::UnityKits.PlayerData.Migrations.ISaveMigration>? migrations = null) : base(backend, migrations)");
         sb.AppendLine($"{indent}    {{");
         foreach (var line in ctorBody)
             sb.AppendLine($"{indent}        {line}");
         sb.AppendLine($"{indent}    }}");
         sb.AppendLine();
-        sb.AppendLine($"{indent}    public static async global::System.Threading.Tasks.ValueTask<{session.Name}> OpenAsync(global::PlayerData.Persistence.ISaveBackend backend, global::System.Threading.CancellationToken cancellationToken = default, global::System.Collections.Generic.IEnumerable<global::PlayerData.Migrations.ISaveMigration>? migrations = null)");
+        sb.AppendLine($"{indent}    public static async global::System.Threading.Tasks.ValueTask<{session.Name}> OpenAsync(global::UnityKits.PlayerData.Persistence.ISaveBackend backend, global::System.Threading.CancellationToken cancellationToken = default, global::System.Collections.Generic.IEnumerable<global::UnityKits.PlayerData.Migrations.ISaveMigration>? migrations = null)");
         sb.AppendLine($"{indent}    {{");
         sb.AppendLine($"{indent}        var session = new {session.Name}(backend, migrations);");
         sb.AppendLine($"{indent}        await session.LoadAsync(cancellationToken).ConfigureAwait(false);");

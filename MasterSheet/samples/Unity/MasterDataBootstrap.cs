@@ -1,8 +1,8 @@
 using System;
 using Cysharp.Threading.Tasks;
-using MasterSheet.Core;
-using MasterSheet.Unity;
 using UnityEngine;
+using UnityKits.MasterSheet.Core;
+using UnityKits.MasterSheet.Unity;
 using YourGame.MasterMemory; // MasterMemoryResolver が生成される名前空間です。自分のものに合わせて変えてください
 
 namespace YourGame.Master;

@@ -1,7 +1,7 @@
 using System;
 using R3;
 
-namespace PlayerData.Documents;
+namespace UnityKits.PlayerData.Documents;
 
 internal sealed class PlayerDataCollectionObservable<TKey, T>(IBag<TKey, T> collection) : Observable<BagChange<TKey, T>>
     where TKey : notnull

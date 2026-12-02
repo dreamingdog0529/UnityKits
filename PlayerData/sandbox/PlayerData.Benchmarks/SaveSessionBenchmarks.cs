@@ -1,10 +1,10 @@
 using System;
 using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
-using PlayerData.Documents;
-using PlayerData.Sessions;
+using UnityKits.PlayerData.Documents;
+using UnityKits.PlayerData.Sessions;
 
-namespace PlayerData.Benchmarks;
+namespace UnityKits.PlayerData.Benchmarks;
 
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 1, warmupCount: 3, iterationCount: 5)]

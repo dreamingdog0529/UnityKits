@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using Google.Apis.Sheets.v4.Data;
-using MasterSheet.Core;
+using UnityKits.MasterSheet.Core;
 
-namespace MasterSheet.GoogleSync;
+namespace UnityKits.MasterSheet.GoogleSync;
 
 public static class SheetConditionalFormatBuilder
 {

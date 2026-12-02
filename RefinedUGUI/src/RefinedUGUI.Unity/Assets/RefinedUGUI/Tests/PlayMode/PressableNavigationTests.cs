@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
 
-namespace RefinedUGUI.Tests
+namespace UnityKits.RefinedUGUI.Tests
 {
     public class PressableNavigationTests
     {

@@ -1,4 +1,4 @@
-# SceneScope
+# UnityKits.SceneScope
 
 シーン遷移を担うパッケージ
 
@@ -20,7 +20,7 @@ UPM で入れる。
 
 ## シーン層
 
-名前空間は SceneScope。
+名前空間は UnityKits.SceneScope。
 
 ### 主な型
 
@@ -90,7 +90,7 @@ Push は現在のシーンの状態を CaptureState で保存してから次の�
 
 ## スクリーン層
 
-名前空間は SceneScope.Navigation。表示側の受け口だけ Unity 側のアセンブリ SceneScope.Navigation.Unity にある。
+名前空間は UnityKits.SceneScope.Navigation。表示側の受け口だけ Unity 側のアセンブリ UnityKits.SceneScope.Navigation.Unity にある。
 
 現時点でスクリーン層を使っている利用側の実例は無く、この節の例はパッケージのテストから取っている。
 

@@ -3,11 +3,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
-using PlayerData.Persistence;
 using UnityEditor.UIElements;
 using UnityEngine.UIElements;
+using UnityKits.PlayerData.Persistence;
 
-namespace PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Unity.Editor.Tests
 {
     public sealed class PlayerDataViewerLiveModeTests
     {

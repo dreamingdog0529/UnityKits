@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using R3;
 
-namespace Foundation.Time
+namespace UnityKits.Foundation.Time
 {
     public sealed class TimeService : ITimeService, IDisposable
     {

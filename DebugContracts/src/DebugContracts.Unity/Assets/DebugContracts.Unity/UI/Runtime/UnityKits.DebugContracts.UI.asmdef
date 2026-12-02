@@ -1,0 +1,23 @@
+{
+    "name": "UnityKits.DebugContracts.UI",
+    "rootNamespace": "UnityKits.DebugContracts.UI",
+    "references": [
+        "UnityKits.DebugContracts.Unity",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
+        "R3.Unity"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "R3.dll",
+        "System.Text.Json.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

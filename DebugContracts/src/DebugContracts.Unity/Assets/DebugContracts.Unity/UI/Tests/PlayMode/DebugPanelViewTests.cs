@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
-namespace DebugContracts.UI.Tests
+namespace UnityKits.DebugContracts.UI.Tests
 {
     public sealed class DebugPanelViewTests
     {

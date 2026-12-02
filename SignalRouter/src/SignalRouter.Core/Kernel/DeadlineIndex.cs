@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace SignalRouter.Kernel
+namespace UnityKits.SignalRouter.Kernel
 {
     internal sealed class DeadlineIndex<TKey>
         where TKey : notnull, IEquatable<TKey>

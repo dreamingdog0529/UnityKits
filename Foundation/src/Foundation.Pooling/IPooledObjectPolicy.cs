@@ -1,4 +1,4 @@
-namespace Foundation.Pooling
+namespace UnityKits.Foundation.Pooling
 {
     public interface IPooledObjectPolicy<T>
         where T : class

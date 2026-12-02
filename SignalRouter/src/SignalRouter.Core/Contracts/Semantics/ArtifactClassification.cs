@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Immutable;
 
-namespace SignalRouter.Contracts
+namespace UnityKits.SignalRouter.Contracts
 {
     public sealed class ArtifactClassification
     {

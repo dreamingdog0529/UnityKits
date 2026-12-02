@@ -1,9 +1,9 @@
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
-using SceneScope.Navigation;
+using UnityKits.SceneScope.Navigation;
 
-namespace SceneScope.Tests.EditMode
+namespace UnityKits.SceneScope.Tests.EditMode
 {
     public class SceneNavigatorBackCascadeTests
     {
@@ -80,9 +80,9 @@ namespace SceneScope.Tests.EditMode
             protected override UniTask<CreatedScreen> CreateAsync(CancellationToken cancellationToken) => _factory(cancellationToken);
         }
 
-        static SceneScope.Navigation.ScreenNavigator CreateScreenNavigator(BackInputHandler<ScreenRouteB> topHandler = null)
+        static UnityKits.SceneScope.Navigation.ScreenNavigator CreateScreenNavigator(BackInputHandler<ScreenRouteB> topHandler = null)
         {
-            return new SceneScope.Navigation.ScreenNavigator(new ScreenDefinition[] { new TestDefinition<ScreenRouteA>(RouteEntryOperations.Push, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new PlainHandler<ScreenRouteA>()))), new TestDefinition<ScreenRouteB>(RouteEntryOperations.Push, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(topHandler ?? new BackInputHandler<ScreenRouteB>()))), new TestDefinition<ConfirmRoute>(RouteEntryOperations.Invoke, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new ConfirmHandler()))) }, Microsoft.Extensions.Logging.Abstractions.NullLogger<SceneScope.Navigation.ScreenNavigator>.Instance);
+            return new UnityKits.SceneScope.Navigation.ScreenNavigator(new ScreenDefinition[] { new TestDefinition<ScreenRouteA>(RouteEntryOperations.Push, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new PlainHandler<ScreenRouteA>()))), new TestDefinition<ScreenRouteB>(RouteEntryOperations.Push, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(topHandler ?? new BackInputHandler<ScreenRouteB>()))), new TestDefinition<ConfirmRoute>(RouteEntryOperations.Invoke, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new ConfirmHandler()))) }, Microsoft.Extensions.Logging.Abstractions.NullLogger<UnityKits.SceneScope.Navigation.ScreenNavigator>.Instance);
         }
 
         [SetUp]
@@ -99,7 +99,7 @@ namespace SceneScope.Tests.EditMode
 
         static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
 
-        void EnterTwoScenes(SceneScope.Navigation.IScreenNavigator screensForB)
+        void EnterTwoScenes(UnityKits.SceneScope.Navigation.IScreenNavigator screensForB)
         {
             if (screensForB != null)
                 _loader.RegisterScreenNavigator(_sceneB, screensForB);

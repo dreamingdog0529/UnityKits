@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
-using SignalRouter.Replay;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
+using UnityKits.SignalRouter.Replay;
 
-namespace SignalRouter.Adapter.Unity.Tests
+namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 {
     public sealed class SampleButtonControl : ControlBase
     {

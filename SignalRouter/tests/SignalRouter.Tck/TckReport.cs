@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Immutable;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Tck
+namespace UnityKits.SignalRouter.Tck
 {
     public enum TckAggregate
     {

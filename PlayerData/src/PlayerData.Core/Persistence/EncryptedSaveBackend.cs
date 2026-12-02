@@ -7,7 +7,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace PlayerData.Persistence;
+namespace UnityKits.PlayerData.Persistence;
 
 // AesGcm は使わない。どの .NET のモニカーでも UnsupportedOSPlatform が付いていて、Unity IL2CPP の下で PlatformNotSupportedException が報告されることがあるため
 public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable

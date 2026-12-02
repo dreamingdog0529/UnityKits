@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using MasterMemory;
 using NUnit.Framework;
 
-namespace MasterSheet.Core.Tests;
+namespace UnityKits.MasterSheet.Core.Tests;
 
 public class MasterTableBindingTests
 {

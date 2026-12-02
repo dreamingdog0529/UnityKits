@@ -1,7 +1,7 @@
 using System;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.AdapterSdk
+namespace UnityKits.SignalRouter.AdapterSdk
 {
     public interface ISubmissionObserver
     {

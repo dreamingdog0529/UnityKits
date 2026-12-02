@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 using Google.Apis.Sheets.v4;
 using Google.Apis.Sheets.v4.Data;
 
-namespace MasterSheet.GoogleSync;
+namespace UnityKits.MasterSheet.GoogleSync;
 
 public sealed class GoogleSheetsServiceAdapter : ISheetsService
 {

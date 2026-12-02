@@ -1,6 +1,6 @@
-using MasterSheet.Core;
-using MasterSheet.Csv;
-using MasterSheet.Samples.CsvQuickstart;
+using UnityKits.MasterSheet.Core;
+using UnityKits.MasterSheet.Csv;
+using UnityKits.MasterSheet.Samples.CsvQuickstart;
 
 var mastersDir = Path.Combine(AppContext.BaseDirectory, "masters");
 Directory.CreateDirectory(mastersDir);

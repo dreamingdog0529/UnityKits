@@ -1,4 +1,4 @@
-namespace MasterSheet.GoogleSync;
+namespace UnityKits.MasterSheet.GoogleSync;
 
 public sealed class SheetTemplateOptions
 {

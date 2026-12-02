@@ -4,7 +4,7 @@ using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace SceneScope
+namespace UnityKits.SceneScope
 {
     public sealed class BuiltinSceneReference : SceneReference
     {

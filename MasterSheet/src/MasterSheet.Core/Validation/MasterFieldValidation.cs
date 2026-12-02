@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 public enum MasterFieldValidationKind
 {

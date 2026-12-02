@@ -1,7 +1,7 @@
 using System;
-using EaseChain.Internal;
+using UnityKits.EaseChain.Internal;
 
-namespace EaseChain
+namespace UnityKits.EaseChain
 {
     public enum LoopType
     {

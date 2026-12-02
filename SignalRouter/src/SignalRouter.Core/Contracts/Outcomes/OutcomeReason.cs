@@ -1,6 +1,6 @@
 using System;
 
-namespace SignalRouter.Contracts
+namespace UnityKits.SignalRouter.Contracts
 {
     public readonly struct OutcomeReason : IEquatable<OutcomeReason>
     {

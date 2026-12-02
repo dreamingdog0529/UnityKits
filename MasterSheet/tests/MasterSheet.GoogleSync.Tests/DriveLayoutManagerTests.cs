@@ -1,10 +1,10 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using MasterSheet.GoogleSync;
 using NUnit.Framework;
+using UnityKits.MasterSheet.GoogleSync;
 
-namespace MasterSheet.GoogleSync.Tests;
+namespace UnityKits.MasterSheet.GoogleSync.Tests;
 
 public class DriveLayoutManagerTests
 {

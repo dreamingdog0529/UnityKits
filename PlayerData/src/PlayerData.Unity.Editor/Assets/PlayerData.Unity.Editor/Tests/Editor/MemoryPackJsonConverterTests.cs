@@ -6,7 +6,7 @@ using MemoryPack;
 using Newtonsoft.Json;
 using NUnit.Framework;
 
-namespace PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Unity.Editor.Tests
 {
     public sealed class MemoryPackJsonConverterTests
     {

@@ -4,7 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Google.Apis.Drive.v3;
 
-namespace MasterSheet.GoogleSync;
+namespace UnityKits.MasterSheet.GoogleSync;
 
 public sealed class GoogleDriveService : IDriveService
 {

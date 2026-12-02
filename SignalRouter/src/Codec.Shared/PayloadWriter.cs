@@ -2,7 +2,7 @@ using System;
 using System.Buffers;
 using System.Text;
 
-namespace SignalRouter.Codec.Shared
+namespace UnityKits.SignalRouter.Codec.Shared
 {
     internal struct PayloadWriter : IDisposable
     {

@@ -1,6 +1,6 @@
 using System;
 
-namespace EaseChain.Internal
+namespace UnityKits.EaseChain.Internal
 {
     internal struct TweenConfig<TValue, TInterpolator>
         where TInterpolator : struct, ITweenInterpolator<TValue>

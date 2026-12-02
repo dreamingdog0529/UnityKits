@@ -1,6 +1,6 @@
 using System;
 
-namespace SignalRouter.Codec.Shared
+namespace UnityKits.SignalRouter.Codec.Shared
 {
     internal sealed class CodecFormatException : Exception
     {

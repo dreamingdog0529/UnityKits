@@ -1,7 +1,7 @@
 using System;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Replay
+namespace UnityKits.SignalRouter.Replay
 {
     public enum ReplayMode
     {

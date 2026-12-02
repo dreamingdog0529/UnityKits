@@ -4,9 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using MasterSheet.Core;
+using UnityKits.MasterSheet.Core;
 
-namespace MasterSheet.Csv;
+namespace UnityKits.MasterSheet.Csv;
 
 public sealed class CsvMasterSheetStore : IMasterSheetStore
 {

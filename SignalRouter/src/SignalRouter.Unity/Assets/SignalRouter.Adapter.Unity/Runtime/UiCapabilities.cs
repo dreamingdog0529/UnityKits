@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Immutable;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Adapter.Unity
+namespace UnityKits.SignalRouter.Adapter.Unity
 {
     public static class UiCapabilities
     {

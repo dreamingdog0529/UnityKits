@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 
-namespace Foundation.Pooling
+namespace UnityKits.Foundation.Pooling
 {
     public sealed class ObjectPool<T>
         where T : class

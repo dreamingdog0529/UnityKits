@@ -1,7 +1,7 @@
 using System.Threading;
 using Cysharp.Threading.Tasks;
 
-namespace SceneScope
+namespace UnityKits.SceneScope
 {
     public enum BackInputResult
     {
@@ -11,7 +11,7 @@ namespace SceneScope
     }
 }
 
-namespace SceneScope.Navigation
+namespace UnityKits.SceneScope.Navigation
 {
     public interface IScreenBackInputHandler
     {

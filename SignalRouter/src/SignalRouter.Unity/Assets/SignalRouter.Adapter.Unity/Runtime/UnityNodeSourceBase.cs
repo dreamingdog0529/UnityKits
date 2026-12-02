@@ -1,8 +1,8 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
-using SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.AdapterSdk;
 
-namespace SignalRouter.Adapter.Unity
+namespace UnityKits.SignalRouter.Adapter.Unity
 {
     public abstract class UnityNodeSourceBase : INodeSource
     {

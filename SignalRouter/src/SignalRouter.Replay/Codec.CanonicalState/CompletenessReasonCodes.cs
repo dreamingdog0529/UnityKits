@@ -1,6 +1,6 @@
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Codec.CanonicalState
+namespace UnityKits.SignalRouter.Codec.CanonicalState
 {
     internal static class CompletenessReasonCodes
     {

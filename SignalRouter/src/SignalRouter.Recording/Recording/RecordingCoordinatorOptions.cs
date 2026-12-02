@@ -1,8 +1,8 @@
 using System;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Recording
+namespace UnityKits.SignalRouter.Recording
 {
     public enum RecordingCapacityPolicy
     {

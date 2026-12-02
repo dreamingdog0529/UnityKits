@@ -3,9 +3,9 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using BenchmarkDotNet.Attributes;
-using PlayerData.Persistence;
+using UnityKits.PlayerData.Persistence;
 
-namespace PlayerData.Benchmarks;
+namespace UnityKits.PlayerData.Benchmarks;
 
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 1, warmupCount: 3, iterationCount: 5)]

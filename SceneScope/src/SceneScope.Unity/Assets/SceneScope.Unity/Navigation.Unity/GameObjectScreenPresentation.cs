@@ -3,7 +3,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-namespace SceneScope.Navigation.Unity
+namespace UnityKits.SceneScope.Navigation.Unity
 {
     public sealed class GameObjectScreenPresentation : IScreenPresentation
     {

@@ -1,4 +1,4 @@
-namespace EaseChain.Internal
+namespace UnityKits.EaseChain.Internal
 {
     internal sealed class TweenStepper<TValue, TInterpolator, TState>
         where TInterpolator : struct, ITweenInterpolator<TValue>

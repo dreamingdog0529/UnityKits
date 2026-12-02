@@ -1,8 +1,8 @@
 using System.Linq;
 using NUnit.Framework;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Kernel.Tests;
+namespace UnityKits.SignalRouter.Kernel.Tests;
 
 public sealed class DeadlineIndexTests
 {

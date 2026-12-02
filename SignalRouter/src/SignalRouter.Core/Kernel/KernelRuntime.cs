@@ -5,10 +5,10 @@ using System.Globalization;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Kernel
+namespace UnityKits.SignalRouter.Kernel
 {
     public sealed class KernelRuntime : IPumpable
     {

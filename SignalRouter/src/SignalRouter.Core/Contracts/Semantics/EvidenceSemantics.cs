@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 
-namespace SignalRouter.Contracts
+namespace UnityKits.SignalRouter.Contracts
 {
     public static class EvidenceSemantics
     {

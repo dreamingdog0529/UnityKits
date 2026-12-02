@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 public sealed class MasterRegistry
 {

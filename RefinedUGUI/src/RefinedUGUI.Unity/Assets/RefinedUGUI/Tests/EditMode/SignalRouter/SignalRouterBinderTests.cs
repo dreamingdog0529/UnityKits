@@ -3,23 +3,23 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using NUnit.Framework;
 using R3;
-using SignalRouter.Adapter.Unity;
-using SignalRouter.Contracts;
 using UnityEngine;
+using UnityKits.SignalRouter.Adapter.Unity;
+using UnityKits.SignalRouter.Contracts;
 
-namespace RefinedUGUI.Tests
+namespace UnityKits.RefinedUGUI.Tests
 {
     public class SignalRouterBinderTests
     {
         private readonly List<GameObject> _roots = new();
         private ControlCatalog _catalog;
-        private SignalRouter.SignalRouterBinder _binder;
+        private UnityKits.SignalRouter.SignalRouterBinder _binder;
 
         [SetUp]
         public void SetUp()
         {
             _catalog = new ControlCatalog(ImmutableArray.Create(new SecurityDomainId("test-domain")));
-            _binder = new SignalRouter.SignalRouterBinder(_catalog);
+            _binder = new UnityKits.SignalRouter.SignalRouterBinder(_catalog);
         }
 
         [TearDown]

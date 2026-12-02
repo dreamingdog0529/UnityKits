@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using R3;
 using UnityEngine;
 
-namespace Foundation.Graphics
+namespace UnityKits.Foundation.Graphics
 {
     /// <summary>永続化は呼び出し側（設定データ）が担い、このサービスは保持と適用だけを行う</summary>
     public interface IGraphicsService

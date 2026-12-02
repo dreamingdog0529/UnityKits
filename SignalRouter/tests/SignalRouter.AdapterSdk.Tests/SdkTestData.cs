@@ -1,8 +1,8 @@
 using System;
 using NUnit.Framework;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.AdapterSdk.Tests;
+namespace UnityKits.SignalRouter.AdapterSdk.Tests;
 
 internal static class SdkTestData
 {

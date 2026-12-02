@@ -1,4 +1,4 @@
 using System.Runtime.CompilerServices;
 
-[assembly: InternalsVisibleTo("DebugContracts.UI.Tests.EditMode")]
-[assembly: InternalsVisibleTo("DebugContracts.UI.Tests.PlayMode")]
+[assembly: InternalsVisibleTo("UnityKits.DebugContracts.UI.Tests.EditMode")]
+[assembly: InternalsVisibleTo("UnityKits.DebugContracts.UI.Tests.PlayMode")]

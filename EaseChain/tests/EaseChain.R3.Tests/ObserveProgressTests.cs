@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using R3;
 
-namespace EaseChain.Tests
+namespace UnityKits.EaseChain.Tests
 {
     [TestFixture]
     public class ObserveProgressTests

@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Codec.CanonicalState;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Codec.CanonicalState;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
 
-namespace SignalRouter.Benchmarks;
+namespace UnityKits.SignalRouter.Benchmarks;
 
 public sealed class BenchWorld
 {

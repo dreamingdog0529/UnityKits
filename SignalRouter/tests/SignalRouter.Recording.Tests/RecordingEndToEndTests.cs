@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using NUnit.Framework;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Codec.CanonicalState;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Codec.CanonicalState;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
 
-namespace SignalRouter.Recording.Tests;
+namespace UnityKits.SignalRouter.Recording.Tests;
 
 public sealed class RecordingEndToEndTests
 {

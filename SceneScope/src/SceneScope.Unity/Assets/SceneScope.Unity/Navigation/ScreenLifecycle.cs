@@ -1,7 +1,7 @@
 using System.Threading;
 using Cysharp.Threading.Tasks;
 
-namespace SceneScope.Navigation
+namespace UnityKits.SceneScope.Navigation
 {
     public interface IScreenLifecycleHandler
     {

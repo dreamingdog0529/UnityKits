@@ -1,0 +1,19 @@
+{
+    "name": "UnityKits.SceneScope.Unity.TestFixtures",
+    "rootNamespace": "UnityKits.SceneScope.TestFixtures",
+    "references": [
+        "UnityKits.SceneScope.Unity",
+        "VContainer",
+        "UniTask",
+        "UnityKits.SceneScope.Navigation"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

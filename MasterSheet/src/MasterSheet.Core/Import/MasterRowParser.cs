@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 public static class MasterRowParser
 {

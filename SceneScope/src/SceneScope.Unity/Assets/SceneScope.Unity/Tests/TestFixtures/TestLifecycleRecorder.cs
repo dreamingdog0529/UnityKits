@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace SceneScope.TestFixtures
+namespace UnityKits.SceneScope.TestFixtures
 {
     public enum TestLifecycleEventKind
     {

@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>UnityKits.SignalRouter.Benchmarks</AssemblyName>
     <OutputType>Exe</OutputType>
     <!--
       Bench host: net10.0, like the test projects. The production assemblies it

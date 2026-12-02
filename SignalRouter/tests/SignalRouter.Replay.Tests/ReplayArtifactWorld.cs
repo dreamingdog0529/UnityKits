@@ -2,14 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using NUnit.Framework;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Codec.CanonicalState;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
-using SignalRouter.Recording;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Codec.CanonicalState;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
+using UnityKits.SignalRouter.Recording;
 
-namespace SignalRouter.Replay.Tests;
+namespace UnityKits.SignalRouter.Replay.Tests;
 
 internal sealed class ReplayArtifactWorld
 {

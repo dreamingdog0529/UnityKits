@@ -4,13 +4,13 @@ using Cysharp.Threading.Tasks;
 using VContainer;
 using VContainer.Unity;
 
-namespace SceneScope.Tests.EditMode
+namespace UnityKits.SceneScope.Tests.EditMode
 {
     // パラメータは本番ローダーと同じく、インストーラーから組み立てたコンテナ経由で届ける
     internal sealed class FakeSceneLoader : ISceneLoader
     {
         readonly Dictionary<SceneReference, SceneEntrypoint> _entrypoints = new();
-        readonly Dictionary<SceneReference, SceneScope.Navigation.IScreenNavigator> _screenNavigators = new();
+        readonly Dictionary<SceneReference, UnityKits.SceneScope.Navigation.IScreenNavigator> _screenNavigators = new();
         readonly HashSet<SceneReference> _failOnLoad = new();
         readonly HashSet<SceneReference> _failOnUnload = new();
         readonly HashSet<SceneReference> _throwEntrypointOnNextLoad = new();
@@ -29,7 +29,7 @@ namespace SceneScope.Tests.EditMode
             return this;
         }
 
-        public FakeSceneLoader RegisterScreenNavigator(SceneReference scene, SceneScope.Navigation.IScreenNavigator screenNavigator)
+        public FakeSceneLoader RegisterScreenNavigator(SceneReference scene, UnityKits.SceneScope.Navigation.IScreenNavigator screenNavigator)
         {
             _screenNavigators[scene] = screenNavigator;
             return this;
@@ -131,7 +131,7 @@ namespace SceneScope.Tests.EditMode
 
         public SceneReference Reference { get; }
 
-        public SceneScope.Navigation.IScreenNavigator ScreenNavigator { get; internal set; }
+        public UnityKits.SceneScope.Navigation.IScreenNavigator ScreenNavigator { get; internal set; }
 
         public IObjectResolver Container { get; internal set; }
 

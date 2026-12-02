@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json;
 using NUnit.Framework;
 
-namespace DebugContracts.Tests
+namespace UnityKits.DebugContracts.Tests
 {
     public sealed class DebugEntityRegistryTests
     {

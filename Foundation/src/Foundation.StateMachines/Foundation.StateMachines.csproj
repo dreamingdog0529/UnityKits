@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>UnityKits.Foundation.StateMachines</AssemblyName>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>10.0</LangVersion>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <PropertyGroup>
-    <PackageId>Foundation.StateMachines</PackageId>
+    <PackageId>UnityKits.Foundation.StateMachines</PackageId>
     <Version>0.1.0</Version>
     <Description>階層つきステートマシン。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>

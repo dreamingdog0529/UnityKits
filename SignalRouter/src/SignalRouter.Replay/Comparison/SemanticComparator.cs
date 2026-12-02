@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Comparison
+namespace UnityKits.SignalRouter.Comparison
 {
     public sealed class SemanticComparator
     {

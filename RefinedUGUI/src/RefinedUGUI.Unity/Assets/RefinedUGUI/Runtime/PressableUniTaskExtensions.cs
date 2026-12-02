@@ -3,7 +3,7 @@ using Cysharp.Threading.Tasks;
 using R3;
 using UnityEngine.EventSystems;
 
-namespace RefinedUGUI
+namespace UnityKits.RefinedUGUI
 {
     public static class PressableUniTaskExtensions
     {

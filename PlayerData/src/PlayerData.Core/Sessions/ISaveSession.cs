@@ -1,9 +1,9 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using PlayerData.Validation;
+using UnityKits.PlayerData.Validation;
 
-namespace PlayerData.Sessions;
+namespace UnityKits.PlayerData.Sessions;
 
 public readonly record struct LoadResult(bool Found, int FormatVersion)
 {

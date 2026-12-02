@@ -5,7 +5,7 @@ using R3;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-namespace RefinedUGUI.Tests
+namespace UnityKits.RefinedUGUI.Tests
 {
     public class RefinedToggleLifecycleTests
     {

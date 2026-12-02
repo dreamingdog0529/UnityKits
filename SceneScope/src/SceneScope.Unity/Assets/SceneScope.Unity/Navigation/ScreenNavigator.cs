@@ -4,7 +4,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 
-namespace SceneScope.Navigation
+namespace UnityKits.SceneScope.Navigation
 {
     public sealed class ScreenNavigator : IScreenNavigator
     {

@@ -1,10 +1,10 @@
-# RefinedUGUI
+# UnityKits.RefinedUGUI
 
 UIコンポーネントと画面のスコープを担うパッケージ
 
 ## 概要
 
-uGUI の上に置く UI コンポーネント群と、画面単位の DI スコープ。名前空間は RefinedUGUI。状態と通知は R3 を前提にし、イベントは Observable、状態は ReadOnlyReactiveProperty で出す。前提は標準スタックで、R3、UniTask、VContainer を使う。
+uGUI の上に置く UI コンポーネント群と、画面単位の DI スコープ。名前空間は UnityKits.RefinedUGUI。状態と通知は R3 を前提にし、イベントは Observable、状態は ReadOnlyReactiveProperty で出す。前提は標準スタックで、R3、UniTask、VContainer を使う。
 
 ## 入れ方
 
@@ -41,7 +41,7 @@ await button.WaitUntilClickAsync(cancellationToken);
 
 RefinedGroup の合成規則は、不透明度は乗算、操作可否とレイキャスト可否は論理積で効く。IgnoreParentGroups が有効なグループで上への遡りが止まる。無効なグループは合成に影響しない。
 
-SignalRouter 連携は任意のアダプタで、SignalRouter の UPM パッケージがある環境でのみアセンブリが有効になる。ホストは ControlCatalog を作って SignalRouterBinder へ渡し、対象ごとに Bind する。BindToggleGroup は、先に対象グループのメンバーを Bind しておく必要がある。
+UnityKits.SignalRouter 連携は任意のアダプタで、UnityKits.SignalRouter の UPM パッケージがある環境でのみアセンブリが有効になる。ホストは ControlCatalog を作って SignalRouterBinder へ渡し、対象ごとに Bind する。BindToggleGroup は、先に対象グループのメンバーを Bind しておく必要がある。
 
 ```csharp
 var catalog = new ControlCatalog(domains);
@@ -72,6 +72,6 @@ private sealed class ScreenScope : RefinedScope
 
 親スコープは、階層で最も近い祖先の LifetimeScope になる。祖先に無い場合はシーンルートにある RefinedScope でない LifetimeScope を取る。兄弟の RefinedScope 同士が親子になることはない。構造に属する Pressable のフォーカス移動候補は、その構造のメンバーから選ばれる。
 
-## Foundation からの移行
+## UnityKits.Foundation からの移行
 
-以前は Foundation パッケージに含まれていた。Foundation から使う場合は、先に Foundation 側を外してからこのパッケージを入れる。両方を同時に入れると型と GUID が重複する。名前空間と公開 API、スクリプトと asmdef の GUID は従来通りなので、コードの書き換えとシリアライズ済みコンポーネントの付け替えは要らない。変わるのはアセンブリ参照の名前だけで、参照側の asmdef は Foundation.RefinedUGUI から RefinedUGUI へ読み替える。
+以前は UnityKits.Foundation パッケージに含まれていた。UnityKits.Foundation から使う場合は、先に UnityKits.Foundation 側を外してからこのパッケージを入れる。両方を同時に入れると型と GUID が重複する。名前空間と公開 API、スクリプトと asmdef の GUID は従来通りなので、コードの書き換えとシリアライズ済みコンポーネントの付け替えは要らない。変わるのはアセンブリ参照の名前だけで、参照側の asmdef は UnityKits.Foundation.RefinedUGUI から UnityKits.RefinedUGUI へ読み替える。

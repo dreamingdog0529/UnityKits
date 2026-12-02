@@ -1,4 +1,4 @@
-namespace EaseChain.Unity
+namespace UnityKits.EaseChain.Unity
 {
     internal static class TweenPropertyIds
     {

@@ -3,7 +3,7 @@ using System.Linq;
 using System.Runtime.Versioning;
 using NUnit.Framework;
 
-namespace SignalRouter.Contracts.Tests;
+namespace UnityKits.SignalRouter.Contracts.Tests;
 
 public sealed class AssemblyContractTests
 {
@@ -20,7 +20,7 @@ public sealed class AssemblyContractTests
     [Test]
     public void AssemblyHasExpectedIdentity()
     {
-        Assert.That(_contractsAssembly.GetName().Name, Is.EqualTo("SignalRouter.Core"));
+        Assert.That(_contractsAssembly.GetName().Name, Is.EqualTo("UnityKits.SignalRouter.Core"));
     }
 
     [Test]

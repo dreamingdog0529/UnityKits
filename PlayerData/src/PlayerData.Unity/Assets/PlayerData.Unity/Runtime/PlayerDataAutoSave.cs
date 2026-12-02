@@ -3,10 +3,10 @@ using System;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using PlayerData.Sessions;
 using UnityEngine;
+using UnityKits.PlayerData.Sessions;
 
-namespace PlayerData.Unity
+namespace UnityKits.PlayerData.Unity
 {
     [DisallowMultipleComponent]
     public sealed class PlayerDataAutoSave : MonoBehaviour

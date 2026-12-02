@@ -1,7 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 public enum EnsureTemplateMode
 {

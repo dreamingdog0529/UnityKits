@@ -2,13 +2,13 @@ using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
-using PlayerData.Documents;
-using PlayerData.Persistence;
-using PlayerData.Schema;
-using PlayerData.Sessions;
-using PlayerData.SourceGenerator;
+using UnityKits.PlayerData.Documents;
+using UnityKits.PlayerData.Persistence;
+using UnityKits.PlayerData.Schema;
+using UnityKits.PlayerData.Sessions;
+using UnityKits.PlayerData.SourceGenerator;
 
-namespace PlayerData.SourceGenerator.Tests;
+namespace UnityKits.PlayerData.SourceGenerator.Tests;
 
 public class PlayerDataGeneratorTests
 {
@@ -17,8 +17,8 @@ public class PlayerDataGeneratorTests
     {
         const string source = """
             using MemoryPack;
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -52,11 +52,11 @@ public class PlayerDataGeneratorTests
         Assert.That(generated, Is.Not.Null);
         var text = generated!.GetText().ToString();
         Assert.That(text, Does.Contain("namespace Sample"));
-        Assert.That(text, Does.Contain("partial class GameSave : global::PlayerData.Sessions.SaveSession"));
+        Assert.That(text, Does.Contain("partial class GameSave : global::UnityKits.PlayerData.Sessions.SaveSession"));
         Assert.That(text, Does.Contain("IDoc<global::Sample.PlayerProfile> Profile"));
         Assert.That(text, Does.Contain("IBag<string, global::Sample.InventoryItem> Inventory"));
-        Assert.That(text, Does.Not.Contain("partial global::PlayerData.Documents.IDoc"));
-        Assert.That(text, Does.Not.Contain("partial global::PlayerData.Documents.IBag"));
+        Assert.That(text, Does.Not.Contain("partial global::UnityKits.PlayerData.Documents.IDoc"));
+        Assert.That(text, Does.Not.Contain("partial global::UnityKits.PlayerData.Documents.IBag"));
         Assert.That(text, Does.Contain("AddDocument(\"Profile\""));
         Assert.That(text, Does.Contain("AddCollection<string, global::Sample.InventoryItem>(\"Inventory\""));
         Assert.That(text, Does.Contain("OpenAsync"));
@@ -70,8 +70,8 @@ public class PlayerDataGeneratorTests
     {
         const string source = """
             using MemoryPack;
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -101,8 +101,8 @@ public class PlayerDataGeneratorTests
     {
         const string source = """
             using MemoryPack;
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -131,8 +131,8 @@ public class PlayerDataGeneratorTests
     public void Single_MissingVersionTolerantMemoryPackable_ReportsPD0001()
     {
         const string source = """
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -158,8 +158,8 @@ public class PlayerDataGeneratorTests
     {
         const string source = """
             using MemoryPack;
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -189,8 +189,8 @@ public class PlayerDataGeneratorTests
     {
         const string source = """
             using MemoryPack;
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -240,8 +240,8 @@ public class PlayerDataGeneratorTests
     public void Session_WithNoDocuments_GeneratesEmptySession()
     {
         const string source = """
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -253,8 +253,8 @@ public class PlayerDataGeneratorTests
 
         Assert.That(diagnostics, Is.Empty);
         var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)).GetText().ToString();
-        Assert.That(text, Does.Contain("partial class GameSave : global::PlayerData.Sessions.SaveSession"));
-        Assert.That(text, Does.Contain("public GameSave(global::PlayerData.Persistence.ISaveBackend backend"));
+        Assert.That(text, Does.Contain("partial class GameSave : global::UnityKits.PlayerData.Sessions.SaveSession"));
+        Assert.That(text, Does.Contain("public GameSave(global::UnityKits.PlayerData.Persistence.ISaveBackend backend"));
         Assert.That(text, Does.Contain("OpenAsync"));
     }
 
@@ -262,8 +262,8 @@ public class PlayerDataGeneratorTests
     public void SessionClass_NotPartial_ReportsPD0012()
     {
         const string source = """
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -282,8 +282,8 @@ public class PlayerDataGeneratorTests
     {
         const string source = """
             using MemoryPack;
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -315,8 +315,8 @@ public class PlayerDataGeneratorTests
     {
         const string source = """
             using MemoryPack;
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -345,8 +345,8 @@ public class PlayerDataGeneratorTests
     {
         const string source = """
             using MemoryPack;
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -373,8 +373,8 @@ public class PlayerDataGeneratorTests
     {
         const string source = """
             using MemoryPack;
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -409,8 +409,8 @@ public class PlayerDataGeneratorTests
     {
         const string source = """
             using MemoryPack;
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -436,8 +436,8 @@ public class PlayerDataGeneratorTests
     public void InvalidEntityType_ReportsPD0011()
     {
         const string source = """
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -460,8 +460,8 @@ public class PlayerDataGeneratorTests
     {
         const string source = """
             using MemoryPack;
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -489,8 +489,8 @@ public class PlayerDataGeneratorTests
     {
         const string source = """
             using MemoryPack;
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -525,8 +525,8 @@ public class PlayerDataGeneratorTests
     {
         const string source = """
             using MemoryPack;
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -556,8 +556,8 @@ public class PlayerDataGeneratorTests
     {
         const string source = """
             using MemoryPack;
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -588,8 +588,8 @@ public class PlayerDataGeneratorTests
     {
         const string source = """
             using MemoryPack;
-            using PlayerData;
-            using PlayerData.Schema;
+            using UnityKits.PlayerData;
+            using UnityKits.PlayerData.Schema;
 
             namespace Sample;
 
@@ -616,9 +616,9 @@ public class PlayerDataGeneratorTests
 
     private static (System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics, System.Collections.Immutable.ImmutableArray<SyntaxTree> GeneratedTrees) RunGenerator(string additionalSource)
     {
-        var references = Basic.Reference.Assemblies.Net90.References.All.Append(MetadataReference.CreateFromFile(typeof(PlayerData.Schema.PlayerDataSingleAttribute).Assembly.Location)).Append(MetadataReference.CreateFromFile(typeof(MemoryPack.MemoryPackableAttribute).Assembly.Location));
+        var references = Basic.Reference.Assemblies.Net90.References.All.Append(MetadataReference.CreateFromFile(typeof(UnityKits.PlayerData.Schema.PlayerDataSingleAttribute).Assembly.Location)).Append(MetadataReference.CreateFromFile(typeof(MemoryPack.MemoryPackableAttribute).Assembly.Location));
 
-        var compilation = CSharpCompilation.Create(assemblyName: "PlayerData.SourceGenerator.Tests.Compilation", syntaxTrees: [CSharpSyntaxTree.ParseText(additionalSource)], references: references, options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = CSharpCompilation.Create(assemblyName: "UnityKits.PlayerData.SourceGenerator.Tests.Compilation", syntaxTrees: [CSharpSyntaxTree.ParseText(additionalSource)], references: references, options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new PlayerDataGenerator());
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out _, out _);

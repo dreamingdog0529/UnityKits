@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 
-namespace SignalRouter.Performance.Tests;
+namespace UnityKits.SignalRouter.Performance.Tests;
 
 // このメーターが見えるのはCoreCLRだけにする。MonoやIL2CPPやネイティブの割り当ては、このメーターの外にあるため
 public static class AllocationMeter

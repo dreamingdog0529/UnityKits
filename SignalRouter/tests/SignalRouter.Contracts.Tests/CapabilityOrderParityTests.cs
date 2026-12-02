@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using NUnit.Framework;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Contracts.Tests;
+namespace UnityKits.SignalRouter.Contracts.Tests;
 
 public sealed class CapabilityOrderParityTests
 {

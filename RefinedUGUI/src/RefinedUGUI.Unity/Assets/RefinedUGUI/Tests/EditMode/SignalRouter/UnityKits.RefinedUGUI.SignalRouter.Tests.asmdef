@@ -1,0 +1,28 @@
+{
+    "allowUnsafeCode": false,
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "excludePlatforms": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "name": "UnityKits.RefinedUGUI.SignalRouter.Tests",
+    "noEngineReferences": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "R3.dll",
+        "UnityKits.SignalRouter.Core.dll"
+    ],
+    "references": [
+        "UnityKits.RefinedUGUI",
+        "UnityKits.RefinedUGUI.SignalRouter",
+        "UnityKits.SignalRouter.Adapter.Unity",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "rootNamespace": "UnityKits.RefinedUGUI.Tests",
+    "versionDefines": []
+}

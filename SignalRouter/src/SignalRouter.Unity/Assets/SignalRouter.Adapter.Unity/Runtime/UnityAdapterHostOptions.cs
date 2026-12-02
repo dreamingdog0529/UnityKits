@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Immutable;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
 
-namespace SignalRouter.Adapter.Unity
+namespace UnityKits.SignalRouter.Adapter.Unity
 {
     public sealed class UnityAdapterHostOptions
     {

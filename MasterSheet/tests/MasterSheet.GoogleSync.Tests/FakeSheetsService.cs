@@ -5,7 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Google.Apis.Sheets.v4.Data;
 
-namespace MasterSheet.GoogleSync.Tests;
+namespace UnityKits.MasterSheet.GoogleSync.Tests;
 
 public sealed class FakeSheetsService : ISheetsService
 {

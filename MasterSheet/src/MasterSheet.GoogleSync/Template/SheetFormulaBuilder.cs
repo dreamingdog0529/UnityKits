@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using MasterSheet.Core;
+using UnityKits.MasterSheet.Core;
 
-namespace MasterSheet.GoogleSync;
+namespace UnityKits.MasterSheet.GoogleSync;
 
 public static class SheetFormulaBuilder
 {

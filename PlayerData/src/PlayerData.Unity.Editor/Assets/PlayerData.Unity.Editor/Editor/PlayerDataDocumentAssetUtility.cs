@@ -2,11 +2,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using PlayerData.Persistence;
-using PlayerData.Schema;
-using PlayerData.Sessions;
+using UnityKits.PlayerData.Persistence;
+using UnityKits.PlayerData.Schema;
+using UnityKits.PlayerData.Sessions;
 
-namespace PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Unity.Editor
 {
     public static class PlayerDataDocumentAssetUtility
     {

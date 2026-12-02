@@ -1,7 +1,7 @@
 using NUnit.Framework;
-using SignalRouter.Benchmarks;
+using UnityKits.SignalRouter.Benchmarks;
 
-namespace SignalRouter.Performance.Tests;
+namespace UnityKits.SignalRouter.Performance.Tests;
 
 [NonParallelizable]
 [Category("AllocationCharacterization")]

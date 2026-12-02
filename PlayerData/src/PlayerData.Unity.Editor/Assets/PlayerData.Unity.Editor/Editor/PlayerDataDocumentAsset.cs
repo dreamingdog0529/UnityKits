@@ -1,8 +1,8 @@
 using System;
-using PlayerData.Schema;
 using UnityEngine;
+using UnityKits.PlayerData.Schema;
 
-namespace PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Unity.Editor
 {
     [CreateAssetMenu(fileName = "PlayerData Document", menuName = "PlayerData/Document Asset", order = 0)]
     public sealed class PlayerDataDocumentAsset : ScriptableObject

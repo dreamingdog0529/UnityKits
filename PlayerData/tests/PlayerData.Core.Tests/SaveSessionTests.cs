@@ -5,14 +5,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using MemoryPack;
 using NUnit.Framework;
-using PlayerData.Documents;
-using PlayerData.Migrations;
-using PlayerData.Persistence;
-using PlayerData.Sessions;
-using PlayerData.Validation;
 using R3;
+using UnityKits.PlayerData.Documents;
+using UnityKits.PlayerData.Migrations;
+using UnityKits.PlayerData.Persistence;
+using UnityKits.PlayerData.Sessions;
+using UnityKits.PlayerData.Validation;
 
-namespace PlayerData.Core.Tests;
+namespace UnityKits.PlayerData.Core.Tests;
 
 public class SaveSessionTests
 {
@@ -25,7 +25,7 @@ public class SaveSessionTests
     [SetUp]
     public void SetUp()
     {
-        _directory = Path.Combine(Path.GetTempPath(), "PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
+        _directory = Path.Combine(Path.GetTempPath(), "UnityKits.PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
     }
 
     [TearDown]
@@ -157,7 +157,7 @@ public class SaveSessionTests
     [Test]
     public async Task CommitAsync_InvalidDirectory_ThrowsInsteadOfSwallowing()
     {
-        var blockerPath = Path.Combine(Path.GetTempPath(), "PlayerData.Core.Tests_blocker_" + Guid.NewGuid().ToString("N"));
+        var blockerPath = Path.Combine(Path.GetTempPath(), "UnityKits.PlayerData.Core.Tests_blocker_" + Guid.NewGuid().ToString("N"));
         await File.WriteAllBytesAsync(blockerPath, new byte[] { 0 });
         try
         {

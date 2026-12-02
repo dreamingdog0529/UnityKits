@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace SignalRouter.Adapter.Unity
+namespace UnityKits.SignalRouter.Adapter.Unity
 {
     public sealed class SignalRouterHostBehaviour : MonoBehaviour
     {

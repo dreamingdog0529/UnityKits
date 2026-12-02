@@ -1,4 +1,4 @@
-namespace EaseChain
+namespace UnityKits.EaseChain
 {
     public interface ITweenInterpolator<TValue>
     {

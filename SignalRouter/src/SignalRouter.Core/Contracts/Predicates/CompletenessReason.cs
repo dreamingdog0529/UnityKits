@@ -1,4 +1,4 @@
-namespace SignalRouter.Contracts
+namespace UnityKits.SignalRouter.Contracts
 {
     public enum CompletenessReason
     {

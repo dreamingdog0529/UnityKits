@@ -1,13 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>UnityKits.EaseChain.R3</AssemblyName>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>9.0</LangVersion>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <PropertyGroup>
-    <PackageId>EaseChain.R3</PackageId>
+    <PackageId>UnityKits.EaseChain.R3</PackageId>
     <Version>0.1.0</Version>
-    <Description>EaseChain の R3 連携。進み具合を Observable で受け取れる。</Description>
+    <Description>UnityKits.EaseChain の R3 連携。進み具合を Observable で受け取れる。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
   </PropertyGroup>

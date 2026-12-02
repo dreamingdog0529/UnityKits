@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace MasterSheet.GoogleSync;
+namespace UnityKits.MasterSheet.GoogleSync;
 
 public sealed record DriveFileInfo(string? OwnerEmail, IReadOnlyList<string> ParentIds, string? SharedDriveId, bool IsTrashed);
 

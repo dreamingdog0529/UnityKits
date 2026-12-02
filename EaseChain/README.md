@@ -1,4 +1,4 @@
-# EaseChain
+# UnityKits.EaseChain
 
 値を時間で動かすトゥイーンを担うパッケージ
 
@@ -18,7 +18,7 @@
 
 ## 入れ方
 
-.NET では NuGet の `EaseChain.Core` を使う。UniTask で完了を待ちたい場合は `EaseChain.UniTask`、R3 は `EaseChain.R3`。Unity では UPM を足すだけ。Core の DLL は UPM 側に同梱されている。
+.NET では NuGet の `UnityKits.EaseChain.Core` を使う。UniTask で完了を待ちたい場合は `UnityKits.EaseChain.UniTask`、R3 は `UnityKits.EaseChain.R3`。Unity では UPM を足すだけ。Core の DLL は UPM 側に同梱されている。
 
 ```json
 "com.dreamingdog0529.easechain": "https://github.com/dreamingdog0529/UnityKits.git?path=/EaseChain/src/EaseChain.Unity/Assets/EaseChain.Unity"
@@ -26,7 +26,7 @@
 
 ## 主な型
 
-名前空間は EaseChain。
+名前空間は UnityKits.EaseChain。
 
 - Tween — トゥイーンの入口。Create でビルダーを作る
 - TweenBuilder — SetEase、SetDelay、SetLoops、SetRelative、SetConflictKey、SetUnscaledTime で組み立て、Start で開始する
@@ -61,7 +61,7 @@ await handle.ToUniTask();
 handle.ObserveProgress().Subscribe(progress => Apply(progress));
 ```
 
-ToUniTask は EaseChain.UniTask、ObserveProgress は EaseChain.R3 の拡張。
+ToUniTask は UnityKits.EaseChain.UniTask、ObserveProgress は UnityKits.EaseChain.R3 の拡張。
 
 ### Unity で動かす
 
@@ -70,7 +70,7 @@ ToUniTask は EaseChain.UniTask、ObserveProgress は EaseChain.R3 の拡張。
 transform.TweenPosition(new Vector3(3f, 0f, 0f), 2f, Ease.OutCubic);
 ```
 
-拡張メソッドは名前空間 EaseChain.Unity にある。対象は Transform の位置・回転・スケール、RectTransform のアンカー位置とサイズ、CanvasGroup の不透明度。イージングは Ease のほか、SetCurve で AnimationCurve も渡せる。補間は Vector2、Vector3、Color、Quaternion に対応する。
+拡張メソッドは名前空間 UnityKits.EaseChain.Unity にある。対象は Transform の位置・回転・スケール、RectTransform のアンカー位置とサイズ、CanvasGroup の不透明度。イージングは Ease のほか、SetCurve で AnimationCurve も渡せる。補間は Vector2、Vector3、Color、Quaternion に対応する。
 
 Unity ではドライバが自動で組み込まれ、PlayerLoop から駆動する。ホスト側の配線は要らない。
 

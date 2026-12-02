@@ -1,4 +1,4 @@
 using System.Runtime.CompilerServices;
 
-[assembly: InternalsVisibleTo("RefinedUGUI.Tests.EditMode")]
-[assembly: InternalsVisibleTo("RefinedUGUI.Tests.PlayMode")]
+[assembly: InternalsVisibleTo("UnityKits.RefinedUGUI.Tests.EditMode")]
+[assembly: InternalsVisibleTo("UnityKits.RefinedUGUI.Tests.PlayMode")]

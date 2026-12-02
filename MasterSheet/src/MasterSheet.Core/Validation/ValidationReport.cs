@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 public sealed class ValidationReport
 {

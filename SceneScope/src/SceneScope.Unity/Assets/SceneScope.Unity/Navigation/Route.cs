@@ -1,4 +1,4 @@
-namespace SceneScope.Navigation
+namespace UnityKits.SceneScope.Navigation
 {
     public abstract class Route { }
 

@@ -1,8 +1,8 @@
 using System.Text;
 using NUnit.Framework;
-using SignalRouter.Tck;
+using UnityKits.SignalRouter.Tck;
 
-namespace SignalRouter.Adapter.Unity.Tests
+namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 {
     public sealed class TckConformanceTests
     {

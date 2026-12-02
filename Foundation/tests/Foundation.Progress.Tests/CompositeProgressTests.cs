@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Foundation.Progress;
 using NUnit.Framework;
+using UnityKits.Foundation.Progress;
 
-namespace Foundation.Tests
+namespace UnityKits.Foundation.Tests
 {
     [TestFixture]
     public class CompositeProgressTests

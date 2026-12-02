@@ -4,7 +4,7 @@ using R3;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
-namespace RefinedUGUI.Tests
+namespace UnityKits.RefinedUGUI.Tests
 {
     public class RefinedScrollbarTests
     {

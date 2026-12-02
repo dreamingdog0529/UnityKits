@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Kernel.Tests;
+namespace UnityKits.SignalRouter.Kernel.Tests;
 
 internal static class AssertEx
 {

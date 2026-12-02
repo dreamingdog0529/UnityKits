@@ -1,6 +1,6 @@
 using System;
 
-namespace Foundation.Progress
+namespace UnityKits.Foundation.Progress
 {
     public sealed class ProgressDefinition<TValue>
     {

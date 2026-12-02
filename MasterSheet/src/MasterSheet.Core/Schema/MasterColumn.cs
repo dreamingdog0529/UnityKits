@@ -1,6 +1,6 @@
 using System;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 public sealed class MasterColumn
 {

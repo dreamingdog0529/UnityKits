@@ -3,7 +3,7 @@ using System.Text.Json;
 using NUnit.Framework;
 using R3;
 
-namespace DebugContracts.UI.Tests
+namespace UnityKits.DebugContracts.UI.Tests
 {
     public sealed class DebugPanelModelTests
     {

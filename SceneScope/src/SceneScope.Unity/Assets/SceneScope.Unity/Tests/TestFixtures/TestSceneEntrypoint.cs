@@ -3,7 +3,7 @@ using Cysharp.Threading.Tasks;
 using VContainer;
 using VContainer.Unity;
 
-namespace SceneScope.TestFixtures
+namespace UnityKits.SceneScope.TestFixtures
 {
     public sealed class TestSceneEntrypoint : SceneEntrypoint
     {

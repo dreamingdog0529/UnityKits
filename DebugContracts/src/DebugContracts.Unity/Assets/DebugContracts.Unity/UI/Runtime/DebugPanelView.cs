@@ -6,7 +6,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace DebugContracts.UI
+namespace UnityKits.DebugContracts.UI
 {
     public sealed class DebugPanelView : MonoBehaviour
     {

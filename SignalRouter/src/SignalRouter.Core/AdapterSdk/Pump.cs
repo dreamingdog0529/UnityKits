@@ -1,8 +1,8 @@
 using System;
 using System.Globalization;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.AdapterSdk
+namespace UnityKits.SignalRouter.AdapterSdk
 {
     public readonly struct FramePhase : IEquatable<FramePhase>
     {

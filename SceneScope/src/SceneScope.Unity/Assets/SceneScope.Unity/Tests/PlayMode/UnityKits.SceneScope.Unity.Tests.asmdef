@@ -1,0 +1,27 @@
+{
+    "name": "UnityKits.SceneScope.Unity.Tests",
+    "rootNamespace": "UnityKits.SceneScope.Tests",
+    "references": [
+        "Unity.Addressables",
+        "UnityKits.SceneScope.Unity",
+        "UnityKits.SceneScope.Unity.TestFixtures",
+        "VContainer",
+        "UniTask",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "UnityKits.SceneScope.Navigation"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

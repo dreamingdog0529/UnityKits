@@ -2,11 +2,11 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using NUnit.Framework;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Contracts;
-using SignalRouter.Tck;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Tck;
 
-namespace SignalRouter.ReferenceAdapter.Tests;
+namespace UnityKits.SignalRouter.ReferenceAdapter.Tests;
 
 public sealed class ReferenceAdapterConformanceTests
 {

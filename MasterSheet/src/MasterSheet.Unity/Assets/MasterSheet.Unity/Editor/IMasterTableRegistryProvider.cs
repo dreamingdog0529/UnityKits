@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using MasterMemory;
 using MasterMemory.Validation;
-using MasterSheet.Core;
+using UnityKits.MasterSheet.Core;
 
-namespace MasterSheet.Unity.Editor
+namespace UnityKits.MasterSheet.Unity.Editor
 {
     public interface IMasterTableRegistryProvider
     {

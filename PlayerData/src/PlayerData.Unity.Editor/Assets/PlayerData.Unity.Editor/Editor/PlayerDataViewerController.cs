@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 
-namespace PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Unity.Editor
 {
     public sealed class DocumentView
     {

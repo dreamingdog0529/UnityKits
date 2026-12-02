@@ -4,7 +4,7 @@ using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
-namespace SceneScope.Navigation.Tests.EditMode
+namespace UnityKits.SceneScope.Navigation.Tests.EditMode
 {
     public class ScreenDefinitionTests
     {

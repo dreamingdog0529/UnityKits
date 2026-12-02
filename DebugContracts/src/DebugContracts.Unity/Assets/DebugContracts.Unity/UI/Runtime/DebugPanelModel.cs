@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using R3;
 
-namespace DebugContracts.UI
+namespace UnityKits.DebugContracts.UI
 {
     public sealed class DebugPanelSection
     {

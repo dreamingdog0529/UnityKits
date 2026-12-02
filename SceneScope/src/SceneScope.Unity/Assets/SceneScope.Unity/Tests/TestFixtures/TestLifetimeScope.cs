@@ -1,8 +1,8 @@
-using SceneScope.TestFixtures;
+using UnityKits.SceneScope.TestFixtures;
 using VContainer;
 using VContainer.Unity;
 
-namespace SceneScope
+namespace UnityKits.SceneScope
 {
     public class TestLifetimeScope : SceneLifetimeScope<TestSceneEntrypoint>
     {

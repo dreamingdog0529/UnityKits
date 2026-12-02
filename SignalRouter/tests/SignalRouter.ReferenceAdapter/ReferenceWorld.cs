@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.ReferenceAdapter
+namespace UnityKits.SignalRouter.ReferenceAdapter
 {
     public static class ReferenceWorld
     {

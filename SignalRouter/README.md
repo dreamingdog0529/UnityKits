@@ -1,4 +1,4 @@
-# SignalRouter
+# UnityKits.SignalRouter
 
 UI操作のシミュレーションとリプレイを担うパッケージ
 
@@ -12,9 +12,9 @@ UI 操作を構造化コマンドとして扱うライブラリ。操作を記�
 
 コアは NuGet から参照する。バージョンは 0.2.1 で、ローカルのフィードから配布している。
 
-- SignalRouter.Core — 操作と結果の語彙、アダプタ作者向けの受け口、実行時
-- SignalRouter.Recording — 記録の調整と、記録成果物の読み書き
-- SignalRouter.Replay — 再生の実行、意味の比較、状態の正規化符号化
+- UnityKits.SignalRouter.Core — 操作と結果の語彙、アダプタ作者向けの受け口、実行時
+- UnityKits.SignalRouter.Recording — 記録の調整と、記録成果物の読み書き
+- UnityKits.SignalRouter.Replay — 再生の実行、意味の比較、状態の正規化符号化
 
 CLI は .NET ツールとして入れる。ツール名は signalrouter。
 
@@ -102,7 +102,7 @@ signalrouter replay
 
 ## Unity アダプタ
 
-名前空間は SignalRouter.Adapter.Unity。Unity 側のノード源と入力源と効果実行を基底クラスから作り、UnityAdapterHost.Create で実行時を組み立てて Start で始める。
+名前空間は UnityKits.SignalRouter.Adapter.Unity。Unity 側のノード源と入力源と効果実行を基底クラスから作り、UnityAdapterHost.Create で実行時を組み立てて Start で始める。
 
 ```csharp
 bootstrap.RegisterCapabilityContract(UiCapabilities.InvokeDescriptor());

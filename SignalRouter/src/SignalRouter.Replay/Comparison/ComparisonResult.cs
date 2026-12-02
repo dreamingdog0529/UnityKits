@@ -1,7 +1,7 @@
 using System;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Comparison
+namespace UnityKits.SignalRouter.Comparison
 {
     public sealed class ComparisonResult
     {

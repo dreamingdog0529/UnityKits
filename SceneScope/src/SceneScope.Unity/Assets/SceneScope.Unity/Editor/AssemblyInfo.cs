@@ -1,3 +1,3 @@
 using System.Runtime.CompilerServices;
 
-[assembly: InternalsVisibleTo("SceneScope.Unity.EditModeTests")]
+[assembly: InternalsVisibleTo("UnityKits.SceneScope.Unity.EditModeTests")]

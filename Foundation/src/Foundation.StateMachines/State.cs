@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Foundation.StateMachines
+namespace UnityKits.Foundation.StateMachines
 {
     public abstract class State<TEvent>
         where TEvent : struct, Enum

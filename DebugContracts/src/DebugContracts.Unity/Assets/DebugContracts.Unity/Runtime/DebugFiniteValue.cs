@@ -1,6 +1,6 @@
 using System;
 
-namespace DebugContracts
+namespace UnityKits.DebugContracts
 {
     internal static class DebugFiniteValue
     {

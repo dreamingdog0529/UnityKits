@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 
-namespace MasterSheet.SourceGenerator.Tests;
+namespace UnityKits.MasterSheet.SourceGenerator.Tests;
 
 public class MasterSheetGeneratorTests
 {
@@ -13,7 +13,7 @@ public class MasterSheetGeneratorTests
     {
         const string source = """
             using MasterMemory;
-            using MasterSheet.Core;
+            using UnityKits.MasterSheet.Core;
 
             namespace Sample;
 
@@ -38,7 +38,7 @@ public class MasterSheetGeneratorTests
         Assert.That(text, Does.Contain("CreateBinding"));
         Assert.That(text, Does.Contain("TryParseRow"));
         Assert.That(text, Does.Contain("CreateSchema"));
-        Assert.That(text, Does.Contain("new global::MasterSheet.Core.MasterColumn"));
+        Assert.That(text, Does.Contain("new global::UnityKits.MasterSheet.Core.MasterColumn"));
         Assert.That(text, Does.Not.Contain("MasterSchemaFactory.FromRecordType"));
     }
 
@@ -109,7 +109,7 @@ public class MasterSheetGeneratorTests
     {
         const string source = """
             using MasterMemory;
-            using MasterSheet.Core;
+            using UnityKits.MasterSheet.Core;
 
             namespace Sample;
 
@@ -137,7 +137,7 @@ public class MasterSheetGeneratorTests
     {
         const string source = """
             using MasterMemory;
-            using MasterSheet.Core;
+            using UnityKits.MasterSheet.Core;
 
             namespace Sample;
 
@@ -163,7 +163,7 @@ public class MasterSheetGeneratorTests
     {
         const string source = """
             using MasterMemory;
-            using MasterSheet.Core;
+            using UnityKits.MasterSheet.Core;
 
             namespace Sample;
 
@@ -200,7 +200,7 @@ public class MasterSheetGeneratorTests
     {
         const string source = """
             using MasterMemory;
-            using MasterSheet.Core;
+            using UnityKits.MasterSheet.Core;
 
             namespace Sample;
 
@@ -232,7 +232,7 @@ public class MasterSheetGeneratorTests
     {
         const string source = """
             using MasterMemory;
-            using MasterSheet.Core;
+            using UnityKits.MasterSheet.Core;
 
             namespace Sample;
 
@@ -264,7 +264,7 @@ public class MasterSheetGeneratorTests
     {
         const string source = """
             using MasterMemory;
-            using MasterSheet.Core;
+            using UnityKits.MasterSheet.Core;
 
             namespace Sample;
 
@@ -300,7 +300,7 @@ public class MasterSheetGeneratorTests
     {
         const string source = """
             using MasterMemory;
-            using MasterSheet.Core;
+            using UnityKits.MasterSheet.Core;
 
             namespace Sample;
 
@@ -330,9 +330,9 @@ public class MasterSheetGeneratorTests
 
     static (System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics, System.Collections.Immutable.ImmutableArray<SyntaxTree> GeneratedTrees) RunGenerator(string additionalSource)
     {
-        var references = Basic.Reference.Assemblies.Net90.References.All.Append(MetadataReference.CreateFromFile(typeof(MasterSheet.Core.MasterSchema).Assembly.Location)).Append(MetadataReference.CreateFromFile(typeof(MasterMemory.MemoryTableAttribute).Assembly.Location));
+        var references = Basic.Reference.Assemblies.Net90.References.All.Append(MetadataReference.CreateFromFile(typeof(UnityKits.MasterSheet.Core.MasterSchema).Assembly.Location)).Append(MetadataReference.CreateFromFile(typeof(MasterMemory.MemoryTableAttribute).Assembly.Location));
 
-        var compilation = CSharpCompilation.Create(assemblyName: "MasterSheet.SourceGenerator.Tests.Compilation", syntaxTrees: new[] { CSharpSyntaxTree.ParseText(additionalSource) }, references: references, options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = CSharpCompilation.Create(assemblyName: "UnityKits.MasterSheet.SourceGenerator.Tests.Compilation", syntaxTrees: new[] { CSharpSyntaxTree.ParseText(additionalSource) }, references: references, options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new MasterSheetGenerator());
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out _, out _);

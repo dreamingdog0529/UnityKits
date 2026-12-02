@@ -4,7 +4,7 @@ using Cysharp.Threading.Tasks;
 using VContainer;
 using VContainer.Unity;
 
-namespace SceneScope
+namespace UnityKits.SceneScope
 {
     internal sealed class EnqueueScopeSceneLoader : ISceneLoader
     {

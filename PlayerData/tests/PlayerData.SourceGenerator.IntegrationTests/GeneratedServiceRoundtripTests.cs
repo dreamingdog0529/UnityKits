@@ -2,14 +2,14 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using PlayerData;
-using PlayerData.Persistence;
-using PlayerData.Sessions;
-using PlayerData.Validation;
 using R3;
 using Sample;
+using UnityKits.PlayerData;
+using UnityKits.PlayerData.Persistence;
+using UnityKits.PlayerData.Sessions;
+using UnityKits.PlayerData.Validation;
 
-namespace PlayerData.SourceGenerator.IntegrationTests;
+namespace UnityKits.PlayerData.SourceGenerator.IntegrationTests;
 
 public class GeneratedServiceRoundtripTests
 {
@@ -20,7 +20,7 @@ public class GeneratedServiceRoundtripTests
     [SetUp]
     public void SetUp()
     {
-        _directory = Path.Combine(Path.GetTempPath(), "PlayerData.SG.IntegrationTests_" + Guid.NewGuid().ToString("N"));
+        _directory = Path.Combine(Path.GetTempPath(), "UnityKits.PlayerData.SG.IntegrationTests_" + Guid.NewGuid().ToString("N"));
     }
 
     [TearDown]

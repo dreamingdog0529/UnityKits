@@ -1,6 +1,6 @@
 using System;
 
-namespace Foundation.StateMachines
+namespace UnityKits.Foundation.StateMachines
 {
     public sealed class LambdaState<TEvent> : State<TEvent>
         where TEvent : struct, Enum

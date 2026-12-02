@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace SignalRouter.Contracts.Tests;
+namespace UnityKits.SignalRouter.Contracts.Tests;
 
 internal sealed class FakeObservationLookup : IObservationLookup
 {

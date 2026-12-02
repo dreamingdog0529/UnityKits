@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 
-namespace EaseChain.Tests
+namespace UnityKits.EaseChain.Tests
 {
     [TestFixture]
     public class ToUniTaskTests

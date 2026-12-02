@@ -1,10 +1,10 @@
 using System;
 using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
-using PlayerData.Documents;
-using PlayerData.Sessions;
+using UnityKits.PlayerData.Documents;
+using UnityKits.PlayerData.Sessions;
 
-namespace PlayerData.Benchmarks;
+namespace UnityKits.PlayerData.Benchmarks;
 
 // launchCount は 1 ではなく 3 を使う。200項目の書き込み経路では 1 だと平均が大きく振れ、きれいな実行同士でも順位が逆転したため。プロセスを複数回起動して平均を取り、ばらつきをならす
 [MemoryDiagnoser]

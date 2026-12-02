@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>UnityKits.MasterSheet.Core.Tests</AssemblyName>
+    <RootNamespace>UnityKits.MasterSheet.Core.Tests</RootNamespace>
     <TargetFramework>net9.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

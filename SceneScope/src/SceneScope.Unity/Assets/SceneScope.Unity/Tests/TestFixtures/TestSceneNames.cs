@@ -1,4 +1,4 @@
-namespace SceneScope.TestFixtures
+namespace UnityKits.SceneScope.TestFixtures
 {
     public static class TestSceneNames
     {

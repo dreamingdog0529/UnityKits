@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Comparison;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
-using SignalRouter.Replay;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Comparison;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
+using UnityKits.SignalRouter.Replay;
 
-namespace SignalRouter.Tck
+namespace UnityKits.SignalRouter.Tck
 {
     public sealed class TckOptions
     {

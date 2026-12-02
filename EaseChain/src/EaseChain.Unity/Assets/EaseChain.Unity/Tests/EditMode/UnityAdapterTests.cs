@@ -1,7 +1,7 @@
 using NUnit.Framework;
 using UnityEngine;
 
-namespace EaseChain.Unity.Tests
+namespace UnityKits.EaseChain.Unity.Tests
 {
     public class UnityAdapterTests
     {

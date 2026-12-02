@@ -2,11 +2,11 @@ using System.Collections;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
-using SceneScope.TestFixtures;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityKits.SceneScope.TestFixtures;
 
-namespace SceneScope.Tests
+namespace UnityKits.SceneScope.Tests
 {
     public class SceneReferenceTests
     {

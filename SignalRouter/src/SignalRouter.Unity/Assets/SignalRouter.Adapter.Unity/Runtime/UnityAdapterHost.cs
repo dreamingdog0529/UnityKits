@@ -1,14 +1,14 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Codec.CanonicalState;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
-using SignalRouter.Recording;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Codec.CanonicalState;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
+using UnityKits.SignalRouter.Recording;
 
-namespace SignalRouter.Adapter.Unity
+namespace UnityKits.SignalRouter.Adapter.Unity
 {
     [SuppressMessage("Performance", "CA1510", Justification = "ArgumentNullException.ThrowIfNull は Unity の .NET Standard 2.1 プロファイルに存在しないため、明示的な throw を使う。")]
     public sealed class UnityAdapterHost

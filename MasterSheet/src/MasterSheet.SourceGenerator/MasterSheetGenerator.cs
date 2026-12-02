@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
-namespace MasterSheet.SourceGenerator;
+namespace UnityKits.MasterSheet.SourceGenerator;
 
 [Generator]
 public sealed class MasterSheetGenerator : IIncrementalGenerator
@@ -15,12 +15,12 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
     const string PrimaryKeyAttributeName = "MasterMemory.PrimaryKeyAttribute";
     const string SecondaryKeyAttributeName = "MasterMemory.SecondaryKeyAttribute";
     const string NonUniqueAttributeName = "MasterMemory.NonUniqueAttribute";
-    const string DescriptionAttributeName = "MasterSheet.Core.MasterDescriptionAttribute";
-    const string RequiredAttributeName = "MasterSheet.Core.MasterRequiredAttribute";
-    const string RangeAttributeName = "MasterSheet.Core.MasterRangeAttribute";
-    const string ChoicesAttributeName = "MasterSheet.Core.MasterChoicesAttribute";
-    const string PatternAttributeName = "MasterSheet.Core.MasterPatternAttribute";
-    const string ReferenceAttributeName = "MasterSheet.Core.MasterReferenceAttribute";
+    const string DescriptionAttributeName = "UnityKits.MasterSheet.Core.MasterDescriptionAttribute";
+    const string RequiredAttributeName = "UnityKits.MasterSheet.Core.MasterRequiredAttribute";
+    const string RangeAttributeName = "UnityKits.MasterSheet.Core.MasterRangeAttribute";
+    const string ChoicesAttributeName = "UnityKits.MasterSheet.Core.MasterChoicesAttribute";
+    const string PatternAttributeName = "UnityKits.MasterSheet.Core.MasterPatternAttribute";
+    const string ReferenceAttributeName = "UnityKits.MasterSheet.Core.MasterReferenceAttribute";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -104,9 +104,9 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
             var prop = properties[i];
             var propType = prop.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             parseLocals.AppendLine($"                object? __v{i} = null;");
-            parseLocals.AppendLine($"                if (!global::MasterSheet.Core.MasterCellParser.TryParse(row[{i}], Schema.Columns[{i}], out __v{i}, out var __c{i}, out var __m{i}))");
+            parseLocals.AppendLine($"                if (!global::UnityKits.MasterSheet.Core.MasterCellParser.TryParse(row[{i}], Schema.Columns[{i}], out __v{i}, out var __c{i}, out var __m{i}))");
             parseLocals.AppendLine($"                {{");
-            parseLocals.AppendLine($"                    problems.Add(new global::MasterSheet.Core.ValidationProblem(TableName, row.SheetRowNumber, ColumnNames[{i}], __c{i}!, __m{i}!));");
+            parseLocals.AppendLine($"                    problems.Add(new global::UnityKits.MasterSheet.Core.ValidationProblem(TableName, row.SheetRowNumber, ColumnNames[{i}], __c{i}!, __m{i}!));");
             parseLocals.AppendLine($"                }}");
             parseInits.Append($"                    {prop.Name} = ({propType})__v{i}!,");
             if (i < properties.Length - 1)
@@ -131,25 +131,25 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
                     {{columnNamesArray}}
                 };
 
-                public static global::MasterSheet.Core.MasterSchema Schema { get; } = CreateSchema(namespaceName: null);
+                public static global::UnityKits.MasterSheet.Core.MasterSchema Schema { get; } = CreateSchema(namespaceName: null);
 
-                public static global::MasterSheet.Core.MasterSchema CreateSchema(string? namespaceName = null)
+                public static global::UnityKits.MasterSheet.Core.MasterSchema CreateSchema(string? namespaceName = null)
                 {
-                    var columns = new global::MasterSheet.Core.MasterColumn[]
+                    var columns = new global::UnityKits.MasterSheet.Core.MasterColumn[]
                     {
             {{columnInits}}
                     };
-                    return new global::MasterSheet.Core.MasterSchema(TableName, namespaceName, typeof({{typeRef}}), columns);
+                    return new global::UnityKits.MasterSheet.Core.MasterSchema(TableName, namespaceName, typeof({{typeRef}}), columns);
                 }
 
-                public static bool TryParseRow(global::MasterSheet.Core.SheetRow row, out {{typeRef}}? record, out global::MasterSheet.Core.ValidationReport report)
+                public static bool TryParseRow(global::UnityKits.MasterSheet.Core.SheetRow row, out {{typeRef}}? record, out global::UnityKits.MasterSheet.Core.ValidationReport report)
                 {
-                    var problems = new global::System.Collections.Generic.List<global::MasterSheet.Core.ValidationProblem>();
+                    var problems = new global::System.Collections.Generic.List<global::UnityKits.MasterSheet.Core.ValidationProblem>();
             {{parseLocals}}
                     if (problems.Count > 0)
                     {
                         record = default;
-                        report = new global::MasterSheet.Core.ValidationReport(problems);
+                        report = new global::UnityKits.MasterSheet.Core.ValidationReport(problems);
                         return false;
                     }
 
@@ -157,32 +157,32 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
                     {
             {{parseInits}}
                     };
-                    report = global::MasterSheet.Core.ValidationReport.Empty;
+                    report = global::UnityKits.MasterSheet.Core.ValidationReport.Empty;
                     return true;
                 }
 
-                public static {{typeRef}} ParseRow(global::MasterSheet.Core.SheetRow row)
+                public static {{typeRef}} ParseRow(global::UnityKits.MasterSheet.Core.SheetRow row)
                 {
                     if (!TryParseRow(row, out var record, out var report))
                     {
-                        throw new global::MasterSheet.Core.MasterValidationException(report);
+                        throw new global::UnityKits.MasterSheet.Core.MasterValidationException(report);
                     }
 
                     return record!;
                 }
 
-                public static global::System.Collections.Generic.IReadOnlyList<{{typeRef}}> ParseAll(global::MasterSheet.Core.SheetTable table, bool validateHeaders = true)
-                    => global::MasterSheet.Core.MasterImport.ParseAll<{{typeRef}}>(Schema, table, TryParseRow, validateHeaders);
+                public static global::System.Collections.Generic.IReadOnlyList<{{typeRef}}> ParseAll(global::UnityKits.MasterSheet.Core.SheetTable table, bool validateHeaders = true)
+                    => global::UnityKits.MasterSheet.Core.MasterImport.ParseAll<{{typeRef}}>(Schema, table, TryParseRow, validateHeaders);
 
-                public static global::MasterSheet.Core.MasterImportResult<{{typeRef}}> TryParseAll(global::MasterSheet.Core.SheetTable table, bool validateHeaders = true)
-                    => global::MasterSheet.Core.MasterImport.TryParseAll<{{typeRef}}>(Schema, table, TryParseRow, validateHeaders);
+                public static global::UnityKits.MasterSheet.Core.MasterImportResult<{{typeRef}}> TryParseAll(global::UnityKits.MasterSheet.Core.SheetTable table, bool validateHeaders = true)
+                    => global::UnityKits.MasterSheet.Core.MasterImport.TryParseAll<{{typeRef}}>(Schema, table, TryParseRow, validateHeaders);
 
-                public static global::MasterSheet.Core.MasterTableBinding CreateBinding(
+                public static global::UnityKits.MasterSheet.Core.MasterTableBinding CreateBinding(
                     global::System.Action<global::MasterMemory.DatabaseBuilderBase, global::System.Collections.Generic.IReadOnlyList<{{typeRef}}>> append,
                     string? namespaceName = null)
                 {
                     var schema = namespaceName == null ? Schema : CreateSchema(namespaceName);
-                    return global::MasterSheet.Core.MasterTableBinding.Create(schema, append, TryParseRow);
+                    return global::UnityKits.MasterSheet.Core.MasterTableBinding.Create(schema, append, TryParseRow);
                 }
             }
             """;
@@ -215,11 +215,11 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         TryBuildValidationExpression(prop, out var validationExpr, out _);
 
         return $"""
-                        new global::MasterSheet.Core.MasterColumn(
+                        new global::UnityKits.MasterSheet.Core.MasterColumn(
                             name: {ToLiteral(prop.Name)},
                             order: {order},
                             clrType: typeof({propType}),
-                            valueType: global::MasterSheet.Core.MasterValueType.{valueType},
+                            valueType: global::UnityKits.MasterSheet.Core.MasterValueType.{valueType},
                             typeLabel: {ToLiteral(typeLabel)},
                             isPrimaryKey: {(isPrimary ? "true" : "false")},
                             isSecondaryKey: {(isSecondary ? "true" : "false")},
@@ -241,17 +241,17 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         if (underlying.TypeKind == TypeKind.Enum)
         {
             var names = underlying.GetMembers().OfType<IFieldSymbol>().Where(f => f.IsStatic && f.HasConstantValue).Select(f => ToLiteral(f.Name));
-            sources.Add($"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.OneOfList, choices: new string[] {{ {string.Join(", ", names)} }})");
+            sources.Add($"new global::UnityKits.MasterSheet.Core.MasterFieldValidationSource(global::UnityKits.MasterSheet.Core.MasterFieldValidationKind.OneOfList, choices: new string[] {{ {string.Join(", ", names)} }})");
             uiSourceCount++;
         }
         else if (underlying.SpecialType == SpecialType.System_Boolean)
         {
-            sources.Add("new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.Boolean)");
+            sources.Add("new global::UnityKits.MasterSheet.Core.MasterFieldValidationSource(global::UnityKits.MasterSheet.Core.MasterFieldValidationKind.Boolean)");
             uiSourceCount++;
         }
         else if (underlying.SpecialType == SpecialType.System_DateTime)
         {
-            sources.Add("new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.DateIsValid)");
+            sources.Add("new global::UnityKits.MasterSheet.Core.MasterFieldValidationSource(global::UnityKits.MasterSheet.Core.MasterFieldValidationKind.DateIsValid)");
         }
 
         var range = GetAttribute(prop, RangeAttributeName);
@@ -259,7 +259,7 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         {
             var min = range.ConstructorArguments[0].Value;
             var max = range.ConstructorArguments[1].Value;
-            sources.Add($"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.NumberBetween, min: {FormatDouble(min)}, max: {FormatDouble(max)})");
+            sources.Add($"new global::UnityKits.MasterSheet.Core.MasterFieldValidationSource(global::UnityKits.MasterSheet.Core.MasterFieldValidationKind.NumberBetween, min: {FormatDouble(min)}, max: {FormatDouble(max)})");
         }
 
         var choices = GetAttribute(prop, ChoicesAttributeName);
@@ -269,7 +269,7 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
             if (arr.Kind == TypedConstantKind.Array)
             {
                 var items = arr.Values.Select(v => ToLiteral(v.Value?.ToString() ?? string.Empty));
-                sources.Add($"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.OneOfList, choices: new string[] {{ {string.Join(", ", items)} }})");
+                sources.Add($"new global::UnityKits.MasterSheet.Core.MasterFieldValidationSource(global::UnityKits.MasterSheet.Core.MasterFieldValidationKind.OneOfList, choices: new string[] {{ {string.Join(", ", items)} }})");
                 uiSourceCount++;
             }
         }
@@ -277,26 +277,26 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         var pattern = GetConstructorString(prop, PatternAttributeName, 0);
         if (pattern != null)
         {
-            sources.Add($"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.CustomRegex, pattern: {ToLiteral(pattern)})");
+            sources.Add($"new global::UnityKits.MasterSheet.Core.MasterFieldValidationSource(global::UnityKits.MasterSheet.Core.MasterFieldValidationKind.CustomRegex, pattern: {ToLiteral(pattern)})");
         }
 
         TryGetMasterReference(prop, out var referencedType, out _, out _);
         if (referencedType != null)
         {
             var referencedTableName = ResolveMemoryTableName(referencedType);
-            sources.Add($"new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.Reference, referencedTableName: {ToLiteral(referencedTableName)})");
+            sources.Add($"new global::UnityKits.MasterSheet.Core.MasterFieldValidationSource(global::UnityKits.MasterSheet.Core.MasterFieldValidationKind.Reference, referencedTableName: {ToLiteral(referencedTableName)})");
             uiSourceCount++;
         }
 
         if (HasAttribute(prop, RequiredAttributeName))
         {
-            sources.Add("new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.NotBlank)");
+            sources.Add("new global::UnityKits.MasterSheet.Core.MasterFieldValidationSource(global::UnityKits.MasterSheet.Core.MasterFieldValidationKind.NotBlank)");
         }
 
         var isUnique = isPrimary || (isSecondary && !HasAttribute(prop, NonUniqueAttributeName));
         if (isUnique)
         {
-            sources.Add("new global::MasterSheet.Core.MasterFieldValidationSource(global::MasterSheet.Core.MasterFieldValidationKind.UniqueValue)");
+            sources.Add("new global::UnityKits.MasterSheet.Core.MasterFieldValidationSource(global::UnityKits.MasterSheet.Core.MasterFieldValidationKind.UniqueValue)");
         }
 
         if (uiSourceCount > 0 && sources.Count > 1)
@@ -322,7 +322,7 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         }
 
         var hintArg = hint == null ? "null" : ToLiteral(hint);
-        expression = $"new global::MasterSheet.Core.MasterFieldValidation(new global::MasterSheet.Core.MasterFieldValidationSource[] {{ {string.Join(", ", sources)} }}, {hintArg})";
+        expression = $"new global::UnityKits.MasterSheet.Core.MasterFieldValidation(new global::UnityKits.MasterSheet.Core.MasterFieldValidationSource[] {{ {string.Join(", ", sources)} }}, {hintArg})";
         errorMessage = null;
         return true;
     }

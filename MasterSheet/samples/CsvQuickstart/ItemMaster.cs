@@ -1,8 +1,8 @@
 using MasterMemory;
-using MasterSheet.Core;
 using MessagePack;
+using UnityKits.MasterSheet.Core;
 
-namespace MasterSheet.Samples.CsvQuickstart;
+namespace UnityKits.MasterSheet.Samples.CsvQuickstart;
 
 [MemoryTable("item_master"), MessagePackObject(true)]
 public record ItemMaster

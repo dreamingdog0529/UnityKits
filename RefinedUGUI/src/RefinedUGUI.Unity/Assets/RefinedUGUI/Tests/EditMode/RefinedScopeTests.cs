@@ -4,7 +4,7 @@ using UnityEngine;
 using VContainer;
 using VContainer.Unity;
 
-namespace RefinedUGUI.Tests
+namespace UnityKits.RefinedUGUI.Tests
 {
     public class RefinedScopeTests
     {

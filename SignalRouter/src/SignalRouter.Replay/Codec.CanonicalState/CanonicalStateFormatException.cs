@@ -1,6 +1,6 @@
 using System;
 
-namespace SignalRouter.Codec.CanonicalState
+namespace UnityKits.SignalRouter.Codec.CanonicalState
 {
     public sealed class CanonicalStateFormatException : Exception
     {

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace RefinedUGUI
+namespace UnityKits.RefinedUGUI
 {
     public class RefinedGroup : MonoBehaviour
     {

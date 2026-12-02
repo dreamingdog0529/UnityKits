@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using R3;
 using UnityEngine;
 
-namespace RefinedUGUI
+namespace UnityKits.RefinedUGUI
 {
     public class RefinedToggleGroup : MonoBehaviour
     {

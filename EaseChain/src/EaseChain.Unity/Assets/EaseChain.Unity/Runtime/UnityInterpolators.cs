@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace EaseChain.Unity
+namespace UnityKits.EaseChain.Unity
 {
     public struct Vector2Interpolator : ITweenInterpolator<Vector2>
     {

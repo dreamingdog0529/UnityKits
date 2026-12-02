@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
 using MemoryPack;
-using PlayerData;
-using PlayerData.Documents;
-using PlayerData.Schema;
-using PlayerData.Unity;
 using R3;
 using UnityEngine;
+using UnityKits.PlayerData;
+using UnityKits.PlayerData.Documents;
+using UnityKits.PlayerData.Schema;
+using UnityKits.PlayerData.Unity;
 
-namespace PlayerData.Unity.Demo
+namespace UnityKits.PlayerData.Unity.Demo
 {
     public enum DemoRank
     {

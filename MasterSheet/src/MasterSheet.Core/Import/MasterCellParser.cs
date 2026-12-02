@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 public static class MasterCellParser
 {

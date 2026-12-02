@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace MasterSheet.Unity
+namespace UnityKits.MasterSheet.Unity
 {
     /// <summary>
     /// Holds the Addressable address (the load key for the single global master data binary). Referenced

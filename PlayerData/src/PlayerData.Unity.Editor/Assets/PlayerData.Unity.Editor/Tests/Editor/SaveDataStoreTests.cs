@@ -6,10 +6,10 @@ using System.IO;
 using System.Linq;
 using MemoryPack;
 using NUnit.Framework;
-using PlayerData.Persistence;
-using PlayerData.Sessions;
+using UnityKits.PlayerData.Persistence;
+using UnityKits.PlayerData.Sessions;
 
-namespace PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Unity.Editor.Tests
 {
     public sealed class SaveDataStoreTests
     {

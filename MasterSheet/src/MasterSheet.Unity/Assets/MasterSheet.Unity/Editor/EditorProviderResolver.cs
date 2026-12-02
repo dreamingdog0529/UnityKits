@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using UnityEditor;
 
-namespace MasterSheet.Unity.Editor
+namespace UnityKits.MasterSheet.Unity.Editor
 {
     public static class EditorProviderResolver
     {

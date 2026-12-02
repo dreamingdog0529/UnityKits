@@ -3,7 +3,7 @@ using UnityEngine;
 using VContainer;
 using VContainer.Unity;
 
-namespace RefinedUGUI
+namespace UnityKits.RefinedUGUI
 {
     public class RefinedScope : LifetimeScope
     {

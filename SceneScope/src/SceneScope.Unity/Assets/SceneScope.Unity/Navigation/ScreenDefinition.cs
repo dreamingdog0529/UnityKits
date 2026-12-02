@@ -2,7 +2,7 @@ using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 
-namespace SceneScope.Navigation
+namespace UnityKits.SceneScope.Navigation
 {
     [Flags]
     public enum RouteEntryOperations

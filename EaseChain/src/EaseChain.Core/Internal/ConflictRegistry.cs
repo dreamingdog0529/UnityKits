@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using EaseChain.Internal;
+using UnityKits.EaseChain.Internal;
 
-namespace EaseChain.Internal
+namespace UnityKits.EaseChain.Internal
 {
     internal static class ConflictRegistry
     {

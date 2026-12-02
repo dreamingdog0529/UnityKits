@@ -5,7 +5,7 @@ using UnityEngine;
 using VContainer;
 using VContainer.Unity;
 
-namespace SceneScope.Navigation.Unity
+namespace UnityKits.SceneScope.Navigation.Unity
 {
     public abstract class ScreenLifetimeScope : LifetimeScope
     {

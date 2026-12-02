@@ -13,11 +13,11 @@ using Awaitable = System.Threading.Tasks.Task;
 #endif
 using VContainer;
 using VContainer.Unity;
-using PlayerData.Persistence;
-using PlayerData.Migrations;
-using PlayerData.Sessions;
+using UnityKits.PlayerData.Persistence;
+using UnityKits.PlayerData.Migrations;
+using UnityKits.PlayerData.Sessions;
 
-namespace PlayerData.Unity
+namespace UnityKits.PlayerData.Unity
 {
     public static class PlayerDataVContainerExtensions
     {

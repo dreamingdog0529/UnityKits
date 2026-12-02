@@ -1,7 +1,7 @@
 using System;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Comparison
+namespace UnityKits.SignalRouter.Comparison
 {
     // プロファイル解決の答えは比較結果とは別にする。解決できたことは、状態の比較がEqualと答えたこととは違うため
     public sealed class ProfileResolution

@@ -1,4 +1,4 @@
-namespace EaseChain.Tests
+namespace UnityKits.EaseChain.Tests
 {
     public struct Vec
     {

@@ -1,8 +1,8 @@
 using BenchmarkDotNet.Attributes;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
 
-namespace SignalRouter.Benchmarks;
+namespace UnityKits.SignalRouter.Benchmarks;
 
 [MemoryDiagnoser]
 public class TraceRingBenchmarks

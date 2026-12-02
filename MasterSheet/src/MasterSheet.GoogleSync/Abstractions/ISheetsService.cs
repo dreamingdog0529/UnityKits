@@ -2,7 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Google.Apis.Sheets.v4.Data;
 
-namespace MasterSheet.GoogleSync;
+namespace UnityKits.MasterSheet.GoogleSync;
 
 public interface ISheetsService
 {

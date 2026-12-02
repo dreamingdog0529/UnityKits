@@ -1,0 +1,28 @@
+{
+    "allowUnsafeCode": false,
+    "autoReferenced": true,
+    "defineConstraints": [
+        "REFINEDUGUI_SUPPORT_SIGNALROUTER"
+    ],
+    "excludePlatforms": [],
+    "includePlatforms": [],
+    "name": "UnityKits.RefinedUGUI.SignalRouter",
+    "noEngineReferences": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "R3.dll",
+        "UnityKits.SignalRouter.Core.dll"
+    ],
+    "references": [
+        "UnityKits.RefinedUGUI",
+        "UnityKits.SignalRouter.Adapter.Unity"
+    ],
+    "rootNamespace": "UnityKits.RefinedUGUI.SignalRouter",
+    "versionDefines": [
+        {
+            "define": "REFINEDUGUI_SUPPORT_SIGNALROUTER",
+            "expression": "",
+            "name": "com.dreamingdog0529.signalrouter.unity"
+        }
+    ]
+}

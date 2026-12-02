@@ -1,4 +1,4 @@
-namespace EaseChain
+namespace UnityKits.EaseChain
 {
     public static class TweenDriver
     {

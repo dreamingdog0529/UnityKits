@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
-namespace PlayerData.Documents;
+namespace UnityKits.PlayerData.Documents;
 
 public enum DataChangeCause
 {

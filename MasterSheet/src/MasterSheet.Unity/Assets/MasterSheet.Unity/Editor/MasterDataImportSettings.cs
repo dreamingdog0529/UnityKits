@@ -1,8 +1,8 @@
 using System.Collections.Generic;
-using MasterSheet.Unity;
 using UnityEngine;
+using UnityKits.MasterSheet.Unity;
 
-namespace MasterSheet.Unity.Editor
+namespace UnityKits.MasterSheet.Unity.Editor
 {
     public enum MasterDataStoreKind
     {

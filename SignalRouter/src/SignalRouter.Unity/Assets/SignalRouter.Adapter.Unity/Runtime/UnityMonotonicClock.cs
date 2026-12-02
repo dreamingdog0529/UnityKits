@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.AdapterSdk;
 
-namespace SignalRouter.Adapter.Unity
+namespace UnityKits.SignalRouter.Adapter.Unity
 {
     public sealed class UnityMonotonicClock : IMonotonicClock
     {

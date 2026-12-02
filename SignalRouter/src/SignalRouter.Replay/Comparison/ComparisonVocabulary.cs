@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Comparison
+namespace UnityKits.SignalRouter.Comparison
 {
     public interface IValueNormalizer
     {

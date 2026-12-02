@@ -2,14 +2,14 @@ using System;
 using Cysharp.Threading.Tasks;
 using UnityEngine.SceneManagement;
 
-namespace SceneScope
+namespace UnityKits.SceneScope
 {
     internal sealed class LoadedScene : ILoadedScene
     {
         readonly Func<UniTask> _unload;
         SceneEntrypoint _entrypoint;
         bool _entrypointResolved;
-        SceneScope.Navigation.IScreenNavigator _screenNavigator;
+        UnityKits.SceneScope.Navigation.IScreenNavigator _screenNavigator;
         bool _screenNavigatorResolved;
 
         public LoadedScene(Scene scene, Func<UniTask> unload)
@@ -35,7 +35,7 @@ namespace SceneScope
             }
         }
 
-        public SceneScope.Navigation.IScreenNavigator ScreenNavigator
+        public UnityKits.SceneScope.Navigation.IScreenNavigator ScreenNavigator
         {
             get
             {

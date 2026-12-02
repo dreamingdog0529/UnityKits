@@ -5,7 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 public sealed class MasterSchema
 {

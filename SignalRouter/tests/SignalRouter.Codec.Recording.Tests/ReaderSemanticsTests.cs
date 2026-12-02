@@ -2,10 +2,10 @@ using System;
 using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Codec.Recording.Tests;
+namespace UnityKits.SignalRouter.Codec.Recording.Tests;
 
 public sealed class ReaderSemanticsTests
 {
@@ -182,9 +182,9 @@ public sealed class ReaderSemanticsTests
     [Test]
     public void TheSharedSourceNamespaceExposesNoPublicTypes()
     {
-        foreach (var assembly in new[] { typeof(ArtifactReader).Assembly, typeof(SignalRouter.Codec.CanonicalState.CanonicalStateCodec).Assembly })
+        foreach (var assembly in new[] { typeof(ArtifactReader).Assembly, typeof(UnityKits.SignalRouter.Codec.CanonicalState.CanonicalStateCodec).Assembly })
         {
-            var leaked = assembly.GetExportedTypes().Where(type => type.Namespace == "SignalRouter.Codec.Shared").Select(type => type.FullName).ToArray();
+            var leaked = assembly.GetExportedTypes().Where(type => type.Namespace == "UnityKits.SignalRouter.Codec.Shared").Select(type => type.FullName).ToArray();
             Assert.That(leaked, Is.Empty, assembly.GetName().Name);
         }
     }

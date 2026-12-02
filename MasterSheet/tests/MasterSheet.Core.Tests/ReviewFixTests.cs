@@ -6,7 +6,7 @@ using MasterMemory;
 using MessagePack;
 using NUnit.Framework;
 
-namespace MasterSheet.Core.Tests;
+namespace UnityKits.MasterSheet.Core.Tests;
 
 public enum ReviewStatus
 {

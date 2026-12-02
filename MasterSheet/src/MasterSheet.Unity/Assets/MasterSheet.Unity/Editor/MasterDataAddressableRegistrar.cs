@@ -5,7 +5,7 @@ using UnityEditor.AddressableAssets;
 using UnityEditor.AddressableAssets.Settings;
 using UnityEditor.AddressableAssets.Settings.GroupSchemas;
 
-namespace MasterSheet.Unity.Editor
+namespace UnityKits.MasterSheet.Unity.Editor
 {
     public static class MasterDataAddressableRegistrar
     {

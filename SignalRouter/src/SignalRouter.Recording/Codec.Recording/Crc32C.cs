@@ -1,6 +1,6 @@
 using System;
 
-namespace SignalRouter.Codec.Recording
+namespace UnityKits.SignalRouter.Codec.Recording
 {
     internal static class Crc32C
     {

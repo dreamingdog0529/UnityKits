@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Foundation.Pooling;
 using NUnit.Framework;
+using UnityKits.Foundation.Pooling;
 
-namespace Foundation.Tests
+namespace UnityKits.Foundation.Tests
 {
     [TestFixture]
     public class ObjectPoolTests

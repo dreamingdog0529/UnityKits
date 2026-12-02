@@ -1,8 +1,8 @@
 using MasterMemory;
-using MasterSheet.Core;
 using MessagePack;
+using UnityKits.MasterSheet.Core;
 
-namespace MasterSheet.Csv.Tests;
+namespace UnityKits.MasterSheet.Csv.Tests;
 
 [MemoryTable("sample_master"), MessagePackObject(true)]
 public record SampleMaster

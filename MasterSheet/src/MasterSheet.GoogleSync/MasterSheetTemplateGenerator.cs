@@ -3,10 +3,10 @@ using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Google.Apis.Sheets.v4.Data;
-using MasterSheet.Core;
-using MasterSheet.GoogleSync;
+using UnityKits.MasterSheet.Core;
+using UnityKits.MasterSheet.GoogleSync;
 
-namespace MasterSheet.GoogleSync;
+namespace UnityKits.MasterSheet.GoogleSync;
 
 public static class MasterSheetTemplateGenerator
 {

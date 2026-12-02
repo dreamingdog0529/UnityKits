@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-namespace MasterSheet.Core.Tests;
+namespace UnityKits.MasterSheet.Core.Tests;
 
 public class ResolverRegistrationTests
 {

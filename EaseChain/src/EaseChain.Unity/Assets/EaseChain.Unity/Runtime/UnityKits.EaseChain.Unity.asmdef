@@ -1,0 +1,16 @@
+{
+    "name": "UnityKits.EaseChain.Unity",
+    "rootNamespace": "UnityKits.EaseChain.Unity",
+    "references": [],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "UnityKits.EaseChain.Core.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

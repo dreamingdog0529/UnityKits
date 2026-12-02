@@ -1,7 +1,7 @@
-using MasterSheet.Core;
 using NUnit.Framework;
+using UnityKits.MasterSheet.Core;
 
-namespace MasterSheet.GoogleSync.Tests;
+namespace UnityKits.MasterSheet.GoogleSync.Tests;
 
 public class SheetTemplateOptionsTests
 {

@@ -1,6 +1,6 @@
 using MemoryPack;
-using PlayerData;
-using PlayerData.Schema;
+using UnityKits.PlayerData;
+using UnityKits.PlayerData.Schema;
 
 namespace Sample;
 

@@ -1,9 +1,9 @@
 using System;
 using System.Threading;
-using PlayerData.Sessions;
 using R3;
+using UnityKits.PlayerData.Sessions;
 
-namespace PlayerData.Documents;
+namespace UnityKits.PlayerData.Documents;
 
 public sealed class DocStore<T> : IDoc<T>
     where T : class

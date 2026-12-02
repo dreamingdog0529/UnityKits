@@ -10,9 +10,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using PlayerData.Sessions;
+using UnityKits.PlayerData.Sessions;
 
-namespace PlayerData.Persistence;
+namespace UnityKits.PlayerData.Persistence;
 
 public sealed class DirectorySaveBackend : ISaveBackend
 {

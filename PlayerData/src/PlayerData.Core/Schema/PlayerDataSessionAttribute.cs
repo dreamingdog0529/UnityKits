@@ -1,6 +1,6 @@
 using System;
 
-namespace PlayerData.Schema;
+namespace UnityKits.PlayerData.Schema;
 
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
 public sealed class PlayerDataSessionAttribute : Attribute

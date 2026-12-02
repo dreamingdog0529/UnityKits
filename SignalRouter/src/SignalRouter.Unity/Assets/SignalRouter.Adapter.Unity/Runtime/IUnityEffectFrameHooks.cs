@@ -1,6 +1,6 @@
-using SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.AdapterSdk;
 
-namespace SignalRouter.Adapter.Unity
+namespace UnityKits.SignalRouter.Adapter.Unity
 {
     public interface IUnityEffectFrameHooks
     {

@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Immutable;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Comparison;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Comparison;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Replay
+namespace UnityKits.SignalRouter.Replay
 {
     public sealed class SealEvaluation
     {

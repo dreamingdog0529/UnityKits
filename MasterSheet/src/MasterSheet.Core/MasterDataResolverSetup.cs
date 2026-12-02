@@ -3,7 +3,7 @@ using System.Threading;
 using MessagePack;
 using MessagePack.Resolvers;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 internal static class MasterDataResolverSetup
 {

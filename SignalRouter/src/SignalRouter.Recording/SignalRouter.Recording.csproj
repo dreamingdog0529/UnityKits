@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <AssemblyName>SignalRouter.Recording</AssemblyName>
-    <RootNamespace>SignalRouter.Recording</RootNamespace>
+    <AssemblyName>UnityKits.SignalRouter.Recording</AssemblyName>
+    <PackageId>UnityKits.SignalRouter.Recording</PackageId>
+    <RootNamespace>UnityKits.SignalRouter.Recording</RootNamespace>
     <LangVersion>9.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>

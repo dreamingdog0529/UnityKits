@@ -1,6 +1,6 @@
 using System;
 
-namespace SceneScope
+namespace UnityKits.SceneScope
 {
     public sealed class SceneLoadException : Exception
     {

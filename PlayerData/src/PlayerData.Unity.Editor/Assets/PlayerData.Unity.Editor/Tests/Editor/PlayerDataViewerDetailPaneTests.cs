@@ -4,12 +4,12 @@ using System.Collections.Generic;
 using System.IO;
 using MemoryPack;
 using NUnit.Framework;
-using PlayerData.Persistence;
-using PlayerData.Sessions;
 using UnityEditor.UIElements;
 using UnityEngine.UIElements;
+using UnityKits.PlayerData.Persistence;
+using UnityKits.PlayerData.Sessions;
 
-namespace PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Unity.Editor.Tests
 {
     public sealed class PlayerDataViewerDetailPaneTests
     {

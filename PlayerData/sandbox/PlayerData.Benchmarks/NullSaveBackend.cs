@@ -1,8 +1,8 @@
 using System.Threading;
 using System.Threading.Tasks;
-using PlayerData.Persistence;
+using UnityKits.PlayerData.Persistence;
 
-namespace PlayerData.Benchmarks;
+namespace UnityKits.PlayerData.Benchmarks;
 
 internal sealed class NullSaveBackend : ISaveBackend
 {

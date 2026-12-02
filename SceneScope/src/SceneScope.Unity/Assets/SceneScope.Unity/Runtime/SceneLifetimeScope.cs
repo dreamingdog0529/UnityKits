@@ -1,7 +1,7 @@
 using VContainer;
 using VContainer.Unity;
 
-namespace SceneScope
+namespace UnityKits.SceneScope
 {
     public abstract class SceneLifetimeScope : LifetimeScope
     {
@@ -17,7 +17,7 @@ namespace SceneScope
 
         internal SceneEntrypoint Entrypoint => Container?.ResolveOrDefault<SceneEntrypoint>();
 
-        internal SceneScope.Navigation.IScreenNavigator ScreenNavigator => Container?.ResolveOrDefault<SceneScope.Navigation.IScreenNavigator>();
+        internal UnityKits.SceneScope.Navigation.IScreenNavigator ScreenNavigator => Container?.ResolveOrDefault<UnityKits.SceneScope.Navigation.IScreenNavigator>();
     }
 
     public abstract class SceneLifetimeScope<TEntrypoint> : SceneLifetimeScope

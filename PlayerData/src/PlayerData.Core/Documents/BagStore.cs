@@ -2,10 +2,10 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
-using PlayerData.Sessions;
 using R3;
+using UnityKits.PlayerData.Sessions;
 
-namespace PlayerData.Documents;
+namespace UnityKits.PlayerData.Documents;
 
 public sealed class BagStore<TKey, T> : IBag<TKey, T>
     where TKey : notnull

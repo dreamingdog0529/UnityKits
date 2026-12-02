@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using MasterMemory;
 using MasterMemory.Validation;
-using MasterSheet.Core;
-using MasterSheet.Unity.Editor;
+using UnityKits.MasterSheet.Core;
+using UnityKits.MasterSheet.Unity.Editor;
 using YourGame.Master;
 
 namespace YourGame.Master.Editor;

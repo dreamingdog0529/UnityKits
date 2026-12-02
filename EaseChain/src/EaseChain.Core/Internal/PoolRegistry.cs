@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace EaseChain.Internal
+namespace UnityKits.EaseChain.Internal
 {
     internal interface IPool
     {

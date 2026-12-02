@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using MasterMemory;
-using MasterSheet.Core;
 using MessagePack;
 using NUnit.Framework;
+using UnityKits.MasterSheet.Core;
 
-namespace MasterSheet.SourceGenerator.IntegrationTests;
+namespace UnityKits.MasterSheet.SourceGenerator.IntegrationTests;
 
 [MemoryTable("pack_sample"), MessagePackObject(true)]
 public record PackSampleMaster

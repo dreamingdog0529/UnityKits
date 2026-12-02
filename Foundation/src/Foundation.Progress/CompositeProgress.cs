@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Foundation.Progress
+namespace UnityKits.Foundation.Progress
 {
     public sealed class CompositeProgress<TValue>
     {

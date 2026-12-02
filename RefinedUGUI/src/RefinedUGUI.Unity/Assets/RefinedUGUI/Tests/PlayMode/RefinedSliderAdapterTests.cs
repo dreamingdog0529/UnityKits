@@ -3,7 +3,7 @@ using NUnit.Framework;
 using R3;
 using UnityEngine;
 
-namespace RefinedUGUI.Tests
+namespace UnityKits.RefinedUGUI.Tests
 {
     public class RefinedSliderSurfaceTests
     {

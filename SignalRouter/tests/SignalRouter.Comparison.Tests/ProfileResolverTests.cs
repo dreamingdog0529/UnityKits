@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using NUnit.Framework;
-using SignalRouter.Comparison;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Comparison;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Comparison.Tests;
+namespace UnityKits.SignalRouter.Comparison.Tests;
 
 public sealed class ProfileResolverTests
 {

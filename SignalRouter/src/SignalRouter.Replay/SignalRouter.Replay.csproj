@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <AssemblyName>SignalRouter.Replay</AssemblyName>
-    <RootNamespace>SignalRouter.Replay</RootNamespace>
+    <AssemblyName>UnityKits.SignalRouter.Replay</AssemblyName>
+    <PackageId>UnityKits.SignalRouter.Replay</PackageId>
+    <RootNamespace>UnityKits.SignalRouter.Replay</RootNamespace>
     <LangVersion>9.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>

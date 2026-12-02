@@ -1,0 +1,27 @@
+{
+    "allowUnsafeCode": false,
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "excludePlatforms": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "name": "UnityKits.SceneScope.Navigation.EditModeTests",
+    "noEngineReferences": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "references": [
+        "UnityKits.SceneScope.Navigation",
+        "UnityKits.SceneScope.Navigation.Unity",
+        "UniTask",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "rootNamespace": "UnityKits.SceneScope.Navigation.Tests.EditMode",
+    "versionDefines": []
+}

@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.LowLevel;
 using UnityEngine.PlayerLoop;
 
-namespace EaseChain.Unity
+namespace UnityKits.EaseChain.Unity
 {
     public static class EaseChainDriver
     {

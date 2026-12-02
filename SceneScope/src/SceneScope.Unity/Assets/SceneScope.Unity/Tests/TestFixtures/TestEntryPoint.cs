@@ -2,7 +2,7 @@ using System;
 using VContainer;
 using VContainer.Unity;
 
-namespace SceneScope.TestFixtures
+namespace UnityKits.SceneScope.TestFixtures
 {
     // VContainerはIStartableの開始を次のフレームまで遅らせるため、ロード直後に同期的に記録する前提にはIInitializableを使う
     public sealed class TestEntryPoint : IInitializable, IDisposable

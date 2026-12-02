@@ -1,4 +1,4 @@
-namespace SignalRouter.Adapter.Unity.Tests
+namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 {
     public sealed class SampleButtonState
     {

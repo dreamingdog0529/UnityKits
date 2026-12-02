@@ -1,0 +1,32 @@
+{
+    "allowUnsafeCode": false,
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "excludePlatforms": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "name": "UnityKits.SignalRouter.Adapter.Unity.Tests",
+    "noEngineReferences": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "UnityKits.SignalRouter.Core.dll",
+        "UnityKits.SignalRouter.Recording.dll",
+        "UnityKits.SignalRouter.Replay.dll",
+        "UnityKits.SignalRouter.Tck.dll",
+        "System.Text.Json.dll",
+        "System.Text.Encodings.Web.dll",
+        "System.Runtime.CompilerServices.Unsafe.dll",
+        "Microsoft.Bcl.AsyncInterfaces.dll"
+    ],
+    "references": [
+        "UnityKits.SignalRouter.Adapter.Unity",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "rootNamespace": "UnityKits.SignalRouter.Adapter.Unity.Tests",
+    "versionDefines": []
+}

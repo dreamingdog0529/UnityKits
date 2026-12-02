@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using NUnit.Framework;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Kernel.Tests;
+namespace UnityKits.SignalRouter.Kernel.Tests;
 
 public sealed class RecordingStateMachineTests
 {

@@ -5,13 +5,13 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using MasterSheet.Core;
-using MasterSheet.Csv;
-using MasterSheet.GoogleSync;
 using UnityEditor;
 using UnityEngine;
+using UnityKits.MasterSheet.Core;
+using UnityKits.MasterSheet.Csv;
+using UnityKits.MasterSheet.GoogleSync;
 
-namespace MasterSheet.Unity.Editor
+namespace UnityKits.MasterSheet.Unity.Editor
 {
     public static class MasterDataImporter
     {
@@ -119,10 +119,10 @@ namespace MasterSheet.Unity.Editor
             var report = new StringBuilder();
             var settingsChanged = false;
 
-            // Reports the actually-running MasterSheet.GoogleSync.dll path/timestamp as a diagnostic,
+            // Reports the actually-running UnityKits.MasterSheet.GoogleSync.dll path/timestamp as a diagnostic,
             // to quickly rule out "still running an old DLL despite the fix" (a real incident hit before).
             var assemblyLocation = typeof(MasterSheetTemplateGenerator).Assembly.Location;
-            report.AppendLine($"[diagnostics] MasterSheet.GoogleSync.dll: {assemblyLocation} (last write: {File.GetLastWriteTime(assemblyLocation):yyyy-MM-dd HH:mm:ss})");
+            report.AppendLine($"[diagnostics] UnityKits.MasterSheet.GoogleSync.dll: {assemblyLocation} (last write: {File.GetLastWriteTime(assemblyLocation):yyyy-MM-dd HH:mm:ss})");
 
             var namespaceIndex = 0;
             foreach (var entry in settings.Namespaces)

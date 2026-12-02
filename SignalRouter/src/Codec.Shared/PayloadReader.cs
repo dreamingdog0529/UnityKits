@@ -1,7 +1,7 @@
 using System;
 using System.Text;
 
-namespace SignalRouter.Codec.Shared
+namespace UnityKits.SignalRouter.Codec.Shared
 {
     internal sealed class PayloadReader
     {

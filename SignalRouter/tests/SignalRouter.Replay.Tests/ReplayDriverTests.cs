@@ -2,14 +2,14 @@ using System;
 using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Codec.CanonicalState;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Comparison;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Codec.CanonicalState;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Comparison;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
 
-namespace SignalRouter.Replay.Tests;
+namespace UnityKits.SignalRouter.Replay.Tests;
 
 public sealed class ReplayDriverTests
 {

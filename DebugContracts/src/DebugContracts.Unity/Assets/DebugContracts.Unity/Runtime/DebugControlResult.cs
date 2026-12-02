@@ -1,6 +1,6 @@
 using System;
 
-namespace DebugContracts
+namespace UnityKits.DebugContracts
 {
     public readonly struct DebugControlResult
     {

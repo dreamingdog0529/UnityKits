@@ -3,7 +3,7 @@ using System.Linq;
 using System.Runtime.Versioning;
 using NUnit.Framework;
 
-namespace SignalRouter.AdapterSdk.Tests;
+namespace UnityKits.SignalRouter.AdapterSdk.Tests;
 
 public sealed class SdkAssemblyContractTests
 {

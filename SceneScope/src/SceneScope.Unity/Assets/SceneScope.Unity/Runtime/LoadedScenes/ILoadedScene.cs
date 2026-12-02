@@ -1,12 +1,12 @@
 using Cysharp.Threading.Tasks;
 
-namespace SceneScope
+namespace UnityKits.SceneScope
 {
     internal interface ILoadedScene
     {
         SceneEntrypoint Entrypoint { get; }
 
-        SceneScope.Navigation.IScreenNavigator ScreenNavigator { get; }
+        UnityKits.SceneScope.Navigation.IScreenNavigator ScreenNavigator { get; }
 
         void Activate();
 

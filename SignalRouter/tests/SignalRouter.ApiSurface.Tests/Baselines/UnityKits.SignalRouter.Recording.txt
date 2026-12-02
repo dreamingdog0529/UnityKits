@@ -1,0 +1,150 @@
+# API surface of UnityKits.SignalRouter.Recording
+
+sealed class UnityKits.SignalRouter.Codec.Recording.ArtifactReadLimits
+  property MaxArtifactBytes : System.Int64 { public get; }
+  property MaxBlobBytes : System.Int32 { public get; }
+  property MaxRecordBytes : System.Int32 { public get; }
+  property MaxRecordCount : System.Int32 { public get; }
+  property MaxStringLength : System.Int32 { public get; }
+  property MaxTotalBlobBytes : System.Int64 { public get; }
+  public ctor(System.Int64 maxArtifactBytes, System.Int32 maxRecordCount, System.Int32 maxRecordBytes, System.Int32 maxBlobBytes, System.Int32 maxStringLength, System.Int64 maxTotalBlobBytes = 0)
+
+sealed class UnityKits.SignalRouter.Codec.Recording.ArtifactReadResult
+  property ArtifactId : System.String { public get; }
+  property Cuts : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Contracts.EvidenceCut> { public get; }
+  property DeltaBlobCount : System.Int32 { public get; }
+  property Facts : UnityKits.SignalRouter.Contracts.ArtifactFacts { public get; }
+  property Incarnation : UnityKits.SignalRouter.Contracts.RuntimeIncarnationId { public get; }
+  property IntegrityDetail : System.String? { public get; }
+  property IntegrityFailure : System.Boolean { public get; }
+  property MajorVersion : System.Int32 { public get; }
+  property MinorVersion : System.Int32 { public get; }
+  property Profile : UnityKits.SignalRouter.Contracts.ReplayComparisonProfile? { public get; }
+  property Timeline : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Codec.Recording.TimelineRecord> { public get; }
+  property TruncatedTail : System.Boolean { public get; }
+  public method TryGetBlob(UnityKits.SignalRouter.Contracts.ContentId id, out System.Byte[] canonicalPayload) : System.Boolean
+
+static class UnityKits.SignalRouter.Codec.Recording.ArtifactReader
+  public static method Read(System.Byte[] data, UnityKits.SignalRouter.Codec.Recording.ArtifactReadLimits limits) : UnityKits.SignalRouter.Codec.Recording.ArtifactReadResult
+
+sealed class UnityKits.SignalRouter.Codec.Recording.ArtifactWriter
+  implements System.IDisposable
+  property WrittenBytes : System.Int64 { public get; }
+  public ctor(UnityKits.SignalRouter.Codec.Recording.IArtifactStorage storage)
+  public method AppendBlob(UnityKits.SignalRouter.Contracts.ContentId id, System.ReadOnlySpan<System.Byte> canonicalPayload) : UnityKits.SignalRouter.Codec.Recording.WriteAnswer
+  public method AppendBlob(UnityKits.SignalRouter.Contracts.ContentId id, System.ReadOnlySpan<System.Byte> canonicalPayload, System.Int64 totalByteBudget) : UnityKits.SignalRouter.Codec.Recording.WriteAnswer
+  public method AppendBlobOrDelta(UnityKits.SignalRouter.Contracts.ContentId id, System.ReadOnlySpan<System.Byte> canonicalPayload, UnityKits.SignalRouter.Contracts.ContentId baseId, System.ReadOnlySpan<System.Byte> basePayload, System.Int64 totalByteBudget, out System.Boolean wroteDelta) : UnityKits.SignalRouter.Codec.Recording.WriteAnswer
+  public method AppendCut(UnityKits.SignalRouter.Contracts.EvidenceCut cut) : UnityKits.SignalRouter.Codec.Recording.WriteAnswer
+  public method AppendCut(UnityKits.SignalRouter.Contracts.EvidenceCut cut, System.Int64 totalByteBudget) : UnityKits.SignalRouter.Codec.Recording.WriteAnswer
+  public method AppendProfile(UnityKits.SignalRouter.Contracts.ReplayComparisonProfile profile) : UnityKits.SignalRouter.Codec.Recording.WriteAnswer
+  public method AppendTimeline(UnityKits.SignalRouter.Codec.Recording.TimelineRecord entry, System.Int64 totalByteBudget) : UnityKits.SignalRouter.Codec.Recording.WriteAnswer
+  public method ContainsBlob(UnityKits.SignalRouter.Contracts.ContentId id) : System.Boolean
+  public method Dispose() : System.Void
+  public method WriteHeader(System.String artifactId, UnityKits.SignalRouter.Contracts.RuntimeIncarnationId incarnation) : UnityKits.SignalRouter.Codec.Recording.WriteAnswer
+
+sealed class UnityKits.SignalRouter.Codec.Recording.FileArtifactStore
+  implements UnityKits.SignalRouter.Codec.Recording.IArtifactStore
+  public ctor(System.String root)
+  public method Create(System.String artifactId) : UnityKits.SignalRouter.Codec.Recording.IArtifactStorage
+  public method ReadAll(System.String artifactId, System.Int64 maxBytes) : System.Byte[]
+
+interface UnityKits.SignalRouter.Codec.Recording.IArtifactStorage
+  implements System.IDisposable
+  property IsDurable : System.Boolean { public get; }
+  property WrittenBytes : System.Int64 { public get; }
+  public method Append(System.ReadOnlySpan<System.Byte> framedRecord) : UnityKits.SignalRouter.Codec.Recording.WriteAnswer
+
+interface UnityKits.SignalRouter.Codec.Recording.IArtifactStore
+  public method Create(System.String artifactId) : UnityKits.SignalRouter.Codec.Recording.IArtifactStorage
+  public method ReadAll(System.String artifactId, System.Int64 maxBytes) : System.Byte[]
+
+sealed class UnityKits.SignalRouter.Codec.Recording.MemoryArtifactStore
+  implements UnityKits.SignalRouter.Codec.Recording.IArtifactStore
+  property ScriptedAnswers : System.Collections.Generic.Queue<UnityKits.SignalRouter.Codec.Recording.WriteAnswer> { public get; }
+  public ctor()
+  public method Create(System.String artifactId) : UnityKits.SignalRouter.Codec.Recording.IArtifactStorage
+  public method ReadAll(System.String artifactId, System.Int64 maxBytes) : System.Byte[]
+  public method Truncate(System.String artifactId, System.Int32 length) : System.Void
+
+enum UnityKits.SignalRouter.Codec.Recording.RecordKind
+  : System.Byte
+  Blob = 2
+  ComparisonProfile = 4
+  DeltaBlob = 5
+  EvidenceCut = 1
+  Timeline = 3
+
+sealed class UnityKits.SignalRouter.Codec.Recording.RecordingFormatException
+  : System.Exception
+  implements System.Runtime.Serialization.ISerializable
+  property Code : System.String { public get; }
+  property Position : System.Int32 { public get; }
+  public ctor(System.String code, System.Int32 position, System.String message)
+
+static class UnityKits.SignalRouter.Codec.Recording.RecordingSchema
+  public const field CommitByte : System.Byte = 199
+  public const field MajorVersion : System.Int32 = 1
+  public const field MaxDeltaChainDepth : System.Int32 = 32
+  public const field MinorVersion : System.Int32 = 1
+  static property Magic : System.ReadOnlySpan<System.Byte> { public get; }
+
+sealed class UnityKits.SignalRouter.Codec.Recording.TimelineRecord
+  property DroppedCount : System.Int64 { public get; }
+  property Kind : System.String { public get; }
+  property Operation : UnityKits.SignalRouter.Contracts.OperationId { public get; }
+  property Predicate : UnityKits.SignalRouter.Contracts.PredicateContractRef { public get; }
+  property Revision : UnityKits.SignalRouter.Contracts.SourceRevision { public get; }
+  public static method Gap(System.Int64 droppedCount) : UnityKits.SignalRouter.Codec.Recording.TimelineRecord
+  public static method WaitPoll(UnityKits.SignalRouter.Contracts.OperationId operation, UnityKits.SignalRouter.Contracts.PredicateContractRef predicate, UnityKits.SignalRouter.Contracts.SourceRevision revision) : UnityKits.SignalRouter.Codec.Recording.TimelineRecord
+
+static class UnityKits.SignalRouter.Codec.Recording.TimelineRecordKinds
+  public const field Gap : System.String = "TimelineGap"
+  public const field WaitPoll : System.String = "WaitPoll"
+
+enum UnityKits.SignalRouter.Codec.Recording.WriteAnswer
+  : System.Int32
+  Committed = 0
+  Fault = 2
+  InFlight = 1
+  OverBudget = 3
+
+sealed class UnityKits.SignalRouter.Recording.DurableEvidenceCoordinator
+  implements System.IDisposable, UnityKits.SignalRouter.Kernel.IEvidenceCoordinator, UnityKits.SignalRouter.Kernel.IRecordingCoordinator
+  property AdmissionPolicy : UnityKits.SignalRouter.Kernel.RecordingAdmissionPolicy { public get; }
+  property CloseRequested : UnityKits.SignalRouter.Contracts.OutcomeReason? { public get; }
+  public ctor(UnityKits.SignalRouter.Codec.Recording.IArtifactStore store, UnityKits.SignalRouter.Recording.RecordingCoordinatorOptions options)
+  public method Bind(UnityKits.SignalRouter.Kernel.IRecordObservationServices services) : System.Void
+  public method CommitAssertionEvidence(UnityKits.SignalRouter.Kernel.AssertionEvidence evidence) : UnityKits.SignalRouter.Kernel.EvidenceReadiness
+  public method CommitCloseEvidence(UnityKits.SignalRouter.Kernel.CloseEvidence evidence) : UnityKits.SignalRouter.Kernel.EvidenceReadiness
+  public method CommitExternalMutation(UnityKits.SignalRouter.Kernel.BarrierEvidence evidence) : UnityKits.SignalRouter.Kernel.BarrierAnswer
+  public method CommitTerminalEvidence(UnityKits.SignalRouter.Kernel.TerminalEvidence evidence) : UnityKits.SignalRouter.Kernel.EvidenceReadiness
+  public method CommitWaitArmed(UnityKits.SignalRouter.Kernel.WaitArmedEvidence evidence) : UnityKits.SignalRouter.Kernel.EvidenceReadiness
+  public method CommitWaitResolved(UnityKits.SignalRouter.Kernel.WaitResolvedEvidence evidence) : UnityKits.SignalRouter.Kernel.EvidenceReadiness
+  public method Dispose() : System.Void
+  public method NotifyTeardown() : System.Void
+  public method OfferWaitPoll(UnityKits.SignalRouter.Kernel.WaitPollEvidence evidence) : System.Void
+  public method PrepareAdmissionEvidence(UnityKits.SignalRouter.Kernel.AdmissionEvidence evidence) : UnityKits.SignalRouter.Kernel.EvidenceReadiness
+  public method PrepareEffectPermit(UnityKits.SignalRouter.Kernel.PermitEvidence evidence) : UnityKits.SignalRouter.Kernel.EvidenceReadiness
+  public method PrepareOpenEvidence(UnityKits.SignalRouter.Kernel.OpenEvidence evidence) : UnityKits.SignalRouter.Kernel.EvidenceReadiness
+
+enum UnityKits.SignalRouter.Recording.ExternalMutationPolicy
+  : System.Int32
+  BarrierContinue = 0
+  Terminate = 1
+
+enum UnityKits.SignalRouter.Recording.RecordingCapacityPolicy
+  : System.Int32
+  CloseIncompleteOnSizeLimit = 0
+
+sealed class UnityKits.SignalRouter.Recording.RecordingCoordinatorOptions
+  property AllowNonDurableStore : System.Boolean { public get; }
+  property CapacityPolicy : UnityKits.SignalRouter.Recording.RecordingCapacityPolicy { public get; }
+  property ExternalMutation : UnityKits.SignalRouter.Recording.ExternalMutationPolicy { public get; }
+  property MaxArtifactBytes : System.Int64 { public get; }
+  property MaxBlobBytes : System.Int32 { public get; }
+  property MaxDeltaChainLength : System.Int32 { public get; }
+  property MaxEventCount : System.Int32 { public get; }
+  property Profile : UnityKits.SignalRouter.Contracts.ReplayComparisonProfile { public get; }
+  property TimelineByteBudget : System.Int64 { public get; }
+  public const field StoreMaxChainLength : System.Int32 = 32
+  public ctor(UnityKits.SignalRouter.Contracts.ReplayComparisonProfile profile, System.Int64 maxArtifactBytes = 67108864, System.Int32 maxEventCount = 65536, System.Int32 maxBlobBytes = 8388608, UnityKits.SignalRouter.Recording.RecordingCapacityPolicy capacityPolicy = 0, System.Boolean allowNonDurableStore = false, UnityKits.SignalRouter.Recording.ExternalMutationPolicy externalMutationPolicy = 0, System.Int32 maxDeltaChainLength = 8, System.Int64 timelineByteBudget = 0)

@@ -1,6 +1,6 @@
 using MemoryPack;
 
-namespace PlayerData.Benchmarks;
+namespace UnityKits.PlayerData.Benchmarks;
 
 [MemoryPackable(GenerateType.VersionTolerant)]
 public partial record PlayerProfile([property: MemoryPackOrder(0)] int Level, [property: MemoryPackOrder(1)] string Name, [property: MemoryPackOrder(2)] long Gold);

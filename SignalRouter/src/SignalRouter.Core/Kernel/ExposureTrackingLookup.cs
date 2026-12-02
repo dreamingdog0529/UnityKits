@@ -1,6 +1,6 @@
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Kernel
+namespace UnityKits.SignalRouter.Kernel
 {
     internal sealed class ExposureTrackingLookup : IObservationLookup
     {

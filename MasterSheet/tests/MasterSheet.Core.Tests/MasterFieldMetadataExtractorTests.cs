@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using MasterMemory;
-using MasterSheet.Core;
 using MessagePack;
 using NUnit.Framework;
+using UnityKits.MasterSheet.Core;
 
-namespace MasterSheet.Core.Tests;
+namespace UnityKits.MasterSheet.Core.Tests;
 
 public class MasterFieldMetadataExtractorTests
 {
@@ -452,7 +452,7 @@ public class MasterFieldMetadataExtractorTests
 }
 
 // 上の異常系テストで使う、[MasterReference] の参照先で [MemoryTable] が付いた型は、
-// トップレベルに置く必要がある。MasterMemory と MasterSheet のソースジェネレータが、
+// トップレベルに置く必要がある。MasterMemory と UnityKits.MasterSheet のソースジェネレータが、
 // 入れ子になった [MemoryTable] 付きの型を解決したり参照したりできないためである。
 [MemoryTable("target_two_pk"), MessagePackObject(true)]
 public record TargetWithTwoPrimaryKeys

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Immutable;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Kernel
+namespace UnityKits.SignalRouter.Kernel
 {
     public enum EvidenceReadiness
     {

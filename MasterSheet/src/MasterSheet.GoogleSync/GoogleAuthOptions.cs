@@ -1,6 +1,6 @@
 using System;
 
-namespace MasterSheet.GoogleSync;
+namespace UnityKits.MasterSheet.GoogleSync;
 
 public enum GoogleAuthMode
 {

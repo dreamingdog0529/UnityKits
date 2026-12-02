@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>UnityKits.Foundation.Progress</AssemblyName>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>10.0</LangVersion>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <PropertyGroup>
-    <PackageId>Foundation.Progress</PackageId>
+    <PackageId>UnityKits.Foundation.Progress</PackageId>
     <Version>0.1.0</Version>
     <Description>進捗の合成（CompositeProgress、型付きの定義つき）。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>

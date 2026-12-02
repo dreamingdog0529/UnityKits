@@ -1,7 +1,7 @@
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 
-namespace SceneScope.Tests.EditMode
+namespace UnityKits.SceneScope.Tests.EditMode
 {
     public class SceneNavigatorBackTests
     {

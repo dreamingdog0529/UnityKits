@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace DebugContracts
+namespace UnityKits.DebugContracts
 {
     public interface IDebugStateProvider
     {

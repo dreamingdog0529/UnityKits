@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Immutable;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
-using SignalRouter.Recording;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
+using UnityKits.SignalRouter.Recording;
 
-namespace SignalRouter.ReferenceAdapter
+namespace UnityKits.SignalRouter.ReferenceAdapter
 {
     public sealed class ReferenceAdapterHost
     {

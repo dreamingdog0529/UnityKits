@@ -4,9 +4,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Google.Apis.Sheets.v4.Data;
-using MasterSheet.Core;
+using UnityKits.MasterSheet.Core;
 
-namespace MasterSheet.GoogleSync;
+namespace UnityKits.MasterSheet.GoogleSync;
 
 public static class SheetTemplateService
 {

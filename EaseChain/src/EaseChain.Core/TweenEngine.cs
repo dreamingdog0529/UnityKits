@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using EaseChain.Internal;
+using UnityKits.EaseChain.Internal;
 
-namespace EaseChain
+namespace UnityKits.EaseChain
 {
     public static class TweenEngine
     {

@@ -2,7 +2,7 @@ using System;
 using MasterMemory;
 using MasterMemory.Validation;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 public static class MasterDataBuilder
 {

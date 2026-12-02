@@ -1,9 +1,9 @@
 using System.IO;
 using System.Threading.Tasks;
-using MasterSheet.Core;
 using NUnit.Framework;
+using UnityKits.MasterSheet.Core;
 
-namespace MasterSheet.Csv.Tests;
+namespace UnityKits.MasterSheet.Csv.Tests;
 
 public class CsvMasterSheetStoreTests
 {

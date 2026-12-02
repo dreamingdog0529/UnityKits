@@ -1,9 +1,9 @@
 using System.Linq;
 using NUnit.Framework;
-using SignalRouter.Codec.CanonicalState;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Codec.CanonicalState;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Kernel.Tests;
+namespace UnityKits.SignalRouter.Kernel.Tests;
 
 public sealed class RealCodecIntegrationTests
 {

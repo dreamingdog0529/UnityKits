@@ -1,9 +1,9 @@
-using SignalRouter.AdapterSdk;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
-using SignalRouter.Tck;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
+using UnityKits.SignalRouter.Tck;
 
-namespace SignalRouter.ReferenceAdapter.Tests;
+namespace UnityKits.SignalRouter.ReferenceAdapter.Tests;
 
 // わざと適合していない世界は、義務をちょうど1つだけ破る形にする。参照アダプターの合格を信じる前に、このスイートがちゃんと失敗できることを証明するため
 internal static class BadHarnesses

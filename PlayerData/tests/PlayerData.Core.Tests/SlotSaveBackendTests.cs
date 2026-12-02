@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using PlayerData.Persistence;
+using UnityKits.PlayerData.Persistence;
 
-namespace PlayerData.Core.Tests;
+namespace UnityKits.PlayerData.Core.Tests;
 
 public class SlotSaveBackendTests
 {
@@ -14,7 +14,7 @@ public class SlotSaveBackendTests
     [SetUp]
     public void SetUp()
     {
-        _directory = Path.Combine(Path.GetTempPath(), "PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
+        _directory = Path.Combine(Path.GetTempPath(), "UnityKits.PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
     }
 
     [TearDown]

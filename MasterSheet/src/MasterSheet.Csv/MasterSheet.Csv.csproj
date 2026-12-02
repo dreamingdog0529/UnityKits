@@ -1,13 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>UnityKits.MasterSheet.Csv</AssemblyName>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <PropertyGroup>
-    <PackageId>MasterSheet.Csv</PackageId>
+    <PackageId>UnityKits.MasterSheet.Csv</PackageId>
     <Version>0.1.2</Version>
-    <Description>CSV file adapter for MasterSheet (IMasterSheetStore): template ensure with header migration and download.</Description>
+    <Description>CSV file adapter for UnityKits.MasterSheet (IMasterSheetStore): template ensure with header migration and download.</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
   </PropertyGroup>

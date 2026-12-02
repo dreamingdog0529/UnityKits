@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 using VContainer;
 using VContainer.Unity;
 
-namespace SceneScope
+namespace UnityKits.SceneScope
 {
     // 全てのロードは単一のゲートを通す。VContainerの静的スタックの取り違えを防げる唯一の保証であり、壊さない
     public sealed class SceneNavigator : ISceneNavigator, IDisposable

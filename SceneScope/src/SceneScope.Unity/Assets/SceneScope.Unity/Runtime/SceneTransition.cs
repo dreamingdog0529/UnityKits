@@ -1,4 +1,4 @@
-namespace SceneScope
+namespace UnityKits.SceneScope
 {
     public enum SceneTransitionMode
     {

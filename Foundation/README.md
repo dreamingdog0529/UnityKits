@@ -1,4 +1,4 @@
-# Foundation
+# UnityKits.Foundation
 
 共通部品をまとめたパッケージ
 
@@ -19,7 +19,7 @@
 .NET 側は NuGet で入れる。
 
 ```bash
-dotnet add package Foundation.Base
+dotnet add package UnityKits.Foundation.Base
 ```
 
 Unity 側は UPM で入れる。
@@ -32,11 +32,11 @@ Unity 側は UPM で入れる。
 
 いずれも 0.1.0、netstandard2.0。
 
-- Foundation.Base — 名前空間 Foundation。引数検証の Throw と、古いランタイム向けのポリフィルを持つ。一番下の土台
-- Foundation.Pooling — オブジェクトプール。ObjectPool<T>、PooledObjectLease<T>、PooledObjectPolicy<T> を持つ
-- Foundation.Progress — 進捗の合成。CompositeProgress が子進捗を重み付き平均でまとめる
-- Foundation.StateMachines — 状態機械。StateMachine<TEvent>、State<TEvent>、LambdaState<TEvent> を持ち、状態は階層に組める
-- Foundation.Threading — ReusableCancellationTokenSource。使い回せるキャンセルトークンの発行元
+- UnityKits.Foundation.Base — 名前空間 UnityKits.Foundation。引数検証の Throw と、古いランタイム向けのポリフィルを持つ。一番下の土台
+- UnityKits.Foundation.Pooling — オブジェクトプール。ObjectPool<T>、PooledObjectLease<T>、PooledObjectPolicy<T> を持つ
+- UnityKits.Foundation.Progress — 進捗の合成。CompositeProgress が子進捗を重み付き平均でまとめる
+- UnityKits.Foundation.StateMachines — 状態機械。StateMachine<TEvent>、State<TEvent>、LambdaState<TEvent> を持ち、状態は階層に組める
+- UnityKits.Foundation.Threading — ReusableCancellationTokenSource。使い回せるキャンセルトークンの発行元
 
 ### 使い方
 
@@ -77,7 +77,7 @@ sub.Report(0.5f);
 
 ### Time
 
-時間の管理。名前空間は Foundation.Time。
+時間の管理。名前空間は UnityKits.Foundation.Time。
 
 - ITimeService / TimeService — 時間サービスの受け口と実装
 - TimeChannel — 名前で区別するチャンネル
@@ -103,7 +103,7 @@ public void Tick() => _timeService.Tick(UnityEngine.Time.unscaledDeltaTime);
 
 ### Graphics
 
-描画設定の管理。名前空間は Foundation.Graphics。
+描画設定の管理。名前空間は UnityKits.Foundation.Graphics。
 
 - IGraphicsService / GraphicsService — 解像度、フルスクリーン、品質レベル、VSync、目標フレームレートをリアクティブな値で持ち、SetResolution などのメソッドで変える
 
@@ -113,6 +113,6 @@ public void Tick() => _timeService.Tick(UnityEngine.Time.unscaledDeltaTime);
 builder.Register<IGraphicsService>(_ => new GraphicsService(), Lifetime.Singleton);
 ```
 
-## RefinedUGUI の切り出し
+## UnityKits.RefinedUGUI の切り出し
 
-RefinedUGUI は独立パッケージへ切り出した。Foundation に含まれていた RefinedUGUI を使っていた場合は、RefinedUGUI パッケージを追加し、参照側の asmdef のアセンブリ名を Foundation.RefinedUGUI から RefinedUGUI へ読み替える。名前空間と公開 API、スクリプトと asmdef の GUID は変わらないので、コードの書き換えとシリアライズ済みコンポーネントの付け替えは要らない。
+UnityKits.RefinedUGUI は独立パッケージへ切り出した。UnityKits.Foundation に含まれていた UnityKits.RefinedUGUI を使っていた場合は、UnityKits.RefinedUGUI パッケージを追加し、参照側の asmdef のアセンブリ名を UnityKits.Foundation.RefinedUGUI から UnityKits.RefinedUGUI へ読み替える。名前空間と公開 API、スクリプトと asmdef の GUID は変わらないので、コードの書き換えとシリアライズ済みコンポーネントの付け替えは要らない。

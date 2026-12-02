@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Immutable;
 using NUnit.Framework;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Codec.Recording.Tests;
+namespace UnityKits.SignalRouter.Codec.Recording.Tests;
 
 public sealed class ArtifactCrashAndIntegrityTests
 {

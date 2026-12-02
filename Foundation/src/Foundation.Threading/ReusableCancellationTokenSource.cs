@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 
-namespace Foundation.Threading
+namespace UnityKits.Foundation.Threading
 {
     // キャンセルのコールバックはロックの外で実行する。コールバックからこのオブジェクトを触っても詰まらない
     // 差し替えられた世代は、進行中のキャンセルと競合しないよう Dispose のときまで破棄しない

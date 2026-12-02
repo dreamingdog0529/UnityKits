@@ -1,6 +1,6 @@
 using System;
 
-namespace MasterSheet.Unity
+namespace UnityKits.MasterSheet.Unity
 {
     public sealed class MasterDataLoadException : Exception
     {

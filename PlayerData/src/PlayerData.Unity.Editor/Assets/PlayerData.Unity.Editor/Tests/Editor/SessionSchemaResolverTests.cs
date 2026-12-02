@@ -4,10 +4,10 @@ using System.Linq;
 using System.Reflection;
 using MemoryPack;
 using NUnit.Framework;
-using PlayerData.Documents;
-using PlayerData.Schema;
+using UnityKits.PlayerData.Documents;
+using UnityKits.PlayerData.Schema;
 
-namespace PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Unity.Editor.Tests
 {
     public sealed class SessionSchemaResolverTests
     {

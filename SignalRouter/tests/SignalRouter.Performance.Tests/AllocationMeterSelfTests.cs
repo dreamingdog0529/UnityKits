@@ -1,7 +1,7 @@
 using System;
 using NUnit.Framework;
 
-namespace SignalRouter.Performance.Tests;
+namespace UnityKits.SignalRouter.Performance.Tests;
 
 // ハーネスは、何かを測る前に自分自身を証明する。ゼロをゼロとして読めないメーターでは、あとの数字が全部意味のないものになるため
 [NonParallelizable]

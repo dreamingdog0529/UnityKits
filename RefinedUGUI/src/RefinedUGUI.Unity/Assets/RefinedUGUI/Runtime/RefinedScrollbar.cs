@@ -2,7 +2,7 @@ using R3;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
-namespace RefinedUGUI
+namespace UnityKits.RefinedUGUI
 {
     public class RefinedScrollbar : Pressable, IDragHandler
     {

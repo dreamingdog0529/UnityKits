@@ -1,7 +1,7 @@
 using System.Threading;
 using Cysharp.Threading.Tasks;
 
-namespace EaseChain
+namespace UnityKits.EaseChain
 {
     public static class TweenHandleUniTaskExtensions
     {

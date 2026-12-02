@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Immutable;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.AdapterSdk
+namespace UnityKits.SignalRouter.AdapterSdk
 {
     // SDKは同期コンテキストを前提にしない。スレッドの契約はメンバーごとに宣言する
 

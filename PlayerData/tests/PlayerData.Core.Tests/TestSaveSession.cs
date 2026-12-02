@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using PlayerData.Documents;
-using PlayerData.Migrations;
-using PlayerData.Persistence;
-using PlayerData.Sessions;
+using UnityKits.PlayerData.Documents;
+using UnityKits.PlayerData.Migrations;
+using UnityKits.PlayerData.Persistence;
+using UnityKits.PlayerData.Sessions;
 
-namespace PlayerData.Core.Tests;
+namespace UnityKits.PlayerData.Core.Tests;
 
 internal sealed class TestSaveSession : SaveSession
 {

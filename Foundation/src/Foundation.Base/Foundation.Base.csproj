@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>UnityKits.Foundation.Base</AssemblyName>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>10.0</LangVersion>
     <Nullable>enable</Nullable>
@@ -10,7 +11,7 @@
     <Compile Include="..\Foundation.Unity\Assets\Foundation\Runtime\Base\Throw.cs" Link="Throw.cs" />
   </ItemGroup>
   <PropertyGroup>
-    <PackageId>Foundation.Base</PackageId>
+    <PackageId>UnityKits.Foundation.Base</PackageId>
     <Version>0.1.0</Version>
     <Description>全パッケージが依存してよい基盤（ポリフィルと引数チェックの Throw）。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>

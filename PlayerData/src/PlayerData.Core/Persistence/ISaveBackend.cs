@@ -1,7 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace PlayerData.Persistence;
+namespace UnityKits.PlayerData.Persistence;
 
 public interface ISaveBackend
 {

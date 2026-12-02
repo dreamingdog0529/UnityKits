@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 
-namespace DebugContracts
+namespace UnityKits.DebugContracts
 {
     public interface IDebugItem
     {

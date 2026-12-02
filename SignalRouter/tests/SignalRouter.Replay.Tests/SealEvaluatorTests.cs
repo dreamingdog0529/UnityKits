@@ -1,11 +1,11 @@
 using System.Collections.Immutable;
 using NUnit.Framework;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Comparison;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Comparison;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Replay.Tests;
+namespace UnityKits.SignalRouter.Replay.Tests;
 
 public sealed class SealEvaluatorTests
 {

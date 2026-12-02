@@ -1,6 +1,6 @@
 using System;
 
-namespace PlayerData.Persistence;
+namespace UnityKits.PlayerData.Persistence;
 
 public sealed class SaveTamperDetectedException : Exception
 {

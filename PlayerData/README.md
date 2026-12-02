@@ -1,4 +1,4 @@
-# PlayerData
+# UnityKits.PlayerData
 
 プレイヤーのセーブデータを担うパッケージ
 
@@ -13,10 +13,10 @@
 .NET では NuGet で入れる。
 
 ```bash
-dotnet add package PlayerData.Core
+dotnet add package UnityKits.PlayerData.Core
 ```
 
-通知の橋渡しが要る場合は、使う先に合わせて PlayerData.R3、PlayerData.MessagePipe、PlayerData.VitalRouter を足す。どれも任意で、コアだけでも完結する。
+通知の橋渡しが要る場合は、使う先に合わせて UnityKits.PlayerData.R3、UnityKits.PlayerData.MessagePipe、UnityKits.PlayerData.VitalRouter を足す。どれも任意で、コアだけでも完結する。
 
 Unity では NuGetForUnity などで Core を先に入れてから、UPM パッケージを足す。
 
@@ -28,7 +28,7 @@ Unity 側のパッケージは Newtonsoft Json の UPM パッケージに依存�
 
 ## 主な型
 
-名前空間は PlayerData.Documents、PlayerData.Sessions、PlayerData.Persistence など、関心ごとに分かれている。
+名前空間は UnityKits.PlayerData.Documents、UnityKits.PlayerData.Sessions、UnityKits.PlayerData.Persistence など、関心ごとに分かれている。
 
 - ISaveSession — セッションの公開表面。読み込み、コミット、検証、移行を担う。実装は宣言から生成されるセッションクラスで、基底の SaveSession は直接は作れない
 - IDoc<T> — 単一値のドキュメント。Value の読み取りと、Update と Replace による書き換えと、Changed イベントを持つ
@@ -41,7 +41,7 @@ Unity 側のパッケージは Newtonsoft Json の UPM パッケージに依存�
 - ISaveMigration — 形式の版を上げる移行
 - ISaveValidator と IValidatable — コミット前の検証
 
-Unity 側の名前空間は PlayerData.Unity。
+Unity 側の名前空間は UnityKits.PlayerData.Unity。
 
 - UnitySaveBackend — Application.persistentDataPath の下に保存先を作る ISaveBackend
 - PlayerDataAutoSave — 一定間隔とポーズ時と終了時にコミットする MonoBehaviour
@@ -105,7 +105,7 @@ var backend = new EncryptedSaveBackend(
 ### Unity での登録
 
 ```csharp
-builder.RegisterPlayerDataSession<GameSave>(relativeFolder: "PlayerData");
+builder.RegisterPlayerDataSession<GameSave>(relativeFolder: "UnityKits.PlayerData");
 ```
 
 これで保存先とセッションが単一で登録され、起動時に LoadAsync が走る。間隔やポーズでの自動コミットが要る場合は、PlayerDataAutoSave を置いて Bind でセッションを渡す。

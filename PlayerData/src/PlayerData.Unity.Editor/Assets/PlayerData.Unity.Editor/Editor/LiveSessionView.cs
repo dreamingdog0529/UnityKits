@@ -4,12 +4,12 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
 using MemoryPack;
-using PlayerData.Documents;
-using PlayerData.Schema;
-using PlayerData.Sessions;
 using R3;
+using UnityKits.PlayerData.Documents;
+using UnityKits.PlayerData.Schema;
+using UnityKits.PlayerData.Sessions;
 
-namespace PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Unity.Editor
 {
     public sealed class LiveDocumentDescriptor
     {

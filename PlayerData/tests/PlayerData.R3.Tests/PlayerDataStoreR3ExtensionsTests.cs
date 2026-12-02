@@ -1,9 +1,9 @@
 using NUnit.Framework;
-using PlayerData;
-using PlayerData.Documents;
 using R3;
+using UnityKits.PlayerData;
+using UnityKits.PlayerData.Documents;
 
-namespace PlayerData.R3.Tests;
+namespace UnityKits.PlayerData.R3.Tests;
 
 public class PlayerDataStoreR3ExtensionsTests
 {

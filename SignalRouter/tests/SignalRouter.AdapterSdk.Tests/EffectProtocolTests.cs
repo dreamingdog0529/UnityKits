@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Immutable;
 using NUnit.Framework;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.AdapterSdk.Tests;
+namespace UnityKits.SignalRouter.AdapterSdk.Tests;
 
 public sealed class EffectProtocolTests
 {

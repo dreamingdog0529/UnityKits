@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace SignalRouter.Contracts.Tests;
+namespace UnityKits.SignalRouter.Contracts.Tests;
 
 // 参照モデルは本番のCompletenessMapやFieldPathから独立させる。その表現が変わっても、ものさしとして使えるようにするため
 internal sealed class CompletenessReferenceModel

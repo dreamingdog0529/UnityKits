@@ -1,7 +1,7 @@
 using System;
 using NUnit.Framework;
 
-namespace Foundation.Tests
+namespace UnityKits.Foundation.Tests
 {
     [TestFixture]
     public class ThrowTests

@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Immutable;
 using System.IO;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
-using SignalRouter.Replay;
-using SignalRouter.Tck;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
+using UnityKits.SignalRouter.Replay;
+using UnityKits.SignalRouter.Tck;
 
-namespace SignalRouter.Adapter.Unity.Tests
+namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 {
     public sealed class UnityTckHarnessFactory : ITckHarnessFactory
     {

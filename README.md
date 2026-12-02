@@ -11,43 +11,43 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 
 [MovementのREADME](Movement/README.md)
 
-### SignalRouter
+### UnityKits.SignalRouter
 
 UI操作のシミュレーションとリプレイを担うパッケージ
 
 [SignalRouterのREADME](SignalRouter/README.md)
 
-### PlayerData
+### UnityKits.PlayerData
 
 プレイヤーのセーブデータを担うパッケージ
 
 [PlayerDataのREADME](PlayerData/README.md)
 
-### SceneScope
+### UnityKits.SceneScope
 
 シーン遷移を担うパッケージ
 
 [SceneScopeのREADME](SceneScope/README.md)
 
-### MasterSheet
+### UnityKits.MasterSheet
 
 マスタデータの管理を担うパッケージ
 
 [MasterSheetのREADME](MasterSheet/README.md)
 
-### DebugContracts
+### UnityKits.DebugContracts
 
 デバッグ情報の公開契約を担うパッケージ
 
 [DebugContractsのREADME](DebugContracts/README.md)
 
-### DebugContracts.UI
+### UnityKits.DebugContracts.UI
 
 デバッグ状態と操作要素をゲーム内のパネルに表示するパッケージ
 
 [DebugContractsのREADME](DebugContracts/README.md)
 
-### EaseChain
+### UnityKits.EaseChain
 
 値を時間で動かすトゥイーンを担うパッケージ
 
@@ -83,13 +83,13 @@ BGMとSEの再生と音量を担うパッケージ
 
 [AudioのREADME](Audio/README.md)
 
-### RefinedUGUI
+### UnityKits.RefinedUGUI
 
 UIコンポーネントと画面のスコープを担うパッケージ
 
 [RefinedUGUIのREADME](RefinedUGUI/README.md)
 
-### Foundation
+### UnityKits.Foundation
 
 共通部品をまとめたパッケージ
 
@@ -111,5 +111,5 @@ Unity 側のテストと動作確認は、リポジトリ直下の `UnityKits.Un
 ライブラリを1つだけテストしたいときは、Test Runner でそのライブラリのテストアセンブリを選ぶか、コマンドラインで名前を指定する。
 
 ```bash
-Unity -batchmode -nographics -projectPath UnityKits.Unity -runTests -testPlatform EditMode -testFilter "SceneScope" -testResults test-results.xml
+Unity -batchmode -nographics -projectPath UnityKits.Unity -runTests -testPlatform EditMode -testFilter "UnityKits.SceneScope" -testResults test-results.xml
 ```

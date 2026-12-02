@@ -1,6 +1,6 @@
 using System;
 
-namespace EaseChain
+namespace UnityKits.EaseChain
 {
     public static class Easing
     {

@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Security.Cryptography;
-using SignalRouter.Codec.Shared;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Codec.Shared;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Codec.CanonicalState
+namespace UnityKits.SignalRouter.Codec.CanonicalState
 {
     public sealed class CanonicalStateCodec : ICanonicalStateCodec
     {

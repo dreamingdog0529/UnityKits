@@ -4,7 +4,7 @@ using System.Collections.ObjectModel;
 using R3;
 using UnityEngine;
 
-namespace Foundation.Graphics
+namespace UnityKits.Foundation.Graphics
 {
     public sealed class GraphicsService : IGraphicsService, IDisposable
     {

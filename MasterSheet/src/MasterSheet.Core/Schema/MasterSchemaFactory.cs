@@ -4,7 +4,7 @@ using System.Linq;
 using System.Reflection;
 using MasterMemory;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 public static class MasterSchemaFactory
 {

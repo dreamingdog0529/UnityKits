@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
 
-namespace SignalRouter.Kernel.Tests;
+namespace UnityKits.SignalRouter.Kernel.Tests;
 
 public sealed class RuntimeEquivalenceTests
 {
@@ -40,7 +40,7 @@ public sealed class RuntimeEquivalenceTests
                 ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, KernelFixture._agentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, KernelFixture._humanDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, KernelFixture._recordDomain) }),
                 KernelFixture._recordDomain,
                 // TestCanonicalStateCodecではなく本物のコーデックを使う。FNVのテスト用ダブルはリビジョンをペイロードに描いてしまうので、ここで固定したい性質がずれてしまうため
-                canonicalStateCodec: new SignalRouter.Codec.CanonicalState.CanonicalStateCodec()
+                canonicalStateCodec: new UnityKits.SignalRouter.Codec.CanonicalState.CanonicalStateCodec()
             );
             Runtime = new KernelRuntime(new RuntimeIncarnationId("incarnation-1"), options);
 

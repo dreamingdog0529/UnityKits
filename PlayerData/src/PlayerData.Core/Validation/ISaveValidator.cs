@@ -1,6 +1,6 @@
-using PlayerData.Sessions;
+using UnityKits.PlayerData.Sessions;
 
-namespace PlayerData.Validation;
+namespace UnityKits.PlayerData.Validation;
 
 public interface ISaveValidator
 {

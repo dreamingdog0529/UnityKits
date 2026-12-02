@@ -2,12 +2,12 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using MasterSheet.Core;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
+using UnityKits.MasterSheet.Core;
 
-namespace MasterSheet.Unity.Editor
+namespace UnityKits.MasterSheet.Unity.Editor
 {
     public sealed class MasterDataImportWindow : EditorWindow
     {

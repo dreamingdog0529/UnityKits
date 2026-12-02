@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
-using SignalRouter.Contracts;
-using SignalRouter.Tck;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Tck;
 
-namespace SignalRouter.ReferenceAdapter.Tests;
+namespace UnityKits.SignalRouter.ReferenceAdapter.Tests;
 
 public sealed class TckSelfVerificationTests
 {

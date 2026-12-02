@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 public readonly struct CellValue
 {

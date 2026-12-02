@@ -1,21 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>UnityKits.PlayerData.Core</AssemblyName>
     <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <PropertyGroup>
-    <PackageId>PlayerData.Core</PackageId>
+    <PackageId>UnityKits.PlayerData.Core</PackageId>
     <Version>0.6.1</Version>
     <Description>セッションを中心にした、スレッドセーフなプレイヤーのセーブデータです。MemoryPack で保存します（IDoc/IBag、セッションの明示的な組み立て、複数ドキュメントのまとめてのコミットに対応しています）。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Lets PlayerData.Benchmarks measure BuildManifest/ParseManifest directly, isolated from
+    <!-- Lets UnityKits.PlayerData.Benchmarks measure BuildManifest/ParseManifest directly, isolated from
          the full WriteAsync/ReadAsync file-I/O round trip. -->
-    <InternalsVisibleTo Include="PlayerData.Benchmarks" />
+    <InternalsVisibleTo Include="UnityKits.PlayerData.Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>

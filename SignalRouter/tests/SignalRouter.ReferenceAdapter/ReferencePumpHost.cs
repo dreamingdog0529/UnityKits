@@ -1,7 +1,7 @@
 using System;
-using SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.AdapterSdk;
 
-namespace SignalRouter.ReferenceAdapter
+namespace UnityKits.SignalRouter.ReferenceAdapter
 {
     public sealed class FrameTickClock : IMonotonicClock
     {

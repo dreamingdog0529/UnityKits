@@ -4,6 +4,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <RootNamespace>UnityKits.MasterSheet.SourceGenerator.IntegrationTests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.7.0" />
@@ -12,8 +13,8 @@
     <PackageReference Include="MasterMemory" Version="3.0.4" />
     <PackageReference Include="MasterMemory.Annotations" Version="3.0.4" />
     <PackageReference Include="MessagePack" Version="3.1.10" />
-    <!-- Consumes packed MasterSheet.Core from the local feed (.local-feed) (PackageReference, not ProjectReference)
+    <!-- Consumes packed UnityKits.MasterSheet.Core from the local feed (.local-feed) (PackageReference, not ProjectReference)
          so analyzers/dotnet/cs embedding is proven end-to-end like a real NuGet consumer. -->
-    <PackageReference Include="MasterSheet.Core" Version="0.1.2" />
+    <PackageReference Include="UnityKits.MasterSheet.Core" Version="0.1.2" />
   </ItemGroup>
 </Project>

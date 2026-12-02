@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace EaseChain.Internal
+namespace UnityKits.EaseChain.Internal
 {
     internal sealed class TweenPool<TValue, TInterpolator, TState> : IPool, IPoolOps
         where TInterpolator : struct, ITweenInterpolator<TValue>

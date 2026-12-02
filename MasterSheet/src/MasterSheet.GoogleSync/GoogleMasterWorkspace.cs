@@ -1,9 +1,9 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using MasterSheet.GoogleSync;
+using UnityKits.MasterSheet.GoogleSync;
 
-namespace MasterSheet.GoogleSync;
+namespace UnityKits.MasterSheet.GoogleSync;
 
 public sealed class GoogleMasterWorkspace
 {

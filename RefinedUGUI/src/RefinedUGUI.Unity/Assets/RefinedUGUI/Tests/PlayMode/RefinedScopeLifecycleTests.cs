@@ -9,7 +9,7 @@ using UnityEngine.TestTools;
 using VContainer;
 using VContainer.Unity;
 
-namespace RefinedUGUI.Tests
+namespace UnityKits.RefinedUGUI.Tests
 {
     public class RefinedScopeLifecycleTests
     {

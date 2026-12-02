@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace EaseChain.Internal
+namespace UnityKits.EaseChain.Internal
 {
     internal sealed class SlotStore<TValue, TInterpolator, TState>
         where TInterpolator : struct, ITweenInterpolator<TValue>

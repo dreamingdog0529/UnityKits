@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
 
-namespace DebugContracts
+namespace UnityKits.DebugContracts
 {
     public abstract class SliderControlBase : DebugControlBase
     {

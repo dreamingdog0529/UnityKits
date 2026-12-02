@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using MasterSheet.Core;
-using MasterSheet.GoogleSync;
+using UnityKits.MasterSheet.Core;
+using UnityKits.MasterSheet.GoogleSync;
 
-namespace MasterSheet.GoogleSync;
+namespace UnityKits.MasterSheet.GoogleSync;
 
 public static class SheetDownloader
 {

@@ -6,12 +6,12 @@ using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 
-namespace PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Unity.Editor
 {
     // NuGetForUnity が復元したアナライザー DLL を Unity がマネージドプラグインとして扱い参照検証に失敗するため、この fixer がプラグインの参照検証を無効にする
     internal sealed class RoslynAnalyzerImportFixer : AssetPostprocessor
     {
-        private const string FixedLabel = "PlayerData.AnalyzerImportFixed";
+        private const string FixedLabel = "UnityKits.PlayerData.AnalyzerImportFixed";
         private const string RoslynAnalyzerLabel = "RoslynAnalyzer";
 
         private static readonly PropertyInfo? _validateReferencesProperty = typeof(PluginImporter).GetProperty("ValidateReferences", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -43,7 +43,7 @@ namespace PlayerData.Unity.Editor
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogWarning($"[PlayerData] Failed to fix Roslyn analyzer import settings: {ex.Message}");
+                    Debug.LogWarning($"[UnityKits.PlayerData] Failed to fix Roslyn analyzer import settings: {ex.Message}");
                 }
             };
         }
@@ -108,7 +108,7 @@ namespace PlayerData.Unity.Editor
         {
             if (_validateReferencesProperty == null)
             {
-                Debug.LogWarning("[PlayerData] PluginImporter.ValidateReferences is unavailable; " + "disable Validate References manually on analyzer DLLs under Assets/Packages/**/analyzers/**.");
+                Debug.LogWarning("[UnityKits.PlayerData] PluginImporter.ValidateReferences is unavailable; " + "disable Validate References manually on analyzer DLLs under Assets/Packages/**/analyzers/**.");
                 return;
             }
 

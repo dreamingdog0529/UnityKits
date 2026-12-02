@@ -6,7 +6,7 @@ using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Unity.Editor
 {
     [CustomEditor(typeof(PlayerDataDocumentAsset))]
     public sealed class PlayerDataDocumentAssetEditor : UnityEditor.Editor

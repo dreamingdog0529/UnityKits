@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using MasterMemory;
 
-namespace MasterSheet.Core;
+namespace UnityKits.MasterSheet.Core;
 
 public sealed class MasterTableBinding
 {

@@ -1,7 +1,7 @@
 #if REFINEDUGUI_SUPPORT_SIGNALROUTER
-using SignalRouter.Adapter.Unity;
+using UnityKits.SignalRouter.Adapter.Unity;
 
-namespace RefinedUGUI.SignalRouter
+namespace UnityKits.RefinedUGUI.SignalRouter
 {
     internal sealed class PressableControl : ControlBase
     {

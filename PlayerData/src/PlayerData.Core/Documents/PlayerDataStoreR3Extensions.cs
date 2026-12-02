@@ -1,6 +1,6 @@
 using R3;
 
-namespace PlayerData.Documents;
+namespace UnityKits.PlayerData.Documents;
 
 public static class PlayerDataStoreR3Extensions
 {

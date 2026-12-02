@@ -1,4 +1,4 @@
-namespace EaseChain
+namespace UnityKits.EaseChain
 {
     public delegate void TweenUpdateCallback<TValue, TState>(TValue value, TState state);
 

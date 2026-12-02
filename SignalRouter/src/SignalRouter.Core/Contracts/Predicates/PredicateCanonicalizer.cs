@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace SignalRouter.Contracts
+namespace UnityKits.SignalRouter.Contracts
 {
     public static class PredicateCanonicalizer
     {

@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>UnityKits.MasterSheet.Core</AssemblyName>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <PropertyGroup>
-    <PackageId>MasterSheet.Core</PackageId>
+    <PackageId>UnityKits.MasterSheet.Core</PackageId>
     <Version>0.1.2</Version>
     <Description>Schema-first master data foundation for MasterMemory: field attributes, MasterSchema, import validation, and build helpers.</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
@@ -34,6 +35,6 @@
     </ItemGroup>
   </Target>
   <ItemGroup>
-    <InternalsVisibleTo Include="MasterSheet.Core.Tests" />
+    <InternalsVisibleTo Include="UnityKits.MasterSheet.Core.Tests" />
   </ItemGroup>
 </Project>

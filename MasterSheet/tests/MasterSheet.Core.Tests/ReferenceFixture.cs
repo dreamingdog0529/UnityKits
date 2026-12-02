@@ -1,7 +1,7 @@
 using MasterMemory;
 using MessagePack;
 
-namespace MasterSheet.Core.Tests;
+namespace UnityKits.MasterSheet.Core.Tests;
 
 [MemoryTable("ref_parent_master"), MessagePackObject(true)]
 public record RefParentMaster

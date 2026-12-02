@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
-namespace RefinedUGUI
+namespace UnityKits.RefinedUGUI
 {
     public enum FocusNavigationMode
     {

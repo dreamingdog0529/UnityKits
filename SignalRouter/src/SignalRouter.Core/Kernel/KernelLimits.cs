@@ -1,6 +1,6 @@
 using System;
 
-namespace SignalRouter.Kernel
+namespace UnityKits.SignalRouter.Kernel
 {
     internal sealed class KernelLimits
     {

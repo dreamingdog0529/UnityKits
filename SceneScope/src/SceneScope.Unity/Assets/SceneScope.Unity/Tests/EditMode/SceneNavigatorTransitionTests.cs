@@ -4,7 +4,7 @@ using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using VContainer.Unity;
 
-namespace SceneScope.Tests.EditMode
+namespace UnityKits.SceneScope.Tests.EditMode
 {
     public class SceneNavigatorTransitionTests
     {

@@ -1,7 +1,7 @@
 using System;
 using R3;
 
-namespace PlayerData.Documents;
+namespace UnityKits.PlayerData.Documents;
 
 public interface IDoc<T>
     where T : class

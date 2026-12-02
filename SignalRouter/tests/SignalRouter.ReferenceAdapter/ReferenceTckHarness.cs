@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Immutable;
-using SignalRouter.AdapterSdk;
-using SignalRouter.Contracts;
-using SignalRouter.Kernel;
-using SignalRouter.Replay;
-using SignalRouter.Tck;
+using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Kernel;
+using UnityKits.SignalRouter.Replay;
+using UnityKits.SignalRouter.Tck;
 
-namespace SignalRouter.ReferenceAdapter
+namespace UnityKits.SignalRouter.ReferenceAdapter
 {
     public sealed class ReferenceTckHarnessFactory : ITckHarnessFactory
     {

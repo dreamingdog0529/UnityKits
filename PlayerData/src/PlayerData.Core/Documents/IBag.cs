@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using R3;
 
-namespace PlayerData.Documents;
+namespace UnityKits.PlayerData.Documents;
 
 public interface IBag<TKey, T>
     where TKey : notnull

@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
 
-namespace MasterSheet.Unity
+namespace UnityKits.MasterSheet.Unity
 {
     /// <summary>
     /// Holds the loaded master data database and loads it via Addressables. This is a plain class

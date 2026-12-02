@@ -1,4 +1,4 @@
-namespace DebugContracts
+namespace UnityKits.DebugContracts
 {
     public abstract class DialogControlBase : DebugControlBase
     {

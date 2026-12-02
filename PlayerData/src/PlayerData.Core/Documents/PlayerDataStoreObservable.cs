@@ -1,7 +1,7 @@
 using System;
 using R3;
 
-namespace PlayerData.Documents;
+namespace UnityKits.PlayerData.Documents;
 
 // 素の Subject<T> を Changed につなぐ形にはしない。Changed がストアの生存期間ずっと参照を持ち続け、ずっと外れなくなってしまうため
 internal sealed class PlayerDataStoreObservable<T>(IDoc<T> store, bool replayCurrent) : Observable<T>

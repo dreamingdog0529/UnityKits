@@ -1,0 +1,21 @@
+{
+    "name": "UnityKits.SceneScope.Unity",
+    "rootNamespace": "UnityKits.SceneScope",
+    "references": [
+        "VContainer",
+        "UniTask",
+        "UniTask.Addressables",
+        "Unity.Addressables",
+        "Unity.ResourceManager",
+        "UnityKits.SceneScope.Navigation"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

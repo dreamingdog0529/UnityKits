@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DebugContracts
+namespace UnityKits.DebugContracts
 {
     public sealed class DebugEntityPosition
     {

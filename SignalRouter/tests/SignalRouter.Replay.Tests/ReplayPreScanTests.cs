@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Immutable;
 using NUnit.Framework;
-using SignalRouter.Codec.Recording;
-using SignalRouter.Comparison;
-using SignalRouter.Contracts;
+using UnityKits.SignalRouter.Codec.Recording;
+using UnityKits.SignalRouter.Comparison;
+using UnityKits.SignalRouter.Contracts;
 
-namespace SignalRouter.Replay.Tests;
+namespace UnityKits.SignalRouter.Replay.Tests;
 
 public sealed class ReplayPreScanTests
 {
@@ -248,7 +248,7 @@ public sealed class ReplayPreScanTests
     [Test]
     public void ATerminatedArtifactStopsAtItsFinalCheckpointComparison()
     {
-        var world = new ReplayArtifactWorld(externalMutationPolicy: SignalRouter.Recording.ExternalMutationPolicy.Terminate);
+        var world = new ReplayArtifactWorld(externalMutationPolicy: UnityKits.SignalRouter.Recording.ExternalMutationPolicy.Terminate);
         world.Open();
         world.ReportExternal("external-effect");
         var artifact = world.Artifact();

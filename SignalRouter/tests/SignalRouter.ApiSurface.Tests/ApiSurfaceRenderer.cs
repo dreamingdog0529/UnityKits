@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 
-namespace SignalRouter.ApiSurface.Tests;
+namespace UnityKits.SignalRouter.ApiSurface.Tests;
 
 internal static class ApiSurfaceRenderer
 {
