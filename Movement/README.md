@@ -18,7 +18,7 @@
 UPM で入れる。
 
 ```json
-"com.dreamingdog0529.movement": "https://github.com/dreamingdog0529/UnityKits.git?path=/Movement/src/Movement.Unity/Assets/UnityKits.Movement"
+"com.dreamingdog0529.movement": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Movement"
 ```
 
 依存は R3 1.3.1 のみ。Input System がある環境では入力アダプタが、Box3D のパッケージがある環境では Box3D アダプタが、それぞれ自動で有効になる。

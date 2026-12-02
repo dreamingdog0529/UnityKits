@@ -20,7 +20,7 @@
 UPM で入れる。
 
 ```json
-"com.dreamingdog0529.debug-contracts": "https://github.com/dreamingdog0529/UnityKits.git?path=/DebugContracts/src/DebugContracts.Unity/Assets/DebugContracts.Unity"
+"com.dreamingdog0529.debug-contracts": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/DebugContracts.Unity"
 ```
 
 System.Text.Json 8.0.5 と Microsoft.Extensions.Logging.Abstractions 8.0.0 を、プロジェクトを開く前に NuGetForUnity で復元しておく必要がある。

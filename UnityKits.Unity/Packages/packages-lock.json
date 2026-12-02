@@ -17,7 +17,7 @@
       "hash": "a77a1b4a89824fb6df293099de3060daf2a432c1"
     },
     "com.dreamingdog0529.assets": {
-      "version": "file:../../Assets/src/Assets.Unity/Assets/UnityKits.Assets",
+      "version": "file:../../Packages/UnityKits.Assets",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -26,7 +26,7 @@
       }
     },
     "com.dreamingdog0529.audio": {
-      "version": "file:../../Audio/src/Audio.Unity/Assets/UnityKits.Audio",
+      "version": "file:../../Packages/UnityKits.Audio",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -36,19 +36,19 @@
       }
     },
     "com.dreamingdog0529.debug-contracts": {
-      "version": "file:../../DebugContracts/src/DebugContracts.Unity/Assets/DebugContracts.Unity",
+      "version": "file:../../Packages/DebugContracts.Unity",
       "depth": 0,
       "source": "local",
       "dependencies": {}
     },
     "com.dreamingdog0529.easechain": {
-      "version": "file:../../EaseChain/src/EaseChain.Unity/Assets/EaseChain.Unity",
+      "version": "file:../../Packages/EaseChain.Unity",
       "depth": 0,
       "source": "local",
       "dependencies": {}
     },
     "com.dreamingdog0529.foundation": {
-      "version": "file:../../Foundation/src/Foundation.Unity/Assets/Foundation",
+      "version": "file:../../Packages/Foundation",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -59,7 +59,7 @@
       }
     },
     "com.dreamingdog0529.input": {
-      "version": "file:../../Input/src/Input.Unity/Assets/UnityKits.Input",
+      "version": "file:../../Packages/UnityKits.Input",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -68,7 +68,7 @@
       }
     },
     "com.dreamingdog0529.logging": {
-      "version": "file:../../Logging/src/Logging.Unity/Assets/Logging",
+      "version": "file:../../Packages/Logging",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -76,7 +76,7 @@
       }
     },
     "com.dreamingdog0529.mastersheet": {
-      "version": "file:../../MasterSheet/src/MasterSheet.Unity/Assets/MasterSheet.Unity",
+      "version": "file:../../Packages/MasterSheet.Unity",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -85,7 +85,7 @@
       }
     },
     "com.dreamingdog0529.movement": {
-      "version": "file:../../Movement/src/Movement.Unity/Assets/UnityKits.Movement",
+      "version": "file:../../Packages/UnityKits.Movement",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -93,7 +93,7 @@
       }
     },
     "com.dreamingdog0529.playerdata": {
-      "version": "file:../../PlayerData/src/PlayerData.Unity/Assets/PlayerData.Unity",
+      "version": "file:../../Packages/PlayerData.Unity",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -101,7 +101,7 @@
       }
     },
     "com.dreamingdog0529.playerdata.editor": {
-      "version": "file:../../PlayerData/src/PlayerData.Unity.Editor/Assets/PlayerData.Unity.Editor",
+      "version": "file:../../Packages/PlayerData.Unity.Editor",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -110,7 +110,7 @@
       }
     },
     "com.dreamingdog0529.refinedugui": {
-      "version": "file:../../RefinedUGUI/src/RefinedUGUI.Unity/Assets/RefinedUGUI",
+      "version": "file:../../Packages/RefinedUGUI",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -121,7 +121,7 @@
       }
     },
     "com.dreamingdog0529.scenescope": {
-      "version": "file:../../SceneScope/src/SceneScope.Unity/Assets/SceneScope.Unity",
+      "version": "file:../../Packages/SceneScope.Unity",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -131,7 +131,7 @@
       }
     },
     "com.dreamingdog0529.signalrouter.unity": {
-      "version": "file:../../SignalRouter/src/SignalRouter.Unity/Assets/SignalRouter.Adapter.Unity",
+      "version": "file:../../Packages/SignalRouter.Adapter.Unity",
       "depth": 0,
       "source": "local",
       "dependencies": {}

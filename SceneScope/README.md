@@ -13,7 +13,7 @@ Unity のシーン遷移をスタックで扱う小さなライブラリ。前�
 UPM で入れる。
 
 ```json
-"com.dreamingdog0529.scenescope": "https://github.com/dreamingdog0529/UnityKits.git?path=/SceneScope/src/SceneScope.Unity/Assets/SceneScope.Unity"
+"com.dreamingdog0529.scenescope": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/SceneScope.Unity"
 ```
 
 依存は UniTask、Addressables、VContainer。エディタ拡張として、SceneKey のプロパティドロワとシーン定数の自動生成が付く。

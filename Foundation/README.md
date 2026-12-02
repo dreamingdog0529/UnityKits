@@ -25,7 +25,7 @@ dotnet add package UnityKits.Foundation.Base
 Unity 側は UPM で入れる。
 
 ```json
-"com.dreamingdog0529.foundation": "https://github.com/dreamingdog0529/UnityKits.git?path=/Foundation/src/Foundation.Unity/Assets/Foundation"
+"com.dreamingdog0529.foundation": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/Foundation"
 ```
 
 ## .NET 側の部品

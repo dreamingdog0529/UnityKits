@@ -7,8 +7,8 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\Foundation.Unity\Assets\Foundation\Runtime\Base\Polyfills.cs" Link="Polyfills.cs" />
-    <Compile Include="..\Foundation.Unity\Assets\Foundation\Runtime\Base\Throw.cs" Link="Throw.cs" />
+    <Compile Include="..\..\..\Packages\Foundation\Runtime\Base\Polyfills.cs" Link="Polyfills.cs" />
+    <Compile Include="..\..\..\Packages\Foundation\Runtime\Base\Throw.cs" Link="Throw.cs" />
   </ItemGroup>
   <PropertyGroup>
     <PackageId>UnityKits.Foundation.Base</PackageId>

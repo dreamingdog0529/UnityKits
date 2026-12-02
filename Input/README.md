@@ -21,7 +21,7 @@ Unity の Input System に対して、キーバインドの変更を持続化す
 UPM で入れる。
 
 ```json
-"com.dreamingdog0529.input": "https://github.com/dreamingdog0529/UnityKits.git?path=/Input/src/Input.Unity/Assets/UnityKits.Input"
+"com.dreamingdog0529.input": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Input"
 ```
 
 依存は UniTask と Input System。アセンブリ UnityKits.Input は自動参照が無効なので、使う側の asmdef から参照を足す。ログは必須で、ILogger<InputConfigService> をコンストラクタで渡す。

@@ -73,11 +73,11 @@ for f in "${all_paths[@]}"; do
       mark EaseChain/EaseChain.slnx
       mark Foundation/Foundation.slnx
       ;;
-    SignalRouter/src/SignalRouter.Unity/Assets/SignalRouter.Adapter.Unity/*)
+    Packages/SignalRouter.Adapter.Unity/*)
       # Unity adapter changes still trigger a SignalRouter solution build
       mark SignalRouter/SignalRouter.slnx
       ;;
-    */src/*.Unity/*) ;;
+    Packages/*) ;;
     SignalRouter/*) mark SignalRouter/SignalRouter.slnx ;;
     PlayerData/*) mark PlayerData/PlayerData.slnx ;;
     MasterSheet/*) mark MasterSheet/MasterSheet.sln ;;
@@ -133,10 +133,10 @@ check_coverage() {
 }
 for f in "${cs_files[@]}"; do
   case "$f" in
-    SignalRouter/src/SignalRouter.Unity/Assets/SignalRouter.Adapter.Unity/*)
+    Packages/SignalRouter.Adapter.Unity/*)
       # Unity side sources are not built by the .NET solutions
       ;;
-    */src/*.Unity/*) ;;
+    Packages/*) ;;
     *) check_coverage "$f" "$(lib_of "$f")" ;;
   esac
 done

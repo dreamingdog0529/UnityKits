@@ -21,7 +21,7 @@ CLI は .NET ツールとして入れる。ツール名は signalrouter。
 Unity adapter は UPM で入れる。
 
 ```json
-"com.dreamingdog0529.signalrouter.unity": "https://github.com/dreamingdog0529/UnityKits.git?path=/SignalRouter/src/SignalRouter.Unity/Assets/SignalRouter.Adapter.Unity"
+"com.dreamingdog0529.signalrouter.unity": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/SignalRouter.Adapter.Unity"
 ```
 
 Unity 側のアセンブリはコアの DLL を precompiled 参照として期待する。UPM 側に依存宣言は無いので、NuGet 側で揃えた DLL をプロジェクトに置いておく必要がある。

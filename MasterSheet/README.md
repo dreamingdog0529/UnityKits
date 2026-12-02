@@ -19,7 +19,7 @@ dotnet run --project MasterSheet/samples/CsvQuickstart
 NuGet は `UnityKits.MasterSheet.Core` が必須で、使うストアに合わせて `UnityKits.MasterSheet.Csv` / `UnityKits.MasterSheet.GoogleSync` などを足す。Unity 連携は UPM で入れる。NuGet の DLL が先、UPM は後。
 
 ```json
-"com.dreamingdog0529.mastersheet": "https://github.com/dreamingdog0529/UnityKits.git?path=/MasterSheet/src/MasterSheet.Unity/Assets/MasterSheet.Unity"
+"com.dreamingdog0529.mastersheet": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/MasterSheet.Unity"
 ```
 
 NuGet の生成バージョンは 0.1.2。利用側が入れるバージョンはホストごとに異なり、M4U は Core と Csv の 0.1.0 を使っている。

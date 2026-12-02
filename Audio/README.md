@@ -37,7 +37,7 @@ using var subscription = service.SePlayed.Subscribe(clip =>
 UPM で入れる。
 
 ```json
-"com.dreamingdog0529.audio": "https://github.com/dreamingdog0529/UnityKits.git?path=/Audio/src/Audio.Unity/Assets/UnityKits.Audio"
+"com.dreamingdog0529.audio": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Audio"
 ```
 
 依存は R3、UniTask、Assets パッケージ。導入先では com.cysharp.r3 を入れておく。

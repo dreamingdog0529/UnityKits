@@ -21,7 +21,7 @@
 .NET では NuGet の `UnityKits.EaseChain.Core` を使う。UniTask で完了を待ちたい場合は `UnityKits.EaseChain.UniTask`、R3 は `UnityKits.EaseChain.R3`。Unity では UPM を足すだけ。Core の DLL は UPM 側に同梱されている。
 
 ```json
-"com.dreamingdog0529.easechain": "https://github.com/dreamingdog0529/UnityKits.git?path=/EaseChain/src/EaseChain.Unity/Assets/EaseChain.Unity"
+"com.dreamingdog0529.easechain": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/EaseChain.Unity"
 ```
 
 ## 主な型
