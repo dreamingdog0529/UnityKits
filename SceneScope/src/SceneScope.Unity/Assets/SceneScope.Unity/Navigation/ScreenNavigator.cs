@@ -462,7 +462,6 @@ namespace SceneScope.Navigation
                 switch (policy)
                 {
                     case LowerPresentationPolicy.Preserve:
-                    case LowerPresentationPolicy.Modal:
                         if (!entry.IsShown)
                             await ShowEntryAsync(entry, cancellationToken);
                         presentation.SetInputBoundary(true);

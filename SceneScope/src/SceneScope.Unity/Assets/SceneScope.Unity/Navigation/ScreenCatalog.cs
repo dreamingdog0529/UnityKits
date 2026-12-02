@@ -26,8 +26,6 @@ namespace SceneScope.Navigation
     {
         Preserve,
 
-        Modal,
-
         HideAndRetain,
 
         HideAndRelease,
