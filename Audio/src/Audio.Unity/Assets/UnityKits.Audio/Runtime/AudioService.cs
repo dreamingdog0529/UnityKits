@@ -8,7 +8,6 @@ using UnityEngine;
 
 namespace UnityKits.Audio
 {
-    /// <inheritdoc cref="IAudioService"/>
     public sealed class AudioService : IAudioService, IDisposable
     {
         private const int SePoolSize = 8;
@@ -58,10 +57,8 @@ namespace UnityKits.Audio
         public ReadOnlyReactiveProperty<bool> IsBgmPlaying => _isBgmPlaying;
         public Observable<AudioClip> SePlayed => _sePlayed;
 
-        /// <summary>テスト用：BGM 再生に使っているソース</summary>
         internal AudioSource BgmSource => _bgmSource;
 
-        /// <summary>テスト用：SE プールのソース一覧</summary>
         internal IReadOnlyList<AudioSource> SeSources => _seSources;
 
         public void SetBgmVolume(float volume)
@@ -102,7 +99,6 @@ namespace UnityKits.Audio
             if (string.IsNullOrEmpty(address))
                 throw new ArgumentException("Address must not be empty", nameof(address));
 
-            // 再生中と同じ BGM の指定は、再読み込みも再スタートもせず再生を継続する
             if (_bgmLease != null && _currentBgmAddress == address)
                 return;
 
@@ -115,7 +111,6 @@ namespace UnityKits.Audio
                 throw new ObjectDisposedException(nameof(AudioService));
             }
 
-            // 取得の待機中に別の切り替えや停止が入っていたら、この取得は古いので手放す
             if (version != _bgmRequestVersion)
             {
                 lease.Dispose();
@@ -172,7 +167,6 @@ namespace UnityKits.Audio
                 throw new ObjectDisposedException(nameof(AudioService));
             }
 
-            // 待機中に同じアドレスが読み込まれていた場合は、そちらを使い今回のリースは手放す
             if (_seLeases.TryGetValue(address, out var existing))
             {
                 lease.Dispose();

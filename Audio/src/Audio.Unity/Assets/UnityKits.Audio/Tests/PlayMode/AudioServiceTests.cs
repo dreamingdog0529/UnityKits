@@ -9,9 +9,6 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.Audio.Tests
 {
-    /// <summary>
-    /// オーディオサービスのテスト。実音声アセットは無いため、生成クリップで代替する。
-    /// </summary>
     public sealed class AudioServiceTests
     {
         private AudioService _service = null!;
@@ -35,6 +32,34 @@ namespace UnityKits.Audio.Tests
 
             Assert.That(_service.BgmVolume.CurrentValue, Is.EqualTo(0.4f));
             Assert.That(_service.BgmSource.volume, Is.EqualTo(0.4f));
+        }
+
+        [Test]
+        public void SetBgmVolume_ClampsToRange()
+        {
+            _service.SetBgmVolume(1.5f);
+            Assert.That(_service.BgmVolume.CurrentValue, Is.EqualTo(1f));
+
+            _service.SetBgmVolume(-0.5f);
+            Assert.That(_service.BgmVolume.CurrentValue, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void AudioTestTone_TailDecaysTowardSilence()
+        {
+            var clip = AudioTestTone.Create(440f, 0.25f);
+            var samples = new float[clip.samples];
+            clip.GetData(samples, 0);
+
+            var headMax = 0f;
+            for (var i = 0; i < samples.Length / 10; i++)
+                headMax = Mathf.Max(headMax, Mathf.Abs(samples[i]));
+            var tailMax = 0f;
+            for (var i = samples.Length - samples.Length / 10; i < samples.Length; i++)
+                tailMax = Mathf.Max(tailMax, Mathf.Abs(samples[i]));
+
+            Assert.That(tailMax, Is.LessThan(headMax * 0.2f));
+            Assert.That(Mathf.Abs(samples[samples.Length - 1]), Is.LessThan(0.01f));
         }
 
         [Test]

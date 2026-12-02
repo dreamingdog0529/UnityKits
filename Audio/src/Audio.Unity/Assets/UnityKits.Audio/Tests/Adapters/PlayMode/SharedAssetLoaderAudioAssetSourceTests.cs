@@ -11,9 +11,6 @@ using UnityKits.Audio.Adapters;
 
 namespace UnityKits.Audio.Tests
 {
-    /// <summary>
-    /// Assets 連携アダプタが、共有ローダのリースをクリップのリースへ正しく橋渡しすることを確かめる。
-    /// </summary>
     public class SharedAssetLoaderAudioAssetSourceTests
     {
         [UnityTest]

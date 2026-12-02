@@ -7,10 +7,6 @@ using UnityEngine;
 
 namespace UnityKits.Audio.Tests
 {
-    /// <summary>
-    /// アドレスごとに、即時成功・失敗・手動で完了させる保留、を選べるテスト用のクリップ供給源。
-    /// 非同期の失敗や競合の振る舞いを確かめるために使う。
-    /// </summary>
     public sealed class ControllableAudioAssetSource : IAudioAssetSource
     {
         private readonly Dictionary<string, UniTaskCompletionSource<IAudioClipLease>> _pending = new Dictionary<string, UniTaskCompletionSource<IAudioClipLease>>();
@@ -33,19 +29,16 @@ namespace UnityKits.Audio.Tests
             }
         }
 
-        /// <summary>指定したアドレスの取得を失敗させる</summary>
         public void FailOn(string address)
         {
             _failing.Add(address);
         }
 
-        /// <summary>指定したアドレスの取得を、Complete を呼ぶまで保留する</summary>
         public void PendOn(string address)
         {
             _pending[address] = new UniTaskCompletionSource<IAudioClipLease>();
         }
 
-        /// <summary>保留していた取得を成功で完了させる</summary>
         public void Complete(string address)
         {
             var completion = _pending[address];

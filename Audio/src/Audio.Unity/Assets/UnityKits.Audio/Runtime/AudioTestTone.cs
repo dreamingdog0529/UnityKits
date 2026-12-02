@@ -3,13 +3,8 @@ using UnityEngine;
 
 namespace UnityKits.Audio
 {
-    /// <summary>
-    /// テストや設定画面の音量確認に使う、生成トーンクリップのファクトリ。
-    /// 実音声アセットが無い場面でも音声まわりの動作を確認できるようにするためのもの。
-    /// </summary>
     public static class AudioTestTone
     {
-        /// <summary>サイン波の短いトーンを生成する。末尾で減衰させ、クリックノイズを避ける</summary>
         public static AudioClip Create(float frequency = 880f, float durationSeconds = 0.25f, string name = "TestTone")
         {
             const int sampleRate = 44100;

@@ -1,15 +1,15 @@
 #nullable enable
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace UnityKits.Audio.Tests
 {
-    /// <summary>
-    /// アドレス経由の BGM 切り替えで、失敗・競合・破棄が割り込んだときの振る舞いを確かめる。
-    /// </summary>
     public class AudioOrderingTests
     {
         private ControllableAudioAssetSource _source = null!;
@@ -26,6 +26,85 @@ namespace UnityKits.Audio.Tests
         public void TearDown()
         {
             _service.Dispose();
+        }
+
+        [UnityTest]
+        public IEnumerator ConcurrentSeAcquire_SameAddress_KeepsOneLease()
+        {
+            var source = new PerCallPendingSource();
+            var service = new AudioService(source);
+            try
+            {
+                var first = service.PlaySeAsync("se-x");
+                var second = service.PlaySeAsync("se-x");
+                source.CompleteAll();
+                yield return first.ToCoroutine();
+                yield return second.ToCoroutine();
+
+                Assert.That(source.AcquireCount, Is.EqualTo(2));
+                Assert.That(source.ReleasedCount, Is.EqualTo(1));
+
+                yield return service.PlaySeAsync("se-x").ToCoroutine();
+                Assert.That(source.AcquireCount, Is.EqualTo(2));
+            }
+            finally
+            {
+                service.Dispose();
+            }
+            Assert.That(source.ReleasedCount, Is.EqualTo(2));
+        }
+
+        private sealed class PerCallPendingSource : IAudioAssetSource
+        {
+            private readonly List<UniTaskCompletionSource<IAudioClipLease>> _pending = new List<UniTaskCompletionSource<IAudioClipLease>>();
+
+            public int AcquireCount { get; private set; }
+            public int ReleasedCount { get; private set; }
+
+            public UniTask<IAudioClipLease> AcquireAsync(string address, CancellationToken cancellation = default)
+            {
+                AcquireCount++;
+                var completion = new UniTaskCompletionSource<IAudioClipLease>();
+                _pending.Add(completion);
+                return completion.Task;
+            }
+
+            public void CompleteAll()
+            {
+                foreach (var completion in _pending)
+                    completion.TrySetResult(new Lease(this));
+                _pending.Clear();
+            }
+
+            private sealed class Lease : IAudioClipLease
+            {
+                private readonly PerCallPendingSource _owner;
+                private AudioClip? _clip;
+
+                public Lease(PerCallPendingSource owner)
+                {
+                    _owner = owner;
+                    _clip = AudioTestTone.Create(440f, 0.5f, "se-x");
+                }
+
+                public AudioClip Clip
+                {
+                    get
+                    {
+                        if (_clip is not { } clip)
+                            throw new ObjectDisposedException(nameof(Lease));
+                        return clip;
+                    }
+                }
+
+                public void Dispose()
+                {
+                    if (_clip == null)
+                        return;
+                    _clip = null;
+                    _owner.ReleasedCount++;
+                }
+            }
         }
 
         [UnityTest]

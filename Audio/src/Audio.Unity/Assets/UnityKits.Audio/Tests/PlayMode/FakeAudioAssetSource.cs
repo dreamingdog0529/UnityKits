@@ -7,10 +7,6 @@ using UnityEngine;
 
 namespace UnityKits.Audio.Tests
 {
-    /// <summary>
-    /// アドレスごとにテストトーンのクリップを返す、テスト用のクリップ供給源。
-    /// 取得と解放の回数を数え、解放されたクリップは破棄する。
-    /// </summary>
     public sealed class FakeAudioAssetSource : IAudioAssetSource
     {
         private readonly List<FakeLease> _leases = new List<FakeLease>();

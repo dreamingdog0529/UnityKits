@@ -6,9 +6,6 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.Audio.Tests
 {
-    /// <summary>
-    /// アドレス経由の再生が、取得元へのリースの借り方を正しく行うことを確かめる。
-    /// </summary>
     public class AudioAddressTests
     {
         private FakeAudioAssetSource _source = null!;

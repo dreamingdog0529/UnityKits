@@ -7,10 +7,6 @@ using UnityKits.Assets;
 
 namespace UnityKits.Audio.Adapters
 {
-    /// <summary>
-    /// Assets パッケージの共有ローダを <see cref="IAudioAssetSource"/> として使うためのアダプタ。
-    /// Assets パッケージが無い環境では、このアセンブリ自体が有効にならない。
-    /// </summary>
     public sealed class SharedAssetLoaderAudioAssetSource : IAudioAssetSource
     {
         private readonly ISharedAssetLoader _loader;
