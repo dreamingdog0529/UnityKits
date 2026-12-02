@@ -59,7 +59,7 @@ public sealed class SaveSession : ISaveSession
         if (initialValueFactory is null)
             throw new ArgumentNullException(nameof(initialValueFactory));
 
-        var store = new DocumentStore<T>(initialValueFactory, OnMutated);
+        var store = new DocStore<T>(initialValueFactory, OnMutated);
         var participant = new DocumentParticipant<T>(key, store);
         lock (_gate)
         {
@@ -78,7 +78,7 @@ public sealed class SaveSession : ISaveSession
         if (keySelector is null)
             throw new ArgumentNullException(nameof(keySelector));
 
-        var store = new KeyedDocumentStore<TKey, T>(keySelector, OnMutated);
+        var store = new BagStore<TKey, T>(keySelector, OnMutated);
         var participant = new CollectionParticipant<TKey, T>(key, store);
         lock (_gate)
         {
@@ -468,10 +468,10 @@ public sealed class SaveSession : ISaveSession
     private sealed class DocumentParticipant<T> : ISessionParticipant
         where T : class
     {
-        private readonly DocumentStore<T> _store;
+        private readonly DocStore<T> _store;
         private byte[]? _cachedBytes;
 
-        public DocumentParticipant(string key, DocumentStore<T> store)
+        public DocumentParticipant(string key, DocStore<T> store)
         {
             Key = key;
             _store = store;
@@ -535,10 +535,10 @@ public sealed class SaveSession : ISaveSession
         where TKey : notnull
         where T : class
     {
-        private readonly KeyedDocumentStore<TKey, T> _store;
+        private readonly BagStore<TKey, T> _store;
         private byte[]? _cachedBytes;
 
-        public CollectionParticipant(string key, KeyedDocumentStore<TKey, T> store)
+        public CollectionParticipant(string key, BagStore<TKey, T> store)
         {
             Key = key;
             _store = store;

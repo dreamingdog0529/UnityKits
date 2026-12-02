@@ -1,4 +1,5 @@
 using System;
+using R3;
 
 namespace PlayerData.Documents;
 
@@ -13,5 +14,5 @@ public interface IDoc<T>
 
     T Replace(T value);
 
-    event Action<DocChange<T>>? Changed;
+    Observable<DocChange<T>> Changed { get; }
 }

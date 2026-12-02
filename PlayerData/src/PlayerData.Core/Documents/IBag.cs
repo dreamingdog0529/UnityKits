@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using R3;
 
 namespace PlayerData.Documents;
 
@@ -37,5 +38,5 @@ public interface IBag<TKey, T>
 
     void Clear();
 
-    event Action<BagChange<TKey, T>>? Changed;
+    Observable<BagChange<TKey, T>> Changed { get; }
 }

@@ -5,7 +5,7 @@ using MessagePack.Resolvers;
 
 namespace MasterSheet.Core;
 
-public static class MasterDataResolverSetup
+internal static class MasterDataResolverSetup
 {
     static int _registered;
 

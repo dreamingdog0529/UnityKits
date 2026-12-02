@@ -87,7 +87,7 @@ namespace SignalRouter.Kernel
                 var added = new Retained(entry, blobBytes);
                 _retained.Add(added);
                 _retainedBytes += blobBytes;
-                while (_retained.Count > _options.TimelineRetentionEntries || _retainedBytes > _options.TimelineRetentionBytes)
+                while (_retained.Count > _options.Limits.TimelineRetentionEntries || _retainedBytes > _options.Limits.TimelineRetentionBytes)
                 {
                     EvictOldestLocked();
                     if (_retained.Count == 0)

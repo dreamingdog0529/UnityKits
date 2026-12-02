@@ -4,7 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Google.Apis.Sheets.v4.Data;
 using MasterSheet.Core;
-using MasterSheet.GoogleDrive;
+using MasterSheet.GoogleSync;
 
 namespace MasterSheet.GoogleSync;
 
@@ -67,7 +67,7 @@ public static class MasterSheetTemplateGenerator
 
     static async Task<ISheetsService> ResolveSheetsAsync(GoogleAuthOptions authOptions, CancellationToken cancellationToken)
     {
-        var service = await GoogleSheetsAuth.GetOrCreateSharedAsync(authOptions, cancellationToken).ConfigureAwait(false);
+        var service = await new GoogleAuthenticator(authOptions).GetOrCreateSharedSheetsServiceAsync(cancellationToken).ConfigureAwait(false);
         return new GoogleSheetsServiceAdapter(service);
     }
 }

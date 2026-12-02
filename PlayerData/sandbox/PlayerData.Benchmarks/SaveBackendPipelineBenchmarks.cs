@@ -20,9 +20,7 @@ public class SaveBackendPipelineBenchmarks : IDisposable
     private const int DocumentCount = 4;
     private const int PayloadSize = 4096;
 
-    private ObfuscatedSaveBackend _obfuscatedWrite = null!;
     private EncryptedSaveBackend _encryptedWrite = null!;
-    private ObfuscatedSaveBackend _obfuscatedRead = null!;
     private EncryptedSaveBackend _encryptedRead = null!;
     private SaveBundle _plainBundle = null!;
 
@@ -44,12 +42,7 @@ public class SaveBackendPipelineBenchmarks : IDisposable
         for (var i = 0; i < key.Length; i++)
             key[i] = (byte)(i * 7 + 3);
 
-        _obfuscatedWrite = new ObfuscatedSaveBackend(new NullSaveBackend());
         _encryptedWrite = new EncryptedSaveBackend(new NullSaveBackend(), key);
-
-        var obfuscatedCapture = new CaptureSaveBackend();
-        new ObfuscatedSaveBackend(obfuscatedCapture).WriteAsync(_plainBundle).AsTask().GetAwaiter().GetResult();
-        _obfuscatedRead = new ObfuscatedSaveBackend(new FreshCloneReadBackend(obfuscatedCapture.Bundle!));
 
         var encryptedCapture = new CaptureSaveBackend();
         using (var protector = new EncryptedSaveBackend(encryptedCapture, key))
@@ -60,18 +53,6 @@ public class SaveBackendPipelineBenchmarks : IDisposable
     // BenchmarkDotNet はベンチマークインスタンスの Dispose を呼ばないため、後片付けは GlobalCleanup から行う
     [GlobalCleanup]
     public void GlobalCleanup() => Dispose();
-
-    [Benchmark(Baseline = true)]
-    public async Task Obfuscated_WriteAsync()
-    {
-        await _obfuscatedWrite.WriteAsync(_plainBundle);
-    }
-
-    [Benchmark]
-    public async Task<SaveBundle?> Obfuscated_ReadAsync()
-    {
-        return await _obfuscatedRead.ReadAsync();
-    }
 
     [Benchmark]
     public async Task Encrypted_WriteAsync()

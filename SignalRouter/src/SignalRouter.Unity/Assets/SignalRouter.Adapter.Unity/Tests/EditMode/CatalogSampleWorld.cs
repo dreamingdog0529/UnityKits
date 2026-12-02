@@ -98,7 +98,7 @@ namespace SignalRouter.Adapter.Unity.Tests
         }
     }
 
-    public sealed class CatalogSampleWorldInstance : IGatewayWorld
+    public sealed class CatalogSampleWorldInstance
     {
         public static readonly IReadOnlyList<ManifestEntry> DefaultManifest = new[] { new ManifestEntry("build", FieldValue.Of("sample-build-1")), new ManifestEntry("data-version", FieldValue.Of(3L)) };
 

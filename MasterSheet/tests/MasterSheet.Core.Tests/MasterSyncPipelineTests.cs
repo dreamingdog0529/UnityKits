@@ -25,7 +25,7 @@ public class MasterSyncPipelineTests
 
         var registry = MasterRegistry.CreateBuilder().Add(SampleMasterSheet.CreateBinding((builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Build();
 
-        var pipeline = new MasterSyncPipeline(store, () => new DatabaseBuilder());
+        var pipeline = new MasterSyncPipeline(store, () => new DatabaseBuilder(), MasterMemoryResolver.Instance);
         var result = await pipeline.PullAndBuildAsync(registry);
 
         Assert.That(result.IsValid, Is.True);
@@ -52,7 +52,7 @@ public class MasterSyncPipelineTests
 
         var registry = MasterRegistry.CreateBuilder().Add(SampleMasterSheet.CreateBinding((builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Build();
 
-        var pipeline = new MasterSyncPipeline(store, () => new DatabaseBuilder());
+        var pipeline = new MasterSyncPipeline(store, () => new DatabaseBuilder(), MasterMemoryResolver.Instance);
         var result = await pipeline.PullAndBuildAsync(registry);
 
         Assert.That(result.IsValid, Is.False);
@@ -87,7 +87,7 @@ public class MasterSyncPipelineTests
 
         var registry = MasterRegistry.CreateBuilder().Add(MasterTableBinding.CreateWithReflection<RefParentMaster>(null, (builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Add(MasterTableBinding.CreateWithReflection<RefChildMaster>(null, (builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Build();
 
-        var pipeline = new MasterSyncPipeline(store, () => new DatabaseBuilder());
+        var pipeline = new MasterSyncPipeline(store, () => new DatabaseBuilder(), MasterMemoryResolver.Instance);
         var result = await pipeline.PullAndBuildAsync(registry);
 
         Assert.That(result.IsValid, Is.False);

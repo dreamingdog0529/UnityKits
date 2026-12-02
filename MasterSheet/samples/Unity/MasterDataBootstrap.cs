@@ -16,12 +16,11 @@ public sealed class MasterDataBootstrap : MonoBehaviour
 
     async void Start()
     {
-        MasterDataResolverSetup.EnsureRegisteredResolvers(MasterMemoryResolver.Instance);
+        MasterSyncPipeline.RegisterResolvers(MasterMemoryResolver.Instance);
 
-        provider = new MasterDataProvider<MemoryDatabase>();
-        var initializer = new MasterDataInitializer<MemoryDatabase>(provider, runtimeSettings, bytes => new MemoryDatabase(bytes));
+        provider = new MasterDataProvider<MemoryDatabase>(runtimeSettings, bytes => new MemoryDatabase(bytes));
 
-        await initializer.LoadAsync(destroyCancellationToken);
+        await provider.LoadAsync(destroyCancellationToken);
 
         Debug.Log($"Master data loaded. Address={runtimeSettings.Address}");
     }

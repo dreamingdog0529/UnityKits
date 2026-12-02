@@ -6,6 +6,7 @@ using PlayerData;
 using PlayerData.Persistence;
 using PlayerData.Sessions;
 using PlayerData.Validation;
+using R3;
 using Sample;
 
 namespace PlayerData.SourceGenerator.IntegrationTests;
@@ -81,7 +82,7 @@ public class GeneratedServiceRoundtripTests
     {
         var save = new GameSave(new DirectorySaveBackend(_directory));
         var changes = 0;
-        save.Profile.Changed += _ => changes++;
+        save.Profile.Changed.Subscribe(_ => changes++);
 
         using (save.SuppressNotifications())
         {

@@ -118,11 +118,11 @@ namespace SignalRouter.Kernel
             _mailbox = new Mailbox(options);
             _nodeStore = new NodeStore(incarnation);
             _sourceTable = new SourceSlotTable();
-            _recoveryIndex = new RecoveryIndex(options.RecoveryIndexPendingCapacity, options.RecoveryIndexTerminalCapacity, options.RecoveryIndexTerminalRetentionLogicalTime);
+            _recoveryIndex = new RecoveryIndex(options.Limits.RecoveryIndexPendingCapacity, options.Limits.RecoveryIndexTerminalCapacity, options.Limits.RecoveryIndexTerminalRetentionLogicalTime);
             _statusBoard = new StatusBoard();
-            _trace = new KernelTraceRing(options.TraceRingCapacity, options.TraceRingByteCapacity);
+            _trace = new KernelTraceRing(options.Limits.TraceRingCapacity, options.Limits.TraceRingByteCapacity);
             _kernelView = new ViewContractRef(new ViewContractId(KernelViewId), new ContractVersion(1, 0));
-            _stateStore = new StateStore(options.StateStoreMaxBlobBytes, options.StateStoreMaxTotalBytes);
+            _stateStore = new StateStore(options.Limits.StateStoreMaxBlobBytes, options.Limits.StateStoreMaxTotalBytes);
             _timeline = new TimelineIndex(_stateStore, options);
             Bootstrap = new BootstrapRegistry(this);
             Registry = new NodeRegistryFacade(this);
@@ -189,8 +189,8 @@ namespace SignalRouter.Kernel
 
                 CheckMonotonic();
                 _currentLogicalNow = budget.LogicalNow.Value;
-                _pumpObservationBytesRemaining = _options.ObservationBudgetBytes;
-                _pumpObservationNodesRemaining = _options.ObservationBudgetNodes;
+                _pumpObservationBytesRemaining = _options.Limits.ObservationBudgetBytes;
+                _pumpObservationNodesRemaining = _options.Limits.ObservationBudgetNodes;
                 _deferredSnapshotServed = false;
 
                 if (!_tornDown)
@@ -671,7 +671,7 @@ namespace SignalRouter.Kernel
             var commitments = ValueArray<ContinuationCommitment>.Empty;
             if (continuations.Count > 0)
             {
-                var overLimit = continuations.Count > _options.MaxContinuationsPerParent;
+                var overLimit = continuations.Count > _options.Limits.MaxContinuationsPerParent;
                 if (overLimit || !TryComputeCommitments(interaction, continuations, out commitments))
                 {
                     Emit(EventKind.TerminalCommitted, EventCausation.OfRequest(interaction.Request), request: interaction.Request, detailCode: overLimit ? "ContinuationLimitExceeded" : "ContinuationCommitmentFailed");
@@ -887,16 +887,16 @@ namespace SignalRouter.Kernel
                 return;
             }
 
-            if (_pinnedSnapshots.Count + _deferredSnapshots.Count >= _options.MaxPinnedSnapshots)
+            if (_pinnedSnapshots.Count + _deferredSnapshots.Count >= _options.Limits.MaxPinnedSnapshots)
             {
                 message.Observer.OnRefused(message.Operation, "CapacityExhausted");
                 return;
             }
 
             var effective = string.Equals(message.Scope, descriptor.Scope, StringComparison.Ordinal) ? descriptor : new ViewContractDescriptor(descriptor.Contract, descriptor.Family, message.Scope, descriptor.MaxNodes, descriptor.MaxFieldBytes, descriptor.IncludeKeylessNodes);
-            var budget = new ObservationBudget(Math.Min(_pumpObservationBytesRemaining, _options.MaxMaterializationBytes), Math.Min(_pumpObservationNodesRemaining, _options.MaxMaterializationNodes));
-            var partialBudget = _pumpObservationBytesRemaining < _options.ObservationBudgetBytes || _pumpObservationNodesRemaining < _options.ObservationBudgetNodes;
-            var result = ObservationProjector.Materialize(_nodeStore, _sourceTable, effective, domain, _currentLogicalNow, budget, _options.MaxObservationFieldBytes, _options.MaxCompletenessEntries, _projectionScratch);
+            var budget = new ObservationBudget(Math.Min(_pumpObservationBytesRemaining, _options.Limits.MaxMaterializationBytes), Math.Min(_pumpObservationNodesRemaining, _options.Limits.MaxMaterializationNodes));
+            var partialBudget = _pumpObservationBytesRemaining < _options.Limits.ObservationBudgetBytes || _pumpObservationNodesRemaining < _options.Limits.ObservationBudgetNodes;
+            var result = ObservationProjector.Materialize(_nodeStore, _sourceTable, effective, domain, _currentLogicalNow, budget, _options.Limits.MaxObservationFieldBytes, _options.Limits.MaxCompletenessEntries, _projectionScratch);
             if (result.Truncated && partialBudget)
             {
                 _deferredSnapshots.Enqueue(message);
@@ -946,14 +946,14 @@ namespace SignalRouter.Kernel
 
         private RecordMaterialization MaterializeRecord(ViewContractDescriptor descriptor, ObservationBudget budget, out ProjectionResult projection)
         {
-            projection = ObservationProjector.Materialize(_nodeStore, _sourceTable, descriptor, _options.RecordDomain, _currentLogicalNow, budget, _options.MaxObservationFieldBytes, _options.MaxCompletenessEntries, _projectionScratch);
+            projection = ObservationProjector.Materialize(_nodeStore, _sourceTable, descriptor, _options.RecordDomain, _currentLogicalNow, budget, _options.Limits.MaxObservationFieldBytes, _options.Limits.MaxCompletenessEntries, _projectionScratch);
             var canonical = _options.CanonicalStateCodec!.Encode(projection.Materialization);
             return new RecordMaterialization(new ObservationSnapshot(projection.Materialization.Basis, canonical.Id, projection.Materialization.Completeness), projection.Materialization, canonical);
         }
 
-        private ObservationBudget MaterializationCeiling() => new ObservationBudget(_options.MaxMaterializationBytes, _options.MaxMaterializationNodes);
+        private ObservationBudget MaterializationCeiling() => new ObservationBudget(_options.Limits.MaxMaterializationBytes, _options.Limits.MaxMaterializationNodes);
 
-        private ViewContractDescriptor KernelRecordDescriptor() => new ViewContractDescriptor(_kernelView, ViewFamily.Record, ViewContractDescriptor.RootScope, _options.MaxMaterializationNodes, _options.MaxObservationFieldBytes, includeKeylessNodes: false);
+        private ViewContractDescriptor KernelRecordDescriptor() => new ViewContractDescriptor(_kernelView, ViewFamily.Record, ViewContractDescriptor.RootScope, _options.Limits.MaxMaterializationNodes, _options.Limits.MaxObservationFieldBytes, includeKeylessNodes: false);
 
         private ViewContractDescriptor AfterBasisDescriptor()
         {
@@ -1024,7 +1024,7 @@ namespace SignalRouter.Kernel
             ProjectionResult projection;
             try
             {
-                materialization = MaterializeRecord(KernelRecordDescriptor(), new ObservationBudget(Math.Min(_pumpObservationBytesRemaining, _options.MaxMaterializationBytes), Math.Min(_pumpObservationNodesRemaining, _options.MaxMaterializationNodes)), out projection);
+                materialization = MaterializeRecord(KernelRecordDescriptor(), new ObservationBudget(Math.Min(_pumpObservationBytesRemaining, _options.Limits.MaxMaterializationBytes), Math.Min(_pumpObservationNodesRemaining, _options.Limits.MaxMaterializationNodes)), out projection);
             }
             catch (Exception ex)
             {
@@ -1274,7 +1274,7 @@ namespace SignalRouter.Kernel
 
         private void ProcessArmWait(ArmWaitMessage message)
         {
-            if (_waits.Count >= _options.MaxArmedWaits || !_predicateContracts.TryGetValue(message.Predicate, out var definition) || !_options.TryResolveDomain(message.Principal, out var domain))
+            if (_waits.Count >= _options.Limits.MaxArmedWaits || !_predicateContracts.TryGetValue(message.Predicate, out var definition) || !_options.TryResolveDomain(message.Principal, out var domain))
             {
                 message.Observer.OnResolved(message.Operation, PredicateResolution.Faulted);
                 return;
@@ -1998,11 +1998,11 @@ namespace SignalRouter.Kernel
             // カーネルの生の記述子は1回だけ作り、すべての評価の読み取りで使い回す。パラメーターはオプションだけにする
             var record = domain.Equals(_options.RecordDomain);
             var descriptor = record ? _kernelRawRecordView ??= BuildKernelRawView(ViewFamily.Record) : _kernelRawAgentView ??= BuildKernelRawView(ViewFamily.Agent);
-            var result = ObservationProjector.Materialize(_nodeStore, _sourceTable, descriptor, domain, _currentLogicalNow, new ObservationBudget(_options.MaxMaterializationBytes, _options.MaxMaterializationNodes), _options.MaxObservationFieldBytes, _options.MaxCompletenessEntries, _projectionScratch);
+            var result = ObservationProjector.Materialize(_nodeStore, _sourceTable, descriptor, domain, _currentLogicalNow, new ObservationBudget(_options.Limits.MaxMaterializationBytes, _options.Limits.MaxMaterializationNodes), _options.Limits.MaxObservationFieldBytes, _options.Limits.MaxCompletenessEntries, _projectionScratch);
             return new MaterializationLookup(result.Materialization);
         }
 
-        private ViewContractDescriptor BuildKernelRawView(ViewFamily family) => new ViewContractDescriptor(_kernelView, family, ViewContractDescriptor.RootScope, _options.MaxMaterializationNodes, _options.MaxObservationFieldBytes, includeKeylessNodes: false);
+        private ViewContractDescriptor BuildKernelRawView(ViewFamily family) => new ViewContractDescriptor(_kernelView, family, ViewContractDescriptor.RootScope, _options.Limits.MaxMaterializationNodes, _options.Limits.MaxObservationFieldBytes, includeKeylessNodes: false);
 
         private void PublishStatus()
         {
@@ -2231,7 +2231,7 @@ namespace SignalRouter.Kernel
                     throw new ArgumentException("The kernel-raw identifier family is reserved (observation-state.md 1).", nameof(descriptor));
                 }
 
-                if (_runtime._viewContracts.Count >= _runtime._options.MaxRegisteredViewContracts)
+                if (_runtime._viewContracts.Count >= _runtime._options.Limits.MaxRegisteredViewContracts)
                 {
                     throw new ArgumentException("Registered view contracts are at capacity.", nameof(descriptor));
                 }
@@ -2257,7 +2257,7 @@ namespace SignalRouter.Kernel
                     throw new ArgumentNullException(nameof(definition));
                 }
 
-                if (_runtime._predicateContracts.Count >= _runtime._options.MaxRegisteredPredicateContracts)
+                if (_runtime._predicateContracts.Count >= _runtime._options.Limits.MaxRegisteredPredicateContracts)
                 {
                     throw new ArgumentException("Registered predicate contracts are at capacity.", nameof(contract));
                 }

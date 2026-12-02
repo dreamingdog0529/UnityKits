@@ -13,7 +13,6 @@
     <Project Path="src/Replay/SignalRouter.Replay.csproj" />
     <Project Path="src/ReferenceAdapter/SignalRouter.ReferenceAdapter.csproj" />
     <Project Path="src/SignalRouter.Cli/SignalRouter.Cli.csproj" />
-    <Project Path="src/SignalRouter.SandboxHost/SignalRouter.SandboxHost.csproj" />
     <Project Path="src/Tck/SignalRouter.Tck.csproj" />
   </Folder>
   <Folder Name="/src/AdapterSdk/" />

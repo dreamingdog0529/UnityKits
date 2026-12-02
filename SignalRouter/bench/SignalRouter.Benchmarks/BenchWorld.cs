@@ -89,7 +89,7 @@ public sealed class BenchWorld
 
     public static BenchWorld Create(int nodeCount, bool withCodec)
     {
-        var options = new KernelOptions(new FixedClock(), new byte[] { 1, 2, 3, 4 }, ValueArray<PrincipalDomainBinding>.From(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, RecordDomain) }), RecordDomain, observationBudgetBytes: 8 * 1024 * 1024, observationBudgetNodes: 4096, maxMaterializationNodes: 4096, maxMaterializationBytes: 8 * 1024 * 1024, canonicalStateCodec: withCodec ? new CanonicalStateCodec() : null);
+        var options = new KernelOptions(new FixedClock(), new byte[] { 1, 2, 3, 4 }, ValueArray<PrincipalDomainBinding>.From(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, RecordDomain) }), RecordDomain, canonicalStateCodec: withCodec ? new CanonicalStateCodec() : null);
         var runtime = new KernelRuntime(new RuntimeIncarnationId("bench-incarnation"), options);
 
         runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(Invoke, ArgumentSchema.Empty, precondition: null, Applied, postcondition: null));

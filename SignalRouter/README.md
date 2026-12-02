@@ -117,7 +117,6 @@ bootstrap.RegisterCapabilityContract(UiCapabilities.CloseDescriptor());
 bootstrap.RegisterNode(new NodeRegistration(buttonKey, NodeRole.Button, parent: null, attributes, capabilities, exposurePolicy));
 ```
 
-UI 用のケイパビリティは UiCapabilities に定義されており、呼び出しと値の設定と閉じる操作の3つ。CLI から操作したい場合は GatewayHost でゲートウェイを立て、接続ファイル経由で CLI につなぐ。
 
 現時点でゲームへの組み込み実例は無く、Unity 側の使い方の実例はパッケージ内のサンプルとテストになる。
 
@@ -136,4 +135,3 @@ UI 用のケイパビリティは UiCapabilities に定義されており、呼�
 - KernelOptions に渡す単調時計、秘匿用の鍵、主体とドメインの対応、記録用ドメインを用意する
 - INodeSource と IIngressSource と IEffectExecutor を実装し、起動時の登録と効果の実行を担う
 - 記録の成果物の置き場として IArtifactStore を用意する。Unity アダプタでは、証拠の調整役を渡さなければメモリ上の置き場が使われ、その場合は記録は永続化されない
-- CLI から操作する場合は IGatewayWorld を実装して GatewayHost を立てる。接続ファイルとトークンの発行はゲートウェイ側が行う

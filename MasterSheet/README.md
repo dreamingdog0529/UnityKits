@@ -60,7 +60,7 @@ public record ItemMaster
 
 - IMasterSheetStore — ストアの受け口。EnsureTemplateAsync と DownloadAsync を持つ
 - CsvMasterSheetStore — CSV のストア。テーブルごとに <TableName>.csv の1ファイルを持つ
-- GoogleSheetsStore / GoogleMasterWorkspace — Google Sheets 側のストアとワークスペース。MasterSheet.GoogleSync と MasterSheet.GoogleDrive が担う
+- GoogleSheetsStore / GoogleMasterWorkspace — Google Sheets 側のストアとワークスペース。MasterSheet.GoogleSync と MasterSheet.GoogleSync が担う
 - MasterRegistry / MasterRegistryBuilder — 取り込み対象テーブルの登録
 - MasterSyncPipeline — ストアから引いて検証し、バイナリまで作る同期処理。PullAndBuildAsync が入口で、結果は MasterBuildResult
 - ValidationReport / ValidationProblem — 検証の結果と、個別の問題

@@ -96,8 +96,9 @@ public static class MasterFieldMetadataExtractor
             throw new ArgumentException($"Property '{property.Name}' on type '{property.DeclaringType?.FullName}': {compositionError}", nameof(property));
         }
 
-        var hintAttribute = property.GetCustomAttribute<MasterHintAttribute>();
-        if (!MasterFieldValidationRules.TryValidateHint(hintAttribute != null, sources.Count, out var hintError))
+        var descriptionAttribute = property.GetCustomAttribute<MasterDescriptionAttribute>();
+        var hint = descriptionAttribute?.Hint;
+        if (!MasterFieldValidationRules.TryValidateHint(!string.IsNullOrEmpty(hint), sources.Count, out var hintError))
         {
             throw new ArgumentException($"Property '{property.Name}' on type '{property.DeclaringType?.FullName}': {hintError}", nameof(property));
         }
@@ -107,7 +108,7 @@ public static class MasterFieldMetadataExtractor
             return null;
         }
 
-        return new MasterFieldValidation(sources, hintAttribute?.Hint);
+        return new MasterFieldValidation(sources, string.IsNullOrEmpty(hint) ? null : hint);
     }
 
     static string ResolveReferencedTableName(PropertyInfo property, Type referencedType, Type propertyType)

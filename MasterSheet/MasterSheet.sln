@@ -19,9 +19,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MasterSheet.Csv.Tests", "te
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MasterSheet.Cli", "src\MasterSheet.Cli\MasterSheet.Cli.csproj", "{74FF5918-448B-485B-A761-F972629497D1}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MasterSheet.GoogleDrive", "src\MasterSheet.GoogleDrive\MasterSheet.GoogleDrive.csproj", "{9EE14C42-CED3-4FDD-8CAC-E26339170E94}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MasterSheet.GoogleDrive.Tests", "tests\MasterSheet.GoogleDrive.Tests\MasterSheet.GoogleDrive.Tests.csproj", "{3E9E77ED-FF14-4CC4-BEC5-39DDA94BDF67}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MasterSheet.SourceGenerator.Tests", "tests\MasterSheet.SourceGenerator.Tests\MasterSheet.SourceGenerator.Tests.csproj", "{2C10E041-F4EE-4964-A47F-32E016A0C7F8}"
 EndProject

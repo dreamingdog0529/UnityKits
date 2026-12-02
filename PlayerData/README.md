@@ -24,7 +24,7 @@ Unity では NuGetForUnity などで Core を先に入れてから、UPM パッ�
 "com.dreamingdog0529.playerdata": "https://github.com/dreamingdog0529/UnityKits.git?path=/PlayerData/src/PlayerData.Unity/Assets/PlayerData.Unity"
 ```
 
-Unity 側のパッケージは Newtonsoft Json の UPM パッケージに依存する。導入実例の M4U と harasu では、Core は 0.1.4 が NuGetForUnity 経由で入っている。VContainer 向けの登録拡張は、VContainer のパッケージがあるプロジェクトでのみ有効になる。
+Unity 側のパッケージは Newtonsoft Json の UPM パッケージに依存する。導入実例の M4U と harasu では、Core のバージョンはリポジトリで 0.6.1 に統一されている。VContainer 向けの登録拡張は、VContainer のパッケージがあるプロジェクトでのみ有効になる。
 
 ## 主な型
 
@@ -37,7 +37,7 @@ Unity 側のパッケージは Newtonsoft Json の UPM パッケージに依存�
 - ISaveBackend — 保存先の受け口。SaveBundle の読み書きだけを持つ
 - DirectorySaveBackend — フォルダへ保存する標準の実装。世代管理つき
 - SlotSaveBackend — スロットごとに保存先を分ける実装
-- CompressedSaveBackend と EncryptedSaveBackend と ObfuscatedSaveBackend — 保存先を包む装飾。圧縮と暗号化と難読化を重ねられる
+- CompressedSaveBackend と EncryptedSaveBackend — 保存先を包む装飾。圧縮と暗号化を重ねられる
 - ISaveMigration — 形式の版を上げる移行
 - ISaveValidator と IValidatable — コミット前の検証
 

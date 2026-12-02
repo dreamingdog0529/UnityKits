@@ -147,7 +147,7 @@ public class MasterSheetGeneratorTests
                 [PrimaryKey]
                 public int Id { get; set; }
 
-                [MasterHint("tooltip only")]
+                [MasterDescription("plain", Hint = "tooltip only")]
                 public int Plain { get; set; }
             }
             """;

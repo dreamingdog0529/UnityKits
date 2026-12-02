@@ -10,6 +10,7 @@ using PlayerData.Migrations;
 using PlayerData.Persistence;
 using PlayerData.Sessions;
 using PlayerData.Validation;
+using R3;
 
 namespace PlayerData.Core.Tests;
 
@@ -115,8 +116,8 @@ public class SaveSessionTests
         var reader = CreateSession(out var player2, out var items2);
         var playerChanges = 0;
         var itemChanges = 0;
-        player2.Changed += _ => playerChanges++;
-        items2.Changed += _ => itemChanges++;
+        player2.Changed.Subscribe(_ => playerChanges++);
+        items2.Changed.Subscribe(_ => itemChanges++);
         var loadedEvents = 0;
         reader.Loaded += () => loadedEvents++;
 
@@ -283,8 +284,8 @@ public class SaveSessionTests
         var playerChanges = 0;
         var itemChanges = 0;
         var dirtyFlags = new System.Collections.Generic.List<bool>();
-        player.Changed += _ => playerChanges++;
-        items.Changed += _ => itemChanges++;
+        player.Changed.Subscribe(_ => playerChanges++);
+        items.Changed.Subscribe(_ => itemChanges++);
         session.DirtyChanged += dirtyFlags.Add;
 
         using (session.SuppressNotifications())
@@ -311,7 +312,7 @@ public class SaveSessionTests
         items.Upsert(new SampleItem("sword", 1));
 
         var changes = new List<BagChange<string, SampleItem>>();
-        items.Changed += change => changes.Add(change);
+        items.Changed.Subscribe(change => changes.Add(change));
 
         using (session.SuppressNotifications())
         {
@@ -334,7 +335,7 @@ public class SaveSessionTests
         var delivered = new List<int>();
         var flushStarted = new ManualResetEventSlim(false);
         var releaseFlush = new ManualResetEventSlim(false);
-        items.Changed += change =>
+        items.Changed.Subscribe(change =>
         {
             lock (delivered)
                 delivered.Add(change.Value?.Count ?? -1);
@@ -343,7 +344,7 @@ public class SaveSessionTests
                 flushStarted.Set();
                 releaseFlush.Wait(TimeSpan.FromSeconds(30));
             }
-        };
+        });
 
         var scope = session.SuppressNotifications();
         items.Upsert(new SampleItem("sword", 1));
@@ -376,7 +377,7 @@ public class SaveSessionTests
     {
         var session = CreateSession(out var player, out _);
         var playerChanges = 0;
-        player.Changed += _ => playerChanges++;
+        player.Changed.Subscribe(_ => playerChanges++);
 
         using (session.SuppressNotifications())
         {
@@ -399,7 +400,7 @@ public class SaveSessionTests
     {
         var session = CreateSession(out var player, out _);
         var playerChanges = 0;
-        player.Changed += _ => playerChanges++;
+        player.Changed.Subscribe(_ => playerChanges++);
 
         var scope = session.SuppressNotifications();
         player.Update(p => p with { Level = 2 });

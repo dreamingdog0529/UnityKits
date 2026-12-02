@@ -37,7 +37,7 @@ public static class MasterFieldValidationRules
     {
         if (hasHint && sourceCount == 0)
         {
-            errorMessage = "MasterHint requires at least one validation source.";
+            errorMessage = "A hint on MasterDescription requires at least one validation source.";
             return false;
         }
 

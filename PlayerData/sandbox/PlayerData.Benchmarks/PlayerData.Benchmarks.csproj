@@ -18,8 +18,5 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\PlayerData.Core\PlayerData.Core.csproj" />
-    <ProjectReference Include="..\..\src\PlayerData.MessagePipe\PlayerData.MessagePipe.csproj" />
-    <ProjectReference Include="..\..\src\PlayerData.R3\PlayerData.R3.csproj" />
-    <ProjectReference Include="..\..\src\PlayerData.VitalRouter\PlayerData.VitalRouter.csproj" />
   </ItemGroup>
 </Project>

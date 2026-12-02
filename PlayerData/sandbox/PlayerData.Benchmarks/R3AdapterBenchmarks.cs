@@ -1,6 +1,5 @@
 using BenchmarkDotNet.Attributes;
 using PlayerData.Documents;
-using PlayerData.R3;
 using R3;
 
 namespace PlayerData.Benchmarks;
@@ -9,14 +8,14 @@ namespace PlayerData.Benchmarks;
 [SimpleJob(launchCount: 3, warmupCount: 5, iterationCount: 10)]
 public class R3AdapterBenchmarks
 {
-    private DocumentStore<PlayerProfile> _store = null!;
-    private KeyedDocumentStore<string, InventoryItem> _collection = null!;
+    private DocStore<PlayerProfile> _store = null!;
+    private BagStore<string, InventoryItem> _collection = null!;
 
     [GlobalSetup]
     public void GlobalSetup()
     {
-        _store = new DocumentStore<PlayerProfile>(() => new PlayerProfile(1, "Hero", 0));
-        _collection = new KeyedDocumentStore<string, InventoryItem>(i => i.ItemId);
+        _store = new DocStore<PlayerProfile>(() => new PlayerProfile(1, "Hero", 0));
+        _collection = new BagStore<string, InventoryItem>(i => i.ItemId);
     }
 
     [Benchmark(Baseline = true)]

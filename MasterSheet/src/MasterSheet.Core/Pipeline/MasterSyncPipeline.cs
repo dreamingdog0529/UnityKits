@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using MasterMemory;
+using MessagePack;
 
 namespace MasterSheet.Core;
 
@@ -27,11 +28,23 @@ public sealed class MasterSyncPipeline
 {
     readonly IMasterSheetStore _sheetStore;
     readonly Func<DatabaseBuilderBase> _builderFactory;
+    readonly IFormatterResolver? _masterMemoryResolver;
 
-    public MasterSyncPipeline(IMasterSheetStore sheetStore, Func<DatabaseBuilderBase> builderFactory)
+    public static void RegisterResolvers(IFormatterResolver masterMemoryResolver)
+    {
+        if (masterMemoryResolver == null)
+        {
+            throw new ArgumentNullException(nameof(masterMemoryResolver));
+        }
+
+        MasterDataResolverSetup.EnsureRegisteredResolvers(masterMemoryResolver);
+    }
+
+    public MasterSyncPipeline(IMasterSheetStore sheetStore, Func<DatabaseBuilderBase> builderFactory, IFormatterResolver? masterMemoryResolver = null)
     {
         this._sheetStore = sheetStore ?? throw new ArgumentNullException(nameof(sheetStore));
         this._builderFactory = builderFactory ?? throw new ArgumentNullException(nameof(builderFactory));
+        this._masterMemoryResolver = masterMemoryResolver;
     }
 
     public async Task EnsureAllTemplatesAsync(MasterRegistry registry, EnsureTemplateOptions? options = null, CancellationToken cancellationToken = default)
@@ -52,6 +65,11 @@ public sealed class MasterSyncPipeline
         if (registry == null)
         {
             throw new ArgumentNullException(nameof(registry));
+        }
+
+        if (_masterMemoryResolver != null)
+        {
+            MasterDataResolverSetup.EnsureRegisteredResolvers(_masterMemoryResolver);
         }
 
         var reports = new List<ValidationReport>();

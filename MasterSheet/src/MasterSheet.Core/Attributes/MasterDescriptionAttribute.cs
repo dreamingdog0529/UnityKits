@@ -8,4 +8,6 @@ public sealed class MasterDescriptionAttribute(string description) : Attribute
     public string Description { get; } = description;
 
     public string Example { get; init; } = string.Empty;
+
+    public string Hint { get; init; } = string.Empty;
 }

@@ -9,10 +9,10 @@ public sealed class MasterTableBinding
     readonly Action<DatabaseBuilderBase, IReadOnlyList<object>> _appendRecords;
     readonly Func<SheetTable, bool, ObjectImportResult> _tryImport;
 
-    public MasterTableBinding(MasterSchema schema, Action<DatabaseBuilderBase, IReadOnlyList<object>> appendRecords)
+    internal MasterTableBinding(MasterSchema schema, Action<DatabaseBuilderBase, IReadOnlyList<object>> appendRecords)
         : this(schema, appendRecords, static (_, _) => throw new InvalidOperationException("This binding has no import path. Use MasterTableBinding.Create with TryParseSheetRow (generated *Sheet.TryParseRow).")) { }
 
-    public MasterTableBinding(MasterSchema schema, Action<DatabaseBuilderBase, IReadOnlyList<object>> appendRecords, Func<SheetTable, bool, ObjectImportResult> tryImport)
+    internal MasterTableBinding(MasterSchema schema, Action<DatabaseBuilderBase, IReadOnlyList<object>> appendRecords, Func<SheetTable, bool, ObjectImportResult> tryImport)
     {
         Schema = schema ?? throw new ArgumentNullException(nameof(schema));
         this._appendRecords = appendRecords ?? throw new ArgumentNullException(nameof(appendRecords));

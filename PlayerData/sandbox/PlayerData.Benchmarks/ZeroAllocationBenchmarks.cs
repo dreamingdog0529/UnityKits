@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
 using PlayerData.Documents;
 using PlayerData.Sessions;
+using R3;
 
 namespace PlayerData.Benchmarks;
 
@@ -39,9 +40,9 @@ public class ZeroAllocationBenchmarks : IAsyncDisposable
         _session = new SaveSession(new InMemorySaveBackend());
         _session.DirtyChanged += static _ => { };
         _profile = _session.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
-        _profile.Changed += static _ => { };
+        _profile.Changed.Subscribe(static _ => { });
         _items = _session.AddCollection<string, InventoryItem>("items", i => i.ItemId);
-        _items.Changed += static _ => { };
+        _items.Changed.Subscribe(static _ => { });
 
         _profileA = new PlayerProfile(1, "Hero", 100);
         _profileB = new PlayerProfile(1, "Hero", 200);

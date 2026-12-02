@@ -20,7 +20,6 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
     const string RangeAttributeName = "MasterSheet.Core.MasterRangeAttribute";
     const string ChoicesAttributeName = "MasterSheet.Core.MasterChoicesAttribute";
     const string PatternAttributeName = "MasterSheet.Core.MasterPatternAttribute";
-    const string HintAttributeName = "MasterSheet.Core.MasterHintAttribute";
     const string ReferenceAttributeName = "MasterSheet.Core.MasterReferenceAttribute";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -212,7 +211,7 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
         var isPrimary = HasAttribute(prop, PrimaryKeyAttributeName);
         var isSecondary = HasAttribute(prop, SecondaryKeyAttributeName);
         var description = GetDescription(prop, out var example);
-        var hint = GetNamedString(prop, HintAttributeName, "Hint") ?? GetConstructorString(prop, HintAttributeName, 0);
+        var hint = GetNamedString(prop, DescriptionAttributeName, "Hint");
         TryBuildValidationExpression(prop, out var validationExpr, out _);
 
         return $"""
@@ -307,11 +306,11 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
             return false;
         }
 
-        var hint = GetNamedString(prop, HintAttributeName, "Hint") ?? GetConstructorString(prop, HintAttributeName, 0);
+        var hint = GetNamedString(prop, DescriptionAttributeName, "Hint");
         if (hint != null && sources.Count == 0)
         {
             expression = "null";
-            errorMessage = "MasterHint requires at least one validation source.";
+            errorMessage = "A hint on MasterDescription requires at least one validation source.";
             return false;
         }
 

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using MasterSheet.Core;
-using MasterSheet.GoogleDrive;
+using MasterSheet.GoogleSync;
 
 namespace MasterSheet.GoogleSync;
 
@@ -29,7 +29,7 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
         this._templateOptions = templateOptions ?? SheetTemplateOptions.Default;
         _sheetsFactory = async ct =>
         {
-            var service = await GoogleSheetsAuth.GetOrCreateSharedAsync(authOptions, ct).ConfigureAwait(false);
+            var service = await new GoogleAuthenticator(authOptions).GetOrCreateSharedSheetsServiceAsync(ct).ConfigureAwait(false);
             return new GoogleSheetsServiceAdapter(service);
         };
     }

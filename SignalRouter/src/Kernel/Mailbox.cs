@@ -25,7 +25,7 @@ namespace SignalRouter.Kernel
         {
             lock (_gate)
             {
-                if (_control.Count >= _options.MailboxControlCapacity)
+                if (_control.Count >= _options.Limits.MailboxControlCapacity)
                 {
                     throw new KernelFaultException("Control-lane overflow is a kernel fault; the class must be sized for the worst case.");
                 }
@@ -38,7 +38,7 @@ namespace SignalRouter.Kernel
         {
             lock (_gate)
             {
-                if (_postFence.Count >= _options.MailboxMaxOutstandingPostFenceOperations * 2)
+                if (_postFence.Count >= _options.Limits.MailboxMaxOutstandingPostFenceOperations * 2)
                 {
                     throw new KernelFaultException("Post-fence obligation overflow is a kernel fault; the bound tracks admitted work.");
                 }
@@ -52,7 +52,7 @@ namespace SignalRouter.Kernel
             lock (_gate)
             {
                 _pendingPerSource.TryGetValue(message.Publication.Source, out var perSource);
-                if (_publications.Count >= _options.SourcePublicationCapacity || _publicationBytes + message.ApproximateBytes > _options.SourcePublicationAggregateBytes || perSource >= _options.SourcePublicationPendingPerSource)
+                if (_publications.Count >= _options.Limits.SourcePublicationCapacity || _publicationBytes + message.ApproximateBytes > _options.Limits.SourcePublicationAggregateBytes || perSource >= _options.Limits.SourcePublicationPendingPerSource)
                 {
                     return AdapterSdk.PublicationAnswer.Refused;
                 }
@@ -68,7 +68,7 @@ namespace SignalRouter.Kernel
         {
             lock (_gate)
             {
-                if (_humanSubmissions.Count + _submissions.Count >= _options.MailboxMutationCapacity)
+                if (_humanSubmissions.Count + _submissions.Count >= _options.Limits.MailboxMutationCapacity)
                 {
                     return false;
                 }

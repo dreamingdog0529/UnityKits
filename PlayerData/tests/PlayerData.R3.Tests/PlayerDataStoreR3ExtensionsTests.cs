@@ -12,7 +12,7 @@ public class PlayerDataStoreR3ExtensionsTests
     [Test]
     public void AsObservable_DefaultReplay_EmitsCurrentThenUpdates()
     {
-        var store = new DocumentStore<SampleData>(() => new SampleData("x", 0));
+        var store = new DocStore<SampleData>(() => new SampleData("x", 0));
         var received = new System.Collections.Generic.List<SampleData>();
         using var subscription = store.AsObservable().Subscribe(value => received.Add(value));
 
@@ -24,7 +24,7 @@ public class PlayerDataStoreR3ExtensionsTests
     [Test]
     public void AsObservable_ReplayFalse_EmitsOnlyUpdates()
     {
-        var store = new DocumentStore<SampleData>(() => new SampleData("x", 0));
+        var store = new DocStore<SampleData>(() => new SampleData("x", 0));
         SampleData? received = null;
         using var subscription = store.AsObservable(replayCurrent: false).Subscribe(value => received = value);
 
@@ -36,7 +36,7 @@ public class PlayerDataStoreR3ExtensionsTests
     [Test]
     public void AsObservable_Collection_UpsertAndRemove_EmitsChanges()
     {
-        var collection = new KeyedDocumentStore<string, SampleData>(d => d.Id);
+        var collection = new BagStore<string, SampleData>(d => d.Id);
         var received = new System.Collections.Generic.List<BagChange<string, SampleData>>();
         using var subscription = collection.AsObservable().Subscribe(change => received.Add(change));
 
@@ -51,7 +51,7 @@ public class PlayerDataStoreR3ExtensionsTests
     [Test]
     public void AsObservable_SubscriptionDisposed_StopsReceivingAndDetachesFromChanged()
     {
-        var store = new DocumentStore<SampleData>(() => new SampleData("x", 0));
+        var store = new DocStore<SampleData>(() => new SampleData("x", 0));
         var observable = store.AsObservable(replayCurrent: false);
 
         var firstReceivedCount = 0;
@@ -72,7 +72,7 @@ public class PlayerDataStoreR3ExtensionsTests
     [Test]
     public void AsObservable_Collection_Clear_EmitsCleared()
     {
-        var collection = new KeyedDocumentStore<string, SampleData>(d => d.Id);
+        var collection = new BagStore<string, SampleData>(d => d.Id);
         collection.Upsert(new SampleData("a", 1));
 
         var received = new System.Collections.Generic.List<PlayerDataChangeKind>();
@@ -86,7 +86,7 @@ public class PlayerDataStoreR3ExtensionsTests
     [Test]
     public void AsObservable_Collection_SubscriptionDisposed_StopsReceiving()
     {
-        var collection = new KeyedDocumentStore<string, SampleData>(d => d.Id);
+        var collection = new BagStore<string, SampleData>(d => d.Id);
         var receivedCount = 0;
         var subscription = collection.AsObservable().Subscribe(_ => receivedCount++);
 
@@ -100,7 +100,7 @@ public class PlayerDataStoreR3ExtensionsTests
     [Test]
     public void AsObservable_MultipleSubscribers_AllReceiveUpdates()
     {
-        var store = new DocumentStore<SampleData>(() => new SampleData("x", 0));
+        var store = new DocStore<SampleData>(() => new SampleData("x", 0));
         var a = new System.Collections.Generic.List<int>();
         var b = new System.Collections.Generic.List<int>();
 

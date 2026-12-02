@@ -17,7 +17,9 @@
     "precompiledReferences": [
         "MasterSheet.Core.dll",
         "MasterMemory.dll",
-        "MessagePack.dll"
+        "MessagePack.dll",
+        "MasterSheet.Csv.dll",
+        "MasterSheet.GoogleSync.dll"
     ],
     "autoReferenced": true,
     "defineConstraints": [],

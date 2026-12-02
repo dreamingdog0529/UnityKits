@@ -402,10 +402,10 @@ public class MasterFieldMetadataExtractorTests
 
     sealed class RecordWithHintFields
     {
-        [MasterHint("Please select a kind")]
+        [MasterDescription("状態", Hint = "Please select a kind")]
         public SampleStatus Status { get; init; }
 
-        [MasterHint("Please enter a number")]
+        [MasterDescription("数値", Hint = "Please enter a number")]
         public int PlainNumber { get; init; }
     }
 

@@ -7,7 +7,7 @@
   <PropertyGroup>
     <PackageId>MasterSheet.GoogleSync</PackageId>
     <Version>0.1.2</Version>
-    <Description>Google Sheets adapter for MasterSheet: template generation, download, IMasterSheetStore. Drive layout lives in MasterSheet.GoogleDrive.</Description>
+    <Description>Google Sheets adapter for MasterSheet: template generation, download, IMasterSheetStore. Drive layout lives in MasterSheet.GoogleSync.</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
   </PropertyGroup>
@@ -17,9 +17,9 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Google.Apis.Sheets.v4" Version="1.75.0.4178" />
+    <PackageReference Include="Google.Apis.Drive.v3" Version="1.75.0.4192" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MasterSheet.Core\MasterSheet.Core.csproj" />
-    <ProjectReference Include="..\MasterSheet.GoogleDrive\MasterSheet.GoogleDrive.csproj" />
   </ItemGroup>
 </Project>

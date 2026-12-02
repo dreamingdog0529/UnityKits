@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using MasterSheet.Core;
-using MasterSheet.GoogleDrive;
+using MasterSheet.GoogleSync;
 
 namespace MasterSheet.GoogleSync;
 
@@ -11,7 +11,7 @@ public static class SheetDownloader
 {
     public static async Task<SheetTable> DownloadTableAsync(GoogleAuthOptions authOptions, string spreadsheetId, MasterSchema schema, CancellationToken cancellationToken)
     {
-        var service = await GoogleSheetsAuth.GetOrCreateSharedAsync(authOptions, cancellationToken).ConfigureAwait(false);
+        var service = await new GoogleAuthenticator(authOptions).GetOrCreateSharedSheetsServiceAsync(cancellationToken).ConfigureAwait(false);
         return await DownloadTableAsync(new GoogleSheetsServiceAdapter(service), spreadsheetId, schema, cancellationToken).ConfigureAwait(false);
     }
 

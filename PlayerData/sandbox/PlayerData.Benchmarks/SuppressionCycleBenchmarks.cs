@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
 using PlayerData.Documents;
 using PlayerData.Sessions;
+using R3;
 
 namespace PlayerData.Benchmarks;
 
@@ -33,7 +34,7 @@ public class SuppressionCycleBenchmarks : IAsyncDisposable
         _session = new SaveSession(new NullSaveBackend());
         _session.DirtyChanged += static _ => { };
         _items = _session.AddCollection<string, InventoryItem>("items", i => i.ItemId);
-        _items.Changed += static _ => { };
+        _items.Changed.Subscribe(static _ => { });
         _itemA = new InventoryItem("item0", 1);
         _itemB = new InventoryItem("item0", 2);
         _items.Upsert(_itemA);
