@@ -21,6 +21,8 @@ namespace RefinedUGUI
 
         public bool IsEntering { get; private set; }
 
+        private bool AcceptsInput => IsInteractableInHierarchy && !IsInputBlockedInHierarchy;
+
         private PointerEventData _lastEventData;
 
         protected virtual void OnPressed(PointerEventData eventData)
@@ -63,6 +65,20 @@ namespace RefinedUGUI
             InteractableStateChanged?.Invoke(isInteractable);
         }
 
+        protected override void OnInputBlockedChanged(bool isInputBlocked)
+        {
+            if (!isInputBlocked)
+                return;
+
+            CancelPress();
+
+            if (IsEntering)
+            {
+                IsEntering = false;
+                OnExited(_lastEventData);
+            }
+        }
+
 #pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
         private void OnDisable()
         {
@@ -87,7 +103,7 @@ namespace RefinedUGUI
 
         void IPointerDownHandler.OnPointerDown(PointerEventData eventData)
         {
-            if (!IsInteractable)
+            if (!AcceptsInput)
                 return;
 
             _lastEventData = eventData;
@@ -101,7 +117,7 @@ namespace RefinedUGUI
 
         void IPointerUpHandler.OnPointerUp(PointerEventData eventData)
         {
-            if (!IsInteractable)
+            if (!AcceptsInput)
                 return;
 
             if (IsPressing)
@@ -118,7 +134,7 @@ namespace RefinedUGUI
 
         void IPointerEnterHandler.OnPointerEnter(PointerEventData eventData)
         {
-            if (!IsInteractable)
+            if (!AcceptsInput)
                 return;
 
             _lastEventData = eventData;
@@ -132,7 +148,7 @@ namespace RefinedUGUI
 
         void IPointerExitHandler.OnPointerExit(PointerEventData eventData)
         {
-            if (!IsInteractable)
+            if (!AcceptsInput)
                 return;
 
             if (IsEntering)

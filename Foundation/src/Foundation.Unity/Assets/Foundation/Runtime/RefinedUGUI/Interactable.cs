@@ -9,6 +9,8 @@ namespace RefinedUGUI
 
         private bool _isInteractableInHierarchy = true;
 
+        private bool _isInputBlockedInHierarchy;
+
         public bool IsInteractable
         {
             get => _isInteractable;
@@ -17,7 +19,11 @@ namespace RefinedUGUI
 
         public bool IsInteractableInHierarchy => _isInteractable && _isInteractableInHierarchy;
 
+        public bool IsInputBlockedInHierarchy => _isInputBlockedInHierarchy;
+
         protected abstract void OnInteractionStateChanged(bool isInteractable);
+
+        protected virtual void OnInputBlockedChanged(bool isInputBlocked) { }
 
         private void SetInteractable(bool interactable)
         {
@@ -31,53 +37,36 @@ namespace RefinedUGUI
             }
         }
 
-        private void UpdateInteractableInHierarchy()
+        internal void RefreshHierarchyState()
         {
-            var interactableInHierarchy = DetermineInteractionStateInHierarchy();
+            var composed = GroupComposition.Compose(transform);
 
-            if (_isInteractableInHierarchy == interactableInHierarchy)
-                return;
-            _isInteractableInHierarchy = interactableInHierarchy;
-
-            if (_isInteractable)
+            if (_isInteractableInHierarchy != composed.Interactable)
             {
-                OnInteractionStateChanged(IsInteractableInHierarchy);
-            }
-        }
+                _isInteractableInHierarchy = composed.Interactable;
 
-        private bool DetermineInteractionStateInHierarchy()
-        {
-            var currentTransform = transform;
-
-            while (currentTransform != null)
-            {
-                if (currentTransform.TryGetComponent(out CanvasGroup canvasGroup) && canvasGroup.enabled)
+                if (_isInteractable)
                 {
-                    if (!canvasGroup.interactable)
-                        return false;
-                    if (canvasGroup.ignoreParentGroups)
-                        return true;
+                    OnInteractionStateChanged(IsInteractableInHierarchy);
                 }
-
-                currentTransform = currentTransform.parent;
             }
 
-            return true;
+            var isInputBlocked = !composed.BlocksRaycasts;
+            if (_isInputBlockedInHierarchy != isInputBlocked)
+            {
+                _isInputBlockedInHierarchy = isInputBlocked;
+                OnInputBlockedChanged(_isInputBlockedInHierarchy);
+            }
         }
 
         protected virtual void Awake()
         {
-            UpdateInteractableInHierarchy();
+            RefreshHierarchyState();
         }
 
         protected virtual void OnTransformParentChanged()
         {
-            UpdateInteractableInHierarchy();
-        }
-
-        protected virtual void OnCanvasGroupChanged()
-        {
-            UpdateInteractableInHierarchy();
+            RefreshHierarchyState();
         }
 
         protected virtual void OnValidate()
