@@ -28,7 +28,12 @@ namespace RefinedUGUI.SignalRouter
             var control = new PressableControl(id, target, label);
             var binding = new Binding(this, control);
             var stateSubscription = target.IsInteractableInHierarchyState.Skip(1).Subscribe(_ => binding.Refresh());
-            binding.Track(_catalog.Register(control), stateSubscription.Dispose);
+            var blockedSubscription = target.IsInputBlockedInHierarchyState.Skip(1).Subscribe(_ => binding.Refresh());
+            binding.Track(_catalog.Register(control), () =>
+            {
+                stateSubscription.Dispose();
+                blockedSubscription.Dispose();
+            });
             _bindings.Add(binding);
             return binding;
         }
@@ -45,10 +50,12 @@ namespace RefinedUGUI.SignalRouter
             var binding = new Binding(this, control);
             var isOnSubscription = target.IsOnState.Skip(1).Subscribe(_ => binding.Refresh());
             var stateSubscription = target.IsInteractableInHierarchyState.Skip(1).Subscribe(_ => binding.Refresh());
+            var blockedSubscription = target.IsInputBlockedInHierarchyState.Skip(1).Subscribe(_ => binding.Refresh());
             binding.Track(_catalog.Register(control), () =>
             {
                 isOnSubscription.Dispose();
                 stateSubscription.Dispose();
+                blockedSubscription.Dispose();
             });
             _toggleIds.Add(target, id);
             _bindings.Add(binding);
@@ -66,10 +73,12 @@ namespace RefinedUGUI.SignalRouter
             var binding = new Binding(this, control);
             var valueSubscription = target.ValueState.Skip(1).Subscribe(_ => binding.Refresh());
             var stateSubscription = target.IsInteractableInHierarchyState.Skip(1).Subscribe(_ => binding.Refresh());
+            var blockedSubscription = target.IsInputBlockedInHierarchyState.Skip(1).Subscribe(_ => binding.Refresh());
             binding.Track(_catalog.Register(control), () =>
             {
                 valueSubscription.Dispose();
                 stateSubscription.Dispose();
+                blockedSubscription.Dispose();
             });
             _bindings.Add(binding);
             return binding;

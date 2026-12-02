@@ -14,6 +14,8 @@ namespace RefinedUGUI
 
         private readonly ReactiveProperty<bool> _isInteractableInHierarchyState = new(true);
 
+        private readonly ReactiveProperty<bool> _isInputBlockedInHierarchyState = new(false);
+
         public bool IsInteractable
         {
             get => _isInteractable;
@@ -25,6 +27,8 @@ namespace RefinedUGUI
         public bool IsInputBlockedInHierarchy => _isInputBlockedInHierarchy;
 
         public ReadOnlyReactiveProperty<bool> IsInteractableInHierarchyState => _isInteractableInHierarchyState;
+
+        public ReadOnlyReactiveProperty<bool> IsInputBlockedInHierarchyState => _isInputBlockedInHierarchyState;
 
         protected abstract void OnInteractionStateChanged(bool isInteractable);
 
@@ -60,6 +64,7 @@ namespace RefinedUGUI
             if (_isInputBlockedInHierarchy != isInputBlocked)
             {
                 _isInputBlockedInHierarchy = isInputBlocked;
+                _isInputBlockedInHierarchyState.Value = isInputBlocked;
                 OnInputBlockedChanged(_isInputBlockedInHierarchy);
             }
         }
@@ -95,6 +100,7 @@ namespace RefinedUGUI
         {
             RefinedScopeMembership.SignalRemoved(this);
             _isInteractableInHierarchyState.Dispose();
+            _isInputBlockedInHierarchyState.Dispose();
         }
 
         private void NotifyInteractionStateChanged()
