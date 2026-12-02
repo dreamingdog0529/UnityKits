@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using R3;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -346,14 +347,14 @@ namespace RefinedUGUI.Tests
         private static List<bool> RecordStates(RefinedToggle toggle)
         {
             var states = new List<bool>();
-            toggle.IsOnChanged += states.Add;
+            toggle.IsOnState.Skip(1).Subscribe(states.Add);
             return states;
         }
 
         private static List<RefinedToggle> RecordSelections(RefinedToggleGroup group)
         {
             var selections = new List<RefinedToggle>();
-            group.SelectionChanged += selections.Add;
+            group.SelectedToggleState.Skip(1).Subscribe(selections.Add);
             return selections;
         }
 

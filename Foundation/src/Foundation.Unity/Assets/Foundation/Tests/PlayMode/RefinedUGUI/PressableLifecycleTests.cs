@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
+using R3;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
@@ -15,11 +16,11 @@ namespace RefinedUGUI.Tests
             var gameObject = new GameObject("Button");
             var button = gameObject.AddComponent<RefinedButton>();
             var events = new List<string>();
-            button.Pressed += _ => events.Add("Pressed");
-            button.Released += _ => events.Add("Released");
-            button.Clicked += _ => events.Add("Clicked");
-            button.Entered += _ => events.Add("Entered");
-            button.Exited += _ => events.Add("Exited");
+            button.Pressed.Subscribe(_ => events.Add("Pressed"));
+            button.Released.Subscribe(_ => events.Add("Released"));
+            button.Clicked.Subscribe(_ => events.Add("Clicked"));
+            button.Entered.Subscribe(_ => events.Add("Entered"));
+            button.Exited.Subscribe(_ => events.Add("Exited"));
 
             yield return null;
 

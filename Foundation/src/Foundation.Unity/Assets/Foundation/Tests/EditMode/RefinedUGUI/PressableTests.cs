@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using R3;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -18,11 +19,11 @@ namespace RefinedUGUI.Tests
             _gameObject = new GameObject("Pressable");
             _pressable = _gameObject.AddComponent<Pressable>();
             _events = new List<string>();
-            _pressable.Pressed += _ => _events.Add("Pressed");
-            _pressable.Released += _ => _events.Add("Released");
-            _pressable.Clicked += _ => _events.Add("Clicked");
-            _pressable.Entered += _ => _events.Add("Entered");
-            _pressable.Exited += _ => _events.Add("Exited");
+            _pressable.Pressed.Subscribe(_ => _events.Add("Pressed"));
+            _pressable.Released.Subscribe(_ => _events.Add("Released"));
+            _pressable.Clicked.Subscribe(_ => _events.Add("Clicked"));
+            _pressable.Entered.Subscribe(_ => _events.Add("Entered"));
+            _pressable.Exited.Subscribe(_ => _events.Add("Exited"));
         }
 
         [TearDown]
@@ -121,7 +122,7 @@ namespace RefinedUGUI.Tests
         public void InteractableStateChanged_FiresOnToggle()
         {
             var states = new List<bool>();
-            _pressable.InteractableStateChanged += states.Add;
+            _pressable.IsInteractableInHierarchyState.Skip(1).Subscribe(states.Add);
 
             _pressable.IsInteractable = false;
             _pressable.IsInteractable = true;
@@ -243,11 +244,11 @@ namespace RefinedUGUI.Tests
             var gameObject = new GameObject("PressableUnderGroup");
             gameObject.transform.SetParent(group.transform, false);
             var pressable = gameObject.AddComponent<Pressable>();
-            pressable.Pressed += _ => _events.Add("Pressed");
-            pressable.Released += _ => _events.Add("Released");
-            pressable.Clicked += _ => _events.Add("Clicked");
-            pressable.Entered += _ => _events.Add("Entered");
-            pressable.Exited += _ => _events.Add("Exited");
+            pressable.Pressed.Subscribe(_ => _events.Add("Pressed"));
+            pressable.Released.Subscribe(_ => _events.Add("Released"));
+            pressable.Clicked.Subscribe(_ => _events.Add("Clicked"));
+            pressable.Entered.Subscribe(_ => _events.Add("Entered"));
+            pressable.Exited.Subscribe(_ => _events.Add("Exited"));
             return pressable;
         }
 

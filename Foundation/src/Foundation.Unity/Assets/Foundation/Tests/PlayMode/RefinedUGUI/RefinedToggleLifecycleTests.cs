@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
+using R3;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -17,7 +18,7 @@ namespace RefinedUGUI.Tests
             var toggle = toggleObject.AddComponent<RefinedToggle>();
             toggle.Group = group;
             var selections = new List<RefinedToggle>();
-            group.SelectionChanged += selections.Add;
+            group.SelectedToggleState.Skip(1).Subscribe(selections.Add);
 
             yield return null;
 

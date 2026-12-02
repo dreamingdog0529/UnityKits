@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace RefinedUGUI.Tests
 {
-    public class RefinedToggleAdapterTests
+    public class RefinedToggleSurfaceTests
     {
         private readonly List<GameObject> _roots = new();
 
@@ -21,46 +21,46 @@ namespace RefinedUGUI.Tests
         }
 
         [Test]
-        public void OnIsOnChangedAsObservable_EmitsPerStateChange()
+        public void IsOnState_EmitsCurrentValueThenPerStateChange()
         {
             var toggle = CreateToggle();
             var states = new List<bool>();
-            using var subscription = toggle.OnIsOnChangedAsObservable().Subscribe(states.Add);
+            using var subscription = toggle.IsOnState.Subscribe(states.Add);
 
             toggle.IsOn = true;
             toggle.IsOn = true;
             toggle.IsOn = false;
 
-            Assert.AreEqual(new[] { true, false }, states);
+            Assert.AreEqual(new[] { false, true, false }, states);
         }
 
         [Test]
-        public void OnIsOnChangedAsObservable_Disposed_StopsEmitting()
+        public void IsOnState_Disposed_StopsEmitting()
         {
             var toggle = CreateToggle();
             var states = new List<bool>();
-            var subscription = toggle.OnIsOnChangedAsObservable().Subscribe(states.Add);
+            var subscription = toggle.IsOnState.Subscribe(states.Add);
 
             toggle.IsOn = true;
             subscription.Dispose();
             toggle.IsOn = false;
 
-            Assert.AreEqual(new[] { true }, states);
+            Assert.AreEqual(new[] { false, true }, states);
         }
 
         [Test]
-        public void OnSelectionChangedAsObservable_EmitsNewSelection()
+        public void SelectedToggleState_EmitsCurrentValueThenNewSelection()
         {
             var group = CreateGroup();
             var first = CreateGroupedToggle(group);
             var second = CreateGroupedToggle(group);
             var selections = new List<RefinedToggle>();
-            using var subscription = group.OnSelectionChangedAsObservable().Subscribe(selections.Add);
+            using var subscription = group.SelectedToggleState.Subscribe(selections.Add);
 
             group.Select(first);
             group.Select(second);
 
-            Assert.AreEqual(new[] { first, second }, selections);
+            Assert.AreEqual(new[] { null, first, second }, selections);
         }
 
         private RefinedToggleGroup CreateGroup()

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
+using R3;
 using UnityEngine;
 
 namespace RefinedUGUI.Tests
@@ -156,13 +157,16 @@ namespace RefinedUGUI.Tests
             var first = CreateGroupedToggle(group);
             var second = CreateGroupedToggle(group);
             var log = new List<string>();
-            first.IsOnChanged += isOn => log.Add(isOn ? "First:On" : "First:Off");
-            second.IsOnChanged += isOn => log.Add(isOn ? "Second:On" : "Second:Off");
-            group.SelectionChanged += selected =>
-                log.Add(
-                    selected == first ? "Group:First"
-                    : selected == second ? "Group:Second"
-                    : "Group:None"
+            first.IsOnState.Skip(1).Subscribe(isOn => log.Add(isOn ? "First:On" : "First:Off"));
+            second.IsOnState.Skip(1).Subscribe(isOn => log.Add(isOn ? "Second:On" : "Second:Off"));
+            group
+                .SelectedToggleState.Skip(1)
+                .Subscribe(selected =>
+                    log.Add(
+                        selected == first ? "Group:First"
+                        : selected == second ? "Group:Second"
+                        : "Group:None"
+                    )
                 );
 
             group.Select(first);
@@ -197,7 +201,7 @@ namespace RefinedUGUI.Tests
         private static List<RefinedToggle> RecordSelections(RefinedToggleGroup group)
         {
             var selections = new List<RefinedToggle>();
-            group.SelectionChanged += selections.Add;
+            group.SelectedToggleState.Skip(1).Subscribe(selections.Add);
             return selections;
         }
     }

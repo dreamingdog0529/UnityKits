@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace RefinedUGUI.Tests
 {
-    public class RefinedScrollViewAdapterTests
+    public class RefinedScrollViewSurfaceTests
     {
         private readonly List<GameObject> _roots = new();
 
@@ -21,59 +21,59 @@ namespace RefinedUGUI.Tests
         }
 
         [Test]
-        public void OnScrollPositionChangedAsObservable_EmitsPerPositionChange()
+        public void NormalizedPositionState_EmitsCurrentValueThenPerPositionChange()
         {
             var view = CreateScrollView();
             var positions = new List<Vector2>();
-            using var subscription = view.OnScrollPositionChangedAsObservable().Subscribe(positions.Add);
+            using var subscription = view.NormalizedPositionState.Subscribe(positions.Add);
 
             view.NormalizedPosition = new Vector2(0f, 0.5f);
             view.NormalizedPosition = new Vector2(0f, 0.5f);
             view.NormalizedPosition = new Vector2(0f, 0.25f);
 
-            Assert.AreEqual(new[] { new Vector2(0f, 0.5f), new Vector2(0f, 0.25f) }, positions);
+            Assert.AreEqual(new[] { new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(0f, 0.25f) }, positions);
         }
 
         [Test]
-        public void OnScrollPositionChangedAsObservable_Disposed_StopsEmitting()
+        public void NormalizedPositionState_Disposed_StopsEmitting()
         {
             var view = CreateScrollView();
             var positions = new List<Vector2>();
-            var subscription = view.OnScrollPositionChangedAsObservable().Subscribe(positions.Add);
+            var subscription = view.NormalizedPositionState.Subscribe(positions.Add);
 
             view.NormalizedPosition = new Vector2(0f, 0.5f);
             subscription.Dispose();
             view.NormalizedPosition = new Vector2(0f, 0.25f);
 
-            Assert.AreEqual(new[] { new Vector2(0f, 0.5f) }, positions);
+            Assert.AreEqual(new[] { new Vector2(0f, 1f), new Vector2(0f, 0.5f) }, positions);
         }
 
         [Test]
-        public void OnValueChangedAsObservable_EmitsPerValueChange()
+        public void ScrollbarValueState_EmitsCurrentValueThenPerValueChange()
         {
             var bar = CreateScrollbar();
             var values = new List<float>();
-            using var subscription = bar.OnValueChangedAsObservable().Subscribe(values.Add);
+            using var subscription = bar.ValueState.Subscribe(values.Add);
 
             bar.Value = 0.5f;
             bar.Value = 0.5f;
             bar.Value = 0.25f;
 
-            Assert.AreEqual(new[] { 0.5f, 0.25f }, values);
+            Assert.AreEqual(new[] { 0f, 0.5f, 0.25f }, values);
         }
 
         [Test]
-        public void OnValueChangedAsObservable_Disposed_StopsEmitting()
+        public void ScrollbarValueState_Disposed_StopsEmitting()
         {
             var bar = CreateScrollbar();
             var values = new List<float>();
-            var subscription = bar.OnValueChangedAsObservable().Subscribe(values.Add);
+            var subscription = bar.ValueState.Subscribe(values.Add);
 
             bar.Value = 0.5f;
             subscription.Dispose();
             bar.Value = 0.75f;
 
-            Assert.AreEqual(new[] { 0.5f }, values);
+            Assert.AreEqual(new[] { 0f, 0.5f }, values);
         }
 
         private RefinedScrollView CreateScrollView()

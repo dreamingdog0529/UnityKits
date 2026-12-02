@@ -10,7 +10,7 @@ using UnityEngine.TestTools;
 
 namespace RefinedUGUI.Tests
 {
-    public class AdapterTests
+    public class PressableSurfaceTests
     {
         private GameObject _gameObject;
         private RefinedButton _button;
@@ -29,10 +29,10 @@ namespace RefinedUGUI.Tests
         }
 
         [Test]
-        public void OnClickAsObservable_EmitsOncePerClick()
+        public void Clicked_EmitsOncePerClick()
         {
             var count = 0;
-            using var subscription = _button.OnClickAsObservable().Subscribe(_ => count++);
+            using var subscription = _button.Clicked.Subscribe(_ => count++);
 
             Click();
             Assert.AreEqual(1, count);
@@ -42,11 +42,11 @@ namespace RefinedUGUI.Tests
         }
 
         [Test]
-        public void OnClickAsObservable_TwoSubscribers_DisposingOneKeepsOther()
+        public void Clicked_TwoSubscribers_DisposingOneKeepsOther()
         {
             var first = 0;
             var second = 0;
-            var observable = _button.OnClickAsObservable();
+            var observable = _button.Clicked;
             var subscription1 = observable.Subscribe(_ => first++);
             using var subscription2 = observable.Subscribe(_ => second++);
 

@@ -1,5 +1,6 @@
 using System.Collections;
 using NUnit.Framework;
+using R3;
 using UnityEditor.Animations;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -43,7 +44,7 @@ namespace RefinedUGUI.Tests
             var gameObject = new GameObject("Button");
             var button = gameObject.AddComponent<RefinedButton>();
             var clicked = 0;
-            button.Clicked += _ => clicked++;
+            button.Clicked.Subscribe(_ => clicked++);
 
             yield return null;
 

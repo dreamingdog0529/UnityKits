@@ -10,7 +10,7 @@ using UnityEngine.TestTools;
 
 namespace RefinedUGUI.Tests
 {
-    public class PressableFocusAdapterTests
+    public class PressableFocusSurfaceTests
     {
         private GameObject _gameObject;
         private RefinedButton _button;
@@ -29,10 +29,10 @@ namespace RefinedUGUI.Tests
         }
 
         [Test]
-        public void OnFocusChangedAsObservable_EmitsOnSelectAndDeselect()
+        public void FocusChanged_EmitsOnSelectAndDeselect()
         {
             var values = new List<bool>();
-            using var subscription = _button.OnFocusChangedAsObservable().Subscribe(value => values.Add(value));
+            using var subscription = _button.FocusChanged.Subscribe(value => values.Add(value));
 
             Select();
             Deselect();
@@ -41,10 +41,10 @@ namespace RefinedUGUI.Tests
         }
 
         [Test]
-        public void OnCancelledAsObservable_EmitsOncePerCancel()
+        public void Cancelled_EmitsOncePerCancel()
         {
             var count = 0;
-            using var subscription = _button.OnCancelledAsObservable().Subscribe(_ => count++);
+            using var subscription = _button.Cancelled.Subscribe(_ => count++);
 
             Cancel();
             Assert.AreEqual(1, count);

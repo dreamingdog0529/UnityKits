@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using R3;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -261,7 +262,7 @@ namespace RefinedUGUI.Tests
         private static List<float> RecordValues(RefinedScrollbar bar)
         {
             var values = new List<float>();
-            bar.ValueChanged += values.Add;
+            bar.ValueState.Skip(1).Subscribe(values.Add);
             return values;
         }
 

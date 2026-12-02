@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using R3;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -22,11 +23,11 @@ namespace RefinedUGUI.Tests
             _clickEvents = new List<string>();
             _focusEvents = new List<bool>();
             _cancelCount = 0;
-            _pressable.Pressed += _ => _clickEvents.Add("Pressed");
-            _pressable.Released += _ => _clickEvents.Add("Released");
-            _pressable.Clicked += _ => _clickEvents.Add("Clicked");
-            _pressable.FocusChanged += focused => _focusEvents.Add(focused);
-            _pressable.Cancelled += _ => _cancelCount++;
+            _pressable.Pressed.Subscribe(_ => _clickEvents.Add("Pressed"));
+            _pressable.Released.Subscribe(_ => _clickEvents.Add("Released"));
+            _pressable.Clicked.Subscribe(_ => _clickEvents.Add("Clicked"));
+            _pressable.FocusChanged.Subscribe(focused => _focusEvents.Add(focused));
+            _pressable.Cancelled.Subscribe(_ => _cancelCount++);
         }
 
         [TearDown]
@@ -111,7 +112,7 @@ namespace RefinedUGUI.Tests
             var group = CreateParentGroup();
             var pressable = CreatePressableUnder(group);
             var focusEvents = new List<bool>();
-            pressable.FocusChanged += focused => focusEvents.Add(focused);
+            pressable.FocusChanged.Subscribe(focused => focusEvents.Add(focused));
             Select(pressable);
             Assert.IsTrue(pressable.IsFocused);
 

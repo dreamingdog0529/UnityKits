@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
+using R3;
 using SignalRouter.Adapter.Unity;
 using SignalRouter.Contracts;
 using UnityEngine;
@@ -51,7 +52,7 @@ namespace RefinedUGUI.Tests
         {
             var button = CreateButton();
             var clicks = 0;
-            button.Clicked += _ => clicks++;
+            button.Clicked.Subscribe(_ => clicks++);
             using var binding = _binder.BindButton("ok-button", button);
 
             Assert.IsTrue(_catalog.TryGet("ok-button", out var control));
@@ -67,7 +68,7 @@ namespace RefinedUGUI.Tests
             var button = CreateButton();
             button.IsInteractable = false;
             var clicks = 0;
-            button.Clicked += _ => clicks++;
+            button.Clicked.Subscribe(_ => clicks++);
             using var binding = _binder.BindButton("ok-button", button);
 
             Assert.IsFalse(Describe("ok-button").Interactable);

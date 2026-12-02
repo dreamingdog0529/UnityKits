@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using R3;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -259,7 +260,7 @@ namespace RefinedUGUI.Tests
         {
             var slider = CreateSlider();
             var clicks = 0;
-            slider.Clicked += _ => clicks++;
+            slider.Clicked.Subscribe(_ => clicks++);
 
             slider.PerformClick();
 
@@ -488,7 +489,7 @@ namespace RefinedUGUI.Tests
         private static List<float> RecordValues(RefinedSlider slider)
         {
             var values = new List<float>();
-            slider.ValueChanged += values.Add;
+            slider.ValueState.Skip(1).Subscribe(values.Add);
             return values;
         }
 
