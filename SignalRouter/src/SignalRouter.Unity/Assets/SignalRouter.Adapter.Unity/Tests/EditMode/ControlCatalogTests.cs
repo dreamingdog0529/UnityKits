@@ -104,7 +104,7 @@ namespace SignalRouter.Adapter.Unity.Tests
 
             var invoke = SubmitAndDrive("catalog-invoke-2", UiCapabilities.Invoke, "sample-button", InvocationPayload.Empty, out var invokeObserver);
             Assert.AreEqual(InteractionOutcome.Rejected, invoke.TerminalOutcome);
-            Assert.AreEqual(OutcomeReason.CapabilityUnavailable, invoke.OutcomeReason);
+            Assert.AreEqual(OutcomeReason.CapabilityUnavailable, invoke.RejectionReason);
             Assert.IsFalse(invokeObserver._rejected.HasValue, "a dispatch rejection is not an admission answer");
             Assert.AreEqual(0, _world.ButtonState.InvokeCount);
         }

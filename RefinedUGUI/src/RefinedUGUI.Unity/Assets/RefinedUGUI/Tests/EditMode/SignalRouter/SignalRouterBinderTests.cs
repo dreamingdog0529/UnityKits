@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using NUnit.Framework;
 using R3;
 using SignalRouter.Adapter.Unity;
@@ -17,7 +18,7 @@ namespace RefinedUGUI.Tests
         [SetUp]
         public void SetUp()
         {
-            _catalog = new ControlCatalog(ValueArray<SecurityDomainId>.From(new[] { new SecurityDomainId("test-domain") }));
+            _catalog = new ControlCatalog(ImmutableArray.Create(new SecurityDomainId("test-domain")));
             _binder = new SignalRouter.SignalRouterBinder(_catalog);
         }
 

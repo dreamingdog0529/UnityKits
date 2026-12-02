@@ -172,7 +172,7 @@ namespace SignalRouter.Adapter.Unity
             }
 
             EvidenceCut opened = null;
-            for (var i = 0; i < reading.Cuts.Count; i++)
+            for (var i = 0; i < reading.Cuts.Length; i++)
             {
                 if (reading.Cuts[i] is EvidenceCut candidate && candidate.Kind == EvidenceCutKind.RecordingOpened)
                 {
@@ -199,7 +199,7 @@ namespace SignalRouter.Adapter.Unity
                     return ManifestGateResult.Fail(UnreadableCode, null);
                 }
 
-                for (var i = 0; i < materialization.Sources.Count; i++)
+                for (var i = 0; i < materialization.Sources.Length; i++)
                 {
                     var source = materialization.Sources[i];
                     if (!source.Key.Equals(EnvironmentManifest.SourceKey))
@@ -210,7 +210,7 @@ namespace SignalRouter.Adapter.Unity
                     if (!source.Omission.HasValue)
                     {
                         recorded = new Dictionary<string, FieldValue>(StringComparer.Ordinal);
-                        for (var f = 0; f < source.Fields.Count; f++)
+                        for (var f = 0; f < source.Fields.Length; f++)
                         {
                             recorded[source.Fields[f].Name] = source.Fields[f].Value;
                         }
