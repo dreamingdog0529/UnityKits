@@ -26,6 +26,7 @@ namespace RefinedUGUI.Tests
 
             Assert.IsTrue(interactable.IsInteractable);
             Assert.IsTrue(interactable.IsInteractableInHierarchy);
+            Assert.IsFalse(interactable.IsInputBlockedInHierarchy);
             Assert.IsEmpty(interactable.Notifications);
         }
 
@@ -45,9 +46,9 @@ namespace RefinedUGUI.Tests
         }
 
         [Test]
-        public void ParentCanvasGroupNotInteractable_PropagatesOnAwake()
+        public void ParentGroupNotInteractable_PropagatesOnAwake()
         {
-            var parent = CreateCanvasGroupParent(interactable: false);
+            var parent = CreateGroupParent(interactable: false);
             var interactable = CreateInteractable(parent.transform);
 
             interactable.InvokeAwake();
@@ -57,11 +58,11 @@ namespace RefinedUGUI.Tests
         }
 
         [Test]
-        public void OwnCanvasGroupNotInteractable_PropagatesOnAwake()
+        public void OwnGroupNotInteractable_PropagatesOnAwake()
         {
             var gameObject = CreateRoot("Self");
-            var canvasGroup = gameObject.AddComponent<CanvasGroup>();
-            canvasGroup.interactable = false;
+            var group = gameObject.AddComponent<RefinedGroup>();
+            group.Interactable = false;
             var interactable = gameObject.AddComponent<TestInteractable>();
             interactable.Notifications.Clear();
 
@@ -72,16 +73,15 @@ namespace RefinedUGUI.Tests
         }
 
         [Test]
-        public void CanvasGroupChangeAfterAwake_Propagates()
+        public void GroupChangeAfterAwake_Propagates()
         {
-            var parent = CreateCanvasGroupParent(interactable: false);
-            var canvasGroup = parent.GetComponent<CanvasGroup>();
+            var parent = CreateGroupParent(interactable: false);
+            var group = parent.GetComponent<RefinedGroup>();
             var interactable = CreateInteractable(parent.transform);
             interactable.InvokeAwake();
             Assert.IsFalse(interactable.IsInteractableInHierarchy);
 
-            canvasGroup.interactable = true;
-            interactable.InvokeOnCanvasGroupChanged();
+            group.Interactable = true;
 
             Assert.IsTrue(interactable.IsInteractableInHierarchy);
             Assert.AreEqual(new[] { false, true }, interactable.Notifications);
@@ -90,8 +90,8 @@ namespace RefinedUGUI.Tests
         [Test]
         public void IgnoreParentGroups_StopsWalk()
         {
-            var grandParent = CreateCanvasGroupParent(interactable: false);
-            var parent = CreateCanvasGroupParent(interactable: true, ignoreParentGroups: true);
+            var grandParent = CreateGroupParent(interactable: false);
+            var parent = CreateGroupParent(interactable: true, ignoreParentGroups: true);
             parent.transform.SetParent(grandParent.transform, false);
             var interactable = CreateInteractable(parent.transform);
 
@@ -102,10 +102,10 @@ namespace RefinedUGUI.Tests
         }
 
         [Test]
-        public void DisabledCanvasGroup_DoesNotBlock()
+        public void DisabledGroup_DoesNotBlock()
         {
-            var parent = CreateCanvasGroupParent(interactable: false);
-            parent.GetComponent<CanvasGroup>().enabled = false;
+            var parent = CreateGroupParent(interactable: false);
+            parent.GetComponent<RefinedGroup>().enabled = false;
             var interactable = CreateInteractable(parent.transform);
 
             interactable.InvokeAwake();
@@ -127,7 +127,7 @@ namespace RefinedUGUI.Tests
         [Test]
         public void OnValidate_WhenHierarchyNotInteractable_NotifiesFalse()
         {
-            var parent = CreateCanvasGroupParent(interactable: false);
+            var parent = CreateGroupParent(interactable: false);
             var interactable = CreateInteractable(parent.transform);
             interactable.InvokeAwake();
             interactable.Notifications.Clear();
@@ -140,9 +140,9 @@ namespace RefinedUGUI.Tests
         [Test]
         public void DisabledIgnoreParentGroupsGroup_DoesNotStopWalk()
         {
-            var grandParent = CreateCanvasGroupParent(interactable: false);
-            var parent = CreateCanvasGroupParent(interactable: true, ignoreParentGroups: true);
-            parent.GetComponent<CanvasGroup>().enabled = false;
+            var grandParent = CreateGroupParent(interactable: false);
+            var parent = CreateGroupParent(interactable: true, ignoreParentGroups: true);
+            parent.GetComponent<RefinedGroup>().enabled = false;
             parent.transform.SetParent(grandParent.transform, false);
             var interactable = CreateInteractable(parent.transform);
 
@@ -152,6 +152,52 @@ namespace RefinedUGUI.Tests
             Assert.AreEqual(new[] { false }, interactable.Notifications);
         }
 
+        [Test]
+        public void ParentGroupBlocksRaycasts_SetsInputBlockedAndKeepsInteractable()
+        {
+            var parent = CreateGroupParent(blocksRaycasts: false);
+            var interactable = CreateInteractable(parent.transform);
+
+            interactable.InvokeAwake();
+
+            Assert.IsTrue(interactable.IsInputBlockedInHierarchy);
+            Assert.IsTrue(interactable.IsInteractableInHierarchy);
+            Assert.IsEmpty(interactable.Notifications);
+            Assert.AreEqual(new[] { true }, interactable.BlockedNotifications);
+        }
+
+        [Test]
+        public void GroupBlockChangeAfterAwake_NotifiesBlockedChange()
+        {
+            var parent = CreateGroupParent();
+            var group = parent.GetComponent<RefinedGroup>();
+            var interactable = CreateInteractable(parent.transform);
+            interactable.InvokeAwake();
+
+            group.BlocksRaycasts = false;
+            Assert.IsTrue(interactable.IsInputBlockedInHierarchy);
+
+            group.BlocksRaycasts = true;
+            Assert.IsFalse(interactable.IsInputBlockedInHierarchy);
+
+            Assert.AreEqual(new[] { true, false }, interactable.BlockedNotifications);
+            Assert.IsEmpty(interactable.Notifications);
+        }
+
+        [Test]
+        public void IgnoreParentGroups_StopsBlockWalk()
+        {
+            var grandParent = CreateGroupParent(blocksRaycasts: false);
+            var parent = CreateGroupParent(ignoreParentGroups: true);
+            parent.transform.SetParent(grandParent.transform, false);
+            var interactable = CreateInteractable(parent.transform);
+
+            interactable.InvokeAwake();
+
+            Assert.IsFalse(interactable.IsInputBlockedInHierarchy);
+            Assert.IsEmpty(interactable.BlockedNotifications);
+        }
+
         private GameObject CreateRoot(string name)
         {
             var gameObject = new GameObject(name);
@@ -159,12 +205,13 @@ namespace RefinedUGUI.Tests
             return gameObject;
         }
 
-        private GameObject CreateCanvasGroupParent(bool interactable, bool ignoreParentGroups = false)
+        private GameObject CreateGroupParent(bool interactable = true, bool blocksRaycasts = true, bool ignoreParentGroups = false)
         {
             var gameObject = CreateRoot("Parent");
-            var canvasGroup = gameObject.AddComponent<CanvasGroup>();
-            canvasGroup.interactable = interactable;
-            canvasGroup.ignoreParentGroups = ignoreParentGroups;
+            var group = gameObject.AddComponent<RefinedGroup>();
+            group.Interactable = interactable;
+            group.BlocksRaycasts = blocksRaycasts;
+            group.IgnoreParentGroups = ignoreParentGroups;
             return gameObject;
         }
 
@@ -176,6 +223,7 @@ namespace RefinedUGUI.Tests
             var interactable = gameObject.AddComponent<TestInteractable>();
             // AddComponent の時点で OnValidate が一度走るので、その分の通知は数えない
             interactable.Notifications.Clear();
+            interactable.BlockedNotifications.Clear();
             return interactable;
         }
 
@@ -183,14 +231,11 @@ namespace RefinedUGUI.Tests
         {
             public List<bool> Notifications { get; } = new();
 
+            public List<bool> BlockedNotifications { get; } = new();
+
             public void InvokeAwake()
             {
                 Awake();
-            }
-
-            public void InvokeOnCanvasGroupChanged()
-            {
-                OnCanvasGroupChanged();
             }
 
             public void InvokeOnValidate()
@@ -201,6 +246,11 @@ namespace RefinedUGUI.Tests
             protected override void OnInteractionStateChanged(bool isInteractable)
             {
                 Notifications.Add(isInteractable);
+            }
+
+            protected override void OnInputBlockedChanged(bool isInputBlocked)
+            {
+                BlockedNotifications.Add(isInputBlocked);
             }
         }
     }

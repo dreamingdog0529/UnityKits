@@ -10,6 +10,7 @@ namespace RefinedUGUI.Tests
         private GameObject _gameObject;
         private Pressable _pressable;
         private List<string> _events;
+        private readonly List<GameObject> _extraRoots = new();
 
         [SetUp]
         public void SetUp()
@@ -28,6 +29,13 @@ namespace RefinedUGUI.Tests
         public void TearDown()
         {
             Object.DestroyImmediate(_gameObject);
+
+            foreach (var root in _extraRoots)
+            {
+                Object.DestroyImmediate(root);
+            }
+
+            _extraRoots.Clear();
         }
 
         [Test]
@@ -119,6 +127,116 @@ namespace RefinedUGUI.Tests
             _pressable.IsInteractable = true;
 
             Assert.AreEqual(new[] { false, true }, states);
+        }
+
+        [Test]
+        public void HandlersIgnoredWhenParentGroupNotInteractable()
+        {
+            var group = CreateParentGroup();
+            var pressable = CreatePressableUnder(group);
+
+            group.Interactable = false;
+
+            SendEnter(pressable);
+            SendDown(pressable);
+            SendUp(pressable);
+            SendExit(pressable);
+
+            Assert.IsEmpty(_events);
+            Assert.IsFalse(pressable.IsPressing);
+            Assert.IsFalse(pressable.IsEntering);
+        }
+
+        [Test]
+        public void HandlersIgnoredWhenParentGroupBlocksRaycasts()
+        {
+            var group = CreateParentGroup();
+            var pressable = CreatePressableUnder(group);
+
+            group.BlocksRaycasts = false;
+
+            SendEnter(pressable);
+            SendDown(pressable);
+            SendUp(pressable);
+            SendExit(pressable);
+
+            Assert.IsEmpty(_events);
+            Assert.IsFalse(pressable.IsPressing);
+            Assert.IsFalse(pressable.IsEntering);
+        }
+
+        [Test]
+        public void BecomingNonInteractableViaGroupMidPress_CancelsPressWithoutClick()
+        {
+            var group = CreateParentGroup();
+            var pressable = CreatePressableUnder(group);
+
+            SendEnter(pressable);
+            SendDown(pressable);
+            group.Interactable = false;
+
+            Assert.AreEqual(new[] { "Entered", "Pressed", "Released" }, _events);
+            Assert.IsFalse(pressable.IsPressing);
+        }
+
+        [Test]
+        public void BecomingBlockedViaGroupMidPress_CancelsPressAndExits()
+        {
+            var group = CreateParentGroup();
+            var pressable = CreatePressableUnder(group);
+
+            SendEnter(pressable);
+            SendDown(pressable);
+            group.BlocksRaycasts = false;
+
+            Assert.AreEqual(new[] { "Entered", "Pressed", "Released", "Exited" }, _events);
+            Assert.IsFalse(pressable.IsPressing);
+            Assert.IsFalse(pressable.IsEntering);
+
+            group.BlocksRaycasts = true;
+            SendUp(pressable);
+
+            Assert.AreEqual(new[] { "Entered", "Pressed", "Released", "Exited" }, _events);
+        }
+
+        private RefinedGroup CreateParentGroup()
+        {
+            var gameObject = new GameObject("Group");
+            _extraRoots.Add(gameObject);
+            return gameObject.AddComponent<RefinedGroup>();
+        }
+
+        private Pressable CreatePressableUnder(RefinedGroup group)
+        {
+            var gameObject = new GameObject("PressableUnderGroup");
+            gameObject.transform.SetParent(group.transform, false);
+            var pressable = gameObject.AddComponent<Pressable>();
+            pressable.Pressed += _ => _events.Add("Pressed");
+            pressable.Released += _ => _events.Add("Released");
+            pressable.Clicked += _ => _events.Add("Clicked");
+            pressable.Entered += _ => _events.Add("Entered");
+            pressable.Exited += _ => _events.Add("Exited");
+            return pressable;
+        }
+
+        private void SendDown(Pressable pressable)
+        {
+            ((IPointerDownHandler)pressable).OnPointerDown(CreateEventData());
+        }
+
+        private void SendUp(Pressable pressable)
+        {
+            ((IPointerUpHandler)pressable).OnPointerUp(CreateEventData());
+        }
+
+        private void SendEnter(Pressable pressable)
+        {
+            ((IPointerEnterHandler)pressable).OnPointerEnter(CreateEventData());
+        }
+
+        private void SendExit(Pressable pressable)
+        {
+            ((IPointerExitHandler)pressable).OnPointerExit(CreateEventData());
         }
 
         private void Down()
