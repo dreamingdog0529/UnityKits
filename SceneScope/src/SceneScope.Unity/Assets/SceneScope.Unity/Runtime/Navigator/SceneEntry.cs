@@ -33,23 +33,12 @@ namespace SceneScope
         /// </summary>
         public object CapturedState { get; set; }
 
-        /// <summary>このエントリのシーンが今ロードされている間のハンドルです。ロードされていなければ null です。</summary>
+        /// <summary>
+        /// このエントリのシーンが今ロードされている間のハンドルです。ロードされていなければ
+        /// null です。エントリポイントと画面ナビゲーターはハンドルが解決して持つので、
+        /// 必要なときはハンドルから読みます。
+        /// </summary>
         public ILoadedScene LoadedHandle { get; set; }
-
-        /// <summary>
-        /// シーンがロードされている間に、そのシーンのコンテナから解決した
-        /// <see cref="SceneEntrypoint"/> です。ロードされていない間は null で、ロードされて
-        /// いてもエントリポイントを登録していないシーンでは null です。
-        /// </summary>
-        public SceneEntrypoint LoadedEntrypoint { get; set; }
-
-        /// <summary>
-        /// シーンがロードされている間に、そのシーンのコンテナから解決した、そのシーンの
-        /// 画面スタック（Navigation）です。戻る入力のカスケードで使います。ロードされて
-        /// いない間は null で、ロードされていても画面ナビゲーターを登録していないシーンでは
-        /// null です（そういうシーンに戻る入力は画面側へ回りません）。
-        /// </summary>
-        public SceneScope.Navigation.IScreenNavigator LoadedScreenNavigator { get; set; }
 
         public SceneEntry(SceneReference scene, IInstaller paramInstaller, object param)
         {

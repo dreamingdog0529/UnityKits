@@ -109,8 +109,6 @@ namespace SceneScope
                         await ExitEntryAsync(entry, SceneTransitionMode.Reset, _stack[^1].Scene, cancellationToken);
                         await handle.UnloadAsync();
                         entry.LoadedHandle = null;
-                        entry.LoadedEntrypoint = null;
-                        entry.LoadedScreenNavigator = null;
                     }
 
                     _stack.RemoveAt(_stack.Count - 2);
@@ -170,12 +168,10 @@ namespace SceneScope
             try
             {
                 newEntry.LoadedHandle = loaded;
-                newEntry.LoadedEntrypoint = loaded.Entrypoint;
-                newEntry.LoadedScreenNavigator = loaded.ScreenNavigator;
                 var previousTop = _stack.Count > 0 ? _stack[^1] : null;
                 // 入場コンテキストを先に作っておくと、出ていくシーンに触る前に、新しいシーンの
                 // エントリポイントに対してパラメータの型が合っているかも確認できます。
-                var context = newEntry.LoadedEntrypoint?.CreateEnterContext(scene, SceneTransitionMode.Push, previousTop?.Scene, newEntry.Param, null);
+                var context = loaded.Entrypoint?.CreateEnterContext(scene, SceneTransitionMode.Push, previousTop?.Scene, newEntry.Param, null);
 
                 if (previousTop is { LoadedHandle: { } previousHandle })
                 {
@@ -183,18 +179,16 @@ namespace SceneScope
                     // 覚えてから、離脱させてアンロードします。ハンドルはアンロードが
                     // 成功してから外します（失敗してもエントリがシーンを追跡し続け、
                     // 次の遷移で離脱とアンロードをやり直せるようにするためです）。
-                    previousTop.CapturedState = CaptureStateGuarded(previousTop.LoadedEntrypoint);
+                    previousTop.CapturedState = CaptureStateGuarded(previousHandle.Entrypoint);
                     await ExitEntryAsync(previousTop, SceneTransitionMode.Push, scene, cancellationToken);
                     await previousHandle.UnloadAsync();
                     previousTop.LoadedHandle = null;
-                    previousTop.LoadedEntrypoint = null;
-                    previousTop.LoadedScreenNavigator = null;
                 }
 
                 _stack.Add(newEntry);
                 committed = true;
                 loaded.Activate();
-                await InvokeEnterGuardedAsync(newEntry.LoadedEntrypoint, context, cancellationToken);
+                await InvokeEnterGuardedAsync(loaded.Entrypoint, context, cancellationToken);
                 succeeded = true;
             }
             catch
@@ -208,8 +202,6 @@ namespace SceneScope
                     else
                     {
                         newEntry.LoadedHandle = null;
-                        newEntry.LoadedEntrypoint = null;
-                        newEntry.LoadedScreenNavigator = null;
                         await UnloadQuietlyAsync(loaded);
                     }
                 }
@@ -246,10 +238,8 @@ namespace SceneScope
             try
             {
                 newEntry.LoadedHandle = loaded;
-                newEntry.LoadedEntrypoint = loaded.Entrypoint;
-                newEntry.LoadedScreenNavigator = loaded.ScreenNavigator;
                 var previousTop = _stack[^1];
-                var context = newEntry.LoadedEntrypoint?.CreateEnterContext(scene, SceneTransitionMode.Replace, previousTop.Scene, newEntry.Param, null);
+                var context = loaded.Entrypoint?.CreateEnterContext(scene, SceneTransitionMode.Replace, previousTop.Scene, newEntry.Param, null);
 
                 if (previousTop.LoadedHandle is { } previousHandle)
                 {
@@ -259,14 +249,12 @@ namespace SceneScope
                     await ExitEntryAsync(previousTop, SceneTransitionMode.Replace, scene, cancellationToken);
                     await previousHandle.UnloadAsync();
                     previousTop.LoadedHandle = null;
-                    previousTop.LoadedEntrypoint = null;
-                    previousTop.LoadedScreenNavigator = null;
                 }
 
                 _stack[^1] = newEntry;
                 committed = true;
                 loaded.Activate();
-                await InvokeEnterGuardedAsync(newEntry.LoadedEntrypoint, context, cancellationToken);
+                await InvokeEnterGuardedAsync(loaded.Entrypoint, context, cancellationToken);
                 succeeded = true;
             }
             catch
@@ -274,8 +262,6 @@ namespace SceneScope
                 if (!committed)
                 {
                     newEntry.LoadedHandle = null;
-                    newEntry.LoadedEntrypoint = null;
-                    newEntry.LoadedScreenNavigator = null;
                     await UnloadQuietlyAsync(loaded);
                 }
                 throw;
@@ -304,10 +290,8 @@ namespace SceneScope
             try
             {
                 newEntry.LoadedHandle = loaded;
-                newEntry.LoadedEntrypoint = loaded.Entrypoint;
-                newEntry.LoadedScreenNavigator = loaded.ScreenNavigator;
                 var previousTop = _stack.Count > 0 ? _stack[^1] : null;
-                var context = newEntry.LoadedEntrypoint?.CreateEnterContext(scene, SceneTransitionMode.Reset, previousTop?.Scene, newEntry.Param, null);
+                var context = loaded.Entrypoint?.CreateEnterContext(scene, SceneTransitionMode.Reset, previousTop?.Scene, newEntry.Param, null);
 
                 while (_stack.Count > 0)
                 {
@@ -317,8 +301,6 @@ namespace SceneScope
                         await ExitEntryAsync(top, SceneTransitionMode.Reset, scene, cancellationToken);
                         await handle.UnloadAsync();
                         top.LoadedHandle = null;
-                        top.LoadedEntrypoint = null;
-                        top.LoadedScreenNavigator = null;
                     }
                     _stack.RemoveAt(_stack.Count - 1);
                 }
@@ -328,7 +310,7 @@ namespace SceneScope
                 _stack.Add(newEntry);
                 committed = true;
                 loaded.Activate();
-                await InvokeEnterGuardedAsync(newEntry.LoadedEntrypoint, context, cancellationToken);
+                await InvokeEnterGuardedAsync(loaded.Entrypoint, context, cancellationToken);
                 succeeded = true;
             }
             catch
@@ -336,8 +318,6 @@ namespace SceneScope
                 if (!committed)
                 {
                     newEntry.LoadedHandle = null;
-                    newEntry.LoadedEntrypoint = null;
-                    newEntry.LoadedScreenNavigator = null;
                     await UnloadQuietlyAsync(loaded);
                 }
                 throw;
@@ -386,25 +366,13 @@ namespace SceneScope
                 loadedNow = true;
             }
 
-            // エントリポイントの解決は例外を投げ得ます（コンテナ解決の失敗など）。
-            // ここが try の外にあると、ゲートと遷移状態が解放されずに残ってしまいます。
-            // 失敗しても戻り先のハンドルはエントリに残るので、再試行で解決からやり直せます。
-            try
-            {
-                target.LoadedEntrypoint = target.LoadedHandle.Entrypoint;
-                target.LoadedScreenNavigator = target.LoadedHandle.ScreenNavigator;
-            }
-            catch
-            {
-                EndTransition(completed: false);
-                _gate.Release();
-                throw;
-            }
-
             var succeeded = false;
             try
             {
-                var context = target.LoadedEntrypoint?.CreateEnterContext(target.Scene, SceneTransitionMode.Back, outgoing.Scene, target.Param, target.CapturedState);
+                // エントリポイントの解決は例外を投げ得ます（コンテナ解決の失敗など）が、
+                // ここは try の中なので、失敗しても finally がゲートと遷移状態を解放します。
+                // ハンドルは戻り先のエントリに残るので、再試行で解決からやり直せます。
+                var context = target.LoadedHandle.Entrypoint?.CreateEnterContext(target.Scene, SceneTransitionMode.Back, outgoing.Scene, target.Param, target.CapturedState);
 
                 try
                 {
@@ -418,8 +386,6 @@ namespace SceneScope
                     if (loadedNow && await TryUnloadAsync(target.LoadedHandle))
                     {
                         target.LoadedHandle = null;
-                        target.LoadedEntrypoint = null;
-                        target.LoadedScreenNavigator = null;
                     }
                     throw;
                 }
@@ -441,12 +407,10 @@ namespace SceneScope
                         throw;
                     }
                     outgoing.LoadedHandle = null;
-                    outgoing.LoadedEntrypoint = null;
-                    outgoing.LoadedScreenNavigator = null;
                 }
 
                 target.CapturedState = null;
-                await InvokeEnterGuardedAsync(target.LoadedEntrypoint, context, cancellationToken);
+                await InvokeEnterGuardedAsync(target.LoadedHandle.Entrypoint, context, cancellationToken);
 
                 succeeded = true;
                 return true;
@@ -469,12 +433,12 @@ namespace SceneScope
 
             // 手前から順に聞きます。最初は今のシーンの画面スタックです。画面側が
             // 処理すれば、シーンは動きません。
-            if (top.LoadedScreenNavigator is { } screenNavigator && await screenNavigator.TryHandleBackInputAsync(cancellationToken))
+            if (top.LoadedHandle?.ScreenNavigator is { } screenNavigator && await screenNavigator.TryHandleBackInputAsync(cancellationToken))
             {
                 return true;
             }
 
-            if (top.LoadedEntrypoint is { } entrypoint)
+            if (top.LoadedHandle?.Entrypoint is { } entrypoint)
             {
                 var result = await entrypoint.HandleBackInputAsync(cancellationToken);
                 if (result == BackInputResult.Consumed)
@@ -542,17 +506,12 @@ namespace SceneScope
                     // （Build Settings にないため、Pop での読み直しはどちらにせよできません）。
                     var reference = new BuiltinSceneReference(string.IsNullOrEmpty(scene.path) ? scene.name : scene.path);
                     var handle = new AdoptedLoadedScene(scene);
-                    var entry = new SceneEntry(reference, null, null)
-                    {
-                        LoadedHandle = handle,
-                        LoadedEntrypoint = handle.Entrypoint,
-                        LoadedScreenNavigator = handle.ScreenNavigator,
-                    };
-                    var context = entry.LoadedEntrypoint?.CreateEnterContext(reference, SceneTransitionMode.Reset, null, null, null);
+                    var entry = new SceneEntry(reference, null, null) { LoadedHandle = handle };
+                    var context = handle.Entrypoint?.CreateEnterContext(reference, SceneTransitionMode.Reset, null, null, null);
 
                     _stack.Add(entry);
                     handle.Activate();
-                    await InvokeEnterGuardedAsync(entry.LoadedEntrypoint, context, cancellationToken);
+                    await InvokeEnterGuardedAsync(handle.Entrypoint, context, cancellationToken);
 
                     succeeded = true;
                     return true;
@@ -600,7 +559,7 @@ namespace SceneScope
 
         async UniTask ExitEntryAsync(SceneEntry entry, SceneTransitionMode mode, SceneReference to, CancellationToken cancellationToken)
         {
-            if (entry.LoadedEntrypoint is { } entrypoint)
+            if (entry.LoadedHandle?.Entrypoint is { } entrypoint)
             {
                 _operationInProgress.Value = true;
                 try
@@ -971,8 +930,6 @@ namespace SceneScope
                 {
                     await handle.UnloadAsync();
                     preserved.LoadedHandle = null;
-                    preserved.LoadedEntrypoint = null;
-                    preserved.LoadedScreenNavigator = null;
                 }
                 _preserved.RemoveAt(i);
             }
