@@ -2,7 +2,7 @@
   "name": "com.dreamingdog0529.scenescope",
   "version": "0.11.0",
   "displayName": "SceneScope for Unity",
-  "description": "Unity でシーン遷移を Push / Pop で扱うためのライブラリです。VContainer と Addressables の上に作っています。",
+  "description": "シーン遷移を担うパッケージ",
   "unity": "6000.0",
   "dependencies": {
     "com.cysharp.unitask": "2.5.11",

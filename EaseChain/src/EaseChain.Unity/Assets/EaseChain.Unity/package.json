@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "unity": "6000.0",
   "displayName": "EaseChain for Unity",
-  "description": "EaseChain の Unity 用アダプタ。使うには EaseChain.Core の NuGet パッケージが別途必要です。",
+  "description": "EaseChainのUnity用アダプタパッケージ",
   "dependencies": {}
 }

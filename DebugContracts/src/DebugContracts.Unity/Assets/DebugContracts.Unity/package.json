@@ -2,7 +2,7 @@
   "name": "com.dreamingdog0529.debug-contracts",
   "version": "0.2.0",
   "displayName": "DebugContracts for Unity",
-  "description": "Contracts for exposing per-feature debug state, operable controls, and entities to a debug snapshot in a uniform shape.",
+  "description": "デバッグ情報の公開契約を担うパッケージ",
   "unity": "6000.0",
   "dependencies": {}
 }

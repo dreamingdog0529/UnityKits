@@ -1,6 +1,6 @@
 {
   "dependencies": {},
-  "description": "Unity adapter for the SignalRouter kernel: a frame-pump host, the standard UI capability contracts, a control-catalog registration surface, an HTTP gateway with a command line companion, and the environment-manifest standard part.",
+  "description": "SignalRouterのUnity用アダプタパッケージ",
   "displayName": "SignalRouter Adapter for Unity",
   "name": "com.dreamingdog0529.signalrouter.unity",
   "unity": "6000.0",

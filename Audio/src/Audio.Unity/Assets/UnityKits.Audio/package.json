@@ -2,7 +2,7 @@
   "name": "com.dreamingdog0529.audio",
   "version": "0.1.0",
   "displayName": "Audio for Unity",
-  "description": "BGM と SE の再生と音量を担うサービスです。BGM は1つのソースで差し替えながら再生し、SE はプールしたソースで同時再生を捌きます。音量と再生状態は R3 のストリームで流れます。クリップの読み込みは IAudioAssetSource の受け口越しで、Assets パッケージの共有ローダへつなぐアダプタが付属します。",
+  "description": "BGMとSEの再生と音量を担うパッケージ",
   "unity": "6000.0",
   "dependencies": {
     "com.cysharp.r3": "1.3.1",
