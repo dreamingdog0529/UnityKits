@@ -132,11 +132,7 @@ namespace EaseChain
                 }
                 catch
                 {
-                    IPoolOps? ops = PoolRegistry.GetOps(handle.PoolId);
-                    if (ops != null)
-                    {
-                        ops.Abandon(handle.SlotId, handle.Generation);
-                    }
+                    handle.Ops.Abandon(handle);
                     throw;
                 }
             }

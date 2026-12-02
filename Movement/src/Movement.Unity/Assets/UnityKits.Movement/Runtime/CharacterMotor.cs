@@ -7,9 +7,6 @@ namespace UnityKits.Movement
 {
     public sealed class CharacterMotor : MonoBehaviour
     {
-        private const float GroundedGraceMaxFallSpeed = 2.5f;
-        private const int GroundedGraceMaxSteps = 2;
-
         private const float FacingMinSpeed = 0.1f;
 
         private const float GroundNormalThreshold = 0.5f;
@@ -39,30 +36,22 @@ namespace UnityKits.Movement
         private bool _jumpAscending;
         private bool _stepEnteringGrounded;
         private GroundInfo _stepEnteringGround;
-        private int _groundedGraceSteps;
-        private Vector3 _forceAccumulator;
-        private Vector3 _impulseAccumulator;
-        private Vector3 _velocityOverride;
-        private bool _hasVelocityOverride;
-        private bool _overrideSetsLeftByJump;
-        private Vector3 _queuedPosition;
-        private bool _hasQueuedPosition;
-        private bool _queuedPositionIsTeleport;
-        private float _queuedYaw;
-        private bool _hasQueuedYaw;
+        private readonly MotorGrounding _grounding = new MotorGrounding();
+        private readonly MotorForces _forces = new MotorForces();
+        private readonly MotorPendingMotion _pendingMotion = new MotorPendingMotion();
         private readonly HashSet<Collider> _ignoredColliders = new HashSet<Collider>();
         private float _currentHeight;
         private readonly IMotorSurface[] _overlapBuffer = new IMotorSurface[OverlapBufferSize];
         private IMovementBackend _backend;
         private bool _presenceAttached;
-        private readonly List<MovementAbility> _abilities = new List<MovementAbility>();
+        private readonly MotorAbilitySet _abilitySet = new MotorAbilitySet();
         private Vector3 _rootMotionDelta;
         private float _rootMotionYaw;
         private bool _rootMotionHasYaw;
 
         public MotorSettings Settings => _settings;
 
-        internal IMovementBackend Backend => _backend ??= MovementBackendFactory.Create(this);
+        internal IMovementBackend Backend => _backend ??= MovementBackendProvider.Create(this);
 
         internal ISet<Collider> IgnoredColliders => _ignoredColliders;
 
@@ -120,7 +109,7 @@ namespace UnityKits.Movement
             Backend.UpdatePresence(_currentPosition, _currentHeight);
         }
 
-        public IReadOnlyList<MovementAbility> Abilities => _abilities;
+        public IReadOnlyList<MovementAbility> Abilities => _abilitySet.Abilities;
 
         public bool AddAbility(MovementAbility ability)
         {
@@ -129,12 +118,11 @@ namespace UnityKits.Movement
                 throw new ArgumentNullException(nameof(ability));
             }
 
-            if (ability.Motor != null || _abilities.Contains(ability))
+            if (!_abilitySet.Add(ability))
             {
                 return false;
             }
 
-            _abilities.Add(ability);
             ability.Motor = this;
             ability.OnAttach();
             return true;
@@ -142,7 +130,7 @@ namespace UnityKits.Movement
 
         public bool RemoveAbility(MovementAbility ability)
         {
-            if (ability == null || !_abilities.Remove(ability))
+            if (!_abilitySet.Remove(ability))
             {
                 return false;
             }
@@ -155,103 +143,22 @@ namespace UnityKits.Movement
         public T GetAbility<T>()
             where T : MovementAbility
         {
-            for (var i = 0; i < _abilities.Count; i++)
-            {
-                if (_abilities[i] is T match)
-                {
-                    return match;
-                }
-            }
-
-            return null;
+            return _abilitySet.Get<T>();
         }
 
         internal MovementAbility ResolveVelocityOwner()
         {
-            MovementAbility owner = null;
-            for (var i = 0; i < _abilities.Count; i++)
-            {
-                var ability = _abilities[i];
-                if (!ability.IsEnabled || !ability.WantsVelocityOwnership)
-                {
-                    continue;
-                }
-
-                if (owner == null || ability.Priority > owner.Priority)
-                {
-                    owner = ability;
-                }
-            }
-
-            return owner;
+            return _abilitySet.ResolveVelocityOwner();
         }
 
         private AbilityStep CreateStep(float deltaTime, Vector3 desiredDirection, bool locomotionOwnedVelocity, bool velocityOverrideActive = false)
         {
-            return new AbilityStep(deltaTime, _input, desiredDirection, _velocity, _currentPosition, _stepEnteringGrounded, WasGrounded, _stepEnteringGround, _settings, velocityOverrideActive, locomotionOwnedVelocity);
+            return new AbilityStep(deltaTime, desiredDirection, _velocity, _stepEnteringGrounded, _stepEnteringGround, _settings, velocityOverrideActive, locomotionOwnedVelocity);
         }
 
-        private void InvokeStepStartHooks(in AbilityStep step)
+        private AbilityFrame CreateFrame(float deltaTime, bool locomotionOwnedVelocity, bool velocityOverrideActive = false)
         {
-            for (var i = 0; i < _abilities.Count; i++)
-            {
-                var ability = _abilities[i];
-                if (ability.IsEnabled)
-                {
-                    ability.OnStepStart(in step);
-                }
-            }
-        }
-
-        private void AccumulateAbilityDisplacement(in AbilityStep step, ref Vector3 displacement)
-        {
-            for (var i = 0; i < _abilities.Count; i++)
-            {
-                var ability = _abilities[i];
-                if (ability.IsEnabled)
-                {
-                    ability.AccumulateDisplacement(in step, ref displacement);
-                }
-            }
-        }
-
-        private void InvokeStepEndHooks(in AbilityStep step)
-        {
-            for (var i = 0; i < _abilities.Count; i++)
-            {
-                var ability = _abilities[i];
-                if (ability.IsEnabled)
-                {
-                    ability.OnStepEnd(in step);
-                }
-            }
-        }
-
-        // テレポートの知らせは有効かどうかに関わらず全アビリティへ届ける。無効の間に残った予約を再有効化したときに発火させないため
-        private void InvokeTeleportedHooks()
-        {
-            var snapshot = _abilities.ToArray();
-            for (var i = 0; i < snapshot.Length; i++)
-            {
-                var ability = snapshot[i];
-                if (_abilities.Contains(ability))
-                {
-                    ability.OnTeleported();
-                }
-            }
-        }
-
-        private void InvokeImpulseDepartureHooks()
-        {
-            var snapshot = _abilities.ToArray();
-            for (var i = 0; i < snapshot.Length; i++)
-            {
-                var ability = snapshot[i];
-                if (_abilities.Contains(ability) && ability.IsEnabled)
-                {
-                    ability.OnImpulseDeparture();
-                }
-            }
+            return new AbilityFrame(deltaTime, _velocity, _currentPosition, _stepEnteringGrounded, _stepEnteringGround, _settings, velocityOverrideActive, locomotionOwnedVelocity);
         }
 
         public void ApplyRootMotion(Vector3 deltaPosition, float deltaYawDegrees)
@@ -300,53 +207,44 @@ namespace UnityKits.Movement
 
         public void AddForce(Vector3 force)
         {
-            _forceAccumulator += force;
+            _forces.AddForce(force);
         }
 
         public void AddImpulse(Vector3 impulse)
         {
-            _impulseAccumulator += impulse;
+            _forces.AddImpulse(impulse);
         }
 
         public void AddExplosionForce(float force, Vector3 origin, float radius)
         {
-            _impulseAccumulator += MotorMath.ExplosionDeltaVelocity(_currentPosition, origin, force, radius, _settings.Mass) * _settings.Mass;
+            _forces.AddExplosionForce(force, origin, radius, _currentPosition, _settings.Mass);
         }
 
         public void Launch(Vector3 velocity)
         {
-            _velocityOverride = velocity;
-            _hasVelocityOverride = true;
-            _overrideSetsLeftByJump = true;
+            _pendingMotion.SetVelocityOverride(velocity, true);
         }
 
         public void SetVelocity(Vector3 velocity)
         {
-            _velocityOverride = velocity;
-            _hasVelocityOverride = true;
-            _overrideSetsLeftByJump = false;
+            _pendingMotion.SetVelocityOverride(velocity, false);
         }
 
         public void SetPosition(Vector3 position)
         {
-            _queuedPosition = position;
-            _hasQueuedPosition = true;
-            _queuedPositionIsTeleport = false;
+            _pendingMotion.QueuePosition(position, false);
         }
 
         public void Teleport(Vector3 position)
         {
-            InvokeTeleportedHooks();
-            _hasVelocityOverride = false;
-            _queuedPosition = position;
-            _hasQueuedPosition = true;
-            _queuedPositionIsTeleport = true;
+            _abilitySet.InvokeTeleported();
+            _pendingMotion.ClearVelocityOverride();
+            _pendingMotion.QueuePosition(position, true);
         }
 
         public void SetRotation(Quaternion rotation)
         {
-            _queuedYaw = rotation.eulerAngles.y;
-            _hasQueuedYaw = true;
+            _pendingMotion.QueueYaw(rotation.eulerAngles.y);
         }
 
         public void IgnoreCollision(Collider other, bool ignore = true)
@@ -376,23 +274,23 @@ namespace UnityKits.Movement
             return other != null && _ignoredColliders.Contains(other);
         }
 
-        public bool GroundConstraintEnabled { get; private set; } = true;
+        public bool GroundConstraintEnabled => _grounding.ConstraintEnabled;
 
         public void PauseGroundConstraint()
         {
-            GroundConstraintEnabled = false;
+            _grounding.ConstraintEnabled = false;
         }
 
         public void ResumeGroundConstraint()
         {
-            GroundConstraintEnabled = true;
+            _grounding.ConstraintEnabled = true;
         }
 
         public void ClearGround()
         {
             _platform.Clear();
             _platformVelocity = Vector3.zero;
-            _groundedGraceSteps = 0;
+            _grounding.Reset();
             SetGround(GroundInfo.None);
             SetGrounded(false);
         }
@@ -513,9 +411,9 @@ namespace UnityKits.Movement
         {
             DetachPresence();
 
-            if (_abilities.Count > 0)
+            if (_abilitySet.Count > 0)
             {
-                var snapshot = _abilities.ToArray();
+                var snapshot = _abilitySet.Snapshot();
                 for (var i = snapshot.Length - 1; i >= 0; i--)
                 {
                     RemoveAbility(snapshot[i]);
@@ -550,16 +448,13 @@ namespace UnityKits.Movement
             var frameRotation = ReferenceFrame != null ? Quaternion.Euler(0f, ReferenceFrame.eulerAngles.y, 0f) : Quaternion.identity;
             var desiredDirection = frameRotation * new Vector3(_input.x, 0f, _input.y);
 
-            if (_hasQueuedPosition)
+            if (_pendingMotion.TryConsumePosition(out var queuedPosition, out var isTeleport))
             {
-                _hasQueuedPosition = false;
-                var isTeleport = _queuedPositionIsTeleport;
-                _queuedPositionIsTeleport = false;
-                _currentPosition = _queuedPosition;
+                _currentPosition = queuedPosition;
                 Backend.UpdatePresence(_currentPosition, _currentHeight);
                 _platform.Clear();
                 _platformVelocity = Vector3.zero;
-                _groundedGraceSteps = 0;
+                _grounding.Reset();
                 if (isTeleport)
                 {
                     // ジャンプ予約と速度差し替えの取り消しは Teleport の呼び出し側で済ませる。ここで消すと、テレポートの後に予約された分まで消えてしまうため、ここでは速度を止めるだけにする
@@ -569,17 +464,16 @@ namespace UnityKits.Movement
                 }
             }
 
-            if (_hasQueuedYaw)
+            if (_pendingMotion.TryConsumeYaw(out var queuedYaw))
             {
-                _hasQueuedYaw = false;
-                _yaw = _queuedYaw;
+                _yaw = queuedYaw;
             }
 
             _stepEnteringGrounded = IsGrounded;
             _stepEnteringGround = Ground;
 
-            var stepStartStep = CreateStep(dt, desiredDirection, false);
-            InvokeStepStartHooks(in stepStartStep);
+            var stepStartFrame = CreateFrame(dt, false);
+            _abilitySet.InvokeStepStart(in stepStartFrame);
 
             if (IsGrounded && GroundConstraintEnabled && _platform.HasPlatform)
             {
@@ -600,19 +494,17 @@ namespace UnityKits.Movement
 
             // 速度の差し替えが予約されている間はその速度をそのまま使う。外力の予約もこのステップでは捨てる
             var overrideActive = false;
-            if (_hasVelocityOverride)
+            if (_pendingMotion.TryConsumeVelocityOverride(out var overrideVelocity, out var overrideSetsLeftByJump))
             {
-                _hasVelocityOverride = false;
                 overrideActive = true;
-                _velocity = _velocityOverride;
-                _forceAccumulator = Vector3.zero;
-                _impulseAccumulator = Vector3.zero;
+                _velocity = overrideVelocity;
+                _forces.Clear();
                 if (_velocity.y > 0f)
                 {
                     _jumpAscending = true;
-                    if (_overrideSetsLeftByJump)
+                    if (overrideSetsLeftByJump)
                     {
-                        InvokeImpulseDepartureHooks();
+                        _abilitySet.InvokeImpulseDeparture();
                     }
                 }
             }
@@ -629,7 +521,7 @@ namespace UnityKits.Movement
 
             if (!overrideActive)
             {
-                var deltaVelocity = ConsumeForceDelta(dt);
+                var deltaVelocity = _forces.ConsumeDelta(dt, _settings.Mass);
                 if (deltaVelocity != Vector3.zero)
                 {
                     if (locomotionOwned && IsGrounded && deltaVelocity.y > 0f)
@@ -645,7 +537,7 @@ namespace UnityKits.Movement
                     if (_velocity.y > 0f)
                     {
                         _jumpAscending = true;
-                        InvokeImpulseDepartureHooks();
+                        _abilitySet.InvokeImpulseDeparture();
                     }
                 }
             }
@@ -662,8 +554,8 @@ namespace UnityKits.Movement
             displacement += _rootMotionDelta;
             _rootMotionDelta = Vector3.zero;
 
-            var displacementStep = CreateStep(dt, desiredDirection, locomotionOwned, overrideActive);
-            AccumulateAbilityDisplacement(in displacementStep, ref displacement);
+            var displacementFrame = CreateFrame(dt, locomotionOwned, overrideActive);
+            _abilitySet.AccumulateDisplacement(in displacementFrame, ref displacement);
 
             _currentPosition = MovementSolver.SlideMove(Backend, _currentPosition, displacement, _currentHeight, _settings, _hits, IsGrounded, IsGrounded && GroundConstraintEnabled);
 
@@ -730,15 +622,7 @@ namespace UnityKits.Movement
                 grounded = false;
             }
 
-            if (grounded)
-            {
-                _groundedGraceSteps = 0;
-            }
-            else if (IsGrounded && !_jumpAscending && _velocity.y >= -GroundedGraceMaxFallSpeed && _groundedGraceSteps < GroundedGraceMaxSteps)
-            {
-                _groundedGraceSteps++;
-                grounded = true;
-            }
+            grounded = _grounding.Decide(grounded, IsGrounded, _jumpAscending, _velocity.y);
 
             if (!GroundConstraintEnabled)
             {
@@ -771,8 +655,8 @@ namespace UnityKits.Movement
                 Ground.Surface.ApplyForce(Vector3.down * (_settings.Mass * Mathf.Abs(_settings.Gravity)));
             }
 
-            var stepEndStep = CreateStep(dt, desiredDirection, locomotionOwned, overrideActive);
-            InvokeStepEndHooks(in stepEndStep);
+            var stepEndFrame = CreateFrame(dt, locomotionOwned, overrideActive);
+            _abilitySet.InvokeStepEnd(in stepEndFrame);
 
             if (_rootMotionHasYaw)
             {
@@ -793,14 +677,6 @@ namespace UnityKits.Movement
             _body.MovePosition(_currentPosition);
             _body.MoveRotation(Quaternion.Euler(0f, _yaw, 0f));
             Backend.UpdatePresence(_currentPosition, _currentHeight);
-        }
-
-        private Vector3 ConsumeForceDelta(float dt)
-        {
-            var deltaVelocity = _forceAccumulator / _settings.Mass * dt + _impulseAccumulator / _settings.Mass;
-            _forceAccumulator = Vector3.zero;
-            _impulseAccumulator = Vector3.zero;
-            return deltaVelocity;
         }
 
         internal bool HasStandingHeadroom()
@@ -875,14 +751,7 @@ namespace UnityKits.Movement
                 _jumpAscending = false;
             }
 
-            for (var i = 0; i < _abilities.Count; i++)
-            {
-                var ability = _abilities[i];
-                if (ability.IsEnabled)
-                {
-                    ability.OnGroundedChanged(value);
-                }
-            }
+            _abilitySet.NotifyGroundedChanged(value);
         }
     }
 }

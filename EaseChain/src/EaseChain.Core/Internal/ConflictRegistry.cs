@@ -36,8 +36,7 @@ namespace EaseChain.Internal
             {
                 if (_claims.TryGetValue(key, out TweenHandle holder) && holder != handle && holder.IsAlive)
                 {
-                    IPoolOps? ops = PoolRegistry.GetOps(holder.PoolId);
-                    bool finishing = ops != null && ops.HasPendingFinish(holder.SlotId, holder.Generation);
+                    bool finishing = holder.Ops.HasPendingFinish(holder);
                     if (!finishing)
                     {
                         holder.Cancel();

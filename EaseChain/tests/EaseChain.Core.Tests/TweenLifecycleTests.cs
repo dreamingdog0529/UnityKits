@@ -48,11 +48,11 @@ namespace EaseChain.Tests
             var recorder = new Recorder();
             TweenHandle handle = StartFloat(recorder).OnComplete(recorder, r => r.CompletedCount++);
 
-            TweenEngine.Update(0.25f);
-            TweenEngine.Update(0.25f);
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
+            TweenDriver.Tick(0.25f, 0f);
+            TweenDriver.Tick(0.25f, 0f);
             Assert.That(handle.IsAlive, Is.True);
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
 
             Assert.That(recorder.Values, Is.EqualTo(_expected));
             Assert.That(recorder.CompletedCount, Is.EqualTo(1));
@@ -65,11 +65,11 @@ namespace EaseChain.Tests
             var recorder = new Recorder();
             Tween.Create(0f, 10f, 1f).SetDelay(0.5f).Start(recorder, (v, r) => r.Values.Add(v));
 
-            TweenEngine.Update(0.25f);
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
+            TweenDriver.Tick(0.25f, 0f);
             Assert.That(recorder.Values, Is.Empty);
 
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
             Assert.That(recorder.Values, Is.EqualTo(_expected2));
         }
 
@@ -79,7 +79,7 @@ namespace EaseChain.Tests
             var recorder = new Recorder();
             Tween.Create(0f, 10f, 1f).SetDelay(-1f).Start(recorder, (v, r) => r.Values.Add(v));
 
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
             Assert.That(recorder.Values, Is.EqualTo(_expected2));
         }
 
@@ -89,7 +89,7 @@ namespace EaseChain.Tests
             var recorder = new Recorder();
             TweenHandle handle = StartFloat(recorder, 0f, 10f, 0f).OnComplete(recorder, r => r.CompletedCount++);
 
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
 
             Assert.That(recorder.Values, Is.EqualTo(_expected3));
             Assert.That(recorder.CompletedCount, Is.EqualTo(1));
@@ -114,10 +114,10 @@ namespace EaseChain.Tests
         [Test]
         public void InvalidDeltaTimeThrows()
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => TweenEngine.Update(-0.1f));
-            Assert.Throws<ArgumentOutOfRangeException>(() => TweenEngine.Update(float.NaN));
-            Assert.Throws<ArgumentOutOfRangeException>(() => TweenEngine.Update(float.PositiveInfinity));
-            Assert.Throws<ArgumentOutOfRangeException>(() => TweenEngine.UpdateUnscaled(-0.1f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => TweenDriver.Tick(-0.1f, 0f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => TweenDriver.Tick(float.NaN, 0f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => TweenDriver.Tick(float.PositiveInfinity, 0f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => TweenDriver.Tick(0f, -0.1f));
         }
 
         [Test]
@@ -126,10 +126,10 @@ namespace EaseChain.Tests
             var recorder = new Recorder();
             TweenHandle handle = StartFloat(recorder).OnCancel(recorder, r => r.CancelledCount++).OnComplete(recorder, r => r.CompletedCount++);
 
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
             handle.Cancel();
             handle.Cancel();
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
 
             Assert.That(recorder.Values, Is.EqualTo(_expected2));
             Assert.That(recorder.CancelledCount, Is.EqualTo(1));
@@ -156,7 +156,7 @@ namespace EaseChain.Tests
             stale.Complete();
             Assert.That(live.IsAlive, Is.True);
 
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
             Assert.That(second.Values, Is.EqualTo(_expected2));
         }
 
@@ -171,9 +171,9 @@ namespace EaseChain.Tests
                 var recorder = new Recorder();
                 TweenHandle completed = StartFloat(recorder);
                 TweenHandle cancelled = StartFloat(new Recorder());
-                TweenEngine.Update(0.5f);
+                TweenDriver.Tick(0.5f, 0f);
                 cancelled.Cancel();
-                TweenEngine.Update(0.5f);
+                TweenDriver.Tick(0.5f, 0f);
 
                 Assert.That(events.Count, Is.EqualTo(2));
                 Assert.That(events[0].Handle, Is.EqualTo(cancelled));
@@ -202,12 +202,12 @@ namespace EaseChain.Tests
                     innerHandle = StartFloat(inner);
                 });
 
-            TweenEngine.Update(1f);
+            TweenDriver.Tick(1f, 0f);
             Assert.That(outer.CompletedCount, Is.EqualTo(1));
             Assert.That(inner.Values, Is.Empty);
             Assert.That(innerHandle.IsAlive, Is.True);
 
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
             Assert.That(inner.Values, Is.EqualTo(_expected2));
         }
 
@@ -230,15 +230,15 @@ namespace EaseChain.Tests
                 });
             bHandle = StartFloat(b).OnCancel(b, r => r.CancelledCount++);
 
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
             armed = true;
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
 
             Assert.That(b.CancelledCount, Is.EqualTo(1));
             Assert.That(bHandle.IsAlive, Is.False);
 
             int countAfterCancel = b.Values.Count;
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
             Assert.That(b.Values.Count, Is.EqualTo(countAfterCancel));
         }
 
@@ -261,16 +261,16 @@ namespace EaseChain.Tests
                 });
             bHandle = StartFloat(b).OnComplete(b, r => r.CompletedCount++);
 
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
             armed = true;
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
 
             Assert.That(b.Values[b.Values.Count - 1], Is.EqualTo(10f));
             Assert.That(b.CompletedCount, Is.EqualTo(1));
             Assert.That(bHandle.IsAlive, Is.False);
 
             int countAfterComplete = b.Values.Count;
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
             Assert.That(b.Values.Count, Is.EqualTo(countAfterComplete));
         }
 
@@ -280,7 +280,7 @@ namespace EaseChain.Tests
             var recorder = new Recorder();
             StartFloat(recorder).OnComplete(recorder, r => r.Order.Add("first")).OnComplete(recorder, r => r.Order.Add("second"));
 
-            TweenEngine.Update(1f);
+            TweenDriver.Tick(1f, 0f);
 
             Assert.That(recorder.Order, Is.EqualTo(_expected4));
         }
@@ -290,10 +290,10 @@ namespace EaseChain.Tests
         {
             var recorder = new Recorder();
             TweenHandle handle = StartFloat(recorder);
-            TweenEngine.Update(1f);
+            TweenDriver.Tick(1f, 0f);
 
             Assert.DoesNotThrow(() => handle.OnComplete(recorder, r => r.CompletedCount++));
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
             Assert.That(recorder.CompletedCount, Is.EqualTo(0));
         }
 
@@ -316,9 +316,9 @@ namespace EaseChain.Tests
             TweenEngine.Updated += listener;
             try
             {
-                TweenEngine.Update(0.1f);
-                TweenEngine.Update(0.1f);
-                TweenEngine.UpdateUnscaled(0.1f);
+                TweenDriver.Tick(0.1f, 0f);
+                TweenDriver.Tick(0.1f, 0f);
+                TweenDriver.Tick(0f, 0.1f);
                 Assert.That(count, Is.EqualTo(3));
             }
             finally
@@ -352,7 +352,7 @@ namespace EaseChain.Tests
             TweenHandle handle = Tween.Create(0f, 10f, 1f).SetEase(Ease.OutQuad).Start(recorder, (v, r) => r.Values.Add(v));
 
             Assert.That(handle.Progress, Is.EqualTo(0f));
-            TweenEngine.Update(0.5f);
+            TweenDriver.Tick(0.5f, 0f);
 
             Assert.That(recorder.Values, Is.EqualTo(_expected5));
             Assert.That(handle.Progress, Is.EqualTo(0.5f).Within(1e-6f));
@@ -364,7 +364,7 @@ namespace EaseChain.Tests
             var recorder = new Recorder();
             TweenHandle handle = Tween.Create(0f, 10f, 1f).SetDelay(0.5f).Start(recorder, (v, r) => r.Values.Add(v));
 
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
             Assert.That(handle.Progress, Is.EqualTo(0f));
         }
 
@@ -374,7 +374,7 @@ namespace EaseChain.Tests
             var recorder = new Recorder();
             Tween.Create(0f, 10f, 1f).SetEase(t => t * t).Start(recorder, (v, r) => r.Values.Add(v));
 
-            TweenEngine.Update(0.5f);
+            TweenDriver.Tick(0.5f, 0f);
             Assert.That(recorder.Values, Is.EqualTo(_expected2));
         }
 
@@ -384,10 +384,10 @@ namespace EaseChain.Tests
             var recorder = new Recorder();
             Tween.Create(0f, 10f, 1f).SetUnscaledTime().Start(recorder, (v, r) => r.Values.Add(v));
 
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
             Assert.That(recorder.Values, Is.Empty);
 
-            TweenEngine.UpdateUnscaled(0.25f);
+            TweenDriver.Tick(0f, 0.25f);
             Assert.That(recorder.Values, Is.EqualTo(_expected2));
         }
 
@@ -397,7 +397,7 @@ namespace EaseChain.Tests
             var values = new List<double>();
             Tween.Create(0.0, 1.0, 1.0f).Start(values, (v, s) => s.Add(v));
 
-            TweenEngine.Update(0.5f);
+            TweenDriver.Tick(0.5f, 0f);
             Assert.That(values, Is.EqualTo(_expected6));
         }
 
@@ -421,7 +421,7 @@ namespace EaseChain.Tests
             state.Handle = handle;
             handle.OnCancel(cancelled, s => s.Add("cancelled"));
 
-            Assert.Throws<InvalidOperationException>(() => TweenEngine.Update(0.1f));
+            Assert.Throws<InvalidOperationException>(() => TweenDriver.Tick(0.1f, 0f));
 
             Assert.That(handle.IsAlive, Is.False);
             Assert.That(handle.Finish, Is.EqualTo(TweenFinish.Cancelled));
@@ -439,7 +439,7 @@ namespace EaseChain.Tests
             TweenHandle cancelled = StartFloat(new Recorder()).OnCancel(cancelState, s => s.Add("cancelled"));
 
             cancelled.Cancel();
-            TweenEngine.Update(1f);
+            TweenDriver.Tick(1f, 0f);
 
             Assert.That(completeState, Is.EqualTo(_expected8));
             Assert.That(cancelState, Is.EqualTo(_expected7));
@@ -452,7 +452,7 @@ namespace EaseChain.Tests
             var values = new List<float>();
             Tween.Create(0f, 10f, 1f).Start(v => values.Add(v));
 
-            TweenEngine.Update(0.5f);
+            TweenDriver.Tick(0.5f, 0f);
             Assert.That(values, Is.EqualTo(_expected9));
         }
     }

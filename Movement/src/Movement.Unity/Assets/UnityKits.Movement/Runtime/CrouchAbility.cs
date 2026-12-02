@@ -53,7 +53,7 @@ namespace UnityKits.Movement
             _requestValue = false;
         }
 
-        public override void OnStepStart(in AbilityStep step)
+        public override void OnStepStart(in AbilityFrame frame)
         {
             if (!_requestPending)
             {

@@ -131,19 +131,19 @@ namespace UnityKits.Movement
             }
         }
 
-        public override void OnStepEnd(in AbilityStep step)
+        public override void OnStepEnd(in AbilityFrame frame)
         {
-            if (!step.LocomotionOwnedVelocity)
+            if (!frame.LocomotionOwnedVelocity)
             {
                 return;
             }
 
             if (!Motor.IsGrounded)
             {
-                _jumpState.TickAirborne(step.DeltaTime, Settings.CoyoteTime);
+                _jumpState.TickAirborne(frame.DeltaTime, Settings.CoyoteTime);
                 if (_jumpBufferTimer > 0f)
                 {
-                    _jumpBufferTimer -= step.DeltaTime;
+                    _jumpBufferTimer -= frame.DeltaTime;
                 }
             }
 

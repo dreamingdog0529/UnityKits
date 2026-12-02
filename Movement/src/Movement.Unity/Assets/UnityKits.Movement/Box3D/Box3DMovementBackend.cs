@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Box3D;
 using Box3D.Hybrid;
 using Unity.Mathematics;
@@ -31,6 +32,7 @@ namespace UnityKits.Movement.Box3D
 
         private Body _presenceBody;
         private Shape _presenceShape;
+        private GCHandle _presenceMotorHandle;
         private ShapeId _presenceShapeId;
         private float _presenceRadius;
         private float _presenceHeight;
@@ -56,13 +58,14 @@ namespace UnityKits.Movement.Box3D
             }
 
             IMotorSurface surface;
-            if (Box3DPresenceRegistry.TryGetMotor(shapeId, out var motor))
+            var shape = new Shape { Id = shapeId };
+            if (shape.IsValid && shape.UserData != IntPtr.Zero && GCHandle.FromIntPtr(shape.UserData).Target is CharacterMotor presenceMotor)
             {
-                surface = new Box3DSurface(motor);
+                surface = new Box3DSurface(presenceMotor);
             }
-            else if (Box3DWorld.TryGetShape(shapeId, out var shape))
+            else if (Box3DWorld.TryGetShape(shapeId, out var componentShape))
             {
-                surface = new Box3DSurface(shape);
+                surface = new Box3DSurface(componentShape);
             }
             else if (Box3DWorld.TryGetBody(shapeId, out var body))
             {
@@ -107,7 +110,8 @@ namespace UnityKits.Movement.Box3D
             _presenceRadius = radius;
             _presenceHeight = capsuleHeight;
             _presenceAttached = true;
-            Box3DPresenceRegistry.Register(_presenceShapeId, _motor);
+            _presenceMotorHandle = GCHandle.Alloc(_motor);
+            _presenceShape.UserData = GCHandle.ToIntPtr(_presenceMotorHandle);
         }
 
         private static ulong LayerCollisionMask(int layer)
@@ -147,9 +151,12 @@ namespace UnityKits.Movement.Box3D
             }
 
             _presenceAttached = false;
-            Box3DPresenceRegistry.Unregister(_presenceShapeId);
             _presenceShape.Destroy();
             _presenceBody.Destroy();
+            if (_presenceMotorHandle.IsAllocated)
+            {
+                _presenceMotorHandle.Free();
+            }
         }
 
         private static Capsule PresenceCapsule(float radius, float capsuleHeight)

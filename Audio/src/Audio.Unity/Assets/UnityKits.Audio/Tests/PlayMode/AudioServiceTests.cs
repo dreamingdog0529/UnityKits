@@ -1,4 +1,3 @@
-#nullable enable
 using System;
 using System.Collections;
 using Cysharp.Threading.Tasks;
@@ -12,17 +11,19 @@ namespace UnityKits.Audio.Tests
     public sealed class AudioServiceTests
     {
         private AudioService _service = null!;
+        private GameObject _host = null!;
 
         [SetUp]
         public void SetUp()
         {
-            _service = new AudioService(new FakeAudioAssetSource());
+            _service = AudioTestHost.Create(new FakeAssetLoader(), out _host);
         }
 
         [TearDown]
         public void TearDown()
         {
             _service.Dispose();
+            UnityEngine.Object.Destroy(_host);
         }
 
         [Test]
@@ -76,70 +77,63 @@ namespace UnityKits.Audio.Tests
         public IEnumerator PlayBgm_StartsReplacesAndStops() =>
             UniTask.ToCoroutine(async () =>
             {
-                var clipA = AudioTestTone.Create(440f, 2f, "BgmA");
-                var clipB = AudioTestTone.Create(660f, 2f, "BgmB");
-                try
-                {
-                    _service.SetBgmVolume(0.3f);
+                _service.SetBgmVolume(0.3f);
 
-                    await _service.PlayBgmAsync(clipA);
-                    Assert.That(_service.IsBgmPlaying.CurrentValue, Is.True);
-                    Assert.That(_service.CurrentBgmClip.CurrentValue, Is.SameAs(clipA));
-                    Assert.That(_service.BgmSource.clip, Is.SameAs(clipA));
-                    Assert.That(_service.BgmSource.volume, Is.EqualTo(0.3f), "再生開始時に現在の音量がソースへ反映される");
+                await _service.PlayBgmAsync("bgm-a");
+                Assert.That(_service.IsBgmPlaying.CurrentValue, Is.True);
+                Assert.That(_service.CurrentBgmClip.CurrentValue, Is.Not.Null);
+                Assert.That(_service.CurrentBgmClip.CurrentValue!.name, Is.EqualTo("bgm-a"));
+                Assert.That(_service.BgmSource.clip, Is.SameAs(_service.CurrentBgmClip.CurrentValue));
+                Assert.That(_service.BgmSource.volume, Is.EqualTo(0.3f), "再生開始時に現在の音量がソースへ反映される");
 
-                    await _service.PlayBgmAsync(clipB);
-                    Assert.That(_service.IsBgmPlaying.CurrentValue, Is.True);
-                    Assert.That(_service.CurrentBgmClip.CurrentValue, Is.SameAs(clipB));
-                    Assert.That(_service.BgmSource.clip, Is.SameAs(clipB));
+                await _service.PlayBgmAsync("bgm-b");
+                Assert.That(_service.IsBgmPlaying.CurrentValue, Is.True);
+                Assert.That(_service.CurrentBgmClip.CurrentValue, Is.Not.Null);
+                Assert.That(_service.CurrentBgmClip.CurrentValue!.name, Is.EqualTo("bgm-b"));
+                Assert.That(_service.BgmSource.clip, Is.SameAs(_service.CurrentBgmClip.CurrentValue));
 
-                    _service.StopBgm();
-                    Assert.That(_service.IsBgmPlaying.CurrentValue, Is.False);
-                    Assert.That(_service.CurrentBgmClip.CurrentValue, Is.Null);
-                    Assert.That(_service.BgmSource.clip, Is.Null);
-                }
-                finally
-                {
-                    UnityEngine.Object.Destroy(clipA);
-                    UnityEngine.Object.Destroy(clipB);
-                }
+                _service.StopBgm();
+                Assert.That(_service.IsBgmPlaying.CurrentValue, Is.False);
+                Assert.That(_service.CurrentBgmClip.CurrentValue, Is.Null);
+                Assert.That(_service.BgmSource.clip, Is.Null);
             });
 
         [UnityTest]
         public IEnumerator PlaySe_NotifiesAndAssignsPoolSource() =>
             UniTask.ToCoroutine(async () =>
             {
-                var clip = AudioTestTone.Create(880f, 1f, "Se");
-                try
+                AudioClip? notified = null;
+                using var subscription = _service.SePlayed.Subscribe(played => notified = played);
+
+                _service.SetSeVolume(0.6f);
+                await _service.PlaySeAsync("se-tap");
+                await UniTask.Yield();
+
+                Assert.That(notified, Is.Not.Null, "SE の再生がストリームで通知される");
+                Assert.That(notified!.name, Is.EqualTo("se-tap"));
+
+                var assigned = false;
+                foreach (var source in _service.SeSources)
                 {
-                    AudioClip? notified = null;
-                    using var subscription = _service.SePlayed.Subscribe(played => notified = played);
-
-                    _service.SetSeVolume(0.6f);
-                    _service.PlaySe(clip);
-                    await UniTask.Yield();
-
-                    Assert.That(notified, Is.SameAs(clip), "SE の再生がストリームで通知される");
-
-                    var assigned = false;
-                    foreach (var source in _service.SeSources)
-                    {
-                        if (source.clip == clip && source.volume.Equals(0.6f))
-                            assigned = true;
-                    }
-
-                    Assert.That(assigned, Is.True, "プールのソースにクリップと現在の SE 音量が設定される");
+                    if (source.clip == notified && source.volume.Equals(0.6f))
+                        assigned = true;
                 }
-                finally
-                {
-                    UnityEngine.Object.Destroy(clip);
-                }
+
+                Assert.That(assigned, Is.True, "プールのソースにクリップと現在の SE 音量が設定される");
             });
 
         [Test]
-        public void PlaySe_NullClip_Throws()
+        public void PlaySe_EmptyAddress_Throws()
         {
-            Assert.That(() => _service.PlaySe(null!), Throws.TypeOf<ArgumentNullException>());
+            var task = _service.PlaySeAsync("");
+            Assert.That(() => task.GetAwaiter().GetResult(), Throws.TypeOf<ArgumentException>());
+        }
+
+        [Test]
+        public void PlayBgm_EmptyAddress_Throws()
+        {
+            var task = _service.PlayBgmAsync("");
+            Assert.That(() => task.GetAwaiter().GetResult(), Throws.TypeOf<ArgumentException>());
         }
     }
 }

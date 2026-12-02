@@ -1,27 +1,29 @@
-#nullable enable
 using System.Collections;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace UnityKits.Audio.Tests
 {
     public class AudioAddressTests
     {
-        private FakeAudioAssetSource _source = null!;
+        private FakeAssetLoader _source = null!;
         private AudioService _service = null!;
+        private UnityEngine.GameObject _host = null!;
 
         [SetUp]
         public void SetUp()
         {
-            _source = new FakeAudioAssetSource();
-            _service = new AudioService(_source);
+            _source = new FakeAssetLoader();
+            _service = AudioTestHost.Create(_source, out _host);
         }
 
         [TearDown]
         public void TearDown()
         {
             _service.Dispose();
+            UnityEngine.Object.Destroy(_host);
         }
 
         [UnityTest]

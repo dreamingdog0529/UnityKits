@@ -6,51 +6,14 @@ namespace EaseChain.Internal
     internal sealed class TweenPool<TValue, TInterpolator, TState> : IPool, IPoolOps
         where TInterpolator : struct, ITweenInterpolator<TValue>
     {
-        private struct CallbackEntry
-        {
-            public Delegate Callback;
-            public object? State;
-            public Action<Delegate, object?> Invoker;
-        }
-
-        private struct Slot
-        {
-            public bool Active;
-            public int Generation;
-            public int LastFinishGeneration;
-            public TweenFinish LastFinish;
-            public float LastFinishProgress;
-            public TweenFinish PendingFinish;
-            public int BirthPass;
-
-            public TValue From;
-            public TValue To;
-            public TInterpolator Interpolator;
-            public float Duration;
-            public float DelayRemaining;
-            public float Elapsed;
-            public int LoopsTotal;
-            public int IterationIndex;
-            public LoopType LoopType;
-            public bool Relative;
-            public bool Unscaled;
-            public Ease Ease;
-            public Func<float, float>? CustomEase;
-            public bool HasConflictKey;
-            public object? ConflictTarget;
-            public int ConflictProperty;
-
-            public TState State;
-            public TweenUpdateCallback<TValue, TState>? OnUpdate;
-            public List<CallbackEntry>? CompleteCallbacks;
-            public List<CallbackEntry>? CancelCallbacks;
-        }
-
-        private Slot[] _slots = new Slot[16];
-        private int _nextUnused;
-        private readonly Stack<int> _free = new Stack<int>();
-        private readonly List<int> _deferredFree = new List<int>();
+        private readonly SlotStore<TValue, TInterpolator, TState> _store = new SlotStore<TValue, TInterpolator, TState>();
+        private readonly TweenStepper<TValue, TInterpolator, TState> _stepper;
         private int _activeCount;
+
+        public TweenPool()
+        {
+            _stepper = new TweenStepper<TValue, TInterpolator, TState>(_store, this);
+        }
 
         public int PoolId { get; set; }
 
@@ -58,14 +21,10 @@ namespace EaseChain.Internal
 
         public TweenHandle Start(in TweenConfig<TValue, TInterpolator> config, TState state, TweenUpdateCallback<TValue, TState> onUpdate)
         {
-            int index = AllocateSlot();
-            ref Slot slot = ref _slots[index];
+            int index = _store.Allocate();
+            ref TweenSlot<TValue, TInterpolator, TState> slot = ref _store.Slots[index];
             slot.Active = true;
-            if (slot.Generation == 0)
-            {
-                slot.Generation = 1;
-            }
-            slot.LastFinishGeneration = 0;
+            slot.LastFinishedHandle = null;
             slot.LastFinish = TweenFinish.None;
             slot.PendingFinish = TweenFinish.None;
             slot.BirthPass = TweenEngine.CurrentPass;
@@ -89,41 +48,32 @@ namespace EaseChain.Internal
             slot.OnUpdate = onUpdate;
             slot.CompleteCallbacks = null;
             slot.CancelCallbacks = null;
+            var handle = new TweenHandle(this, index);
+            slot.Handle = handle;
             _activeCount++;
-            return new TweenHandle(PoolId, index, slot.Generation);
+            return handle;
         }
 
-        private int AllocateSlot()
+        public bool IsAlive(TweenHandle handle)
         {
-            if (_free.Count > 0)
-            {
-                return _free.Pop();
-            }
-            if (_nextUnused >= _slots.Length)
-            {
-                Array.Resize(ref _slots, _slots.Length * 2);
-            }
-            return _nextUnused++;
+            int slotId = handle.SlotId;
+            return slotId >= 0 && slotId < _store.Capacity && _store.Slots[slotId].Active && ReferenceEquals(_store.Slots[slotId].Handle, handle);
         }
 
-        public bool IsAlive(int slotId, int generation)
+        public bool HasPendingFinish(TweenHandle handle)
         {
-            return slotId >= 0 && slotId < _slots.Length && _slots[slotId].Active && _slots[slotId].Generation == generation;
+            return IsAlive(handle) && _store.Slots[handle.SlotId].PendingFinish != TweenFinish.None;
         }
 
-        public bool HasPendingFinish(int slotId, int generation)
+        public float GetProgress(TweenHandle handle)
         {
-            return IsAlive(slotId, generation) && _slots[slotId].PendingFinish != TweenFinish.None;
-        }
-
-        public float GetProgress(int slotId, int generation)
-        {
-            if (slotId < 0 || slotId >= _slots.Length)
+            int slotId = handle.SlotId;
+            if (slotId < 0 || slotId >= _store.Capacity)
             {
                 return 0f;
             }
-            ref Slot slot = ref _slots[slotId];
-            if (slot.Active && slot.Generation == generation)
+            ref TweenSlot<TValue, TInterpolator, TState> slot = ref _store.Slots[slotId];
+            if (slot.Active && ReferenceEquals(slot.Handle, handle))
             {
                 if (slot.DelayRemaining > 0f || slot.Duration == 0f)
                 {
@@ -132,91 +82,86 @@ namespace EaseChain.Internal
                 float progress = slot.Elapsed / slot.Duration;
                 return progress > 1f ? 1f : progress;
             }
-            return slot.LastFinishGeneration == generation ? slot.LastFinishProgress : 0f;
+            return ReferenceEquals(slot.LastFinishedHandle, handle) ? slot.LastFinishProgress : 0f;
         }
 
-        public TweenFinish GetFinish(int slotId, int generation)
+        public TweenFinish GetFinish(TweenHandle handle)
         {
-            if (slotId < 0 || slotId >= _slots.Length)
+            int slotId = handle.SlotId;
+            if (slotId < 0 || slotId >= _store.Capacity)
             {
                 return TweenFinish.None;
             }
-            ref Slot slot = ref _slots[slotId];
-            if (slot.Active && slot.Generation == generation)
+            ref TweenSlot<TValue, TInterpolator, TState> slot = ref _store.Slots[slotId];
+            if (slot.Active && ReferenceEquals(slot.Handle, handle))
             {
                 return TweenFinish.None;
             }
-            return slot.LastFinishGeneration == generation ? slot.LastFinish : TweenFinish.None;
+            return ReferenceEquals(slot.LastFinishedHandle, handle) ? slot.LastFinish : TweenFinish.None;
         }
 
-        public void Cancel(int slotId, int generation)
+        public void Cancel(TweenHandle handle)
         {
-            if (!IsAlive(slotId, generation))
+            if (!IsAlive(handle))
             {
                 return;
             }
             if (TweenEngine.CallbackDepth > 0)
             {
-                _slots[slotId].PendingFinish = TweenFinish.Cancelled;
+                _store.Slots[handle.SlotId].PendingFinish = TweenFinish.Cancelled;
                 return;
             }
-            PerformFinish(slotId, TweenFinish.Cancelled);
+            PerformFinish(handle.SlotId, TweenFinish.Cancelled);
             TweenEngine.DrainAllPending();
         }
 
-        public void Complete(int slotId, int generation)
+        public void Complete(TweenHandle handle)
         {
-            if (!IsAlive(slotId, generation))
+            if (!IsAlive(handle))
             {
                 return;
             }
             if (TweenEngine.CallbackDepth > 0)
             {
-                _slots[slotId].PendingFinish = TweenFinish.Completed;
+                _store.Slots[handle.SlotId].PendingFinish = TweenFinish.Completed;
                 return;
             }
-            DoComplete(slotId);
+            _stepper.Complete(handle.SlotId);
             TweenEngine.DrainAllPending();
         }
 
-        public void Abandon(int slotId, int generation)
+        public void Abandon(TweenHandle handle)
         {
-            if (!IsAlive(slotId, generation))
+            if (!IsAlive(handle))
             {
                 return;
             }
-            ref Slot slot = ref _slots[slotId];
-            slot.Generation += 1;
+            int slotId = handle.SlotId;
+            ref TweenSlot<TValue, TInterpolator, TState> slot = ref _store.Slots[slotId];
             slot.Active = false;
+            slot.Handle = null;
             slot.PendingFinish = TweenFinish.None;
             slot.CompleteCallbacks = null;
             slot.CancelCallbacks = null;
             slot.OnUpdate = null;
             slot.State = default!;
             _activeCount--;
-            if (TweenEngine.InPass)
-            {
-                _deferredFree.Add(slotId);
-            }
-            else
-            {
-                _free.Push(slotId);
-            }
+            _store.Free(slotId);
         }
 
-        public void AddCompleteCallback(int slotId, int generation, Delegate callback, object? state, Action<Delegate, object?> invoker)
+        public void AddCompleteCallback(TweenHandle handle, Delegate callback, object? state, Action<Delegate, object?> invoker)
         {
-            if (!IsAlive(slotId, generation))
+            if (!IsAlive(handle))
             {
                 return;
             }
-            ref Slot slot = ref _slots[slotId];
+            ref TweenSlot<TValue, TInterpolator, TState> slot = ref _store.Slots[handle.SlotId];
             if (slot.CompleteCallbacks == null)
             {
-                slot.CompleteCallbacks = new List<CallbackEntry>();
+                slot.CompleteCallbacks = new List<TweenCallbackEntry>();
             }
             slot.CompleteCallbacks.Add(
-                new CallbackEntry
+                new TweenCallbackEntry
                 {
                     Callback = callback,
                     State = state,
@@ -225,19 +170,19 @@ namespace EaseChain.Internal
             );
         }
 
-        public void AddCancelCallback(int slotId, int generation, Delegate callback, object? state, Action<Delegate, object?> invoker)
+        public void AddCancelCallback(TweenHandle handle, Delegate callback, object? state, Action<Delegate, object?> invoker)
         {
-            if (!IsAlive(slotId, generation))
+            if (!IsAlive(handle))
             {
                 return;
             }
-            ref Slot slot = ref _slots[slotId];
+            ref TweenSlot<TValue, TInterpolator, TState> slot = ref _store.Slots[handle.SlotId];
             if (slot.CancelCallbacks == null)
             {
-                slot.CancelCallbacks = new List<CallbackEntry>();
+                slot.CancelCallbacks = new List<TweenCallbackEntry>();
             }
             slot.CancelCallbacks.Add(
-                new CallbackEntry
+                new TweenCallbackEntry
                 {
                     Callback = callback,
                     State = state,
@@ -249,9 +194,9 @@ namespace EaseChain.Internal
         public void Update(float deltaTime, bool unscaledChannel)
         {
             int pass = TweenEngine.CurrentPass;
-            for (int i = 0; i < _slots.Length; i++)
+            for (int i = 0; i < _store.Capacity; i++)
             {
-                ref Slot slot = ref _slots[i];
+                ref TweenSlot<TValue, TInterpolator, TState> slot = ref _store.Slots[i];
                 if (!slot.Active || slot.Unscaled != unscaledChannel)
                 {
                     continue;
@@ -262,30 +207,26 @@ namespace EaseChain.Internal
                 }
                 if (slot.PendingFinish != TweenFinish.None)
                 {
-                    DrainSlot(i);
+                    _stepper.Drain(i);
                     continue;
                 }
-                StepSlot(i, deltaTime);
+                _stepper.Step(i, deltaTime);
             }
         }
 
         public void EndPass()
         {
-            for (int i = 0; i < _deferredFree.Count; i++)
-            {
-                _free.Push(_deferredFree[i]);
-            }
-            _deferredFree.Clear();
+            _store.EndPass();
         }
 
         public bool DrainPending()
         {
             bool drained = false;
-            for (int i = 0; i < _slots.Length; i++)
+            for (int i = 0; i < _store.Capacity; i++)
             {
-                if (_slots[i].Active && _slots[i].PendingFinish != TweenFinish.None)
+                if (_store.Slots[i].Active && _store.Slots[i].PendingFinish != TweenFinish.None)
                 {
-                    DrainSlot(i);
+                    _stepper.Drain(i);
                     drained = true;
                 }
             }
@@ -294,136 +235,31 @@ namespace EaseChain.Internal
 
         public void CollectLive(List<TweenHandle> into)
         {
-            for (int i = 0; i < _nextUnused; i++)
+            for (int i = 0; i < _store.NextUnused; i++)
             {
-                if (_slots[i].Active)
+                if (_store.Slots[i].Active)
                 {
-                    into.Add(new TweenHandle(PoolId, i, _slots[i].Generation));
+                    into.Add(_store.Slots[i].Handle!);
                 }
             }
         }
 
-        private void StepSlot(int index, float dt)
+        internal void PerformFinish(int index, TweenFinish reason)
         {
-            float remaining = dt;
-            {
-                ref Slot slot = ref _slots[index];
-                if (slot.DelayRemaining > 0f)
-                {
-                    if (remaining <= slot.DelayRemaining)
-                    {
-                        slot.DelayRemaining -= remaining;
-                        return;
-                    }
-                    remaining -= slot.DelayRemaining;
-                    slot.DelayRemaining = 0f;
-                }
-                if (slot.Duration == 0f)
-                {
-                    DoComplete(index);
-                    return;
-                }
-                slot.Elapsed += remaining;
-            }
-
-            bool finishing = false;
-            TValue value;
-            {
-                ref Slot slot = ref _slots[index];
-                while (slot.Elapsed >= slot.Duration)
-                {
-                    if (slot.LoopsTotal != -1 && slot.IterationIndex + 1 >= slot.LoopsTotal)
-                    {
-                        finishing = true;
-                        slot.Elapsed = slot.Duration;
-                        break;
-                    }
-                    slot.Elapsed -= slot.Duration;
-                    slot.IterationIndex++;
-                }
-                float rawT = slot.Elapsed / slot.Duration;
-                value = ComputeValue(in slot, slot.IterationIndex, rawT);
-            }
-
-            InvokeUpdate(index, value);
-
-            if (!_slots[index].Active)
-            {
-                return;
-            }
-            if (_slots[index].PendingFinish != TweenFinish.None)
-            {
-                DrainSlot(index);
-                return;
-            }
-            if (finishing)
-            {
-                PerformFinish(index, TweenFinish.Completed);
-            }
-        }
-
-        private void DoComplete(int index)
-        {
-            if (!_slots[index].Active)
-            {
-                return;
-            }
-            TValue endValue = ComputeValue(in _slots[index], _slots[index].IterationIndex, 1f);
-            InvokeUpdate(index, endValue);
-            if (!_slots[index].Active)
-            {
-                return;
-            }
-            if (_slots[index].PendingFinish != TweenFinish.None)
-            {
-                DrainSlot(index);
-                return;
-            }
-            PerformFinish(index, TweenFinish.Completed);
-        }
-
-        private void DrainSlot(int index)
-        {
-            while (_slots[index].Active && _slots[index].PendingFinish != TweenFinish.None)
-            {
-                TweenFinish reason = _slots[index].PendingFinish;
-                _slots[index].PendingFinish = TweenFinish.None;
-                if (reason == TweenFinish.Cancelled)
-                {
-                    PerformFinish(index, TweenFinish.Cancelled);
-                }
-                else
-                {
-                    TValue endValue = ComputeValue(in _slots[index], _slots[index].IterationIndex, 1f);
-                    InvokeUpdate(index, endValue);
-                    if (!_slots[index].Active)
-                    {
-                        break;
-                    }
-                    if (_slots[index].PendingFinish == TweenFinish.None)
-                    {
-                        PerformFinish(index, TweenFinish.Completed);
-                    }
-                }
-            }
-        }
-
-        private void PerformFinish(int index, TweenFinish reason)
-        {
-            List<CallbackEntry>? callbacks;
+            List<TweenCallbackEntry>? callbacks;
             TweenHandle handle;
             float progress;
             bool hasConflictKey;
             object? conflictTarget;
             int conflictProperty;
             {
-                ref Slot slot = ref _slots[index];
+                ref TweenSlot<TValue, TInterpolator, TState> slot = ref _store.Slots[index];
                 if (!slot.Active)
                 {
                     return;
                 }
                 progress = reason == TweenFinish.Completed ? 1f : (slot.DelayRemaining > 0f || slot.Duration == 0f ? 0f : Math.Min(1f, slot.Elapsed / slot.Duration));
-                handle = new TweenHandle(PoolId, index, slot.Generation);
+                handle = slot.Handle!;
                 callbacks = reason == TweenFinish.Completed ? slot.CompleteCallbacks : slot.CancelCallbacks;
                 hasConflictKey = slot.HasConflictKey;
                 conflictTarget = slot.ConflictTarget;
@@ -431,9 +267,9 @@ namespace EaseChain.Internal
 
                 slot.LastFinish = reason;
                 slot.LastFinishProgress = progress;
-                slot.LastFinishGeneration = slot.Generation;
-                slot.Generation += 1;
+                slot.LastFinishedHandle = handle;
                 slot.Active = false;
+                slot.Handle = null;
                 slot.PendingFinish = TweenFinish.None;
                 slot.CompleteCallbacks = null;
                 slot.CancelCallbacks = null;
@@ -442,14 +278,7 @@ namespace EaseChain.Internal
                 _activeCount--;
             }
 
-            if (TweenEngine.InPass)
-            {
-                _deferredFree.Add(index);
-            }
-            else
-            {
-                _free.Push(index);
-            }
+            _store.Free(index);
 
             if (hasConflictKey)
             {
@@ -462,7 +291,7 @@ namespace EaseChain.Internal
             {
                 for (int i = 0; i < callbacks.Count; i++)
                 {
-                    CallbackEntry entry = callbacks[i];
+                    TweenCallbackEntry entry = callbacks[i];
                     TweenEngine.EnterCallback();
                     try
                     {
@@ -476,14 +305,14 @@ namespace EaseChain.Internal
             }
         }
 
-        private void InvokeUpdate(int index, TValue value)
+        internal void InvokeUpdate(int index, TValue value)
         {
-            TweenUpdateCallback<TValue, TState>? callback = _slots[index].OnUpdate;
+            TweenUpdateCallback<TValue, TState>? callback = _store.Slots[index].OnUpdate;
             if (callback == null)
             {
                 return;
             }
-            TState state = _slots[index].State;
+            TState state = _store.Slots[index].State;
             TweenEngine.EnterCallback();
             try
             {
@@ -493,27 +322,6 @@ namespace EaseChain.Internal
             {
                 TweenEngine.ExitCallback();
             }
-        }
-
-        private static TValue ComputeValue(in Slot slot, int iteration, float rawT)
-        {
-            bool mirrored = slot.LoopType == LoopType.Yoyo && (iteration & 1) == 1;
-            float eased = mirrored ? EvaluateEase(in slot, 1f - rawT) : EvaluateEase(in slot, rawT);
-            if (!slot.Relative)
-            {
-                return slot.Interpolator.Lerp(slot.From, slot.To, eased);
-            }
-            if (slot.LoopType == LoopType.Restart)
-            {
-                float k = iteration + eased;
-                return slot.Interpolator.Add(slot.From, slot.Interpolator.Lerp(slot.Interpolator.Zero, slot.To, k));
-            }
-            return slot.Interpolator.Add(slot.From, slot.Interpolator.Lerp(slot.Interpolator.Zero, slot.To, eased));
-        }
-
-        private static float EvaluateEase(in Slot slot, float t)
-        {
-            return slot.CustomEase != null ? slot.CustomEase(t) : Easing.Evaluate(slot.Ease, t);
         }
     }
 }

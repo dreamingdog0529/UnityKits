@@ -3,6 +3,12 @@ using UnityEngine;
 
 namespace UnityKits.Movement
 {
+    public enum MovementBackendKind
+    {
+        PhysX,
+        Box3D,
+    }
+
     [Serializable]
     public sealed class LocomotionSettings
     {
@@ -34,6 +40,7 @@ namespace UnityKits.Movement
     [Serializable]
     public sealed class MotorSettings
     {
+        public MovementBackendKind Backend = MovementBackendKind.PhysX;
         public float Radius = 0.5f;
         public float Height = 2.0f;
         public LocomotionSettings Locomotion = new LocomotionSettings();

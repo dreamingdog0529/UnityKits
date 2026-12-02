@@ -37,7 +37,7 @@ namespace UnityKits.Movement.Box3D.Tests
         }
 
         [Test]
-        public void Selection_WithBox3DWorld_UsesBox3DBackend()
+        public void Selection_Box3DDeclared_UsesBox3DBackend()
         {
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
 
@@ -45,30 +45,16 @@ namespace UnityKits.Movement.Box3D.Tests
         }
 
         [Test]
-        public void Selection_WithoutBox3DWorld_UsesPhysX()
+        public void Selection_DefaultSettings_UsesPhysXEvenWithBox3DWorld()
         {
-            Box3DScene.DestroyWorld();
+            _ = Box3DWorld.Instance;
             var obj = new GameObject("Motor");
             _created.Add(obj);
             obj.transform.position = new Vector3(0f, 1f, 0f);
             var motor = obj.AddComponent<CharacterMotor>();
 
+            Assert.That(motor.Settings.Backend, Is.EqualTo(MovementBackendKind.PhysX));
             Assert.That(motor.Backend, Is.TypeOf<PhysXMovementBackend>());
-        }
-
-        [Test]
-        public void Selection_MirrorExistsBeforeMotorAwake_UsesBox3DBackend()
-        {
-            Box3DScene.DestroyWorld();
-            var mirror = Box3DScene.CreateMirroredBoxInactive(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
-            _created.Add(mirror);
-
-            var obj = new GameObject("Motor");
-            _created.Add(obj);
-            obj.transform.position = new Vector3(0f, 1f, 0f);
-            var motor = obj.AddComponent<CharacterMotor>();
-
-            Assert.That(motor.Backend, Is.TypeOf<Box3DMovementBackend>());
         }
 
         [Test]

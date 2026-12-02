@@ -1,4 +1,3 @@
-#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -6,7 +5,7 @@ using Cysharp.Threading.Tasks;
 
 namespace UnityKits.Assets
 {
-    public sealed class AssetLoader : ISceneAssetLoader, ISharedAssetLoader
+    public sealed class AssetLoader : IAssetLoader
     {
         private readonly IAssetBackend _backend;
         private readonly Dictionary<(string Address, Type Type), Entry> _entries = new();
@@ -22,42 +21,11 @@ namespace UnityKits.Assets
 
         public int LoadedCount => _entries.Count;
 
-        public async UniTask<T> LoadAsync<T>(string address, CancellationToken cancellation = default)
-            where T : UnityEngine.Object
-        {
-            var entry = await GetOrLoadEntryAsync<T>(address, forLease: false, cancellation);
-            return (T)entry.Handle.Asset;
-        }
-
         public async UniTask<IAssetLease<T>> AcquireAsync<T>(string address, CancellationToken cancellation = default)
             where T : UnityEngine.Object
         {
-            var entry = await GetOrLoadEntryAsync<T>(address, forLease: true, cancellation);
+            var entry = await GetOrLoadEntryAsync<T>(address, cancellation);
             return new AssetLease<T>(this, entry);
-        }
-
-        public bool Release<T>(string address)
-            where T : UnityEngine.Object
-        {
-            ThrowIfDisposed();
-            if (string.IsNullOrEmpty(address))
-                throw new ArgumentException("Address must not be empty", nameof(address));
-
-            var key = (address, typeof(T));
-            if (!_entries.TryGetValue(key, out var entry))
-                return false;
-            if (!entry.CacheHeld)
-                return false;
-
-            entry.CacheHeld = false;
-            ReleaseIfUnreferenced(entry);
-            return true;
-        }
-
-        public void ReleaseAll()
-        {
-            ThrowIfDisposed();
-            ReleaseAllCore();
         }
 
         public void Dispose()
@@ -71,7 +39,7 @@ namespace UnityKits.Assets
             _entries.Clear();
         }
 
-        private async UniTask<Entry> GetOrLoadEntryAsync<T>(string address, bool forLease, CancellationToken cancellation)
+        private async UniTask<Entry> GetOrLoadEntryAsync<T>(string address, CancellationToken cancellation)
             where T : UnityEngine.Object
         {
             ThrowIfDisposed();
@@ -81,10 +49,7 @@ namespace UnityKits.Assets
             var key = (address, typeof(T));
             if (_entries.TryGetValue(key, out var cached))
             {
-                if (forLease)
-                    cached.LeaseCount++;
-                else
-                    cached.CacheHeld = true;
+                cached.LeaseCount++;
                 return cached;
             }
 
@@ -100,10 +65,7 @@ namespace UnityKits.Assets
             // 先に再開した待機者がリースを破棄した時点で、まだ再開していない待機者の分まで解放されてしまう。
             // ロード開始より前に予約するのも同じ理由で、バックエンドが同期的に完了すると
             // 開始したその場でエントリが作られ、予約が間に合わなくなる
-            if (forLease)
-                pending.ReservedLeases++;
-            else
-                pending.CacheHoldReserved = true;
+            pending.ReservedLeases++;
 
             if (created)
                 RunLoadAsync<T>(address, key, pending, cancellation).Forget();
@@ -135,7 +97,7 @@ namespace UnityKits.Assets
                     return;
                 }
 
-                var entry = new Entry(key, handle) { LeaseCount = pending.ReservedLeases, CacheHeld = pending.CacheHoldReserved };
+                var entry = new Entry(key, handle) { LeaseCount = pending.ReservedLeases };
                 _entries[key] = entry;
                 pending.Source.TrySetResult(entry);
             }
@@ -145,30 +107,13 @@ namespace UnityKits.Assets
             }
         }
 
-        private void ReleaseAllCore()
-        {
-            // 解放で辞書から外れることがあるため、走査はコピーに対して行う
-            foreach (var entry in new List<Entry>(_entries.Values))
-            {
-                entry.CacheHeld = false;
-                ReleaseIfUnreferenced(entry);
-            }
-        }
-
         private void ReleaseLease(Entry entry)
         {
             if (entry.HandleReleased)
                 return;
 
             entry.LeaseCount--;
-            ReleaseIfUnreferenced(entry);
-        }
-
-        private void ReleaseIfUnreferenced(Entry entry)
-        {
-            if (entry.HandleReleased)
-                return;
-            if (entry.LeaseCount > 0 || entry.CacheHeld)
+            if (entry.LeaseCount > 0)
                 return;
 
             _entries.Remove(entry.Key);
@@ -194,7 +139,6 @@ namespace UnityKits.Assets
         {
             public UniTaskCompletionSource<Entry> Source { get; } = new();
             public int ReservedLeases { get; set; }
-            public bool CacheHoldReserved { get; set; }
         }
 
         private sealed class Entry
@@ -208,7 +152,6 @@ namespace UnityKits.Assets
             public (string Address, Type Type) Key { get; }
             public IAssetHandle Handle { get; }
             public int LeaseCount { get; set; }
-            public bool CacheHeld { get; set; }
             public bool HandleReleased { get; set; }
         }
 

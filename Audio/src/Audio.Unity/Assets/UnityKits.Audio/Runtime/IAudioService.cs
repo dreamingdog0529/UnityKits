@@ -1,4 +1,3 @@
-#nullable enable
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using R3;
@@ -22,13 +21,9 @@ namespace UnityKits.Audio
 
         void SetSeVolume(float volume);
 
-        UniTask PlayBgmAsync(AudioClip clip, CancellationToken cancellation = default);
-
         UniTask PlayBgmAsync(string address, CancellationToken cancellation = default);
 
         void StopBgm();
-
-        void PlaySe(AudioClip clip);
 
         UniTask PlaySeAsync(string address, CancellationToken cancellation = default);
     }

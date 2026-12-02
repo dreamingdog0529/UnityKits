@@ -35,10 +35,24 @@ namespace UnityKits.Movement.Box3D.Tests
 
         public static CharacterMotor CreateMotor(Vector3 position)
         {
-            _ = Box3DWorld.Instance;
             var obj = new GameObject("Motor");
             obj.transform.position = position;
-            return obj.AddComponent<CharacterMotor>();
+            return AddBox3DMotor(obj);
+        }
+
+        public static CharacterMotor AddBox3DMotor(GameObject obj)
+        {
+            _ = Box3DWorld.Instance;
+            var wasActive = obj.activeSelf;
+            obj.SetActive(false);
+            var motor = obj.AddComponent<CharacterMotor>();
+            motor.Settings.Backend = MovementBackendKind.Box3D;
+            if (wasActive)
+            {
+                obj.SetActive(true);
+            }
+
+            return motor;
         }
 
         public static GameObject CreateMirroredPlatform(Vector3 position, Vector3 size)
@@ -59,7 +73,7 @@ namespace UnityKits.Movement.Box3D.Tests
             return obj;
         }
 
-        // ワールドは各テストクラスの最後に片付ける。後続の PhysX 側テストがワールドを見つけて Box3D バックエンドに寄らないようにするため
+        // ワールドは各テストクラスの最後に片付ける。テスト間でシーンの状態を持ち越さないため
         public static void DestroyWorld()
         {
             var world = Object.FindAnyObjectByType<Box3DWorld>();

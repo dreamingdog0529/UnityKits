@@ -18,7 +18,7 @@
 
 ## 入れ方
 
-.NET では NuGet の `EaseChain.Core` を使う。UniTask で完了を待ちたい場合は `EaseChain.UniTask`、R3 は `EaseChain.R3`。Unity では NuGetForUnity で Core を入れてから UPM を足す。UPM 側はアダプタのアセンブリだけを持ち、Core の DLL は NuGet 側から供給される前提になる。
+.NET では NuGet の `EaseChain.Core` を使う。UniTask で完了を待ちたい場合は `EaseChain.UniTask`、R3 は `EaseChain.R3`。Unity では UPM を足すだけ。Core の DLL は UPM 側に同梱されている。
 
 ```json
 "com.dreamingdog0529.easechain": "https://github.com/dreamingdog0529/UnityKits.git?path=/EaseChain/src/EaseChain.Unity/Assets/EaseChain.Unity"
@@ -47,10 +47,10 @@ var handle = Tween.Create(0f, 10f, 1f)
 handle.OnComplete(state, s => s.OnFinished());
 ```
 
-.NET では駆動はホストの責任になる。毎ティック TweenEngine.Update へデルタ時間を渡し、スケールされない時間で動かすトゥイーンには UpdateUnscaled を使う。
+.NET では駆動はホストの責任になる。毎ティック、通常のデルタ時間とスケールされないデルタ時間を TweenDriver.Tick へ渡す。
 
 ```csharp
-TweenEngine.Update(deltaTime);
+TweenDriver.Tick(deltaTime, unscaledDeltaTime);
 ```
 
 ### 完了を待つ、進捗を購読する
@@ -72,7 +72,7 @@ transform.TweenPosition(new Vector3(3f, 0f, 0f), 2f, Ease.OutCubic);
 
 拡張メソッドは名前空間 EaseChain.Unity にある。対象は Transform の位置・回転・スケール、RectTransform のアンカー位置とサイズ、CanvasGroup の不透明度。イージングは Ease のほか、SetCurve で AnimationCurve も渡せる。補間は Vector2、Vector3、Color、Quaternion に対応する。
 
-Unity ではドライバが自動で組み込まれ、PlayerLoop から TweenEngine を駆動する。ホスト側の配線は要らない。
+Unity ではドライバが自動で組み込まれ、PlayerLoop から駆動する。ホスト側の配線は要らない。
 
 ## 振る舞い
 

@@ -42,12 +42,12 @@ namespace EaseChain.Tests
             var newRecorder = new Recorder();
             Assert.Throws<InvalidOperationException>(() => StartKeyed(newRecorder, target, 7));
 
-            TweenEngine.Update(0.5f);
+            TweenDriver.Tick(0.5f, 0f);
             Assert.That(newRecorder.Values, Is.Empty);
 
             TweenHandle third = StartKeyed(newRecorder, target, 7);
             Assert.That(third.IsAlive, Is.True);
-            TweenEngine.Update(0.5f);
+            TweenDriver.Tick(0.5f, 0f);
             Assert.That(newRecorder.Values, Is.Not.Empty);
         }
 
@@ -65,7 +65,7 @@ namespace EaseChain.Tests
             Assert.That(first.CancelledCount, Is.EqualTo(1));
             Assert.That(secondHandle.IsAlive, Is.True);
 
-            TweenEngine.Update(1f);
+            TweenDriver.Tick(1f, 0f);
             Assert.That(second.CompletedCount, Is.EqualTo(1));
             Assert.That(first.CompletedCount, Is.EqualTo(0));
         }
@@ -83,7 +83,7 @@ namespace EaseChain.Tests
             Assert.That(moveHandle.IsAlive, Is.True);
             Assert.That(rotateHandle.IsAlive, Is.True);
 
-            TweenEngine.Update(1f);
+            TweenDriver.Tick(1f, 0f);
             Assert.That(move.CompletedCount, Is.EqualTo(1));
             Assert.That(rotate.CompletedCount, Is.EqualTo(1));
         }
@@ -127,7 +127,7 @@ namespace EaseChain.Tests
             var target = new object();
             var first = new Recorder();
             StartKeyed(first, target, 1);
-            TweenEngine.Update(1f);
+            TweenDriver.Tick(1f, 0f);
             Assert.That(first.CompletedCount, Is.EqualTo(1));
 
             var second = new Recorder();
@@ -135,7 +135,7 @@ namespace EaseChain.Tests
             Assert.That(secondHandle.IsAlive, Is.True);
             Assert.That(second.CancelledCount, Is.EqualTo(0));
 
-            TweenEngine.Update(1f);
+            TweenDriver.Tick(1f, 0f);
             Assert.That(second.CompletedCount, Is.EqualTo(1));
         }
 

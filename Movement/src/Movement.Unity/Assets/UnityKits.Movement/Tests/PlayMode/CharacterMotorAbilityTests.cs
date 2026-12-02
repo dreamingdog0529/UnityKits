@@ -39,16 +39,16 @@ namespace UnityKits.Movement.Tests
                 DetachCount++;
             }
 
-            public override void OnStepStart(in AbilityStep step)
+            public override void OnStepStart(in AbilityFrame frame)
             {
                 StepStartCount++;
-                StepStartOverride.Add(step.VelocityOverrideActive);
+                StepStartOverride.Add(frame.VelocityOverrideActive);
             }
 
-            public override void AccumulateDisplacement(in AbilityStep step, ref Vector3 displacement)
+            public override void AccumulateDisplacement(in AbilityFrame frame, ref Vector3 displacement)
             {
                 DisplacementCount++;
-                DisplacementOverride.Add(step.VelocityOverrideActive);
+                DisplacementOverride.Add(frame.VelocityOverrideActive);
                 displacement += DisplacementPerStep;
             }
 
@@ -67,11 +67,11 @@ namespace UnityKits.Movement.Tests
                 ImpulseDepartureCount++;
             }
 
-            public override void OnStepEnd(in AbilityStep step)
+            public override void OnStepEnd(in AbilityFrame frame)
             {
                 StepEndCount++;
-                StepEndOverride.Add(step.VelocityOverrideActive);
-                StepEndGrounded.Add(step.IsGrounded);
+                StepEndOverride.Add(frame.VelocityOverrideActive);
+                StepEndGrounded.Add(frame.IsGrounded);
                 StepEndMotorGrounded.Add(Motor.IsGrounded);
             }
         }
@@ -792,7 +792,7 @@ namespace UnityKits.Movement.Tests
         }
 
         [UnityTest]
-        public IEnumerator Ability_TeleportedHook_ReachesEnabledAndDisabled()
+        public IEnumerator Ability_TeleportedHook_ReachesEnabledOnly()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
@@ -808,7 +808,7 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
 
             Assert.That(enabledProbe.TeleportedCount, Is.EqualTo(1));
-            Assert.That(disabledProbe.TeleportedCount, Is.EqualTo(1));
+            Assert.That(disabledProbe.TeleportedCount, Is.EqualTo(0));
         }
 
         [UnityTest]

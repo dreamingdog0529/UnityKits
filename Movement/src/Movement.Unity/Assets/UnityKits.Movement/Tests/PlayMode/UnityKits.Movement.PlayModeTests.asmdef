@@ -3,7 +3,6 @@
     "rootNamespace": "UnityKits.Movement.Tests",
     "references": [
         "UnityKits.Movement",
-        "UnityKits.Movement.Camera",
         "R3.Unity",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

@@ -1,1 +1,25 @@
-{"allowUnsafeCode":false,"autoReferenced":true,"defineConstraints":["UNITYKITS_INPUTSYSTEM"],"excludePlatforms":[],"includePlatforms":[],"name":"UnityKits.Movement.Input","noEngineReferences":false,"overrideReferences":false,"precompiledReferences":[],"references":["UnityKits.Movement","UnityKits.Movement.Camera","Unity.InputSystem"],"rootNamespace":"UnityKits.Movement.Input","versionDefines":[{"define":"UNITYKITS_INPUTSYSTEM","expression":"1.0.0","name":"com.unity.inputsystem"}]}
+{
+    "allowUnsafeCode": false,
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_INPUTSYSTEM"
+    ],
+    "excludePlatforms": [],
+    "includePlatforms": [],
+    "name": "UnityKits.Movement.Input",
+    "noEngineReferences": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "references": [
+        "UnityKits.Movement",
+        "Unity.InputSystem"
+    ],
+    "rootNamespace": "UnityKits.Movement.Input",
+    "versionDefines": [
+        {
+            "define": "UNITYKITS_INPUTSYSTEM",
+            "expression": "1.0.0",
+            "name": "com.unity.inputsystem"
+        }
+    ]
+}

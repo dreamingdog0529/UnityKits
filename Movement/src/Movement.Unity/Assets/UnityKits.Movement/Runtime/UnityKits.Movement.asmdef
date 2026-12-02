@@ -9,8 +9,7 @@
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "R3.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll"
+        "R3.dll"
     ],
     "autoReferenced": true,
     "defineConstraints": [],

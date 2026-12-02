@@ -44,12 +44,11 @@ namespace UnityKits.Movement.Box3D.Tests
 
         private CharacterMotor CreateMotorOnLayer(Vector3 position, int layer)
         {
-            _ = Box3DWorld.Instance;
             var obj = new GameObject("Motor");
             _created.Add(obj);
             obj.layer = layer;
             obj.transform.position = position;
-            return obj.AddComponent<CharacterMotor>();
+            return Box3DScene.AddBox3DMotor(obj);
         }
 
         private GameObject CreatePlatform(Vector3 position, Vector3 size)

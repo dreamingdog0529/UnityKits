@@ -3,6 +3,7 @@
     "rootNamespace": "UnityKits.Assets.Tests",
     "references": [
         "UnityKits.Assets",
+        "UnityKits.Assets.Tests.Shared",
         "UniTask",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

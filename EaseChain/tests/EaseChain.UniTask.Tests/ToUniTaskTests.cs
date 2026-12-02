@@ -35,7 +35,7 @@ namespace EaseChain.Tests
             UniTask task = handle.ToUniTask();
             Assert.That(task.Status, Is.EqualTo(UniTaskStatus.Pending));
 
-            TweenEngine.Update(1f);
+            TweenDriver.Tick(1f, 0f);
 
             await task;
             Assert.That(task.Status, Is.EqualTo(UniTaskStatus.Succeeded));
@@ -72,7 +72,7 @@ namespace EaseChain.Tests
         public async Task AlreadyCompletedHandleReturnsCompletedTask()
         {
             TweenHandle handle = StartTween();
-            TweenEngine.Update(1f);
+            TweenDriver.Tick(1f, 0f);
 
             UniTask task = handle.ToUniTask();
 

@@ -1,18 +1,16 @@
-#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using R3;
 using UnityEngine;
+using UnityKits.Assets;
 
 namespace UnityKits.Audio
 {
     public sealed class AudioService : IAudioService, IDisposable
     {
-        private const int SePoolSize = 8;
-
-        private readonly IAudioAssetSource _assetSource;
+        private readonly IAssetLoader _loader;
 
         private readonly ReactiveProperty<float> _bgmVolume = new(1f);
         private readonly ReactiveProperty<float> _seVolume = new(1f);
@@ -20,34 +18,34 @@ namespace UnityKits.Audio
         private readonly ReactiveProperty<bool> _isBgmPlaying = new(false);
         private readonly Subject<AudioClip> _sePlayed = new();
 
-        private readonly GameObject _root;
         private readonly AudioSource _bgmSource;
-        private readonly List<AudioSource> _seSources = new();
+        private readonly IReadOnlyList<AudioSource> _seSources;
 
-        private IAudioClipLease? _bgmLease;
+        private IAssetLease<AudioClip>? _bgmLease;
         private string? _currentBgmAddress;
-        private readonly Dictionary<string, IAudioClipLease> _seLeases = new();
+        private readonly Dictionary<string, IAssetLease<AudioClip>> _seLeases = new();
         private bool _disposed;
         private int _bgmRequestVersion;
 
-        public AudioService(IAudioAssetSource assetSource)
+        public AudioService(IAssetLoader loader, AudioSource bgmSource, IReadOnlyList<AudioSource> seSources)
         {
-            if (assetSource is null)
-                throw new ArgumentNullException(nameof(assetSource));
-            _assetSource = assetSource;
+            if (loader is null)
+                throw new ArgumentNullException(nameof(loader));
+            if (bgmSource is null)
+                throw new ArgumentNullException(nameof(bgmSource));
+            if (seSources is null)
+                throw new ArgumentNullException(nameof(seSources));
+            if (seSources.Count == 0)
+                throw new ArgumentException("At least one SE source is required", nameof(seSources));
+            _loader = loader;
+            _bgmSource = bgmSource;
+            _seSources = seSources;
 
-            _root = new GameObject("UnityKits.AudioService");
-            UnityEngine.Object.DontDestroyOnLoad(_root);
-
-            _bgmSource = _root.AddComponent<AudioSource>();
             _bgmSource.loop = true;
             _bgmSource.playOnAwake = false;
-
-            for (var i = 0; i < SePoolSize; i++)
+            foreach (var source in _seSources)
             {
-                var source = _root.AddComponent<AudioSource>();
                 source.playOnAwake = false;
-                _seSources.Add(source);
             }
         }
 
@@ -80,19 +78,6 @@ namespace UnityKits.Audio
             }
         }
 
-        public UniTask PlayBgmAsync(AudioClip clip, CancellationToken cancellation = default)
-        {
-            ThrowIfDisposed();
-            if (clip == null)
-                throw new ArgumentNullException(nameof(clip));
-            cancellation.ThrowIfCancellationRequested();
-
-            _bgmRequestVersion++;
-            ReleaseBgmLease();
-            PlayBgmCore(clip);
-            return UniTask.CompletedTask;
-        }
-
         public async UniTask PlayBgmAsync(string address, CancellationToken cancellation = default)
         {
             ThrowIfDisposed();
@@ -103,7 +88,7 @@ namespace UnityKits.Audio
                 return;
 
             var version = ++_bgmRequestVersion;
-            var lease = await _assetSource.AcquireAsync(address, cancellation);
+            var lease = await _loader.AcquireAsync<AudioClip>(address, cancellation);
 
             if (_disposed)
             {
@@ -120,7 +105,7 @@ namespace UnityKits.Audio
             ReleaseBgmLease();
             _bgmLease = lease;
             _currentBgmAddress = address;
-            PlayBgmCore(lease.Clip);
+            PlayBgmCore(lease.Asset);
         }
 
         public void StopBgm()
@@ -134,19 +119,6 @@ namespace UnityKits.Audio
             _isBgmPlaying.Value = false;
         }
 
-        public void PlaySe(AudioClip clip)
-        {
-            ThrowIfDisposed();
-            if (clip == null)
-                throw new ArgumentNullException(nameof(clip));
-
-            var source = GetIdleSeSource();
-            source.clip = clip;
-            source.volume = _seVolume.Value;
-            source.Play();
-            _sePlayed.OnNext(clip);
-        }
-
         public async UniTask PlaySeAsync(string address, CancellationToken cancellation = default)
         {
             ThrowIfDisposed();
@@ -155,11 +127,11 @@ namespace UnityKits.Audio
 
             if (_seLeases.TryGetValue(address, out var cached))
             {
-                PlaySe(cached.Clip);
+                PlaySeCore(cached.Asset);
                 return;
             }
 
-            var lease = await _assetSource.AcquireAsync(address, cancellation);
+            var lease = await _loader.AcquireAsync<AudioClip>(address, cancellation);
 
             if (_disposed)
             {
@@ -170,12 +142,12 @@ namespace UnityKits.Audio
             if (_seLeases.TryGetValue(address, out var existing))
             {
                 lease.Dispose();
-                PlaySe(existing.Clip);
+                PlaySeCore(existing.Asset);
                 return;
             }
 
             _seLeases[address] = lease;
-            PlaySe(lease.Clip);
+            PlaySeCore(lease.Asset);
         }
 
         public void Dispose()
@@ -202,8 +174,6 @@ namespace UnityKits.Audio
             _currentBgmClip.Dispose();
             _isBgmPlaying.Dispose();
             _sePlayed.Dispose();
-
-            UnityEngine.Object.Destroy(_root);
         }
 
         private void PlayBgmCore(AudioClip clip)
@@ -213,6 +183,15 @@ namespace UnityKits.Audio
             _bgmSource.Play();
             _currentBgmClip.Value = clip;
             _isBgmPlaying.Value = true;
+        }
+
+        private void PlaySeCore(AudioClip clip)
+        {
+            var source = GetIdleSeSource();
+            source.clip = clip;
+            source.volume = _seVolume.Value;
+            source.Play();
+            _sePlayed.OnNext(clip);
         }
 
         private AudioSource GetIdleSeSource()

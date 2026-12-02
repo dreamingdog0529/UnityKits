@@ -1,4 +1,3 @@
-#nullable enable
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -7,32 +6,35 @@ using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityKits.Assets;
 
 namespace UnityKits.Audio.Tests
 {
     public class AudioOrderingTests
     {
-        private ControllableAudioAssetSource _source = null!;
+        private ControllableAssetLoader _source = null!;
         private AudioService _service = null!;
+        private GameObject _host = null!;
 
         [SetUp]
         public void SetUp()
         {
-            _source = new ControllableAudioAssetSource();
-            _service = new AudioService(_source);
+            _source = new ControllableAssetLoader();
+            _service = AudioTestHost.Create(_source, out _host);
         }
 
         [TearDown]
         public void TearDown()
         {
             _service.Dispose();
+            UnityEngine.Object.Destroy(_host);
         }
 
         [UnityTest]
         public IEnumerator ConcurrentSeAcquire_SameAddress_KeepsOneLease()
         {
             var source = new PerCallPendingSource();
-            var service = new AudioService(source);
+            var service = AudioTestHost.Create(source, out var host);
             try
             {
                 var first = service.PlaySeAsync("se-x");
@@ -50,24 +52,39 @@ namespace UnityKits.Audio.Tests
             finally
             {
                 service.Dispose();
+                UnityEngine.Object.Destroy(host);
             }
             Assert.That(source.ReleasedCount, Is.EqualTo(2));
         }
 
-        private sealed class PerCallPendingSource : IAudioAssetSource
+        private sealed class PerCallPendingSource : IAssetLoader
         {
-            private readonly List<UniTaskCompletionSource<IAudioClipLease>> _pending = new List<UniTaskCompletionSource<IAudioClipLease>>();
+            private readonly List<UniTaskCompletionSource<IAssetLease<AudioClip>>> _pending = new List<UniTaskCompletionSource<IAssetLease<AudioClip>>>();
 
             public int AcquireCount { get; private set; }
             public int ReleasedCount { get; private set; }
 
-            public UniTask<IAudioClipLease> AcquireAsync(string address, CancellationToken cancellation = default)
+            public int LoadedCount => AcquireCount - ReleasedCount;
+
+            public UniTask<IAssetLease<T>> AcquireAsync<T>(string address, CancellationToken cancellation = default)
+                where T : UnityEngine.Object
             {
+                if (typeof(T) != typeof(AudioClip))
+                    throw new NotSupportedException("PerCallPendingSource only provides AudioClip assets");
                 AcquireCount++;
-                var completion = new UniTaskCompletionSource<IAudioClipLease>();
+                var completion = new UniTaskCompletionSource<IAssetLease<AudioClip>>();
                 _pending.Add(completion);
-                return completion.Task;
+                return AwaitCompletion<T>(completion);
             }
+
+            private static async UniTask<IAssetLease<T>> AwaitCompletion<T>(UniTaskCompletionSource<IAssetLease<AudioClip>> completion)
+                where T : UnityEngine.Object
+            {
+                var lease = await completion.Task;
+                return (IAssetLease<T>)(object)lease;
+            }
+
+            public void Dispose() { }
 
             public void CompleteAll()
             {
@@ -76,7 +93,7 @@ namespace UnityKits.Audio.Tests
                 _pending.Clear();
             }
 
-            private sealed class Lease : IAudioClipLease
+            private sealed class Lease : IAssetLease<AudioClip>
             {
                 private readonly PerCallPendingSource _owner;
                 private AudioClip? _clip;
@@ -87,7 +104,7 @@ namespace UnityKits.Audio.Tests
                     _clip = AudioTestTone.Create(440f, 0.5f, "se-x");
                 }
 
-                public AudioClip Clip
+                public AudioClip Asset
                 {
                     get
                     {

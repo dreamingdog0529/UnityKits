@@ -27,10 +27,10 @@ namespace EaseChain.Unity.Tests
             Transform transform = _gameObject.transform;
             TweenHandle handle = transform.TweenPosition(new Vector3(4f, 0f, 0f), 1f);
 
-            TweenEngine.Update(0.5f);
+            TweenDriver.Tick(0.5f, 0f);
             Assert.That(transform.position.x, Is.EqualTo(2f).Within(1e-4f));
 
-            TweenEngine.Update(0.5f);
+            TweenDriver.Tick(0.5f, 0f);
             Assert.That(transform.position, Is.EqualTo(new Vector3(4f, 0f, 0f)));
             Assert.That(handle.IsAlive, Is.False);
         }
@@ -57,7 +57,7 @@ namespace EaseChain.Unity.Tests
             Assert.That(position.IsAlive, Is.True);
             Assert.That(scale.IsAlive, Is.True);
 
-            TweenEngine.Update(1f);
+            TweenDriver.Tick(1f, 0f);
             Assert.That(transform.position, Is.EqualTo(new Vector3(4f, 0f, 0f)));
             Assert.That(transform.localScale, Is.EqualTo(new Vector3(3f, 3f, 3f)));
         }
@@ -69,7 +69,7 @@ namespace EaseChain.Unity.Tests
             var curve = new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(1f, 0.5f));
             Tween.Create<Vector3, Vector3Interpolator>(Vector3.zero, new Vector3(4f, 0f, 0f), 1f).SetCurve(curve).Start(transform, static (value, target) => target.position = value);
 
-            TweenEngine.Update(1f);
+            TweenDriver.Tick(1f, 0f);
 
             Assert.That(transform.position.x, Is.EqualTo(2f).Within(1e-4f));
         }
@@ -80,10 +80,10 @@ namespace EaseChain.Unity.Tests
             Transform transform = _gameObject.transform;
             Tween.Create<Vector3, Vector3Interpolator>(Vector3.zero, new Vector3(4f, 0f, 0f), 1f).SetUnscaledTime().Start(transform, static (value, target) => target.position = value);
 
-            TweenEngine.Update(1f);
+            TweenDriver.Tick(1f, 0f);
             Assert.That(transform.position, Is.EqualTo(Vector3.zero));
 
-            TweenEngine.UpdateUnscaled(1f);
+            TweenDriver.Tick(0f, 1f);
             Assert.That(transform.position, Is.EqualTo(new Vector3(4f, 0f, 0f)));
         }
 
@@ -93,7 +93,7 @@ namespace EaseChain.Unity.Tests
             var rectTransform = _gameObject.AddComponent<RectTransform>();
             rectTransform.TweenAnchoredPosition(new Vector2(10f, 20f), 1f);
 
-            TweenEngine.Update(1f);
+            TweenDriver.Tick(1f, 0f);
 
             Assert.That(rectTransform.anchoredPosition, Is.EqualTo(new Vector2(10f, 20f)));
         }
@@ -105,10 +105,10 @@ namespace EaseChain.Unity.Tests
             canvasGroup.alpha = 0f;
             canvasGroup.TweenAlpha(1f, 1f);
 
-            TweenEngine.Update(0.5f);
+            TweenDriver.Tick(0.5f, 0f);
             Assert.That(canvasGroup.alpha, Is.EqualTo(0.5f).Within(1e-4f));
 
-            TweenEngine.Update(0.5f);
+            TweenDriver.Tick(0.5f, 0f);
             Assert.That(canvasGroup.alpha, Is.EqualTo(1f).Within(1e-4f));
         }
 

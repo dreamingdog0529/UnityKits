@@ -4,15 +4,12 @@ namespace UnityKits.Movement
 {
     public readonly struct AbilityStep
     {
-        public AbilityStep(float deltaTime, Vector2 input, Vector3 desiredDirection, Vector3 currentVelocity, Vector3 currentPosition, bool isGrounded, bool wasGrounded, GroundInfo ground, MotorSettings settings, bool velocityOverrideActive, bool locomotionOwnedVelocity)
+        public AbilityStep(float deltaTime, Vector3 desiredDirection, Vector3 currentVelocity, bool isGrounded, GroundInfo ground, MotorSettings settings, bool velocityOverrideActive, bool locomotionOwnedVelocity)
         {
             DeltaTime = deltaTime;
-            Input = input;
             DesiredDirection = desiredDirection;
             CurrentVelocity = currentVelocity;
-            CurrentPosition = currentPosition;
             IsGrounded = isGrounded;
-            WasGrounded = wasGrounded;
             Ground = ground;
             Settings = settings;
             VelocityOverrideActive = velocityOverrideActive;
@@ -21,17 +18,42 @@ namespace UnityKits.Movement
 
         public float DeltaTime { get; }
 
-        public Vector2 Input { get; }
-
         public Vector3 DesiredDirection { get; }
+
+        public Vector3 CurrentVelocity { get; }
+
+        public bool IsGrounded { get; }
+
+        public GroundInfo Ground { get; }
+
+        public MotorSettings Settings { get; }
+
+        public bool VelocityOverrideActive { get; }
+
+        public bool LocomotionOwnedVelocity { get; }
+    }
+
+    public readonly struct AbilityFrame
+    {
+        public AbilityFrame(float deltaTime, Vector3 currentVelocity, Vector3 currentPosition, bool isGrounded, GroundInfo ground, MotorSettings settings, bool velocityOverrideActive, bool locomotionOwnedVelocity)
+        {
+            DeltaTime = deltaTime;
+            CurrentVelocity = currentVelocity;
+            CurrentPosition = currentPosition;
+            IsGrounded = isGrounded;
+            Ground = ground;
+            Settings = settings;
+            VelocityOverrideActive = velocityOverrideActive;
+            LocomotionOwnedVelocity = locomotionOwnedVelocity;
+        }
+
+        public float DeltaTime { get; }
 
         public Vector3 CurrentVelocity { get; }
 
         public Vector3 CurrentPosition { get; }
 
         public bool IsGrounded { get; }
-
-        public bool WasGrounded { get; }
 
         public GroundInfo Ground { get; }
 
@@ -63,7 +85,7 @@ namespace UnityKits.Movement
 
         public virtual int Priority => 0;
 
-        // 無効の間は所有権の決定とフックと操作の振り分けから外れる。例外は OnTeleported で、無効の間にも届く。登録自体は残り、OnAttach と OnDetach は呼ばれない
+        // 無効の間は所有権の決定とフックと操作の振り分けから外れる。登録自体は残り、OnAttach と OnDetach は呼ばれない
         public bool IsEnabled
         {
             get => _isEnabled;
@@ -106,9 +128,9 @@ namespace UnityKits.Movement
             return new AbilityVelocity(step.CurrentVelocity, false);
         }
 
-        public virtual void OnStepStart(in AbilityStep step) { }
+        public virtual void OnStepStart(in AbilityFrame frame) { }
 
-        public virtual void AccumulateDisplacement(in AbilityStep step, ref Vector3 displacement) { }
+        public virtual void AccumulateDisplacement(in AbilityFrame frame, ref Vector3 displacement) { }
 
         public virtual void OnGroundedChanged(bool grounded) { }
 
@@ -116,6 +138,6 @@ namespace UnityKits.Movement
 
         public virtual void OnImpulseDeparture() { }
 
-        public virtual void OnStepEnd(in AbilityStep step) { }
+        public virtual void OnStepEnd(in AbilityFrame frame) { }
     }
 }

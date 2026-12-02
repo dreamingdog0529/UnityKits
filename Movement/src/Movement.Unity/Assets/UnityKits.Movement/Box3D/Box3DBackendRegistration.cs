@@ -1,3 +1,4 @@
+using System;
 using Box3D.Hybrid;
 using UnityEngine;
 using Box3DWorld = Box3D.Hybrid.Box3DWorld;
@@ -9,24 +10,15 @@ namespace UnityKits.Movement.Box3D
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Register()
         {
-            MovementBackendFactory.Register(CreateBackend);
+            MovementBackendProvider.RegisterBox3D(CreateBackend);
         }
 
         private static IMovementBackend CreateBackend(CharacterMotor motor)
         {
-            var world = Object.FindAnyObjectByType<Box3DWorld>();
+            var world = Box3DWorld.Instance;
             if (world == null || !world.World.IsValid)
             {
-                if (Object.FindAnyObjectByType<Box3DBody>(FindObjectsInactive.Include) == null)
-                {
-                    return null;
-                }
-
-                world = Box3DWorld.Instance;
-                if (world == null || !world.World.IsValid)
-                {
-                    return null;
-                }
+                throw new InvalidOperationException("MotorSettings.Backend is Box3D, but no valid Box3DWorld is available");
             }
 
             return new Box3DMovementBackend(world.World, motor, motor.IgnoredColliders);

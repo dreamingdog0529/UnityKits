@@ -24,62 +24,35 @@ namespace EaseChain
         public float Progress { get; }
     }
 
-    public readonly struct TweenHandle : IEquatable<TweenHandle>
+    public sealed class TweenHandle
     {
-        internal TweenHandle(int poolId, int slotId, int generation)
+        private readonly IPoolOps _ops;
+        private readonly int _slotId;
+
+        internal TweenHandle(IPoolOps ops, int slotId)
         {
-            PoolId = poolId;
-            SlotId = slotId;
-            Generation = generation;
+            _ops = ops;
+            _slotId = slotId;
         }
 
-        internal int PoolId { get; }
-        internal int SlotId { get; }
-        internal int Generation { get; }
+        internal IPoolOps Ops => _ops;
 
-        public bool IsAlive
-        {
-            get
-            {
-                IPoolOps? ops = PoolRegistry.GetOps(PoolId);
-                return ops != null && ops.IsAlive(SlotId, Generation);
-            }
-        }
+        internal int SlotId => _slotId;
 
-        public float Progress
-        {
-            get
-            {
-                IPoolOps? ops = PoolRegistry.GetOps(PoolId);
-                return ops != null ? ops.GetProgress(SlotId, Generation) : 0f;
-            }
-        }
+        public bool IsAlive => _ops.IsAlive(this);
 
-        public TweenFinish Finish
-        {
-            get
-            {
-                IPoolOps? ops = PoolRegistry.GetOps(PoolId);
-                return ops != null ? ops.GetFinish(SlotId, Generation) : TweenFinish.None;
-            }
-        }
+        public float Progress => _ops.GetProgress(this);
+
+        public TweenFinish Finish => _ops.GetFinish(this);
 
         public void Cancel()
         {
-            IPoolOps? ops = PoolRegistry.GetOps(PoolId);
-            if (ops != null)
-            {
-                ops.Cancel(SlotId, Generation);
-            }
+            _ops.Cancel(this);
         }
 
         public void Complete()
         {
-            IPoolOps? ops = PoolRegistry.GetOps(PoolId);
-            if (ops != null)
-            {
-                ops.Complete(SlotId, Generation);
-            }
+            _ops.Complete(this);
         }
 
         public TweenHandle OnComplete<TState>(TState state, TweenCallback<TState> callback)
@@ -88,11 +61,7 @@ namespace EaseChain
             {
                 throw new ArgumentNullException(nameof(callback));
             }
-            IPoolOps? ops = PoolRegistry.GetOps(PoolId);
-            if (ops != null)
-            {
-                ops.AddCompleteCallback(SlotId, Generation, callback, state, CallbackInvoker<TState>.Invoke);
-            }
+            _ops.AddCompleteCallback(this, callback, state, CallbackInvoker<TState>.Invoke);
             return this;
         }
 
@@ -102,11 +71,7 @@ namespace EaseChain
             {
                 throw new ArgumentNullException(nameof(callback));
             }
-            IPoolOps? ops = PoolRegistry.GetOps(PoolId);
-            if (ops != null)
-            {
-                ops.AddCancelCallback(SlotId, Generation, callback, state, CallbackInvoker<TState>.Invoke);
-            }
+            _ops.AddCancelCallback(this, callback, state, CallbackInvoker<TState>.Invoke);
             return this;
         }
 
@@ -117,24 +82,5 @@ namespace EaseChain
                 ((TweenCallback<TCallbackState>)callback)((TCallbackState)state!);
             }
         }
-
-        public bool Equals(TweenHandle other)
-        {
-            return PoolId == other.PoolId && SlotId == other.SlotId && Generation == other.Generation;
-        }
-
-        public override bool Equals(object obj)
-        {
-            return obj is TweenHandle other && Equals(other);
-        }
-
-        public override int GetHashCode()
-        {
-            return (PoolId * 397) ^ (SlotId * 31) ^ Generation;
-        }
-
-        public static bool operator ==(TweenHandle left, TweenHandle right) => left.Equals(right);
-
-        public static bool operator !=(TweenHandle left, TweenHandle right) => !left.Equals(right);
     }
 }

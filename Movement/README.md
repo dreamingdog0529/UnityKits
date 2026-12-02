@@ -25,7 +25,7 @@ UPM で入れる。
 
 ## 主な型
 
-名前空間は UnityKits.Movement。
+名前空間は、移動の本体が UnityKits.Movement、入力が UnityKits.Movement.Input、カメラが UnityKits.Movement.Camera、NavMesh が UnityKits.Movement.NavMesh、Box3D が UnityKits.Movement.Box3D。
 
 - CharacterMotor — 移動の本体。Move、Jump、StopJumping、Crouch、UnCrouch、AddForce、AddImpulse、Launch、SetVelocity、Teleport、SetPosition、ApplyRootMotion、IgnoreCollision、PauseGroundConstraint を持ち、IsGrounded と IsGroundedState、GroundState、Landed、Velocity、ReferenceFrame を公開する
 - MotorSettings — モーターの設定。コンポーネント上にインラインで持ち、ScriptableObject ではない。Locomotion、Jump、Crouch の入れ子設定を持つ
@@ -106,7 +106,7 @@ private sealed class ConstantVelocityAbility : MovementAbility
 
 ## バックエンド
 
-物理の判定は既定で PhysX が担う。Box3D のパッケージがある環境では、Box3D アダプタが起動時に自動で登録され、判定のバックエンドとして選ばれる。アダプタに公開型は無く、ホストが切り替えを書くことはない。有効な Box3DWorld が無いモーターは PhysX へ落ちるため、Box3D を使うシーンではワールドを置くことが前提になる。
+物理の判定のバックエンドは MotorSettings の Backend で選ぶ。既定は PhysX。Box3D を選んだモーターは Box3D アダプタが判定を担い、ワールドは必要に応じて自動で用意される。Box3D を選んだのにアダプタのアセンブリが読み込まれていない環境では、例外で失敗する。
 
 ## 振る舞い
 
@@ -115,5 +115,5 @@ private sealed class ConstantVelocityAbility : MovementAbility
 - 動く床の上では、床の平行移動とヨー回転と、その地点の速度を引き継ぐ
 - Teleport は Landed を出さない。Landed は着地ごとに1回だけ流れる
 - 速度の所有は最も優先度の高いアビリティが取り、同点では先に登録された方が取る
-- 無効なアビリティはフックを呼ばれない。OnTeleported だけは無効でも呼ばれる
+- 無効なアビリティはフックを呼ばれない
 - Locomotion 以外が速度を所有している間、Jump は何もしない

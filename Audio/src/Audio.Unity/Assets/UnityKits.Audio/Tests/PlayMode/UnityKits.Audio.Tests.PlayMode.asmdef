@@ -6,7 +6,8 @@
         "UniTask",
         "R3.Unity",
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
+        "UnityEditor.TestRunner",
+        "UnityKits.Assets"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

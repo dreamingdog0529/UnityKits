@@ -59,11 +59,11 @@ namespace EaseChain.Tests
             var observer = new TestObserver();
             using (handle.ObserveProgress().Subscribe(observer))
             {
-                TweenEngine.Update(0.25f);
-                TweenEngine.Update(0.25f);
-                TweenEngine.Update(0.25f);
+                TweenDriver.Tick(0.25f, 0f);
+                TweenDriver.Tick(0.25f, 0f);
+                TweenDriver.Tick(0.25f, 0f);
                 Assert.That(observer.Completion, Is.Null);
-                TweenEngine.Update(0.25f);
+                TweenDriver.Tick(0.25f, 0f);
             }
 
             Assert.That(observer.Values, Is.EqualTo(_expected));
@@ -78,7 +78,7 @@ namespace EaseChain.Tests
             var observer = new TestObserver();
             using (handle.ObserveProgress().Subscribe(observer))
             {
-                TweenEngine.Update(0.25f);
+                TweenDriver.Tick(0.25f, 0f);
                 handle.Cancel();
             }
 
@@ -94,10 +94,10 @@ namespace EaseChain.Tests
             var observer = new TestObserver();
             IDisposable subscription = handle.ObserveProgress().Subscribe(observer);
 
-            TweenEngine.Update(0.25f);
+            TweenDriver.Tick(0.25f, 0f);
             subscription.Dispose();
-            TweenEngine.Update(0.25f);
-            TweenEngine.Update(0.5f);
+            TweenDriver.Tick(0.25f, 0f);
+            TweenDriver.Tick(0.5f, 0f);
 
             Assert.That(observer.Values, Is.EqualTo(_expected2));
             Assert.That(observer.Completion, Is.Null);
@@ -107,7 +107,7 @@ namespace EaseChain.Tests
         public void SubscribingToDeadHandleCompletesImmediately()
         {
             TweenHandle handle = StartTween();
-            TweenEngine.Update(1f);
+            TweenDriver.Tick(1f, 0f);
 
             var observer = new TestObserver();
             using (handle.ObserveProgress().Subscribe(observer)) { }
@@ -123,10 +123,10 @@ namespace EaseChain.Tests
             var observer = new TestObserver();
             using (handle.ObserveProgress().Subscribe(observer))
             {
-                TweenEngine.Update(0.25f);
+                TweenDriver.Tick(0.25f, 0f);
                 handle.Complete();
                 StartTween();
-                TweenEngine.Update(0.25f);
+                TweenDriver.Tick(0.25f, 0f);
             }
 
             Assert.That(observer.Values, Is.EqualTo(_expected3));

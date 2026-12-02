@@ -43,13 +43,13 @@ namespace EaseChain.Tests
 
             for (int i = 0; i < 10; i++)
             {
-                TweenEngine.Update(0.016f);
+                TweenDriver.Tick(0.016f, 0f);
             }
 
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 1000; i++)
             {
-                TweenEngine.Update(0.016f);
+                TweenDriver.Tick(0.016f, 0f);
             }
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
@@ -105,13 +105,13 @@ namespace EaseChain.Tests
 
             for (int i = 0; i < 10; i++)
             {
-                TweenEngine.Update(0.016f);
+                TweenDriver.Tick(0.016f, 0f);
             }
 
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 1000; i++)
             {
-                TweenEngine.Update(0.016f);
+                TweenDriver.Tick(0.016f, 0f);
             }
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 

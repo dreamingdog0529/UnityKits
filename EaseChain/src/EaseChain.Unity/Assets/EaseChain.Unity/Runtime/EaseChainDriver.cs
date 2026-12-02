@@ -47,8 +47,7 @@ namespace EaseChain.Unity
 
         private static void Tick()
         {
-            TweenEngine.Update(Time.deltaTime);
-            TweenEngine.UpdateUnscaled(Time.unscaledDeltaTime);
+            TweenDriver.Tick(Time.deltaTime, Time.unscaledDeltaTime);
         }
     }
 }

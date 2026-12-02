@@ -3,7 +3,8 @@
     "rootNamespace": "UnityKits.Audio",
     "references": [
         "UniTask",
-        "R3.Unity"
+        "R3.Unity",
+        "UnityKits.Assets"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

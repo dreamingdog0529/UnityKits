@@ -8,6 +8,7 @@ namespace EaseChain
     {
         private static int _currentPass;
         private static int _callbackDepth;
+        private static bool _deferUpdated;
 
         public static event Action? Updated;
 
@@ -43,14 +44,28 @@ namespace EaseChain
             }
         }
 
-        public static void Update(float deltaTime)
+        internal static void Update(float deltaTime)
         {
             UpdateChannel(deltaTime, false);
         }
 
-        public static void UpdateUnscaled(float deltaTime)
+        internal static void UpdateUnscaled(float deltaTime)
         {
             UpdateChannel(deltaTime, true);
+        }
+
+        internal static void UpdateBoth(float deltaTime, float unscaledDeltaTime)
+        {
+            _deferUpdated = true;
+            try
+            {
+                UpdateChannel(deltaTime, false);
+            }
+            finally
+            {
+                _deferUpdated = false;
+            }
+            UpdateChannel(unscaledDeltaTime, true);
         }
 
         public static void Clear()
@@ -130,7 +145,7 @@ namespace EaseChain
                 DrainAllPending();
             }
 
-            Action? handler = Updated;
+            Action? handler = _deferUpdated ? null : Updated;
             if (handler != null)
             {
                 EnterCallback();

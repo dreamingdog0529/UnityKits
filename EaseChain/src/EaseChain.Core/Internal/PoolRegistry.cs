@@ -14,33 +14,26 @@ namespace EaseChain.Internal
 
     internal interface IPoolOps
     {
-        bool IsAlive(int slotId, int generation);
-        bool HasPendingFinish(int slotId, int generation);
-        float GetProgress(int slotId, int generation);
-        TweenFinish GetFinish(int slotId, int generation);
-        void Cancel(int slotId, int generation);
-        void Complete(int slotId, int generation);
-        void Abandon(int slotId, int generation);
-        void AddCompleteCallback(int slotId, int generation, System.Delegate callback, object? state, System.Action<System.Delegate, object?> invoker);
-        void AddCancelCallback(int slotId, int generation, System.Delegate callback, object? state, System.Action<System.Delegate, object?> invoker);
+        bool IsAlive(TweenHandle handle);
+        bool HasPendingFinish(TweenHandle handle);
+        float GetProgress(TweenHandle handle);
+        TweenFinish GetFinish(TweenHandle handle);
+        void Cancel(TweenHandle handle);
+        void Complete(TweenHandle handle);
+        void Abandon(TweenHandle handle);
+        void AddCompleteCallback(TweenHandle handle, System.Delegate callback, object? state, System.Action<System.Delegate, object?> invoker);
+        void AddCancelCallback(TweenHandle handle, System.Delegate callback, object? state, System.Action<System.Delegate, object?> invoker);
     }
 
     internal static class PoolRegistry
     {
         private static readonly List<IPool> _pools = new List<IPool>();
-        private static readonly List<IPoolOps> _ops = new List<IPoolOps>();
 
         public static int Register(IPool pool)
         {
             pool.PoolId = _pools.Count;
             _pools.Add(pool);
-            _ops.Add((IPoolOps)pool);
             return pool.PoolId;
-        }
-
-        public static IPoolOps? GetOps(int poolId)
-        {
-            return poolId >= 0 && poolId < _ops.Count ? _ops[poolId] : null;
         }
 
         public static List<IPool> All => _pools;

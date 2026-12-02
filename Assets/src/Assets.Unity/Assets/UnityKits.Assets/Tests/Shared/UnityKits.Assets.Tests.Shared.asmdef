@@ -1,0 +1,19 @@
+{
+    "name": "UnityKits.Assets.Tests.Shared",
+    "rootNamespace": "UnityKits.Assets.Tests",
+    "references": [
+        "UnityKits.Assets",
+        "UniTask"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
