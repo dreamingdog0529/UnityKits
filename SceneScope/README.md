@@ -99,7 +99,7 @@ Push は現在のシーンの状態を CaptureState で保存してから次の�
 - Route と Route<TResult> — スクリーンを指すルート。スクリーンはルートの型で区別する
 - ScreenCatalog — ルートと生成方法の登録表。ScreenCatalog.Build で組み立てる
 - IScreenNavigator と IScreenNavigation — スクリーンスタックの受け口。状態の読み取りは IScreenNavigator、遷移の指示は IScreenNavigation 側
-- ScreenNavigator — 唯一の実装。コンストラクタで ScreenCatalog と任意で ILogger を受け取る
+- ScreenNavigator — 唯一の実装。コンストラクタで ScreenDefinition の列と ILogger を受け取る
 - IScreenLifecycleHandler — スクリーンの寿命に合わせた処理の受け口
 - IScreenStateCapture — 状態の保存を担う任意の受け口
 - IScreenBackInputHandler — スクリーンの戻る挙動を上書きする任意の受け口

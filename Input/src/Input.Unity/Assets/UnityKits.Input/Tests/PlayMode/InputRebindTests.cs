@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
@@ -21,7 +22,7 @@ namespace UnityKits.Input.Tests
                 var keyboard = InputSystem.AddDevice<Keyboard>();
                 var master = new TestInputMaster();
                 var store = new FakeStore();
-                var service = new InputConfigService(master.Asset, store);
+                var service = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
 
@@ -41,7 +42,7 @@ namespace UnityKits.Input.Tests
                 var keyboard = InputSystem.AddDevice<Keyboard>();
                 var master = new TestInputMaster();
                 var store = new FakeStore();
-                var service = new InputConfigService(master.Asset, store);
+                var service = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
 
@@ -60,7 +61,7 @@ namespace UnityKits.Input.Tests
                 var keyboard = InputSystem.AddDevice<Keyboard>();
                 var master = new TestInputMaster();
                 var store = new FakeStore();
-                var service = new InputConfigService(master.Asset, store);
+                var service = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
 
@@ -79,7 +80,7 @@ namespace UnityKits.Input.Tests
                 var keyboard = InputSystem.AddDevice<Keyboard>();
                 var master = new TestInputMaster();
                 var store = new FakeStore();
-                var service = new InputConfigService(master.Asset, store);
+                var service = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
 
@@ -99,7 +100,7 @@ namespace UnityKits.Input.Tests
                 var gamepad = InputSystem.AddDevice<Gamepad>();
                 var master = new TestInputMaster();
                 var store = new FakeStore();
-                var service = new InputConfigService(master.Asset, store);
+                var service = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
 
@@ -121,7 +122,7 @@ namespace UnityKits.Input.Tests
                 InputSystem.AddDevice<Gamepad>();
                 var master = new TestInputMaster();
                 var store = new FakeStore();
-                var service = new InputConfigService(master.Asset, store);
+                var service = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpGamepadPath);
 
@@ -143,7 +144,7 @@ namespace UnityKits.Input.Tests
                 InputSystem.AddDevice<Gamepad>();
                 var master = new TestInputMaster();
                 var store = new FakeStore();
-                var service = new InputConfigService(master.Asset, store);
+                var service = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpGamepadPath);
 

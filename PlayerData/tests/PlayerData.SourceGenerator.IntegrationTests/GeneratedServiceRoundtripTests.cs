@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using R3;
 using Sample;
@@ -33,13 +34,13 @@ public class GeneratedServiceRoundtripTests
     [Test]
     public async Task GeneratedSession_UpdateCommitLoad_RoundtripsThroughSeparateInstance()
     {
-        var writer = new GameSave(new DirectorySaveBackend(_directory));
+        var writer = new GameSave(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
         writer.Profile.Update(_ => new PlayerProfile { Level = 42, Name = "Saved" });
         writer.Inventory.Upsert(new InventoryItem { ItemId = "sword", Count = 1 });
         writer.Inventory.Upsert(new InventoryItem { ItemId = "shield", Count = 2 });
         await writer.CommitAsync();
 
-        var reader = await GameSave.OpenAsync(new DirectorySaveBackend(_directory));
+        var reader = await GameSave.OpenAsync(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
 
         Assert.That(reader.IsLoaded, Is.True);
         Assert.That(reader.Profile.Value.Level, Is.EqualTo(42));
@@ -52,14 +53,14 @@ public class GeneratedServiceRoundtripTests
     [Test]
     public void GeneratedSession_ImplementsISaveSession()
     {
-        GameSave session = new GameSave(new DirectorySaveBackend(_directory));
+        GameSave session = new GameSave(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
         Assert.That(session.IsDirty, Is.False);
     }
 
     [Test]
     public void GeneratedSession_DocumentUpdate_MarksDirty()
     {
-        var save = new GameSave(new DirectorySaveBackend(_directory));
+        var save = new GameSave(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
         save.Profile.Update(p => new PlayerProfile { Level = 5, Name = p.Name });
         Assert.That(save.IsDirty, Is.True);
         Assert.That(save.Profile.Value.Level, Is.EqualTo(5));
@@ -68,7 +69,7 @@ public class GeneratedServiceRoundtripTests
     [Test]
     public async Task GeneratedSession_OpenAsync_NoSave_UsesDefaultsAndIsLoaded()
     {
-        var save = await GameSave.OpenAsync(new DirectorySaveBackend(_directory));
+        var save = await GameSave.OpenAsync(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
 
         Assert.That(save.IsLoaded, Is.True);
         Assert.That(save.IsDirty, Is.False);
@@ -80,7 +81,7 @@ public class GeneratedServiceRoundtripTests
     [Test]
     public async Task GeneratedSession_SuppressNotifications_CoalescesProfileChanges()
     {
-        var save = new GameSave(new DirectorySaveBackend(_directory));
+        var save = new GameSave(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
         var changes = 0;
         save.Profile.Changed.Subscribe(_ => changes++);
 
@@ -98,7 +99,7 @@ public class GeneratedServiceRoundtripTests
     [Test]
     public async Task GeneratedSession_ValidatorFailure_PreventsCommit()
     {
-        var save = new GameSave(new DirectorySaveBackend(_directory));
+        var save = new GameSave(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
         save.AddValidator(_ => throw new SaveValidationException("blocked"));
         save.Profile.Update(_ => new PlayerProfile { Level = 9, Name = "X" });
 
@@ -110,11 +111,11 @@ public class GeneratedServiceRoundtripTests
     [Test]
     public async Task GeneratedSession_CollectionOnlyMutation_RoundTrips()
     {
-        var writer = new GameSave(new DirectorySaveBackend(_directory));
+        var writer = new GameSave(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
         writer.Inventory.Upsert(new InventoryItem { ItemId = "potion", Count = 5 });
         await writer.CommitAsync();
 
-        var reader = await GameSave.OpenAsync(new DirectorySaveBackend(_directory));
+        var reader = await GameSave.OpenAsync(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
         Assert.That(reader.Inventory.Get("potion").Count, Is.EqualTo(5));
         Assert.That(reader.Profile.Value.Level, Is.EqualTo(1)); // 既定のファクトリの値です
     }
@@ -122,7 +123,7 @@ public class GeneratedServiceRoundtripTests
     [Test]
     public async Task GeneratedSession_DirtyChanged_FiresOnMutationAndCommit()
     {
-        var save = new GameSave(new DirectorySaveBackend(_directory));
+        var save = new GameSave(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
         var flags = new System.Collections.Generic.List<bool>();
         save.DirtyChanged += flags.Add;
 

@@ -11,6 +11,7 @@ using UnityEngine;
 #else
 using Awaitable = System.Threading.Tasks.Task;
 #endif
+using Microsoft.Extensions.Logging;
 using VContainer;
 using VContainer.Unity;
 using UnityKits.PlayerData.Persistence;
@@ -28,9 +29,9 @@ namespace UnityKits.PlayerData.Unity
                 throw new ArgumentNullException(nameof(builder));
 
             builder.Register<ISaveBackend>(
-                _ =>
+                resolver =>
                 {
-                    ISaveBackend backend = UnitySaveBackend.Create(relativeFolder, slot);
+                    ISaveBackend backend = UnitySaveBackend.Create(resolver.Resolve<ILoggerFactory>().CreateLogger<DirectorySaveBackend>(), relativeFolder, slot);
                     return wrapBackend is null ? backend : wrapBackend(backend);
                 },
                 Lifetime.Singleton

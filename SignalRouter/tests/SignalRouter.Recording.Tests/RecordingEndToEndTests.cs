@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityKits.SignalRouter.AdapterSdk;
 using UnityKits.SignalRouter.Codec.CanonicalState;
@@ -92,7 +93,7 @@ public sealed class RecordingEndToEndTests
         {
             Coordinator = new DurableEvidenceCoordinator(Store, options ?? new RecordingCoordinatorOptions(Profile(), allowNonDurableStore: true));
             var kernelOptions = new KernelOptions(new ManualClock(), new byte[] { 9, 9, 9, 9 }, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, _agentDomain) }), _recordDomain, canonicalStateCodec: new CanonicalStateCodec());
-            Runtime = new KernelRuntime(new RuntimeIncarnationId("incarnation-1"), kernelOptions, Coordinator);
+            Runtime = new KernelRuntime(new RuntimeIncarnationId("incarnation-1"), kernelOptions, NullLogger<KernelRuntime>.Instance, Coordinator);
             Runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(_invoke, ArgumentSchema.Empty, precondition: null, _applied, postcondition: null));
             Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_recordView, ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
             Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("save"), NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Save"), Sensitivity.Standard) }), ImmutableArray.CreateRange(new[] { new CapabilityDeclaration(_invoke, initiallyAvailable: true) }), new ExposurePolicy(ImmutableArray.CreateRange(new[] { _agentDomain, _recordDomain }))));

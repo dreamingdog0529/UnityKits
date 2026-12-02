@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityKits.SignalRouter.AdapterSdk;
 using UnityKits.SignalRouter.Contracts;
@@ -193,7 +194,7 @@ internal sealed class KernelFixture
     internal KernelFixture(int mutationCapacity = 256, int pendingCapacity = 4096, int terminalCapacity = 4096, long terminalRetention = 300, int traceCapacity = 8192, int perSourcePending = 16, PredicateDefinition? invokePrecondition = null, PredicateDefinition? invokePostcondition = null, ArgumentSchema? invokeSchema = null, CompletionProfileRef? invokeProfile = null, IEvidenceCoordinator? coordinator = null, int observationBudgetBytes = 256 * 1024, int observationBudgetNodes = 2048, int maxPinnedSnapshots = 32, int maxObservationFieldBytes = 4096, ICanonicalStateCodec? codec = null, ILogger<KernelRuntime>? logger = null, int stateStoreMaxBlobBytes = 1024 * 1024, long stateStoreMaxTotalBytes = 64L * 1024 * 1024, int timelineRetentionEntries = 128, long timelineRetentionBytes = 8L * 1024 * 1024, bool start = true)
     {
         var options = new KernelOptions(Clock, new byte[] { 1, 2, 3, 4 }, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, _agentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, _humanDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, _recordDomain) }), _recordDomain, canonicalStateCodec: codec, limits: new KernelLimits(mailboxMutationCapacity: mutationCapacity, sourcePublicationPendingPerSource: perSourcePending, recoveryIndexPendingCapacity: pendingCapacity, recoveryIndexTerminalCapacity: terminalCapacity, recoveryIndexTerminalRetentionLogicalTime: terminalRetention, traceRingCapacity: traceCapacity, observationBudgetBytes: observationBudgetBytes, observationBudgetNodes: observationBudgetNodes, maxPinnedSnapshots: maxPinnedSnapshots, maxObservationFieldBytes: maxObservationFieldBytes, stateStoreMaxBlobBytes: stateStoreMaxBlobBytes, stateStoreMaxTotalBytes: stateStoreMaxTotalBytes, timelineRetentionEntries: timelineRetentionEntries, timelineRetentionBytes: timelineRetentionBytes));
-        Runtime = new KernelRuntime(new RuntimeIncarnationId("incarnation-1"), options, coordinator, logger);
+        Runtime = new KernelRuntime(new RuntimeIncarnationId("incarnation-1"), options, logger ?? NullLogger<KernelRuntime>.Instance, coordinator);
 
         var visibleToAll = new ExposurePolicy(ImmutableArray.CreateRange(new[] { _agentDomain, _humanDomain, _recordDomain }));
 

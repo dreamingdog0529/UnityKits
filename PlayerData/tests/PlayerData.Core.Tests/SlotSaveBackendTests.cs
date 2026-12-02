@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityKits.PlayerData.Persistence;
 
@@ -27,26 +28,26 @@ public class SlotSaveBackendTests
     [Test]
     public void Constructor_NullRoot_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => new SlotSaveBackend(null!, 0));
+        Assert.Throws<ArgumentNullException>(() => new SlotSaveBackend(null!, 0, NullLogger<DirectorySaveBackend>.Instance));
     }
 
     [Test]
     public void Constructor_NegativeSlot_Throws()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SlotSaveBackend(_directory, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SlotSaveBackend(_directory, -1, NullLogger<DirectorySaveBackend>.Instance));
     }
 
     [Test]
     public void Slot_ExposesConfiguredIndex()
     {
-        var backend = new SlotSaveBackend(_directory, 7);
+        var backend = new SlotSaveBackend(_directory, 7, NullLogger<DirectorySaveBackend>.Instance);
         Assert.That(backend.Slot, Is.EqualTo(7));
     }
 
     [Test]
     public async Task WriteAsync_UsesSlotSubdirectory()
     {
-        var backend = new SlotSaveBackend(_directory, 2);
+        var backend = new SlotSaveBackend(_directory, 2, NullLogger<DirectorySaveBackend>.Instance);
         await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 1, 2, 3 } }));
 
         Assert.That(File.Exists(Path.Combine(_directory, "slot_2", "current.bin")), Is.True);
@@ -57,17 +58,17 @@ public class SlotSaveBackendTests
     [Test]
     public async Task ReadAsync_NoSave_ReturnsNull()
     {
-        var backend = new SlotSaveBackend(_directory, 0);
+        var backend = new SlotSaveBackend(_directory, 0, NullLogger<DirectorySaveBackend>.Instance);
         Assert.That(await backend.ReadAsync(), Is.Null);
     }
 
     [Test]
     public async Task RoundTrip_PreservesPayload()
     {
-        var writer = new SlotSaveBackend(_directory, 1);
+        var writer = new SlotSaveBackend(_directory, 1, NullLogger<DirectorySaveBackend>.Instance);
         await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["player"] = new byte[] { 10, 20, 30 } }));
 
-        var reader = new SlotSaveBackend(_directory, 1);
+        var reader = new SlotSaveBackend(_directory, 1, NullLogger<DirectorySaveBackend>.Instance);
         var result = await reader.ReadAsync();
         Assert.That(result!.Documents["player"], Is.EqualTo(new byte[] { 10, 20, 30 }));
     }

@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using MemoryPack;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using R3;
 using UnityKits.PlayerData.Documents;
@@ -135,7 +136,7 @@ public class DocStoreTests
         var directory = Path.Combine(Path.GetTempPath(), "UnityKits.PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
         try
         {
-            var session = new TestSaveSession(new DirectorySaveBackend(directory));
+            var session = new TestSaveSession(new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance));
             var doc = session.AddDocument("mutable", () => new MutablePlayerData { Level = 1, Name = "New" });
             doc.Update(current => new MutablePlayerData { Level = 2, Name = current.Name });
             await session.CommitAsync();

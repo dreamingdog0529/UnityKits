@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MemoryPack;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using R3;
 using UnityKits.PlayerData.Documents;
@@ -475,7 +476,7 @@ public class BagStoreTests
         var directory = Path.Combine(Path.GetTempPath(), "UnityKits.PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
         try
         {
-            var session = new TestSaveSession(new DirectorySaveBackend(directory));
+            var session = new TestSaveSession(new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance));
             var bag = session.AddCollection<string, MutableItem>("items", item => item.ItemId);
             bag.Upsert(new MutableItem { ItemId = "sword", Count = 1 });
             await session.CommitAsync();

@@ -72,7 +72,7 @@ public partial class GameSave { }
 コレクションの要素型は、キーのメンバーに PlayerDataKey を付ける。生成されたクラスはコンストラクタで保存先を受け取り、OpenAsync で読み込みまで済ませて返せる。
 
 ```csharp
-var save = await GameSave.OpenAsync(new DirectorySaveBackend(directory));
+var save = await GameSave.OpenAsync(new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance));
 save.Profile.Update(_ => new PlayerProfile { Level = 42, Name = "Saved" });
 save.Inventory.Upsert(new InventoryItem { ItemId = "sword", Count = 1 });
 await save.CommitAsync();
@@ -97,7 +97,7 @@ using (save.SuppressNotifications())
 
 ```csharp
 var backend = new EncryptedSaveBackend(
-    new CompressedSaveBackend(new DirectorySaveBackend(directory)), passphrase);
+    new CompressedSaveBackend(new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance)), passphrase);
 ```
 
 装飾は内側から圧縮、外側へ暗号化の順に重ねる。鍵やパスフレーズが違うと読み込みは改ざんとして失敗する。

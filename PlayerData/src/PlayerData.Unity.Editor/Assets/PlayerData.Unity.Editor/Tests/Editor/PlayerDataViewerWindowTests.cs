@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using MemoryPack;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.UIElements;
@@ -62,7 +63,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
         {
             ConcurrentDictionary<string, SampleItem> items = new ConcurrentDictionary<string, SampleItem>();
             items["potion"] = new SampleItem { ItemId = "potion", Count = 1 };
-            new DirectorySaveBackend(directory).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, new Dictionary<string, byte[]> { ["SampleProfile"] = MemoryPackSerializer.Serialize(new SampleProfile { Name = "extra", Level = 1 }), ["items-v1"] = MemoryPackSerializer.Serialize(items) })).AsTask().GetAwaiter().GetResult();
+            new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, new Dictionary<string, byte[]> { ["SampleProfile"] = MemoryPackSerializer.Serialize(new SampleProfile { Name = "extra", Level = 1 }), ["items-v1"] = MemoryPackSerializer.Serialize(items) })).AsTask().GetAwaiter().GetResult();
         }
 
         [Test]

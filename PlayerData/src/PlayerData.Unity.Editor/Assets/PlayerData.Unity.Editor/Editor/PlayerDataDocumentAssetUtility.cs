@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Microsoft.Extensions.Logging.Abstractions;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Schema;
 using UnityKits.PlayerData.Sessions;
@@ -168,7 +169,7 @@ namespace UnityKits.PlayerData.Unity.Editor
             try
             {
                 Directory.CreateDirectory(directory);
-                DirectorySaveBackend backend = new DirectorySaveBackend(directory);
+                DirectorySaveBackend backend = new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance);
                 SaveBundle? existing = backend.ReadAsync().AsTask().GetAwaiter().GetResult();
 
                 Dictionary<string, byte[]> documents = new Dictionary<string, byte[]>(StringComparer.Ordinal);

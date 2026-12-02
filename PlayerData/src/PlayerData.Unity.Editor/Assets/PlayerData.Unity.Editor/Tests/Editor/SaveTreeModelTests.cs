@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using MemoryPack;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Sessions;
@@ -50,7 +51,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
 
         private static void WriteSave(string directory, Dictionary<string, byte[]> documents)
         {
-            new DirectorySaveBackend(directory).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, documents)).AsTask().GetAwaiter().GetResult();
+            new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, documents)).AsTask().GetAwaiter().GetResult();
         }
 
         private List<LoadedSave> ScanAndLoadAll()
@@ -99,7 +100,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
         public void Build_MultipleSavesIncludingSlot_ListsRelativePathsUnderSavedFiles()
         {
             WriteSave(Path.Combine(_root, "saveA"), DefaultDocuments());
-            new SlotSaveBackend(Path.Combine(_root, "saveB"), slot: 2).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, DefaultDocuments())).AsTask().GetAwaiter().GetResult();
+            new SlotSaveBackend(Path.Combine(_root, "saveB"), slot: 2, NullLogger<DirectorySaveBackend>.Instance).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, DefaultDocuments())).AsTask().GetAwaiter().GetResult();
 
             IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(_root, ScanAndLoadAll(), _noLiveSessions);
 

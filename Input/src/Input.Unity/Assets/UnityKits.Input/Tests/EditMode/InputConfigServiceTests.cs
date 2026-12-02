@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -31,7 +32,7 @@ namespace UnityKits.Input.Tests
         {
             var store = new FakeStore();
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, store);
+            var service = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
 
             service.Load();
 
@@ -46,7 +47,7 @@ namespace UnityKits.Input.Tests
         {
             var store = new FakeStore();
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, store);
+            var service = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
             jump.ApplyBindingOverride(index, UnusedKeyboardPath);
@@ -56,7 +57,7 @@ namespace UnityKits.Input.Tests
             Assert.That(store.Json, Is.Not.Null.And.Not.Empty);
 
             var loadedMaster = new TestInputMaster();
-            var loadedService = new InputConfigService(loadedMaster.Asset, store);
+            var loadedService = new InputConfigService(loadedMaster.Asset, store, NullLogger<InputConfigService>.Instance);
             loadedService.Load();
 
             var loadedJump = loadedMaster.Player.Jump;
@@ -68,7 +69,7 @@ namespace UnityKits.Input.Tests
         {
             var store = new FakeStore();
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, store);
+            var service = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
             jump.ApplyBindingOverride(index, UnusedKeyboardPath);
@@ -80,7 +81,7 @@ namespace UnityKits.Input.Tests
             Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
 
             var loadedMaster = new TestInputMaster();
-            var loadedService = new InputConfigService(loadedMaster.Asset, store);
+            var loadedService = new InputConfigService(loadedMaster.Asset, store, NullLogger<InputConfigService>.Instance);
             loadedService.Load();
             Assert.That(loadedMaster.Player.Jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
         }
@@ -90,7 +91,7 @@ namespace UnityKits.Input.Tests
         {
             var store = new FakeStore();
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, store);
+            var service = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
             var jump = master.Player.Jump;
             var jumpIndex = FindBindingIndex(jump, JumpKeyboardPath);
             var interact = master.Player.Interact;
@@ -110,7 +111,7 @@ namespace UnityKits.Input.Tests
         public void FindConflict_DetectsPathUsedByOtherAction()
         {
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, new FakeStore());
+            var service = new InputConfigService(master.Asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
             jump.ApplyBindingOverride(index, InteractKeyboardPath);
@@ -126,7 +127,7 @@ namespace UnityKits.Input.Tests
         public void FindConflict_ReturnsNullForUnusedPath()
         {
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, new FakeStore());
+            var service = new InputConfigService(master.Asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
             jump.ApplyBindingOverride(index, UnusedKeyboardPath);
@@ -138,7 +139,7 @@ namespace UnityKits.Input.Tests
         public void FindConflict_IgnoresBindingInNonOverlappingGroup()
         {
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, new FakeStore());
+            var service = new InputConfigService(master.Asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
 
@@ -151,7 +152,7 @@ namespace UnityKits.Input.Tests
         public void FindConflict_CompositePart_IsDetected()
         {
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, new FakeStore());
+            var service = new InputConfigService(master.Asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
             jump.ApplyBindingOverride(index, "<Keyboard>/w");
@@ -166,7 +167,7 @@ namespace UnityKits.Input.Tests
         public void FindConflict_CompositeHeading_IsIgnored()
         {
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, new FakeStore());
+            var service = new InputConfigService(master.Asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
             jump.ApplyBindingOverride(index, "Dpad");
@@ -183,7 +184,7 @@ namespace UnityKits.Input.Tests
             var actionB = map.AddAction("B", InputActionType.Button);
             map.AddBinding("<Keyboard>/space", actionA, groups: "");
             map.AddBinding("<Keyboard>/space", actionB, groups: "Gamepad");
-            var service = new InputConfigService(asset, new FakeStore());
+            var service = new InputConfigService(asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
 
             var conflict = service.FindConflict(actionA, 0);
 
@@ -213,7 +214,7 @@ namespace UnityKits.Input.Tests
         public void RebindAsync_CompositeBinding_Throws()
         {
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, new FakeStore());
+            var service = new InputConfigService(master.Asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
             var move = master.Player.Move;
             var compositeIndex = -1;
             for (var i = 0; i < move.bindings.Count; i++)
@@ -233,7 +234,7 @@ namespace UnityKits.Input.Tests
         public void RebindAsync_OutOfRangeIndex_Throws()
         {
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, new FakeStore());
+            var service = new InputConfigService(master.Asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
             var jump = master.Player.Jump;
 
             Assert.Throws<ArgumentOutOfRangeException>(() => service.RebindAsync(jump, jump.bindings.Count));
@@ -267,7 +268,7 @@ namespace UnityKits.Input.Tests
         {
             var store = new FakeStore();
             var master = new TestInputMaster();
-            var setupService = new InputConfigService(master.Asset, store);
+            var setupService = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
             jump.ApplyBindingOverride(index, UnusedKeyboardPath);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
+using Microsoft.Extensions.Logging.Abstractions;
 using UnityKits.SignalRouter.AdapterSdk;
 using UnityKits.SignalRouter.Codec.CanonicalState;
 using UnityKits.SignalRouter.Contracts;
@@ -93,7 +94,7 @@ public sealed class BenchWorld
     public static BenchWorld Create(int nodeCount, bool withCodec)
     {
         var options = new KernelOptions(new FixedClock(), new byte[] { 1, 2, 3, 4 }, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, RecordDomain) }), RecordDomain, canonicalStateCodec: withCodec ? new CanonicalStateCodec() : null, limits: new KernelLimits(observationBudgetBytes: 8 * 1024 * 1024, observationBudgetNodes: 4096, maxMaterializationNodes: 4096, maxMaterializationBytes: 8 * 1024 * 1024));
-        var runtime = new KernelRuntime(new RuntimeIncarnationId("bench-incarnation"), options);
+        var runtime = new KernelRuntime(new RuntimeIncarnationId("bench-incarnation"), options, NullLogger<KernelRuntime>.Instance);
 
         runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(Invoke, ArgumentSchema.Empty, precondition: null, Applied, postcondition: null));
 

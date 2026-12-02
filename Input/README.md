@@ -24,7 +24,7 @@ UPM で入れる。
 "com.dreamingdog0529.input": "https://github.com/dreamingdog0529/UnityKits.git?path=/Input/src/Input.Unity/Assets/UnityKits.Input"
 ```
 
-依存は UniTask と Input System。アセンブリ UnityKits.Input は自動参照が無効なので、使う側の asmdef から参照を足す。ログは任意で、ILogger<InputConfigService> を渡したときだけ出力される。
+依存は UniTask と Input System。アセンブリ UnityKits.Input は自動参照が無効なので、使う側の asmdef から参照を足す。ログは必須で、ILogger<InputConfigService> をコンストラクタで渡す。
 
 ## 主な型
 
@@ -32,7 +32,7 @@ UPM で入れる。
 
 - IInputBindingStore — 保存の受け口。Load、Save、Clear の3つで、上書きの JSON 文字列を受け渡しする
 - IInputConfigService — 読み込み、リバインド、リセット、表示文字列の取得を行うサービスの受け口
-- InputConfigService — 唯一の実装。コンストラクタで InputActionAsset と IInputBindingStore と、任意で ILogger を受け取る
+- InputConfigService — 唯一の実装。コンストラクタで InputActionAsset と IInputBindingStore と ILogger を受け取る
 - RebindResult — リバインドの結果。状態を表す RebindStatus と、新しいパスと競合情報をあわせて持つ
 - InputBindingConflict — 競合先のアクションとバインディングとパスを持つ競合情報
 
@@ -45,7 +45,7 @@ RebindStatus の値は、完了を表す Completed、キャンセルの Canceled
 ```csharp
 using UnityKits.Input;
 
-var config = new InputConfigService(asset, store);
+var config = new InputConfigService(asset, store, NullLogger<InputConfigService>.Instance);
 config.Load();
 ```
 

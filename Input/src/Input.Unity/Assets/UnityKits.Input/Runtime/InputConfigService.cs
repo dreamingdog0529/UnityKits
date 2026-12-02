@@ -41,7 +41,7 @@ namespace UnityKits.Input
         private InputActionRebindingExtensions.RebindingOperation? _currentOperation;
         private IDisposable? _pressSubscription;
 
-        public InputConfigService(InputActionAsset asset, IInputBindingStore store, ILogger<InputConfigService>? logger = null)
+        public InputConfigService(InputActionAsset asset, IInputBindingStore store, ILogger<InputConfigService> logger)
         {
             if (asset == null)
                 throw new ArgumentNullException(nameof(asset));
@@ -50,7 +50,7 @@ namespace UnityKits.Input
 
             _asset = asset;
             _store = store;
-            _logger = logger ?? NullLogger<InputConfigService>.Instance;
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
         public void Load()

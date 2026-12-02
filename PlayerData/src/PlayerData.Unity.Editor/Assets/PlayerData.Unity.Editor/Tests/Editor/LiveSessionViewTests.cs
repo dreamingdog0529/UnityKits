@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using R3;
 using UnityKits.PlayerData.Documents;
@@ -24,7 +25,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
         {
             _root = Path.Combine(Path.GetTempPath(), "PlayerDataEditorTests", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_root);
-            _session = new SampleEditorSession(new DirectorySaveBackend(_root));
+            _session = new SampleEditorSession(new DirectorySaveBackend(_root, NullLogger<DirectorySaveBackend>.Instance));
             _view = new LiveSessionView(_session);
         }
 
@@ -205,7 +206,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
         [Test]
         public void CanEdit_NonSerializableDoc_ViewOnlyWithReasonAndApplyRefused()
         {
-            GateSession gate = new GateSession(new DirectorySaveBackend(_root));
+            GateSession gate = new GateSession(new DirectorySaveBackend(_root, NullLogger<DirectorySaveBackend>.Instance));
             using (LiveSessionView view = new LiveSessionView(gate))
             {
                 bool canEdit = view.CanEdit("Plain", out string? reason);

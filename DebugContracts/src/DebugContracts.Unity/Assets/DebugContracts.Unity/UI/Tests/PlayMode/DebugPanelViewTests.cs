@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -18,7 +19,7 @@ namespace UnityKits.DebugContracts.UI.Tests
             using var buttonRegistration = registry.Register(button);
             using var toggleRegistration = registry.Register(toggle);
 
-            var model = new DebugPanelModel(new IDebugStateProvider[] { new StubProvider("sample", new SampleState { Message = "パネル表示" }) }, registry);
+            var model = new DebugPanelModel(new IDebugStateProvider[] { new StubProvider("sample", new SampleState { Message = "パネル表示" }) }, registry, NullLogger<DebugPanelModel>.Instance);
 
             var gameObject = new GameObject("DebugPanelViewTests", typeof(DebugPanelView));
             var view = gameObject.GetComponent<DebugPanelView>();

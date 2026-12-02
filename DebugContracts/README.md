@@ -160,7 +160,7 @@ builder.Register<IDebugStateProvider, LocaleDebugStateProvider>(Lifetime.Singlet
 
 名前空間は UnityKits.DebugContracts.UI。
 
-- DebugPanelModel — パネルのモデル。コンストラクタでプロバイダ群と操作レジストリと、任意で ILogger を受け取る
+- DebugPanelModel — パネルのモデル。コンストラクタでプロバイダ群と操作レジストリと ILogger を受け取る
 - DebugPanelSection — 名前と整形済みテキストを持つセクション
 - DebugPanelView — コードで組み立てる uGUI のビュー。Canvas の並び順は 2001 で、隠れた状態で始まる
 - DebugControlValueText — 要素の値を表示文字列へ整形する

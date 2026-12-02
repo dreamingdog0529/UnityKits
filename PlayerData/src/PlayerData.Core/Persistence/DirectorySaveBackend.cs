@@ -28,10 +28,10 @@ public sealed class DirectorySaveBackend : ISaveBackend
 
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> _rootGates = new(StringComparer.Ordinal);
 
-    public DirectorySaveBackend(string rootDirectory, ILogger<DirectorySaveBackend>? logger = null)
+    public DirectorySaveBackend(string rootDirectory, ILogger<DirectorySaveBackend> logger)
     {
         _root = rootDirectory ?? throw new ArgumentNullException(nameof(rootDirectory));
-        _logger = logger ?? NullLogger<DirectorySaveBackend>.Instance;
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     private SemaphoreSlim Gate => _rootGates.GetOrAdd(Path.GetFullPath(_root), static _ => new SemaphoreSlim(1, 1));

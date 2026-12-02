@@ -65,7 +65,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
             }
 
             var incarnation = Interlocked.Increment(ref _incarnationCounter);
-            var runtime = new KernelRuntime(new RuntimeIncarnationId(options.IncarnationPrefix + "-" + incarnation), kernelOptions, evidence);
+            var runtime = new KernelRuntime(new RuntimeIncarnationId(options.IncarnationPrefix + "-" + incarnation), kernelOptions, NullLogger<KernelRuntime>.Instance, evidence);
 
             nodeSource.Attach(runtime.Bootstrap, runtime.Registry);
             ingress.Attach(runtime.Ingress);

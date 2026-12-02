@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using MemoryPack;
+using Microsoft.Extensions.Logging.Abstractions;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Sessions;
 
@@ -15,9 +16,9 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
         {
             string root = Path.Combine(baseDirectory, SampleFolderName);
 
-            new DirectorySaveBackend(root).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, BuildDocuments())).AsTask().GetAwaiter().GetResult();
+            new DirectorySaveBackend(root, NullLogger<DirectorySaveBackend>.Instance).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, BuildDocuments())).AsTask().GetAwaiter().GetResult();
 
-            new SlotSaveBackend(root, slot: 1).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, BuildDocuments())).AsTask().GetAwaiter().GetResult();
+            new SlotSaveBackend(root, slot: 1, NullLogger<DirectorySaveBackend>.Instance).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, BuildDocuments())).AsTask().GetAwaiter().GetResult();
 
             return root;
         }

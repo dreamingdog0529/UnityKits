@@ -10,7 +10,7 @@ public sealed class SlotSaveBackend : ISaveBackend
 {
     private readonly DirectorySaveBackend _inner;
 
-    public SlotSaveBackend(string rootDirectory, int slot, ILogger<DirectorySaveBackend>? logger = null)
+    public SlotSaveBackend(string rootDirectory, int slot, ILogger<DirectorySaveBackend> logger)
     {
         if (rootDirectory is null)
             throw new ArgumentNullException(nameof(rootDirectory));

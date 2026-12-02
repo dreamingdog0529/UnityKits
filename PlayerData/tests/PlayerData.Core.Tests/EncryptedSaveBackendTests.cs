@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityKits.PlayerData.Persistence;
 
@@ -46,7 +47,7 @@ public class EncryptedSaveBackendTests
     public async Task WriteAsync_ThenReadAsync_RoundTripsExactBytes(int length)
     {
         var plaintext = MakePlaintext(length);
-        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _key);
 
         await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
         var result = await backend.ReadAsync();
@@ -59,7 +60,7 @@ public class EncryptedSaveBackendTests
     public async Task WriteAsync_StoresCiphertextDifferentFromPlaintext()
     {
         var plaintext = MakePlaintext(64);
-        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _key);
         await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
 
         var raw = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));
@@ -72,7 +73,7 @@ public class EncryptedSaveBackendTests
     public async Task ReadAsync_TamperedPayload_ThrowsSaveTamperDetectedException()
     {
         var plaintext = MakePlaintext(64);
-        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _key);
         await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
 
         var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
@@ -80,7 +81,7 @@ public class EncryptedSaveBackendTests
         raw[raw.Length - 1] ^= 0xFF; // HMAC タグの中のバイトを1つひっくり返します
         await File.WriteAllBytesAsync(path, raw);
 
-        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
+        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _key);
         Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
     }
 
@@ -88,10 +89,10 @@ public class EncryptedSaveBackendTests
     public async Task ReadAsync_WrongKey_ThrowsSaveTamperDetectedException()
     {
         var plaintext = MakePlaintext(64);
-        var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
+        var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _key);
         await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
 
-        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _otherKey);
+        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _otherKey);
         Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
     }
 
@@ -99,13 +100,13 @@ public class EncryptedSaveBackendTests
     public async Task ReadAsync_TooShortPayload_ThrowsSaveTamperDetectedException()
     {
         var plaintext = MakePlaintext(10);
-        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _key);
         await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
 
         var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
         await File.WriteAllBytesAsync(path, new byte[10]); // 最小の49バイトのデータより短いです
 
-        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
+        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _key);
         Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
     }
 
@@ -114,7 +115,7 @@ public class EncryptedSaveBackendTests
     {
         var plaintextA = MakePlaintext(20);
         var plaintextB = MakePlaintext(21);
-        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _key);
         await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["gold"] = plaintextA, ["score"] = plaintextB }));
 
         var goldPath = DirectorySaveBackend.DocumentFilePath(_directory, "gold");
@@ -124,7 +125,7 @@ public class EncryptedSaveBackendTests
         await File.WriteAllBytesAsync(goldPath, scoreBytes);
         await File.WriteAllBytesAsync(scorePath, goldBytes);
 
-        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
+        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _key);
         Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
     }
 
@@ -132,10 +133,10 @@ public class EncryptedSaveBackendTests
     public async Task PassphraseConstructor_RoundTripsExactBytes()
     {
         var plaintext = MakePlaintext(50);
-        var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), "correct horse battery staple");
+        var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), "correct horse battery staple");
         await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
 
-        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), "correct horse battery staple");
+        var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), "correct horse battery staple");
         var result = await reader.ReadAsync();
 
         Assert.That(result!.Documents["doc"], Is.EqualTo(plaintext));
@@ -150,61 +151,61 @@ public class EncryptedSaveBackendTests
     [Test]
     public void Constructor_EmptyKey_ThrowsArgumentException()
     {
-        Assert.Throws<ArgumentException>(() => new EncryptedSaveBackend(new DirectorySaveBackend(_directory), Array.Empty<byte>()));
+        Assert.Throws<ArgumentException>(() => new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), Array.Empty<byte>()));
     }
 
     [Test]
     public void Constructor_EmptyPassphrase_ThrowsArgumentException()
     {
-        Assert.Throws<ArgumentException>(() => new EncryptedSaveBackend(new DirectorySaveBackend(_directory), string.Empty));
+        Assert.Throws<ArgumentException>(() => new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), string.Empty));
     }
 
     [Test]
     public void Constructor_NullKey_ThrowsArgumentNullException()
     {
-        Assert.Throws<ArgumentNullException>(() => new EncryptedSaveBackend(new DirectorySaveBackend(_directory), (byte[])null!));
+        Assert.Throws<ArgumentNullException>(() => new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), (byte[])null!));
     }
 
     [Test]
     public void Constructor_NullPassphrase_ThrowsArgumentNullException()
     {
-        Assert.Throws<ArgumentNullException>(() => new EncryptedSaveBackend(new DirectorySaveBackend(_directory), (string)null!));
+        Assert.Throws<ArgumentNullException>(() => new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), (string)null!));
     }
 
     [Test]
     public async Task ReadAsync_NoSave_ReturnsNull()
     {
-        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
+        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _key);
         Assert.That(await backend.ReadAsync(), Is.Null);
     }
 
     [Test]
     public async Task WriteAsync_NullBundle_Throws()
     {
-        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
+        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _key);
         Assert.ThrowsAsync<ArgumentNullException>(async () => await backend.WriteAsync(null!));
     }
 
     [Test]
     public async Task ReadAsync_FormatVersionTamper_ThrowsSaveTamperDetectedException()
     {
-        using (var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key))
+        using (var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _key))
         {
             await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(32) }));
         }
 
         var docs = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));
-        var inner = new DirectorySaveBackend(_directory);
+        var inner = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
         await inner.WriteAsync(new SaveBundle(2, new Dictionary<string, byte[]> { ["doc"] = docs }));
 
-        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
+        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _key);
         Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
     }
 
     [Test]
     public async Task MultiDocument_RoundTripsIndependently()
     {
-        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
+        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _key);
         await backend.WriteAsync(
             new SaveBundle(
                 1,
@@ -226,12 +227,12 @@ public class EncryptedSaveBackendTests
     [Test]
     public async Task PassphraseConstructor_WrongPassphrase_ThrowsSaveTamperDetectedException()
     {
-        using (var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), "correct horse battery staple"))
+        using (var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), "correct horse battery staple"))
         {
             await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(16) }));
         }
 
-        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), "wrong passphrase");
+        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), "wrong passphrase");
         Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
     }
 
@@ -242,9 +243,9 @@ public class EncryptedSaveBackendTests
         var dirA = Path.Combine(_directory, "a");
         var dirB = Path.Combine(_directory, "b");
 
-        using (var writerA = new EncryptedSaveBackend(new DirectorySaveBackend(dirA), "correct horse battery staple"))
+        using (var writerA = new EncryptedSaveBackend(new DirectorySaveBackend(dirA, NullLogger<DirectorySaveBackend>.Instance), "correct horse battery staple"))
             await writerA.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
-        using (var writerB = new EncryptedSaveBackend(new DirectorySaveBackend(dirB), "correct horse battery staple"))
+        using (var writerB = new EncryptedSaveBackend(new DirectorySaveBackend(dirB, NullLogger<DirectorySaveBackend>.Instance), "correct horse battery staple"))
             await writerB.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
 
         var rawA = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(dirA, "doc"));
@@ -254,7 +255,7 @@ public class EncryptedSaveBackendTests
         Assert.That(rawA.AsSpan(1, 16).ToArray(), Is.Not.EqualTo(rawB.AsSpan(1, 16).ToArray()));
         Assert.That(rawA, Is.Not.EqualTo(rawB));
 
-        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(dirA), "correct horse battery staple");
+        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(dirA, NullLogger<DirectorySaveBackend>.Instance), "correct horse battery staple");
         var result = await reader.ReadAsync();
         Assert.That(result!.Documents["doc"], Is.EqualTo(plaintext));
     }
@@ -266,10 +267,10 @@ public class EncryptedSaveBackendTests
         var plaintext = MakePlaintext(40);
         var payload = CraftLegacyV1Payload(passphrase, formatVersion: 1, documentKey: "doc", plaintext);
 
-        var inner = new DirectorySaveBackend(_directory);
+        var inner = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
         await inner.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = payload }));
 
-        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), passphrase);
+        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), passphrase);
         var result = await reader.ReadAsync();
         Assert.That(result!.Documents["doc"], Is.EqualTo(plaintext));
     }
@@ -278,7 +279,7 @@ public class EncryptedSaveBackendTests
     public async Task ReadAsync_TamperedSalt_ThrowsSaveTamperDetectedException()
     {
         const string passphrase = "correct horse battery staple";
-        using (var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), passphrase))
+        using (var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), passphrase))
             await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(32) }));
 
         var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
@@ -287,7 +288,7 @@ public class EncryptedSaveBackendTests
         raw[1] ^= 0xFF; // ソルトの最初のバイトをひっくり返します
         await File.WriteAllBytesAsync(path, raw);
 
-        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), passphrase);
+        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), passphrase);
         Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync(), "a rewritten salt changes the derived keys, so the MAC must fail");
     }
 
@@ -295,7 +296,7 @@ public class EncryptedSaveBackendTests
     public async Task Protect_DirectCall_UsesPerDocumentSalt()
     {
         const string passphrase = "correct horse battery staple";
-        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), passphrase);
+        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), passphrase);
         var plaintext = MakePlaintext(24);
 
         var first = InvokeProtect(backend, 1, "doc", plaintext);
@@ -306,9 +307,9 @@ public class EncryptedSaveBackendTests
         Assert.That(first.AsSpan(1, 16).ToArray(), Is.Not.EqualTo(second.AsSpan(1, 16).ToArray()), "each direct Protect call must mint its own salt, unlike WriteAsync which shares one salt per bundle");
 
         var roundtripDirectory = Path.Combine(_directory, "roundtrip");
-        var inner = new DirectorySaveBackend(roundtripDirectory);
+        var inner = new DirectorySaveBackend(roundtripDirectory, NullLogger<DirectorySaveBackend>.Instance);
         await inner.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = first }));
-        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(roundtripDirectory), passphrase);
+        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(roundtripDirectory, NullLogger<DirectorySaveBackend>.Instance), passphrase);
         var result = await reader.ReadAsync();
         Assert.That(result!.Documents["doc"], Is.EqualTo(plaintext));
     }
@@ -323,7 +324,7 @@ public class EncryptedSaveBackendTests
     [Test]
     public async Task KeyConstructor_PayloadKeepsV1FormatTag()
     {
-        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
+        var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance), _key);
         await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(16) }));
 
         var raw = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));

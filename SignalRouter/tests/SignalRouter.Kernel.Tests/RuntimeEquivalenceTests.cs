@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityKits.SignalRouter.AdapterSdk;
 using UnityKits.SignalRouter.Contracts;
@@ -42,7 +43,7 @@ public sealed class RuntimeEquivalenceTests
                 // TestCanonicalStateCodecではなく本物のコーデックを使う。FNVのテスト用ダブルはリビジョンをペイロードに描いてしまうので、ここで固定したい性質がずれてしまうため
                 canonicalStateCodec: new UnityKits.SignalRouter.Codec.CanonicalState.CanonicalStateCodec()
             );
-            Runtime = new KernelRuntime(new RuntimeIncarnationId("incarnation-1"), options);
+            Runtime = new KernelRuntime(new RuntimeIncarnationId("incarnation-1"), options, NullLogger<KernelRuntime>.Instance);
 
             Runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(KernelFixture._invoke, ArgumentSchema.Empty, precondition: null, KernelFixture._applied, postcondition: null));
 

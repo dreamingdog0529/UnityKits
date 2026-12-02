@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityKits.SignalRouter.AdapterSdk;
 using UnityKits.SignalRouter.Codec.CanonicalState;
@@ -138,7 +139,7 @@ internal sealed class ReplayArtifactWorld
     internal static KernelRuntime BuildRuntime(IEvidenceCoordinator? coordinator, bool sensitiveArgument, string incarnation)
     {
         var options = new KernelOptions(new ManualClock(), new byte[] { 9, 9, 9, 9 }, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, _agentDomain) }), _recordDomain, canonicalStateCodec: new CanonicalStateCodec());
-        var runtime = new KernelRuntime(new RuntimeIncarnationId(incarnation), options, coordinator);
+        var runtime = new KernelRuntime(new RuntimeIncarnationId(incarnation), options, NullLogger<KernelRuntime>.Instance, coordinator);
         runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(_invoke, sensitiveArgument ? new ArgumentSchema(ImmutableArray.CreateRange(new[] { new ArgumentField("token", FieldType.String, required: true, Sensitivity.Sensitive) })) : ArgumentSchema.Empty, precondition: null, _applied, postcondition: null));
         runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_recordView, ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("save"), NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Save"), Sensitivity.Standard) }), ImmutableArray.CreateRange(new[] { new CapabilityDeclaration(_invoke, initiallyAvailable: true) }), new ExposurePolicy(ImmutableArray.CreateRange(new[] { _agentDomain, _recordDomain }))));

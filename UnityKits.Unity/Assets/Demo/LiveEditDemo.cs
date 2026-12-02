@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using MemoryPack;
+using Microsoft.Extensions.Logging.Abstractions;
 using R3;
 using UnityEngine;
 using UnityKits.PlayerData;
 using UnityKits.PlayerData.Documents;
+using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Schema;
 using UnityKits.PlayerData.Unity;
 
@@ -75,7 +77,7 @@ namespace UnityKits.PlayerData.Unity.Demo
 
         async void Start()
         {
-            _session = await DemoSession.OpenAsync(new UnitySaveBackend("PlayerDataDemo"));
+            _session = await DemoSession.OpenAsync(new UnitySaveBackend(NullLogger<DirectorySaveBackend>.Instance, "PlayerDataDemo"));
 
             _profileSubscription = _session.DemoProfile.Changed.Subscribe(OnProfileChanged);
             _itemsSubscription = _session.Items.Changed.Subscribe(OnItemsChanged);

@@ -107,10 +107,10 @@ namespace UnityKits.SignalRouter.Kernel
             ClosingCommitting,
         }
 
-        public KernelRuntime(RuntimeIncarnationId incarnation, KernelOptions options, IEvidenceCoordinator? evidenceCoordinator = null, ILogger<KernelRuntime>? logger = null)
+        public KernelRuntime(RuntimeIncarnationId incarnation, KernelOptions options, ILogger<KernelRuntime> logger, IEvidenceCoordinator? evidenceCoordinator = null)
         {
             this._options = options ?? throw new ArgumentNullException(nameof(options));
-            _logger = logger ?? NullLogger<KernelRuntime>.Instance;
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _coordinator = evidenceCoordinator ?? NoOpEvidenceCoordinator.Instance;
             _coordinatorIsNoOp = ReferenceEquals(_coordinator, NoOpEvidenceCoordinator.Instance);
             _recordingCoordinator = _coordinator as IRecordingCoordinator;

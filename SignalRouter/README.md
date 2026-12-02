@@ -36,7 +36,7 @@ Unity 側のアセンブリはコアの DLL を precompiled 参照として期�
 var kernelOptions = new KernelOptions(new ManualClock(), new byte[] { 9, 9, 9, 9 },
     ValueArray<PrincipalDomainBinding>.From(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, agentDomain) }),
     recordDomain, canonicalStateCodec: new CanonicalStateCodec());
-var runtime = new KernelRuntime(new RuntimeIncarnationId("incarnation-1"), kernelOptions, coordinator);
+var runtime = new KernelRuntime(new RuntimeIncarnationId("incarnation-1"), kernelOptions, NullLogger<KernelRuntime>.Instance, coordinator);
 
 runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(invoke, ArgumentSchema.Empty, precondition: null, applied, postcondition: null));
 runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("save"), NodeRole.Button, parent: null,

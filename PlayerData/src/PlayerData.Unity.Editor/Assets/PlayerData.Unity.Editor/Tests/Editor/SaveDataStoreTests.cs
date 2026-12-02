@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using MemoryPack;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Sessions;
@@ -42,7 +43,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
 
         private static void WriteSave(string directory, int formatVersion, Dictionary<string, byte[]> documents)
         {
-            new DirectorySaveBackend(directory).WriteAsync(new SaveBundle(formatVersion, documents)).AsTask().GetAwaiter().GetResult();
+            new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance).WriteAsync(new SaveBundle(formatVersion, documents)).AsTask().GetAwaiter().GetResult();
         }
 
         private static Dictionary<string, byte[]> DefaultDocuments() =>
@@ -65,7 +66,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
         public void FindSaves_DirectAndSlotLayouts_FindsBothWithSlotNumbers()
         {
             WriteSave(Path.Combine(_root, "saveA"), SaveSession.CurrentFormatVersion, DefaultDocuments());
-            new SlotSaveBackend(Path.Combine(_root, "saveB"), slot: 2).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, DefaultDocuments())).AsTask().GetAwaiter().GetResult();
+            new SlotSaveBackend(Path.Combine(_root, "saveB"), slot: 2, NullLogger<DirectorySaveBackend>.Instance).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, DefaultDocuments())).AsTask().GetAwaiter().GetResult();
 
             List<SaveLocation> found = SaveDataStore.FindSaves(_root);
 
@@ -80,7 +81,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
         public void FindSaves_SaveAtRootAndSlotBeneathIt_FindsBoth()
         {
             WriteSave(_root, SaveSession.CurrentFormatVersion, DefaultDocuments());
-            new SlotSaveBackend(_root, slot: 2).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, DefaultDocuments())).AsTask().GetAwaiter().GetResult();
+            new SlotSaveBackend(_root, slot: 2, NullLogger<DirectorySaveBackend>.Instance).WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, DefaultDocuments())).AsTask().GetAwaiter().GetResult();
 
             List<SaveLocation> found = SaveDataStore.FindSaves(_root);
 

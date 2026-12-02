@@ -2126,7 +2126,7 @@ sealed class UnityKits.SignalRouter.Kernel.KernelRuntime
   property Registry : UnityKits.SignalRouter.AdapterSdk.INodeRegistry { public get; }
   property Timeline : UnityKits.SignalRouter.Kernel.TimelineIndex { public get; }
   property Trace : UnityKits.SignalRouter.Kernel.KernelTraceRing { public get; }
-  public ctor(UnityKits.SignalRouter.Contracts.RuntimeIncarnationId incarnation, UnityKits.SignalRouter.Kernel.KernelOptions options, UnityKits.SignalRouter.Kernel.IEvidenceCoordinator? evidenceCoordinator = null, Microsoft.Extensions.Logging.ILogger<UnityKits.SignalRouter.Kernel.KernelRuntime>? logger = null)
+  public ctor(UnityKits.SignalRouter.Contracts.RuntimeIncarnationId incarnation, UnityKits.SignalRouter.Kernel.KernelOptions options, Microsoft.Extensions.Logging.ILogger<UnityKits.SignalRouter.Kernel.KernelRuntime> logger, UnityKits.SignalRouter.Kernel.IEvidenceCoordinator? evidenceCoordinator = null)
   public method Pump(UnityKits.SignalRouter.AdapterSdk.PumpBudget budget) : UnityKits.SignalRouter.AdapterSdk.PumpReport
   public method Start(UnityKits.SignalRouter.AdapterSdk.IEffectExecutor effectExecutor) : System.Void
 

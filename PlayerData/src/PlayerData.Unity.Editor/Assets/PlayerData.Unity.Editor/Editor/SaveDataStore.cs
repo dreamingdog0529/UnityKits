@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using MemoryPack;
+using Microsoft.Extensions.Logging.Abstractions;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Sessions;
 
@@ -104,7 +105,7 @@ namespace UnityKits.PlayerData.Unity.Editor
             SaveBundle? bundle;
             try
             {
-                bundle = new DirectorySaveBackend(location.Directory).ReadAsync().AsTask().GetAwaiter().GetResult();
+                bundle = new DirectorySaveBackend(location.Directory, NullLogger<DirectorySaveBackend>.Instance).ReadAsync().AsTask().GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
@@ -154,7 +155,7 @@ namespace UnityKits.PlayerData.Unity.Editor
                 documents[entry.StorageKey] = string.Equals(entry.StorageKey, storageKey, StringComparison.Ordinal) ? newBytes : entry.Bytes;
 
             SaveBundle bundle = new SaveBundle(save.FormatVersion, documents);
-            new DirectorySaveBackend(save.Location.Directory).WriteAsync(bundle).AsTask().GetAwaiter().GetResult();
+            new DirectorySaveBackend(save.Location.Directory, NullLogger<DirectorySaveBackend>.Instance).WriteAsync(bundle).AsTask().GetAwaiter().GetResult();
 
             LoadedSave? reloaded = TryLoad(save.Location, schema, out string? reloadError);
             if (reloaded is null)

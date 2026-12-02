@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using MemoryPack;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityEditor.UIElements;
 using UnityEngine.UIElements;
@@ -112,7 +113,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
 
         private static void WriteBundle(string directory, int formatVersion, Dictionary<string, byte[]> documents)
         {
-            new DirectorySaveBackend(directory).WriteAsync(new SaveBundle(formatVersion, documents)).AsTask().GetAwaiter().GetResult();
+            new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance).WriteAsync(new SaveBundle(formatVersion, documents)).AsTask().GetAwaiter().GetResult();
         }
 
         private static SampleProfile ReadProfileFromDisk(SaveLocation location)

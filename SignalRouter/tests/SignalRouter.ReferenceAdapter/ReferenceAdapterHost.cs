@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Immutable;
+using Microsoft.Extensions.Logging.Abstractions;
 using UnityKits.SignalRouter.AdapterSdk;
 using UnityKits.SignalRouter.Codec.Recording;
 using UnityKits.SignalRouter.Contracts;
@@ -44,7 +45,7 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
             }
 
             var incarnation = System.Threading.Interlocked.Increment(ref _incarnationCounter);
-            var runtime = new KernelRuntime(new RuntimeIncarnationId("reference-incarnation-" + incarnation), options, evidence);
+            var runtime = new KernelRuntime(new RuntimeIncarnationId("reference-incarnation-" + incarnation), options, NullLogger<KernelRuntime>.Instance, evidence);
 
             var nodeSource = new ReferenceNodeSource();
             nodeSource.Attach(runtime.Bootstrap, runtime.Registry);

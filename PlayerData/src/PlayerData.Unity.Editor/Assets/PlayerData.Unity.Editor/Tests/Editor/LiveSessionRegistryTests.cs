@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Sessions;
@@ -19,7 +20,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
         {
             _root = Path.Combine(Path.GetTempPath(), "PlayerDataEditorTests", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_root);
-            _session = new SampleEditorSession(new DirectorySaveBackend(_root));
+            _session = new SampleEditorSession(new DirectorySaveBackend(_root, NullLogger<DirectorySaveBackend>.Instance));
 
             LiveSessionRegistry.ClearForTests();
             _changedCount = 0;

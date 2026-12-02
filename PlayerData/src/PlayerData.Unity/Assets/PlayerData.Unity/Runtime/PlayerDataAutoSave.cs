@@ -23,7 +23,7 @@ namespace UnityKits.PlayerData.Unity
         private static readonly Action<Microsoft.Extensions.Logging.ILogger, Exception?> _commitFailed = LoggerMessage.Define(LogLevel.Error, new EventId(1, "CommitFailed"), "自動セーブのコミットに失敗しました");
 
         private ISaveSession? _session;
-        private ILogger<PlayerDataAutoSave> _logger = NullLogger<PlayerDataAutoSave>.Instance;
+        private ILogger<PlayerDataAutoSave> _logger = null!;
         private float _elapsed;
         private int _commitGate;
 
@@ -45,10 +45,10 @@ namespace UnityKits.PlayerData.Unity
             set => _commitOnQuit = value;
         }
 
-        public void Bind(ISaveSession session, ILogger<PlayerDataAutoSave>? logger = null)
+        public void Bind(ISaveSession session, ILogger<PlayerDataAutoSave> logger)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
-            _logger = logger ?? NullLogger<PlayerDataAutoSave>.Instance;
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
         private void Update()

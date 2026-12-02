@@ -32,14 +32,14 @@ namespace UnityKits.DebugContracts.UI
         private readonly Subject<Unit> _changed = new();
         private bool _disposed;
 
-        public DebugPanelModel(IEnumerable<IDebugStateProvider> providers, IDebugRegistry<IDebugControl> controlRegistry, ILogger<DebugPanelModel>? logger = null)
+        public DebugPanelModel(IEnumerable<IDebugStateProvider> providers, IDebugRegistry<IDebugControl> controlRegistry, ILogger<DebugPanelModel> logger)
         {
             if (providers is null)
                 throw new ArgumentNullException(nameof(providers));
 
             _providers = new List<IDebugStateProvider>(providers);
             _controlRegistry = controlRegistry ?? throw new ArgumentNullException(nameof(controlRegistry));
-            _logger = logger ?? NullLogger<DebugPanelModel>.Instance;
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             Sections = Array.Empty<DebugPanelSection>();
             Controls = Array.Empty<DebugControlDescriptor>();
         }
