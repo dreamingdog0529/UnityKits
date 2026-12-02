@@ -42,7 +42,8 @@ namespace SceneScope.Navigation
 
         /// <summary>
         /// この訪問を離れたときに <see cref="IScreenStateCapture"/> で覚えた状態。
-        /// 再構築を伴う戻りと Reload のときだけ値があり、それ以外は null
+        /// 値があるのは再構築を伴う戻りで準備し直されるときだけで、Reload は状態を
+        /// 引き継がないので null
         /// </summary>
         public object? SavedState { get; }
 
