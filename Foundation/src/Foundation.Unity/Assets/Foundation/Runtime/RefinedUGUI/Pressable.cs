@@ -50,6 +50,20 @@ namespace RefinedUGUI
             Exited?.Invoke(eventData);
         }
 
+        public void PerformClick()
+        {
+            if (!AcceptsInput)
+                return;
+
+            var eventData = new PointerEventData(EventSystem.current);
+            _lastEventData = eventData;
+            IsPressing = true;
+            OnPressed(eventData);
+            IsPressing = false;
+            OnReleased(eventData);
+            OnClicked(eventData);
+        }
+
         protected override void OnInteractionStateChanged(bool isInteractable)
         {
             if (!isInteractable)
