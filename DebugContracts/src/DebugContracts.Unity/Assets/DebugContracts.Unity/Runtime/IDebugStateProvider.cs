@@ -1,4 +1,4 @@
-#nullable enable
+using System.Text.Json;
 
 namespace DebugContracts
 {
@@ -6,6 +6,6 @@ namespace DebugContracts
     {
         string SectionName { get; }
 
-        object CaptureState();
+        JsonElement CaptureState();
     }
 }

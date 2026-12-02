@@ -1,8 +1,5 @@
-#nullable enable
-
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 
 namespace DebugContracts
 {
@@ -74,13 +71,13 @@ namespace DebugContracts
 
         public IReadOnlyList<DebugEntityState> Items { get; }
 
-        public static DebugEntitiesState Capture(IDebugEntityRegistry registry)
+        public static DebugEntitiesState Capture(IDebugRegistry<IDebugEntity> registry)
         {
             if (registry is null)
                 throw new ArgumentNullException(nameof(registry));
 
             var items = new List<DebugEntityState>();
-            foreach (var entity in registry.Entities)
+            foreach (var entity in registry.Items)
             {
                 items.Add(entity.CaptureState());
             }
@@ -89,81 +86,8 @@ namespace DebugContracts
         }
     }
 
-    // 呼び出しはゲームのメインスレッドで行われる前提で、スレッドセーフ化はしない
-    public interface IDebugEntity
+    public interface IDebugEntity : IDebugItem
     {
-        string Id { get; }
-
         DebugEntityState CaptureState();
-    }
-
-    public interface IDebugEntityRegistry
-    {
-        IDisposable Register(IDebugEntity entity);
-
-        bool TryGet(string id, [NotNullWhen(true)] out IDebugEntity? entity);
-
-        IReadOnlyList<IDebugEntity> Entities { get; }
-    }
-
-    public sealed class DebugEntityRegistry : IDebugEntityRegistry
-    {
-        private readonly Dictionary<string, IDebugEntity> _entities = new(StringComparer.Ordinal);
-
-        public IDisposable Register(IDebugEntity entity)
-        {
-            if (entity is null)
-                throw new ArgumentNullException(nameof(entity));
-
-            if (_entities.ContainsKey(entity.Id))
-            {
-                throw new InvalidOperationException($"A debug entity is already registered: {entity.Id}");
-            }
-
-            _entities.Add(entity.Id, entity);
-            return new Registration(this, entity);
-        }
-
-        public bool TryGet(string id, [NotNullWhen(true)] out IDebugEntity? entity)
-        {
-            return _entities.TryGetValue(id, out entity);
-        }
-
-        public IReadOnlyList<IDebugEntity> Entities
-        {
-            get
-            {
-                var list = new List<IDebugEntity>(_entities.Values);
-                list.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
-                return list;
-            }
-        }
-
-        private void Unregister(IDebugEntity entity)
-        {
-            // 解除後に同じ ID が別対象で再登録されていた場合は、そちらを消さない
-            if (_entities.TryGetValue(entity.Id, out var current) && ReferenceEquals(current, entity))
-            {
-                _entities.Remove(entity.Id);
-            }
-        }
-
-        private sealed class Registration : IDisposable
-        {
-            private DebugEntityRegistry? _registry;
-            private readonly IDebugEntity _entity;
-
-            public Registration(DebugEntityRegistry registry, IDebugEntity entity)
-            {
-                _registry = registry;
-                _entity = entity;
-            }
-
-            public void Dispose()
-            {
-                _registry?.Unregister(_entity);
-                _registry = null;
-            }
-        }
     }
 }

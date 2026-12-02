@@ -6,7 +6,7 @@
 
 機能ごとのデバッグ状態、操作できる要素、エンティティを、デバッグ用スナップショットへ同じ形で出すための契約。ホストは状態の出し手と操作要素を DI に登録し、スナップショット側は登録済みのものをまとめて受け取る。
 
-集約の形はパッケージに置かない。プロバイダの CaptureState は object を返し、並べてスナップショットにするのはホスト側の仕事になる。
+集約の形はパッケージに置かない。プロバイダの CaptureState は JsonElement を返し、並べてスナップショットにするのはホスト側の仕事になる。
 
 ## できること
 
@@ -29,23 +29,22 @@ System.Text.Json 8.0.5 と Microsoft.Extensions.Logging.Abstractions 8.0.0 を�
 
 名前空間は DebugContracts。
 
-- IDebugStateProvider — 状態の出し手。SectionName と CaptureState を持ち、CaptureState は object を返す
+- IDebugStateProvider — 状態の出し手。SectionName と CaptureState を持ち、CaptureState は JsonElement を返す
 - IDebugControl — 操作要素の受け口。Id と種類と、実行可否と現在の値を持つ
 - DebugControlBase — 操作要素の基底。型付きの基底として ButtonControlBase、DialogControlBase、SliderControlBase、ToggleControlBase、SelectControlBase、InputControlBase がある
-- DebugControlDescriptor — 要素の記述。Id、種類、可能な操作、実行可否、ラベル、仕様、値の書式をまとめる
+- DebugControlDescriptor — 要素の記述。Id、種類、可能な操作、実行可否、ラベル、仕様、値の種類と例をまとめる
 - DebugControlSpec — 要素の仕様。SliderSpec と SelectSpec があり、JSON では "type" 識別子で区別する
-- DebugControlResult — 操作の結果。失敗時は DebugControlErrorCodes のコードと理由をあわせて持つ
-- IDebugControlRegistry / DebugControlRegistry — 操作要素の登録先。登録すると解除用の IDisposable が返る
+- DebugControlResult — 操作の結果。失敗時はエラーコードと理由をあわせて持つ
+- IDebugRegistry<T> / DebugRegistry<T> — 操作要素とエンティティ共通の登録先。登録すると解除用の IDisposable が返る
 - IDebugEntity — エンティティの受け口。Id と CaptureState を持つ
 - DebugEntityState — エンティティの状態。Id、種類、位置、状態文字列を持つ
-- IDebugEntityRegistry / DebugEntityRegistry — エンティティの登録先。登録すると解除用の IDisposable が返る
 - DebugEntitiesState — レジストリ全体の取得結果。Capture で一括取得する
 
 ## 使い方
 
 ### 状態を出す
 
-出し手は IDebugStateProvider を実装し、セクション名と状態オブジェクトを返す。
+出し手は IDebugStateProvider を実装し、セクション名と、JSON 化した状態を返す。
 
 ```csharp
 using DebugContracts;
@@ -61,12 +60,12 @@ public sealed class LocaleDebugStateProvider : IDebugStateProvider
 
     public string SectionName => "locale";
 
-    public object CaptureState()
+    public JsonElement CaptureState()
     {
-        return new LocaleDebugState
+        return JsonSerializer.SerializeToElement(new LocaleDebugState
         {
             Current = _localeService.CurrentLocaleCode.CurrentValue,
-        };
+        });
     }
 }
 ```
@@ -92,7 +91,7 @@ private sealed class DialogControl : DialogControlBase
         if (!_service.IsTopmost(_pending))
         {
             return DebugControlResult.Fail(
-                DebugControlErrorCodes.NotInteractable,
+                DebugControlResult.NotInteractable,
                 "最前面でないダイアログは閉じられない");
         }
 
@@ -115,7 +114,7 @@ pending.AddRegistration(_controlRegistry.Register(new DialogControl(this, pendin
 ```csharp
 public sealed class PlayerDebugEntityRegistration : IStartable, IDisposable
 {
-    private readonly IDebugEntityRegistry _registry;
+    private readonly IDebugRegistry<IDebugEntity> _registry;
     private readonly CharacterMotor _motor;
     private IDisposable? _registration;
 
@@ -147,8 +146,8 @@ public sealed class PlayerDebugEntityRegistration : IStartable, IDisposable
 レジストリは受け手の有無によらず登録し、出し手の登録だけを開発時へ寄せる形が基本になる。次は M4U の登録例。
 
 ```csharp
-builder.Register<IDebugControlRegistry, DebugControlRegistry>(Lifetime.Singleton);
-builder.Register<IDebugEntityRegistry, DebugEntityRegistry>(Lifetime.Singleton);
+builder.Register<IDebugRegistry<IDebugControl>, DebugRegistry<IDebugControl>>(Lifetime.Singleton);
+builder.Register<IDebugRegistry<IDebugEntity>, DebugRegistry<IDebugEntity>>(Lifetime.Singleton);
 
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
 builder.Register<IDebugStateProvider, LocaleDebugStateProvider>(Lifetime.Singleton);
@@ -157,11 +156,7 @@ builder.Register<IDebugStateProvider, LocaleDebugStateProvider>(Lifetime.Singlet
 
 ## DebugContracts.UI
 
-登録済みの状態と操作要素をゲーム内のパネルで表示・操作するためのビューア。別パッケージで入れる。
-
-```json
-"com.dreamingdog0529.debug-contracts.ui": "https://github.com/dreamingdog0529/UnityKits.git?path=/DebugContracts/src/DebugContracts.Unity/Assets/DebugContracts.UI"
-```
+登録済みの状態と操作要素をゲーム内のパネルで表示・操作するためのビューア。本体パッケージに含まれている。
 
 名前空間は DebugContracts.UI。
 

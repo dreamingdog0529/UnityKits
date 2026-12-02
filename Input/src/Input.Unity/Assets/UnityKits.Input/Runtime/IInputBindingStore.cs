@@ -1,5 +1,3 @@
-#nullable enable
-
 namespace UnityKits.Input
 {
     public interface IInputBindingStore

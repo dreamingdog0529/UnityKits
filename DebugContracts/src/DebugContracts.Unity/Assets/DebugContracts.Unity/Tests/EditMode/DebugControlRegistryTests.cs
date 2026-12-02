@@ -1,5 +1,3 @@
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
@@ -12,7 +10,7 @@ namespace DebugContracts.Tests
         [Test]
         public void Register_ThenTryGet_ReturnsSameControl()
         {
-            var registry = new DebugControlRegistry();
+            var registry = new DebugRegistry<IDebugControl>();
             var control = new DummyControl("test/button");
 
             using var registration = registry.Register(control);
@@ -24,7 +22,7 @@ namespace DebugContracts.Tests
         [Test]
         public void Register_DuplicateId_Throws()
         {
-            var registry = new DebugControlRegistry();
+            var registry = new DebugRegistry<IDebugControl>();
             using var first = registry.Register(new DummyControl("test/button"));
 
             Assert.Throws<InvalidOperationException>(() => registry.Register(new DummyControl("test/button")));
@@ -33,7 +31,7 @@ namespace DebugContracts.Tests
         [Test]
         public void DisposeRegistration_Unregisters()
         {
-            var registry = new DebugControlRegistry();
+            var registry = new DebugRegistry<IDebugControl>();
             var registration = registry.Register(new DummyControl("test/button"));
 
             registration.Dispose();
@@ -44,7 +42,7 @@ namespace DebugContracts.Tests
         [Test]
         public void DisposeRegistration_AfterReregister_KeepsNewControl()
         {
-            var registry = new DebugControlRegistry();
+            var registry = new DebugRegistry<IDebugControl>();
             var stale = registry.Register(new DummyControl("test/button"));
             stale.Dispose();
             var current = new DummyControl("test/button");
@@ -57,14 +55,14 @@ namespace DebugContracts.Tests
         }
 
         [Test]
-        public void Controls_AreSortedById()
+        public void Items_AreSortedById()
         {
-            var registry = new DebugControlRegistry();
+            var registry = new DebugRegistry<IDebugControl>();
             using var b = registry.Register(new DummyControl("test/b"));
             using var a = registry.Register(new DummyControl("test/a"));
 
-            Assert.That(registry.Controls[0].Id, Is.EqualTo("test/a"));
-            Assert.That(registry.Controls[1].Id, Is.EqualTo("test/b"));
+            Assert.That(registry.Items[0].Id, Is.EqualTo("test/a"));
+            Assert.That(registry.Items[1].Id, Is.EqualTo("test/b"));
         }
 
         [Test]
@@ -87,7 +85,8 @@ namespace DebugContracts.Tests
             var descriptor = new DummyControl("test/button").Describe();
 
             Assert.That(descriptor.Spec, Is.Null);
-            Assert.That(descriptor.ValueFormat, Is.Null);
+            Assert.That(descriptor.ValueKinds, Is.Empty);
+            Assert.That(descriptor.Examples, Is.Empty);
         }
 
         [Test]
@@ -169,17 +168,17 @@ namespace DebugContracts.Tests
         }
 
         [Test]
-        public void ValueFormat_CopiesListsFromCaller()
+        public void Descriptor_CopiesValueKindsAndExamplesFromCaller()
         {
             var kinds = new List<string> { "number" };
             var examples = new List<JsonElement> { DebugControlValue.Of(1) };
-            var format = new DebugControlValueFormat(kinds, examples);
+            var descriptor = new DebugControlDescriptor("test/slider", DebugControlKind.Slider, DebugControlOperations.SetValue, interactable: true, valueKinds: kinds, examples: examples);
 
             kinds.Add("string");
             examples.Add(DebugControlValue.Of(2));
 
-            Assert.That(format.ValueKinds, Is.EqualTo(new[] { "number" }));
-            Assert.That(format.Examples.Count, Is.EqualTo(1));
+            Assert.That(descriptor.ValueKinds, Is.EqualTo(new[] { "number" }));
+            Assert.That(descriptor.Examples.Count, Is.EqualTo(1));
         }
 
         [Test]
@@ -190,7 +189,7 @@ namespace DebugContracts.Tests
             var result = button.TryInvoke();
 
             Assert.That(result.Success, Is.False);
-            Assert.That(result.Error!.Code, Is.EqualTo(DebugControlErrorCodes.NotInteractable));
+            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.NotInteractable));
             Assert.That(button.InvokeCount, Is.EqualTo(0));
         }
 
@@ -202,7 +201,7 @@ namespace DebugContracts.Tests
             var result = dialog.TryClose();
 
             Assert.That(result.Success, Is.False);
-            Assert.That(result.Error!.Code, Is.EqualTo(DebugControlErrorCodes.NotInteractable));
+            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.NotInteractable));
             Assert.That(dialog.CloseCount, Is.EqualTo(0));
         }
 
@@ -214,7 +213,7 @@ namespace DebugContracts.Tests
             var result = slider.TrySetValue(Parse("0.3"));
 
             Assert.That(result.Success, Is.False);
-            Assert.That(result.Error!.Code, Is.EqualTo(DebugControlErrorCodes.NotInteractable));
+            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.NotInteractable));
             Assert.That(slider.Value, Is.EqualTo(0.5d));
         }
 
@@ -226,7 +225,7 @@ namespace DebugContracts.Tests
             var result = toggle.TrySetValue(Parse("true"));
 
             Assert.That(result.Success, Is.False);
-            Assert.That(result.Error!.Code, Is.EqualTo(DebugControlErrorCodes.NotInteractable));
+            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.NotInteractable));
             Assert.That(toggle.Value, Is.False);
         }
 
@@ -238,7 +237,7 @@ namespace DebugContracts.Tests
             var result = select.TrySetValue(Parse("\"b\""));
 
             Assert.That(result.Success, Is.False);
-            Assert.That(result.Error!.Code, Is.EqualTo(DebugControlErrorCodes.NotInteractable));
+            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.NotInteractable));
             Assert.That(select.Value, Is.EqualTo("a"));
         }
 
@@ -250,7 +249,7 @@ namespace DebugContracts.Tests
             var result = input.TrySetValue(Parse("\"hello\""));
 
             Assert.That(result.Success, Is.False);
-            Assert.That(result.Error!.Code, Is.EqualTo(DebugControlErrorCodes.NotInteractable));
+            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.NotInteractable));
             Assert.That(input.Value, Is.EqualTo(""));
         }
 
@@ -303,7 +302,7 @@ namespace DebugContracts.Tests
             var result = slider.TrySetValue(Parse("1.5"));
 
             Assert.That(result.Success, Is.False);
-            Assert.That(result.Error!.Code, Is.EqualTo(DebugControlErrorCodes.InvalidValue));
+            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.InvalidValue));
             Assert.That(slider.Value, Is.EqualTo(0.5d));
         }
 
@@ -315,11 +314,11 @@ namespace DebugContracts.Tests
             var result = slider.TrySetValue(Parse("\"loud\""));
 
             Assert.That(result.Success, Is.False);
-            Assert.That(result.Error!.Code, Is.EqualTo(DebugControlErrorCodes.InvalidValue));
+            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.InvalidValue));
         }
 
         [Test]
-        public void Slider_Describe_ExposesSpecAndValueFormat()
+        public void Slider_Describe_ExposesSpecAndValueKinds()
         {
             var slider = new TestSlider(new SliderSpec(0, 1, 0.25));
 
@@ -327,17 +326,14 @@ namespace DebugContracts.Tests
 
             Assert.That(descriptor.Kind, Is.EqualTo(DebugControlKind.Slider));
             Assert.That(descriptor.Spec, Is.SameAs(slider.SliderSpec));
-            var format = descriptor.ValueFormat;
-            Assert.That(format, Is.Not.Null);
-            Assert.That(format!.ValueKinds, Is.EqualTo(new[] { "number" }));
-            Assert.That(format.Constraints, Is.SameAs(slider.SliderSpec));
-            Assert.That(format.Examples.Count, Is.EqualTo(2));
-            Assert.That(format.Examples[0].GetDouble(), Is.EqualTo(0d));
-            Assert.That(format.Examples[1].GetDouble(), Is.EqualTo(1d));
+            Assert.That(descriptor.ValueKinds, Is.EqualTo(new[] { "number" }));
+            Assert.That(descriptor.Examples.Count, Is.EqualTo(2));
+            Assert.That(descriptor.Examples[0].GetDouble(), Is.EqualTo(0d));
+            Assert.That(descriptor.Examples[1].GetDouble(), Is.EqualTo(1d));
         }
 
         [Test]
-        public void ValueFormat_SerializesWithKindsConstraintsAndExamples()
+        public void Descriptor_SerializesWithKindsSpecAndExamples()
         {
             var slider = new TestSlider(new SliderSpec(0, 1, 0.25));
 
@@ -358,12 +354,10 @@ namespace DebugContracts.Tests
 
             var rejected = toggle.TrySetValue(Parse("\"yes\""));
             Assert.That(rejected.Success, Is.False);
-            Assert.That(rejected.Error!.Code, Is.EqualTo(DebugControlErrorCodes.InvalidValue));
+            Assert.That(rejected.ErrorCode, Is.EqualTo(DebugControlResult.InvalidValue));
             Assert.That(toggle.Value, Is.True);
 
-            var format = toggle.Describe().ValueFormat;
-            Assert.That(format, Is.Not.Null);
-            Assert.That(format!.ValueKinds, Is.EqualTo(new[] { "boolean" }));
+            Assert.That(toggle.Describe().ValueKinds, Is.EqualTo(new[] { "boolean" }));
         }
 
         [Test]
@@ -376,16 +370,15 @@ namespace DebugContracts.Tests
 
             var unknown = select.TrySetValue(Parse("\"c\""));
             Assert.That(unknown.Success, Is.False);
-            Assert.That(unknown.Error!.Code, Is.EqualTo(DebugControlErrorCodes.InvalidValue));
+            Assert.That(unknown.ErrorCode, Is.EqualTo(DebugControlResult.InvalidValue));
 
             var notString = select.TrySetValue(Parse("1"));
             Assert.That(notString.Success, Is.False);
-            Assert.That(notString.Error!.Code, Is.EqualTo(DebugControlErrorCodes.InvalidValue));
+            Assert.That(notString.ErrorCode, Is.EqualTo(DebugControlResult.InvalidValue));
 
-            var format = select.Describe().ValueFormat;
-            Assert.That(format, Is.Not.Null);
-            Assert.That(format!.Constraints, Is.SameAs(select.SelectSpec));
-            Assert.That(format.Examples.Count, Is.EqualTo(2));
+            var descriptor = select.Describe();
+            Assert.That(descriptor.Spec, Is.SameAs(select.SelectSpec));
+            Assert.That(descriptor.Examples.Count, Is.EqualTo(2));
         }
 
         [Test]
@@ -401,7 +394,7 @@ namespace DebugContracts.Tests
 
             var rejected = input.TrySetValue(Parse("{}"));
             Assert.That(rejected.Success, Is.False);
-            Assert.That(rejected.Error!.Code, Is.EqualTo(DebugControlErrorCodes.InvalidValue));
+            Assert.That(rejected.ErrorCode, Is.EqualTo(DebugControlResult.InvalidValue));
         }
 
         [Test]
@@ -414,9 +407,9 @@ namespace DebugContracts.Tests
 
             var setValue = button.TrySetValue(Parse("1"));
             Assert.That(setValue.Success, Is.False);
-            Assert.That(setValue.Error!.Code, Is.EqualTo(DebugControlErrorCodes.OperationNotSupported));
+            Assert.That(setValue.ErrorCode, Is.EqualTo(DebugControlResult.OperationNotSupported));
 
-            Assert.That(button.Describe().ValueFormat, Is.Null);
+            Assert.That(button.Describe().ValueKinds, Is.Empty);
         }
 
         [Test]
@@ -429,7 +422,7 @@ namespace DebugContracts.Tests
 
             var invoke = dialog.TryInvoke();
             Assert.That(invoke.Success, Is.False);
-            Assert.That(invoke.Error!.Code, Is.EqualTo(DebugControlErrorCodes.OperationNotSupported));
+            Assert.That(invoke.ErrorCode, Is.EqualTo(DebugControlResult.OperationNotSupported));
         }
 
         [Test]
@@ -440,7 +433,7 @@ namespace DebugContracts.Tests
             var result = control.TryInvoke();
 
             Assert.That(result.Success, Is.False);
-            Assert.That(result.Error!.Code, Is.EqualTo(DebugControlErrorCodes.OperationNotSupported));
+            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.OperationNotSupported));
         }
 
         private static JsonElement Parse(string json)

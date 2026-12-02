@@ -1,5 +1,3 @@
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
@@ -12,7 +10,7 @@ namespace DebugContracts.Tests
         [Test]
         public void Capture_ReturnsStandardFormSortedById()
         {
-            var registry = new DebugEntityRegistry();
+            var registry = new DebugRegistry<IDebugEntity>();
             using var regB = registry.Register(new FakeEntity("b", "enemy", life: 30, maxLife: 50, state: "alive"));
             using var regA = registry.Register(new FakeEntity("a"));
 
@@ -79,7 +77,7 @@ namespace DebugContracts.Tests
         [Test]
         public void Register_DuplicateId_Throws()
         {
-            var registry = new DebugEntityRegistry();
+            var registry = new DebugRegistry<IDebugEntity>();
             using var registration = registry.Register(new FakeEntity("a"));
 
             Assert.Throws<InvalidOperationException>(() => registry.Register(new FakeEntity("a")));
@@ -88,7 +86,7 @@ namespace DebugContracts.Tests
         [Test]
         public void Registration_Dispose_Unregisters()
         {
-            var registry = new DebugEntityRegistry();
+            var registry = new DebugRegistry<IDebugEntity>();
             var registration = registry.Register(new FakeEntity("a"));
 
             Assert.That(registry.TryGet("a", out _), Is.True);

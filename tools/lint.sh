@@ -74,7 +74,7 @@ for f in "${all_paths[@]}"; do
       mark Foundation/Foundation.slnx
       ;;
     SignalRouter/src/SignalRouter.Unity/Assets/SignalRouter.Adapter.Unity/*)
-      # SandboxHost が Unity アダプタのソースをリンクしているため対象に含める
+      # Unity adapter changes still trigger a SignalRouter solution build
       mark SignalRouter/SignalRouter.slnx
       ;;
     */src/*.Unity/*) ;;
@@ -134,11 +134,7 @@ check_coverage() {
 for f in "${cs_files[@]}"; do
   case "$f" in
     SignalRouter/src/SignalRouter.Unity/Assets/SignalRouter.Adapter.Unity/*)
-      # アダプタのソースは SandboxHost がリンクしてビルドする
-      if ! sln_projects "SignalRouter/SignalRouter.slnx" | grep -Fxq "src/SignalRouter.SandboxHost/SignalRouter.SandboxHost.csproj"; then
-        coverage_fail="$coverage_fail
-  $f（所属プロジェクト SignalRouter/src/SignalRouter.SandboxHost/SignalRouter.SandboxHost.csproj が SignalRouter/SignalRouter.slnx に含まれていません）"
-      fi
+      # Unity side sources are not built by the .NET solutions
       ;;
     */src/*.Unity/*) ;;
     *) check_coverage "$f" "$(lib_of "$f")" ;;

@@ -21,14 +21,13 @@ UPM で入れる。
 "com.dreamingdog0529.logging": "https://github.com/dreamingdog0529/UnityKits.git?path=/Logging/src/Logging.Unity/Assets/Logging"
 ```
 
-ファイル出力には NuGet の ZLogger などを使うため、導入先では NuGetForUnity で対象パッケージを入れておく前提。対象は ZLogger 2.6.2、Microsoft.Extensions.Logging 8.0.0、Microsoft.Extensions.DependencyInjection 8.0.0 など。Unity コンソールへの出力は ZLogger の UPM パッケージがある環境でのみ有効になり、その場合は UnityKitsLoggerFactoryWithUnityDebug を使う。
+ファイル出力には NuGet の ZLogger などを使うため、導入先では NuGetForUnity で対象パッケージを入れておく前提。対象は ZLogger 2.6.2、Microsoft.Extensions.Logging 8.0.0、Microsoft.Extensions.DependencyInjection 8.0.0 など。Unity コンソールへの出力を足す場合は、Create の構成コールバックで AddZLoggerUnityDebug を渡す。
 
 ## 主な型
 
 名前空間は UnityKits.Logging。
 
 - UnityKitsLoggerFactory — ILoggerFactory の生成。CreateDefault と Create を持ち、出力先の組み立てを担う
-- UnityKitsLoggerFactoryWithUnityDebug — Unity コンソールへの出力を足した生成。ZLogger の UPM パッケージがある環境でのみアセンブリが有効になる
 - LogLevelController — レベルの管理。MinimumLevel をリアクティブに持ち、カテゴリ接頭辞ごとの上書きを適用する
 - LogBuffer — 直近ログのリングバッファ。容量の既定は DefaultCapacity の 512
 - LogBufferProvider — ログを LogBuffer へ流すプロバイダ
@@ -43,7 +42,7 @@ UPM で入れる。
 既定の構成でよければ CreateDefault を使う。出力先は Application.persistentDataPath 配下の Logs フォルダで、ファイル名は app-{date}_{seq}.log の形になる。
 
 ```csharp
-using var factory = UnityKitsLoggerFactoryWithUnityDebug.CreateDefault(levelController, buffer);
+using var factory = UnityKitsLoggerFactory.CreateDefault(levelController, buffer);
 var logger = factory.CreateLogger<Program>();
 ```
 
@@ -76,7 +75,7 @@ controller.SetCategoryMinimumLevel("Example.Audio", LogLevel.Error);
 ```csharp
 builder.Register<LogLevelController>(_ => new LogLevelController(), Lifetime.Singleton);
 builder.Register<LogBuffer>(_ => new LogBuffer(), Lifetime.Singleton);
-builder.Register<ILoggerFactory>(resolver => UnityKitsLoggerFactoryWithUnityDebug.CreateDefault(
+builder.Register<ILoggerFactory>(resolver => UnityKitsLoggerFactory.CreateDefault(
     resolver.Resolve<LogLevelController>(),
     resolver.Resolve<LogBuffer>()), Lifetime.Singleton);
 ```
@@ -89,11 +88,7 @@ builder.Register<ILoggerFactory>(resolver => UnityKitsLoggerFactoryWithUnityDebu
 
 ## Logging.UI
 
-リングバッファのログをゲーム内で見るためのビューア。別パッケージで入れる。
-
-```json
-"com.dreamingdog0529.logging.ui": "https://github.com/dreamingdog0529/UnityKits.git?path=/Logging/src/Logging.Unity/Assets/Logging.UI"
-```
+リングバッファのログをゲーム内で見るためのビューア。Logging パッケージに含まれている。
 
 名前空間は UnityKits.Logging.UI。
 
