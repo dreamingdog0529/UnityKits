@@ -7,12 +7,6 @@ using PlayerData.Persistence;
 
 namespace PlayerData.Benchmarks;
 
-// 現在の EncryptedSaveBackend.Protect / Unprotect（バッファへ直接 AES で書き込み、IncrementalHash で
-// MAC を流し込む形です）と、最適化前の実装を凍結したコピー（暗号文、ivAndCiphertext、macInput の配列を
-// 別々に持つ形です）を比べます。古いコードは、比べるための基準として
-// ここに置いているだけです。本番のコードではなく、この比較の外では使われません。両側では別々に生成した
-// キーを使っています。性能や確保のコストはキーの中身ではなく長さだけで決まるので、古い側と新しい側で
-// 同じキーの値にそろえる必要はありません。
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 1, warmupCount: 3, iterationCount: 5)]
 public class EncryptedSaveBackendBenchmarks : IDisposable
@@ -22,7 +16,7 @@ public class EncryptedSaveBackendBenchmarks : IDisposable
         _backend.Dispose();
     }
 
-    // BenchmarkDotNet はベンチマークインスタンスの Dispose を呼ばないため、後片付けは GlobalCleanup から行う。
+    // BenchmarkDotNet はベンチマークインスタンスの Dispose を呼ばないため、後片付けは GlobalCleanup から行う
     [GlobalCleanup]
     public void GlobalCleanup() => Dispose();
 
@@ -68,8 +62,6 @@ public class EncryptedSaveBackendBenchmarks : IDisposable
 
     [Benchmark]
     public byte[] Unprotect_New_DirectBuffer() => _backend.Unprotect(FormatVersion, DocumentKey, _newPayload);
-
-    // --- ここから凍結した基準です。PlayerData.Core/EncryptedSaveBackend.cs の最適化前のものを、そのままコピーしています ---
 
     private const int OldIvSize = 16;
     private const int OldTagSize = 32;

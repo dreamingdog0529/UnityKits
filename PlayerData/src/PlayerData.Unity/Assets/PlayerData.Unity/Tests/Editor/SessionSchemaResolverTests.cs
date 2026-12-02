@@ -24,7 +24,6 @@ namespace PlayerData.Unity.Editor.Tests
             SessionSchema schema = SessionSchemaResolver.Resolve(typeof(SampleEditorSession));
 
             Assert.That(schema.Diagnostics, Is.Empty);
-            // ソースジェネレータと同じルールです。Key ?? propertyName ?? DocumentType.Name の順に使います。
             Assert.That(schema.Documents.Select(d => d.StorageKey), Is.EqualTo(new[] { "SampleProfile", "Stats", "items-v1" }));
         }
 
@@ -110,7 +109,6 @@ namespace PlayerData.Unity.Editor.Tests
 
             Assert.That(schema.Documents, Is.Empty);
             Assert.That(schema.Diagnostics, Has.Count.EqualTo(2));
-            // "Session" は、ジェネレータが出力する "_session" バッキングフィールドとぶつかります。
             Assert.That(schema.Diagnostics[0], Does.Contain("Session"));
             Assert.That(schema.Diagnostics[1], Does.Contain("IsDirty"));
         }

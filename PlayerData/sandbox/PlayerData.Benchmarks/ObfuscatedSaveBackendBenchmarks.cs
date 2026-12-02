@@ -4,10 +4,6 @@ using PlayerData.Persistence;
 
 namespace PlayerData.Benchmarks;
 
-// 現在の ObfuscatedSaveBackend.Transform（System.Numerics.Vector<byte> による SIMD の XOR です）と、
-// 最適化前の、バイトを1つずつ処理するスカラーのループを凍結したコピーを比べます。古いコードは、比べるための基準として
-// ここに置いているだけです。本番のコードではなく、この比較の外では使われません。PayloadSize には 33 も含めています
-// （32バイトのマスクの周期を1つ過ぎたところです）。小さいサイズでも、スカラーの残り処理の経路が通るようにするためです。
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 1, warmupCount: 3, iterationCount: 5)]
 public class ObfuscatedSaveBackendBenchmarks
@@ -29,8 +25,6 @@ public class ObfuscatedSaveBackendBenchmarks
 
     [Benchmark]
     public byte[] Transform_New_SimdVector() => ObfuscatedSaveBackend.Transform(_data);
-
-    // --- ここから凍結した基準です。PlayerData.Core/ObfuscatedSaveBackend.cs の最適化前のものを、そのままコピーしています ---
 
     private static readonly byte[] _oldMask = { 0x5A, 0xE3, 0x1C, 0x7F, 0x92, 0x08, 0xB6, 0xD4, 0x3E, 0xC1, 0x77, 0x0A, 0xF9, 0x64, 0x2D, 0x8B, 0x11, 0x9C, 0x45, 0xE0, 0x6F, 0x82, 0x1A, 0xD7, 0x53, 0xC8, 0x3F, 0x96, 0x0D, 0xB1, 0x7A, 0x29 };
 

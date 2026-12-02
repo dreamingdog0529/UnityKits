@@ -6,10 +6,6 @@ using VitalRouter;
 
 namespace PlayerData.Benchmarks;
 
-// PlayerDataStoreVitalRouterExtensions / PlayerDataCollectionVitalRouterExtensions.PublishChangesTo 経由で、
-// 購読してから破棄するまでの往復を1回分だけ測ります。[Benchmark] の呼び出し1回が、
-// 測りたい仕事の単位です。PublishChangesTo は呼び出しのたびに、ローカル関数の Handler
-// クロージャと、ActionDisposable で包むラムダのクロージャを確保します。
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 3, warmupCount: 5, iterationCount: 10)]
 public class VitalRouterAdapterBenchmarks : IDisposable
@@ -19,7 +15,7 @@ public class VitalRouterAdapterBenchmarks : IDisposable
         _router.Dispose();
     }
 
-    // BenchmarkDotNet はベンチマークインスタンスの Dispose を呼ばないため、後片付けは GlobalCleanup から行う。
+    // BenchmarkDotNet はベンチマークインスタンスの Dispose を呼ばないため、後片付けは GlobalCleanup から行う
     [GlobalCleanup]
     public void GlobalCleanup() => Dispose();
 

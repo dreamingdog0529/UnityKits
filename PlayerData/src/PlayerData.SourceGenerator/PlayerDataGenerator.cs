@@ -19,8 +19,6 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
     private const string KeyAttributeMetadataName = "PlayerData.Schema.PlayerDataKeyAttribute";
     private const string MemoryPackableAttributeMetadataName = "MemoryPack.MemoryPackableAttribute";
 
-    // 生成されるセッションがいつも出す、固定のメンバーです。ドキュメントのプロパティ名が、
-    // これらのどれともぶつからないようにしてください。
     private static readonly HashSet<string> _reservedPropertyNames = new(StringComparer.Ordinal) { "IsDirty", "IsLoaded", "Loaded", "Committed", "DirtyChanged", "LoadAsync", "CommitAsync", "SuppressNotifications", "AddValidator", "DisposeAsync", "OpenAsync" };
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -42,8 +40,6 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
                 continue;
             }
 
-            // 生成コードは包含型も型パラメータも再現しません。入れ子／ジェネリックなセッションは
-            // 宣言と食い違うコードを生んでしまうため、対応する代わりに診断で止めます。
             if (sessionType.ContainingType is not null || sessionType.TypeParameters.Length > 0)
             {
                 context.ReportDiagnostic(Diagnostic.Create(Diagnostics.SessionClassNestedOrGeneric, sessionType.Locations.FirstOrDefault(), sessionType.Name));

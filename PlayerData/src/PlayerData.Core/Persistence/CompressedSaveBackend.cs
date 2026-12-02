@@ -10,35 +10,19 @@ using PlayerData.Sessions;
 
 namespace PlayerData.Persistence;
 
-// ISaveBackend を包んで、各文書のバイト列を Deflate で圧縮するためのものです（生の DEFLATE で、
-// GZip / zlib のヘッダーは付きません）。これはサイズを小さくするためだけのもので、秘匿性や
-// 完全性は提供しません。そうしたものが必要なときは EncryptedSaveBackend と重ねて使い、
-// 暗号文を圧縮器に渡さないよう、先に圧縮する順番にしてください
-// （たとえば EncryptedSaveBackend(Compressed(...)) のようにします）。
-//
-// 文書ごとのペイロードの並びは [FormatTag(1)] [UncompressedLength(LE u32)] [deflate body] です。
-// 元の長さを保存しておくことで、Decompress が出力バッファをちょうどの大きさで1回だけ確保できます。
 public sealed class CompressedSaveBackend : ISaveBackend
 {
     private const byte FormatTag = 0x01;
-    private const int HeaderSize = 1 + 4; // FormatTag + UncompressedLength
-    private const int MaxUncompressedLength = 512 * 1024 * 1024; // 512 MiB の安全上限です
+    private const int HeaderSize = 1 + 4;
+    private const int MaxUncompressedLength = 512 * 1024 * 1024;
     private const int MaxInitialCompressionBufferSize = 64 * 1024;
 
     private readonly ISaveBackend _inner;
     private readonly CompressionLevel _compressionLevel;
 
-    // 書き込み経路で変換後の文書を入れるディクショナリで、ほかのラッパーバックエンドと同じ
-    // Interlocked.Exchange の受け渡しで書き込みの合間に使い回します：同時に進行中の書き込みで
-    // これを持つのは最大で1つだけで、競合した書き込みは新しく確保します。再利用するのは内側の
-    // WriteAsync が完了したあとだけです。書き込みが例外を投げたときは、使い回さずに捨てます。
     private Dictionary<string, byte[]>? _writeScratch;
 
-    // 既定は Optimal ではなく Fastest です：現実的な（圧縮の効く）セーブのペイロードでは、Fastest は
-    // サイズの差がごくわずかで読み取りの不利もなく、書き込みがおよそ30〜40%速くなりますし、処理全体の
-    // 支配的なコストは deflater の CPU 時間です。書き込みの遅さと引き換えにペイロードを小さくしたい
-    // ときは、CompressionLevel.Optimal を明示的に渡してください。保存形式はレベルに依存しませんので、
-    // どちらのレベルで書いたセーブも、あとから読む側がどちらのレベルで作られていても往復できます。
+    // 既定は Optimal ではなく Fastest を使う。現実的なセーブではサイズの差がごくわずかで読み取りの不利もなく、書き込みが速いため。保存形式はレベルに依存しないので、どちらのレベルで書いたセーブも往復できる
     public CompressedSaveBackend(ISaveBackend inner)
         : this(inner, CompressionLevel.Fastest) { }
 
@@ -68,8 +52,6 @@ public sealed class CompressedSaveBackend : ISaveBackend
         if (bundle is null)
             throw new ArgumentNullException(nameof(bundle));
 
-        // 入力の配列は呼び出し側のものです（SaveSession が clean な状態のバイト列としてキャッシュして
-        // います）ので、書き込み経路では新しい配列へ圧縮します。使い回すのはディクショナリだけです。
         var documents = Interlocked.Exchange(ref _writeScratch, null) ?? new Dictionary<string, byte[]>(bundle.Documents.Count);
         foreach (var pair in bundle.Documents)
             documents[pair.Key] = Compress(pair.Value);
@@ -80,9 +62,6 @@ public sealed class CompressedSaveBackend : ISaveBackend
         Volatile.Write(ref _writeScratch, documents);
     }
 
-    // [FormatTag][UncompressedLength][deflate body] を組み立てます。空の平文ではヘッダーだけの
-    // ペイロード（FormatTag + 長さ 0 の LE で、deflate の本体はありません）になります。これは、
-    // 宣言された長さが 0 のときに末尾の余分なバイトを拒む Decompress の扱いと揃えてあります。
     internal byte[] Compress(byte[] plaintext)
     {
         if (plaintext is null)
@@ -125,7 +104,6 @@ public sealed class CompressedSaveBackend : ISaveBackend
         var result = new byte[uncompressedLength];
         if (uncompressedLength == 0)
         {
-            // 長さ 0 のペイロードに deflate の本体が付いていたら壊れているものとして扱います。
             if (payload.Length != HeaderSize)
                 throw new InvalidDataException($"Compressed document '{documentKey}' has uncompressed length 0 but carries {payload.Length - HeaderSize} trailing bytes.");
             return result;
@@ -145,8 +123,6 @@ public sealed class CompressedSaveBackend : ISaveBackend
         if (totalRead != result.Length)
             throw new InvalidDataException($"Compressed document '{documentKey}' inflated to {totalRead} bytes, expected {result.Length}.");
 
-        // ストリームを最後まで読み切ったかを確認します：膨らんだバイトが余るようなら、保存された
-        // 長さが間違っているか、ペイロードに余計なデータがくっついているということです。
         Span<byte> overflow = stackalloc byte[1];
         if (deflate.Read(overflow) != 0)
             throw new InvalidDataException($"Compressed document '{documentKey}' produced more than the declared {result.Length} uncompressed bytes.");

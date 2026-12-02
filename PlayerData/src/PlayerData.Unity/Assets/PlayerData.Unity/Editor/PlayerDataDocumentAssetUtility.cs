@@ -8,11 +8,6 @@ using PlayerData.Sessions;
 
 namespace PlayerData.Unity.Editor
 {
-    /// <summary>
-    /// <see cref="PlayerDataDocumentAsset"/> に対する、UI に依存しない操作です。セッションのスキーマを
-    /// 解決し、ドキュメントのペイロード型に対して JSON を検証し、DirectorySaveBackend のレイアウトへ
-    /// エクスポートします。EditMode テストで使えるくらい、純粋な作りにしてあります。
-    /// </summary>
     public static class PlayerDataDocumentAssetUtility
     {
         public static Type? FindSessionType(string sessionTypeName)
@@ -106,10 +101,7 @@ namespace PlayerData.Unity.Editor
             return true;
         }
 
-        /// <summary>
-        /// 解決したペイロード型に対して検証してから、アセットの JSON を置き換えます。
-        /// <see cref="UnityEditor.EditorUtility.SetDirty"/> は呼びません。それは呼び出し側や UI の役割です。
-        /// </summary>
+        // SetDirty は呼ばない。それは呼び出し側や UI の役割のため
         public static bool TrySetJson(PlayerDataDocumentAsset asset, string json, out string? error)
         {
             if (!TryResolve(asset, out _, out DocumentDescriptor descriptor, out error))

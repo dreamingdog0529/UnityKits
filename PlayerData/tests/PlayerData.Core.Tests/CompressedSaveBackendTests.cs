@@ -37,7 +37,6 @@ public class CompressedSaveBackendTests
         return data;
     }
 
-    // よく縮むデータです。「保持されるバイト列が小さい」という確認が意味を持つようにしています。
     private static byte[] MakeCompressible(int length)
     {
         var data = new byte[length];
@@ -83,8 +82,6 @@ public class CompressedSaveBackendTests
     [Test]
     public async Task Constructor_CompressionLevel_IsHonoredForFastestVsOptimal()
     {
-        // どちらのレベルでも往復できなければなりません。Optimal が Fastest より、形式を壊すほどよく縮むデータを
-        // 膨らませることもないはずです（両方が成功して、正しいヘッダーができることだけを確認しています）。
         var plaintext = MakeCompressible(2048);
 
         var optimalDir = Path.Combine(_directory, "optimal");
@@ -196,12 +193,10 @@ public class CompressedSaveBackendTests
 
         var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
         var raw = await File.ReadAllBytesAsync(path);
-        // 宣言された長さには触らずに、deflate の本体（5バイトのヘッダーの先）のバイトをひっくり返します。
         for (var i = 5; i < raw.Length; i++)
             raw[i] ^= 0xA5;
         await File.WriteAllBytesAsync(path, raw);
 
-        // DeflateStream が InvalidDataException を投げることもあれば、こちらの長さの確認が同じ例外を投げることもあります。
         Assert.ThrowsAsync<InvalidDataException>(async () => await backend.ReadAsync());
     }
 
@@ -223,7 +218,6 @@ public class CompressedSaveBackendTests
     [Test]
     public async Task StackedWithEncrypted_CompressThenEncrypt_RoundTrips()
     {
-        // おすすめの順番です。まず圧縮して（内側）、外側を暗号化します。
         EncryptedSaveBackend backend = new EncryptedSaveBackend(new CompressedSaveBackend(new DirectorySaveBackend(_directory)), _key);
 
         var plaintext = MakeCompressible(2048);
@@ -232,7 +226,6 @@ public class CompressedSaveBackendTests
         var result = await backend.ReadAsync();
         Assert.That(result!.Documents["doc"], Is.EqualTo(plaintext));
 
-        // ディスク上のバイト列は、平文とも、むき出しの圧縮ヘッダーだけとも、安易な形では一致しないはずです。
         var raw = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));
         Assert.That(raw, Is.Not.EqualTo(plaintext));
         Assert.That(raw[0], Is.EqualTo(0x01)); // EncryptedSaveBackend FormatTag

@@ -8,16 +8,7 @@ using UnityEngine;
 
 namespace PlayerData.Unity.Editor
 {
-    /// <summary>
-    /// NuGetForUnity は、Roslyn のソースジェネレーター（PlayerData.SourceGenerator、MemoryPack.Generator、
-    /// など）を <c>**/analyzers/**</c> の下に復元します。Unity はそれらの DLL をマネージドプラグインとして扱ってしまい、
-    /// <c>Microsoft.CodeAnalysis</c> の参照検証に失敗します。そのため、それらのアセンブリが Roslyn のアナライザーや
-    /// ソースジェネレーターとしてだけ使われているのに、コンソールが煩くなってしまいます。
-    /// <para>
-    /// この fixer は、プラグインの参照検証を無効にし（アナライザー専用のインポート設定も改めて適用し）、
-    /// ジェネレーターが「Unable to resolve reference」という誤ったエラーなしで動き続けられるようにします。
-    /// </para>
-    /// </summary>
+    // NuGetForUnity が復元したアナライザー DLL を Unity がマネージドプラグインとして扱い参照検証に失敗するため、この fixer がプラグインの参照検証を無効にする
     internal sealed class RoslynAnalyzerImportFixer : AssetPostprocessor
     {
         private const string FixedLabel = "PlayerData.AnalyzerImportFixed";
@@ -41,7 +32,6 @@ namespace PlayerData.Unity.Editor
         [InitializeOnLoadMethod]
         private static void FixExistingAnalyzersOnLoad()
         {
-            // AssetDatabase の準備ができてからにし、起動時のほかのインポーターと競合しないよう、遅らせています。
             EditorApplication.delayCall += () =>
             {
                 try
@@ -99,7 +89,6 @@ namespace PlayerData.Unity.Editor
             }
 
             var labels = AssetDatabase.GetLabels(plugin);
-            // FixedLabel が再インポートのガードです。一度設定したら、そのアセットでは二度と SaveAndReimport しません。
             if (labels.Contains(FixedLabel))
             {
                 return;
@@ -112,7 +101,6 @@ namespace PlayerData.Unity.Editor
             var newLabels = labels.Append(RoslynAnalyzerLabel).Append(FixedLabel).Distinct(StringComparer.Ordinal).ToArray();
             AssetDatabase.SetLabels(plugin, newLabels);
 
-            // ラベルと ValidateReferences を .meta に保存し、Unity の読み込み失敗の状態を消します。
             plugin.SaveAndReimport();
         }
 

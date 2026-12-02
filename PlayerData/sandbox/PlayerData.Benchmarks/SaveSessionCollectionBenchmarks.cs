@@ -6,18 +6,7 @@ using PlayerData.Sessions;
 
 namespace PlayerData.Benchmarks;
 
-// SaveSession.CollectionParticipant のシリアライズとデシリアライズの経路（GetBytes / LoadBytes）を、
-// SaveSessionBenchmarks がすでにカバーしている単一ドキュメントの経路から切り離して測ります。
-// KeyedDocumentStore の汚れの管理は項目ごとではなくストア単位なので、既存のキーを1つ差し替えるだけでも、
-// 次のコミットでは GetBytes() が、仕込んだ項目をすべてシリアライズし直します。ここが、
-// ImmutableDictionary を直接シリアライズする最適化の対象になっている経路です。
-//
-// このプロジェクトのほかの場所で使う launchCount:1 ではなく、launchCount:3 を使っています。
-// 200項目の ImmutableDictionary への書き込み経路で launchCount:1 / iterationCount:5 のジョブを使うと、
-// 平均が3倍振れたり、きれいな実行同士でも順位が逆転したりしました（KeyedDocumentStoreBenchmarks を続けて
-// 2回実行して確認しています）。ImmutableDictionary.SetItem が確保するノードの数はツリーの形で決まり、
-// 試運転の段階でのウォームアップの変更が、その形を実行ごとに違うふうに乱してしまうためです。
-// プロセスを複数回起動して平均を取ることで、それをならしています。
+// launchCount は 1 ではなく 3 を使う。200項目の書き込み経路では 1 だと平均が大きく振れ、きれいな実行同士でも順位が逆転したため。プロセスを複数回起動して平均を取り、ばらつきをならす
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 3, warmupCount: 3, iterationCount: 5)]
 public class SaveSessionCollectionBenchmarks : IAsyncDisposable
@@ -28,7 +17,7 @@ public class SaveSessionCollectionBenchmarks : IAsyncDisposable
         await _session200.DisposeAsync();
     }
 
-    // BenchmarkDotNet はベンチマークインスタンスの DisposeAsync を呼ばないため、後片付けは GlobalCleanup から行う。
+    // BenchmarkDotNet はベンチマークインスタンスの Dispose を呼ばないため、後片付けは GlobalCleanup から行う
     [GlobalCleanup]
     public async Task GlobalCleanup() => await DisposeAsync();
 

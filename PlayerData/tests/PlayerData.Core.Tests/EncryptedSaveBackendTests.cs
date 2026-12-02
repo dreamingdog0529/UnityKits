@@ -112,9 +112,6 @@ public class EncryptedSaveBackendTests
     [Test]
     public async Task ReadAsync_SwappedDocumentCiphertexts_ThrowsSaveTamperDetectedException()
     {
-        // ドキュメントの差し替え攻撃への備えです。
-        // 暗号化されたデータがどのキーの下に保持されているかを入れ替えたら、検出されなければなりません。
-        // ドキュメントのキーが、関連データとして HMAC に結び付けられているためです。
         var plaintextA = MakePlaintext(20);
         var plaintextB = MakePlaintext(21);
         var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
@@ -191,14 +188,11 @@ public class EncryptedSaveBackendTests
     [Test]
     public async Task ReadAsync_FormatVersionTamper_ThrowsSaveTamperDetectedException()
     {
-        // HMAC は FormatVersion を関連データとして結び付けます。マニフェストのバージョンだけを変えても、
-        // 暗号文のバイト列に触れていなくても、認証は失敗しなければなりません。
         using (var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key))
         {
             await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(32) }));
         }
 
-        // ドキュメントの暗号文はそのままに、マニフェストを別のフォーマットのバージョンで書き直します。
         var docs = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));
         var inner = new DirectorySaveBackend(_directory);
         await inner.WriteAsync(new SaveBundle(2, new Dictionary<string, byte[]> { ["doc"] = docs }));
@@ -244,7 +238,6 @@ public class EncryptedSaveBackendTests
     [Test]
     public async Task Passphrase_TwoSavesOfSamePlaintext_UseDifferentRandomSalts()
     {
-        // M1: パスフレーズ方式のソルトはセーブごとにランダムでなければなりません（固定ソルトの廃止）。
         var plaintext = MakePlaintext(32);
         var dirA = Path.Combine(_directory, "a");
         var dirB = Path.Combine(_directory, "b");
@@ -257,7 +250,6 @@ public class EncryptedSaveBackendTests
         var rawA = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(dirA, "doc"));
         var rawB = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(dirB, "doc"));
 
-        // v2 形式（タグ 0x02、続いて16バイトのソルト）で書かれ、ソルトがセーブごとに違うはずです。
         Assert.That(rawA[0], Is.EqualTo((byte)0x02));
         Assert.That(rawA.AsSpan(1, 16).ToArray(), Is.Not.EqualTo(rawB.AsSpan(1, 16).ToArray()));
         Assert.That(rawA, Is.Not.EqualTo(rawB));
@@ -270,7 +262,6 @@ public class EncryptedSaveBackendTests
     [Test]
     public async Task Passphrase_LegacyV1Payload_IsStillReadable()
     {
-        // M1: 固定ソルトで書かれた旧形式（v1）のセーブも、読み込みはできなければなりません。
         const string passphrase = "correct horse battery staple";
         var plaintext = MakePlaintext(40);
         var payload = CraftLegacyV1Payload(passphrase, formatVersion: 1, documentKey: "doc", plaintext);
@@ -293,7 +284,6 @@ public class EncryptedSaveBackendTests
         Assert.That(raw[0], Is.EqualTo((byte)0x01));
     }
 
-    // 旧形式 v1 のペイロードを、公開されていた固定ソルトで組み立てます（互換性テスト専用です）。
     private static byte[] CraftLegacyV1Payload(string passphrase, int formatVersion, string documentKey, byte[] plaintext)
     {
         var fixedSalt = System.Text.Encoding.UTF8.GetBytes("PlayerData.Core.EncryptedSaveBackend.v1");

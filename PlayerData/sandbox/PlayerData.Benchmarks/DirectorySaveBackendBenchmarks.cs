@@ -6,16 +6,10 @@ using PlayerData.Sessions;
 
 namespace PlayerData.Benchmarks;
 
-// 現在の DirectorySaveBackend.BuildManifest / ParseManifest（固定ポインタと BinaryPrimitives を使う形です）と、
-// 最適化前の実装を凍結したコピー（MemoryStream と BinaryWriter / BinaryReader を使う形です）を比べます。
-// 古いコードは、比べるための基準としてここに置いているだけです。
-// 本番のコードではなく、この比較の外では使われません。
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 3, warmupCount: 3, iterationCount: 5)]
 public class DirectorySaveBackendBenchmarks
 {
-    // ふだんの SaveSession の代表的な形です。登録されたドキュメントやコレクションが数個だけあります
-    // （コレクションの項目ごとのエントリではありません。それらは、各ドキュメント自身の MemoryPack のバイト列の中に入っています）。
     private static readonly string[] _keys = { "profile", "items", "deck", "currency", "settings" };
 
     private byte[] _manifestBytes = null!;
@@ -37,8 +31,6 @@ public class DirectorySaveBackendBenchmarks
 
     [Benchmark]
     public (int FormatVersion, string[] Keys) ParseManifest_New_UnsafeBinaryPrimitives() => DirectorySaveBackend.ParseManifest(_manifestBytes);
-
-    // --- ここから凍結した基準です。PlayerData.Core/DirectorySaveBackend.cs の e982877 時点のものを、そのままコピーしています ---
 
     private static byte[] OldBuildManifest(int formatVersion, string[] keys)
     {

@@ -4,14 +4,9 @@ using PlayerData.Sessions;
 
 namespace PlayerData.Documents;
 
-// 読み取りはロックなし（Volatile.Read）で、書き込みは CAS のリトライループで回しています。
-// 永続化は SaveSession が担当しますので、この型はメモリ上だけのものです。
 public sealed class DocumentStore<T> : IDoc<T>
     where T : class
 {
-    // 変更のたびにちょうど1回だけ呼ばれるコールバックです。変更を所有者の SaveSession へ伝える
-    // 役割と、通知が今抑えられているかどうかを返す役割を1つにまとめてあります。おかげでストアは、
-    // 抑制状態をもう一度問い合わせずに、その答えを下の RaiseChanged の判断に使い回せます。
     private readonly Func<bool>? _onMutated;
     private T _current;
     private long _version;
@@ -74,9 +69,6 @@ public sealed class DocumentStore<T> : IDoc<T>
         if (value is null)
             throw new ArgumentNullException(nameof(value));
 
-        // 無条件の入れ替えです：Replace には、読み取り・変更・書き込みを行う Update が使うような
-        // CAS のリトライループは要りません。Interlocked.Exchange が新しい参照を公開しつつ、
-        // Changed イベント用の前の参照を、1回の原子的なステップで返してくれます。
         var before = Interlocked.Exchange(ref _current, value)!;
         Interlocked.Increment(ref _version);
         var suppressed = _onMutated?.Invoke() ?? false;
@@ -84,7 +76,6 @@ public sealed class DocumentStore<T> : IDoc<T>
         return value;
     }
 
-    // SaveSession.LoadAsync が使うものです。Changed は発火させず、ストアを clean な状態にします。
     internal void ReplaceFromLoad(T value)
     {
         if (value is null)
@@ -97,7 +88,6 @@ public sealed class DocumentStore<T> : IDoc<T>
 
     internal void MarkCleanAt(long version)
     {
-        // コミットのスナップショットを取ったあとに新しいユーザー更新が来ていたら、dirty は消さないようにします。
         if (Volatile.Read(ref _version) == version)
             Volatile.Write(ref _cleanVersion, version);
     }
@@ -120,7 +110,6 @@ public sealed class DocumentStore<T> : IDoc<T>
     {
         if (suppressed)
         {
-            // まとめます：Previous は最初のものを残し、Current は最新のものにします。
             if (_pendingChange is { } existing)
                 _pendingChange = new DocChange<T>(existing.Previous, change.Current, change.Cause);
             else

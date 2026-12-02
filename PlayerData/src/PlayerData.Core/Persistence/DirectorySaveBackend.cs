@@ -14,15 +14,6 @@ using PlayerData.Sessions;
 
 namespace PlayerData.Persistence;
 
-// 配置はこうなっています：
-//   {root}/current.bin                     現在の世代番号（int64 リトルエンディアン）を指すポインタ
-//   {root}/generations/{n}/manifest.bin    世代 n のマニフェスト
-//   {root}/generations/{n}/docs/{key}.bin  世代 n の文書
-// 書き込みは新しい世代のディレクトリへ丸ごと書き出してから、ポインタを原子的に切り替えます。
-// 切り替えが済むまで前の世代には触れませんので、書き込みの途中で失敗・停止しても直前のセーブは
-// そのまま残ります。読み込みでは、現在の世代が壊れていたら1つ前の世代へフォールバックします。
-// 世代方式より前に書かれた {root}/manifest.bin + {root}/docs/ の配置も、読み込みだけは引き続き
-// 扱います（既存のセーブを失わないためです）。次の書き込みで世代方式へ移ります。
 public sealed class DirectorySaveBackend : ISaveBackend
 {
     private const string PointerFileName = "current.bin";
@@ -35,11 +26,6 @@ public sealed class DirectorySaveBackend : ISaveBackend
     private static readonly Action<ILogger, long, Exception?> _generationReadFailed = LoggerMessage.Define<long>(LogLevel.Warning, new EventId(1, "GenerationReadFailed"), "Failed to read save generation {Generation}; trying an older generation.");
     private static readonly Action<ILogger, Exception?> _legacyReadFailed = LoggerMessage.Define(LogLevel.Warning, new EventId(2, "LegacyReadFailed"), "Failed to read legacy save data.");
 
-    // 同じルートを指すバックエンド同士で、読み書きが重ならないようにするための門です。
-    // インスタンスが違っても（例：自動セーブと手動セーブで別々に作った場合でも）同じルートなら
-    // 直列化されます。インスタンスごとのロックでは守れないため、ルートの絶対パスをキーにした
-    // 静的な表にしています。エントリはプロセスの間ずっと残りますが、キーはセーブの置き場所の
-    // 数だけですので、増え続けることはありません。
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> _rootGates = new(StringComparer.Ordinal);
 
     public DirectorySaveBackend(string rootDirectory, ILogger<DirectorySaveBackend>? logger = null)
@@ -68,9 +54,6 @@ public sealed class DirectorySaveBackend : ISaveBackend
     {
         var pointer = TryReadPointer();
 
-        // 候補の世代を、新しい順に並べます。ポインタが読めるときはその世代と1つ前だけが候補です
-        // （保持しているのは最大で2世代です）。ポインタ自体が壊れているときは、残っている世代を
-        // 新しい順に全部試します。
         var candidates = new List<long>();
         if (pointer is { } current)
         {
@@ -92,16 +75,11 @@ public sealed class DirectorySaveBackend : ISaveBackend
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException)
             {
-                // 壊れた世代は読み飛ばして、次の候補（前の世代）を試します。失敗の記録は、
-                // どの候補も読めなかったときに最初に出たものを投げ直すために残します。
-                // フォールバックで読めてしまった場合、この失敗は他に表へ出ないため、
-                // ログにも残します。
                 _generationReadFailed(_logger, generation, ex);
                 firstFailure ??= ex;
             }
         }
 
-        // 世代が1つもない（または全部壊れている）ときは、旧配置のセーブを探します。
         var legacyManifest = Path.Combine(_root, "manifest.bin");
         if (File.Exists(legacyManifest))
         {
@@ -150,9 +128,6 @@ public sealed class DirectorySaveBackend : ISaveBackend
             Directory.Delete(generationDir, recursive: true);
         Directory.CreateDirectory(generationDocs);
 
-        // ToFileName はキーごとにちょうど1回だけ計算します。文書の書き込みと manifest の書き込みは
-        // すべて同時に発行します。対象のファイルがそれぞれ別ですので、待ち時間は合計ではなく、
-        // いちばん遅い1回の書き込み分で済みます。
         var count = bundle.Documents.Count;
         var keys = new string[count];
         var writeTasks = new Task[count + 1];
@@ -168,16 +143,11 @@ public sealed class DirectorySaveBackend : ISaveBackend
 
         await Task.WhenAll(writeTasks).ConfigureAwait(false);
 
-        // 世代が丸ごと書き上がってから、ポインタを原子的に切り替えます。ここが唯一の公開点です：
-        // この前で失敗・停止しても、ポインタは前の世代を指したままです。
         SwitchPointer(next);
 
         CleanupOldGenerations(keepFrom: next - 1);
     }
 
-    // ポインタを temp ファイルへ書いてから、File.Replace / File.Move で原子的に差し替えます。
-    // 差し替え自体は同じボリューム内のリネームですので、途中で落ちてもポインタが半端な内容に
-    // なることはありません（残るのは temp ファイルだけで、読み込みでは無視されます）。
     private void SwitchPointer(long generation)
     {
         var pointerPath = Path.Combine(_root, PointerFileName);
@@ -239,9 +209,6 @@ public sealed class DirectorySaveBackend : ISaveBackend
         return result;
     }
 
-    // 切り替えが済んだあとの後片付けです。残すのは現在の世代と1つ前（読み込みのフォールバック用）
-    // だけで、旧配置のファイルと、切り替え途中で残った temp ファイルもここで消します。
-    // 後片付けの失敗で書き込み自体を失敗にはしません（次回の書き込みでまた試します）。
     private void CleanupOldGenerations(long keepFrom)
     {
         try
@@ -278,12 +245,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
         int formatVersion;
         string[] keys;
 
-        // manifest の byte[] は完全に一時的なもので、ParseManifest に消費されて捨てられます。
-        // 下の文書のバイト列とは違うところで、そちらは SaveSession が dirty 追跡のキャッシュとして
-        // 保持します（CollectionParticipant / DocumentParticipant の LoadBytes をご覧ください）。
-        // プールして安全なのは一時的なバッファだけです：このメソッドを越えて生き残った ArrayPool の
-        // 貸し出しがあると、SaveSession がまだ保持している間に、別の Rent() が同じ土台の配列を
-        // 関係のないコードへ渡してしまうおそれがあります。
+        // プールするのは一時的なバッファだけにする。このメソッドを越えて生き残った貸し出しがあると、SaveSession がまだ保持している配列を別の Rent が関係のないコードへ渡してしまうおそれがあるため
         var (manifestBuffer, manifestLength) = await ReadPooledAsync(manifestPath, cancellationToken).ConfigureAwait(false);
         try
         {
@@ -294,9 +256,6 @@ public sealed class DirectorySaveBackend : ISaveBackend
             ArrayPool<byte>.Shared.Return(manifestBuffer);
         }
 
-        // すべてのキーについて存在を先に確認してから、文書の読み取りをまとめて同時に発行します：
-        // 各ファイルは独立していますので、読み取り全体の待ち時間は全ファイルの合計ではなく、
-        // いちばん遅い1ファイル分で済みます。
         var readTasks = new Task<byte[]>[keys.Length];
         for (var i = 0; i < keys.Length; i++)
         {
@@ -316,11 +275,6 @@ public sealed class DirectorySaveBackend : ISaveBackend
         return new SaveBundle(formatVersion, documents);
     }
 
-    /// <summary>
-    /// セーブディレクトリの中にある、1つの文書のファイルのディスク上のパスです。現在の世代の
-    /// 配置に従います（世代がない場合は旧配置のパスです）。ツール側が、キーから名前を導き直さなくても
-    /// 1つの文書のファイルを見つけられるようにするためのものです。
-    /// </summary>
     public static string DocumentFilePath(string rootDirectory, string key)
     {
         if (rootDirectory is null)
@@ -343,12 +297,6 @@ public sealed class DirectorySaveBackend : ISaveBackend
         return Path.Combine(rootDirectory, "docs", ToFileName(key));
     }
 
-    // キーをファイル名へ単射に写すエンコーディングです。安全な文字（英数字と '-' '_'）はそのまま、
-    // それ以外は UTF-8 の各バイトを %XX（16進）でエスケープします。'%' 自身もエスケープしますので
-    // 衝突しません："a/b" は "a%2Fb"、"a_b" は "a_b"、"Foo.Bar" は "Foo%2EBar" と、すべて別の
-    // 名前になります。以前の「安全でない文字を '_' へ置換する」方式は、異なるキーが同じファイル名に
-    // 潰れて互いを上書きしていました。
-    // きれいなキー（圧倒的に多いケースで、キーはたいてい型名です）は走査だけの高速な経路を通ります。
     internal static string ToFileName(string key)
     {
         if (string.IsNullOrEmpty(key))
@@ -367,10 +315,6 @@ public sealed class DirectorySaveBackend : ISaveBackend
         if (!needsEscape)
             return string.Concat(key, ".bin");
 
-        // キー全体を先に UTF-8 化してから、バイト単位でエスケープします。サロゲートペアも
-        // 正しく 4 バイトの並びとして扱えますし、UTF-8 のバイト列は文字列ごとに一意ですので、
-        // エスケープ後の名前もキーごとに一意になります（対になっていないサロゲートだけは、
-        // UTF-8 化の時点で置換文字 U+FFFD へ寄せられます）。
         var utf8Bytes = Encoding.UTF8.GetBytes(key);
         var builder = new StringBuilder(utf8Bytes.Length + 4);
         foreach (var b in utf8Bytes)
@@ -394,19 +338,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
 
     private static char HexDigit(int value) => (char)(value < 10 ? '0' + value : 'A' + value - 10);
 
-    // manifest のバイナリの並び（リトルエンディアン）：
-    // int32 formatVersion | int32 keyCount | 繰り返し： int32 utf8Length + utf8 bytes
-    //
-    // MemoryStream + BinaryWriter を使う形ではなく、大きさを先に決めた1つの byte[] へ fixed
-    // ポインター経由で直接組み立てます。その形にしないためのもので、MemoryStream + BinaryWriter
-    // では内部バッファのアロケーション（収まるまで伸びるので複数回になることもあります）や、
-    // キーごとの Encoding.UTF8.GetBytes(string) の byte[] アロケーション、最後の ms.ToArray() の
-    // コピーがかかってしまいます。BinaryPrimitives.WriteInt32LittleEndian を使うことで、ホストの
-    // CPU がたまたまリトルエンディアンであることに頼らず、エンコーディングを明示的に
-    // リトルエンディアンに保ちます。
-    // 各キーのバイト数は1回だけ計算して `byteCounts` に持たせ（MaxStackKeys まではスタック上に、
-    // それを超えたらプールから。manifest のキー数はセッションに登録された文書／コレクションの数で、
-    // ふつうは handful 程度です）、書き込みの回で使い回します。
+    // manifest は MemoryStream と BinaryWriter で組み立てない。内部バッファの確保やキーごとの byte[] の確保、最後のコピーがかかってしまうため。大きさを先に決めた1つの byte[] へ直接組み立てる
     private const int MaxStackKeys = 64;
 
     internal static unsafe byte[] BuildManifest(int formatVersion, string[] keys)
@@ -467,9 +399,6 @@ public sealed class DirectorySaveBackend : ISaveBackend
             if (count < 0)
                 throw new InvalidDataException("Manifest key count is negative.");
 
-            // 各キーには最低でも長さの接頭辞（4バイト）が要ります。残りのバイト数からありうる
-            // 上限を超える count は、壊れたマニフェストです。ここで弾いておかないと、短い
-            // マニフェストが巨大な count を宣言しただけで、巨大な配列の確保に進んでしまいます。
             var remaining = length - offset;
             if (count > remaining / sizeof(int))
                 throw new InvalidDataException("Manifest key count exceeds the manifest size.");
@@ -489,8 +418,6 @@ public sealed class DirectorySaveBackend : ISaveBackend
         }
     }
 
-    // ポインターに触る前に、long の計算で `length` に対する範囲チェックをします。壊れた、あるいは
-    // 悪意のある長さの接頭辞があっても、`basePtr + offset` がバッファの外へ出ないようにするためです。
     private static unsafe int ReadInt32(byte* basePtr, long length, ref long offset)
     {
         if (offset + sizeof(int) > length)
@@ -500,12 +427,7 @@ public sealed class DirectorySaveBackend : ISaveBackend
         return value;
     }
 
-    // bufferSize: 1 にすると FileStream の内部の 4 KB バッファが無効になります（BCL 自身の
-    // File.ReadAllBytesAsync / WriteAllBytesAsync も使うやり方です）：ここでの読み取りはすべて、
-    // ちょうどの大きさの宛先への全長1回の読み取りで、書き込みもペイロード全体を1回で書きますので、
-    // 中間のバッファは、それより小さいペイロードに対してアロケーションと memcpy を増やすだけに
-    // なってしまいます。SequentialScan は、各ファイルが先頭から末尾までちょうど1回読まれることを
-    // OS のキャッシュへ伝えるためのものです。
+    // bufferSize は 1 にする。ここでの読み書きは全長1回で、中間のバッファはそれより小さいペイロードに対して確保とコピーを増やすだけになるため
     private static FileStream OpenRead(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
 
     private static async ValueTask ReadExactAsync(FileStream stream, string path, byte[] buffer, int length, CancellationToken cancellationToken)
@@ -531,7 +453,6 @@ public sealed class DirectorySaveBackend : ISaveBackend
     private static async ValueTask<(byte[] Buffer, int Length)> ReadPooledAsync(string path, CancellationToken cancellationToken)
     {
         using var stream = OpenRead(path);
-        // 壊れたマニフェストが巨大なファイルだった場合に、そのまま全量を確保しないための上限です。
         if (stream.Length > MaxManifestBytes)
             throw new InvalidDataException($"Manifest file '{path}' is too large ({stream.Length} bytes).");
         var length = checked((int)stream.Length);
@@ -544,7 +465,6 @@ public sealed class DirectorySaveBackend : ISaveBackend
     {
         using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
         await stream.WriteAsync(data.AsMemory(0, data.Length), cancellationToken).ConfigureAwait(false);
-        // ポインタを切り替える前に、世代の内容がディスクへ出ていることを保証します。
         stream.Flush(flushToDisk: true);
     }
 }

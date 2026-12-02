@@ -9,8 +9,6 @@ namespace PlayerData.Unity.Editor.Tests
 {
     public sealed class FieldEditorTests
     {
-        // エディタの種類のマトリクスを確認するための、素朴なフィクスチャです。FieldEditorModel はシリアライザに依存しないので
-        // （JSON とコントラクトだけです）この型は MemoryPackable でなくても大丈夫です。
         private sealed class FieldMatrixDoc
         {
             public bool Flag { get; set; }
@@ -59,8 +57,6 @@ namespace PlayerData.Unity.Editor.Tests
             return null;
         }
 
-        // ---- 行の構築／エディタの種類への対応づけ ----
-
         [Test]
         public void Create_MatrixDocument_MapsMembersToExpectedEditorKinds()
         {
@@ -97,8 +93,6 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(Row(model, "Level").DisplayValue, Is.EqualTo("5"));
         }
 
-        // ---- メンバー選択が MemoryPackContractResolver と一致すること ----
-
         [Test]
         public void Create_MemoryPackIgnoredMember_IsAbsent()
         {
@@ -127,8 +121,6 @@ namespace PlayerData.Unity.Editor.Tests
             SampleWithPrivateIncluded updated = (SampleWithPrivateIncluded)MemoryPackJsonConverter.ObjectFromJson(model.ToJson(), typeof(SampleWithPrivateIncluded));
             Assert.That(updated.Secret, Is.EqualTo(5));
         }
-
-        // ---- 編集で更新されたドキュメントが得られること ----
 
         [Test]
         public void Edits_ProduceUpdatedObject_AndPreserveUntouchedMembers()
@@ -169,8 +161,6 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That((int)result["IntValue"], Is.EqualTo(3), "untouched member must be preserved");
         }
 
-        // ---- 数値のパースの検証 ----
-
         [Test]
         public void TrySetNumber_InvalidText_FlagsRowAndBlocksApply()
         {
@@ -206,8 +196,6 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(model.IsDirty, Is.True, "unparseable text sitting in a field is still an unapplied edit");
         }
 
-        // ---- Enum の編集 ----
-
         [Test]
         public void EnumRow_ListsDefinedValues_WithCurrentSelected()
         {
@@ -231,8 +219,6 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That((int)JObject.Parse(model.ToJson())["Rank"], Is.EqualTo((int)SampleRank.Gold));
         }
 
-        // ---- 読み取り専用の行 ----
-
         [Test]
         public void ReadOnlyRows_ExposeJsonTabHint()
         {
@@ -243,8 +229,6 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(Row(model, "Numbers").Hint, Is.EqualTo(FieldEditorModel.JsonOnlyHint));
             Assert.That(Row(model, "Name").Hint, Is.Null, "editable rows carry no hint");
         }
-
-        // ---- ビューの構築と検証のフィードバック ----
 
         [Test]
         public void View_BuildsExpectedControls()
@@ -301,8 +285,6 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That((bool)result["Flag"], Is.False);
             Assert.That((int)result["Rank"], Is.EqualTo((int)SampleRank.Gold));
         }
-
-        // ---- コレクションのサブフォーム ----
 
         private const string TwoItemsJson = "{ \"potion\": { \"ItemId\": \"potion\", \"Count\": 3 }," + " \"sword\": { \"ItemId\": \"sword\", \"Count\": 1 } }";
 
@@ -365,14 +347,11 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(editor.ToJson().Trim(), Is.EqualTo("{}"));
         }
 
-        // ---- 追加／削除 ----
-
         [Test]
         public void CollectionEditor_KeyIsDerivedFromKeyMember_RenamesOnEdit()
         {
             CollectionFieldsEditor editor = Items(TwoItemsJson);
 
-            // [PlayerDataKey] メンバー（ItemId）を編集すると、エントリのディクショナリキーがリネームされます。
             editor.EntryViewForTests("potion").SetTextForTests("ItemId", "elixir");
 
             Assert.That(editor.EntryKeysForTests, Has.Member("elixir"));
@@ -389,7 +368,6 @@ namespace PlayerData.Unity.Editor.Tests
             editor.AddEntryForTests();
 
             Assert.That(editor.EntryKeysForTests.Count, Is.EqualTo(4));
-            // 新しい2つのキーは互いに異なるので、JSON には4件のエントリが残ります。
             Assert.That(JObject.Parse(editor.ToJson()).Count, Is.EqualTo(4));
             Assert.That(editor.HasInvalid, Is.False, "unique auto keys must not collide");
         }
@@ -413,12 +391,10 @@ namespace PlayerData.Unity.Editor.Tests
         {
             CollectionFieldsEditor editor = Items(TwoItemsJson);
 
-            // sword を potion とぶつかるようにリネームします。
             editor.EntryViewForTests("sword").SetTextForTests("ItemId", "potion");
             Assert.That(editor.HasDuplicateKeysForTests, Is.True);
             Assert.That(editor.HasInvalid, Is.True, "a duplicate key must block Apply");
 
-            // もう一度、重ならない名前にリネームします。
             editor.EntryViewForTests("potion").SetTextForTests("ItemId", "elixir");
             Assert.That(editor.HasDuplicateKeysForTests, Is.False);
             Assert.That(editor.HasInvalid, Is.False);
@@ -437,7 +413,4 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(changed, Is.EqualTo(2));
         }
     }
-
-    // 以前の FieldEditorWindowTests（ウィンドウ単位の Fields 統合）は、それが動かしていた段階的なフローと一緒に削除されました。
-    // 詳細ペインとライブ統合のステップで、そのカバレッジを作り直しています。
 }

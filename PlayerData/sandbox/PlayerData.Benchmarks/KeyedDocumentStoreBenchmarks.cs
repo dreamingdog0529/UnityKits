@@ -3,10 +3,6 @@ using PlayerData.Documents;
 
 namespace PlayerData.Benchmarks;
 
-// キャプチャするクロージャを使う呼び出し方（もともとの API）と、KeyedDocumentStore<TKey,T> に追加した
-// TState ありのオーバーロードを比べます。あわせて、ImmutableDictionary への書き込みの基準も報告します
-// （Upsert / Set / Remove）。こちらは今回の変更では変わっていません。ロックなしの CAS の設計を
-// そのままにしたので、書き込みのたびに O(log n) のノードが確保されるのは、悪化ではなく受け入れたトレードオフです。
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 1, warmupCount: 3, iterationCount: 5)]
 public class KeyedDocumentStoreBenchmarks
@@ -16,9 +12,6 @@ public class KeyedDocumentStoreBenchmarks
 
     private KeyedDocumentStore<string, InventoryItem> _store = null!;
 
-    // IsDirty 専用の、きれいな状態と汚れた状態のストアです。Volatile.Read(_version) と
-    // Volatile.Read(_cleanVersion) の比較そのものを、このクラスのほかのベンチマークが使う
-    // Upsert / TryUpdate / GetOrAdd の呼び出し経路から切り離して測ります。
     private KeyedDocumentStore<string, InventoryItem> _cleanStore = null!;
     private KeyedDocumentStore<string, InventoryItem> _dirtyStore = null!;
 
@@ -65,8 +58,7 @@ public class KeyedDocumentStoreBenchmarks
         return _store.GetOrAdd("item1", Amount, static (id, seed) => new InventoryItem(id, seed));
     }
 
-    // 基準の話です。ImmutableDictionary.SetItem は、クロージャを使うかどうかに関係なく、書き込みのたびに
-    // O(log n) のツリーのノードを確保します。これはロックなしで済ませるための受け入れたトレードオフで、今回の変更で変えるものではありません。
+    // ImmutableDictionary.SetItem は書き込みのたびに O(log n) のノードを確保する。ロックなしで済ませるために受け入れたトレードオフで、今回の変更で変えるものではない
     [Benchmark]
     public InventoryItem Upsert_ExistingKey()
     {

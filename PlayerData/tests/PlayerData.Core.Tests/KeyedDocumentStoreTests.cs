@@ -212,12 +212,6 @@ public class KeyedDocumentStoreTests
         Assert.That(captured.Value.Value, Is.EqualTo(new SampleItem("sword", 2)));
     }
 
-    // 回帰テストです。SetCore が [ThreadStatic] のキャプチャ用のスロットを使って、AddOrUpdate の既存の値を、
-    // 別に TryGetValue で引かずに取り出す仕組みが対象です（KeyedDocumentStore.cs をご覧ください）。
-    // ふつうの（スレッドローカルではない）静的フィールドだと、あるスレッドが取り出した値が、2つのスレッドが
-    // それぞれ AddOrUpdate を呼ぶ合間に、別のスレッドの Changed イベントへ漏れてしまうことがあります。
-    // 各スレッドは全体で重ならない Count の値を書くので、ストアが報告する Previous はどれも、それを生んだ
-    // 書き込みまでたどれます。スレッドをまたぐ不具合があると、誰も正しく書いていないはずの Previous の値として表れます。
     [Test]
     public void Upsert_ConcurrentSameKey_PreviousNeverCrossesThreads()
     {
@@ -253,13 +247,6 @@ public class KeyedDocumentStoreTests
             Assert.That(writtenValues, Does.Contain(previous));
     }
 
-    // 回帰テストです。ConcurrentDictionary を使う書き直しで避けなければならない、ABA の危険が対象です。
-    // ConcurrentDictionary.TryUpdate(key, newValue, comparisonValue) は EqualityComparer<T>.Default で
-    // 比べます。これは、レコード型の T では構造的な等しさになります。1つのキーを激しく取り合う状況では、
-    // 古いけれど構造的にはもっともらしい読み取りが、知らないうちに比較と交換に勝ってしまい、同時に行われた
-    // 更新を捨ててしまうことがあります。KeyedDocumentStore.TryUpdate はそうではなく、AddOrUpdate を
-    // 通らなければなりません。その updateValueFactory は常に生きている値を見るので、カウントが構造的に、
-    // 別のスレッドがすでに作った値へ何度戻ろうと、更新が失われることはありません。
     [Test]
     public void TryUpdate_ConcurrentSameKey_RecordType_NoLostUpdates()
     {
@@ -428,8 +415,6 @@ public class KeyedDocumentStoreTests
 
         Assert.That(store.Count, Is.EqualTo(1));
         Assert.That(store.Get("potion").Count, Is.EqualTo(1));
-        // ConcurrentDictionary.GetOrAdd は、factory を複数回呼ぶことがあります。こちらの TryAdd の経路でも、
-        // 競合して作っては捨てることがあります。保持される件数がちょうど1つであることだけが大事です。
         Assert.That(store.Contains("potion"), Is.True);
     }
 

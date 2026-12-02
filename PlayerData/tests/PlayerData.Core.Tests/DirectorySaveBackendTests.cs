@@ -81,7 +81,6 @@ public class DirectorySaveBackendTests
     [Test]
     public async Task WriteAsync_EscapesPathSeparatorsInKeys()
     {
-        // パスの区切り文字を含むキーは、docs/ の下にネストしたディレクトリを作ってはいけません。
         var backend = new DirectorySaveBackend(_directory);
         await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["player/profile"] = new byte[] { 1, 2, 3 }, ["nested\\key"] = new byte[] { 4 } }));
 
@@ -116,7 +115,6 @@ public class DirectorySaveBackendTests
     public async Task ReadAsync_CorruptManifest_Throws()
     {
         Directory.CreateDirectory(_directory);
-        // フォーマットのバージョンの int32 のあとで切り詰められています。ParseManifest がきれいに失敗するはずです。
         await File.WriteAllBytesAsync(Path.Combine(_directory, "manifest.bin"), new byte[] { 1, 0, 0, 0 });
 
         var backend = new DirectorySaveBackend(_directory);
@@ -148,7 +146,6 @@ public class DirectorySaveBackendTests
     [Test]
     public async Task WriteAsync_KeysThatSanitizeToTheSameName_RoundTripIndependently()
     {
-        // I1: "a/b" と "a_b"、"Foo.Bar" と "Foo_Bar" は、置換方式では同じファイル名に潰れていました。
         var backend = new DirectorySaveBackend(_directory);
         await backend.WriteAsync(
             new SaveBundle(
@@ -175,7 +172,6 @@ public class DirectorySaveBackendTests
     [Test]
     public async Task ReadAsync_CurrentGenerationDamaged_FallsBackToPreviousGeneration()
     {
-        // C1: 最新の世代が壊れても、直前の世代のセーブが読めなければなりません。
         var backend = new DirectorySaveBackend(_directory);
         await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 1 } }));
         await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 2 } }));
@@ -190,7 +186,6 @@ public class DirectorySaveBackendTests
     [Test]
     public async Task ReadAsync_LeftoverPointerTempFile_IsIgnored()
     {
-        // C1: ポインタの切り替え途中で落ちて一時ファイルが残っても、直前のセーブが読めなければなりません。
         var backend = new DirectorySaveBackend(_directory);
         await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 7 } }));
 
@@ -203,7 +198,6 @@ public class DirectorySaveBackendTests
     [Test]
     public async Task ReadAsync_ManifestDeclaresHugeKeyCount_ThrowsInvalidData()
     {
-        // I5: 壊れたマニフェストの巨大な count で、巨大な配列を確保してはいけません。
         Directory.CreateDirectory(_directory);
         var manifest = new byte[8];
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(manifest.AsSpan(0, 4), 1);
@@ -217,7 +211,6 @@ public class DirectorySaveBackendTests
     [Test]
     public async Task ReadAsync_LegacyFlatLayout_IsStillReadable()
     {
-        // 世代方式へ移る前に書かれたセーブ（{root}/manifest.bin + {root}/docs/）も読めなければなりません。
         Directory.CreateDirectory(Path.Combine(_directory, "docs"));
         var key = System.Text.Encoding.UTF8.GetBytes("doc");
         var manifest = new byte[8 + 4 + key.Length];
@@ -238,7 +231,6 @@ public class DirectorySaveBackendTests
     [Test]
     public async Task WriteAsync_ConcurrentInstancesSameRoot_ProduceOneCompleteBundle()
     {
-        // I2: 同じルートへの同時書き込みで、2つのバンドルが混ざった状態になってはいけません。
         var documentsA = new Dictionary<string, byte[]>();
         var documentsB = new Dictionary<string, byte[]>();
         for (var i = 0; i < 8; i++)

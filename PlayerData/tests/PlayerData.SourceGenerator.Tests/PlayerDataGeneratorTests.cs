@@ -280,7 +280,6 @@ public class PlayerDataGeneratorTests
     [Test]
     public void SessionClass_Nested_ReportsPD0013()
     {
-        // M2: 入れ子のセッションクラスは、包含型を再現しない生成コードでは正しく実装できません。
         const string source = """
             using MemoryPack;
             using PlayerData;
@@ -314,7 +313,6 @@ public class PlayerDataGeneratorTests
     [Test]
     public void SessionClass_Generic_ReportsPD0013()
     {
-        // M2: ジェネリックなセッションクラスも、型パラメータを再現しない生成コードでは実装できません。
         const string source = """
             using MemoryPack;
             using PlayerData;
@@ -460,7 +458,6 @@ public class PlayerDataGeneratorTests
     [Test]
     public void Single_MissingDefaultFactory_ReportsPD0005()
     {
-        // 引数なしのコンストラクタも、Default= のファクトリもありません → PD0005 です。
         const string source = """
             using MemoryPack;
             using PlayerData;

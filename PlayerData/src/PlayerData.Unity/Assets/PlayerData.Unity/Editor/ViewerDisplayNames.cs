@@ -5,10 +5,6 @@ using UnityEngine;
 
 namespace PlayerData.Unity.Editor
 {
-    /// <summary>
-    /// Data Viewer 向けの、わかりやすい言葉のラベルをまとめています。技術的な enum 名や FQCN が
-    /// UI に出てこないようにしています。EditMode テストで使えるよう、純粋な関数だけにしています。
-    /// </summary>
     public static class ViewerDisplayNames
     {
         public const string SavedFilesLabel = "Saved files";
@@ -35,10 +31,6 @@ namespace PlayerData.Unity.Editor
 
         public const string OpenFileLabel = "Open file";
 
-        /// <summary>
-        /// 「入っているフォルダーを開く」ボタンのラベルです。ホスト OS のファイルブラウザーに合わせた言い方にしています
-        /// （Explorer / Finder / ファイルマネージャー）。テストしやすいよう、プラットフォームを受け取る純粋な関数にしています。
-        /// </summary>
         public static string RevealLabel(RuntimePlatform platform)
         {
             switch (platform)
@@ -177,7 +169,6 @@ namespace PlayerData.Unity.Editor
             try
             {
                 json = MemoryPackJsonConverter.ToJson(instance, entityType);
-                // テンプレートが Apply と同じパイプラインにそのまま流せることを確かめています。
                 _ = MemoryPackJsonConverter.ObjectFromJson(json, entityType);
                 error = null;
                 return true;

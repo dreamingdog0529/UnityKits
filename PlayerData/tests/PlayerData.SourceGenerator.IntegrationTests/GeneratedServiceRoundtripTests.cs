@@ -10,8 +10,6 @@ using Sample;
 
 namespace PlayerData.SourceGenerator.IntegrationTests;
 
-// 生成された GameSave のセッションを通します（PlayerData.Core に埋め込まれたアナライザでコンパイルされたもので、
-// PackageReference 経由です）。メモリ上で Roslyn のドライバを使って、文字列を確認する形ではありません。
 public class GeneratedServiceRoundtripTests
 {
     private static readonly bool[] _expected2 = new[] { true, false };

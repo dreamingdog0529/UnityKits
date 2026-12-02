@@ -4,11 +4,7 @@ namespace PlayerData.SourceGenerator;
 
 internal static class Diagnostics
 {
-    // PD0003（プロパティに [PlayerDataSingle] と [PlayerDataCollection] の両方は付けられない）、
-    // PD0004（ドキュメントのプロパティの型は IDoc<T> / IBag<TKey,T> でなければならない）と PD0007（ドキュメントの
-    // プロパティは partial でなければならない）は、ドキュメントの宣言の仕方が partial プロパティから
-    // クラスレベルの属性へ移ったときに廃止しました（Unity に同梱されている Roslyn は C# 12 までしか対応しておらず、
-    // C# 13 の partial プロパティを解析できないためです）。これらの ID は、別の診断には使い回していません。
+    // PD0003、PD0004、PD0007 は廃止した診断で、別の診断には使い回さない
 
     public static readonly DiagnosticDescriptor MissingVersionTolerantMemoryPackable = new(id: "PD0001", title: "Missing [MemoryPackable(GenerateType.VersionTolerant)]", messageFormat: "Document type '{0}' is not annotated with [MemoryPackable(GenerateType.VersionTolerant)], which is required for safe schema evolution", category: "PlayerData.SourceGenerator", defaultSeverity: DiagnosticSeverity.Error, isEnabledByDefault: true);
 

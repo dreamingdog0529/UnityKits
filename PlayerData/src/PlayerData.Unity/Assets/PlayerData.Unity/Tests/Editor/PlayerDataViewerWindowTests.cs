@@ -40,8 +40,6 @@ namespace PlayerData.Unity.Editor.Tests
 
         private TreeView Tree => _rootElement.Q<TreeView>(ViewerUI.TreeViewName);
 
-        // SampleEditorSession はテスト用のフィクスチャで、ドロップダウンからは除外されるので、
-        // ドロップダウンのインデックスではなく、直接選ぶようにしています。
         private void SelectSampleSession() => _panel.SelectSessionByTypeForTests(typeof(SampleEditorSession));
 
         private static void Flatten(IEnumerable<TreeViewItemData<SaveTreeNode>> items, List<SaveTreeNode> into)
@@ -70,8 +68,6 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void Window_OpenAndClose_DoesNotThrow()
         {
-            // GetWindow は -batchmode -nographics のときにグラフィックスデバイスのエラーを出すことがありますが、
-            // ウィンドウのライフサイクル自体は、例外なく最後まで進む必要があります。
             UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
             try
             {
@@ -97,7 +93,6 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(_rootElement.Q<VisualElement>(ViewerUI.SplitViewName), Is.Not.Null);
             Assert.That(Tree, Is.Not.Null);
             Assert.That(_rootElement.Q<VisualElement>(ViewerUI.DetailPaneName), Is.Not.Null);
-            // テスト専用のセッションフィクスチャは、ビューアのセッションドロップダウンからは除外されます。
             Assert.That(_controller.SessionTypes, Has.No.Member(typeof(SampleEditorSession)));
         }
 
@@ -106,7 +101,6 @@ namespace PlayerData.Unity.Editor.Tests
         {
             Assert.That(VisibleNames(), Is.EqualTo(new[] { ViewerDisplayNames.SavedFilesLabel }));
 
-            // TreeView コントロール自体も同じデータを持っています（テスト用フックのリストだけではありません）。
             List<int> rootIds = Tree.GetRootIds().ToList();
             Assert.That(rootIds, Has.Count.EqualTo(1));
             Assert.That(Tree.GetItemDataForId<SaveTreeNode>(rootIds[0]).DisplayName, Is.EqualTo(ViewerDisplayNames.SavedFilesLabel));
@@ -183,8 +177,6 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void OldStagedFlowElements_DoNotExist()
         {
-            // 旧フローの要素名はあえてハードコードしています。その ViewerUI 定数は
-            // 段階的なフローと一緒に削除されていて、このテストで存在しないことを固定しています。
             string[] oldNames = { "guide-box", "advanced-foldout", "source-dropdown", "scan-button", "save-dropdown", "documents-list", "disk-section", "live-section", "root-path-label", "browse-button" };
 
             foreach (string oldName in oldNames)

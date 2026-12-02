@@ -28,10 +28,6 @@ namespace PlayerData.Unity.Editor
 
         public Type DocumentType { get; }
 
-        /// <summary>
-        /// 保存されたペイロードがデシリアライズされる型です。単一の場合は <see cref="DocumentType"/>、
-        /// コレクションの場合は ConcurrentDictionary&lt;TKey, T&gt; です（SaveSession のワイヤ形式です）。
-        /// </summary>
         public Type PayloadType { get; }
 
         public Type? KeyType { get; }
@@ -55,15 +51,8 @@ namespace PlayerData.Unity.Editor
         public IReadOnlyList<string> Diagnostics { get; }
     }
 
-    /// <summary>
-    /// セッション型のドキュメントスキーマを、そのランタイム属性から再構築します。ソースジェネレーターの
-    /// 解決ルールを再現しています（ストレージキーは Key ?? propertyName ?? DocumentType.Name です）。
-    /// この再現は SessionSchemaResolverTests で固定しています。ジェネレーターのルールが変わったら、それらの
-    /// テストも歩調を合わせて更新してください。
-    /// </summary>
     public static class SessionSchemaResolver
     {
-        // PlayerDataGenerator.ReservedPropertyNames と同期を保ってください。
         private static readonly HashSet<string> _reservedPropertyNames = new HashSet<string>(StringComparer.Ordinal) { "IsDirty", "IsLoaded", "Loaded", "Committed", "DirtyChanged", "LoadAsync", "CommitAsync", "SuppressNotifications", "AddValidator", "DisposeAsync", "OpenAsync" };
 
         public static List<Type> FindSessionTypes()
@@ -83,8 +72,6 @@ namespace PlayerData.Unity.Editor
             List<DocumentDescriptor> documents = new List<DocumentDescriptor>();
             List<string> diagnostics = new List<string>();
             HashSet<string> seenPropertyNames = new HashSet<string>(StringComparer.Ordinal);
-            // 「_session」はあらかじめ種として入れてあります。ジェネレーターはいつも `SaveSession _session` という
-            // バッキングフィールドを出すためです（PlayerDataGenerator も、その seenFieldNames に同じように種を入れています）。
             HashSet<string> seenFieldNames = new HashSet<string>(StringComparer.Ordinal) { "_session" };
             HashSet<string> seenStorageKeys = new HashSet<string>(StringComparer.Ordinal);
 
@@ -165,8 +152,7 @@ namespace PlayerData.Unity.Editor
                 }
                 else
                 {
-                    // ジェネレーターは、ここでドキュメントのデフォルトファクトリも追加で検証しますが、
-                    // エディターではデフォルトを構築することはないので、そのチェックは再現していません。
+                    // ジェネレーターがするドキュメントのデフォルトファクトリの検証は再現しない。エディターではデフォルトを構築することはないため
                     if (!seenStorageKeys.Add(storageKey))
                     {
                         diagnostics.Add($"Multiple documents share the storage key '{storageKey}'.");
@@ -188,7 +174,6 @@ namespace PlayerData.Unity.Editor
 
         private static bool TryGetKeyType(Type documentType, out Type? keyType, out int keyMemberCount)
         {
-            // ジェネレーターは、宣言されたメンバーだけを見ます（INamedTypeSymbol.GetMembers() です）。
             const BindingFlags declaredInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
             keyType = null;
@@ -223,8 +208,6 @@ namespace PlayerData.Unity.Editor
 
         private static string ToFieldName(string propertyName) => "_" + char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1);
 
-        // 字句レベルの識別子チェックです。ジェネレーターの SyntaxFacts.IsValidIdentifier を、診断に十分な程度に
-        // 近く再現しています（キーワードは、使う側のコンパイルですでに弾かれます）。
         private static bool IsValidIdentifier(string name)
         {
             if (string.IsNullOrEmpty(name))

@@ -20,9 +20,6 @@ namespace PlayerData.Unity
         }
     }
 
-    // 任意で使うためのつなぎ目です。ゲーム側のコードが、動いている ISaveSession をここに登録しておくと、エディタ側のツールが
-    // 再生モード中にそれを見つけられるようになります。エディタの外では何も保存されません。Register は
-    // 引数をチェックして、共有の何もしないトークンを返すだけなので、プレイヤービルド側の負担はありません。
     public static class LiveSessionRegistry
     {
 #if UNITY_EDITOR
@@ -31,7 +28,7 @@ namespace PlayerData.Unity
 
         public static event Action? Changed;
 #else
-        // プレイヤービルドでは発火しません。明示的なアクセサにしておくことで、未使用イベントの警告を避けています。
+        // イベントは明示的なアクセサにしておく。未使用イベントの警告を避けるため
         public static event Action? Changed
         {
             add { }
@@ -83,8 +80,6 @@ namespace PlayerData.Unity
         [InitializeOnLoadMethod]
         private static void HookPlayModeCleanup()
         {
-            // ExitingPlayMode でクリアしておくと、ドメインリロードが無効な場合でも古いエントリが残りません。
-            // 無効になるのは Enter Play Mode Options の設定のことで、静的な状態が再生セッションをまたいで残ってしまうケースです。
             EditorApplication.playModeStateChanged += state =>
             {
                 if (state == PlayModeStateChange.ExitingPlayMode)
@@ -120,7 +115,6 @@ namespace PlayerData.Unity
                 bool removed;
                 lock (_gate)
                 {
-                    // Remove が false を返すケースで、二重の Dispose と、Clear のあとの Dispose の両方をカバーしています。
                     removed = _registrations.Remove(this);
                 }
                 if (removed)

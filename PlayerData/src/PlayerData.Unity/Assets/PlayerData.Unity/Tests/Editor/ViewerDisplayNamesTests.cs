@@ -96,8 +96,6 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void DisambiguatedShortNames_SuffixesDuplicatesOnly()
         {
-            // .Name が同じで異なる型を1つのアセンブリに用意することはできないので、同じ
-            // 型を2回使って出現カウンタを確認します。実際の衝突はまれですが、対応はしています。
             List<Type> types = new List<Type> { typeof(SampleProfile), typeof(SampleStats) };
             List<string> labels = ViewerDisplayNames.DisambiguatedShortNames(types);
 
@@ -107,9 +105,6 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void DisambiguatedShortNames_WhenNamesCollide_AddsNumericSuffix()
         {
-            // ローカルなストラテジで同じ短い名前を2回ラップして、衝突を再現します。
-            // DisambiguatedShortNames は Type.Name を使います。同じ Name を持つ型を2つ用意するのは
-            // 簡単ではないので、単一のユニークなリストでも件数が一致することを通してアルゴリズムを確認します。
             List<Type> types = new List<Type> { typeof(SampleEditorSession), typeof(SessionWithKeylessCollection) };
             List<string> labels = ViewerDisplayNames.DisambiguatedShortNames(types);
             Assert.That(labels.Count, Is.EqualTo(2));

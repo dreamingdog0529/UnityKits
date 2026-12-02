@@ -6,14 +6,6 @@ using PlayerData.Sessions;
 
 namespace PlayerData.Benchmarks;
 
-// SuppressNotifications の周期全体（スコープを開く、変更する、Dispose して流し切るまで）を1つの処理として
-// 測ります。変更ごとのベンチマークでは見えない部分、つまりスコープのインスタンス自身と、抑制されている間に
-// コレクションのストアがため込んでまとめる、保留中の変更のリストに値段を付けます。
-// 変更では、あらかじめ確保しておいたインスタンスへ差し替えます（ZeroAllocationBenchmarks と同じやり方です）。
-// これで、呼び出し側がデータを組み立てる分は計測から外れます。また、ハンドラを購読しておくことで、
-// UI につながったセッションと同じように、流し切るときに実際にハンドラが呼ばれます。
-// これらの周期は数十ナノ秒からマイクロ秒の範囲にあるので、1プロセスだけだと JIT の段階的な最適化の
-// ばらつきに効果が埋もれてしまうことがあります。launchCount 3 で、別プロセスの平均を取ります。
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 3, warmupCount: 5, iterationCount: 10)]
 public class SuppressionCycleBenchmarks : IAsyncDisposable
@@ -23,7 +15,7 @@ public class SuppressionCycleBenchmarks : IAsyncDisposable
         await _session.DisposeAsync();
     }
 
-    // BenchmarkDotNet はベンチマークインスタンスの DisposeAsync を呼ばないため、後片付けは GlobalCleanup から行う。
+    // BenchmarkDotNet はベンチマークインスタンスの Dispose を呼ばないため、後片付けは GlobalCleanup から行う
     [GlobalCleanup]
     public async Task GlobalCleanup() => await DisposeAsync();
 
@@ -47,14 +39,12 @@ public class SuppressionCycleBenchmarks : IAsyncDisposable
         _items.Upsert(_itemA);
     }
 
-    // 開いてすぐに破棄します。スコープ自身のコストだけを切り出します。
     [Benchmark(Baseline = true)]
     public void SuppressAndFlush_Empty()
     {
         using (_session.SuppressNotifications()) { }
     }
 
-    // 代表的な、まとめての変更です。BurstSize 件の、まとめられたコレクションの変更が、破棄のときに流し切られます。
     [Benchmark]
     public void SuppressAndFlush_CollectionBurst()
     {

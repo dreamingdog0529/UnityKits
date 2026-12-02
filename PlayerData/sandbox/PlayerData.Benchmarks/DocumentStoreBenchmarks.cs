@@ -3,8 +3,6 @@ using PlayerData.Documents;
 
 namespace PlayerData.Benchmarks;
 
-// キャプチャするクロージャを使う呼び出し方（もともとの API）と、DocumentStore<T> への呼び出しごとの
-// クロージャ確保をなくすために追加した、TState ありのオーバーロードを比べます。
 [MemoryDiagnoser]
 [SimpleJob(launchCount: 1, warmupCount: 3, iterationCount: 5)]
 public class DocumentStoreBenchmarks
@@ -14,9 +12,6 @@ public class DocumentStoreBenchmarks
     private DocumentStore<PlayerProfile> _store = null!;
     private PlayerProfile _replacement = null!;
 
-    // IsDirty 専用の、きれいな状態と汚れた状態のストアです。Volatile.Read(_version) と
-    // Volatile.Read(_cleanVersion) の比較そのものを、このクラスのほかのベンチマークが使う
-    // Update / Replace の呼び出し経路から切り離して測ります。
     private DocumentStore<PlayerProfile> _cleanStore = null!;
     private DocumentStore<PlayerProfile> _dirtyStore = null!;
 
@@ -45,11 +40,6 @@ public class DocumentStoreBenchmarks
         return _store.Update(GoldGain, static (gain, current) => current with { Gold = current.Gold + gain });
     }
 
-    // DocumentStore<T>.Update 自身のコストを、`with` 式の確保から切り離して測ります。
-    // ここでの updater は、確保済みの `_replacement` をそのまま返すので、自分では何も確保しません。
-    // このベンチマークの Allocated がだいたい 0B（Value_Read と同じくらい）なら、Update_WithState の
-    // 40B はすべて、PlayerProfile の `with` 式が新しいレコードのインスタンスを作る分であり、
-    // DocumentStore<T> 自身の分ではないことが分かります。
     [Benchmark]
     public PlayerProfile Update_WithState_UpdaterAllocatesNothing()
     {

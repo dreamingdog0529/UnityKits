@@ -23,10 +23,6 @@ namespace PlayerData.Unity.Editor
         public bool CanEdit => Entry.State == DocumentState.Editable;
     }
 
-    /// <summary>
-    /// PlayerDataViewerWindow の裏側にある、UI に依存しない状態です。EditMode テストがウィンドウなしで、
-    /// セッション → スキャン → 読み込み → 表示という一連の流れを動かせるよう、分けてあります。
-    /// </summary>
     public sealed class PlayerDataViewerController
     {
         public IReadOnlyList<Type> SessionTypes { get; private set; } = Array.Empty<Type>();
@@ -47,9 +43,6 @@ namespace PlayerData.Unity.Editor
             List<Type> result = new List<Type>(discovered.Count);
             foreach (Type type in discovered)
             {
-                // テスト専用のセッションフィクスチャ（UNITY_INCLUDE_TESTS の下でコンパイルされます）が、そのままだと
-                // このパッケージ自身の開発プロジェクトのドロップダウンを煩雑にしてしまいます。パッケージを使う側では、
-                // そのテストアセンブリはコンパイルされないので目にすることはありません。つまり、これは開発中にだけ影響します。
                 if (!IsFromTestAssembly(type))
                     result.Add(type);
             }
@@ -57,8 +50,6 @@ namespace PlayerData.Unity.Editor
             SessionTypes = result;
         }
 
-        // Unity の EditMode/PlayMode のテストアセンブリはどれも NUnit フレームワークを参照していて、本番の
-        // アセンブリは参照していません。なので、これは「テスト用の型かどうか」の確かな目印になります。
         private static bool IsFromTestAssembly(Type type)
         {
             foreach (AssemblyName referenced in type.Assembly.GetReferencedAssemblies())
@@ -77,7 +68,6 @@ namespace PlayerData.Unity.Editor
 
             Schema = SessionSchemaResolver.Resolve(sessionType);
 
-            // 分類はスキーマに依存するので、すでに選ばれているセーブは読み直します。
             if (SelectedSave is not null)
                 LoadSelected();
         }

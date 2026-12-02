@@ -26,16 +26,12 @@ namespace PlayerData.Unity.Editor
     {
         Editable,
 
-        /// <summary>JSON ではペイロードを無損失に表せないので、表示だけです。</summary>
         ReadOnlyRoundTrip,
 
-        /// <summary>セーブの FormatVersion が SaveSession.CurrentFormatVersion と違うので、表示だけです。</summary>
         ReadOnlyFormatVersion,
 
-        /// <summary>選択中のセッション型で宣言されていないキーです。書き戻すときはそのまま保持されます。</summary>
         UnknownKey,
 
-        /// <summary>MemoryPack のデシリアライズに失敗しました（暗号化、難読化、またはペイロードの破損が考えられます）。</summary>
         Unreadable,
     }
 
@@ -81,14 +77,6 @@ namespace PlayerData.Unity.Editor
         public bool IsFormatVersionCurrent => FormatVersion == SaveSession.CurrentFormatVersion;
     }
 
-    /// <summary>
-    /// DirectorySaveBackend のレイアウトで、セーブを見つけて、読み込んで、分類して、書き戻します
-    /// （世代方式の {root}/current.bin + {root}/generations/{n}/...、旧配置の {root}/manifest.bin + {root}/docs/*.bin、
-    /// スロットは {root}/slot_{n}/... です）。書き戻すときは、いつも
-    /// 編集できるドキュメントをちょうど 1 件だけ置き換え、それ以外のドキュメント（未知のキーを含みます）と
-    /// FormatVersion はそのまま保ちます。DirectorySaveBackend は、書き込んだバンドルに含まれていない doc ファイルを
-    /// 削除してしまうためです。
-    /// </summary>
     public static class SaveDataStore
     {
         private const string ManifestFileName = "manifest.bin";
@@ -184,9 +172,6 @@ namespace PlayerData.Unity.Editor
             if (depth >= maxDepth)
                 return;
 
-            // セーブが見つかったディレクトリでも降り続けます。スロットのセーブは、直接のセーブを
-            // 持つルートの配下に置かれるためです。セーブ内部のディレクトリは名前で除外するので、
-            // generations の各世代（manifest.bin を持ちます）をセーブと誤認することはありません。
             foreach (string child in System.IO.Directory.GetDirectories(directory))
             {
                 string name = Path.GetFileName(child);

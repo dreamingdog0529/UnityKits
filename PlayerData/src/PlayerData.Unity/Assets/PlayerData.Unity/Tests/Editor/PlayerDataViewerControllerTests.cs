@@ -54,8 +54,6 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(error, Is.Null);
             Assert.That(ProfileJson(), Does.Contain("edited"));
 
-            // ディスクから読み直した新しいコントローラでは保存済みの値が見えていて、ほかの
-            // ドキュメント（不明なキーを含みます）もそのまま残っています。
             PlayerDataViewerController fresh = new PlayerDataViewerController();
             fresh.SelectSession(typeof(SampleEditorSession));
             fresh.Scan(_saveRoot);

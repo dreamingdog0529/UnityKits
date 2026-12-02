@@ -35,9 +35,6 @@ namespace PlayerData.Unity.Editor
         }
     }
 
-    // UI の構築は EditorWindow のライフサイクルから分けてあります。EditMode テストが、ウィンドウのレイアウト用コールバックに頼らずに
-    // 階層を作って確認できるようにするためです（そのコールバックは、バッチモードでは
-    // 動く保証がありません）。
     internal static class ViewerUI
     {
         internal const string RootMenuName = "root-menu";
@@ -60,10 +57,8 @@ namespace PlayerData.Unity.Editor
         internal const string ErrorBoxName = "error-box";
         internal const string EmptyStateName = "empty-state";
 
-        // プロジェクトごとのキーです。このマシンを共有するプロジェクト同士で、ビューワーのルートが独立したままになるようにしています。
         internal static string RootPathPrefsKey => "PlayerData.Viewer.RootPath." + PlayerSettings.productGUID;
 
-        // ビューワー全体で 1 つの設定です（ドキュメントごとではありません）。true なら JSON ビューです。
         internal static string JsonViewPrefsKey => "PlayerData.Viewer.JsonView." + PlayerSettings.productGUID;
 
         internal static ViewerPanel BuildInto(VisualElement root, PlayerDataViewerController controller, string initialRootPath)
@@ -120,8 +115,6 @@ namespace PlayerData.Unity.Editor
             controller.RefreshSessionTypes();
             root.Clear();
 
-            // リテラルのパスではなく検索で見つけています。パッケージが Assets/ の下にあるとき（このリポジトリです）も、
-            // UPM 経由で Packages/ から使うときも、どちらでも解決できるようにするためです。
             string[] styleGuids = AssetDatabase.FindAssets("PlayerDataViewerWindow t:StyleSheet");
             if (styleGuids.Length > 0)
                 root.styleSheets.Add(AssetDatabase.LoadAssetAtPath<StyleSheet>(AssetDatabase.GUIDToAssetPath(styleGuids[0])));
@@ -133,7 +126,6 @@ namespace PlayerData.Unity.Editor
 
             _rootMenu = new ToolbarMenu();
             _rootMenu.name = ViewerUI.RootMenuName;
-            // 長いカスタムパスが、ほかのツールバーのコントロールを見えないところへ押し出してしまわないようにします。
             _rootMenu.style.flexShrink = 1;
             _rootMenu.style.overflow = Overflow.Hidden;
             toolbar.Add(_rootMenu);
@@ -156,10 +148,7 @@ namespace PlayerData.Unity.Editor
             _searchField.RegisterValueChangedCallback(evt => OnSearchChanged(evt.newValue));
             toolbar.Add(_searchField);
 
-            // TwoPaneSplitView ではなく、素の flex の行と手作りのドラッグハンドルを使っています。コードで組み立てた
-            // エディターウィンドウでは、そのコントロールはサイズゼロの最初のレイアウトパスで、固定ペインを幅 0 に潰してしまい、
-            // ドラッガーでペインのサイズを変えられなくなってしまったためです。なので、分割は
-            // ここで明示的にレイアウトし、ドラッグも扱っています。
+            // TwoPaneSplitView は使わない。コードで組み立てたエディターウィンドウではサイズゼロの最初のレイアウトパスで固定ペインが幅 0 に潰れ、ドラッガーでサイズを変えられなくなったため
             VisualElement splitView = new VisualElement();
             splitView.name = ViewerUI.SplitViewName;
             splitView.style.flexGrow = 1;
@@ -173,14 +162,11 @@ namespace PlayerData.Unity.Editor
                 autoExpand = true,
             };
             _treeView.name = ViewerUI.TreeViewName;
-            // width ではなく flexBasis です。TreeView 自身のスタイルシートが flex-grow/flex-basis を設定していて、そちらのほうが
-            // flex の主軸ではインラインの width より優先されてしまいます（両方のペインがほぼ半々になってしまいます）。
+            // width ではなく flexBasis を使う。TreeView 自身のスタイルシートが flex の主軸ではインラインの width より優先されてしまうため
             _treeView.style.flexBasis = 260;
             _treeView.style.flexGrow = 0;
             _treeView.style.flexShrink = 0;
             _treeView.style.minWidth = 120;
-            // 行は、アイコン + 名前 + ステータスドットです。アイコンでノードの種類がわかり、ドットで
-            // ドキュメントの状態がひと目でわかります（ツールチップに状態のテキストが入っています）。
             _treeView.makeItem = static () =>
             {
                 VisualElement row = new VisualElement();
@@ -198,8 +184,6 @@ namespace PlayerData.Unity.Editor
                 dot.AddToClassList("playerdata-viewer__tree-dot");
                 row.Add(dot);
 
-                // フォルダーやファイルの行を右クリックすると、その場所を開けます。メニューは、行の userData から
-                // バインドされたノードを読みます（バインドのたびに更新されます）。
                 row.AddManipulator(new ContextualMenuManipulator(PopulateTreeContextMenu));
                 return row;
             };
@@ -229,7 +213,6 @@ namespace PlayerData.Unity.Editor
             _detailContent.style.display = DisplayStyle.None;
             detailPane.Add(_detailContent);
 
-            // ヘッダーの行です。ドキュメント名と、そのステータスバッジを並べて固定しています。
             VisualElement headerRow = new VisualElement();
             headerRow.AddToClassList("playerdata-viewer__detail-headerrow");
             _detailHeader = new Label();
@@ -257,7 +240,7 @@ namespace PlayerData.Unity.Editor
                 if (evt.newValue)
                     SetViewMode(json: false, persist: true);
                 else
-                    SyncViewToggles(); // 有効になっているトグルをクリックしても何もしません
+                    SyncViewToggles();
             });
             viewModeBar.Add(_fieldsToggle);
             _jsonToggle = new ToolbarToggle { text = ViewerDisplayNames.JsonTabLabel };
@@ -271,8 +254,6 @@ namespace PlayerData.Unity.Editor
             });
             viewModeBar.Add(_jsonToggle);
 
-            // Apply/Revert はこの上のバー（右寄せ）に置いてあります。長いドキュメントをスクロールしなくても
-            // 届くようにするためです。
             VisualElement viewModeSpacer = new VisualElement();
             viewModeSpacer.style.flexGrow = 1;
             viewModeBar.Add(viewModeSpacer);
@@ -303,14 +284,11 @@ namespace PlayerData.Unity.Editor
             _jsonScroll.Add(_jsonField);
             _detailContent.Add(_jsonScroll);
 
-            // コンテンツブロックの外に置いてあります。ペインが空のときでも、読み込みの失敗が見えるようにするためです。
             _errorBox = new HelpBox(string.Empty, HelpBoxMessageType.Error);
             _errorBox.name = ViewerUI.ErrorBoxName;
             _errorBox.style.display = DisplayStyle.None;
             detailPane.Add(_errorBox);
 
-            // 何も選ばれていない（エラーも出ていない）ときはペインを埋めて、白紙のまま放っておくのではなく、
-            // 案内が出るようにします。
             _emptyState = new VisualElement();
             _emptyState.name = ViewerUI.EmptyStateName;
             _emptyState.AddToClassList("playerdata-viewer__empty");
@@ -352,15 +330,10 @@ namespace PlayerData.Unity.Editor
 
         private void OnPlayModeStateChanged(PlayModeStateChange change)
         {
-            // Entered* のときだけです。Exiting* の間はシーンが撤収の途中ですし、レジストリはプレイモードを抜けるときに
-            // エントリを消す際に自分で Changed を上げます。
             if (change == PlayModeStateChange.EnteredPlayMode || change == PlayModeStateChange.EnteredEditMode)
                 Rescan();
         }
 
-        // 仕切りをドラッグするとツリーのサイズが変わり、詳細ペインが伸びて残りを受け持ちます。
-        // 見た目とホバー時のカーソルは PlayerDataViewerWindow.uss から来ます（インラインスタイルでは、組み込みの
-        // リサイズ用カーソルを設定できないためです）。
         private VisualElement BuildSplitDivider(VisualElement splitContainer)
         {
             VisualElement divider = new VisualElement();
@@ -381,7 +354,6 @@ namespace PlayerData.Unity.Editor
             {
                 if (!divider.HasPointerCapture(evt.pointerId))
                     return;
-                // 詳細ペインの minWidth（160）と仕切りそのもの（5）に届く状態を保ちます。
                 float max = Mathf.Max(120f, splitContainer.resolvedStyle.width - 165f);
                 _treeView.style.flexBasis = Mathf.Clamp(dragStartWidth + evt.position.x - dragStartX, 120f, max);
             });
@@ -406,9 +378,6 @@ namespace PlayerData.Unity.Editor
             Rescan();
         }
 
-        // ドロップダウンの表示面は、「今見ているのはどのフォルダーか」に、生のパスを見せずに答えます。
-        // よくあるケースではそうです。ゲーム自身のセーブフォルダーはわかりやすい言葉のラベルとして読め、
-        // それ以外ではパスそのものを表示します。ツールチップには、いつも解決済みのパスが入っています。
         private void UpdateRootMenu()
         {
             bool isDefault = string.Equals(NormalizePathForComparison(_rootPath), NormalizePathForComparison(Application.persistentDataPath), StringComparison.Ordinal);
@@ -420,19 +389,13 @@ namespace PlayerData.Unity.Editor
             _rootMenu.menu.AppendAction(ViewerDisplayNames.DefaultRootLabel, _ => SetRoot(Application.persistentDataPath, persist: true), isDefault ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
             if (!isDefault)
             {
-                // DropdownMenu は、項目名の中の '/' をサブメニューの区切りとして扱います。なので、
-                // 有効なカスタムパスは、1 つの項目のままになるよう、バックスラッシュで表示します。
-                _rootMenu.menu.AppendAction(
-                    _rootPath.Replace('/', '\\'),
-                    _ => { }, // すでに有効です。選んでも現在のルートのままです
-                    DropdownMenuAction.Status.Checked
-                );
+                // 有効なカスタムパスはバックスラッシュで表示する。DropdownMenu が項目名の中の '/' をサブメニューの区切りとして扱うため
+                _rootMenu.menu.AppendAction(_rootPath.Replace('/', '\\'), _ => { }, DropdownMenuAction.Status.Checked);
             }
 
             _rootMenu.menu.AppendAction(ViewerDisplayNames.ChooseFolderLabel, _ => OnChooseFolder(), DropdownMenuAction.Status.Normal);
         }
 
-        // スラッシュで統一し、末尾の区切りは付けません。もとの表記が違っても、同じフォルダーとして比べます。
         private static string NormalizePathForComparison(string path) => path.Replace('\\', '/').TrimEnd('/');
 
         private void OnSessionChanged()
@@ -451,9 +414,6 @@ namespace PlayerData.Unity.Editor
             _controller.Scan(_rootPath);
             _treeRoots = SaveTreeModel.Build(_rootPath, _controller.LoadScannedSaves(), CollectLiveSessions());
             RebuildTree();
-            // スキャンすると、すべてのセーブを読み直し（ライブビューも作り直し）ます。なので、表示中のドキュメントは
-            // 同一性で解決し直します。まだあれば、新しく読み込んで再表示し（未適用の編集は、ほかのノードを選んだときと
-            // 同じように破棄されます）、なければ、詳細は消えたままにします。
             ClearDetail();
             if (previous is not null && TryFindSameDocument(_visibleItems, previous, out SaveTreeNode match))
             {
@@ -462,7 +422,6 @@ namespace PlayerData.Unity.Editor
             }
         }
 
-        // ツリーの id ではなく、同一性で見ます。id は位置によるものなので、セーブが現れたり消えたりするとずれてしまいます。
         private static bool TryFindSameDocument(IEnumerable<TreeViewItemData<SaveTreeNode>> items, SaveTreeNode previous, out SaveTreeNode match)
         {
             foreach (TreeViewItemData<SaveTreeNode> item in items)
@@ -490,8 +449,6 @@ namespace PlayerData.Unity.Editor
             return string.Equals(left.SessionName, right.SessionName, StringComparison.Ordinal) && string.Equals(left.StorageKey, right.StorageKey, StringComparison.Ordinal) && string.Equals(left.PropertyName, right.PropertyName, StringComparison.Ordinal);
         }
 
-        // レジストリからライブビューを作り直します。セッションの表示名がツリーの検索キーなので、
-        // 重複したときはインデックスの suffix を付けます（セッションのドロップダウンと同じルールです）。
         private IReadOnlyList<SaveTreeLiveSession> CollectLiveSessions()
         {
             DisposeLiveViews();
@@ -544,8 +501,6 @@ namespace PlayerData.Unity.Editor
             _treeView.Rebuild();
         }
 
-        // フィルターは、表示名の部分一致でドキュメントのリーフに一致します。一致したものの祖先は
-        // すべて見えるままにして、リーフが文脈を失わないようにします。
         private bool TryBuildItem(SaveTreeNode node, out TreeViewItemData<SaveTreeNode> item)
         {
             List<TreeViewItemData<SaveTreeNode>> children = new List<TreeViewItemData<SaveTreeNode>>();
@@ -567,8 +522,6 @@ namespace PlayerData.Unity.Editor
             return keep;
         }
 
-        // ---- 詳細ペイン ----
-
         private void OnTreeSelectionChanged(IEnumerable<object> selection)
         {
             SaveTreeNode? node = null;
@@ -581,9 +534,6 @@ namespace PlayerData.Unity.Editor
             ShowNode(node);
         }
 
-        // 選択を変えると、未適用の編集はわざと破棄されます。この UI には確認ダイアログがなく、そのルールは
-        // 次のテストで固定されています。
-        // SwitchingDocumentSelection_DiscardsUnappliedEdits_ByDesign.
         private void ShowNode(SaveTreeNode? node)
         {
             ClearDetail();
@@ -638,8 +588,6 @@ namespace PlayerData.Unity.Editor
             _editable = view.CanEdit;
             _isCollection = entry.Descriptor?.IsCollection == true;
             _payloadType = entry.Descriptor?.PayloadType;
-            // コレクションの entity の T（各エントリの値の型）です。ペイロードそのものは ConcurrentDictionary の
-            // ラッパーで、コレクションの Fields 画面がリフレクションで見ることはありません。
             _entityType = entry.Descriptor?.DocumentType;
             _keyType = entry.Descriptor?.KeyType;
 
@@ -692,8 +640,6 @@ namespace PlayerData.Unity.Editor
 
             ShowDetailContent();
             _detailHeader.text = $"{descriptor.PropertyName} ({node.SessionName})";
-            // ライブのドキュメントには、ディスク上の DocumentState がありません。ライブの往復のガードは、ディスク側のペインが
-            // 使うのと同じ 2 つの状態（と色）に対応付けます。
             SetStatusBadge(editable ? DocumentState.Editable : DocumentState.ReadOnlyRoundTrip, editBlockReason ?? jsonError ?? string.Empty);
             _detailPathLabel.text = SaveTreeModel.PlayingNowLabel;
 
@@ -712,8 +658,6 @@ namespace PlayerData.Unity.Editor
             PresentDocument(json, jsonError, fieldsBlockReason);
         }
 
-        // ディスクとライブの、データを入れる経路に共通する最後の部分です。JSON フィールドに入力し、Fields の
-        // ガードを適用して、好みのビューモードに戻します。
         private void PresentDocument(string? json, string? jsonError, string? fieldsBlockReason)
         {
             _originalJson = json;
@@ -736,8 +680,6 @@ namespace PlayerData.Unity.Editor
                 ShowError($"Could not show values: {jsonError}");
         }
 
-        // Fields には、解決済みのスキーマと、表示できる JSON ペイロードと、バイト列を保持する JSON の往復が必要です。
-        // それ以外は JSON ビューだけになります（Editable でない限り読み取り専用です）。
         private static string? FieldsBlockReason(DocumentEntry entry, DocumentView view, string stateReason)
         {
             if (entry.Descriptor is null)
@@ -769,8 +711,6 @@ namespace PlayerData.Unity.Editor
 
             if (json)
             {
-                // Fields → JSON：共有の作業用コピーをテキストフィールドへシリアライズするので、
-                // 切り替えの途中で編集したものが失われることはありません。
                 if (_fields is not null)
                     _jsonField.SetValueWithoutNotify(_fields.ToJson());
                 ClearFieldsSurface();
@@ -779,8 +719,6 @@ namespace PlayerData.Unity.Editor
             }
             else
             {
-                // JSON → Fields：テキストをモデルへパースし直します。エラーが出たら JSON のままにして、
-                // エラーを表示します（静かにフォールバックはしません）。
                 if (!TryBuildFieldsSurface(_jsonField.value))
                 {
                     SyncViewToggles();
@@ -800,9 +738,6 @@ namespace PlayerData.Unity.Editor
         {
             ClearFieldsSurface();
 
-            // コレクションは、エントリごとにその entity の T をリフレクションで見ます。単一ドキュメントは、そのペイロードの
-            // 型を見ます。どちらも解決済みの型が必要です。型がないのに Fields のトグルに届いてしまったということは本来ないはずなので、
-            // これは防御的なガードです。
             Type? surfaceType = _isCollection ? _entityType : _payloadType;
             if (surfaceType is null)
                 return false;
@@ -869,8 +804,6 @@ namespace PlayerData.Unity.Editor
             if (applied)
             {
                 HideError();
-                // ディスクの場合：ApplyJson がセーブを読み直しました。ライブの場合：セッションがその場で変更されました。
-                // データを入れ直すことで、対象が今実際に持っている状態を表示します。
                 PopulateDetail();
             }
             else
@@ -885,7 +818,6 @@ namespace PlayerData.Unity.Editor
                 return;
 
             HideError();
-            // ライブのドキュメントは、ライブのスナップショットを読み直して revert します。ディスクのドキュメントは、ディスクから読み直します。
             if (_selectedNode.Kind != SaveTreeNodeKind.LiveDocument)
                 _controller.Reload();
             PopulateDetail();
@@ -902,11 +834,6 @@ namespace PlayerData.Unity.Editor
             _revertButton.SetEnabled(dirty);
         }
 
-        // 「元の内容から変わったか」は、正規化した（パースして、コンパクトに再シリアライズした）JSON で比べます。
-        // コンバーターの出力、フィールドエディターの作業用コピー、手で打ったテキストの間の書式のずれが、編集として数えられないようにするためです。
-        // パースできない入力済み JSON は dirty として数えます（Apply でパースエラーが出ます）。無効なフィールドの値も同様です
-        // （そこから抜け出すために Revert が使えるままでないといけません）。
-        //
         private bool IsDirty()
         {
             if (_originalJson is null)
@@ -981,9 +908,6 @@ namespace PlayerData.Unity.Editor
             _errorBox.style.display = DisplayStyle.None;
         }
 
-        // ツリーの行の右クリックメニューです。ディスクのノードのフォルダーを OS のファイルブラウザー
-        // （Explorer / Finder / ファイルマネージャー）で表示し、ドキュメントについては、そのファイルをデフォルトのアプリで開きます。
-        // グループとライブのノードにはディスクの裏付けがないので、項目は出しません。
         private static void PopulateTreeContextMenu(ContextualMenuPopulateEvent evt)
         {
             VisualElement? element = evt.target as VisualElement;
@@ -1006,12 +930,8 @@ namespace PlayerData.Unity.Editor
             }
         }
 
-        // ノードについて表示すべきディスク上のフォルダーです。ディスク上の場所がないノード
-        // （グループとライブのセッション／ドキュメント）では null です。
         internal static string? RevealableDirectory(SaveTreeNode node) => node?.Location?.Directory;
 
-        // ディスクのドキュメント自身のファイルです。ディスクのドキュメントでないものは null です。パスは
-        // DirectorySaveBackend のレイアウトに従うので、名前が書き込まれたものと合います。
         internal static string? DocumentFilePath(SaveTreeNode node)
         {
             if (node is null || node.Kind != SaveTreeNodeKind.Document || node.Location is null || string.IsNullOrEmpty(node.StorageKey))
@@ -1020,15 +940,12 @@ namespace PlayerData.Unity.Editor
             return DirectorySaveBackend.DocumentFilePath(node.Location.Directory, node.StorageKey!);
         }
 
-        // ドキュメントの詳細を表示し、空状態のプレースホルダーを取り下げます。
         private void ShowDetailContent()
         {
             _detailContent.style.display = DisplayStyle.Flex;
             _emptyState.style.display = DisplayStyle.None;
         }
 
-        // 共有のステータスパレットから、ステータスバッジとカードの左側のアクセントを塗ります。ドキュメントの
-        // 状態が、ツリーの中のドットと同じようにここでも読めるようにするためです。
         private void SetStatusBadge(DocumentState state, string tooltip)
         {
             Color accent = ViewerStatusVisuals.AccentColor(state);
@@ -1068,10 +985,6 @@ namespace PlayerData.Unity.Editor
             icon.style.backgroundImage = new StyleBackground(texture);
         }
 
-        // ドットが付くのは、注意が必要な状態だけです。健全な Editable のドキュメントは静かにしておいて、
-        // もう一度見るべきものが目立つようにします。ライブのリーフには「live」のドットが付きます（そのディスク上の状態は、
-        // 開くまで定まりません）。ドットのツールチップが状態を説明するので、ホバーすれば
-        // 「このドキュメントはどうなっているの？」に答えられます。
         private static void BindTreeDot(VisualElement dot, SaveTreeNode node)
         {
             if (node.Kind == SaveTreeNodeKind.Document && node.State.HasValue && node.State.Value != DocumentState.Editable)
@@ -1094,8 +1007,6 @@ namespace PlayerData.Unity.Editor
             }
         }
 
-        // 短い状態ラベルと、そのわかりやすい説明です。たとえば、
-        // "View only — This value can't be edited safely in the viewer."
         private static string DotTooltip(DocumentState state)
         {
             string label = ViewerDisplayNames.StateLabel(state);
@@ -1117,15 +1028,11 @@ namespace PlayerData.Unity.Editor
                     iconName = "TextAsset Icon";
                     break;
                 default:
-                    return null; // グループの行は、foldout の矢印だけに頼ります。
+                    return null;
             }
 
             return EditorGUIUtility.IconContent(iconName)?.image as Texture2D;
         }
-
-        // ---- テスト用の入口 ----
-        // 切り離された要素（パネルがないもの）は ChangeEvent/ClickEvent を送らないので、EditMode テストでは、
-        // コントロールにつながっているのと同じハンドラーを直接動かします。
 
         internal IReadOnlyList<TreeViewItemData<SaveTreeNode>> VisibleTreeItemsForTests => _visibleItems;
 
@@ -1135,8 +1042,6 @@ namespace PlayerData.Unity.Editor
             OnSessionChanged();
         }
 
-        // ドロップダウンに出ていないセッションを選びます（セッションの一覧から除外された、テスト専用のフィクスチャなどです）。
-        // ドロップダウンを経由せずに、OnSessionChanged を再現します。
         internal void SelectSessionByTypeForTests(Type sessionType)
         {
             _controller.SelectSession(sessionType);
@@ -1159,8 +1064,6 @@ namespace PlayerData.Unity.Editor
 
         internal void SetJsonTextForTests(string json)
         {
-            // ランタイムの経路を再現しています（入力すると変更イベントが上がり、UpdateApplyState へ進みます）。
-            // 付いていないパネルではイベントが確実には送られないので、更新は直接行います。
             _jsonField.SetValueWithoutNotify(json);
             UpdateApplyState();
         }

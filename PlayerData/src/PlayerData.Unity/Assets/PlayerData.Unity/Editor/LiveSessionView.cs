@@ -29,12 +29,6 @@ namespace PlayerData.Unity.Editor
         public Type? KeyType { get; }
     }
 
-    /// <summary>
-    /// ライブの ISaveSession インスタンス 1 件に対する、UI に依存しないアダプターです。生成された
-    /// IDoc&lt;&gt;/IBag&lt;,&gt; プロパティを列挙し、値を整えた JSON として読み、JSON の編集は
-    /// ランタイム API（Replace/Set/Upsert/Remove）を通してだけ適用します。なので、ゲーム側では
-    /// 既存の Changed の購読を通して編集に気づけます。entity のメンバーを直接書くことは決してしません。
-    /// </summary>
     public sealed class LiveSessionView : IDisposable
     {
         private readonly ISaveSession _session;
@@ -90,15 +84,8 @@ namespace PlayerData.Unity.Editor
 
         public IReadOnlyList<LiveDocumentDescriptor> Documents => _documents;
 
-        // ---- ドキュメント全体（単一とコレクション） ----
-
         public string GetJson(string propertyName) => GetHandle(propertyName).GetJson();
 
-        /// <summary>
-        /// 編集できるかどうかのガードです。現在の値が、バイト列 → JSON → バイト列と変換しても無損失で残らないといけません。
-        /// ディスク上のビューワーと同じ考え方です。false のとき、そのドキュメントは表示だけになり、
-        /// <paramref name="failureReason"/> にその理由が入ります。
-        /// </summary>
         public bool CanEdit(string propertyName, out string? failureReason) => GetHandle(propertyName).CanEdit(out failureReason);
 
         public bool ApplyJson(string propertyName, string json, out string? error)
@@ -121,15 +108,10 @@ namespace PlayerData.Unity.Editor
             }
             catch (Exception ex)
             {
-                // デシリアライズは Replace の前に動くので、単一ドキュメントでここで失敗しても、そのドキュメントが
-                // 変更されることはありません。コレクションの差分は、キーが合わないところで途中で止まることがあります。
-                // 呼び出し側では、スナップショットを読み直して実際の状態を表示します。
                 error = ex.Message;
                 return false;
             }
         }
-
-        // ---- コレクション ----
 
         public IReadOnlyList<object> GetEntryKeys(string propertyName) => GetCollection(propertyName).GetEntryKeys();
 
@@ -149,7 +131,6 @@ namespace PlayerData.Unity.Editor
             }
             catch (Exception ex)
             {
-                // Set は辞書に触る前にキーを検証するので、何も変更されていません。
                 error = ex.Message;
                 return false;
             }
@@ -176,12 +157,6 @@ namespace PlayerData.Unity.Editor
 
         public bool RemoveEntry(string propertyName, object key) => GetCollection(propertyName).RemoveEntry(key);
 
-        // ---- 変更フラグ ----
-
-        /// <summary>
-        /// 前回の呼び出し以降、購読しているドキュメント、bag、セッションのどれかのイベントが発火したら true です。
-        /// UI の更新を間引くためのものです。イベントごとに再描画するのではなく、これをポーリングしてください。
-        /// </summary>
         public bool ConsumeChangeFlag() => Interlocked.Exchange(ref _changeFlag, 0) != 0;
 
         public void Dispose()
@@ -201,9 +176,6 @@ namespace PlayerData.Unity.Editor
 
         private void OnSessionDirtyChanged(bool dirty) => SetChangeFlag();
 
-        // ジェネリックなハンドルクラスがあるおかげで、Value/Replace/Set/Upsert/
-        // Remove と Changed イベント（デリゲート型がジェネリックです）に、静的に型付けされた形でアクセスできます。リフレクションが
-        // 必要なのは、この構築のステップだけです。
         private static Handle CreateHandle(Type handleType, ISaveSession session, PropertyInfo property, Action notify)
         {
             object store = property.GetValue(session);
@@ -321,9 +293,6 @@ namespace PlayerData.Unity.Editor
 
             public override void ApplyJson(string json)
             {
-                // まず全体をパースして、JSON エラーでは何も変更されないようにします。Set（Upsert ではなく）を使うので、JSON の
-                // キーがペイロードの [PlayerDataKey] メンバーと食い違うときは、違うキーの下に静かに入ってしまうのではなく、
-                // はっきり失敗します。
                 Dictionary<TKey, T>? desired = (Dictionary<TKey, T>?)MemoryPackJsonConverter.ObjectFromJson(json, typeof(Dictionary<TKey, T>));
                 if (desired is null)
                     throw new InvalidOperationException("The JSON must be an object with one entry per key.");

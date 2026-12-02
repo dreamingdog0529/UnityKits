@@ -9,9 +9,6 @@ using UnityEngine.UIElements;
 
 namespace PlayerData.Unity.Editor.Tests
 {
-    // 2ペインのビューアでのライブセッションです。登録するとツリーに "Playing now" グループが現れて、
-    // ライブドキュメントの葉からは同じ詳細ペインが開き、Apply は LiveSessionView を通して
-    // 動いているセッションへ流れます。登録を解除すると、ツリーとペインの両方がクリアされます。
     public sealed class PlayerDataViewerLiveModeTests
     {
         private string _root = null!;
@@ -40,8 +37,6 @@ namespace PlayerData.Unity.Editor.Tests
                 Directory.Delete(_root, recursive: true);
         }
 
-        // ---- 要素へのアクセス ----
-
         private VisualElement DetailContent => _rootElement.Q<VisualElement>(ViewerUI.DetailContentName);
         private Label Header => _rootElement.Q<Label>(ViewerUI.DetailHeaderName);
         private Label StateLabel => _rootElement.Q<Label>(ViewerUI.DetailStateLabelName);
@@ -52,8 +47,6 @@ namespace PlayerData.Unity.Editor.Tests
         private HelpBox ErrorBox => _rootElement.Q<HelpBox>(ViewerUI.ErrorBoxName);
 
         private static bool IsShown(VisualElement element) => element.style.display.value == DisplayStyle.Flex;
-
-        // ---- ツリーへのアクセス ----
 
         private static void Flatten(IEnumerable<TreeViewItemData<SaveTreeNode>> items, List<SaveTreeNode> into)
         {
@@ -96,8 +89,6 @@ namespace PlayerData.Unity.Editor.Tests
             return node;
         }
 
-        // ---- ツリーとの統合 ----
-
         [Test]
         public void Register_ShowsPlayingNowGroup_WithSessionAndDocumentLeaves()
         {
@@ -138,8 +129,6 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(ApplyButton.enabledSelf, Is.False);
         }
 
-        // ---- 詳細ペイン ----
-
         [Test]
         public void SelectLiveDocument_ShowsHeaderStateAndValues()
         {
@@ -172,7 +161,6 @@ namespace PlayerData.Unity.Editor.Tests
 
                 Assert.That(IsShown(ErrorBox), Is.False, ErrorBox.text);
                 Assert.That(_session.Stats.Value.Hp, Is.EqualTo(42));
-                // Apply のあと、ペインはライブのスナップショットから再び入力されています。
                 Assert.That(JsonField.value, Does.Contain("\"Hp\": 42"));
             }
         }
@@ -211,8 +199,6 @@ namespace PlayerData.Unity.Editor.Tests
                 Assert.That(_session.Stats.Value.Hp, Is.EqualTo(5));
             }
         }
-
-        // ---- コレクション ----
 
         [Test]
         public void LiveCollection_FieldsView_ShowsOneSubFormPerEntry()
@@ -300,7 +286,6 @@ namespace PlayerData.Unity.Editor.Tests
                 Assert.That(IsShown(ErrorBox), Is.False, ErrorBox.text);
                 Assert.That(_session.Items.Snapshot["potion"].Count, Is.EqualTo(9));
                 Assert.That(_session.Items.Snapshot["elixir"].Count, Is.EqualTo(1));
-                // 往復の確認です。ペインは、適用済みのスナップショットを読み直しています。
                 Assert.That(JsonField.value, Does.Contain("elixir"));
             }
         }

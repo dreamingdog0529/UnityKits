@@ -55,13 +55,7 @@ namespace PlayerData.Unity.Editor
         public bool IsValid { get; internal set; } = true;
     }
 
-    /// <summary>
-    /// Fields タブの裏側にある、UI に依存しない作業用コピーです。編集では、ドキュメントの現在の JSON から読み込んだ JObject を
-    /// 書き換えます。<see cref="ToJson"/> が、既存の Apply パイプライン向けのペイロードを作ります。
-    /// JSON を経由する（リフレクションで直接書くのではなく）ことで、records や init-only のメンバーを
-    /// まるごと避けられますし、最後のデシリアライズは MissingMemberHandling で守られたままになります。
-    /// メンバーの選択は、MemoryPackJsonConverter のコントラクトリゾルバーに一本化しています。
-    /// </summary>
+    // 編集は JSON を経由する。リフレクションで直接書く形では records や init-only のメンバーを避けられず、最後のデシリアライズを MissingMemberHandling で守れなくなるため
     public sealed class FieldEditorModel
     {
         public const string JsonOnlyHint = ViewerDisplayNames.JsonOnlyHint;
@@ -93,7 +87,6 @@ namespace PlayerData.Unity.Editor
                 throw new ArgumentNullException(nameof(documentType));
 
             JObject root;
-            // DateParseHandling.None は MemoryPackJsonConverter に合わせています。日付っぽく見える文字列は、文字列のままにします。
             using (JsonTextReader reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None })
                 root = JObject.Load(reader);
             return new FieldEditorModel(root, documentType);
@@ -141,8 +134,6 @@ namespace PlayerData.Unity.Editor
         {
             FieldRow row = RequireRow(memberName, FieldEditorKind.Enum);
             object value = Enum.Parse(row.MemberType, valueName);
-            // デフォルトのシリアライザーで FromObject すると、もとの数値が書かれます。これは、
-            // MemoryPackJsonConverter が enum をシリアライズする方法に合わせています（その設定には StringEnumConverter は入っていません）。
             _root[memberName] = JToken.FromObject(value);
             _dirty = true;
         }
@@ -173,7 +164,7 @@ namespace PlayerData.Unity.Editor
                     string current = EnumNameFromToken(type, token);
                     List<string> choices = new List<string>(Enum.GetNames(type));
                     if (!choices.Contains(current))
-                        choices.Insert(0, current); // 保存されていた値が未定義です。構築で例外にならないよう、選べるままにしておきます
+                        choices.Insert(0, current); // 保存されていた値が未定義でも、構築で例外にならないよう選べるままにしておく
                     return new FieldRow(name, type, kind, current, initialBool: false, choices, current, hint: null);
                 }
                 default:
@@ -193,8 +184,6 @@ namespace PlayerData.Unity.Editor
                 return FieldEditorKind.Enum;
             if (IsSupportedNumber(type))
                 return FieldEditorKind.Number;
-            // それ以外（入れ子のオブジェクト、コレクション、DateTime、nullable な struct など）は、
-            // 読み取り専用のプレビューにして、JSON タブで編集してもらいます。
             return FieldEditorKind.ReadOnly;
         }
 
@@ -326,13 +315,6 @@ namespace PlayerData.Unity.Editor
         }
     }
 
-    /// <summary>
-    /// ドキュメント 1 件分の Fields タブの編集画面です。UIElements のルートと、作業用コピーに対する
-    /// 操作（ビューワーがシリアライズしたり、Apply をガードしたり、編集を検出したりするのに必要なもの）を合わせたものです。単一ドキュメント
-    /// （<see cref="FieldEditorView"/>）とコレクションドキュメント
-    /// （<see cref="CollectionFieldsEditor"/>）がそれぞれ実装を用意するので、パネル側では
-    /// どちらも同じように扱えます。
-    /// </summary>
     internal interface IFieldsEditor
     {
         VisualElement Root { get; }
@@ -344,11 +326,6 @@ namespace PlayerData.Unity.Editor
         event Action Changed;
     }
 
-    /// <summary>
-    /// <see cref="FieldEditorModel"/> 向けの UIElements の行を作り、コントロールの編集をモデルへ
-    /// 流し込みます。編集のたびに <see cref="Changed"/> を上げるので、ホスト側では Apply のガード
-    /// （<see cref="FieldEditorModel.HasInvalid"/>）を見直せます。
-    /// </summary>
     internal sealed class FieldEditorView : IFieldsEditor
     {
         internal const string InvalidClassName = "playerdata-field-invalid";
@@ -380,10 +357,6 @@ namespace PlayerData.Unity.Editor
         internal static string FieldName(string memberName) => "field-" + memberName;
 
         internal static string HintName(string memberName) => "field-" + memberName + "-hint";
-
-        // ---- テスト用の入口 ----
-        // 切り離された要素（パネルがないもの）は ChangeEvent を送らないので、EditMode テストでは、コントロールに
-        // つながっているのと同じハンドラーを直接動かします。
 
         internal void SetTextForTests(string memberName, string text) => RequireSetter(_textSetters, memberName)(text);
 
@@ -532,16 +505,6 @@ namespace PlayerData.Unity.Editor
         }
     }
 
-    /// <summary>
-    /// コレクションドキュメント向けの Fields タブの画面です。エントリごとにサブフォームを 1 つずつ置き、各エントリの entity には
-    /// <see cref="FieldEditorModel"/>/<see cref="FieldEditorView"/> を再利用します。そこに Inspector 風の追加と削除も付けています。
-    /// エントリのキーは、entity の [PlayerDataKey] メンバーの値です
-    /// （ランタイムの bag もキーにしている、唯一の正の情報です）。なので、そのメンバーを編集すると
-    /// エントリの名前が変わり、別に持ったキーがずれてしまうこともありません。<see cref="ToJson"/> はエントリを、
-    /// JSON タブや Apply パイプラインが扱うのと同じ {key: entity} の JSON に組み直します。ですので、
-    /// ここでの編集は、JSON ビューでの編集とバイト単位で同じになります。キーが重複したときは印を付けて、
-    /// <see cref="HasInvalid"/> 経由で Apply を止めます。
-    /// </summary>
     internal sealed class CollectionFieldsEditor : IFieldsEditor
     {
         internal const string EmptyLabelName = "collection-empty";
@@ -549,7 +512,6 @@ namespace PlayerData.Unity.Editor
         internal const string RemoveButtonName = "collection-remove";
         internal const string DuplicateWarningName = "collection-dup-warning";
 
-        // 各エントリのフィールドを、そのキーの見出しの下にインデントして、グループがひと目でわかるようにしています。
         private const int EntryIndent = 12;
         private const string DefaultNewStringKey = "newEntry";
 
@@ -575,8 +537,6 @@ namespace PlayerData.Unity.Editor
             _defaultEntityJson = TryBuildDefaultEntityJson(entityType);
 
             JObject dictionary;
-            // DateParseHandling.None は FieldEditorModel と MemoryPackJsonConverter に合わせています。日付っぽく
-            // 見える文字列は文字列のままにし、手を入れていないエントリがそのまま往復できるようにします。
             using (JsonTextReader reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None })
                 dictionary = JObject.Load(reader);
 
@@ -600,8 +560,6 @@ namespace PlayerData.Unity.Editor
             _addButton.name = AddButtonName;
             if (_defaultEntityJson is null)
             {
-                // 構築できない entity には、追加するためのテンプレートがありません。ボタンは見えるままにしておきますが、
-                // 無効にしておき、エントリの追加は JSON タブからしてもらいます。
                 _addButton.SetEnabled(false);
                 _addButton.tooltip = $"Cannot create a default {ViewerDisplayNames.ShortTypeName(entityType)}.";
             }
@@ -636,9 +594,6 @@ namespace PlayerData.Unity.Editor
             JObject root = new JObject();
             foreach (Entry entry in _entries)
             {
-                // 編集できるエントリは、そのモデルを通して再シリアライズし、現在のキーメンバーの値でキー付けします。
-                // オブジェクトでないエントリ（フィールドフォームの裏付けにはならないもの）は、そのまま往復させます。
-                // キーが重複するとここでは上書きされてしまいますが、問題になる前に HasInvalid が Apply を止めます。
                 if (entry.Model is not null)
                     root[entry.DerivedKey] = JToken.Parse(entry.Model.ToJson());
                 else
@@ -649,8 +604,6 @@ namespace PlayerData.Unity.Editor
         }
 
         internal static string EntrySectionName(string key) => "collection-entry-" + key;
-
-        // ---- テスト用の入口 ----
 
         internal IReadOnlyList<string> EntryKeysForTests
         {
@@ -718,8 +671,6 @@ namespace PlayerData.Unity.Editor
             headerRow.Add(spacer);
 
             Entry entry;
-            // フィールドフォームの裏付けになれるのは、オブジェクトのエントリだけです。null やスカラーのエントリ（珍しいですが、JSON には
-            // 何でも入り得ます）は、読み取り専用のプレビューとして出し、そのまま往復させます。
             if (!(value is JObject entityJson))
             {
                 section.Add(headerRow);
@@ -774,14 +725,10 @@ namespace PlayerData.Unity.Editor
 
         private void OnEntryChanged()
         {
-            // キーメンバーを編集するとエントリの名前が変わり、重複が生じたり解消したりするので、キーは
-            // 編集のたびに計算し直してから、ホスト側が Apply のガードを見直します。
             RecomputeKeys();
             RaiseChanged();
         }
 
-        // すべてのエントリのキーを導き直し、見出しを更新して、重複したキーに印を付けます。編集のたびに動くので、軽く
-        // 保っています（エントリに対する線形処理です）。コレクションは小さい前提です。
         private void RecomputeKeys()
         {
             Dictionary<string, int> counts = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -813,9 +760,6 @@ namespace PlayerData.Unity.Editor
             return string.Empty;
         }
 
-        // 新しいエントリのキーメンバーには、まだ使われていない値を種として入れます。続けて追加しても、
-        // 1 つの重複キーに積み重なってしまわないためです。文字列のキーは「newEntry」から数え上げ、数値のキーは
-        // 最大値 + 1 にします。それ以外の型のキーはテンプレートのデフォルトのままにして、重複の警告に頼ります。
         private void AssignUniqueKey(JObject entityJson)
         {
             if (_keyMemberName is null)
@@ -866,9 +810,6 @@ namespace PlayerData.Unity.Editor
             }
         }
 
-        // entity の [PlayerDataKey] メンバーの JSON プロパティ名を解決します。
-        // MemoryPackJsonConverter と FieldEditorModel が使うコントラクトに合わせています。決められないときは null で、
-        // キーの導出と追加が無効になります（その場合、エントリは元のキーのままです）。
         private static string? ResolveKeyMemberJsonName(Type entityType)
         {
             const BindingFlags declaredInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
@@ -907,10 +848,7 @@ namespace PlayerData.Unity.Editor
                         return property.PropertyName ?? memberName;
                 }
             }
-            catch (Exception)
-            {
-                // そのままメンバー名へフォールスルーします。コントラクトは、どのみちメンバー名をそのまま写したものです。
-            }
+            catch (Exception) { }
 
             return memberName;
         }

@@ -13,10 +13,6 @@ namespace PlayerData.Unity.Editor
         LiveDocument,
     }
 
-    /// <summary>
-    /// ビューワーのセーブツリーのノード 1 件です。純粋なデータで、UIToolkit の型は入っていません。なので EditMode テストでは、
-    /// ウィンドウなしで構造全体を確認できます。
-    /// </summary>
     public sealed class SaveTreeNode
     {
         internal SaveTreeNode(int id, string displayName, SaveTreeNodeKind kind, IReadOnlyList<SaveTreeNode> children, SaveLocation? location, string? storageKey, string? sessionName, string? propertyName, DocumentState? state = null)
@@ -32,7 +28,6 @@ namespace PlayerData.Unity.Editor
             State = state;
         }
 
-        /// <summary>1 回の Build の結果の中では一意です。入力が同じなら、ビルドをまたいでも安定しています。</summary>
         public int Id { get; }
 
         public string DisplayName { get; }
@@ -67,10 +62,6 @@ namespace PlayerData.Unity.Editor
         public IReadOnlyList<LiveDocumentDescriptor> Documents { get; }
     }
 
-    /// <summary>
-    /// ディスクのスキャン結果とライブセッションを、ビューワーのツリーに対応付けます。ルートのグループ → セーブ /
-    /// セッション → ドキュメントのリーフ、という形です。純粋で同期的なので、テストでは UI なしで動かせます。
-    /// </summary>
     public static class SaveTreeModel
     {
         public const string PlayingNowLabel = "Playing now";
@@ -110,20 +101,7 @@ namespace PlayerData.Unity.Editor
             List<SaveTreeNode> documents = new List<SaveTreeNode>(save.Documents.Count);
             foreach (DocumentEntry entry in save.Documents)
             {
-                documents.Add(
-                    new SaveTreeNode(
-                        nextId++,
-                        // 名前だけにします。状態はラベルのテキストではなく、行のステータスドットから読むようになったためです。
-                        ViewerDisplayNames.DocumentDisplayName(entry.StorageKey, entry.Descriptor?.PropertyName, entry.Descriptor?.DocumentType.Name),
-                        SaveTreeNodeKind.Document,
-                        Array.Empty<SaveTreeNode>(),
-                        save.Location,
-                        entry.StorageKey,
-                        sessionName: null,
-                        propertyName: null,
-                        entry.State
-                    )
-                );
+                documents.Add(new SaveTreeNode(nextId++, ViewerDisplayNames.DocumentDisplayName(entry.StorageKey, entry.Descriptor?.PropertyName, entry.Descriptor?.DocumentType.Name), SaveTreeNodeKind.Document, Array.Empty<SaveTreeNode>(), save.Location, entry.StorageKey, sessionName: null, propertyName: null, entry.State));
             }
 
             return new SaveTreeNode(nextId++, SaveDisplayName(rootDirectory, save.Location), SaveTreeNodeKind.Save, documents, save.Location, storageKey: null, sessionName: null, propertyName: null);
@@ -151,8 +129,6 @@ namespace PlayerData.Unity.Editor
             if (directory.StartsWith(prefix, StringComparison.Ordinal))
                 return directory.Substring(prefix.Length);
 
-            // スキャンしたルートの外にある場所は、呼び出し側のバグです。フルパスを表示することで、相対パスを
-            // でっち上げるのではなく、不一致が見えるようにします。
             return directory;
         }
 

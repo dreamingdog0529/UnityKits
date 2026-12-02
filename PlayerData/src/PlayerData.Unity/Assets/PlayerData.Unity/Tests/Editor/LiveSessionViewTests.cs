@@ -211,7 +211,6 @@ namespace PlayerData.Unity.Editor.Tests
 
                 Assert.That(canEdit, Is.False);
                 Assert.That(reason, Is.Not.Null.And.Not.Empty);
-                // 編集がゲートで止められているときでも、閲覧はそのままできます。
                 Assert.That(view.GetJson("Plain"), Does.Contain("Value"));
 
                 SamplePlainDoc before = gate.Plain.Value;
@@ -256,8 +255,6 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(_view.ConsumeChangeFlag(), Is.False);
         }
 
-        // MemoryPack でシリアライズできない型のドキュメントを持つ、手書きの ISaveSession です。
-        // 生成されるセッション（常時 MemoryPackable です）では試せない、ライブ編集の可否のゲートを試すためのものです。
         private sealed class GateSession : ISaveSession
         {
             private readonly SaveSession _inner;

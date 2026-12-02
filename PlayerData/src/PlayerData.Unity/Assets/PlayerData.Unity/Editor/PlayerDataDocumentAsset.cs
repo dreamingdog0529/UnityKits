@@ -4,11 +4,6 @@ using UnityEngine;
 
 namespace PlayerData.Unity.Editor
 {
-    /// <summary>
-    /// PlayerData ドキュメント 1 件分のための、エディター専用のフィクスチャです。Project アセットとして置いてあるので、
-    /// プランナーや QA の方が Core のバイナリに触らなくても、Inspector でサンプルのペイロードを作れます。
-    /// ランタイムのゲームコードからこの型を読み込まないでください（Editor アセンブリの中にあります）。
-    /// </summary>
     [CreateAssetMenu(fileName = "PlayerData Document", menuName = "PlayerData/Document Asset", order = 0)]
     public sealed class PlayerDataDocumentAsset : ScriptableObject
     {

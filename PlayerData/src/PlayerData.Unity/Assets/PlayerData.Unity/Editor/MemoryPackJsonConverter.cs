@@ -8,27 +8,16 @@ using Newtonsoft.Json.Serialization;
 
 namespace PlayerData.Unity.Editor
 {
-    /// <summary>
-    /// MemoryPack のドキュメントのペイロードと、編集できる JSON とを相互に変換します。
-    /// JSON はあくまで編集用の姿で、保存形式は MemoryPack のバイト列のままです。
-    /// 呼び出し側では、編集を <see cref="CanRoundTrip"/> でガードしてください。JSON では
-    /// 無損失に表せないドキュメントを、決して書き戻さないためです。
-    /// </summary>
     public static class MemoryPackJsonConverter
     {
-        // 共有インスタンスです。DefaultContractResolver はインスタンスごとにコントラクトをキャッシュしますし、
-        // 下の ResolveObjectContract では、まったく同じメンバー選択ルールを見ないといけないためです。
         private static readonly MemoryPackContractResolver _resolver = new MemoryPackContractResolver();
 
         private static readonly JsonSerializerSettings _settings = new JsonSerializerSettings
         {
             ContractResolver = _resolver,
             Formatting = Formatting.Indented,
-            // 文字列メンバーはそのまま保ちます。日付っぽく見える文字列も、書式を変えないでください。
             DateParseHandling = DateParseHandling.None,
-            // プロパティ名のタイプミスでは、編集を静かに捨てず、はっきり失敗させます。
             MissingMemberHandling = MissingMemberHandling.Error,
-            // あらかじめ初期化されたメンバーは、デフォルトの中身に追加するのではなく、置き換えます。
             ObjectCreationHandling = ObjectCreationHandling.Replace,
         };
 
@@ -99,11 +88,6 @@ namespace PlayerData.Unity.Editor
             }
         }
 
-        /// <summary>
-        /// フィールドエディター向けに、メンバー選択ルールを解決済みのコントラクトとして返します。ここから公開しているのは、
-        /// ルールを再実装せずに済ませるためで、JSON 編集とフィールドごとの編集とで、ドキュメントが公開する
-        /// メンバーがずれてしまわないようにするためです。
-        /// </summary>
         internal static JsonObjectContract ResolveObjectContract(Type documentType)
         {
             if (documentType is null)
@@ -114,10 +98,6 @@ namespace PlayerData.Unity.Editor
             throw new InvalidOperationException($"Type '{documentType.Name}' does not resolve to an object contract; per-field editing applies to document objects only.");
         }
 
-        /// <summary>
-        /// Json.NET 向けに MemoryPack のメンバー選択を再現しています。[MemoryPackInclude] が付いた非公開メンバーを含め、
-        /// [MemoryPackIgnore] が付いたメンバーを除外します。
-        /// </summary>
         private sealed class MemoryPackContractResolver : DefaultContractResolver
         {
             protected override List<MemberInfo> GetSerializableMembers(Type objectType)

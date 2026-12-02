@@ -3,8 +3,7 @@ using PlayerData.Documents;
 
 namespace PlayerData.VitalRouter;
 
-// ユーザーのデータ型に ICommand を実装してもらう必要はありません。この型が包んであげることで、
-// PlayerData.Core のデータモデルに、VitalRouter 固有の都合を持ち込まずに済みます。
+// ユーザーのデータ型に ICommand を実装させない。この型が包むことで、PlayerData.Core のデータモデルに VitalRouter 固有の都合を持ち込まずに済む
 public readonly record struct PlayerDataChangedCommand<T>(T Value, T? Previous) : ICommand
     where T : class
 {

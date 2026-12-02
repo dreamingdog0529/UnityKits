@@ -73,7 +73,6 @@ namespace PlayerData.Unity.Editor
             exportRow.Add(exportButton);
             _root.Add(exportRow);
 
-            // ユーザーがデフォルトのプロパティ経路で編集したときも、シリアライズされたフィールドを同期したままにします。
             _root.TrackSerializedObjectValue(serializedObject, _ => RebuildFromAsset());
 
             RebuildFromAsset();
@@ -90,7 +89,6 @@ namespace PlayerData.Unity.Editor
                 string session = Asset.SessionTypeName;
                 if (!string.IsNullOrEmpty(session) && !sessions.Contains(session))
                 {
-                    // 見つからない型も見えるままにして、解決に失敗したことがユーザーにわかるようにします。
                     sessions = new List<string>(sessions) { session };
                     _sessionDropdown.choices = sessions;
                 }
@@ -245,22 +243,16 @@ namespace PlayerData.Unity.Editor
             if (_fieldsModel is null || _fieldsModel.HasInvalid)
                 return;
 
-            // JSON フィールドをその場で更新して、編集中も Advanced と Fields がずれないようにします。
             _jsonField.SetValueWithoutNotify(_fieldsModel.ToJson());
         }
 
-        private void OnJsonEdited()
-        {
-            // JSON の編集は Apply するまで確定しません（Data Viewer と同じです）。
-        }
+        private void OnJsonEdited() { }
 
         private void OnApply()
         {
             string json = _jsonField.value;
             if (_fieldsModel is not null && !_fieldsModel.HasInvalid && _descriptor is not null && !_descriptor.IsCollection)
             {
-                // Fields が有効なときはそちらを優先します。エンジニアでない方のための画面だからです。
-                // ユーザーが JSON だけを編集したときは、フィールドが古くなっていることがあります。フィールドが dirty なときはそちらを使います。
                 if (_fieldsModel.IsDirty)
                     json = _fieldsModel.ToJson();
             }
@@ -294,7 +286,6 @@ namespace PlayerData.Unity.Editor
 
         private void OnExport()
         {
-            // まず現在の Fields/JSON をアセットに確定して、エクスポートがユーザーの見ている内容と合うようにします。
             OnApply();
             if (!PlayerDataDocumentAssetUtility.TryValidate(Asset, out _, out _))
                 return;

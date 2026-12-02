@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using MemoryPack;
 
 namespace PlayerData.Unity.Editor.Tests
@@ -10,7 +10,6 @@ namespace PlayerData.Unity.Editor.Tests
         Gold = 2,
     }
 
-    // enum や nullable、list、dictionary のメンバーを扱う、変更できるクラスです。
     [MemoryPackable(GenerateType.VersionTolerant)]
     public partial class SampleStats
     {
@@ -30,7 +29,6 @@ namespace PlayerData.Unity.Editor.Tests
         public Dictionary<string, int> Counters { get; set; } = new Dictionary<string, int>();
     }
 
-    // 別のレコードの中に入っている、変更できないレコードです。
     [MemoryPackable(GenerateType.VersionTolerant)]
     public partial record SamplePosition
     {
@@ -54,7 +52,6 @@ namespace PlayerData.Unity.Editor.Tests
         public SamplePosition Spawn { get; init; } = new SamplePosition();
     }
 
-    // [MemoryPackIgnore] でペイロードから外している、計算で求めるメンバーです。
     [MemoryPackable(GenerateType.VersionTolerant)]
     public partial class SampleWithIgnored
     {
@@ -65,7 +62,6 @@ namespace PlayerData.Unity.Editor.Tests
         public int Doubled => BaseValue * 2;
     }
 
-    // [MemoryPackInclude] でペイロードに含めている、非公開のメンバーです。
     [MemoryPackable(GenerateType.VersionTolerant)]
     public partial class SampleWithPrivateIncluded
     {
@@ -81,8 +77,6 @@ namespace PlayerData.Unity.Editor.Tests
         }
     }
 
-    // 「新しい」スキーマ（追加メンバー C があります）が書いた、同じドキュメントキーです。そのペイロードを
-    // SampleWideDocV1 として読むと C が落ちてしまうので、JSON の往復ではバイト列を再現できません。
     [MemoryPackable(GenerateType.VersionTolerant)]
     public partial record SampleWideDocV2
     {
