@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
 namespace SceneScope.Navigation.Tests.EditMode
@@ -36,7 +37,7 @@ namespace SceneScope.Navigation.Tests.EditMode
         [Test]
         public void Push_UnregisteredRoute_Throws()
         {
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => { }));
+            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => { }), NullLogger<ScreenNavigator>.Instance);
 
             Assert.Throws<InvalidOperationException>(() => Run(navigator.PushAsync(new RouteA())));
         }
@@ -45,7 +46,7 @@ namespace SceneScope.Navigation.Tests.EditMode
         public void Push_DisallowedOperation_Throws()
         {
             var catalog = ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Replace, LowerPresentationPolicy.Preserve, CreateA));
-            var navigator = new ScreenNavigator(catalog);
+            var navigator = new ScreenNavigator(catalog, NullLogger<ScreenNavigator>.Instance);
 
             Assert.Throws<InvalidOperationException>(() => Run(navigator.PushAsync(new RouteA())));
         }
@@ -55,7 +56,7 @@ namespace SceneScope.Navigation.Tests.EditMode
         {
             var confirmHandler = new FakeResultHandler<ConfirmRoute, bool>("Confirm", _log);
             var catalog = ScreenCatalog.Build(builder => builder.Register<ConfirmRoute>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(confirmHandler))));
-            var navigator = new ScreenNavigator(catalog);
+            var navigator = new ScreenNavigator(catalog, NullLogger<ScreenNavigator>.Instance);
 
             Assert.Throws<InvalidOperationException>(() => Run(navigator.PushAsync(new ConfirmRoute())));
         }

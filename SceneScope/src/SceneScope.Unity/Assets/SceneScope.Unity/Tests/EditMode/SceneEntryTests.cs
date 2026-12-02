@@ -9,7 +9,7 @@ namespace SceneScope.Tests.EditMode
         [Test]
         public void Constructor_NullParamInstaller_BecomesNoOp()
         {
-            var entry = new SceneEntry(_sceneA, null, null);
+            var entry = new SceneEntry(_sceneA, null);
 
             Assert.NotNull(entry.ParamInstaller);
             Assert.DoesNotThrow(() => entry.ParamInstaller.Install(null));

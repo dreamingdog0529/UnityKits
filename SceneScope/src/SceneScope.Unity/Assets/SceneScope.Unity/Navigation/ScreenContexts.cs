@@ -38,20 +38,20 @@ namespace SceneScope.Navigation
 
     public class ScreenActivityContext
     {
-        internal ScreenActivityContext(IScreenNavigation navigation, bool isFirstActivation)
+        internal ScreenActivityContext(IScreenNavigator navigation, bool isFirstActivation)
         {
             Navigation = navigation;
             IsFirstActivation = isFirstActivation;
         }
 
-        public IScreenNavigation Navigation { get; }
+        public IScreenNavigator Navigation { get; }
 
         public bool IsFirstActivation { get; }
     }
 
     public sealed class ScreenActivityContext<TResult> : ScreenActivityContext
     {
-        internal ScreenActivityContext(IScreenNavigation navigation, bool isFirstActivation, ScreenCall<TResult> call)
+        internal ScreenActivityContext(IScreenNavigator navigation, bool isFirstActivation, ScreenCall<TResult> call)
             : base(navigation, isFirstActivation) => Call = call;
 
         public ScreenCall<TResult> Call { get; }

@@ -1,6 +1,7 @@
 using System;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using VContainer;
 
 namespace SceneScope.Tests.EditMode
 {
@@ -77,13 +78,15 @@ namespace SceneScope.Tests.EditMode
         }
 
         [Test]
-        public void Push_WithParam_DeliversParamToEntrypoint()
+        public void Push_WithParam_RegistersParamInTheLoadedScenesContainer()
         {
             Run(_navigator.ResetToAsync(_sceneA));
 
             Run(_navigator.PushAsync(_sceneB, "hello"));
 
-            Assert.AreEqual("hello", _entryB.EnterContexts[0].Param);
+            var handle = _loader.FindLoaded(_sceneB);
+            Assert.NotNull(handle);
+            Assert.AreEqual("hello", handle.Container.Resolve<string>());
         }
 
         [Test]
@@ -103,7 +106,7 @@ namespace SceneScope.Tests.EditMode
             var context = _entryA.EnterContexts[^1];
             Assert.AreEqual(SceneTransitionMode.Back, context.Mode);
             Assert.IsTrue(context.IsRestored);
-            Assert.AreEqual(42, context.RestoredState?.Value);
+            Assert.AreEqual(42, ((FakeSceneState)context.RestoredState).Value);
         }
 
         [Test]

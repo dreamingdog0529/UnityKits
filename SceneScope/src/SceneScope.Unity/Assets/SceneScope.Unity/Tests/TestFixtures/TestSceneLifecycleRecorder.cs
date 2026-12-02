@@ -43,7 +43,7 @@ namespace SceneScope.TestFixtures
 
         public static BackInputResult BackInputResultToReturn { get; set; } = BackInputResult.GoBack;
 
-        public static void RecordEnter(string sceneName, SceneEnterContext<TestParam, TestSceneState> context) => _events.Add(new TestSceneEvent(sceneName, TestSceneEventKind.Entered, context.Mode, context.From?.ToString(), null, context.Param?.Value, context.RestoredState?.Value, null));
+        public static void RecordEnter(string sceneName, SceneEnterContext context, string paramValue) => _events.Add(new TestSceneEvent(sceneName, TestSceneEventKind.Entered, context.Mode, context.From?.ToString(), null, paramValue, context.RestoredState is TestSceneState state ? state.Value : null, null));
 
         public static void RecordExit(string sceneName, SceneExitContext context) => _events.Add(new TestSceneEvent(sceneName, TestSceneEventKind.Exited, context.Mode, null, context.To?.ToString(), null, null, null));
 

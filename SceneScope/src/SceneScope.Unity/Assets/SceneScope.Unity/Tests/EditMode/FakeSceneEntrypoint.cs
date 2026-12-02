@@ -10,9 +10,9 @@ namespace SceneScope.Tests.EditMode
         public int Value;
     }
 
-    public sealed class FakeSceneEntrypoint : SceneEntrypoint<string, FakeSceneState>
+    public sealed class FakeSceneEntrypoint : SceneEntrypoint
     {
-        public List<SceneEnterContext<string, FakeSceneState>> EnterContexts { get; } = new();
+        public List<SceneEnterContext> EnterContexts { get; } = new();
         public List<SceneExitContext> ExitContexts { get; } = new();
 
         public int CaptureCount { get; private set; }
@@ -31,7 +31,7 @@ namespace SceneScope.Tests.EditMode
 
         public Func<UniTask<BackInputResult>> BackInputHook { get; set; }
 
-        public override async UniTask EnterAsync(SceneEnterContext<string, FakeSceneState> context, CancellationToken cancellationToken)
+        public override async UniTask EnterAsync(SceneEnterContext context, CancellationToken cancellationToken)
         {
             EnterContexts.Add(context);
             if (EnterHook is not null)
@@ -40,7 +40,7 @@ namespace SceneScope.Tests.EditMode
                 throw EnterException;
         }
 
-        public override FakeSceneState CaptureState()
+        public override object CaptureState()
         {
             CaptureCount++;
             return StateToCapture;

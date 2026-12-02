@@ -14,6 +14,10 @@ namespace SceneScope
         protected virtual void RegisterEntrypoint(IContainerBuilder builder) { }
 
         protected virtual void ConfigureScene(IContainerBuilder builder) { }
+
+        internal SceneEntrypoint Entrypoint => Container?.ResolveOrDefault<SceneEntrypoint>();
+
+        internal SceneScope.Navigation.IScreenNavigator ScreenNavigator => Container?.ResolveOrDefault<SceneScope.Navigation.IScreenNavigator>();
     }
 
     public abstract class SceneLifetimeScope<TEntrypoint> : SceneLifetimeScope

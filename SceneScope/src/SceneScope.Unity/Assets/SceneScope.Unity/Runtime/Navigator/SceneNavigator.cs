@@ -37,22 +37,20 @@ namespace SceneScope
         public bool CanGoBack => _stack.Count > 1;
         public SceneReference Current => _stack.Count > 0 ? _stack[^1].Scene : null;
 
-        public bool IsTransitioning => _isTransitioningState.Value;
-        public float TransitionProgress => _transitionProgressState.Value;
         public IReadOnlyAsyncReactiveProperty<bool> IsTransitioningState => _isTransitioningState;
         public IReadOnlyAsyncReactiveProperty<float> TransitionProgressState => _transitionProgressState;
 
-        public UniTask PushAsync(SceneReference scene, CancellationToken cancellationToken = default) => PushCoreAsync(scene, null, null, cancellationToken);
+        public UniTask PushAsync(SceneReference scene, CancellationToken cancellationToken = default) => PushCoreAsync(scene, null, cancellationToken);
 
-        public UniTask PushAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default) => PushCoreAsync(scene, MakeParamInstaller(param), param, cancellationToken);
+        public UniTask PushAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default) => PushCoreAsync(scene, MakeParamInstaller(param), cancellationToken);
 
-        public UniTask ReplaceAsync(SceneReference scene, CancellationToken cancellationToken = default) => ReplaceCoreAsync(scene, null, null, cancellationToken);
+        public UniTask ReplaceAsync(SceneReference scene, CancellationToken cancellationToken = default) => ReplaceCoreAsync(scene, null, cancellationToken);
 
-        public UniTask ReplaceAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default) => ReplaceCoreAsync(scene, MakeParamInstaller(param), param, cancellationToken);
+        public UniTask ReplaceAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default) => ReplaceCoreAsync(scene, MakeParamInstaller(param), cancellationToken);
 
-        public UniTask ResetToAsync(SceneReference scene, CancellationToken cancellationToken = default) => ResetToCoreAsync(scene, null, null, cancellationToken);
+        public UniTask ResetToAsync(SceneReference scene, CancellationToken cancellationToken = default) => ResetToCoreAsync(scene, null, cancellationToken);
 
-        public UniTask ResetToAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default) => ResetToCoreAsync(scene, MakeParamInstaller(param), param, cancellationToken);
+        public UniTask ResetToAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default) => ResetToCoreAsync(scene, MakeParamInstaller(param), cancellationToken);
 
         public UniTask PopAsync(CancellationToken cancellationToken = default) => PopCoreAsync(throwIfCannotGoBack: true, cancellationToken);
 
@@ -98,7 +96,7 @@ namespace SceneScope
             public void Install(IContainerBuilder builder) => builder.RegisterInstance(_param);
         }
 
-        async UniTask PushCoreAsync(SceneReference scene, IInstaller paramInstaller, object param, CancellationToken cancellationToken)
+        async UniTask PushCoreAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
         {
             if (scene is null)
                 throw new ArgumentNullException(nameof(scene));
@@ -114,14 +112,13 @@ namespace SceneScope
             {
                 newEntry = reused;
                 newEntry.ParamInstaller = paramInstaller;
-                newEntry.Param = param;
                 newEntry.CapturedState = null;
                 loaded = reused.LoadedHandle;
             }
             else
             {
                 // LifetimeScope.Enqueueにはnullを渡せないため、先にエントリを作り、直されたParamInstallerをロードへ渡す
-                newEntry = new SceneEntry(scene, paramInstaller, param);
+                newEntry = new SceneEntry(scene, paramInstaller);
                 loaded = await LoadForTransitionAsync(scene, newEntry.ParamInstaller, cancellationToken);
             }
 
@@ -131,7 +128,7 @@ namespace SceneScope
             {
                 newEntry.LoadedHandle = loaded;
                 var previousTop = _stack.Count > 0 ? _stack[^1] : null;
-                var context = loaded.Entrypoint?.CreateEnterContext(scene, SceneTransitionMode.Push, previousTop?.Scene, newEntry.Param, null);
+                var context = loaded.Entrypoint is null ? null : new SceneEnterContext(scene, SceneTransitionMode.Push, previousTop?.Scene, null);
 
                 if (previousTop is { LoadedHandle: { } previousHandle })
                 {
@@ -170,7 +167,7 @@ namespace SceneScope
             }
         }
 
-        async UniTask ReplaceCoreAsync(SceneReference scene, IInstaller paramInstaller, object param, CancellationToken cancellationToken)
+        async UniTask ReplaceCoreAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
         {
             if (scene is null)
                 throw new ArgumentNullException(nameof(scene));
@@ -186,7 +183,7 @@ namespace SceneScope
 
             BeginTransition();
 
-            var newEntry = new SceneEntry(scene, paramInstaller, param);
+            var newEntry = new SceneEntry(scene, paramInstaller);
             var loaded = await LoadForTransitionAsync(scene, newEntry.ParamInstaller, cancellationToken);
 
             var committed = false;
@@ -195,7 +192,7 @@ namespace SceneScope
             {
                 newEntry.LoadedHandle = loaded;
                 var previousTop = _stack[^1];
-                var context = loaded.Entrypoint?.CreateEnterContext(scene, SceneTransitionMode.Replace, previousTop.Scene, newEntry.Param, null);
+                var context = loaded.Entrypoint is null ? null : new SceneEnterContext(scene, SceneTransitionMode.Replace, previousTop.Scene, null);
 
                 if (previousTop.LoadedHandle is { } previousHandle)
                 {
@@ -226,7 +223,7 @@ namespace SceneScope
             }
         }
 
-        async UniTask ResetToCoreAsync(SceneReference scene, IInstaller paramInstaller, object param, CancellationToken cancellationToken)
+        async UniTask ResetToCoreAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
         {
             if (scene is null)
                 throw new ArgumentNullException(nameof(scene));
@@ -235,7 +232,7 @@ namespace SceneScope
 
             await AcquireGateAsync(cancellationToken);
             BeginTransition();
-            var newEntry = new SceneEntry(scene, paramInstaller, param);
+            var newEntry = new SceneEntry(scene, paramInstaller);
             var loaded = await LoadForTransitionAsync(scene, newEntry.ParamInstaller, cancellationToken);
 
             var committed = false;
@@ -244,7 +241,7 @@ namespace SceneScope
             {
                 newEntry.LoadedHandle = loaded;
                 var previousTop = _stack.Count > 0 ? _stack[^1] : null;
-                var context = loaded.Entrypoint?.CreateEnterContext(scene, SceneTransitionMode.Reset, previousTop?.Scene, newEntry.Param, null);
+                var context = loaded.Entrypoint is null ? null : new SceneEnterContext(scene, SceneTransitionMode.Reset, previousTop?.Scene, null);
 
                 while (_stack.Count > 0)
                 {
@@ -318,7 +315,7 @@ namespace SceneScope
             var succeeded = false;
             try
             {
-                var context = target.LoadedHandle.Entrypoint?.CreateEnterContext(target.Scene, SceneTransitionMode.Back, outgoing.Scene, target.Param, target.CapturedState);
+                var context = target.LoadedHandle.Entrypoint is null ? null : new SceneEnterContext(target.Scene, SceneTransitionMode.Back, outgoing.Scene, target.CapturedState);
 
                 try
                 {
@@ -372,7 +369,7 @@ namespace SceneScope
                 return false;
             var top = _stack[^1];
 
-            if (top.LoadedHandle?.ScreenNavigator is { } screenNavigator && await screenNavigator.TryHandleBackInputAsync(cancellationToken))
+            if (top.LoadedHandle?.ScreenNavigator is { } screenNavigator && await screenNavigator.HandleBackInputAsync(cancellationToken))
             {
                 return true;
             }
@@ -428,9 +425,9 @@ namespace SceneScope
                 try
                 {
                     var reference = new BuiltinSceneReference(string.IsNullOrEmpty(scene.path) ? scene.name : scene.path);
-                    var handle = new AdoptedLoadedScene(scene);
-                    var entry = new SceneEntry(reference, null, null) { LoadedHandle = handle };
-                    var context = handle.Entrypoint?.CreateEnterContext(reference, SceneTransitionMode.Reset, null, null, null);
+                    var handle = LoadedScene.Adopt(scene);
+                    var entry = new SceneEntry(reference, null) { LoadedHandle = handle };
+                    var context = handle.Entrypoint is null ? null : new SceneEnterContext(reference, SceneTransitionMode.Reset, null, null);
 
                     _stack.Add(entry);
                     handle.Activate();
@@ -491,13 +488,13 @@ namespace SceneScope
 
         async UniTask InvokeEnterGuardedAsync(SceneEntrypoint entrypoint, SceneEnterContext context, CancellationToken cancellationToken)
         {
-            if (context is null)
+            if (entrypoint is null || context is null)
                 return;
 
             _operationInProgress.Value = true;
             try
             {
-                await entrypoint.InvokeEnterAsync(context, cancellationToken);
+                await entrypoint.EnterAsync(context, cancellationToken);
             }
             finally
             {
@@ -513,7 +510,7 @@ namespace SceneScope
             _operationInProgress.Value = true;
             try
             {
-                return entrypoint.InvokeCaptureState();
+                return entrypoint.CaptureState();
             }
             finally
             {

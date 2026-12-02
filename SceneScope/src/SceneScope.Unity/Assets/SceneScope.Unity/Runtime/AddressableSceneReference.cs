@@ -51,10 +51,15 @@ namespace SceneScope
                 throw;
             }
 
-            return new AddressableLoadedScene(handle, instance);
+            return new LoadedScene(instance.Scene, () => UnloadAsync(handle));
         }
 
         public override string ToString() => $"Addressable({_key})";
+
+        static async UniTask UnloadAsync(AsyncOperationHandle<SceneInstance> handle)
+        {
+            await Addressables.UnloadSceneAsync(handle, autoReleaseHandle: true).ToUniTask();
+        }
 
         static async UniTaskVoid ReportProgressWhileLoadingAsync(AsyncOperationHandle<SceneInstance> handle, IProgress<float> progress)
         {

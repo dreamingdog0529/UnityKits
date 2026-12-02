@@ -1,17 +1,20 @@
 using System.Threading;
 using Cysharp.Threading.Tasks;
 
-namespace SceneScope.Navigation
+namespace SceneScope
 {
-    public enum ScreenBackInputResult
+    public enum BackInputResult
     {
         GoBack,
 
         Consumed,
     }
+}
 
+namespace SceneScope.Navigation
+{
     public interface IScreenBackInputHandler
     {
-        UniTask<ScreenBackInputResult> HandleBackInputAsync(CancellationToken cancellationToken);
+        UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken);
     }
 }

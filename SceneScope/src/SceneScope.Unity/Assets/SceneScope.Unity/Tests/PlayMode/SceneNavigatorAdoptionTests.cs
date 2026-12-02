@@ -115,7 +115,7 @@ namespace SceneScope.Tests
                 Assert.AreEqual(Ref(DynamicSceneName), _navigator.Current.ToString());
                 Assert.AreEqual(1, _navigator.Depth);
                 Assert.IsFalse(_navigator.CanGoBack);
-                Assert.IsFalse(_navigator.IsTransitioning);
+                Assert.IsFalse(_navigator.IsTransitioningState.Value);
             });
 
         [UnityTest]

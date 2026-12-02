@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
 namespace SceneScope.Navigation.Tests.EditMode
@@ -28,7 +29,7 @@ namespace SceneScope.Navigation.Tests.EditMode
         {
             var handlerA = new FakeScreenHandler<RouteA>("A", _log);
             var presentationA = new FakePresentation("A", _log);
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA))));
+            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA))), NullLogger<ScreenNavigator>.Instance);
             var route = new RouteA();
 
             Run(navigator.PushAsync(route));
@@ -37,7 +38,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             Assert.AreEqual(1, navigator.Depth);
             Assert.AreSame(route, navigator.Current);
             Assert.IsFalse(navigator.CanGoBack);
-            Assert.IsFalse(navigator.IsTransitioning);
+            Assert.IsFalse(navigator.IsTransitioningState.Value);
         }
 
         [Test]
@@ -52,7 +53,8 @@ namespace SceneScope.Navigation.Tests.EditMode
                 {
                     builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA));
                     builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB, presentationB));
-                })
+                }),
+                NullLogger<ScreenNavigator>.Instance
             );
 
             Run(navigator.PushAsync(new RouteA()));
@@ -78,13 +80,14 @@ namespace SceneScope.Navigation.Tests.EditMode
                 {
                     builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA));
                     builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB, presentationB));
-                })
+                }),
+                NullLogger<ScreenNavigator>.Instance
             );
 
             Run(navigator.PushAsync(new RouteA()));
             Run(navigator.PushAsync(new RouteB()));
             _log.Clear();
-            Run(navigator.BackAsync());
+            Run(navigator.PopAsync());
 
             AssertEvents("B.Deactivate", "B.Capture", "B.Hide", "B.Terminate", "A.Boundary(False)", "A.Activate");
             Assert.AreEqual(1, handlerA.Preparations.Count);
@@ -104,7 +107,8 @@ namespace SceneScope.Navigation.Tests.EditMode
                 {
                     builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA));
                     builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB));
-                })
+                }),
+                NullLogger<ScreenNavigator>.Instance
             );
 
             Run(navigator.PushAsync(new RouteA()));
@@ -114,7 +118,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             Assert.AreEqual(0, handlerA.TerminateCount);
 
             _log.Clear();
-            Run(navigator.BackAsync());
+            Run(navigator.PopAsync());
 
             AssertEvents("B.Deactivate", "B.Capture", "B.Terminate", "A.Show", "A.Activate");
             Assert.AreEqual(1, handlerA.InitializeCount);
@@ -131,7 +135,8 @@ namespace SceneScope.Navigation.Tests.EditMode
                 {
                     builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, poolA.CreateAsync);
                     builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRelease, Factory(handlerB));
-                })
+                }),
+                NullLogger<ScreenNavigator>.Instance
             );
 
             Run(navigator.PushAsync(new RouteA()));
@@ -142,7 +147,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             AssertEvents("A.Deactivate", "A.Capture", "A.Hide", "A.Terminate", "B.Initialize", "B.Prepare", "B.Activate");
 
             _log.Clear();
-            Run(navigator.BackAsync());
+            Run(navigator.PopAsync());
 
             AssertEvents("B.Deactivate", "B.Capture", "B.Terminate", "A.Initialize", "A.Prepare", "A.Show", "A.Activate");
             Assert.AreEqual(2, poolA.Created.Count);
@@ -154,7 +159,7 @@ namespace SceneScope.Navigation.Tests.EditMode
         public void SingleInstance_TwoEntriesShareInstanceAndKeepSeparateStates()
         {
             var pool = new HandlerPool<ChapterRoute>("Chapter", _log);
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<ChapterRoute>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, pool.CreateAsync)));
+            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<ChapterRoute>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, pool.CreateAsync)), NullLogger<ScreenNavigator>.Instance);
             var chapter1 = new ChapterRoute(1);
             var chapter2 = new ChapterRoute(2);
 
@@ -170,7 +175,7 @@ namespace SceneScope.Navigation.Tests.EditMode
 
             handler.StateToCapture = "s2";
             _log.Clear();
-            Run(navigator.BackAsync());
+            Run(navigator.PopAsync());
 
             AssertEvents("Chapter.Deactivate", "Chapter.Capture", "Chapter.Prepare", "Chapter.Activate");
             Assert.AreEqual(0, handler.TerminateCount);
@@ -183,7 +188,7 @@ namespace SceneScope.Navigation.Tests.EditMode
         public void MultipleInstance_EachEntryHasOwnInstance()
         {
             var pool = new HandlerPool<ChapterRoute>("Chapter", _log);
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<ChapterRoute>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, ScreenInstancePolicy.Multiple, pool.CreateAsync)));
+            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<ChapterRoute>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, ScreenInstancePolicy.Multiple, pool.CreateAsync)), NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new ChapterRoute(1)));
             Run(navigator.PushAsync(new ChapterRoute(2)));
@@ -192,7 +197,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             Assert.AreEqual(1, pool.Created[0].DeactivateCount);
             Assert.AreEqual(1, pool.Created[1].Activations.Count);
 
-            Run(navigator.BackAsync());
+            Run(navigator.PopAsync());
 
             Assert.AreEqual(1, pool.Created[1].TerminateCount);
             Assert.AreEqual(1, pool.Created[0].Preparations.Count);
@@ -216,7 +221,8 @@ namespace SceneScope.Navigation.Tests.EditMode
                     builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA));
                     builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB, presentationB));
                     builder.Register<RouteC>(RouteEntryOperations.Replace, LowerPresentationPolicy.Preserve, Factory(handlerC, presentationC));
-                })
+                }),
+                NullLogger<ScreenNavigator>.Instance
             );
 
             Run(navigator.PushAsync(routeA));
@@ -249,14 +255,15 @@ namespace SceneScope.Navigation.Tests.EditMode
                     builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB, presentationB));
                     builder.Register<RouteC>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerC, presentationC));
                     builder.Register<RouteD>(RouteEntryOperations.Reset, LowerPresentationPolicy.Preserve, Factory(handlerD, presentationD));
-                })
+                }),
+                NullLogger<ScreenNavigator>.Instance
             );
 
             Run(navigator.PushAsync(new RouteA()));
             Run(navigator.PushAsync(new RouteB()));
             Run(navigator.PushAsync(new RouteC()));
             _log.Clear();
-            Run(navigator.ResetAsync(routeD));
+            Run(navigator.ResetToAsync(routeD));
 
             AssertEvents("C.Deactivate", "C.Capture", "C.Hide", "C.Terminate", "B.Terminate", "A.Terminate", "D.Initialize", "D.Prepare", "D.Show", "D.Activate");
             Assert.AreEqual(1, navigator.Depth);
@@ -267,7 +274,7 @@ namespace SceneScope.Navigation.Tests.EditMode
         public void Reload_RecreatesTopInstance()
         {
             var pool = new HandlerPool<RouteA>("A", _log);
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, pool.CreateAsync)));
+            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, pool.CreateAsync)), NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
             _log.Clear();
@@ -285,12 +292,12 @@ namespace SceneScope.Navigation.Tests.EditMode
         public void Back_SingleEntry_TryBackReturnsFalseAndBackThrows()
         {
             var handlerA = new FakeScreenHandler<RouteA>("A", _log);
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA))));
+            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA))), NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
 
-            Assert.IsFalse(Run(navigator.TryBackAsync()));
-            Assert.Throws<InvalidOperationException>(() => Run(navigator.BackAsync()));
+            Assert.IsFalse(Run(navigator.TryPopAsync()));
+            Assert.Throws<InvalidOperationException>(() => Run(navigator.PopAsync()));
             Assert.AreEqual(1, navigator.Depth);
         }
 
@@ -320,7 +327,8 @@ namespace SceneScope.Navigation.Tests.EditMode
                     builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA));
                     builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB));
                     builder.Register<RouteC>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerC));
-                })
+                }),
+                NullLogger<ScreenNavigator>.Instance
             );
 
             Run(navigator.PushAsync(new RouteA()));
@@ -347,7 +355,8 @@ namespace SceneScope.Navigation.Tests.EditMode
                 {
                     builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB));
                     builder.Register<RouteC>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerC));
-                })
+                }),
+                NullLogger<ScreenNavigator>.Instance
             );
 
             Run(navigator.PushAsync(new RouteB()));
@@ -373,7 +382,8 @@ namespace SceneScope.Navigation.Tests.EditMode
                 {
                     builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB));
                     builder.Register<RouteC>(RouteEntryOperations.Replace, LowerPresentationPolicy.Preserve, Factory(handlerC));
-                })
+                }),
+                NullLogger<ScreenNavigator>.Instance
             );
 
             Run(navigator.PushAsync(new RouteB()));
@@ -384,14 +394,14 @@ namespace SceneScope.Navigation.Tests.EditMode
         }
 
         [Test]
-        public void PostReset_FromLifecycleCallback_RunsAfterCurrentTransition()
+        public void PostResetTo_FromLifecycleCallback_RunsAfterCurrentTransition()
         {
             var handlerB = new FakeScreenHandler<RouteB>("B", _log);
             var handlerC = new FakeScreenHandler<RouteC>("C", _log);
             var routeC = new RouteC();
             handlerB.OnActivate = context =>
             {
-                context.Navigation.PostReset(routeC);
+                context.Navigation.PostResetTo(routeC);
                 return UniTask.CompletedTask;
             };
             var navigator = new ScreenNavigator(
@@ -399,7 +409,8 @@ namespace SceneScope.Navigation.Tests.EditMode
                 {
                     builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB));
                     builder.Register<RouteC>(RouteEntryOperations.Reset, LowerPresentationPolicy.Preserve, Factory(handlerC));
-                })
+                }),
+                NullLogger<ScreenNavigator>.Instance
             );
 
             Run(navigator.PushAsync(new RouteB()));
@@ -410,14 +421,14 @@ namespace SceneScope.Navigation.Tests.EditMode
         }
 
         [Test]
-        public void PostBack_FromLifecycleCallback_RunsAfterCurrentTransition()
+        public void PostPop_FromLifecycleCallback_RunsAfterCurrentTransition()
         {
             var handlerA = new FakeScreenHandler<RouteA>("A", _log);
             var handlerB = new FakeScreenHandler<RouteB>("B", _log);
             var routeA = new RouteA();
             handlerB.OnActivate = context =>
             {
-                context.Navigation.PostBack();
+                context.Navigation.PostPop();
                 return UniTask.CompletedTask;
             };
             var navigator = new ScreenNavigator(
@@ -425,7 +436,8 @@ namespace SceneScope.Navigation.Tests.EditMode
                 {
                     builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA));
                     builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB));
-                })
+                }),
+                NullLogger<ScreenNavigator>.Instance
             );
 
             Run(navigator.PushAsync(routeA));
@@ -450,7 +462,8 @@ namespace SceneScope.Navigation.Tests.EditMode
                 {
                     builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA));
                     builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB));
-                })
+                }),
+                NullLogger<ScreenNavigator>.Instance
             );
 
             Run(navigator.PushAsync(new RouteA()));
@@ -461,7 +474,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             Assert.AreEqual(2, navigator.Depth);
             Assert.AreSame(routeB, navigator.Current);
             Assert.AreEqual(1, handlerB.Activations.Count);
-            Assert.IsFalse(navigator.IsTransitioning);
+            Assert.IsFalse(navigator.IsTransitioningState.Value);
         }
 
         [Test]
@@ -473,7 +486,7 @@ namespace SceneScope.Navigation.Tests.EditMode
                     {
                         creationLifetime = context.Lifetime;
                         return UniTask.FromResult(CreatedScreen.Create(handler));
-                    })));
+                    })), NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
 
@@ -485,7 +498,7 @@ namespace SceneScope.Navigation.Tests.EditMode
         public void Reload_PrepareReceivesNullSavedState()
         {
             var pool = new HandlerPool<RouteA>("A", _log);
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, pool.CreateAsync)));
+            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, pool.CreateAsync)), NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
             pool.Created[0].StateToCapture = "stateA";
@@ -506,7 +519,7 @@ namespace SceneScope.Navigation.Tests.EditMode
                     {
                         context.Lifetime.Register(new LoggingDisposable("Owned", _log));
                         return UniTask.FromResult(CreatedScreen.Create(handlerA));
-                    })));
+                    })), NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
             _log.Clear();
@@ -527,7 +540,8 @@ namespace SceneScope.Navigation.Tests.EditMode
                 {
                     builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA));
                     builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB, presentationB));
-                })
+                }),
+                NullLogger<ScreenNavigator>.Instance
             );
 
             Run(navigator.PushAsync(new RouteA()));

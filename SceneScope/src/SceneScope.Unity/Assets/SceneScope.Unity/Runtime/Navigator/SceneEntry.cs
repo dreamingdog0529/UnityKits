@@ -16,19 +16,16 @@ namespace SceneScope
             set => _paramInstaller = value ?? NoopInstaller.Instance;
         }
 
-        public object Param { get; set; }
-
         public object CapturedState { get; set; }
 
         public ILoadedScene LoadedHandle { get; set; }
 
-        public SceneEntry(SceneReference scene, IInstaller paramInstaller, object param)
+        public SceneEntry(SceneReference scene, IInstaller paramInstaller)
         {
             if (scene is null)
                 throw new ArgumentNullException(nameof(scene));
             Scene = scene;
             ParamInstaller = paramInstaller;
-            Param = param;
         }
 
         sealed class NoopInstaller : IInstaller

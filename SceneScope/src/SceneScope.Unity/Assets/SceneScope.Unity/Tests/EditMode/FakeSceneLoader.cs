@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
+using VContainer;
 using VContainer.Unity;
 
 namespace SceneScope.Tests.EditMode
 {
-    // パラメータをロードされたシーンのコンテナへ届けるのは本番ローダーの仕事なので、偽物のローダーはパラメータインストーラーを無視する
+    // パラメータは本番ローダーと同じく、インストーラーから組み立てたコンテナ経由で届ける
     internal sealed class FakeSceneLoader : ISceneLoader
     {
         readonly Dictionary<SceneReference, SceneEntrypoint> _entrypoints = new();
@@ -14,7 +15,7 @@ namespace SceneScope.Tests.EditMode
         readonly HashSet<SceneReference> _failOnUnload = new();
         readonly HashSet<SceneReference> _throwEntrypointOnNextLoad = new();
         readonly HashSet<SceneReference> _deferredLoads = new();
-        readonly Dictionary<SceneReference, UniTaskCompletionSource<ILoadedScene>> _pendingLoads = new();
+        readonly Dictionary<SceneReference, (UniTaskCompletionSource<ILoadedScene> Source, IInstaller ParamInstaller)> _pendingLoads = new();
         readonly Dictionary<SceneReference, int> _loadCounts = new();
         readonly List<FakeLoadedScene> _loaded = new();
 
@@ -64,10 +65,10 @@ namespace SceneScope.Tests.EditMode
 
         public void CompleteDeferredLoad(SceneReference scene)
         {
-            if (!_pendingLoads.TryGetValue(scene, out var source))
+            if (!_pendingLoads.TryGetValue(scene, out var pending))
                 throw new InvalidOperationException($"No deferred load is pending for {scene}.");
             _pendingLoads.Remove(scene);
-            source.TrySetResult(CreateHandle(scene));
+            pending.Source.TrySetResult(CreateHandle(scene, pending.ParamInstaller));
         }
 
         public FakeLoadedScene FindLoaded(SceneReference scene)
@@ -92,18 +93,20 @@ namespace SceneScope.Tests.EditMode
             if (_deferredLoads.Contains(scene))
             {
                 var source = new UniTaskCompletionSource<ILoadedScene>();
-                _pendingLoads[scene] = source;
+                _pendingLoads[scene] = (source, paramInstaller);
                 return source.Task;
             }
 
-            return UniTask.FromResult<ILoadedScene>(CreateHandle(scene));
+            return UniTask.FromResult<ILoadedScene>(CreateHandle(scene, paramInstaller));
         }
 
-        FakeLoadedScene CreateHandle(SceneReference scene)
+        FakeLoadedScene CreateHandle(SceneReference scene, IInstaller paramInstaller)
         {
             _loadCounts[scene] = _loadCounts.TryGetValue(scene, out var count) ? count + 1 : 1;
             var throwEntrypoint = _throwEntrypointOnNextLoad.Remove(scene);
-            var handle = new FakeLoadedScene(this, scene, _entrypoints.TryGetValue(scene, out var entrypoint) ? entrypoint : null, throwEntrypoint ? new InvalidOperationException($"Entrypoint resolution failed (injected): {scene}") : null) { ScreenNavigator = _screenNavigators.TryGetValue(scene, out var screenNavigator) ? screenNavigator : null };
+            var builder = new ContainerBuilder();
+            paramInstaller?.Install(builder);
+            var handle = new FakeLoadedScene(this, scene, _entrypoints.TryGetValue(scene, out var entrypoint) ? entrypoint : null, throwEntrypoint ? new InvalidOperationException($"Entrypoint resolution failed (injected): {scene}") : null) { ScreenNavigator = _screenNavigators.TryGetValue(scene, out var screenNavigator) ? screenNavigator : null, Container = builder.Build() };
             _loaded.Add(handle);
             return handle;
         }
@@ -129,6 +132,8 @@ namespace SceneScope.Tests.EditMode
         public SceneReference Reference { get; }
 
         public SceneScope.Navigation.IScreenNavigator ScreenNavigator { get; internal set; }
+
+        public IObjectResolver Container { get; internal set; }
 
         public SceneEntrypoint Entrypoint
         {

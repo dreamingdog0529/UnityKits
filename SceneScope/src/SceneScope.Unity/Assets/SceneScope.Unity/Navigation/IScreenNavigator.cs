@@ -4,7 +4,7 @@ using Cysharp.Threading.Tasks;
 
 namespace SceneScope.Navigation
 {
-    public interface IScreenNavigator : IScreenNavigation
+    public interface IScreenNavigator
     {
         int Depth { get; }
 
@@ -14,16 +14,36 @@ namespace SceneScope.Navigation
 
         IReadOnlyList<Route> History { get; }
 
-        bool IsTransitioning { get; }
-
         IReadOnlyAsyncReactiveProperty<bool> IsTransitioningState { get; }
 
-        UniTask<bool> TryBackAsync(CancellationToken cancellationToken = default);
+        UniTask PushAsync(Route route, CancellationToken cancellationToken = default);
 
-        UniTask<bool> TryHandleBackInputAsync(CancellationToken cancellationToken = default);
+        UniTask ReplaceAsync(Route route, CancellationToken cancellationToken = default);
+
+        UniTask ResetToAsync(Route route, CancellationToken cancellationToken = default);
+
+        UniTask PopAsync(CancellationToken cancellationToken = default);
+
+        UniTask<bool> TryPopAsync(CancellationToken cancellationToken = default);
+
+        UniTask ClearHistoryAsync(CancellationToken cancellationToken = default);
+
+        UniTask<TResult> InvokeAsync<TResult>(Route<TResult> route, CancellationToken cancellationToken = default);
+
+        UniTask InvokeAsync(Route route, CancellationToken cancellationToken = default);
+
+        UniTask<bool> HandleBackInputAsync(CancellationToken cancellationToken = default);
 
         UniTask ReloadAsync(CancellationToken cancellationToken = default);
 
         UniTask ShutdownAsync(CancellationToken cancellationToken = default);
+
+        void PostPush(Route route);
+
+        void PostReplace(Route route);
+
+        void PostResetTo(Route route);
+
+        void PostPop();
     }
 }

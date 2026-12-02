@@ -1,10 +1,11 @@
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using VContainer;
 using VContainer.Unity;
 
 namespace SceneScope.TestFixtures
 {
-    public sealed class TestSceneEntrypoint : SceneEntrypoint<TestParam, TestSceneState>
+    public sealed class TestSceneEntrypoint : SceneEntrypoint
     {
         readonly LifetimeScope _scope;
 
@@ -15,13 +16,14 @@ namespace SceneScope.TestFixtures
 
         string SceneName => _scope.gameObject.scene.name;
 
-        public override UniTask EnterAsync(SceneEnterContext<TestParam, TestSceneState> context, CancellationToken cancellationToken)
+        public override UniTask EnterAsync(SceneEnterContext context, CancellationToken cancellationToken)
         {
-            TestSceneLifecycleRecorder.RecordEnter(SceneName, context);
+            var param = _scope.Container?.ResolveOrDefault<TestParam>();
+            TestSceneLifecycleRecorder.RecordEnter(SceneName, context, param?.Value);
             return UniTask.CompletedTask;
         }
 
-        public override TestSceneState CaptureState()
+        public override object CaptureState()
         {
             var state = new TestSceneState { Value = TestSceneLifecycleRecorder.NextCaptureValue };
             TestSceneLifecycleRecorder.RecordCapture(SceneName, state);

@@ -155,7 +155,7 @@ namespace SceneScope.Navigation
 
         object? CaptureState();
 
-        UniTask<ScreenBackInputResult> HandleBackInputAsync(CancellationToken cancellationToken);
+        UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken);
     }
 
     internal sealed class ScreenHandlerAdapter<TRoute> : IScreenHandler
@@ -177,7 +177,7 @@ namespace SceneScope.Navigation
 
         public object? CaptureState() => (_handler as IScreenStateCapture)?.CaptureState();
 
-        public UniTask<ScreenBackInputResult> HandleBackInputAsync(CancellationToken cancellationToken) => _handler is IScreenBackInputHandler backInputHandler ? backInputHandler.HandleBackInputAsync(cancellationToken) : UniTask.FromResult(ScreenBackInputResult.GoBack);
+        public UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken) => _handler is IScreenBackInputHandler backInputHandler ? backInputHandler.HandleBackInputAsync(cancellationToken) : UniTask.FromResult(BackInputResult.GoBack);
     }
 
     internal sealed class ScreenHandlerAdapter<TRoute, TResult> : IScreenHandler
@@ -199,6 +199,6 @@ namespace SceneScope.Navigation
 
         public object? CaptureState() => (_handler as IScreenStateCapture)?.CaptureState();
 
-        public UniTask<ScreenBackInputResult> HandleBackInputAsync(CancellationToken cancellationToken) => _handler is IScreenBackInputHandler backInputHandler ? backInputHandler.HandleBackInputAsync(cancellationToken) : UniTask.FromResult(ScreenBackInputResult.GoBack);
+        public UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken) => _handler is IScreenBackInputHandler backInputHandler ? backInputHandler.HandleBackInputAsync(cancellationToken) : UniTask.FromResult(BackInputResult.GoBack);
     }
 }

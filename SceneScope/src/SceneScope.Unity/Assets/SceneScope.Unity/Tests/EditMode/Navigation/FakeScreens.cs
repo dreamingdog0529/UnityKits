@@ -145,11 +145,11 @@ namespace SceneScope.Navigation.Tests.EditMode
         public FakeBackInputScreenHandler(string name, EventLog log)
             : base(name, log) { }
 
-        public ScreenBackInputResult BackInputToReturn { get; set; } = ScreenBackInputResult.GoBack;
+        public BackInputResult BackInputToReturn { get; set; } = BackInputResult.GoBack;
 
         public int BackInputCallCount { get; private set; }
 
-        public UniTask<ScreenBackInputResult> HandleBackInputAsync(CancellationToken cancellationToken)
+        public UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken)
         {
             BackInputCallCount++;
             return UniTask.FromResult(BackInputToReturn);

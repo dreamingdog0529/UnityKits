@@ -11,10 +11,6 @@ namespace SceneScope
 
         SceneReference Current { get; }
 
-        bool IsTransitioning { get; }
-
-        float TransitionProgress { get; }
-
         IReadOnlyAsyncReactiveProperty<bool> IsTransitioningState { get; }
 
         IReadOnlyAsyncReactiveProperty<float> TransitionProgressState { get; }

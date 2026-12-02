@@ -114,7 +114,7 @@ namespace SceneScope.Tests.EditMode
 
             Assert.Throws<InvalidOperationException>(() => Run(_navigator.PopAsync()));
 
-            Assert.IsFalse(_navigator.IsTransitioning);
+            Assert.IsFalse(_navigator.IsTransitioningState.Value);
             Assert.AreEqual(2, _navigator.Depth);
             Assert.AreSame(_sceneB, _navigator.Current);
 
@@ -188,7 +188,7 @@ namespace SceneScope.Tests.EditMode
 
             Assert.AreSame(_sceneB, _navigator.Current);
             Assert.AreEqual(2, _navigator.Depth);
-            Assert.IsFalse(_navigator.IsTransitioning);
+            Assert.IsFalse(_navigator.IsTransitioningState.Value);
 
             Run(_navigator.PopAsync());
             Assert.AreSame(_sceneA, _navigator.Current);
@@ -205,7 +205,7 @@ namespace SceneScope.Tests.EditMode
 
             Assert.AreSame(_sceneA, _navigator.Current);
             Assert.AreEqual(1, _navigator.Depth);
-            Assert.IsFalse(_navigator.IsTransitioning);
+            Assert.IsFalse(_navigator.IsTransitioningState.Value);
         }
     }
 }

@@ -11,7 +11,7 @@ namespace SceneScope
         Back = 3,
     }
 
-    public abstract class SceneEnterContext
+    public sealed class SceneEnterContext
     {
         public SceneReference Scene { get; }
 
@@ -21,25 +21,13 @@ namespace SceneScope
 
         public bool IsRestored => Mode is SceneTransitionMode.Back;
 
-        private protected SceneEnterContext(SceneReference scene, SceneTransitionMode mode, SceneReference from)
+        public object RestoredState { get; }
+
+        internal SceneEnterContext(SceneReference scene, SceneTransitionMode mode, SceneReference from, object restoredState)
         {
             Scene = scene;
             Mode = mode;
             From = from;
-        }
-    }
-
-    public sealed class SceneEnterContext<TParam, TState> : SceneEnterContext
-        where TState : struct
-    {
-        public TParam Param { get; }
-
-        public TState? RestoredState { get; }
-
-        internal SceneEnterContext(SceneReference scene, SceneTransitionMode mode, SceneReference from, TParam param, TState? restoredState)
-            : base(scene, mode, from)
-        {
-            Param = param;
             RestoredState = restoredState;
         }
     }

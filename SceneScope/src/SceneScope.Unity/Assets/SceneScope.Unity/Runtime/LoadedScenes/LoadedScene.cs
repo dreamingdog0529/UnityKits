@@ -1,0 +1,88 @@
+using System;
+using Cysharp.Threading.Tasks;
+using UnityEngine.SceneManagement;
+
+namespace SceneScope
+{
+    internal sealed class LoadedScene : ILoadedScene
+    {
+        readonly Func<UniTask> _unload;
+        SceneEntrypoint _entrypoint;
+        bool _entrypointResolved;
+        SceneScope.Navigation.IScreenNavigator _screenNavigator;
+        bool _screenNavigatorResolved;
+
+        public LoadedScene(Scene scene, Func<UniTask> unload)
+        {
+            Scene = scene;
+            _unload = unload ?? throw new ArgumentNullException(nameof(unload));
+        }
+
+        public static LoadedScene Adopt(Scene scene) => new(scene, () => UnloadAdoptedAsync(scene));
+
+        public Scene Scene { get; }
+
+        public SceneEntrypoint Entrypoint
+        {
+            get
+            {
+                if (!_entrypointResolved)
+                {
+                    _entrypoint = FindScope()?.Entrypoint;
+                    _entrypointResolved = true;
+                }
+                return _entrypoint;
+            }
+        }
+
+        public SceneScope.Navigation.IScreenNavigator ScreenNavigator
+        {
+            get
+            {
+                if (!_screenNavigatorResolved)
+                {
+                    _screenNavigator = FindScope()?.ScreenNavigator;
+                    _screenNavigatorResolved = true;
+                }
+                return _screenNavigator;
+            }
+        }
+
+        public void Activate() => SceneManager.SetActiveScene(Scene);
+
+        public UniTask UnloadAsync() => _unload();
+
+        SceneLifetimeScope FindScope()
+        {
+            if (!Scene.IsValid() || !Scene.isLoaded)
+                return null;
+
+            foreach (var root in Scene.GetRootGameObjects())
+            {
+                var scope = root.GetComponentInChildren<SceneLifetimeScope>(true);
+                if (scope != null && scope.Container != null)
+                    return scope;
+            }
+
+            return null;
+        }
+
+        static async UniTask UnloadAdoptedAsync(Scene scene)
+        {
+            if (!scene.IsValid() || !scene.isLoaded)
+                return;
+
+            // ロードされている最後の1つはアンロードできないため、先に空の受け皿シーンを作る
+            if (SceneManager.loadedSceneCount == 1)
+            {
+                SceneManager.SetActiveScene(SceneManager.CreateScene("Empty"));
+            }
+
+            var operation = SceneManager.UnloadSceneAsync(scene);
+            if (operation != null)
+            {
+                await operation.ToUniTask();
+            }
+        }
+    }
+}

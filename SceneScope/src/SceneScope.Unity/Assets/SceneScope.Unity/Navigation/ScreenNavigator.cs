@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace SceneScope.Navigation
 {
@@ -19,16 +18,14 @@ namespace SceneScope.Navigation
         private readonly Dictionary<ScreenDefinition, ScreenInstance> _singleInstances = new();
         private readonly Queue<Func<UniTask>> _postedOperations = new();
         private readonly AsyncReactiveProperty<bool> _isTransitioning = new(false);
-        private readonly IScreenNavigation _navigation;
         private bool _inLifecycleCallback;
         private bool _drainingPosted;
         private bool _shutdown;
 
-        public ScreenNavigator(ScreenCatalog catalog, ILogger<ScreenNavigator>? logger = null)
+        public ScreenNavigator(ScreenCatalog catalog, ILogger<ScreenNavigator> logger)
         {
             _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
-            _logger = logger ?? NullLogger<ScreenNavigator>.Instance;
-            _navigation = new BoundNavigation(this);
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
         public int Depth => _entries.Count;
@@ -48,8 +45,6 @@ namespace SceneScope.Navigation
             }
         }
 
-        public bool IsTransitioning => _isTransitioning.Value;
-
         public IReadOnlyAsyncReactiveProperty<bool> IsTransitioningState => _isTransitioning;
 
         private ScreenEntry? TopEntry => _entries.Count > 0 ? _entries[_entries.Count - 1] : null;
@@ -58,22 +53,22 @@ namespace SceneScope.Navigation
 
         public UniTask ReplaceAsync(Route route, CancellationToken cancellationToken = default) => ExecuteAsync(() => ReplaceCoreAsync(route, cancellationToken));
 
-        public UniTask ResetAsync(Route route, CancellationToken cancellationToken = default) => ExecuteAsync(() => ResetCoreAsync(route, cancellationToken));
+        public UniTask ResetToAsync(Route route, CancellationToken cancellationToken = default) => ExecuteAsync(() => ResetCoreAsync(route, cancellationToken));
 
-        public UniTask BackAsync(CancellationToken cancellationToken = default) =>
+        public UniTask PopAsync(CancellationToken cancellationToken = default) =>
             ExecuteAsync(async () =>
             {
-                if (!await BackCoreAsync(cancellationToken))
+                if (!await PopCoreAsync(cancellationToken))
                 {
                     throw new InvalidOperationException("戻り先の画面がない");
                 }
             });
 
-        public UniTask<bool> TryBackAsync(CancellationToken cancellationToken = default) => ExecuteAsync(() => BackCoreAsync(cancellationToken));
+        public UniTask<bool> TryPopAsync(CancellationToken cancellationToken = default) => ExecuteAsync(() => PopCoreAsync(cancellationToken));
 
-        public UniTask<bool> TryHandleBackInputAsync(CancellationToken cancellationToken = default) => ExecuteAsync(() => TryHandleBackInputCoreAsync(cancellationToken));
+        public UniTask<bool> HandleBackInputAsync(CancellationToken cancellationToken = default) => ExecuteAsync(() => HandleBackInputCoreAsync(cancellationToken));
 
-        private async UniTask<bool> TryHandleBackInputCoreAsync(CancellationToken cancellationToken)
+        private async UniTask<bool> HandleBackInputCoreAsync(CancellationToken cancellationToken)
         {
             var top = TopEntry;
             if (top == null)
@@ -82,18 +77,18 @@ namespace SceneScope.Navigation
             if (top.Instance?.Handler is { } handler)
             {
                 var result = await InvokeEffectAsync(() => handler.HandleBackInputAsync(cancellationToken));
-                if (result == ScreenBackInputResult.Consumed)
+                if (result == BackInputResult.Consumed)
                     return true;
             }
 
-            if (await BackCoreAsync(cancellationToken))
+            if (await PopCoreAsync(cancellationToken))
                 return true;
 
             if (top.Call != null)
             {
                 var removed = await RemoveTopCoreAsync(cancellationToken);
                 DeliverCallAfterRemoval(removed.Call!, viaBack: true);
-                LogTransitionCompleted(_logger, "Back", removed.Route.GetType().Name, null);
+                LogTransitionCompleted(_logger, "Pop", removed.Route.GetType().Name, null);
                 return true;
             }
 
@@ -170,14 +165,30 @@ namespace SceneScope.Navigation
             EnqueuePosted(() => ReplaceCoreAsync(route, default));
         }
 
-        public void PostReset(Route route)
+        public void PostResetTo(Route route)
         {
             if (route == null)
                 throw new ArgumentNullException(nameof(route));
             EnqueuePosted(() => ResetCoreAsync(route, default));
         }
 
-        public void PostBack() => EnqueuePosted(async () => await BackCoreAsync(default));
+        public void PostPop() => EnqueuePosted(async () => await PopCoreAsync(default));
+
+        public UniTask ClearHistoryAsync(CancellationToken cancellationToken = default) => ExecuteAsync(() => ClearHistoryCoreAsync(cancellationToken));
+
+        private async UniTask ClearHistoryCoreAsync(CancellationToken cancellationToken)
+        {
+            while (_entries.Count > 1)
+            {
+                var entry = _entries[0];
+                if (entry.IsShown)
+                    await HideEntryAsync(entry, cancellationToken);
+                _entries.RemoveAt(0);
+                await ReleaseInstanceIfOrphanedAsync(entry, cancellationToken);
+                if (entry.Call != null)
+                    DeliverCallAfterRemoval(entry.Call, viaBack: false);
+            }
+        }
 
         private async UniTask ExecuteAsync(Func<UniTask> operation)
         {
@@ -384,7 +395,7 @@ namespace SceneScope.Navigation
             LogTransitionCompleted(_logger, nameof(RouteEntryOperations.Reset), route.GetType().Name, null);
         }
 
-        private async UniTask<bool> BackCoreAsync(CancellationToken cancellationToken)
+        private async UniTask<bool> PopCoreAsync(CancellationToken cancellationToken)
         {
             if (_entries.Count <= 1)
                 return false;
@@ -393,7 +404,7 @@ namespace SceneScope.Navigation
             await RevealTopAsync(cancellationToken);
             if (removed.Call != null)
                 DeliverCallAfterRemoval(removed.Call, viaBack: true);
-            LogTransitionCompleted(_logger, "Back", removed.Route.GetType().Name, null);
+            LogTransitionCompleted(_logger, "Pop", removed.Route.GetType().Name, null);
             return true;
         }
 
@@ -581,7 +592,7 @@ namespace SceneScope.Navigation
             var isFirstActivation = entry.ActivationCount == 0;
             entry.ActivationCount++;
 
-            var context = entry.Call?.ActivityContextFactory != null ? entry.Call.ActivityContextFactory(_navigation, isFirstActivation) : new ScreenActivityContext(_navigation, isFirstActivation);
+            var context = entry.Call?.ActivityContextFactory != null ? entry.Call.ActivityContextFactory(this, isFirstActivation) : new ScreenActivityContext(this, isFirstActivation);
 
             await InvokeEffectAsync(() => instance.Handler.ActivateAsync(entry.Route, context, cancellationToken));
             entry.IsForeground = true;
@@ -738,7 +749,7 @@ namespace SceneScope.Navigation
 
             public ScreenEntry Entry { get; set; } = null!;
 
-            public Func<IScreenNavigation, bool, ScreenActivityContext>? ActivityContextFactory { get; set; }
+            public Func<IScreenNavigator, bool, ScreenActivityContext>? ActivityContextFactory { get; set; }
 
             public bool IsCompleted { get; private set; }
 
@@ -780,33 +791,6 @@ namespace SceneScope.Navigation
             public void CancelWait() => Completion.TrySetCanceled();
 
             public void TrySetException(Exception exception) => Completion.TrySetException(exception);
-        }
-
-        private sealed class BoundNavigation : IScreenNavigation
-        {
-            private readonly ScreenNavigator _navigator;
-
-            public BoundNavigation(ScreenNavigator navigator) => _navigator = navigator;
-
-            public UniTask PushAsync(Route route, CancellationToken cancellationToken = default) => _navigator.PushAsync(route, cancellationToken);
-
-            public UniTask ReplaceAsync(Route route, CancellationToken cancellationToken = default) => _navigator.ReplaceAsync(route, cancellationToken);
-
-            public UniTask ResetAsync(Route route, CancellationToken cancellationToken = default) => _navigator.ResetAsync(route, cancellationToken);
-
-            public UniTask BackAsync(CancellationToken cancellationToken = default) => _navigator.BackAsync(cancellationToken);
-
-            public UniTask<TResult> InvokeAsync<TResult>(Route<TResult> route, CancellationToken cancellationToken = default) => _navigator.InvokeAsync(route, cancellationToken);
-
-            public UniTask InvokeAsync(Route route, CancellationToken cancellationToken = default) => _navigator.InvokeAsync(route, cancellationToken);
-
-            public void PostPush(Route route) => _navigator.PostPush(route);
-
-            public void PostReplace(Route route) => _navigator.PostReplace(route);
-
-            public void PostReset(Route route) => _navigator.PostReset(route);
-
-            public void PostBack() => _navigator.PostBack();
         }
     }
 }

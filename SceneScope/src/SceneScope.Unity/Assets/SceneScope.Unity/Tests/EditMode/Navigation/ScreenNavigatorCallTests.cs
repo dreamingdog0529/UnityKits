@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
 namespace SceneScope.Navigation.Tests.EditMode
@@ -28,7 +29,8 @@ namespace SceneScope.Navigation.Tests.EditMode
                     builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_handlerA, _presentationA)));
                     builder.Register<ConfirmRoute>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_confirmHandler, _confirmPresentation)));
                     builder.Register<RouteB>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new FakeScreenHandler<RouteB>("B", _log))));
-                })
+                }),
+                NullLogger<ScreenNavigator>.Instance
             );
 
             Run(_navigator.PushAsync(new RouteA()));
@@ -76,7 +78,7 @@ namespace SceneScope.Navigation.Tests.EditMode
         {
             var task = _navigator.InvokeAsync(new ConfirmRoute());
 
-            Run(_navigator.BackAsync());
+            Run(_navigator.PopAsync());
 
             Assert.Catch<OperationCanceledException>(() => Run(task));
             Assert.AreEqual(1, _confirmHandler.TerminateCount);
@@ -105,7 +107,7 @@ namespace SceneScope.Navigation.Tests.EditMode
 
             Assert.AreEqual(UniTaskStatus.Pending, task.Status);
 
-            Run(_navigator.BackAsync());
+            Run(_navigator.PopAsync());
 
             Assert.AreEqual(UniTaskStatus.Succeeded, task.Status);
             Run(task);

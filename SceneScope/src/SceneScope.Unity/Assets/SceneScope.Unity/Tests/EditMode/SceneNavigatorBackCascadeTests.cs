@@ -38,11 +38,11 @@ namespace SceneScope.Tests.EditMode
         sealed class BackInputHandler<TRoute> : PlainHandler<TRoute>, IScreenBackInputHandler
             where TRoute : Route
         {
-            public ScreenBackInputResult ResultToReturn { get; set; } = ScreenBackInputResult.GoBack;
+            public BackInputResult ResultToReturn { get; set; } = BackInputResult.GoBack;
 
             public int CallCount { get; private set; }
 
-            public UniTask<ScreenBackInputResult> HandleBackInputAsync(CancellationToken cancellationToken)
+            public UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken)
             {
                 CallCount++;
                 return UniTask.FromResult(ResultToReturn);
@@ -70,7 +70,8 @@ namespace SceneScope.Tests.EditMode
                     builder.Register<ScreenRouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new PlainHandler<ScreenRouteA>())));
                     builder.Register<ScreenRouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(topHandler ?? new BackInputHandler<ScreenRouteB>())));
                     builder.Register<ConfirmRoute>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new ConfirmHandler())));
-                })
+                }),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<SceneScope.Navigation.ScreenNavigator>.Instance
             );
         }
 
@@ -99,7 +100,7 @@ namespace SceneScope.Tests.EditMode
         [Test]
         public void ScreenConsumes_SceneStaysUntouched()
         {
-            var topHandler = new BackInputHandler<ScreenRouteB> { ResultToReturn = ScreenBackInputResult.Consumed };
+            var topHandler = new BackInputHandler<ScreenRouteB> { ResultToReturn = BackInputResult.Consumed };
             var screens = CreateScreenNavigator(topHandler);
             Run(screens.PushAsync(new ScreenRouteA()));
             Run(screens.PushAsync(new ScreenRouteB()));

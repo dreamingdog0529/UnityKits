@@ -34,8 +34,8 @@ namespace SceneScope.Tests.EditMode
         [Test]
         public void TransitionState_IdleByDefault()
         {
-            Assert.IsFalse(_navigator.IsTransitioning);
-            Assert.AreEqual(0f, _navigator.TransitionProgress);
+            Assert.IsFalse(_navigator.IsTransitioningState.Value);
+            Assert.AreEqual(0f, _navigator.TransitionProgressState.Value);
             Assert.IsFalse(_navigator.IsTransitioningState.Value);
             Assert.AreEqual(0f, _navigator.TransitionProgressState.Value);
         }
@@ -48,15 +48,15 @@ namespace SceneScope.Tests.EditMode
 
             var push = _navigator.PushAsync(_sceneB);
 
-            Assert.IsTrue(_navigator.IsTransitioning);
             Assert.IsTrue(_navigator.IsTransitioningState.Value);
-            Assert.AreEqual(0.5f, _navigator.TransitionProgress, "The fake reports 0.5 mid-load, and the navigator republishes it.");
+            Assert.IsTrue(_navigator.IsTransitioningState.Value);
+            Assert.AreEqual(0.5f, _navigator.TransitionProgressState.Value, "The fake reports 0.5 mid-load, and the navigator republishes it.");
 
             _loader.CompleteDeferredLoad(_sceneB);
             Run(push);
 
-            Assert.IsFalse(_navigator.IsTransitioning);
-            Assert.AreEqual(1f, _navigator.TransitionProgress, "Progress is held at 1 after a successful transition.");
+            Assert.IsFalse(_navigator.IsTransitioningState.Value);
+            Assert.AreEqual(1f, _navigator.TransitionProgressState.Value, "Progress is held at 1 after a successful transition.");
             Assert.AreSame(_sceneB, _navigator.Current);
         }
 
@@ -93,8 +93,8 @@ namespace SceneScope.Tests.EditMode
 
             Assert.Throws<SceneLoadException>(() => Run(_navigator.PushAsync(_sceneB)));
 
-            Assert.IsFalse(_navigator.IsTransitioning);
-            Assert.AreEqual(0f, _navigator.TransitionProgress);
+            Assert.IsFalse(_navigator.IsTransitioningState.Value);
+            Assert.AreEqual(0f, _navigator.TransitionProgressState.Value);
         }
 
         [Test]
@@ -148,8 +148,8 @@ namespace SceneScope.Tests.EditMode
             cts.Cancel();
 
             Assert.Throws<OperationCanceledException>(() => Run(push));
-            Assert.IsFalse(_navigator.IsTransitioning);
-            Assert.AreEqual(0f, _navigator.TransitionProgress);
+            Assert.IsFalse(_navigator.IsTransitioningState.Value);
+            Assert.AreEqual(0f, _navigator.TransitionProgressState.Value);
 
             _loader.CompleteDeferredLoad(_sceneB);
 
@@ -170,8 +170,8 @@ namespace SceneScope.Tests.EditMode
 
             Assert.AreEqual(0, navigator.Depth);
             Assert.IsNull(navigator.Current);
-            Assert.IsFalse(navigator.IsTransitioning);
-            Assert.AreEqual(0f, navigator.TransitionProgress);
+            Assert.IsFalse(navigator.IsTransitioningState.Value);
+            Assert.AreEqual(0f, navigator.TransitionProgressState.Value);
         }
 
         [Test]

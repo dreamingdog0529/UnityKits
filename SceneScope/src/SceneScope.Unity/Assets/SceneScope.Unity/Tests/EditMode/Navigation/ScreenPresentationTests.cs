@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
 namespace SceneScope.Navigation.Tests.EditMode
@@ -30,7 +31,8 @@ namespace SceneScope.Navigation.Tests.EditMode
                 {
                     builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA));
                     builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB, presentationB));
-                })
+                }),
+                NullLogger<ScreenNavigator>.Instance
             );
 
             Run(navigator.PushAsync(new RouteA()));
@@ -41,7 +43,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             Assert.IsTrue(presentationA.Shown);
             Assert.IsTrue(presentationA.Boundary);
 
-            Run(navigator.BackAsync());
+            Run(navigator.PopAsync());
 
             Assert.AreEqual(new[] { "A.Show", "A.Boundary(True)", "A.Boundary(False)" }, PresentationEventsFor("A"));
             Assert.AreEqual(new[] { "B.Show", "B.Hide" }, PresentationEventsFor("B"));

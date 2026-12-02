@@ -58,10 +58,20 @@ namespace SceneScope
                 throw new SceneLoadException($"Builtin scene '{_scenePath}' finished loading but could not be captured.");
             }
 
-            return new BuiltinLoadedScene(loaded);
+            return new LoadedScene(loaded, () => UnloadAsync(loaded));
         }
 
         public override string ToString() => $"Builtin({_scenePath})";
+
+        static async UniTask UnloadAsync(Scene scene)
+        {
+            var operation = SceneManager.UnloadSceneAsync(scene);
+            if (operation == null)
+            {
+                throw new SceneLoadException($"Failed to begin unloading builtin scene '{scene.name}'.");
+            }
+            await operation.ToUniTask();
+        }
 
         static async UniTaskVoid ReportProgressWhileLoadingAsync(AsyncOperation operation, IProgress<float> progress)
         {
