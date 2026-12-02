@@ -1,6 +1,6 @@
 {
   "name": "com.dreamingdog0529.scenescope",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "displayName": "SceneScope for Unity",
   "description": "シーン遷移を担うパッケージ",
   "unity": "6000.0",
