@@ -7,54 +7,17 @@ namespace SceneScope
     /// Navigator の外ですでにロードされていたシーン（エディタで直接再生したシーンなど）を、
     /// <see cref="ISceneNavigator.TryEnterLoadedSceneAsync"/> で取り込んだときのハンドルです。
     /// Navigator がロードしたものではないので、他のハンドルと違って、ロードの操作や
-    /// Addressables のハンドルは持ちません。やるのは、そのシーンのエントリポイントの解決と、
+    /// Addressables のハンドルは持ちません。やるのは、エントリポイントの解決と、
     /// アクティブ化と、<see cref="SceneManager"/> 経由のアンロードだけです（直接再生した
     /// シーンは、Navigator 経由ならどう読み込まれたはずかによらず、ふつうの SceneManager の
     /// シーンです）。
     /// </summary>
-    internal sealed class AdoptedLoadedScene : ILoadedScene
+    internal sealed class AdoptedLoadedScene : LoadedSceneBase
     {
-        SceneEntrypoint _entrypoint;
-        bool _entrypointResolved;
-        SceneScope.Navigation.IScreenNavigator _screenNavigator;
-        bool _screenNavigatorResolved;
-
         public AdoptedLoadedScene(Scene scene)
-        {
-            Scene = scene;
-        }
+            : base(scene) { }
 
-        public Scene Scene { get; }
-
-        public SceneEntrypoint Entrypoint
-        {
-            get
-            {
-                if (!_entrypointResolved)
-                {
-                    _entrypoint = SceneEntrypointResolver.Resolve(Scene);
-                    _entrypointResolved = true;
-                }
-                return _entrypoint;
-            }
-        }
-
-        public SceneScope.Navigation.IScreenNavigator ScreenNavigator
-        {
-            get
-            {
-                if (!_screenNavigatorResolved)
-                {
-                    _screenNavigator = SceneEntrypointResolver.ResolveScreenNavigator(Scene);
-                    _screenNavigatorResolved = true;
-                }
-                return _screenNavigator;
-            }
-        }
-
-        public void Activate() => SceneManager.SetActiveScene(Scene);
-
-        public async UniTask UnloadAsync()
+        public override async UniTask UnloadAsync()
         {
             if (!Scene.IsValid() || !Scene.isLoaded)
                 return;
