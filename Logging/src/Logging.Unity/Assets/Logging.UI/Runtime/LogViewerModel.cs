@@ -7,10 +7,6 @@ using UnityKits.Logging;
 
 namespace UnityKits.Logging.UI
 {
-    /// <summary>
-    /// ログビューアの状態。ログの蓄積（<see cref="LogBuffer"/>）と出力レベル制御（<see cref="LogLevelController"/>）を参照し、
-    /// ビューア側の絞り込み条件（カテゴリ・キーワード）を持つ。表示対象が変わるたびに <see cref="Changed"/> が流れる。
-    /// </summary>
     public sealed class LogViewerModel : IDisposable
     {
         private readonly LogBuffer _buffer;
@@ -36,24 +32,18 @@ namespace UnityKits.Logging.UI
             Keyword.Subscribe(_ => NotifyChanged()).AddTo(ref _disposables);
         }
 
-        /// <summary>表示・出力共通の最小レベル（レベル制御側と共有）</summary>
         public ReadOnlyReactiveProperty<LogLevel> MinimumLevel => _levelController.MinimumLevel;
 
-        /// <summary>カテゴリの接頭辞フィルタ。空文字で絞らない</summary>
         public ReactiveProperty<string> CategoryFilter { get; }
 
-        /// <summary>メッセージのキーワードフィルタ。空文字で絞らない</summary>
         public ReactiveProperty<string> Keyword { get; }
 
         public Observable<Unit> Changed => _changed;
 
-        /// <summary>最小レベルを変更する（出力側のフィルタにも効く）</summary>
         public void SetMinimumLevel(LogLevel level) => _levelController.SetMinimumLevel(level);
 
-        /// <summary>現在の条件で表示すべきログを古い順に返す</summary>
         public IReadOnlyList<LogEntry> GetVisibleEntries() => LogEntryFilter.Apply(_buffer.Snapshot(), _levelController.MinimumLevel.CurrentValue, NullIfEmpty(CategoryFilter.CurrentValue), NullIfEmpty(Keyword.CurrentValue));
 
-        /// <summary>蓄積中のログに現れるカテゴリの一覧（重複なし・出現順）</summary>
         public IReadOnlyList<string> GetCategories()
         {
             var categories = new List<string>();

@@ -6,7 +6,6 @@ using UnityKits.Logging;
 
 namespace UnityKits.Logging.Tests
 {
-    /// <summary>ローリングファイルログの総保持量上限のテスト</summary>
     public sealed class LogFileRetentionTests
     {
         private string _directory = string.Empty;

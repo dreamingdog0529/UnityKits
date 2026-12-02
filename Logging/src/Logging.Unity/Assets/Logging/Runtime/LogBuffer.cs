@@ -5,10 +5,6 @@ using R3;
 
 namespace UnityKits.Logging
 {
-    /// <summary>
-    /// ビューア表示用に直近のログを保持するリングバッファ。
-    /// 容量を超えた分は古いものから捨てる。スレッドセーフ。
-    /// </summary>
     public sealed class LogBuffer : IDisposable
     {
         public const int DefaultCapacity = 512;
@@ -27,7 +23,6 @@ namespace UnityKits.Logging
             _entries = new Queue<LogEntry>(capacity);
         }
 
-        /// <summary>保持できる最大件数</summary>
         public int Capacity { get; }
 
         public int Count
@@ -39,10 +34,8 @@ namespace UnityKits.Logging
             }
         }
 
-        /// <summary>ログが1件追加されるたびに流れる</summary>
         public Observable<LogEntry> Added => _added;
 
-        /// <summary>ログを1件追加する。容量超過分は古いものから捨てる</summary>
         public void Add(LogEntry entry)
         {
             lock (_gate)
@@ -58,7 +51,6 @@ namespace UnityKits.Logging
             _added.OnNext(entry);
         }
 
-        /// <summary>保持中のログを古い順のコピーとして返す</summary>
         public IReadOnlyList<LogEntry> Snapshot()
         {
             lock (_gate)

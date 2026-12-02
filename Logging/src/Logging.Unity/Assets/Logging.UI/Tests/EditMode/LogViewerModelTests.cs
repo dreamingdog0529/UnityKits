@@ -8,7 +8,6 @@ using UnityKits.Logging.UI;
 
 namespace UnityKits.Logging.UI.Tests
 {
-    /// <summary>ログビューアのモデル（絞り込みと変更通知）のテスト</summary>
     public sealed class LogViewerModelTests
     {
         private static LogEntry Entry(LogLevel level, string category, string message) => new(DateTimeOffset.UnixEpoch, level, category, message, null);

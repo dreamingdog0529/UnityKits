@@ -10,7 +10,6 @@ using UnityKits.Logging.UI;
 
 namespace UnityKits.Logging.UI.Tests
 {
-    /// <summary>ログビューアの実表示（絞り込み反映）のテスト</summary>
     public sealed class LogViewerViewTests
     {
         [UnityTest]

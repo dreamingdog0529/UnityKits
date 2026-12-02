@@ -6,7 +6,6 @@ using UnityKits.Logging;
 
 namespace UnityKits.Logging.Tests
 {
-    /// <summary>ビューア向けログ絞り込み判定のテスト</summary>
     public sealed class LogEntryFilterTests
     {
         private static LogEntry Entry(LogLevel level, string category, string message) => new(DateTimeOffset.UnixEpoch, level, category, message, null);

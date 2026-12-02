@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace UnityKits.Logging
 {
-    /// <summary><see cref="LogBuffer"/> へログを蓄積するプロバイダ</summary>
     public sealed class LogBufferProvider : ILoggerProvider
     {
         private readonly LogBuffer _buffer;

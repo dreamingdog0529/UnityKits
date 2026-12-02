@@ -11,10 +11,6 @@ using UnityKits.Logging;
 
 namespace UnityKits.Logging.UI
 {
-    /// <summary>
-    /// 蓄積されたログをレベル・カテゴリ・キーワードで絞り込んで表示するデバッグ用ビューア。
-    /// uGUI の階層はコードで構築する。表示のたびに <see cref="LogViewerModel"/> の現在条件で描き直す。
-    /// </summary>
     public sealed class LogViewerView : MonoBehaviour
     {
         private const int CanvasSortingOrder = 2000;
@@ -32,10 +28,8 @@ namespace UnityKits.Logging.UI
 
         public bool IsVisible => _panel != null && _panel.activeSelf;
 
-        /// <summary>現在表示している本文（テスト用）</summary>
         internal string DisplayedText => _bodyText != null ? _bodyText.text : string.Empty;
 
-        /// <summary>モデルを接続して UI を構築する。生成直後に1回だけ呼ぶ</summary>
         public void Initialize(LogViewerModel model)
         {
             _model = model ?? throw new ArgumentNullException(nameof(model));
@@ -44,7 +38,6 @@ namespace UnityKits.Logging.UI
             Hide();
         }
 
-        /// <summary>ビューアを表示し、最新の内容に描き直す</summary>
         public void Show()
         {
             if (_panel == null)

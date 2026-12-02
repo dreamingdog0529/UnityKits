@@ -8,7 +8,6 @@ using UnityKits.Logging;
 
 namespace UnityKits.Logging.Tests
 {
-    /// <summary>ログのリングバッファのテスト</summary>
     public sealed class LogBufferTests
     {
         private static LogEntry Entry(string message) => new(DateTimeOffset.UnixEpoch, LogLevel.Information, "Category", message, null);

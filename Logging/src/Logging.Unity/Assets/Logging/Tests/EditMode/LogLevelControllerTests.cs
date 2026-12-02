@@ -5,7 +5,6 @@ using UnityKits.Logging;
 
 namespace UnityKits.Logging.Tests
 {
-    /// <summary>ログレベル制御（全体・カテゴリ別・実行時変更）のテスト</summary>
     public sealed class LogLevelControllerTests
     {
         [Test]

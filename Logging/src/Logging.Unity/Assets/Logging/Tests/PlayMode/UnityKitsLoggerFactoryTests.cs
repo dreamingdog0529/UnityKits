@@ -77,7 +77,6 @@ namespace UnityKits.Logging.Tests
                     logger.LogInformation("Marker {Marker}", marker);
                 }
 
-                // ファイル出力は非同期バッファのため、書き出されるまで少し待つ
                 string? found = null;
                 for (var i = 0; i < 50 && found == null; i++)
                 {
