@@ -6,7 +6,6 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 
 namespace UnityKits.Assets
 {
-    /// <summary>Addressables で実ロードを行う <see cref="IAssetBackend"/> の実装</summary>
     public sealed class AddressablesAssetBackend : IAssetBackend
     {
         public async UniTask<IAssetHandle> LoadAsync<T>(string address, CancellationToken cancellation)

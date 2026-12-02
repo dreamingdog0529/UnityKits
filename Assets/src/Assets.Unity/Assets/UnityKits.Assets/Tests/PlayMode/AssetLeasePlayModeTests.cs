@@ -7,10 +7,6 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.Assets.Tests
 {
-    /// <summary>
-    /// リース（参照カウント）の基本的なライフサイクルを、シーン遷移なしで検証する。
-    /// シーンの破棄と組み合わせた検証は、利用側の構成テストが担う。
-    /// </summary>
     public sealed class AssetLeasePlayModeTests
     {
         private FakeAssetBackend _backend = null!;

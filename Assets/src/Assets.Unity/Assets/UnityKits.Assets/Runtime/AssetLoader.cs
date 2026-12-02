@@ -6,7 +6,6 @@ using Cysharp.Threading.Tasks;
 
 namespace UnityKits.Assets
 {
-    /// <inheritdoc cref="IAssetLoader"/>
     public sealed class AssetLoader : ISceneAssetLoader, ISharedAssetLoader
     {
         private readonly IAssetBackend _backend;
@@ -67,7 +66,6 @@ namespace UnityKits.Assets
                 return;
             _disposed = true;
 
-            // リースが残っているアセットも含め、このローダが発行した所有は全てここで終わる
             foreach (var entry in _entries.Values)
                 ReleaseEntry(entry);
             _entries.Clear();
@@ -93,7 +91,6 @@ namespace UnityKits.Assets
             var created = false;
             if (!_pending.TryGetValue(key, out var pending))
             {
-                // 同じ組の同時ロードが実ロードを重ねないよう、進行中のロードを完了ソース経由で共有する
                 pending = new PendingLoad();
                 _pending[key] = pending;
                 created = true;
@@ -131,7 +128,6 @@ namespace UnityKits.Assets
             {
                 var handle = await _backend.LoadAsync<T>(address, cancellation);
 
-                // ロード中に破棄された場合は、キャッシュせずその場で解放する
                 if (_disposed)
                 {
                     handle.Dispose();

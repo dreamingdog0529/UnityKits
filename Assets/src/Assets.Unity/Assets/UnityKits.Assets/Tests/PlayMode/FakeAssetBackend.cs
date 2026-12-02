@@ -12,24 +12,17 @@ namespace UnityKits.Assets.Tests
 
     public sealed class OtherTestAsset : ScriptableObject { }
 
-    /// <summary>
-    /// Addressables の代わりに ScriptableObject を生成するフェイク。
-    /// ロード回数と解放されたアセットを記録する。
-    /// </summary>
     public sealed class FakeAssetBackend : IAssetBackend
     {
         private readonly Dictionary<(string Address, Type Type), int> _loadCounts = new();
         private readonly HashSet<string> _failOnLoad = new();
 
-        /// <summary>解放されたアセットの一覧。解放の検証に使う</summary>
         public List<UnityEngine.Object> ReleasedAssets { get; } = new();
 
-        /// <summary>次のロードが完了する前に待機するゲート。消費されると null に戻る</summary>
         public UniTaskCompletionSource? NextLoadGate { get; set; }
 
         public int LoadCount<T>(string address) => _loadCounts.GetValueOrDefault((address, typeof(T)));
 
-        /// <summary>指定したアドレスのロードを失敗させる</summary>
         public FakeAssetBackend FailOnLoad(string address)
         {
             _failOnLoad.Add(address);

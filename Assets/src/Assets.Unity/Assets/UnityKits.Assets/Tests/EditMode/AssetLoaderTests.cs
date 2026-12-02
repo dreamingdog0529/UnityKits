@@ -100,6 +100,41 @@ namespace UnityKits.Assets.Tests
         }
 
         [Test]
+        public void LoadAsync_JoinerCancellation_DoesNotAffectSharedLoad()
+        {
+            var gate = new UniTaskCompletionSource();
+            _backend.NextLoadGate = gate;
+
+            var starter = _loader.LoadAsync<TestAsset>("a");
+            using var joinerCts = new CancellationTokenSource();
+            var joiner = _loader.LoadAsync<TestAsset>("a", joinerCts.Token);
+
+            joinerCts.Cancel();
+            gate.TrySetResult();
+
+            Assert.That(starter.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+            Assert.That(joiner.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+            Assert.That(joiner.GetAwaiter().GetResult(), Is.SameAs(starter.GetAwaiter().GetResult()));
+            Assert.That(_backend.LoadCount<TestAsset>("a"), Is.EqualTo(1));
+            Assert.That(_loader.LoadedCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Release_DuringLoad_ReturnsFalseAndLoadCompletes()
+        {
+            var gate = new UniTaskCompletionSource();
+            _backend.NextLoadGate = gate;
+
+            var loading = _loader.LoadAsync<TestAsset>("a");
+            Assert.That(_loader.Release<TestAsset>("a"), Is.False);
+
+            gate.TrySetResult();
+
+            Assert.That(loading.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+            Assert.That(_loader.LoadedCount, Is.EqualTo(1));
+        }
+
+        [Test]
         public void LoadAsync_EmptyAddress_Throws()
         {
             var task = _loader.LoadAsync<TestAsset>("");
@@ -118,7 +153,6 @@ namespace UnityKits.Assets.Tests
             Assert.That(_backend.ReleasedAssets, Is.EqualTo(new[] { asset }));
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
 
-            // 解放後はキャッシュに無いため、再ロードで読み直される
             var reloaded = _loader.LoadAsync<TestAsset>("a").GetAwaiter().GetResult();
             Assert.That(reloaded, Is.Not.SameAs(asset));
             Assert.That(_backend.LoadCount<TestAsset>("a"), Is.EqualTo(2));
@@ -270,7 +304,6 @@ namespace UnityKits.Assets.Tests
             Assert.That(lease.Asset, Is.SameAs(asset));
             Assert.That(_backend.LoadCount<TestAsset>("a"), Is.EqualTo(1));
 
-            // ローダ自身の保持を手放しても、リースがある間は解放されない
             Assert.That(_loader.Release<TestAsset>("a"), Is.True);
             Assert.That(_backend.ReleasedAssets, Is.Empty);
             Assert.That(_loader.LoadedCount, Is.EqualTo(1));
@@ -285,7 +318,6 @@ namespace UnityKits.Assets.Tests
         {
             var lease = _loader.AcquireAsync<TestAsset>("a").GetAwaiter().GetResult();
 
-            // リースのみで保持されているアセットは、ローダ側からは手放せない
             Assert.That(_loader.Release<TestAsset>("a"), Is.False);
             Assert.That(_backend.ReleasedAssets, Is.Empty);
 
@@ -301,7 +333,6 @@ namespace UnityKits.Assets.Tests
 
             _loader.ReleaseAll();
 
-            // ローダ保持分は解放され、リース分はリースの破棄まで残る
             Assert.That(_backend.ReleasedAssets, Is.EqualTo(new[] { loaded }));
             Assert.That(_loader.LoadedCount, Is.EqualTo(1));
 
@@ -324,7 +355,6 @@ namespace UnityKits.Assets.Tests
                 var _ = lease.Asset;
             });
 
-            // ローダ破棄後のリース破棄は安全に無視される
             Assert.DoesNotThrow(() => lease.Dispose());
         }
 
@@ -337,7 +367,6 @@ namespace UnityKits.Assets.Tests
             var first = _loader.AcquireAsync<TestAsset>("a");
             var second = _loader.AcquireAsync<TestAsset>("a");
 
-            // 先に完了した側が、完了の連鎖の中でその場でリースを手放すケース
             DisposeWhenCompleted(first).Forget();
 
             gate.TrySetResult();
@@ -363,7 +392,6 @@ namespace UnityKits.Assets.Tests
             var first = _loader.AcquireAsync<TestAsset>("a", cts.Token);
             var second = _loader.AcquireAsync<TestAsset>("a");
 
-            // 最初の待機者が失敗を受けて、完了の連鎖の中で即座に再試行するケース
             UniTaskCompletionSource? retryGate = null;
             UniTask<IAssetLease<TestAsset>>? retry = null;
             var firstFaulted = false;
