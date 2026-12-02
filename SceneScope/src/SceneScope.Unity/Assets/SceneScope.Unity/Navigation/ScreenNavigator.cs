@@ -18,8 +18,6 @@ namespace SceneScope.Navigation
         private readonly ILogger<ScreenNavigator> _logger;
         private readonly List<ScreenEntry> _entries = new();
         private readonly Dictionary<ScreenDefinition, ScreenInstance> _singleInstances = new();
-        private readonly List<ScreenEntry> _sheets = new();
-        private ScreenEntry? _activeSheet;
         private readonly Queue<Func<UniTask>> _postedOperations = new();
         private readonly AsyncReactiveProperty<bool> _isTransitioning = new(false);
         private readonly IScreenNavigation _navigation;
@@ -107,120 +105,6 @@ namespace SceneScope.Navigation
 
         public UniTask ReloadAsync(CancellationToken cancellationToken = default) => ExecuteAsync(() => ReloadCoreAsync(cancellationToken));
 
-        // ---- シート（履歴に入らないタブ型の画面） ----
-
-        public Route? ActiveSheet => _activeSheet?.Route;
-
-        public IReadOnlyList<Route> Sheets
-        {
-            get
-            {
-                var routes = new List<Route>(_sheets.Count);
-                foreach (var entry in _sheets)
-                {
-                    routes.Add(entry.Route);
-                }
-
-                return routes;
-            }
-        }
-
-        public UniTask RegisterSheetAsync(Route route, CancellationToken cancellationToken = default) => ExecuteAsync(() => RegisterSheetCoreAsync(route, cancellationToken));
-
-        public UniTask ShowSheetAsync(Route route, CancellationToken cancellationToken = default) => ExecuteAsync(() => ShowSheetCoreAsync(route, cancellationToken));
-
-        public UniTask HideSheetAsync(CancellationToken cancellationToken = default) => ExecuteAsync(() => HideSheetCoreAsync(cancellationToken));
-
-        public UniTask UnregisterSheetAsync(Route route, CancellationToken cancellationToken = default) => ExecuteAsync(() => UnregisterSheetCoreAsync(route, cancellationToken));
-
-        private ScreenEntry? FindSheet(Type routeType)
-        {
-            foreach (var entry in _sheets)
-            {
-                if (entry.Definition.RouteType == routeType)
-                    return entry;
-            }
-
-            return null;
-        }
-
-        private async UniTask RegisterSheetCoreAsync(Route route, CancellationToken cancellationToken)
-        {
-            var definition = GetDefinition(route, RouteEntryOperations.Sheet);
-            if (FindSheet(route.GetType()) != null)
-                throw new InvalidOperationException($"ルート {route.GetType().Name} のシートは既に登録されている");
-
-            // シートのインスタンスは履歴側と共有しない。Single 方針の定義でも必ず専用に作る
-            var instance = await CreateInstanceAsync(definition, registerAsSingle: false, cancellationToken);
-            var entry = new ScreenEntry
-            {
-                Definition = definition,
-                Route = route,
-                Instance = instance,
-            };
-            instance.BoundEntry = entry;
-            await InvokeEffectAsync(() => instance.Handler.PrepareAsync(route, new ScreenPreparationContext(null, ScreenPreparationReason.NewEntry), cancellationToken));
-            _sheets.Add(entry);
-            LogTransitionCompleted(_logger, "RegisterSheet", route.GetType().Name, null);
-        }
-
-        private async UniTask ShowSheetCoreAsync(Route route, CancellationToken cancellationToken)
-        {
-            if (route == null)
-                throw new ArgumentNullException(nameof(route));
-
-            var entry = FindSheet(route.GetType()) ?? throw new InvalidOperationException($"ルート {route.GetType().Name} のシートは登録されていない");
-            if (ReferenceEquals(_activeSheet, entry))
-                return;
-
-            if (_activeSheet != null)
-            {
-                if (_activeSheet.IsForeground)
-                    await DeactivateEntryAsync(_activeSheet, captureState: false, cancellationToken);
-                if (_activeSheet.IsShown)
-                    await HideEntryAsync(_activeSheet, cancellationToken);
-            }
-
-            _activeSheet = entry;
-            await ShowEntryAsync(entry, cancellationToken);
-            await ActivateEntryAsync(entry, cancellationToken);
-            LogTransitionCompleted(_logger, "ShowSheet", route.GetType().Name, null);
-        }
-
-        private async UniTask HideSheetCoreAsync(CancellationToken cancellationToken)
-        {
-            var active = _activeSheet;
-            if (active == null)
-                return;
-
-            _activeSheet = null;
-            if (active.IsForeground)
-                await DeactivateEntryAsync(active, captureState: false, cancellationToken);
-            if (active.IsShown)
-                await HideEntryAsync(active, cancellationToken);
-            LogTransitionCompleted(_logger, "HideSheet", active.Route.GetType().Name, null);
-        }
-
-        private async UniTask UnregisterSheetCoreAsync(Route route, CancellationToken cancellationToken)
-        {
-            if (route == null)
-                throw new ArgumentNullException(nameof(route));
-
-            var entry = FindSheet(route.GetType()) ?? throw new InvalidOperationException($"ルート {route.GetType().Name} のシートは登録されていない");
-            if (ReferenceEquals(_activeSheet, entry))
-            {
-                _activeSheet = null;
-                if (entry.IsForeground)
-                    await DeactivateEntryAsync(entry, captureState: false, cancellationToken);
-                if (entry.IsShown)
-                    await HideEntryAsync(entry, cancellationToken);
-            }
-
-            _sheets.Remove(entry);
-            await ReleaseInstanceAsync(entry, cancellationToken);
-            LogTransitionCompleted(_logger, "UnregisterSheet", route.GetType().Name, null);
-        }
-
         public async UniTask<TResult> InvokeAsync<TResult>(Route<TResult> route, CancellationToken cancellationToken = default)
         {
             if (route == null)
@@ -272,16 +156,6 @@ namespace SceneScope.Navigation
                     var removed = await RemoveTopCoreAsync(cancellationToken);
                     removed.Call?.CancelWait();
                 }
-
-                foreach (var entry in _sheets)
-                {
-                    if (entry.IsForeground)
-                        await DeactivateEntryAsync(entry, captureState: false, cancellationToken);
-                    await ReleaseInstanceAsync(entry, cancellationToken);
-                }
-
-                _sheets.Clear();
-                _activeSheet = null;
             });
         }
 
@@ -727,7 +601,7 @@ namespace SceneScope.Navigation
 
         private async UniTask DeactivateEntryAsync(ScreenEntry entry, CancellationToken cancellationToken) => await DeactivateEntryAsync(entry, captureState: true, cancellationToken);
 
-        // 状態の保存は履歴側の概念なので、シートと Reload では captureState を切って呼ぶ
+        // 状態の保存は履歴側の概念なので、Reload では captureState を切って呼ぶ
         private async UniTask DeactivateEntryAsync(ScreenEntry entry, bool captureState, CancellationToken cancellationToken)
         {
             var instance = entry.Instance!;

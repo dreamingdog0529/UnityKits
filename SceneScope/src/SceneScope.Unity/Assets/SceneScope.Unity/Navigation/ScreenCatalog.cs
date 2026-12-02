@@ -14,9 +14,6 @@ namespace SceneScope.Navigation
         Replace = 2,
         Reset = 4,
         Invoke = 8,
-
-        /// <summary>履歴に入らないタブ型のシートとして使う</summary>
-        Sheet = 16,
     }
 
     /// <summary>画面インスタンスの持ち方</summary>
