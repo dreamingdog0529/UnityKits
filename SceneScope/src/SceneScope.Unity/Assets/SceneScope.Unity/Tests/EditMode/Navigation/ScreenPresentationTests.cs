@@ -16,8 +16,8 @@ namespace SceneScope.Navigation.Tests.EditMode
 
         private static void Run(UniTask task) => task.GetAwaiter().GetResult();
 
-        private Func<ScreenCreationContext, CancellationToken, UniTask<CreatedScreen>> Factory<TRoute>(IScreenLifecycleHandler<TRoute> handler, IScreenPresentation? presentation = null)
-            where TRoute : Route => (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(handler, presentation));
+        private Func<CancellationToken, UniTask<CreatedScreen>> Factory<TRoute>(IScreenLifecycleHandler<TRoute> handler, IScreenPresentation? presentation = null)
+            where TRoute : Route => (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(handler, presentation));
 
         [Test]
         public void Navigator_OnlyTogglesPresentationState()
@@ -26,14 +26,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             var presentationA = new FakePresentation("A", _log);
             var handlerB = new FakeScreenHandler<RouteB>("B", _log);
             var presentationB = new FakePresentation("B", _log);
-            var navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA));
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB, presentationB));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB, presentationB)) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
             Run(navigator.PushAsync(new RouteB()));

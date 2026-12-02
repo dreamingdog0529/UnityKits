@@ -24,7 +24,7 @@ namespace SceneScope.Tests.EditMode
         class PlainHandler<TRoute> : IScreenLifecycleHandler<TRoute>
             where TRoute : Route
         {
-            public UniTask InitializeAsync(ScreenInitializationContext context, CancellationToken cancellationToken) => UniTask.CompletedTask;
+            public UniTask InitializeAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
 
             public UniTask TerminateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
 
@@ -51,7 +51,7 @@ namespace SceneScope.Tests.EditMode
 
         sealed class ConfirmHandler : IScreenLifecycleHandler<ConfirmRoute, bool>
         {
-            public UniTask InitializeAsync(ScreenInitializationContext context, CancellationToken cancellationToken) => UniTask.CompletedTask;
+            public UniTask InitializeAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
 
             public UniTask TerminateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
 
@@ -62,17 +62,27 @@ namespace SceneScope.Tests.EditMode
             public UniTask DeactivateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
         }
 
+        sealed class TestDefinition<TRoute> : ScreenDefinition
+            where TRoute : Route
+        {
+            private readonly System.Func<CancellationToken, UniTask<CreatedScreen>> _factory;
+
+            public TestDefinition(RouteEntryOperations operations, System.Func<CancellationToken, UniTask<CreatedScreen>> factory)
+            {
+                Operations = operations;
+                _factory = factory;
+            }
+
+            public override System.Type RouteType => typeof(TRoute);
+
+            public override RouteEntryOperations Operations { get; }
+
+            protected override UniTask<CreatedScreen> CreateAsync(CancellationToken cancellationToken) => _factory(cancellationToken);
+        }
+
         static SceneScope.Navigation.ScreenNavigator CreateScreenNavigator(BackInputHandler<ScreenRouteB> topHandler = null)
         {
-            return new SceneScope.Navigation.ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<ScreenRouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new PlainHandler<ScreenRouteA>())));
-                    builder.Register<ScreenRouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(topHandler ?? new BackInputHandler<ScreenRouteB>())));
-                    builder.Register<ConfirmRoute>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new ConfirmHandler())));
-                }),
-                Microsoft.Extensions.Logging.Abstractions.NullLogger<SceneScope.Navigation.ScreenNavigator>.Instance
-            );
+            return new SceneScope.Navigation.ScreenNavigator(new ScreenDefinition[] { new TestDefinition<ScreenRouteA>(RouteEntryOperations.Push, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new PlainHandler<ScreenRouteA>()))), new TestDefinition<ScreenRouteB>(RouteEntryOperations.Push, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(topHandler ?? new BackInputHandler<ScreenRouteB>()))), new TestDefinition<ConfirmRoute>(RouteEntryOperations.Invoke, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new ConfirmHandler()))) }, Microsoft.Extensions.Logging.Abstractions.NullLogger<SceneScope.Navigation.ScreenNavigator>.Instance);
         }
 
         [SetUp]

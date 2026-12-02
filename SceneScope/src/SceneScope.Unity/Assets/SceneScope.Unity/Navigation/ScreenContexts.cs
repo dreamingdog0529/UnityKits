@@ -1,19 +1,5 @@
 namespace SceneScope.Navigation
 {
-    public sealed class ScreenCreationContext
-    {
-        internal ScreenCreationContext(ScreenLifetime lifetime) => Lifetime = lifetime;
-
-        public ScreenLifetime Lifetime { get; }
-    }
-
-    public sealed class ScreenInitializationContext
-    {
-        internal ScreenInitializationContext(ScreenLifetime lifetime) => Lifetime = lifetime;
-
-        public ScreenLifetime Lifetime { get; }
-    }
-
     public enum ScreenPreparationReason
     {
         NewEntry,

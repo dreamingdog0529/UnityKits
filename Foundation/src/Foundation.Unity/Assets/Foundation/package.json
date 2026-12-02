@@ -10,9 +10,6 @@
   },
   "license": "MIT",
   "keywords": [
-    "ui",
-    "ugui",
-    "button",
     "event",
     "time",
     "graphics"

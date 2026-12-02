@@ -1,4 +1,4 @@
-namespace UnityKits.Graphics
+namespace Foundation.Graphics
 {
     public interface IGraphicsApplier
     {

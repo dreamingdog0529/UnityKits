@@ -23,15 +23,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             _presentationA = new FakePresentation("A", _log);
             _confirmHandler = new FakeResultHandler<ConfirmRoute, bool>("Confirm", _log);
             _confirmPresentation = new FakePresentation("Confirm", _log);
-            _navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_handlerA, _presentationA)));
-                    builder.Register<ConfirmRoute>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_confirmHandler, _confirmPresentation)));
-                    builder.Register<RouteB>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new FakeScreenHandler<RouteB>("B", _log))));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            _navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_handlerA, _presentationA))), FakeScreenDefinition.Create<ConfirmRoute>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Preserve, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_confirmHandler, _confirmPresentation))), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Preserve, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new FakeScreenHandler<RouteB>("B", _log)))) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(_navigator.PushAsync(new RouteA()));
             _log.Clear();

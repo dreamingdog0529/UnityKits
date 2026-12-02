@@ -12,7 +12,7 @@ namespace SceneScope.Navigation
 
         private static readonly Action<ILogger, string, Exception?> LogCallClosed = LoggerMessage.Define<string>(LogLevel.Debug, new EventId(2, nameof(ScreenNavigator)), "結果を返す画面 {Route} が閉じた");
 
-        private readonly ScreenCatalog _catalog;
+        private readonly IReadOnlyDictionary<Type, ScreenDefinition> _definitions;
         private readonly ILogger<ScreenNavigator> _logger;
         private readonly List<ScreenEntry> _entries = new();
         private readonly Dictionary<ScreenDefinition, ScreenInstance> _singleInstances = new();
@@ -22,10 +22,28 @@ namespace SceneScope.Navigation
         private bool _drainingPosted;
         private bool _shutdown;
 
-        public ScreenNavigator(ScreenCatalog catalog, ILogger<ScreenNavigator> logger)
+        public ScreenNavigator(IEnumerable<ScreenDefinition> definitions, ILogger<ScreenNavigator> logger)
         {
-            _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+            if (definitions == null)
+                throw new ArgumentNullException(nameof(definitions));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+
+            var map = new Dictionary<Type, ScreenDefinition>();
+            foreach (var definition in definitions)
+            {
+                if (definition == null)
+                    throw new ArgumentException("画面定義に null が含まれている", nameof(definitions));
+
+                var routeType = definition.RouteType;
+                if (map.ContainsKey(routeType))
+                {
+                    throw new InvalidOperationException($"ルート {routeType.Name} は既に登録されている");
+                }
+
+                map.Add(routeType, definition);
+            }
+
+            _definitions = map;
         }
 
         public int Depth => _entries.Count;
@@ -312,9 +330,9 @@ namespace SceneScope.Navigation
                 throw new ArgumentNullException(nameof(route));
 
             var routeType = route.GetType();
-            if (!_catalog.TryGetDefinition(routeType, out var definition))
+            if (!_definitions.TryGetValue(routeType, out var definition))
             {
-                throw new InvalidOperationException($"ルート {routeType.Name} はカタログに登録されていない");
+                throw new InvalidOperationException($"ルート {routeType.Name} は登録されていない");
             }
 
             if (definition.IsResultRoute && operation != RouteEntryOperations.Invoke)
@@ -505,7 +523,7 @@ namespace SceneScope.Navigation
                 }
                 else
                 {
-                    entry.Instance = await CreateInstanceAsync(definition, registerAsSingle: true, cancellationToken);
+                    entry.Instance = await CreateInstanceAsync(definition, cancellationToken);
                 }
             }
 
@@ -519,14 +537,12 @@ namespace SceneScope.Navigation
             }
         }
 
-        private async UniTask<ScreenInstance> CreateInstanceAsync(ScreenDefinition definition, bool registerAsSingle, CancellationToken cancellationToken)
+        private async UniTask<ScreenInstance> CreateInstanceAsync(ScreenDefinition definition, CancellationToken cancellationToken)
         {
-            var lifetime = new ScreenLifetime();
-            var created = await InvokeEffectAsync(() => definition.Factory(new ScreenCreationContext(lifetime), cancellationToken));
+            var created = await InvokeEffectAsync(() => definition.CreateAsync(cancellationToken));
             if (created == null)
             {
-                lifetime.Dispose();
-                throw new InvalidOperationException($"ルート {definition.RouteType.Name} のファクトリが画面を返さなかった");
+                throw new InvalidOperationException($"ルート {definition.RouteType.Name} の定義が画面を返さなかった");
             }
 
             var instance = new ScreenInstance
@@ -534,12 +550,12 @@ namespace SceneScope.Navigation
                 Definition = definition,
                 Handler = created.Handler,
                 Presentation = created.Presentation,
-                Lifetime = lifetime,
+                Created = created,
             };
 
-            await InvokeEffectAsync(() => instance.Handler.InitializeAsync(new ScreenInitializationContext(lifetime), cancellationToken));
+            await InvokeEffectAsync(() => instance.Handler.InitializeAsync(cancellationToken));
 
-            if (registerAsSingle && definition.InstancePolicy == ScreenInstancePolicy.Single)
+            if (definition.InstancePolicy == ScreenInstancePolicy.Single)
             {
                 _singleInstances.Add(definition, instance);
             }
@@ -583,7 +599,7 @@ namespace SceneScope.Navigation
             }
 
             await InvokeEffectAsync(() => instance.Handler.TerminateAsync(cancellationToken));
-            instance.Lifetime.Dispose();
+            instance.Created.Teardown();
         }
 
         private async UniTask ActivateEntryAsync(ScreenEntry entry, CancellationToken cancellationToken)
@@ -729,7 +745,7 @@ namespace SceneScope.Navigation
             public ScreenDefinition Definition { get; set; } = null!;
             public IScreenHandler Handler { get; set; } = null!;
             public IScreenPresentation? Presentation { get; set; }
-            public ScreenLifetime Lifetime { get; set; } = null!;
+            public CreatedScreen Created { get; set; } = null!;
             public ScreenEntry? BoundEntry { get; set; }
         }
 

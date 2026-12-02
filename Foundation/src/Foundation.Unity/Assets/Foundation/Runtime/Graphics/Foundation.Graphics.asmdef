@@ -1,6 +1,6 @@
 {
     "name": "Foundation.Graphics",
-    "rootNamespace": "UnityKits.Graphics",
+    "rootNamespace": "Foundation.Graphics",
     "references": [
         "R3.Unity"
     ],

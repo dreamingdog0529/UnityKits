@@ -28,6 +28,8 @@ UPM で入れる。
 - IAssetBackend — 読み込み実体の受け口。LoadAsync が IAssetHandle を返す
 - IAssetHandle — 読み込み結果のハンドル。Dispose で実体を解放する
 - AddressablesAssetBackend — Addressables を使う標準の実体
+- AssetPath — Assets/ か Packages/ から始まるアセットパスの値オブジェクト
+- AddressableAssetId — Addressables のアドレスと GUID を区別して持つ識別子
 
 ## 使い方
 

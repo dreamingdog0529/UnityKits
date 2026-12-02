@@ -96,7 +96,7 @@ namespace SceneScope.Navigation.Tests.EditMode
 
         public Func<ScreenActivityContext, UniTask>? OnActivate { get; set; }
 
-        public UniTask InitializeAsync(ScreenInitializationContext context, CancellationToken cancellationToken)
+        public UniTask InitializeAsync(CancellationToken cancellationToken)
         {
             InitializeCount++;
             _log.Add($"{Name}.Initialize");
@@ -177,7 +177,7 @@ namespace SceneScope.Navigation.Tests.EditMode
 
         public ScreenCall<TResult>? LastCall { get; private set; }
 
-        public UniTask InitializeAsync(ScreenInitializationContext context, CancellationToken cancellationToken)
+        public UniTask InitializeAsync(CancellationToken cancellationToken)
         {
             _log.Add($"{Name}.Initialize");
             return UniTask.CompletedTask;
@@ -236,7 +236,7 @@ namespace SceneScope.Navigation.Tests.EditMode
 
         public List<FakePresentation?> Presentations { get; } = new();
 
-        public UniTask<CreatedScreen> CreateAsync(ScreenCreationContext context, CancellationToken cancellationToken)
+        public UniTask<CreatedScreen> CreateAsync(CancellationToken cancellationToken)
         {
             var handler = new FakeScreenHandler<TRoute>(_name, _log);
             Created.Add(handler);
@@ -244,5 +244,41 @@ namespace SceneScope.Navigation.Tests.EditMode
             Presentations.Add(presentation);
             return UniTask.FromResult(CreatedScreen.Create(handler, presentation));
         }
+    }
+
+    internal sealed class FakeScreenDefinition<TRoute> : ScreenDefinition
+        where TRoute : Route
+    {
+        private readonly Func<CancellationToken, UniTask<CreatedScreen>> _factory;
+
+        public FakeScreenDefinition(RouteEntryOperations operations, LowerPresentationPolicy lowerPolicy, Func<CancellationToken, UniTask<CreatedScreen>> factory)
+            : this(operations, lowerPolicy, ScreenInstancePolicy.Single, factory) { }
+
+        public FakeScreenDefinition(RouteEntryOperations operations, LowerPresentationPolicy lowerPolicy, ScreenInstancePolicy instancePolicy, Func<CancellationToken, UniTask<CreatedScreen>> factory)
+        {
+            Operations = operations;
+            LowerPolicy = lowerPolicy;
+            InstancePolicy = instancePolicy;
+            _factory = factory ?? throw new ArgumentNullException(nameof(factory));
+        }
+
+        public override Type RouteType => typeof(TRoute);
+
+        public override RouteEntryOperations Operations { get; }
+
+        public override LowerPresentationPolicy LowerPolicy { get; }
+
+        public override ScreenInstancePolicy InstancePolicy { get; }
+
+        protected override UniTask<CreatedScreen> CreateAsync(CancellationToken cancellationToken) => _factory(cancellationToken);
+    }
+
+    internal static class FakeScreenDefinition
+    {
+        public static ScreenDefinition Create<TRoute>(RouteEntryOperations operations, LowerPresentationPolicy lowerPolicy, Func<CancellationToken, UniTask<CreatedScreen>> factory)
+            where TRoute : Route => new FakeScreenDefinition<TRoute>(operations, lowerPolicy, factory);
+
+        public static ScreenDefinition Create<TRoute>(RouteEntryOperations operations, LowerPresentationPolicy lowerPolicy, ScreenInstancePolicy instancePolicy, Func<CancellationToken, UniTask<CreatedScreen>> factory)
+            where TRoute : Route => new FakeScreenDefinition<TRoute>(operations, lowerPolicy, instancePolicy, factory);
     }
 }

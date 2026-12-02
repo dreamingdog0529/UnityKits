@@ -22,16 +22,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             _handlerB = new FakeBackInputScreenHandler<RouteB>("B", _log);
             _handlerC = new FakeScreenHandler<RouteC>("C", _log);
             _confirmHandler = new FakeResultHandler<ConfirmRoute, bool>("Confirm", _log);
-            _navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_handlerA)));
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_handlerB)));
-                    builder.Register<RouteC>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_handlerC)));
-                    builder.Register<ConfirmRoute>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Preserve, (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_confirmHandler)));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            _navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_handlerA))), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_handlerB))), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_handlerC))), FakeScreenDefinition.Create<ConfirmRoute>(RouteEntryOperations.Invoke, LowerPresentationPolicy.Preserve, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(_confirmHandler))) }, NullLogger<ScreenNavigator>.Instance);
         }
 
         private static void Run(UniTask task) => task.GetAwaiter().GetResult();

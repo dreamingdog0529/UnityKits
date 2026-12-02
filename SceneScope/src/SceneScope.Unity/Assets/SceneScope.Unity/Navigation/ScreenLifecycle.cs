@@ -5,7 +5,7 @@ namespace SceneScope.Navigation
 {
     public interface IScreenLifecycleHandler
     {
-        UniTask InitializeAsync(ScreenInitializationContext context, CancellationToken cancellationToken);
+        UniTask InitializeAsync(CancellationToken cancellationToken);
 
         UniTask TerminateAsync(CancellationToken cancellationToken);
     }

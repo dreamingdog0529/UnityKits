@@ -1,6 +1,6 @@
 using R3;
 
-namespace UnityKits.Time
+namespace Foundation.Time
 {
     public interface ITimeChannelState
     {

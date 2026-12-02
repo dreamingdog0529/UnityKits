@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace UnityKits.Graphics
+namespace Foundation.Graphics
 {
     internal sealed class UnityGraphicsApplier : IGraphicsApplier
     {

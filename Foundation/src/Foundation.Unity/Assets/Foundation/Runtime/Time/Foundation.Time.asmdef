@@ -1,6 +1,6 @@
 {
     "name": "Foundation.Time",
-    "rootNamespace": "UnityKits.Time",
+    "rootNamespace": "Foundation.Time",
     "references": [
         "R3.Unity"
     ],

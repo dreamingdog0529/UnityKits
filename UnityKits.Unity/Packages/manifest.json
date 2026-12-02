@@ -56,7 +56,8 @@
     "jp.hadashikick.vcontainer": "https://github.com/hadashiA/VContainer.git?path=VContainer/Assets/VContainer",
     "com.dreamingdog0529.audio": "file:../../Audio/src/Audio.Unity/Assets/UnityKits.Audio",
     "com.dreamingdog0529.input": "file:../../Input/src/Input.Unity/Assets/UnityKits.Input",
-    "com.dreamingdog0529.mastersheet": "file:../../MasterSheet/src/MasterSheet.Unity/Assets/MasterSheet.Unity"
+    "com.dreamingdog0529.mastersheet": "file:../../MasterSheet/src/MasterSheet.Unity/Assets/MasterSheet.Unity",
+    "com.dreamingdog0529.refinedugui": "file:../../RefinedUGUI/src/RefinedUGUI.Unity/Assets/RefinedUGUI"
   },
   "testables": [
     "com.dreamingdog0529.assets",
@@ -71,6 +72,7 @@
     "com.dreamingdog0529.signalrouter.unity",
     "com.dreamingdog0529.audio",
     "com.dreamingdog0529.input",
-    "com.dreamingdog0529.mastersheet"
+    "com.dreamingdog0529.mastersheet",
+    "com.dreamingdog0529.refinedugui"
   ]
 }

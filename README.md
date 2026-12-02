@@ -83,6 +83,12 @@ BGMとSEの再生と音量を担うパッケージ
 
 [AudioのREADME](Audio/README.md)
 
+### RefinedUGUI
+
+UIコンポーネントと画面のスコープを担うパッケージ
+
+[RefinedUGUIのREADME](RefinedUGUI/README.md)
+
 ### Foundation
 
 共通部品をまとめたパッケージ

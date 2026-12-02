@@ -21,15 +21,15 @@ namespace SceneScope.Navigation.Tests.EditMode
 
         private void AssertEvents(params string[] expected) => Assert.AreEqual(expected, _log.Events.ToArray());
 
-        private Func<ScreenCreationContext, CancellationToken, UniTask<CreatedScreen>> Factory<TRoute>(IScreenLifecycleHandler<TRoute> handler, IScreenPresentation? presentation = null)
-            where TRoute : Route => (context, cancellationToken) => UniTask.FromResult(CreatedScreen.Create(handler, presentation));
+        private Func<CancellationToken, UniTask<CreatedScreen>> Factory<TRoute>(IScreenLifecycleHandler<TRoute> handler, IScreenPresentation? presentation = null)
+            where TRoute : Route => (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(handler, presentation));
 
         [Test]
         public void Push_FirstScreen_RunsLifecycleInOrder()
         {
             var handlerA = new FakeScreenHandler<RouteA>("A", _log);
             var presentationA = new FakePresentation("A", _log);
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA))), NullLogger<ScreenNavigator>.Instance);
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)) }, NullLogger<ScreenNavigator>.Instance);
             var route = new RouteA();
 
             Run(navigator.PushAsync(route));
@@ -48,14 +48,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             var presentationA = new FakePresentation("A", _log);
             var handlerB = new FakeScreenHandler<RouteB>("B", _log);
             var presentationB = new FakePresentation("B", _log);
-            var navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA));
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB, presentationB));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB, presentationB)) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
             _log.Clear();
@@ -75,14 +68,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             var presentationA = new FakePresentation("A", _log);
             var handlerB = new FakeScreenHandler<RouteB>("B", _log);
             var presentationB = new FakePresentation("B", _log);
-            var navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA));
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB, presentationB));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB, presentationB)) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
             Run(navigator.PushAsync(new RouteB()));
@@ -102,14 +88,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             var handlerA = new FakeScreenHandler<RouteA>("A", _log);
             var presentationA = new FakePresentation("A", _log);
             var handlerB = new FakeScreenHandler<RouteB>("B", _log);
-            var navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA));
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB)) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
             Run(navigator.PushAsync(new RouteB()));
@@ -130,14 +109,7 @@ namespace SceneScope.Navigation.Tests.EditMode
         {
             var poolA = new HandlerPool<RouteA>("A", _log, () => new FakePresentation("A", _log));
             var handlerB = new FakeScreenHandler<RouteB>("B", _log);
-            var navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, poolA.CreateAsync);
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRelease, Factory(handlerB));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, poolA.CreateAsync), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRelease, Factory(handlerB)) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
             poolA.Created[0].StateToCapture = "stateA";
@@ -159,7 +131,7 @@ namespace SceneScope.Navigation.Tests.EditMode
         public void SingleInstance_TwoEntriesShareInstanceAndKeepSeparateStates()
         {
             var pool = new HandlerPool<ChapterRoute>("Chapter", _log);
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<ChapterRoute>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, pool.CreateAsync)), NullLogger<ScreenNavigator>.Instance);
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<ChapterRoute>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, pool.CreateAsync) }, NullLogger<ScreenNavigator>.Instance);
             var chapter1 = new ChapterRoute(1);
             var chapter2 = new ChapterRoute(2);
 
@@ -188,7 +160,7 @@ namespace SceneScope.Navigation.Tests.EditMode
         public void MultipleInstance_EachEntryHasOwnInstance()
         {
             var pool = new HandlerPool<ChapterRoute>("Chapter", _log);
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<ChapterRoute>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, ScreenInstancePolicy.Multiple, pool.CreateAsync)), NullLogger<ScreenNavigator>.Instance);
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<ChapterRoute>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, ScreenInstancePolicy.Multiple, pool.CreateAsync) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new ChapterRoute(1)));
             Run(navigator.PushAsync(new ChapterRoute(2)));
@@ -215,15 +187,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             var presentationC = new FakePresentation("C", _log);
             var routeA = new RouteA();
             var routeC = new RouteC();
-            var navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA));
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB, presentationB));
-                    builder.Register<RouteC>(RouteEntryOperations.Replace, LowerPresentationPolicy.Preserve, Factory(handlerC, presentationC));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB, presentationB)), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Replace, LowerPresentationPolicy.Preserve, Factory(handlerC, presentationC)) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(routeA));
             Run(navigator.PushAsync(new RouteB()));
@@ -248,16 +212,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             var handlerD = new FakeScreenHandler<RouteD>("D", _log);
             var presentationD = new FakePresentation("D", _log);
             var routeD = new RouteD();
-            var navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA));
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB, presentationB));
-                    builder.Register<RouteC>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerC, presentationC));
-                    builder.Register<RouteD>(RouteEntryOperations.Reset, LowerPresentationPolicy.Preserve, Factory(handlerD, presentationD));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB, presentationB)), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerC, presentationC)), FakeScreenDefinition.Create<RouteD>(RouteEntryOperations.Reset, LowerPresentationPolicy.Preserve, Factory(handlerD, presentationD)) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
             Run(navigator.PushAsync(new RouteB()));
@@ -274,7 +229,7 @@ namespace SceneScope.Navigation.Tests.EditMode
         public void Reload_RecreatesTopInstance()
         {
             var pool = new HandlerPool<RouteA>("A", _log);
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, pool.CreateAsync)), NullLogger<ScreenNavigator>.Instance);
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, pool.CreateAsync) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
             _log.Clear();
@@ -292,7 +247,7 @@ namespace SceneScope.Navigation.Tests.EditMode
         public void Back_SingleEntry_TryBackReturnsFalseAndBackThrows()
         {
             var handlerA = new FakeScreenHandler<RouteA>("A", _log);
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA))), NullLogger<ScreenNavigator>.Instance);
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA)) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
 
@@ -321,15 +276,7 @@ namespace SceneScope.Navigation.Tests.EditMode
 
                 return UniTask.CompletedTask;
             };
-            var navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA));
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB));
-                    builder.Register<RouteC>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerC));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerC)) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
             Run(navigator.PushAsync(new RouteB()));
@@ -350,14 +297,7 @@ namespace SceneScope.Navigation.Tests.EditMode
                 context.Navigation.PostPush(routeC);
                 return UniTask.CompletedTask;
             };
-            var navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB));
-                    builder.Register<RouteC>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerC));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerC)) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteB()));
 
@@ -377,14 +317,7 @@ namespace SceneScope.Navigation.Tests.EditMode
                 context.Navigation.PostReplace(routeC);
                 return UniTask.CompletedTask;
             };
-            var navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB));
-                    builder.Register<RouteC>(RouteEntryOperations.Replace, LowerPresentationPolicy.Preserve, Factory(handlerC));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Replace, LowerPresentationPolicy.Preserve, Factory(handlerC)) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteB()));
 
@@ -404,14 +337,7 @@ namespace SceneScope.Navigation.Tests.EditMode
                 context.Navigation.PostResetTo(routeC);
                 return UniTask.CompletedTask;
             };
-            var navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB));
-                    builder.Register<RouteC>(RouteEntryOperations.Reset, LowerPresentationPolicy.Preserve, Factory(handlerC));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Reset, LowerPresentationPolicy.Preserve, Factory(handlerC)) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteB()));
 
@@ -431,14 +357,7 @@ namespace SceneScope.Navigation.Tests.EditMode
                 context.Navigation.PostPop();
                 return UniTask.CompletedTask;
             };
-            var navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA));
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(routeA));
             _log.Clear();
@@ -457,14 +376,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             var handlerB = new FakeScreenHandler<RouteB>("B", _log);
             var routeB = new RouteB();
             handlerB.OnActivate = context => throw new InvalidOperationException("activate failed (injected)");
-            var navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA));
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
 
@@ -478,27 +390,10 @@ namespace SceneScope.Navigation.Tests.EditMode
         }
 
         [Test]
-        public void CreationAndInitialization_ReceiveSameLifetime()
-        {
-            var handler = new LifetimeRecordingHandler();
-            ScreenLifetime? creationLifetime = null;
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (context, cancellationToken) =>
-                    {
-                        creationLifetime = context.Lifetime;
-                        return UniTask.FromResult(CreatedScreen.Create(handler));
-                    })), NullLogger<ScreenNavigator>.Instance);
-
-            Run(navigator.PushAsync(new RouteA()));
-
-            Assert.NotNull(creationLifetime);
-            Assert.AreSame(creationLifetime, handler.InitializationLifetime);
-        }
-
-        [Test]
         public void Reload_PrepareReceivesNullSavedState()
         {
             var pool = new HandlerPool<RouteA>("A", _log);
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, pool.CreateAsync)), NullLogger<ScreenNavigator>.Instance);
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, pool.CreateAsync) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
             pool.Created[0].StateToCapture = "stateA";
@@ -512,14 +407,10 @@ namespace SceneScope.Navigation.Tests.EditMode
         }
 
         [Test]
-        public void Dispose_RunsLifetimeDisposalAfterTerminationCallback()
+        public void Dispose_RunsTeardownAfterTerminationCallback()
         {
             var handlerA = new FakeScreenHandler<RouteA>("A", _log);
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (context, cancellationToken) =>
-                    {
-                        context.Lifetime.Register(new LoggingDisposable("Owned", _log));
-                        return UniTask.FromResult(CreatedScreen.Create(handlerA));
-                    })), NullLogger<ScreenNavigator>.Instance);
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(handlerA, null, () => _log.Add("Owned.Dispose")))) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
             _log.Clear();
@@ -535,14 +426,7 @@ namespace SceneScope.Navigation.Tests.EditMode
             var presentationA = new FakePresentation("A", _log);
             var handlerB = new FakeScreenHandler<RouteB>("B", _log);
             var presentationB = new FakePresentation("B", _log);
-            var navigator = new ScreenNavigator(
-                ScreenCatalog.Build(builder =>
-                {
-                    builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA));
-                    builder.Register<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB, presentationB));
-                }),
-                NullLogger<ScreenNavigator>.Instance
-            );
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB, presentationB)) }, NullLogger<ScreenNavigator>.Instance);
 
             Run(navigator.PushAsync(new RouteA()));
             Run(navigator.PushAsync(new RouteB()));
@@ -559,44 +443,11 @@ namespace SceneScope.Navigation.Tests.EditMode
         {
             var logger = new ListLogger<ScreenNavigator>();
             var handlerA = new FakeScreenHandler<RouteA>("A", _log);
-            var navigator = new ScreenNavigator(ScreenCatalog.Build(builder => builder.Register<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA))), logger);
+            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA)) }, logger);
 
             Run(navigator.PushAsync(new RouteA()));
 
             Assert.IsTrue(logger.Messages.Exists(message => message.Contains("Push")));
-        }
-
-        private sealed class LifetimeRecordingHandler : IScreenLifecycleHandler<RouteA>
-        {
-            public ScreenLifetime? InitializationLifetime { get; private set; }
-
-            public UniTask InitializeAsync(ScreenInitializationContext context, CancellationToken cancellationToken)
-            {
-                InitializationLifetime = context.Lifetime;
-                return UniTask.CompletedTask;
-            }
-
-            public UniTask TerminateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
-
-            public UniTask PrepareAsync(RouteA route, ScreenPreparationContext context, CancellationToken cancellationToken) => UniTask.CompletedTask;
-
-            public UniTask ActivateAsync(RouteA route, ScreenActivityContext context, CancellationToken cancellationToken) => UniTask.CompletedTask;
-
-            public UniTask DeactivateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
-        }
-
-        private sealed class LoggingDisposable : IDisposable
-        {
-            private readonly string _name;
-            private readonly EventLog _log;
-
-            public LoggingDisposable(string name, EventLog log)
-            {
-                _name = name;
-                _log = log;
-            }
-
-            public void Dispose() => _log.Add($"{_name}.Dispose");
         }
 
         private sealed class ListLogger<T> : ILogger<T>
