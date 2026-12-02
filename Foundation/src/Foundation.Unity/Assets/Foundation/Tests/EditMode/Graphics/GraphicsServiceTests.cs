@@ -6,10 +6,6 @@ using UnityKits.Graphics;
 
 namespace UnityKits.Graphics.Tests
 {
-    /// <summary>
-    /// グラフィック設定サービスのテスト。適用部分はフェイクに差し替え、保持する値と適用内容を検証する。
-    /// 実際の画面への適用（解像度の切り替わり等）はヘッドレスでは観測できないため、ここでは検証しない。
-    /// </summary>
     public sealed class GraphicsServiceTests
     {
         private FakeApplier _applier = new();

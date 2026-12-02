@@ -189,7 +189,6 @@ namespace Foundation.Tests
             threadA.Start();
             Assert.That(collector.FirstReportEntered.Wait(TimeSpan.FromSeconds(10)), Is.True, "first report did not reach the collector");
 
-            // A が合成先への通知の中で止まっている間に、B が新しい合計（1.0）を報告する。
             var threadB = new Thread(() => second.Report(1f));
             threadB.Start();
             Thread.Sleep(200);

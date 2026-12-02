@@ -2,11 +2,6 @@ using System;
 
 namespace Foundation.StateMachines
 {
-    /// <summary>
-    /// デリゲートで挙動を渡すステート。小さな状態をクラスにせず済ませるためのもの。
-    /// 渡さなかったコールバックは無効（<see cref="State{TEvent}.CanEnter"/> だけは true 扱い）。
-    /// </summary>
-    /// <typeparam name="TEvent">遷移の引き金になるイベントの型。</typeparam>
     public sealed class LambdaState<TEvent> : State<TEvent>
         where TEvent : struct, Enum
     {

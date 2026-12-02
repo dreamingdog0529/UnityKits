@@ -87,7 +87,6 @@ namespace Foundation.Tests
             using var source = new ReusableCancellationTokenSource();
             source.CancelAfter(TimeSpan.FromMilliseconds(300));
 
-            // タイマーがまだ発火していないうちにキャンセルして世代を差し替える。
             source.Cancel();
             source.Reset();
 
@@ -105,9 +104,6 @@ namespace Foundation.Tests
 
             using CancellationTokenRegistration registration = source.Token.Register(() =>
             {
-                // 別スレッドを起こし、そのスレッドがこのソースを読み終えるまで待つ。
-                // キャンセルがロックの中でコールバックを実行すると、読み手が
-                // ロック待ちになり、ここはタイムアウトする。
                 var worker = new Thread(() =>
                 {
                     _ = source.Token;

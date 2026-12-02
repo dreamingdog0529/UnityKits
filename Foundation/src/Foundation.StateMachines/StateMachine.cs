@@ -3,23 +3,7 @@ using System.Collections.Generic;
 
 namespace Foundation.StateMachines
 {
-    /// <summary>
-    /// 階層つきのステートマシン。
-    /// 遷移は 2 種類ある。イベントで発火する遷移（<see cref="Send"/>）と、
-    /// 条件を毎回評価する遷移（<see cref="Tick"/>）。
-    /// どちらの遷移も、有効な末端のステートから祖先へ向けて探すので、
-    /// 子が扱わないイベントや条件は親が引き受けられる。
-    /// 遷移すると、現在の末端から共通の祖先までの間だけを抜け、
-    /// 遷移先とその初期子の連なりへ入る。
-    /// </summary>
-    /// <remarks>
-    /// 1 つのステートインスタンスは 1 つのマシンにだけ登録する前提
-    /// （親ステートはステート側に保持されるため）。
-    /// ライフサイクルコールバックの中から
-    /// <see cref="Send"/> / <see cref="Tick"/> / <see cref="ForceState"/>
-    /// を呼び返すことは想定しない。
-    /// </remarks>
-    /// <typeparam name="TEvent">遷移の引き金になるイベントの型。</typeparam>
+    // ライフサイクルコールバックの中から Send / Tick / ForceState を呼び返すことは想定しない
     public sealed class StateMachine<TEvent>
         where TEvent : struct, Enum
     {
@@ -34,7 +18,6 @@ namespace Foundation.StateMachines
 
         public bool IsStarted => _isStarted;
 
-        /// <summary>現在有効な末端のステート。</summary>
         public State<TEvent> CurrentState
         {
             get
@@ -44,16 +27,10 @@ namespace Foundation.StateMachines
             }
         }
 
-        /// <summary>直前の末端のステート。まだ遷移していなければ null。</summary>
         public State<TEvent>? PreviousState { get; private set; }
 
-        /// <summary>有効なステートの連なり（ルートから末端まで）。</summary>
         public IReadOnlyList<State<TEvent>> ActivePath => _activePath;
 
-        /// <summary>
-        /// ステートを登録する。親を指定すると子ステートになる（親は先に登録しておく）。
-        /// 最初に登録した子が初期子になり、<paramref name="isInitialChild"/> を付けた子が優先される。
-        /// </summary>
         public void AddState(State<TEvent> state, State<TEvent>? parent = null, bool isInitialChild = false)
         {
             Throw.IfArgumentNull(state);
@@ -82,9 +59,6 @@ namespace Foundation.StateMachines
             _states.Add(state);
         }
 
-        /// <summary>
-        /// イベントで発火する遷移を登録する。<paramref name="guard"/> が false を返す間は発火しない。
-        /// </summary>
         public void AddTransition(State<TEvent> from, TEvent evt, State<TEvent> to, Func<bool>? guard = null)
         {
             EnsureRegistered(from);
@@ -100,10 +74,6 @@ namespace Foundation.StateMachines
             transitions.Add(new EventTransition(to, guard));
         }
 
-        /// <summary>
-        /// <see cref="Tick"/> のたびに <paramref name="condition"/> を評価し、
-        /// true なら発火する遷移を登録する。
-        /// </summary>
         public void AddTransition(State<TEvent> from, State<TEvent> to, Func<bool> condition)
         {
             Throw.IfArgumentNull(condition);
@@ -119,9 +89,6 @@ namespace Foundation.StateMachines
             transitions.Add(new GuardedTransition(to, condition));
         }
 
-        /// <summary>
-        /// 初期ステートとその初期子の連なりを有効にして開始する。開始は 1 回だけ。
-        /// </summary>
         public void Start(State<TEvent> initialState)
         {
             Throw.IfArgumentNull(initialState);
@@ -142,11 +109,6 @@ namespace Foundation.StateMachines
             }
         }
 
-        /// <summary>
-        /// イベントを送る。有効な末端から祖先へ向けて、そのイベントの遷移を探す。
-        /// 遷移先の <see cref="State{TEvent}.CanEnter"/> が false の遷移は飛ばす。
-        /// 遷移が起きたら true、どこも扱わなければ false。
-        /// </summary>
         public bool Send(TEvent evt)
         {
             EnsureStarted();
@@ -179,11 +141,6 @@ namespace Foundation.StateMachines
             return false;
         }
 
-        /// <summary>
-        /// 条件つき遷移を末端から祖先へ評価し、最初に発火した 1 件だけを実行する。
-        /// 遷移が無ければ、有効な連なりの各ステートを外側から順に
-        /// <see cref="State{TEvent}.OnTick"/> する。
-        /// </summary>
         public void Tick(float deltaTime)
         {
             EnsureStarted();
@@ -219,10 +176,6 @@ namespace Foundation.StateMachines
             }
         }
 
-        /// <summary>
-        /// 条件やイベントを介さず、ただちに遷移する。
-        /// 解決した経路（初期子の連なりまで含む）が現在の経路と同じなら何もしない。
-        /// </summary>
         public void ForceState(State<TEvent> state)
         {
             Throw.IfArgumentNull(state);

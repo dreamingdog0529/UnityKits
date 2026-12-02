@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace UnityKits.Graphics
 {
-    /// <inheritdoc cref="IGraphicsApplier"/>
     internal sealed class UnityGraphicsApplier : IGraphicsApplier
     {
         public void ApplyResolution(int width, int height, bool isFullScreen)

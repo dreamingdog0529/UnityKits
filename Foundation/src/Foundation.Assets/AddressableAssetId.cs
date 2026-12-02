@@ -2,22 +2,13 @@ using System;
 
 namespace Foundation.Assets
 {
-    /// <summary><see cref="AddressableAssetId"/> が指すものの種類。</summary>
     public enum AddressableAssetIdKind
     {
-        /// <summary>アドレス文字列で指している。</summary>
         Address,
 
-        /// <summary>アセットの GUID で指している。</summary>
         Guid,
     }
 
-    /// <summary>
-    /// Addressables のアセット識別子の値オブジェクト。
-    /// アドレスと GUID は見た目が紛らわしい場面があるので、生成方法で種類を分け、
-    /// GUID の形をした文字列はアドレスとして受け付けない。
-    /// GUID はハイフンの有無や大文字小文字を吸収し、小文字・ハイフンなしへ正規化する。
-    /// </summary>
     public readonly struct AddressableAssetId : IEquatable<AddressableAssetId>
     {
         private const int GuidHexLength = 32;
@@ -32,13 +23,10 @@ namespace Foundation.Assets
 
         public AddressableAssetIdKind Kind { get; }
 
-        /// <summary>識別子の文字列。GUID の場合は正規化済み。default では空文字列。</summary>
         public string Value => _value ?? string.Empty;
 
-        /// <summary>GUID で指しているかどうか。</summary>
         public bool IsGuid => Kind == AddressableAssetIdKind.Guid;
 
-        /// <summary>アドレス文字列から作る。GUID の形をした文字列は例外になる。</summary>
         public static AddressableAssetId FromAddress(string address)
         {
             Throw.IfArgumentNullOrEmpty(address);
@@ -51,9 +39,6 @@ namespace Foundation.Assets
             return new AddressableAssetId(AddressableAssetIdKind.Address, address);
         }
 
-        /// <summary>
-        /// GUID 文字列から作る。32 桁の 16 進数で、ハイフンが入っていてもよい。
-        /// </summary>
         public static AddressableAssetId FromGuid(string guid)
         {
             Throw.IfArgumentNullOrEmpty(guid);

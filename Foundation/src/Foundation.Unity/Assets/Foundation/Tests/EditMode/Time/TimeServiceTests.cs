@@ -9,7 +9,6 @@ namespace UnityKits.Time.Tests
     {
         private const float Delta = 0.0001f;
 
-        // チャンネルはアプリ側が決めるものなので、テストでも使う側が自分で定義する
         private static readonly TimeChannel _gameplay = new("Gameplay");
         private static readonly TimeChannel _ui = new("Ui");
         private static readonly TimeChannel _cutscene = new("Cutscene");

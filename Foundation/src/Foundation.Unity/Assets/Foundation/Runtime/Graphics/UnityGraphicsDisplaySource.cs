@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace UnityKits.Graphics
 {
-    /// <inheritdoc cref="IGraphicsDisplaySource"/>
     internal sealed class UnityGraphicsDisplaySource : IGraphicsDisplaySource
     {
         // Screen.width / height は実際のウィンドウ寸法。Screen.currentResolution は

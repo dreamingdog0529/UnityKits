@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace UnityKits.Graphics
 {
-    /// <inheritdoc cref="IGraphicsService"/>
     public sealed class GraphicsService : IGraphicsService, IDisposable
     {
         private readonly IGraphicsApplier _applier;
@@ -27,10 +26,6 @@ namespace UnityKits.Graphics
         public GraphicsService(IGraphicsApplier applier)
             : this(applier, new UnityGraphicsDisplaySource()) { }
 
-        /// <summary>
-        /// 初期の解像度は、ディスプレイ解像度ではなく
-        /// 取得元が返す実際のウィンドウ寸法で初期化される
-        /// </summary>
         public GraphicsService(IGraphicsApplier applier, IGraphicsDisplaySource displaySource)
         {
             _applier = applier ?? throw new ArgumentNullException(nameof(applier));

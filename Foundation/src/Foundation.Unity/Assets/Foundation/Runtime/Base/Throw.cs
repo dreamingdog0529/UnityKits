@@ -3,13 +3,8 @@ using System.Runtime.CompilerServices;
 
 namespace Foundation
 {
-    /// <summary>
-    /// 引数チェックのヘルパー。条件に反する引数が渡されたら例外を投げる。
-    /// パラメータ名は <see cref="CallerArgumentExpressionAttribute"/> で呼び出し側の式から取る。
-    /// </summary>
     public static class Throw
     {
-        /// <summary>参照型の引数が null なら <see cref="ArgumentNullException"/> を投げる。</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void IfArgumentNull<TValue>(TValue? value, [CallerArgumentExpression("value")] string? paramName = null)
             where TValue : class
@@ -20,7 +15,6 @@ namespace Foundation
             }
         }
 
-        /// <summary>値型の引数が null なら <see cref="ArgumentNullException"/> を投げる。</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void IfArgumentNull<TValue>(TValue? value, [CallerArgumentExpression("value")] string? paramName = null)
             where TValue : struct
@@ -31,10 +25,6 @@ namespace Foundation
             }
         }
 
-        /// <summary>
-        /// 文字列の引数が null なら <see cref="ArgumentNullException"/>、
-        /// 空文字列なら <see cref="ArgumentException"/> を投げる。
-        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void IfArgumentNullOrEmpty(string? value, [CallerArgumentExpression("value")] string? paramName = null)
         {
@@ -49,10 +39,6 @@ namespace Foundation
             }
         }
 
-        /// <summary>
-        /// 文字列の引数が null なら <see cref="ArgumentNullException"/>、
-        /// 空文字列または空白だけなら <see cref="ArgumentException"/> を投げる。
-        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void IfArgumentNullOrWhiteSpace(string? value, [CallerArgumentExpression("value")] string? paramName = null)
         {
@@ -67,10 +53,6 @@ namespace Foundation
             }
         }
 
-        /// <summary>
-        /// 引数が min から max の範囲（両端を含む）の外なら
-        /// <see cref="ArgumentOutOfRangeException"/> を投げる。
-        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void IfArgumentOutOfRange<TValue>(TValue value, TValue min, TValue max, [CallerArgumentExpression("value")] string? paramName = null)
             where TValue : IComparable<TValue>
@@ -81,10 +63,6 @@ namespace Foundation
             }
         }
 
-        /// <summary>
-        /// 列挙型の引数が定義済みの値でなければ
-        /// <see cref="ArgumentOutOfRangeException"/> を投げる。
-        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void IfArgumentOutOfRange<TEnum>(TEnum value, [CallerArgumentExpression("value")] string? paramName = null)
             where TEnum : struct, Enum

@@ -2,11 +2,6 @@ using System;
 
 namespace Foundation.Assets
 {
-    /// <summary>
-    /// Unity のアセットパス（<c>Assets/</c> または <c>Packages/</c> から始まる、
-    /// スラッシュ区切りの相対パス）の値オブジェクト。
-    /// 生成時に正規化と検証をするので、保持している値は常に正しい形になる。
-    /// </summary>
     public readonly struct AssetPath : IEquatable<AssetPath>
     {
         private readonly string? _value;
@@ -16,13 +11,10 @@ namespace Foundation.Assets
             _value = Normalize(path);
         }
 
-        /// <summary>正規化済みのパス文字列。default では空文字列。</summary>
         public string Value => _value ?? string.Empty;
 
-        /// <summary>default(AssetPath) かどうか。</summary>
         public bool IsEmpty => _value == null;
 
-        /// <summary>親フォルダのパス（例: <c>Assets/Art/Icons</c> の親は <c>Assets/Art</c>）。</summary>
         public string Directory
         {
             get
@@ -33,7 +25,6 @@ namespace Foundation.Assets
             }
         }
 
-        /// <summary>末尾のファイル名（例: <c>Assets/Art/Icon.png</c> なら <c>Icon.png</c>）。</summary>
         public string FileName
         {
             get
@@ -44,7 +35,6 @@ namespace Foundation.Assets
             }
         }
 
-        /// <summary>拡張子（ドットを含む。無ければ空文字列）。</summary>
         public string Extension
         {
             get
@@ -55,7 +45,6 @@ namespace Foundation.Assets
             }
         }
 
-        /// <summary>拡張子を除いたファイル名。</summary>
         public string FileNameWithoutExtension
         {
             get
@@ -66,10 +55,6 @@ namespace Foundation.Assets
             }
         }
 
-        /// <summary>
-        /// 相対パスを後ろに足した新しいパスを返す。
-        /// 相対パス側にも同じ検証がかかる（<c>..</c> や空の区切りは不可）。
-        /// </summary>
         public AssetPath Combine(string relativePath)
         {
             Throw.IfArgumentNullOrEmpty(relativePath);

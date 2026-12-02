@@ -2,11 +2,7 @@ using System;
 
 namespace UnityKits.Time
 {
-    /// <summary>
-    /// 時間の流れを個別に調整できるチャンネル（カテゴリ）の識別子。
-    /// 名前を包んだだけの開いた型で、チャンネルは全部アプリ側が決める。
-    /// パッケージ側に定義済みのチャンネルはない。
-    /// </summary>
+    // パッケージ側に定義済みのチャンネルはない。チャンネルは全部アプリ側が決める
     public readonly struct TimeChannel : IEquatable<TimeChannel>
     {
         public TimeChannel(string name)

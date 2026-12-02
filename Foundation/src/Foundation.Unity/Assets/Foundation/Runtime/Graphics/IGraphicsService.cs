@@ -21,7 +21,6 @@ namespace UnityKits.Graphics
 
         ReadOnlyReactiveProperty<bool> VSyncEnabled { get; }
 
-        /// <summary>-1 は制限なし</summary>
         ReadOnlyReactiveProperty<int> TargetFrameRate { get; }
 
         void SetResolution(int width, int height);

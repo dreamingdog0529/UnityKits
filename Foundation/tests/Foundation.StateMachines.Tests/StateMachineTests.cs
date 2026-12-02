@@ -289,7 +289,6 @@ namespace Foundation.Tests
             }
         }
 
-        // P (children A=initial, B) and Q (child C=initial)
         private sealed class Tree
         {
             public Tree(List<string> log)

@@ -40,7 +40,6 @@ namespace RefinedUGUI
 
         private static Observable<T> ObservableFromEvent<T>(Pressable pressable, Action<Action<T>> addHandler, Action<Action<T>> removeHandler, CancellationToken cancellationToken)
         {
-            // 購読ごとに linkedCts を作る。購読が複数あっても互いに影響しない
             return Observable.Defer(() =>
             {
                 if (cancellationToken.IsCancellationRequested)

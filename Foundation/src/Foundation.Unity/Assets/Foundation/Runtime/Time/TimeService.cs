@@ -4,7 +4,6 @@ using R3;
 
 namespace UnityKits.Time
 {
-    /// <inheritdoc cref="ITimeService"/>
     public sealed class TimeService : ITimeService, IDisposable
     {
         private readonly Dictionary<TimeChannel, ChannelState> _channels = new();
@@ -35,7 +34,6 @@ namespace UnityKits.Time
 
             var parentState = GetOrCreate(parent, null, null);
 
-            // 親の祖先に自分が含まれていると循環になるので、作成時点で防ぐ
             for (var ancestor = parentState; ancestor != null; ancestor = ancestor.ParentState)
             {
                 if (ancestor.Channel == channel)
@@ -169,7 +167,6 @@ namespace UnityKits.Time
 
             public void Step(float deltaTime)
             {
-                // 停止は無視するので、実効倍率ではなく倍率だけの掛け算で進める
                 var product = 1f;
                 for (var state = this; state != null; state = state.ParentState)
                 {

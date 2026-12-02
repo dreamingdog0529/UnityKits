@@ -76,7 +76,6 @@ namespace RefinedUGUI
         }
 #pragma warning restore UNT0021
 
-        // 押下中の一方的な終了。Clicked は出さず、Pressed と対になる Released だけ出す
         private void CancelPress()
         {
             if (!IsPressing)
