@@ -73,6 +73,18 @@ namespace UnityKits.Movement.Tests
             return obj.AddComponent<CharacterMotor>();
         }
 
+        private CharacterMotor CreateConfiguredMotor(Vector3 position, System.Action<MotorSettings> configure)
+        {
+            var obj = new GameObject("Motor");
+            _created.Add(obj);
+            obj.transform.position = position;
+            obj.SetActive(false);
+            var motor = obj.AddComponent<CharacterMotor>();
+            configure(motor.Settings);
+            obj.SetActive(true);
+            return motor;
+        }
+
         private static IEnumerator WaitSteps(int count)
         {
             for (var i = 0; i < count; i++)
@@ -269,6 +281,42 @@ namespace UnityKits.Movement.Tests
             Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
             Assert.That(motor.Velocity.y, Is.LessThan(1f));
+        }
+
+        [UnityTest]
+        public IEnumerator SetVelocity_OneStepOverrideAndCoyoteArmed()
+        {
+            CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
+            var motor = CreateConfiguredMotor(new Vector3(0f, 1f, 0f), settings =>
+            {
+                settings.Jump.MaxJumps = 1;
+                settings.Jump.CoyoteTime = 0.15f;
+                settings.Jump.JumpBufferTime = 0f;
+            });
+            yield return WaitSteps(3);
+            Assert.That(motor.IsGrounded, Is.True);
+
+            motor.Launch(new Vector3(0f, 6f, 0f));
+            motor.SetVelocity(new Vector3(2f, 0f, 0f));
+            yield return new WaitForFixedUpdate();
+            Assert.That(motor.Velocity.x, Is.EqualTo(2f).Within(0.1f));
+            Assert.That(motor.Velocity.y, Is.EqualTo(0f).Within(0.1f));
+            Assert.That(motor.IsGrounded, Is.True);
+
+            yield return WaitSteps(15);
+            var planarSpeed = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
+            Assert.That(planarSpeed, Is.LessThan(0.3f));
+            Assert.That(motor.Velocity.y, Is.LessThan(-1f));
+            Assert.That(motor.IsGrounded, Is.True);
+
+            motor.SetVelocity(new Vector3(0f, 8f, 0f));
+            yield return WaitSteps(20);
+            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.GetAbility<JumpAbility>().RemainingJumps, Is.EqualTo(0));
+
+            motor.Jump();
+            yield return new WaitForFixedUpdate();
+            Assert.That(motor.Velocity.y, Is.LessThan(6f));
         }
     }
 }

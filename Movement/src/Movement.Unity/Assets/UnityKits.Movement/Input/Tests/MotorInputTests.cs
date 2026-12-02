@@ -17,6 +17,7 @@ namespace UnityKits.Movement.Input.Tests
         private KeyboardState _keyboardState;
         private double _nextEventStamp;
         private InputAction _crouchAction;
+        private MotorInput _input;
 
         public override void Setup()
         {
@@ -72,11 +73,11 @@ namespace UnityKits.Movement.Input.Tests
             obj.transform.position = new Vector3(0f, 1f, 0f);
             obj.SetActive(false);
             _motor = obj.AddComponent<CharacterMotor>();
-            var input = obj.AddComponent<MotorInput>();
-            input.Motor = _motor;
-            input.MoveAction = InputActionReference.Create(move);
-            input.JumpAction = InputActionReference.Create(jump);
-            input.CrouchAction = InputActionReference.Create(crouch);
+            _input = obj.AddComponent<MotorInput>();
+            _input.Motor = _motor;
+            _input.MoveAction = InputActionReference.Create(move);
+            _input.JumpAction = InputActionReference.Create(jump);
+            _input.CrouchAction = InputActionReference.Create(crouch);
             obj.SetActive(true);
 
             for (var i = 0; i < 3; i++)
@@ -142,6 +143,38 @@ namespace UnityKits.Movement.Input.Tests
 
             SetKey(Key.C, false);
             Assert.That(MotorCrouch().IsCrouched, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator MotorInputWithoutCrouchAbility_DoesNothing()
+        {
+            yield return SetUpScene();
+
+            var crouch = _motor.GetAbility<CrouchAbility>();
+            Assert.That(crouch, Is.Not.Null);
+            Assert.That(_motor.RemoveAbility(crouch), Is.True);
+            Assert.That(_motor.GetAbility<CrouchAbility>(), Is.Null);
+
+            var capsule = _motor.GetComponent<CapsuleCollider>();
+            Assert.That(capsule.height, Is.EqualTo(2f).Within(0.01f));
+
+            _input.ApplyCrouchPressed();
+            _input.ApplyCrouchReleased();
+            SetKey(Key.C, true);
+            for (var i = 0; i < 10; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            SetKey(Key.C, false);
+            for (var i = 0; i < 5; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(capsule.height, Is.EqualTo(2f).Within(0.01f));
+            Assert.That(_motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
+            Assert.That(_motor.IsGrounded, Is.True);
         }
 
         private CrouchAbility MotorCrouch() => _motor.GetAbility<CrouchAbility>();

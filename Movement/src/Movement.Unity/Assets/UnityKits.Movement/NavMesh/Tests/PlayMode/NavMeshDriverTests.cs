@@ -149,5 +149,80 @@ namespace UnityKits.Movement.Tests
             var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), new Vector2(7f, 0f));
             Assert.That(distance, Is.LessThan(0.5f));
         }
+
+        [UnityTest]
+        public IEnumerator Driver_OffPathRepathsAndStopsOnFailure()
+        {
+            CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
+            CreateBox(new Vector3(25f, -0.5f, 0f), new Vector3(10f, 1f, 20f));
+            BuildNavMesh();
+            var driver = CreateDriver(new Vector3(-5f, 1f, 0f), out var motor);
+            yield return WaitSteps(3);
+
+            Assert.That(driver.SetDestination(new Vector3(5f, 1f, 0f)), Is.True);
+            yield return WaitSteps(10);
+            Assert.That(driver.IsNavigating, Is.True);
+
+            motor.Teleport(new Vector3(0f, 1f, 7f));
+            yield return WaitSteps(10);
+            Assert.That(driver.IsNavigating, Is.True);
+
+            var steps = 0;
+            while (driver.IsNavigating && steps < 900)
+            {
+                yield return new WaitForFixedUpdate();
+                steps++;
+            }
+
+            Assert.That(driver.IsNavigating, Is.False);
+            var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), new Vector2(5f, 0f));
+            Assert.That(distance, Is.LessThan(0.5f));
+
+            Assert.That(driver.SetDestination(new Vector3(-5f, 1f, 0f)), Is.True);
+            yield return WaitSteps(10);
+            Assert.That(driver.IsNavigating, Is.True);
+
+            motor.Teleport(new Vector3(25f, 1f, 0f));
+            var stopSteps = 0;
+            while (driver.IsNavigating && stopSteps < 60)
+            {
+                yield return new WaitForFixedUpdate();
+                stopSteps++;
+            }
+
+            Assert.That(driver.IsNavigating, Is.False);
+
+            yield return WaitSteps(60);
+            var speedAfter = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
+            Assert.That(speedAfter, Is.LessThan(0.1f));
+        }
+
+        [UnityTest]
+        public IEnumerator Driver_OffMeshEndpoint_RetriesOnceWithNearestPoint()
+        {
+            CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
+            CreateBox(new Vector3(21f, -0.5f, 0f), new Vector3(10f, 1f, 20f));
+            BuildNavMesh();
+            var driver = CreateDriver(new Vector3(-5f, 1f, 0f), out var motor);
+            yield return WaitSteps(3);
+
+            Assert.That(driver.SetDestination(new Vector3(11f, 1f, 0f)), Is.True);
+            Assert.That(driver.IsNavigating, Is.True);
+
+            var steps = 0;
+            while (driver.IsNavigating && steps < 900)
+            {
+                yield return new WaitForFixedUpdate();
+                steps++;
+            }
+
+            Assert.That(driver.IsNavigating, Is.False);
+            Assert.That(motor.transform.position.x, Is.GreaterThan(8.5f));
+            var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), new Vector2(10f, 0f));
+            Assert.That(distance, Is.LessThan(1.2f));
+
+            Assert.That(driver.SetDestination(new Vector3(27f, 1f, 0f)), Is.False);
+            Assert.That(driver.IsNavigating, Is.False);
+        }
     }
 }

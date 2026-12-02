@@ -262,5 +262,71 @@ namespace UnityKits.Movement.Tests
             Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
         }
+
+        [UnityTest]
+        public IEnumerator GroundGrace_SmallFallSpeedKeepsGrounded_LargeFallSpeedDoesNot()
+        {
+            var walkerFloor = CreateBox(new Vector3(-2.5f, -0.5f, 0f), new Vector3(5f, 1f, 4f));
+            var walker = CreateMotor(new Vector3(-1f, 1f, 0f));
+            yield return WaitSteps(3);
+            Assert.That(walker.IsGrounded, Is.True);
+            Assert.That(walker.Ground.Found, Is.True);
+
+            Object.Destroy(walkerFloor);
+            var graceRun = 0;
+            var maxGraceRun = 0;
+            var sawUngrounded = false;
+            for (var i = 0; i < 60 && !sawUngrounded; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                if (walker.IsGrounded && !walker.Ground.Found)
+                {
+                    graceRun++;
+                    if (graceRun > maxGraceRun)
+                    {
+                        maxGraceRun = graceRun;
+                    }
+                }
+                else
+                {
+                    graceRun = 0;
+                }
+
+                if (!walker.IsGrounded)
+                {
+                    sawUngrounded = true;
+                }
+            }
+
+            Assert.That(maxGraceRun, Is.InRange(1, 2));
+            Assert.That(sawUngrounded, Is.True);
+
+            var diverFloor = CreateBox(new Vector3(10f, -0.5f, 0f), new Vector3(5f, 1f, 4f));
+            var diver = CreateMotor(new Vector3(9f, 1f, 0f));
+            yield return WaitSteps(3);
+            Assert.That(diver.IsGrounded, Is.True);
+            Assert.That(diver.Ground.Found, Is.True);
+
+            diver.SetVelocity(new Vector3(0f, -6f, 0f));
+            Object.Destroy(diverFloor);
+            var supportLost = false;
+            var groundedWhenSupportLost = true;
+            for (var i = 0; i < 30 && !supportLost; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                if (!diver.Ground.Found)
+                {
+                    supportLost = true;
+                    groundedWhenSupportLost = diver.IsGrounded;
+                }
+                else
+                {
+                    diver.SetVelocity(new Vector3(0f, -6f, 0f));
+                }
+            }
+
+            Assert.That(supportLost, Is.True);
+            Assert.That(groundedWhenSupportLost, Is.False);
+        }
     }
 }

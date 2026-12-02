@@ -143,5 +143,36 @@ namespace UnityKits.Movement.Tests
             Assert.That(info.Found, Is.True);
             Assert.That(info.IsWalkable, Is.False);
         }
+
+        [UnityTest]
+        public IEnumerator DefaultProbe_ResolvesPhysXSurface()
+        {
+            var floor = CreateFloor(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
+            yield return new WaitForFixedUpdate();
+
+            var info = ProbeAt(new Vector3(0f, 1f, 0f));
+
+            Assert.That(info.Found, Is.True);
+            Assert.That(info.Collider, Is.SameAs(floor.GetComponent<BoxCollider>()));
+            Assert.That(info.Normal.y, Is.GreaterThan(0.99f));
+            Assert.That(info.Point.y, Is.EqualTo(0f).Within(0.05f));
+            Assert.That(info.IsWalkable, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator Probe_CornerContact_DoesNotHideLowerWalkableSurface()
+        {
+            var floor = CreateFloor(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
+            CreateFloor(new Vector3(0.92f, -0.2f, 0f), new Vector3(1f, 1f, 4f));
+            yield return new WaitForFixedUpdate();
+
+            var info = ProbeAt(new Vector3(0f, 1.25f, 0f));
+
+            Assert.That(info.Found, Is.True);
+            Assert.That(info.IsWalkable, Is.True);
+            Assert.That(info.SlopeDegrees, Is.EqualTo(0f).Within(1f));
+            Assert.That(info.Point.y, Is.EqualTo(0f).Within(0.05f));
+            Assert.That(info.Collider, Is.SameAs(floor.GetComponent<BoxCollider>()));
+        }
     }
 }

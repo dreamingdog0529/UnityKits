@@ -390,5 +390,49 @@ namespace UnityKits.Movement.Tests
             Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.Velocity.y, Is.LessThanOrEqualTo(0f));
         }
+
+        [UnityTest]
+        public IEnumerator BufferedJump_ReleaseBeforeFiring_DoesNotCutJump()
+        {
+            CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
+            var motor = CreateMotor(new Vector3(0f, 1f, 0f), s =>
+            {
+                s.Jump.MaxJumps = 1;
+                s.Jump.JumpBufferTime = 0.3f;
+            });
+            yield return WaitUntilGrounded(motor, 50);
+
+            motor.Jump();
+            yield return WaitSteps(5);
+            Assert.That(motor.IsGrounded, Is.False);
+
+            var pressed = false;
+            for (var i = 0; i < 200 && !pressed; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                if (motor.Velocity.y < -3f && motor.transform.position.y < 1.6f)
+                {
+                    motor.Jump();
+                    motor.StopJumping();
+                    pressed = true;
+                }
+            }
+
+            Assert.That(pressed, Is.True);
+
+            var firedFull = false;
+            for (var i = 0; i < 30 && !firedFull; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                firedFull = !motor.IsGrounded && motor.Velocity.y > 6f;
+            }
+
+            Assert.That(firedFull, Is.True);
+
+            motor.StopJumping();
+            yield return new WaitForFixedUpdate();
+            Assert.That(motor.Velocity.y, Is.LessThan(5f));
+            Assert.That(motor.Velocity.y, Is.GreaterThan(1f));
+        }
     }
 }

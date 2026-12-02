@@ -348,5 +348,26 @@ namespace UnityKits.Movement.Box3D.Tests
             var finalSpeed = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
             Assert.That(finalSpeed, Is.LessThan(0.1f));
         }
+
+        [UnityTest]
+        public IEnumerator PresenceHeight_UpdatesImmediatelyOnCrouch()
+        {
+            CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
+            var lower = CreateMotor(new Vector3(0f, 1f, 0f));
+            var upper = CreateMotor(new Vector3(0f, 4f, 0f));
+            yield return Box3DScene.WaitSteps(3);
+            Assert.That(lower.IsGrounded, Is.True);
+
+            Assert.That(upper.TryGetHeightAboveGround(10f, out var heightBefore), Is.True);
+            Assert.That(heightBefore, Is.GreaterThan(0.7f));
+            Assert.That(heightBefore, Is.LessThan(1.3f));
+
+            lower.Crouch();
+            yield return new WaitForFixedUpdate();
+            Assert.That(CrouchOf(lower).IsCrouched, Is.True);
+
+            Assert.That(upper.TryGetHeightAboveGround(10f, out var heightAfter), Is.True);
+            Assert.That(heightAfter - heightBefore, Is.GreaterThan(0.5f));
+        }
     }
 }
