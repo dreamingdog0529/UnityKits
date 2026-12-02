@@ -8,49 +8,18 @@ using VContainer.Unity;
 
 namespace SceneScope
 {
-    /// <summary>
-    /// <see cref="ISceneNavigator"/> の実装です。ふつうはアプリのルートの LifetimeScope に
-    /// 1つ登録して、アプリが終わるまでずっと置いておきます。
-    ///
-    /// スタックは1つだけです。Push / Pop / Replace / ResetTo は、すべて1つの
-    /// <see cref="_gate"/> で順番に並べています。シーンのロード中、本番用の
-    /// ローダー（<see cref="EnqueueScopeSceneLoader"/>）は
-    /// <see cref="LifetimeScope.EnqueueParent"/> と <see cref="LifetimeScope.Enqueue"/> を使って、
-    /// 静的なスタック経由で親とパラメータを次に Awake する LifetimeScope へ渡します。この仕組みは
-    /// 「どのシーンのものか」「誰が呼んだか」を一切区別しません。そのため、2つ以上のシーンの
-    /// ロードで Awake のタイミングが重なると、渡す相手を取り違えることがあります（VContainer
-    /// 公式の Issue #319 で報告されている問題と同じ種類のものです）。
-    ///
-    /// <b>この <see cref="_gate"/> を1つだけにして、どのロードも必ずこのゲートを通すことが、
-    /// 取り違えを防げる唯一の保証です。</b> 機能を増やすときも、この決めごと（全ロードが
-    /// 単一のゲートを通ること）は壊さないでください。なお、これは「待ち時間の外で、関係ない
-    /// LifetimeScope が Instantiate されない」こと（つまり、どのシーンのロードもこの
-    /// Navigator を通ること）を前提にしています。
-    /// この制約は VContainer の公式パターン自体に由来するもので、このクラスの実装では
-    /// 避けようがありません。
-    /// </summary>
+    // 全てのロードは単一のゲートを通す。VContainerの静的スタックの取り違えを防げる唯一の保証であり、壊さない
     public sealed class SceneNavigator : ISceneNavigator, IDisposable
     {
         readonly ISceneLoader _loader;
         readonly SemaphoreSlim _gate = new(1, 1);
 
-        // ライフサイクルコールバック（Enter / Exit / 状態の保存）を呼んでいる間だけ、
-        // その呼び出しの流れ（await の連鎖）の中でのみ true になります。コールバックの
-        // 中から遷移を始めると、外側がゲートを持ったままコールバックの完了を待ち、
-        // 内側がゲートを待つため止まってしまいます。その再入を検出して明示的な例外に
-        // するための印です。遷移全体ではなくコールバックの区間だけに立てるので、
-        // 通常の並行呼び出しは影響を受けず、今までどおりゲートで順番待ちをします。
         readonly AsyncLocal<bool> _operationInProgress = new();
         readonly AsyncReactiveProperty<bool> _isTransitioningState = new(false);
         readonly AsyncReactiveProperty<float> _transitionProgressState = new(0f);
         readonly TransitionProgressSink _progressSink;
         readonly List<SceneEntry> _stack = new();
 
-        /// <summary>
-        /// Pop でスタックから外れたエントリのうち、アンロードに失敗したものです。スタックの
-        /// 外で、ここで追跡を続けます。あとで同じシーンを Push すると、2つ目を読み込む代わりに
-        /// このエントリを使い回します。ResetTo や ClearHistory ではアンロードを再試行します。
-        /// </summary>
         readonly List<SceneEntry> _preserved = new();
 
         bool _disposed;
@@ -97,8 +66,6 @@ namespace SceneScope
             await AcquireGateAsync(cancellationToken);
             try
             {
-                // 片付けるたびにスタックからも取り除くので、途中で失敗しても、
-                // まだ手が付いていないエントリは追跡されたまま残ります。
                 while (_stack.Count > 1)
                 {
                     var entry = _stack[^2];
@@ -153,11 +120,8 @@ namespace SceneScope
             }
             else
             {
-                // SceneEntry のコンストラクタが null を何もしないものに直してくれるので、
-                // 先にここでエントリを作り、直された ParamInstaller をロードへ渡します
-                // （LifetimeScope.Enqueue には null を渡せないためです）。
+                // LifetimeScope.Enqueueにはnullを渡せないため、先にエントリを作り、直されたParamInstallerをロードへ渡す
                 newEntry = new SceneEntry(scene, paramInstaller, param);
-                // ロード失敗時のゲート解放は LoadForTransitionAsync 側で済んでいます。
                 loaded = await LoadForTransitionAsync(scene, newEntry.ParamInstaller, cancellationToken);
             }
 
@@ -167,16 +131,10 @@ namespace SceneScope
             {
                 newEntry.LoadedHandle = loaded;
                 var previousTop = _stack.Count > 0 ? _stack[^1] : null;
-                // 入場コンテキストを先に作っておくと、出ていくシーンに触る前に、新しいシーンの
-                // エントリポイントに対してパラメータの型が合っているかも確認できます。
                 var context = loaded.Entrypoint?.CreateEnterContext(scene, SceneTransitionMode.Push, previousTop?.Scene, newEntry.Param, null);
 
                 if (previousTop is { LoadedHandle: { } previousHandle })
                 {
-                    // 出ていくシーンは履歴に残るので、あとで Pop で戻ってこられるよう状態を
-                    // 覚えてから、離脱させてアンロードします。ハンドルはアンロードが
-                    // 成功してから外します（失敗してもエントリがシーンを追跡し続け、
-                    // 次の遷移で離脱とアンロードをやり直せるようにするためです）。
                     previousTop.CapturedState = CaptureStateGuarded(previousHandle.Entrypoint);
                     await ExitEntryAsync(previousTop, SceneTransitionMode.Push, scene, cancellationToken);
                     await previousHandle.UnloadAsync();
@@ -241,9 +199,6 @@ namespace SceneScope
 
                 if (previousTop.LoadedHandle is { } previousHandle)
                 {
-                    // 出ていくエントリは捨てられるので、状態は覚えません。ハンドルは
-                    // アンロードが成功してから外します（失敗したらエントリはスタックに
-                    // 残ったままなので、追跡が続きます）。
                     await ExitEntryAsync(previousTop, SceneTransitionMode.Replace, scene, cancellationToken);
                     await previousHandle.UnloadAsync();
                     previousTop.LoadedHandle = null;
@@ -336,10 +291,6 @@ namespace SceneScope
             return await PopWithGateHeldAsync(throwIfCannotGoBack, cancellationToken);
         }
 
-        /// <summary>
-        /// ゲートを持っている前提の Pop 本体です。ゲートはすべての経路でこのメソッドが
-        /// 手放します（ロード失敗時の解放は、従来どおりロード側の仕組みに任せます）。
-        /// </summary>
         async UniTask<bool> PopWithGateHeldAsync(bool throwIfCannotGoBack, CancellationToken cancellationToken)
         {
             if (_stack.Count <= 1)
@@ -367,9 +318,6 @@ namespace SceneScope
             var succeeded = false;
             try
             {
-                // エントリポイントの解決は例外を投げ得ます（コンテナ解決の失敗など）が、
-                // ここは try の中なので、失敗しても finally がゲートと遷移状態を解放します。
-                // ハンドルは戻り先のエントリに残るので、再試行で解決からやり直せます。
                 var context = target.LoadedHandle.Entrypoint?.CreateEnterContext(target.Scene, SceneTransitionMode.Back, outgoing.Scene, target.Param, target.CapturedState);
 
                 try
@@ -378,9 +326,6 @@ namespace SceneScope
                 }
                 catch
                 {
-                    // 出ていくシーンが離脱できなかったので、この Pop のために読み込んだ戻り先は
-                    // アンロードして、両方のエントリをスタックに残します。アンロード自体が
-                    // 失敗したら、ハンドルは戻り先に残して追跡を続けます。
                     if (loadedNow && await TryUnloadAsync(target.LoadedHandle))
                     {
                         target.LoadedHandle = null;
@@ -399,8 +344,6 @@ namespace SceneScope
                     }
                     catch
                     {
-                        // アンロードに失敗したシーンは保持エントリへ移して追跡を続けます。
-                        // 次の ResetTo / ClearHistory でアンロードを再試行します。
                         _preserved.Add(outgoing);
                         throw;
                     }
@@ -429,8 +372,6 @@ namespace SceneScope
                 return false;
             var top = _stack[^1];
 
-            // 手前から順に聞きます。最初は今のシーンの画面スタックです。画面側が
-            // 処理すれば、シーンは動きません。
             if (top.LoadedHandle?.ScreenNavigator is { } screenNavigator && await screenNavigator.TryHandleBackInputAsync(cancellationToken))
             {
                 return true;
@@ -446,11 +387,6 @@ namespace SceneScope
             return await BackFallbackAsync(top, cancellationToken);
         }
 
-        /// <summary>
-        /// 戻る入力のフォールバック（1つ戻る）です。入力を渡したエントリが、ゲートの中で
-        /// 見てもまだ一番上のままのときだけ実行します。コールバックを待っている間に
-        /// 並行した別の戻る入力が先に1つ戻していた場合、こちらはもう1つ戻したりはしません。
-        /// </summary>
         async UniTask<bool> BackFallbackAsync(SceneEntry expectedTop, CancellationToken cancellationToken)
         {
             await AcquireGateAsync(cancellationToken);
@@ -458,10 +394,6 @@ namespace SceneScope
             if (_stack.Count == 0 || _stack[^1] != expectedTop)
             {
                 _gate.Release();
-                // 対象エントリがスタックから外れていたら、並行した別の呼び出しが
-                // この入力で既に1つ戻したということなので、処理済みとして扱います。
-                // スタックに残っているのに一番上でない場合は、別の遷移で覆われたので
-                // この入力では何もしません。
                 return !_stack.Contains(expectedTop);
             }
 
@@ -483,8 +415,6 @@ namespace SceneScope
             await AcquireGateAsync(cancellationToken);
             try
             {
-                // ゲートを取ったあとにもう一度確認します。この呼び出しがゲートを待っている間に、
-                // 進行中だった操作がシーンを確定させているかもしれないためです。
                 ThrowIfAnySceneEntered();
 
                 var scene = SceneManager.GetActiveScene();
@@ -497,11 +427,6 @@ namespace SceneScope
                 var succeeded = false;
                 try
                 {
-                    // 情報はシーン自体から作るので、あとで Pop でこのエントリに戻るときは
-                    // パスでの読み直しになります（そのため Build Settings への登録が要ります。
-                    // 取り込んだシーン自体への出入りとアンロードは、登録がなくても動きます）。
-                    // 実行時に作られたシーンはパスを持たないので、その場合だけ名前で指します
-                    // （Build Settings にないため、Pop での読み直しはどちらにせよできません）。
                     var reference = new BuiltinSceneReference(string.IsNullOrEmpty(scene.path) ? scene.name : scene.path);
                     var handle = new AdoptedLoadedScene(scene);
                     var entry = new SceneEntry(reference, null, null) { LoadedHandle = handle };
@@ -533,13 +458,6 @@ namespace SceneScope
             }
         }
 
-        /// <summary>
-        /// <paramref name="scene"/> を取り込めるようにするスコープを探します。各ルート
-        /// オブジェクトとその子を探して、最初に見つかった、コンテナが作り終わっている
-        /// <see cref="SceneLifetimeScope"/> です。シーンがロードされていない場合、そういう
-        /// スコープがない場合（SceneScope のシーンとして用意されていない場合）、スコープが
-        /// まだ Awake していない場合（コンテナは Awake で作られます）は null を返します。
-        /// </summary>
         static SceneLifetimeScope FindAdoptableScope(Scene scene)
         {
             if (!scene.IsValid() || !scene.isLoaded)
@@ -603,10 +521,6 @@ namespace SceneScope
             }
         }
 
-        /// <summary>
-        /// 巻き戻し中の遷移のために読み込んだシーンをアンロードします。失敗は飲み込んで、
-        /// 巻き戻しのきっかけになった元の例外のほうを伝えるようにしています。
-        /// </summary>
         static async UniTask UnloadQuietlyAsync(ILoadedScene loaded)
         {
             try
@@ -616,11 +530,6 @@ namespace SceneScope
             catch { }
         }
 
-        /// <summary>
-        /// アンロードを試し、成功したかどうかを返します。巻き戻しの後片付けで、
-        /// 失敗しても元の例外を優先したい一方、ハンドルを外してよいのは成功した
-        /// ときだけ、という場合に使います。
-        /// </summary>
         static async UniTask<bool> TryUnloadAsync(ILoadedScene loaded)
         {
             try
@@ -634,10 +543,6 @@ namespace SceneScope
             }
         }
 
-        /// <summary>
-        /// ゲートを持ち、早い段階の確認を通ったあとにだけ呼びます（最初から断られた操作が
-        /// 「遷移中」に見えないようにするためです）。
-        /// </summary>
         void BeginTransition()
         {
             _progressSink.Reset();
@@ -646,10 +551,6 @@ namespace SceneScope
                 _isTransitioningState.Value = true;
         }
 
-        /// <summary>
-        /// 今の遷移の終わりを記録します。うまくいった場合は、進み具合を 1（ロード完了）のまま
-        /// 次の遷移が始まるまで保ちます。失敗したりキャンセルされた場合は 0 に戻します。
-        /// </summary>
         void EndTransition(bool completed)
         {
             SetTransitionProgress(completed ? 1f : 0f);
@@ -663,12 +564,6 @@ namespace SceneScope
                 _transitionProgressState.Value = value;
         }
 
-        /// <summary>
-        /// 遷移のすべてのロードへ渡す、たった1つの <see cref="IProgress{T}"/> です。
-        /// ロードは <see cref="_gate"/> で順番に並んでいるので、1つを使い回しても安全です。
-        /// 報告された値は 0 から 1 の間に収めて、1回の遷移の中では進み具合が後戻りしないように
-        /// しています（同じ値の報告は間引くので、購読側に何度も流れることもありません）。
-        /// </summary>
         sealed class TransitionProgressSink : IProgress<float>
         {
             readonly SceneNavigator _owner;
@@ -691,14 +586,6 @@ namespace SceneScope
             }
         }
 
-        /// <summary>
-        /// 今の遷移の一部としてシーンをロードし、ロードの進み具合を
-        /// <see cref="TransitionProgress"/> に流します（ロードが終わったら 1 を報告します）。
-        /// 失敗した場合は、例外が伝わる前に遷移の状態を（失敗として）終わらせます。その場合、
-        /// ゲートは <see cref="LoadOrThrowReleasingGateOnFailureAsync"/> がすでに手放しているので、
-        /// 今までどおり、どの本体処理も try ブロック（finally でゲートを手放すほう）に入る前に
-        /// このメソッドを await しています。
-        /// </summary>
         async UniTask<ILoadedScene> LoadForTransitionAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
         {
             ILoadedScene loaded;
@@ -716,29 +603,11 @@ namespace SceneScope
             return loaded;
         }
 
-        /// <summary>
-        /// <see cref="_gate"/> を待つのはここだけです。Push / Replace / ResetTo / Pop のどの
-        /// 操作もここを通るので、「単一ゲートで順番に」という保証（VContainer
-        /// の静的スタックの取り違えを防ぐ唯一の守りです）が保たれます。
-        /// ゲートを手放す役目は呼び出し側に移ります。
-        /// </summary>
         async UniTask AcquireGateAsync(CancellationToken cancellationToken)
         {
             await _gate.WaitAsync(cancellationToken);
         }
 
-        /// <summary>
-        /// ゲートをすでに持っているときだけ呼んでください（つまり
-        /// <see cref="AcquireGateAndResolveLayerAsync"/> のあとです）。ロードがうまく終われば、
-        /// ゲートを手放す役目は呼び出し側に残ります。<paramref name="cancellationToken"/> が
-        /// キャンセルされてロードが打ち切られた場合、このメソッドは
-        /// <see cref="OperationCanceledException"/> を投げます。ただ、Unity / Addressables の
-        /// ロード自体は止められないので、裏で最後まで進ませてから自動でアンロードします
-        /// （<see cref="ObserveLoadOnceAsync"/> を見てください）。その場合、ゲートを手放す役目は
-        /// その後片付けのタスクへ渡し済みなので、呼び出し側は <see cref="_gate"/> を絶対に
-        /// 手放してはいけません。それ以外の例外（実際のロード失敗）では、このメソッドが自分で
-        /// ゲートを手放してから投げ直します。
-        /// </summary>
         async UniTask<ILoadedScene> LoadOrThrowReleasingGateOnFailureAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
         {
             try
@@ -756,22 +625,7 @@ namespace SceneScope
             }
         }
 
-        /// <summary>
-        /// 呼び出し側のキャンセルと、裏で進むロードを競わせます。UniTask は同じインスタンスを
-        /// 複数の場所から await できません（<see cref="UniTask{T}.Preserve"/> で包んでも、完了前に
-        /// 継続を2つ登録すると「Already continuation registered」で失敗します）。なので
-        /// <paramref name="loadTask"/> を await するのは <see cref="ObserveLoadOnceAsync"/> の
-        /// 中の1か所だけにして、結果は独立した <see cref="UniTaskCompletionSource{T}"/> 経由で
-        /// このメソッドへ届けてもらいます。
-        ///
-        /// ロードの持ち主は <see cref="LoadRaceState"/> がちょうど1回だけ決めます。観測側が結果を
-        /// この呼び出し側へ届けるか（呼び出し側が、ロードされたシーンとゲートの持ち主になります）、
-        /// この呼び出し側が諦めるか（観測側が、シーンのアンロードとゲートの解放の持ち主になります）の
-        /// どちらかです。決定は1回のアトミックな交換なので、キャンセルと同時に終わったロードが
-        /// どちらの持ち主からも漏れることはありません。キャンセルが <see cref="UniTask.WhenAny"/> の
-        /// 競争に勝っても、結果が届き済みの場合は、このメソッドが届いたシーンの持ち主になって
-        /// （遷移はそのシーンで進みます）、ハンドルが宙に浮くことはありません。
-        /// </summary>
+        // UniTaskは同じインスタンスを複数箇所からawaitできないため、ロードのawaitはObserveLoadOnceAsyncの中の1箇所だけにする
         async UniTask<ILoadedScene> LoadWithCancellationRaceAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
         {
             var loadTask = _loader.LoadAsync(scene, paramInstaller, _progressSink);
@@ -799,9 +653,6 @@ namespace SceneScope
                 registration.Dispose();
             }
 
-            // キャンセルが WhenAny の競争に勝ちました。ここで諦めると後片付け（とゲート）が
-            // 観測側へ移るのは、観測側がまだ結果を届けていない場合だけです。届き済みの場合は、
-            // ハンドルを宙に浮かせないよう、こちらが持ち主になります。
             if (!raceState.TryGiveUp())
             {
                 return await completionSource.Task;
@@ -810,11 +661,6 @@ namespace SceneScope
             throw new OperationCanceledException(cancellationToken);
         }
 
-        /// <summary>
-        /// 呼び出し側が諦めるかもしれないロードについて、持ち主を決める唯一の場所です。
-        /// <see cref="TryDeliver"/> と <see cref="TryGiveUp"/> のうち、アトミックな交換に
-        /// 先に勝ったほうが決めて、負けたほうは勝ったほうの持ち主に合わせます。
-        /// </summary>
         sealed class LoadRaceState
         {
             const int Pending = 0;
@@ -828,15 +674,6 @@ namespace SceneScope
             public bool TryGiveUp() => Interlocked.CompareExchange(ref _outcome, GaveUp, Pending) == Pending;
         }
 
-        /// <summary>
-        /// <paramref name="loadTask"/> を await する唯一の場所です。呼び出し側が諦めていない
-        /// 場合は、結果（または例外）を <paramref name="completionSource"/> 経由で届けて、
-        /// ゲートの持ち主は呼び出し側のままです。呼び出し側がすでに諦めている場合
-        /// （<see cref="LoadRaceState.TryGiveUp"/> が勝った場合）は、このタスクが代わりに
-        /// 後片付けの持ち主になります。ロードできたシーンはアンロードし、ゲートはどちらに
-        /// しても手放します（アンロード自体が失敗しても手放します。でないと Navigator が
-        /// 永遠にロックされたままになってしまいます）。
-        /// </summary>
         async UniTaskVoid ObserveLoadOnceAsync(UniTask<ILoadedScene> loadTask, UniTaskCompletionSource<ILoadedScene> completionSource, LoadRaceState raceState)
         {
             ILoadedScene loaded;
@@ -888,13 +725,7 @@ namespace SceneScope
             }
         }
 
-        /// <summary>
-        /// 以後の操作をすべて禁止します（<see cref="ObjectDisposedException"/> になります）。
-        /// 同期メソッドで await できないため、今ロードされているシーンの
-        /// アンロードはしません。<see cref="SceneNavigator"/> はアプリのルートの LifetimeScope に
-        /// 1つ登録するもので、アプリ終了時には Unity が全シーンをまとめて片付ける前提なので、
-        /// このメソッドはシーンの明示的な解放が要らない形にしています。
-        /// </summary>
+        // 同期メソッドではawaitできないため、Disposeではロード済みシーンをアンロードしない
         public void Dispose()
         {
             _disposed = true;
@@ -918,9 +749,6 @@ namespace SceneScope
 
         async UniTask UnloadPreservedAsync()
         {
-            // アンロードが成功したエントリから順に外していきます。失敗したエントリは
-            // ハンドルを持ったまま保持側に残るので、次の ResetTo / ClearHistory で
-            // 再試行できます。
             for (var i = _preserved.Count - 1; i >= 0; i--)
             {
                 var preserved = _preserved[i];

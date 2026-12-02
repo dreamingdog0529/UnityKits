@@ -4,14 +4,6 @@ using Object = UnityEngine.Object;
 
 namespace SceneScope
 {
-    /// <summary>
-    /// <see cref="SceneKey"/> を、シーンアセットのドラッグ＆ドロップ先として描きます。
-    /// アセットが割り当てられた瞬間に、その GUID・名前・Addressables アドレスを解決して
-    /// キーへ焼き込みます。再描画のたびに解決し直すので、Project ウィンドウでの名前変更や
-    /// 移動も、ドラッグし直さなくても反映されます。フィールドは登録の状態（未設定／未登録／
-    /// Build Settings で無効／Build Settings で有効／Addressable）で色分けされるので、
-    /// 壊れた参照が実行時のロード失敗として現れる前に、見た目で分かります。
-    /// </summary>
     [CustomPropertyDrawer(typeof(SceneKey))]
     public sealed class SceneKeyPropertyDrawer : PropertyDrawer
     {

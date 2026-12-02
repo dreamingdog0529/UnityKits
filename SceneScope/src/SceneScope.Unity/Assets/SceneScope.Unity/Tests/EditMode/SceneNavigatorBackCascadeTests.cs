@@ -5,12 +5,6 @@ using SceneScope.Navigation;
 
 namespace SceneScope.Tests.EditMode
 {
-    /// <summary>
-    /// 戻る入力のカスケードのテストです。今のシーンの画面スタック（Navigation）が先に
-    /// 処理し、次にシーンのエントリポイント、最後にシーンのスタックが戻ります。
-    /// 画面側は本物の <see cref="SceneScope.Navigation.ScreenNavigator"/> を使い、
-    /// シーン側は偽物のローダーで組み立てます。
-    /// </summary>
     public class SceneNavigatorBackCascadeTests
     {
         static readonly SceneReference _sceneA = new BuiltinSceneReference("FakeA");

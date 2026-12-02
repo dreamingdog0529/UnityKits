@@ -22,7 +22,6 @@ namespace SceneScope.Tests
         [Test]
         public void GetState_BuiltinNameOnly_ReturnsUnsafeWithNotInBuildReason()
         {
-            // ビルトインはパスで識別します。名前だけでは Build Settings の登録と照合できません。
             var key = SceneKey.FromBuiltin(TestSceneNames.SceneA);
 
             Assert.AreEqual(SceneKey.State.Unsafe, key.GetState());
@@ -54,8 +53,6 @@ namespace SceneScope.Tests
         {
             var key = SceneKey.FromAddressable(null);
 
-            // AddressableSceneReference 自身のコンストラクタが null や空のアドレスを確認するので、
-            // ビルトインの場合（ToSceneReference_DefaultValue_Throws）と同じく ArgumentException になります。
             Assert.Throws<ArgumentException>(() => key.ToSceneReference());
         }
 

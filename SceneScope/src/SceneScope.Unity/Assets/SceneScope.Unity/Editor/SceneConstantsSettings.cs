@@ -4,10 +4,6 @@ using UnityEngine;
 
 namespace SceneScope
 {
-    /// <summary>
-    /// シーン定数の生成設定です。ProjectSettings フォルダーに置かれるので、プロジェクトと
-    /// 一緒にバージョン管理できます。
-    /// </summary>
     [FilePath("ProjectSettings/SceneScopeSceneConstantsSettings.asset", FilePathAttribute.Location.ProjectFolder)]
     internal sealed class SceneConstantsSettings : ScriptableSingleton<SceneConstantsSettings>
     {
@@ -31,11 +27,6 @@ namespace SceneScope
 
         public string OutputFilePath => OutputFolder.TrimEnd('/') + "/" + SceneConstantsGenerator.FileName;
 
-        /// <summary>
-        /// 出力先がプロジェクトの Assets フォルダーの中にあることを確かめたうえで、
-        /// 出力ファイルのパス（プロジェクト相対）を返します。範囲外なら <c>false</c> で、
-        /// <paramref name="error"/> に理由が入ります。
-        /// </summary>
         public bool TryGetOutputFilePath(out string path, out string error)
         {
             var projectRoot = Directory.GetParent(Application.dataPath).FullName;

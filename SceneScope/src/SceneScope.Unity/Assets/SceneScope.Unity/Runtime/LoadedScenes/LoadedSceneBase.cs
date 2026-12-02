@@ -3,11 +3,6 @@ using UnityEngine.SceneManagement;
 
 namespace SceneScope
 {
-    /// <summary>
-    /// ロードされたシーンへのハンドルの共通部分です。シーンそのものと、そのシーンの
-    /// コンテナからのエントリポイントと画面ナビゲーターの解決（初回だけ探して覚えます）と、
-    /// アクティブ化を持ちます。アンロードの仕方だけが作られ方で違うので、派生側が用意します。
-    /// </summary>
     internal abstract class LoadedSceneBase : ILoadedScene
     {
         SceneEntrypoint _entrypoint;

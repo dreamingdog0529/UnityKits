@@ -51,8 +51,6 @@ namespace SceneScope.Tests.EditMode
         [Test]
         public void TryPopAsync_DoesNotConsultTheEntrypoint()
         {
-            // エントリポイントは、回ってきた戻る入力を使うはずです。でも TryPopAsync は
-            // その答えを無視して、とにかく戻らなければなりません。
             _entryB.BackInputToReturn = BackInputResult.Consumed;
             Run(_navigator.ResetToAsync(_sceneA));
             Run(_navigator.PushAsync(_sceneB));

@@ -5,12 +5,6 @@ using System.Text;
 
 namespace SceneScope
 {
-    /// <summary>
-    /// シーン定数クラス（<c>Scenes.g.cs</c>）のソースを組み立てます。UnityEditor には
-    /// 触らないロジックだけにしてあるので、EditMode テストから直接検証できます。
-    /// 入力は <see cref="SceneCatalogCache"/> が集めたビルトインのシーンパスと
-    /// Addressables のアドレスです。
-    /// </summary>
     internal static class SceneConstantsCodeBuilder
     {
         public static string BuildSource(IReadOnlyList<string> builtinScenePaths, IReadOnlyList<string> addressableAddresses, string namespaceName, string className)
@@ -106,7 +100,6 @@ namespace SceneScope
                     break;
             }
 
-            // グループのクラス名自身も使用済みとして扱います（メンバー名と同名にはできないため）。
             var used = new HashSet<string>(StringComparer.Ordinal) { groupName };
             foreach (var group in entries.GroupBy(entry => entry.Identifier))
             {
@@ -143,8 +136,6 @@ namespace SceneScope
             public Entry(string value)
             {
                 Value = value;
-                // ビルトインの値はシーンパス（末尾が .unity）です。識別子の組み立てでは
-                // 拡張子を除いて、ファイル名だけが残るようにします。
                 var identifierSource = value.EndsWith(".unity", StringComparison.OrdinalIgnoreCase) ? value.Substring(0, value.Length - ".unity".Length) : value;
                 _segments = identifierSource.Split('/');
             }

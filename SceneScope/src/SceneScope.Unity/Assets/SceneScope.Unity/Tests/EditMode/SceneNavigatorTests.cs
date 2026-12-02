@@ -4,10 +4,6 @@ using NUnit.Framework;
 
 namespace SceneScope.Tests.EditMode
 {
-    /// <summary>
-    /// 偽物の操作は全部同期的に終わるので、<see cref="UniTask.GetAwaiter"/> で待つと
-    /// 各遷移がその場で最後まで走ります。
-    /// </summary>
     public class SceneNavigatorTests
     {
         static readonly SceneReference _sceneA = new BuiltinSceneReference("FakeA");
@@ -196,9 +192,6 @@ namespace SceneScope.Tests.EditMode
         {
             Run(_navigator.ResetToAsync(_sceneA));
 
-            // 取り込みができるのは最初の遷移より前だけです。エントリがすでにあると、
-            // アクティブなシーンを見るまでもなく呼び出しが断られます（だから EditMode でも
-            // 確認できます）。
             Assert.Throws<InvalidOperationException>(() => Run(_navigator.TryEnterLoadedSceneAsync()));
             Assert.AreEqual(1, _navigator.Depth);
         }

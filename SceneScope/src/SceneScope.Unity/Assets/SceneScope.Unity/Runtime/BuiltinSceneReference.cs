@@ -6,11 +6,6 @@ using UnityEngine.SceneManagement;
 
 namespace SceneScope
 {
-    /// <summary>
-    /// Build Settings に登録されたシーンを、プロジェクト内のパス（例:
-    /// <c>Assets/Scenes/Title.unity</c>）で指す参照です。シーン名ではなくパスで
-    /// 識別するので、別フォルダーにある同名のシーンも区別できます。
-    /// </summary>
     public sealed class BuiltinSceneReference : SceneReference
     {
         readonly string _scenePath;
@@ -32,12 +27,7 @@ namespace SceneScope
                 throw new SceneLoadException($"Failed to begin loading builtin scene '{_scenePath}'. Is it registered in Build Settings?");
             }
 
-            // 同じパスのシーンが複数ロードされていると、SceneManager の検索では
-            // どれのことか区別できないので、代わりに sceneLoaded イベントで、この読み込みが
-            // 完了した Scene そのものをつかまえます。
-            // このクロージャで loaded / _scenePath をつかまえるのは避けられない手間です。
-            // sceneLoaded の形（Action<Scene, LoadSceneMode>）は決まっていて、ローカルの状態を
-            // 渡す別の方法がないためです（変えられません）。
+            // 同じパスのシーンが複数ロードされているとSceneManagerの検索では区別できないため、sceneLoadedイベントでこの読み込みが完了したSceneをつかむ
             Scene loaded = default;
             void OnSceneLoaded(Scene scene, LoadSceneMode mode)
             {
@@ -89,7 +79,7 @@ namespace SceneScope
             }
             catch
             {
-                // 進捗の報告がロードに影響してはいけません。
+                // 進捗の報告がロードに影響しないようにする
             }
         }
     }

@@ -79,11 +79,6 @@ namespace SceneScope.Tests
             return null;
         }
 
-        /// <summary>
-        /// エディタでシーンを直接再生する状況を再現します。シーンとそのスコープは
-        /// Navigator なしで作って（スコープの親はアプリのルートで、VContainerSettings や
-        /// 親への参照が用意する形と同じです）、そのシーンをアクティブにします。
-        /// </summary>
         TestLifetimeScope CreateStandaloneScene(string sceneName)
         {
             _dynamicScene = SceneManager.CreateScene(sceneName);
@@ -169,8 +164,6 @@ namespace SceneScope.Tests
                 TestSceneLifecycleRecorder.Clear();
                 await _navigator.PopAsync();
 
-                // 取り込んだエントリの情報は Builtin(Assets/Scenes/SampleScene.unity) として導き出されているので、
-                // Pop ではパスでシーンを読み直して、覚えておいた状態を渡し直します。
                 Assert.IsTrue(SceneManager.GetSceneByName(SampleSceneName).isLoaded);
                 var restored = FindEvent(SampleSceneName, TestSceneEventKind.Entered);
                 Assert.IsTrue(restored.HasValue, "Expected the sample scene to be re-entered on Pop.");

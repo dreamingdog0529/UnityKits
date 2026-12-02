@@ -3,10 +3,6 @@ using NUnit.Framework;
 
 namespace SceneScope.Tests.EditMode
 {
-    /// <summary>
-    /// <see cref="SceneConstantsCodeBuilder"/> の EditMode テストです。生成器本体は
-    /// UnityEditor に触るため、ここでは触らない部分だけを検証します。
-    /// </summary>
     public class SceneConstantsCodeBuilderTests
     {
         static string Build(string[] builtin, string[] addressable, string namespaceName = "")

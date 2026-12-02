@@ -22,12 +22,7 @@ namespace SceneScope.TestFixtures
         }
     }
 
-    /// <summary>
-    /// 静的な記録の受け皿で、PlayMode テストが <see cref="TestEntryPoint"/> の開始と破棄を
-    /// 確認できるようにします。呼ばれるのは Unity のメインスレッドだけなので、ロックは
-    /// 要りません。テスト同士で混ざらないよう、各テストの最初に <see cref="Clear"/> を
-    /// 呼んでください。
-    /// </summary>
+    // 呼ばれるのはUnityのメインスレッドだけなので、ロックは要らない
     public static class TestLifecycleRecorder
     {
         static readonly List<TestLifecycleEvent> _events = new();

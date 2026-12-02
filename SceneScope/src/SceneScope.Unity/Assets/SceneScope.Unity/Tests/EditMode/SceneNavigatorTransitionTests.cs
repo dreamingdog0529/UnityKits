@@ -5,12 +5,6 @@ using NUnit.Framework;
 
 namespace SceneScope.Tests.EditMode
 {
-    /// <summary>
-    /// ロードを遅らせることで、遷移の途中の Navigator を観察したり、進行中のロードを
-    /// 決まった形でキャンセルしたりできます。それ以外の偽物の操作は全部同期的に
-    /// 終わるので、<see cref="UniTask.GetAwaiter"/> で待つと各遷移がその場で最後まで
-    /// 走ります。
-    /// </summary>
     public class SceneNavigatorTransitionTests
     {
         static readonly SceneReference _sceneA = new BuiltinSceneReference("FakeA");
@@ -156,8 +150,6 @@ namespace SceneScope.Tests.EditMode
             Assert.IsFalse(_navigator.IsTransitioning);
             Assert.AreEqual(0f, _navigator.TransitionProgress);
 
-            // 中のロードは止められません。裏で最後まで終わって、残った唯一の持ち主である
-            // Navigator が、漏らさずにアンロードします。
             _loader.CompleteDeferredLoad(_sceneB);
 
             Assert.IsNull(_loader.FindLoaded(_sceneB), "The orphaned load must be unloaded by the navigator's cleanup.");

@@ -2,10 +2,6 @@ using NUnit.Framework;
 
 namespace SceneScope.Tests.EditMode
 {
-    /// <summary>
-    /// M2（2026-11-29 レビュー）の回帰テストです。シーン定数の出力先は、プロジェクトの
-    /// Assets フォルダーの中だけに制限します。
-    /// </summary>
     public class SceneConstantsOutputPathTests
     {
         const string ProjectRoot = "/project";

@@ -9,11 +9,6 @@ using VContainer.Unity;
 
 namespace SceneScope.Tests
 {
-    /// <summary>
-    /// どのテストシーンの <see cref="TestLifetimeScope"/> も、
-    /// <see cref="TestSceneLifecycleRecorder"/> へ記録する
-    /// <see cref="TestSceneEntrypoint"/> を登録します。
-    /// </summary>
     public class SceneNavigatorLifecycleTests
     {
         LifetimeScope _root;

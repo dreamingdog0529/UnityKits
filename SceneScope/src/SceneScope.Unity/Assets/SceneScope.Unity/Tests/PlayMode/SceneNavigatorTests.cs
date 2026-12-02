@@ -9,12 +9,6 @@ using VContainer.Unity;
 
 namespace SceneScope.Tests
 {
-    /// <summary>
-    /// テストシーン（TestSceneA / TestSceneB / TestSceneAddressable）は、SceneScope/Setup/
-    /// Create PlayMode Test Scenes メニューで先に作っておく必要があります。各シーンには
-    /// <see cref="TestLifetimeScope"/> と <see cref="TestEntryPoint"/> だけが入っていて、
-    /// TestEntryPoint が開始と破棄のたびに <see cref="TestLifecycleRecorder"/> へ記録します。
-    /// </summary>
     public class SceneNavigatorTests
     {
         LifetimeScope _root;
@@ -138,7 +132,6 @@ namespace SceneScope.Tests
                 Assert.AreEqual(TestSceneNames.SceneA, SceneManager.GetActiveScene().name);
                 Assert.IsFalse(SceneManager.GetSceneByName(TestSceneNames.SceneB).isLoaded);
                 AssertDisposed(TestSceneNames.SceneB);
-                // 作り直し方式です。下のシーンはその情報から読み直されるので、Started がもう一度記録されます。
                 AssertStarted(TestSceneNames.SceneA, null);
             });
 

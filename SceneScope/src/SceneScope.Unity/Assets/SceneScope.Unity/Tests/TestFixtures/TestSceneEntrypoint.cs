@@ -4,13 +4,6 @@ using VContainer.Unity;
 
 namespace SceneScope.TestFixtures
 {
-    /// <summary>
-    /// PlayMode テスト専用の <see cref="SceneEntrypoint"/> で、出入りの呼び出し（入場／離脱／
-    /// 状態の保存）を全部 <see cref="TestSceneLifecycleRecorder"/> へ記録します。テストで、
-    /// Navigator のエントリポイントの出入りや、状態の保存と復元、戻る入力の行き先を確認
-    /// するためです。どのテストシーンでも、<see cref="TestLifetimeScope"/> が
-    /// <see cref="SceneEntrypoint"/> として登録します。
-    /// </summary>
     public sealed class TestSceneEntrypoint : SceneEntrypoint<TestParam, TestSceneState>
     {
         readonly LifetimeScope _scope;

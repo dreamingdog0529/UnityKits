@@ -5,10 +5,6 @@ using UnityEngine;
 
 namespace SceneScope.Navigation.Unity
 {
-    /// <summary>
-    /// 画面の表示を GameObject の有効状態で表す <see cref="IScreenPresentation"/>。
-    /// 入力境界はブロッカー用の GameObject で表す
-    /// </summary>
     public sealed class GameObjectScreenPresentation : IScreenPresentation
     {
         private readonly GameObject _root;

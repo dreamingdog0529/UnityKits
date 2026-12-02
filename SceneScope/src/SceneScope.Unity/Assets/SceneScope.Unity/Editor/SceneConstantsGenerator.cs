@@ -5,10 +5,7 @@ using UnityEngine;
 
 namespace SceneScope
 {
-    /// <summary>
-    /// <see cref="SceneCatalogCache"/> の内容からシーン定数クラスを生成し、利用者
-    /// プロジェクト側のフォルダーへ書き出します。パッケージの中には書きません。
-    /// </summary>
+    // シーン定数はパッケージ内には書き出さず、利用者プロジェクト側へ書き出す
     internal static class SceneConstantsGenerator
     {
         public const string ClassName = "Scenes";
@@ -62,10 +59,7 @@ namespace SceneScope
             return wrote;
         }
 
-        /// <summary>
-        /// 一時ファイルへ書いてから置き換えます。書き込みの途中で失敗しても、
-        /// 既存の定数ファイルが途中の状態で残らないようにするためです。
-        /// </summary>
+        // 書き込み途中で失敗しても既存の定数ファイルが途中の状態で残らないよう、一時ファイルへ書いてから置き換える
         static void WriteAtomically(string path, string source)
         {
             var directory = Path.GetDirectoryName(path);

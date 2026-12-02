@@ -3,11 +3,6 @@ using System.IO;
 
 namespace SceneScope
 {
-    /// <summary>
-    /// シーン定数の出力先を検証します。生成したコードはコンパイル対象になる必要が
-    /// あるので、許可するのはプロジェクトの Assets フォルダーの中だけです。
-    /// 設定ミスでプロジェクトの外へ書き込むことを防ぎます。
-    /// </summary>
     internal static class SceneConstantsOutputPath
     {
         public static bool TryResolveFolder(string projectRoot, string outputFolder, out string relativeFolder, out string error)

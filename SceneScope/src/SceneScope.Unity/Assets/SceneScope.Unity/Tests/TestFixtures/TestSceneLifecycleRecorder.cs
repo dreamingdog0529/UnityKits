@@ -9,10 +9,6 @@ namespace SceneScope.TestFixtures
         Captured,
     }
 
-    /// <summary>
-    /// 記録された <see cref="TestSceneEntrypoint"/> の出入り呼び出し1件分です。シーンへの
-    /// 参照は <c>ToString()</c> の形（例：<c>Builtin(TestSceneA)</c>）で記録します。
-    /// </summary>
     public readonly struct TestSceneEvent
     {
         public string SceneName { get; }
@@ -37,12 +33,6 @@ namespace SceneScope.TestFixtures
         }
     }
 
-    /// <summary>
-    /// <see cref="TestSceneEntrypoint"/> の出入り呼び出しを受ける静的な記録の受け皿です。
-    /// テストが調整に使うつまみも持っていて、次の <c>CaptureState</c> が返す値と、次の
-    /// 戻る入力への問い合わせが答える結果です。テスト同士で混ざらないよう、各テストの
-    /// 最初に <see cref="Clear"/> を呼んでください。
-    /// </summary>
     public static class TestSceneLifecycleRecorder
     {
         static readonly List<TestSceneEvent> _events = new();

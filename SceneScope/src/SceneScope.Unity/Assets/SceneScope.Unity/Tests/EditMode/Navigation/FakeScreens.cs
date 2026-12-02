@@ -218,7 +218,6 @@ namespace SceneScope.Navigation.Tests.EditMode
         }
     }
 
-    /// <summary>ファクトリが呼ばれるたびに新しいハンドラーを作るプール。生成回数の観測用</summary>
     internal sealed class HandlerPool<TRoute>
         where TRoute : Route
     {

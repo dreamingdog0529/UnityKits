@@ -3,15 +3,6 @@ using UnityEngine.SceneManagement;
 
 namespace SceneScope
 {
-    /// <summary>
-    /// Navigator の外ですでにロードされていたシーン（エディタで直接再生したシーンなど）を、
-    /// <see cref="ISceneNavigator.TryEnterLoadedSceneAsync"/> で取り込んだときのハンドルです。
-    /// Navigator がロードしたものではないので、他のハンドルと違って、ロードの操作や
-    /// Addressables のハンドルは持ちません。やるのは、エントリポイントの解決と、
-    /// アクティブ化と、<see cref="SceneManager"/> 経由のアンロードだけです（直接再生した
-    /// シーンは、Navigator 経由ならどう読み込まれたはずかによらず、ふつうの SceneManager の
-    /// シーンです）。
-    /// </summary>
     internal sealed class AdoptedLoadedScene : LoadedSceneBase
     {
         public AdoptedLoadedScene(Scene scene)
@@ -23,9 +14,7 @@ namespace SceneScope
                 return;
 
             var scene = Scene;
-            // ロードされている最後の1つはアンロードできないので、先に空の受け皿シーンを
-            // Unity に渡します。遷移ではふつう、置き換え先をロードしてからアンロードするので、
-            // これが効くのは、取り込んだシーンが唯一残ったシーンのままアンロードされる場合だけです。
+            // ロードされている最後の1つはアンロードできないため、先に空の受け皿シーンを作る
             if (SceneManager.loadedSceneCount == 1)
             {
                 SceneManager.SetActiveScene(SceneManager.CreateScene("Empty"));

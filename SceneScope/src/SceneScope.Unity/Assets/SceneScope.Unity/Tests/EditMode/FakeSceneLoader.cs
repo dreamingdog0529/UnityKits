@@ -5,17 +5,7 @@ using VContainer.Unity;
 
 namespace SceneScope.Tests.EditMode
 {
-    /// <summary>
-    /// EditMode テスト用の <see cref="ISceneLoader"/> の偽物です。本物のシーンをロードする
-    /// 代わりに、<see cref="SceneReference"/> ごとに用意した <see cref="FakeLoadedScene"/> の
-    /// ハンドルを渡すので、シーンアセットなしで Navigator のスタックや出入りの
-    /// 動きを確認できます。シーンごとのエントリポイント、ロード回数の数え方、失敗の
-    /// 仕込み方を用意してあります。
-    ///
-    /// パラメータインストーラーは無視します。パラメータをロードされたシーンのコンテナへ
-    /// 届けるのは本番ローダーの仕事で、Navigator はパラメータを（入場コンテキスト経由で）
-    /// エントリポイントへ直接渡します。このテストで確認するのはそちらのほうです。
-    /// </summary>
+    // パラメータをロードされたシーンのコンテナへ届けるのは本番ローダーの仕事なので、偽物のローダーはパラメータインストーラーを無視する
     internal sealed class FakeSceneLoader : ISceneLoader
     {
         readonly Dictionary<SceneReference, SceneEntrypoint> _entrypoints = new();
@@ -97,8 +87,6 @@ namespace SceneScope.Tests.EditMode
                 return UniTask.FromException<ILoadedScene>(new SceneLoadException($"Load failed (injected): {scene}"));
             }
 
-            // ロードの途中の、決まった値です。（遅らせた）ロードの最中に、Navigator の
-            // 遷移の進み具合をテストで確認できるようにするためです。
             progress?.Report(0.5f);
 
             if (_deferredLoads.Contains(scene))
@@ -123,10 +111,6 @@ namespace SceneScope.Tests.EditMode
         internal void NotifyUnloaded(FakeLoadedScene handle) => _loaded.Remove(handle);
     }
 
-    /// <summary>
-    /// <see cref="ILoadedScene"/> の偽物です。Unity のシーンの仕組みには触らず、
-    /// アクティブ化とアンロードを記録します。
-    /// </summary>
     internal sealed class FakeLoadedScene : ILoadedScene
     {
         readonly FakeSceneLoader _owner;

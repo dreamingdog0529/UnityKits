@@ -5,9 +5,6 @@ using NUnit.Framework;
 
 namespace SceneScope.Tests.EditMode
 {
-    /// <summary>
-    /// 2026-11-29 のレビュー指摘（I1・I2・I4・I5・M1）の回帰テストです。
-    /// </summary>
     public class SceneNavigatorReviewRegressionTests
     {
         static readonly SceneReference _sceneA = new BuiltinSceneReference("FakeA");
@@ -35,7 +32,6 @@ namespace SceneScope.Tests.EditMode
 
         static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
 
-        // I1: ライフサイクルコールバックの中からの遷移は、デッドロックではなく明示的な例外にする。
         [Test]
         public void Push_FromWithinEnterCallback_ThrowsInvalidOperationInsteadOfDeadlocking()
         {
@@ -87,7 +83,6 @@ namespace SceneScope.Tests.EditMode
             Assert.AreSame(_sceneB, _navigator.Current);
         }
 
-        // I2: 戻る入力が並行しても、フォールバックで戻るのは1回だけ。
         [Test]
         public void HandleBackInput_ConcurrentCalls_PopOnlyOnce()
         {
@@ -110,7 +105,6 @@ namespace SceneScope.Tests.EditMode
             Assert.AreEqual(1, _entryB.ExitContexts.Count, "B was exited once when C was pushed over it; the back inputs must not exit it again.");
         }
 
-        // I4: Pop の戻り先のエントリポイント解決が例外を投げても、ゲートと遷移状態は解放される。
         [Test]
         public void Pop_WhenTargetEntrypointResolutionThrows_GateIsReleasedAndHandleKept()
         {
@@ -129,7 +123,6 @@ namespace SceneScope.Tests.EditMode
             Assert.AreSame(_sceneA, _navigator.Current);
         }
 
-        // I5: アンロード失敗時にハンドルを失わず、あとで再試行できる。
         [Test]
         public void Pop_WhenOutgoingUnloadFails_SceneStaysTrackedAndLaterCleanupRetries()
         {
@@ -156,7 +149,6 @@ namespace SceneScope.Tests.EditMode
             Run(_navigator.PushAsync(_sceneC));
             _loader.FailOnUnload(_sceneC);
 
-            // Pop でアンロードに失敗したシーンは保持エントリとして追跡が続きます。
             Assert.Throws<SceneLoadException>(() => Run(_navigator.PopAsync()));
             Assert.NotNull(_loader.FindLoaded(_sceneC));
 
@@ -186,7 +178,6 @@ namespace SceneScope.Tests.EditMode
             Assert.IsNull(_loader.FindLoaded(_sceneA), "The retry unloads the previous scene whose handle was kept.");
         }
 
-        // M1: 入場コールバックが例外を投げても、遷移自体は確定済みという契約を固定する。
         [Test]
         public void Push_WhenEnterThrows_TransitionIsCommitted()
         {

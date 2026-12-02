@@ -37,12 +37,10 @@ namespace SceneScope
             }
             catch (Exception ex)
             {
-                // Release でハンドルが無効になると Status を読むこと自体が失敗するので、
-                // 解放する前に確認します。
+                // ハンドルを解放するとStatusを読めないため、解放前に確認する
                 bool failed = handle.Status == AsyncOperationStatus.Failed;
 
-                // 失敗の経路でもキャンセルの経路でも AddressableLoadedScene は作られないので、
-                // UnloadAsync にはたどり着きません。ここで明示的に解放します。
+                // 失敗経路とキャンセル経路ではUnloadAsyncへたどり着かないため、ここで明示的に解放する
                 Addressables.Release(handle);
 
                 if (failed)
@@ -74,7 +72,7 @@ namespace SceneScope
             }
             catch
             {
-                // 進捗の報告がロードに影響してはいけません。
+                // 進捗の報告がロードに影響しないようにする
             }
         }
     }

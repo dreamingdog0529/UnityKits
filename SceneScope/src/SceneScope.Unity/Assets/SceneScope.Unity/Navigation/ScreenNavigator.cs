@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace SceneScope.Navigation
 {
-    /// <summary><see cref="IScreenNavigator"/> の実装。画面の履歴とライフサイクルを1つのスタックで管理する</summary>
     public sealed class ScreenNavigator : IScreenNavigator
     {
         private static readonly Action<ILogger, string, string, Exception?> LogTransitionCompleted = LoggerMessage.Define<string, string>(LogLevel.Debug, new EventId(1, nameof(ScreenNavigator)), "画面遷移 {Operation} が終わった。対象は {Route}");
@@ -90,8 +89,6 @@ namespace SceneScope.Navigation
             if (await BackCoreAsync(cancellationToken))
                 return true;
 
-            // 履歴が1つだけでも、一番上が呼び出しのエントリなら戻る入力で閉じる。
-            // BackCoreAsync が false を返した時点でスタックは変わっていない
             if (top.Call != null)
             {
                 var removed = await RemoveTopCoreAsync(cancellationToken);
@@ -181,8 +178,6 @@ namespace SceneScope.Navigation
         }
 
         public void PostBack() => EnqueuePosted(async () => await BackCoreAsync(default));
-
-        // ---- 遷移の実行枠組み ----
 
         private async UniTask ExecuteAsync(Func<UniTask> operation)
         {
@@ -299,8 +294,6 @@ namespace SceneScope.Navigation
                 _inLifecycleCallback = false;
             }
         }
-
-        // ---- 遷移の核 ----
 
         private ScreenDefinition GetDefinition(Route route, RouteEntryOperations operation)
         {
@@ -491,8 +484,6 @@ namespace SceneScope.Navigation
             entry.AppliedLowerPolicy = policy;
         }
 
-        // ---- インスタンスの生成と解放 ----
-
         private async UniTask EnsureInstanceAsync(ScreenEntry entry, ScreenPreparationReason reason, CancellationToken cancellationToken)
         {
             var definition = entry.Definition;
@@ -585,8 +576,6 @@ namespace SceneScope.Navigation
             instance.Lifetime.Dispose();
         }
 
-        // ---- ライフサイクルの呼び出し ----
-
         private async UniTask ActivateEntryAsync(ScreenEntry entry, CancellationToken cancellationToken)
         {
             var instance = entry.Instance!;
@@ -601,7 +590,7 @@ namespace SceneScope.Navigation
 
         private async UniTask DeactivateEntryAsync(ScreenEntry entry, CancellationToken cancellationToken) => await DeactivateEntryAsync(entry, captureState: true, cancellationToken);
 
-        // 状態の保存は履歴側の概念なので、Reload では captureState を切って呼ぶ
+        // 状態の保存は履歴側の概念なので、Reloadでは状態を保存しない
         private async UniTask DeactivateEntryAsync(ScreenEntry entry, bool captureState, CancellationToken cancellationToken)
         {
             var instance = entry.Instance!;
@@ -635,8 +624,6 @@ namespace SceneScope.Navigation
             await InvokeEffectAsync(() => presentation.HideAsync(cancellationToken));
             entry.IsShown = false;
         }
-
-        // ---- 結果を返す呼び出し ----
 
         private void DeliverCallAfterRemoval(CallSlot slot, bool viaBack)
         {
@@ -713,8 +700,6 @@ namespace SceneScope.Navigation
 
             LogCallClosed(_logger, entry.Route.GetType().Name, null);
         }
-
-        // ---- 内部の型 ----
 
         private sealed class ScreenEntry
         {

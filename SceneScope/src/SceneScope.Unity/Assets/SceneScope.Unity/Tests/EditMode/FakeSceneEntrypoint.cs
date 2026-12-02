@@ -10,13 +10,6 @@ namespace SceneScope.Tests.EditMode
         public int Value;
     }
 
-    /// <summary>
-    /// EditMode の Navigator テスト用の、<see cref="SceneEntrypoint{TParam, TState}"/> の
-    /// 偽物です。出入りの呼び出し（入場コンテキスト、離脱コンテキスト、状態の保存）を全部
-    /// 記録するので、テストで Navigator が何を届けたかを確認できます。戻る入力への答えを
-    /// 変えたり、入場・離脱の失敗を仕込んだりもできます。パラメータは <see cref="string"/>
-    /// なので、このテストではシーンを <c>PushAsync&lt;string&gt;</c> で Push します。
-    /// </summary>
     public sealed class FakeSceneEntrypoint : SceneEntrypoint<string, FakeSceneState>
     {
         public List<SceneEnterContext<string, FakeSceneState>> EnterContexts { get; } = new();

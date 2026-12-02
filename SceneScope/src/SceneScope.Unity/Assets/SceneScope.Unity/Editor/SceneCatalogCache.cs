@@ -7,15 +7,6 @@ using UnityEditor.AddressableAssets.Settings;
 
 namespace SceneScope
 {
-    /// <summary>
-    /// Build Settings のシーン一覧と、Addressables のシーンエントリ一覧を、プロセス内に
-    /// キャッシュします。<see cref="SceneKeyPropertyDrawer"/> の OnGUI が再描画のたびに
-    /// 最初から走査し直すのを避けるため、キャッシュは最初のアクセスでだけ作って、
-    /// <see cref="EditorBuildSettings.sceneListChanged"/> と
-    /// <see cref="AddressableAssetSettings.OnModificationGlobal"/> を購読して、実際に何か
-    /// 変わったときだけ作り直します。Addressables パッケージ自体の BuiltinSceneCache と
-    /// 同じ「遅れて作って、イベントで無効化する」やり方です。
-    /// </summary>
     internal static class SceneCatalogCache
     {
         public readonly struct BuildSettingsRegistration
@@ -54,10 +45,6 @@ namespace SceneScope
             }
         }
 
-        /// <summary>
-        /// シーンの Build Settings への登録状態を、アセットの GUID かパスで探します
-        /// （GUID を先に試します）。Build Settings にまったく登録されていなければ <c>false</c> を返します。
-        /// </summary>
         public static bool TryGetBuildSettingsRegistration(string guid, string path, out BuildSettingsRegistration registration)
         {
             EnsureSubscribed();
@@ -72,10 +59,6 @@ namespace SceneScope
             return false;
         }
 
-        /// <summary>
-        /// シーンの Addressables アドレスを、アセットの GUID かパスで探します
-        /// （GUID を先に試します）。Addressable として登録されていなければ <c>false</c> を返します。
-        /// </summary>
         public static bool TryGetAddressableAddress(string guid, string path, out string address)
         {
             EnsureSubscribed();
@@ -115,8 +98,6 @@ namespace SceneScope
 
         static IReadOnlyList<string> BuildBuiltinScenePaths()
         {
-            // パスごと渡します。同名のシーンが別フォルダーにあっても、定数生成と
-            // 実行時参照の両方で区別できるようにするためです。
             return EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();
         }
 

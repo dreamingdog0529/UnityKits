@@ -5,11 +5,7 @@ using UnityEditor.AddressableAssets.Settings;
 
 namespace SceneScope
 {
-    /// <summary>
-    /// シーンの構成が変わったときに、シーン定数を自動で再生成します。再生成するのは、
-    /// 定数ファイルがすでに存在する（= 一度メニューや設定画面から生成した）プロジェクト
-    /// だけです。生成したことのないプロジェクトに、勝手にファイルを作ることはしません。
-    /// </summary>
+    // 定数ファイルが存在しないプロジェクトでは、自動再生成でファイルを作らない
     [InitializeOnLoad]
     internal static class SceneConstantsAutoGenerator
     {
