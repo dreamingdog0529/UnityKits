@@ -6,6 +6,13 @@
 
 カプセル型キャラクターの移動を扱う。地面や坂、段差、動く床との接触を処理し、キネマティックな Rigidbody を FixedUpdate で駆動する。走りやジャンプといった挙動はアビリティとして差し替えられる。
 
+## できること
+
+- 地面・坂・段差・動く床に対応するカプセル移動
+- ジャンプ、屈み、外力と打ち上げ、テレポート
+- 挙動を差し替えるアビリティの合成
+- 追随カメラと、NavMesh 上の移動
+
 ## 入れ方
 
 UPM で入れる。
@@ -13,3 +20,100 @@ UPM で入れる。
 ```json
 "com.dreamingdog0529.movement": "https://github.com/dreamingdog0529/UnityKits.git?path=/Movement/src/Movement.Unity/Assets/UnityKits.Movement"
 ```
+
+依存は R3 1.3.1 のみ。Input System がある環境では入力アダプタが、Box3D のパッケージがある環境では Box3D アダプタが、それぞれ自動で有効になる。
+
+## 主な型
+
+名前空間は UnityKits.Movement。
+
+- CharacterMotor — 移動の本体。Move、Jump、StopJumping、Crouch、UnCrouch、AddForce、AddImpulse、Launch、SetVelocity、Teleport、SetPosition、ApplyRootMotion、IgnoreCollision、PauseGroundConstraint を持ち、IsGrounded と IsGroundedState、GroundState、Landed、Velocity、ReferenceFrame を公開する
+- MotorSettings — モーターの設定。コンポーネント上にインラインで持ち、ScriptableObject ではない。Locomotion、Jump、Crouch の入れ子設定を持つ
+- MovementAbility — 挙動の単位。Priority と WantsVelocityOwnership と ComputeVelocity を持ち、ステップ前後のフックを受ける
+- LocomotionAbility / JumpAbility / CrouchAbility — 組み込みのアビリティ。Awake で自動登録される
+- GroundInfo / LandingInfo — 地面と着地の情報
+- SlopeLimitOverride — 坂の制限の上書き
+- RootMotionDriver — ルートモーションの駆動
+- MotorInput — 入力の受け口
+- FollowCamera / FollowCameraInput — 追随カメラと、その入力
+- NavMeshDriver — NavMesh 上の移動
+
+## 使い方
+
+### 動かす
+
+ホストは CharacterMotor を持ち、入力を Move へ渡す。ReferenceFrame にカメラを渡すと、入力はカメラ基準になる。
+
+```csharp
+public sealed class MovementPlayerMovement
+{
+    private readonly CharacterMotor _motor;
+
+    public bool IsGrounded => _motor.IsGrounded;
+
+    public MovementPlayerMovement(CharacterMotor motor, Camera camera)
+    {
+        _motor = motor;
+
+        if (camera != null)
+        {
+            _motor.ReferenceFrame = camera.transform;
+        }
+    }
+
+    public void Move(float horizontal, float vertical) => _motor.Move(new Vector2(horizontal, vertical));
+
+    public void Jump() => _motor.Jump();
+
+    public void StopJumping() => _motor.StopJumping();
+}
+```
+
+設定はモーターが動き出す前に Settings へ書き込む。
+
+```csharp
+motor.Settings.Jump.MaxJumps = 1;
+```
+
+### アビリティを足す
+
+速度を所有するアビリティは、WantsVelocityOwnership を真にして ComputeVelocity で速度を返す。
+
+```csharp
+private sealed class ConstantVelocityAbility : MovementAbility
+{
+    private readonly int _priority;
+    private readonly Vector3 _velocity;
+
+    public ConstantVelocityAbility(int priority, Vector3 velocity)
+    {
+        _priority = priority;
+        _velocity = velocity;
+    }
+
+    public override int Priority => _priority;
+
+    public override bool WantsVelocityOwnership => true;
+
+    public override AbilityVelocity ComputeVelocity(in AbilityStep step)
+    {
+        return new AbilityVelocity(_velocity, false);
+    }
+}
+```
+
+登録と解除は AddAbility と RemoveAbility で行い、GetAbility<T> で取り出す。
+
+## バックエンド
+
+物理の判定は既定で PhysX が担う。Box3D のパッケージがある環境では、Box3D アダプタが起動時に自動で登録され、判定のバックエンドとして選ばれる。アダプタに公開型は無く、ホストが切り替えを書くことはない。有効な Box3DWorld が無いモーターは PhysX へ落ちるため、Box3D を使うシーンではワールドを置くことが前提になる。
+
+## 振る舞い
+
+- 坂の制限を超える斜面は登れない。段差は 0.45 まで乗り越え、それを超えると塞がれる
+- ジャンプの回数の既定は MaxJumps の 2。地面を離れた直後の猶予と、着地前の先行入力が効く
+- 動く床の上では、床の平行移動とヨー回転と、その地点の速度を引き継ぐ
+- Teleport は Landed を出さない。Landed は着地ごとに1回だけ流れる
+- 速度の所有は最も優先度の高いアビリティが取り、同点では先に登録された方が取る
+- 無効なアビリティはフックを呼ばれない。OnTeleported だけは無効でも呼ばれる
+- Locomotion 以外が速度を所有している間、Jump は何もしない
