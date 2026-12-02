@@ -90,7 +90,10 @@ namespace MasterSheet.Unity.Editor.Csv
                 return;
             }
 
-            _settingsEditor ??= global::UnityEditor.Editor.CreateEditor(_settings);
+            if (_settingsEditor == null)
+            {
+                _settingsEditor = global::UnityEditor.Editor.CreateEditor(_settings);
+            }
             _settingsEditor.OnInspectorGUI();
 
             EditorGUILayout.Space();

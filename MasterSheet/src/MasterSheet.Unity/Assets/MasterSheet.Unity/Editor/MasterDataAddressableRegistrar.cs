@@ -31,7 +31,11 @@ namespace MasterSheet.Unity.Editor
                 throw new InvalidOperationException("Addressable Asset Settings not found. Open Window > Asset Management > Addressables > " + "Groups once to initialize Addressables before running this setup.");
             }
 
-            var group = settings.FindGroup(GroupName) ?? settings.CreateGroup(GroupName, false, false, false, null, typeof(BundledAssetGroupSchema));
+            var group = settings.FindGroup(GroupName);
+            if (group == null)
+            {
+                group = settings.CreateGroup(GroupName, false, false, false, null, typeof(BundledAssetGroupSchema));
+            }
 
             var guid = AssetDatabase.AssetPathToGUID(assetPath);
             if (string.IsNullOrEmpty(guid))

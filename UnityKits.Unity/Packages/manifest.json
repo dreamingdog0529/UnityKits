@@ -56,7 +56,8 @@
     "com.unity.ugui": "2.5.0",
     "jp.hadashikick.vcontainer": "https://github.com/hadashiA/VContainer.git?path=VContainer/Assets/VContainer",
     "com.dreamingdog0529.audio": "file:../../Audio/src/Audio.Unity/Assets/UnityKits.Audio",
-    "com.dreamingdog0529.input": "file:../../Input/src/Input.Unity/Assets/UnityKits.Input"
+    "com.dreamingdog0529.input": "file:../../Input/src/Input.Unity/Assets/UnityKits.Input",
+    "com.dreamingdog0529.mastersheet": "file:../../MasterSheet/src/MasterSheet.Unity/Assets/MasterSheet.Unity"
   },
   "testables": [
     "com.dreamingdog0529.assets",
