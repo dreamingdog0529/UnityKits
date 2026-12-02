@@ -286,7 +286,8 @@ namespace SignalRouter.Kernel
 
             if (_recordingEvidenceQueue.Count > 0)
             {
-                return false;
+                // 一律に止めると、効果が終わり完了が届いたインタラクションまで証拠キューに人質にされるため、完了を抱えた実行中分だけは止めない。それ以外のカットは引き続き義務を追い越さない
+                return _active != null && _active.Completion != null && StepActive();
             }
 
             if (_stalledAdmissions.Count > 0)
@@ -1600,6 +1601,10 @@ namespace SignalRouter.Kernel
             {
                 _recordingEvidenceQueue.Add(evidence);
             }
+            else if (answer == EvidenceReadiness.Fault)
+            {
+                HandleRecordingEvidenceFault(evidence);
+            }
 
             return answer;
         }
@@ -1656,6 +1661,12 @@ namespace SignalRouter.Kernel
 
         private void HandleRecordingEvidenceFault(object evidence)
         {
+            if (evidence is AssertionEvidence)
+            {
+                DegradeRecording(IncompleteReason.SinkFault);
+                return;
+            }
+
             if (!(evidence is WaitArmedEvidence armed))
             {
                 return;
