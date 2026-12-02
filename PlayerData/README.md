@@ -30,7 +30,7 @@ Unity 側のパッケージは Newtonsoft Json の UPM パッケージに依存�
 
 名前空間は PlayerData.Documents、PlayerData.Sessions、PlayerData.Persistence など、関心ごとに分かれている。
 
-- ISaveSession と SaveSession — セッション本体。ドキュメントの追加、読み込み、コミット、検証、移行を担う
+- ISaveSession — セッションの公開表面。読み込み、コミット、検証、移行を担う。実装は宣言から生成されるセッションクラスで、基底の SaveSession は直接は作れない
 - IDoc<T> — 単一値のドキュメント。Value の読み取りと、Update と Replace による書き換えと、Changed イベントを持つ
 - IBag<TKey, T> — キー付きコレクションのドキュメント。Upsert や Remove などと Changed イベントを持つ
 - DocChange と BagChange — 変更の通知。中身は置き換え前の値と現在の値と、変更の原因
@@ -49,20 +49,9 @@ Unity 側の名前空間は PlayerData.Unity。
 
 ## 使い方
 
-### セッションを手で組み立てる
+### セッションを宣言で生成する
 
-```csharp
-var session = new SaveSession(new DirectorySaveBackend(directory));
-IDoc<SamplePlayerData> player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
-IBag<string, SampleItem> items = session.AddCollection<string, SampleItem>("items", i => i.ItemId);
-
-player.Update(_ => new SamplePlayerData(42, "Saved"));
-items.Upsert(new SampleItem("sword", 3));
-await session.CommitAsync();
-
-var result = await readerSession.LoadAsync();
-// result.Found が true で、両ドキュメントの値が復元されている
-```
+セッションは属性での宣言から作る。ソース生成でセッションクラスの本体が作られ、ドキュメントの追加は生成コードの中だけで行われる。文字列キーでドキュメントを足す API は公開されていない。
 
 ドキュメントの型は MemoryPack の属性で直列化できる形にする。
 
@@ -72,10 +61,6 @@ public partial record SamplePlayerData(
     [property: MemoryPackOrder(0)] int Level,
     [property: MemoryPackOrder(1)] string Name);
 ```
-
-### セッションを宣言で生成する
-
-属性で宣言すると、ソース生成でセッションクラスの本体が作られる。
 
 ```csharp
 [PlayerDataSession]
@@ -98,11 +83,11 @@ M4U と harasu のセーブはこの宣言形で、対象は設定データ1つ�
 ### 通知をまとめる
 
 ```csharp
-using (session.SuppressNotifications())
+using (save.SuppressNotifications())
 {
-    items.Upsert(new SampleItem("sword", 2));
-    items.Upsert(new SampleItem("sword", 3));
-    items.Upsert(new SampleItem("sword", 4));
+    save.Inventory.Upsert(new InventoryItem { ItemId = "sword", Count = 2 });
+    save.Inventory.Upsert(new InventoryItem { ItemId = "sword", Count = 3 });
+    save.Inventory.Upsert(new InventoryItem { ItemId = "sword", Count = 4 });
 }
 ```
 
@@ -144,6 +129,6 @@ builder.RegisterPlayerDataSession<GameSave>(relativeFolder: "PlayerData");
 
 - ドキュメントの型を用意する。MemoryPack の属性を付け、コレクションの要素にはキーの指定が要る
 - 保存先を選ぶ。Unity では UnitySaveBackend が標準で、装飾を重ねるかどうかはホストが決める
-- セッションの宣言か手組み立てか、どちらで作るかを決める
+- セッションを属性で宣言する
 - 終了時のコミットはホストの担当。M4U では終了を保留してコミットを待ち、制限時間を過ぎたら諦めて終了する入口を自前で実装している。PlayerDataAutoSave の終了時コミットは投げっぱなしで、失敗はログにだけ残る点が違う
 - 形式の版を上げるときは ISaveMigration の連なりを用意する

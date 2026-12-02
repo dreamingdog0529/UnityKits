@@ -1,16 +1,17 @@
 using System;
 using System.Linq;
 using System.Threading;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 using MasterSheet.Core;
 using UnityEditor;
+using UnityEditorInternal;
 using UnityEngine;
 
 namespace MasterSheet.Unity.Editor
 {
     public sealed class MasterDataImportWindow : EditorWindow
     {
-        const string SettingsGuidConfigKey = "MasterSheet.GoogleSheetsImportWindow.SettingsGuid";
+        const string SettingsGuidConfigKey = "MasterSheet.ImportWindow.SettingsGuid";
 
         [SerializeField]
         MasterDataImportSettings? _settings;
@@ -22,8 +23,8 @@ namespace MasterSheet.Unity.Editor
         ValidationReport? _lastReport;
         Vector2 _scrollPosition;
 
-        [MenuItem("MasterSheet/Google Sheets Importer")]
-        static void Open() => GetWindow<MasterDataImportWindow>("Google Sheets Master Data Importer");
+        [MenuItem("MasterSheet/Master Data Importer")]
+        static void Open() => GetWindow<MasterDataImportWindow>("Master Data Importer");
 
         void OnEnable()
         {
@@ -89,21 +90,29 @@ namespace MasterSheet.Unity.Editor
                 return;
             }
 
-            _settingsEditor ??= global::UnityEditor.Editor.CreateEditor(_settings);
+            if (_settingsEditor == null)
+            {
+                _settingsEditor = global::UnityEditor.Editor.CreateEditor(_settings);
+            }
             _settingsEditor.OnInspectorGUI();
 
             EditorGUILayout.Space();
 
             using (new EditorGUI.DisabledScope(_cts != null))
             {
-                if (GUILayout.Button(new GUIContent("Sync Namespace Spreadsheets", "Creates/places the per-namespace spreadsheets on Drive and adds any missing sheet tabs.")))
+                if (GUILayout.Button(new GUIContent("Ensure Templates", "Creates/updates the per-table templates in the configured store.")))
                 {
-                    RunWithReport((s, p, progress, ct) => MasterDataImporter.SyncNamespaceSpreadsheetsAsync(s, p.GetRegistriesByNamespace(), progress, ct), "Sync Namespace Spreadsheets", "Namespace spreadsheets synced.", "Sync failed");
+                    RunWithReport((s, p, progress, ct) => MasterDataImporter.EnsureTemplatesAsync(s, p, progress, ct), "Ensure Templates", "Templates ensured.", "Ensure failed");
                 }
 
-                if (GUILayout.Button(new GUIContent("Build & Register", "Downloads every table, builds the MasterMemory binary, and registers it as an Addressable.")))
+                if (GUILayout.Button(new GUIContent("Validate", "Reads every table and lists the problems without building.")))
                 {
-                    Run((s, p, progress, ct) => MasterDataImporter.RunImportAsync(s, p, progress, ct), "Build & Register", "Build completed.", "Build failed");
+                    RunValidate();
+                }
+
+                if (GUILayout.Button(new GUIContent("Build & Register", "Reads every table, builds the MasterMemory binary, and registers it as an Addressable.")))
+                {
+                    Run((s, p, progress, ct) => MasterDataImporter.BuildAsync(s, p, progress, ct), "Build & Register", "Build completed.", "Build failed");
                 }
             }
 
@@ -131,18 +140,26 @@ namespace MasterSheet.Unity.Editor
 
         void DrawReport()
         {
-            if (_lastReport == null || _lastReport.IsValid)
+            if (_lastReport == null)
             {
                 return;
             }
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField($"{_lastReport.Problems.Count} problem(s) — click to open the spreadsheet:", EditorStyles.boldLabel);
+
+            if (_lastReport.IsValid)
+            {
+                EditorGUILayout.HelpBox("No problems.", MessageType.Info);
+                return;
+            }
+
+            var isCsv = _settings != null && _settings.StoreKind == MasterDataStoreKind.Csv;
+            EditorGUILayout.LabelField($"{_lastReport.Problems.Count} problem(s) — click to open {(isCsv ? "in your external editor" : "the spreadsheet")}:", EditorStyles.boldLabel);
             foreach (var problem in _lastReport.Problems)
             {
                 if (GUILayout.Button(problem.ToString(), EditorStyles.linkLabel))
                 {
-                    OpenSpreadsheet(problem);
+                    OpenProblem(problem);
                 }
             }
         }
@@ -163,7 +180,7 @@ namespace MasterSheet.Unity.Editor
 
         void CreateSettingsAsset()
         {
-            var path = EditorUtility.SaveFilePanelInProject("Create Google Sheets Import Settings", "GoogleSheetsMasterDataImportSettings", "asset", "Choose where to save the new settings asset.");
+            var path = EditorUtility.SaveFilePanelInProject("Create Import Settings", "MasterDataImportSettings", "asset", "Choose where to save the new settings asset.");
             if (string.IsNullOrEmpty(path))
             {
                 return;
@@ -185,7 +202,7 @@ namespace MasterSheet.Unity.Editor
             }
         }
 
-        void OpenSpreadsheet(ValidationProblem problem)
+        void OpenProblem(ValidationProblem problem)
         {
             var settings = _settings;
             if (settings == null)
@@ -193,6 +210,33 @@ namespace MasterSheet.Unity.Editor
                 return;
             }
 
+            if (settings.StoreKind == MasterDataStoreKind.Csv)
+            {
+                OpenInExternalEditor(settings, problem);
+            }
+            else
+            {
+                OpenSpreadsheet(settings, problem);
+            }
+        }
+
+        void OpenInExternalEditor(MasterDataImportSettings settings, ValidationProblem problem)
+        {
+            var provider = EditorProviderResolver.Resolve();
+            var schema = MasterDataImporter.FindSchema(provider, problem.Table);
+            if (schema == null)
+            {
+                Debug.LogWarning($"[MasterSheet] No schema found for table '{problem.Table}'.");
+                return;
+            }
+
+            var path = MasterDataImporter.GetCsvPath(settings, schema);
+            var column = MasterDataImporter.ComputeColumnOffset(path, problem.Row, schema, problem.Column);
+            InternalEditorUtility.OpenFileAtLineExternal(path, problem.Row, column);
+        }
+
+        void OpenSpreadsheet(MasterDataImportSettings settings, ValidationProblem problem)
+        {
             var provider = EditorProviderResolver.Resolve();
             foreach (var pair in provider.GetRegistriesByNamespace())
             {
@@ -233,7 +277,31 @@ namespace MasterSheet.Unity.Editor
             Repaint();
         }
 
-        async void Run(Func<MasterDataImportSettings, IMasterTableRegistryProvider, IProgress<string>, CancellationToken, UniTask> operation, string operationName, string successMessage, string failureTitle)
+        async void RunValidate()
+        {
+            var settings = _settings!;
+            var progress = BeginRun("Validate");
+            try
+            {
+                var provider = EditorProviderResolver.Resolve();
+                _lastReport = await MasterDataImporter.ValidateAsync(settings, provider, progress, _cts!.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                Debug.Log("[MasterSheet] Validate was canceled.");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                EditorUtility.DisplayDialog("MasterSheet", $"Validate failed:\n{ex.Message}", "OK");
+            }
+            finally
+            {
+                EndRun();
+            }
+        }
+
+        async void Run(Func<MasterDataImportSettings, IMasterTableRegistryProvider, IProgress<string>, CancellationToken, Task> operation, string operationName, string successMessage, string failureTitle)
         {
             var settings = _settings!;
             var progress = BeginRun(operationName);
@@ -241,7 +309,7 @@ namespace MasterSheet.Unity.Editor
             {
                 var provider = EditorProviderResolver.Resolve();
                 await operation(settings, provider, progress, _cts!.Token);
-                _lastReport = null;
+                _lastReport = ValidationReport.Empty;
                 PingTargetAsset(settings);
                 EditorUtility.DisplayDialog("MasterSheet", successMessage, "OK");
             }
@@ -265,7 +333,7 @@ namespace MasterSheet.Unity.Editor
             }
         }
 
-        async void RunWithReport(Func<MasterDataImportSettings, IMasterTableRegistryProvider, IProgress<string>, CancellationToken, UniTask<string>> operation, string operationName, string successMessage, string failureTitle)
+        async void RunWithReport(Func<MasterDataImportSettings, IMasterTableRegistryProvider, IProgress<string>, CancellationToken, Task<string>> operation, string operationName, string successMessage, string failureTitle)
         {
             var settings = _settings!;
             var progress = BeginRun(operationName);

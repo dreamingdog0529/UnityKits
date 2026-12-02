@@ -16,12 +16,12 @@ public class SaveSessionMutationBenchmarks : IAsyncDisposable
         await _suppressedSession.DisposeAsync();
     }
 
-    private SaveSession _session = null!;
+    private BenchmarkSaveSession _session = null!;
     private IDoc<PlayerProfile> _profile = null!;
     private IBag<string, InventoryItem> _items = null!;
     private int _counter;
 
-    private SaveSession _suppressedSession = null!;
+    private BenchmarkSaveSession _suppressedSession = null!;
     private IDoc<PlayerProfile> _suppressedProfile = null!;
     private IBag<string, InventoryItem> _suppressedItems = null!;
     private SuppressionScope _suppressScope;
@@ -30,13 +30,13 @@ public class SaveSessionMutationBenchmarks : IAsyncDisposable
     [GlobalSetup]
     public void GlobalSetup()
     {
-        _session = new SaveSession(new InMemorySaveBackend());
+        _session = new BenchmarkSaveSession(new InMemorySaveBackend());
         _session.DirtyChanged += static _ => { };
         _profile = _session.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
         _items = _session.AddCollection<string, InventoryItem>("items", i => i.ItemId);
         _items.Upsert(new InventoryItem("item0", 0));
 
-        _suppressedSession = new SaveSession(new InMemorySaveBackend());
+        _suppressedSession = new BenchmarkSaveSession(new InMemorySaveBackend());
         _suppressedSession.DirtyChanged += static _ => { };
         _suppressedProfile = _suppressedSession.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
         _suppressedItems = _suppressedSession.AddCollection<string, InventoryItem>("items", i => i.ItemId);

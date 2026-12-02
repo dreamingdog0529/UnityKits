@@ -10,7 +10,7 @@ namespace PlayerData.Unity.Editor.Tests
     public sealed class LiveSessionRegistryTests
     {
         private string _root;
-        private SaveSession _session;
+        private ISaveSession _session;
         private int _changedCount;
         private Action _changedHandler;
 
@@ -19,7 +19,7 @@ namespace PlayerData.Unity.Editor.Tests
         {
             _root = Path.Combine(Path.GetTempPath(), "PlayerDataEditorTests", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_root);
-            _session = new SaveSession(new DirectorySaveBackend(_root));
+            _session = new SampleEditorSession(new DirectorySaveBackend(_root));
 
             LiveSessionRegistry.ClearForTests();
             _changedCount = 0;

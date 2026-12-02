@@ -204,12 +204,12 @@ public class CompressedSaveBackendTests
     public async Task ChainedWithDirectory_SessionRoundTrip()
     {
         var backend = new CompressedSaveBackend(new DirectorySaveBackend(_directory));
-        var writer = new SaveSession(backend);
+        var writer = new TestSaveSession(backend);
         var player = writer.AddDocument("player", () => new SamplePlayerData(1, "New"));
         player.Update(_ => new SamplePlayerData(8, "Cmp"));
         await writer.CommitAsync();
 
-        var reader = new SaveSession(new CompressedSaveBackend(new DirectorySaveBackend(_directory)));
+        var reader = new TestSaveSession(new CompressedSaveBackend(new DirectorySaveBackend(_directory)));
         var player2 = reader.AddDocument("player", () => new SamplePlayerData(0, ""));
         await reader.LoadAsync();
         Assert.That(player2.Value, Is.EqualTo(new SamplePlayerData(8, "Cmp")));

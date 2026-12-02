@@ -22,7 +22,7 @@ public class ZeroAllocationBenchmarks : IAsyncDisposable
     [GlobalCleanup]
     public async Task GlobalCleanup() => await DisposeAsync();
 
-    private SaveSession _session = null!;
+    private BenchmarkSaveSession _session = null!;
     private IDoc<PlayerProfile> _profile = null!;
     private IBag<string, InventoryItem> _items = null!;
 
@@ -32,12 +32,12 @@ public class ZeroAllocationBenchmarks : IAsyncDisposable
     private InventoryItem _itemB = null!;
     private int _flip;
 
-    private SaveSession _cleanSession = null!;
+    private BenchmarkSaveSession _cleanSession = null!;
 
     [GlobalSetup]
     public void GlobalSetup()
     {
-        _session = new SaveSession(new InMemorySaveBackend());
+        _session = new BenchmarkSaveSession(new InMemorySaveBackend());
         _session.DirtyChanged += static _ => { };
         _profile = _session.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
         _profile.Changed.Subscribe(static _ => { });
@@ -51,7 +51,7 @@ public class ZeroAllocationBenchmarks : IAsyncDisposable
         _items.Upsert(_itemA);
         _items.Upsert(new InventoryItem("item1", 1));
 
-        _cleanSession = new SaveSession(new InMemorySaveBackend());
+        _cleanSession = new BenchmarkSaveSession(new InMemorySaveBackend());
         var cleanProfile = _cleanSession.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
         cleanProfile.Replace(new PlayerProfile(1, "Hero", 1));
         _cleanSession.CommitAsync().AsTask().GetAwaiter().GetResult();

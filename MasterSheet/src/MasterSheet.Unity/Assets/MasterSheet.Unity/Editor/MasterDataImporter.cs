@@ -4,8 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 using MasterSheet.Core;
+using MasterSheet.Csv;
 using MasterSheet.GoogleSync;
 using UnityEditor;
 using UnityEngine;
@@ -14,7 +15,100 @@ namespace MasterSheet.Unity.Editor
 {
     public static class MasterDataImporter
     {
-        public static async UniTask<string> SyncNamespaceSpreadsheetsAsync(MasterDataImportSettings settings, IReadOnlyDictionary<string, MasterRegistry> registriesByNamespace, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+        public static async Task<string> EnsureTemplatesAsync(MasterDataImportSettings settings, IMasterTableRegistryProvider tableRegistry, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+        {
+            return settings.StoreKind == MasterDataStoreKind.Csv ? await EnsureCsvTemplatesAsync(settings, tableRegistry, progress, cancellationToken).ConfigureAwait(true) : await EnsureGoogleTemplatesAsync(settings, tableRegistry.GetRegistriesByNamespace(), progress, cancellationToken).ConfigureAwait(true);
+        }
+
+        public static async Task<ValidationReport> ValidateAsync(MasterDataImportSettings settings, IMasterTableRegistryProvider tableRegistry, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+        {
+            var (reports, _) = await ImportAllAsync(settings, tableRegistry, progress, cancellationToken).ConfigureAwait(true);
+            return ValidationReport.Merge(reports.ToArray());
+        }
+
+        public static async Task BuildAsync(MasterDataImportSettings settings, IMasterTableRegistryProvider tableRegistry, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+        {
+            var (reports, importedByBinding) = await ImportAllAsync(settings, tableRegistry, progress, cancellationToken).ConfigureAwait(true);
+            ValidationReport.Merge(reports.ToArray()).ThrowIfInvalid();
+
+            progress?.Report("Building MasterMemory binary...");
+            var binary = MasterDataBuilder.Build(tableRegistry.CreateBuilder(), builder =>
+            {
+                foreach (var (binding, records) in importedByBinding)
+                {
+                    binding.Append(builder, records);
+                }
+            });
+            MasterDataBuilder.ValidateOrThrow(() => tableRegistry.Validate(binary));
+
+            progress?.Report("Writing and registering the asset...");
+            MasterDataAddressableRegistrar.WriteAndRegister(binary, settings.TargetAssetPath, settings.Address);
+        }
+
+        public static MasterSchema? FindSchema(IMasterTableRegistryProvider tableRegistry, string tableName) => tableRegistry.GetRegistriesByNamespace().Values.SelectMany(registry => registry.Bindings).Select(binding => binding.Schema).FirstOrDefault(schema => schema.TableName == tableName);
+
+        public static string GetCsvPath(MasterDataImportSettings settings, MasterSchema schema) => new CsvMasterSheetStore(settings.CsvRootDirectory).GetPath(schema);
+
+        public static int ComputeColumnOffset(string path, int lineNumber, MasterSchema schema, string columnName)
+        {
+            var columnIndex = -1;
+            for (var i = 0; i < schema.Columns.Count; i++)
+            {
+                if (schema.Columns[i].Name == columnName)
+                {
+                    columnIndex = i;
+                    break;
+                }
+            }
+
+            if (columnIndex <= 0)
+            {
+                return 1;
+            }
+
+            string? line;
+            try
+            {
+                line = File.ReadLines(path).Skip(lineNumber - 1).FirstOrDefault();
+            }
+            catch (IOException)
+            {
+                return 1;
+            }
+
+            if (line == null)
+            {
+                return 1;
+            }
+
+            var cells = CsvIO.ParseLine(line);
+            var offset = 1;
+            for (var i = 0; i < columnIndex && i < cells.Count; i++)
+            {
+                offset += CsvIO.Escape(cells[i]).Length + 1;
+            }
+
+            return offset;
+        }
+
+        static async Task<string> EnsureCsvTemplatesAsync(MasterDataImportSettings settings, IMasterTableRegistryProvider tableRegistry, IProgress<string>? progress, CancellationToken cancellationToken)
+        {
+            var store = new CsvMasterSheetStore(settings.CsvRootDirectory);
+            var bindings = tableRegistry.GetRegistriesByNamespace().Values.SelectMany(registry => registry.Bindings).ToList();
+            var messages = new List<string>();
+            for (var i = 0; i < bindings.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var binding = bindings[i];
+                progress?.Report($"Ensuring template '{binding.Schema.TableName}' ({i + 1}/{bindings.Count})...");
+                var message = await store.EnsureTemplateAsync(binding.Schema, EnsureTemplateOptions.Headers, cancellationToken).ConfigureAwait(true);
+                messages.Add(message);
+            }
+
+            return string.Join("\n", messages);
+        }
+
+        static async Task<string> EnsureGoogleTemplatesAsync(MasterDataImportSettings settings, IReadOnlyDictionary<string, MasterRegistry> registriesByNamespace, IProgress<string>? progress, CancellationToken cancellationToken)
         {
             ValidateDriveSettings(settings);
 
@@ -105,47 +199,26 @@ namespace MasterSheet.Unity.Editor
             return report.ToString();
         }
 
-        /// <summary>
-        /// Downloads every table across all configured namespaces (each namespace is its own spreadsheet,
-        /// so its own <see cref="GoogleSheetsStore"/>), then builds a single MasterMemory binary from all
-        /// of them at once. MasterSyncPipeline is not used here because it is scoped to a single store;
-        /// this project spans multiple spreadsheets, so downloading/parsing per binding and building once
-        /// at the end is done directly instead.
-        /// </summary>
-        public static async UniTask RunImportAsync(MasterDataImportSettings settings, IMasterTableRegistryProvider tableRegistry, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+        // MasterSyncPipeline is not used here because it is scoped to a single store; this import
+        // spans one store per namespace (Google) or one store for all namespaces (Csv), so
+        // downloading/parsing per binding and building once at the end is done directly instead.
+        static async Task<(List<ValidationReport> Reports, List<(MasterTableBinding Binding, IReadOnlyList<object> Records)> ImportedByBinding)> ImportAllAsync(MasterDataImportSettings settings, IMasterTableRegistryProvider tableRegistry, IProgress<string>? progress, CancellationToken cancellationToken)
         {
-            ValidateOAuthClientSecretPath(settings);
-            if (settings.Namespaces.Count == 0)
-            {
-                throw new InvalidOperationException("No namespaces are configured.");
-            }
-
-            var authOptions = CreateAuthOptions(settings);
-            var registriesByNamespace = tableRegistry.GetRegistriesByNamespace();
-            var importedByBinding = new List<(MasterTableBinding Binding, IReadOnlyList<object> Records)>();
+            var sources = CreateSources(settings, tableRegistry);
             var reports = new List<ValidationReport>();
-            var tableCount = settings.Namespaces.Sum(entry => registriesByNamespace.TryGetValue(entry.NamespaceName, out var r) ? r.Bindings.Count : 0);
+            var importedByBinding = new List<(MasterTableBinding Binding, IReadOnlyList<object> Records)>();
+            var tableCount = sources.Sum(source => source.Registry.Bindings.Count);
             var tableIndex = 0;
 
-            foreach (var entry in settings.Namespaces)
+            foreach (var (registry, store) in sources)
             {
-                if (string.IsNullOrWhiteSpace(entry.SpreadsheetId))
-                {
-                    throw new InvalidOperationException($"Namespace '{entry.NamespaceName}' has no Spreadsheet Id configured.");
-                }
-
-                if (!registriesByNamespace.TryGetValue(entry.NamespaceName, out var registry))
-                {
-                    throw new InvalidOperationException($"No MasterRegistry is registered for namespace '{entry.NamespaceName}'.");
-                }
-
-                var store = new GoogleSheetsStore(authOptions, entry.SpreadsheetId);
                 var tablesByTableName = new Dictionary<string, SheetTable>();
                 foreach (var binding in registry.Bindings)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     tableIndex++;
-                    progress?.Report($"[{entry.NamespaceName}] Downloading '{binding.Schema.TableName}' ({tableIndex}/{tableCount})...");
-                    var table = await store.DownloadAsync(binding.Schema, cancellationToken);
+                    progress?.Report($"Reading '{binding.Schema.TableName}' ({tableIndex}/{tableCount})...");
+                    var table = await store.DownloadAsync(binding.Schema, cancellationToken).ConfigureAwait(true);
                     var importResult = binding.TryImport(table);
                     reports.Add(importResult.Report);
                     importedByBinding.Add((binding, importResult.Records));
@@ -159,20 +232,48 @@ namespace MasterSheet.Unity.Editor
                 }
             }
 
-            ValidationReport.Merge(reports.ToArray()).ThrowIfInvalid();
+            return (reports, importedByBinding);
+        }
 
-            progress?.Report("Building MasterMemory binary...");
-            var binary = MasterDataBuilder.Build(tableRegistry.CreateBuilder(), builder =>
+        static List<(MasterRegistry Registry, IMasterSheetStore Store)> CreateSources(MasterDataImportSettings settings, IMasterTableRegistryProvider tableRegistry)
+        {
+            var registriesByNamespace = tableRegistry.GetRegistriesByNamespace();
+            var sources = new List<(MasterRegistry Registry, IMasterSheetStore Store)>();
+
+            if (settings.StoreKind == MasterDataStoreKind.Csv)
             {
-                foreach (var (binding, records) in importedByBinding)
+                var store = new CsvMasterSheetStore(settings.CsvRootDirectory);
+                foreach (var registry in registriesByNamespace.Values)
                 {
-                    binding.Append(builder, records);
+                    sources.Add((registry, store));
                 }
-            });
-            MasterDataBuilder.ValidateOrThrow(() => tableRegistry.Validate(binary));
 
-            progress?.Report("Writing and registering the asset...");
-            MasterDataAddressableRegistrar.WriteAndRegister(binary, settings.TargetAssetPath, settings.Address);
+                return sources;
+            }
+
+            ValidateOAuthClientSecretPath(settings);
+            if (settings.Namespaces.Count == 0)
+            {
+                throw new InvalidOperationException("No namespaces are configured.");
+            }
+
+            var authOptions = CreateAuthOptions(settings);
+            foreach (var entry in settings.Namespaces)
+            {
+                if (string.IsNullOrWhiteSpace(entry.SpreadsheetId))
+                {
+                    throw new InvalidOperationException($"Namespace '{entry.NamespaceName}' has no Spreadsheet Id configured.");
+                }
+
+                if (!registriesByNamespace.TryGetValue(entry.NamespaceName, out var registry))
+                {
+                    throw new InvalidOperationException($"No MasterRegistry is registered for namespace '{entry.NamespaceName}'.");
+                }
+
+                sources.Add((registry, new GoogleSheetsStore(authOptions, entry.SpreadsheetId)));
+            }
+
+            return sources;
         }
 
         static GoogleAuthOptions CreateAuthOptions(MasterDataImportSettings settings) => GoogleAuthOptions.FromOAuthUser(settings.OAuthClientSecretPath, settings.OAuthTokenStoreDirectory);

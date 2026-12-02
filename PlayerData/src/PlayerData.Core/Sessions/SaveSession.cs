@@ -14,7 +14,7 @@ using PlayerData.Validation;
 
 namespace PlayerData.Sessions;
 
-public sealed class SaveSession : ISaveSession
+public abstract class SaveSession : ISaveSession
 {
     public const int CurrentFormatVersion = 1;
 
@@ -37,7 +37,7 @@ public sealed class SaveSession : ISaveSession
 
     private Dictionary<string, byte[]>? _documentsScratch;
 
-    public SaveSession(ISaveBackend backend, IEnumerable<ISaveMigration>? migrations = null)
+    protected SaveSession(ISaveBackend backend, IEnumerable<ISaveMigration>? migrations = null)
     {
         _backend = backend ?? throw new ArgumentNullException(nameof(backend));
         _migrations = NormalizeMigrations(migrations);
@@ -51,7 +51,7 @@ public sealed class SaveSession : ISaveSession
     public event Action? Committed;
     public event Action<bool>? DirtyChanged;
 
-    public IDoc<T> AddDocument<T>(string key, Func<T> initialValueFactory)
+    protected IDoc<T> AddDocument<T>(string key, Func<T> initialValueFactory)
         where T : class
     {
         if (string.IsNullOrEmpty(key))
@@ -69,7 +69,7 @@ public sealed class SaveSession : ISaveSession
         return store;
     }
 
-    public IBag<TKey, T> AddCollection<TKey, T>(string key, Func<T, TKey> keySelector)
+    protected IBag<TKey, T> AddCollection<TKey, T>(string key, Func<T, TKey> keySelector)
         where TKey : notnull
         where T : class
     {
@@ -322,7 +322,7 @@ public sealed class SaveSession : ISaveSession
         PublishDirty(force: true);
     }
 
-    public ValueTask DisposeAsync() => default;
+    public virtual ValueTask DisposeAsync() => default;
 
     private bool IsNotificationSuppressed() => Volatile.Read(ref _suppressDepth) > 0;
 

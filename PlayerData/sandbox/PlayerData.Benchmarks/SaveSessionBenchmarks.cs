@@ -23,25 +23,25 @@ public class SaveSessionBenchmarks : IAsyncDisposable
 
     private const int SeedCount = 50;
 
-    private SaveSession _dirtySession = null!;
+    private BenchmarkSaveSession _dirtySession = null!;
     private IDoc<PlayerProfile> _dirtyProfile = null!;
     private int _counter;
 
-    private SaveSession _cleanSession = null!;
+    private BenchmarkSaveSession _cleanSession = null!;
 
-    private SaveSession _nullBackendSession = null!;
+    private BenchmarkSaveSession _nullBackendSession = null!;
     private IDoc<PlayerProfile> _nullBackendProfile = null!;
 
     [GlobalSetup]
     public void GlobalSetup()
     {
-        _dirtySession = new SaveSession(new InMemorySaveBackend());
+        _dirtySession = new BenchmarkSaveSession(new InMemorySaveBackend());
         _dirtyProfile = _dirtySession.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
         var dirtyItems = _dirtySession.AddCollection<string, InventoryItem>("items", i => i.ItemId);
         for (var i = 0; i < SeedCount; i++)
             dirtyItems.Upsert(new InventoryItem("item" + i, i));
 
-        _cleanSession = new SaveSession(new InMemorySaveBackend());
+        _cleanSession = new BenchmarkSaveSession(new InMemorySaveBackend());
         var cleanProfile = _cleanSession.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
         var cleanItems = _cleanSession.AddCollection<string, InventoryItem>("items", i => i.ItemId);
         for (var i = 0; i < SeedCount; i++)
@@ -49,7 +49,7 @@ public class SaveSessionBenchmarks : IAsyncDisposable
         _cleanSession.CommitAsync().AsTask().GetAwaiter().GetResult();
         _ = cleanProfile;
 
-        _nullBackendSession = new SaveSession(new NullSaveBackend());
+        _nullBackendSession = new BenchmarkSaveSession(new NullSaveBackend());
         _nullBackendProfile = _nullBackendSession.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
         var nullItems = _nullBackendSession.AddCollection<string, InventoryItem>("items", i => i.ItemId);
         for (var i = 0; i < SeedCount; i++)

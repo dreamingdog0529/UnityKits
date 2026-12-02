@@ -19,7 +19,7 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
     private const string KeyAttributeMetadataName = "PlayerData.Schema.PlayerDataKeyAttribute";
     private const string MemoryPackableAttributeMetadataName = "MemoryPack.MemoryPackableAttribute";
 
-    private static readonly HashSet<string> _reservedPropertyNames = new(StringComparer.Ordinal) { "IsDirty", "IsLoaded", "Loaded", "Committed", "DirtyChanged", "LoadAsync", "CommitAsync", "SuppressNotifications", "AddValidator", "DisposeAsync", "OpenAsync" };
+    private static readonly HashSet<string> _reservedPropertyNames = new(StringComparer.Ordinal) { "IsDirty", "IsLoaded", "Loaded", "Committed", "DirtyChanged", "LoadAsync", "CommitAsync", "SuppressNotifications", "AddValidator", "DisposeAsync", "OpenAsync", "AddDocument", "AddCollection", "CurrentFormatVersion" };
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -49,7 +49,7 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
             var autoCommit = GetAutoCommitOnDispose(sessionCtx.Attributes);
             var documents = new List<DocumentInfo>();
             var seenPropertyNames = new HashSet<string>(StringComparer.Ordinal);
-            var seenFieldNames = new HashSet<string>(StringComparer.Ordinal) { "_session" };
+            var seenFieldNames = new HashSet<string>(StringComparer.Ordinal);
             var seenStorageKeys = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (var attribute in sessionType.GetAttributes())
@@ -145,7 +145,7 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
 
         var fields = new List<string>();
         var props = new List<string>();
-        var ctorBody = new List<string> { "if (backend is null) throw new global::System.ArgumentNullException(nameof(backend));", "_session = new global::PlayerData.Sessions.SaveSession(backend, migrations);" };
+        var ctorBody = new List<string>();
 
         foreach (var doc in documents)
         {
@@ -160,14 +160,14 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
                 var keyAccess = FormatKeyAccess(doc.KeyMember!);
                 fields.Add($"private readonly global::PlayerData.Documents.IBag<{keyRef}, {typeRef}> {fieldName};");
                 props.Add($"public global::PlayerData.Documents.IBag<{keyRef}, {typeRef}> {propName} => {fieldName};");
-                ctorBody.Add($"{fieldName} = _session.AddCollection<{keyRef}, {typeRef}>({keyLiteral}, static e => e{keyAccess});");
+                ctorBody.Add($"{fieldName} = AddCollection<{keyRef}, {typeRef}>({keyLiteral}, static e => e{keyAccess});");
             }
             else
             {
                 var typeRef = doc.EntityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 fields.Add($"private readonly global::PlayerData.Documents.IDoc<{typeRef}> {fieldName};");
                 props.Add($"public global::PlayerData.Documents.IDoc<{typeRef}> {propName} => {fieldName};");
-                ctorBody.Add($"{fieldName} = _session.AddDocument({keyLiteral}, {doc.DefaultFactoryExpression});");
+                ctorBody.Add($"{fieldName} = AddDocument({keyLiteral}, {doc.DefaultFactoryExpression});");
             }
         }
 
@@ -191,13 +191,12 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
             sb.AppendLine("{");
         }
 
-        sb.AppendLine($"{indent}{accessibility}partial class {session.Name} : global::PlayerData.Sessions.ISaveSession");
+        sb.AppendLine($"{indent}{accessibility}partial class {session.Name} : global::PlayerData.Sessions.SaveSession");
         sb.AppendLine($"{indent}{{");
-        sb.AppendLine($"{indent}    private readonly global::PlayerData.Sessions.SaveSession _session;");
         foreach (var f in fields)
             sb.AppendLine($"{indent}    {f}");
         sb.AppendLine();
-        sb.AppendLine($"{indent}    public {session.Name}(global::PlayerData.Persistence.ISaveBackend backend, global::System.Collections.Generic.IEnumerable<global::PlayerData.Migrations.ISaveMigration>? migrations = null)");
+        sb.AppendLine($"{indent}    public {session.Name}(global::PlayerData.Persistence.ISaveBackend backend, global::System.Collections.Generic.IEnumerable<global::PlayerData.Migrations.ISaveMigration>? migrations = null) : base(backend, migrations)");
         sb.AppendLine($"{indent}    {{");
         foreach (var line in ctorBody)
             sb.AppendLine($"{indent}        {line}");
@@ -212,49 +211,14 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         sb.AppendLine();
         foreach (var p in props)
             sb.AppendLine($"{indent}    {p}");
-        sb.AppendLine();
-        sb.AppendLine($"{indent}    public bool IsDirty => _session.IsDirty;");
-        sb.AppendLine($"{indent}    public bool IsLoaded => _session.IsLoaded;");
-        sb.AppendLine();
-        sb.AppendLine($"{indent}    public event global::System.Action? Loaded");
-        sb.AppendLine($"{indent}    {{");
-        sb.AppendLine($"{indent}        add => _session.Loaded += value;");
-        sb.AppendLine($"{indent}        remove => _session.Loaded -= value;");
-        sb.AppendLine($"{indent}    }}");
-        sb.AppendLine();
-        sb.AppendLine($"{indent}    public event global::System.Action? Committed");
-        sb.AppendLine($"{indent}    {{");
-        sb.AppendLine($"{indent}        add => _session.Committed += value;");
-        sb.AppendLine($"{indent}        remove => _session.Committed -= value;");
-        sb.AppendLine($"{indent}    }}");
-        sb.AppendLine();
-        sb.AppendLine($"{indent}    public event global::System.Action<bool>? DirtyChanged");
-        sb.AppendLine($"{indent}    {{");
-        sb.AppendLine($"{indent}        add => _session.DirtyChanged += value;");
-        sb.AppendLine($"{indent}        remove => _session.DirtyChanged -= value;");
-        sb.AppendLine($"{indent}    }}");
-        sb.AppendLine();
-        sb.AppendLine($"{indent}    public global::System.Threading.Tasks.ValueTask<global::PlayerData.Sessions.LoadResult> LoadAsync(global::System.Threading.CancellationToken cancellationToken = default) => _session.LoadAsync(cancellationToken);");
-        sb.AppendLine();
-        sb.AppendLine($"{indent}    public global::System.Threading.Tasks.ValueTask CommitAsync(global::System.Threading.CancellationToken cancellationToken = default) => _session.CommitAsync(cancellationToken);");
-        sb.AppendLine();
-        sb.AppendLine($"{indent}    public global::PlayerData.Sessions.SuppressionScope SuppressNotifications() => _session.SuppressNotifications();");
-        sb.AppendLine();
-        sb.AppendLine($"{indent}    public void AddValidator(global::PlayerData.Validation.ISaveValidator validator) => _session.AddValidator(validator);");
-        sb.AppendLine();
-        sb.AppendLine($"{indent}    public void AddValidator(global::System.Action<global::PlayerData.Sessions.ISaveSession> validate) => _session.AddValidator(validate);");
-        sb.AppendLine();
         if (autoCommit)
         {
-            sb.AppendLine($"{indent}    public async global::System.Threading.Tasks.ValueTask DisposeAsync()");
+            sb.AppendLine();
+            sb.AppendLine($"{indent}    public override async global::System.Threading.Tasks.ValueTask DisposeAsync()");
             sb.AppendLine($"{indent}    {{");
             sb.AppendLine($"{indent}        if (IsDirty)");
             sb.AppendLine($"{indent}            await CommitAsync().ConfigureAwait(false);");
             sb.AppendLine($"{indent}    }}");
-        }
-        else
-        {
-            sb.AppendLine($"{indent}    public global::System.Threading.Tasks.ValueTask DisposeAsync() => _session.DisposeAsync();");
         }
 
         sb.AppendLine($"{indent}}}");

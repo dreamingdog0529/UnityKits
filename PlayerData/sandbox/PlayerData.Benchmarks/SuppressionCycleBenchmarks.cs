@@ -22,7 +22,7 @@ public class SuppressionCycleBenchmarks : IAsyncDisposable
 
     private const int BurstSize = 8;
 
-    private SaveSession _session = null!;
+    private BenchmarkSaveSession _session = null!;
     private IBag<string, InventoryItem> _items = null!;
     private InventoryItem _itemA = null!;
     private InventoryItem _itemB = null!;
@@ -31,7 +31,7 @@ public class SuppressionCycleBenchmarks : IAsyncDisposable
     [GlobalSetup]
     public void GlobalSetup()
     {
-        _session = new SaveSession(new NullSaveBackend());
+        _session = new BenchmarkSaveSession(new NullSaveBackend());
         _session.DirtyChanged += static _ => { };
         _items = _session.AddCollection<string, InventoryItem>("items", i => i.ItemId);
         _items.Changed.Subscribe(static _ => { });

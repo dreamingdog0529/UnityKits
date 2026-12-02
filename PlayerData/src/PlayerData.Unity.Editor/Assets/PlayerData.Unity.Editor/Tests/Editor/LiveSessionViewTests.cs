@@ -205,7 +205,7 @@ namespace PlayerData.Unity.Editor.Tests
         [Test]
         public void CanEdit_NonSerializableDoc_ViewOnlyWithReasonAndApplyRefused()
         {
-            GateSession gate = new GateSession(new SaveSession(new DirectorySaveBackend(_root)));
+            GateSession gate = new GateSession(new DirectorySaveBackend(_root));
             using (LiveSessionView view = new LiveSessionView(gate))
             {
                 bool canEdit = view.CanEdit("Plain", out string? reason);
@@ -256,51 +256,15 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(_view.ConsumeChangeFlag(), Is.False);
         }
 
-        private sealed class GateSession : ISaveSession
+        private sealed class GateSession : SaveSession
         {
-            private readonly SaveSession _inner;
-
-            public GateSession(SaveSession inner)
+            public GateSession(ISaveBackend backend)
+                : base(backend)
             {
-                _inner = inner;
-                Plain = inner.AddDocument("plain", static () => new SamplePlainDoc());
+                Plain = AddDocument("plain", static () => new SamplePlainDoc());
             }
 
             public IDoc<SamplePlainDoc> Plain { get; }
-
-            public bool IsDirty => _inner.IsDirty;
-
-            public bool IsLoaded => _inner.IsLoaded;
-
-            public event Action? Loaded
-            {
-                add => _inner.Loaded += value;
-                remove => _inner.Loaded -= value;
-            }
-
-            public event Action? Committed
-            {
-                add => _inner.Committed += value;
-                remove => _inner.Committed -= value;
-            }
-
-            public event Action<bool>? DirtyChanged
-            {
-                add => _inner.DirtyChanged += value;
-                remove => _inner.DirtyChanged -= value;
-            }
-
-            public ValueTask<LoadResult> LoadAsync(CancellationToken cancellationToken = default) => _inner.LoadAsync(cancellationToken);
-
-            public ValueTask CommitAsync(CancellationToken cancellationToken = default) => _inner.CommitAsync(cancellationToken);
-
-            public SuppressionScope SuppressNotifications() => _inner.SuppressNotifications();
-
-            public void AddValidator(ISaveValidator validator) => _inner.AddValidator(validator);
-
-            public void AddValidator(Action<ISaveSession> validate) => _inner.AddValidator(validate);
-
-            public ValueTask DisposeAsync() => _inner.DisposeAsync();
         }
     }
 }

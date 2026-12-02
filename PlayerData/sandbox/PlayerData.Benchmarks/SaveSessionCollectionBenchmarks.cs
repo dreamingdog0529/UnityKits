@@ -24,23 +24,23 @@ public class SaveSessionCollectionBenchmarks : IAsyncDisposable
     private const int SeedCountSmall = 50;
     private const int SeedCountLarge = 200;
 
-    private SaveSession _session50 = null!;
+    private BenchmarkSaveSession _session50 = null!;
     private IBag<string, InventoryItem> _items50 = null!;
     private int _counter50;
 
-    private SaveSession _session200 = null!;
+    private BenchmarkSaveSession _session200 = null!;
     private IBag<string, InventoryItem> _items200 = null!;
     private int _counter200;
 
     [GlobalSetup]
     public void GlobalSetup()
     {
-        _session50 = new SaveSession(new InMemorySaveBackend());
+        _session50 = new BenchmarkSaveSession(new InMemorySaveBackend());
         _items50 = _session50.AddCollection<string, InventoryItem>("items", i => i.ItemId);
         for (var i = 0; i < SeedCountSmall; i++)
             _items50.Upsert(new InventoryItem("item" + i, i));
 
-        _session200 = new SaveSession(new InMemorySaveBackend());
+        _session200 = new BenchmarkSaveSession(new InMemorySaveBackend());
         _items200 = _session200.AddCollection<string, InventoryItem>("items", i => i.ItemId);
         for (var i = 0; i < SeedCountLarge; i++)
             _items200.Upsert(new InventoryItem("item" + i, i));

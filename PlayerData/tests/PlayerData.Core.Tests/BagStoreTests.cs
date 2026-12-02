@@ -475,7 +475,7 @@ public class BagStoreTests
         var directory = Path.Combine(Path.GetTempPath(), "PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
         try
         {
-            var session = new SaveSession(new DirectorySaveBackend(directory));
+            var session = new TestSaveSession(new DirectorySaveBackend(directory));
             var bag = session.AddCollection<string, MutableItem>("items", item => item.ItemId);
             bag.Upsert(new MutableItem { ItemId = "sword", Count = 1 });
             await session.CommitAsync();

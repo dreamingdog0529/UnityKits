@@ -35,9 +35,9 @@ public class SaveSessionTests
             Directory.Delete(_directory, recursive: true);
     }
 
-    private SaveSession CreateSession(out IDoc<SamplePlayerData> player, out IBag<string, SampleItem> items)
+    private TestSaveSession CreateSession(out IDoc<SamplePlayerData> player, out IBag<string, SampleItem> items)
     {
-        var session = new SaveSession(new DirectorySaveBackend(_directory));
+        var session = new TestSaveSession(new DirectorySaveBackend(_directory));
         player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
         items = session.AddCollection<string, SampleItem>("items", i => i.ItemId);
         return session;
@@ -161,7 +161,7 @@ public class SaveSessionTests
         await File.WriteAllBytesAsync(blockerPath, new byte[] { 0 });
         try
         {
-            var session = new SaveSession(new DirectorySaveBackend(Path.Combine(blockerPath, "sub")));
+            var session = new TestSaveSession(new DirectorySaveBackend(Path.Combine(blockerPath, "sub")));
             var store = session.AddDocument("player", () => new SamplePlayerData(1, "X"));
             store.Update(p => p with { Level = 2 });
 
@@ -176,7 +176,7 @@ public class SaveSessionTests
     [Test]
     public void AddDocument_DuplicateKey_Throws()
     {
-        var session = new SaveSession(new DirectorySaveBackend(_directory));
+        var session = new TestSaveSession(new DirectorySaveBackend(_directory));
         session.AddDocument("player", () => new SamplePlayerData(1, "A"));
         Assert.Throws<InvalidOperationException>(() => session.AddDocument("player", () => new SamplePlayerData(1, "B")));
     }
@@ -184,13 +184,13 @@ public class SaveSessionTests
     [Test]
     public void Constructor_NullBackend_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => new SaveSession(null!));
+        Assert.Throws<ArgumentNullException>(() => new TestSaveSession(null!));
     }
 
     [Test]
     public void AddDocument_EmptyKey_Throws()
     {
-        var session = new SaveSession(new DirectorySaveBackend(_directory));
+        var session = new TestSaveSession(new DirectorySaveBackend(_directory));
         Assert.Throws<ArgumentException>(() => session.AddDocument("", () => new SamplePlayerData(1, "A")));
         Assert.Throws<ArgumentException>(() => session.AddDocument(null!, () => new SamplePlayerData(1, "A")));
     }
@@ -198,21 +198,21 @@ public class SaveSessionTests
     [Test]
     public void AddDocument_NullFactory_Throws()
     {
-        var session = new SaveSession(new DirectorySaveBackend(_directory));
+        var session = new TestSaveSession(new DirectorySaveBackend(_directory));
         Assert.Throws<ArgumentNullException>(() => session.AddDocument<SamplePlayerData>("player", null!));
     }
 
     [Test]
     public void AddCollection_NullKeySelector_Throws()
     {
-        var session = new SaveSession(new DirectorySaveBackend(_directory));
+        var session = new TestSaveSession(new DirectorySaveBackend(_directory));
         Assert.Throws<ArgumentNullException>(() => session.AddCollection<string, SampleItem>("items", null!));
     }
 
     [Test]
     public void AddCollection_DuplicateKey_Throws()
     {
-        var session = new SaveSession(new DirectorySaveBackend(_directory));
+        var session = new TestSaveSession(new DirectorySaveBackend(_directory));
         session.AddDocument("shared", () => new SamplePlayerData(1, "A"));
         Assert.Throws<InvalidOperationException>(() => session.AddCollection<string, SampleItem>("shared", i => i.ItemId));
     }
@@ -220,7 +220,7 @@ public class SaveSessionTests
     [Test]
     public void AddValidator_Null_Throws()
     {
-        var session = new SaveSession(new DirectorySaveBackend(_directory));
+        var session = new TestSaveSession(new DirectorySaveBackend(_directory));
         Assert.Throws<ArgumentNullException>(() => session.AddValidator((ISaveValidator)null!));
         Assert.Throws<ArgumentNullException>(() => session.AddValidator((Action<ISaveSession>)null!));
     }
@@ -239,22 +239,22 @@ public class SaveSessionTests
     [Test]
     public async Task SlotSaveBackend_IsolatesSlots()
     {
-        var slot0 = new SaveSession(new SlotSaveBackend(_directory, 0));
+        var slot0 = new TestSaveSession(new SlotSaveBackend(_directory, 0));
         var p0 = slot0.AddDocument("player", () => new SamplePlayerData(1, "A"));
         p0.Update(_ => new SamplePlayerData(10, "Slot0"));
         await slot0.CommitAsync();
 
-        var slot1 = new SaveSession(new SlotSaveBackend(_directory, 1));
+        var slot1 = new TestSaveSession(new SlotSaveBackend(_directory, 1));
         var p1 = slot1.AddDocument("player", () => new SamplePlayerData(1, "B"));
         p1.Update(_ => new SamplePlayerData(20, "Slot1"));
         await slot1.CommitAsync();
 
-        var read0 = new SaveSession(new SlotSaveBackend(_directory, 0));
+        var read0 = new TestSaveSession(new SlotSaveBackend(_directory, 0));
         var r0 = read0.AddDocument("player", () => new SamplePlayerData(0, ""));
         await read0.LoadAsync();
         Assert.That(r0.Value.Level, Is.EqualTo(10));
 
-        var read1 = new SaveSession(new SlotSaveBackend(_directory, 1));
+        var read1 = new TestSaveSession(new SlotSaveBackend(_directory, 1));
         var r1 = read1.AddDocument("player", () => new SamplePlayerData(0, ""));
         await read1.LoadAsync();
         Assert.That(r1.Value.Level, Is.EqualTo(20));
@@ -443,7 +443,7 @@ public class SaveSessionTests
     [Test]
     public void CommitAsync_IValidatableFailure_ThrowsAndDoesNotWrite()
     {
-        var session = new SaveSession(new DirectorySaveBackend(_directory));
+        var session = new TestSaveSession(new DirectorySaveBackend(_directory));
         var doc = session.AddDocument("guarded", () => new GuardedData(1));
         doc.Update(_ => new GuardedData(-1));
 
@@ -454,7 +454,7 @@ public class SaveSessionTests
     [Test]
     public void CommitAsync_CollectionIValidatableFailure_ThrowsAndDoesNotWrite()
     {
-        var session = new SaveSession(new DirectorySaveBackend(_directory));
+        var session = new TestSaveSession(new DirectorySaveBackend(_directory));
         var bag = session.AddCollection<string, GuardedItem>("guarded", g => g.Id);
         bag.Upsert(new GuardedItem("ok", 1));
         bag.Upsert(new GuardedItem("bad", -1));
@@ -527,7 +527,7 @@ public class SaveSessionTests
         await backend.WriteAsync(new SaveBundle(0, new Dictionary<string, byte[]> { ["legacy_player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(9, "Legacy")) }));
 
         var migrations = new ISaveMigration[] { new RenameDocumentMigration(fromVersion: 0, toVersion: 1, fromKey: "legacy_player", toKey: "player") };
-        var session = new SaveSession(backend, migrations);
+        var session = new TestSaveSession(backend, migrations);
         var player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
 
         var result = await session.LoadAsync();
@@ -544,7 +544,7 @@ public class SaveSessionTests
         await backend.WriteAsync(new SaveBundle(0, new Dictionary<string, byte[]> { ["legacy_player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(9, "Legacy")) }));
 
         var migrations = new ISaveMigration[] { new InPlaceRenameDocumentMigration(fromVersion: 0, toVersion: 1, fromKey: "legacy_player", toKey: "player") };
-        var session = new SaveSession(backend, migrations);
+        var session = new TestSaveSession(backend, migrations);
         var player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
 
         var result = await session.LoadAsync();
@@ -579,7 +579,7 @@ public class SaveSessionTests
         var backend = new DirectorySaveBackend(_directory);
         await backend.WriteAsync(new SaveBundle(0, new Dictionary<string, byte[]> { ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(1, "X")) }));
 
-        var session = new SaveSession(backend, new[] { new NullMigration(0, 1) });
+        var session = new TestSaveSession(backend, new[] { new NullMigration(0, 1) });
         session.AddDocument("player", () => new SamplePlayerData(1, "New"));
         Assert.ThrowsAsync<InvalidOperationException>(async () => await session.LoadAsync());
     }
@@ -590,7 +590,7 @@ public class SaveSessionTests
         var backend = new DirectorySaveBackend(_directory);
         await backend.WriteAsync(new SaveBundle(0, new Dictionary<string, byte[]> { ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(1, "X")) }));
 
-        var session = new SaveSession(backend, new[] { new WrongVersionMigration(0, 1) });
+        var session = new TestSaveSession(backend, new[] { new WrongVersionMigration(0, 1) });
         session.AddDocument("player", () => new SamplePlayerData(1, "New"));
         Assert.ThrowsAsync<InvalidOperationException>(async () => await session.LoadAsync());
     }
@@ -817,7 +817,7 @@ public class SaveSessionTests
     public async Task CommitAsync_OverlappingCommits_DiskEndsWithLatestValue()
     {
         var backend = new DelayFirstWriteBackend(new DirectorySaveBackend(_directory));
-        var session = new SaveSession(backend);
+        var session = new TestSaveSession(backend);
         var player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
 
         player.Update(_ => new SamplePlayerData(2, "First"));
@@ -838,7 +838,7 @@ public class SaveSessionTests
     public void CommitAsync_ValidatorMutatesDocumentToInvalid_ThrowsAndDoesNotWrite()
     {
         var backend = new DirectorySaveBackend(_directory);
-        var session = new SaveSession(backend);
+        var session = new TestSaveSession(backend);
         var doc = session.AddDocument("guarded", () => new GuardedPlayerData(1));
         var mutated = false;
         session.AddValidator(_ =>
@@ -858,7 +858,7 @@ public class SaveSessionTests
     public async Task CommitAsync_PersistentConflict_FailsInsteadOfWritingUnverifiedState()
     {
         var backend = new DirectorySaveBackend(_directory);
-        var session = new SaveSession(backend);
+        var session = new TestSaveSession(backend);
         var doc = session.AddDocument("conflict", () => new ConflictInducingData { Value = 1 });
         doc.Update(_ => new ConflictInducingData { Value = 2 });
 
@@ -900,7 +900,7 @@ public class SaveSessionTests
         var backend = new DirectorySaveBackend(_directory);
         await backend.WriteAsync(new SaveBundle(0, new Dictionary<string, byte[]> { ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(3, "P")), ["future_feature"] = new byte[] { 1, 2, 3 } }));
 
-        var session = new SaveSession(backend, new ISaveMigration[] { new RemovingMigration(0, 1, "future_feature") });
+        var session = new TestSaveSession(backend, new ISaveMigration[] { new RemovingMigration(0, 1, "future_feature") });
         var player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
         await session.LoadAsync();
         player.Update(p => p with { Level = 4 });
@@ -914,8 +914,8 @@ public class SaveSessionTests
     public void Constructor_NonAdvancingMigration_Throws()
     {
         var backend = new DirectorySaveBackend(_directory);
-        Assert.Throws<ArgumentException>(() => new SaveSession(backend, new ISaveMigration[] { new StuckMigration(0, 0) }));
-        Assert.Throws<ArgumentException>(() => new SaveSession(backend, new ISaveMigration[] { new StuckMigration(1, 0) }));
+        Assert.Throws<ArgumentException>(() => new TestSaveSession(backend, new ISaveMigration[] { new StuckMigration(0, 0) }));
+        Assert.Throws<ArgumentException>(() => new TestSaveSession(backend, new ISaveMigration[] { new StuckMigration(1, 0) }));
     }
 
     private sealed class StuckMigration : ISaveMigration
