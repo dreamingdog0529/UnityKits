@@ -97,6 +97,69 @@ namespace PlayerData.Unity.Editor.Tests
         }
 
         [Test]
+        public void SessionDropdown_ExcludesTestFixtureSessions()
+        {
+            DropdownField dropdown = _rootElement.Q<DropdownField>(ViewerUI.SessionDropdownName);
+
+            Assert.That(dropdown, Is.Not.Null);
+            Assert.That(dropdown.choices, Has.No.Member("SampleEditorSession"), "test fixture sessions must not appear in the session dropdown");
+            Assert.That(_controller.SessionTypes, Has.No.Member(typeof(SampleEditorSession)));
+        }
+
+        private static void FlattenNodes(IEnumerable<TreeViewItemData<SaveTreeNode>> items, List<SaveTreeNode> into)
+        {
+            foreach (TreeViewItemData<SaveTreeNode> item in items)
+            {
+                into.Add(item.data);
+                FlattenNodes(item.children, into);
+            }
+        }
+
+        private SaveTreeNode FindDocument(string displayNamePrefix)
+        {
+            List<SaveTreeNode> nodes = new List<SaveTreeNode>();
+            FlattenNodes(_panel.VisibleTreeItemsForTests, nodes);
+            foreach (SaveTreeNode node in nodes)
+            {
+                if (node.Kind == SaveTreeNodeKind.Document && node.DisplayName.StartsWith(displayNamePrefix, StringComparison.Ordinal))
+                    return node;
+            }
+
+            Assert.Fail($"No document node starting with '{displayNamePrefix}' in the tree.");
+            throw new InvalidOperationException("unreachable");
+        }
+
+        [Test]
+        public void Refresh_AfterRescan_DiscardsUnappliedEdits()
+        {
+            string saveRoot = SampleSaveMenu.Create(_root);
+            SelectSampleSession();
+            _panel.SetRootForTests(saveRoot);
+            SaveTreeNode node = FindDocument("SampleProfile");
+            _panel.SelectTreeNodeForTests(node);
+            _panel.SetViewModeForTests(json: true);
+
+            TextField jsonField = _rootElement.Q<TextField>(ViewerUI.JsonTextFieldName);
+            Button applyButton = _rootElement.Q<Button>(ViewerUI.ApplyButtonName);
+            _panel.SetJsonTextForTests(jsonField.value.Replace("hero", "unapplied-edit"));
+            Assert.That(applyButton.enabledSelf, Is.True);
+
+            _panel.RefreshForTests();
+
+            VisualElement detailContent = _rootElement.Q<VisualElement>(ViewerUI.DetailContentName);
+            Assert.That(detailContent.style.display.value, Is.EqualTo(DisplayStyle.Flex), "the document still exists, so its detail stays shown");
+            TextField reloadedField = _rootElement.Q<TextField>(ViewerUI.JsonTextFieldName);
+            Assert.That(reloadedField.value, Does.Contain("hero"), "the rescan reloads from disk, discarding the unapplied edit");
+            Assert.That(reloadedField.value, Does.Not.Contain("unapplied-edit"));
+            Assert.That(_rootElement.Q<Button>(ViewerUI.ApplyButtonName).enabledSelf, Is.False);
+
+            Directory.Delete(node.Location.Directory, recursive: true);
+            _panel.RefreshForTests();
+
+            Assert.That(detailContent.style.display.value, Is.EqualTo(DisplayStyle.None), "the document disappeared in the rescan, so the detail stays cleared");
+        }
+
+        [Test]
         public void BuildInto_EmptyRoot_TreeShowsOnlySavedFilesGroup()
         {
             Assert.That(VisibleNames(), Is.EqualTo(new[] { ViewerDisplayNames.SavedFilesLabel }));

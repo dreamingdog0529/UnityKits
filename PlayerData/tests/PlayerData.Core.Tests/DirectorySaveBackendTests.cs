@@ -271,6 +271,116 @@ public class DirectorySaveBackendTests
         Assert.That(logger.Entries[0].Exception, Is.Not.Null);
     }
 
+    [Test]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416", Justification = "The test returns early on Windows and only reaches File.SetUnixFileMode on Unix platforms.")]
+    public async Task WriteAsync_CleanupFailure_DoesNotFailWrite()
+    {
+        if (OperatingSystem.IsWindows())
+            Assert.Ignore("This test drives cleanup failure through Unix directory permissions.");
+
+        var backend = new DirectorySaveBackend(_directory);
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 1 } }));
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 2 } }));
+
+        var firstGeneration = Path.Combine(_directory, "generations", "gen-1");
+        Assert.That(Directory.Exists(firstGeneration), Is.True);
+        var lockedDirectories = new List<string>();
+        try
+        {
+            foreach (var directory in Directory.GetDirectories(firstGeneration, "*", SearchOption.AllDirectories))
+                lockedDirectories.Add(directory);
+            lockedDirectories.Add(firstGeneration);
+            foreach (var directory in lockedDirectories)
+                File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+
+            await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 3 } }));
+
+            var result = await backend.ReadAsync();
+            Assert.That(result!.Documents["doc"], Is.EqualTo(new byte[] { 3 }), "cleanup of the old generation fails, but the write itself must succeed");
+        }
+        finally
+        {
+            foreach (var directory in lockedDirectories)
+                File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        }
+    }
+
+    [Test]
+    public async Task WriteAsync_KeyWithSurrogatePair_RoundTripsAndEscapesUniquely()
+    {
+        var backend = new DirectorySaveBackend(_directory);
+        var documents = new Dictionary<string, byte[]>
+        {
+            ["🎮"] = new byte[] { 1 },
+            ["🎯"] = new byte[] { 2 },
+            ["🎮a"] = new byte[] { 3 },
+            ["🎮b"] = new byte[] { 4 },
+        };
+        await backend.WriteAsync(new SaveBundle(1, documents));
+
+        var paths = new HashSet<string>();
+        foreach (var key in documents.Keys)
+            paths.Add(DirectorySaveBackend.DocumentFilePath(_directory, key));
+        Assert.That(paths, Has.Count.EqualTo(documents.Count), "keys containing surrogate pairs must escape to a unique file name per key");
+
+        var result = await backend.ReadAsync();
+        Assert.That(result!.Documents.Count, Is.EqualTo(documents.Count));
+        foreach (var pair in documents)
+            Assert.That(result.Documents[pair.Key], Is.EqualTo(pair.Value));
+    }
+
+    [Test]
+    public async Task ReadAsync_ManifestWithOutOfRangeKeyLength_ThrowsInvalidDataException()
+    {
+        Directory.CreateDirectory(_directory);
+        var backend = new DirectorySaveBackend(_directory);
+        var manifestPath = Path.Combine(_directory, "manifest.bin");
+
+        var hugeLength = new byte[12];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(hugeLength.AsSpan(0, 4), 1);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(hugeLength.AsSpan(4, 4), 1);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(hugeLength.AsSpan(8, 4), int.MaxValue);
+        await File.WriteAllBytesAsync(manifestPath, hugeLength);
+        Assert.CatchAsync<IOException>(async () => await backend.ReadAsync(), "a key length beyond the remaining bytes must fail instead of reading past the buffer");
+
+        var negativeLength = new byte[12];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(negativeLength.AsSpan(0, 4), 1);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(negativeLength.AsSpan(4, 4), 1);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(negativeLength.AsSpan(8, 4), -1);
+        await File.WriteAllBytesAsync(manifestPath, negativeLength);
+        Assert.ThrowsAsync<InvalidDataException>(async () => await backend.ReadAsync());
+    }
+
+    [Test]
+    public async Task ReadAsync_OversizedManifestFile_ThrowsWithoutReadingWholeFile()
+    {
+        Directory.CreateDirectory(_directory);
+        using (var stream = new FileStream(Path.Combine(_directory, "manifest.bin"), FileMode.Create, FileAccess.Write))
+            stream.SetLength(16L * 1024 * 1024 + 1);
+
+        var backend = new DirectorySaveBackend(_directory);
+        Assert.ThrowsAsync<InvalidDataException>(async () => await backend.ReadAsync(), "a manifest past the size cap must be rejected from its length alone");
+    }
+
+    [Test]
+    public async Task WriteAsync_DoesNotRetainBundle_CallerReuseDoesNotCorruptSave()
+    {
+        var backend = new DirectorySaveBackend(_directory);
+        var payload = new byte[] { 1, 2, 3 };
+        var documents = new Dictionary<string, byte[]> { ["doc"] = payload, ["other"] = new byte[] { 9 } };
+        await backend.WriteAsync(new SaveBundle(1, documents));
+
+        payload[0] = 99;
+        documents["doc"] = new byte[] { 7, 7 };
+        documents["extra"] = new byte[] { 5 };
+        documents.Remove("other");
+
+        var result = await backend.ReadAsync();
+        Assert.That(result!.Documents.Count, Is.EqualTo(2), "later edits to the caller's dictionary must not leak into the save");
+        Assert.That(result.Documents["doc"], Is.EqualTo(new byte[] { 1, 2, 3 }), "later edits to the caller's array must not leak into the save");
+        Assert.That(result.Documents["other"], Is.EqualTo(new byte[] { 9 }));
+    }
+
     private sealed class CaptureLogger : ILogger<DirectorySaveBackend>
     {
         public readonly List<(LogLevel Level, string Message, Exception? Exception)> Entries = new();

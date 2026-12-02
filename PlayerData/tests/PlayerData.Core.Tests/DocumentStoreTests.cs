@@ -1,7 +1,12 @@
 using System;
+using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
+using MemoryPack;
 using NUnit.Framework;
 using PlayerData.Documents;
+using PlayerData.Persistence;
+using PlayerData.Sessions;
 
 namespace PlayerData.Core.Tests;
 
@@ -124,6 +129,56 @@ public class DocumentStoreTests
     }
 
     [Test]
+    public async Task MutatingValueInPlace_DoesNotMarkDirty()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var session = new SaveSession(new DirectorySaveBackend(directory));
+            var doc = session.AddDocument("mutable", () => new MutablePlayerData { Level = 1, Name = "New" });
+            doc.Update(current => new MutablePlayerData { Level = 2, Name = current.Name });
+            await session.CommitAsync();
+            Assert.That(session.IsDirty, Is.False);
+
+            var changes = 0;
+            doc.Changed += _ => changes++;
+            doc.Value.Level = 99;
+
+            Assert.That(doc.Value.Level, Is.EqualTo(99), "the in-place mutation itself is visible through Value");
+            Assert.That(changes, Is.EqualTo(0), "in-place mutation is not tracked as a change");
+            Assert.That(session.IsDirty, Is.False, "in-place mutation must not dirty the session");
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Test]
+    public void Update_UpdaterMayRunMultipleTimesUnderContention()
+    {
+        var store = new DocumentStore<SamplePlayerData>(() => new SamplePlayerData(1, "New"));
+        var updaterCalls = 0;
+        var interfered = false;
+
+        var result = store.Update(current =>
+        {
+            Interlocked.Increment(ref updaterCalls);
+            if (!interfered)
+            {
+                interfered = true;
+                store.Replace(new SamplePlayerData(10, "Interfering"));
+            }
+            return current with { Level = current.Level + 1 };
+        });
+
+        Assert.That(updaterCalls, Is.EqualTo(2), "a lost CAS race must re-run the updater against the newer value");
+        Assert.That(result.Level, Is.EqualTo(11));
+        Assert.That(store.Value.Level, Is.EqualTo(11));
+    }
+
+    [Test]
     public void Update_MultipleSubscribers_AllReceiveChange()
     {
         var store = new DocumentStore<SamplePlayerData>(() => new SamplePlayerData(1, "New"));
@@ -137,4 +192,14 @@ public class DocumentStoreTests
         Assert.That(a, Is.EqualTo(1));
         Assert.That(b, Is.EqualTo(1));
     }
+}
+
+[MemoryPackable(GenerateType.VersionTolerant)]
+public partial class MutablePlayerData
+{
+    [MemoryPackOrder(0)]
+    public int Level { get; set; }
+
+    [MemoryPackOrder(1)]
+    public string Name { get; set; } = string.Empty;
 }

@@ -17,6 +17,8 @@ public class SaveSessionTests
 {
     private static readonly bool[] _expected2 = new[] { true, false };
     private static readonly bool[] _expected = new[] { true };
+    private static readonly int[] _deliveredFirst = new[] { 1 };
+    private static readonly int[] _deliveredBoth = new[] { 1, 2 };
     private string _directory = null!;
 
     [SetUp]
@@ -303,6 +305,73 @@ public class SaveSessionTests
     }
 
     [Test]
+    public void SuppressNotifications_ConsecutiveUpsertsOfSameKey_CoalesceIntoOneChange()
+    {
+        var session = CreateSession(out _, out var items);
+        items.Upsert(new SampleItem("sword", 1));
+
+        var changes = new List<BagChange<string, SampleItem>>();
+        items.Changed += change => changes.Add(change);
+
+        using (session.SuppressNotifications())
+        {
+            items.Upsert(new SampleItem("sword", 2));
+            items.Upsert(new SampleItem("sword", 3));
+            items.Upsert(new SampleItem("sword", 4));
+            Assert.That(changes, Is.Empty);
+        }
+
+        Assert.That(changes, Has.Count.EqualTo(1));
+        Assert.That(changes[0].Kind, Is.EqualTo(PlayerDataChangeKind.Upserted));
+        Assert.That(changes[0].Previous, Is.EqualTo(new SampleItem("sword", 1)), "Previous is the value from before the first coalesced upsert");
+        Assert.That(changes[0].Value, Is.EqualTo(new SampleItem("sword", 4)), "Value is the latest coalesced upsert");
+    }
+
+    [Test]
+    public void SuppressNotifications_ChangeArrivingDuringFlush_IsDeferredToNextCycle()
+    {
+        var session = CreateSession(out _, out var items);
+        var delivered = new List<int>();
+        var flushStarted = new ManualResetEventSlim(false);
+        var releaseFlush = new ManualResetEventSlim(false);
+        items.Changed += change =>
+        {
+            lock (delivered)
+                delivered.Add(change.Value?.Count ?? -1);
+            if (change.Value is { Count: 1 })
+            {
+                flushStarted.Set();
+                releaseFlush.Wait(TimeSpan.FromSeconds(30));
+            }
+        };
+
+        var scope = session.SuppressNotifications();
+        items.Upsert(new SampleItem("sword", 1));
+        var flushTask = Task.Run(() => scope.Dispose());
+        try
+        {
+            Assert.That(flushStarted.Wait(TimeSpan.FromSeconds(30)), Is.True, "the first flush must start delivering");
+
+            var secondScope = session.SuppressNotifications();
+            items.Upsert(new SampleItem("sword", 2));
+            lock (delivered)
+                Assert.That(delivered, Is.EqualTo(_deliveredFirst), "a change arriving while a flush is in progress must not join that flush");
+
+            secondScope.Dispose();
+            lock (delivered)
+                Assert.That(delivered, Is.EqualTo(_deliveredBoth), "the deferred change is delivered by the next suppression cycle");
+        }
+        finally
+        {
+            releaseFlush.Set();
+            flushTask.GetAwaiter().GetResult();
+        }
+
+        lock (delivered)
+            Assert.That(delivered, Is.EqualTo(_deliveredBoth), "the deferred change must not be delivered twice");
+    }
+
+    [Test]
     public void SuppressNotifications_Nested_OnlyFlushesOnOuterDispose()
     {
         var session = CreateSession(out var player, out _);
@@ -465,6 +534,22 @@ public class SaveSessionTests
         Assert.That(result.Found, Is.True);
         Assert.That(result.FormatVersion, Is.EqualTo(1));
         Assert.That(player.Value, Is.EqualTo(new SamplePlayerData(9, "Legacy")));
+    }
+
+    [Test]
+    public async Task LoadAsync_MigrationMutatingInputBundleInPlace_IsApplied()
+    {
+        var backend = new DirectorySaveBackend(_directory);
+        await backend.WriteAsync(new SaveBundle(0, new Dictionary<string, byte[]> { ["legacy_player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(9, "Legacy")) }));
+
+        var migrations = new ISaveMigration[] { new InPlaceRenameDocumentMigration(fromVersion: 0, toVersion: 1, fromKey: "legacy_player", toKey: "player") };
+        var session = new SaveSession(backend, migrations);
+        var player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
+
+        var result = await session.LoadAsync();
+
+        Assert.That(result.Found, Is.True);
+        Assert.That(player.Value, Is.EqualTo(new SamplePlayerData(9, "Legacy")), "a migration that rewrites the input bundle's dictionary in place must have its result applied");
     }
 
     [Test]
@@ -671,6 +756,34 @@ public class SaveSessionTests
         }
     }
 
+    private sealed class InPlaceRenameDocumentMigration : ISaveMigration
+    {
+        private readonly string _fromKey;
+        private readonly string _toKey;
+
+        public InPlaceRenameDocumentMigration(int fromVersion, int toVersion, string fromKey, string toKey)
+        {
+            FromVersion = fromVersion;
+            ToVersion = toVersion;
+            _fromKey = fromKey;
+            _toKey = toKey;
+        }
+
+        public int FromVersion { get; }
+        public int ToVersion { get; }
+
+        public SaveBundle Migrate(SaveBundle bundle)
+        {
+            var documents = (Dictionary<string, byte[]>)bundle.Documents;
+            if (documents.TryGetValue(_fromKey, out var bytes))
+            {
+                documents.Remove(_fromKey);
+                documents[_toKey] = bytes;
+            }
+            return new SaveBundle(ToVersion, documents);
+        }
+    }
+
     private sealed class NullMigration : ISaveMigration
     {
         public NullMigration(int fromVersion, int toVersion)
@@ -738,6 +851,28 @@ public class SaveSessionTests
 
         Assert.ThrowsAsync<SaveValidationException>(async () => await session.CommitAsync());
         Assert.That(File.Exists(Path.Combine(_directory, "current.bin")), Is.False);
+    }
+
+    [Test]
+    public async Task CommitAsync_PersistentConflict_FailsInsteadOfWritingUnverifiedState()
+    {
+        var backend = new DirectorySaveBackend(_directory);
+        var session = new SaveSession(backend);
+        var doc = session.AddDocument("conflict", () => new ConflictInducingData { Value = 1 });
+        doc.Update(_ => new ConflictInducingData { Value = 2 });
+
+        ConflictInducingData.ValidateHook = () => doc.Update(current => new ConflictInducingData { Value = current.Value + 1 });
+        try
+        {
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await session.CommitAsync());
+        }
+        finally
+        {
+            ConflictInducingData.ValidateHook = null;
+        }
+
+        Assert.That(session.IsDirty, Is.True);
+        Assert.That(await backend.ReadAsync(), Is.Null, "a commit that could not verify its snapshot must not write anything");
     }
 
     [Test]
@@ -839,4 +974,15 @@ public class SaveSessionTests
             await _inner.WriteAsync(bundle, cancellationToken);
         }
     }
+}
+
+[MemoryPackable(GenerateType.VersionTolerant)]
+public partial class ConflictInducingData : IValidatable
+{
+    public static Action? ValidateHook { get; set; }
+
+    [MemoryPackOrder(0)]
+    public int Value { get; set; }
+
+    public void Validate() => ValidateHook?.Invoke();
 }

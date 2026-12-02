@@ -2,8 +2,10 @@ using System;
 using System.Collections.Concurrent;
 using System.Linq;
 using System.Reflection;
+using MemoryPack;
 using NUnit.Framework;
 using PlayerData.Documents;
+using PlayerData.Schema;
 
 namespace PlayerData.Unity.Editor.Tests
 {
@@ -71,6 +73,16 @@ namespace PlayerData.Unity.Editor.Tests
         }
 
         [Test]
+        public void Resolve_InheritedDocumentProperty_IsIgnored()
+        {
+            SessionSchema schema = SessionSchemaResolver.Resolve(typeof(SessionWithInheritedKeyCollection));
+
+            Assert.That(schema.Documents, Is.Empty, "a [PlayerDataKey] member inherited from a base document type must not count; only declared members are seen");
+            Assert.That(schema.Diagnostics, Has.Count.EqualTo(1));
+            Assert.That(schema.Diagnostics[0], Does.Contain("SampleInheritedKeyItem").And.Contain("0"));
+        }
+
+        [Test]
         public void Resolve_CollectionWithTwoKeyMembers_SkipsDocumentWithDiagnostic()
         {
             SessionSchema schema = SessionSchemaResolver.Resolve(typeof(SessionWithDoubleKeyedCollection));
@@ -124,4 +136,22 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(openAsync, Is.Not.Null, "generated OpenAsync missing");
         }
     }
+
+    [MemoryPackable(GenerateType.VersionTolerant)]
+    public partial class SampleKeyHolderBase
+    {
+        [PlayerDataKey]
+        [MemoryPackOrder(0)]
+        public string ItemId { get; set; } = string.Empty;
+    }
+
+    [MemoryPackable(GenerateType.VersionTolerant)]
+    public partial class SampleInheritedKeyItem : SampleKeyHolderBase
+    {
+        [MemoryPackOrder(1)]
+        public int Count { get; set; }
+    }
+
+    [PlayerDataCollection(typeof(SampleInheritedKeyItem))]
+    public sealed class SessionWithInheritedKeyCollection { }
 }

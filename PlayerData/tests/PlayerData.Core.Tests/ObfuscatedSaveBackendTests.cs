@@ -129,6 +129,24 @@ public class ObfuscatedSaveBackendTests
     }
 
     [Test]
+    public async Task WriteAsync_DoesNotMutateInputPayloads()
+    {
+        var first = MakePlaintext(100);
+        var second = MakePlaintext(33);
+        var firstCopy = (byte[])first.Clone();
+        var secondCopy = (byte[])second.Clone();
+        var backend = new ObfuscatedSaveBackend(new DirectorySaveBackend(_directory));
+
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["a"] = first, ["b"] = second }));
+
+        Assert.That(first, Is.EqualTo(firstCopy), "the write path must not rewrite the caller's input array");
+        Assert.That(second, Is.EqualTo(secondCopy), "the write path must not rewrite the caller's input array");
+        var result = await backend.ReadAsync();
+        Assert.That(result!.Documents["a"], Is.EqualTo(firstCopy));
+        Assert.That(result.Documents["b"], Is.EqualTo(secondCopy));
+    }
+
+    [Test]
     public async Task ChainedWithDirectory_SessionRoundTrip()
     {
         var backend = new ObfuscatedSaveBackend(new DirectorySaveBackend(_directory));

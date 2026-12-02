@@ -199,6 +199,26 @@ namespace PlayerData.Unity.Editor.Tests
         }
 
         [Test]
+        public void JsonEdit_FormattingOnlyChange_DoesNotEnableApply()
+        {
+            ShowSampleSaves();
+            _panel.SelectTreeNodeForTests(FindDocument("SampleProfile"));
+            _panel.SetViewModeForTests(json: true);
+            Assert.That(ApplyButton.enabledSelf, Is.False);
+            Assert.That(RevertButton.enabledSelf, Is.False);
+
+            string compact = Newtonsoft.Json.Linq.JObject.Parse(JsonField.value).ToString(Newtonsoft.Json.Formatting.None);
+            _panel.SetJsonTextForTests(compact);
+
+            Assert.That(ApplyButton.enabledSelf, Is.False, "a formatting-only difference must not count as an edit");
+            Assert.That(RevertButton.enabledSelf, Is.False);
+
+            _panel.SetJsonTextForTests("{ this is not json");
+            Assert.That(ApplyButton.enabledSelf, Is.True, "unparseable JSON counts as an unapplied edit");
+            Assert.That(RevertButton.enabledSelf, Is.True);
+        }
+
+        [Test]
         public void Refresh_KeepsSelectedDocumentShown()
         {
             ShowSampleSaves();

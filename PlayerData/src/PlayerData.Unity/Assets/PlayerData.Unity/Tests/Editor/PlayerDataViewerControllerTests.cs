@@ -44,6 +44,20 @@ namespace PlayerData.Unity.Editor.Tests
         private DateTime ManifestStampUtc() => File.GetLastWriteTimeUtc(Path.Combine(_saveRoot, "current.bin"));
 
         [Test]
+        public void SessionDropdown_ExcludesTestFixtureSessions()
+        {
+            PlayerDataViewerController controller = new PlayerDataViewerController();
+            controller.RefreshSessionTypes();
+
+            Assert.That(controller.SessionTypes, Has.No.Member(typeof(SampleEditorSession)), "sessions declared by test fixtures must not be offered in the viewer session dropdown");
+            foreach (Type type in controller.SessionTypes)
+            {
+                foreach (System.Reflection.AssemblyName reference in type.Assembly.GetReferencedAssemblies())
+                    Assert.That(reference.Name, Is.Not.EqualTo("nunit.framework").IgnoreCase, "any session type from a test assembly must be excluded");
+            }
+        }
+
+        [Test]
         public void ApplyJson_EditableDocument_PersistsNewValue()
         {
             string editedJson = ProfileJson().Replace("\"hero\"", "\"edited\"");

@@ -125,9 +125,48 @@ namespace PlayerData.Unity.Editor.Tests
         }
 
         [Test]
+        public void FromJson_DateLikeStringMember_RemainsString()
+        {
+            SampleProfile value = new SampleProfile
+            {
+                Name = "2026-07-17T00:00:00Z",
+                Level = 7,
+                Spawn = new SamplePosition { X = 1f, Y = 2f },
+            };
+            byte[] bytes = MemoryPackSerializer.Serialize(value);
+
+            string json = MemoryPackJsonConverter.ToJson(bytes, typeof(SampleProfile));
+            Assert.That(json, Does.Contain("\"2026-07-17T00:00:00Z\""), "a date-like string member must be written as a JSON string, unchanged");
+
+            byte[] roundTripped = MemoryPackJsonConverter.FromJson(json, typeof(SampleProfile));
+            Assert.That(roundTripped, Is.EqualTo(bytes));
+            Assert.That(MemoryPackSerializer.Deserialize<SampleProfile>(roundTripped)!.Name, Is.EqualTo("2026-07-17T00:00:00Z"));
+        }
+
+        [Test]
+        public void FromJson_InitializedMember_IsReplacedNotAppended()
+        {
+            byte[] bytes = MemoryPackJsonConverter.FromJson("{ \"Tags\": [\"from-json\"], \"Scores\": { \"real\": 2 } }", typeof(SampleWithInitializedMembers));
+
+            SampleWithInitializedMembers parsed = MemoryPackSerializer.Deserialize<SampleWithInitializedMembers>(bytes)!;
+            Assert.That(parsed.Tags, Is.EqualTo(new List<string> { "from-json" }), "JSON content replaces the initialized default instead of being appended to it");
+            Assert.That(parsed.Scores, Is.EqualTo(new Dictionary<string, int> { ["real"] = 2 }), "JSON content replaces the initialized default instead of being merged into it");
+        }
+
+        [Test]
         public void FromJson_UnknownPropertyName_Throws()
         {
             Assert.That(() => MemoryPackJsonConverter.FromJson("{ \"Hpp\": 5 }", typeof(SampleStats)), Throws.InstanceOf<JsonException>());
         }
+    }
+
+    [MemoryPackable(GenerateType.VersionTolerant)]
+    public partial class SampleWithInitializedMembers
+    {
+        [MemoryPackOrder(0)]
+        public List<string> Tags { get; set; } = new List<string> { "default-tag" };
+
+        [MemoryPackOrder(1)]
+        public Dictionary<string, int> Scores { get; set; } = new Dictionary<string, int> { ["default-score"] = 1 };
     }
 }

@@ -115,6 +115,28 @@ namespace PlayerData.Unity.Editor.Tests
         }
 
         [Test]
+        public void Build_NodeOutsideScannedRoot_ShowsFullPath()
+        {
+            string outsideRoot = Path.Combine(Path.GetTempPath(), "PlayerDataEditorTests", Guid.NewGuid().ToString("N"));
+            try
+            {
+                WriteSave(outsideRoot, DefaultDocuments());
+                LoadedSave? save = SaveDataStore.TryLoad(new SaveLocation(outsideRoot, null), _schema, out string? error);
+                Assert.That(save, Is.Not.Null, error);
+
+                IReadOnlyList<SaveTreeNode> groups = SaveTreeModel.Build(_root, new List<LoadedSave> { save! }, _noLiveSessions);
+
+                Assert.That(groups[0].Children, Has.Count.EqualTo(1));
+                Assert.That(groups[0].Children[0].DisplayName, Is.EqualTo(outsideRoot.Replace('\\', '/')), "a save outside the scanned root is shown by its full path so the mismatch is visible");
+            }
+            finally
+            {
+                if (Directory.Exists(outsideRoot))
+                    Directory.Delete(outsideRoot, recursive: true);
+            }
+        }
+
+        [Test]
         public void Build_RootItselfIsASave_UsesRootLabel()
         {
             WriteSave(_root, DefaultDocuments());

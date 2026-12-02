@@ -73,6 +73,39 @@ namespace PlayerData.Unity.Editor.Tests
             Assert.That(Row(model, "Numbers").Kind, Is.EqualTo(FieldEditorKind.ReadOnly));
         }
 
+        private sealed class DateLikeDoc
+        {
+            public string SavedAt { get; set; } = string.Empty;
+
+            public int Level { get; set; }
+        }
+
+        private sealed class UnbuildableEntity
+        {
+            public UnbuildableEntity(string itemId) => ItemId = itemId;
+
+            public string ItemId { get; set; }
+
+            public int Count { get; set; }
+        }
+
+        [Test]
+        public void Create_DateLikeStringMember_RemainsString()
+        {
+            const string json = "{ \"SavedAt\": \"2026-07-17T00:00:00Z\", \"Level\": 3 }";
+
+            FieldEditorModel model = FieldEditorModel.Create(json, typeof(DateLikeDoc));
+
+            FieldRow row = Row(model, "SavedAt");
+            Assert.That(row.Kind, Is.EqualTo(FieldEditorKind.Text), "a date-like string in a string member stays a text row, not a date");
+            Assert.That(row.DisplayValue, Is.EqualTo("2026-07-17T00:00:00Z"));
+            Assert.That((string)JObject.Parse(model.ToJson())["SavedAt"], Is.EqualTo("2026-07-17T00:00:00Z"));
+
+            DateLikeDoc parsed = (DateLikeDoc)MemoryPackJsonConverter.ObjectFromJson(model.ToJson(), typeof(DateLikeDoc));
+            Assert.That(parsed.SavedAt, Is.EqualTo("2026-07-17T00:00:00Z"));
+            Assert.That(parsed.Level, Is.EqualTo(3));
+        }
+
         [Test]
         public void Create_RecordWithNestedRecord_MapsNestedToReadOnly()
         {
@@ -398,6 +431,18 @@ namespace PlayerData.Unity.Editor.Tests
             editor.EntryViewForTests("potion").SetTextForTests("ItemId", "elixir");
             Assert.That(editor.HasDuplicateKeysForTests, Is.False);
             Assert.That(editor.HasInvalid, Is.False);
+        }
+
+        [Test]
+        public void CollectionEditor_UnbuildableEntity_AddButtonDisabled()
+        {
+            CollectionFieldsEditor editor = new CollectionFieldsEditor("{}", typeof(UnbuildableEntity), typeof(string));
+
+            Button addButton = editor.Root.Q<Button>(CollectionFieldsEditor.AddButtonName);
+            Assert.That(addButton, Is.Not.Null);
+            Assert.That(addButton.enabledSelf, Is.False, "an entity with no parameterless constructor cannot be created from the form, so adding is disabled");
+            Assert.That(addButton.tooltip, Does.Contain("Cannot create a default"));
+            Assert.That(editor.EntryKeysForTests.Count, Is.EqualTo(0), "entries can still only be added through the JSON tab for such entities");
         }
 
         [Test]

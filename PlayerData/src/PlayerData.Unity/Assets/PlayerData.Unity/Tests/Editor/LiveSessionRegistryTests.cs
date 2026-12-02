@@ -115,6 +115,40 @@ namespace PlayerData.Unity.Editor.Tests
         }
 
         [Test]
+        public void ExitingPlayMode_ClearsEntries()
+        {
+            using IDisposable token = LiveSessionRegistry.Register("main", _session);
+            Assert.That(LiveSessionRegistry.Entries.Count, Is.EqualTo(1));
+            int changesBefore = _changedCount;
+
+            RaisePlayModeStateChanged(UnityEditor.PlayModeStateChange.ExitingPlayMode);
+
+            Assert.That(LiveSessionRegistry.Entries, Is.Empty, "leaving play mode must drop every entry so stale entries cannot survive with domain reload disabled");
+            Assert.That(_changedCount, Is.EqualTo(changesBefore + 1));
+        }
+
+        private static void RaisePlayModeStateChanged(UnityEditor.PlayModeStateChange state)
+        {
+            bool raised = false;
+            foreach (System.Reflection.FieldInfo field in typeof(UnityEditor.EditorApplication).GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+            {
+                if (field.GetValue(null) is not Delegate handlers)
+                    continue;
+                foreach (Delegate handler in handlers.GetInvocationList())
+                {
+                    string declaringName = handler.Method.DeclaringType?.FullName ?? string.Empty;
+                    if (declaringName.Contains("LiveSessionRegistry"))
+                    {
+                        handler.DynamicInvoke(state);
+                        raised = true;
+                    }
+                }
+            }
+
+            Assert.That(raised, Is.True, "LiveSessionRegistry must subscribe to EditorApplication.playModeStateChanged.");
+        }
+
+        [Test]
         public void Register_NullSession_ThrowsArgumentNullException()
         {
             Assert.Throws<ArgumentNullException>(() => LiveSessionRegistry.Register("main", null));

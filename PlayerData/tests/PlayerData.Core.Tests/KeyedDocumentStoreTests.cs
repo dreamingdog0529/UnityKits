@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using MemoryPack;
 using NUnit.Framework;
 using PlayerData.Documents;
+using PlayerData.Persistence;
+using PlayerData.Sessions;
 
 namespace PlayerData.Core.Tests;
 
@@ -419,6 +423,170 @@ public class KeyedDocumentStoreTests
     }
 
     [Test]
+    public async Task MutatingRetrievedElementInPlace_DoesNotMarkDirty()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var session = new SaveSession(new DirectorySaveBackend(directory));
+            var bag = session.AddCollection<string, MutableItem>("items", item => item.ItemId);
+            bag.Upsert(new MutableItem { ItemId = "sword", Count = 1 });
+            await session.CommitAsync();
+            Assert.That(session.IsDirty, Is.False);
+
+            var changes = 0;
+            bag.Changed += _ => changes++;
+            Assert.That(bag.TryGet("sword", out var retrieved), Is.True);
+            retrieved.Count = 99;
+
+            Assert.That(bag.Get("sword").Count, Is.EqualTo(99), "the in-place mutation itself is visible through the bag");
+            Assert.That(changes, Is.EqualTo(0), "in-place mutation is not tracked as a change");
+            Assert.That(session.IsDirty, Is.False, "in-place mutation must not dirty the session");
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task EnumeratingSnapshot_DuringConcurrentWrites_DoesNotThrow()
+    {
+        var store = CreateStore();
+        for (var i = 0; i < 50; i++)
+            store.Upsert(new SampleItem("seed" + i, i));
+
+        using var cts = new CancellationTokenSource();
+        var writer = Task.Run(() =>
+        {
+            var i = 0;
+            while (!cts.IsCancellationRequested)
+            {
+                var key = "k" + (i % 500);
+                store.Upsert(new SampleItem(key, i));
+                i++;
+            }
+        });
+
+        try
+        {
+            for (var round = 0; round < 200; round++)
+            {
+                foreach (var pair in store.Snapshot)
+                {
+                    Assert.That(pair.Value, Is.Not.Null);
+                    Assert.That(pair.Value.ItemId, Is.EqualTo(pair.Key), "each key's value must be readable atomically while other threads write");
+                }
+            }
+        }
+        finally
+        {
+            cts.Cancel();
+            await writer;
+        }
+    }
+
+    [Test]
+    public void Upsert_WithState_UpdaterMayRunMultipleTimesUnderContention()
+    {
+        var store = CreateStore();
+        store.Upsert(new SampleItem("sword", 0));
+
+        const int threads = 8;
+        const int perThread = 2000;
+        var updaterCalls = 0;
+        using var start = new ManualResetEventSlim(false);
+        var tasks = new Task[threads];
+        for (var t = 0; t < threads; t++)
+        {
+            tasks[t] = Task.Run(() =>
+            {
+                start.Wait();
+                for (var i = 0; i < perThread; i++)
+                {
+                    store.TryUpdate(
+                        "sword",
+                        1,
+                        (amount, existing) =>
+                        {
+                            Interlocked.Increment(ref updaterCalls);
+                            return existing with { Count = existing.Count + amount };
+                        },
+                        out _
+                    );
+                }
+            });
+        }
+
+        start.Set();
+        Task.WaitAll(tasks);
+
+        Assert.That(store.Get("sword").Count, Is.EqualTo(threads * perThread), "no update may be lost even when updaters re-run");
+        Assert.That(updaterCalls, Is.GreaterThan(threads * perThread), "CAS contention must re-run the state-carrying updater at least once");
+
+        var factoryStore = CreateStore();
+        const int factoryThreads = 16;
+        var factoryCalls = 0;
+        var returned = new SampleItem[factoryThreads];
+        using var factoryStart = new ManualResetEventSlim(false);
+        var factoryTasks = new Task[factoryThreads];
+        for (var t = 0; t < factoryThreads; t++)
+        {
+            var index = t;
+            factoryTasks[t] = Task.Run(() =>
+            {
+                factoryStart.Wait();
+                returned[index] = factoryStore.GetOrAdd("potion", 7, (id, count) =>
+                {
+                    Interlocked.Increment(ref factoryCalls);
+                    Thread.Sleep(20);
+                    return new SampleItem(id, count);
+                });
+            });
+        }
+
+        factoryStart.Set();
+        Task.WaitAll(factoryTasks);
+
+        Assert.That(factoryCalls, Is.GreaterThan(1), "competing threads may each run the state-carrying factory before one value wins");
+        Assert.That(factoryStore.Count, Is.EqualTo(1));
+        var stored = factoryStore.Get("potion");
+        Assert.That(stored, Is.EqualTo(new SampleItem("potion", 7)));
+        foreach (var value in returned)
+            Assert.That(value, Is.SameAs(stored), "GetOrAdd must only ever return the value that was actually stored");
+    }
+
+    [Test]
+    public void Upsert_ConcurrentSameKey_StoreStateStaysExact()
+    {
+        var store = CreateStore();
+        store.Upsert(new SampleItem("sword", -1));
+
+        const int threads = 8;
+        const int perThread = 2000;
+        Parallel.For(0, threads, threadIndex =>
+        {
+            for (var i = 0; i < perThread; i++)
+                store.Upsert(new SampleItem("sword", threadIndex * perThread + i));
+        });
+
+        var writtenValues = new HashSet<int>();
+        for (var t = 0; t < threads; t++)
+        for (var i = 0; i < perThread; i++)
+            writtenValues.Add(t * perThread + i);
+
+        Assert.That(store.Count, Is.EqualTo(1));
+        Assert.That(store.Snapshot.Count, Is.EqualTo(1));
+        var final = store.Get("sword");
+        Assert.That(writtenValues, Does.Contain(final.Count), "the stored value must be exactly one of the written values, never a mix");
+
+        store.Upsert(new SampleItem("sword", -777));
+        Assert.That(store.Get("sword"), Is.EqualTo(new SampleItem("sword", -777)));
+        Assert.That(store.Count, Is.EqualTo(1));
+    }
+
+    [Test]
     public void Remove_RaisesChangedWithPreviousValue()
     {
         var store = CreateStore();
@@ -433,4 +601,14 @@ public class KeyedDocumentStoreTests
         Assert.That(captured.Value.Previous, Is.EqualTo(new SampleItem("sword", 4)));
         Assert.That(captured.Value.Value, Is.Null);
     }
+}
+
+[MemoryPackable(GenerateType.VersionTolerant)]
+public partial class MutableItem
+{
+    [MemoryPackOrder(0)]
+    public string ItemId { get; set; } = string.Empty;
+
+    [MemoryPackOrder(1)]
+    public int Count { get; set; }
 }

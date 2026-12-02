@@ -232,6 +232,69 @@ public class CompressedSaveBackendTests
     }
 
     [Test]
+    public async Task WriteAsync_DoesNotMutateInputPayloads()
+    {
+        var first = MakePlaintext(100);
+        var second = MakeCompressible(300);
+        var firstCopy = (byte[])first.Clone();
+        var secondCopy = (byte[])second.Clone();
+        var backend = new CompressedSaveBackend(new DirectorySaveBackend(_directory));
+
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["a"] = first, ["b"] = second }));
+
+        Assert.That(first, Is.EqualTo(firstCopy), "the write path must not rewrite the caller's input array");
+        Assert.That(second, Is.EqualTo(secondCopy), "the write path must not rewrite the caller's input array");
+        var result = await backend.ReadAsync();
+        Assert.That(result!.Documents["a"], Is.EqualTo(firstCopy));
+        Assert.That(result.Documents["b"], Is.EqualTo(secondCopy));
+    }
+
+    [Test]
+    public async Task WriteAsync_EmptyPayload_ProducesHeaderOnlyAndRoundTrips()
+    {
+        var backend = new CompressedSaveBackend(new DirectorySaveBackend(_directory));
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = Array.Empty<byte>() }));
+
+        var raw = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));
+        Assert.That(raw.Length, Is.EqualTo(5), "an empty plaintext compresses to the header alone");
+        Assert.That(raw[0], Is.EqualTo(0x01)); // FormatTag
+        Assert.That(System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan(1, 4)), Is.EqualTo(0u));
+
+        var result = await backend.ReadAsync();
+        Assert.That(result!.Documents["doc"], Is.EqualTo(Array.Empty<byte>()));
+    }
+
+    [Test]
+    public async Task ReadAsync_ZeroLengthPayloadWithDeflateBody_ThrowsInvalidDataException()
+    {
+        var inner = new DirectorySaveBackend(_directory);
+        var backend = new CompressedSaveBackend(inner);
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(32) }));
+
+        var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
+        var raw = await File.ReadAllBytesAsync(path);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(raw.AsSpan(1, 4), 0);
+        await File.WriteAllBytesAsync(path, raw);
+
+        Assert.ThrowsAsync<InvalidDataException>(async () => await backend.ReadAsync(), "a payload declaring length 0 but carrying a deflate body is corrupt");
+    }
+
+    [Test]
+    public async Task ReadAsync_TrailingBytesAfterDeflate_ThrowsInvalidDataException()
+    {
+        var inner = new DirectorySaveBackend(_directory);
+        var backend = new CompressedSaveBackend(inner);
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(64) }));
+
+        var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
+        var raw = await File.ReadAllBytesAsync(path);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(raw.AsSpan(1, 4), 32);
+        await File.WriteAllBytesAsync(path, raw);
+
+        Assert.ThrowsAsync<InvalidDataException>(async () => await backend.ReadAsync(), "a payload whose deflate body inflates past the declared length is corrupt");
+    }
+
+    [Test]
     public async Task FormatVersion_IsPreserved()
     {
         var backend = new CompressedSaveBackend(new DirectorySaveBackend(_directory));

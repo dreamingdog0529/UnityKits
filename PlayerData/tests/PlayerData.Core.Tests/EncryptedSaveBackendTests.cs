@@ -275,6 +275,52 @@ public class EncryptedSaveBackendTests
     }
 
     [Test]
+    public async Task ReadAsync_TamperedSalt_ThrowsSaveTamperDetectedException()
+    {
+        const string passphrase = "correct horse battery staple";
+        using (var writer = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), passphrase))
+            await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(32) }));
+
+        var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
+        var raw = await File.ReadAllBytesAsync(path);
+        Assert.That(raw[0], Is.EqualTo((byte)0x02));
+        raw[1] ^= 0xFF; // ソルトの最初のバイトをひっくり返します
+        await File.WriteAllBytesAsync(path, raw);
+
+        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), passphrase);
+        Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync(), "a rewritten salt changes the derived keys, so the MAC must fail");
+    }
+
+    [Test]
+    public async Task Protect_DirectCall_UsesPerDocumentSalt()
+    {
+        const string passphrase = "correct horse battery staple";
+        using var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), passphrase);
+        var plaintext = MakePlaintext(24);
+
+        var first = InvokeProtect(backend, 1, "doc", plaintext);
+        var second = InvokeProtect(backend, 1, "doc", plaintext);
+
+        Assert.That(first[0], Is.EqualTo((byte)0x02));
+        Assert.That(second[0], Is.EqualTo((byte)0x02));
+        Assert.That(first.AsSpan(1, 16).ToArray(), Is.Not.EqualTo(second.AsSpan(1, 16).ToArray()), "each direct Protect call must mint its own salt, unlike WriteAsync which shares one salt per bundle");
+
+        var roundtripDirectory = Path.Combine(_directory, "roundtrip");
+        var inner = new DirectorySaveBackend(roundtripDirectory);
+        await inner.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = first }));
+        using var reader = new EncryptedSaveBackend(new DirectorySaveBackend(roundtripDirectory), passphrase);
+        var result = await reader.ReadAsync();
+        Assert.That(result!.Documents["doc"], Is.EqualTo(plaintext));
+    }
+
+    private static byte[] InvokeProtect(EncryptedSaveBackend backend, int formatVersion, string documentKey, byte[] plaintext)
+    {
+        var method = typeof(EncryptedSaveBackend).GetMethod("Protect", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.That(method, Is.Not.Null, "EncryptedSaveBackend.Protect must exist for direct per-document protection");
+        return (byte[])method!.Invoke(backend, new object[] { formatVersion, documentKey, plaintext })!;
+    }
+
+    [Test]
     public async Task KeyConstructor_PayloadKeepsV1FormatTag()
     {
         var backend = new EncryptedSaveBackend(new DirectorySaveBackend(_directory), _key);
