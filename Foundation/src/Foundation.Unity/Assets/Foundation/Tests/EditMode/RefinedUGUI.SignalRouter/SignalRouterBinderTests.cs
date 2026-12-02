@@ -353,6 +353,25 @@ namespace RefinedUGUI.Tests
         }
 
         [Test]
+        public void ButtonControl_WhenInputBlockedFlips_CachedAvailabilityFollows()
+        {
+            var groupRoot = new GameObject("Group");
+            _roots.Add(groupRoot);
+            var group = groupRoot.AddComponent<RefinedGroup>();
+            var button = CreateButton();
+            button.transform.SetParent(groupRoot.transform, false);
+            using var binding = _binder.BindButton("ok-button", button);
+
+            Assert.IsTrue(Describe("ok-button").Interactable);
+
+            group.BlocksRaycasts = false;
+            Assert.IsFalse(Describe("ok-button").Interactable, "the cached descriptor follows a block flip without any interactable change");
+
+            group.BlocksRaycasts = true;
+            Assert.IsTrue(Describe("ok-button").Interactable);
+        }
+
+        [Test]
         public void DisposingABinding_UnregistersTheControl()
         {
             var button = CreateButton();

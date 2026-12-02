@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using R3;
 using UnityEngine;
 
 namespace RefinedUGUI.Tests
@@ -182,6 +183,42 @@ namespace RefinedUGUI.Tests
 
             Assert.AreEqual(new[] { true, false }, interactable.BlockedNotifications);
             Assert.IsEmpty(interactable.Notifications);
+        }
+
+        [Test]
+        public void InputBlockedState_EmitsCurrentValueThenEachFlipOnce()
+        {
+            var parent = CreateGroupParent();
+            var group = parent.GetComponent<RefinedGroup>();
+            var interactable = CreateInteractable(parent.transform);
+            interactable.InvokeAwake();
+
+            var seen = new List<bool>();
+            using var subscription = interactable.IsInputBlockedInHierarchyState.Subscribe(seen.Add);
+
+            Assert.AreEqual(new[] { false }, seen);
+
+            group.BlocksRaycasts = false;
+            Assert.AreEqual(new[] { false, true }, seen);
+
+            group.Interactable = false;
+            Assert.AreEqual(new[] { false, true }, seen, "an unrelated hierarchy change does not re-emit the blocked state");
+
+            group.BlocksRaycasts = true;
+            Assert.AreEqual(new[] { false, true, false }, seen);
+        }
+
+        [Test]
+        public void InputBlockedState_WhenBlockedAtAwake_EmitsTrueAsCurrentValue()
+        {
+            var parent = CreateGroupParent(blocksRaycasts: false);
+            var interactable = CreateInteractable(parent.transform);
+            interactable.InvokeAwake();
+
+            var seen = new List<bool>();
+            using var subscription = interactable.IsInputBlockedInHierarchyState.Subscribe(seen.Add);
+
+            Assert.AreEqual(new[] { true }, seen);
         }
 
         [Test]
