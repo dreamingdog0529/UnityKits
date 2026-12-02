@@ -14,11 +14,6 @@ using UnityEngine.SceneManagement;
 
 namespace SceneScope.Sandbox
 {
-    /// <summary>
-    /// PlayMode テスト（<c>SceneScope.Tests</c>）に要る、テスト専用シーンと Addressables への
-    /// 登録を、まとめて用意するエディタ専用の道具です。1回だけ実行する想定で、対象のパスに
-    /// ファイルがすでにある場合は、上書きせずに例外にします。
-    /// </summary>
     public static class SceneNavigationTestSetup
     {
         const string TestScenesFolder = "Assets/Tests/Scenes";
@@ -59,13 +54,6 @@ namespace SceneScope.Sandbox
 
         const string SampleScenePath = "Assets/Scenes/SampleScene.unity";
 
-        /// <summary>
-        /// サンドボックスの SampleScene に <see cref="TestLifetimeScope"/>（ライブラリの
-        /// SceneLifetimeScope を土台にしたもの）を置きます。PlayMode テストが、Navigator を
-        /// 通さずにサンプルシーンを直接再生してから、ISceneNavigator.TryEnterLoadedSceneAsync で
-        /// 取り込む流れを試すためです。何度実行しても大丈夫で、サンプルシーンにすでに
-        /// スコープがある場合は何もしません。
-        /// </summary>
         [MenuItem("SceneScope/Setup/Add Test Scope To Sample Scene")]
         public static void SetupSampleScene()
         {

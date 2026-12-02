@@ -62,8 +62,6 @@ namespace PlayerData.Unity.Demo
     [PlayerDataCollection(typeof(DemoItem), "Items")]
     public sealed partial class DemoSession { }
 
-    // ライブ編集のデモ。DemoScene を開いて Play し、
-    // Window > PlayerData > Data Viewer の Source で「Demo」を選ぶ。
     public sealed class LiveEditDemo : MonoBehaviour
     {
         DemoSession _session;
