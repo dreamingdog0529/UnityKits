@@ -1,10 +1,17 @@
 using System;
+using System.Collections.Generic;
+using UnityEngine;
 using UnityEngine.EventSystems;
 
 namespace RefinedUGUI
 {
-    public class Pressable : Interactable, IPointerDownHandler, IPointerUpHandler, IPointerEnterHandler, IPointerExitHandler
+    public class Pressable : Interactable, IPointerDownHandler, IPointerUpHandler, IPointerEnterHandler, IPointerExitHandler, ISelectHandler, IDeselectHandler, IMoveHandler, ISubmitHandler, ICancelHandler
     {
+        private static readonly List<Pressable> _focusCandidates = new();
+
+        [SerializeField]
+        private FocusNavigation _navigation;
+
         public event Action<PointerEventData> Pressed;
 
         public event Action<PointerEventData> Released;
@@ -17,11 +24,23 @@ namespace RefinedUGUI
 
         public event Action<bool> InteractableStateChanged;
 
+        public event Action<bool> FocusChanged;
+
+        public event Action<BaseEventData> Cancelled;
+
         public bool IsPressing { get; private set; }
 
         public bool IsEntering { get; private set; }
 
-        private bool AcceptsInput => IsInteractableInHierarchy && !IsInputBlockedInHierarchy;
+        public bool IsFocused { get; private set; }
+
+        public FocusNavigation Navigation
+        {
+            get => _navigation;
+            set => _navigation = value;
+        }
+
+        internal bool AcceptsInput => IsInteractableInHierarchy && !IsInputBlockedInHierarchy;
 
         private PointerEventData _lastEventData;
 
@@ -50,6 +69,16 @@ namespace RefinedUGUI
             Exited?.Invoke(eventData);
         }
 
+        protected virtual void OnFocusChanged(bool isFocused)
+        {
+            FocusChanged?.Invoke(isFocused);
+        }
+
+        protected virtual void OnCancelled(BaseEventData eventData)
+        {
+            Cancelled?.Invoke(eventData);
+        }
+
         public void PerformClick()
         {
             if (!AcceptsInput)
@@ -69,11 +98,7 @@ namespace RefinedUGUI
             if (!isInteractable)
             {
                 CancelPress();
-
-                if (EventSystem.current is { } eventSystem && eventSystem.currentSelectedGameObject == gameObject)
-                {
-                    eventSystem.SetSelectedGameObject(null);
-                }
+                ReleaseFocus();
             }
 
             InteractableStateChanged?.Invoke(isInteractable);
@@ -85,6 +110,7 @@ namespace RefinedUGUI
                 return;
 
             CancelPress();
+            ReleaseFocus();
 
             if (IsEntering)
             {
@@ -94,9 +120,22 @@ namespace RefinedUGUI
         }
 
 #pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
+        private void OnEnable()
+        {
+            if (!_focusCandidates.Contains(this))
+            {
+                _focusCandidates.Add(this);
+            }
+        }
+#pragma warning restore UNT0021
+
+#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
         private void OnDisable()
         {
+            _focusCandidates.Remove(this);
+
             CancelPress();
+            ReleaseFocus();
 
             if (IsEntering)
             {
@@ -113,6 +152,39 @@ namespace RefinedUGUI
 
             IsPressing = false;
             OnReleased(_lastEventData);
+        }
+
+        private void SetFocused(bool focused)
+        {
+            if (IsFocused == focused)
+                return;
+
+            IsFocused = focused;
+            OnFocusChanged(focused);
+        }
+
+        private void ReleaseFocus()
+        {
+            if (EventSystem.current is { } eventSystem && eventSystem.currentSelectedGameObject == gameObject)
+            {
+                eventSystem.SetSelectedGameObject(null);
+            }
+
+            SetFocused(false);
+        }
+
+        private Pressable FindNavigationTarget(MoveDirection direction)
+        {
+            switch (_navigation.Mode)
+            {
+                case FocusNavigationMode.None:
+                    return null;
+                case FocusNavigationMode.Explicit:
+                    var explicitTarget = _navigation.GetExplicit(direction);
+                    return explicitTarget != null && explicitTarget.AcceptsInput ? explicitTarget : null;
+                default:
+                    return FocusNavigationSearch.FindAutomatic(_focusCandidates, this, direction);
+            }
         }
 
         void IPointerDownHandler.OnPointerDown(PointerEventData eventData)
@@ -177,6 +249,50 @@ namespace RefinedUGUI
 
                 OnExited(eventData);
             }
+        }
+
+        void ISelectHandler.OnSelect(BaseEventData eventData)
+        {
+            if (!AcceptsInput)
+            {
+                ReleaseFocus();
+                return;
+            }
+
+            SetFocused(true);
+        }
+
+        void IDeselectHandler.OnDeselect(BaseEventData eventData)
+        {
+            SetFocused(false);
+        }
+
+        void IMoveHandler.OnMove(AxisEventData eventData)
+        {
+            if (!AcceptsInput)
+                return;
+
+            var target = FindNavigationTarget(eventData.moveDir);
+            if (target != null && EventSystem.current is { } eventSystem)
+            {
+                eventSystem.SetSelectedGameObject(target.gameObject);
+            }
+        }
+
+        void ISubmitHandler.OnSubmit(BaseEventData eventData)
+        {
+            if (!AcceptsInput)
+                return;
+
+            PerformClick();
+        }
+
+        void ICancelHandler.OnCancel(BaseEventData eventData)
+        {
+            if (!AcceptsInput)
+                return;
+
+            OnCancelled(eventData);
         }
     }
 }
