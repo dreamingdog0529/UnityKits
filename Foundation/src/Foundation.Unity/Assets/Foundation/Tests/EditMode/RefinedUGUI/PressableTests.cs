@@ -199,6 +199,38 @@ namespace RefinedUGUI.Tests
             Assert.AreEqual(new[] { "Entered", "Pressed", "Released", "Exited" }, _events);
         }
 
+        [Test]
+        public void PerformClick_FiresPressedReleasedClickedInOrder()
+        {
+            _pressable.PerformClick();
+
+            Assert.AreEqual(new[] { "Pressed", "Released", "Clicked" }, _events);
+            Assert.IsFalse(_pressable.IsPressing);
+            Assert.IsFalse(_pressable.IsEntering);
+        }
+
+        [Test]
+        public void PerformClick_IgnoredWhileNotInteractable()
+        {
+            _pressable.IsInteractable = false;
+
+            _pressable.PerformClick();
+
+            Assert.IsEmpty(_events);
+        }
+
+        [Test]
+        public void PerformClick_IgnoredWhenParentGroupBlocksRaycasts()
+        {
+            var group = CreateParentGroup();
+            var pressable = CreatePressableUnder(group);
+
+            group.BlocksRaycasts = false;
+            pressable.PerformClick();
+
+            Assert.IsEmpty(_events);
+        }
+
         private RefinedGroup CreateParentGroup()
         {
             var gameObject = new GameObject("Group");
