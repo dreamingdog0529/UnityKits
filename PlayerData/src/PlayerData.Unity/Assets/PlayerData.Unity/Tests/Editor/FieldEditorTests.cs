@@ -99,7 +99,7 @@ namespace PlayerData.Unity.Editor.Tests
             FieldRow row = Row(model, "SavedAt");
             Assert.That(row.Kind, Is.EqualTo(FieldEditorKind.Text), "a date-like string in a string member stays a text row, not a date");
             Assert.That(row.DisplayValue, Is.EqualTo("2026-07-17T00:00:00Z"));
-            Assert.That((string)JObject.Parse(model.ToJson())["SavedAt"], Is.EqualTo("2026-07-17T00:00:00Z"));
+            Assert.That(model.ToJson(), Does.Contain("\"SavedAt\": \"2026-07-17T00:00:00Z\""));
 
             DateLikeDoc parsed = (DateLikeDoc)MemoryPackJsonConverter.ObjectFromJson(model.ToJson(), typeof(DateLikeDoc));
             Assert.That(parsed.SavedAt, Is.EqualTo("2026-07-17T00:00:00Z"));

@@ -129,23 +129,82 @@ namespace PlayerData.Unity.Editor.Tests
 
         private static void RaisePlayModeStateChanged(UnityEditor.PlayModeStateChange state)
         {
+            System.Reflection.MethodInfo hook = typeof(LiveSessionRegistry).GetMethod("HookPlayModeCleanup", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(hook, Is.Not.Null, "LiveSessionRegistry must hook play-mode cleanup at load time.");
+            hook.Invoke(null, null);
+
             bool raised = false;
-            foreach (System.Reflection.FieldInfo field in typeof(UnityEditor.EditorApplication).GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+            foreach (Delegate handler in EnumeratePlayModeStateHandlers())
             {
-                if (field.GetValue(null) is not Delegate handlers)
-                    continue;
-                foreach (Delegate handler in handlers.GetInvocationList())
-                {
-                    string declaringName = handler.Method.DeclaringType?.FullName ?? string.Empty;
-                    if (declaringName.Contains("LiveSessionRegistry"))
-                    {
-                        handler.DynamicInvoke(state);
-                        raised = true;
-                    }
-                }
+                handler.DynamicInvoke(state);
+                raised = true;
             }
 
             Assert.That(raised, Is.True, "LiveSessionRegistry must subscribe to EditorApplication.playModeStateChanged.");
+        }
+
+        private static List<Delegate> EnumeratePlayModeStateHandlers()
+        {
+            var handlers = new List<Delegate>();
+            foreach (System.Reflection.FieldInfo field in typeof(UnityEditor.EditorApplication).GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+            {
+                object value;
+                try
+                {
+                    value = field.GetValue(null);
+                }
+                catch
+                {
+                    continue;
+                }
+
+                CollectRegistryHandlersDeep(value, handlers, 0);
+            }
+
+            return handlers;
+        }
+
+        private static void CollectRegistryHandlersDeep(object value, List<Delegate> handlers, int depth)
+        {
+            if (value == null || depth > 8)
+                return;
+
+            if (value is Delegate candidate)
+            {
+                foreach (Delegate handler in candidate.GetInvocationList())
+                {
+                    string declaringName = handler.Method.DeclaringType?.FullName ?? string.Empty;
+                    if (declaringName.Contains("LiveSessionRegistry"))
+                        handlers.Add(handler);
+                }
+
+                return;
+            }
+
+            if (value is System.Collections.IEnumerable collection)
+            {
+                foreach (object item in collection)
+                    CollectRegistryHandlersDeep(item, handlers, depth + 1);
+                return;
+            }
+
+            if (value.GetType().FullName?.StartsWith("UnityEditor.") == true)
+            {
+                foreach (System.Reflection.FieldInfo inner in value.GetType().GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+                {
+                    object innerValue;
+                    try
+                    {
+                        innerValue = inner.GetValue(value);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+
+                    CollectRegistryHandlersDeep(innerValue, handlers, depth + 1);
+                }
+            }
         }
 
         [Test]
