@@ -52,8 +52,6 @@ namespace UnityKits.Movement.Tests
             }
         }
 
-        // 下面が 1.5 の高さにある梁。立ったまま（高さ2）では通れず、
-        // しゃがむ（高さ1.25）と通れる。
         private void CreateLintel()
         {
             CreateBox(new Vector3(3f, 2f, 0f), new Vector3(4f, 1f, 12f));
@@ -112,7 +110,6 @@ namespace UnityKits.Movement.Tests
             crouched.Move(Vector2.right);
             yield return WaitSteps(150);
 
-            // 立ったままでは梁の手前で止まり、しゃがんだ方は下を通り抜ける。
             Assert.That(standing.transform.position.x, Is.LessThan(1f));
             Assert.That(crouched.transform.position.x, Is.GreaterThan(5.5f));
         }
@@ -133,12 +130,10 @@ namespace UnityKits.Movement.Tests
             Assert.That(motor.transform.position.x, Is.GreaterThan(1f));
             Assert.That(motor.transform.position.x, Is.LessThan(5f));
 
-            // 梁の下では立ち上がれない。
             motor.UnCrouch();
             yield return WaitSteps(2);
             Assert.That(CrouchOf(motor).IsCrouched, Is.True);
 
-            // 梁の外へ出れば立ち上がれる。
             motor.Move(Vector2.right);
             yield return WaitSteps(80);
             motor.Move(Vector2.zero);
@@ -168,11 +163,9 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(motor.RemoveAbility(crouch), Is.True);
 
-            // 取り外した時点で立ち姿勢の高さへ戻る。
             Assert.That(capsule.height, Is.EqualTo(2f).Within(0.01f));
             Assert.That(motor.GetAbility<CrouchAbility>(), Is.Null);
 
-            // 足元は動かず、接地も保たれる。
             yield return WaitSteps(2);
             var feetAfter = motor.transform.position.y - capsule.height / 2f;
             Assert.That(feetAfter, Is.EqualTo(feetBefore).Within(0.05f));

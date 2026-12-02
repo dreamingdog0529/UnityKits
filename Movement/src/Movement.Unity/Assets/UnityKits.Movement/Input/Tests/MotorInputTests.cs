@@ -25,10 +25,7 @@ namespace UnityKits.Movement.Input.Tests
             _keyboardState = new KeyboardState();
         }
 
-        // キーの状態イベントを直接積む。InputTestFixture の Press は、この
-        // バッチ実行環境ではイベントが届かないことがあるため使わない。
-        // 時刻は単調増加に保つ：直前のイベント以下の時刻だと、順序が逆転したと
-        // みなされて捨てられてしまうため。
+        // InputTestFixture の Press は使わない。このバッチ実行環境ではイベントが届かないことがあるため、キーの状態イベントを直接積む。時刻は単調増加に保つ。直前のイベント以下の時刻だと順序が逆転したとみなされて捨てられるため
         private void SetKey(Key key, bool pressed)
         {
             _keyboardState.Set(key, pressed);
@@ -62,7 +59,6 @@ namespace UnityKits.Movement.Input.Tests
             var floorCollider = floor.AddComponent<BoxCollider>();
             floorCollider.size = new Vector3(40f, 1f, 40f);
 
-            // InputActionReference はアセットに属するアクションからしか作れない。
             _asset = ScriptableObject.CreateInstance<InputActionAsset>();
             var map = _asset.AddActionMap("gameplay");
             var move = map.AddAction("move", InputActionType.Value);
@@ -128,12 +124,9 @@ namespace UnityKits.Movement.Input.Tests
             SetKey(Key.C, false);
             Assert.That(MotorCrouch().IsCrouched, Is.True);
 
-            // 解放が入力側に届いてから押し直す。届く前に次の押下を積むと、
-            // まとめて処理されて押下が消えることがある。
             yield return WaitUntil(() => !_crouchAction.IsPressed());
 
-            // このバッチ実行環境では合成イベントがまれに届かないため、
-            // 2回目の押下は届くまで上限付きで押し直す。
+            // このバッチ実行環境では合成イベントがまれに届かないため、2回目の押下は届くまで上限付きで押し直す
             for (var attempt = 0; attempt < 5 && MotorCrouch().IsCrouched; attempt++)
             {
                 yield return null;
@@ -153,9 +146,7 @@ namespace UnityKits.Movement.Input.Tests
 
         private CrouchAbility MotorCrouch() => _motor.GetAbility<CrouchAbility>();
 
-        // 条件が満たされるまで実時間で待つ。このバッチ実行環境ではフレームと
-        // 物理ステップの進み方がばらばらで、どちらか一方の回数で待つと
-        // 配送や適用を取りこぼすため、締め切りは実時間で取る。
+        // 締め切りは実時間で取る。このバッチ実行環境ではフレームと物理ステップの進み方がばらばらで、どちらか一方の回数で待つと配送や適用を取りこぼすため
         private static IEnumerator WaitUntil(System.Func<bool> condition, float timeoutSeconds = 10f)
         {
             var deadline = Time.realtimeSinceStartup + timeoutSeconds;

@@ -2,9 +2,7 @@ using UnityEngine;
 
 namespace UnityKits.Movement.NavMesh
 {
-    // NavMesh の経路の角を順にたどるだけの記録係。距離はすべて平面（XZ）で測る。
-    // 角はメッシュ表面の高さにあり、モーターの位置はカプセル中心で約1m上にあるため、
-    // 高さの差を距離に混ぜると到達判定がずれる。
+    // 距離はすべて平面で測る。角はメッシュ表面の高さにありモーターの位置はカプセル中心で上にあるため、高さの差を距離に混ぜると到達判定がずれる
     internal sealed class PathFollower
     {
         private Vector3[] _corners = new Vector3[0];
@@ -14,7 +12,6 @@ namespace UnityKits.Movement.NavMesh
 
         public Vector3 CurrentCorner => HasPath ? _corners[_index] : Vector3.zero;
 
-        // 現在の角へ向かう区間の始点。先頭の角ではその角自身。
         public Vector3 SegmentStart => _index > 0 && HasPath ? _corners[_index - 1] : CurrentCorner;
 
         public void SetPath(Vector3[] corners)
@@ -29,8 +26,6 @@ namespace UnityKits.Movement.NavMesh
             _index = 0;
         }
 
-        // 中間の角は cornerReachDistance 以内なら通過したことにする。
-        // 最後の角は stoppingDistance 以内で到着とする。到着したら true。
         public bool Advance(Vector3 position, float cornerReachDistance, float stoppingDistance)
         {
             while (_index < _corners.Length - 1 && PlanarDistance(position, _corners[_index]) <= cornerReachDistance)

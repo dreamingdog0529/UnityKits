@@ -122,7 +122,6 @@ namespace UnityKits.Movement.Tests
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitUntilGrounded(motor, 50);
 
-            // 1秒間、毎ステップ力をかけ続ける。
             var speedAt02 = 0f;
             for (var i = 0; i < 50; i++)
             {

@@ -3,14 +3,10 @@ using UnityEngine;
 
 namespace UnityKits.Movement
 {
-    // Unity 標準の物理（PhysX）バックエンド。Physics.* の呼び出しをそのまま移したもので、
-    // フィルタと結果の切り捨て位置も従来どおりに保つ。
     internal sealed class PhysXMovementBackend : IMovementBackend
     {
-        // 呼び出し側のバッファ長に合わせた作業領域の大きさ。探査は 8、移動は 16。
         private const int SmallBufferSize = 8;
 
-        // 開始時点で重なっているヒットとみなす距離（ソルバー側の判定と同じ値）。
         private const float InitialOverlapDistance = 0.0001f;
         private const int LargeBufferSize = 16;
 
@@ -31,9 +27,7 @@ namespace UnityKits.Movement
         {
             var written = 0;
 
-            // 開始時点でめり込んでいる相手があれば、その分離方向を距離0の
-            // ヒットとして先に置く。掃引だけでは法線が進行方向の逆向きになり、
-            // 分離方向として信用できないため（Box3D 側の平面合成と同じ扱い）。
+            // 開始時点でめり込んでいる相手は分離方向を距離0のヒットとして先に置く。掃引だけでは法線が進行方向の逆向きになり、分離方向として信用できないため
             if (hits.Length > 0 && TryComputePenetrationHit(top, bottom, radius, settings, out var penetrationHit))
             {
                 hits[written++] = penetrationHit;
@@ -44,13 +38,7 @@ namespace UnityKits.Movement
             return Convert(raw, count, hits, written, written > 0);
         }
 
-        // 開始姿勢で重なっている相手のうち、めり込みが最も深いものについて
-        // 真の分離方向を持つヒットを作る。対応する形状が無い相手（地形など）
-        // では ComputePenetration が失敗し、その場合は合成しない。
-        // 自己形状には実物のコライダーを使うため、キャスト形状（半径と
-        // 全高が SkinWidth ぶん小さい）より一回り大きい形状で計算する近似に
-        // なる。使うのは分離方向だけであり、方向の差は角・縁でも
-        // SkinWidth 相当に収まる（段差テストで担保）。
+        // 使うのは分離方向だけである。自己形状には実物のコライダーを使うため、計算はキャスト形状より一回り大きい形状での近似になる
         private bool TryComputePenetrationHit(Vector3 top, Vector3 bottom, float radius, MotorSettings settings, out MotorHit hit)
         {
             hit = default;
@@ -122,7 +110,6 @@ namespace UnityKits.Movement
             return written;
         }
 
-        // PhysX では自前の CapsuleCollider がそのまま存在になる。
         public void AttachPresence(Vector3 position, float radius, float capsuleHeight) { }
 
         public void UpdatePresence(Vector3 position, float capsuleHeight) { }
@@ -134,8 +121,6 @@ namespace UnityKits.Movement
             return destinationLength <= SmallBufferSize ? _rawSmall : _rawLarge;
         }
 
-        // 生のヒットを、自分と無効化中の相手を除いてから中立な形へ移す。
-        // 原寸での頭打ちは生の問い合わせ側で済んでいて、ここでは変換だけを行う。
         private int Convert(RaycastHit[] raw, int count, MotorHit[] hits, int offset, bool skipInitialOverlap)
         {
             var written = offset;
@@ -147,8 +132,7 @@ namespace UnityKits.Movement
                     continue;
                 }
 
-                // めり込みの合成ヒットがある場合、掃引側の距離0ヒットは
-                // 法線が信用できないので捨てる。
+                // めり込みの合成ヒットがある場合、掃引側の距離0ヒットは法線が信用できないため捨てる
                 if (skipInitialOverlap && hit.distance <= InitialOverlapDistance)
                 {
                     continue;
@@ -172,7 +156,6 @@ namespace UnityKits.Movement
         }
     }
 
-    // PhysX の面。Unity のコライダーと、その剛体への操作をまとめる。
     internal sealed class PhysXSurface : IMotorSurface
     {
         private readonly Collider _collider;
@@ -186,8 +169,7 @@ namespace UnityKits.Movement
 
         public Collider Collider => _collider;
 
-        // 毎回解決する。モーターが後から付いた場合にも追随するため、
-        // 最初の解決結果を抱え込まない。
+        // 解決結果は抱え込まず毎回解決する。モーターが後から付いた場合にも追随するため
         public CharacterMotor OtherMotor => _collider != null ? _collider.GetComponent<CharacterMotor>() : null;
 
         public float GetSlopeLimitDegrees(MotorSettings settings)
@@ -242,7 +224,6 @@ namespace UnityKits.Movement
         }
     }
 
-    // PhysX の台。Rigidbody の姿勢だけを見る。
     internal sealed class PhysXPlatformBody : IPlatformBody
     {
         private readonly Rigidbody _body;

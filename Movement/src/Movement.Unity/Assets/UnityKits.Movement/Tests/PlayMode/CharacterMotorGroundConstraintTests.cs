@@ -10,7 +10,6 @@ namespace UnityKits.Movement.Tests
     {
         private readonly List<GameObject> _created = new List<GameObject>();
 
-        // テスト用のプラットフォーム駆動。FixedUpdate で剛体を等速移動させる。
         [RequireComponent(typeof(Rigidbody))]
         private sealed class PlatformDriver : MonoBehaviour
         {
@@ -102,7 +101,6 @@ namespace UnityKits.Movement.Tests
                 }
             }
 
-            // 吸着が切れているので、縁を過ぎたら下段の高さまで落ちる。
             Assert.That(motor.transform.position.x, Is.GreaterThan(2f));
             Assert.That(minYAfterEdge, Is.LessThan(0.75f));
 
@@ -126,7 +124,6 @@ namespace UnityKits.Movement.Tests
             yield return new WaitForFixedUpdate();
             Assert.That(motor.IsGrounded, Is.False);
 
-            // 物理的には床に乗っているので、沈みはしない。
             var y = motor.transform.position.y;
             yield return WaitSteps(10);
             Assert.That(motor.transform.position.y, Is.EqualTo(y).Within(0.02f));
@@ -163,7 +160,6 @@ namespace UnityKits.Movement.Tests
 
             motor.ClearGround();
 
-            // 台は動き続けるが、離脱の速度継承は起きない。
             for (var i = 0; i < 20; i++)
             {
                 yield return new WaitForFixedUpdate();

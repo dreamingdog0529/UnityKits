@@ -12,7 +12,6 @@ namespace UnityKits.Movement.Tests
     {
         private readonly List<GameObject> _created = new List<GameObject>();
 
-        // 呼び出し回数を数え、ステップごとに固定の変位を足すだけの観察用アビリティ。
         private sealed class ProbeAbility : MovementAbility
         {
             public int AttachCount;
@@ -79,7 +78,6 @@ namespace UnityKits.Movement.Tests
 
         private sealed class OtherAbility : MovementAbility { }
 
-        // テレポートの知らせの中で、指定したアビリティを取り外す観察用アビリティ。
         private sealed class RemovingProbeAbility : MovementAbility
         {
             public readonly List<MovementAbility> ToRemove = new List<MovementAbility>();
@@ -96,7 +94,6 @@ namespace UnityKits.Movement.Tests
             }
         }
 
-        // 固定の速度を返し続ける、速度の所有を望むアビリティ。
         private sealed class ConstantVelocityAbility : MovementAbility
         {
             private readonly int _priority;
@@ -230,7 +227,6 @@ namespace UnityKits.Movement.Tests
             Assert.That(probe.Motor, Is.SameAs(motor));
             Assert.That(probe.StepStartCount, Is.GreaterThan(0));
 
-            // 標準のアビリティ3つも、事前登録と並んで揃っている。
             Assert.That(motor.GetAbility<LocomotionAbility>(), Is.Not.Null);
             Assert.That(motor.GetAbility<JumpAbility>(), Is.Not.Null);
             Assert.That(motor.GetAbility<CrouchAbility>(), Is.Not.Null);
@@ -346,7 +342,6 @@ namespace UnityKits.Movement.Tests
             control.Jump();
             yield return WaitSteps(2);
 
-            // 対照側は跳び、外した側は張り付きのまま地面に残る。
             Assert.That(control.Velocity.y, Is.GreaterThan(3f));
             Assert.That(motor.Velocity.y, Is.LessThan(1f));
 
@@ -412,7 +407,6 @@ namespace UnityKits.Movement.Tests
             motor.Move(Vector2.up);
             yield return WaitSteps(20);
 
-            // 速度を決める者がいなければ、入力があっても速度は育たず、その場に残る。
             Assert.That((motor.transform.position - start).magnitude, Is.LessThan(0.05f));
             Assert.That(motor.IsGrounded, Is.True);
             var planar = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
@@ -427,7 +421,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.True);
 
-            // 予約を作ってから付け直す。前の登録の予約は持ち越されない。
             motor.Jump();
             var old = motor.GetAbility<JumpAbility>();
             Assert.That(motor.RemoveAbility(old), Is.True);
@@ -438,7 +431,6 @@ namespace UnityKits.Movement.Tests
             Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
 
-            // 接地したまま付け直しても、回数はその場で戻っている。
             Assert.That(fresh.RemainingJumps, Is.EqualTo(2));
 
             motor.Jump();
@@ -481,7 +473,6 @@ namespace UnityKits.Movement.Tests
             motor.Launch(new Vector3(0f, 3f, 0f));
             yield return WaitSteps(1);
 
-            // 差し替えの印は、速度決定だけでなく変位とステップ終了のフックにも届く。
             Assert.That(probe.StepStartOverride.Count, Is.EqualTo(1));
             Assert.That(probe.StepStartOverride[0], Is.False);
             Assert.That(probe.DisplacementOverride[0], Is.True);
@@ -517,12 +508,10 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(motor.IsGrounded, Is.True);
 
-            // 着地したステップの終了フックでは、ステップに入った時点の接地（false）が見える。
             var landingIndex = probe.StepEndMotorGrounded.IndexOf(true);
             Assert.That(landingIndex, Is.GreaterThanOrEqualTo(0));
             Assert.That(probe.StepEndGrounded[landingIndex], Is.False);
 
-            // 跳んで離れるステップでは逆になる。
             probe.StepEndGrounded.Clear();
             probe.StepEndMotorGrounded.Clear();
             motor.Jump();
@@ -552,7 +541,6 @@ namespace UnityKits.Movement.Tests
             Assert.That(motorA.GetAbility<ProbeAbility>(), Is.SameAs(probe));
             Assert.That(motorB.GetAbility<ProbeAbility>(), Is.Null);
 
-            // 外せば別のモーターへ付け直せる。
             Assert.That(motorA.RemoveAbility(probe), Is.True);
             Assert.That(motorB.AddAbility(probe), Is.True);
             Assert.That(probe.Motor, Is.SameAs(motorB));
@@ -573,7 +561,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(2);
             Assert.That(motor.IsGrounded, Is.False);
 
-            // 空中で無効化し、そのまま着地する。接地の通知は届かない。
             var jump = motor.GetAbility<JumpAbility>();
             jump.IsEnabled = false;
             for (var i = 0; i < 200 && !motor.IsGrounded; i++)
@@ -583,7 +570,6 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(motor.IsGrounded, Is.True);
 
-            // 有効化した時点で、今の接地状態に合わせて回数が戻る。
             jump.IsEnabled = true;
             Assert.That(jump.RemainingJumps, Is.EqualTo(1));
 
@@ -605,7 +591,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.True);
 
-            // 接地中に無効化してから歩いて落ちる。離れた通知は届かない。
             var jump = motor.GetAbility<JumpAbility>();
             jump.IsEnabled = false;
             motor.Move(Vector2.up);
@@ -617,7 +602,6 @@ namespace UnityKits.Movement.Tests
             Assert.That(motor.IsGrounded, Is.False);
             motor.Move(Vector2.zero);
 
-            // 空中で有効化したら、そこからコヨーテの猶予が数えられ、過ぎれば跳べない。
             jump.IsEnabled = true;
             yield return WaitSteps(20);
             motor.Jump();
@@ -640,7 +624,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(2);
             Assert.That(motor.IsGrounded, Is.False);
 
-            // 空中で上限を増やす。次の接地で反映される。
             motor.Settings.Jump.MaxJumps = 2;
             for (var i = 0; i < 200 && !motor.IsGrounded; i++)
             {
@@ -671,7 +654,6 @@ namespace UnityKits.Movement.Tests
             Assert.That(motor.AddAbility(derived), Is.True);
             Assert.That(motor.GetAbility<LocomotionAbility>(), Is.SameAs(derived));
 
-            // 通常移動もジャンプの受け付けも、派生した所有者のままで効く。
             motor.Move(Vector2.up);
             yield return WaitSteps(10);
             Assert.That(motor.transform.position.z, Is.GreaterThan(0.2f));
@@ -698,7 +680,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(2);
             Assert.That(motor.IsGrounded, Is.False);
 
-            // 空中で押して先行入力を残し、その状態で付け直す。
             motor.Jump();
             var old = motor.GetAbility<JumpAbility>();
             Assert.That(motor.RemoveAbility(old), Is.True);
@@ -709,7 +690,6 @@ namespace UnityKits.Movement.Tests
                 yield return new WaitForFixedUpdate();
             }
 
-            // 前の登録の先行入力は持ち越されず、着地しても跳ばない。
             yield return WaitSteps(5);
             Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.Velocity.y, Is.LessThan(1f));
@@ -724,8 +704,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.True);
 
-            // 有効なうちに予約し、無効化してからテレポートする。予約の取り消しは
-            // 無効かどうかに関わらず届くので、再有効化しても跳ばない。
             motor.Jump();
             var jump = motor.GetAbility<JumpAbility>();
             jump.IsEnabled = false;
@@ -752,8 +730,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.True);
 
-            // Launch で離れる。歩いて落ちたわけではないのでコヨーテは仕掛からず、
-            // 地上ジャンプの分は、窓より長く空中にいても失効しない。
             motor.Launch(new Vector3(0f, 8f, 0f));
             yield return WaitSteps(20);
             Assert.That(motor.IsGrounded, Is.False);
@@ -777,8 +753,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.True);
 
-            // 上向きの力積で離れる。Launch と同じくジャンプ扱いの離脱なので、
-            // 地上ジャンプの分は失効しない。
             motor.AddImpulse(new Vector3(0f, 8f, 0f));
             yield return WaitSteps(20);
             Assert.That(motor.IsGrounded, Is.False);
@@ -802,16 +776,12 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.True);
 
-            // 接地中に無効化してから Launch で離れる。引き離しの知らせは
-            // 無効なアビリティへ届かない。
             var jump = motor.GetAbility<JumpAbility>();
             jump.IsEnabled = false;
             motor.Launch(new Vector3(0f, 8f, 0f));
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.False);
 
-            // 空中で有効化したら、歩いて落ちたのと同じ扱いでコヨーテが数えられ、
-            // 窓を過ぎれば地上ジャンプは失効する。
             jump.IsEnabled = true;
             yield return WaitSteps(20);
             Assert.That(jump.RemainingJumps, Is.EqualTo(0));
@@ -834,7 +804,6 @@ namespace UnityKits.Movement.Tests
             motor.AddAbility(disabledProbe);
             disabledProbe.IsEnabled = false;
 
-            // テレポートの知らせは、任意のアビリティへ、有効かどうかに関わらず届く。
             motor.Teleport(new Vector3(5f, 1f, 0f));
             yield return WaitSteps(3);
 
@@ -856,7 +825,6 @@ namespace UnityKits.Movement.Tests
             motor.AddAbility(disabledProbe);
             disabledProbe.IsEnabled = false;
 
-            // 引き離しの知らせは、有効なアビリティへだけ届く（Launch の経路）。
             motor.Launch(new Vector3(0f, 8f, 0f));
             yield return WaitSteps(3);
             Assert.That(enabledProbe.ImpulseDepartureCount, Is.EqualTo(1));
@@ -869,7 +837,6 @@ namespace UnityKits.Movement.Tests
 
             yield return WaitSteps(3);
 
-            // 力積の経路でも同じ。
             motor.AddImpulse(new Vector3(0f, 8f, 0f));
             yield return WaitSteps(3);
             Assert.That(enabledProbe.ImpulseDepartureCount, Is.EqualTo(2));
@@ -887,7 +854,6 @@ namespace UnityKits.Movement.Tests
             var probe = new ProbeAbility();
             motor.AddAbility(probe);
 
-            // SetVelocity はジャンプ扱いの差し替えではないので、知らせは届かない。
             motor.SetVelocity(new Vector3(0f, 5f, 0f));
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.False);
@@ -910,8 +876,6 @@ namespace UnityKits.Movement.Tests
             remover.ToRemove.Add(remover);
             remover.ToRemove.Add(victim);
 
-            // 届ける相手は呼び出し時点の登録で固定される。配送の途中で
-            // 外れた相手には届かず、後の相手には通常どおり届く。
             motor.Teleport(new Vector3(5f, 1f, 0f));
             yield return WaitSteps(3);
 

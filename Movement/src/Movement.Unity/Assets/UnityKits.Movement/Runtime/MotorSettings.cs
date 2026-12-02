@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace UnityKits.Movement
 {
-    // 通常移動（歩行・走行）の調整値。
     [Serializable]
     public sealed class LocomotionSettings
     {
@@ -15,7 +14,6 @@ namespace UnityKits.Movement
         public float AirFriction = 0f;
     }
 
-    // ジャンプの調整値。
     [Serializable]
     public sealed class JumpSettings
     {
@@ -26,7 +24,6 @@ namespace UnityKits.Movement
         public float JumpBufferTime = 0f;
     }
 
-    // しゃがみの調整値。
     [Serializable]
     public sealed class CrouchSettings
     {
@@ -34,8 +31,6 @@ namespace UnityKits.Movement
         public float CrouchSpeed = 3f;
     }
 
-    // キャラクター移動の調整値。
-    // 振る舞いごとの値は Locomotion / Jump / Crouch に分かれている。
     [Serializable]
     public sealed class MotorSettings
     {

@@ -73,8 +73,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(60);
 
             Assert.That(motor.transform.position.x, Is.LessThan(0.8f));
-            // 接地判定は落下中にも先行して立つため、着地が落ち着くまで待つ。
-            // 角に引っかかってから滑り落ちる場合もあるので、少し長めに取る。
             for (var settle = 0; settle < 40; settle++)
             {
                 yield return new WaitForFixedUpdate();
@@ -138,7 +136,6 @@ namespace UnityKits.Movement.Tests
             Assert.That(wentAirborne, Is.True);
             Assert.That(landed, Is.True);
 
-            // 接地判定は落下中にも先行して立つため、着地が落ち着くまで待つ。
             yield return WaitSteps(15);
 
             Assert.That(motor.transform.position.y, Is.EqualTo(0.4f).Within(0.05f));
@@ -152,9 +149,6 @@ namespace UnityKits.Movement.Tests
             var motor = CreateMotor(new Vector3(0.3f, 2f, 0f));
             motor.Move(Vector2.right);
 
-            // 落下中に段差登りが発動すると、1ステップで段差の高さぶん跳ね上がる。
-            // 角に触れながらの漸進的な移動（1ステップで最大でも移動量ぶん）と
-            // 区別するため、単一ステップの上昇量を見る。
             var previousY = motor.transform.position.y;
             var maxStepRise = 0f;
             for (var i = 0; i < 90; i++)
@@ -167,7 +161,6 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(maxStepRise, Is.LessThanOrEqualTo(0.1f));
 
-            // 最終的には基部か天面のどちらかで接地して静止する。
             motor.Move(Vector2.zero);
             yield return WaitSteps(40);
             Assert.That(motor.IsGrounded, Is.True);
@@ -179,14 +172,11 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Staircase_NarrowTreads_CrossesWithoutBackwardDrift()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
-            // 踏み面 0.35 m の両側階段（1 段 0.2 m × 7 段）。踏み面がカプセル
-            // 直径より狭いため、段上に立つと下半球が上の段の下角に重なる。
             for (var i = 0; i < 7; i++)
             {
                 CreateBox(new Vector3(0f, 0.1f + 0.2f * i, 0f), new Vector3(3.6f, 0.2f, 4.7f - 0.7f * i));
             }
 
-            // 基準として、階段の無い場所で同じ距離を平地横断する。
             var flatMotor = CreateMotor(new Vector3(-7f, 1f, 7f));
             yield return WaitSteps(5);
             flatMotor.Move(new Vector2(0f, -1f));
@@ -231,8 +221,6 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(crossed, Is.True, "階段を渡り切れなかった");
             Assert.That(maxBackwardDrift, Is.LessThanOrEqualTo(0.05f), "入力と逆方向への後退が発生した");
-            // 階段の横断が平地より大幅に遅くならないこと（段差処理が水平速度を
-            // 食う退行の検出）。物理ステップ差を許すため 1.5 倍 + 10 を上限とする。
             Assert.That(stairSteps, Is.LessThanOrEqualTo(flatSteps * 1.5f + 10f), "階段の横断が平地に比べて遅すぎる");
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
         }
@@ -246,9 +234,6 @@ namespace UnityKits.Movement.Tests
                 CreateBox(new Vector3(0f, 0.1f + 0.2f * i, 0f), new Vector3(3.6f, 0.2f, 4.7f - 0.7f * i));
             }
 
-            // 4 段目（天面 1.0）の北側の踏み面に、軸が上の段の蹴込み面から
-            // 0.2 m の位置で立たせる。下半球が上の段の下角に重なる姿勢で、
-            // 段差を降りる実プレイでも到達する。
             var motor = CreateMotor(new Vector3(0f, 2f, -0.8f));
             yield return WaitSteps(5);
             Assert.That(motor.IsGrounded, Is.True);
@@ -272,7 +257,6 @@ namespace UnityKits.Movement.Tests
             Assert.That(escaped, Is.True, "角へのめり込みから抜け出せなかった");
             Assert.That(maxBackwardDrift, Is.LessThanOrEqualTo(0.05f), "入力と逆方向への後退が発生した");
 
-            // 接地判定は落下中にも先行して立つため、着地が落ち着くまで待つ。
             motor.Move(Vector2.zero);
             yield return WaitSteps(15);
             Assert.That(motor.IsGrounded, Is.True);

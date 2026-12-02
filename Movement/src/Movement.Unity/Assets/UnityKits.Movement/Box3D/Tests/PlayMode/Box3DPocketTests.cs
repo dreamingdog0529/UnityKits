@@ -7,9 +7,6 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.Movement.Box3D.Tests
 {
-    // 段差以下の縁が進路の両脇から食い込む「くぼみ」の再現。
-    // 傾いた2つの箱の間に挟まって横へ抜けられなくなるケースを、
-    // その傾きと配置のまま再現する。
     public sealed class Box3DPocketTests
     {
         private readonly List<GameObject> _created = new List<GameObject>();

@@ -4,11 +4,8 @@ using UnityEngine;
 
 namespace UnityKits.Movement.Box3D
 {
-    // Box3D の面。解決した GameObject と剛体コンポーネントを抱え、
-    // 中核が使う素性と剛体操作を提供する。
     internal sealed class Box3DSurface : IMotorSurface
     {
-        // 素性の無い面（生 API だけで作られた形状など）の共有インスタンス。
         public static readonly Box3DSurface Anonymous = new Box3DSurface();
 
         private readonly GameObject _gameObject;
@@ -20,7 +17,6 @@ namespace UnityKits.Movement.Box3D
 
         private Box3DSurface() { }
 
-        // プレゼンス形状の面。所有モーターそのものとして扱う。
         public Box3DSurface(CharacterMotor motor)
         {
             _gameObject = motor.gameObject;
@@ -32,7 +28,6 @@ namespace UnityKits.Movement.Box3D
             }
         }
 
-        // 形状コンポーネントから解決した面。
         public Box3DSurface(Box3DShape shape)
         {
             _gameObject = shape.gameObject;
@@ -44,7 +39,6 @@ namespace UnityKits.Movement.Box3D
             }
         }
 
-        // 剛体コンポーネントから解決した面。
         public Box3DSurface(Box3DBody body)
         {
             _gameObject = body.gameObject;
@@ -55,7 +49,6 @@ namespace UnityKits.Movement.Box3D
 
         public Collider Collider => _collider;
 
-        // 素性として解決した GameObject。素性の無い面では null。
         public GameObject ResolvedGameObject => _gameObject;
 
         public CharacterMotor OtherMotor =>
@@ -106,7 +99,6 @@ namespace UnityKits.Movement.Box3D
         }
     }
 
-    // Box3D の台。ネイティブ剛体の姿勢だけを見る。
     internal sealed class Box3DPlatformBody : IPlatformBody
     {
         private readonly Body _body;

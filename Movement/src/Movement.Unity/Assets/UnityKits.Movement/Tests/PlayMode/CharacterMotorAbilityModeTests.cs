@@ -10,7 +10,6 @@ namespace UnityKits.Movement.Tests
     {
         private readonly List<GameObject> _created = new List<GameObject>();
 
-        // 入力方向へ 2 m/s で進み、重力を無視してその場の高さを保つアビリティ。
         private sealed class HoverAbility : MovementAbility
         {
             public int AttachCount;
@@ -37,7 +36,6 @@ namespace UnityKits.Movement.Tests
             }
         }
 
-        // 今の速度をそのまま返すアビリティ。外力や重力の扱いを見るために使う。
         private sealed class PassThroughAbility : MovementAbility
         {
             public override bool WantsVelocityOwnership => true;
@@ -48,7 +46,6 @@ namespace UnityKits.Movement.Tests
             }
         }
 
-        // 重力だけを自分で積むアビリティ。水平方向は止め、落下と着地は通常どおり進む。
         private sealed class GravityAbility : MovementAbility
         {
             public override bool WantsVelocityOwnership => true;
@@ -159,7 +156,6 @@ namespace UnityKits.Movement.Tests
             Assert.That(a.AttachedMotor, Is.SameAs(motor));
             Assert.That(motor.GetAbility<HoverAbility>(), Is.SameAs(a));
 
-            // アビリティは共存する。2つ目を付けても1つ目は外れない。
             motor.AddAbility(b);
             Assert.That(a.DetachCount, Is.EqualTo(0));
             Assert.That(b.AttachCount, Is.EqualTo(1));
@@ -204,8 +200,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.True);
 
-            // 接地中の上向きの力積は、通常移動と同じくそのステップで接地を外し、
-            // ジャンプで離れた扱いになる（コヨーテは仕掛からない）。
             var passThrough = new PassThroughAbility();
             motor.AddAbility(passThrough);
             motor.AddImpulse(new Vector3(0f, 6f, 0f));
@@ -236,8 +230,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(2);
             Assert.That(motor.IsGrounded, Is.False);
 
-            // 空中で押した分は先行入力として残る。別の所有者がいる間に着地しても、
-            // その間は発火しない。
             motor.Jump();
             var gravity = new GravityAbility();
             motor.AddAbility(gravity);
@@ -251,8 +243,6 @@ namespace UnityKits.Movement.Tests
             Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.Velocity.y, Is.LessThan(1f));
 
-            // 所有者が通常移動へ戻ったら、止まっていた先行入力が再開して跳ぶ。
-            // 発火は戻った直後のステップの終わりなので、跳躍はその次のステップ。
             motor.RemoveAbility(gravity);
             yield return WaitSteps(1);
             Assert.That(motor.Velocity.y, Is.LessThan(1f));
@@ -273,8 +263,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.True);
 
-            // 床の端から歩いて落ちる。離れたらすぐ別の所有者を入れ、
-            // コヨーテの猶予（0.15秒）を超えて空中で過ごす。
             motor.Move(Vector2.up);
             for (var i = 0; i < 200 && motor.IsGrounded; i++)
             {
@@ -286,7 +274,6 @@ namespace UnityKits.Movement.Tests
             motor.AddAbility(gravity);
             yield return WaitSteps(20);
 
-            // 所有者が担っている間はコヨーテの残り時間を数えないので、戻ってからでも跳べる。
             motor.RemoveAbility(gravity);
             motor.Jump();
             yield return WaitSteps(2);
@@ -306,7 +293,6 @@ namespace UnityKits.Movement.Tests
             motor.Jump();
             yield return WaitSteps(5);
 
-            // 押下は捨てられ、ジャンプ回数も消費されていない。
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
             Assert.That(motor.GetAbility<JumpAbility>().RemainingJumps, Is.EqualTo(2));
 

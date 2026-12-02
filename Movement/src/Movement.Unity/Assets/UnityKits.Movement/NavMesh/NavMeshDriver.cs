@@ -4,11 +4,8 @@ using UnityEngine.AI;
 
 namespace UnityKits.Movement.NavMesh
 {
-    // NavMesh の経路に沿ってモーターを歩かせる運転手。
-    // FixedUpdate で現在の角への方向をモーターの入力へ変換する。
     public sealed class NavMeshDriver : MonoBehaviour
     {
-        // ゼロとみなす長さの二乗。方向や区間が潰れている場合の判定に使う。
         private const float MinLengthSquared = 0.0001f;
 
         [SerializeField]
@@ -38,7 +35,7 @@ namespace UnityKits.Movement.NavMesh
 
         private void Awake()
         {
-            // NavMeshPath は MonoBehaviour のコンストラクタやフィールド初期化では作れない。
+            // NavMeshPath は MonoBehaviour のコンストラクタやフィールド初期化では作れないため、そこでは作らない
             _path = new NavMeshPath();
             _navigatingSource = new ReactiveProperty<bool>(false);
             _navigatingState = _navigatingSource.ToReadOnlyReactiveProperty();
@@ -50,8 +47,6 @@ namespace UnityKits.Movement.NavMesh
             _navigatingSource?.Dispose();
         }
 
-        // 目的地への経路が引けたら移動を始める。引けなければ false を返し、
-        // 移動状態には入らない。
         public bool SetDestination(Vector3 target)
         {
             if (_motor == null)
@@ -66,13 +61,10 @@ namespace UnityKits.Movement.NavMesh
                 return true;
             }
 
-            // 引けなかったら、前の移動も含めて止める。入力が残ると
-            // 目的地が無いまま歩き続けてしまうため。
             Stop();
             return false;
         }
 
-        // 移動を取りやめ、入力もゼロに戻す。
         public void Stop()
         {
             _follower.Clear();
@@ -97,8 +89,6 @@ namespace UnityKits.Movement.NavMesh
                 return;
             }
 
-            // 現在の区間から外れすぎていたら、目的地へ経路を引き直す。
-            // 引き直しに失敗したらそこで取りやめる。
             if (DistanceFromCurrentSegment(position) > OffPathDistance && !CalculatePathTo(_destination))
             {
                 Stop();
@@ -112,7 +102,6 @@ namespace UnityKits.Movement.NavMesh
                 direction.Normalize();
             }
 
-            // モーターの入力空間へ戻す（基準フレームのヨーの逆回転）。
             if (_motor.ReferenceFrame != null)
             {
                 direction = Quaternion.Euler(0f, -_motor.ReferenceFrame.eulerAngles.y, 0f) * direction;
@@ -123,7 +112,6 @@ namespace UnityKits.Movement.NavMesh
 
         private bool CalculatePathTo(Vector3 target)
         {
-            // Awake 前に SetDestination が呼ばれた場合の保険。
             _path ??= new NavMeshPath();
             var start = _motor.transform.position;
             if (UnityEngine.AI.NavMesh.CalculatePath(start, target, UnityEngine.AI.NavMesh.AllAreas, _path) && _path.status == NavMeshPathStatus.PathComplete)
@@ -132,7 +120,6 @@ namespace UnityKits.Movement.NavMesh
                 return true;
             }
 
-            // 端点がメッシュから外れている場合は、近い点へ寄せて1回だけ引き直す。
             var radius = _motor.Settings.Height;
             if (!UnityEngine.AI.NavMesh.SamplePosition(start, out var startHit, radius, UnityEngine.AI.NavMesh.AllAreas) || !UnityEngine.AI.NavMesh.SamplePosition(target, out var targetHit, radius, UnityEngine.AI.NavMesh.AllAreas))
             {

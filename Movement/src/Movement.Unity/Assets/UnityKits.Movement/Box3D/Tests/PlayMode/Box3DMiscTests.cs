@@ -9,8 +9,6 @@ using Box3DWorld = Box3D.Hybrid.Box3DWorld;
 
 namespace UnityKits.Movement.Box3D.Tests
 {
-    // テレポート・着地・力のシナリオと、Box3D 固有の
-    // 2件（鏡の無いトリガー、生 API だけの面）を検証する。
     public sealed class Box3DMiscTests
     {
         private readonly List<GameObject> _created = new List<GameObject>();
@@ -20,7 +18,6 @@ namespace UnityKits.Movement.Box3D.Tests
         [TearDown]
         public void TearDown()
         {
-            // 生 API で作った剛体は、主張が失敗しても確実に片付ける。
             if (_hasRawBody)
             {
                 _rawBody.Destroy();
@@ -105,7 +102,6 @@ namespace UnityKits.Movement.Box3D.Tests
         public IEnumerator Box3D_Landed_FiresOnceWithFallSpeed()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
-            // 足元が床から3m上になる位置に置く。
             var motor = CreateMotor(new Vector3(0f, 4f, 0f));
             var landings = new List<LandingInfo>();
             var subscription = motor.Landed.Subscribe(info => landings.Add(info));
@@ -188,7 +184,6 @@ namespace UnityKits.Movement.Box3D.Tests
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitUntilGrounded(motor, 50);
 
-            // 1秒間、毎ステップ力をかけ続ける。
             var speedAt02 = 0f;
             for (var i = 0; i < 50; i++)
             {
@@ -209,7 +204,6 @@ namespace UnityKits.Movement.Box3D.Tests
         public IEnumerator Box3D_UnmirroredTrigger_DoesNotBlock()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
-            // 鏡の無い Unity トリガー。Box3D 側には存在しないため通り抜ける。
             var trigger = new GameObject("Trigger");
             _created.Add(trigger);
             trigger.transform.position = new Vector3(2.5f, 1f, 0f);
@@ -229,7 +223,6 @@ namespace UnityKits.Movement.Box3D.Tests
         [UnityTest]
         public IEnumerator Box3D_PureBox3DSurface_GroundsWithNullCollider()
         {
-            // 生 API だけで作った床。GameObject も Unity コライダーも無い。
             var world = Box3DWorld.Instance.World;
             var def = BodyDef.Default;
             def.Position = new Vector3(0f, -0.5f, 0f);

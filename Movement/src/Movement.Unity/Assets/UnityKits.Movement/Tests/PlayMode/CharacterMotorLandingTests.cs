@@ -52,7 +52,6 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Landed_FiresOnceWithFallSpeed()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
-            // 足元が床から3m上になる位置に置く。
             var motor = CreateMotor(new Vector3(0f, 4f, 0f));
             var landings = new List<LandingInfo>();
             var subscription = motor.Landed.Subscribe(info => landings.Add(info));
@@ -91,7 +90,6 @@ namespace UnityKits.Movement.Tests
         [UnityTest]
         public IEnumerator WasGrounded_ReflectsPreviousStep()
         {
-            // 床は x が -5 から 0 まで。右へ歩くと落ちる。
             CreateBox(new Vector3(-2.5f, -0.5f, 0f), new Vector3(5f, 1f, 20f));
             var motor = CreateMotor(new Vector3(-1f, 1f, 0f));
             yield return WaitSteps(3);
@@ -122,10 +120,8 @@ namespace UnityKits.Movement.Tests
         public IEnumerator HeightAboveGround_MeasuresFeetToFloor()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
-            // 足元が床の2m上になる位置に置く。
             var motor = CreateMotor(new Vector3(0f, 3f, 0f));
 
-            // ステップを進める前に測る。
             Assert.That(motor.TryGetHeightAboveGround(10f, out var height), Is.True);
             Assert.That(height, Is.EqualTo(2f).Within(0.1f));
             Assert.That(motor.TryGetHeightAboveGround(1f, out _), Is.False);

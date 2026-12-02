@@ -50,12 +50,9 @@ namespace UnityKits.Movement.Tests
         [Test]
         public void RootMotion_YawExtractionIgnoresPitchAndRoll()
         {
-            // 純粋なヨーなら、その角度がそのまま返る。
             Assert.That(RootMotionDriver.ExtractYawDegrees(Quaternion.Euler(0f, 25f, 0f)), Is.EqualTo(25f).Within(0.1f));
             Assert.That(RootMotionDriver.ExtractYawDegrees(Quaternion.Euler(0f, -40f, 0f)), Is.EqualTo(-40f).Within(0.1f));
 
-            // ピッチとロールが混ざっても、ヨー成分だけを取り出す。
-            // 回転全体の角（30度を超える）をヨーとして使うと大きく外れる。
             var mixed = Quaternion.Euler(30f, 10f, 20f);
             var yaw = RootMotionDriver.ExtractYawDegrees(mixed);
             Assert.That(yaw, Is.EqualTo(10f).Within(3f));
@@ -96,7 +93,6 @@ namespace UnityKits.Movement.Tests
                 yield return new WaitForFixedUpdate();
             }
 
-            // 壁面は z=2。カプセルはその手前で止まる。
             Assert.That(motor.transform.position.z, Is.LessThan(1.6f));
             Assert.That(motor.transform.position.z, Is.GreaterThan(1f));
         }

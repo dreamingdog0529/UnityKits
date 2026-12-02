@@ -6,8 +6,6 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.Movement.Tests
 {
-    // Box3D 側の Box3DPocketTests と同じ「くぼみ」シナリオの PhysX 版。
-    // 段差以下の縁が進路の両脇から食い込む配置で、挟まっても抜けられることを見る。
     public sealed class CharacterMotorPocketTests
     {
         private readonly List<GameObject> _created = new List<GameObject>();

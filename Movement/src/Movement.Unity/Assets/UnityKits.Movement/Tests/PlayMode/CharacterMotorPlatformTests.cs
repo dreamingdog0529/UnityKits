@@ -10,7 +10,6 @@ namespace UnityKits.Movement.Tests
     {
         private readonly List<GameObject> _created = new List<GameObject>();
 
-        // テスト用のプラットフォーム駆動。FixedUpdate で剛体を等速移動・等速回転させる。
         [RequireComponent(typeof(Rigidbody))]
         private sealed class PlatformDriver : MonoBehaviour
         {
@@ -106,13 +105,11 @@ namespace UnityKits.Movement.Tests
 
             yield return WaitSteps(50);
 
-            // 1秒で30度回る台の上では、(2,0) から (2cos30, -2sin30) へ運ばれる。
             var position = motor.transform.position;
             Assert.That(position.x, Is.EqualTo(1.73f).Within(0.2f));
             Assert.That(position.z, Is.EqualTo(-1f).Within(0.2f));
             Assert.That(motor.IsGrounded, Is.True);
 
-            // 向きも台の回転に追随する。
             var yaw = motor.transform.eulerAngles.y;
             Assert.That(yaw, Is.EqualTo(30f).Within(6f));
         }
@@ -131,7 +128,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
 
             Assert.That(motor.IsGrounded, Is.False);
-            // 半径2、角速度90度/秒の接線速度は約3.14 m/s。方向は回転の接線（-z）側。
             var planar = new Vector3(motor.Velocity.x, 0f, motor.Velocity.z);
             Assert.That(planar.magnitude, Is.EqualTo(3.14f).Within(0.7f));
             Assert.That(motor.Velocity.z, Is.LessThan(-2f));
@@ -150,7 +146,6 @@ namespace UnityKits.Movement.Tests
             motor.Jump();
             yield return WaitSteps(15);
 
-            // 入力も空気摩擦も無いので、引き継いだ接線速度はほぼそのまま残る。
             Assert.That(motor.IsGrounded, Is.False);
             var planar = new Vector3(motor.Velocity.x, 0f, motor.Velocity.z);
             Assert.That(planar.magnitude, Is.GreaterThan(2.6f));
@@ -173,7 +168,6 @@ namespace UnityKits.Movement.Tests
 
             yield return WaitSteps(100);
 
-            // 壁（面は x=3）に運ばれても、めり込まず手前で止まる。
             Assert.That(motor.transform.position.x, Is.GreaterThan(2.2f));
             Assert.That(motor.transform.position.x, Is.LessThan(2.65f));
             Assert.That(motor.IsGrounded, Is.True);
@@ -195,7 +189,6 @@ namespace UnityKits.Movement.Tests
 
             yield return WaitSteps(80);
 
-            // 天井の下面は y=3.2。中心は 2.2 前後で止まり、天井へめり込まない。
             Assert.That(motor.transform.position.y, Is.LessThan(2.4f));
         }
 
@@ -216,7 +209,6 @@ namespace UnityKits.Movement.Tests
 
             yield return WaitSteps(180);
 
-            // 回転で運ばれても壁（面は z=-2.1）を越えない。
             Assert.That(motor.transform.position.z, Is.GreaterThan(-1.85f));
             Assert.That(motor.IsGrounded, Is.True);
         }
@@ -236,7 +228,6 @@ namespace UnityKits.Movement.Tests
             motor.Jump();
             yield return WaitSteps(3);
 
-            // その点の速度 = 並進速度 + 角速度 × 半径（運搬後の位置で測る）。
             var expected = new Vector3(2f, 0f, 0f) + Vector3.Cross(new Vector3(0f, Mathf.PI, 0f), radius);
             var planar = new Vector3(motor.Velocity.x, 0f, motor.Velocity.z);
             Assert.That(planar.magnitude, Is.EqualTo(expected.magnitude).Within(0.6f));

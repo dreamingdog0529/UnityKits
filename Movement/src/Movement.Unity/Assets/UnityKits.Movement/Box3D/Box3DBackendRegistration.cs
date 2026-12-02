@@ -4,13 +4,6 @@ using Box3DWorld = Box3D.Hybrid.Box3DWorld;
 
 namespace UnityKits.Movement.Box3D
 {
-    // 読み込み時に Box3D バックエンドの工場を本体へ登録する。
-    // シーンに Box3DWorld があるモーターが対象で、無い場合は null を返して
-    // PhysX に委ねる。鏡の部品は Box3DWorld を自動で用意するため、Box3D の
-    // 形状があるシーンではモーターが動き出す前にワールドが存在している。
-    // ただし読み込み直後は、鏡の部品が存在してもその Awake より先に
-    // モーターが目覚めることがある。その場合は鏡の存在を根拠にワールドを
-    // 用意してから判断する（部品は Awake の前から見つけられる）。
     internal static class Box3DBackendRegistration
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]

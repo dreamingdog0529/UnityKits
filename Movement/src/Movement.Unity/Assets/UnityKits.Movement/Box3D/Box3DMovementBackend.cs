@@ -7,8 +7,6 @@ using UnityEngine;
 
 namespace UnityKits.Movement.Box3D
 {
-    // Box3D バックエンド。問い合わせの基本操作とプレゼンスを持ち、
-    // 面の素性は GameObject を軸に解決する。
     internal sealed class Box3DMovementBackend : IMovementBackend
     {
         private const int HitBufferSize = 16;
@@ -16,8 +14,7 @@ namespace UnityKits.Movement.Box3D
         private const int PlaneBufferSize = 16;
         private const int LayerCount = 32;
 
-        // これより短い法線は方向として扱わない。開始時点で重なっている形状への
-        // 掃引は、法線がゼロのヒットを返すことがある。
+        // これより短い法線は方向として扱わない。開始時点で重なっている形状への掃引は、法線がゼロのヒットを返すことがあるため
         private const float MinNormalLengthSquared = 0.5f;
 
         private readonly World _world;
@@ -46,14 +43,11 @@ namespace UnityKits.Movement.Box3D
             _ignoreSet = ignoreSet;
         }
 
-        // 問い合わせのフィルタ。モーターが名指すレイヤーだけを対象にする。
         internal QueryFilter CreateFilter(MotorSettings settings)
         {
             return new QueryFilter { CategoryBits = ulong.MaxValue, MaskBits = (ulong)settings.CollisionLayers.value };
         }
 
-        // ShapeId から面を解決する。順に: プレゼンス登録 → 形状コンポーネント →
-        // 剛体コンポーネント → 素性なし。
         internal IMotorSurface ResolveSurface(ShapeId shapeId)
         {
             if (_surfaces.TryGetValue(shapeId, out var cached))
@@ -83,9 +77,6 @@ namespace UnityKits.Movement.Box3D
             return surface;
         }
 
-        // 自分のプレゼンスと、無視指定された対のコライダーを結果から落とす。
-        // 自分の GameObject に解決する面（自分のカプセルの鏡など）も落とす。
-        // 存在はプレゼンスで足り、二重に当たると自分に引っかかるため。
         private bool IsDropped(ShapeId shapeId, IMotorSurface surface)
         {
             if (_presenceAttached && shapeId.Equals(_presenceShapeId))
@@ -108,8 +99,6 @@ namespace UnityKits.Movement.Box3D
             def.Position = position;
             _presenceBody = _world.CreateBody(def);
 
-            // プレゼンスもモーターの Unity レイヤーで登録する。鏡の部品と
-            // 同じ規則（カテゴリは自レイヤー、マスクはレイヤー衝突行列）。
             var shapeDef = ShapeDef.Default;
             shapeDef.Filter.CategoryBits = 1UL << _motor.gameObject.layer;
             shapeDef.Filter.MaskBits = LayerCollisionMask(_motor.gameObject.layer);
@@ -121,7 +110,6 @@ namespace UnityKits.Movement.Box3D
             Box3DPresenceRegistry.Register(_presenceShapeId, _motor);
         }
 
-        // Unity のレイヤー衝突行列から Box3D のマスクを作る。
         private static ulong LayerCollisionMask(int layer)
         {
             ulong mask = 0;
@@ -181,8 +169,7 @@ namespace UnityKits.Movement.Box3D
             var filter = CreateFilter(settings);
             var written = 0;
 
-            // 開始時点で重なっている相手は、掃引では距離0のヒットにならない。
-            // CollideMover の平面から合成して先頭に置く。
+            // 開始時点で重なっている相手は CollideMover の平面から合成して先頭に置く。掃引では距離0のヒットにならないため
             var moverCapsule = new Capsule
             {
                 Center1 = bottom - center,
@@ -207,10 +194,7 @@ namespace UnityKits.Movement.Box3D
 
             if (active > 0 && hits.Length > 0)
             {
-                // めり込みの深さは平面の Offset がそのまま表す（分離量は
-                // dot(法線, 原点) - Offset で、原点では -Offset になる）。
-                // SolvePlanes の Push は静止しためり込みでは書き込まれない
-                // ことがあるため、判定にも選択にも使わない。
+                // SolvePlanes の Push は静止しためり込みでは書き込まれないことがあるため、判定にも選択にも使わない。めり込みの深さは平面の Offset で表す
                 var deepest = -1;
                 for (var i = 0; i < active; i++)
                 {

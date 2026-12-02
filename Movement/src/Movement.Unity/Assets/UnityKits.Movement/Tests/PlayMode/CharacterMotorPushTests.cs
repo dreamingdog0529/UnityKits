@@ -119,7 +119,6 @@ namespace UnityKits.Movement.Tests
 
             yield return WaitSteps(25);
 
-            // 質量1のキャラクターの荷重（質量×重力）で、重力の無い板が下へ加速する。
             Assert.That(slab.transform.position.y, Is.LessThan(-0.6f));
             Assert.That(motor.IsGrounded, Is.True);
         }
@@ -128,9 +127,6 @@ namespace UnityKits.Movement.Tests
         public IEnumerator StepUp_RejectedAttempt_DoesNotPushBoxOnRaisedPath()
         {
             CreateFloor();
-            // 0.45 の段差と、その上の棚に載った軽い箱。
-            // 箱は持ち上げた姿勢のカプセルだけが触れる高さにあり、
-            // 段差の試行が棄却される限り、本来の移動では触れない。
             var step = new GameObject("Step");
             _created.Add(step);
             step.transform.position = new Vector3(3.5f, 0.225f, 0f);

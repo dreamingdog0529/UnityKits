@@ -56,7 +56,6 @@ namespace UnityKits.Movement.Tests
             var target = new GameObject("Target");
             _created.Add(target);
             target.transform.position = Vector3.zero;
-            // 壁面は対象の2m後ろ（z=-2）。カメラの既定方向は -Z 後方。
             CreateBox(new Vector3(0f, 1.5f, -2.5f), new Vector3(10f, 6f, 1f));
             var camera = CreateCamera(target.transform);
 

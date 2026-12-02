@@ -2,8 +2,6 @@ using UnityEngine;
 
 namespace UnityKits.Movement.Camera
 {
-    // 対象を一定の距離・角度から追うカメラ。入力は扱わない。
-    // 壁があると球キャストで距離を詰めて、手前に寄る。
     public sealed class FollowCamera : MonoBehaviour
     {
         [SerializeField]
@@ -81,8 +79,7 @@ namespace UnityKits.Movement.Camera
             var resolvedDistance = desiredDistance;
             if (desiredDistance > 0f)
             {
-                // 対象からカメラの望む位置へ球を転がし、ぶつかったら手前に寄せる。
-                // キャスト開始時点でめり込んでいる相手は PhysX が無視する。
+                // キャスト開始時点でめり込んでいる相手は PhysX が無視する
                 var direction = offset / desiredDistance;
                 if (Physics.SphereCast(_target.position, _collisionRadius, direction, out var hit, desiredDistance, _collisionLayers, QueryTriggerInteraction.Ignore))
                 {

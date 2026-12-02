@@ -3,8 +3,6 @@ using UnityEngine.InputSystem;
 
 namespace UnityKits.Movement.Input
 {
-    // Input System のアクションをモーターの操作へつなぐ橋渡し。
-    // 移動は毎フレーム読み、ジャンプとしゃがみは押下・解放のイベントで渡す。
     public sealed class MotorInput : MonoBehaviour
     {
         [SerializeField]
@@ -137,7 +135,6 @@ namespace UnityKits.Movement.Input
                 return;
             }
 
-            // しゃがみの状態は CrouchAbility が持つ。付いていないモーターでは何もしない。
             var crouch = _motor.GetAbility<CrouchAbility>();
             if (crouch == null)
             {

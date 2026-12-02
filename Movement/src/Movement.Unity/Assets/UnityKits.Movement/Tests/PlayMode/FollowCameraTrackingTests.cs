@@ -28,11 +28,9 @@ namespace UnityKits.Movement.Tests
             Assert.That(cameraObject.transform.position.y, Is.EqualTo(expected.y).Within(0.02f));
             Assert.That(cameraObject.transform.position.z, Is.EqualTo(expected.z).Within(0.02f));
 
-            // 注視点の方向を向いている。
             var toTarget = (target.transform.position - cameraObject.transform.position).normalized;
             Assert.That(Vector3.Dot(cameraObject.transform.forward, toTarget), Is.GreaterThan(0.999f));
 
-            // 対象が動けば追随する。
             target.transform.position = new Vector3(3f, 1f, 2f);
             yield return null;
 

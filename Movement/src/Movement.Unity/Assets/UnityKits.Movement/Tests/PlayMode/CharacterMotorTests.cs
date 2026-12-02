@@ -66,7 +66,6 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(landed, Is.True);
 
-            // 接地判定が立ってから、張り付きで沈み切るまで待つ。
             yield return WaitSteps(20);
             Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.IsGroundedState.CurrentValue, Is.True);
@@ -106,8 +105,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(30);
 
             motor.Move(Vector2.zero);
-            // 摩擦だけなら、最初の1ステップで 5 * exp(-8 * 0.02) = 約4.26 になる。
-            // 加速度による減速が混ざると、これより速く落ちる。
             yield return new WaitForFixedUpdate();
             var firstStepSpeed = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
             Assert.That(firstStepSpeed, Is.EqualTo(4.26f).Within(0.07f));
@@ -170,7 +167,6 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Motor_CannotClimbSteepSlope()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
-            // 55度の斜面。頂面は x=2.7 付近で床に接し、+X へ向かって上がる。
             CreateBox(new Vector3(2.5f, -1.2f, 0f), new Vector3(14f, 1f, 6f), 55f);
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             motor.Move(Vector2.right);
@@ -199,9 +195,7 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Motor_IdleOnWalkableSlope_DoesNotDrift()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
-            // 30度の斜面（歩ける範囲）。+X へ向かって上がる。
             CreateBox(new Vector3(2.5f, -1.2f, 0f), new Vector3(14f, 1f, 6f), 30f);
-            // 斜面が床の上に出ている部分（x=5 付近）へ落とす。
             var motor = CreateMotor(new Vector3(5f, 3f, 0f));
             yield return WaitSteps(20);
             Assert.That(motor.IsGrounded, Is.True);

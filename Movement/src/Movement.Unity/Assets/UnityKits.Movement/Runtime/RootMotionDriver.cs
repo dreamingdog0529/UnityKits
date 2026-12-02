@@ -2,8 +2,6 @@ using UnityEngine;
 
 namespace UnityKits.Movement
 {
-    // Animator のルートモーションをモーターへ渡すだけの橋渡し。
-    // 差分はモーター側に溜まり、次の物理ステップで変位として消費される。
     public sealed class RootMotionDriver : MonoBehaviour
     {
         [SerializeField]
@@ -34,9 +32,7 @@ namespace UnityKits.Movement
             ForwardDelta(_animator.deltaPosition, ExtractYawDegrees(_animator.deltaRotation));
         }
 
-        // 回転差分からヨー成分だけを取り出す。回転全体の角を使うと、
-        // ピッチやロールが混ざった動きで向きが大きくずれてしまうため、
-        // エンジンのオイラー分解（ZXY）の Y 成分を使う。
+        // 回転差分からはヨー成分だけを取り出す。回転全体の角を使うと、ピッチやロールが混ざった動きで向きが大きくずれてしまうため
         internal static float ExtractYawDegrees(Quaternion deltaRotation)
         {
             return Mathf.DeltaAngle(0f, deltaRotation.eulerAngles.y);

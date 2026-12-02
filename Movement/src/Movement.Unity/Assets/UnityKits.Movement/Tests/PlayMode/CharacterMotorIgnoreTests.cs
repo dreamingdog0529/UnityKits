@@ -75,7 +75,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(30);
 
             Assert.That(motor.IsGrounded, Is.False);
-            // 足元が床の下面（y=-1）より下まで落ちている。
             Assert.That(motor.transform.position.y, Is.LessThan(0f));
         }
 
@@ -118,7 +117,6 @@ namespace UnityKits.Movement.Tests
             a.Move(Vector2.right);
             yield return WaitSteps(50);
 
-            // A は B の位置を通り過ぎ、B は押されていない。
             Assert.That(a.transform.position.x, Is.GreaterThan(2.5f));
             Assert.That(Mathf.Abs(b.transform.position.x - 2f), Is.LessThan(0.05f));
         }

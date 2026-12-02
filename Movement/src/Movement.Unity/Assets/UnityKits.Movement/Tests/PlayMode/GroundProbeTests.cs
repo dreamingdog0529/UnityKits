@@ -62,7 +62,6 @@ namespace UnityKits.Movement.Tests
             CreateFloor(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
             yield return new WaitForFixedUpdate();
 
-            // カプセル下端が床にちょうど触れている高さ。
             var info = ProbeAt(new Vector3(0f, 1f, 0f));
 
             Assert.That(info.Found, Is.True);
@@ -111,7 +110,6 @@ namespace UnityKits.Movement.Tests
         [UnityTest]
         public IEnumerator Probe_PerchWithinTolerance_IsWalkable()
         {
-            // 床の縁は x=0。中心が縁から 0.3m 先でも PerchOffset (0.5) の内側。
             CreateFloor(new Vector3(-5f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
             yield return new WaitForFixedUpdate();
 
@@ -127,9 +125,6 @@ namespace UnityKits.Movement.Tests
             CreateFloor(new Vector3(-5f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
             yield return new WaitForFixedUpdate();
 
-            // 中心が縁から 0.6m 先では、探査球（半径 0.5 弱）が床に届かず、
-            // 地面そのものが見つからない。見つけた接触を崖端として
-            // 棄却する経路は、PerchOffset を絞ったテストで検証する。
             var info = ProbeAt(new Vector3(0.6f, 1f, 0f));
 
             Assert.That(info.Found, Is.False);

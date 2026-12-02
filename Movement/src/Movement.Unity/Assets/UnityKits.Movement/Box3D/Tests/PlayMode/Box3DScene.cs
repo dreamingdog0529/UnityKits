@@ -4,14 +4,8 @@ using UnityEngine;
 
 namespace UnityKits.Movement.Box3D.Tests
 {
-    // Box3D バックエンドのテスト用シーン組み立て。
-    // Unity コライダーと Box3D の鏡を同じ GameObject に載せた箱と、
-    // Box3D バックエンドで動くモーターを作る。
     internal static class Box3DScene
     {
-        // Unity の箱コライダーと Box3D の箱形状が同じ大きさになる鏡。
-        // どちらの形状も「大きさ1の箱 × GameObject のスケール」で決まるため、
-        // スケールに size を入れると両者の世界サイズが一致する。
         public static GameObject CreateMirroredBox(Vector3 position, Vector3 size, float zRotationDegrees = 0f, Box3DBodyType bodyType = Box3DBodyType.Static)
         {
             var obj = new GameObject("MirroredBox");
@@ -25,8 +19,6 @@ namespace UnityKits.Movement.Box3D.Tests
             return obj;
         }
 
-        // 非アクティブな鏡。部品は存在するが Awake はまだ走っていない状態で、
-        // 保存されたシーンの読み込み直後を再現する。
         public static GameObject CreateMirroredBoxInactive(Vector3 position, Vector3 size)
         {
             var obj = new GameObject("MirroredBox");
@@ -41,8 +33,6 @@ namespace UnityKits.Movement.Box3D.Tests
             return obj;
         }
 
-        // Box3D バックエンドのモーター。バックエンドは「シーンに Box3DWorld が
-        // あるかどうか」で決まるため、先にワールドを用意してからモーターを作る。
         public static CharacterMotor CreateMotor(Vector3 position)
         {
             _ = Box3DWorld.Instance;
@@ -51,7 +41,6 @@ namespace UnityKits.Movement.Box3D.Tests
             return obj.AddComponent<CharacterMotor>();
         }
 
-        // 動く台。キネマティックな鏡に駆動部品を付けたもの。
         public static GameObject CreateMirroredPlatform(Vector3 position, Vector3 size)
         {
             var obj = CreateMirroredBox(position, size, 0f, Box3DBodyType.Kinematic);
@@ -59,8 +48,6 @@ namespace UnityKits.Movement.Box3D.Tests
             return obj;
         }
 
-        // 押せる箱。質量と重力倍率はネイティブ剛体へ直接設定する
-        // （PhysX 側のテストが剛体に設定する質量とそろえるため）。
         public static GameObject CreateMirroredDynamicBox(Vector3 position, Vector3 size, float mass, float gravityScale = 1f)
         {
             var obj = CreateMirroredBox(position, size, 0f, Box3DBodyType.Dynamic);
@@ -72,9 +59,7 @@ namespace UnityKits.Movement.Box3D.Tests
             return obj;
         }
 
-        // ワールドを片付ける。各テストクラスの最後に呼び、後続の PhysX 側テストが
-        // ワールドを見つけて Box3D バックエンドに寄らないようにする。
-        // 次に必要になったときは Box3DWorld.Instance が作り直す。
+        // ワールドは各テストクラスの最後に片付ける。後続の PhysX 側テストがワールドを見つけて Box3D バックエンドに寄らないようにするため
         public static void DestroyWorld()
         {
             var world = Object.FindAnyObjectByType<Box3DWorld>();
@@ -93,8 +78,6 @@ namespace UnityKits.Movement.Box3D.Tests
         }
     }
 
-    // テスト用の台の駆動。FixedUpdate で Transform を等速移動・等速回転させる。
-    // Box3DWorld がステップ前に Transform をキネマティック剛体へ写す。
     internal sealed class Box3DPlatformDriver : MonoBehaviour
     {
         public Vector3 Velocity;

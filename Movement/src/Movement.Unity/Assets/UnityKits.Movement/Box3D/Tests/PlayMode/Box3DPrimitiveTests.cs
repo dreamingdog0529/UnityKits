@@ -6,8 +6,6 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.Movement.Box3D.Tests
 {
-    // 問い合わせの基本操作の検証。鏡のある箱に対して PhysX 側と同じ
-    // 座標・法線・面が返ることを確かめる。
     public sealed class Box3DPrimitiveTests
     {
         private readonly List<GameObject> _created = new List<GameObject>();

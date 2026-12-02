@@ -39,8 +39,6 @@ namespace UnityKits.Movement.Tests
             return obj.AddComponent<CharacterMotor>();
         }
 
-        // 設定を変えたモーターは、非アクティブなうちに用意してから有効化する
-        // （Awake が設定を読むため）。
         private CharacterMotor CreateMotor(Vector3 position, System.Action<MotorSettings> configure)
         {
             var obj = new GameObject("Motor");
@@ -128,7 +126,6 @@ namespace UnityKits.Movement.Tests
         [UnityTest]
         public IEnumerator Jump_WalkOffLedge_KeepsBothCharges()
         {
-            // 床は x が -5 から 0 まで。右へ歩くと落ちる。
             CreateBox(new Vector3(-2.5f, -0.5f, 0f), new Vector3(5f, 1f, 20f));
             var motor = CreateMotor(new Vector3(-1f, 1f, 0f));
             yield return WaitUntilGrounded(motor, 50);
@@ -194,7 +191,6 @@ namespace UnityKits.Movement.Tests
                 maxY = Mathf.Max(maxY, motor.transform.position.y);
             }
 
-            // 天井の底は 3.2。カプセル中心は 2.2 を少し超える程度で止まる。
             Assert.That(maxY, Is.LessThan(2.25f));
             Assert.That(maxY, Is.GreaterThan(2f));
             Assert.That(motor.IsGrounded, Is.True);
@@ -212,7 +208,6 @@ namespace UnityKits.Movement.Tests
             motor.StopJumping();
             yield return new WaitForFixedUpdate();
 
-            // 予約の適用時点で離していた場合も、上昇は半分に弱まる。
             Assert.That(motor.Velocity.y, Is.EqualTo(3.25f).Within(0.35f));
         }
 
@@ -228,7 +223,6 @@ namespace UnityKits.Movement.Tests
             motor.StopJumping();
             Assert.That(motor.Velocity.y, Is.EqualTo(3.15f).Within(0.4f));
 
-            // 上昇中は、探査の届く範囲に床があっても接地扱いにならない。
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.False);
             Assert.That(motor.Velocity.y, Is.GreaterThan(0f));
@@ -246,7 +240,6 @@ namespace UnityKits.Movement.Tests
             yield return new WaitForFixedUpdate();
             Assert.That(motor.Velocity.y, Is.GreaterThan(6f));
 
-            // 2回目の消費が残っているので、空中でもう1回跳べる。
             yield return WaitSteps(10);
             motor.Jump();
             yield return new WaitForFixedUpdate();
@@ -267,7 +260,6 @@ namespace UnityKits.Movement.Tests
         [UnityTest]
         public IEnumerator Coyote_WalkOffLedge_GroundJumpExpires()
         {
-            // 床は x が -5 から 0 まで。右へ歩くと落ちる。
             CreateBox(new Vector3(-2.5f, -0.5f, 0f), new Vector3(5f, 1f, 20f));
             var motor = CreateMotor(new Vector3(-1f, 1f, 0f), s =>
             {
@@ -278,7 +270,6 @@ namespace UnityKits.Movement.Tests
             yield return WalkOffLedge(motor);
             Assert.That(motor.IsGrounded, Is.False);
 
-            // コヨーテの窓（0.1秒）を過ぎてから押す。地上ジャンプは失効している。
             yield return WaitSteps(13);
             motor.Jump();
             yield return new WaitForFixedUpdate();
@@ -317,7 +308,6 @@ namespace UnityKits.Movement.Tests
             yield return WalkOffLedge(motor);
             Assert.That(motor.IsGrounded, Is.False);
 
-            // 窓の中（0.1秒以内）で押せば、地上ジャンプがまだ使える。
             yield return WaitSteps(3);
             motor.Jump();
             yield return new WaitForFixedUpdate();
@@ -339,8 +329,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(5);
             Assert.That(motor.IsGrounded, Is.False);
 
-            // 落下して床へ近づいたところで押す（着地の約0.1秒前）。
-            // 探査が接地を拾う高さ（中心で約1.3）より上で、まだ空中にいる間に押す。
             var pressed = false;
             var pressedWhileAirborne = false;
             for (var i = 0; i < 200 && !pressed; i++)
@@ -357,7 +345,6 @@ namespace UnityKits.Movement.Tests
             Assert.That(pressed, Is.True);
             Assert.That(pressedWhileAirborne, Is.True);
 
-            // 着地の直後に、バッファされたジャンプで再び跳ぶ。
             var jumpedAgain = false;
             for (var i = 0; i < 30 && !jumpedAgain; i++)
             {

@@ -2,8 +2,6 @@ using R3;
 
 namespace UnityKits.Movement
 {
-    // しゃがみのアビリティ。カプセルの背丈としずんだ状態を持ち、
-    // 最高速度の下げ幅は通常移動がここを参照して決める。
     public sealed class CrouchAbility : MovementAbility
     {
         private ReactiveProperty<bool> _crouchedSource;
@@ -29,8 +27,7 @@ namespace UnityKits.Movement
 
         public override void OnDetach()
         {
-            // 外れたまま背が低いままだと戻す手段が無くなるので、頭上の余裕を
-            // 見ずに立ち姿勢へ戻す。開けた場所では足元は動かない。
+            // 取り外しでは頭上の余裕を見ずに立ち姿勢へ戻す。外れたまま背が低いままだと戻す手段が無くなるため
             if (IsCrouched)
             {
                 Motor.ApplyCapsuleHeight(Motor.Settings.Height);
@@ -44,14 +41,12 @@ namespace UnityKits.Movement
             _crouchedSource = null;
         }
 
-        // しゃがみを予約する。次の物理ステップの先頭で、足元を保ったまま背が低くなる。
         public void Crouch()
         {
             _requestPending = true;
             _requestValue = true;
         }
 
-        // 立ち上がりを予約する。頭上に余裕が無ければ要求は捨てられ、しゃがんだままになる。
         public void UnCrouch()
         {
             _requestPending = true;

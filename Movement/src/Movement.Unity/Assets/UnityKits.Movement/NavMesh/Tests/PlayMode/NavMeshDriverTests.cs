@@ -115,8 +115,6 @@ namespace UnityKits.Movement.Tests
             var speedWhileNavigating = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
             Assert.That(speedWhileNavigating, Is.GreaterThan(1f));
 
-            // 移動中に届かない目的地へ差し替えたら、移動は終わり、
-            // 前の入力が残って歩き続けることもない。
             Assert.That(driver.SetDestination(new Vector3(100f, 0f, 100f)), Is.False);
             Assert.That(driver.IsNavigating, Is.False);
 
@@ -147,7 +145,6 @@ namespace UnityKits.Movement.Tests
             }
 
             Assert.That(driver.IsNavigating, Is.False);
-            // 溝に落ちていない（中心の高さが床の上を保ったまま）。
             Assert.That(minY, Is.GreaterThan(0f));
             var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), new Vector2(7f, 0f));
             Assert.That(distance, Is.LessThan(0.5f));

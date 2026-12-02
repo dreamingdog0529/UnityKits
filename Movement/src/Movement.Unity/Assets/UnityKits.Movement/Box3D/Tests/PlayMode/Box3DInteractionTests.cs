@@ -7,7 +7,6 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.Movement.Box3D.Tests
 {
-    // 台・押し・荷重・無視のシナリオを、鏡のある形状を使って検証する。
     public sealed class Box3DInteractionTests
     {
         private readonly List<GameObject> _created = new List<GameObject>();
@@ -93,13 +92,11 @@ namespace UnityKits.Movement.Box3D.Tests
 
             yield return Box3DScene.WaitSteps(50);
 
-            // 1秒で30度回る台の上では、(2,0) から (2cos30, -2sin30) へ運ばれる。
             var position = motor.transform.position;
             Assert.That(position.x, Is.EqualTo(1.73f).Within(0.2f));
             Assert.That(position.z, Is.EqualTo(-1f).Within(0.2f));
             Assert.That(motor.IsGrounded, Is.True);
 
-            // 向きも台の回転に追随する。
             var yaw = motor.transform.eulerAngles.y;
             Assert.That(yaw, Is.EqualTo(30f).Within(6f));
         }
@@ -117,7 +114,6 @@ namespace UnityKits.Movement.Box3D.Tests
             yield return Box3DScene.WaitSteps(3);
 
             Assert.That(motor.IsGrounded, Is.False);
-            // 半径2、角速度90度/秒の接線速度は約3.14 m/s。方向は回転の接線（-z）側。
             var planar = new Vector3(motor.Velocity.x, 0f, motor.Velocity.z);
             Assert.That(planar.magnitude, Is.EqualTo(3.14f).Within(0.7f));
             Assert.That(motor.Velocity.z, Is.LessThan(-2f));
@@ -170,9 +166,6 @@ namespace UnityKits.Movement.Box3D.Tests
         public IEnumerator Box3D_Push_Character_OnExcludedLayer_PassesThrough()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(30f, 1f, 10f));
-            // どちらのモーターもレイヤー8におり、衝突レイヤーは既定の
-            // レイヤー0のみ。PhysX では互いのカプセルが見えないため、
-            // プレゼンスもモーターのレイヤーで登録されなければならない。
             var pusher = CreateMotorOnLayer(new Vector3(0f, 1f, 0f), 8);
             var pushed = CreateMotorOnLayer(new Vector3(1.5f, 1f, 0f), 8);
             yield return Box3DScene.WaitSteps(3);
@@ -192,8 +185,6 @@ namespace UnityKits.Movement.Box3D.Tests
             var stander = CreateMotor(new Vector3(1.5f, 1f, 0f));
             yield return Box3DScene.WaitSteps(3);
 
-            // 無効化したモーターは、PhysX でコライダーが消えるのと同じく
-            // Box3D 側の存在も消えなければならない。
             stander.gameObject.SetActive(false);
             walker.Move(Vector2.right);
             yield return Box3DScene.WaitSteps(50);
@@ -214,7 +205,6 @@ namespace UnityKits.Movement.Box3D.Tests
 
             yield return Box3DScene.WaitSteps(50);
 
-            // 自分のプレゼンスに引っかかれば、開けた場所でも進めない。
             Assert.That(motor.transform.position.x, Is.GreaterThan(4f));
         }
 
@@ -222,9 +212,6 @@ namespace UnityKits.Movement.Box3D.Tests
         public IEnumerator Box3D_StepUp_RejectedAttempt_DoesNotPushBoxOnRaisedPath()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(30f, 1f, 10f));
-            // 0.45 の段差と、その上の棚に載った軽い箱。
-            // 箱は持ち上げた姿勢のカプセルだけが触れる高さにあり、
-            // 段差の試行が棄却される限り、本来の移動では触れない。
             CreateBox(new Vector3(3.5f, 0.225f, 0f), new Vector3(5f, 0.45f, 4f));
             CreateBox(new Vector3(1.3f, 1.32f, 0f), new Vector3(0.7f, 0.06f, 0.7f));
             var box = CreateDynamicBox(new Vector3(1.3f, 1.6f, 0f), new Vector3(0.5f, 0.5f, 0.5f), 0.25f);
@@ -240,8 +227,6 @@ namespace UnityKits.Movement.Box3D.Tests
         [UnityTest]
         public IEnumerator Box3D_Standing_OnDynamicSlab_PushesItDown()
         {
-            // 重力の無い板。モーターの荷重だけで下がることを見るため、
-            // 板自身の重力は切る。
             var slab = CreateDynamicBox(new Vector3(0f, -0.5f, 0f), new Vector3(4f, 1f, 4f), 1f, 0f);
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return Box3DScene.WaitSteps(3);
@@ -249,8 +234,6 @@ namespace UnityKits.Movement.Box3D.Tests
 
             yield return Box3DScene.WaitSteps(25);
 
-            // 質量1のキャラクターの荷重（質量×重力）で板が下へ加速する。
-            // 板の開始位置は y=-0.5 なので、0.6m以上沈むと y=-1.1 を下回る。
             Assert.That(slab.transform.position.y, Is.LessThan(-1.1f));
             Assert.That(motor.IsGrounded, Is.True);
         }
@@ -267,7 +250,6 @@ namespace UnityKits.Movement.Box3D.Tests
             yield return Box3DScene.WaitSteps(30);
 
             Assert.That(motor.IsGrounded, Is.False);
-            // 足元が床の下面（y=-1）より下まで落ちている。
             Assert.That(motor.transform.position.y, Is.LessThan(0f));
         }
 
@@ -301,7 +283,6 @@ namespace UnityKits.Movement.Box3D.Tests
             a.Move(Vector2.right);
             yield return Box3DScene.WaitSteps(50);
 
-            // A は B の位置を通り過ぎ、B は押されていない。
             Assert.That(a.transform.position.x, Is.GreaterThan(2.5f));
             Assert.That(Mathf.Abs(b.transform.position.x - 2f), Is.LessThan(0.05f));
         }
@@ -334,7 +315,6 @@ namespace UnityKits.Movement.Box3D.Tests
         [UnityTest]
         public IEnumerator Box3D_Ignore_BeforeMirrorExists_StillApplies()
         {
-            // Unity コライダーだけの床。鏡はまだ無い。
             var floor = new GameObject("Floor");
             _created.Add(floor);
             floor.transform.position = new Vector3(0f, -0.5f, 0f);
@@ -345,7 +325,6 @@ namespace UnityKits.Movement.Box3D.Tests
             var motor = CreateMotor(new Vector3(0f, 3f, 0f));
             motor.IgnoreCollision(floorCollider);
 
-            // 鏡を後から足す。鏡が無かった時点の無視指定でも効くこと。
             var body = floor.AddComponent<Box3DBody>();
             body.BodyType = Box3DBodyType.Static;
             floor.AddComponent<Box3DBoxShape>();

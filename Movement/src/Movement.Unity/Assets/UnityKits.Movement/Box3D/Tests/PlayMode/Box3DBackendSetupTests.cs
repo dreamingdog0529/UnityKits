@@ -8,8 +8,6 @@ using Box3DWorld = Box3D.Hybrid.Box3DWorld;
 
 namespace UnityKits.Movement.Box3D.Tests
 {
-    // バックエンドの選択・プレゼンス・素性解決の検証。選択は読み込み時の
-    // 登録が担うため、ここでは物理ステップを回さない同期テストだけに絞る。
     public sealed class Box3DBackendSetupTests
     {
         private readonly List<GameObject> _created = new List<GameObject>();
@@ -62,8 +60,6 @@ namespace UnityKits.Movement.Box3D.Tests
         public void Selection_MirrorExistsBeforeMotorAwake_UsesBox3DBackend()
         {
             Box3DScene.DestroyWorld();
-            // 鏡の部品は存在するが、まだ Awake が走っておらずワールドも無い。
-            // 保存されたシーンでモーターが鏡より先に目覚める場合にあたる。
             var mirror = Box3DScene.CreateMirroredBoxInactive(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
             _created.Add(mirror);
 
@@ -122,8 +118,6 @@ namespace UnityKits.Movement.Box3D.Tests
             var motor = CreateMotor(new Vector3(0f, 5f, 0f));
             var backend = (Box3DMovementBackend)motor.Backend;
 
-            // Unity コライダーの無い鏡。上書きは対のコライダーではなく
-            // 解決した GameObject から読めなければならない。
             var obj = new GameObject("ColliderlessMirror");
             _created.Add(obj);
             obj.transform.position = Vector3.zero;

@@ -4,7 +4,6 @@ using UnityKits.Movement.Camera;
 
 namespace UnityKits.Movement.Input
 {
-    // Input System のアクションを追尾カメラの角度と距離へつなぐ橋渡し。
     public sealed class FollowCameraInput : MonoBehaviour
     {
         [SerializeField]

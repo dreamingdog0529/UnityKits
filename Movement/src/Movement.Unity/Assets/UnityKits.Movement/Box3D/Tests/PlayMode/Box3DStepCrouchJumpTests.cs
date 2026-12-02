@@ -6,7 +6,6 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.Movement.Box3D.Tests
 {
-    // 段差・しゃがみ・ジャンプのシナリオを、鏡のある形状を使って検証する。
     public sealed class Box3DStepCrouchJumpTests
     {
         private readonly List<GameObject> _created = new List<GameObject>();
@@ -55,8 +54,6 @@ namespace UnityKits.Movement.Box3D.Tests
             }
         }
 
-        // 下面が 1.5 の高さにある梁。立ったまま（高さ2）では通れず、
-        // しゃがむ（高さ1.25）と通れる。
         private void CreateLintel()
         {
             CreateBox(new Vector3(3f, 2f, 0f), new Vector3(4f, 1f, 12f));
@@ -88,8 +85,6 @@ namespace UnityKits.Movement.Box3D.Tests
             yield return Box3DScene.WaitSteps(60);
 
             Assert.That(motor.transform.position.x, Is.LessThan(0.8f));
-            // 接地判定は落下中にも先行して立つため、着地が落ち着くまで待つ。
-            // 角に引っかかってから滑り落ちる場合もあるので、少し長めに取る。
             yield return Box3DScene.WaitSteps(40);
 
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
@@ -104,9 +99,6 @@ namespace UnityKits.Movement.Box3D.Tests
             var motor = CreateMotor(new Vector3(0.3f, 2f, 0f));
             motor.Move(Vector2.right);
 
-            // 落下中に段差登りが発動すると、1ステップで段差の高さぶん跳ね上がる。
-            // 角に触れながらの漸進的な移動（1ステップで最大でも移動量ぶん）と
-            // 区別するため、単一ステップの上昇量を見る。
             var previousY = motor.transform.position.y;
             var maxStepRise = 0f;
             for (var i = 0; i < 90; i++)
@@ -119,7 +111,6 @@ namespace UnityKits.Movement.Box3D.Tests
 
             Assert.That(maxStepRise, Is.LessThanOrEqualTo(0.1f));
 
-            // 最終的には基部か天面のどちらかで接地して静止する。
             motor.Move(Vector2.zero);
             yield return Box3DScene.WaitSteps(40);
             Assert.That(motor.IsGrounded, Is.True);
@@ -181,7 +172,6 @@ namespace UnityKits.Movement.Box3D.Tests
             Assert.That(wentAirborne, Is.True);
             Assert.That(landed, Is.True);
 
-            // 接地判定は落下中にも先行して立つため、着地が落ち着くまで待つ。
             yield return Box3DScene.WaitSteps(15);
 
             Assert.That(motor.transform.position.y, Is.EqualTo(0.4f).Within(0.05f));
@@ -224,7 +214,6 @@ namespace UnityKits.Movement.Box3D.Tests
             crouched.Move(Vector2.right);
             yield return Box3DScene.WaitSteps(150);
 
-            // 立ったままでは梁の手前で止まり、しゃがんだ方は下を通り抜ける。
             Assert.That(standing.transform.position.x, Is.LessThan(1f));
             Assert.That(crouched.transform.position.x, Is.GreaterThan(5.5f));
         }
@@ -245,12 +234,10 @@ namespace UnityKits.Movement.Box3D.Tests
             Assert.That(motor.transform.position.x, Is.GreaterThan(1f));
             Assert.That(motor.transform.position.x, Is.LessThan(5f));
 
-            // 梁の下では立ち上がれない。
             motor.UnCrouch();
             yield return Box3DScene.WaitSteps(2);
             Assert.That(CrouchOf(motor).IsCrouched, Is.True);
 
-            // 梁の外へ出れば立ち上がれる。
             motor.Move(Vector2.right);
             yield return Box3DScene.WaitSteps(80);
             motor.Move(Vector2.zero);
@@ -313,7 +300,6 @@ namespace UnityKits.Movement.Box3D.Tests
                 maxY = Mathf.Max(maxY, motor.transform.position.y);
             }
 
-            // 天井の底は 3.2。カプセル中心は 2.2 を少し超える程度で止まる。
             Assert.That(maxY, Is.LessThan(2.25f));
             Assert.That(maxY, Is.GreaterThan(2f));
             Assert.That(motor.IsGrounded, Is.True);
@@ -323,9 +309,7 @@ namespace UnityKits.Movement.Box3D.Tests
         public IEnumerator Box3D_Motor_IdleOnWalkableSlope_DoesNotDrift()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
-            // 30度の斜面（歩ける範囲）。+X へ向かって上がる。
             CreateBox(new Vector3(2.5f, -1.2f, 0f), new Vector3(14f, 1f, 6f), 30f);
-            // 斜面が床の上に出ている部分（x=5 付近）へ落とす。
             var motor = CreateMotor(new Vector3(5f, 3f, 0f));
             yield return Box3DScene.WaitSteps(20);
             Assert.That(motor.IsGrounded, Is.True);
@@ -347,8 +331,6 @@ namespace UnityKits.Movement.Box3D.Tests
             yield return Box3DScene.WaitSteps(30);
 
             motor.Move(Vector2.zero);
-            // 摩擦だけなら、最初の1ステップで 5 * exp(-8 * 0.02) = 約4.26 になる。
-            // 加速度による減速が混ざると、これより速く落ちる。
             yield return new WaitForFixedUpdate();
             var firstStepSpeed = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
             Assert.That(firstStepSpeed, Is.EqualTo(4.26f).Within(0.07f));

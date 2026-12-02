@@ -7,7 +7,6 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.Movement.Box3D.Tests
 {
-    // 地形まわりのシナリオを、鏡のある形状を使って検証する。
     public sealed class Box3DGroundTests
     {
         private readonly List<GameObject> _created = new List<GameObject>();
@@ -50,7 +49,6 @@ namespace UnityKits.Movement.Box3D.Tests
             return motor;
         }
 
-        // 探査用のバックエンドを持つモーター。探査位置とは無関係な場所に置く。
         private CharacterMotor CreateProbeMotor()
         {
             return CreateMotor(new Vector3(0f, 30f, 0f));
@@ -185,8 +183,6 @@ namespace UnityKits.Movement.Box3D.Tests
             CreateFloor(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
 
-            // モーター自身のカプセルを鏡にしてしまった場合。存在は
-            // プレゼンスで足りるため、鏡の形状が自分に当たってはならない。
             var body = motor.gameObject.AddComponent<Box3DBody>();
             body.BodyType = Box3DBodyType.Static;
             motor.gameObject.AddComponent<Box3DCapsuleShape>();
@@ -201,7 +197,6 @@ namespace UnityKits.Movement.Box3D.Tests
         [UnityTest]
         public IEnumerator Box3D_FastFall_OnThinFloor_DoesNotTunnel()
         {
-            // 厚さ 0.3m の床。上面は y=0。
             CreateFloor(new Vector3(0f, -0.15f, 0f), new Vector3(20f, 0.3f, 20f));
             var motor = CreateMotor(new Vector3(0f, 30f, 0f));
 

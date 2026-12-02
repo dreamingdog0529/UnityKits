@@ -11,7 +11,6 @@ namespace UnityKits.Movement.Tests
     {
         private readonly List<GameObject> _created = new List<GameObject>();
 
-        // テスト用のプラットフォーム駆動。FixedUpdate で剛体を等速移動させる。
         [RequireComponent(typeof(Rigidbody))]
         private sealed class PlatformDriver : MonoBehaviour
         {
@@ -133,7 +132,6 @@ namespace UnityKits.Movement.Tests
                 yield return new WaitForFixedUpdate();
             }
 
-            // 接地判定は着地より先に立つので、沈み切るまで待つ。
             yield return WaitSteps(20);
             Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.transform.position.x, Is.EqualTo(10f).Within(0.1f));
@@ -195,14 +193,12 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.True);
 
-            // テレポートより前に予約した速度差し替えは、テレポートで取り消される。
             motor.Launch(new Vector3(0f, 6f, 3f));
             motor.Teleport(new Vector3(5f, 1f, 0f));
             yield return WaitSteps(10);
 
             Assert.That(motor.transform.position.x, Is.EqualTo(5f).Within(0.1f));
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.1f));
-            // 接地中の張り付き速度（下向き）は残るが、打ち上げ分は消えている。
             Assert.That(motor.Velocity.y, Is.LessThanOrEqualTo(0f));
             var planarSpeed = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
             Assert.That(planarSpeed, Is.LessThan(0.1f));
@@ -216,7 +212,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.True);
 
-            // テレポートの後に予約した速度差し替えは、通常どおり効く。
             motor.Teleport(new Vector3(5f, 1f, 0f));
             motor.Launch(new Vector3(0f, 6f, 0f));
             yield return WaitSteps(3);
@@ -233,7 +228,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.True);
 
-            // テレポートの後に押したジャンプは、テレポートに消されず跳ぶ。
             motor.Teleport(new Vector3(5f, 1f, 0f));
             motor.Jump();
             yield return WaitSteps(5);
@@ -267,7 +261,6 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.True);
 
-            // テレポートより前に予約したジャンプは、テレポートの呼び出し時点で取り消される。
             motor.Jump();
             motor.Teleport(new Vector3(5f, 1f, 0f));
             yield return WaitSteps(5);
