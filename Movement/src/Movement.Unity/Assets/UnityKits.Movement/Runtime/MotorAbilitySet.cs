@@ -107,13 +107,14 @@ namespace UnityKits.Movement
             }
         }
 
+        // テレポートの知らせは有効かどうかに関わらず全アビリティへ届ける。無効の間に残った予約を再有効化したときに発火させないため
         public void InvokeTeleported()
         {
             var snapshot = Snapshot();
             for (var i = 0; i < snapshot.Length; i++)
             {
                 var ability = snapshot[i];
-                if (Contains(ability) && ability.IsEnabled)
+                if (Contains(ability))
                 {
                     ability.OnTeleported();
                 }

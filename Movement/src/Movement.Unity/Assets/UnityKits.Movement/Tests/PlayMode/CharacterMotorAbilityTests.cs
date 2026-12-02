@@ -792,7 +792,7 @@ namespace UnityKits.Movement.Tests
         }
 
         [UnityTest]
-        public IEnumerator Ability_TeleportedHook_ReachesEnabledOnly()
+        public IEnumerator Ability_TeleportedHook_ReachesEnabledAndDisabled()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
@@ -808,7 +808,7 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
 
             Assert.That(enabledProbe.TeleportedCount, Is.EqualTo(1));
-            Assert.That(disabledProbe.TeleportedCount, Is.EqualTo(0));
+            Assert.That(disabledProbe.TeleportedCount, Is.EqualTo(1));
         }
 
         [UnityTest]
