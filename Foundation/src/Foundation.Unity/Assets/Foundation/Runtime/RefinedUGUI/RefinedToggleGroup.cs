@@ -37,7 +37,10 @@ namespace RefinedUGUI
 
             var previous = _selectedToggle;
             _selectedToggle = toggle;
-            previous?.ApplyIsOn(false);
+            if (previous != null)
+            {
+                previous.ApplyIsOn(false);
+            }
             toggle.ApplyIsOn(true);
             SelectionChanged?.Invoke(toggle);
         }
