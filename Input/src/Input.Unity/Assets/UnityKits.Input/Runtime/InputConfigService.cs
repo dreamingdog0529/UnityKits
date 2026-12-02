@@ -5,6 +5,7 @@ using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Utilities;
 
 namespace UnityKits.Input
 {
@@ -27,6 +28,8 @@ namespace UnityKits.Input
 
     public sealed class InputConfigService : IInputConfigService
     {
+        private const string CancelBindingPath = "<Keyboard>/escape";
+
         private static readonly Action<ILogger, Exception?> _loadAppliedMessage = LoggerMessage.Define(LogLevel.Debug, new EventId(1, "LoadApplied"), "保存済みのバインディング上書きを適用しました");
         private static readonly Action<ILogger, string, int, string, Exception?> _rebindCompletedMessage = LoggerMessage.Define<string, int, string>(LogLevel.Information, new EventId(2, "RebindCompleted"), "バインディングを変更しました: {Action} [{BindingIndex}] -> {NewPath}");
         private static readonly Action<ILogger, string, int, Exception?> _rebindCanceledMessage = LoggerMessage.Define<string, int>(LogLevel.Debug, new EventId(3, "RebindCanceled"), "リバインドがキャンセルされました: {Action} [{BindingIndex}]");
@@ -37,6 +40,7 @@ namespace UnityKits.Input
         private readonly IInputBindingStore _store;
         private readonly ILogger<InputConfigService> _logger;
         private InputActionRebindingExtensions.RebindingOperation? _currentOperation;
+        private IDisposable? _pressSubscription;
 
         public InputConfigService(InputActionAsset asset, IInputBindingStore store, ILogger<InputConfigService>? logger = null)
         {
@@ -125,6 +129,7 @@ namespace UnityKits.Input
             var previousEffectivePath = targetBinding.effectivePath;
 
             var completion = new UniTaskCompletionSource<RebindResult>();
+            string? mismatchPath = null;
 
             action.Disable();
 
@@ -133,10 +138,19 @@ namespace UnityKits.Input
                 .WithControlsExcluding("<Pointer>/position")
                 .WithControlsExcluding("<Pointer>/delta")
                 .WithControlsExcluding("<Mouse>/scroll")
-                .WithCancelingThrough("<Keyboard>/escape")
+                .WithCancelingThrough(CancelBindingPath)
                 .OnCancel(op =>
                 {
                     CompleteOperation(op, action);
+
+                    var mismatch = mismatchPath;
+                    if (mismatch != null)
+                    {
+                        _rebindDeviceMismatchMessage(_logger, action.name, bindingIndex, mismatch, null);
+                        completion.TrySetResult(RebindResult.DeviceMismatch(mismatch));
+                        return;
+                    }
+
                     _rebindCanceledMessage(_logger, action.name, bindingIndex, null);
                     completion.TrySetResult(RebindResult.Canceled);
                 })
@@ -186,6 +200,18 @@ namespace UnityKits.Input
 
             _currentOperation = operation;
 
+            _pressSubscription = InputSystem.onAnyButtonPress.Call(control =>
+            {
+                // キャンセル操作はスキームによらず操作側が取り消すため、不一致には分類しない
+                if (InputControlPath.Matches(CancelBindingPath, control))
+                    return;
+                if (InputBindingRules.IsControlAllowed(_asset, targetBinding, control))
+                    return;
+
+                mismatchPath = InputBindingRules.ToBindingPath(control);
+                operation.Cancel();
+            });
+
             if (cancellation.IsCancellationRequested)
             {
                 CompleteOperation(operation, action);
@@ -202,6 +228,9 @@ namespace UnityKits.Input
         {
             if (ReferenceEquals(_currentOperation, operation))
                 _currentOperation = null;
+
+            _pressSubscription?.Dispose();
+            _pressSubscription = null;
 
             operation.Dispose();
             action.Enable();

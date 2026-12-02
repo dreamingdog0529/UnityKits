@@ -49,6 +49,31 @@ namespace UnityKits.Input
             return allowedDevices == null || allowedDevices.Contains(deviceName);
         }
 
+        public static bool IsControlAllowed(InputActionAsset asset, InputBinding targetBinding, InputControl control)
+        {
+            var requirementPaths = GetRequirementPaths(asset, targetBinding);
+            if (requirementPaths == null)
+                return true;
+
+            foreach (var requirementPath in requirementPaths)
+            {
+                if (InputControlPath.MatchesPrefix(requirementPath, control))
+                    return true;
+            }
+
+            return false;
+        }
+
+        public static string ToBindingPath(InputControl control)
+        {
+            var path = control.path;
+            var separatorIndex = path.IndexOf('/', 1);
+            if (separatorIndex < 0)
+                return "<" + path.Substring(1) + ">";
+
+            return "<" + path.Substring(1, separatorIndex - 1) + ">" + path.Substring(separatorIndex);
+        }
+
         public static string? GetDeviceName(string? controlPath)
         {
             if (string.IsNullOrEmpty(controlPath))
@@ -101,6 +126,31 @@ namespace UnityKits.Input
             }
 
             return allowed;
+        }
+
+        private static List<string>? GetRequirementPaths(InputActionAsset asset, InputBinding targetBinding)
+        {
+            var groups = SplitGroups(targetBinding.groups);
+            if (groups.Count == 0)
+                return null;
+
+            List<string>? paths = null;
+            foreach (var scheme in asset.controlSchemes)
+            {
+                if (!ContainsGroup(groups, scheme.bindingGroup))
+                    continue;
+
+                foreach (var requirement in scheme.deviceRequirements)
+                {
+                    if (string.IsNullOrEmpty(requirement.controlPath))
+                        continue;
+
+                    paths ??= new List<string>();
+                    paths.Add(requirement.controlPath);
+                }
+            }
+
+            return paths;
         }
 
         private static bool ContainsGroup(IReadOnlyList<string> groups, string group)
