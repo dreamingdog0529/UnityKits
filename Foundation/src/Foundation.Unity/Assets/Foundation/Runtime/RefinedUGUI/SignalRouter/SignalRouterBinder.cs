@@ -58,6 +58,27 @@ namespace RefinedUGUI.SignalRouter
             return binding;
         }
 
+        public IDisposable BindSlider(string id, RefinedSlider target, string label = null)
+        {
+            ThrowIfDisposed();
+            if (target == null)
+                throw new ArgumentNullException(nameof(target));
+
+            var control = new SliderControl(id, target, label);
+            var binding = new Binding(this, control);
+            Action<float> onValueChanged = _ => binding.Refresh();
+            Action<bool> onStateChanged = _ => binding.Refresh();
+            target.ValueChanged += onValueChanged;
+            target.InteractableStateChanged += onStateChanged;
+            binding.Track(_catalog.Register(control), () =>
+            {
+                target.ValueChanged -= onValueChanged;
+                target.InteractableStateChanged -= onStateChanged;
+            });
+            _bindings.Add(binding);
+            return binding;
+        }
+
         public IDisposable BindToggleGroup(string id, RefinedToggleGroup target, string label = null)
         {
             ThrowIfDisposed();
