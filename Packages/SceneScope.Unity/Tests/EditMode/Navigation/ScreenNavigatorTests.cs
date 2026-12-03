@@ -287,14 +287,14 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
         }
 
         [Test]
-        public void PostPush_FromLifecycleCallback_RunsAfterCurrentTransition()
+        public void EnqueuePush_FromLifecycleCallback_RunsAfterCurrentTransition()
         {
             var handlerB = new FakeScreenHandler<RouteB>("B", _log);
             var handlerC = new FakeScreenHandler<RouteC>("C", _log);
             var routeC = new RouteC();
             handlerB.OnActivate = context =>
             {
-                context.Navigation.PostPush(routeC);
+                context.Navigation.EnqueuePush(routeC);
                 return UniTask.CompletedTask;
             };
             var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerC)) }, NullLogger<ScreenNavigator>.Instance);
@@ -307,14 +307,14 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
         }
 
         [Test]
-        public void PostReplace_FromLifecycleCallback_RunsAfterCurrentTransition()
+        public void EnqueueReplace_FromLifecycleCallback_RunsAfterCurrentTransition()
         {
             var handlerB = new FakeScreenHandler<RouteB>("B", _log);
             var handlerC = new FakeScreenHandler<RouteC>("C", _log);
             var routeC = new RouteC();
             handlerB.OnActivate = context =>
             {
-                context.Navigation.PostReplace(routeC);
+                context.Navigation.EnqueueReplace(routeC);
                 return UniTask.CompletedTask;
             };
             var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Replace, LowerPresentationPolicy.Preserve, Factory(handlerC)) }, NullLogger<ScreenNavigator>.Instance);
@@ -327,14 +327,14 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
         }
 
         [Test]
-        public void PostResetTo_FromLifecycleCallback_RunsAfterCurrentTransition()
+        public void EnqueueResetTo_FromLifecycleCallback_RunsAfterCurrentTransition()
         {
             var handlerB = new FakeScreenHandler<RouteB>("B", _log);
             var handlerC = new FakeScreenHandler<RouteC>("C", _log);
             var routeC = new RouteC();
             handlerB.OnActivate = context =>
             {
-                context.Navigation.PostResetTo(routeC);
+                context.Navigation.EnqueueResetTo(routeC);
                 return UniTask.CompletedTask;
             };
             var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Reset, LowerPresentationPolicy.Preserve, Factory(handlerC)) }, NullLogger<ScreenNavigator>.Instance);
@@ -347,14 +347,14 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
         }
 
         [Test]
-        public void PostPop_FromLifecycleCallback_RunsAfterCurrentTransition()
+        public void EnqueuePop_FromLifecycleCallback_RunsAfterCurrentTransition()
         {
             var handlerA = new FakeScreenHandler<RouteA>("A", _log);
             var handlerB = new FakeScreenHandler<RouteB>("B", _log);
             var routeA = new RouteA();
             handlerB.OnActivate = context =>
             {
-                context.Navigation.PostPop();
+                context.Navigation.EnqueuePop();
                 return UniTask.CompletedTask;
             };
             var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)) }, NullLogger<ScreenNavigator>.Instance);

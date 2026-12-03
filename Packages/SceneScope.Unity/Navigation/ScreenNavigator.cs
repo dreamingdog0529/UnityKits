@@ -16,10 +16,10 @@ namespace UnityKits.SceneScope.Navigation
         private readonly ILogger<ScreenNavigator> _logger;
         private readonly List<ScreenEntry> _entries = new();
         private readonly Dictionary<ScreenDefinition, ScreenInstance> _singleInstances = new();
-        private readonly Queue<Func<UniTask>> _postedOperations = new();
+        private readonly Queue<Func<UniTask>> _queuedOperations = new();
         private readonly AsyncReactiveProperty<bool> _isTransitioning = new(false);
         private bool _inLifecycleCallback;
-        private bool _drainingPosted;
+        private bool _drainingQueued;
         private bool _shutdown;
 
         public ScreenNavigator(IEnumerable<ScreenDefinition> definitions, ILogger<ScreenNavigator> logger)
@@ -169,28 +169,28 @@ namespace UnityKits.SceneScope.Navigation
             });
         }
 
-        public void PostPush(ScreenRoute route)
+        public void EnqueuePush(ScreenRoute route)
         {
             if (route == null)
                 throw new ArgumentNullException(nameof(route));
-            EnqueuePosted(() => PushCoreAsync(route, RouteEntryOperations.Push, null, default));
+            EnqueueOperation(() => PushCoreAsync(route, RouteEntryOperations.Push, null, default));
         }
 
-        public void PostReplace(ScreenRoute route)
+        public void EnqueueReplace(ScreenRoute route)
         {
             if (route == null)
                 throw new ArgumentNullException(nameof(route));
-            EnqueuePosted(() => ReplaceCoreAsync(route, default));
+            EnqueueOperation(() => ReplaceCoreAsync(route, default));
         }
 
-        public void PostResetTo(ScreenRoute route)
+        public void EnqueueResetTo(ScreenRoute route)
         {
             if (route == null)
                 throw new ArgumentNullException(nameof(route));
-            EnqueuePosted(() => ResetCoreAsync(route, default));
+            EnqueueOperation(() => ResetCoreAsync(route, default));
         }
 
-        public void PostPop() => EnqueuePosted(async () => await PopCoreAsync(default));
+        public void EnqueuePop() => EnqueueOperation(async () => await PopCoreAsync(default));
 
         public UniTask ClearHistoryAsync(CancellationToken cancellationToken = default) => ExecuteAsync(() => ClearHistoryCoreAsync(cancellationToken));
 
@@ -212,14 +212,14 @@ namespace UnityKits.SceneScope.Navigation
         {
             EnsureCanStartOperation();
             await RunTransitionAsync(operation);
-            await DrainPostedAsync();
+            await DrainQueuedAsync();
         }
 
         private async UniTask<T> ExecuteAsync<T>(Func<UniTask<T>> operation)
         {
             EnsureCanStartOperation();
             var result = await RunTransitionAsync(operation);
-            await DrainPostedAsync();
+            await DrainQueuedAsync();
             return result;
         }
 
@@ -249,32 +249,32 @@ namespace UnityKits.SceneScope.Navigation
             }
         }
 
-        private void EnqueuePosted(Func<UniTask> operation)
+        private void EnqueueOperation(Func<UniTask> operation)
         {
             if (_shutdown)
                 throw new ObjectDisposedException(nameof(ScreenNavigator));
 
-            _postedOperations.Enqueue(operation);
-            if (!_isTransitioning.Value && !_inLifecycleCallback && !_drainingPosted)
+            _queuedOperations.Enqueue(operation);
+            if (!_isTransitioning.Value && !_inLifecycleCallback && !_drainingQueued)
             {
-                DrainPostedAsync().Forget();
+                DrainQueuedAsync().Forget();
             }
         }
 
-        private async UniTask DrainPostedAsync()
+        private async UniTask DrainQueuedAsync()
         {
-            if (_drainingPosted)
+            if (_drainingQueued)
                 return;
 
-            _drainingPosted = true;
+            _drainingQueued = true;
             try
             {
-                while (_postedOperations.Count > 0)
+                while (_queuedOperations.Count > 0)
                 {
-                    var posted = _postedOperations.Dequeue();
+                    var queued = _queuedOperations.Dequeue();
                     try
                     {
-                        await RunTransitionAsync(posted);
+                        await RunTransitionAsync(queued);
                     }
                     catch (Exception exception)
                     {
@@ -284,7 +284,7 @@ namespace UnityKits.SceneScope.Navigation
             }
             finally
             {
-                _drainingPosted = false;
+                _drainingQueued = false;
             }
         }
 
@@ -294,7 +294,7 @@ namespace UnityKits.SceneScope.Navigation
                 throw new ObjectDisposedException(nameof(ScreenNavigator));
             if (_isTransitioning.Value || _inLifecycleCallback)
             {
-                throw new InvalidOperationException("遷移の実行中に別の遷移は始められない。ライフサイクルコールバックの中からは Post 系を使う");
+                throw new InvalidOperationException("遷移の実行中に別の遷移は始められない。ライフサイクルコールバックの中からは Enqueue 系を使う");
             }
         }
 
@@ -692,7 +692,7 @@ namespace UnityKits.SceneScope.Navigation
 
             if (_isTransitioning.Value || _inLifecycleCallback)
             {
-                _postedOperations.Enqueue(() => CloseCallCoreAsync(entry, slot, default));
+                _queuedOperations.Enqueue(() => CloseCallCoreAsync(entry, slot, default));
                 return;
             }
 

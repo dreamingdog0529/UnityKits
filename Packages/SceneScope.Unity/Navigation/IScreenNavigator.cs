@@ -38,12 +38,12 @@ namespace UnityKits.SceneScope.Navigation
 
         UniTask ShutdownAsync(CancellationToken cancellationToken = default);
 
-        void PostPush(ScreenRoute route);
+        void EnqueuePush(ScreenRoute route);
 
-        void PostReplace(ScreenRoute route);
+        void EnqueueReplace(ScreenRoute route);
 
-        void PostResetTo(ScreenRoute route);
+        void EnqueueResetTo(ScreenRoute route);
 
-        void PostPop();
+        void EnqueuePop();
     }
 }
