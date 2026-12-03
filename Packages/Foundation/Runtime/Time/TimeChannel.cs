@@ -2,32 +2,65 @@ using System;
 
 namespace UnityKits.Foundation.Time
 {
-    // パッケージ側に定義済みのチャンネルはない。チャンネルは全部アプリ側が決める
-    public readonly struct TimeChannel : IEquatable<TimeChannel>
+    // 生成経路のハンドル。コンストラクタは internal で、生成コードは Create 経由で作る
+    public readonly struct TimeChannel<TEnum> : ITimeChannel, IEquatable<TimeChannel<TEnum>>
+        where TEnum : struct, Enum
     {
-        public TimeChannel(string name)
+        internal TimeChannel(TEnum value, string name, ITimeChannel parent)
         {
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                throw new ArgumentException("チャンネル名は空にできません", nameof(name));
-            }
-
+            Value = value;
             Name = name;
+            Parent = parent;
         }
+
+        public TEnum Value { get; }
 
         public string Name { get; }
 
-        public static implicit operator TimeChannel(string name) => new(name);
+        public ITimeChannel Parent { get; }
 
-        public bool Equals(TimeChannel other) => string.Equals(Name, other.Name, StringComparison.Ordinal);
+        // 生成コード専用のファクトリ。宣言済みメンバー以外と不正な名前・親の組み合わせは作れないよう実行時に検証する
+        public static TimeChannel<TEnum> Create(TEnum value, ITimeChannel parent = null)
+        {
+            if (!typeof(TEnum).IsDefined(typeof(TimeChannelsAttribute), false))
+            {
+                throw new InvalidOperationException($"{typeof(TEnum).FullName} には TimeChannels 属性が付いていません");
+            }
 
-        public override bool Equals(object obj) => obj is TimeChannel other && Equals(other);
+            var name = Enum.GetName(typeof(TEnum), value);
+            if (name == null)
+            {
+                throw new ArgumentException($"{typeof(TEnum).FullName} にメンバーとして宣言されていない値です", nameof(value));
+            }
 
-        public override int GetHashCode() => Name?.GetHashCode() ?? 0;
+            if (parent != null)
+            {
+                if (!(parent is TimeChannel<TEnum>))
+                {
+                    throw new ArgumentException($"親は同じ enum のハンドルか null でなければなりません", nameof(parent));
+                }
 
-        public static bool operator ==(TimeChannel left, TimeChannel right) => left.Equals(right);
+                for (var ancestor = parent; ancestor != null; ancestor = ancestor.Parent)
+                {
+                    if (ancestor is TimeChannel<TEnum> ancestorChannel && ancestorChannel.Value.Equals(value))
+                    {
+                        throw new InvalidOperationException($"チャンネル '{name}' の子孫を親にすることはできません");
+                    }
+                }
+            }
 
-        public static bool operator !=(TimeChannel left, TimeChannel right) => !left.Equals(right);
+            return new TimeChannel<TEnum>(value, name, parent);
+        }
+
+        public bool Equals(TimeChannel<TEnum> other) => Value.Equals(other.Value);
+
+        public override bool Equals(object obj) => obj is TimeChannel<TEnum> other && Equals(other);
+
+        public override int GetHashCode() => Value.GetHashCode();
+
+        public static bool operator ==(TimeChannel<TEnum> left, TimeChannel<TEnum> right) => left.Equals(right);
+
+        public static bool operator !=(TimeChannel<TEnum> left, TimeChannel<TEnum> right) => !left.Equals(right);
 
         public override string ToString() => Name ?? string.Empty;
     }

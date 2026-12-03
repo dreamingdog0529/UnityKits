@@ -4,7 +4,7 @@ namespace UnityKits.Foundation.Time
 {
     public interface ITimeChannelState
     {
-        TimeChannel? Parent { get; }
+        ITimeChannel Parent { get; }
 
         ReadOnlyReactiveProperty<float> Scale { get; }
 
@@ -26,11 +26,9 @@ namespace UnityKits.Foundation.Time
     {
         ReadOnlyReactiveProperty<bool> IsGloballyPaused { get; }
 
-        ITimeChannelState GetChannel(TimeChannel channel);
+        ITimeChannelState GetChannel(ITimeChannel channel);
 
-        ITimeChannelState CreateChannel(TimeChannel channel, TimeChannel parent);
-
-        float GetDeltaTime(TimeChannel channel);
+        float GetDeltaTime(ITimeChannel channel);
 
         void PauseAll();
 

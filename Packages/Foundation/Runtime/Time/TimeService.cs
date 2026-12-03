@@ -6,46 +6,14 @@ namespace UnityKits.Foundation.Time
 {
     public sealed class TimeService : ITimeService, IDisposable
     {
-        private readonly Dictionary<TimeChannel, ChannelState> _channels = new();
+        private readonly Dictionary<ITimeChannel, ChannelState> _channels = new();
         private readonly ReactiveProperty<bool> _isGloballyPaused = new(false);
 
         public ReadOnlyReactiveProperty<bool> IsGloballyPaused => _isGloballyPaused;
 
-        public ITimeChannelState GetChannel(TimeChannel channel) => GetOrCreate(channel, null, null);
+        public ITimeChannelState GetChannel(ITimeChannel channel) => GetOrCreate(channel);
 
-        public ITimeChannelState CreateChannel(TimeChannel channel, TimeChannel parent)
-        {
-            ValidateName(channel, nameof(channel));
-            ValidateName(parent, nameof(parent));
-            if (channel == parent)
-            {
-                throw new ArgumentException("自分自身を親にはできません", nameof(parent));
-            }
-
-            if (_channels.TryGetValue(channel, out var existing))
-            {
-                if (existing.Parent != parent)
-                {
-                    throw new InvalidOperationException($"チャンネル '{channel}' の親は作成時に決まっていて、後から変えられません");
-                }
-
-                return existing;
-            }
-
-            var parentState = GetOrCreate(parent, null, null);
-
-            for (var ancestor = parentState; ancestor != null; ancestor = ancestor.ParentState)
-            {
-                if (ancestor.Channel == channel)
-                {
-                    throw new InvalidOperationException($"チャンネル '{channel}' の子孫を親にすることはできません（循環します）");
-                }
-            }
-
-            return GetOrCreate(channel, parent, parentState);
-        }
-
-        public float GetDeltaTime(TimeChannel channel) => GetOrCreate(channel, null, null).DeltaTime.CurrentValue;
+        public float GetDeltaTime(ITimeChannel channel) => GetOrCreate(channel).DeltaTime.CurrentValue;
 
         public void PauseAll() => _isGloballyPaused.Value = true;
 
@@ -89,25 +57,28 @@ namespace UnityKits.Foundation.Time
             }
         }
 
-        private ChannelState GetOrCreate(TimeChannel channel, TimeChannel? parent, ChannelState parentState)
+        // 親は定義が持つため、初回アクセス時に定義から再帰的に作る
+        private ChannelState GetOrCreate(ITimeChannel channel)
         {
-            ValidateName(channel, nameof(channel));
-
-            if (!_channels.TryGetValue(channel, out var state))
+            if (channel == null)
             {
-                state = new ChannelState(channel, parent, parentState);
-                _channels.Add(channel, state);
+                throw new ArgumentNullException(nameof(channel));
             }
 
-            return state;
-        }
-
-        private static void ValidateName(TimeChannel channel, string paramName)
-        {
             if (channel.Name == null)
             {
-                throw new ArgumentException("名前のないチャンネルは使えません", paramName);
+                throw new ArgumentException("名前のないチャンネルは使えません", nameof(channel));
             }
+
+            if (_channels.TryGetValue(channel, out var state))
+            {
+                return state;
+            }
+
+            var parentState = channel.Parent != null ? GetOrCreate(channel.Parent) : null;
+            state = new ChannelState(channel, parentState);
+            _channels.Add(channel, state);
+            return state;
         }
 
         private sealed class ChannelState : ITimeChannelState, IDisposable
@@ -119,10 +90,9 @@ namespace UnityKits.Foundation.Time
             private readonly ReactiveProperty<float> _deltaTime = new(0f);
             private readonly ReactiveProperty<float> _elapsedTime = new(0f);
 
-            public ChannelState(TimeChannel channel, TimeChannel? parent, ChannelState parentState)
+            public ChannelState(ITimeChannel channel, ChannelState parentState)
             {
                 Channel = channel;
-                Parent = parent;
                 ParentState = parentState;
 
                 _effectiveScale = new ReactiveProperty<float>(ComputeEffectiveScale());
@@ -134,9 +104,9 @@ namespace UnityKits.Foundation.Time
                 }
             }
 
-            public TimeChannel Channel { get; }
+            public ITimeChannel Channel { get; }
 
-            public TimeChannel? Parent { get; }
+            public ITimeChannel Parent => Channel.Parent;
 
             public ChannelState ParentState { get; }
 

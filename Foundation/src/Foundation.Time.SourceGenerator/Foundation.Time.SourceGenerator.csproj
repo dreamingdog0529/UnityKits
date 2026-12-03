@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <!-- RS2002 (AnalyzerReleaseTracking) only recognizes DiagnosticAnalyzer.SupportedDiagnostics;
+         our TC00xx diagnostics are reported by an IIncrementalGenerator via ReportDiagnostic, so
+         every entry in AnalyzerReleases.*.md trips RS2002 as a false positive. Same as the
+         PlayerData.SourceGenerator project in this repository. -->
+    <NoWarn>$(NoWarn);RS2002</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Pinned to exactly what Unity's manual requires for custom source generators:
+         https://docs.unity3d.com/6000.0/Documentation/Manual/create-source-generator.html
+         ("Your source generator must use Microsoft.CodeAnalysis.Csharp 4.3 to work with Unity"). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.3.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+</Project>
