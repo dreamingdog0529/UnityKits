@@ -8,10 +8,13 @@
   <PropertyGroup>
     <PackageId>UnityKits.Foundation.Pooling</PackageId>
     <Version>0.1.0</Version>
-    <Description>Microsoft.Extensions.ObjectPool と同じ設計のオブジェクトプール。</Description>
+    <Description>オブジェクトプール。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\\..\\.local-feed</PackageOutputPath>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.ObjectPool" Version="8.0.0" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Foundation.Base\Foundation.Base.csproj" />
   </ItemGroup>

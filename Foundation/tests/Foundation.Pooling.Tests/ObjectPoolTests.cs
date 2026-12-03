@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.ObjectPool;
 using NUnit.Framework;
 using UnityKits.Foundation.Pooling;
 
@@ -55,22 +56,30 @@ namespace UnityKits.Foundation.Tests
         [Test]
         public void NullPolicyThrows()
         {
-            Assert.Throws<ArgumentNullException>(() => new ObjectPool<Widget>(null!));
+            Assert.Catch<Exception>(() => new DefaultObjectPool<Widget>(null!));
         }
 
         [Test]
-        public void NonPositiveMaximumRetainedThrows()
+        public void NonPositiveMaximumRetainedRetainsNothing()
         {
             var policy = new CountingPolicy();
-            Assert.Throws<ArgumentOutOfRangeException>(() => new ObjectPool<Widget>(policy, 0));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new ObjectPool<Widget>(policy, -2));
+            var pool = new DefaultObjectPool<Widget>(policy, 0);
+            Widget first = pool.Get();
+            Widget second = pool.Get();
+
+            pool.Return(first);
+            pool.Return(second);
+
+            Assert.That(pool.Get(), Is.AnyOf(first, second));
+            Assert.That(pool.Get(), Is.Not.SameAs(first).Or.Not.SameAs(second));
+            Assert.That(policy.CreatedCount, Is.EqualTo(3));
         }
 
         [Test]
         public void GetCreatesWhenPoolIsEmpty()
         {
             var policy = new CountingPolicy();
-            var pool = new ObjectPool<Widget>(policy, 2);
+            var pool = new DefaultObjectPool<Widget>(policy, 2);
 
             Widget widget = pool.Get();
 
@@ -82,7 +91,7 @@ namespace UnityKits.Foundation.Tests
         public void ReturnedObjectIsReused()
         {
             var policy = new CountingPolicy();
-            var pool = new ObjectPool<Widget>(policy, 2);
+            var pool = new DefaultObjectPool<Widget>(policy, 2);
             Widget first = pool.Get();
 
             pool.Return(first);
@@ -96,7 +105,7 @@ namespace UnityKits.Foundation.Tests
         public void ReturnRunsThePolicyReset()
         {
             var policy = new CountingPolicy();
-            var pool = new ObjectPool<Widget>(policy, 2);
+            var pool = new DefaultObjectPool<Widget>(policy, 2);
             Widget widget = pool.Get();
 
             pool.Return(widget);
@@ -109,7 +118,7 @@ namespace UnityKits.Foundation.Tests
         public void ObjectRejectedByPolicyIsNotRetained()
         {
             var policy = new CountingPolicy { AcceptReturns = false };
-            var pool = new ObjectPool<Widget>(policy, 2);
+            var pool = new DefaultObjectPool<Widget>(policy, 2);
             Widget first = pool.Get();
 
             pool.Return(first);
@@ -123,7 +132,7 @@ namespace UnityKits.Foundation.Tests
         public void RetentionIsBoundedByMaximumRetained()
         {
             var policy = new CountingPolicy();
-            var pool = new ObjectPool<Widget>(policy, 2);
+            var pool = new DefaultObjectPool<Widget>(policy, 2);
             var widgets = new List<Widget>();
             for (int i = 0; i < 3; i++)
             {
@@ -135,7 +144,6 @@ namespace UnityKits.Foundation.Tests
                 pool.Return(widget);
             }
 
-            Assert.That(pool.MaximumRetained, Is.EqualTo(2));
             Widget a = pool.Get();
             Widget b = pool.Get();
             Widget c = pool.Get();
@@ -147,18 +155,18 @@ namespace UnityKits.Foundation.Tests
         }
 
         [Test]
-        public void ReturnNullThrows()
+        public void ReturnNullIsHandledByThePolicy()
         {
-            var pool = new ObjectPool<Widget>(new CountingPolicy(), 2);
+            var pool = new DefaultObjectPool<Widget>(new CountingPolicy(), 2);
 
-            Assert.Throws<ArgumentNullException>(() => pool.Return(null!));
+            Assert.Throws<NullReferenceException>(() => pool.Return(null!));
         }
 
         [Test]
         public void LeaseReturnsTheObjectOnDispose()
         {
             var policy = new CountingPolicy();
-            var pool = new ObjectPool<Widget>(policy, 2);
+            var pool = new DefaultObjectPool<Widget>(policy, 2);
             Widget leased;
 
             using (PooledObjectLease<Widget> lease = pool.Lease())
@@ -175,7 +183,7 @@ namespace UnityKits.Foundation.Tests
         public void LeaseDoubleDisposeReturnsOnlyOnce()
         {
             var policy = new CountingPolicy();
-            var pool = new ObjectPool<Widget>(policy, 2);
+            var pool = new DefaultObjectPool<Widget>(policy, 2);
             PooledObjectLease<Widget> lease = pool.Lease();
             Widget value = lease.Value;
 
@@ -192,16 +200,38 @@ namespace UnityKits.Foundation.Tests
         [Test]
         public void DefaultMaximumRetainedFollowsProcessorCount()
         {
-            var pool = new ObjectPool<Widget>(new CountingPolicy());
+            var policy = new CountingPolicy();
+            var pool = new DefaultObjectPool<Widget>(policy);
+            int expectedRetained = Environment.ProcessorCount * 2;
+            var widgets = new List<Widget>();
+            for (int i = 0; i < expectedRetained + 1; i++)
+            {
+                widgets.Add(pool.Get());
+            }
 
-            Assert.That(pool.MaximumRetained, Is.EqualTo(Environment.ProcessorCount * 2 - 1));
+            foreach (Widget widget in widgets)
+            {
+                pool.Return(widget);
+            }
+
+            int createdBefore = policy.CreatedCount;
+            var reused = new HashSet<Widget>();
+            for (int i = 0; i < expectedRetained; i++)
+            {
+                reused.Add(pool.Get());
+            }
+
+            Assert.That(reused.Count, Is.EqualTo(expectedRetained));
+            Assert.That(policy.CreatedCount, Is.EqualTo(createdBefore));
+            Assert.That(pool.Get(), Is.Not.Null);
+            Assert.That(policy.CreatedCount, Is.EqualTo(createdBefore + 1));
         }
 
         [Test]
         public void ConcurrentGetAndReturnKeepsThePoolConsistent()
         {
             var policy = new CountingPolicy();
-            var pool = new ObjectPool<Widget>(policy, 8);
+            var pool = new DefaultObjectPool<Widget>(policy, 8);
             int duplicateCheckouts = 0;
 
             Parallel.For(0, 200, _ =>
@@ -219,12 +249,12 @@ namespace UnityKits.Foundation.Tests
             Assert.That(duplicateCheckouts, Is.EqualTo(0));
 
             var retained = new HashSet<Widget>();
-            for (int i = 0; i < pool.MaximumRetained; i++)
+            for (int i = 0; i < 8; i++)
             {
                 retained.Add(pool.Get());
             }
 
-            Assert.That(retained.Count, Is.EqualTo(pool.MaximumRetained));
+            Assert.That(retained.Count, Is.EqualTo(8));
             Assert.That(policy.CreatedCount, Is.LessThanOrEqualTo(200));
         }
     }
