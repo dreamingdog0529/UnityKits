@@ -12,16 +12,16 @@ namespace UnityKits.Logging
     {
         public static ILoggerFactory CreateDefault() => Create(Path.Combine(Application.persistentDataPath, "Logs"));
 
-        public static ILoggerFactory CreateDefault(LogLevelController levelController, LogBuffer buffer) => Create(Path.Combine(Application.persistentDataPath, "Logs"), levelController, buffer);
+        public static ILoggerFactory CreateDefault(RuntimeLogLevelFilter filter, LogBuffer buffer) => Create(Path.Combine(Application.persistentDataPath, "Logs"), filter, buffer);
 
-        public static ILoggerFactory Create(string logDirectory) => Create(logDirectory, new LogLevelController(), new LogBuffer());
+        public static ILoggerFactory Create(string logDirectory) => Create(logDirectory, new RuntimeLogLevelFilter(), new LogBuffer());
 
-        public static ILoggerFactory Create(string logDirectory, LogLevelController levelController, LogBuffer buffer, Action<ILoggingBuilder>? configureProviders = null)
+        public static ILoggerFactory Create(string logDirectory, RuntimeLogLevelFilter filter, LogBuffer buffer, Action<ILoggingBuilder>? configureProviders = null)
         {
             if (logDirectory is null)
                 throw new ArgumentNullException(nameof(logDirectory));
-            if (levelController is null)
-                throw new ArgumentNullException(nameof(levelController));
+            if (filter is null)
+                throw new ArgumentNullException(nameof(filter));
             if (buffer is null)
                 throw new ArgumentNullException(nameof(buffer));
             Directory.CreateDirectory(logDirectory);
@@ -30,7 +30,7 @@ namespace UnityKits.Logging
             return LoggerFactory.Create(builder =>
             {
                 builder.SetMinimumLevel(LogLevel.Trace);
-                builder.AddFilter((category, level) => levelController.IsEnabled(category ?? string.Empty, level));
+                builder.AddFilter((category, level) => filter.IsEnabled(category ?? string.Empty, level));
                 builder.AddProvider(new LogBufferProvider(buffer));
                 configureProviders?.Invoke(builder);
                 builder.AddZLoggerRollingFile(options =>

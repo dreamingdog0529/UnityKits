@@ -15,7 +15,7 @@ namespace UnityKits.Logging.UI.Tests
         public void GetVisibleEntries_RespectsControllerMinimumLevel()
         {
             using var buffer = new LogBuffer();
-            using var controller = new LogLevelController(LogLevel.Warning);
+            using var controller = new RuntimeLogLevelFilter(LogLevel.Warning);
             using var model = new LogViewerModel(buffer, controller);
 
             buffer.Add(Entry(LogLevel.Information, "Example.Audio", "情報"));
@@ -31,7 +31,7 @@ namespace UnityKits.Logging.UI.Tests
         public void GetVisibleEntries_RespectsCategoryAndKeywordFilters()
         {
             using var buffer = new LogBuffer();
-            using var controller = new LogLevelController();
+            using var controller = new RuntimeLogLevelFilter();
             using var model = new LogViewerModel(buffer, controller);
 
             buffer.Add(Entry(LogLevel.Information, "Example.Audio.AudioService", "再生を開始"));
@@ -51,7 +51,7 @@ namespace UnityKits.Logging.UI.Tests
         public void Changed_FiresOnAddAndFilterChange()
         {
             using var buffer = new LogBuffer();
-            using var controller = new LogLevelController();
+            using var controller = new RuntimeLogLevelFilter();
             using var model = new LogViewerModel(buffer, controller);
 
             var count = 0;
@@ -71,7 +71,7 @@ namespace UnityKits.Logging.UI.Tests
         public void GetCategories_ReturnsDistinctInOrder()
         {
             using var buffer = new LogBuffer();
-            using var controller = new LogLevelController();
+            using var controller = new RuntimeLogLevelFilter();
             using var model = new LogViewerModel(buffer, controller);
 
             buffer.Add(Entry(LogLevel.Information, "Example.Audio", "a"));

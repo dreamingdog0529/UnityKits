@@ -5,7 +5,7 @@ using UnityKits.Logging;
 
 namespace UnityKits.Logging.Tests
 {
-    public sealed class LogEntryFilterTests
+    public sealed class LogEntryDisplayFilterTests
     {
         private static LogEntry Entry(LogLevel level, string category, string message) => new(DateTimeOffset.UnixEpoch, level, category, message, null);
 
@@ -14,8 +14,8 @@ namespace UnityKits.Logging.Tests
         {
             var entry = Entry(LogLevel.Debug, "Example.Audio", "再生開始");
 
-            Assert.That(LogEntryFilter.Matches(entry, LogLevel.Information, null, null), Is.False);
-            Assert.That(LogEntryFilter.Matches(entry, LogLevel.Debug, null, null), Is.True);
+            Assert.That(LogEntryDisplayFilter.Matches(entry, LogLevel.Information, null, null), Is.False);
+            Assert.That(LogEntryDisplayFilter.Matches(entry, LogLevel.Debug, null, null), Is.True);
         }
 
         [Test]
@@ -23,9 +23,9 @@ namespace UnityKits.Logging.Tests
         {
             var entry = Entry(LogLevel.Information, "Example.Audio.AudioService", "再生開始");
 
-            Assert.That(LogEntryFilter.Matches(entry, LogLevel.Trace, "Example.Audio", null), Is.True);
-            Assert.That(LogEntryFilter.Matches(entry, LogLevel.Trace, "Example.Input", null), Is.False);
-            Assert.That(LogEntryFilter.Matches(entry, LogLevel.Trace, "", null), Is.True);
+            Assert.That(LogEntryDisplayFilter.Matches(entry, LogLevel.Trace, "Example.Audio", null), Is.True);
+            Assert.That(LogEntryDisplayFilter.Matches(entry, LogLevel.Trace, "Example.Input", null), Is.False);
+            Assert.That(LogEntryDisplayFilter.Matches(entry, LogLevel.Trace, "", null), Is.True);
         }
 
         [Test]
@@ -33,8 +33,8 @@ namespace UnityKits.Logging.Tests
         {
             var entry = Entry(LogLevel.Information, "Example.Audio", "BGM Playback started");
 
-            Assert.That(LogEntryFilter.Matches(entry, LogLevel.Trace, null, "playback"), Is.True);
-            Assert.That(LogEntryFilter.Matches(entry, LogLevel.Trace, null, "停止"), Is.False);
+            Assert.That(LogEntryDisplayFilter.Matches(entry, LogLevel.Trace, null, "playback"), Is.True);
+            Assert.That(LogEntryDisplayFilter.Matches(entry, LogLevel.Trace, null, "停止"), Is.False);
         }
 
         [Test]
@@ -42,7 +42,7 @@ namespace UnityKits.Logging.Tests
         {
             var entries = new[] { Entry(LogLevel.Information, "Example.Audio", "a"), Entry(LogLevel.Warning, "Example.Audio", "b"), Entry(LogLevel.Warning, "Example.Input", "c"), Entry(LogLevel.Error, "Example.Audio", "d") };
 
-            var result = LogEntryFilter.Apply(entries, LogLevel.Warning, "Example.Audio", null);
+            var result = LogEntryDisplayFilter.Apply(entries, LogLevel.Warning, "Example.Audio", null);
 
             Assert.That(result.Count, Is.EqualTo(2));
             Assert.That(result[0].Message, Is.EqualTo("b"));

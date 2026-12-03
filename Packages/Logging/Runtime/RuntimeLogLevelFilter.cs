@@ -5,13 +5,13 @@ using R3;
 
 namespace UnityKits.Logging
 {
-    public sealed class LogLevelController : IDisposable
+    public sealed class RuntimeLogLevelFilter : IDisposable
     {
         private readonly ReactiveProperty<LogLevel> _minimumLevel;
         private readonly Dictionary<string, LogLevel> _categoryMinimumLevels = new(StringComparer.Ordinal);
         private readonly object _gate = new();
 
-        public LogLevelController(LogLevel minimumLevel = LogLevel.Trace)
+        public RuntimeLogLevelFilter(LogLevel minimumLevel = LogLevel.Trace)
         {
             _minimumLevel = new ReactiveProperty<LogLevel>(minimumLevel);
         }

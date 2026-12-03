@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 
 namespace UnityKits.Logging
 {
-    public static class LogEntryFilter
+    public static class LogEntryDisplayFilter
     {
         public static bool Matches(LogEntry entry, LogLevel minimumLevel, string? categoryPrefix, string? keyword)
         {

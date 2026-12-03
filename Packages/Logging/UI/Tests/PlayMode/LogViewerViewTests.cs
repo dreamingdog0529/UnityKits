@@ -15,7 +15,7 @@ namespace UnityKits.Logging.UI.Tests
         public IEnumerator Show_DisplaysOnlyEntriesMatchingFilters()
         {
             using var buffer = new LogBuffer();
-            using var controller = new LogLevelController(LogLevel.Information);
+            using var controller = new RuntimeLogLevelFilter(LogLevel.Information);
             var model = new LogViewerModel(buffer, controller);
 
             buffer.Add(new LogEntry(DateTimeOffset.Now, LogLevel.Debug, "Example.Audio", "デバッグ詳細", null));

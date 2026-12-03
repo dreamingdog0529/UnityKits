@@ -4,12 +4,12 @@ using UnityKits.Logging;
 
 namespace UnityKits.Logging.Tests
 {
-    public sealed class LogLevelControllerTests
+    public sealed class RuntimeLogLevelFilterTests
     {
         [Test]
         public void Default_EnablesAllLevels()
         {
-            using var controller = new LogLevelController();
+            using var controller = new RuntimeLogLevelFilter();
 
             Assert.That(controller.MinimumLevel.CurrentValue, Is.EqualTo(LogLevel.Trace));
             Assert.That(controller.IsEnabled("Any.Category", LogLevel.Trace), Is.True);
@@ -19,7 +19,7 @@ namespace UnityKits.Logging.Tests
         [Test]
         public void IsEnabled_NoneLevel_IsAlwaysDisabled()
         {
-            using var controller = new LogLevelController(LogLevel.Trace);
+            using var controller = new RuntimeLogLevelFilter(LogLevel.Trace);
 
             Assert.That(controller.IsEnabled("Any.Category", LogLevel.None), Is.False);
         }
@@ -27,7 +27,7 @@ namespace UnityKits.Logging.Tests
         [Test]
         public void SetMinimumLevel_ChangesFilteringImmediately()
         {
-            using var controller = new LogLevelController();
+            using var controller = new RuntimeLogLevelFilter();
 
             controller.SetMinimumLevel(LogLevel.Warning);
 
@@ -40,7 +40,7 @@ namespace UnityKits.Logging.Tests
         [Test]
         public void CategoryOverride_AppliesToPrefixMatchesOnly()
         {
-            using var controller = new LogLevelController(LogLevel.Trace);
+            using var controller = new RuntimeLogLevelFilter(LogLevel.Trace);
             controller.SetCategoryMinimumLevel("Example.Audio", LogLevel.Error);
 
             Assert.That(controller.IsEnabled("Example.Audio.AudioService", LogLevel.Warning), Is.False);
@@ -51,7 +51,7 @@ namespace UnityKits.Logging.Tests
         [Test]
         public void CategoryOverride_LongestPrefixWins()
         {
-            using var controller = new LogLevelController(LogLevel.Trace);
+            using var controller = new RuntimeLogLevelFilter(LogLevel.Trace);
             controller.SetCategoryMinimumLevel("Example", LogLevel.Error);
             controller.SetCategoryMinimumLevel("Example.Audio", LogLevel.Debug);
 
@@ -63,7 +63,7 @@ namespace UnityKits.Logging.Tests
         [Test]
         public void CategoryOverride_Null_RemovesOverride()
         {
-            using var controller = new LogLevelController(LogLevel.Trace);
+            using var controller = new RuntimeLogLevelFilter(LogLevel.Trace);
             controller.SetCategoryMinimumLevel("Example.Audio", LogLevel.Error);
             controller.SetCategoryMinimumLevel("Example.Audio", null);
 

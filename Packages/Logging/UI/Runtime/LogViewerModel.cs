@@ -9,29 +9,29 @@ namespace UnityKits.Logging.UI
     public sealed class LogViewerModel : IDisposable
     {
         private readonly LogBuffer _buffer;
-        private readonly LogLevelController _levelController;
+        private readonly RuntimeLogLevelFilter _levelFilter;
         private readonly Subject<Unit> _changed = new();
         private DisposableBag _disposables;
 
-        public LogViewerModel(LogBuffer buffer, LogLevelController levelController)
+        public LogViewerModel(LogBuffer buffer, RuntimeLogLevelFilter levelFilter)
         {
             if (buffer is null)
                 throw new ArgumentNullException(nameof(buffer));
-            if (levelController is null)
-                throw new ArgumentNullException(nameof(levelController));
+            if (levelFilter is null)
+                throw new ArgumentNullException(nameof(levelFilter));
             _buffer = buffer;
-            _levelController = levelController;
+            _levelFilter = levelFilter;
 
             CategoryFilter = new ReactiveProperty<string>(string.Empty);
             Keyword = new ReactiveProperty<string>(string.Empty);
 
             _buffer.Added.Subscribe(_ => NotifyChanged()).AddTo(ref _disposables);
-            _levelController.MinimumLevel.Subscribe(_ => NotifyChanged()).AddTo(ref _disposables);
+            _levelFilter.MinimumLevel.Subscribe(_ => NotifyChanged()).AddTo(ref _disposables);
             CategoryFilter.Subscribe(_ => NotifyChanged()).AddTo(ref _disposables);
             Keyword.Subscribe(_ => NotifyChanged()).AddTo(ref _disposables);
         }
 
-        public ReadOnlyReactiveProperty<LogLevel> MinimumLevel => _levelController.MinimumLevel;
+        public ReadOnlyReactiveProperty<LogLevel> MinimumLevel => _levelFilter.MinimumLevel;
 
         public ReactiveProperty<string> CategoryFilter { get; }
 
@@ -39,9 +39,9 @@ namespace UnityKits.Logging.UI
 
         public Observable<Unit> Changed => _changed;
 
-        public void SetMinimumLevel(LogLevel level) => _levelController.SetMinimumLevel(level);
+        public void SetMinimumLevel(LogLevel level) => _levelFilter.SetMinimumLevel(level);
 
-        public IReadOnlyList<LogEntry> GetVisibleEntries() => LogEntryFilter.Apply(_buffer.Snapshot(), _levelController.MinimumLevel.CurrentValue, NullIfEmpty(CategoryFilter.CurrentValue), NullIfEmpty(Keyword.CurrentValue));
+        public IReadOnlyList<LogEntry> GetVisibleEntries() => LogEntryDisplayFilter.Apply(_buffer.Snapshot(), _levelFilter.MinimumLevel.CurrentValue, NullIfEmpty(CategoryFilter.CurrentValue), NullIfEmpty(Keyword.CurrentValue));
 
         public IReadOnlyList<string> GetCategories()
         {
