@@ -2,11 +2,12 @@
   "name": "com.dreamingdog0529.audio",
   "version": "0.1.0",
   "displayName": "Audio for Unity",
-  "description": "BGMとSEの再生と音量を担うパッケージ",
+  "description": "BGMとSEの再生とチャンネルの音量を担うパッケージ",
   "unity": "6000.0",
   "dependencies": {
     "com.cysharp.r3": "1.3.1",
     "com.cysharp.unitask": "2.5.11",
-    "com.dreamingdog0529.assets": "0.1.0"
+    "com.dreamingdog0529.assets": "0.1.0",
+    "com.dreamingdog0529.foundation": "0.1.0"
   }
 }

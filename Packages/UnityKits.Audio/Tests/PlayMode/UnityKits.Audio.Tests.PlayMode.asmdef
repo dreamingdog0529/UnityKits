@@ -7,7 +7,8 @@
         "R3.Unity",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
-        "UnityKits.Assets"
+        "UnityKits.Assets",
+        "UnityKits.Foundation.Channels"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

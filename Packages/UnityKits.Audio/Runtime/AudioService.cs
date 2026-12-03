@@ -12,8 +12,6 @@ namespace UnityKits.Audio
     {
         private readonly IAssetLoader _loader;
 
-        private readonly ReactiveProperty<float> _bgmVolume = new(1f);
-        private readonly ReactiveProperty<float> _seVolume = new(1f);
         private readonly ReactiveProperty<AudioClip?> _currentBgmClip = new(null);
         private readonly ReactiveProperty<bool> _isBgmPlaying = new(false);
         private readonly ReactiveProperty<bool> _isSePlaying = new(false);
@@ -22,6 +20,11 @@ namespace UnityKits.Audio
 
         private readonly AudioSource _bgmSource;
         private readonly IReadOnlyList<AudioSource> _seSources;
+
+        private readonly Dictionary<IAudioChannel, AudioChannelState> _channels = new();
+        private readonly Dictionary<AudioSource, AudioChannelState> _seSourceChannels = new();
+        private readonly List<IDisposable> _channelSubscriptions = new();
+        private AudioChannelState? _bgmChannelState;
 
         private IAssetLease<AudioClip>? _bgmLease;
         private string? _currentBgmAddress;
@@ -52,8 +55,6 @@ namespace UnityKits.Audio
             }
         }
 
-        public ReadOnlyReactiveProperty<float> BgmVolume => _bgmVolume;
-        public ReadOnlyReactiveProperty<float> SeVolume => _seVolume;
         public ReadOnlyReactiveProperty<AudioClip?> CurrentBgmClip => _currentBgmClip;
         public ReadOnlyReactiveProperty<bool> IsBgmPlaying => _isBgmPlaying;
         public ReadOnlyReactiveProperty<bool> IsSePlaying => _isSePlaying;
@@ -64,33 +65,28 @@ namespace UnityKits.Audio
 
         internal IReadOnlyList<AudioSource> SeSources => _seSources;
 
-        public void SetBgmVolume(float volume)
+        public IAudioChannelState GetChannel(IAudioChannel channel)
         {
             ThrowIfDisposed();
-            var clamped = Mathf.Clamp01(volume);
-            _bgmVolume.Value = clamped;
-            _bgmSource.volume = clamped;
+            return GetOrCreate(channel);
         }
 
-        public void SetSeVolume(float volume)
+        public async UniTask PlayBgmAsync(IAudioChannel channel, string address, CancellationToken cancellation = default)
         {
             ThrowIfDisposed();
-            var clamped = Mathf.Clamp01(volume);
-            _seVolume.Value = clamped;
-            foreach (var source in _seSources)
-            {
-                source.volume = clamped;
-            }
-        }
-
-        public async UniTask PlayBgmAsync(string address, CancellationToken cancellation = default)
-        {
-            ThrowIfDisposed();
+            if (channel is null)
+                throw new ArgumentNullException(nameof(channel));
             if (string.IsNullOrEmpty(address))
                 throw new ArgumentException("Address must not be empty", nameof(address));
 
+            var state = GetOrCreate(channel);
+
             if (_bgmLease != null && _currentBgmAddress == address)
+            {
+                _bgmChannelState = state;
+                _bgmSource.volume = state.EffectiveVolume.CurrentValue;
                 return;
+            }
 
             var version = ++_bgmRequestVersion;
             var lease = await _loader.AcquireAsync<AudioClip>(address, cancellation);
@@ -110,7 +106,7 @@ namespace UnityKits.Audio
             ReleaseBgmLease();
             _bgmLease = lease;
             _currentBgmAddress = address;
-            PlayBgmCore(lease.Asset);
+            PlayBgmCore(lease.Asset, state);
         }
 
         public void StopBgm()
@@ -119,20 +115,25 @@ namespace UnityKits.Audio
             _bgmRequestVersion++;
             _bgmSource.Stop();
             _bgmSource.clip = null;
+            _bgmChannelState = null;
             ReleaseBgmLease();
             _currentBgmClip.Value = null;
             _isBgmPlaying.Value = false;
         }
 
-        public async UniTask PlaySeAsync(string address, CancellationToken cancellation = default)
+        public async UniTask PlaySeAsync(IAudioChannel channel, string address, CancellationToken cancellation = default)
         {
             ThrowIfDisposed();
+            if (channel is null)
+                throw new ArgumentNullException(nameof(channel));
             if (string.IsNullOrEmpty(address))
                 throw new ArgumentException("Address must not be empty", nameof(address));
 
+            var state = GetOrCreate(channel);
+
             if (_seLeases.TryGetValue(address, out var cached))
             {
-                PlaySeCore(cached.Asset);
+                PlaySeCore(cached.Asset, state);
                 return;
             }
 
@@ -147,12 +148,12 @@ namespace UnityKits.Audio
             if (_seLeases.TryGetValue(address, out var existing))
             {
                 lease.Dispose();
-                PlaySeCore(existing.Asset);
+                PlaySeCore(existing.Asset, state);
                 return;
             }
 
             _seLeases[address] = lease;
-            PlaySeCore(lease.Asset);
+            PlaySeCore(lease.Asset, state);
         }
 
         public void Dispose()
@@ -178,8 +179,15 @@ namespace UnityKits.Audio
                 lease.Dispose();
             _seLeases.Clear();
 
-            _bgmVolume.Dispose();
-            _seVolume.Dispose();
+            foreach (var subscription in _channelSubscriptions)
+                subscription.Dispose();
+            _channelSubscriptions.Clear();
+            foreach (var state in new List<AudioChannelState>(_channels.Values))
+                state.Dispose();
+            _channels.Clear();
+            _seSourceChannels.Clear();
+            _bgmChannelState = null;
+
             _currentBgmClip.Dispose();
             _isBgmPlaying.Dispose();
             _isSePlaying.Dispose();
@@ -187,21 +195,68 @@ namespace UnityKits.Audio
             _sePlayed.Dispose();
         }
 
-        private void PlayBgmCore(AudioClip clip)
+        // 親は定義が持つため、初回アクセス時に定義から再帰的に作る
+        private AudioChannelState GetOrCreate(IAudioChannel channel)
         {
+            if (channel == null)
+            {
+                throw new ArgumentNullException(nameof(channel));
+            }
+
+            if (channel.Name == null)
+            {
+                throw new ArgumentException("名前のないチャンネルは使えません", nameof(channel));
+            }
+
+            if (_channels.TryGetValue(channel, out var state))
+            {
+                return state;
+            }
+
+            var parentState = channel.Parent != null ? GetOrCreate(channel.Parent) : null;
+            state = new AudioChannelState(channel, parentState);
+            _channels.Add(channel, state);
+            _channelSubscriptions.Add(state.EffectiveVolume.Subscribe(_ => ApplyEffectiveVolume(state)));
+            return state;
+        }
+
+        // 実効音量の変更を、そのチャンネルで再生中のソースへ即時に反映する
+        private void ApplyEffectiveVolume(AudioChannelState state)
+        {
+            if (_disposed)
+                return;
+
+            if (_bgmChannelState == state)
+            {
+                _bgmSource.volume = state.EffectiveVolume.CurrentValue;
+            }
+
+            foreach (var pair in _seSourceChannels)
+            {
+                if (pair.Value == state)
+                {
+                    pair.Key.volume = state.EffectiveVolume.CurrentValue;
+                }
+            }
+        }
+
+        private void PlayBgmCore(AudioClip clip, AudioChannelState state)
+        {
+            _bgmChannelState = state;
             _bgmSource.clip = clip;
-            _bgmSource.volume = _bgmVolume.Value;
+            _bgmSource.volume = state.EffectiveVolume.CurrentValue;
             _bgmSource.Play();
             _currentBgmClip.Value = clip;
             _isBgmPlaying.Value = true;
             _bgmPlayed.OnNext(clip);
         }
 
-        private void PlaySeCore(AudioClip clip)
+        private void PlaySeCore(AudioClip clip, AudioChannelState state)
         {
             var source = GetIdleSeSource();
+            _seSourceChannels[source] = state;
             source.clip = clip;
-            source.volume = _seVolume.Value;
+            source.volume = state.EffectiveVolume.CurrentValue;
             source.Play();
             _isSePlaying.Value = true;
             StartSeMonitor();

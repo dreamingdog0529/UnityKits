@@ -19,5 +19,9 @@ namespace UnityKits.Audio.Tests
             }
             return new AudioService(loader, bgmSource, seSources);
         }
+
+        public static AudioChannelNode CreateChannel() => new StandaloneChannel();
+
+        private sealed class StandaloneChannel : AudioChannelNode { }
     }
 }

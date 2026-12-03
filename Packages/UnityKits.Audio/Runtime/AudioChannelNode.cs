@@ -1,0 +1,34 @@
+using System;
+using R3;
+using UnityKits.Foundation.Channels;
+
+namespace UnityKits.Audio
+{
+    // チャンネル定義の入れ子の型が継承する操作対象。Audio へ結び付くと操作できるようになる
+    public abstract class AudioChannelNode : ChannelNodeBase, IAudioChannel
+    {
+        private IAudioChannelState _state;
+
+        IAudioChannel IAudioChannel.Parent => (IAudioChannel)Parent;
+
+        public IAudioChannelState State => _state ?? throw new InvalidOperationException($"チャンネル '{Path}' は Audio へ結び付いていません");
+
+        public ReadOnlyReactiveProperty<float> Volume => State.Volume;
+
+        public ReadOnlyReactiveProperty<float> EffectiveVolume => State.EffectiveVolume;
+
+        public ReadOnlyReactiveProperty<bool> IsMuted => State.IsMuted;
+
+        public ReadOnlyReactiveProperty<bool> IsEffectivelyMuted => State.IsEffectivelyMuted;
+
+        public void SetVolume(float volume) => State.SetVolume(volume);
+
+        public void Mute() => State.SetMuted(true);
+
+        public void Unmute() => State.SetMuted(false);
+
+        public void SetMuted(bool muted) => State.SetMuted(muted);
+
+        internal void BindState(IAudioChannelState state) => _state = state;
+    }
+}

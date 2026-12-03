@@ -4,7 +4,8 @@
     "references": [
         "UniTask",
         "R3.Unity",
-        "UnityKits.Assets"
+        "UnityKits.Assets",
+        "UnityKits.Foundation.Channels"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

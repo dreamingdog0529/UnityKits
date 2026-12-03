@@ -6,6 +6,7 @@
     <Project Path="src/Foundation.Threading/Foundation.Threading.csproj" />
     <Project Path="src/Foundation.Pooling/Foundation.Pooling.csproj" />
     <Project Path="src/Foundation.Time.SourceGenerator/Foundation.Time.SourceGenerator.csproj" />
+    <Project Path="src/Foundation.Audio.SourceGenerator/Foundation.Audio.SourceGenerator.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Foundation.Base.Tests/Foundation.Base.Tests.csproj" />
@@ -15,6 +16,8 @@
     <Project Path="tests/Foundation.Pooling.Tests/Foundation.Pooling.Tests.csproj" />
     <Project Path="tests/Foundation.Time.Tests/Foundation.Time.Tests.csproj" />
     <Project Path="tests/Foundation.Time.SourceGenerator.Tests/Foundation.Time.SourceGenerator.Tests.csproj" />
+    <Project Path="tests/Foundation.Audio.Tests/Foundation.Audio.Tests.csproj" />
+    <Project Path="tests/Foundation.Audio.SourceGenerator.Tests/Foundation.Audio.SourceGenerator.Tests.csproj" />
   </Folder>
 </Solution>
 

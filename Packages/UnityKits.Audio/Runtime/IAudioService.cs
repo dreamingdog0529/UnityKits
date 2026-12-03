@@ -7,10 +7,6 @@ namespace UnityKits.Audio
 {
     public interface IAudioService
     {
-        ReadOnlyReactiveProperty<float> BgmVolume { get; }
-
-        ReadOnlyReactiveProperty<float> SeVolume { get; }
-
         ReadOnlyReactiveProperty<AudioClip?> CurrentBgmClip { get; }
 
         ReadOnlyReactiveProperty<bool> IsBgmPlaying { get; }
@@ -21,14 +17,12 @@ namespace UnityKits.Audio
 
         Observable<AudioClip> SePlayed { get; }
 
-        void SetBgmVolume(float volume);
+        IAudioChannelState GetChannel(IAudioChannel channel);
 
-        void SetSeVolume(float volume);
-
-        UniTask PlayBgmAsync(string address, CancellationToken cancellation = default);
+        UniTask PlayBgmAsync(IAudioChannel channel, string address, CancellationToken cancellation = default);
 
         void StopBgm();
 
-        UniTask PlaySeAsync(string address, CancellationToken cancellation = default);
+        UniTask PlaySeAsync(IAudioChannel channel, string address, CancellationToken cancellation = default);
     }
 }
