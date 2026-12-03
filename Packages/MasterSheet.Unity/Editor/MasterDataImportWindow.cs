@@ -100,9 +100,9 @@ namespace UnityKits.MasterSheet.Unity.Editor
 
             using (new EditorGUI.DisabledScope(_cts != null))
             {
-                if (GUILayout.Button(new GUIContent("Ensure Templates", "Creates/updates the per-table templates in the configured store.")))
+                if (GUILayout.Button(new GUIContent("Prepare Templates", "Creates/updates the per-table templates in the configured store.")))
                 {
-                    RunWithReport((s, p, progress, ct) => MasterDataImporter.PrepareTemplatesAsync(s, p, progress, ct), "Ensure Templates", "Templates ensured.", "Ensure failed");
+                    RunWithReport((s, p, progress, ct) => MasterDataImporter.PrepareTemplatesAsync(s, p, progress, ct), "Prepare Templates", "Templates prepared.", "Prepare failed");
                 }
 
                 if (GUILayout.Button(new GUIContent("Validate", "Reads every table and lists the problems without building.")))

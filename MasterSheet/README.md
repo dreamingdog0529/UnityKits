@@ -26,11 +26,11 @@ NuGet の生成バージョンは 0.1.2。利用側が入れるバージョン�
 
 ## スキーマ定義
 
-テーブルはホスト側のレコードとして定義する。MemoryTable と MessagePackObject を付け、列の意味と検証は UnityKits.MasterSheet の属性で足す。
+テーブルはホスト側のレコードとして定義する。付けるのは MasterMemory の MemoryTable だけで、型は partial で宣言する。MessagePackObject は生成側が partial 宣言で補うため、利用側では書かない。列の意味と検証は UnityKits.MasterSheet の属性で足す。
 
 ```csharp
-[MemoryTable("item_master"), MessagePackObject(true)]
-public record ItemMaster
+[MemoryTable("item_master")]
+public partial record ItemMaster
 {
     [PrimaryKey]
     [MasterDescription("Unique item id", Example = "1001")]
@@ -50,9 +50,11 @@ public record ItemMaster
 }
 ```
 
-検証用の属性は MasterDescription、MasterRequired、MasterRange、MasterChoices、MasterPattern、MasterHint、MasterReference。シートのヘッダ行になるのはプロパティ名ではなく MasterDescription の文言になる。
+検証用の属性は MasterDescription、MasterRequired、MasterRange、MasterChoices、MasterPattern、MasterReference の6つ。入力補助の文言は MasterDescription の Hint に置く。
 
-定義からはソースジェネレータが ItemMasterSheet のような静的ヘルパーを生成する。ヘルパーは Schema、行の解析をする TryParseRow と ParseAll、レジストリへの登録を作る CreateBinding を持つ。
+シートのヘッダ行はプロパティ名そのものになる。MasterDescription の文言はシートのヘッダ注釈にだけ使われるため、説明文を直してもシートや CSV は壊れない。
+
+定義からはソースジェネレータが ItemMasterSheet のような静的ヘルパーを生成する。ヘルパーは Schema、行の解析をする TryParseRow と ParseAll、レジストリへの登録を作る CreateBinding を持つ。スキーマを作る経路はこの生成だけであり、反射で作る経路は無い。
 
 ## 主な型
 
@@ -60,9 +62,10 @@ public record ItemMaster
 
 - IMasterSheetStore — ストアの受け口。PrepareTemplateAsync と DownloadAsync を持つ
 - CsvMasterSheetStore — CSV のストア。テーブルごとに <TableName>.csv の1ファイルを持つ
-- GoogleSheetsStore / GoogleMasterWorkspace — Google Sheets 側のストアとワークスペース。UnityKits.MasterSheet.GoogleSync と UnityKits.MasterSheet.GoogleSync が担う
+- GoogleSheetsStore / GoogleMasterWorkspace — Google Sheets 側のストアとワークスペース。UnityKits.MasterSheet.GoogleSync が担う
 - MasterRegistry / MasterRegistryBuilder — 取り込み対象テーブルの登録
-- MasterSyncPipeline — ストアから引いて検証し、バイナリまで作る同期処理。DownloadAndBuildAsync が入口で、結果は MasterBuildResult
+- MasterSyncPipeline — 用意・取得・検証・構築の段階を持つ同期処理。入口は PrepareAllTemplatesAsync、ValidateAsync、DownloadAndBuildAsync で、結果は MasterBuildResult
+- MasterDataResolverSetup — MasterMemory のリゾルバ登録の入口
 - ValidationReport / ValidationProblem — 検証の結果と、個別の問題
 - SchemaHeaderDiff — スキーマとシートのヘッダの差分
 
@@ -72,7 +75,7 @@ public record ItemMaster
 
 ```csharp
 var store = new CsvMasterSheetStore(mastersDir);
-await store.PrepareTemplateAsync(ItemMasterSheet.Schema, PrepareTemplateOptions.Headers);
+await store.PrepareTemplateAsync(ItemMasterSheet.Schema, PrepareTemplateOptions.AppendMissing);
 
 var sheet = await store.DownloadAsync(ItemMasterSheet.Schema);
 var result = ItemMasterSheet.TryParseAll(sheet);
@@ -97,11 +100,11 @@ var result = await pipeline.DownloadAndBuildAsync(registry);
 var database = new MemoryDatabase(result.Binary);
 ```
 
-検証で問題が出た場合はバイナリを作らず、結果は無効として返る。
+検証だけを先に行う場合は ValidateAsync を使う。検証で問題が出た場合はバイナリを作らず、結果は無効として返る。
 
 ### CLI で扱う
 
-CLI は dotnet ツールとして入る。CSV 向けの動詞は ensure、diff、validate。
+CLI は dotnet ツールとして入る。CSV 向けの動詞は prepare、diff、validate で、パイプラインの段階名と揃えてある。
 
 ```bash
 mastersheet csv validate
@@ -114,12 +117,11 @@ mastersheet csv validate
 ```csharp
 MasterDataResolverSetup.EnsureRegisteredResolvers(MasterMemoryResolver.Instance);
 
-provider = new MasterDataProvider<MemoryDatabase>();
-var initializer = new MasterDataInitializer<MemoryDatabase>(provider, runtimeSettings, bytes => new MemoryDatabase(bytes));
-await initializer.LoadAsync(destroyCancellationToken);
+provider = new MasterDataProvider<MemoryDatabase>(runtimeSettings, bytes => new MemoryDatabase(bytes));
+await provider.LoadAsync(destroyCancellationToken);
 ```
 
-MasterDataRuntimeSettings が読み込み先のアドレスを持ち、既定は "MasterData"。バイナリは Addressables 経由で TextAsset として読まれる。
+MasterMemoryResolver は MasterMemory 名前空間そのものへ生成される。MasterDataRuntimeSettings が読み込み先のアドレスを持ち、既定は "MasterData"。バイナリは Addressables 経由で TextAsset として読まれる。
 
 ## 振る舞い
 
@@ -131,6 +133,6 @@ MasterDataRuntimeSettings が読み込み先のアドレスを持ち、既定は
 
 ## ホスト側の作業
 
-エディタ連携には、IMasterTableRegistryProvider の実装をホスト側にちょうど1つ置く必要がある。エディタは TypeCache でこの実装を探す。実装が無い、あるいは複数ある状態では連携は動かない。
+エディタ連携には、IMasterTableRegistryProvider の実装をホスト側に置く必要がある。エディタは TypeCache でこの実装を探し、見つからなければエラーになる。複数ある場合は最初に見つかったものが使われるため、置くのは1つだけにする。実装の置き場所はホスト側のアセンブリであればどこでもよく、サンプルは MasterSheet/samples/Unity の GameMasterTableRegistryProvider。
 
 GoogleSync のエディタアセンブリは、シンボル MASTERSHEET_GOOGLE_SYNC をホスト側で定義したときだけ有効になる。

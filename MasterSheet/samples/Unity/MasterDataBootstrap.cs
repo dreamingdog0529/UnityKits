@@ -1,9 +1,9 @@
 using System;
 using Cysharp.Threading.Tasks;
+using MasterMemory;
 using UnityEngine;
 using UnityKits.MasterSheet.Core;
 using UnityKits.MasterSheet.Unity;
-using YourGame.MasterMemory; // MasterMemoryResolver が生成される名前空間です。自分のものに合わせて変えてください
 
 namespace YourGame.Master;
 
@@ -16,7 +16,7 @@ public sealed class MasterDataBootstrap : MonoBehaviour
 
     async void Start()
     {
-        MasterSyncPipeline.RegisterResolvers(MasterMemoryResolver.Instance);
+        MasterDataResolverSetup.EnsureRegisteredResolvers(MasterMemoryResolver.Instance);
 
         provider = new MasterDataProvider<MemoryDatabase>(runtimeSettings, bytes => new MemoryDatabase(bytes));
 
