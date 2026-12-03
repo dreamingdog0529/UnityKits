@@ -26,27 +26,27 @@ namespace UnityKits.Debug.UI
         // パネルは人が読む面のため、日本語を \uXXXX へエスケープせずそのまま出す
         private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-        private readonly IReadOnlyList<IDebugStateProvider> _providers;
+        private readonly IReadOnlyList<IDebugSectionProvider> _providers;
         private readonly IDebugRegistry<IDebugControl> _controlRegistry;
         private readonly ILogger<DebugPanelModel> _logger;
         private readonly Subject<Unit> _changed = new();
         private bool _disposed;
 
-        public DebugPanelModel(IEnumerable<IDebugStateProvider> providers, IDebugRegistry<IDebugControl> controlRegistry, ILogger<DebugPanelModel> logger)
+        public DebugPanelModel(IEnumerable<IDebugSectionProvider> providers, IDebugRegistry<IDebugControl> controlRegistry, ILogger<DebugPanelModel> logger)
         {
             if (providers is null)
                 throw new ArgumentNullException(nameof(providers));
 
-            _providers = new List<IDebugStateProvider>(providers);
+            _providers = new List<IDebugSectionProvider>(providers);
             _controlRegistry = controlRegistry ?? throw new ArgumentNullException(nameof(controlRegistry));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             Sections = Array.Empty<DebugPanelSection>();
-            Controls = Array.Empty<DebugControlDescriptor>();
+            Controls = Array.Empty<DebugControlSnapshot>();
         }
 
         public IReadOnlyList<DebugPanelSection> Sections { get; private set; }
 
-        public IReadOnlyList<DebugControlDescriptor> Controls { get; private set; }
+        public IReadOnlyList<DebugControlSnapshot> Controls { get; private set; }
 
         public Observable<Unit> Changed => _changed;
 
@@ -60,10 +60,10 @@ namespace UnityKits.Debug.UI
 
             Sections = sections;
 
-            var controls = new List<DebugControlDescriptor>();
+            var controls = new List<DebugControlSnapshot>();
             foreach (var control in _controlRegistry.Items)
             {
-                controls.Add(control.Describe());
+                controls.Add(control.CaptureSnapshot());
             }
 
             Controls = controls;
@@ -85,11 +85,11 @@ namespace UnityKits.Debug.UI
             _changed.Dispose();
         }
 
-        private DebugPanelSection CaptureSection(IDebugStateProvider provider)
+        private DebugPanelSection CaptureSection(IDebugSectionProvider provider)
         {
             try
             {
-                var state = provider.CaptureState();
+                var state = provider.CaptureSnapshot();
                 var text = state.ValueKind == JsonValueKind.Undefined ? string.Empty : JsonSerializer.Serialize(state, SerializerOptions);
                 return new DebugPanelSection(provider.SectionName, text);
             }

@@ -5,9 +5,9 @@ using System.Text.Json.Serialization;
 
 namespace UnityKits.Debug
 {
-    public sealed class DebugControlDescriptor
+    public sealed class DebugControlSnapshot
     {
-        public DebugControlDescriptor(string id, DebugControlKind kind, DebugControlOperations operations, bool interactable, JsonElement? value = null, string? label = null, DebugControlSpec? spec = null, IReadOnlyList<string>? valueKinds = null, IReadOnlyList<JsonElement>? examples = null)
+        public DebugControlSnapshot(string id, DebugControlKind kind, DebugControlOperations operations, bool interactable, JsonElement? value = null, string? label = null, DebugControlDefinition? spec = null, IReadOnlyList<string>? valueKinds = null, IReadOnlyList<JsonElement>? examples = null)
         {
             if (id is null)
                 throw new ArgumentNullException(nameof(id));
@@ -18,7 +18,7 @@ namespace UnityKits.Debug
             Interactable = interactable;
             Value = value;
             Label = label;
-            Spec = spec;
+            Definition = spec;
             // 呼び出し側のリストを保持すると、構築後の変更で記述の内容が変わるためコピーする
             ValueKinds = valueKinds is null ? Array.Empty<string>() : new List<string>(valueKinds).AsReadOnly();
             Examples = examples is null ? Array.Empty<JsonElement>() : new List<JsonElement>(examples).AsReadOnly();
@@ -36,7 +36,7 @@ namespace UnityKits.Debug
 
         public string? Label { get; }
 
-        public DebugControlSpec? Spec { get; }
+        public DebugControlDefinition? Definition { get; }
 
         public IReadOnlyList<string> ValueKinds { get; }
 
@@ -44,16 +44,16 @@ namespace UnityKits.Debug
     }
 
     [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
-    [JsonDerivedType(typeof(SliderSpec), "slider")]
-    [JsonDerivedType(typeof(SelectSpec), "select")]
-    public abstract class DebugControlSpec
+    [JsonDerivedType(typeof(SliderDefinition), "slider")]
+    [JsonDerivedType(typeof(SelectDefinition), "select")]
+    public abstract class DebugControlDefinition
     {
-        protected DebugControlSpec() { }
+        protected DebugControlDefinition() { }
     }
 
-    public sealed class SliderSpec : DebugControlSpec
+    public sealed class SliderDefinition : DebugControlDefinition
     {
-        public SliderSpec(double min, double max, double? step = null)
+        public SliderDefinition(double min, double max, double? step = null)
         {
             DebugFiniteValue.Require(min, nameof(min));
             DebugFiniteValue.Require(max, nameof(max));
@@ -83,9 +83,9 @@ namespace UnityKits.Debug
         public double? Step { get; }
     }
 
-    public sealed class SelectSpec : DebugControlSpec
+    public sealed class SelectDefinition : DebugControlDefinition
     {
-        public SelectSpec(IReadOnlyList<string> options)
+        public SelectDefinition(IReadOnlyList<string> options)
         {
             if (options is null)
                 throw new ArgumentNullException(nameof(options));

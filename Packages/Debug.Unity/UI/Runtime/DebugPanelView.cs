@@ -197,7 +197,7 @@ namespace UnityKits.Debug.UI
             }
         }
 
-        private void BuildControlRow(DebugControlDescriptor descriptor)
+        private void BuildControlRow(DebugControlSnapshot descriptor)
         {
             var row = CreateUiObject("Control_" + descriptor.Id, _controlList!);
             var layout = row.AddComponent<HorizontalLayoutGroup>();
@@ -224,11 +224,11 @@ namespace UnityKits.Debug.UI
                 case DebugControlKind.Toggle when Has(descriptor, DebugControlOperations.SetValue):
                     BuildToggle(row.transform, descriptor);
                     break;
-                case DebugControlKind.Slider when Has(descriptor, DebugControlOperations.SetValue) && descriptor.Spec is SliderSpec sliderSpec:
-                    BuildSlider(row.transform, descriptor, sliderSpec);
+                case DebugControlKind.Slider when Has(descriptor, DebugControlOperations.SetValue) && descriptor.Definition is SliderDefinition sliderDefinition:
+                    BuildSlider(row.transform, descriptor, sliderDefinition);
                     break;
-                case DebugControlKind.Select when Has(descriptor, DebugControlOperations.SetValue) && descriptor.Spec is SelectSpec selectSpec && selectSpec.Options.Count > 0:
-                    BuildSelect(row.transform, descriptor, selectSpec);
+                case DebugControlKind.Select when Has(descriptor, DebugControlOperations.SetValue) && descriptor.Definition is SelectDefinition selectDefinition && selectDefinition.Options.Count > 0:
+                    BuildSelect(row.transform, descriptor, selectDefinition);
                     break;
                 case DebugControlKind.Input when Has(descriptor, DebugControlOperations.SetValue):
                     BuildInput(row.transform, descriptor);
@@ -244,7 +244,7 @@ namespace UnityKits.Debug.UI
             }
         }
 
-        private void BuildToggle(Transform parent, DebugControlDescriptor descriptor)
+        private void BuildToggle(Transform parent, DebugControlSnapshot descriptor)
         {
             var model = _model!;
             var gameObject = CreateUiObject("Toggle", parent);
@@ -268,7 +268,7 @@ namespace UnityKits.Debug.UI
             toggle.onValueChanged.AddListener(isOn => ApplyResult(model.SetControlValue(descriptor.Id, DebugControlValue.Of(isOn)), refreshAfter: true));
         }
 
-        private void BuildSlider(Transform parent, DebugControlDescriptor descriptor, SliderSpec spec)
+        private void BuildSlider(Transform parent, DebugControlSnapshot descriptor, SliderDefinition definition)
         {
             var model = _model!;
             var gameObject = CreateUiObject("Slider", parent);
@@ -303,9 +303,9 @@ namespace UnityKits.Debug.UI
             var slider = gameObject.AddComponent<Slider>();
             slider.fillRect = fill.GetComponent<RectTransform>();
             slider.handleRect = handleRect;
-            slider.minValue = (float)spec.Min;
-            slider.maxValue = (float)spec.Max;
-            slider.SetValueWithoutNotify((float)CurrentNumber(descriptor, spec.Min));
+            slider.minValue = (float)definition.Min;
+            slider.maxValue = (float)definition.Max;
+            slider.SetValueWithoutNotify((float)CurrentNumber(descriptor, definition.Min));
             slider.interactable = descriptor.Interactable;
 
             var valueLabel = CreateText("Value", parent, 20f, FontStyles.Normal);
@@ -321,25 +321,25 @@ namespace UnityKits.Debug.UI
             });
         }
 
-        private void BuildSelect(Transform parent, DebugControlDescriptor descriptor, SelectSpec spec)
+        private void BuildSelect(Transform parent, DebugControlSnapshot descriptor, SelectDefinition definition)
         {
             var model = _model!;
             var current = DebugControlValueText.Format(descriptor.Value);
             CreateButtonLabel(parent, current, () =>
             {
                 var index = -1;
-                for (var i = 0; i < spec.Options.Count; i++)
+                for (var i = 0; i < definition.Options.Count; i++)
                 {
-                    if (spec.Options[i] == current)
+                    if (definition.Options[i] == current)
                         index = i;
                 }
 
-                var next = spec.Options[(index + 1) % spec.Options.Count];
+                var next = definition.Options[(index + 1) % definition.Options.Count];
                 ApplyResult(model.SetControlValue(descriptor.Id, DebugControlValue.Of(next)), refreshAfter: true);
             });
         }
 
-        private void BuildInput(Transform parent, DebugControlDescriptor descriptor)
+        private void BuildInput(Transform parent, DebugControlSnapshot descriptor)
         {
             var model = _model!;
             var gameObject = CreateUiObject("Input", parent);
@@ -367,7 +367,7 @@ namespace UnityKits.Debug.UI
             input.onEndEdit.AddListener(value => ApplyResult(model.SetControlValue(descriptor.Id, DebugControlValue.Of(value)), refreshAfter: true));
         }
 
-        private void BuildValueDisplay(Transform parent, DebugControlDescriptor descriptor)
+        private void BuildValueDisplay(Transform parent, DebugControlSnapshot descriptor)
         {
             var valueText = CreateText("Value", parent, 20f, FontStyles.Normal);
             valueText.text = DebugControlValueText.Format(descriptor.Value);
@@ -400,9 +400,9 @@ namespace UnityKits.Debug.UI
             _sectionText.text = _model.Sections[_selectedSection].Text;
         }
 
-        private static bool Has(DebugControlDescriptor descriptor, DebugControlOperations operation) => descriptor.Operations.HasFlag(operation);
+        private static bool Has(DebugControlSnapshot descriptor, DebugControlOperations operation) => descriptor.Operations.HasFlag(operation);
 
-        private static double CurrentNumber(DebugControlDescriptor descriptor, double fallback)
+        private static double CurrentNumber(DebugControlSnapshot descriptor, double fallback)
         {
             return descriptor.Value is { } value && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number) ? number : fallback;
         }

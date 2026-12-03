@@ -66,45 +66,45 @@ namespace UnityKits.Debug.Tests
         }
 
         [Test]
-        public void Descriptor_SliderSpec_CarriesRangeAndStep()
+        public void Snapshot_SliderDefinition_CarriesRangeAndStep()
         {
-            var control = new DummyControl("test/slider", new DebugControlDescriptor("test/slider", DebugControlKind.Slider, DebugControlOperations.SetValue, interactable: true, spec: new SliderSpec(0, 1, 0.25)));
+            var control = new DummyControl("test/slider", new DebugControlSnapshot("test/slider", DebugControlKind.Slider, DebugControlOperations.SetValue, interactable: true, definition: new SliderDefinition(0, 1, 0.25)));
 
-            var descriptor = control.Describe();
+            var descriptor = control.CaptureSnapshot();
 
-            var spec = descriptor.Spec as SliderSpec;
-            Assert.That(spec, Is.Not.Null);
-            Assert.That(spec!.Min, Is.EqualTo(0d));
-            Assert.That(spec.Max, Is.EqualTo(1d));
-            Assert.That(spec.Step, Is.EqualTo(0.25d));
+            var definition = descriptor.Definition as SliderDefinition;
+            Assert.That(definition, Is.Not.Null);
+            Assert.That(definition!.Min, Is.EqualTo(0d));
+            Assert.That(definition.Max, Is.EqualTo(1d));
+            Assert.That(definition.Step, Is.EqualTo(0.25d));
         }
 
         [Test]
-        public void Descriptor_WithoutSpec_IsNull()
+        public void Snapshot_WithoutDefinition_IsNull()
         {
-            var descriptor = new DummyControl("test/button").Describe();
+            var descriptor = new DummyControl("test/button").CaptureSnapshot();
 
-            Assert.That(descriptor.Spec, Is.Null);
+            Assert.That(descriptor.Definition, Is.Null);
             Assert.That(descriptor.ValueKinds, Is.Empty);
             Assert.That(descriptor.Examples, Is.Empty);
         }
 
         [Test]
-        public void Spec_SliderSerializesAsNestedObjectWithTypeDiscriminator()
+        public void Definition_SliderSerializesAsNestedObjectWithTypeDiscriminator()
         {
-            var spec = new DebugControlDescriptor("test/slider", DebugControlKind.Slider, DebugControlOperations.SetValue, interactable: true, spec: new SliderSpec(0, 1, 0.25));
+            var definition = new DebugControlSnapshot("test/slider", DebugControlKind.Slider, DebugControlOperations.SetValue, interactable: true, definition: new SliderDefinition(0, 1, 0.25));
 
-            var json = JsonSerializer.Serialize(spec, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+            var json = JsonSerializer.Serialize(definition, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
 
-            StringAssert.Contains("\"spec\":{\"type\":\"slider\"", json.Replace(" ", ""));
+            StringAssert.Contains("\"definition\":{\"type\":\"slider\"", json.Replace(" ", ""));
             StringAssert.Contains("\"min\":0", json);
             StringAssert.Contains("\"step\":0.25", json);
         }
 
         [Test]
-        public void Spec_SelectSerializesWithOptions()
+        public void Definition_SelectSerializesWithOptions()
         {
-            var descriptor = new DebugControlDescriptor("test/select", DebugControlKind.Select, DebugControlOperations.SetValue, interactable: true, spec: new SelectSpec(new[] { "a", "b" }));
+            var descriptor = new DebugControlSnapshot("test/select", DebugControlKind.Select, DebugControlOperations.SetValue, interactable: true, definition: new SelectDefinition(new[] { "a", "b" }));
 
             var json = JsonSerializer.Serialize(descriptor, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
 
@@ -113,66 +113,66 @@ namespace UnityKits.Debug.Tests
         }
 
         [Test]
-        public void SelectSpec_NullOptions_Throws()
+        public void SelectDefinition_NullOptions_Throws()
         {
-            Assert.Throws<ArgumentNullException>(() => new SelectSpec(null!));
+            Assert.Throws<ArgumentNullException>(() => new SelectDefinition(null!));
         }
 
         [Test]
-        public void SliderSpec_NonFiniteMinOrMax_Throws()
+        public void SliderDefinition_NonFiniteMinOrMax_Throws()
         {
-            Assert.Catch<ArgumentException>(() => new SliderSpec(double.NaN, 1));
-            Assert.Catch<ArgumentException>(() => new SliderSpec(0, double.PositiveInfinity));
-            Assert.Catch<ArgumentException>(() => new SliderSpec(double.NegativeInfinity, 1));
+            Assert.Catch<ArgumentException>(() => new SliderDefinition(double.NaN, 1));
+            Assert.Catch<ArgumentException>(() => new SliderDefinition(0, double.PositiveInfinity));
+            Assert.Catch<ArgumentException>(() => new SliderDefinition(double.NegativeInfinity, 1));
         }
 
         [Test]
-        public void SliderSpec_MinGreaterThanMax_Throws()
+        public void SliderDefinition_MinGreaterThanMax_Throws()
         {
-            Assert.Catch<ArgumentException>(() => new SliderSpec(1, 0));
+            Assert.Catch<ArgumentException>(() => new SliderDefinition(1, 0));
         }
 
         [Test]
-        public void SliderSpec_NonPositiveOrNonFiniteStep_Throws()
+        public void SliderDefinition_NonPositiveOrNonFiniteStep_Throws()
         {
-            Assert.Catch<ArgumentException>(() => new SliderSpec(0, 1, 0));
-            Assert.Catch<ArgumentException>(() => new SliderSpec(0, 1, -0.25));
-            Assert.Catch<ArgumentException>(() => new SliderSpec(0, 1, double.NaN));
-            Assert.Catch<ArgumentException>(() => new SliderSpec(0, 1, double.PositiveInfinity));
+            Assert.Catch<ArgumentException>(() => new SliderDefinition(0, 1, 0));
+            Assert.Catch<ArgumentException>(() => new SliderDefinition(0, 1, -0.25));
+            Assert.Catch<ArgumentException>(() => new SliderDefinition(0, 1, double.NaN));
+            Assert.Catch<ArgumentException>(() => new SliderDefinition(0, 1, double.PositiveInfinity));
         }
 
         [Test]
         public void SliderControl_InitialValueOutOfRange_Throws()
         {
-            Assert.Catch<ArgumentException>(() => new TestSlider(new SliderSpec(0, 1), 1.5));
-            Assert.Catch<ArgumentException>(() => new TestSlider(new SliderSpec(0, 1), -0.1));
+            Assert.Catch<ArgumentException>(() => new TestSlider(new SliderDefinition(0, 1), 1.5));
+            Assert.Catch<ArgumentException>(() => new TestSlider(new SliderDefinition(0, 1), -0.1));
         }
 
         [Test]
         public void SliderControl_NonFiniteInitialValue_Throws()
         {
-            Assert.Catch<ArgumentException>(() => new TestSlider(new SliderSpec(0, 1), double.NaN));
-            Assert.Catch<ArgumentException>(() => new TestSlider(new SliderSpec(0, 1), double.PositiveInfinity));
+            Assert.Catch<ArgumentException>(() => new TestSlider(new SliderDefinition(0, 1), double.NaN));
+            Assert.Catch<ArgumentException>(() => new TestSlider(new SliderDefinition(0, 1), double.PositiveInfinity));
         }
 
         [Test]
-        public void SelectSpec_CopiesOptionsFromCaller()
+        public void SelectDefinition_CopiesOptionsFromCaller()
         {
             var options = new List<string> { "a", "b" };
-            var spec = new SelectSpec(options);
+            var definition = new SelectDefinition(options);
 
             options.Add("c");
             options[0] = "z";
 
-            Assert.That(spec.Options, Is.EqualTo(new[] { "a", "b" }));
+            Assert.That(definition.Options, Is.EqualTo(new[] { "a", "b" }));
         }
 
         [Test]
-        public void Descriptor_CopiesValueKindsAndExamplesFromCaller()
+        public void Snapshot_CopiesValueKindsAndExamplesFromCaller()
         {
             var kinds = new List<string> { "number" };
             var examples = new List<JsonElement> { DebugControlValue.Of(1) };
-            var descriptor = new DebugControlDescriptor("test/slider", DebugControlKind.Slider, DebugControlOperations.SetValue, interactable: true, valueKinds: kinds, examples: examples);
+            var descriptor = new DebugControlSnapshot("test/slider", DebugControlKind.Slider, DebugControlOperations.SetValue, interactable: true, valueKinds: kinds, examples: examples);
 
             kinds.Add("string");
             examples.Add(DebugControlValue.Of(2));
@@ -208,7 +208,7 @@ namespace UnityKits.Debug.Tests
         [Test]
         public void Slider_NotInteractable_SetValueFailsAndKeepsValue()
         {
-            var slider = new TestSlider(new SliderSpec(0, 1), interactable: false);
+            var slider = new TestSlider(new SliderDefinition(0, 1), interactable: false);
 
             var result = slider.TrySetValue(Parse("0.3"));
 
@@ -256,7 +256,7 @@ namespace UnityKits.Debug.Tests
         [Test]
         public void SliderValue_WithinRangeWithoutStep_PassesThrough()
         {
-            var slider = new TestSlider(new SliderSpec(0, 1));
+            var slider = new TestSlider(new SliderDefinition(0, 1));
 
             var result = slider.TrySetValue(Parse("0.3"));
 
@@ -267,7 +267,7 @@ namespace UnityKits.Debug.Tests
         [Test]
         public void SliderValue_SnapsToNearestStep()
         {
-            var slider = new TestSlider(new SliderSpec(0, 1, 0.25));
+            var slider = new TestSlider(new SliderDefinition(0, 1, 0.25));
 
             Assert.That(slider.TrySetValue(Parse("0.3")).Success, Is.True);
 
@@ -277,7 +277,7 @@ namespace UnityKits.Debug.Tests
         [Test]
         public void SliderValue_MidpointRoundsUp()
         {
-            var slider = new TestSlider(new SliderSpec(0, 1, 0.25));
+            var slider = new TestSlider(new SliderDefinition(0, 1, 0.25));
 
             Assert.That(slider.TrySetValue(Parse("0.375")).Success, Is.True);
 
@@ -287,7 +287,7 @@ namespace UnityKits.Debug.Tests
         [Test]
         public void SliderValue_SnapBeyondMax_ClampsToMax()
         {
-            var slider = new TestSlider(new SliderSpec(0, 0.9, 0.25));
+            var slider = new TestSlider(new SliderDefinition(0, 0.9, 0.25));
 
             Assert.That(slider.TrySetValue(Parse("0.9")).Success, Is.True);
 
@@ -297,7 +297,7 @@ namespace UnityKits.Debug.Tests
         [Test]
         public void SliderValue_OutOfRange_FailsWithInvalidValueCode()
         {
-            var slider = new TestSlider(new SliderSpec(0, 1, 0.25));
+            var slider = new TestSlider(new SliderDefinition(0, 1, 0.25));
 
             var result = slider.TrySetValue(Parse("1.5"));
 
@@ -309,7 +309,7 @@ namespace UnityKits.Debug.Tests
         [Test]
         public void SliderValue_NotANumber_FailsWithInvalidValueCode()
         {
-            var slider = new TestSlider(new SliderSpec(0, 1, 0.25));
+            var slider = new TestSlider(new SliderDefinition(0, 1, 0.25));
 
             var result = slider.TrySetValue(Parse("\"loud\""));
 
@@ -318,14 +318,14 @@ namespace UnityKits.Debug.Tests
         }
 
         [Test]
-        public void Slider_Describe_ExposesSpecAndValueKinds()
+        public void Slider_CaptureSnapshot_ExposesDefinitionAndValueKinds()
         {
-            var slider = new TestSlider(new SliderSpec(0, 1, 0.25));
+            var slider = new TestSlider(new SliderDefinition(0, 1, 0.25));
 
-            var descriptor = slider.Describe();
+            var descriptor = slider.CaptureSnapshot();
 
             Assert.That(descriptor.Kind, Is.EqualTo(DebugControlKind.Slider));
-            Assert.That(descriptor.Spec, Is.SameAs(slider.SliderSpec));
+            Assert.That(descriptor.Definition, Is.SameAs(slider.SliderDefinition));
             Assert.That(descriptor.ValueKinds, Is.EqualTo(new[] { "number" }));
             Assert.That(descriptor.Examples.Count, Is.EqualTo(2));
             Assert.That(descriptor.Examples[0].GetDouble(), Is.EqualTo(0d));
@@ -333,11 +333,11 @@ namespace UnityKits.Debug.Tests
         }
 
         [Test]
-        public void Descriptor_SerializesWithKindsSpecAndExamples()
+        public void Snapshot_SerializesWithKindsDefinitionAndExamples()
         {
-            var slider = new TestSlider(new SliderSpec(0, 1, 0.25));
+            var slider = new TestSlider(new SliderDefinition(0, 1, 0.25));
 
-            var json = JsonSerializer.Serialize(slider.Describe(), new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+            var json = JsonSerializer.Serialize(slider.CaptureSnapshot(), new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
 
             StringAssert.Contains("\"valueKinds\":[\"number\"]", json.Replace(" ", ""));
             StringAssert.Contains("\"type\":\"slider\"", json);
@@ -357,7 +357,7 @@ namespace UnityKits.Debug.Tests
             Assert.That(rejected.ErrorCode, Is.EqualTo(DebugControlResult.InvalidValue));
             Assert.That(toggle.Value, Is.True);
 
-            Assert.That(toggle.Describe().ValueKinds, Is.EqualTo(new[] { "boolean" }));
+            Assert.That(toggle.CaptureSnapshot().ValueKinds, Is.EqualTo(new[] { "boolean" }));
         }
 
         [Test]
@@ -376,8 +376,8 @@ namespace UnityKits.Debug.Tests
             Assert.That(notString.Success, Is.False);
             Assert.That(notString.ErrorCode, Is.EqualTo(DebugControlResult.InvalidValue));
 
-            var descriptor = select.Describe();
-            Assert.That(descriptor.Spec, Is.SameAs(select.SelectSpec));
+            var descriptor = select.CaptureSnapshot();
+            Assert.That(descriptor.Definition, Is.SameAs(select.SelectDefinition));
             Assert.That(descriptor.Examples.Count, Is.EqualTo(2));
         }
 
@@ -409,7 +409,7 @@ namespace UnityKits.Debug.Tests
             Assert.That(setValue.Success, Is.False);
             Assert.That(setValue.ErrorCode, Is.EqualTo(DebugControlResult.OperationNotSupported));
 
-            Assert.That(button.Describe().ValueKinds, Is.Empty);
+            Assert.That(button.CaptureSnapshot().ValueKinds, Is.Empty);
         }
 
         [Test]
@@ -444,26 +444,26 @@ namespace UnityKits.Debug.Tests
 
         private sealed class DummyControl : DebugControlBase
         {
-            private readonly DebugControlDescriptor _descriptor;
+            private readonly DebugControlSnapshot _descriptor;
 
             public DummyControl(string id)
                 : this(id, null) { }
 
-            public DummyControl(string id, DebugControlDescriptor? descriptor)
+            public DummyControl(string id, DebugControlSnapshot? descriptor)
                 : base(id)
             {
-                _descriptor = descriptor ?? new DebugControlDescriptor(id, DebugControlKind.Button, DebugControlOperations.Invoke, interactable: true);
+                _descriptor = descriptor ?? new DebugControlSnapshot(id, DebugControlKind.Button, DebugControlOperations.Invoke, interactable: true);
             }
 
-            public override DebugControlDescriptor Describe() => _descriptor;
+            public override DebugControlSnapshot CaptureSnapshot() => _descriptor;
         }
 
         private sealed class TestSlider : SliderControlBase
         {
             private readonly bool _interactable;
 
-            public TestSlider(SliderSpec spec, double initialValue = 0.5, bool interactable = true)
-                : base("test/slider", spec, initialValue)
+            public TestSlider(SliderDefinition definition, double initialValue = 0.5, bool interactable = true)
+                : base("test/slider", definition, initialValue)
             {
                 _interactable = interactable;
             }
@@ -489,7 +489,7 @@ namespace UnityKits.Debug.Tests
             private readonly bool _interactable;
 
             public TestSelect(bool interactable = true)
-                : base("test/select", new SelectSpec(new[] { "a", "b" }), "a")
+                : base("test/select", new SelectDefinition(new[] { "a", "b" }), "a")
             {
                 _interactable = interactable;
             }

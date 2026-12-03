@@ -9,22 +9,22 @@ namespace UnityKits.Debug
     {
         private static readonly IReadOnlyList<string> NumberValueKinds = new[] { "number" };
 
-        protected SliderControlBase(string id, SliderSpec spec, double initialValue)
+        protected SliderControlBase(string id, SliderDefinition definition, double initialValue)
             : base(id)
         {
-            SliderSpec = spec ?? throw new ArgumentNullException(nameof(spec));
+            SliderDefinition = definition ?? throw new ArgumentNullException(nameof(definition));
 
             DebugFiniteValue.Require(initialValue, nameof(initialValue));
-            if (initialValue < spec.Min || initialValue > spec.Max)
+            if (initialValue < definition.Min || initialValue > definition.Max)
             {
                 throw new ArgumentOutOfRangeException(nameof(initialValue), initialValue, "Initial value must be within the slider range.");
             }
 
             Value = initialValue;
-            Examples = new[] { DebugControlValue.Of(spec.Min), DebugControlValue.Of(spec.Max) };
+            Examples = new[] { DebugControlValue.Of(definition.Min), DebugControlValue.Of(definition.Max) };
         }
 
-        public SliderSpec SliderSpec { get; }
+        public SliderDefinition SliderDefinition { get; }
 
         public double Value { get; protected set; }
 
@@ -32,7 +32,7 @@ namespace UnityKits.Debug
 
         protected override DebugControlOperations Operations => DebugControlOperations.SetValue;
 
-        protected override DebugControlSpec? Spec => SliderSpec;
+        protected override DebugControlDefinition? Definition => SliderDefinition;
 
         protected override IReadOnlyList<string> ValueKinds => NumberValueKinds;
 
@@ -45,7 +45,7 @@ namespace UnityKits.Debug
             if (!Interactable)
                 return NotInteractableResult();
 
-            var result = TryNormalizeValue(value, SliderSpec, out var normalized);
+            var result = TryNormalizeValue(value, definition, out var normalized);
             if (!result.Success)
             {
                 return result;
@@ -58,29 +58,29 @@ namespace UnityKits.Debug
 
         protected virtual void OnValueApplied(double value) { }
 
-        protected static DebugControlResult TryNormalizeValue(JsonElement value, SliderSpec spec, out double result)
+        protected static DebugControlResult TryNormalizeValue(JsonElement value, SliderDefinition definition, out double result)
         {
             result = 0;
 
-            if (spec is null)
-                throw new ArgumentNullException(nameof(spec));
+            if (definition is null)
+                throw new ArgumentNullException(nameof(definition));
 
             if (value.ValueKind != JsonValueKind.Number || !value.TryGetDouble(out var number) || double.IsNaN(number) || double.IsInfinity(number))
             {
                 return DebugControlResult.Fail(DebugControlResult.InvalidValue, "Value must be a finite number.");
             }
 
-            if (number < spec.Min || number > spec.Max)
+            if (number < definition.Min || number > definition.Max)
             {
-                return DebugControlResult.Fail(DebugControlResult.InvalidValue, string.Format(CultureInfo.InvariantCulture, "Value must be between {0} and {1}: {2}", spec.Min, spec.Max, number));
+                return DebugControlResult.Fail(DebugControlResult.InvalidValue, string.Format(CultureInfo.InvariantCulture, "Value must be between {0} and {1}: {2}", definition.Min, definition.Max, number));
             }
 
-            if (spec.Step is > 0)
+            if (definition.Step is > 0)
             {
-                var steps = Math.Round((number - spec.Min) / spec.Step.Value, MidpointRounding.AwayFromZero);
-                number = spec.Min + steps * spec.Step.Value;
-                if (number > spec.Max)
-                    number = spec.Max;
+                var steps = Math.Round((number - definition.Min) / definition.Step.Value, MidpointRounding.AwayFromZero);
+                number = definition.Min + steps * definition.Step.Value;
+                if (number > definition.Max)
+                    number = definition.Max;
             }
 
             result = number;

@@ -11,7 +11,7 @@ namespace UnityKits.Debug.UI.Tests
         [Test]
         public void Refresh_CapturesSectionsInProviderOrder()
         {
-            using var model = new DebugPanelModel(new IDebugStateProvider[] { new StubProvider("player", new SampleState { Name = "hero", Hp = 3 }), new StubProvider("audio", new SampleState { Name = "bgm", Hp = 7 }) }, new DebugRegistry<IDebugControl>(), NullLogger<DebugPanelModel>.Instance);
+            using var model = new DebugPanelModel(new IDebugSectionProvider[] { new StubProvider("player", new SampleState { Name = "hero", Hp = 3 }), new StubProvider("audio", new SampleState { Name = "bgm", Hp = 7 }) }, new DebugRegistry<IDebugControl>(), NullLogger<DebugPanelModel>.Instance);
 
             model.Refresh();
 
@@ -25,7 +25,7 @@ namespace UnityKits.Debug.UI.Tests
         [Test]
         public void Refresh_ThrowingProviderBecomesErrorSection()
         {
-            using var model = new DebugPanelModel(new IDebugStateProvider[] { new ThrowingProvider(), new StubProvider("ok", new SampleState { Name = "fine", Hp = 1 }) }, new DebugRegistry<IDebugControl>(), NullLogger<DebugPanelModel>.Instance);
+            using var model = new DebugPanelModel(new IDebugSectionProvider[] { new ThrowingProvider(), new StubProvider("ok", new SampleState { Name = "fine", Hp = 1 }) }, new DebugRegistry<IDebugControl>(), NullLogger<DebugPanelModel>.Instance);
 
             Assert.That(() => model.Refresh(), Throws.Nothing);
             Assert.That(model.Sections.Count, Is.EqualTo(2));
@@ -40,7 +40,7 @@ namespace UnityKits.Debug.UI.Tests
             var registry = new DebugRegistry<IDebugControl>();
             using var sliderRegistration = registry.Register(new TestSlider("volume"));
             using var buttonRegistration = registry.Register(new TestButton("attack"));
-            using var model = new DebugPanelModel(Array.Empty<IDebugStateProvider>(), registry, NullLogger<DebugPanelModel>.Instance);
+            using var model = new DebugPanelModel(Array.Empty<IDebugSectionProvider>(), registry, NullLogger<DebugPanelModel>.Instance);
 
             model.Refresh();
 
@@ -57,7 +57,7 @@ namespace UnityKits.Debug.UI.Tests
         {
             var state = new SampleState { Name = "before", Hp = 1 };
             var registry = new DebugRegistry<IDebugControl>();
-            using var model = new DebugPanelModel(new IDebugStateProvider[] { new StubProvider("s", state) }, registry, NullLogger<DebugPanelModel>.Instance);
+            using var model = new DebugPanelModel(new IDebugSectionProvider[] { new StubProvider("s", state) }, registry, NullLogger<DebugPanelModel>.Instance);
 
             model.Refresh();
             Assert.That(model.Sections[0].Text, Does.Contain("\"Name\": \"before\""));
@@ -75,7 +75,7 @@ namespace UnityKits.Debug.UI.Tests
         [Test]
         public void Changed_FiresOnRefresh()
         {
-            using var model = new DebugPanelModel(Array.Empty<IDebugStateProvider>(), new DebugRegistry<IDebugControl>(), NullLogger<DebugPanelModel>.Instance);
+            using var model = new DebugPanelModel(Array.Empty<IDebugSectionProvider>(), new DebugRegistry<IDebugControl>(), NullLogger<DebugPanelModel>.Instance);
 
             var count = 0;
             using var subscription = model.Changed.Subscribe(_ => count++);
@@ -92,7 +92,7 @@ namespace UnityKits.Debug.UI.Tests
             var button = new TestButton("attack");
             var registry = new DebugRegistry<IDebugControl>();
             using var registration = registry.Register(button);
-            using var model = new DebugPanelModel(Array.Empty<IDebugStateProvider>(), registry, NullLogger<DebugPanelModel>.Instance);
+            using var model = new DebugPanelModel(Array.Empty<IDebugSectionProvider>(), registry, NullLogger<DebugPanelModel>.Instance);
 
             var result = model.InvokeControl("attack");
 
@@ -106,7 +106,7 @@ namespace UnityKits.Debug.UI.Tests
             var slider = new TestSlider("volume");
             var registry = new DebugRegistry<IDebugControl>();
             using var registration = registry.Register(slider);
-            using var model = new DebugPanelModel(Array.Empty<IDebugStateProvider>(), registry, NullLogger<DebugPanelModel>.Instance);
+            using var model = new DebugPanelModel(Array.Empty<IDebugSectionProvider>(), registry, NullLogger<DebugPanelModel>.Instance);
 
             var applied = model.SetControlValue("volume", JsonValue(7.5));
             Assert.That(applied.Success, Is.True);
@@ -121,7 +121,7 @@ namespace UnityKits.Debug.UI.Tests
         [Test]
         public void Operations_OnUnknownIdReturnFailure()
         {
-            using var model = new DebugPanelModel(Array.Empty<IDebugStateProvider>(), new DebugRegistry<IDebugControl>(), NullLogger<DebugPanelModel>.Instance);
+            using var model = new DebugPanelModel(Array.Empty<IDebugSectionProvider>(), new DebugRegistry<IDebugControl>(), NullLogger<DebugPanelModel>.Instance);
 
             Assert.That(model.InvokeControl("missing").Success, Is.False);
             Assert.That(model.SetControlValue("missing", JsonValue(true)).Success, Is.False);
@@ -137,7 +137,7 @@ namespace UnityKits.Debug.UI.Tests
             public int Hp { get; set; }
         }
 
-        private sealed class StubProvider : IDebugStateProvider
+        private sealed class StubProvider : IDebugSectionProvider
         {
             private readonly object _state;
 
@@ -149,14 +149,14 @@ namespace UnityKits.Debug.UI.Tests
 
             public string SectionName { get; }
 
-            public JsonElement CaptureState() => JsonSerializer.SerializeToElement(_state);
+            public JsonElement CaptureSnapshot() => JsonSerializer.SerializeToElement(_state);
         }
 
-        private sealed class ThrowingProvider : IDebugStateProvider
+        private sealed class ThrowingProvider : IDebugSectionProvider
         {
             public string SectionName => "broken";
 
-            public JsonElement CaptureState() => throw new InvalidOperationException("capture failed");
+            public JsonElement CaptureSnapshot() => throw new InvalidOperationException("capture failed");
         }
 
         private sealed class TestButton : ButtonControlBase
@@ -176,7 +176,7 @@ namespace UnityKits.Debug.UI.Tests
         private sealed class TestSlider : SliderControlBase
         {
             public TestSlider(string id)
-                : base(id, new SliderSpec(0, 10), 5) { }
+                : base(id, new SliderDefinition(0, 10), 5) { }
 
             public double Applied { get; private set; }
 

@@ -19,7 +19,7 @@ namespace UnityKits.Debug.UI.Tests
             using var buttonRegistration = registry.Register(button);
             using var toggleRegistration = registry.Register(toggle);
 
-            var model = new DebugPanelModel(new IDebugStateProvider[] { new StubProvider("sample", new SampleState { Message = "パネル表示" }) }, registry, NullLogger<DebugPanelModel>.Instance);
+            var model = new DebugPanelModel(new IDebugSectionProvider[] { new StubProvider("sample", new SampleState { Message = "パネル表示" }) }, registry, NullLogger<DebugPanelModel>.Instance);
 
             var gameObject = new GameObject("DebugPanelViewTests", typeof(DebugPanelView));
             var view = gameObject.GetComponent<DebugPanelView>();
@@ -70,7 +70,7 @@ namespace UnityKits.Debug.UI.Tests
             public string Message { get; set; } = string.Empty;
         }
 
-        private sealed class StubProvider : IDebugStateProvider
+        private sealed class StubProvider : IDebugSectionProvider
         {
             private readonly object _state;
 
@@ -82,7 +82,7 @@ namespace UnityKits.Debug.UI.Tests
 
             public string SectionName { get; }
 
-            public JsonElement CaptureState() => JsonSerializer.SerializeToElement(_state);
+            public JsonElement CaptureSnapshot() => JsonSerializer.SerializeToElement(_state);
         }
 
         private sealed class TestButton : ButtonControlBase

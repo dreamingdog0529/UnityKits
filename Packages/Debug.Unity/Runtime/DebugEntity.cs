@@ -21,9 +21,9 @@ namespace UnityKits.Debug
         public double Z { get; }
     }
 
-    public sealed class DebugEntityState
+    public sealed class DebugEntitySnapshot
     {
-        public DebugEntityState(string id, string kind, DebugEntityPosition? position = null, double? life = null, double? maxLife = null, string? state = null)
+        public DebugEntitySnapshot(string id, string kind, DebugEntityPosition? position = null, double? life = null, double? maxLife = null, string? status = null)
         {
             if (id is null)
                 throw new ArgumentNullException(nameof(id));
@@ -38,7 +38,7 @@ namespace UnityKits.Debug
             Position = position;
             Life = life;
             MaxLife = maxLife;
-            State = state;
+            Status = status;
         }
 
         public string Id { get; }
@@ -51,43 +51,43 @@ namespace UnityKits.Debug
 
         public double? MaxLife { get; }
 
-        public string? State { get; }
+        public string? Status { get; }
     }
 
-    public sealed class DebugEntitiesState
+    public sealed class DebugEntitySnapshotList
     {
-        public DebugEntitiesState(IReadOnlyList<DebugEntityState> items)
+        public DebugEntitySnapshotList(IReadOnlyList<DebugEntitySnapshot> items)
         {
             if (items is null)
                 throw new ArgumentNullException(nameof(items));
 
             // 呼び出し側のリストを保持すると、構築後の変更で Count と Items が食い違うためコピーする
-            var copy = new List<DebugEntityState>(items).AsReadOnly();
+            var copy = new List<DebugEntitySnapshot>(items).AsReadOnly();
             Items = copy;
             Count = copy.Count;
         }
 
         public int Count { get; }
 
-        public IReadOnlyList<DebugEntityState> Items { get; }
+        public IReadOnlyList<DebugEntitySnapshot> Items { get; }
 
-        public static DebugEntitiesState Capture(IDebugRegistry<IDebugEntity> registry)
+        public static DebugEntitySnapshotList Capture(IDebugRegistry<IDebugEntity> registry)
         {
             if (registry is null)
                 throw new ArgumentNullException(nameof(registry));
 
-            var items = new List<DebugEntityState>();
+            var items = new List<DebugEntitySnapshot>();
             foreach (var entity in registry.Items)
             {
-                items.Add(entity.CaptureState());
+                items.Add(entity.CaptureSnapshot());
             }
 
-            return new DebugEntitiesState(items);
+            return new DebugEntitySnapshotList(items);
         }
     }
 
     public interface IDebugEntity : IDebugItem
     {
-        DebugEntityState CaptureState();
+        DebugEntitySnapshot CaptureSnapshot();
     }
 }

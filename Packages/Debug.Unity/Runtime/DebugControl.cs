@@ -30,7 +30,7 @@ namespace UnityKits.Debug
     // 呼び出しはゲームのメインスレッドで行われる前提で、スレッドセーフ化はしない
     public interface IDebugControl : IDebugItem
     {
-        DebugControlDescriptor Describe();
+        DebugControlSnapshot CaptureSnapshot();
 
         DebugControlResult TryInvoke();
 
@@ -51,7 +51,7 @@ namespace UnityKits.Debug
 
         public string Id { get; }
 
-        public virtual DebugControlDescriptor Describe() => new(Id, Kind, Operations, Interactable, CaptureValue(), Label, Spec, ValueKinds, Examples);
+        public virtual DebugControlSnapshot CaptureSnapshot() => new(Id, Kind, Operations, Interactable, CaptureValue(), Label, Definition, ValueKinds, Examples);
 
         protected virtual DebugControlKind Kind => DebugControlKind.Custom;
 
@@ -63,7 +63,7 @@ namespace UnityKits.Debug
 
         protected virtual string? Label => null;
 
-        protected virtual DebugControlSpec? Spec => null;
+        protected virtual DebugControlDefinition? Definition => null;
 
         protected virtual IReadOnlyList<string> ValueKinds => Array.Empty<string>();
 

@@ -14,7 +14,7 @@ namespace UnityKits.Debug.Tests
             using var regB = registry.Register(new FakeEntity("b", "enemy", life: 30, maxLife: 50, state: "alive"));
             using var regA = registry.Register(new FakeEntity("a"));
 
-            var state = DebugEntitiesState.Capture(registry);
+            var state = DebugEntitySnapshotList.Capture(registry);
 
             Assert.That(state.Count, Is.EqualTo(2));
             Assert.That(state.Items[0].Id, Is.EqualTo("a"), "一覧は ID の辞書順で決定的に並ぶこと");
@@ -27,12 +27,12 @@ namespace UnityKits.Debug.Tests
             Assert.That(enemy.Position.Z, Is.EqualTo(3d));
             Assert.That(enemy.Life, Is.EqualTo(30d), "数値は現在値と上限をセットで持つこと");
             Assert.That(enemy.MaxLife, Is.EqualTo(50d));
-            Assert.That(enemy.State, Is.EqualTo("alive"));
+            Assert.That(enemy.Status, Is.EqualTo("alive"));
 
             var plain = state.Items[0];
             Assert.That(plain.Life, Is.Null, "概念として持たない項目は null になること");
             Assert.That(plain.MaxLife, Is.Null);
-            Assert.That(plain.State, Is.Null);
+            Assert.That(plain.Status, Is.Null);
         }
 
         [Test]
@@ -46,18 +46,18 @@ namespace UnityKits.Debug.Tests
         [Test]
         public void EntityState_NonFiniteLifeOrMaxLife_Throws()
         {
-            Assert.Catch<ArgumentException>(() => new DebugEntityState("a", "ally", life: double.NaN));
-            Assert.Catch<ArgumentException>(() => new DebugEntityState("a", "ally", life: 10, maxLife: double.PositiveInfinity));
+            Assert.Catch<ArgumentException>(() => new DebugEntitySnapshot("a", "ally", life: double.NaN));
+            Assert.Catch<ArgumentException>(() => new DebugEntitySnapshot("a", "ally", life: 10, maxLife: double.PositiveInfinity));
         }
 
         [Test]
         public void EntitiesState_CopiesItemsFromCaller()
         {
-            var items = new List<DebugEntityState> { new("a", "ally") };
-            var state = new DebugEntitiesState(items);
+            var items = new List<DebugEntitySnapshot> { new("a", "ally") };
+            var state = new DebugEntitySnapshotList(items);
 
-            items.Add(new DebugEntityState("b", "enemy"));
-            items[0] = new DebugEntityState("z", "enemy");
+            items.Add(new DebugEntitySnapshot("b", "enemy"));
+            items[0] = new DebugEntitySnapshot("z", "enemy");
 
             Assert.That(state.Count, Is.EqualTo(1));
             Assert.That(state.Items.Count, Is.EqualTo(1));
@@ -67,7 +67,7 @@ namespace UnityKits.Debug.Tests
         [Test]
         public void EntitiesState_SerializesToJson()
         {
-            var state = new DebugEntitiesState(new[] { new DebugEntityState("a", "ally", new DebugEntityPosition(1, 2, 3), life: 30, maxLife: 50, state: "alive") });
+            var state = new DebugEntitySnapshotList(new[] { new DebugEntitySnapshot("a", "ally", new DebugEntityPosition(1, 2, 3), life: 30, maxLife: 50, state: "alive") });
 
             string json = null!;
             Assert.DoesNotThrow(() => json = JsonSerializer.Serialize(state));
@@ -94,22 +94,22 @@ namespace UnityKits.Debug.Tests
             registration.Dispose();
 
             Assert.That(registry.TryGet("a", out _), Is.False);
-            Assert.That(DebugEntitiesState.Capture(registry).Count, Is.EqualTo(0));
+            Assert.That(DebugEntitySnapshotList.Capture(registry).Count, Is.EqualTo(0));
         }
 
         private sealed class FakeEntity : IDebugEntity
         {
-            private readonly DebugEntityState _state;
+            private readonly DebugEntitySnapshot _state;
 
             public FakeEntity(string id, string kind = "ally", double? life = null, double? maxLife = null, string? state = null)
             {
                 Id = id;
-                _state = new DebugEntityState(id, kind, new DebugEntityPosition(1, 2, 3), life, maxLife, state);
+                _state = new DebugEntitySnapshot(id, kind, new DebugEntityPosition(1, 2, 3), life, maxLife, state);
             }
 
             public string Id { get; }
 
-            public DebugEntityState CaptureState() => _state;
+            public DebugEntitySnapshot CaptureSnapshot() => _state;
         }
     }
 }

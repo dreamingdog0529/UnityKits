@@ -8,12 +8,12 @@ namespace UnityKits.Debug
     {
         private static readonly IReadOnlyList<string> StringValueKinds = new[] { "string" };
 
-        protected SelectControlBase(string id, SelectSpec spec, string initialValue)
+        protected SelectControlBase(string id, SelectDefinition definition, string initialValue)
             : base(id)
         {
-            SelectSpec = spec ?? throw new ArgumentNullException(nameof(spec));
+            SelectDefinition = definition ?? throw new ArgumentNullException(nameof(definition));
 
-            if (!Contains(spec.Options, initialValue))
+            if (!Contains(definition.Options, initialValue))
             {
                 throw new ArgumentException($"Initial value is not one of the options: {initialValue}", nameof(initialValue));
             }
@@ -21,7 +21,7 @@ namespace UnityKits.Debug
             Value = initialValue;
 
             var examples = new List<JsonElement>();
-            foreach (var option in spec.Options)
+            foreach (var option in definition.Options)
             {
                 if (examples.Count >= 2)
                     break;
@@ -31,7 +31,7 @@ namespace UnityKits.Debug
             Examples = examples;
         }
 
-        public SelectSpec SelectSpec { get; }
+        public SelectDefinition SelectDefinition { get; }
 
         public string Value { get; protected set; }
 
@@ -39,7 +39,7 @@ namespace UnityKits.Debug
 
         protected override DebugControlOperations Operations => DebugControlOperations.SetValue;
 
-        protected override DebugControlSpec? Spec => SelectSpec;
+        protected override DebugControlDefinition? Definition => SelectDefinition;
 
         protected override IReadOnlyList<string> ValueKinds => StringValueKinds;
 
@@ -58,7 +58,7 @@ namespace UnityKits.Debug
             }
 
             var selected = value.GetString()!;
-            if (!Contains(SelectSpec.Options, selected))
+            if (!Contains(SelectDefinition.Options, selected))
             {
                 return DebugControlResult.Fail(DebugControlResult.InvalidValue, $"Value must be one of the options: {selected}");
             }
