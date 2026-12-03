@@ -66,7 +66,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
         {
             if (!_frameOpen)
             {
-                throw new InvalidOperationException("No frame is open; drive the Update phase before the LateUpdate phase.");
+                return;
             }
 
             AdvancePhase(FramePhase.LateUpdate);
