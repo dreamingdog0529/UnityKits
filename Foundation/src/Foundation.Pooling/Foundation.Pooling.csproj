@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>UnityKits.Foundation.Pooling</AssemblyName>
     <TargetFramework>netstandard2.0</TargetFramework>
-    <LangVersion>10.0</LangVersion>
+    <LangVersion>11.0</LangVersion>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <PropertyGroup>
@@ -14,5 +14,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Foundation.Base\Foundation.Base.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\RequiredPolyfills.cs" Link="RequiredPolyfills.cs" />
   </ItemGroup>
 </Project>

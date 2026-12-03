@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>UnityKits.EaseChain.R3</AssemblyName>
     <TargetFramework>netstandard2.0</TargetFramework>
-    <LangVersion>9.0</LangVersion>
+    <LangVersion>11.0</LangVersion>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <PropertyGroup>
@@ -15,5 +15,8 @@
   <ItemGroup>
     <PackageReference Include="R3" Version="1.3.1" />
     <ProjectReference Include="..\EaseChain.Core\EaseChain.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\RequiredPolyfills.cs" Link="RequiredPolyfills.cs" />
   </ItemGroup>
 </Project>

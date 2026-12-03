@@ -4,7 +4,7 @@
     <AssemblyName>UnityKits.SignalRouter.Tck</AssemblyName>
     <PackageId>UnityKits.SignalRouter.Tck</PackageId>
     <RootNamespace>UnityKits.SignalRouter.Tck</RootNamespace>
-    <LangVersion>9.0</LangVersion>
+    <LangVersion>11.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <!-- Test-side fixture: the versioned, black-box TCK core, deliberately free
@@ -14,5 +14,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/SignalRouter.Core/SignalRouter.Core.csproj" />
     <ProjectReference Include="../../src/SignalRouter.Replay/SignalRouter.Replay.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\RequiredPolyfills.cs" Link="RequiredPolyfills.cs" />
   </ItemGroup>
 </Project>

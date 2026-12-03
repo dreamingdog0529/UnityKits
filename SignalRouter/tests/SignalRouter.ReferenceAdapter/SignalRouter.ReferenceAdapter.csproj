@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>UnityKits.SignalRouter.ReferenceAdapter</AssemblyName>
     <RootNamespace>UnityKits.SignalRouter.ReferenceAdapter</RootNamespace>
-    <LangVersion>9.0</LangVersion>
+    <LangVersion>11.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <!-- Test-side fixture: the in-process reference adapter, the executable
@@ -15,5 +15,8 @@
     <ProjectReference Include="../../src/SignalRouter.Recording/SignalRouter.Recording.csproj" />
     <ProjectReference Include="../../src/SignalRouter.Replay/SignalRouter.Replay.csproj" />
     <ProjectReference Include="../SignalRouter.Tck/SignalRouter.Tck.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\RequiredPolyfills.cs" Link="RequiredPolyfills.cs" />
   </ItemGroup>
 </Project>
