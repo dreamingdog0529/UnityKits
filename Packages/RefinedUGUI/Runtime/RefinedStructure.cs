@@ -26,12 +26,12 @@ namespace UnityKits.RefinedUGUI
 
         internal IReadOnlyList<Pressable> FocusCandidates => _focusCandidates;
 
-        private void Awake()
+        protected void Awake()
         {
             Rebuild();
         }
 
-        private void OnDestroy()
+        protected void OnDestroy()
         {
             _destroyed = true;
             _structureChanged.Dispose();
@@ -51,7 +51,9 @@ namespace UnityKits.RefinedUGUI
             _isRebuilding = true;
             try
             {
-                RefinedScope.FindNearest(transform)?.InjectSubtree();
+                var scope = RefinedScope.FindNearest(transform);
+                if (scope != null)
+                    scope.InjectSubtree();
 
                 var scanned = ScanMembers();
                 RebuildFocusCandidates(scanned);
@@ -92,7 +94,9 @@ namespace UnityKits.RefinedUGUI
 
         internal static void NotifyNearest(Transform transform, bool isRemoval)
         {
-            FindNearest(transform)?.NotifyMembershipChanged(isRemoval);
+            var structure = FindNearest(transform);
+            if (structure != null)
+                structure.NotifyMembershipChanged(isRemoval);
         }
 
         internal static RefinedStructure FindNearest(Transform transform)

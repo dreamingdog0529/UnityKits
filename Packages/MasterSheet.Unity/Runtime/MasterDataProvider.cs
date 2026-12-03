@@ -24,7 +24,7 @@ namespace UnityKits.MasterSheet.Unity
 
         public MasterDataProvider(MasterDataRuntimeSettings runtimeSettings, Func<byte[], TDatabase> databaseFactory)
         {
-            _runtimeSettings = runtimeSettings ?? throw new ArgumentNullException(nameof(runtimeSettings));
+            _runtimeSettings = runtimeSettings != null ? runtimeSettings : throw new ArgumentNullException(nameof(runtimeSettings));
             _databaseFactory = databaseFactory ?? throw new ArgumentNullException(nameof(databaseFactory));
         }
 

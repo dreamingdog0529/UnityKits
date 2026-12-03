@@ -28,7 +28,7 @@ namespace UnityKits.Audio
         public AudioService(IAssetLoader loader, GameObject host, int pooledSourceCount = DefaultPooledSourceCount)
         {
             _loader = loader ?? throw new ArgumentNullException(nameof(loader));
-            _host = host ?? throw new ArgumentNullException(nameof(host));
+            _host = host != null ? host : throw new ArgumentNullException(nameof(host));
             if (pooledSourceCount <= 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(pooledSourceCount), pooledSourceCount, "1以上で指定してください");
