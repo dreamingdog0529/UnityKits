@@ -8,7 +8,7 @@
   <PropertyGroup>
     <PackageId>UnityKits.Foundation.Progress</PackageId>
     <Version>0.1.0</Version>
-    <Description>進捗の合成（CompositeProgress、型付きの定義つき）。</Description>
+    <Description>子進捗の重み付き合成</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\\..\\.local-feed</PackageOutputPath>
   </PropertyGroup>

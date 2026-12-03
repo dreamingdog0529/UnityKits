@@ -20,13 +20,16 @@ service.StopBgm();
 
 BGM は1つの AudioSource で再生し、別のアドレスへ切り替えると前の曲のリースを手放す。同じアドレスの再指定では読み込み直さない。SE はホストから渡された AudioSource のプールで再生し、空きが無いときはプールの先頭を上書きする。アドレス指定の SE はアドレスごとにリースを保持し続け、サービスの Dispose でまとめて手放す。
 
-音量、BGM のクリップ、再生中かどうかは R3 の ReadOnlyReactiveProperty で流れ、SE が再生されるたびに再生したクリップが Observable で流れる。
+再生モデルの違いから、公開面には次の違いが残る。停止と現在のクリップは BGM だけにある。BGM は単一の流れを差し替えて再生するので止める対象と現在のクリップが1つに定まるが、SE は短い音をプールで重ねて再生するので、止める対象も現在のクリップも1つに定まらない。SE の再生中かどうかは、プールのどれか1つでも再生していれば真になる形で BGM と揃えている。
+
+音量、BGM のクリップ、BGM と SE の再生中かどうかは R3 の ReadOnlyReactiveProperty で流れ、BGM と SE が再生されるたびに再生したクリップが Observable で流れる。
 
 ```csharp
 var playing = service.IsBgmPlaying.CurrentValue;
-using var subscription = service.SePlayed.Subscribe(clip =>
+var sePlaying = service.IsSePlaying.CurrentValue;
+using var subscription = service.BgmPlayed.Subscribe(clip =>
 {
-    // 再生された SE のクリップが届く
+    // 再生された BGM のクリップが届く
 });
 ```
 

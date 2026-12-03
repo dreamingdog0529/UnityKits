@@ -76,7 +76,7 @@ namespace UnityKits.EaseChain.Tests
             var doubleSink = new DoubleSink();
             Tween
                 .Create(0.0, 1.0, 1.0f)
-                .SetLoops(-1, LoopType.Yoyo)
+                .SetLoops(-1, LoopMode.PingPong)
                 .Start(doubleSink, (v, s) =>
                 {
                     s.Last = v;
@@ -95,7 +95,7 @@ namespace UnityKits.EaseChain.Tests
             var floatSink = new Sink();
             Tween
                 .Create(0f, 10f, 1f)
-                .SetLoops(-1, LoopType.Yoyo)
+                .SetLoops(-1, LoopMode.PingPong)
                 .SetEase(customEase)
                 .Start(floatSink, (v, s) =>
                 {

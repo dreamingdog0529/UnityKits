@@ -123,13 +123,13 @@ namespace UnityKits.EaseChain.Internal
 
         private static TValue ComputeValue(in TweenSlot<TValue, TInterpolator, TState> slot, int iteration, float rawT)
         {
-            bool mirrored = slot.LoopType == LoopType.Yoyo && (iteration & 1) == 1;
+            bool mirrored = slot.LoopMode == LoopMode.PingPong && (iteration & 1) == 1;
             float eased = mirrored ? EvaluateEase(in slot, 1f - rawT) : EvaluateEase(in slot, rawT);
             if (!slot.Relative)
             {
                 return slot.Interpolator.Lerp(slot.From, slot.To, eased);
             }
-            if (slot.LoopType == LoopType.Restart)
+            if (slot.LoopMode == LoopMode.Restart)
             {
                 float k = iteration + eased;
                 return slot.Interpolator.Add(slot.From, slot.Interpolator.Lerp(slot.Interpolator.Zero, slot.To, k));

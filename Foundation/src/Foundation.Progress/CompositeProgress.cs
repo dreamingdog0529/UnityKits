@@ -3,26 +3,23 @@ using System.Collections.Generic;
 
 namespace UnityKits.Foundation.Progress
 {
-    public sealed class CompositeProgress<TValue>
+    public sealed class CompositeProgress
     {
         private readonly IProgress<float> _combinedProgress;
-        private readonly ProgressDefinition<TValue> _definition;
         private readonly List<ProgressInfo> _progressInfos = new List<ProgressInfo>();
         private readonly object _lock = new object();
         private readonly object _reportLock = new object();
         private long _version;
         private long _lastReportedVersion;
 
-        public CompositeProgress(IProgress<float> combinedProgress, ProgressDefinition<TValue> definition)
+        public CompositeProgress(IProgress<float> combinedProgress)
         {
             Throw.IfArgumentNull(combinedProgress);
-            Throw.IfArgumentNull(definition);
 
             _combinedProgress = combinedProgress;
-            _definition = definition;
         }
 
-        public IProgress<TValue> CreateSubProgress(float weight = 1f)
+        public IProgress<float> CreateSubProgress(float weight = 1f)
         {
             if (float.IsNaN(weight) || float.IsInfinity(weight) || weight <= 0f)
             {
@@ -39,15 +36,16 @@ namespace UnityKits.Foundation.Progress
             return new SubProgress(this, index);
         }
 
-        private void ReportSubProgress(int index, TValue value)
+        private void ReportSubProgress(int index, float value)
         {
-            float fraction = _definition.Project(value);
+            Throw.IfArgumentOutOfRange(value, 0f, 1f);
+
             float combinedValue;
             long version;
 
             lock (_lock)
             {
-                _progressInfos[index] = _progressInfos[index] with { Current = fraction };
+                _progressInfos[index] = _progressInfos[index] with { Current = value };
 
                 // 重みと加重和は double で積む。float 同士だと大きな重みで
                 // Infinity / Infinity になって NaN が出る。
@@ -78,18 +76,18 @@ namespace UnityKits.Foundation.Progress
             }
         }
 
-        private sealed class SubProgress : IProgress<TValue>
+        private sealed class SubProgress : IProgress<float>
         {
-            private readonly CompositeProgress<TValue> _parent;
+            private readonly CompositeProgress _parent;
             private readonly int _index;
 
-            public SubProgress(CompositeProgress<TValue> parent, int index)
+            public SubProgress(CompositeProgress parent, int index)
             {
                 _parent = parent;
                 _index = index;
             }
 
-            public void Report(TValue value)
+            public void Report(float value)
             {
                 _parent.ReportSubProgress(_index, value);
             }
@@ -100,39 +98,6 @@ namespace UnityKits.Foundation.Progress
             public float Current { get; init; }
 
             public float Weight { get; init; }
-        }
-    }
-
-    public sealed class CompositeProgress
-    {
-        private readonly CompositeProgress<float> _engine;
-
-        public CompositeProgress(IProgress<float> combinedProgress)
-        {
-            Throw.IfArgumentNull(combinedProgress);
-
-            _engine = new CompositeProgress<float>(combinedProgress, new ProgressDefinition<float>(static value => value));
-        }
-
-        public IProgress<float> CreateSubProgress(float weight = 1f)
-        {
-            return new ValidatingProgress(_engine.CreateSubProgress(weight));
-        }
-
-        private sealed class ValidatingProgress : IProgress<float>
-        {
-            private readonly IProgress<float> _inner;
-
-            public ValidatingProgress(IProgress<float> inner)
-            {
-                _inner = inner;
-            }
-
-            public void Report(float value)
-            {
-                Throw.IfArgumentOutOfRange(value, 0f, 1f);
-                _inner.Report(value);
-            }
         }
     }
 }

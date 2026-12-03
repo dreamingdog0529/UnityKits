@@ -14,5 +14,15 @@ namespace UnityKits.EaseChain.Unity
             }
             return builder.SetEase(curve.Evaluate);
         }
+
+        public static RelativeTweenBuilder<TValue, TInterpolator> SetCurve<TValue, TInterpolator>(this RelativeTweenBuilder<TValue, TInterpolator> builder, AnimationCurve curve)
+            where TInterpolator : struct, ITweenInterpolator<TValue>
+        {
+            if (curve == null)
+            {
+                throw new ArgumentNullException(nameof(curve));
+            }
+            return builder.SetEase(curve.Evaluate);
+        }
     }
 }

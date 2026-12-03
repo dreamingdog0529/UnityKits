@@ -4,21 +4,21 @@ using UnityKits.EaseChain.Internal;
 
 namespace UnityKits.EaseChain.Internal
 {
-    internal static class ConflictRegistry
+    internal static class ReplacementRegistry
     {
-        private struct ConflictKey : System.IEquatable<ConflictKey>
+        private struct ReplacementKey : System.IEquatable<ReplacementKey>
         {
             public object? Target;
             public int Property;
 
-            public bool Equals(ConflictKey other)
+            public bool Equals(ReplacementKey other)
             {
                 return ReferenceEquals(Target, other.Target) && Property == other.Property;
             }
 
             public override bool Equals(object obj)
             {
-                return obj is ConflictKey other && Equals(other);
+                return obj is ReplacementKey other && Equals(other);
             }
 
             public override int GetHashCode()
@@ -27,11 +27,11 @@ namespace UnityKits.EaseChain.Internal
             }
         }
 
-        private static readonly Dictionary<ConflictKey, TweenHandle> _claims = new Dictionary<ConflictKey, TweenHandle>();
+        private static readonly Dictionary<ReplacementKey, TweenHandle> _claims = new Dictionary<ReplacementKey, TweenHandle>();
 
         public static void Claim(TweenHandle handle, object? target, int property)
         {
-            var key = new ConflictKey { Target = target, Property = property };
+            var key = new ReplacementKey { Target = target, Property = property };
             while (true)
             {
                 if (_claims.TryGetValue(key, out TweenHandle holder) && holder != handle && holder.IsAlive)
@@ -50,7 +50,7 @@ namespace UnityKits.EaseChain.Internal
 
         public static void Release(TweenHandle handle, object? target, int property)
         {
-            var key = new ConflictKey { Target = target, Property = property };
+            var key = new ReplacementKey { Target = target, Property = property };
             if (_claims.TryGetValue(key, out TweenHandle holder) && holder == handle)
             {
                 _claims.Remove(key);

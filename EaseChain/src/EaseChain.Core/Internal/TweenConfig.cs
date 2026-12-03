@@ -12,11 +12,11 @@ namespace UnityKits.EaseChain.Internal
         public Ease Ease;
         public Func<float, float>? CustomEase;
         public int Loops;
-        public LoopType LoopType;
+        public LoopMode LoopMode;
         public bool Relative;
         public bool Unscaled;
-        public bool HasConflictKey;
-        public object? ConflictTarget;
-        public int ConflictProperty;
+        public bool ReplacesPrevious;
+        public object? ReplacementTarget;
+        public int ReplacementProperty;
     }
 }

@@ -53,7 +53,7 @@ namespace UnityKits.EaseChain.Tests
         public void YoyoWithEvenLoopsEndsAtStart()
         {
             var recorder = new Recorder();
-            Tween.Create(0f, 10f, 1f).SetLoops(2, LoopType.Yoyo).Start(recorder, (v, r) => r.Values.Add(v)).OnComplete(recorder, r => r.CompletedCount++);
+            Tween.Create(0f, 10f, 1f).SetLoops(2, LoopMode.PingPong).Start(recorder, (v, r) => r.Values.Add(v)).OnComplete(recorder, r => r.CompletedCount++);
 
             TweenDriver.Tick(0.5f, 0f);
             TweenDriver.Tick(0.5f, 0f);
@@ -68,7 +68,7 @@ namespace UnityKits.EaseChain.Tests
         public void YoyoWithOddLoopsEndsAtTarget()
         {
             var recorder = new Recorder();
-            Tween.Create(0f, 10f, 1f).SetLoops(3, LoopType.Yoyo).Start(recorder, (v, r) => r.Values.Add(v));
+            Tween.Create(0f, 10f, 1f).SetLoops(3, LoopMode.PingPong).Start(recorder, (v, r) => r.Values.Add(v));
 
             for (int i = 0; i < 6; i++)
             {
@@ -138,7 +138,7 @@ namespace UnityKits.EaseChain.Tests
         public void RelativeRestartAccumulatesEachPlay()
         {
             var recorder = new Recorder();
-            Tween.Create(0f, 10f, 1f).SetLoops(2).SetRelative().Start(recorder, (v, r) => r.Values.Add(v));
+            Tween.CreateRelative(0f, 10f, 1f).SetLoops(2).Start(recorder, (v, r) => r.Values.Add(v));
 
             TweenDriver.Tick(0.5f, 0f);
             TweenDriver.Tick(0.5f, 0f);
@@ -149,10 +149,10 @@ namespace UnityKits.EaseChain.Tests
         }
 
         [Test]
-        public void RelativeYoyoOscillatesAroundOrigin()
+        public void RelativePingPongOscillatesAroundOrigin()
         {
             var recorder = new Recorder();
-            Tween.Create(100f, 10f, 1f).SetLoops(2, LoopType.Yoyo).SetRelative().Start(recorder, (v, r) => r.Values.Add(v));
+            Tween.CreateRelative(100f, 10f, 1f).SetLoops(2, LoopMode.PingPong).Start(recorder, (v, r) => r.Values.Add(v));
 
             TweenDriver.Tick(0.5f, 0f);
             TweenDriver.Tick(0.5f, 0f);
@@ -166,7 +166,7 @@ namespace UnityKits.EaseChain.Tests
         public void RelativeSinglePlayEndsAtOriginPlusDelta()
         {
             var recorder = new Recorder();
-            Tween.Create(5f, 10f, 1f).SetRelative().Start(recorder, (v, r) => r.Values.Add(v));
+            Tween.CreateRelative(5f, 10f, 1f).Start(recorder, (v, r) => r.Values.Add(v));
 
             TweenDriver.Tick(1f, 0f);
 

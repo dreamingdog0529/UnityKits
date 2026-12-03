@@ -36,14 +36,14 @@ namespace UnityKits.EaseChain.Internal
             slot.Elapsed = 0f;
             slot.LoopsTotal = config.Loops;
             slot.IterationIndex = 0;
-            slot.LoopType = config.LoopType;
+            slot.LoopMode = config.LoopMode;
             slot.Relative = config.Relative;
             slot.Unscaled = config.Unscaled;
             slot.Ease = config.Ease;
             slot.CustomEase = config.CustomEase;
-            slot.HasConflictKey = config.HasConflictKey;
-            slot.ConflictTarget = config.ConflictTarget;
-            slot.ConflictProperty = config.ConflictProperty;
+            slot.ReplacesPrevious = config.ReplacesPrevious;
+            slot.ReplacementTarget = config.ReplacementTarget;
+            slot.ReplacementProperty = config.ReplacementProperty;
             slot.State = state;
             slot.OnUpdate = onUpdate;
             slot.CompleteCallbacks = null;
@@ -249,7 +249,7 @@ namespace UnityKits.EaseChain.Internal
             List<TweenCallbackEntry>? callbacks;
             TweenHandle handle;
             float progress;
-            bool hasConflictKey;
+            bool hasReplacementKey;
             object? conflictTarget;
             int conflictProperty;
             {
@@ -261,9 +261,9 @@ namespace UnityKits.EaseChain.Internal
                 progress = reason == TweenFinish.Completed ? 1f : (slot.DelayRemaining > 0f || slot.Duration == 0f ? 0f : Math.Min(1f, slot.Elapsed / slot.Duration));
                 handle = slot.Handle!;
                 callbacks = reason == TweenFinish.Completed ? slot.CompleteCallbacks : slot.CancelCallbacks;
-                hasConflictKey = slot.HasConflictKey;
-                conflictTarget = slot.ConflictTarget;
-                conflictProperty = slot.ConflictProperty;
+                hasReplacementKey = slot.ReplacesPrevious;
+                conflictTarget = slot.ReplacementTarget;
+                conflictProperty = slot.ReplacementProperty;
 
                 slot.LastFinish = reason;
                 slot.LastFinishProgress = progress;
@@ -280,9 +280,9 @@ namespace UnityKits.EaseChain.Internal
 
             _store.Free(index);
 
-            if (hasConflictKey)
+            if (hasReplacementKey)
             {
-                ConflictRegistry.Release(handle, conflictTarget, conflictProperty);
+                ReplacementRegistry.Release(handle, conflictTarget, conflictProperty);
             }
 
             TweenEngine.RaiseFinished(new TweenFinishInfo(handle, reason, progress));
