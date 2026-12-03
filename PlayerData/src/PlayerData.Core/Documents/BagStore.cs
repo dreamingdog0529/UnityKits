@@ -200,7 +200,7 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
 
         Interlocked.Increment(ref _version);
         var suppressed = _onMutated?.Invoke() ?? false;
-        RaiseChanged(new BagChange<TKey, T>(default!, PlayerDataChangeKind.Cleared, null, null, DataChangeCause.UserWrite), suppressed);
+        RaiseChanged(new BagChange<TKey, T>(default!, PlayerDataChangeKind.Cleared, null, null), suppressed);
     }
 
     internal void ReplaceFromLoad(ConcurrentDictionary<TKey, T> items)
@@ -293,7 +293,7 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
     {
         Interlocked.Increment(ref _version);
         var suppressed = _onMutated?.Invoke() ?? false;
-        RaiseChanged(new BagChange<TKey, T>(key, kind, previous, value, DataChangeCause.UserWrite), suppressed);
+        RaiseChanged(new BagChange<TKey, T>(key, kind, previous, value), suppressed);
     }
 
     private void RaiseChanged(BagChange<TKey, T> change, bool suppressed)
@@ -314,7 +314,7 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
                     var last = _pendingChanges[lastIndex];
                     if (last.Kind == PlayerDataChangeKind.Upserted && EqualityComparer<TKey>.Default.Equals(last.Key, change.Key))
                     {
-                        _pendingChanges[lastIndex] = new BagChange<TKey, T>(change.Key, PlayerDataChangeKind.Upserted, last.Previous, change.Value, change.Cause);
+                        _pendingChanges[lastIndex] = new BagChange<TKey, T>(change.Key, PlayerDataChangeKind.Upserted, last.Previous, change.Value);
                         return;
                     }
                 }

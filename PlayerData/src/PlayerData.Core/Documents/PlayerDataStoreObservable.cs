@@ -22,7 +22,7 @@ internal sealed class PlayerDataStoreChangeObservable<T>(IDoc<T> store, bool rep
     protected override IDisposable SubscribeCore(Observer<DocChange<T>> observer)
     {
         if (replayCurrent)
-            observer.OnNext(new DocChange<T>(null, store.Value, DataChangeCause.UserWrite));
+            observer.OnNext(new DocChange<T>(null, store.Value));
 
         return store.Changed.Subscribe(observer.OnNext);
     }

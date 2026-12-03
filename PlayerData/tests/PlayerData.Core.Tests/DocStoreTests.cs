@@ -61,7 +61,6 @@ public class DocStoreTests
         Assert.That(observed, Is.Not.Null);
         Assert.That(observed!.Value.Previous!.Level, Is.EqualTo(1));
         Assert.That(observed.Value.Current.Level, Is.EqualTo(99));
-        Assert.That(observed.Value.Cause, Is.EqualTo(DataChangeCause.UserWrite));
     }
 
     [Test]
@@ -127,7 +126,6 @@ public class DocStoreTests
         Assert.That(observed, Is.Not.Null);
         Assert.That(observed!.Value.Previous, Is.EqualTo(new SamplePlayerData(1, "New")));
         Assert.That(observed.Value.Current, Is.EqualTo(new SamplePlayerData(3, "Replaced")));
-        Assert.That(observed.Value.Cause, Is.EqualTo(DataChangeCause.UserWrite));
     }
 
     [Test]

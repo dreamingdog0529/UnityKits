@@ -35,9 +35,7 @@ namespace UnityKits.PlayerData.Unity.Editor
         private readonly ISaveSession _session;
         private readonly List<LiveDocumentDescriptor> _documents = new List<LiveDocumentDescriptor>();
         private readonly Dictionary<string, Handle> _handles = new Dictionary<string, Handle>(StringComparer.Ordinal);
-        private readonly Action _sessionLoadedHandler;
-        private readonly Action _sessionCommittedHandler;
-        private readonly Action<bool> _sessionDirtyChangedHandler;
+        private readonly CompositeDisposable _sessionSubscriptions = new CompositeDisposable();
         private int _changeFlag;
         private bool _disposed;
 
@@ -75,12 +73,9 @@ namespace UnityKits.PlayerData.Unity.Editor
                 _handles.Add(property.Name, handle);
             }
 
-            _sessionLoadedHandler = SetChangeFlag;
-            _sessionCommittedHandler = SetChangeFlag;
-            _sessionDirtyChangedHandler = OnSessionDirtyChanged;
-            _session.Loaded += _sessionLoadedHandler;
-            _session.Committed += _sessionCommittedHandler;
-            _session.DirtyChanged += _sessionDirtyChangedHandler;
+            _session.Loaded.Subscribe(_ => SetChangeFlag()).AddTo(_sessionSubscriptions);
+            _session.Committed.Subscribe(_ => SetChangeFlag()).AddTo(_sessionSubscriptions);
+            _session.DirtyChanged.Subscribe(_ => SetChangeFlag()).AddTo(_sessionSubscriptions);
         }
 
         public IReadOnlyList<LiveDocumentDescriptor> Documents => _documents;
@@ -166,16 +161,12 @@ namespace UnityKits.PlayerData.Unity.Editor
                 return;
             _disposed = true;
 
-            _session.Loaded -= _sessionLoadedHandler;
-            _session.Committed -= _sessionCommittedHandler;
-            _session.DirtyChanged -= _sessionDirtyChangedHandler;
+            _sessionSubscriptions.Dispose();
             foreach (KeyValuePair<string, Handle> pair in _handles)
                 pair.Value.Dispose();
         }
 
         private void SetChangeFlag() => Interlocked.Exchange(ref _changeFlag, 1);
-
-        private void OnSessionDirtyChanged(bool dirty) => SetChangeFlag();
 
         private static Handle CreateHandle(Type handleType, ISaveSession session, PropertyInfo property, Action notify)
         {

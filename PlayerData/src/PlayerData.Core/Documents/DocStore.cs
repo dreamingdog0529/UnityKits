@@ -63,7 +63,7 @@ public sealed class DocStore<T> : IDoc<T>
 
         Interlocked.Increment(ref _version);
         var suppressed = _onMutated?.Invoke() ?? false;
-        RaiseChanged(new DocChange<T>(before, after, DataChangeCause.UserWrite), suppressed);
+        RaiseChanged(new DocChange<T>(before, after), suppressed);
         return after;
     }
 
@@ -75,7 +75,7 @@ public sealed class DocStore<T> : IDoc<T>
         var before = Interlocked.Exchange(ref _current, value)!;
         Interlocked.Increment(ref _version);
         var suppressed = _onMutated?.Invoke() ?? false;
-        RaiseChanged(new DocChange<T>(before, value, DataChangeCause.UserWrite), suppressed);
+        RaiseChanged(new DocChange<T>(before, value), suppressed);
         return value;
     }
 
@@ -114,7 +114,7 @@ public sealed class DocStore<T> : IDoc<T>
         if (suppressed)
         {
             if (_pendingChange is { } existing)
-                _pendingChange = new DocChange<T>(existing.Previous, change.Current, change.Cause);
+                _pendingChange = new DocChange<T>(existing.Previous, change.Current);
             else
                 _pendingChange = change;
             return;
