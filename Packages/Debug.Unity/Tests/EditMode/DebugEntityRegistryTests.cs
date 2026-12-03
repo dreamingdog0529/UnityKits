@@ -65,7 +65,7 @@ namespace UnityKits.Debug.Tests
         }
 
         [Test]
-        public void EntitiesState_SerializesToJson()
+        public void EntitySnapshotList_SerializesToJson()
         {
             var state = new DebugEntitySnapshotList(new[] { new DebugEntitySnapshot("a", "ally", new DebugEntityPosition(1, 2, 3), life: 30, maxLife: 50, status: "alive") });
 
