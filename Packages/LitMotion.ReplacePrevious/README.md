@@ -1,14 +1,14 @@
-# LitMotion
+# UnityKits.LitMotion
 
-Unity のトゥイーンは LitMotion を使う。このフォルダは、LitMotion へ移行した理由と、自前で残した置き換え拡張の置き場を記録する。
+LitMotionのトゥイーンへ前回の置き換えを加えるパッケージ
 
 ## 採用
 
-トゥイーンのエンジンは LitMotion の v2 系を使う。自前のトゥイーンエンジンは持たない。以前の自前パッケージ EaseChain は廃止し、.NET 側のコアも残していない。
+トゥイーンのエンジンは LitMotion の v2 系を使う。自前のトゥイーンエンジンは持たない。以前の自前パッケージ EaseChain は廃止し、.NET 側のコアも残していない。LitMotion 本体は UPM の依存として引き、このリポジトリにコピーは置かない。
 
-## ReplacePrevious 拡張
+## 使い方
 
-LitMotion には、同じ対象とプロパティで動いているトゥイーンを新しいトゥイーンで置き換える機能が無い。その意味論だけを薄い拡張として `Packages/LitMotion.ReplacePrevious` に残す。
+LitMotion には、同じ対象とプロパティで動いているトゥイーンを新しいトゥイーンで置き換える機能が無い。その意味論だけを薄い拡張としてこのパッケージに残す。
 
 ```csharp
 using LitMotion;

@@ -51,7 +51,7 @@ UI操作のシミュレーションとリプレイを担うパッケージ
 
 LitMotionのトゥイーンへ前回の置き換えを加えるパッケージ
 
-[LitMotionのREADME](LitMotion/README.md)
+[UnityKits.LitMotionのREADME](Packages/LitMotion.ReplacePrevious/README.md)
 
 ### Logging
 
