@@ -6,7 +6,7 @@
 
 Unity の Input System に対して、キーバインドの変更を持続化する仕組み。保存済みのバインディング上書きを読み込んで InputActionAsset へ適用し、対話的リバインドで次の入力へ付け替え、結果を持ち帰らせる。
 
-このパッケージが持つのは保存の受け口までで、アクションの定義と保存先の実体はホスト側に置く。アクション定義そのものはパッケージに含まれない。
+保存先は PlayerPrefs への標準実装を同梱する。アクションの定義はホスト側に置き、アクション定義そのものはパッケージに含まれない。
 
 ## できること
 
@@ -31,6 +31,7 @@ UPM で入れる。
 名前空間は UnityKits.Input。
 
 - IInputBindingStore — 保存の受け口。Load、Save、Clear の3つで、上書きの JSON 文字列を受け渡しする
+- PlayerPrefsInputBindingStore — IInputBindingStore の標準実装。PlayerPrefs へ保存する。キーはコンストラクタで変えられる
 - IInputConfigService — 読み込み、リバインド、リセット、表示文字列の取得を行うサービスの受け口
 - InputConfigService — 唯一の実装。コンストラクタで InputActionAsset と IInputBindingStore と ILogger を受け取る
 - RebindResult — リバインドの結果。状態を表す RebindStatus と、新しいパスと競合情報をあわせて持つ
@@ -45,7 +46,7 @@ RebindStatus の値は、完了を表す Completed、キャンセルの Canceled
 ```csharp
 using UnityKits.Input;
 
-var config = new InputConfigService(asset, store, NullLogger<InputConfigService>.Instance);
+var config = new InputConfigService(asset, new PlayerPrefsInputBindingStore(), NullLogger<InputConfigService>.Instance);
 config.Load();
 ```
 
@@ -96,29 +97,7 @@ ResetBinding は対象の上書きを外して保存し、ResetAll は全ての�
 ## ホスト側の作業
 
 - アクションの定義を用意する。M4U では InputMaster という生成コードと、その元になる inputactions ファイルをアプリ側に置いている
-- IInputBindingStore を実装する。置き場所はホストが決める。M4U の実装は PlayerPrefs に JSON をそのまま保存する形で、クラス全体は次の通り
-
-```csharp
-public sealed class PlayerPrefsInputBindingStore : IInputBindingStore
-{
-    public const string Key = "M4U.Input.BindingOverrides";
-
-    public string? Load() => PlayerPrefs.HasKey(Key) ? PlayerPrefs.GetString(Key) : null;
-
-    public void Save(string json)
-    {
-        PlayerPrefs.SetString(Key, json);
-        PlayerPrefs.Save();
-    }
-
-    public void Clear()
-    {
-        PlayerPrefs.DeleteKey(Key);
-        PlayerPrefs.Save();
-    }
-}
-```
-
+- 保存先は標準実装の PlayerPrefsInputBindingStore を使う。保存先を PlayerPrefs 以外へ変える場合だけ、IInputBindingStore を自前で実装する
 - サービスを登録し、起動時に入力の有効化より前に Load を呼ぶ。M4U ではルートの LifetimeScope で保存先とサービスを単一で登録している
 
 ```csharp
