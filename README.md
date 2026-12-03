@@ -35,17 +35,17 @@ UI操作のシミュレーションとリプレイを担うパッケージ
 
 [MasterSheetのREADME](MasterSheet/README.md)
 
-### UnityKits.DebugContracts
+### UnityKits.Debug
 
-デバッグ情報の公開契約を担うパッケージ
+デバッグ情報の登録と取得を担うパッケージ
 
-[DebugContractsのREADME](DebugContracts/README.md)
+[DebugのREADME](Debug/README.md)
 
-### UnityKits.DebugContracts.UI
+### UnityKits.Debug.UI
 
 デバッグ状態と操作要素をゲーム内のパネルに表示するパッケージ
 
-[DebugContractsのREADME](DebugContracts/README.md)
+[DebugのREADME](Debug/README.md)
 
 ### UnityKits.LitMotion
 
@@ -112,4 +112,12 @@ Unity 側のテストと動作確認は、リポジトリ直下の `UnityKits.Un
 
 ```bash
 Unity -batchmode -nographics -projectPath UnityKits.Unity -runTests -testPlatform EditMode -testFilter "UnityKits.SceneScope" -testResults test-results.xml
+```
+
+### プレイヤービルドの確認
+
+エディタ内テストではプレイヤー向けのコンパイルを確認できない。全パッケージがプレイヤービルドで通ることは、次のスクリプトで確認する。プロジェクトを開く段階でエディタ向けアセンブリのコンパイルも同時に確認される。
+
+```bash
+sh tools/check-player-build.sh
 ```

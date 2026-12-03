@@ -1,8 +1,0 @@
-{
-  "name": "com.dreamingdog0529.debug-contracts",
-  "version": "0.2.0",
-  "displayName": "DebugContracts for Unity",
-  "description": "デバッグ情報の公開契約を担うパッケージ",
-  "unity": "6000.0",
-  "dependencies": {}
-}

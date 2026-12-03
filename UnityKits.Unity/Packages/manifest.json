@@ -3,7 +3,7 @@
     "com.cysharp.r3": "https://github.com/Cysharp/R3.git?path=src/R3.Unity/Assets/R3.Unity",
     "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask",
     "com.dreamingdog0529.assets": "file:../../Packages/UnityKits.Assets",
-    "com.dreamingdog0529.debug-contracts": "file:../../Packages/DebugContracts.Unity",
+    "com.dreamingdog0529.debug": "file:../../Packages/Debug.Unity",
     "com.dreamingdog0529.foundation": "file:../../Packages/Foundation",
     "com.dreamingdog0529.logging": "file:../../Packages/Logging",
     "com.dreamingdog0529.movement": "file:../../Packages/UnityKits.Movement",
@@ -62,7 +62,7 @@
   },
   "testables": [
     "com.dreamingdog0529.assets",
-    "com.dreamingdog0529.debug-contracts",
+    "com.dreamingdog0529.debug",
     "com.dreamingdog0529.foundation",
     "com.dreamingdog0529.logging",
     "com.dreamingdog0529.movement",
