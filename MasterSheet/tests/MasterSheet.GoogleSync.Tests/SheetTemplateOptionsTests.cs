@@ -30,7 +30,7 @@ public class SheetTemplateOptionsTests
     [Test]
     public void BuildDataValidationRequests_HonorsCustomEndRow()
     {
-        var requests = MasterSheetTemplateGenerator.BuildDataValidationRequests(MasterSchemaFactory.FromRecordType<SampleMaster>(), sheetId: 1, endDataRowIndexExclusive: 51);
+        var requests = MasterSheetTemplateGenerator.BuildDataValidationRequests(SampleMasterSheet.Schema, sheetId: 1, endDataRowIndexExclusive: 51);
 
         Assert.That(requests, Is.Not.Empty);
         var range = requests[0].SetDataValidation.Range;

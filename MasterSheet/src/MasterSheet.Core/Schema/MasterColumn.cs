@@ -41,7 +41,6 @@ public sealed class MasterColumn
 
     public MasterFieldValidation? Validation { get; }
 
-    public string HeaderLabel => string.IsNullOrWhiteSpace(Description) ? Name : Description;
 
     public MasterFieldMetadata ToMetadata() => new(name: Name, description: Description, example: Example, isPrimaryKey: IsPrimaryKey, isSecondaryKey: IsSecondaryKey, typeLabel: TypeLabel, validation: Validation);
 }

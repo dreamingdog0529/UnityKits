@@ -55,9 +55,9 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
 
     public SheetTemplateOptions TemplateOptions => _templateOptions;
 
-    public async Task<string> EnsureTemplateAsync(MasterSchema schema, EnsureTemplateOptions? options = null, CancellationToken cancellationToken = default)
+    public async Task<string> PrepareTemplateAsync(MasterSchema schema, PrepareTemplateOptions? options = null, CancellationToken cancellationToken = default)
     {
-        options ??= EnsureTemplateOptions.Default;
+        options ??= PrepareTemplateOptions.Default;
         var sheets = await _sheetsFactory(cancellationToken).ConfigureAwait(false);
         var exists = await SheetLifecycle.SheetExistsAsync(sheets, _spreadsheetId, schema.TableName, cancellationToken).ConfigureAwait(false);
 
@@ -68,17 +68,17 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
 
         switch (options.Mode)
         {
-            case EnsureTemplateMode.CreateOnly:
+            case PrepareTemplateMode.CreateOnly:
                 throw new InvalidOperationException($"Sheet '{schema.TableName}' already exists.");
 
-            case EnsureTemplateMode.SkipIfExists:
+            case PrepareTemplateMode.SkipIfExists:
                 return $"Sheet '{schema.TableName}' already exists; skipped.";
 
-            case EnsureTemplateMode.RebuildTemplate:
-                return await RebuildTemplateAsync(sheets, schema, cancellationToken).ConfigureAwait(false);
+            case PrepareTemplateMode.Rebuild:
+                return await RebuildAsync(sheets, schema, cancellationToken).ConfigureAwait(false);
 
-            case EnsureTemplateMode.EnsureHeaders:
-                return await EnsureHeadersAsync(sheets, schema, cancellationToken).ConfigureAwait(false);
+            case PrepareTemplateMode.AppendMissingColumns:
+                return await AppendMissingColumnsAsync(sheets, schema, cancellationToken).ConfigureAwait(false);
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(options), options.Mode, "Unknown ensure mode.");
@@ -91,7 +91,7 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
         return await SheetDownloader.DownloadTableAsync(sheets, _spreadsheetId, schema, cancellationToken).ConfigureAwait(false);
     }
 
-    async Task<string> RebuildTemplateAsync(ISheetsService sheets, MasterSchema schema, CancellationToken cancellationToken)
+    async Task<string> RebuildAsync(ISheetsService sheets, MasterSchema schema, CancellationToken cancellationToken)
     {
         var existing = await DownloadExistingTableAsync(sheets, schema, cancellationToken).ConfigureAwait(false);
         var rebuiltRows = RemapRows(existing, schema);
@@ -132,7 +132,7 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
             var cells = new List<CellValue>(schema.Columns.Count);
             foreach (var column in schema.Columns)
             {
-                if (indexByHeader.TryGetValue(column.HeaderLabel, out var idx) || indexByHeader.TryGetValue(column.Name, out idx))
+                if (indexByHeader.TryGetValue(column.Name, out var idx) || indexByHeader.TryGetValue(column.Name, out idx))
                 {
                     cells.Add(row[idx]);
                 }
@@ -174,7 +174,7 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
                 continue;
             }
 
-            if (indexByHeader.TryGetValue(column.HeaderLabel, out var idx) || indexByHeader.TryGetValue(column.Name, out idx))
+            if (indexByHeader.TryGetValue(column.Name, out var idx) || indexByHeader.TryGetValue(column.Name, out idx))
             {
                 dateColumns.Add(idx);
             }
@@ -207,10 +207,10 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
         return result;
     }
 
-    async Task<string> EnsureHeadersAsync(ISheetsService sheets, MasterSchema schema, CancellationToken cancellationToken)
+    async Task<string> AppendMissingColumnsAsync(ISheetsService sheets, MasterSchema schema, CancellationToken cancellationToken)
     {
         var table = await SheetDownloader.DownloadTableAsync(sheets, _spreadsheetId, schema, cancellationToken).ConfigureAwait(false);
-        var diff = SchemaHeaderDiff.Compare(table.Headers, schema.HeaderLabels);
+        var diff = SchemaHeaderDiff.Compare(table.Headers, schema.ColumnNames);
         if (diff.Kind == HeaderDiffKind.Match)
         {
             return $"Sheet '{schema.TableName}' headers already match.";
@@ -218,7 +218,7 @@ public sealed class GoogleSheetsStore : IMasterSheetStore
 
         if (diff.Kind != HeaderDiffKind.MissingTrailingColumns)
         {
-            throw new InvalidOperationException($"Cannot EnsureHeaders for sheet '{schema.TableName}': {diff}. Use RebuildTemplate or fix manually.");
+            throw new InvalidOperationException($"Cannot AppendMissingColumns for sheet '{schema.TableName}': {diff}. Use Rebuild or fix manually.");
         }
 
         return await SheetTemplateService.AppendColumnsAsync(sheets, _spreadsheetId, schema, startColumnIndex: diff.ActualHeaders.Count, _templateOptions, cancellationToken).ConfigureAwait(false);

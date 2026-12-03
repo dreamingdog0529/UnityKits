@@ -41,32 +41,32 @@ static class Program
 
         return args[0] switch
         {
-            "ensure" => await CsvEnsureAsync(args.Skip(1).ToArray()),
+            "prepare" => await CsvPrepareAsync(args.Skip(1).ToArray()),
             "diff" => CsvDiff(args.Skip(1).ToArray()),
             "validate" => await CsvValidateAsync(args.Skip(1).ToArray()),
             _ => Fail($"Unknown csv subcommand '{args[0]}'."),
         };
     }
 
-    static async Task<int> CsvEnsureAsync(string[] args)
+    static async Task<int> CsvPrepareAsync(string[] args)
     {
         var dir = RequireOption(args, "--dir");
         var table = RequireOption(args, "--table");
         var columns = RequireOption(args, "--columns").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var mode = GetOption(args, "--mode") ?? "ensure-headers";
+        var mode = GetOption(args, "--mode") ?? "append-missing-columns";
 
         var schema = BuildLightweightSchema(table, columns);
         var store = new CsvMasterSheetStore(dir);
         var options = mode.ToLowerInvariant() switch
         {
-            "create-only" => new EnsureTemplateOptions { Mode = EnsureTemplateMode.CreateOnly },
-            "skip" => EnsureTemplateOptions.Skip,
-            "ensure-headers" => EnsureTemplateOptions.Headers,
-            "rebuild" => EnsureTemplateOptions.Rebuild,
-            _ => throw new ArgumentException($"Unknown --mode '{mode}'. Use create-only|skip|ensure-headers|rebuild."),
+            "create-only" => new PrepareTemplateOptions { Mode = PrepareTemplateMode.CreateOnly },
+            "skip" => PrepareTemplateOptions.Skip,
+            "append-missing-columns" => PrepareTemplateOptions.AppendMissing,
+            "rebuild" => PrepareTemplateOptions.Rebuild,
+            _ => throw new ArgumentException($"Unknown --mode '{mode}'. Use create-only|skip|append-missing-columns|rebuild."),
         };
 
-        var message = await store.EnsureTemplateAsync(schema, options);
+        var message = await store.PrepareTemplateAsync(schema, options);
         Console.WriteLine(message);
         return 0;
     }
@@ -113,7 +113,7 @@ static class Program
 
     /// <summary>
     /// CLI からはゲーム側のレコード型が見えないので、ヘッダーを扱うためだけに、文字列の列だけでスキーマを作る。
-    /// 型付きの取り込みチェックは、アプリ側のコードで MasterSchemaFactory や生成されたヘルパーを使って行う。
+    /// 型付きの取り込みチェックは、アプリ側のコードで生成されたヘルパーを使って行う。
     /// </summary>
     static MasterSchema BuildLightweightSchema(string tableName, string[] columns)
     {
@@ -162,16 +162,16 @@ static class Program
             """
             UnityKits.MasterSheet CLI
 
-            csv ensure   --dir <path> --table <name> --columns Id,Name,Value [--mode ensure-headers|create-only|skip|rebuild]
+            csv prepare   --dir <path> --table <name> --columns Id,Name,Value [--mode append-missing-columns|create-only|skip|rebuild]
             csv diff     --dir <path> --table <name> --columns Id,Name,Value
             csv validate --dir <path> --table <name> --columns Id,Name,Value
 
             Examples:
-              mastersheet csv ensure --dir ./masters --table item_master --columns Id,Name,Price
+              mastersheet csv prepare --dir ./masters --table item_master --columns Id,Name,Price
               mastersheet csv validate --dir ./masters --table item_master --columns Id,Name,Price
 
             Note: CLI header tooling uses column names only. Full typed parse/validate uses
-            UnityKits.MasterSheet.Core + generated *Sheet helpers (or MasterSchemaFactory) in your app.
+            UnityKits.MasterSheet.Core + generated *Sheet helpers in your app.
             """
         );
     }

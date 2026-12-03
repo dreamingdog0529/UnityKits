@@ -28,12 +28,12 @@ public class CsvMasterSheetStoreTests
     }
 
     [Test]
-    public async Task EnsureTemplate_Create_WritesHeaderOnly()
+    public async Task PrepareTemplate_Create_WritesHeaderOnly()
     {
         var store = new CsvMasterSheetStore(_tempDir);
         var schema = SampleMasterSheet.Schema;
 
-        await store.EnsureTemplateAsync(schema);
+        await store.PrepareTemplateAsync(schema);
 
         var path = store.GetPath(schema);
         Assert.That(File.Exists(path), Is.True);
@@ -42,13 +42,13 @@ public class CsvMasterSheetStoreTests
     }
 
     [Test]
-    public async Task EnsureHeaders_AppendsTrailingColumn()
+    public async Task AppendMissingColumns_AppendsTrailingColumn()
     {
         var path = Path.Combine(_tempDir, "sample_master.csv");
         File.WriteAllText(path, "Id,Name\n1,Alpha\n");
 
         var store = new CsvMasterSheetStore(_tempDir);
-        var msg = await store.EnsureTemplateAsync(SampleMasterSheet.Schema, EnsureTemplateOptions.Headers);
+        var msg = await store.PrepareTemplateAsync(SampleMasterSheet.Schema, PrepareTemplateOptions.AppendMissing);
 
         Assert.That(msg, Does.Contain("Value"));
         var table = await store.DownloadAsync(SampleMasterSheet.Schema);
@@ -75,13 +75,13 @@ public class CsvMasterSheetStoreTests
     }
 
     [Test]
-    public async Task RebuildTemplate_RemapsByColumnName()
+    public async Task Rebuild_RemapsByColumnName()
     {
         var path = Path.Combine(_tempDir, "sample_master.csv");
         File.WriteAllText(path, "Name,Id,Value\nAlpha,1,10\n");
 
         var store = new CsvMasterSheetStore(_tempDir);
-        await store.EnsureTemplateAsync(SampleMasterSheet.Schema, EnsureTemplateOptions.Rebuild);
+        await store.PrepareTemplateAsync(SampleMasterSheet.Schema, PrepareTemplateOptions.Rebuild);
 
         var table = await store.DownloadAsync(SampleMasterSheet.Schema);
         Assert.That(table.Headers, Is.EqualTo(_expected));

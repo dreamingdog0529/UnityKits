@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\MasterSheet.GoogleSync\MasterSheet.GoogleSync.csproj" />
+    <ProjectReference Include="..\..\src\MasterSheet.SourceGenerator\MasterSheet.SourceGenerator.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
   </ItemGroup>
 </Project>

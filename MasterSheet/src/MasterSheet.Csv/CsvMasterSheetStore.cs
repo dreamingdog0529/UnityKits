@@ -24,10 +24,10 @@ public sealed class CsvMasterSheetStore : IMasterSheetStore
 
     public string GetPath(MasterSchema schema) => Path.Combine(_rootDirectory, schema.TableName + ".csv");
 
-    public Task<string> EnsureTemplateAsync(MasterSchema schema, EnsureTemplateOptions? options = null, CancellationToken cancellationToken = default)
+    public Task<string> PrepareTemplateAsync(MasterSchema schema, PrepareTemplateOptions? options = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        options ??= EnsureTemplateOptions.Default;
+        options ??= PrepareTemplateOptions.Default;
         Directory.CreateDirectory(_rootDirectory);
 
         var path = GetPath(schema);
@@ -35,31 +35,31 @@ public sealed class CsvMasterSheetStore : IMasterSheetStore
 
         if (!exists)
         {
-            CsvIO.WriteHeaderOnly(path, schema.HeaderLabels);
+            CsvIO.WriteHeaderOnly(path, schema.ColumnNames);
             return Task.FromResult($"Created CSV template '{path}'.");
         }
 
         switch (options.Mode)
         {
-            case EnsureTemplateMode.CreateOnly:
+            case PrepareTemplateMode.CreateOnly:
                 throw new InvalidOperationException($"CSV '{path}' already exists.");
 
-            case EnsureTemplateMode.SkipIfExists:
+            case PrepareTemplateMode.SkipIfExists:
                 return Task.FromResult($"CSV '{path}' already exists; skipped.");
 
-            case EnsureTemplateMode.RebuildTemplate:
+            case PrepareTemplateMode.Rebuild:
             {
                 var existing = CsvIO.ReadFile(path, schema.TableName);
                 var rebuiltRows = RemapRows(existing, schema);
-                var table = new SheetTable(schema.TableName, schema.HeaderLabels.ToList(), rebuiltRows);
+                var table = new SheetTable(schema.TableName, schema.ColumnNames.ToList(), rebuiltRows);
                 CsvIO.WriteTable(path, table);
                 return Task.FromResult($"Rebuilt CSV template '{path}' (rows={rebuiltRows.Count}).");
             }
 
-            case EnsureTemplateMode.EnsureHeaders:
+            case PrepareTemplateMode.AppendMissingColumns:
             {
                 var existing = CsvIO.ReadFile(path, schema.TableName);
-                var diff = SchemaHeaderDiff.Compare(existing.Headers, schema.HeaderLabels);
+                var diff = SchemaHeaderDiff.Compare(existing.Headers, schema.ColumnNames);
                 if (diff.Kind == HeaderDiffKind.Match)
                 {
                     return Task.FromResult($"CSV '{path}' headers already match.");
@@ -67,10 +67,10 @@ public sealed class CsvMasterSheetStore : IMasterSheetStore
 
                 if (diff.Kind != HeaderDiffKind.MissingTrailingColumns)
                 {
-                    throw new InvalidOperationException($"Cannot EnsureHeaders for '{path}': {diff}. Use RebuildTemplate or fix the file manually.");
+                    throw new InvalidOperationException($"Cannot AppendMissingColumns for '{path}': {diff}. Use Rebuild or fix the file manually.");
                 }
 
-                var newHeaders = schema.HeaderLabels.ToList();
+                var newHeaders = schema.ColumnNames.ToList();
                 var rows = existing
                     .Rows.Select(row =>
                     {
@@ -122,7 +122,7 @@ public sealed class CsvMasterSheetStore : IMasterSheetStore
             var cells = new List<CellValue>(schema.Columns.Count);
             foreach (var column in schema.Columns)
             {
-                if (indexByHeader.TryGetValue(column.HeaderLabel, out var idx) || indexByHeader.TryGetValue(column.Name, out idx))
+                if (indexByHeader.TryGetValue(column.Name, out var idx) || indexByHeader.TryGetValue(column.Name, out idx))
                 {
                     cells.Add(row[idx]);
                 }

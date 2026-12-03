@@ -73,14 +73,14 @@ public class MasterDataBuilderTests
         };
 
         var noopSchemaA = new MasterSchema("noop_a", "Dummy", typeof(object), new[] { new MasterColumn("Id", 0, typeof(int), MasterValueType.Int32, "int", true, false, "", "", null, null) });
-        var sampleSchema = MasterSchemaFactory.FromRecordType<SampleMaster>(namespaceName: "Sample");
+        var sampleSchema = SampleMasterSheet.CreateSchema("Sample");
         var noopSchemaB = new MasterSchema("noop_b", "Dummy", typeof(object), new[] { new MasterColumn("Id", 0, typeof(int), MasterValueType.Int32, "int", true, false, "", "", null, null) });
 
-        var bindings = new[] { new MasterTableBinding(noopSchemaA, (builder, records) => invocationOrder.Add("noop_a")), MasterTableBinding.CreateWithReflection(sampleSchema, (DatabaseBuilderBase builder, IReadOnlyList<SampleMaster> rows) =>
+        var bindings = new[] { new MasterTableBinding(noopSchemaA, (builder, records) => invocationOrder.Add("noop_a")), MasterTableBinding.Create(sampleSchema, (DatabaseBuilderBase builder, IReadOnlyList<SampleMaster> rows) =>
             {
                 invocationOrder.Add("sample_master");
                 ((DatabaseBuilder)builder).Append(rows);
-            }), new MasterTableBinding(noopSchemaB, (builder, records) => invocationOrder.Add("noop_b")) };
+            }, SampleMasterSheet.TryParseRow), new MasterTableBinding(noopSchemaB, (builder, records) => invocationOrder.Add("noop_b")) };
 
         var binary = MasterDataBuilder.Build(new DatabaseBuilder(), builder =>
         {

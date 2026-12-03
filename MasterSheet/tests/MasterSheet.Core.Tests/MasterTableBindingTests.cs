@@ -11,12 +11,12 @@ public class MasterTableBindingTests
     {
         DatabaseBuilderBase? capturedBuilder = null;
         IReadOnlyList<SampleMaster>? captured = null;
-        var schema = MasterSchemaFactory.FromRecordType<SampleMaster>(namespaceName: "Sample");
-        var binding = MasterTableBinding.CreateWithReflection<SampleMaster>(schema, (builder, rows) =>
+        var schema = SampleMasterSheet.CreateSchema("Sample");
+        var binding = MasterTableBinding.Create<SampleMaster>(schema, (builder, rows) =>
         {
             capturedBuilder = builder;
             captured = rows;
-        });
+        }, SampleMasterSheet.TryParseRow);
 
         var actualBuilder = new DatabaseBuilder();
         var records = new List<object>

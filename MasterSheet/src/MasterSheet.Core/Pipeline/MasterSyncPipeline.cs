@@ -30,16 +30,6 @@ public sealed class MasterSyncPipeline
     readonly Func<DatabaseBuilderBase> _builderFactory;
     readonly IFormatterResolver? _masterMemoryResolver;
 
-    public static void RegisterResolvers(IFormatterResolver masterMemoryResolver)
-    {
-        if (masterMemoryResolver == null)
-        {
-            throw new ArgumentNullException(nameof(masterMemoryResolver));
-        }
-
-        MasterDataResolverSetup.EnsureRegisteredResolvers(masterMemoryResolver);
-    }
-
     public MasterSyncPipeline(IMasterSheetStore sheetStore, Func<DatabaseBuilderBase> builderFactory, IFormatterResolver? masterMemoryResolver = null)
     {
         this._sheetStore = sheetStore ?? throw new ArgumentNullException(nameof(sheetStore));
@@ -47,7 +37,7 @@ public sealed class MasterSyncPipeline
         this._masterMemoryResolver = masterMemoryResolver;
     }
 
-    public async Task EnsureAllTemplatesAsync(MasterRegistry registry, EnsureTemplateOptions? options = null, CancellationToken cancellationToken = default)
+    public async Task PrepareAllTemplatesAsync(MasterRegistry registry, PrepareTemplateOptions? options = null, CancellationToken cancellationToken = default)
     {
         if (registry == null)
         {
@@ -56,20 +46,45 @@ public sealed class MasterSyncPipeline
 
         foreach (var binding in registry.Bindings)
         {
-            await _sheetStore.EnsureTemplateAsync(binding.Schema, options, cancellationToken).ConfigureAwait(false);
+            await _sheetStore.PrepareTemplateAsync(binding.Schema, options, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    public async Task<MasterBuildResult> PullAndBuildAsync(MasterRegistry registry, CancellationToken cancellationToken = default)
+    public async Task<ValidationReport> ValidateAsync(MasterRegistry registry, CancellationToken cancellationToken = default)
+    {
+        var (_, _, merged) = await DownloadAndValidateAsync(registry, cancellationToken).ConfigureAwait(false);
+        return merged;
+    }
+
+    public async Task<MasterBuildResult> DownloadAndBuildAsync(MasterRegistry registry, CancellationToken cancellationToken = default)
+    {
+        if (_masterMemoryResolver != null)
+        {
+            MasterDataResolverSetup.EnsureRegisteredResolvers(_masterMemoryResolver);
+        }
+
+        var (parsedByTable, _, merged) = await DownloadAndValidateAsync(registry, cancellationToken).ConfigureAwait(false);
+        if (!merged.IsValid)
+        {
+            return new MasterBuildResult(Array.Empty<byte>(), merged);
+        }
+
+        var binary = MasterDataBuilder.Build(_builderFactory(), builder =>
+        {
+            foreach (var binding in registry.Bindings)
+            {
+                binding.Append(builder, parsedByTable[binding.Schema.TableName]);
+            }
+        });
+
+        return new MasterBuildResult(binary, merged);
+    }
+
+    async Task<(Dictionary<string, IReadOnlyList<object>> ParsedByTable, Dictionary<string, SheetTable> TablesByTableName, ValidationReport Merged)> DownloadAndValidateAsync(MasterRegistry registry, CancellationToken cancellationToken)
     {
         if (registry == null)
         {
             throw new ArgumentNullException(nameof(registry));
-        }
-
-        if (_masterMemoryResolver != null)
-        {
-            MasterDataResolverSetup.EnsureRegisteredResolvers(_masterMemoryResolver);
         }
 
         var reports = new List<ValidationReport>();
@@ -91,20 +106,6 @@ public sealed class MasterSyncPipeline
             reports.Add(new ValidationReport(referenceProblems));
         }
 
-        var merged = ValidationReport.Merge(reports.ToArray());
-        if (!merged.IsValid)
-        {
-            return new MasterBuildResult(Array.Empty<byte>(), merged);
-        }
-
-        var binary = MasterDataBuilder.Build(_builderFactory(), builder =>
-        {
-            foreach (var binding in registry.Bindings)
-            {
-                binding.Append(builder, parsedByTable[binding.Schema.TableName]);
-            }
-        });
-
-        return new MasterBuildResult(binary, merged);
+        return (parsedByTable, tablesByTableName, ValidationReport.Merge(reports.ToArray()));
     }
 }

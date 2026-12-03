@@ -84,7 +84,7 @@ public sealed class GoogleAuthenticator
             case GoogleAuthMode.ServiceAccount:
                 return CreateServiceAccountCredential(scopes);
             default:
-                throw new ArgumentOutOfRangeException(nameof(_options), _options.Mode, "Unknown auth mode.");
+                throw new InvalidOperationException($"Unknown auth mode: {_options.Mode}.");
         }
     }
 

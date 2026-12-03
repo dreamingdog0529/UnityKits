@@ -26,8 +26,6 @@ public sealed class MasterSchema
         }
 
         ColumnNames = Columns.Select(c => c.Name).ToList();
-        HeaderLabels = Columns.Select(c => c.HeaderLabel).ToList();
-        EnsureUniqueHeaderLabels(TableName, HeaderLabels, nameof(columns));
         Fingerprint = ComputeFingerprint(TableName, Columns);
     }
 
@@ -40,8 +38,6 @@ public sealed class MasterSchema
     public IReadOnlyList<MasterColumn> Columns { get; }
 
     public IReadOnlyList<string> ColumnNames { get; }
-
-    public IReadOnlyList<string> HeaderLabels { get; }
 
     public string Fingerprint { get; }
 
@@ -78,18 +74,6 @@ public sealed class MasterSchema
     }
 
     public IReadOnlyList<MasterFieldMetadata> ToFieldMetadata() => Columns.Select(c => c.ToMetadata()).ToList();
-
-    static void EnsureUniqueHeaderLabels(string tableName, IReadOnlyList<string> headerLabels, string paramName)
-    {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var label in headerLabels)
-        {
-            if (!seen.Add(label))
-            {
-                throw new ArgumentException($"Duplicate sheet header label '{label}' on schema '{tableName}'. " + "Each [MasterDescription] must be unique (or leave it empty to fall back to the C# field name).", paramName);
-            }
-        }
-    }
 
     static string ComputeFingerprint(string tableName, IReadOnlyList<MasterColumn> columns)
     {

@@ -57,7 +57,7 @@ public class MasterSheetTemplateGeneratorTests
     [Test]
     public void BuildHeaderNotes_SampleMaster_ReturnsNotesInColumnOrderMatchingIndividualBuildHeaderNote()
     {
-        var notes = MasterSheetTemplateGenerator.BuildHeaderNotes(MasterSchemaFactory.FromRecordType<SampleMaster>());
+        var notes = MasterSheetTemplateGenerator.BuildHeaderNotes(SampleMasterSheet.Schema);
 
         Assert.That(notes.Count, Is.EqualTo(SampleMaster.ColumnNames.Length));
 
@@ -253,7 +253,7 @@ public class MasterSheetTemplateGeneratorTests
     [Test]
     public void BuildDataValidationRequests_SampleMaster_ReturnsOnlyOneOfListRequestForType()
     {
-        var requests = MasterSheetTemplateGenerator.BuildDataValidationRequests(MasterSchemaFactory.FromRecordType<SampleMaster>(), sheetId: 42);
+        var requests = MasterSheetTemplateGenerator.BuildDataValidationRequests(SampleMasterSheet.Schema, sheetId: 42);
 
         Assert.That(requests.Count, Is.EqualTo(1));
 
@@ -272,7 +272,7 @@ public class MasterSheetTemplateGeneratorTests
     [Test]
     public void BuildConditionalFormatRequests_RequiredOnlyColumn_BuildsRequiredViolationFormula()
     {
-        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(MasterSchemaFactory.FromRecordType<ConditionalFormatFixture>(columnNames: _conditionalFormatFixtureHeader), sheetId: 0);
+        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(ConditionalFormatFixtureSheet.Schema, sheetId: 0);
 
         var rule = FindConditionalFormatRule(requests, columnIndex: 1);
         Assert.That(rule.Rule.BooleanRule.Condition.Type, Is.EqualTo("CUSTOM_FORMULA"));
@@ -283,7 +283,7 @@ public class MasterSheetTemplateGeneratorTests
     [Test]
     public void BuildConditionalFormatRequests_RangeAndRequiredColumn_BuildsOrCombinedViolationFormula()
     {
-        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(MasterSchemaFactory.FromRecordType<ConditionalFormatFixture>(columnNames: _conditionalFormatFixtureHeader), sheetId: 0);
+        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(ConditionalFormatFixtureSheet.Schema, sheetId: 0);
 
         var rule = FindConditionalFormatRule(requests, columnIndex: 3);
         Assert.That(rule.Rule.BooleanRule.Condition.Type, Is.EqualTo("CUSTOM_FORMULA"));
@@ -294,7 +294,7 @@ public class MasterSheetTemplateGeneratorTests
     [Test]
     public void BuildConditionalFormatRequests_UniqueValueOnlyColumn_BuildsCountIfViolationFormula()
     {
-        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(MasterSchemaFactory.FromRecordType<ConditionalFormatFixture>(columnNames: _conditionalFormatFixtureHeader), sheetId: 0);
+        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(ConditionalFormatFixtureSheet.Schema, sheetId: 0);
 
         var rule = FindConditionalFormatRule(requests, columnIndex: 0);
         Assert.That(rule.Rule.BooleanRule.Condition.Type, Is.EqualTo("CUSTOM_FORMULA"));
@@ -305,7 +305,7 @@ public class MasterSheetTemplateGeneratorTests
     [Test]
     public void BuildConditionalFormatRequests_BoolColumn_BuildsTrueFalseViolationFormula()
     {
-        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(MasterSchemaFactory.FromRecordType<ConditionalFormatFixture>(columnNames: _conditionalFormatFixtureHeader), sheetId: 0);
+        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(ConditionalFormatFixtureSheet.Schema, sheetId: 0);
 
         var rule = FindConditionalFormatRule(requests, columnIndex: 4);
         Assert.That(rule.Rule.BooleanRule.Condition.Type, Is.EqualTo("CUSTOM_FORMULA"));
@@ -316,7 +316,7 @@ public class MasterSheetTemplateGeneratorTests
     [Test]
     public void BuildConditionalFormatRequests_MixedFixture_SkipsColumnsWithoutValidationAndNumbersRulesSequentially()
     {
-        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(MasterSchemaFactory.FromRecordType<ConditionalFormatFixture>(columnNames: _conditionalFormatFixtureHeader), sheetId: 0);
+        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(ConditionalFormatFixtureSheet.Schema, sheetId: 0);
 
         Assert.That(requests.Count, Is.EqualTo(4));
         Assert.That(requests.Select(r => r.AddConditionalFormatRule!.Rule.Ranges[0].StartColumnIndex), Is.EqualTo(new int?[] { 0, 1, 3, 4 }));
@@ -326,7 +326,7 @@ public class MasterSheetTemplateGeneratorTests
     [Test]
     public void BuildConditionalFormatRequests_RangeAndUniqueValueOnPrimaryKeyColumn_BuildsAndCombinedViolationFormula()
     {
-        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(MasterSchemaFactory.FromRecordType<ConditionalFormatRangedKeyFixture>(), sheetId: 0);
+        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(ConditionalFormatRangedKeyFixtureSheet.Schema, sheetId: 0);
 
         Assert.That(requests.Count, Is.EqualTo(1));
         var rule = requests[0].AddConditionalFormatRule;
@@ -339,7 +339,7 @@ public class MasterSheetTemplateGeneratorTests
     [Test]
     public void BuildConditionalFormatRequests_EnumColumn_BuildsOneOfListViolationFormula()
     {
-        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(MasterSchemaFactory.FromRecordType<ConditionalFormatEnumFixture>(), sheetId: 0);
+        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(CreateEnumFixtureSchema(), sheetId: 0);
 
         Assert.That(requests.Count, Is.EqualTo(1));
         var rule = requests[0].AddConditionalFormatRule;
@@ -353,7 +353,7 @@ public class MasterSheetTemplateGeneratorTests
     [Test]
     public void BuildConditionalFormatRequests_PatternAndDateColumns_BuildRegexMatchAndIsDateViolationFormulas()
     {
-        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(MasterSchemaFactory.FromRecordType<ConditionalFormatPatternAndDateFixture>(), sheetId: 0);
+        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(CreatePatternAndDateFixtureSchema(), sheetId: 0);
 
         Assert.That(requests.Count, Is.EqualTo(2));
 
@@ -371,13 +371,13 @@ public class MasterSheetTemplateGeneratorTests
     [Test]
     public void BuildConditionalFormatRequests_RequiredWithoutPrimaryKeyColumn_Throws()
     {
-        Assert.Throws<ArgumentException>(() => MasterSheetTemplateGenerator.BuildConditionalFormatRequests(MasterSchemaFactory.FromRecordType<ConditionalFormatRequiredWithoutKeyFixture>(), sheetId: 0));
+        Assert.Throws<ArgumentException>(() => MasterSheetTemplateGenerator.BuildConditionalFormatRequests(CreateRequiredWithoutKeyFixtureSchema(), sheetId: 0));
     }
 
     [Test]
     public void BuildConditionalFormatRequests_SampleMaster_ReturnsUniqueValueRuleForIdAndOneOfListRuleForType()
     {
-        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(MasterSchemaFactory.FromRecordType<SampleMaster>(), sheetId: 42);
+        var requests = MasterSheetTemplateGenerator.BuildConditionalFormatRequests(SampleMasterSheet.Schema, sheetId: 42);
 
         Assert.That(requests.Count, Is.EqualTo(2));
 
@@ -421,7 +421,7 @@ public class MasterSheetTemplateGeneratorTests
     [Test]
     public void BuildDataValidationRequest_ReferenceValidation_BuildsOneOfRangeConditionFromReferencedTable()
     {
-        var referencedSchema = MasterSchemaFactory.FromRecordType<ReferenceParentFixture>();
+        var referencedSchema = ReferenceParentFixtureSheet.Schema;
         var schemasByTableName = new Dictionary<string, MasterSchema> { [referencedSchema.TableName] = referencedSchema };
         var field = CreateField("ParentId", "int", new MasterFieldValidation(new[] { new MasterFieldValidationSource(MasterFieldValidationKind.Reference, referencedTableName: referencedSchema.TableName) }));
 
@@ -455,8 +455,8 @@ public class MasterSheetTemplateGeneratorTests
     [Test]
     public async Task CreateSheetAsync_ChildWithReferenceColumn_SendsOneOfRangeDropdownSourcedFromParentTable()
     {
-        var parentSchema = MasterSchemaFactory.FromRecordType<ReferenceParentFixture>();
-        var childSchema = MasterSchemaFactory.FromRecordType<ReferenceChildFixture>();
+        var parentSchema = ReferenceParentFixtureSheet.Schema;
+        var childSchema = ReferenceChildFixtureSheet.Schema;
         var schemasByTableName = new Dictionary<string, MasterSchema> { [parentSchema.TableName] = parentSchema, [childSchema.TableName] = childSchema };
 
         var fake = new FakeSheetsService();
@@ -487,63 +487,53 @@ public class MasterSheetTemplateGeneratorTests
         throw new InvalidOperationException($"Conditional format rule for column {columnIndex} was not found.");
     }
 
+
+    static readonly string[] _sampleTypeChoices = { "Unit", "Magic" };
+
+    static MasterSchema CreateEnumFixtureSchema()
+    {
+        return new MasterSchema(
+            "ConditionalFormatEnumFixture",
+            null,
+            typeof(ConditionalFormatEnumFixture),
+            new[]
+            {
+                new MasterColumn("First", 0, typeof(string), MasterValueType.String, "string", false, false, string.Empty, string.Empty, null, null),
+                new MasterColumn("Second", 1, typeof(string), MasterValueType.String, "string", false, false, string.Empty, string.Empty, null, null),
+                new MasterColumn("Type", 2, typeof(SampleType), MasterValueType.Enum, "SampleType (Unit/Magic)", false, false, string.Empty, string.Empty, null, new MasterFieldValidation(new[] { new MasterFieldValidationSource(MasterFieldValidationKind.OneOfList, choices: _sampleTypeChoices) })),
+            }
+        );
+    }
+
+    static MasterSchema CreatePatternAndDateFixtureSchema()
+    {
+        return new MasterSchema(
+            "ConditionalFormatPatternAndDateFixture",
+            null,
+            typeof(ConditionalFormatPatternAndDateFixture),
+            new[]
+            {
+                new MasterColumn("Code", 0, typeof(string), MasterValueType.String, "string", false, false, string.Empty, string.Empty, null, new MasterFieldValidation(new[] { new MasterFieldValidationSource(MasterFieldValidationKind.CustomRegex, pattern: "^[A-Z]+$") })),
+                new MasterColumn("CreatedAt", 1, typeof(System.DateTime), MasterValueType.DateTime, "DateTime", false, false, string.Empty, string.Empty, null, new MasterFieldValidation(new[] { new MasterFieldValidationSource(MasterFieldValidationKind.DateIsValid) })),
+            }
+        );
+    }
+
+    static MasterSchema CreateRequiredWithoutKeyFixtureSchema()
+    {
+        return new MasterSchema(
+            "ConditionalFormatRequiredWithoutKeyFixture",
+            null,
+            typeof(ConditionalFormatRequiredWithoutKeyFixture),
+            new[]
+            {
+                new MasterColumn("Name", 0, typeof(string), MasterValueType.String, "string", false, false, string.Empty, string.Empty, null, new MasterFieldValidation(new[] { new MasterFieldValidationSource(MasterFieldValidationKind.NotBlank) })),
+            }
+        );
+    }
+
     static readonly string[] _conditionalFormatFixtureHeader = { nameof(ConditionalFormatFixture.Id), nameof(ConditionalFormatFixture.Name), nameof(ConditionalFormatFixture.Memo), nameof(ConditionalFormatFixture.Cost), nameof(ConditionalFormatFixture.IsEnabled) };
 
-    sealed class ConditionalFormatFixture
-    {
-        [PrimaryKey]
-        public int Id { get; init; }
-
-        [MasterRequired]
-        public string Name { get; init; } = string.Empty;
-
-        public string Memo { get; init; } = string.Empty;
-
-        [MasterRange(0, 99)]
-        [MasterRequired]
-        public int Cost { get; init; }
-
-        public bool IsEnabled { get; init; }
-    }
-
-    sealed class ConditionalFormatRangedKeyFixture
-    {
-        [PrimaryKey]
-        [MasterRange(1, 9999)]
-        public int Id { get; init; }
-    }
-
-    sealed class ConditionalFormatEnumFixture
-    {
-        public string First { get; init; } = string.Empty;
-
-        public string Second { get; init; } = string.Empty;
-
-        public SampleType Type { get; init; }
-    }
-
-    sealed class ConditionalFormatRequiredWithoutKeyFixture
-    {
-        [MasterRequired]
-        public string Name { get; init; } = string.Empty;
-    }
-
-    sealed class ConditionalFormatPatternAndDateFixture
-    {
-        [MasterPattern("^[A-Z]+$")]
-        public string Code { get; init; } = string.Empty;
-
-        public DateTime CreatedAt { get; init; }
-    }
-
-    sealed class ReferenceChildFixture
-    {
-        [PrimaryKey]
-        public int Id { get; init; }
-
-        [MasterReference(typeof(ReferenceParentFixture))]
-        public int ParentId { get; init; }
-    }
 }
 
 // トップレベルに置いている。このプロジェクトでは推移的に有効になっている MasterMemory の
@@ -556,4 +546,63 @@ public class ReferenceParentFixture
     public int Id { get; init; }
 
     public string Name { get; init; } = string.Empty;
+}
+
+[MemoryTable("ConditionalFormatFixture")]
+public sealed class ConditionalFormatFixture
+{
+    [PrimaryKey]
+    public int Id { get; init; }
+
+    [MasterRequired]
+    public string Name { get; init; } = string.Empty;
+
+    public string Memo { get; init; } = string.Empty;
+
+    [MasterRange(0, 99)]
+    [MasterRequired]
+    public int Cost { get; init; }
+
+    public bool IsEnabled { get; init; }
+}
+
+[MemoryTable("ConditionalFormatRangedKeyFixture")]
+public sealed class ConditionalFormatRangedKeyFixture
+{
+    [PrimaryKey]
+    [MasterRange(1, 9999)]
+    public int Id { get; init; }
+}
+
+public sealed class ConditionalFormatEnumFixture
+{
+    public string First { get; init; } = string.Empty;
+
+    public string Second { get; init; } = string.Empty;
+
+    public SampleType Type { get; init; }
+}
+
+public sealed class ConditionalFormatRequiredWithoutKeyFixture
+{
+    [MasterRequired]
+    public string Name { get; init; } = string.Empty;
+}
+
+public sealed class ConditionalFormatPatternAndDateFixture
+{
+    [MasterPattern("^[A-Z]+$")]
+    public string Code { get; init; } = string.Empty;
+
+    public DateTime CreatedAt { get; init; }
+}
+
+[MemoryTable("ReferenceChildFixture")]
+public sealed class ReferenceChildFixture
+{
+    [PrimaryKey]
+    public int Id { get; init; }
+
+    [MasterReference(typeof(ReferenceParentFixture))]
+    public int ParentId { get; init; }
 }

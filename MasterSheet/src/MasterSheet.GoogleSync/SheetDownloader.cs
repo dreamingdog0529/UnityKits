@@ -7,7 +7,7 @@ using UnityKits.MasterSheet.GoogleSync;
 
 namespace UnityKits.MasterSheet.GoogleSync;
 
-public static class SheetDownloader
+internal static class SheetDownloader
 {
     public static async Task<SheetTable> DownloadTableAsync(GoogleAuthOptions authOptions, string spreadsheetId, MasterSchema schema, CancellationToken cancellationToken)
     {

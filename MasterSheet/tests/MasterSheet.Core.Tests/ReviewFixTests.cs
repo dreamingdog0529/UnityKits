@@ -38,7 +38,7 @@ public class ReviewFixTests
     [Test]
     public void TryParseAll_EquivalentNumericKeys_ReportsUnique()
     {
-        var schema = MasterSchemaFactory.FromRecordType<SampleMaster>();
+        var schema = SampleMasterSheet.Schema;
         var table = SheetTable.FromRawRows(
             schema.TableName,
             new List<IList<object>>
@@ -49,7 +49,7 @@ public class ReviewFixTests
             }
         );
 
-        var result = MasterImport.TryParseAll<SampleMaster>(schema, table);
+        var result = SampleMasterSheet.TryParseAll(table);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Report.Problems, Has.Some.Matches<ValidationProblem>(p => p.Code == "Unique"));
@@ -58,7 +58,7 @@ public class ReviewFixTests
     [Test]
     public void ReferenceValidator_EquivalentNumericNotation_ReturnsNoProblems()
     {
-        var registry = MasterRegistry.CreateBuilder().Add(MasterTableBinding.CreateWithReflection<RefParentMaster>(null, (builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Add(MasterTableBinding.CreateWithReflection<RefChildMaster>(null, (builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Build();
+        var registry = MasterRegistry.CreateBuilder().Add(RefParentMasterSheet.CreateBinding((builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Add(RefChildMasterSheet.CreateBinding((builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Build();
 
         var tables = new Dictionary<string, SheetTable>
         {
@@ -107,7 +107,7 @@ public class ReviewFixTests
     [Test]
     public void TryParseAll_NullableEnumUndefinedNumeric_IsRejected()
     {
-        var schema = MasterSchemaFactory.FromRecordType<NullableEnumMaster>();
+        var schema = NullableEnumMasterSheet.Schema;
         var table = SheetTable.FromRawRows(
             schema.TableName,
             new List<IList<object>>
@@ -117,7 +117,7 @@ public class ReviewFixTests
             }
         );
 
-        var result = MasterImport.TryParseAll<NullableEnumMaster>(schema, table);
+        var result = NullableEnumMasterSheet.TryParseAll(table);
 
         Assert.That(result.IsValid, Is.False);
     }
@@ -125,7 +125,7 @@ public class ReviewFixTests
     [Test]
     public void TryParseAll_CatastrophicRegex_TimesOutAsPatternProblem()
     {
-        var schema = MasterSchemaFactory.FromRecordType<PatternMaster>();
+        var schema = PatternMasterSheet.Schema;
         var table = SheetTable.FromRawRows(
             schema.TableName,
             new List<IList<object>>
@@ -135,7 +135,7 @@ public class ReviewFixTests
             }
         );
 
-        var result = MasterImport.TryParseAll<PatternMaster>(schema, table);
+        var result = PatternMasterSheet.TryParseAll(table);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Report.Problems, Has.Some.Matches<ValidationProblem>(p => p.Code == "Pattern"));

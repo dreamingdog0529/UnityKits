@@ -14,50 +14,52 @@ public class MasterImportTests
     private static readonly string[] _expected = new[] { "Id", "Name", "Value" };
 
     [Test]
-    public void FromRecordType_SampleMaster_BuildsSchemaWithMemoryTableNameAndColumns()
+    public void GeneratedSchema_SampleMaster_BuildsSchemaWithMemoryTableNameAndColumns()
     {
-        var schema = MasterSchemaFactory.FromRecordType<SampleMaster>();
+        var schema = SampleMasterSheet.Schema;
 
         Assert.That(schema.TableName, Is.EqualTo("sample_master"));
         Assert.That(schema.ColumnNames, Is.EqualTo(_expected));
-        Assert.That(schema.HeaderLabels, Is.EqualTo(_expected));
         Assert.That(schema.Columns[0].IsPrimaryKey, Is.True);
         Assert.That(schema.Fingerprint, Is.Not.Empty);
     }
 
     [Test]
-    public void FromRecordType_WithDescriptions_HeaderLabelsUseDescriptionAndImportMatchesThem()
+    public void GeneratedSchema_WithDescriptions_HeadersUsePropertyNamesAndImportMatchesThem()
     {
-        var schema = MasterSchemaFactory.FromRecordType<DescribedMaster>();
+        var schema = DescribedMasterSheet.Schema;
 
         Assert.That(schema.ColumnNames, Is.EqualTo(_expected2));
-        Assert.That(schema.HeaderLabels, Is.EqualTo(_expected3));
 
         var table = SheetTable.FromRawRows(
             schema.TableName,
             new List<IList<object>>
             {
-                new List<object> { "Unique id", "Display name" },
+                new List<object> { "Id", "Name" },
                 new List<object> { "1", "Alpha" },
             }
         );
 
-        var records = MasterImport.ParseAll<DescribedMaster>(schema, table);
+        var records = DescribedMasterSheet.ParseAll(table);
         Assert.That(records.Count, Is.EqualTo(1));
         Assert.That(records[0].Id, Is.EqualTo(1));
         Assert.That(records[0].Name, Is.EqualTo("Alpha"));
     }
 
     [Test]
-    public void FromRecordType_DuplicateDescriptions_Throws()
+    public void GeneratedSchema_DuplicateDescriptions_BuildsWithPropertyNameHeaders()
     {
-        Assert.Throws<System.ArgumentException>(() => MasterSchemaFactory.FromRecordType<DuplicateDescriptionMaster>());
+        var schema = DuplicateDescriptionMasterSheet.Schema;
+
+        Assert.That(schema.ColumnNames, Is.EqualTo(_expected2));
+        Assert.That(schema.Columns[0].Description, Is.EqualTo("Same label"));
+        Assert.That(schema.Columns[1].Description, Is.EqualTo("Same label"));
     }
 
     [Test]
     public void ParseAll_ValidRows_ReturnsRecords()
     {
-        var schema = MasterSchemaFactory.FromRecordType<SampleMaster>();
+        var schema = SampleMasterSheet.Schema;
         var table = SheetTable.FromRawRows(
             schema.TableName,
             new List<IList<object>>
@@ -68,7 +70,7 @@ public class MasterImportTests
             }
         );
 
-        var records = MasterImport.ParseAll<SampleMaster>(schema, table);
+        var records = SampleMasterSheet.ParseAll(table);
 
         Assert.That(records.Count, Is.EqualTo(2));
         Assert.That(records[0].Id, Is.EqualTo(1));
@@ -80,7 +82,7 @@ public class MasterImportTests
     [Test]
     public void TryParseAll_InvalidNumber_ReportsTypeMismatch()
     {
-        var schema = MasterSchemaFactory.FromRecordType<SampleMaster>();
+        var schema = SampleMasterSheet.Schema;
         var table = SheetTable.FromRawRows(
             schema.TableName,
             new List<IList<object>>
@@ -90,7 +92,7 @@ public class MasterImportTests
             }
         );
 
-        var result = MasterImport.TryParseAll<SampleMaster>(schema, table);
+        var result = SampleMasterSheet.TryParseAll(table);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Report.Problems[0].Code, Is.EqualTo("TypeMismatch"));
@@ -101,7 +103,7 @@ public class MasterImportTests
     [Test]
     public void TryParseAll_DuplicatePrimaryKey_ReportsUnique()
     {
-        var schema = MasterSchemaFactory.FromRecordType<SampleMaster>();
+        var schema = SampleMasterSheet.Schema;
         var table = SheetTable.FromRawRows(
             schema.TableName,
             new List<IList<object>>
@@ -112,16 +114,16 @@ public class MasterImportTests
             }
         );
 
-        var result = MasterImport.TryParseAll<SampleMaster>(schema, table);
+        var result = SampleMasterSheet.TryParseAll(table);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Report.Problems, Has.Some.Matches<ValidationProblem>(p => p.Code == "Unique"));
     }
 
     [Test]
-    public void EnsureHeadersMatch_WrongHeader_Throws()
+    public void ValidateHeadersMatch_WrongHeader_Throws()
     {
-        var schema = MasterSchemaFactory.FromRecordType<SampleMaster>();
+        var schema = SampleMasterSheet.Schema;
         var table = SheetTable.FromRawRows(
             schema.TableName,
             new List<IList<object>>
@@ -130,13 +132,13 @@ public class MasterImportTests
             }
         );
 
-        Assert.Throws<System.InvalidOperationException>(() => table.EnsureHeadersMatch(schema));
+        Assert.Throws<System.InvalidOperationException>(() => table.ValidateHeadersMatch(schema));
     }
 
     [Test]
-    public void EnsureHeadersMatch_ExtraColumn_Throws()
+    public void ValidateHeadersMatch_ExtraColumn_Throws()
     {
-        var schema = MasterSchemaFactory.FromRecordType<SampleMaster>();
+        var schema = SampleMasterSheet.Schema;
         var table = SheetTable.FromRawRows(
             schema.TableName,
             new List<IList<object>>
@@ -145,13 +147,13 @@ public class MasterImportTests
             }
         );
 
-        Assert.Throws<System.InvalidOperationException>(() => table.EnsureHeadersMatch(schema));
+        Assert.Throws<System.InvalidOperationException>(() => table.ValidateHeadersMatch(schema));
     }
 
     [Test]
     public void TryParseAll_ExtraHeader_ReportsHeaderExtra()
     {
-        var schema = MasterSchemaFactory.FromRecordType<SampleMaster>();
+        var schema = SampleMasterSheet.Schema;
         var table = SheetTable.FromRawRows(
             schema.TableName,
             new List<IList<object>>
@@ -161,7 +163,7 @@ public class MasterImportTests
             }
         );
 
-        var result = MasterImport.TryParseAll<SampleMaster>(schema, table);
+        var result = SampleMasterSheet.TryParseAll(table);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Records, Is.Empty);
@@ -171,7 +173,7 @@ public class MasterImportTests
     [Test]
     public void TryParseAll_MissingHeader_ReportsHeaderMissing()
     {
-        var schema = MasterSchemaFactory.FromRecordType<SampleMaster>();
+        var schema = SampleMasterSheet.Schema;
         var table = SheetTable.FromRawRows(
             schema.TableName,
             new List<IList<object>>
@@ -181,7 +183,7 @@ public class MasterImportTests
             }
         );
 
-        var result = MasterImport.TryParseAll<SampleMaster>(schema, table);
+        var result = SampleMasterSheet.TryParseAll(table);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Report.Problems[0].Code, Is.EqualTo("HeaderMissing"));
@@ -190,7 +192,7 @@ public class MasterImportTests
     [Test]
     public void TryParseAll_RenamedHeader_ReportsHeaderMismatch()
     {
-        var schema = MasterSchemaFactory.FromRecordType<SampleMaster>();
+        var schema = SampleMasterSheet.Schema;
         var table = SheetTable.FromRawRows(
             schema.TableName,
             new List<IList<object>>
@@ -200,7 +202,7 @@ public class MasterImportTests
             }
         );
 
-        var result = MasterImport.TryParseAll<SampleMaster>(schema, table);
+        var result = SampleMasterSheet.TryParseAll(table);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Report.Problems[0].Code, Is.EqualTo("HeaderMismatch"));
@@ -227,15 +229,13 @@ public class MasterImportTests
     }
 
     [Test]
-    public void GeneratedSchema_IsStaticAndMatchesFactoryFingerprint()
+    public void GeneratedSchema_IsStaticAndMatchesNamespacedFingerprint()
     {
         var generated = SampleMasterSheet.Schema;
-        var reflected = MasterSchemaFactory.FromRecordType<SampleMaster>(columnNames: SampleMasterSheet.ColumnNames);
 
-        Assert.That(generated.TableName, Is.EqualTo(reflected.TableName));
-        Assert.That(generated.ColumnNames, Is.EqualTo(reflected.ColumnNames));
+        Assert.That(generated.TableName, Is.EqualTo("sample_master"));
+        Assert.That(generated.ColumnNames, Is.EqualTo(SampleMasterSheet.ColumnNames));
         Assert.That(generated.Columns[0].IsPrimaryKey, Is.True);
-        Assert.That(generated.Fingerprint, Is.EqualTo(reflected.Fingerprint));
 
         var namespaced = SampleMasterSheet.CreateSchema("Card");
         Assert.That(namespaced.NamespaceName, Is.EqualTo("Card"));
@@ -245,11 +245,12 @@ public class MasterImportTests
     [Test]
     public void Fingerprint_ChangesWhenColumnOrValidationChanges()
     {
-        var baseSchema = MasterSchemaFactory.FromRecordType<SampleMaster>();
-        var otherOrder = MasterSchemaFactory.FromRecordType<SampleMaster>(columnNames: _namespaceName);
+        var baseSchema = SampleMasterSheet.Schema;
+        var reorderedColumns = new[] { baseSchema.Columns[1], baseSchema.Columns[0], baseSchema.Columns[2] };
+        var otherOrder = new MasterSchema(baseSchema.TableName, null, typeof(SampleMaster), reorderedColumns);
 
         Assert.That(otherOrder.Fingerprint, Is.Not.EqualTo(baseSchema.Fingerprint));
-        Assert.That(baseSchema.Fingerprint, Is.EqualTo(MasterSchemaFactory.FromRecordType<SampleMaster>().Fingerprint));
+        Assert.That(baseSchema.Fingerprint, Is.EqualTo(SampleMasterSheet.Schema.Fingerprint));
     }
 }
 

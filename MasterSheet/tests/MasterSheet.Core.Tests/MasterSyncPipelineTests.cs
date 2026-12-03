@@ -9,7 +9,7 @@ namespace UnityKits.MasterSheet.Core.Tests;
 public class MasterSyncPipelineTests
 {
     [Test]
-    public async Task PullAndBuildAsync_WithGeneratedBinding_BuildsValidBinary()
+    public async Task DownloadAndBuildAsync_WithGeneratedBinding_BuildsValidBinary()
     {
         var table = SheetTable.FromRawRows(
             SampleMasterSheet.TableName,
@@ -26,7 +26,7 @@ public class MasterSyncPipelineTests
         var registry = MasterRegistry.CreateBuilder().Add(SampleMasterSheet.CreateBinding((builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Build();
 
         var pipeline = new MasterSyncPipeline(store, () => new DatabaseBuilder(), MasterMemoryResolver.Instance);
-        var result = await pipeline.PullAndBuildAsync(registry);
+        var result = await pipeline.DownloadAndBuildAsync(registry);
 
         Assert.That(result.IsValid, Is.True);
         Assert.That(result.Binary, Is.Not.Empty);
@@ -37,7 +37,7 @@ public class MasterSyncPipelineTests
     }
 
     [Test]
-    public async Task PullAndBuildAsync_ExtraHeader_ReturnsInvalidWithoutBinary()
+    public async Task DownloadAndBuildAsync_ExtraHeader_ReturnsInvalidWithoutBinary()
     {
         var table = SheetTable.FromRawRows(
             SampleMasterSheet.TableName,
@@ -53,7 +53,7 @@ public class MasterSyncPipelineTests
         var registry = MasterRegistry.CreateBuilder().Add(SampleMasterSheet.CreateBinding((builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Build();
 
         var pipeline = new MasterSyncPipeline(store, () => new DatabaseBuilder(), MasterMemoryResolver.Instance);
-        var result = await pipeline.PullAndBuildAsync(registry);
+        var result = await pipeline.DownloadAndBuildAsync(registry);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Binary, Is.Empty);
@@ -61,7 +61,7 @@ public class MasterSyncPipelineTests
     }
 
     [Test]
-    public async Task PullAndBuildAsync_ReferencedIdMissing_ReturnsInvalidWithReferenceProblem()
+    public async Task DownloadAndBuildAsync_ReferencedIdMissing_ReturnsInvalidWithReferenceProblem()
     {
         const string parentTableName = "ref_parent_master";
         const string childTableName = "ref_child_master";
@@ -85,10 +85,10 @@ public class MasterSyncPipelineTests
 
         var store = new InMemorySheetStore(new Dictionary<string, SheetTable> { [parentTableName] = parentTable, [childTableName] = childTable });
 
-        var registry = MasterRegistry.CreateBuilder().Add(MasterTableBinding.CreateWithReflection<RefParentMaster>(null, (builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Add(MasterTableBinding.CreateWithReflection<RefChildMaster>(null, (builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Build();
+        var registry = MasterRegistry.CreateBuilder().Add(RefParentMasterSheet.CreateBinding((builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Add(RefChildMasterSheet.CreateBinding((builder, rows) => ((DatabaseBuilder)builder).Append(rows))).Build();
 
         var pipeline = new MasterSyncPipeline(store, () => new DatabaseBuilder(), MasterMemoryResolver.Instance);
-        var result = await pipeline.PullAndBuildAsync(registry);
+        var result = await pipeline.DownloadAndBuildAsync(registry);
 
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Binary, Is.Empty);
@@ -104,7 +104,7 @@ public class MasterSyncPipelineTests
             this._tables = tables;
         }
 
-        public Task<string> EnsureTemplateAsync(MasterSchema schema, EnsureTemplateOptions? options = null, CancellationToken cancellationToken = default) => Task.FromResult("ok");
+        public Task<string> PrepareTemplateAsync(MasterSchema schema, PrepareTemplateOptions? options = null, CancellationToken cancellationToken = default) => Task.FromResult("ok");
 
         public Task<SheetTable> DownloadAsync(MasterSchema schema, CancellationToken cancellationToken = default)
         {

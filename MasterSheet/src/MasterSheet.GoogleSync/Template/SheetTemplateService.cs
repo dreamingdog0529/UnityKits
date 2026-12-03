@@ -56,7 +56,7 @@ public static class SheetTemplateService
         templateOptions ??= SheetTemplateOptions.Default;
         var endDataRow = templateOptions.EndDataRowIndexExclusive;
         var sheetTitle = schema.TableName;
-        var header = schema.HeaderLabels;
+        var header = schema.ColumnNames;
 
         if (await SheetLifecycle.SheetExistsAsync(sheets, spreadsheetId, sheetTitle, cancellationToken).ConfigureAwait(false))
         {
@@ -242,7 +242,7 @@ public static class SheetTemplateService
             throw new ArgumentNullException(nameof(schema));
         }
 
-        if (startColumnIndex < 0 || startColumnIndex >= schema.HeaderLabels.Count)
+        if (startColumnIndex < 0 || startColumnIndex >= schema.ColumnNames.Count)
         {
             throw new ArgumentOutOfRangeException(nameof(startColumnIndex));
         }
@@ -256,7 +256,7 @@ public static class SheetTemplateService
 
         var allMetadata = schema.ToFieldMetadata();
         var appendMetadata = allMetadata.Skip(startColumnIndex).ToList();
-        var appendLabels = schema.HeaderLabels.Skip(startColumnIndex).ToList();
+        var appendLabels = schema.ColumnNames.Skip(startColumnIndex).ToList();
         var notes = SheetHeaderNoteBuilder.BuildHeaderNotes(appendMetadata);
 
         var headerCells = appendLabels

@@ -46,21 +46,6 @@ public sealed class MasterTableBinding
         return CreateCore(schema, append, tryParseRow);
     }
 
-    public static MasterTableBinding CreateWithReflection<T>(MasterSchema? schema, Action<DatabaseBuilderBase, IReadOnlyList<T>> append)
-        where T : class
-    {
-        if (append == null)
-        {
-            throw new ArgumentNullException(nameof(append));
-        }
-
-        schema ??= MasterSchemaFactory.FromRecordType<T>();
-        var closedSchema = schema;
-        TryParseSheetRow<T> parser = (SheetRow row, out T? record, out ValidationReport report) => MasterRowParser.TryParseRow(closedSchema, row, out record, out report);
-
-        return CreateCore(closedSchema, append, parser);
-    }
-
     static MasterTableBinding CreateCore<T>(MasterSchema schema, Action<DatabaseBuilderBase, IReadOnlyList<T>> append, TryParseSheetRow<T> tryParseRow)
         where T : class
     {

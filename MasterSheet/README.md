@@ -58,11 +58,11 @@ public record ItemMaster
 
 名前空間は UnityKits.MasterSheet.Core を中心に、ストアごとに分かれる。
 
-- IMasterSheetStore — ストアの受け口。EnsureTemplateAsync と DownloadAsync を持つ
+- IMasterSheetStore — ストアの受け口。PrepareTemplateAsync と DownloadAsync を持つ
 - CsvMasterSheetStore — CSV のストア。テーブルごとに <TableName>.csv の1ファイルを持つ
 - GoogleSheetsStore / GoogleMasterWorkspace — Google Sheets 側のストアとワークスペース。UnityKits.MasterSheet.GoogleSync と UnityKits.MasterSheet.GoogleSync が担う
 - MasterRegistry / MasterRegistryBuilder — 取り込み対象テーブルの登録
-- MasterSyncPipeline — ストアから引いて検証し、バイナリまで作る同期処理。PullAndBuildAsync が入口で、結果は MasterBuildResult
+- MasterSyncPipeline — ストアから引いて検証し、バイナリまで作る同期処理。DownloadAndBuildAsync が入口で、結果は MasterBuildResult
 - ValidationReport / ValidationProblem — 検証の結果と、個別の問題
 - SchemaHeaderDiff — スキーマとシートのヘッダの差分
 
@@ -72,7 +72,7 @@ public record ItemMaster
 
 ```csharp
 var store = new CsvMasterSheetStore(mastersDir);
-await store.EnsureTemplateAsync(ItemMasterSheet.Schema, EnsureTemplateOptions.Headers);
+await store.PrepareTemplateAsync(ItemMasterSheet.Schema, PrepareTemplateOptions.Headers);
 
 var sheet = await store.DownloadAsync(ItemMasterSheet.Schema);
 var result = ItemMasterSheet.TryParseAll(sheet);
@@ -92,7 +92,7 @@ var registry = MasterRegistry.CreateBuilder()
     .Add(SampleMasterSheet.CreateBinding((builder, rows) => ((DatabaseBuilder)builder).Append(rows)))
     .Build();
 var pipeline = new MasterSyncPipeline(store, () => new DatabaseBuilder());
-var result = await pipeline.PullAndBuildAsync(registry);
+var result = await pipeline.DownloadAndBuildAsync(registry);
 
 var database = new MemoryDatabase(result.Binary);
 ```
@@ -125,7 +125,7 @@ MasterDataRuntimeSettings が読み込み先のアドレスを持ち、既定は
 
 - 型の不一致、主キーの重複、ヘッダの不一致は、例外ではなく検証の問題として返る
 - 参照の検証では、空欄は対象から外れ、存在しない参照先は問題になる
-- CSV の EnsureHeaders は末尾への列追加だけを行う。列の付け替えは Rebuild が列名基準で行う
+- CSV の AppendMissingColumns は末尾への列追加だけを行う。列の付け替えは Rebuild が列名基準で行う
 - ヘッダの差分は完全一致だけが取り込み可能で、それ以外は無効になる
 - Google 側で、既に存在する対象への CreateOnly は例外になる
 

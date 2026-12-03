@@ -3,33 +3,33 @@ using System.Threading.Tasks;
 
 namespace UnityKits.MasterSheet.Core;
 
-public enum EnsureTemplateMode
+public enum PrepareTemplateMode
 {
     CreateOnly,
 
     SkipIfExists,
 
-    EnsureHeaders,
+    AppendMissingColumns,
 
-    RebuildTemplate,
+    Rebuild,
 }
 
-public sealed class EnsureTemplateOptions
+public sealed class PrepareTemplateOptions
 {
-    public EnsureTemplateMode Mode { get; set; } = EnsureTemplateMode.CreateOnly;
+    public PrepareTemplateMode Mode { get; set; } = PrepareTemplateMode.CreateOnly;
 
-    public static EnsureTemplateOptions Default { get; } = new();
+    public static PrepareTemplateOptions Default { get; } = new();
 
-    public static EnsureTemplateOptions Skip { get; } = new() { Mode = EnsureTemplateMode.SkipIfExists };
+    public static PrepareTemplateOptions Skip { get; } = new() { Mode = PrepareTemplateMode.SkipIfExists };
 
-    public static EnsureTemplateOptions Headers { get; } = new() { Mode = EnsureTemplateMode.EnsureHeaders };
+    public static PrepareTemplateOptions AppendMissing { get; } = new() { Mode = PrepareTemplateMode.AppendMissingColumns };
 
-    public static EnsureTemplateOptions Rebuild { get; } = new() { Mode = EnsureTemplateMode.RebuildTemplate };
+    public static PrepareTemplateOptions Rebuild { get; } = new() { Mode = PrepareTemplateMode.Rebuild };
 }
 
 public interface IMasterSheetStore
 {
-    Task<string> EnsureTemplateAsync(MasterSchema schema, EnsureTemplateOptions? options = null, CancellationToken cancellationToken = default);
+    Task<string> PrepareTemplateAsync(MasterSchema schema, PrepareTemplateOptions? options = null, CancellationToken cancellationToken = default);
 
     Task<SheetTable> DownloadAsync(MasterSchema schema, CancellationToken cancellationToken = default);
 }

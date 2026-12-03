@@ -36,7 +36,7 @@ public sealed class SchemaHeaderDiff
 
     public IReadOnlyList<string> ConflictingColumns { get; }
 
-    public bool IsCompatibleWithEnsureHeaders => Kind is HeaderDiffKind.Match or HeaderDiffKind.MissingTrailingColumns;
+    public bool IsCompatibleWithAppendMissingColumns => Kind is HeaderDiffKind.Match or HeaderDiffKind.MissingTrailingColumns;
 
     public bool IsValidForImport => Kind == HeaderDiffKind.Match;
 
@@ -132,7 +132,7 @@ public sealed class SchemaHeaderDiff
         return new SchemaHeaderDiff(HeaderDiffKind.ReorderedOrRenamed, actual, expected, Array.Empty<string>(), renameConflicts);
     }
 
-    public static SchemaHeaderDiff Compare(SheetTable table, MasterSchema schema) => Compare(table.Headers, schema.HeaderLabels);
+    public static SchemaHeaderDiff Compare(SheetTable table, MasterSchema schema) => Compare(table.Headers, schema.ColumnNames);
 
     public override string ToString()
     {

@@ -5,7 +5,7 @@ using MessagePack.Resolvers;
 
 namespace UnityKits.MasterSheet.Core;
 
-internal static class MasterDataResolverSetup
+public static class MasterDataResolverSetup
 {
     static int _registered;
 

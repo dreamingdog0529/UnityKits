@@ -15,7 +15,7 @@ namespace UnityKits.MasterSheet.Unity.Editor
 {
     public static class MasterDataImporter
     {
-        public static async Task<string> EnsureTemplatesAsync(MasterDataImportSettings settings, IMasterTableRegistryProvider tableRegistry, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+        public static async Task<string> PrepareTemplatesAsync(MasterDataImportSettings settings, IMasterTableRegistryProvider tableRegistry, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
         {
             return settings.StoreKind == MasterDataStoreKind.Csv ? await EnsureCsvTemplatesAsync(settings, tableRegistry, progress, cancellationToken).ConfigureAwait(true) : await EnsureGoogleTemplatesAsync(settings, tableRegistry.GetRegistriesByNamespace(), progress, cancellationToken).ConfigureAwait(true);
         }
@@ -101,7 +101,7 @@ namespace UnityKits.MasterSheet.Unity.Editor
                 cancellationToken.ThrowIfCancellationRequested();
                 var binding = bindings[i];
                 progress?.Report($"Ensuring template '{binding.Schema.TableName}' ({i + 1}/{bindings.Count})...");
-                var message = await store.EnsureTemplateAsync(binding.Schema, EnsureTemplateOptions.Headers, cancellationToken).ConfigureAwait(true);
+                var message = await store.PrepareTemplateAsync(binding.Schema, PrepareTemplateOptions.AppendMissing, cancellationToken).ConfigureAwait(true);
                 messages.Add(message);
             }
 

@@ -130,7 +130,18 @@ public static class MasterFieldMetadataExtractor
             throw new ArgumentException($"Property '{property.Name}' on type '{property.DeclaringType?.FullName}': [MasterReference] target's primary key type '{referencedPrimaryKeyProperty.PropertyType.FullName}' does not match this property's type '{propertyType.FullName}'.", nameof(property));
         }
 
-        return MasterSchemaFactory.ResolveTableName(referencedType);
+        return ResolveTableName(referencedType);
+    }
+
+    static string ResolveTableName(Type recordType)
+    {
+        var memoryTable = recordType.GetCustomAttribute<MemoryTableAttribute>();
+        if (memoryTable != null && !string.IsNullOrWhiteSpace(memoryTable.TableName))
+        {
+            return memoryTable.TableName;
+        }
+
+        return recordType.Name;
     }
 
     static bool IsPrimaryKey(PropertyInfo property) => Attribute.IsDefined(property, typeof(PrimaryKeyAttribute));

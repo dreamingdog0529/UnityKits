@@ -102,7 +102,7 @@ namespace UnityKits.MasterSheet.Unity.Editor
             {
                 if (GUILayout.Button(new GUIContent("Ensure Templates", "Creates/updates the per-table templates in the configured store.")))
                 {
-                    RunWithReport((s, p, progress, ct) => MasterDataImporter.EnsureTemplatesAsync(s, p, progress, ct), "Ensure Templates", "Templates ensured.", "Ensure failed");
+                    RunWithReport((s, p, progress, ct) => MasterDataImporter.PrepareTemplatesAsync(s, p, progress, ct), "Ensure Templates", "Templates ensured.", "Ensure failed");
                 }
 
                 if (GUILayout.Button(new GUIContent("Validate", "Reads every table and lists the problems without building.")))

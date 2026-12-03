@@ -9,6 +9,7 @@ public enum SampleType
     Magic,
 }
 
+[MemoryTable("SampleMaster")]
 public class SampleMaster
 {
     [PrimaryKey]

@@ -16,7 +16,7 @@ public class SchemaHeaderDiffTests
     {
         var diff = SchemaHeaderDiff.Compare(_actualHeaders, _actualHeaders);
         Assert.That(diff.Kind, Is.EqualTo(HeaderDiffKind.Match));
-        Assert.That(diff.IsCompatibleWithEnsureHeaders, Is.True);
+        Assert.That(diff.IsCompatibleWithAppendMissingColumns, Is.True);
     }
 
     [Test]
@@ -25,7 +25,7 @@ public class SchemaHeaderDiffTests
         var diff = SchemaHeaderDiff.Compare(_actualHeaders, _expectedHeaders);
         Assert.That(diff.Kind, Is.EqualTo(HeaderDiffKind.MissingTrailingColumns));
         Assert.That(diff.MissingTrailingColumns, Is.EqualTo(_expected));
-        Assert.That(diff.IsCompatibleWithEnsureHeaders, Is.True);
+        Assert.That(diff.IsCompatibleWithAppendMissingColumns, Is.True);
     }
 
     [Test]
@@ -33,7 +33,7 @@ public class SchemaHeaderDiffTests
     {
         var diff = SchemaHeaderDiff.Compare(_actualHeaders2, _actualHeaders);
         Assert.That(diff.Kind, Is.EqualTo(HeaderDiffKind.ExtraColumns));
-        Assert.That(diff.IsCompatibleWithEnsureHeaders, Is.False);
+        Assert.That(diff.IsCompatibleWithAppendMissingColumns, Is.False);
         Assert.That(diff.IsValidForImport, Is.False);
         Assert.That(diff.ImportErrorCode, Is.EqualTo("HeaderExtra"));
     }
@@ -43,7 +43,7 @@ public class SchemaHeaderDiffTests
     {
         var diff = SchemaHeaderDiff.Compare(_actualHeaders3, _actualHeaders);
         Assert.That(diff.Kind, Is.EqualTo(HeaderDiffKind.ReorderedOrRenamed));
-        Assert.That(diff.IsCompatibleWithEnsureHeaders, Is.False);
+        Assert.That(diff.IsCompatibleWithAppendMissingColumns, Is.False);
         Assert.That(diff.IsValidForImport, Is.False);
         Assert.That(diff.ImportErrorCode, Is.EqualTo("HeaderMismatch"));
     }
@@ -59,7 +59,7 @@ public class SchemaHeaderDiffTests
     public void Compare_MissingTrailing_IsNotValidForImport()
     {
         var diff = SchemaHeaderDiff.Compare(_actualHeaders4, _actualHeaders);
-        Assert.That(diff.IsCompatibleWithEnsureHeaders, Is.True);
+        Assert.That(diff.IsCompatibleWithAppendMissingColumns, Is.True);
         Assert.That(diff.IsValidForImport, Is.False);
         Assert.That(diff.ImportErrorCode, Is.EqualTo("HeaderMissing"));
     }

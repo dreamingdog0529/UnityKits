@@ -95,7 +95,7 @@ public sealed class SheetTable
             _ => cell.ToString(),
         };
 
-    public void EnsureHeadersMatch(MasterSchema schema)
+    public void ValidateHeadersMatch(MasterSchema schema)
     {
         if (schema == null)
         {

@@ -8,21 +8,12 @@ public delegate bool TryParseSheetRow<T>(SheetRow row, out T? record, out Valida
 
 public static class MasterImport
 {
-    public static IReadOnlyList<T> ParseAll<T>(MasterSchema schema, SheetTable table, bool validateHeaders = true)
-    {
-        var result = TryParseAll<T>(schema, table, validateHeaders);
-        result.Report.ThrowIfInvalid();
-        return result.Records;
-    }
-
     public static IReadOnlyList<T> ParseAll<T>(MasterSchema schema, SheetTable table, TryParseSheetRow<T> tryParseRow, bool validateHeaders = true)
     {
         var result = TryParseAll(schema, table, tryParseRow, validateHeaders);
         result.Report.ThrowIfInvalid();
         return result.Records;
     }
-
-    public static MasterImportResult<T> TryParseAll<T>(MasterSchema schema, SheetTable table, bool validateHeaders = true) => TryParseAll<T>(schema, table, (SheetRow row, out T? record, out ValidationReport report) => MasterRowParser.TryParseRow(schema, row, out record, out report), validateHeaders);
 
     public static MasterImportResult<T> TryParseAll<T>(MasterSchema schema, SheetTable table, TryParseSheetRow<T> tryParseRow, bool validateHeaders = true)
     {
