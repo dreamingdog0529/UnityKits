@@ -121,7 +121,7 @@ namespace UnityKits.MasterSheet.Unity.Editor
 
             // Reports the actually-running UnityKits.MasterSheet.GoogleSync.dll path/timestamp as a diagnostic,
             // to quickly rule out "still running an old DLL despite the fix" (a real incident hit before).
-            var assemblyLocation = typeof(MasterSheetTemplateGenerator).Assembly.Location;
+            var assemblyLocation = typeof(MasterSheetTemplateGenerator).Assembly.GetLoadedAssemblyPath();
             report.AppendLine($"[diagnostics] UnityKits.MasterSheet.GoogleSync.dll: {assemblyLocation} (last write: {File.GetLastWriteTime(assemblyLocation):yyyy-MM-dd HH:mm:ss})");
 
             var namespaceIndex = 0;
