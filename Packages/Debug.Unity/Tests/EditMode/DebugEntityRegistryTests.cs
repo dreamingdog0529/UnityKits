@@ -14,13 +14,13 @@ namespace UnityKits.Debug.Tests
             using var regB = registry.Register(new FakeEntity("b", "enemy", life: 30, maxLife: 50, status: "alive"));
             using var regA = registry.Register(new FakeEntity("a"));
 
-            var state = DebugEntitySnapshotList.Capture(registry);
+            var snapshotList = DebugEntitySnapshotList.Capture(registry);
 
-            Assert.That(state.Count, Is.EqualTo(2));
-            Assert.That(state.Items[0].Id, Is.EqualTo("a"), "一覧は ID の辞書順で決定的に並ぶこと");
-            Assert.That(state.Items[1].Id, Is.EqualTo("b"));
+            Assert.That(snapshotList.Count, Is.EqualTo(2));
+            Assert.That(snapshotList.Items[0].Id, Is.EqualTo("a"), "一覧は ID の辞書順で決定的に並ぶこと");
+            Assert.That(snapshotList.Items[1].Id, Is.EqualTo("b"));
 
-            var enemy = state.Items[1];
+            var enemy = snapshotList.Items[1];
             Assert.That(enemy.Kind, Is.EqualTo("enemy"));
             Assert.That(enemy.Position!.X, Is.EqualTo(1d));
             Assert.That(enemy.Position.Y, Is.EqualTo(2d));
@@ -29,7 +29,7 @@ namespace UnityKits.Debug.Tests
             Assert.That(enemy.MaxLife, Is.EqualTo(50d));
             Assert.That(enemy.Status, Is.EqualTo("alive"));
 
-            var plain = state.Items[0];
+            var plain = snapshotList.Items[0];
             Assert.That(plain.Life, Is.Null, "概念として持たない項目は null になること");
             Assert.That(plain.MaxLife, Is.Null);
             Assert.That(plain.Status, Is.Null);
@@ -59,9 +59,9 @@ namespace UnityKits.Debug.Tests
             items.Add(new DebugEntitySnapshot("b", "enemy"));
             items[0] = new DebugEntitySnapshot("z", "enemy");
 
-            Assert.That(state.Count, Is.EqualTo(1));
-            Assert.That(state.Items.Count, Is.EqualTo(1));
-            Assert.That(state.Items[0].Id, Is.EqualTo("a"));
+            Assert.That(snapshotList.Count, Is.EqualTo(1));
+            Assert.That(snapshotList.Items.Count, Is.EqualTo(1));
+            Assert.That(snapshotList.Items[0].Id, Is.EqualTo("a"));
         }
 
         [Test]
@@ -99,17 +99,17 @@ namespace UnityKits.Debug.Tests
 
         private sealed class FakeEntity : IDebugEntity
         {
-            private readonly DebugEntitySnapshot _state;
+            private readonly DebugEntitySnapshot _snapshot;
 
-            public FakeEntity(string id, string kind = "ally", double? life = null, double? maxLife = null, string? state = null)
+            public FakeEntity(string id, string kind = "ally", double? life = null, double? maxLife = null, string? status = null)
             {
                 Id = id;
-                _state = new DebugEntitySnapshot(id, kind, new DebugEntityPosition(1, 2, 3), life, maxLife, state);
+                _snapshot = new DebugEntitySnapshot(id, kind, new DebugEntityPosition(1, 2, 3), life, maxLife, status);
             }
 
             public string Id { get; }
 
-            public DebugEntitySnapshot CaptureSnapshot() => _state;
+            public DebugEntitySnapshot CaptureSnapshot() => _snapshot;
         }
     }
 }
