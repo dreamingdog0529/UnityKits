@@ -73,7 +73,7 @@ await navigator.PushAsync(new BuiltinSceneReference("Assets/Scenes/Gameplay.unit
 await navigator.PopAsync();
 ```
 
-Push は現在のシーンの状態を CaptureState で保存してから次のシーンへ移る。Pop は前のシーンを読み込み直し、保存した状態を Mode が Back の入場として渡す。戻り遷移かどうかは SceneEnterContext.IsRestored で読める。Replace は状態を保存せずに現在のシーンと入れ替える。PopAsync は戻り先が無いと例外になり、戻れるかどうかを結果で受け取るなら TryPopAsync を使う。
+Push は現在のシーンの状態を CaptureState で保存してから次のシーンへ移る。Pop は前のシーンを読み込み直し、保存した状態を RestoredState に入れて Mode が Back の入場として渡す。戻り遷移かどうかは SceneEnterContext.IsBackTransition で読める。Replace は状態を保存せずに現在のシーンと入れ替える。PopAsync は戻り先が無いと例外になり、戻れるかどうかを結果で受け取るなら TryPopAsync を使う。
 
 エントリポイントの無いシーンも読み込める。その場合は入場や退場の呼び出しが来ないだけで、遷移自体は成立する。
 

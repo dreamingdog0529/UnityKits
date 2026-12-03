@@ -39,7 +39,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
             Assert.AreEqual(SceneTransitionMode.Back, context.Mode);
             Assert.AreEqual(_sceneB, context.From);
             Assert.AreEqual(42, ((TestState)context.RestoredState).Value);
-            Assert.IsTrue(context.IsRestored);
+            Assert.IsTrue(context.IsBackTransition);
         }
 
         [Test]
@@ -48,7 +48,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
             var context = new SceneEnterContext(_sceneA, SceneTransitionMode.Push, null, null);
 
             Assert.IsNull(context.RestoredState);
-            Assert.IsFalse(context.IsRestored);
+            Assert.IsFalse(context.IsBackTransition);
         }
 
         [Test]

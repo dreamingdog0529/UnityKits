@@ -105,7 +105,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
             var context = _entryA.EnterContexts[^1];
             Assert.AreEqual(SceneTransitionMode.Back, context.Mode);
-            Assert.IsTrue(context.IsRestored);
+            Assert.IsTrue(context.IsBackTransition);
             Assert.AreEqual(42, ((FakeSceneState)context.RestoredState).Value);
         }
 

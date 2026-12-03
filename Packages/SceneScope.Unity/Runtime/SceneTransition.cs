@@ -19,7 +19,7 @@ namespace UnityKits.SceneScope
 
         public SceneReference From { get; }
 
-        public bool IsRestored => Mode is SceneTransitionMode.Back;
+        public bool IsBackTransition => Mode is SceneTransitionMode.Back;
 
         public object RestoredState { get; }
 
