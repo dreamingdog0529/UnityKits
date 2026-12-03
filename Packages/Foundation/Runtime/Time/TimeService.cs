@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using R3;
+using UnityKits.Foundation.Channels;
 
 namespace UnityKits.Foundation.Time
 {
@@ -81,46 +82,28 @@ namespace UnityKits.Foundation.Time
             return state;
         }
 
-        private sealed class ChannelState : ITimeChannelState, IDisposable
+        private sealed class ChannelState : ChannelStateBase, ITimeChannelState
         {
-            private readonly List<IDisposable> _subscriptions = new();
-            private readonly ReactiveProperty<float> _scale = new(1f);
-            private readonly ReactiveProperty<bool> _isPaused = new(false);
-            private readonly ReactiveProperty<float> _effectiveScale;
-            private readonly ReactiveProperty<bool> _isEffectivelyPaused;
             private readonly ReactiveProperty<float> _deltaTime = new(0f);
             private readonly ReactiveProperty<float> _elapsedTime = new(0f);
 
             public ChannelState(ITimeChannel channel, ChannelState parentState)
+                : base(parentState)
             {
                 Channel = channel;
-                ParentState = parentState;
-
-                _effectiveScale = new ReactiveProperty<float>(ComputeEffectiveScale());
-                _isEffectivelyPaused = new ReactiveProperty<bool>(ComputeEffectivelyPaused());
-                _subscriptions.Add(_scale.Subscribe(_ => RefreshEffectiveScale()));
-                _subscriptions.Add(_isPaused.Subscribe(_ => RefreshEffectiveScale()));
-                _subscriptions.Add(_isPaused.Subscribe(_ => RefreshEffectivelyPaused()));
-                if (parentState != null)
-                {
-                    _subscriptions.Add(parentState.EffectiveScale.Subscribe(_ => RefreshEffectiveScale()));
-                    _subscriptions.Add(parentState.IsEffectivelyPaused.Subscribe(_ => RefreshEffectivelyPaused()));
-                }
             }
 
             public ITimeChannel Channel { get; }
 
             public ITimeChannel Parent => Channel.Parent;
 
-            public ChannelState ParentState { get; }
+            public ReadOnlyReactiveProperty<float> Scale => Amount;
 
-            public ReadOnlyReactiveProperty<float> Scale => _scale;
+            public ReadOnlyReactiveProperty<float> EffectiveScale => EffectiveAmount;
 
-            public ReadOnlyReactiveProperty<float> EffectiveScale => _effectiveScale;
+            public ReadOnlyReactiveProperty<bool> IsPaused => IsBlocked;
 
-            public ReadOnlyReactiveProperty<bool> IsPaused => _isPaused;
-
-            public ReadOnlyReactiveProperty<bool> IsEffectivelyPaused => _isEffectivelyPaused;
+            public ReadOnlyReactiveProperty<bool> IsEffectivelyPaused => IsEffectivelyBlocked;
 
             public ReadOnlyReactiveProperty<float> DeltaTime => _deltaTime;
 
@@ -129,14 +112,14 @@ namespace UnityKits.Foundation.Time
             public void SetScale(float scale)
             {
                 ValidateTimeValue(scale, nameof(scale));
-                _scale.Value = scale;
+                SetAmount(scale);
             }
 
-            public void SetPaused(bool paused) => _isPaused.Value = paused;
+            public void SetPaused(bool paused) => SetBlocked(paused);
 
             public void Advance(float unscaledDeltaTime, bool globallyPaused)
             {
-                var delta = globallyPaused ? 0f : unscaledDeltaTime * _effectiveScale.CurrentValue;
+                var delta = globallyPaused ? 0f : unscaledDeltaTime * EffectiveScale.CurrentValue;
                 _deltaTime.Value = delta;
                 _elapsedTime.Value += delta;
             }
@@ -144,9 +127,9 @@ namespace UnityKits.Foundation.Time
             public void Step(float deltaTime)
             {
                 var product = 1f;
-                for (var state = this; state != null; state = state.ParentState)
+                for (var state = this; state != null; state = state.ParentState as ChannelState)
                 {
-                    product *= state._scale.CurrentValue;
+                    product *= state.Amount.CurrentValue;
                 }
 
                 var delta = deltaTime * product;
@@ -154,29 +137,18 @@ namespace UnityKits.Foundation.Time
                 _elapsedTime.Value += delta;
             }
 
-            public void Dispose()
+            public override void Dispose()
             {
-                foreach (var subscription in _subscriptions)
-                    subscription.Dispose();
-                _scale.Dispose();
-                _isPaused.Dispose();
-                _effectiveScale.Dispose();
-                _isEffectivelyPaused.Dispose();
                 _deltaTime.Dispose();
                 _elapsedTime.Dispose();
+                base.Dispose();
             }
 
-            private float ComputeEffectiveScale()
+            protected override float ValidateAmount(float amount)
             {
-                var own = _isPaused.CurrentValue ? 0f : _scale.CurrentValue;
-                return ParentState == null ? own : own * ParentState.EffectiveScale.CurrentValue;
+                ValidateTimeValue(amount, nameof(amount));
+                return amount;
             }
-
-            private void RefreshEffectiveScale() => _effectiveScale.Value = ComputeEffectiveScale();
-
-            private bool ComputeEffectivelyPaused() => _isPaused.CurrentValue || (ParentState != null && ParentState.IsEffectivelyPaused.CurrentValue);
-
-            private void RefreshEffectivelyPaused() => _isEffectivelyPaused.Value = ComputeEffectivelyPaused();
         }
     }
 }

@@ -1,20 +1,15 @@
 using System;
 using R3;
+using UnityKits.Foundation.Channels;
 
 namespace UnityKits.Foundation.Time
 {
     // チャンネル定義の入れ子の型が継承する操作対象。Time へ結び付くと操作できるようになる
-    public abstract class TimeChannelNode : ITimeChannel
+    public abstract class TimeChannelNode : ChannelNodeBase, ITimeChannel
     {
-        private string _name;
-        private string _path;
         private ITimeChannelState _state;
 
-        public string Name => _name ?? GetType().Name;
-
-        public string Path => _path ?? Name;
-
-        public ITimeChannel Parent { get; private set; }
+        ITimeChannel ITimeChannel.Parent => (ITimeChannel)Parent;
 
         public ITimeChannelState State => _state ?? throw new InvalidOperationException($"チャンネル '{Path}' は Time へ結び付いていません");
 
@@ -37,15 +32,6 @@ namespace UnityKits.Foundation.Time
         public void SetPaused(bool paused) => State.SetPaused(paused);
 
         public void SetScale(float scale) => State.SetScale(scale);
-
-        internal bool IsBound => _state != null;
-
-        internal void BindIdentity(string name, string path, ITimeChannel parent)
-        {
-            _name = name;
-            _path = path;
-            Parent = parent;
-        }
 
         internal void BindState(ITimeChannelState state) => _state = state;
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using R3;
+using UnityKits.Foundation.Channels;
 
 namespace UnityKits.Foundation.Time
 {
@@ -23,7 +24,7 @@ namespace UnityKits.Foundation.Time
             _service = service ?? throw new ArgumentNullException(nameof(service));
             _ownsService = ownsService;
             Channels = new TChannels();
-            _allChannels = TimeChannelTree.Bind(Channels, _service);
+            _allChannels = ChannelTree.Bind<TimeChannelNode>(Channels, node => node.BindState(_service.GetChannel(node)));
         }
 
         public TChannels Channels { get; }
@@ -34,21 +35,7 @@ namespace UnityKits.Foundation.Time
 
         public ReadOnlyReactiveProperty<bool> IsGloballyPaused => _service.IsGloballyPaused;
 
-        // 逆引きはドット区切りの完全パスで引く。入れ子では葉の名前が重なり得るため、葉の名前だけでは引けない
-        public bool TryFind(string path, out TimeChannelNode channel)
-        {
-            foreach (var candidate in _allChannels)
-            {
-                if (string.Equals(candidate.Path, path, StringComparison.OrdinalIgnoreCase))
-                {
-                    channel = candidate;
-                    return true;
-                }
-            }
-
-            channel = null;
-            return false;
-        }
+        public bool TryFind(string path, out TimeChannelNode channel) => ChannelTree.TryFind(_allChannels, path, out channel);
 
         public void PauseAll() => _service.PauseAll();
 

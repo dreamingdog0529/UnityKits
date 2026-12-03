@@ -1,12 +1,14 @@
+using UnityKits.Foundation.Channels;
+
 namespace UnityKits.Foundation.Time
 {
     // チャンネルの共通契約。Time 側はこれだけを受け取る
-    public interface ITimeChannel
+    public interface ITimeChannel : IChannel
     {
-        string Name { get; }
+        new string Name { get; }
 
-        string Path { get; }
+        new string Path { get; }
 
-        ITimeChannel Parent { get; }
+        new ITimeChannel Parent { get; }
     }
 }
