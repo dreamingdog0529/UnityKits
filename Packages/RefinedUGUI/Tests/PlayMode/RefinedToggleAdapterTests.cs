@@ -21,29 +21,29 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [Test]
-        public void IsOnState_EmitsCurrentValueThenPerStateChange()
+        public void IsOn_EmitsCurrentValueThenPerStateChange()
         {
             var toggle = CreateToggle();
             var states = new List<bool>();
-            using var subscription = toggle.IsOnState.Subscribe(states.Add);
+            using var subscription = toggle.IsOn.Subscribe(states.Add);
 
-            toggle.IsOn = true;
-            toggle.IsOn = true;
-            toggle.IsOn = false;
+            toggle.SetIsOn(true);
+            toggle.SetIsOn(true);
+            toggle.SetIsOn(false);
 
             Assert.AreEqual(new[] { false, true, false }, states);
         }
 
         [Test]
-        public void IsOnState_Disposed_StopsEmitting()
+        public void IsOn_Disposed_StopsEmitting()
         {
             var toggle = CreateToggle();
             var states = new List<bool>();
-            var subscription = toggle.IsOnState.Subscribe(states.Add);
+            var subscription = toggle.IsOn.Subscribe(states.Add);
 
-            toggle.IsOn = true;
+            toggle.SetIsOn(true);
             subscription.Dispose();
-            toggle.IsOn = false;
+            toggle.SetIsOn(false);
 
             Assert.AreEqual(new[] { false, true }, states);
         }
@@ -55,7 +55,7 @@ namespace UnityKits.RefinedUGUI.Tests
             var first = CreateGroupedToggle(group);
             var second = CreateGroupedToggle(group);
             var selections = new List<RefinedToggle>();
-            using var subscription = group.SelectedToggleState.Subscribe(selections.Add);
+            using var subscription = group.SelectedToggle.Subscribe(selections.Add);
 
             group.Select(first);
             group.Select(second);

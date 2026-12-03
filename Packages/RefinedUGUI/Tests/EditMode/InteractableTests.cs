@@ -26,8 +26,8 @@ namespace UnityKits.RefinedUGUI.Tests
             var interactable = CreateInteractable();
 
             Assert.IsTrue(interactable.IsInteractable);
-            Assert.IsTrue(interactable.IsInteractableInHierarchy);
-            Assert.IsFalse(interactable.IsInputBlockedInHierarchy);
+            Assert.IsTrue(interactable.IsInteractableInHierarchy.CurrentValue);
+            Assert.IsFalse(interactable.IsInputBlockedInHierarchy.CurrentValue);
             Assert.IsEmpty(interactable.Notifications);
         }
 
@@ -54,7 +54,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             interactable.InvokeAwake();
 
-            Assert.IsFalse(interactable.IsInteractableInHierarchy);
+            Assert.IsFalse(interactable.IsInteractableInHierarchy.CurrentValue);
             Assert.AreEqual(new[] { false }, interactable.Notifications);
         }
 
@@ -69,7 +69,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             interactable.InvokeAwake();
 
-            Assert.IsFalse(interactable.IsInteractableInHierarchy);
+            Assert.IsFalse(interactable.IsInteractableInHierarchy.CurrentValue);
             Assert.AreEqual(new[] { false }, interactable.Notifications);
         }
 
@@ -80,11 +80,11 @@ namespace UnityKits.RefinedUGUI.Tests
             var group = parent.GetComponent<RefinedGroup>();
             var interactable = CreateInteractable(parent.transform);
             interactable.InvokeAwake();
-            Assert.IsFalse(interactable.IsInteractableInHierarchy);
+            Assert.IsFalse(interactable.IsInteractableInHierarchy.CurrentValue);
 
             group.Interactable = true;
 
-            Assert.IsTrue(interactable.IsInteractableInHierarchy);
+            Assert.IsTrue(interactable.IsInteractableInHierarchy.CurrentValue);
             Assert.AreEqual(new[] { false, true }, interactable.Notifications);
         }
 
@@ -98,7 +98,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             interactable.InvokeAwake();
 
-            Assert.IsTrue(interactable.IsInteractableInHierarchy);
+            Assert.IsTrue(interactable.IsInteractableInHierarchy.CurrentValue);
             Assert.IsEmpty(interactable.Notifications);
         }
 
@@ -111,7 +111,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             interactable.InvokeAwake();
 
-            Assert.IsTrue(interactable.IsInteractableInHierarchy);
+            Assert.IsTrue(interactable.IsInteractableInHierarchy.CurrentValue);
             Assert.IsEmpty(interactable.Notifications);
         }
 
@@ -149,7 +149,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             interactable.InvokeAwake();
 
-            Assert.IsFalse(interactable.IsInteractableInHierarchy);
+            Assert.IsFalse(interactable.IsInteractableInHierarchy.CurrentValue);
             Assert.AreEqual(new[] { false }, interactable.Notifications);
         }
 
@@ -161,8 +161,8 @@ namespace UnityKits.RefinedUGUI.Tests
 
             interactable.InvokeAwake();
 
-            Assert.IsTrue(interactable.IsInputBlockedInHierarchy);
-            Assert.IsTrue(interactable.IsInteractableInHierarchy);
+            Assert.IsTrue(interactable.IsInputBlockedInHierarchy.CurrentValue);
+            Assert.IsTrue(interactable.IsInteractableInHierarchy.CurrentValue);
             Assert.IsEmpty(interactable.Notifications);
             Assert.AreEqual(new[] { true }, interactable.BlockedNotifications);
         }
@@ -176,10 +176,10 @@ namespace UnityKits.RefinedUGUI.Tests
             interactable.InvokeAwake();
 
             group.BlocksRaycasts = false;
-            Assert.IsTrue(interactable.IsInputBlockedInHierarchy);
+            Assert.IsTrue(interactable.IsInputBlockedInHierarchy.CurrentValue);
 
             group.BlocksRaycasts = true;
-            Assert.IsFalse(interactable.IsInputBlockedInHierarchy);
+            Assert.IsFalse(interactable.IsInputBlockedInHierarchy.CurrentValue);
 
             Assert.AreEqual(new[] { true, false }, interactable.BlockedNotifications);
             Assert.IsEmpty(interactable.Notifications);
@@ -194,7 +194,7 @@ namespace UnityKits.RefinedUGUI.Tests
             interactable.InvokeAwake();
 
             var seen = new List<bool>();
-            using var subscription = interactable.IsInputBlockedInHierarchyState.Subscribe(seen.Add);
+            using var subscription = interactable.IsInputBlockedInHierarchy.Subscribe(seen.Add);
 
             Assert.AreEqual(new[] { false }, seen);
 
@@ -216,7 +216,7 @@ namespace UnityKits.RefinedUGUI.Tests
             interactable.InvokeAwake();
 
             var seen = new List<bool>();
-            using var subscription = interactable.IsInputBlockedInHierarchyState.Subscribe(seen.Add);
+            using var subscription = interactable.IsInputBlockedInHierarchy.Subscribe(seen.Add);
 
             Assert.AreEqual(new[] { true }, seen);
         }
@@ -231,7 +231,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             interactable.InvokeAwake();
 
-            Assert.IsFalse(interactable.IsInputBlockedInHierarchy);
+            Assert.IsFalse(interactable.IsInputBlockedInHierarchy.CurrentValue);
             Assert.IsEmpty(interactable.BlockedNotifications);
         }
 

@@ -35,7 +35,7 @@ namespace UnityKits.RefinedUGUI.SignalRouter
             }
 
             FieldValue? value = null;
-            var selected = _target.SelectedToggle;
+            var selected = _target.SelectedToggle.CurrentValue;
             if (selected != null)
             {
                 var selectedId = _idOf(selected);

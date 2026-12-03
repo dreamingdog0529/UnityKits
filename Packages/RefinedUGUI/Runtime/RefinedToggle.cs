@@ -14,34 +14,30 @@ namespace UnityKits.RefinedUGUI
 
         private readonly ReactiveProperty<bool> _isOnState = new(false);
 
-        public ReadOnlyReactiveProperty<bool> IsOnState => _isOnState;
+        public ReadOnlyReactiveProperty<bool> IsOn => _isOnState;
 
-        public bool IsOn
+        public void SetIsOn(bool value)
         {
-            get => _isOn;
-            set
+            if (_isOn == value)
+                return;
+
+            if (_group == null)
             {
-                if (_isOn == value)
-                    return;
+                ApplyIsOn(value);
+                return;
+            }
 
-                if (_group == null)
-                {
-                    ApplyIsOn(value);
-                    return;
-                }
-
-                if (value)
-                {
-                    _group.Select(this);
-                }
-                else if (_group.SelectedToggle == this)
-                {
-                    _group.ClearSelection();
-                }
-                else
-                {
-                    ApplyIsOn(false);
-                }
+            if (value)
+            {
+                _group.Select(this);
+            }
+            else if (_group.SelectedToggle.CurrentValue == this)
+            {
+                _group.ClearSelection();
+            }
+            else
+            {
+                ApplyIsOn(false);
             }
         }
 
@@ -87,11 +83,11 @@ namespace UnityKits.RefinedUGUI
 
             if (_group == null)
             {
-                IsOn = !_isOn;
+                SetIsOn(!_isOn);
                 return;
             }
 
-            if (_group.SelectedToggle == this)
+            if (_group.SelectedToggle.CurrentValue == this)
             {
                 _group.ClearSelection();
             }

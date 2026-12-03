@@ -17,7 +17,7 @@ namespace UnityKits.RefinedUGUI.SignalRouter
 
         internal Pressable Target => _target;
 
-        internal bool AcceptsInput => _target.IsInteractableInHierarchy && !_target.IsInputBlockedInHierarchy;
+        internal bool AcceptsInput => _target.IsInteractableInHierarchy.CurrentValue && !_target.IsInputBlockedInHierarchy.CurrentValue;
 
         public override ControlDescriptor Describe()
         {

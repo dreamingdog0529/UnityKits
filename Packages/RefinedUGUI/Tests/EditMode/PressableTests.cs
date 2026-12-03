@@ -122,7 +122,7 @@ namespace UnityKits.RefinedUGUI.Tests
         public void InteractableStateChanged_FiresOnToggle()
         {
             var states = new List<bool>();
-            _pressable.IsInteractableInHierarchyState.Skip(1).Subscribe(states.Add);
+            _pressable.IsInteractableInHierarchy.Skip(1).Subscribe(states.Add);
 
             _pressable.IsInteractable = false;
             _pressable.IsInteractable = true;

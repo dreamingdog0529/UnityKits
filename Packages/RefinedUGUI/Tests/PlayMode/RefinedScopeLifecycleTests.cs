@@ -118,7 +118,7 @@ namespace UnityKits.RefinedUGUI.Tests
             var button = buttonObject.AddComponent<RefinedButton>();
             yield return null;
 
-            Assert.IsTrue(button.IsInteractableInHierarchy);
+            Assert.IsTrue(button.IsInteractableInHierarchy.CurrentValue);
 
             var groupObject = new GameObject("Group");
             var group = groupObject.AddComponent<RefinedGroup>();
@@ -127,7 +127,7 @@ namespace UnityKits.RefinedUGUI.Tests
             wrapper.transform.SetParent(groupObject.transform);
             yield return null;
 
-            Assert.IsFalse(button.IsInteractableInHierarchy);
+            Assert.IsFalse(button.IsInteractableInHierarchy.CurrentValue);
             Assert.IsTrue(structure.Members.Contains(group));
         }
 

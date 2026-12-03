@@ -84,7 +84,7 @@ namespace UnityKits.RefinedUGUI.Tests
             var middle = CreatePressableUnder(group, "Middle", new Vector3(1f, 0f, 0f));
             var right = CreatePressable("Right", new Vector3(2f, 0f, 0f));
             group.BlocksRaycasts = false;
-            Assert.IsTrue(middle.IsInputBlockedInHierarchy);
+            Assert.IsTrue(middle.IsInputBlockedInHierarchy.CurrentValue);
             yield return null;
 
             Select(left);

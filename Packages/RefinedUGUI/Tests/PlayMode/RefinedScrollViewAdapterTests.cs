@@ -25,11 +25,11 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var view = CreateScrollView();
             var positions = new List<Vector2>();
-            using var subscription = view.NormalizedPositionState.Subscribe(positions.Add);
+            using var subscription = view.NormalizedPosition.Subscribe(positions.Add);
 
-            view.NormalizedPosition = new Vector2(0f, 0.5f);
-            view.NormalizedPosition = new Vector2(0f, 0.5f);
-            view.NormalizedPosition = new Vector2(0f, 0.25f);
+            view.SetNormalizedPosition(new Vector2(0f, 0.5f));
+            view.SetNormalizedPosition(new Vector2(0f, 0.5f));
+            view.SetNormalizedPosition(new Vector2(0f, 0.25f));
 
             Assert.AreEqual(new[] { new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(0f, 0.25f) }, positions);
         }
@@ -39,39 +39,39 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var view = CreateScrollView();
             var positions = new List<Vector2>();
-            var subscription = view.NormalizedPositionState.Subscribe(positions.Add);
+            var subscription = view.NormalizedPosition.Subscribe(positions.Add);
 
-            view.NormalizedPosition = new Vector2(0f, 0.5f);
+            view.SetNormalizedPosition(new Vector2(0f, 0.5f));
             subscription.Dispose();
-            view.NormalizedPosition = new Vector2(0f, 0.25f);
+            view.SetNormalizedPosition(new Vector2(0f, 0.25f));
 
             Assert.AreEqual(new[] { new Vector2(0f, 1f), new Vector2(0f, 0.5f) }, positions);
         }
 
         [Test]
-        public void ScrollbarValueState_EmitsCurrentValueThenPerValueChange()
+        public void ScrollbarValue_EmitsCurrentValueThenPerValueChange()
         {
             var bar = CreateScrollbar();
             var values = new List<float>();
-            using var subscription = bar.ValueState.Subscribe(values.Add);
+            using var subscription = bar.Value.Subscribe(values.Add);
 
-            bar.Value = 0.5f;
-            bar.Value = 0.5f;
-            bar.Value = 0.25f;
+            bar.SetValue(0.5f);
+            bar.SetValue(0.5f);
+            bar.SetValue(0.25f);
 
             Assert.AreEqual(new[] { 0f, 0.5f, 0.25f }, values);
         }
 
         [Test]
-        public void ScrollbarValueState_Disposed_StopsEmitting()
+        public void ScrollbarValue_Disposed_StopsEmitting()
         {
             var bar = CreateScrollbar();
             var values = new List<float>();
-            var subscription = bar.ValueState.Subscribe(values.Add);
+            var subscription = bar.Value.Subscribe(values.Add);
 
-            bar.Value = 0.5f;
+            bar.SetValue(0.5f);
             subscription.Dispose();
-            bar.Value = 0.75f;
+            bar.SetValue(0.75f);
 
             Assert.AreEqual(new[] { 0f, 0.5f }, values);
         }

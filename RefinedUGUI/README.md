@@ -16,21 +16,23 @@ Unity 側は UPM で入れる。
 
 ## コンポーネント
 
-- Interactable — 操作可否の土台。階層で合成した操作可否を IsInteractableInHierarchyState、入力遮断を IsInputBlockedInHierarchyState で出す
+- Interactable — 操作可否の土台。階層で合成した操作可否を IsInteractableInHierarchy、入力遮断を IsInputBlockedInHierarchy で出す
 - Pressable — 押下の土台。Pressed、Released、Clicked、Entered、Exited、FocusChanged、Cancelled を持ち、PerformClick でプログラムからクリックできる。フォーカスの移動は FocusNavigation で指定する
 - RefinedButton — ボタン
-- RefinedToggle / RefinedToggleGroup — トグルと、その排他グループ。選択は SelectedToggleState で出し、AllowEmptySelection が空の選択を許すかを決める
-- RefinedSlider / RefinedScrollbar — スライダーとスクロールバー。値は ValueState で出す
-- RefinedScrollView — スクロールビュー。正規化位置は NormalizedPositionState で出し、動き方は ScrollMovementType で選ぶ
+- RefinedToggle / RefinedToggleGroup — トグルと、その排他グループ。選択は SelectedToggle で出し、AllowEmptySelection が空の選択を許すかを決める
+- RefinedSlider / RefinedScrollbar — スライダーとスクロールバー。値は Value で出す
+- RefinedScrollView — スクロールビュー。正規化位置は NormalizedPosition で出し、動き方は ScrollMovementType で選ぶ
 - RefinedGroup — 階層の状態合成。不透明度と操作可否とレイキャスト可否を子へ効かせる
 - PressableAnimatorDriver — Pressable の状態を Animator へ渡す
 - PressableUniTaskExtensions — 押下やクリックやフォーカス変化を UniTask で待つ拡張
+
+状態の公開は読み取り専用の ReactiveProperty 1系統だけで、現在の値は CurrentValue で読み、変更は購読で受け取る。値の書き込みは SetValue や SetIsOn や SetNormalizedPosition で行う。
 
 購読は通常の R3 の形で行う。
 
 ```csharp
 button.Clicked.Subscribe(_ => OnClicked());
-toggle.IsOnState.Subscribe(isOn => Apply(isOn));
+toggle.IsOn.Subscribe(isOn => Apply(isOn));
 ```
 
 待つ形では UniTask の拡張を使う。

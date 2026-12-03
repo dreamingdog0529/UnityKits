@@ -18,17 +18,17 @@ namespace UnityKits.RefinedUGUI.Tests
             var toggle = toggleObject.AddComponent<RefinedToggle>();
             toggle.Group = group;
             var selections = new List<RefinedToggle>();
-            group.SelectedToggleState.Skip(1).Subscribe(selections.Add);
+            group.SelectedToggle.Skip(1).Subscribe(selections.Add);
 
             yield return null;
 
             group.Select(toggle);
-            Assert.AreSame(toggle, group.SelectedToggle);
+            Assert.AreSame(toggle, group.SelectedToggle.CurrentValue);
 
             Object.Destroy(toggleObject);
             yield return null;
 
-            Assert.IsNull(group.SelectedToggle);
+            Assert.IsNull(group.SelectedToggle.CurrentValue);
             Assert.IsEmpty(group.Members);
             Assert.AreEqual(2, selections.Count);
             Assert.IsNull(selections[1]);
@@ -55,7 +55,7 @@ namespace UnityKits.RefinedUGUI.Tests
             Object.Destroy(otherObject);
             yield return null;
 
-            Assert.AreSame(selected, group.SelectedToggle);
+            Assert.AreSame(selected, group.SelectedToggle.CurrentValue);
             Assert.AreEqual(new[] { selected }, group.Members);
 
             Object.Destroy(selectedObject);

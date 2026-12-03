@@ -28,7 +28,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             Assert.AreEqual(0f, slider.MinValue);
             Assert.AreEqual(1f, slider.MaxValue);
-            Assert.AreEqual(0f, slider.Value);
+            Assert.AreEqual(0f, slider.Value.CurrentValue);
             Assert.AreEqual(0f, slider.NormalizedValue);
             Assert.IsFalse(slider.WholeNumbers);
             Assert.AreEqual(SliderDirection.LeftToRight, slider.Direction);
@@ -42,12 +42,12 @@ namespace UnityKits.RefinedUGUI.Tests
             var slider = CreateSlider();
             var values = RecordValues(slider);
 
-            slider.Value = 0.5f;
-            slider.Value = 0.5f;
-            slider.Value = 2f;
-            slider.Value = -1f;
+            slider.SetValue(0.5f);
+            slider.SetValue(0.5f);
+            slider.SetValue(2f);
+            slider.SetValue(-1f);
 
-            Assert.AreEqual(0f, slider.Value);
+            Assert.AreEqual(0f, slider.Value.CurrentValue);
             Assert.AreEqual(new[] { 0.5f, 1f, 0f }, values);
         }
 
@@ -60,10 +60,10 @@ namespace UnityKits.RefinedUGUI.Tests
             slider.WholeNumbers = true;
             var values = RecordValues(slider);
 
-            slider.Value = 3.6f;
-            slider.Value = 3.4f;
+            slider.SetValue(3.6f);
+            slider.SetValue(3.4f);
 
-            Assert.AreEqual(3f, slider.Value);
+            Assert.AreEqual(3f, slider.Value.CurrentValue);
             Assert.AreEqual(new[] { 4f, 3f }, values);
         }
 
@@ -74,11 +74,11 @@ namespace UnityKits.RefinedUGUI.Tests
             slider.MinValue = 10f;
             slider.MaxValue = 20f;
 
-            slider.Value = 15f;
+            slider.SetValue(15f);
             Assert.AreEqual(0.5f, slider.NormalizedValue, 0.0001f);
 
-            slider.NormalizedValue = 0.25f;
-            Assert.AreEqual(12.5f, slider.Value, 0.0001f);
+            slider.SetNormalizedValue(0.25f);
+            Assert.AreEqual(12.5f, slider.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
@@ -95,12 +95,12 @@ namespace UnityKits.RefinedUGUI.Tests
         public void MaxValueSetter_ReclampsTheValueAndNotifies()
         {
             var slider = CreateSlider();
-            slider.Value = 0.8f;
+            slider.SetValue(0.8f);
             var values = RecordValues(slider);
 
             slider.MaxValue = 0.5f;
 
-            Assert.AreEqual(0.5f, slider.Value);
+            Assert.AreEqual(0.5f, slider.Value.CurrentValue);
             Assert.AreEqual(new[] { 0.5f }, values);
         }
 
@@ -108,12 +108,12 @@ namespace UnityKits.RefinedUGUI.Tests
         public void MinValueSetter_ReclampsTheValueAndNotifies()
         {
             var slider = CreateSlider();
-            slider.Value = 0.2f;
+            slider.SetValue(0.2f);
             var values = RecordValues(slider);
 
             slider.MinValue = 0.4f;
 
-            Assert.AreEqual(0.4f, slider.Value);
+            Assert.AreEqual(0.4f, slider.Value.CurrentValue);
             Assert.AreEqual(new[] { 0.4f }, values);
         }
 
@@ -123,12 +123,12 @@ namespace UnityKits.RefinedUGUI.Tests
             var slider = CreateSlider();
             slider.MinValue = 0f;
             slider.MaxValue = 10f;
-            slider.Value = 3.6f;
+            slider.SetValue(3.6f);
             var values = RecordValues(slider);
 
             slider.WholeNumbers = true;
 
-            Assert.AreEqual(4f, slider.Value);
+            Assert.AreEqual(4f, slider.Value.CurrentValue);
             Assert.AreEqual(new[] { 4f }, values);
         }
 
@@ -140,7 +140,7 @@ namespace UnityKits.RefinedUGUI.Tests
             PointerDown(slider, 50f, 0f);
 
             Assert.IsTrue(slider.IsPressing);
-            Assert.AreEqual(0.75f, slider.Value, 0.0001f);
+            Assert.AreEqual(0.75f, slider.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
@@ -148,13 +148,13 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var slider = CreateSlider();
             PointerDown(slider, -100f, 0f);
-            Assert.AreEqual(0f, slider.Value, 0.0001f);
+            Assert.AreEqual(0f, slider.Value.CurrentValue, 0.0001f);
 
             Drag(slider, 0f, 0f);
-            Assert.AreEqual(0.5f, slider.Value, 0.0001f);
+            Assert.AreEqual(0.5f, slider.Value.CurrentValue, 0.0001f);
 
             Drag(slider, 300f, 0f);
-            Assert.AreEqual(1f, slider.Value, 0.0001f);
+            Assert.AreEqual(1f, slider.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
@@ -162,17 +162,17 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var slider = CreateSlider();
             slider.HandleRect = CreateChildRect(slider.transform, "Handle", new Vector2(20f, 20f));
-            slider.Value = 0.5f;
+            slider.SetValue(0.5f);
             var values = RecordValues(slider);
 
             PointerDown(slider, 5f, 0f);
 
-            Assert.AreEqual(0.5f, slider.Value, 0.0001f);
+            Assert.AreEqual(0.5f, slider.Value.CurrentValue, 0.0001f);
             Assert.IsEmpty(values);
 
             Drag(slider, 55f, 0f);
 
-            Assert.AreEqual(0.75f, slider.Value, 0.0001f);
+            Assert.AreEqual(0.75f, slider.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
@@ -183,7 +183,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             PointerDown(slider, 0f, 50f);
 
-            Assert.AreEqual(0.75f, slider.Value, 0.0001f);
+            Assert.AreEqual(0.75f, slider.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
@@ -194,7 +194,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             PointerDown(slider, 50f, 0f);
 
-            Assert.AreEqual(0.25f, slider.Value, 0.0001f);
+            Assert.AreEqual(0.25f, slider.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
@@ -207,7 +207,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             PointerDown(slider, 48f, 0f);
 
-            Assert.AreEqual(7f, slider.Value);
+            Assert.AreEqual(7f, slider.Value.CurrentValue);
         }
 
         [Test]
@@ -220,7 +220,7 @@ namespace UnityKits.RefinedUGUI.Tests
             Drag(slider, 100f, 0f);
 
             Assert.IsFalse(slider.IsPressing);
-            Assert.AreEqual(0f, slider.Value);
+            Assert.AreEqual(0f, slider.Value.CurrentValue);
         }
 
         [Test]
@@ -232,7 +232,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             PointerDown(slider, 50f, 0f);
 
-            Assert.AreEqual(0f, slider.Value);
+            Assert.AreEqual(0f, slider.Value.CurrentValue);
         }
 
         [Test]
@@ -241,18 +241,18 @@ namespace UnityKits.RefinedUGUI.Tests
             var group = CreateRefinedGroupParent();
             var slider = CreateSlider(new Vector2(200f, 20f), group.transform);
             PointerDown(slider, 0f, 0f);
-            Assert.AreEqual(0.5f, slider.Value, 0.0001f);
+            Assert.AreEqual(0.5f, slider.Value.CurrentValue, 0.0001f);
             Assert.IsTrue(slider.IsPressing);
 
             group.BlocksRaycasts = false;
 
             Assert.IsFalse(slider.IsPressing);
             Drag(slider, 100f, 0f);
-            Assert.AreEqual(0.5f, slider.Value, 0.0001f);
+            Assert.AreEqual(0.5f, slider.Value.CurrentValue, 0.0001f);
 
             group.BlocksRaycasts = true;
             Drag(slider, 100f, 0f);
-            Assert.AreEqual(0.5f, slider.Value, 0.0001f);
+            Assert.AreEqual(0.5f, slider.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
@@ -265,7 +265,7 @@ namespace UnityKits.RefinedUGUI.Tests
             slider.PerformClick();
 
             Assert.AreEqual(1, clicks);
-            Assert.AreEqual(0f, slider.Value);
+            Assert.AreEqual(0f, slider.Value.CurrentValue);
         }
 
         [Test]
@@ -279,19 +279,19 @@ namespace UnityKits.RefinedUGUI.Tests
             Move(slider, MoveDirection.Right);
             Move(slider, MoveDirection.Left);
 
-            Assert.AreEqual(1f, slider.Value, 0.0001f);
+            Assert.AreEqual(1f, slider.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
         public void MoveUpAndDown_Horizontal_LeavesTheValueAlone()
         {
             var slider = CreateSlider();
-            slider.Value = 0.5f;
+            slider.SetValue(0.5f);
 
             Move(slider, MoveDirection.Up);
             Move(slider, MoveDirection.Down);
 
-            Assert.AreEqual(0.5f, slider.Value);
+            Assert.AreEqual(0.5f, slider.Value.CurrentValue);
         }
 
         [Test]
@@ -304,7 +304,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             Move(slider, MoveDirection.Right);
 
-            Assert.AreEqual(1f, slider.Value);
+            Assert.AreEqual(1f, slider.Value.CurrentValue);
         }
 
         [Test]
@@ -314,11 +314,11 @@ namespace UnityKits.RefinedUGUI.Tests
             slider.MinValue = 0f;
             slider.MaxValue = 10f;
             slider.Direction = SliderDirection.RightToLeft;
-            slider.Value = 5f;
+            slider.SetValue(5f);
 
             Move(slider, MoveDirection.Right);
 
-            Assert.AreEqual(4f, slider.Value, 0.0001f);
+            Assert.AreEqual(4f, slider.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
@@ -328,13 +328,13 @@ namespace UnityKits.RefinedUGUI.Tests
             slider.MinValue = 0f;
             slider.MaxValue = 10f;
             slider.Direction = SliderDirection.BottomToTop;
-            slider.Value = 5f;
+            slider.SetValue(5f);
 
             Move(slider, MoveDirection.Up);
-            Assert.AreEqual(6f, slider.Value, 0.0001f);
+            Assert.AreEqual(6f, slider.Value.CurrentValue, 0.0001f);
 
             Move(slider, MoveDirection.Down);
-            Assert.AreEqual(5f, slider.Value, 0.0001f);
+            Assert.AreEqual(5f, slider.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
@@ -344,23 +344,23 @@ namespace UnityKits.RefinedUGUI.Tests
             slider.MinValue = 0f;
             slider.MaxValue = 10f;
             slider.Direction = SliderDirection.TopToBottom;
-            slider.Value = 5f;
+            slider.SetValue(5f);
 
             Move(slider, MoveDirection.Up);
 
-            Assert.AreEqual(4f, slider.Value, 0.0001f);
+            Assert.AreEqual(4f, slider.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
         public void Move_AtTheMaximum_StaysAndDoesNotNotify()
         {
             var slider = CreateSlider();
-            slider.Value = 1f;
+            slider.SetValue(1f);
             var values = RecordValues(slider);
 
             Move(slider, MoveDirection.Right);
 
-            Assert.AreEqual(1f, slider.Value);
+            Assert.AreEqual(1f, slider.Value.CurrentValue);
             Assert.IsEmpty(values);
         }
 
@@ -372,7 +372,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             Move(slider, MoveDirection.Right);
 
-            Assert.AreEqual(0f, slider.Value);
+            Assert.AreEqual(0f, slider.Value.CurrentValue);
         }
 
         [Test]
@@ -384,7 +384,7 @@ namespace UnityKits.RefinedUGUI.Tests
             slider.FillRect = fill;
             slider.HandleRect = handle;
 
-            slider.Value = 0.25f;
+            slider.SetValue(0.25f);
 
             Assert.AreEqual(0f, fill.anchorMin.x, 0.0001f);
             Assert.AreEqual(0.25f, fill.anchorMax.x, 0.0001f);
@@ -404,7 +404,7 @@ namespace UnityKits.RefinedUGUI.Tests
             slider.HandleRect = handle;
             slider.Direction = SliderDirection.RightToLeft;
 
-            slider.Value = 0.25f;
+            slider.SetValue(0.25f);
 
             Assert.AreEqual(0.75f, fill.anchorMin.x, 0.0001f);
             Assert.AreEqual(1f, fill.anchorMax.x, 0.0001f);
@@ -422,7 +422,7 @@ namespace UnityKits.RefinedUGUI.Tests
             slider.FillRect = fill;
             slider.HandleRect = handle;
 
-            slider.Value = 0.5f;
+            slider.SetValue(0.5f);
 
             Assert.AreEqual(0f, fill.anchorMin.y, 0.0001f);
             Assert.AreEqual(0.5f, fill.anchorMax.y, 0.0001f);
@@ -435,7 +435,7 @@ namespace UnityKits.RefinedUGUI.Tests
         public void AssigningTheFillRect_RefreshesTheVisualsImmediately()
         {
             var slider = CreateSlider();
-            slider.Value = 0.5f;
+            slider.SetValue(0.5f);
             var fill = CreateChildRect(slider.transform, "Fill", new Vector2(0f, 0f));
 
             slider.FillRect = fill;
@@ -489,7 +489,7 @@ namespace UnityKits.RefinedUGUI.Tests
         private static List<float> RecordValues(RefinedSlider slider)
         {
             var values = new List<float>();
-            slider.ValueState.Skip(1).Subscribe(values.Add);
+            slider.Value.Skip(1).Subscribe(values.Add);
             return values;
         }
 

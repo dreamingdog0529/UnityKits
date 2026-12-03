@@ -21,8 +21,8 @@ namespace UnityKits.RefinedUGUI.SignalRouter
 
         public override ControlDescriptor Describe()
         {
-            var interactable = _target.IsInteractableInHierarchy && !_target.IsInputBlockedInHierarchy;
-            return new ControlDescriptor(Id, ControlKind.Slider, ControlOperations.SetValue, interactable, FieldValue.Of((double)_target.Value), _label, CreateSpec());
+            var interactable = _target.IsInteractableInHierarchy.CurrentValue && !_target.IsInputBlockedInHierarchy.CurrentValue;
+            return new ControlDescriptor(Id, ControlKind.Slider, ControlOperations.SetValue, interactable, FieldValue.Of((double)_target.Value.CurrentValue), _label, CreateSpec());
         }
 
         public override bool TrySetValue(FieldValue value, out string error)
@@ -33,8 +33,8 @@ namespace UnityKits.RefinedUGUI.SignalRouter
             }
 
             var requested = (float)normalized.AsFloat;
-            _target.Value = requested;
-            if (_target.Value != requested)
+            _target.SetValue(requested);
+            if (_target.Value.CurrentValue != requested)
             {
                 error = "Control '" + Id + "' did not take the value.";
                 return false;

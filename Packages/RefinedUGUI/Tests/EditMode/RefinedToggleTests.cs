@@ -27,7 +27,7 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var toggle = CreateToggle();
 
-            Assert.IsFalse(toggle.IsOn);
+            Assert.IsFalse(toggle.IsOn.CurrentValue);
             Assert.IsNull(toggle.Group);
         }
 
@@ -38,11 +38,11 @@ namespace UnityKits.RefinedUGUI.Tests
             var states = RecordStates(toggle);
 
             Click(toggle);
-            Assert.IsTrue(toggle.IsOn);
+            Assert.IsTrue(toggle.IsOn.CurrentValue);
             Assert.AreEqual(new[] { true }, states);
 
             Click(toggle);
-            Assert.IsFalse(toggle.IsOn);
+            Assert.IsFalse(toggle.IsOn.CurrentValue);
             Assert.AreEqual(new[] { true, false }, states);
         }
 
@@ -52,11 +52,11 @@ namespace UnityKits.RefinedUGUI.Tests
             var toggle = CreateToggle();
             var states = RecordStates(toggle);
 
-            toggle.IsOn = true;
-            toggle.IsOn = true;
+            toggle.SetIsOn(true);
+            toggle.SetIsOn(true);
             Assert.AreEqual(new[] { true }, states);
 
-            toggle.IsOn = false;
+            toggle.SetIsOn(false);
             Assert.AreEqual(new[] { true, false }, states);
         }
 
@@ -70,8 +70,8 @@ namespace UnityKits.RefinedUGUI.Tests
 
             Click(toggle);
 
-            Assert.IsTrue(toggle.IsOn);
-            Assert.AreSame(toggle, group.SelectedToggle);
+            Assert.IsTrue(toggle.IsOn.CurrentValue);
+            Assert.AreSame(toggle, group.SelectedToggle.CurrentValue);
             Assert.AreEqual(new[] { toggle }, selections);
             Assert.AreEqual(new[] { true }, states);
         }
@@ -89,9 +89,9 @@ namespace UnityKits.RefinedUGUI.Tests
             Click(first);
             Click(second);
 
-            Assert.IsFalse(first.IsOn);
-            Assert.IsTrue(second.IsOn);
-            Assert.AreSame(second, group.SelectedToggle);
+            Assert.IsFalse(first.IsOn.CurrentValue);
+            Assert.IsTrue(second.IsOn.CurrentValue);
+            Assert.AreSame(second, group.SelectedToggle.CurrentValue);
             Assert.AreEqual(new[] { first, second }, selections);
             Assert.AreEqual(new[] { true, false }, firstStates);
             Assert.AreEqual(new[] { true }, secondStates);
@@ -108,8 +108,8 @@ namespace UnityKits.RefinedUGUI.Tests
             Click(toggle);
             Click(toggle);
 
-            Assert.IsTrue(toggle.IsOn);
-            Assert.AreSame(toggle, group.SelectedToggle);
+            Assert.IsTrue(toggle.IsOn.CurrentValue);
+            Assert.AreSame(toggle, group.SelectedToggle.CurrentValue);
             Assert.AreEqual(new[] { toggle }, selections);
             Assert.AreEqual(new[] { true }, states);
         }
@@ -125,8 +125,8 @@ namespace UnityKits.RefinedUGUI.Tests
             Click(toggle);
             Click(toggle);
 
-            Assert.IsFalse(toggle.IsOn);
-            Assert.IsNull(group.SelectedToggle);
+            Assert.IsFalse(toggle.IsOn.CurrentValue);
+            Assert.IsNull(group.SelectedToggle.CurrentValue);
             Assert.AreEqual(new[] { toggle, null }, selections);
             Assert.AreEqual(new[] { true, false }, states);
         }
@@ -138,13 +138,13 @@ namespace UnityKits.RefinedUGUI.Tests
             var first = CreateGroupedToggle(group);
             var second = CreateGroupedToggle(group);
 
-            first.IsOn = true;
-            Assert.AreSame(first, group.SelectedToggle);
+            first.SetIsOn(true);
+            Assert.AreSame(first, group.SelectedToggle.CurrentValue);
 
-            second.IsOn = true;
-            Assert.IsFalse(first.IsOn);
-            Assert.IsTrue(second.IsOn);
-            Assert.AreSame(second, group.SelectedToggle);
+            second.SetIsOn(true);
+            Assert.IsFalse(first.IsOn.CurrentValue);
+            Assert.IsTrue(second.IsOn.CurrentValue);
+            Assert.AreSame(second, group.SelectedToggle.CurrentValue);
         }
 
         [Test]
@@ -155,11 +155,11 @@ namespace UnityKits.RefinedUGUI.Tests
             var selections = RecordSelections(group);
             var states = RecordStates(toggle);
 
-            toggle.IsOn = true;
-            toggle.IsOn = false;
+            toggle.SetIsOn(true);
+            toggle.SetIsOn(false);
 
-            Assert.IsTrue(toggle.IsOn);
-            Assert.AreSame(toggle, group.SelectedToggle);
+            Assert.IsTrue(toggle.IsOn.CurrentValue);
+            Assert.AreSame(toggle, group.SelectedToggle.CurrentValue);
             Assert.AreEqual(new[] { toggle }, selections);
             Assert.AreEqual(new[] { true }, states);
         }
@@ -171,11 +171,11 @@ namespace UnityKits.RefinedUGUI.Tests
             var toggle = CreateGroupedToggle(group);
             var selections = RecordSelections(group);
 
-            toggle.IsOn = true;
-            toggle.IsOn = false;
+            toggle.SetIsOn(true);
+            toggle.SetIsOn(false);
 
-            Assert.IsFalse(toggle.IsOn);
-            Assert.IsNull(group.SelectedToggle);
+            Assert.IsFalse(toggle.IsOn.CurrentValue);
+            Assert.IsNull(group.SelectedToggle.CurrentValue);
             Assert.AreEqual(new[] { toggle, null }, selections);
         }
 
@@ -187,14 +187,14 @@ namespace UnityKits.RefinedUGUI.Tests
             var toggle = CreateGroupedToggle(firstGroup);
             var firstSelections = RecordSelections(firstGroup);
 
-            toggle.IsOn = true;
+            toggle.SetIsOn(true);
             toggle.Group = secondGroup;
 
             Assert.IsEmpty(firstGroup.Members);
-            Assert.IsNull(firstGroup.SelectedToggle);
+            Assert.IsNull(firstGroup.SelectedToggle.CurrentValue);
             Assert.AreEqual(new[] { toggle, null }, firstSelections);
             Assert.AreEqual(new[] { toggle }, secondGroup.Members);
-            Assert.AreSame(toggle, secondGroup.SelectedToggle);
+            Assert.AreSame(toggle, secondGroup.SelectedToggle.CurrentValue);
         }
 
         [Test]
@@ -202,15 +202,15 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var group = CreateGroup();
             var current = CreateGroupedToggle(group);
-            current.IsOn = true;
+            current.SetIsOn(true);
 
             var newcomer = CreateToggle();
-            newcomer.IsOn = true;
+            newcomer.SetIsOn(true);
             newcomer.Group = group;
 
-            Assert.IsFalse(current.IsOn);
-            Assert.IsTrue(newcomer.IsOn);
-            Assert.AreSame(newcomer, group.SelectedToggle);
+            Assert.IsFalse(current.IsOn.CurrentValue);
+            Assert.IsTrue(newcomer.IsOn.CurrentValue);
+            Assert.AreSame(newcomer, group.SelectedToggle.CurrentValue);
         }
 
         [Test]
@@ -218,7 +218,7 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var group = CreateGroup();
             var current = CreateGroupedToggle(group);
-            current.IsOn = true;
+            current.SetIsOn(true);
 
             var gameObject = new GameObject("Toggle");
             _roots.Add(gameObject);
@@ -232,8 +232,8 @@ namespace UnityKits.RefinedUGUI.Tests
 
             Assert.AreEqual(2, group.Members.Count);
             Assert.AreSame(toggle, group.Members[1]);
-            Assert.IsFalse(current.IsOn);
-            Assert.AreSame(toggle, group.SelectedToggle);
+            Assert.IsFalse(current.IsOn.CurrentValue);
+            Assert.AreSame(toggle, group.SelectedToggle.CurrentValue);
         }
 
         [Test]
@@ -244,12 +244,12 @@ namespace UnityKits.RefinedUGUI.Tests
             toggle.IsInteractable = false;
 
             Click(toggle);
-            Assert.IsFalse(toggle.IsOn);
-            Assert.IsNull(group.SelectedToggle);
+            Assert.IsFalse(toggle.IsOn.CurrentValue);
+            Assert.IsNull(group.SelectedToggle.CurrentValue);
 
             group.Select(toggle);
-            Assert.IsTrue(toggle.IsOn);
-            Assert.AreSame(toggle, group.SelectedToggle);
+            Assert.IsTrue(toggle.IsOn.CurrentValue);
+            Assert.AreSame(toggle, group.SelectedToggle.CurrentValue);
         }
 
         [Test]
@@ -257,12 +257,12 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var group = CreateGroup();
             var toggle = CreateGroupedToggle(group);
-            toggle.IsOn = true;
+            toggle.SetIsOn(true);
 
             toggle.IsInteractable = false;
 
-            Assert.IsTrue(toggle.IsOn);
-            Assert.AreSame(toggle, group.SelectedToggle);
+            Assert.IsTrue(toggle.IsOn.CurrentValue);
+            Assert.AreSame(toggle, group.SelectedToggle.CurrentValue);
         }
 
         [Test]
@@ -274,12 +274,12 @@ namespace UnityKits.RefinedUGUI.Tests
             refinedGroup.Interactable = false;
 
             Click(toggle);
-            Assert.IsFalse(toggle.IsOn);
-            Assert.IsNull(group.SelectedToggle);
+            Assert.IsFalse(toggle.IsOn.CurrentValue);
+            Assert.IsNull(group.SelectedToggle.CurrentValue);
 
             group.Select(toggle);
-            Assert.IsTrue(toggle.IsOn);
-            Assert.AreSame(toggle, group.SelectedToggle);
+            Assert.IsTrue(toggle.IsOn.CurrentValue);
+            Assert.AreSame(toggle, group.SelectedToggle.CurrentValue);
         }
 
         [Test]
@@ -292,8 +292,8 @@ namespace UnityKits.RefinedUGUI.Tests
 
             Click(toggle);
 
-            Assert.IsFalse(toggle.IsOn);
-            Assert.IsNull(group.SelectedToggle);
+            Assert.IsFalse(toggle.IsOn.CurrentValue);
+            Assert.IsNull(group.SelectedToggle.CurrentValue);
         }
 
         private sealed class TestToggle : RefinedToggle
@@ -347,14 +347,14 @@ namespace UnityKits.RefinedUGUI.Tests
         private static List<bool> RecordStates(RefinedToggle toggle)
         {
             var states = new List<bool>();
-            toggle.IsOnState.Skip(1).Subscribe(states.Add);
+            toggle.IsOn.Skip(1).Subscribe(states.Add);
             return states;
         }
 
         private static List<RefinedToggle> RecordSelections(RefinedToggleGroup group)
         {
             var selections = new List<RefinedToggle>();
-            group.SelectedToggleState.Skip(1).Subscribe(selections.Add);
+            group.SelectedToggle.Skip(1).Subscribe(selections.Add);
             return selections;
         }
 

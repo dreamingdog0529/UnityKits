@@ -99,7 +99,7 @@ namespace UnityKits.RefinedUGUI.Tests
             using var binding = _binder.BindToggle("sound-toggle", toggle);
             Assert.IsFalse(Describe("sound-toggle").Value.Value.AsBoolean);
 
-            toggle.IsOn = true;
+            toggle.SetIsOn(true);
 
             Assert.IsTrue(Describe("sound-toggle").Value.Value.AsBoolean);
         }
@@ -114,7 +114,7 @@ namespace UnityKits.RefinedUGUI.Tests
             var applied = control.TrySetValue(FieldValue.Of(true), out var error);
 
             Assert.IsTrue(applied, error);
-            Assert.IsTrue(toggle.IsOn);
+            Assert.IsTrue(toggle.IsOn.CurrentValue);
         }
 
         [Test]
@@ -127,7 +127,7 @@ namespace UnityKits.RefinedUGUI.Tests
             var applied = control.TrySetValue(FieldValue.Of("on"), out _);
 
             Assert.IsFalse(applied);
-            Assert.IsFalse(toggle.IsOn);
+            Assert.IsFalse(toggle.IsOn.CurrentValue);
         }
 
         [Test]
@@ -138,14 +138,14 @@ namespace UnityKits.RefinedUGUI.Tests
             var second = CreateGroupedToggle(group);
             using var firstBinding = _binder.BindToggle("first", first);
             using var secondBinding = _binder.BindToggle("second", second);
-            first.IsOn = true;
+            first.SetIsOn(true);
             Assert.IsTrue(_catalog.TryGet("first", out var control));
 
             var applied = control.TrySetValue(FieldValue.Of(false), out _);
 
             Assert.IsFalse(applied);
-            Assert.IsTrue(first.IsOn);
-            Assert.AreSame(first, group.SelectedToggle);
+            Assert.IsTrue(first.IsOn.CurrentValue);
+            Assert.AreSame(first, group.SelectedToggle.CurrentValue);
         }
 
         [Test]
@@ -182,9 +182,9 @@ namespace UnityKits.RefinedUGUI.Tests
             var applied = control.TrySetValue(FieldValue.Of("second"), out var error);
 
             Assert.IsTrue(applied, error);
-            Assert.AreSame(second, group.SelectedToggle);
-            Assert.IsTrue(second.IsOn);
-            Assert.IsFalse(first.IsOn);
+            Assert.AreSame(second, group.SelectedToggle.CurrentValue);
+            Assert.IsTrue(second.IsOn.CurrentValue);
+            Assert.IsFalse(first.IsOn.CurrentValue);
         }
 
         [Test]
@@ -200,7 +200,7 @@ namespace UnityKits.RefinedUGUI.Tests
             var applied = control.TrySetValue(FieldValue.Of("missing"), out _);
 
             Assert.IsFalse(applied);
-            Assert.AreSame(first, group.SelectedToggle);
+            Assert.AreSame(first, group.SelectedToggle.CurrentValue);
         }
 
         [Test]
@@ -253,7 +253,7 @@ namespace UnityKits.RefinedUGUI.Tests
             using var binding = _binder.BindSlider("volume-slider", slider);
             Assert.AreEqual(0.0, Describe("volume-slider").Value.Value.AsFloat);
 
-            slider.Value = 0.5f;
+            slider.SetValue(0.5f);
 
             Assert.AreEqual(0.5, Describe("volume-slider").Value.Value.AsFloat, 0.0001);
         }
@@ -280,7 +280,7 @@ namespace UnityKits.RefinedUGUI.Tests
             var applied = control.TrySetValue(FieldValue.Of(0.75), out var error);
 
             Assert.IsTrue(applied, error);
-            Assert.AreEqual(0.75f, slider.Value, 0.0001f);
+            Assert.AreEqual(0.75f, slider.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
@@ -293,21 +293,21 @@ namespace UnityKits.RefinedUGUI.Tests
             var applied = control.TrySetValue(FieldValue.Of(1L), out var error);
 
             Assert.IsTrue(applied, error);
-            Assert.AreEqual(1f, slider.Value);
+            Assert.AreEqual(1f, slider.Value.CurrentValue);
         }
 
         [Test]
         public void SliderControl_TrySetValue_OutOfRange_FailsAndLeavesTheValue()
         {
             var slider = CreateSlider();
-            slider.Value = 0.25f;
+            slider.SetValue(0.25f);
             using var binding = _binder.BindSlider("volume-slider", slider);
             Assert.IsTrue(_catalog.TryGet("volume-slider", out var control));
 
             var applied = control.TrySetValue(FieldValue.Of(2.0), out _);
 
             Assert.IsFalse(applied);
-            Assert.AreEqual(0.25f, slider.Value);
+            Assert.AreEqual(0.25f, slider.Value.CurrentValue);
         }
 
         [Test]
@@ -320,7 +320,7 @@ namespace UnityKits.RefinedUGUI.Tests
             var applied = control.TrySetValue(FieldValue.Of("loud"), out _);
 
             Assert.IsFalse(applied);
-            Assert.AreEqual(0f, slider.Value);
+            Assert.AreEqual(0f, slider.Value.CurrentValue);
         }
 
         [Test]
@@ -337,7 +337,7 @@ namespace UnityKits.RefinedUGUI.Tests
             var applied = control.TrySetValue(FieldValue.Of(0.6), out var error);
 
             Assert.IsTrue(applied, error);
-            Assert.AreEqual(1f, slider.Value);
+            Assert.AreEqual(1f, slider.Value.CurrentValue);
         }
 
         [Test]

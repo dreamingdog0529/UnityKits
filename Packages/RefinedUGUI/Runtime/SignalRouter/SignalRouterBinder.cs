@@ -27,8 +27,8 @@ namespace UnityKits.RefinedUGUI.SignalRouter
 
             var control = new PressableControl(id, target, label);
             var binding = new Binding(this, control);
-            var stateSubscription = target.IsInteractableInHierarchyState.Skip(1).Subscribe(_ => binding.Refresh());
-            var blockedSubscription = target.IsInputBlockedInHierarchyState.Skip(1).Subscribe(_ => binding.Refresh());
+            var stateSubscription = target.IsInteractableInHierarchy.Skip(1).Subscribe(_ => binding.Refresh());
+            var blockedSubscription = target.IsInputBlockedInHierarchy.Skip(1).Subscribe(_ => binding.Refresh());
             binding.Track(_catalog.Register(control), () =>
             {
                 stateSubscription.Dispose();
@@ -48,9 +48,9 @@ namespace UnityKits.RefinedUGUI.SignalRouter
 
             var control = new ToggleControl(id, target, label);
             var binding = new Binding(this, control);
-            var isOnSubscription = target.IsOnState.Skip(1).Subscribe(_ => binding.Refresh());
-            var stateSubscription = target.IsInteractableInHierarchyState.Skip(1).Subscribe(_ => binding.Refresh());
-            var blockedSubscription = target.IsInputBlockedInHierarchyState.Skip(1).Subscribe(_ => binding.Refresh());
+            var isOnSubscription = target.IsOn.Skip(1).Subscribe(_ => binding.Refresh());
+            var stateSubscription = target.IsInteractableInHierarchy.Skip(1).Subscribe(_ => binding.Refresh());
+            var blockedSubscription = target.IsInputBlockedInHierarchy.Skip(1).Subscribe(_ => binding.Refresh());
             binding.Track(_catalog.Register(control), () =>
             {
                 isOnSubscription.Dispose();
@@ -71,9 +71,9 @@ namespace UnityKits.RefinedUGUI.SignalRouter
 
             var control = new SliderControl(id, target, label);
             var binding = new Binding(this, control);
-            var valueSubscription = target.ValueState.Skip(1).Subscribe(_ => binding.Refresh());
-            var stateSubscription = target.IsInteractableInHierarchyState.Skip(1).Subscribe(_ => binding.Refresh());
-            var blockedSubscription = target.IsInputBlockedInHierarchyState.Skip(1).Subscribe(_ => binding.Refresh());
+            var valueSubscription = target.Value.Skip(1).Subscribe(_ => binding.Refresh());
+            var stateSubscription = target.IsInteractableInHierarchy.Skip(1).Subscribe(_ => binding.Refresh());
+            var blockedSubscription = target.IsInputBlockedInHierarchy.Skip(1).Subscribe(_ => binding.Refresh());
             binding.Track(_catalog.Register(control), () =>
             {
                 valueSubscription.Dispose();
@@ -96,7 +96,7 @@ namespace UnityKits.RefinedUGUI.SignalRouter
 
             var control = new ToggleGroupControl(id, target, label, ResolveToggleId);
             var binding = new Binding(this, control);
-            var selectionSubscription = target.SelectedToggleState.Skip(1).Subscribe(_ => binding.Refresh());
+            var selectionSubscription = target.SelectedToggle.Skip(1).Subscribe(_ => binding.Refresh());
             binding.Track(_catalog.Register(control), selectionSubscription.Dispose);
             _groupControls.Add(target, control);
             _bindings.Add(binding);

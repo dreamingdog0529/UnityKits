@@ -52,7 +52,7 @@ namespace UnityKits.RefinedUGUI
             set => _navigation = value;
         }
 
-        internal bool AcceptsInput => IsInteractableInHierarchy && !IsInputBlockedInHierarchy;
+        internal bool AcceptsInput => IsInteractableInHierarchy.CurrentValue && !IsInputBlockedInHierarchy.CurrentValue;
 
         private PointerEventData _lastEventData;
 

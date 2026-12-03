@@ -24,7 +24,7 @@ namespace UnityKits.RefinedUGUI
 
         private readonly ReactiveProperty<float> _valueState = new(0f);
 
-        public ReadOnlyReactiveProperty<float> ValueState => _valueState;
+        public ReadOnlyReactiveProperty<float> Value => _valueState;
 
         public RectTransform HandleRect
         {
@@ -56,11 +56,7 @@ namespace UnityKits.RefinedUGUI
             }
         }
 
-        public float Value
-        {
-            get => _value;
-            set => ApplyValue(value);
-        }
+        public void SetValue(float value) => ApplyValue(value);
 
         protected virtual void OnValueChanged(float value)
         {
@@ -70,6 +66,7 @@ namespace UnityKits.RefinedUGUI
         internal void SyncValue(float value)
         {
             _value = Mathf.Clamp01(value);
+            _valueState.Value = _value;
             UpdateVisuals();
         }
 

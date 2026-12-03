@@ -16,15 +16,13 @@ namespace UnityKits.RefinedUGUI
 
         private readonly ReactiveProperty<RefinedToggle> _selectedToggleState = new(null);
 
-        public ReadOnlyReactiveProperty<RefinedToggle> SelectedToggleState => _selectedToggleState;
+        public ReadOnlyReactiveProperty<RefinedToggle> SelectedToggle => _selectedToggleState;
 
         public bool AllowEmptySelection
         {
             get => _allowEmptySelection;
             set => _allowEmptySelection = value;
         }
-
-        public RefinedToggle SelectedToggle => _selectedToggle;
 
         public IReadOnlyList<RefinedToggle> Members => _members;
 
@@ -68,7 +66,7 @@ namespace UnityKits.RefinedUGUI
 
             _members.Add(toggle);
 
-            if (toggle.IsOn)
+            if (toggle.IsOn.CurrentValue)
             {
                 Select(toggle);
             }

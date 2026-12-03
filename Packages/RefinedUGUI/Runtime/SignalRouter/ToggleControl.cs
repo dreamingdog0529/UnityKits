@@ -20,8 +20,8 @@ namespace UnityKits.RefinedUGUI.SignalRouter
 
         public override ControlDescriptor Describe()
         {
-            var interactable = _target.IsInteractableInHierarchy && !_target.IsInputBlockedInHierarchy;
-            return new ControlDescriptor(Id, ControlKind.Toggle, ControlOperations.SetValue, interactable, FieldValue.Of(_target.IsOn), _label);
+            var interactable = _target.IsInteractableInHierarchy.CurrentValue && !_target.IsInputBlockedInHierarchy.CurrentValue;
+            return new ControlDescriptor(Id, ControlKind.Toggle, ControlOperations.SetValue, interactable, FieldValue.Of(_target.IsOn.CurrentValue), _label);
         }
 
         public override bool TrySetValue(FieldValue value, out string error)
@@ -33,8 +33,8 @@ namespace UnityKits.RefinedUGUI.SignalRouter
             }
 
             var requested = value.AsBoolean;
-            _target.IsOn = requested;
-            if (_target.IsOn != requested)
+            _target.SetIsOn(requested);
+            if (_target.IsOn.CurrentValue != requested)
             {
                 error = "Control '" + Id + "' did not take the value: the selection group refused the change.";
                 return false;

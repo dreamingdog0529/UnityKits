@@ -34,7 +34,7 @@ namespace UnityKits.RefinedUGUI
 
         public static async UniTask WaitUntilInteractableStateChangedAsync(this Pressable pressable, CancellationToken cancellationToken = default)
         {
-            await WaitUntilEventCoreAsync(pressable.IsInteractableInHierarchyState.Skip(1), pressable, cancellationToken);
+            await WaitUntilEventCoreAsync(pressable.IsInteractableInHierarchy.Skip(1), pressable, cancellationToken);
         }
 
         public static async UniTask WaitUntilFocusChangedAsync(this Pressable pressable, CancellationToken cancellationToken = default)

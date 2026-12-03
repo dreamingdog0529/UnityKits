@@ -26,7 +26,7 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var bar = CreateScrollbar();
 
-            Assert.AreEqual(0f, bar.Value);
+            Assert.AreEqual(0f, bar.Value.CurrentValue);
             Assert.AreEqual(0.2f, bar.Size);
             Assert.AreEqual(SliderDirection.LeftToRight, bar.Direction);
             Assert.IsNull(bar.HandleRect);
@@ -38,12 +38,12 @@ namespace UnityKits.RefinedUGUI.Tests
             var bar = CreateScrollbar();
             var values = RecordValues(bar);
 
-            bar.Value = 0.5f;
-            bar.Value = 0.5f;
-            bar.Value = 2f;
-            bar.Value = -1f;
+            bar.SetValue(0.5f);
+            bar.SetValue(0.5f);
+            bar.SetValue(2f);
+            bar.SetValue(-1f);
 
-            Assert.AreEqual(0f, bar.Value);
+            Assert.AreEqual(0f, bar.Value.CurrentValue);
             Assert.AreEqual(new[] { 0.5f, 1f, 0f }, values);
         }
 
@@ -67,7 +67,7 @@ namespace UnityKits.RefinedUGUI.Tests
             bar.HandleRect = handle;
             bar.Size = 0.25f;
 
-            bar.Value = 0.5f;
+            bar.SetValue(0.5f);
 
             Assert.AreEqual(0.375f, handle.anchorMin.x, 0.0001f);
             Assert.AreEqual(0.625f, handle.anchorMax.x, 0.0001f);
@@ -84,7 +84,7 @@ namespace UnityKits.RefinedUGUI.Tests
             bar.Direction = SliderDirection.RightToLeft;
             bar.Size = 0.25f;
 
-            bar.Value = 0.25f;
+            bar.SetValue(0.25f);
 
             Assert.AreEqual(0.5625f, handle.anchorMin.x, 0.0001f);
             Assert.AreEqual(0.8125f, handle.anchorMax.x, 0.0001f);
@@ -99,7 +99,7 @@ namespace UnityKits.RefinedUGUI.Tests
             bar.Size = 0.25f;
             bar.HandleRect = handle;
 
-            bar.Value = 0.5f;
+            bar.SetValue(0.5f);
 
             Assert.AreEqual(0.375f, handle.anchorMin.y, 0.0001f);
             Assert.AreEqual(0.625f, handle.anchorMax.y, 0.0001f);
@@ -115,7 +115,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             PointerDown(bar, 60f, 0f);
 
-            Assert.AreEqual(0.875f, bar.Value, 0.0001f);
+            Assert.AreEqual(0.875f, bar.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
@@ -123,17 +123,17 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var bar = CreateScrollbar();
             bar.HandleRect = CreateHandle(bar);
-            bar.Value = 0.5f;
+            bar.SetValue(0.5f);
             var values = RecordValues(bar);
 
             PointerDown(bar, 10f, 0f);
 
-            Assert.AreEqual(0.5f, bar.Value, 0.0001f);
+            Assert.AreEqual(0.5f, bar.Value.CurrentValue, 0.0001f);
             Assert.IsEmpty(values);
 
             Drag(bar, 60f, 0f);
 
-            Assert.AreEqual(0.8125f, bar.Value, 0.0001f);
+            Assert.AreEqual(0.8125f, bar.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
@@ -142,12 +142,12 @@ namespace UnityKits.RefinedUGUI.Tests
             var bar = CreateScrollbar();
             bar.HandleRect = CreateHandle(bar);
             bar.Size = 1f;
-            bar.Value = 0.3f;
+            bar.SetValue(0.3f);
 
             PointerDown(bar, 60f, 0f);
             Drag(bar, 100f, 0f);
 
-            Assert.AreEqual(0.3f, bar.Value, 0.0001f);
+            Assert.AreEqual(0.3f, bar.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
@@ -156,13 +156,13 @@ namespace UnityKits.RefinedUGUI.Tests
             var bar = CreateScrollbar();
 
             Move(bar, MoveDirection.Right);
-            Assert.AreEqual(0.1f, bar.Value, 0.0001f);
+            Assert.AreEqual(0.1f, bar.Value.CurrentValue, 0.0001f);
 
             Move(bar, MoveDirection.Left);
-            Assert.AreEqual(0f, bar.Value, 0.0001f);
+            Assert.AreEqual(0f, bar.Value.CurrentValue, 0.0001f);
 
             Move(bar, MoveDirection.Up);
-            Assert.AreEqual(0f, bar.Value, 0.0001f);
+            Assert.AreEqual(0f, bar.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
@@ -170,26 +170,26 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var bar = CreateScrollbar();
             bar.Direction = SliderDirection.BottomToTop;
-            bar.Value = 0.5f;
+            bar.SetValue(0.5f);
 
             Move(bar, MoveDirection.Up);
-            Assert.AreEqual(0.6f, bar.Value, 0.0001f);
+            Assert.AreEqual(0.6f, bar.Value.CurrentValue, 0.0001f);
 
             bar.Direction = SliderDirection.TopToBottom;
             Move(bar, MoveDirection.Up);
-            Assert.AreEqual(0.5f, bar.Value, 0.0001f);
+            Assert.AreEqual(0.5f, bar.Value.CurrentValue, 0.0001f);
         }
 
         [Test]
         public void Move_AtTheMaximum_StaysAndDoesNotNotify()
         {
             var bar = CreateScrollbar();
-            bar.Value = 1f;
+            bar.SetValue(1f);
             var values = RecordValues(bar);
 
             Move(bar, MoveDirection.Right);
 
-            Assert.AreEqual(1f, bar.Value);
+            Assert.AreEqual(1f, bar.Value.CurrentValue);
             Assert.IsEmpty(values);
         }
 
@@ -204,7 +204,7 @@ namespace UnityKits.RefinedUGUI.Tests
             Drag(bar, 100f, 0f);
 
             Assert.IsFalse(bar.IsPressing);
-            Assert.AreEqual(0f, bar.Value);
+            Assert.AreEqual(0f, bar.Value.CurrentValue);
         }
 
         [Test]
@@ -217,7 +217,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             PointerDown(bar, 60f, 0f);
 
-            Assert.AreEqual(0f, bar.Value);
+            Assert.AreEqual(0f, bar.Value.CurrentValue);
         }
 
         private RefinedScrollbar CreateScrollbar()
@@ -262,7 +262,7 @@ namespace UnityKits.RefinedUGUI.Tests
         private static List<float> RecordValues(RefinedScrollbar bar)
         {
             var values = new List<float>();
-            bar.ValueState.Skip(1).Subscribe(values.Add);
+            bar.Value.Skip(1).Subscribe(values.Add);
             return values;
         }
 

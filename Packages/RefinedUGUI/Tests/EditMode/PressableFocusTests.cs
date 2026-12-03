@@ -205,10 +205,10 @@ namespace UnityKits.RefinedUGUI.Tests
             var toggle = toggleObject.AddComponent<RefinedToggle>();
 
             Submit(toggle);
-            Assert.IsTrue(toggle.IsOn);
+            Assert.IsTrue(toggle.IsOn.CurrentValue);
 
             Submit(toggle);
-            Assert.IsFalse(toggle.IsOn);
+            Assert.IsFalse(toggle.IsOn.CurrentValue);
         }
 
         [Test]
@@ -219,14 +219,14 @@ namespace UnityKits.RefinedUGUI.Tests
             var group = groupObject.AddComponent<RefinedToggleGroup>();
             var first = CreateToggle(group);
             var second = CreateToggle(group);
-            first.IsOn = true;
-            Assert.AreSame(first, group.SelectedToggle);
+            first.SetIsOn(true);
+            Assert.AreSame(first, group.SelectedToggle.CurrentValue);
 
             Submit(second);
 
-            Assert.AreSame(second, group.SelectedToggle);
-            Assert.IsTrue(second.IsOn);
-            Assert.IsFalse(first.IsOn);
+            Assert.AreSame(second, group.SelectedToggle.CurrentValue);
+            Assert.IsTrue(second.IsOn.CurrentValue);
+            Assert.IsFalse(first.IsOn.CurrentValue);
         }
 
         private RefinedToggle CreateToggle(RefinedToggleGroup group)

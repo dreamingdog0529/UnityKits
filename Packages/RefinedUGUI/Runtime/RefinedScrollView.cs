@@ -82,7 +82,7 @@ namespace UnityKits.RefinedUGUI
 
         private IDisposable _verticalScrollbarSubscription;
 
-        public ReadOnlyReactiveProperty<Vector2> NormalizedPositionState => _normalizedPositionState;
+        public ReadOnlyReactiveProperty<Vector2> NormalizedPosition => _normalizedPositionState;
 
         public RectTransform Viewport
         {
@@ -206,7 +206,7 @@ namespace UnityKits.RefinedUGUI
 
                 if (_horizontalScrollbar != null)
                 {
-                    _horizontalScrollbarSubscription = _horizontalScrollbar.ValueState.Skip(1).Subscribe(OnHorizontalScrollbarValueChanged);
+                    _horizontalScrollbarSubscription = _horizontalScrollbar.Value.Skip(1).Subscribe(OnHorizontalScrollbarValueChanged);
                 }
 
                 ApplyScroll();
@@ -231,14 +231,14 @@ namespace UnityKits.RefinedUGUI
 
                 if (_verticalScrollbar != null)
                 {
-                    _verticalScrollbarSubscription = _verticalScrollbar.ValueState.Skip(1).Subscribe(OnVerticalScrollbarValueChanged);
+                    _verticalScrollbarSubscription = _verticalScrollbar.Value.Skip(1).Subscribe(OnVerticalScrollbarValueChanged);
                 }
 
                 ApplyScroll();
             }
         }
 
-        public Vector2 NormalizedPosition
+        private Vector2 ComputedNormalizedPosition
         {
             get
             {
@@ -255,6 +255,8 @@ namespace UnityKits.RefinedUGUI
                 ApplyScroll();
             }
         }
+
+        public void SetNormalizedPosition(Vector2 value) => ComputedNormalizedPosition = value;
 
         public Vector2 Velocity => _velocity;
 
@@ -279,12 +281,12 @@ namespace UnityKits.RefinedUGUI
 
             if (_horizontalScrollbar != null)
             {
-                _horizontalScrollbarSubscription = _horizontalScrollbar.ValueState.Skip(1).Subscribe(OnHorizontalScrollbarValueChanged);
+                _horizontalScrollbarSubscription = _horizontalScrollbar.Value.Skip(1).Subscribe(OnHorizontalScrollbarValueChanged);
             }
 
             if (_verticalScrollbar != null)
             {
-                _verticalScrollbarSubscription = _verticalScrollbar.ValueState.Skip(1).Subscribe(OnVerticalScrollbarValueChanged);
+                _verticalScrollbarSubscription = _verticalScrollbar.Value.Skip(1).Subscribe(OnVerticalScrollbarValueChanged);
             }
 
             _lastStepOffset = _scrollOffset;
@@ -683,7 +685,7 @@ namespace UnityKits.RefinedUGUI
 
         private void SyncScrollbars()
         {
-            var normalized = NormalizedPosition;
+            var normalized = ComputedNormalizedPosition;
             var content = ContentSize;
             var view = ViewSize;
 
@@ -702,7 +704,7 @@ namespace UnityKits.RefinedUGUI
 
         private void NotifyIfChanged()
         {
-            var normalized = NormalizedPosition;
+            var normalized = ComputedNormalizedPosition;
 
             if (normalized == _notifiedPosition)
                 return;
@@ -713,16 +715,16 @@ namespace UnityKits.RefinedUGUI
 
         private void OnHorizontalScrollbarValueChanged(float value)
         {
-            var position = NormalizedPosition;
+            var position = ComputedNormalizedPosition;
             position.x = value;
-            NormalizedPosition = position;
+            ComputedNormalizedPosition = position;
         }
 
         private void OnVerticalScrollbarValueChanged(float value)
         {
-            var position = NormalizedPosition;
+            var position = ComputedNormalizedPosition;
             position.y = value;
-            NormalizedPosition = position;
+            ComputedNormalizedPosition = position;
         }
     }
 }

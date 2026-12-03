@@ -21,29 +21,29 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [Test]
-        public void ValueState_EmitsCurrentValueThenPerValueChange()
+        public void Value_EmitsCurrentValueThenPerValueChange()
         {
             var slider = CreateSlider();
             var values = new List<float>();
-            using var subscription = slider.ValueState.Subscribe(values.Add);
+            using var subscription = slider.Value.Subscribe(values.Add);
 
-            slider.Value = 0.5f;
-            slider.Value = 0.5f;
-            slider.Value = 0.25f;
+            slider.SetValue(0.5f);
+            slider.SetValue(0.5f);
+            slider.SetValue(0.25f);
 
             Assert.AreEqual(new[] { 0f, 0.5f, 0.25f }, values);
         }
 
         [Test]
-        public void ValueState_Disposed_StopsEmitting()
+        public void Value_Disposed_StopsEmitting()
         {
             var slider = CreateSlider();
             var values = new List<float>();
-            var subscription = slider.ValueState.Subscribe(values.Add);
+            var subscription = slider.Value.Subscribe(values.Add);
 
-            slider.Value = 0.5f;
+            slider.SetValue(0.5f);
             subscription.Dispose();
-            slider.Value = 0.75f;
+            slider.SetValue(0.75f);
 
             Assert.AreEqual(new[] { 0f, 0.5f }, values);
         }

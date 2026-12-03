@@ -39,7 +39,7 @@ namespace UnityKits.RefinedUGUI
 
         private readonly ReactiveProperty<float> _valueState = new(0f);
 
-        public ReadOnlyReactiveProperty<float> ValueState => _valueState;
+        public ReadOnlyReactiveProperty<float> Value => _valueState;
 
         public RectTransform FillRect
         {
@@ -104,11 +104,7 @@ namespace UnityKits.RefinedUGUI
             }
         }
 
-        public float Value
-        {
-            get => _value;
-            set => ApplyValue(value);
-        }
+        public void SetValue(float value) => ApplyValue(value);
 
         public float NormalizedValue
         {
@@ -119,8 +115,9 @@ namespace UnityKits.RefinedUGUI
 
                 return Mathf.Clamp01((_value - _minValue) / (_maxValue - _minValue));
             }
-            set => ApplyValue(_minValue + Mathf.Clamp01(value) * (_maxValue - _minValue));
         }
+
+        public void SetNormalizedValue(float value) => ApplyValue(_minValue + Mathf.Clamp01(value) * (_maxValue - _minValue));
 
         protected virtual void OnValueChanged(float value)
         {
@@ -294,7 +291,7 @@ namespace UnityKits.RefinedUGUI
 
             var min = axis == 0 ? rect.xMin : rect.yMin;
             var fraction = Mathf.Clamp01((localPoint[axis] + _dragOffset - min) / size);
-            NormalizedValue = ReverseValue ? 1f - fraction : fraction;
+            SetNormalizedValue(ReverseValue ? 1f - fraction : fraction);
         }
 
         private float GetAxisDelta(MoveDirection direction)

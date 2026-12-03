@@ -22,13 +22,11 @@ namespace UnityKits.RefinedUGUI
             set => SetInteractable(value);
         }
 
-        public bool IsInteractableInHierarchy => _isInteractable && _isInteractableInHierarchy;
+        public ReadOnlyReactiveProperty<bool> IsInteractableInHierarchy => _isInteractableInHierarchyState;
 
-        public bool IsInputBlockedInHierarchy => _isInputBlockedInHierarchy;
+        public ReadOnlyReactiveProperty<bool> IsInputBlockedInHierarchy => _isInputBlockedInHierarchyState;
 
-        public ReadOnlyReactiveProperty<bool> IsInteractableInHierarchyState => _isInteractableInHierarchyState;
-
-        public ReadOnlyReactiveProperty<bool> IsInputBlockedInHierarchyState => _isInputBlockedInHierarchyState;
+        private bool IsInteractableInHierarchyValue => _isInteractable && _isInteractableInHierarchy;
 
         protected abstract void OnInteractionStateChanged(bool isInteractable);
 
@@ -105,8 +103,8 @@ namespace UnityKits.RefinedUGUI
 
         private void NotifyInteractionStateChanged()
         {
-            _isInteractableInHierarchyState.Value = IsInteractableInHierarchy;
-            OnInteractionStateChanged(IsInteractableInHierarchy);
+            _isInteractableInHierarchyState.Value = IsInteractableInHierarchyValue;
+            OnInteractionStateChanged(IsInteractableInHierarchyValue);
         }
     }
 }

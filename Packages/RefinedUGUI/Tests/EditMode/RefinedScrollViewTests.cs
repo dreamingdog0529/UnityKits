@@ -35,7 +35,7 @@ namespace UnityKits.RefinedUGUI.Tests
             Assert.AreEqual(0.135f, view.DecelerationRate);
             Assert.AreEqual(0.1f, view.Elasticity);
             Assert.AreEqual(1f, view.ScrollSensitivity);
-            Assert.AreEqual(new Vector2(0f, 1f), view.NormalizedPosition);
+            Assert.AreEqual(new Vector2(0f, 1f), view.NormalizedPosition.CurrentValue);
             Assert.AreEqual(Vector2.zero, view.Velocity);
             Assert.AreEqual(Vector2.zero, ContentOf(view).anchoredPosition);
         }
@@ -46,8 +46,8 @@ namespace UnityKits.RefinedUGUI.Tests
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
             var positions = RecordPositions(view);
 
-            view.NormalizedPosition = new Vector2(0f, 0.5f);
-            view.NormalizedPosition = new Vector2(0f, 0.5f);
+            view.SetNormalizedPosition(new Vector2(0f, 0.5f));
+            view.SetNormalizedPosition(new Vector2(0f, 0.5f));
 
             Assert.AreEqual(200f, ContentOf(view).anchoredPosition.y, 0.0001f);
             Assert.AreEqual(new[] { new Vector2(0f, 0.5f) }, positions);
@@ -58,9 +58,9 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(600f, 600f));
 
-            view.NormalizedPosition = new Vector2(2f, -1f);
+            view.SetNormalizedPosition(new Vector2(2f, -1f));
 
-            Assert.AreEqual(new Vector2(1f, 0f), view.NormalizedPosition);
+            Assert.AreEqual(new Vector2(1f, 0f), view.NormalizedPosition.CurrentValue);
             Assert.AreEqual(-400f, ContentOf(view).anchoredPosition.x, 0.0001f);
             Assert.AreEqual(400f, ContentOf(view).anchoredPosition.y, 0.0001f);
         }
@@ -74,7 +74,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             Drag(view, 0f, 50f);
             Assert.AreEqual(50f, ContentOf(view).anchoredPosition.y, 0.0001f);
-            Assert.AreEqual(0.875f, view.NormalizedPosition.y, 0.0001f);
+            Assert.AreEqual(0.875f, view.NormalizedPosition.CurrentValue.y, 0.0001f);
 
             Drag(view, 0f, 30f);
             Assert.AreEqual(30f, ContentOf(view).anchoredPosition.y, 0.0001f);
@@ -89,7 +89,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             Drag(view, -50f, 0f);
             Assert.AreEqual(-50f, ContentOf(view).anchoredPosition.x, 0.0001f);
-            Assert.AreEqual(0.125f, view.NormalizedPosition.x, 0.0001f);
+            Assert.AreEqual(0.125f, view.NormalizedPosition.CurrentValue.x, 0.0001f);
 
             Drag(view, 0f, 0f);
             Assert.AreEqual(0f, ContentOf(view).anchoredPosition.x, 0.0001f);
@@ -119,7 +119,7 @@ namespace UnityKits.RefinedUGUI.Tests
             Drag(view, -50f, 50f);
 
             Assert.AreEqual(Vector2.zero, ContentOf(view).anchoredPosition);
-            Assert.AreEqual(new Vector2(0f, 1f), view.NormalizedPosition);
+            Assert.AreEqual(new Vector2(0f, 1f), view.NormalizedPosition.CurrentValue);
         }
 
         [Test]
@@ -138,28 +138,28 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
             view.MovementType = ScrollMovementType.Clamped;
-            view.NormalizedPosition = new Vector2(0f, 0.05f);
+            view.SetNormalizedPosition(new Vector2(0f, 0.05f));
             PointerDown(view, 0f, 0f);
             BeginDrag(view);
 
             Drag(view, 0f, 50f);
 
             Assert.AreEqual(400f, ContentOf(view).anchoredPosition.y, 0.0001f);
-            Assert.AreEqual(0f, view.NormalizedPosition.y, 0.0001f);
+            Assert.AreEqual(0f, view.NormalizedPosition.CurrentValue.y, 0.0001f);
         }
 
         [Test]
         public void Drag_Elastic_OvershootsWithRubberBandAndStepsBackToTheBound()
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
-            view.NormalizedPosition = new Vector2(0f, 0f);
+            view.SetNormalizedPosition(new Vector2(0f, 0f));
             PointerDown(view, 0f, 0f);
             BeginDrag(view);
 
             Drag(view, 0f, 50f);
 
             Assert.AreEqual(424.18f, ContentOf(view).anchoredPosition.y, 0.5f);
-            Assert.AreEqual(0f, view.NormalizedPosition.y, 0.0001f);
+            Assert.AreEqual(0f, view.NormalizedPosition.CurrentValue.y, 0.0001f);
 
             PointerUp(view);
             EndDrag(view);
@@ -234,7 +234,7 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
             view.MovementType = ScrollMovementType.Clamped;
-            view.NormalizedPosition = new Vector2(0f, 0.05f);
+            view.SetNormalizedPosition(new Vector2(0f, 0.05f));
             PointerDown(view, 0f, 0f);
             BeginDrag(view);
             Drag(view, 0f, 10f);
@@ -274,7 +274,7 @@ namespace UnityKits.RefinedUGUI.Tests
         public void Wheel_ScrollsByTheStepAndSensitivity()
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
-            view.NormalizedPosition = new Vector2(0f, 0.5f);
+            view.SetNormalizedPosition(new Vector2(0f, 0.5f));
 
             Scroll(view, 0f, 1f);
             Assert.AreEqual(160f, ContentOf(view).anchoredPosition.y, 0.0001f);
@@ -406,7 +406,7 @@ namespace UnityKits.RefinedUGUI.Tests
             var outer = CreateScrollView(new Vector2(200f, 200f), new Vector2(600f, 600f));
             var inner = CreateScrollView(new Vector2(200f, 200f), new Vector2(600f, 200f), ContentOf(outer).transform);
             inner.MovementType = ScrollMovementType.Clamped;
-            inner.NormalizedPosition = new Vector2(1f, 1f);
+            inner.SetNormalizedPosition(new Vector2(1f, 1f));
             PointerDown(inner, 0f, 0f);
             BeginDrag(inner);
 
@@ -421,7 +421,7 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var outer = CreateScrollView(new Vector2(200f, 200f), new Vector2(600f, 600f));
             var inner = CreateScrollView(new Vector2(200f, 200f), new Vector2(600f, 200f), ContentOf(outer).transform);
-            inner.NormalizedPosition = new Vector2(1f, 1f);
+            inner.SetNormalizedPosition(new Vector2(1f, 1f));
             PointerDown(inner, 0f, 0f);
             BeginDrag(inner);
 
@@ -432,7 +432,7 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [Test]
-        public void Scrollbar_TheViewDrivesTheBarValueAndSizeSilently()
+        public void Scrollbar_TheViewDrivesTheBarValueAndSize()
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
             var bar = CreateScrollbar(new Vector2(20f, 200f));
@@ -440,14 +440,14 @@ namespace UnityKits.RefinedUGUI.Tests
 
             view.VerticalScrollbar = bar.Component;
 
-            Assert.AreEqual(1f, bar.Component.Value, 0.0001f);
+            Assert.AreEqual(1f, bar.Component.Value.CurrentValue, 0.0001f);
             Assert.AreEqual(1f / 3f, bar.Component.Size, 0.0001f);
-            Assert.IsEmpty(barValues);
+            Assert.AreEqual(new[] { 1f }, barValues);
 
-            view.NormalizedPosition = new Vector2(0f, 0.5f);
+            view.SetNormalizedPosition(new Vector2(0f, 0.5f));
 
-            Assert.AreEqual(0.5f, bar.Component.Value, 0.0001f);
-            Assert.IsEmpty(barValues);
+            Assert.AreEqual(0.5f, bar.Component.Value.CurrentValue, 0.0001f);
+            Assert.AreEqual(new[] { 1f, 0.5f }, barValues);
         }
 
         [Test]
@@ -458,9 +458,9 @@ namespace UnityKits.RefinedUGUI.Tests
             view.VerticalScrollbar = bar.Component;
             var positions = RecordPositions(view);
 
-            bar.Component.Value = 0.25f;
+            bar.Component.SetValue(0.25f);
 
-            Assert.AreEqual(0.25f, view.NormalizedPosition.y, 0.0001f);
+            Assert.AreEqual(0.25f, view.NormalizedPosition.CurrentValue.y, 0.0001f);
             Assert.AreEqual(300f, ContentOf(view).anchoredPosition.y, 0.0001f);
             Assert.AreEqual(new[] { new Vector2(0f, 0.25f) }, positions);
         }
@@ -530,14 +530,14 @@ namespace UnityKits.RefinedUGUI.Tests
         private static List<Vector2> RecordPositions(RefinedScrollView view)
         {
             var positions = new List<Vector2>();
-            view.NormalizedPositionState.Skip(1).Subscribe(positions.Add);
+            view.NormalizedPosition.Skip(1).Subscribe(positions.Add);
             return positions;
         }
 
         private static List<float> RecordBarValues(RefinedScrollbar bar)
         {
             var values = new List<float>();
-            bar.ValueState.Skip(1).Subscribe(values.Add);
+            bar.Value.Skip(1).Subscribe(values.Add);
             return values;
         }
 
