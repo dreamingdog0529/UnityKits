@@ -256,17 +256,17 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
 
         public FakeScreenDefinition(RouteEntryOperations operations, LowerPresentationPolicy lowerPolicy, ScreenInstancePolicy instancePolicy, Func<CancellationToken, UniTask<CreatedScreen>> factory)
         {
-            Operations = operations;
-            LowerPolicy = lowerPolicy;
+            AllowedOperations = operations;
+            LowerScreenPolicy = lowerPolicy;
             InstancePolicy = instancePolicy;
             _factory = factory ?? throw new ArgumentNullException(nameof(factory));
         }
 
         public override Type ScreenRouteType => typeof(TRoute);
 
-        public override RouteEntryOperations Operations { get; }
+        public override RouteEntryOperations AllowedOperations { get; }
 
-        public override LowerPresentationPolicy LowerPolicy { get; }
+        public override LowerPresentationPolicy LowerScreenPolicy { get; }
 
         public override ScreenInstancePolicy InstancePolicy { get; }
 

@@ -34,9 +34,9 @@ namespace UnityKits.SceneScope.Navigation
     {
         public abstract Type ScreenRouteType { get; }
 
-        public virtual RouteEntryOperations Operations => RouteEntryOperations.Push | RouteEntryOperations.Replace | RouteEntryOperations.Reset | RouteEntryOperations.Invoke;
+        public virtual RouteEntryOperations AllowedOperations => RouteEntryOperations.Push | RouteEntryOperations.Replace | RouteEntryOperations.Reset | RouteEntryOperations.Invoke;
 
-        public virtual LowerPresentationPolicy LowerPolicy => LowerPresentationPolicy.Preserve;
+        public virtual LowerPresentationPolicy LowerScreenPolicy => LowerPresentationPolicy.Preserve;
 
         public virtual ScreenInstancePolicy InstancePolicy => ScreenInstancePolicy.Single;
 

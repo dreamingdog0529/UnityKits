@@ -13,9 +13,9 @@ namespace UnityKits.SceneScope.Navigation.Unity
 
         public abstract Type ScreenRouteType { get; }
 
-        public virtual RouteEntryOperations Operations => RouteEntryOperations.Push | RouteEntryOperations.Replace | RouteEntryOperations.Reset | RouteEntryOperations.Invoke;
+        public virtual RouteEntryOperations AllowedOperations => RouteEntryOperations.Push | RouteEntryOperations.Replace | RouteEntryOperations.Reset | RouteEntryOperations.Invoke;
 
-        public virtual LowerPresentationPolicy LowerPolicy => LowerPresentationPolicy.Preserve;
+        public virtual LowerPresentationPolicy LowerScreenPolicy => LowerPresentationPolicy.Preserve;
 
         public virtual ScreenInstancePolicy InstancePolicy => ScreenInstancePolicy.Single;
 
@@ -40,9 +40,9 @@ namespace UnityKits.SceneScope.Navigation.Unity
 
             public override Type ScreenRouteType => _template.ScreenRouteType;
 
-            public override RouteEntryOperations Operations => _template.Operations;
+            public override RouteEntryOperations AllowedOperations => _template.AllowedOperations;
 
-            public override LowerPresentationPolicy LowerPolicy => _template.LowerPolicy;
+            public override LowerPresentationPolicy LowerScreenPolicy => _template.LowerScreenPolicy;
 
             public override ScreenInstancePolicy InstancePolicy => _template.InstancePolicy;
 

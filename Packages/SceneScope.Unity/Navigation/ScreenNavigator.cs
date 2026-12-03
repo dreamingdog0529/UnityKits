@@ -340,7 +340,7 @@ namespace UnityKits.SceneScope.Navigation
                 throw new InvalidOperationException($"画面ルート {routeType.Name} は結果を返すため、Invoke で開く");
             }
 
-            if (!definition.Operations.HasFlag(operation))
+            if (!definition.AllowedOperations.HasFlag(operation))
             {
                 throw new InvalidOperationException($"画面ルート {routeType.Name} への {operation} は許可されていない");
             }
@@ -354,7 +354,7 @@ namespace UnityKits.SceneScope.Navigation
 
             var top = TopEntry;
             if (top != null)
-                await ApplyCoverAsync(top, definition.LowerPolicy, cancellationToken);
+                await ApplyCoverAsync(top, definition.LowerScreenPolicy, cancellationToken);
 
             var entry = await AddTopAsync(definition, route, call, cancellationToken);
             LogTransitionCompleted(_logger, operation.ToString(), route.GetType().Name, null);
@@ -392,7 +392,7 @@ namespace UnityKits.SceneScope.Navigation
 
             var top = TopEntry;
             if (top != null)
-                await ApplyCoverAsync(top, definition.LowerPolicy, cancellationToken);
+                await ApplyCoverAsync(top, definition.LowerScreenPolicy, cancellationToken);
 
             await AddTopAsync(definition, route, null, cancellationToken);
             LogTransitionCompleted(_logger, nameof(RouteEntryOperations.Replace), route.GetType().Name, null);
@@ -466,7 +466,7 @@ namespace UnityKits.SceneScope.Navigation
             if (top == null)
                 return;
 
-            top.AppliedLowerPolicy = null;
+            top.AppliedLowerScreenPolicy = null;
             await EnsureInstanceAsync(top, ScreenPreparationReason.HistoryReturn, cancellationToken);
 
             var presentation = top.Instance?.Presentation;
@@ -509,7 +509,7 @@ namespace UnityKits.SceneScope.Navigation
                 await ReleaseInstanceAsync(entry, cancellationToken);
             }
 
-            entry.AppliedLowerPolicy = policy;
+            entry.AppliedLowerScreenPolicy = policy;
         }
 
         private async UniTask EnsureInstanceAsync(ScreenEntry entry, ScreenPreparationReason reason, CancellationToken cancellationToken)
@@ -737,7 +737,7 @@ namespace UnityKits.SceneScope.Navigation
             public bool IsForeground { get; set; }
             public bool IsShown { get; set; }
             public int ActivationCount { get; set; }
-            public LowerPresentationPolicy? AppliedLowerPolicy { get; set; }
+            public LowerPresentationPolicy? AppliedLowerScreenPolicy { get; set; }
         }
 
         private sealed class ScreenInstance

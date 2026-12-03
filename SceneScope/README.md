@@ -135,22 +135,28 @@ await navigator.PushAsync(new ChapterRoute(1));
 
 生成は CreatedScreen.Create で、寿命の処理を担うハンドラと任意で表示の受け口を渡して作る。同じ画面ルート型を2回登録すると例外になる。許可されていない入り方や、未登録の画面ルートへの遷移も例外になる。
 
-方針は ScreenDefinition の仮想プロパティで決める。既定は次のとおり。
+方針は ScreenDefinition の仮想プロパティで決める。Unity 側では ScreenLifetimeScope の同じ名前のプロパティが対応する。
 
-- Operations — そのルートで許可する入り方。既定は Push と Replace と Reset と Invoke の全て
-- LowerPolicy — 上に画面が重なったときの下の画面の扱い。既定は Preserve
-- InstancePolicy — 実体の共有方針。既定は Single
+- AllowedOperations — その画面ルートで許可する入り方。既定は Push と Replace と Reset と Invoke の全て
+- LowerScreenPolicy — 上に画面が重なったとき、下の画面がどうなるか。既定は Preserve
+- InstancePolicy — 同じ画面を再び開いたとき、実体をどうするか。既定は Single
 
-LowerPolicy の3値で、下の画面がどうなるかは次のとおり。
+LowerScreenPolicy は、重ねた側ではなく重ねられた下の画面の結果で読む。
 
-- Preserve — 下の画面は表示したままになり、入力だけ塞がれる
-- HideAndRetain — 下の画面は隠れるが実体は残り、戻ると Activate から再開する
-- HideAndRelease — 下の画面は隠れて実体は捨てられ、戻ると生成から作り直される
+| LowerScreenPolicy | 重ねられたときの下の画面 | 上の画面が閉じて戻ったとき |
+|---|---|---|
+| Preserve | 表示したままになり、入力だけ塞がれる | Activate だけが来る |
+| HideAndRetain | 隠れるが、実体は残る | Activate だけが来る |
+| HideAndRelease | 隠れて、実体は捨てられる | 生成から作り直され、Prepare に保存済みの状態が渡る |
 
-InstancePolicy の2値で、実体がどうなるかは次のとおり。
+InstancePolicy は、同じ画面ルートを複数の入口で開いたときの結果で読む。
 
-- Single — 複数の入口で1つの実体を共有する。入口ごとに保存状態は別々に保たれる
-- Multiple — 入口ごとに実体を持つ
+| InstancePolicy | 結果 |
+|---|---|
+| Single | 入口が違っても実体は1つを共有する。入口ごとに保存状態は別々に保たれる |
+| Multiple | 入口ごとに別の実体を持つ |
+
+2つの方針は独立に組み合わさる。下の画面の扱いは LowerScreenPolicy が決め、実体の共有は InstancePolicy が決める。
 
 寿命の順序は、最初の Push で Initialize、Prepare、表示、Activate の順。戻るときは上のスクリーンが Deactivate、状態の保存、非表示、Terminate の順に片付けられ、下のスクリーンが Activate に戻る。保持されている下のスクリーンには Initialize と Prepare は来ない。
 

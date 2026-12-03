@@ -33,8 +33,8 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
         {
             var definition = new MinimalDefinition();
 
-            Assert.AreEqual(RouteEntryOperations.Push | RouteEntryOperations.Replace | RouteEntryOperations.Reset | RouteEntryOperations.Invoke, definition.Operations);
-            Assert.AreEqual(LowerPresentationPolicy.Preserve, definition.LowerPolicy);
+            Assert.AreEqual(RouteEntryOperations.Push | RouteEntryOperations.Replace | RouteEntryOperations.Reset | RouteEntryOperations.Invoke, definition.AllowedOperations);
+            Assert.AreEqual(LowerPresentationPolicy.Preserve, definition.LowerScreenPolicy);
             Assert.AreEqual(ScreenInstancePolicy.Single, definition.InstancePolicy);
             Assert.AreEqual(typeof(RouteA), definition.ScreenRouteType);
         }

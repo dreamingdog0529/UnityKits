@@ -69,13 +69,13 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
             public TestDefinition(RouteEntryOperations operations, System.Func<CancellationToken, UniTask<CreatedScreen>> factory)
             {
-                Operations = operations;
+                AllowedOperations = operations;
                 _factory = factory;
             }
 
             public override System.Type ScreenRouteType => typeof(TRoute);
 
-            public override RouteEntryOperations Operations { get; }
+            public override RouteEntryOperations AllowedOperations { get; }
 
             protected override UniTask<CreatedScreen> CreateAsync(CancellationToken cancellationToken) => _factory(cancellationToken);
         }
