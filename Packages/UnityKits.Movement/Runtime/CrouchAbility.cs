@@ -5,6 +5,7 @@ namespace UnityKits.Movement
     public sealed class CrouchAbility : MovementAbility
     {
         private ReactiveProperty<bool> _crouchedSource;
+        private ReadOnlyReactiveProperty<bool> _crouchedState;
         private bool _requestPending;
         private bool _requestValue;
 
@@ -15,29 +16,27 @@ namespace UnityKits.Movement
 
         public CrouchSettings Settings { get; }
 
-        public bool IsCrouched { get; private set; }
-
-        public ReadOnlyReactiveProperty<bool> IsCrouchedState { get; private set; }
+        public ReadOnlyReactiveProperty<bool> IsCrouched => _crouchedState;
 
         public override void OnAttach()
         {
-            _crouchedSource = new ReactiveProperty<bool>(IsCrouched);
-            IsCrouchedState = _crouchedSource.ToReadOnlyReactiveProperty();
+            _crouchedSource = new ReactiveProperty<bool>(false);
+            _crouchedState = _crouchedSource.ToReadOnlyReactiveProperty();
         }
 
         public override void OnDetach()
         {
             // 取り外しでは頭上の余裕を見ずに立ち姿勢へ戻す。外れたまま背が低いままだと戻す手段が無くなるため
-            if (IsCrouched)
+            if (_crouchedSource.Value)
             {
                 Motor.ApplyCapsuleHeight(Motor.Settings.Height);
-                IsCrouched = false;
+                _crouchedSource.Value = false;
             }
 
             _requestPending = false;
-            IsCrouchedState?.Dispose();
+            _crouchedState?.Dispose();
             _crouchedSource?.Dispose();
-            IsCrouchedState = null;
+            _crouchedState = null;
             _crouchedSource = null;
         }
 
@@ -61,15 +60,13 @@ namespace UnityKits.Movement
             }
 
             _requestPending = false;
-            if (_requestValue && !IsCrouched)
+            if (_requestValue && !_crouchedSource.Value)
             {
-                IsCrouched = true;
                 _crouchedSource.Value = true;
                 Motor.ApplyCapsuleHeight(Settings.CrouchHeight);
             }
-            else if (!_requestValue && IsCrouched && Motor.HasStandingHeadroom())
+            else if (!_requestValue && _crouchedSource.Value && Motor.HasStandingHeadroom())
             {
-                IsCrouched = false;
                 _crouchedSource.Value = false;
                 Motor.ApplyCapsuleHeight(Motor.Settings.Height);
             }

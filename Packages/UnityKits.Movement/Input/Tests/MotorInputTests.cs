@@ -85,7 +85,7 @@ namespace UnityKits.Movement.Input.Tests
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(_motor.IsGrounded, Is.True);
+            Assert.That(_motor.IsGrounded.CurrentValue, Is.True);
         }
 
         [UnityTest]
@@ -110,9 +110,9 @@ namespace UnityKits.Movement.Input.Tests
             yield return SetUpScene();
 
             SetKey(Key.Space, true);
-            yield return WaitUntil(() => !_motor.IsGrounded);
+            yield return WaitUntil(() => !_motor.IsGrounded.CurrentValue);
             SetKey(Key.Space, false);
-            Assert.That(_motor.IsGrounded, Is.False);
+            Assert.That(_motor.IsGrounded.CurrentValue, Is.False);
         }
 
         [UnityTest]
@@ -121,20 +121,20 @@ namespace UnityKits.Movement.Input.Tests
             yield return SetUpScene();
 
             SetKey(Key.C, true);
-            yield return WaitUntil(() => MotorCrouch().IsCrouched);
+            yield return WaitUntil(() => MotorCrouch().IsCrouched.CurrentValue);
             SetKey(Key.C, false);
-            Assert.That(MotorCrouch().IsCrouched, Is.True);
+            Assert.That(MotorCrouch().IsCrouched.CurrentValue, Is.True);
 
             yield return WaitUntil(() => !_crouchAction.IsPressed());
 
             // このバッチ実行環境では合成イベントがまれに届かないため、2回目の押下は届くまで上限付きで押し直す
-            for (var attempt = 0; attempt < 5 && MotorCrouch().IsCrouched; attempt++)
+            for (var attempt = 0; attempt < 5 && MotorCrouch().IsCrouched.CurrentValue; attempt++)
             {
                 yield return null;
                 InputSystem.Update();
                 SetKey(Key.C, true);
-                yield return WaitUntil(() => !MotorCrouch().IsCrouched, 2f);
-                if (MotorCrouch().IsCrouched)
+                yield return WaitUntil(() => !MotorCrouch().IsCrouched.CurrentValue, 2f);
+                if (MotorCrouch().IsCrouched.CurrentValue)
                 {
                     SetKey(Key.C, false);
                     yield return WaitUntil(() => !_crouchAction.IsPressed(), 2f);
@@ -142,7 +142,7 @@ namespace UnityKits.Movement.Input.Tests
             }
 
             SetKey(Key.C, false);
-            Assert.That(MotorCrouch().IsCrouched, Is.False);
+            Assert.That(MotorCrouch().IsCrouched.CurrentValue, Is.False);
         }
 
         [UnityTest]
@@ -174,7 +174,7 @@ namespace UnityKits.Movement.Input.Tests
 
             Assert.That(capsule.height, Is.EqualTo(2f).Within(0.01f));
             Assert.That(_motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
-            Assert.That(_motor.IsGrounded, Is.True);
+            Assert.That(_motor.IsGrounded.CurrentValue, Is.True);
         }
 
         private CrouchAbility MotorCrouch() => _motor.GetAbility<CrouchAbility>();

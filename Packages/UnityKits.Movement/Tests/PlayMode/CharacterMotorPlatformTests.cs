@@ -85,12 +85,12 @@ namespace UnityKits.Movement.Tests
             driver.LinearVelocity = new Vector3(1f, 0f, 0f);
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             yield return WaitSteps(50);
 
             Assert.That(motor.transform.position.x, Is.EqualTo(1f).Within(0.2f));
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
         }
 
         [UnityTest]
@@ -101,14 +101,14 @@ namespace UnityKits.Movement.Tests
             driver.YawRateDegrees = 30f;
             var motor = CreateMotor(new Vector3(2f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             yield return WaitSteps(50);
 
             var position = motor.transform.position;
             Assert.That(position.x, Is.EqualTo(1.73f).Within(0.2f));
             Assert.That(position.z, Is.EqualTo(-1f).Within(0.2f));
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var yaw = motor.transform.eulerAngles.y;
             Assert.That(yaw, Is.EqualTo(30f).Within(6f));
@@ -122,15 +122,15 @@ namespace UnityKits.Movement.Tests
             driver.YawRateDegrees = 90f;
             var motor = CreateMotor(new Vector3(2f, 1f, 0f));
             yield return WaitSteps(5);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.Jump();
             yield return WaitSteps(3);
 
-            Assert.That(motor.IsGrounded, Is.False);
-            var planar = new Vector3(motor.Velocity.x, 0f, motor.Velocity.z);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
+            var planar = new Vector3(motor.Velocity.CurrentValue.x, 0f, motor.Velocity.CurrentValue.z);
             Assert.That(planar.magnitude, Is.EqualTo(3.14f).Within(0.7f));
-            Assert.That(motor.Velocity.z, Is.LessThan(-2f));
+            Assert.That(motor.Velocity.CurrentValue.z, Is.LessThan(-2f));
         }
 
         [UnityTest]
@@ -141,13 +141,13 @@ namespace UnityKits.Movement.Tests
             driver.YawRateDegrees = 90f;
             var motor = CreateMotor(new Vector3(2f, 1f, 0f));
             yield return WaitSteps(5);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.Jump();
             yield return WaitSteps(15);
 
-            Assert.That(motor.IsGrounded, Is.False);
-            var planar = new Vector3(motor.Velocity.x, 0f, motor.Velocity.z);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
+            var planar = new Vector3(motor.Velocity.CurrentValue.x, 0f, motor.Velocity.CurrentValue.z);
             Assert.That(planar.magnitude, Is.GreaterThan(2.6f));
         }
 
@@ -164,13 +164,13 @@ namespace UnityKits.Movement.Tests
             wallCollider.size = new Vector3(0.5f, 4f, 6f);
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             yield return WaitSteps(100);
 
             Assert.That(motor.transform.position.x, Is.GreaterThan(2.2f));
             Assert.That(motor.transform.position.x, Is.LessThan(2.65f));
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
         }
 
         [UnityTest]
@@ -205,12 +205,12 @@ namespace UnityKits.Movement.Tests
             wallCollider.size = new Vector3(2.6f, 4f, 0.5f);
             var motor = CreateMotor(new Vector3(2f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             yield return WaitSteps(180);
 
             Assert.That(motor.transform.position.z, Is.GreaterThan(-1.85f));
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
         }
 
         [UnityTest]
@@ -222,14 +222,14 @@ namespace UnityKits.Movement.Tests
             driver.YawRateDegrees = 180f;
             var motor = CreateMotor(new Vector3(2f, 1f, 0f));
             yield return WaitSteps(5);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var radius = motor.transform.position - platform.transform.position;
             motor.Jump();
             yield return WaitSteps(3);
 
             var expected = new Vector3(2f, 0f, 0f) + Vector3.Cross(new Vector3(0f, Mathf.PI, 0f), radius);
-            var planar = new Vector3(motor.Velocity.x, 0f, motor.Velocity.z);
+            var planar = new Vector3(motor.Velocity.CurrentValue.x, 0f, motor.Velocity.CurrentValue.z);
             Assert.That(planar.magnitude, Is.EqualTo(expected.magnitude).Within(0.6f));
             Assert.That(planar.magnitude, Is.GreaterThan(4f));
         }

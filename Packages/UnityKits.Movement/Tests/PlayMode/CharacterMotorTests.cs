@@ -55,20 +55,20 @@ namespace UnityKits.Movement.Tests
             var motor = CreateMotor(new Vector3(0f, 3f, 0f));
 
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             var landed = false;
             for (var i = 0; i < 150 && !landed; i++)
             {
                 yield return new WaitForFixedUpdate();
-                landed = motor.IsGrounded;
+                landed = motor.IsGrounded.CurrentValue;
             }
 
             Assert.That(landed, Is.True);
 
             yield return WaitSteps(20);
-            Assert.That(motor.IsGrounded, Is.True);
-            Assert.That(motor.IsGroundedState.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
         }
 
@@ -80,7 +80,7 @@ namespace UnityKits.Movement.Tests
 
             yield return WaitSteps(2);
 
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
         }
 
         [UnityTest]
@@ -92,7 +92,7 @@ namespace UnityKits.Movement.Tests
 
             yield return WaitSteps(50);
 
-            var planar = new Vector2(motor.Velocity.x, motor.Velocity.z);
+            var planar = new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z);
             Assert.That(planar.magnitude, Is.EqualTo(5f).Within(0.5f));
         }
 
@@ -106,20 +106,20 @@ namespace UnityKits.Movement.Tests
 
             motor.Move(Vector2.zero);
             yield return new WaitForFixedUpdate();
-            var firstStepSpeed = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
+            var firstStepSpeed = new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z).magnitude;
             Assert.That(firstStepSpeed, Is.EqualTo(4.26f).Within(0.07f));
 
             var previous = float.MaxValue;
             for (var i = 0; i < 5; i++)
             {
                 yield return new WaitForFixedUpdate();
-                var speed = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
+                var speed = new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z).magnitude;
                 Assert.That(speed, Is.LessThan(previous));
                 previous = speed;
             }
 
             yield return WaitSteps(95);
-            var finalSpeed = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
+            var finalSpeed = new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z).magnitude;
             Assert.That(finalSpeed, Is.LessThan(0.1f));
         }
 
@@ -132,7 +132,7 @@ namespace UnityKits.Movement.Tests
 
             yield return WaitSteps(50);
 
-            var planar = new Vector2(motor.Velocity.x, motor.Velocity.z);
+            var planar = new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z);
             Assert.That(planar.magnitude, Is.LessThanOrEqualTo(5.5f));
             Assert.That(planar.magnitude, Is.GreaterThan(4f));
         }
@@ -188,7 +188,7 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(60);
 
             Assert.That(motor.transform.position.x, Is.GreaterThan(3.5f));
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
         }
 
         [UnityTest]
@@ -198,14 +198,14 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(2.5f, -1.2f, 0f), new Vector3(14f, 1f, 6f), 30f);
             var motor = CreateMotor(new Vector3(5f, 3f, 0f));
             yield return WaitSteps(20);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var start = motor.transform.position;
             yield return WaitSteps(100);
 
             var drift = new Vector2(motor.transform.position.x - start.x, motor.transform.position.z - start.z).magnitude;
             Assert.That(drift, Is.LessThan(0.1f));
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
         }
     }
 }

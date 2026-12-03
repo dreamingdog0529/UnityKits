@@ -59,7 +59,7 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(motor.transform.position.x, Is.GreaterThan(1.5f));
             Assert.That(motor.transform.position.y, Is.EqualTo(1.45f).Within(0.05f));
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
         }
 
         [UnityTest]
@@ -79,7 +79,7 @@ namespace UnityKits.Movement.Tests
             }
 
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
         }
 
         [UnityTest]
@@ -89,14 +89,14 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(5f, -0.9f, 0f), new Vector3(10f, 1f, 20f));
             var motor = CreateMotor(new Vector3(-1f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.Move(Vector2.right);
             var stayedGrounded = true;
             for (var i = 0; i < 80; i++)
             {
                 yield return new WaitForFixedUpdate();
-                if (!motor.IsGrounded)
+                if (!motor.IsGrounded.CurrentValue)
                 {
                     stayedGrounded = false;
                 }
@@ -121,12 +121,12 @@ namespace UnityKits.Movement.Tests
             for (var i = 0; i < 120; i++)
             {
                 yield return new WaitForFixedUpdate();
-                if (!motor.IsGrounded)
+                if (!motor.IsGrounded.CurrentValue)
                 {
                     wentAirborne = true;
                 }
 
-                if (wentAirborne && motor.IsGrounded)
+                if (wentAirborne && motor.IsGrounded.CurrentValue)
                 {
                     landed = true;
                     break;
@@ -163,7 +163,7 @@ namespace UnityKits.Movement.Tests
 
             motor.Move(Vector2.zero);
             yield return WaitSteps(40);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
             var restY = motor.transform.position.y;
             Assert.That(restY, Is.EqualTo(1f).Within(0.06f).Or.EqualTo(1.44f).Within(0.06f));
         }
@@ -186,7 +186,7 @@ namespace UnityKits.Movement.Tests
             {
                 yield return new WaitForFixedUpdate();
                 flatSteps++;
-                if (flatMotor.transform.position.z < -4f && flatMotor.IsGrounded)
+                if (flatMotor.transform.position.z < -4f && flatMotor.IsGrounded.CurrentValue)
                 {
                     flatCrossed = true;
                     break;
@@ -198,7 +198,7 @@ namespace UnityKits.Movement.Tests
 
             var motor = CreateMotor(new Vector3(0f, 1f, 7f));
             yield return WaitSteps(5);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.Move(new Vector2(0f, -1f));
             var minZ = motor.transform.position.z;
@@ -212,7 +212,7 @@ namespace UnityKits.Movement.Tests
                 var z = motor.transform.position.z;
                 minZ = Mathf.Min(minZ, z);
                 maxBackwardDrift = Mathf.Max(maxBackwardDrift, z - minZ);
-                if (z < -4f && motor.IsGrounded)
+                if (z < -4f && motor.IsGrounded.CurrentValue)
                 {
                     crossed = true;
                     break;
@@ -236,7 +236,7 @@ namespace UnityKits.Movement.Tests
 
             var motor = CreateMotor(new Vector3(0f, 2f, -0.8f));
             yield return WaitSteps(5);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var startZ = motor.transform.position.z;
             motor.Move(new Vector2(0f, -1f));
@@ -247,7 +247,7 @@ namespace UnityKits.Movement.Tests
                 yield return new WaitForFixedUpdate();
                 var z = motor.transform.position.z;
                 maxBackwardDrift = Mathf.Max(maxBackwardDrift, z - startZ);
-                if (z < -2.5f && motor.IsGrounded)
+                if (z < -2.5f && motor.IsGrounded.CurrentValue)
                 {
                     escaped = true;
                     break;
@@ -259,7 +259,7 @@ namespace UnityKits.Movement.Tests
 
             motor.Move(Vector2.zero);
             yield return WaitSteps(15);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
         }
 
@@ -269,8 +269,8 @@ namespace UnityKits.Movement.Tests
             var walkerFloor = CreateBox(new Vector3(-2.5f, -0.5f, 0f), new Vector3(5f, 1f, 4f));
             var walker = CreateMotor(new Vector3(-1f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(walker.IsGrounded, Is.True);
-            Assert.That(walker.Ground.Found, Is.True);
+            Assert.That(walker.IsGrounded.CurrentValue, Is.True);
+            Assert.That(walker.Ground.CurrentValue.Found, Is.True);
 
             Object.Destroy(walkerFloor);
             var graceRun = 0;
@@ -279,7 +279,7 @@ namespace UnityKits.Movement.Tests
             for (var i = 0; i < 60 && !sawUngrounded; i++)
             {
                 yield return new WaitForFixedUpdate();
-                if (walker.IsGrounded && !walker.Ground.Found)
+                if (walker.IsGrounded.CurrentValue && !walker.Ground.CurrentValue.Found)
                 {
                     graceRun++;
                     if (graceRun > maxGraceRun)
@@ -292,7 +292,7 @@ namespace UnityKits.Movement.Tests
                     graceRun = 0;
                 }
 
-                if (!walker.IsGrounded)
+                if (!walker.IsGrounded.CurrentValue)
                 {
                     sawUngrounded = true;
                 }
@@ -304,8 +304,8 @@ namespace UnityKits.Movement.Tests
             var diverFloor = CreateBox(new Vector3(10f, -0.5f, 0f), new Vector3(5f, 1f, 4f));
             var diver = CreateMotor(new Vector3(9f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(diver.IsGrounded, Is.True);
-            Assert.That(diver.Ground.Found, Is.True);
+            Assert.That(diver.IsGrounded.CurrentValue, Is.True);
+            Assert.That(diver.Ground.CurrentValue.Found, Is.True);
 
             diver.SetVelocity(new Vector3(0f, -6f, 0f));
             Object.Destroy(diverFloor);
@@ -314,10 +314,10 @@ namespace UnityKits.Movement.Tests
             for (var i = 0; i < 30 && !supportLost; i++)
             {
                 yield return new WaitForFixedUpdate();
-                if (!diver.Ground.Found)
+                if (!diver.Ground.CurrentValue.Found)
                 {
                     supportLost = true;
-                    groundedWhenSupportLost = diver.IsGrounded;
+                    groundedWhenSupportLost = diver.IsGrounded.CurrentValue;
                 }
                 else
                 {

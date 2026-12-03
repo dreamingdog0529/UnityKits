@@ -1,3 +1,5 @@
+using R3;
+
 namespace UnityKits.Movement
 {
     public sealed class JumpAbility : MovementAbility
@@ -16,10 +18,15 @@ namespace UnityKits.Movement
 
         public JumpSettings Settings { get; }
 
-        public int RemainingJumps => _jumpState.Remaining;
+        private ReactiveProperty<int> _remainingJumpsSource;
+        private ReadOnlyReactiveProperty<int> _remainingJumpsState;
+
+        public ReadOnlyReactiveProperty<int> RemainingJumps => _remainingJumpsState;
 
         public override void OnAttach()
         {
+            _remainingJumpsSource = new ReactiveProperty<int>(0);
+            _remainingJumpsState = _remainingJumpsSource.ToReadOnlyReactiveProperty();
             _jumpPending = false;
             _jumpReleasePending = false;
             _jumping = false;
@@ -27,9 +34,27 @@ namespace UnityKits.Movement
             _jumpBufferTimer = 0f;
             _jumpState.Reset(Settings.MaxJumps);
 
-            if (Motor.IsGrounded)
+            if (Motor.IsGrounded.CurrentValue)
             {
                 _jumpState.OnGrounded();
+            }
+
+            SyncRemainingJumps();
+        }
+
+        public override void OnDetach()
+        {
+            _remainingJumpsState?.Dispose();
+            _remainingJumpsSource?.Dispose();
+            _remainingJumpsState = null;
+            _remainingJumpsSource = null;
+        }
+
+        private void SyncRemainingJumps()
+        {
+            if (_remainingJumpsSource != null)
+            {
+                _remainingJumpsSource.Value = _jumpState.Remaining;
             }
         }
 
@@ -52,6 +77,7 @@ namespace UnityKits.Movement
                 _jumpPending = true;
                 _jumping = true;
                 _jumpBufferTimer = 0f;
+                SyncRemainingJumps();
             }
             else if (Settings.JumpBufferTime > 0f)
             {
@@ -68,9 +94,9 @@ namespace UnityKits.Movement
                 return;
             }
 
-            if (_jumping && Motor.Velocity.y > 0f)
+            if (_jumping && Motor.Velocity.CurrentValue.y > 0f)
             {
-                Motor.SetVerticalVelocity(MotorMath.CutJumpRise(Motor.Velocity.y, Settings.JumpReleaseVelocityScale));
+                Motor.SetVerticalVelocity(MotorMath.CutJumpRise(Motor.Velocity.CurrentValue.y, Settings.JumpReleaseVelocityScale));
             }
 
             _jumping = false;
@@ -114,11 +140,13 @@ namespace UnityKits.Movement
             {
                 _jumpState.OnLeftGround(_leftByJump);
             }
+
+            SyncRemainingJumps();
         }
 
         protected override void OnEnabled()
         {
-            if (Motor.IsGrounded)
+            if (Motor.IsGrounded.CurrentValue)
             {
                 _jumpState.SetMaxJumps(Settings.MaxJumps);
                 _jumpState.OnGrounded();
@@ -129,6 +157,8 @@ namespace UnityKits.Movement
             {
                 _jumpState.OnLeftGround(_leftByJump);
             }
+
+            SyncRemainingJumps();
         }
 
         public override void OnStepEnd(in AbilityFrame frame)
@@ -138,7 +168,7 @@ namespace UnityKits.Movement
                 return;
             }
 
-            if (!Motor.IsGrounded)
+            if (!Motor.IsGrounded.CurrentValue)
             {
                 _jumpState.TickAirborne(frame.DeltaTime, Settings.CoyoteTime);
                 if (_jumpBufferTimer > 0f)
@@ -147,7 +177,7 @@ namespace UnityKits.Movement
                 }
             }
 
-            if (Motor.IsGrounded && _jumpBufferTimer > 0f)
+            if (Motor.IsGrounded.CurrentValue && _jumpBufferTimer > 0f)
             {
                 _jumpBufferTimer = 0f;
                 if (_jumpState.TryConsume())
@@ -157,6 +187,8 @@ namespace UnityKits.Movement
                     _jumpReleasePending = false;
                 }
             }
+
+            SyncRemainingJumps();
         }
     }
 }

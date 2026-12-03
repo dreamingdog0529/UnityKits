@@ -27,11 +27,11 @@ namespace UnityKits.Movement.NavMesh
             set => _motor = value;
         }
 
-        public bool IsNavigating { get; private set; }
+        public ReadOnlyReactiveProperty<bool> IsNavigating => _navigatingState;
 
-        public ReadOnlyReactiveProperty<bool> IsNavigatingState => _navigatingState;
+        private bool Navigating => _navigatingSource != null && _navigatingSource.Value;
 
-        public float RemainingDistance => IsNavigating && _motor != null ? _follower.RemainingDistance(_motor.transform.position) : 0f;
+        public float RemainingDistance => Navigating && _motor != null ? _follower.RemainingDistance(_motor.transform.position) : 0f;
 
         private void Awake()
         {
@@ -77,7 +77,7 @@ namespace UnityKits.Movement.NavMesh
 
         private void FixedUpdate()
         {
-            if (!IsNavigating || _motor == null)
+            if (!Navigating || _motor == null)
             {
                 return;
             }
@@ -159,7 +159,6 @@ namespace UnityKits.Movement.NavMesh
 
         private void SetNavigating(bool value)
         {
-            IsNavigating = value;
             if (_navigatingSource != null)
             {
                 _navigatingSource.Value = value;

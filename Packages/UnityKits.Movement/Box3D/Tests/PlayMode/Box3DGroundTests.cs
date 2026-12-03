@@ -150,7 +150,7 @@ namespace UnityKits.Movement.Box3D.Tests
 
             yield return Box3DScene.WaitSteps(2);
 
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
         }
 
         [UnityTest]
@@ -160,20 +160,20 @@ namespace UnityKits.Movement.Box3D.Tests
             var motor = CreateMotor(new Vector3(0f, 3f, 0f));
 
             yield return Box3DScene.WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             var landed = false;
             for (var i = 0; i < 150 && !landed; i++)
             {
                 yield return new WaitForFixedUpdate();
-                landed = motor.IsGrounded;
+                landed = motor.IsGrounded.CurrentValue;
             }
 
             Assert.That(landed, Is.True);
 
             yield return Box3DScene.WaitSteps(20);
-            Assert.That(motor.IsGrounded, Is.True);
-            Assert.That(motor.IsGroundedState.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
         }
 
@@ -190,7 +190,7 @@ namespace UnityKits.Movement.Box3D.Tests
             motor.Move(Vector2.right);
             yield return Box3DScene.WaitSteps(30);
 
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
             Assert.That(motor.transform.position.x, Is.GreaterThan(1.5f));
         }
 
@@ -206,7 +206,7 @@ namespace UnityKits.Movement.Box3D.Tests
             {
                 yield return new WaitForFixedUpdate();
                 minY = Mathf.Min(minY, motor.transform.position.y);
-                landed = motor.IsGrounded;
+                landed = motor.IsGrounded.CurrentValue;
             }
 
             Assert.That(landed, Is.True);
@@ -223,7 +223,7 @@ namespace UnityKits.Movement.Box3D.Tests
 
             yield return Box3DScene.WaitSteps(50);
 
-            var planar = new Vector2(motor.Velocity.x, motor.Velocity.z);
+            var planar = new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z);
             Assert.That(planar.magnitude, Is.EqualTo(5f).Within(0.5f));
         }
 

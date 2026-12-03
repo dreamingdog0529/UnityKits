@@ -143,7 +143,7 @@ namespace UnityKits.Movement.Input
 
             if (_crouchToggle)
             {
-                if (crouch.IsCrouched)
+                if (crouch.IsCrouched.CurrentValue)
                 {
                     _motor.UnCrouch();
                 }

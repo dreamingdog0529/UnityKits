@@ -49,7 +49,7 @@ public sealed class MovementPlayerMovement
 {
     private readonly CharacterMotor _motor;
 
-    public bool IsGrounded => _motor.IsGrounded;
+    public bool IsGrounded => _motor.IsGrounded.CurrentValue;
 
     public MovementPlayerMovement(CharacterMotor motor, Camera camera)
     {

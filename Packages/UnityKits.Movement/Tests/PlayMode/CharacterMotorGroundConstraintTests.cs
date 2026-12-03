@@ -87,7 +87,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(5f, -0.9f, 0f), new Vector3(10f, 1f, 20f));
             var motor = CreateMotor(new Vector3(-2f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.PauseGroundConstraint();
             motor.Move(Vector2.right);
@@ -107,7 +107,7 @@ namespace UnityKits.Movement.Tests
             motor.Move(Vector2.zero);
             motor.ResumeGroundConstraint();
             yield return WaitSteps(10);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(0.6f).Within(0.05f));
         }
 
@@ -117,12 +117,12 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.PauseGroundConstraint();
             Assert.That(motor.GroundConstraintEnabled, Is.False);
             yield return new WaitForFixedUpdate();
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             var y = motor.transform.position.y;
             yield return WaitSteps(10);
@@ -130,7 +130,7 @@ namespace UnityKits.Movement.Tests
 
             motor.ResumeGroundConstraint();
             yield return WaitSteps(2);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
         }
 
         [UnityTest]
@@ -139,13 +139,13 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.ClearGround();
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
         }
 
         [UnityTest]
@@ -156,14 +156,14 @@ namespace UnityKits.Movement.Tests
             driver.LinearVelocity = new Vector3(2f, 0f, 0f);
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.ClearGround();
 
             for (var i = 0; i < 20; i++)
             {
                 yield return new WaitForFixedUpdate();
-                var planar = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
+                var planar = new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z).magnitude;
                 Assert.That(planar, Is.LessThan(0.1f));
             }
         }

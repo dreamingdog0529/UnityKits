@@ -61,7 +61,7 @@ namespace UnityKits.Movement.Tests
 
         private static IEnumerator WaitUntilGrounded(CharacterMotor motor, int maxSteps)
         {
-            for (var i = 0; i < maxSteps && !motor.IsGrounded; i++)
+            for (var i = 0; i < maxSteps && !motor.IsGrounded.CurrentValue; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
@@ -73,7 +73,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitUntilGrounded(motor, 50);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.Jump();
 
@@ -83,7 +83,7 @@ namespace UnityKits.Movement.Tests
             for (var i = 0; i < 200 && !landed; i++)
             {
                 yield return new WaitForFixedUpdate();
-                if (!motor.IsGrounded)
+                if (!motor.IsGrounded.CurrentValue)
                 {
                     leftGround = true;
                 }
@@ -93,7 +93,7 @@ namespace UnityKits.Movement.Tests
                     rose = true;
                 }
 
-                landed = leftGround && motor.IsGrounded;
+                landed = leftGround && motor.IsGrounded.CurrentValue;
             }
 
             Assert.That(leftGround, Is.True);
@@ -110,16 +110,16 @@ namespace UnityKits.Movement.Tests
 
             motor.Jump();
             yield return WaitSteps(5);
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             motor.Jump();
             yield return new WaitForFixedUpdate();
-            var afterSecond = motor.Velocity.y;
+            var afterSecond = motor.Velocity.CurrentValue.y;
             Assert.That(afterSecond, Is.GreaterThan(6f));
 
             motor.Jump();
             yield return new WaitForFixedUpdate();
-            var afterThird = motor.Velocity.y;
+            var afterThird = motor.Velocity.CurrentValue.y;
             Assert.That(afterThird, Is.LessThan(afterSecond - 0.1f));
         }
 
@@ -131,21 +131,21 @@ namespace UnityKits.Movement.Tests
             yield return WaitUntilGrounded(motor, 50);
 
             motor.Move(Vector2.right);
-            for (var i = 0; i < 100 && motor.IsGrounded; i++)
+            for (var i = 0; i < 100 && motor.IsGrounded.CurrentValue; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
             motor.Move(Vector2.zero);
 
             motor.Jump();
             yield return new WaitForFixedUpdate();
-            Assert.That(motor.Velocity.y, Is.GreaterThan(6f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(6f));
 
             motor.Jump();
             yield return new WaitForFixedUpdate();
-            Assert.That(motor.Velocity.y, Is.GreaterThan(6f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(6f));
         }
 
         [UnityTest]
@@ -193,7 +193,7 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(maxY, Is.LessThan(2.25f));
             Assert.That(maxY, Is.GreaterThan(2f));
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
         }
 
         [UnityTest]
@@ -202,13 +202,13 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.Jump();
             motor.StopJumping();
             yield return new WaitForFixedUpdate();
 
-            Assert.That(motor.Velocity.y, Is.EqualTo(3.25f).Within(0.35f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.EqualTo(3.25f).Within(0.35f));
         }
 
         [UnityTest]
@@ -221,11 +221,11 @@ namespace UnityKits.Movement.Tests
             motor.Jump();
             yield return new WaitForFixedUpdate();
             motor.StopJumping();
-            Assert.That(motor.Velocity.y, Is.EqualTo(3.15f).Within(0.4f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.EqualTo(3.15f).Within(0.4f));
 
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.False);
-            Assert.That(motor.Velocity.y, Is.GreaterThan(0f));
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(0f));
         }
 
         [UnityTest]
@@ -238,18 +238,18 @@ namespace UnityKits.Movement.Tests
             motor.Jump();
             motor.Jump();
             yield return new WaitForFixedUpdate();
-            Assert.That(motor.Velocity.y, Is.GreaterThan(6f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(6f));
 
             yield return WaitSteps(10);
             motor.Jump();
             yield return new WaitForFixedUpdate();
-            Assert.That(motor.Velocity.y, Is.GreaterThan(6.2f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(6.2f));
         }
 
         private static IEnumerator WalkOffLedge(CharacterMotor motor)
         {
             motor.Move(Vector2.right);
-            for (var i = 0; i < 100 && motor.IsGrounded; i++)
+            for (var i = 0; i < 100 && motor.IsGrounded.CurrentValue; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
@@ -268,12 +268,12 @@ namespace UnityKits.Movement.Tests
             });
             yield return WaitUntilGrounded(motor, 50);
             yield return WalkOffLedge(motor);
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             yield return WaitSteps(13);
             motor.Jump();
             yield return new WaitForFixedUpdate();
-            Assert.That(motor.Velocity.y, Is.LessThan(0f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(0f));
         }
 
         [UnityTest]
@@ -287,12 +287,12 @@ namespace UnityKits.Movement.Tests
             });
             yield return WaitUntilGrounded(motor, 50);
             yield return WalkOffLedge(motor);
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             yield return WaitSteps(13);
             motor.Jump();
             yield return new WaitForFixedUpdate();
-            Assert.That(motor.Velocity.y, Is.GreaterThan(6f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(6f));
         }
 
         [UnityTest]
@@ -306,12 +306,12 @@ namespace UnityKits.Movement.Tests
             });
             yield return WaitUntilGrounded(motor, 50);
             yield return WalkOffLedge(motor);
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             yield return WaitSteps(3);
             motor.Jump();
             yield return new WaitForFixedUpdate();
-            Assert.That(motor.Velocity.y, Is.GreaterThan(6f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(6f));
         }
 
         [UnityTest]
@@ -327,16 +327,16 @@ namespace UnityKits.Movement.Tests
 
             motor.Jump();
             yield return WaitSteps(5);
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             var pressed = false;
             var pressedWhileAirborne = false;
             for (var i = 0; i < 200 && !pressed; i++)
             {
                 yield return new WaitForFixedUpdate();
-                if (motor.Velocity.y < -3f && motor.transform.position.y < 1.6f)
+                if (motor.Velocity.CurrentValue.y < -3f && motor.transform.position.y < 1.6f)
                 {
-                    pressedWhileAirborne = !motor.IsGrounded;
+                    pressedWhileAirborne = !motor.IsGrounded.CurrentValue;
                     motor.Jump();
                     pressed = true;
                 }
@@ -349,7 +349,7 @@ namespace UnityKits.Movement.Tests
             for (var i = 0; i < 30 && !jumpedAgain; i++)
             {
                 yield return new WaitForFixedUpdate();
-                jumpedAgain = !motor.IsGrounded && motor.Velocity.y > 3f;
+                jumpedAgain = !motor.IsGrounded.CurrentValue && motor.Velocity.CurrentValue.y > 3f;
             }
 
             Assert.That(jumpedAgain, Is.True);
@@ -374,9 +374,9 @@ namespace UnityKits.Movement.Tests
             for (var i = 0; i < 200 && !pressed; i++)
             {
                 yield return new WaitForFixedUpdate();
-                if (motor.Velocity.y < -3f && motor.transform.position.y < 1.6f)
+                if (motor.Velocity.CurrentValue.y < -3f && motor.transform.position.y < 1.6f)
                 {
-                    pressedWhileAirborne = !motor.IsGrounded;
+                    pressedWhileAirborne = !motor.IsGrounded.CurrentValue;
                     motor.Jump();
                     pressed = true;
                 }
@@ -387,8 +387,8 @@ namespace UnityKits.Movement.Tests
 
             yield return WaitUntilGrounded(motor, 50);
             yield return WaitSteps(10);
-            Assert.That(motor.IsGrounded, Is.True);
-            Assert.That(motor.Velocity.y, Is.LessThanOrEqualTo(0f));
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThanOrEqualTo(0f));
         }
 
         [UnityTest]
@@ -404,13 +404,13 @@ namespace UnityKits.Movement.Tests
 
             motor.Jump();
             yield return WaitSteps(5);
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             var pressed = false;
             for (var i = 0; i < 200 && !pressed; i++)
             {
                 yield return new WaitForFixedUpdate();
-                if (motor.Velocity.y < -3f && motor.transform.position.y < 1.6f)
+                if (motor.Velocity.CurrentValue.y < -3f && motor.transform.position.y < 1.6f)
                 {
                     motor.Jump();
                     motor.StopJumping();
@@ -424,15 +424,15 @@ namespace UnityKits.Movement.Tests
             for (var i = 0; i < 30 && !firedFull; i++)
             {
                 yield return new WaitForFixedUpdate();
-                firedFull = !motor.IsGrounded && motor.Velocity.y > 6f;
+                firedFull = !motor.IsGrounded.CurrentValue && motor.Velocity.CurrentValue.y > 6f;
             }
 
             Assert.That(firedFull, Is.True);
 
             motor.StopJumping();
             yield return new WaitForFixedUpdate();
-            Assert.That(motor.Velocity.y, Is.LessThan(5f));
-            Assert.That(motor.Velocity.y, Is.GreaterThan(1f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(5f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(1f));
         }
     }
 }

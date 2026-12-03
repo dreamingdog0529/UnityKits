@@ -72,7 +72,7 @@ namespace UnityKits.Movement.Tests
                 StepEndCount++;
                 StepEndOverride.Add(frame.VelocityOverrideActive);
                 StepEndGrounded.Add(frame.IsGrounded);
-                StepEndMotorGrounded.Add(Motor.IsGrounded);
+                StepEndMotorGrounded.Add(Motor.IsGrounded.CurrentValue);
             }
         }
 
@@ -236,7 +236,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var probe = new ProbeAbility { DisplacementPerStep = new Vector3(0f, 0f, 0.1f) };
             motor.AddAbility(probe);
@@ -247,7 +247,7 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(probe.DisplacementCount - countBefore, Is.EqualTo(10));
             Assert.That(motor.transform.position.z - startZ, Is.EqualTo(1f).Within(0.2f));
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
         }
 
         [UnityTest]
@@ -258,12 +258,12 @@ namespace UnityKits.Movement.Tests
             var probe = new ProbeAbility();
             motor.AddAbility(probe);
 
-            for (var i = 0; i < 200 && !motor.IsGrounded; i++)
+            for (var i = 0; i < 200 && !motor.IsGrounded.CurrentValue; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
             yield return WaitSteps(5);
             Assert.That(probe.GroundedChanges.Count, Is.EqualTo(1));
             Assert.That(probe.GroundedChanges[0], Is.True);
@@ -275,7 +275,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var probe = new ProbeAbility { DisplacementPerStep = new Vector3(0f, 0f, 0.1f) };
             probe.IsEnabled = false;
@@ -330,8 +330,8 @@ namespace UnityKits.Movement.Tests
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             var control = CreateMotor(new Vector3(5f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
-            Assert.That(control.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(control.IsGrounded.CurrentValue, Is.True);
 
             var jump = motor.GetAbility<JumpAbility>();
             Assert.That(motor.RemoveAbility(jump), Is.True);
@@ -340,11 +340,11 @@ namespace UnityKits.Movement.Tests
             control.Jump();
             yield return WaitSteps(2);
 
-            Assert.That(control.Velocity.y, Is.GreaterThan(3f));
-            Assert.That(motor.Velocity.y, Is.LessThan(1f));
+            Assert.That(control.Velocity.CurrentValue.y, Is.GreaterThan(3f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(1f));
 
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
         }
 
@@ -354,7 +354,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var first = new ConstantVelocityAbility(0, new Vector3(2f, 0f, 0f));
             var second = new ConstantVelocityAbility(0, new Vector3(0f, 0f, 2f));
@@ -362,16 +362,16 @@ namespace UnityKits.Movement.Tests
             motor.AddAbility(second);
 
             yield return WaitSteps(3);
-            Assert.That(motor.Velocity.x, Is.EqualTo(2f).Within(0.1f));
-            Assert.That(motor.Velocity.z, Is.EqualTo(0f).Within(0.1f));
+            Assert.That(motor.Velocity.CurrentValue.x, Is.EqualTo(2f).Within(0.1f));
+            Assert.That(motor.Velocity.CurrentValue.z, Is.EqualTo(0f).Within(0.1f));
 
             yield return WaitSteps(3);
-            Assert.That(motor.Velocity.x, Is.EqualTo(2f).Within(0.1f));
+            Assert.That(motor.Velocity.CurrentValue.x, Is.EqualTo(2f).Within(0.1f));
 
             Assert.That(motor.RemoveAbility(first), Is.True);
             yield return WaitSteps(3);
-            Assert.That(motor.Velocity.z, Is.EqualTo(2f).Within(0.1f));
-            Assert.That(motor.Velocity.x, Is.EqualTo(0f).Within(0.1f));
+            Assert.That(motor.Velocity.CurrentValue.z, Is.EqualTo(2f).Within(0.1f));
+            Assert.That(motor.Velocity.CurrentValue.x, Is.EqualTo(0f).Within(0.1f));
         }
 
         [UnityTest]
@@ -385,8 +385,8 @@ namespace UnityKits.Movement.Tests
             motor.AddAbility(new ConstantVelocityAbility(10, new Vector3(2f, 0f, 0f)));
 
             yield return WaitSteps(3);
-            Assert.That(motor.Velocity.x, Is.EqualTo(2f).Within(0.1f));
-            Assert.That(motor.Velocity.z, Is.EqualTo(0f).Within(0.1f));
+            Assert.That(motor.Velocity.CurrentValue.x, Is.EqualTo(2f).Within(0.1f));
+            Assert.That(motor.Velocity.CurrentValue.z, Is.EqualTo(0f).Within(0.1f));
         }
 
         [UnityTest]
@@ -395,7 +395,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var locomotion = motor.GetAbility<LocomotionAbility>();
             Assert.That(locomotion, Is.Not.Null);
@@ -406,8 +406,8 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(20);
 
             Assert.That((motor.transform.position - start).magnitude, Is.LessThan(0.05f));
-            Assert.That(motor.IsGrounded, Is.True);
-            var planar = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            var planar = new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z).magnitude;
             Assert.That(planar, Is.LessThan(0.1f));
         }
 
@@ -417,7 +417,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.Jump();
             var old = motor.GetAbility<JumpAbility>();
@@ -426,14 +426,14 @@ namespace UnityKits.Movement.Tests
             motor.AddAbility(fresh);
 
             yield return WaitSteps(5);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
 
-            Assert.That(fresh.RemainingJumps, Is.EqualTo(2));
+            Assert.That(fresh.RemainingJumps.CurrentValue, Is.EqualTo(2));
 
             motor.Jump();
             yield return WaitSteps(2);
-            Assert.That(motor.Velocity.y, Is.GreaterThan(3f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(3f));
         }
 
         [UnityTest]
@@ -442,19 +442,19 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var jump = motor.GetAbility<JumpAbility>();
             jump.IsEnabled = false;
             motor.Jump();
             yield return WaitSteps(5);
-            Assert.That(motor.IsGrounded, Is.True);
-            Assert.That(motor.Velocity.y, Is.LessThan(1f));
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(1f));
 
             jump.IsEnabled = true;
             motor.Jump();
             yield return WaitSteps(2);
-            Assert.That(motor.Velocity.y, Is.GreaterThan(3f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(3f));
         }
 
         [UnityTest]
@@ -463,7 +463,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var probe = new ProbeAbility();
             motor.AddAbility(probe);
@@ -476,7 +476,7 @@ namespace UnityKits.Movement.Tests
             Assert.That(probe.DisplacementOverride[0], Is.True);
             Assert.That(probe.StepEndOverride[0], Is.True);
 
-            for (var i = 0; i < 200 && !motor.IsGrounded; i++)
+            for (var i = 0; i < 200 && !motor.IsGrounded.CurrentValue; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
@@ -499,12 +499,12 @@ namespace UnityKits.Movement.Tests
             var probe = new ProbeAbility();
             motor.AddAbility(probe);
 
-            for (var i = 0; i < 200 && !motor.IsGrounded; i++)
+            for (var i = 0; i < 200 && !motor.IsGrounded.CurrentValue; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var landingIndex = probe.StepEndMotorGrounded.IndexOf(true);
             Assert.That(landingIndex, Is.GreaterThanOrEqualTo(0));
@@ -513,7 +513,7 @@ namespace UnityKits.Movement.Tests
             probe.StepEndGrounded.Clear();
             probe.StepEndMotorGrounded.Clear();
             motor.Jump();
-            for (var i = 0; i < 200 && motor.IsGrounded; i++)
+            for (var i = 0; i < 200 && motor.IsGrounded.CurrentValue; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
@@ -553,27 +553,27 @@ namespace UnityKits.Movement.Tests
                 settings.Jump.MaxJumps = 1;
             });
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.Jump();
             yield return WaitSteps(2);
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             var jump = motor.GetAbility<JumpAbility>();
             jump.IsEnabled = false;
-            for (var i = 0; i < 200 && !motor.IsGrounded; i++)
+            for (var i = 0; i < 200 && !motor.IsGrounded.CurrentValue; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             jump.IsEnabled = true;
-            Assert.That(jump.RemainingJumps, Is.EqualTo(1));
+            Assert.That(jump.RemainingJumps.CurrentValue, Is.EqualTo(1));
 
             motor.Jump();
             yield return WaitSteps(2);
-            Assert.That(motor.Velocity.y, Is.GreaterThan(3f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(3f));
         }
 
         [UnityTest]
@@ -587,24 +587,24 @@ namespace UnityKits.Movement.Tests
                 settings.Jump.JumpBufferTime = 0f;
             });
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var jump = motor.GetAbility<JumpAbility>();
             jump.IsEnabled = false;
             motor.Move(Vector2.up);
-            for (var i = 0; i < 200 && motor.IsGrounded; i++)
+            for (var i = 0; i < 200 && motor.IsGrounded.CurrentValue; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
             motor.Move(Vector2.zero);
 
             jump.IsEnabled = true;
             yield return WaitSteps(20);
             motor.Jump();
             yield return WaitSteps(2);
-            Assert.That(motor.Velocity.y, Is.LessThan(1f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(1f));
         }
 
         [UnityTest]
@@ -616,20 +616,20 @@ namespace UnityKits.Movement.Tests
                 settings.Jump.MaxJumps = 1;
             });
             yield return WaitSteps(3);
-            Assert.That(motor.GetAbility<JumpAbility>().RemainingJumps, Is.EqualTo(1));
+            Assert.That(motor.GetAbility<JumpAbility>().RemainingJumps.CurrentValue, Is.EqualTo(1));
 
             motor.Jump();
             yield return WaitSteps(2);
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             motor.Settings.Jump.MaxJumps = 2;
-            for (var i = 0; i < 200 && !motor.IsGrounded; i++)
+            for (var i = 0; i < 200 && !motor.IsGrounded.CurrentValue; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
             yield return WaitSteps(2);
-            Assert.That(motor.GetAbility<JumpAbility>().RemainingJumps, Is.EqualTo(2));
+            Assert.That(motor.GetAbility<JumpAbility>().RemainingJumps.CurrentValue, Is.EqualTo(2));
         }
 
         private sealed class DerivedLocomotionAbility : LocomotionAbility
@@ -644,7 +644,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var defaults = motor.GetAbility<LocomotionAbility>();
             Assert.That(motor.RemoveAbility(defaults), Is.True);
@@ -659,7 +659,7 @@ namespace UnityKits.Movement.Tests
             motor.Move(Vector2.zero);
             motor.Jump();
             yield return WaitSteps(2);
-            Assert.That(motor.Velocity.y, Is.GreaterThan(3f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(3f));
         }
 
         [UnityTest]
@@ -672,25 +672,25 @@ namespace UnityKits.Movement.Tests
                 settings.Jump.JumpBufferTime = 1f;
             });
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.Jump();
             yield return WaitSteps(2);
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             motor.Jump();
             var old = motor.GetAbility<JumpAbility>();
             Assert.That(motor.RemoveAbility(old), Is.True);
             motor.AddAbility(new JumpAbility(motor.Settings.Jump));
 
-            for (var i = 0; i < 200 && !motor.IsGrounded; i++)
+            for (var i = 0; i < 200 && !motor.IsGrounded.CurrentValue; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
             yield return WaitSteps(5);
-            Assert.That(motor.IsGrounded, Is.True);
-            Assert.That(motor.Velocity.y, Is.LessThan(1f));
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(1f));
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
         }
 
@@ -700,7 +700,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.Jump();
             var jump = motor.GetAbility<JumpAbility>();
@@ -710,9 +710,9 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(5);
 
             Assert.That(motor.transform.position.x, Is.EqualTo(5f).Within(0.1f));
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
-            Assert.That(motor.Velocity.y, Is.LessThan(1f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(1f));
         }
 
         [UnityTest]
@@ -726,16 +726,16 @@ namespace UnityKits.Movement.Tests
                 settings.Jump.JumpBufferTime = 0f;
             });
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.Launch(new Vector3(0f, 8f, 0f));
             yield return WaitSteps(20);
-            Assert.That(motor.IsGrounded, Is.False);
-            Assert.That(motor.GetAbility<JumpAbility>().RemainingJumps, Is.EqualTo(1));
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
+            Assert.That(motor.GetAbility<JumpAbility>().RemainingJumps.CurrentValue, Is.EqualTo(1));
 
             motor.Jump();
             yield return WaitSteps(1);
-            Assert.That(motor.Velocity.y, Is.GreaterThan(6f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(6f));
         }
 
         [UnityTest]
@@ -749,16 +749,16 @@ namespace UnityKits.Movement.Tests
                 settings.Jump.JumpBufferTime = 0f;
             });
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.AddImpulse(new Vector3(0f, 8f, 0f));
             yield return WaitSteps(20);
-            Assert.That(motor.IsGrounded, Is.False);
-            Assert.That(motor.GetAbility<JumpAbility>().RemainingJumps, Is.EqualTo(1));
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
+            Assert.That(motor.GetAbility<JumpAbility>().RemainingJumps.CurrentValue, Is.EqualTo(1));
 
             motor.Jump();
             yield return WaitSteps(1);
-            Assert.That(motor.Velocity.y, Is.GreaterThan(6f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(6f));
         }
 
         [UnityTest]
@@ -772,21 +772,21 @@ namespace UnityKits.Movement.Tests
                 settings.Jump.JumpBufferTime = 0f;
             });
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var jump = motor.GetAbility<JumpAbility>();
             jump.IsEnabled = false;
             motor.Launch(new Vector3(0f, 8f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             jump.IsEnabled = true;
             yield return WaitSteps(20);
-            Assert.That(jump.RemainingJumps, Is.EqualTo(0));
+            Assert.That(jump.RemainingJumps.CurrentValue, Is.EqualTo(0));
 
             motor.Jump();
             yield return WaitSteps(1);
-            Assert.That(motor.Velocity.y, Is.LessThan(5f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(5f));
         }
 
         [UnityTest]
@@ -815,7 +815,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var enabledProbe = new ProbeAbility();
             var disabledProbe = new ProbeAbility();
@@ -828,7 +828,7 @@ namespace UnityKits.Movement.Tests
             Assert.That(enabledProbe.ImpulseDepartureCount, Is.EqualTo(1));
             Assert.That(disabledProbe.ImpulseDepartureCount, Is.EqualTo(0));
 
-            for (var i = 0; i < 200 && !motor.IsGrounded; i++)
+            for (var i = 0; i < 200 && !motor.IsGrounded.CurrentValue; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
@@ -847,14 +847,14 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var probe = new ProbeAbility();
             motor.AddAbility(probe);
 
             motor.SetVelocity(new Vector3(0f, 5f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
             Assert.That(probe.ImpulseDepartureCount, Is.EqualTo(0));
         }
 

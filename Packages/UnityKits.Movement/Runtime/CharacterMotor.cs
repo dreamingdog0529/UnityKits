@@ -23,13 +23,21 @@ namespace UnityKits.Movement
         private Vector3 _currentPosition;
         private float _yaw;
         private Vector2 _input;
-        private Vector3 _velocity;
+        private Vector3 VelocityValue
+        {
+            get => _velocitySource.Value;
+            set => _velocitySource.Value = value;
+        }
         private readonly List<MotorHit> _hits = new List<MotorHit>();
-        private ReactiveProperty<bool> _groundedSource;
+        private readonly ReactiveProperty<bool> _groundedSource = new ReactiveProperty<bool>(false);
         private ReadOnlyReactiveProperty<bool> _groundedState;
-        private ReactiveProperty<GroundInfo> _groundSource;
+        private readonly ReactiveProperty<bool> _wasGroundedSource = new ReactiveProperty<bool>(false);
+        private ReadOnlyReactiveProperty<bool> _wasGroundedState;
+        private readonly ReactiveProperty<GroundInfo> _groundSource = new ReactiveProperty<GroundInfo>(GroundInfo.None);
         private ReadOnlyReactiveProperty<GroundInfo> _groundState;
-        private Subject<LandingInfo> _landedSubject;
+        private readonly ReactiveProperty<Vector3> _velocitySource = new ReactiveProperty<Vector3>(Vector3.zero);
+        private ReadOnlyReactiveProperty<Vector3> _velocityState;
+        private readonly Subject<LandingInfo> _landedSubject = new Subject<LandingInfo>();
         private float _impactVelocityY;
         private readonly PlatformTracker _platform = new PlatformTracker();
         private Vector3 _platformVelocity;
@@ -58,18 +66,17 @@ namespace UnityKits.Movement
         internal CapsuleCollider Capsule => _capsule;
         internal Rigidbody Body => _body;
 
-        public bool IsGrounded { get; private set; }
+        public ReadOnlyReactiveProperty<bool> IsGrounded => _groundedState;
 
-        public bool WasGrounded { get; private set; }
+        public ReadOnlyReactiveProperty<bool> WasGrounded => _wasGroundedState;
 
-        public ReadOnlyReactiveProperty<bool> IsGroundedState => _groundedState;
+        public ReadOnlyReactiveProperty<GroundInfo> Ground => _groundState;
+
+        public ReadOnlyReactiveProperty<Vector3> Velocity => _velocityState;
 
         public Observable<LandingInfo> Landed => _landedSubject;
 
-        public ReadOnlyReactiveProperty<GroundInfo> GroundState => _groundState;
-        public Vector3 Velocity => _velocity;
         public Transform ReferenceFrame { get; set; }
-        public GroundInfo Ground { get; private set; }
 
         public bool TryGetHeightAboveGround(float maxDistance, out float height)
         {
@@ -153,12 +160,12 @@ namespace UnityKits.Movement
 
         private AbilityStep CreateStep(float deltaTime, Vector3 desiredDirection, bool locomotionOwnedVelocity, bool velocityOverrideActive = false)
         {
-            return new AbilityStep(deltaTime, desiredDirection, _velocity, _stepEnteringGrounded, _stepEnteringGround, _settings, velocityOverrideActive, locomotionOwnedVelocity);
+            return new AbilityStep(deltaTime, desiredDirection, VelocityValue, _stepEnteringGrounded, _stepEnteringGround, _settings, velocityOverrideActive, locomotionOwnedVelocity);
         }
 
         private AbilityFrame CreateFrame(float deltaTime, bool locomotionOwnedVelocity, bool velocityOverrideActive = false)
         {
-            return new AbilityFrame(deltaTime, _velocity, _currentPosition, _stepEnteringGrounded, _stepEnteringGround, _settings, velocityOverrideActive, locomotionOwnedVelocity);
+            return new AbilityFrame(deltaTime, VelocityValue, _currentPosition, _stepEnteringGrounded, _stepEnteringGround, _settings, velocityOverrideActive, locomotionOwnedVelocity);
         }
 
         public void ApplyRootMotion(Vector3 deltaPosition, float deltaYawDegrees)
@@ -252,7 +259,7 @@ namespace UnityKits.Movement
             if (ignore)
             {
                 _ignoredColliders.Add(other);
-                if (Ground.Collider == other)
+                if (_groundSource.Value.Collider == other)
                 {
                     _platform.Clear();
                     _platformVelocity = Vector3.zero;
@@ -308,7 +315,7 @@ namespace UnityKits.Movement
 
         internal void SetVerticalVelocity(float y)
         {
-            _velocity = new Vector3(_velocity.x, y, _velocity.z);
+            VelocityValue = new Vector3(VelocityValue.x, y, VelocityValue.z);
         }
 
         internal void NoteJumpTakeoff()
@@ -351,11 +358,10 @@ namespace UnityKits.Movement
             _currentPosition = _body.position;
             _yaw = transform.eulerAngles.y;
 
-            _groundedSource = new ReactiveProperty<bool>(false);
             _groundedState = _groundedSource.ToReadOnlyReactiveProperty();
-            _groundSource = new ReactiveProperty<GroundInfo>(GroundInfo.None);
+            _wasGroundedState = _wasGroundedSource.ToReadOnlyReactiveProperty();
             _groundState = _groundSource.ToReadOnlyReactiveProperty();
-            _landedSubject = new Subject<LandingInfo>();
+            _velocityState = _velocitySource.ToReadOnlyReactiveProperty();
             _currentHeight = _settings.Height;
             AddAbility(new LocomotionAbility(_settings.Locomotion));
             AddAbility(new JumpAbility(_settings.Jump));
@@ -398,8 +404,8 @@ namespace UnityKits.Movement
         private void Start()
         {
             SetGround(ProbeGround(GroundProbe.ProbeDistance));
-            SetGrounded(Ground.Found && Ground.IsWalkable);
-            WasGrounded = IsGrounded;
+            SetGrounded(_groundSource.Value.Found && _groundSource.Value.IsWalkable);
+            _wasGroundedSource.Value = _groundedSource.Value;
         }
 
         private void OnDestroy()
@@ -416,16 +422,18 @@ namespace UnityKits.Movement
             }
 
             _groundedState?.Dispose();
-            _groundedSource?.Dispose();
+            _groundedSource.Dispose();
+            _wasGroundedState?.Dispose();
+            _wasGroundedSource.Dispose();
             _groundState?.Dispose();
-            _groundSource?.Dispose();
-            _landedSubject?.Dispose();
+            _groundSource.Dispose();
+            _velocityState?.Dispose();
+            _velocitySource.Dispose();
+            _landedSubject.Dispose();
         }
 
-        // Ground と GroundState をずらさないよう、代入は必ずここを通す
         private void SetGround(GroundInfo info)
         {
-            Ground = info;
             _groundSource.Value = info;
         }
 
@@ -437,7 +445,7 @@ namespace UnityKits.Movement
         private void FixedUpdate()
         {
             var dt = Time.fixedDeltaTime;
-            WasGrounded = IsGrounded;
+            _wasGroundedSource.Value = _groundedSource.Value;
 
             // 基準フレームの回転と希望方向はステップの先頭で一度だけ求め、すべてのフックで同じ値を使う。入力だけから決まる純粋な計算であるため
             var frameRotation = ReferenceFrame != null ? Quaternion.Euler(0f, ReferenceFrame.eulerAngles.y, 0f) : Quaternion.identity;
@@ -453,9 +461,9 @@ namespace UnityKits.Movement
                 if (isTeleport)
                 {
                     // ジャンプ予約と速度差し替えの取り消しは Teleport の呼び出し側で済ませる。ここで消すと、テレポートの後に予約された分まで消えてしまうため、ここでは速度を止めるだけにする
-                    _velocity = Vector3.zero;
+                    VelocityValue = Vector3.zero;
                     SetGround(ProbeGround(GroundProbe.ProbeDistance));
-                    SetGrounded(Ground.Found && Ground.IsWalkable);
+                    SetGrounded(_groundSource.Value.Found && _groundSource.Value.IsWalkable);
                 }
             }
 
@@ -464,13 +472,13 @@ namespace UnityKits.Movement
                 _yaw = queuedYaw;
             }
 
-            _stepEnteringGrounded = IsGrounded;
-            _stepEnteringGround = Ground;
+            _stepEnteringGrounded = _groundedSource.Value;
+            _stepEnteringGround = _groundSource.Value;
 
             var stepStartFrame = CreateFrame(dt, false);
             _abilitySet.InvokeStepStart(in stepStartFrame);
 
-            if (IsGrounded && GroundConstraintEnabled && _platform.HasPlatform)
+            if (_groundedSource.Value && GroundConstraintEnabled && _platform.HasPlatform)
             {
                 var carried = _platform.Carry(_currentPosition, dt, out var platformYawDelta);
                 var carryDelta = carried - _currentPosition;
@@ -492,9 +500,9 @@ namespace UnityKits.Movement
             if (_pendingMotion.TryConsumeVelocityOverride(out var overrideVelocity, out var overrideSetsLeftByJump))
             {
                 overrideActive = true;
-                _velocity = overrideVelocity;
+                VelocityValue = overrideVelocity;
                 _forces.Clear();
-                if (_velocity.y > 0f)
+                if (VelocityValue.y > 0f)
                 {
                     _jumpAscending = true;
                     if (overrideSetsLeftByJump)
@@ -510,7 +518,7 @@ namespace UnityKits.Movement
             {
                 var velocityStep = CreateStep(dt, desiredDirection, locomotionOwned, overrideActive);
                 var abilityVelocity = owner.ComputeVelocity(in velocityStep);
-                _velocity = abilityVelocity.Value;
+                VelocityValue = abilityVelocity.Value;
                 fromStick = abilityVelocity.FromGroundStick;
             }
 
@@ -519,17 +527,17 @@ namespace UnityKits.Movement
                 var deltaVelocity = _forces.ConsumeDelta(dt, _settings.Mass);
                 if (deltaVelocity != Vector3.zero)
                 {
-                    if (locomotionOwned && IsGrounded && deltaVelocity.y > 0f)
+                    if (locomotionOwned && _groundedSource.Value && deltaVelocity.y > 0f)
                     {
-                        _velocity = new Vector3(_velocity.x + deltaVelocity.x, deltaVelocity.y, _velocity.z + deltaVelocity.z);
+                        VelocityValue = new Vector3(VelocityValue.x + deltaVelocity.x, deltaVelocity.y, VelocityValue.z + deltaVelocity.z);
                         fromStick = false;
                     }
                     else
                     {
-                        _velocity += deltaVelocity;
+                        VelocityValue += deltaVelocity;
                     }
 
-                    if (_velocity.y > 0f)
+                    if (VelocityValue.y > 0f)
                     {
                         _jumpAscending = true;
                         _abilitySet.InvokeImpulseDeparture();
@@ -539,7 +547,7 @@ namespace UnityKits.Movement
 
             // 張り付きは移動ではなく接地の維持であるため、スライドには渡さない。斜面で投影されると下り方向の力に化けてしまうため
             _hits.Clear();
-            var displacement = _velocity * dt;
+            var displacement = VelocityValue * dt;
             if (fromStick)
             {
                 displacement.y = 0f;
@@ -552,11 +560,11 @@ namespace UnityKits.Movement
             var displacementFrame = CreateFrame(dt, locomotionOwned, overrideActive);
             _abilitySet.AccumulateDisplacement(in displacementFrame, ref displacement);
 
-            _currentPosition = MovementSolver.SlideMove(Backend, _currentPosition, displacement, _currentHeight, _settings, _hits, IsGrounded, IsGrounded && GroundConstraintEnabled);
+            _currentPosition = MovementSolver.SlideMove(Backend, _currentPosition, displacement, _currentHeight, _settings, _hits, _groundedSource.Value, _groundedSource.Value && GroundConstraintEnabled);
 
             // 押しは衝突コールバックではなくヒットから駆動する。解像は皮膚の手前で止まるため
-            var currentPlanar = new Vector3(_velocity.x, 0f, _velocity.z);
-            var pushSource = _velocity;
+            var currentPlanar = new Vector3(VelocityValue.x, 0f, VelocityValue.z);
+            var pushSource = VelocityValue;
             if (owner is LocomotionAbility locomotionOwner)
             {
                 var desiredVelocity = locomotionOwner.LastDesiredVelocity;
@@ -568,56 +576,56 @@ namespace UnityKits.Movement
             ApplyPushes(pushSource);
 
             // 着地の衝撃は投影の前に控える。次の投影で鉛直速度が消えてしまうため
-            _impactVelocityY = _velocity.y;
+            _impactVelocityY = VelocityValue.y;
 
             foreach (var hit in _hits)
             {
                 if (fromStick)
                 {
                     // 張り付きの鉛直成分は投影に混ぜない。斜面で静止していても速度が下り方向へ化けないようにするため
-                    var planarOnly = new Vector3(_velocity.x, 0f, _velocity.z);
+                    var planarOnly = new Vector3(VelocityValue.x, 0f, VelocityValue.z);
                     if (Vector3.Dot(planarOnly, hit.Normal) < 0f)
                     {
                         var projectedPlanarOnly = Vector3.ProjectOnPlane(planarOnly, hit.Normal);
-                        _velocity = new Vector3(projectedPlanarOnly.x, _velocity.y, projectedPlanarOnly.z);
+                        VelocityValue = new Vector3(projectedPlanarOnly.x, VelocityValue.y, projectedPlanarOnly.z);
                     }
 
                     continue;
                 }
 
-                if (Vector3.Dot(_velocity, hit.Normal) >= 0f)
+                if (Vector3.Dot(VelocityValue, hit.Normal) >= 0f)
                 {
                     continue;
                 }
 
                 var slopeDegrees = Vector3.Angle(hit.Normal, Vector3.up);
-                var planarSpeed = new Vector3(_velocity.x, 0f, _velocity.z).magnitude;
-                if (hit.Normal.y > 0f && slopeDegrees > hit.Surface.GetSlopeLimitDegrees(_settings) && planarSpeed > Mathf.Abs(_velocity.y))
+                var planarSpeed = new Vector3(VelocityValue.x, 0f, VelocityValue.z).magnitude;
+                if (hit.Normal.y > 0f && slopeDegrees > hit.Surface.GetSlopeLimitDegrees(_settings) && planarSpeed > Mathf.Abs(VelocityValue.y))
                 {
                     var horizontalNormal = new Vector3(hit.Normal.x, 0f, hit.Normal.z).normalized;
-                    var projectedPlanar = Vector3.ProjectOnPlane(new Vector3(_velocity.x, 0f, _velocity.z), horizontalNormal);
-                    _velocity = new Vector3(projectedPlanar.x, _velocity.y, projectedPlanar.z);
+                    var projectedPlanar = Vector3.ProjectOnPlane(new Vector3(VelocityValue.x, 0f, VelocityValue.z), horizontalNormal);
+                    VelocityValue = new Vector3(projectedPlanar.x, VelocityValue.y, projectedPlanar.z);
                 }
                 else
                 {
-                    _velocity = Vector3.ProjectOnPlane(_velocity, hit.Normal);
+                    VelocityValue = Vector3.ProjectOnPlane(VelocityValue, hit.Normal);
                 }
             }
 
-            if (_velocity.y <= 0f)
+            if (VelocityValue.y <= 0f)
             {
                 _jumpAscending = false;
             }
 
-            var wasGroundedBeforeProbe = IsGrounded;
+            var wasGroundedBeforeProbe = _groundedSource.Value;
             SetGround(ProbeGround(GroundProbe.ProbeDistance));
-            var grounded = Ground.Found && Ground.IsWalkable;
-            if (_jumpAscending && _velocity.y > 0f)
+            var grounded = _groundSource.Value.Found && _groundSource.Value.IsWalkable;
+            if (_jumpAscending && VelocityValue.y > 0f)
             {
                 grounded = false;
             }
 
-            grounded = _grounding.Decide(grounded, IsGrounded, _jumpAscending, _velocity.y);
+            grounded = _grounding.Decide(grounded, _groundedSource.Value, _jumpAscending, VelocityValue.y);
 
             if (!GroundConstraintEnabled)
             {
@@ -629,12 +637,12 @@ namespace UnityKits.Movement
             // 着地の通知はここでだけ出す。SetGrounded の中では出さないため、開始時の接地やテレポートでの接地は通知されない
             if (!wasGroundedBeforeProbe && grounded && _impactVelocityY < 0f)
             {
-                _landedSubject.OnNext(new LandingInfo(-_impactVelocityY, Ground));
+                _landedSubject.OnNext(new LandingInfo(-_impactVelocityY, _groundSource.Value));
             }
 
-            if (grounded && Ground.Surface?.Platform != null)
+            if (grounded && _groundSource.Value.Surface?.Platform != null)
             {
-                _platform.Track(Ground.Surface.Platform);
+                _platform.Track(_groundSource.Value.Surface.Platform);
             }
             else
             {
@@ -645,9 +653,9 @@ namespace UnityKits.Movement
                 }
             }
 
-            if (grounded && Ground.Surface != null && Ground.Surface.HasDynamicBody)
+            if (grounded && _groundSource.Value.Surface != null && _groundSource.Value.Surface.HasDynamicBody)
             {
-                Ground.Surface.ApplyForce(Vector3.down * (_settings.Mass * Mathf.Abs(_settings.Gravity)));
+                _groundSource.Value.Surface.ApplyForce(Vector3.down * (_settings.Mass * Mathf.Abs(_settings.Gravity)));
             }
 
             var stepEndFrame = CreateFrame(dt, locomotionOwned, overrideActive);
@@ -661,7 +669,7 @@ namespace UnityKits.Movement
             }
             else
             {
-                var planarVelocity = new Vector3(_velocity.x, 0f, _velocity.z);
+                var planarVelocity = new Vector3(VelocityValue.x, 0f, VelocityValue.z);
                 if (planarVelocity.magnitude > FacingMinSpeed)
                 {
                     var targetYaw = Mathf.Atan2(planarVelocity.x, planarVelocity.z) * Mathf.Rad2Deg;
@@ -728,18 +736,17 @@ namespace UnityKits.Movement
 
         private void SetGrounded(bool value)
         {
-            if (IsGrounded == value)
+            if (_groundedSource.Value == value)
             {
                 return;
             }
 
-            if (IsGrounded && !value)
+            if (_groundedSource.Value && !value)
             {
-                _velocity += _platformVelocity;
+                VelocityValue += _platformVelocity;
                 _platformVelocity = Vector3.zero;
             }
 
-            IsGrounded = value;
             _groundedSource.Value = value;
             if (value)
             {

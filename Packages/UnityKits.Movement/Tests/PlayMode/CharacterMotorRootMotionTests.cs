@@ -66,7 +66,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             for (var i = 0; i < 10; i++)
             {
@@ -75,7 +75,7 @@ namespace UnityKits.Movement.Tests
             }
 
             Assert.That(motor.transform.position.z, Is.EqualTo(1f).Within(0.2f));
-            var planar = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
+            var planar = new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z).magnitude;
             Assert.That(planar, Is.LessThan(0.1f));
         }
 

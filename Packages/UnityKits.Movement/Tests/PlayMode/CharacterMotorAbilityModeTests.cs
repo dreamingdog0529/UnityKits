@@ -133,13 +133,13 @@ namespace UnityKits.Movement.Tests
             Assert.That(motor.transform.position.y, Is.EqualTo(3f).Within(0.05f));
 
             motor.RemoveAbility(hover);
-            for (var i = 0; i < 200 && !motor.IsGrounded; i++)
+            for (var i = 0; i < 200 && !motor.IsGrounded.CurrentValue; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
             yield return WaitSteps(20);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
         }
 
@@ -177,13 +177,13 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.AddAbility(new HoverAbility());
             motor.Jump();
             yield return WaitSteps(5);
 
-            Assert.That(motor.Velocity.y, Is.EqualTo(0f).Within(0.01f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.EqualTo(0f).Within(0.01f));
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
         }
 
@@ -198,20 +198,20 @@ namespace UnityKits.Movement.Tests
                 settings.Jump.JumpBufferTime = 0f;
             });
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var passThrough = new PassThroughAbility();
             motor.AddAbility(passThrough);
             motor.AddImpulse(new Vector3(0f, 6f, 0f));
             yield return WaitSteps(1);
-            Assert.That(motor.Velocity.y, Is.GreaterThan(3f));
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(3f));
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             motor.RemoveAbility(passThrough);
             yield return WaitSteps(15);
             motor.Jump();
             yield return WaitSteps(2);
-            Assert.That(motor.Velocity.y, Is.GreaterThan(3f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(3f));
         }
 
         [UnityTest]
@@ -224,30 +224,30 @@ namespace UnityKits.Movement.Tests
                 settings.Jump.JumpBufferTime = 1f;
             });
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.Jump();
             yield return WaitSteps(2);
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
 
             motor.Jump();
             var gravity = new GravityAbility();
             motor.AddAbility(gravity);
-            for (var i = 0; i < 200 && !motor.IsGrounded; i++)
+            for (var i = 0; i < 200 && !motor.IsGrounded.CurrentValue; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
             yield return WaitSteps(10);
-            Assert.That(motor.IsGrounded, Is.True);
-            Assert.That(motor.Velocity.y, Is.LessThan(1f));
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(1f));
 
             motor.RemoveAbility(gravity);
             yield return WaitSteps(1);
-            Assert.That(motor.Velocity.y, Is.LessThan(1f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(1f));
             yield return WaitSteps(2);
-            Assert.That(motor.Velocity.y, Is.GreaterThan(3f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(3f));
         }
 
         [UnityTest]
@@ -261,15 +261,15 @@ namespace UnityKits.Movement.Tests
                 settings.Jump.JumpBufferTime = 0f;
             });
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             motor.Move(Vector2.up);
-            for (var i = 0; i < 200 && motor.IsGrounded; i++)
+            for (var i = 0; i < 200 && motor.IsGrounded.CurrentValue; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
             var gravity = new GravityAbility();
             motor.AddAbility(gravity);
             yield return WaitSteps(20);
@@ -277,7 +277,7 @@ namespace UnityKits.Movement.Tests
             motor.RemoveAbility(gravity);
             motor.Jump();
             yield return WaitSteps(2);
-            Assert.That(motor.Velocity.y, Is.GreaterThan(3f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(3f));
         }
 
         [UnityTest]
@@ -286,7 +286,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var hover = new HoverAbility();
             motor.AddAbility(hover);
@@ -294,12 +294,12 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(5);
 
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
-            Assert.That(motor.GetAbility<JumpAbility>().RemainingJumps, Is.EqualTo(2));
+            Assert.That(motor.GetAbility<JumpAbility>().RemainingJumps.CurrentValue, Is.EqualTo(2));
 
             motor.RemoveAbility(hover);
             motor.Jump();
             yield return WaitSteps(2);
-            Assert.That(motor.Velocity.y, Is.GreaterThan(3f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(3f));
         }
 
         [UnityTest]
@@ -308,7 +308,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
 
             var hover = new HoverAbility();
             motor.AddAbility(hover);
@@ -316,7 +316,7 @@ namespace UnityKits.Movement.Tests
 
             motor.Jump();
             yield return WaitSteps(2);
-            Assert.That(motor.Velocity.y, Is.GreaterThan(3f));
+            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(3f));
         }
     }
 }
