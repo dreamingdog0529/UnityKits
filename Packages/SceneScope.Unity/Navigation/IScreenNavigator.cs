@@ -8,8 +8,6 @@ namespace UnityKits.SceneScope.Navigation
     {
         int Depth { get; }
 
-        bool CanGoBack { get; }
-
         ScreenRoute? Current { get; }
 
         IReadOnlyList<ScreenRoute> History { get; }

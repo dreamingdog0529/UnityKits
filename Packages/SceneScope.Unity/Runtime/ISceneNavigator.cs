@@ -7,8 +7,6 @@ namespace UnityKits.SceneScope
     {
         int Depth { get; }
 
-        bool CanGoBack { get; }
-
         SceneReference Current { get; }
 
         IReadOnlyAsyncReactiveProperty<bool> IsTransitioningState { get; }

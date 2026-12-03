@@ -83,7 +83,7 @@ namespace UnityKits.SceneScope.Tests
                 await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
 
                 Assert.AreEqual(1, _navigator.Depth);
-                Assert.IsFalse(_navigator.CanGoBack);
+                Assert.IsFalse(_navigator.Depth > 1);
                 Assert.AreEqual(TestSceneNames.SceneA, SceneManager.GetActiveScene().name);
                 AssertStarted(TestSceneNames.SceneA, null);
             });
@@ -98,7 +98,7 @@ namespace UnityKits.SceneScope.Tests
                 await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
 
                 Assert.AreEqual(2, _navigator.Depth);
-                Assert.IsTrue(_navigator.CanGoBack);
+                Assert.IsTrue(_navigator.Depth > 1);
                 Assert.AreEqual(TestSceneNames.SceneB, SceneManager.GetActiveScene().name);
                 Assert.IsFalse(SceneManager.GetSceneByName(TestSceneNames.SceneA).isLoaded);
                 AssertDisposed(TestSceneNames.SceneA);
@@ -128,7 +128,7 @@ namespace UnityKits.SceneScope.Tests
                 await _navigator.PopAsync();
 
                 Assert.AreEqual(1, _navigator.Depth);
-                Assert.IsFalse(_navigator.CanGoBack);
+                Assert.IsFalse(_navigator.Depth > 1);
                 Assert.AreEqual(TestSceneNames.SceneA, SceneManager.GetActiveScene().name);
                 Assert.IsFalse(SceneManager.GetSceneByName(TestSceneNames.SceneB).isLoaded);
                 AssertDisposed(TestSceneNames.SceneB);
@@ -170,13 +170,13 @@ namespace UnityKits.SceneScope.Tests
             {
                 await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
                 await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
-                Assert.IsTrue(_navigator.CanGoBack);
+                Assert.IsTrue(_navigator.Depth > 1);
                 TestLifecycleRecorder.Clear();
 
                 await _navigator.ClearHistoryAsync();
 
                 Assert.AreEqual(1, _navigator.Depth);
-                Assert.IsFalse(_navigator.CanGoBack);
+                Assert.IsFalse(_navigator.Depth > 1);
                 Assert.AreEqual(TestSceneNames.SceneB, SceneManager.GetActiveScene().name);
                 Assert.AreEqual(0, TestLifecycleRecorder.Events.Count, "ClearHistoryAsync should not touch loaded state.");
 
@@ -193,7 +193,7 @@ namespace UnityKits.SceneScope.Tests
                 await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
 
                 Assert.AreEqual(1, _navigator.Depth);
-                Assert.IsFalse(_navigator.CanGoBack);
+                Assert.IsFalse(_navigator.Depth > 1);
                 Assert.IsFalse(SceneManager.GetSceneByName(TestSceneNames.SceneB).isLoaded);
             });
 

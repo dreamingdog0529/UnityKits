@@ -114,7 +114,7 @@ namespace UnityKits.SceneScope.Tests
 
                 Assert.AreEqual(Ref(DynamicSceneName), _navigator.Current.ToString());
                 Assert.AreEqual(1, _navigator.Depth);
-                Assert.IsFalse(_navigator.CanGoBack);
+                Assert.IsFalse(_navigator.Depth > 1);
                 Assert.IsFalse(_navigator.IsTransitioningState.Value);
             });
 

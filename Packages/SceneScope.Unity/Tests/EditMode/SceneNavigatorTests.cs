@@ -40,7 +40,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
             Assert.AreEqual(1, _navigator.Depth);
             Assert.AreSame(_sceneA, _navigator.Current);
-            Assert.IsFalse(_navigator.CanGoBack);
+            Assert.IsFalse(_navigator.Depth > 1);
             Assert.AreEqual(1, _loader.LoadCounts[_sceneA]);
 
             var handle = _loader.FindLoaded(_sceneA);
@@ -64,7 +64,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
             Assert.AreEqual(2, _navigator.Depth);
             Assert.AreSame(_sceneB, _navigator.Current);
-            Assert.IsTrue(_navigator.CanGoBack);
+            Assert.IsTrue(_navigator.Depth > 1);
 
             Assert.AreEqual(1, _entryA.CaptureCount);
             Assert.AreEqual(1, _entryA.ExitContexts.Count);
@@ -136,7 +136,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
             Assert.AreEqual(1, _navigator.Depth);
             Assert.AreSame(_sceneC, _navigator.Current);
-            Assert.IsFalse(_navigator.CanGoBack);
+            Assert.IsFalse(_navigator.Depth > 1);
             Assert.IsNull(_loader.FindLoaded(_sceneB));
             Assert.AreEqual(SceneTransitionMode.Reset, _entryC.EnterContexts[0].Mode);
         }

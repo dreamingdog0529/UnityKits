@@ -132,7 +132,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
             Assert.AreEqual(1, _navigator.Depth);
             Assert.AreSame(_sceneB, _navigator.Current);
-            Assert.IsFalse(_navigator.CanGoBack);
+            Assert.IsFalse(_navigator.Depth > 1);
             Assert.NotNull(_loader.FindLoaded(_sceneB));
             Assert.AreEqual(0, _entryB.ExitContexts.Count, "The surviving top entry is not exited.");
         }

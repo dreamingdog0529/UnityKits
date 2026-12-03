@@ -25,6 +25,7 @@ UPM で入れる。
 ### 主な型
 
 - ISceneNavigator — シーンスタックの受け口。深さや現在のシーン、遷移中かどうかもここから読む
+- 戻れるかどうかは深さで読む。深さが2以上なら戻れる。遷移の進み具合はシーン層だけが持ち、シーンの読み込みの進捗を TransitionProgressState で流す。スクリーン層は読み込みを伴わないため進み具合を持たず、遷移中かどうかは両層とも IsTransitioningState で読む
 - SceneNavigator — 唯一の実装。コンストラクタでルートの LifetimeScope を受け取る
 - SceneReference — シーンの参照の基底。BuiltinSceneReference はビルド設定のパス、AddressableSceneReference は Addressables の参照やアドレスで作る
 - SceneEntrypoint — シーンの入口の基底。入場と退場と状態の保存を担う

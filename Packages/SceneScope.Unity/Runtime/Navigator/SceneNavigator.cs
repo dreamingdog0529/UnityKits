@@ -34,7 +34,6 @@ namespace UnityKits.SceneScope
         }
 
         public int Depth => _stack.Count;
-        public bool CanGoBack => _stack.Count > 1;
         public SceneReference Current => _stack.Count > 0 ? _stack[^1].Scene : null;
 
         public IReadOnlyAsyncReactiveProperty<bool> IsTransitioningState => _isTransitioningState;

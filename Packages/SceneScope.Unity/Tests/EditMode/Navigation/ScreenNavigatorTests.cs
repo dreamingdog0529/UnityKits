@@ -37,7 +37,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
             AssertEvents("A.Initialize", "A.Prepare", "A.Show", "A.Activate");
             Assert.AreEqual(1, navigator.Depth);
             Assert.AreSame(route, navigator.Current);
-            Assert.IsFalse(navigator.CanGoBack);
+            Assert.IsFalse(navigator.Depth > 1);
             Assert.IsFalse(navigator.IsTransitioningState.Value);
         }
 
@@ -58,7 +58,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
             Assert.IsTrue(presentationA.Shown);
             Assert.IsTrue(presentationA.Boundary);
             Assert.AreEqual(2, navigator.Depth);
-            Assert.IsTrue(navigator.CanGoBack);
+            Assert.IsTrue(navigator.Depth > 1);
         }
 
         [Test]

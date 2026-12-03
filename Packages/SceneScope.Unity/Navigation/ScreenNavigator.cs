@@ -48,8 +48,6 @@ namespace UnityKits.SceneScope.Navigation
 
         public int Depth => _entries.Count;
 
-        public bool CanGoBack => _entries.Count > 1;
-
         public ScreenRoute? Current => _entries.Count > 0 ? _entries[_entries.Count - 1].ScreenRoute : null;
 
         public IReadOnlyList<ScreenRoute> History
