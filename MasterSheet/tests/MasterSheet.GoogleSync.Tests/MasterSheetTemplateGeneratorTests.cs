@@ -540,7 +540,7 @@ public class MasterSheetTemplateGeneratorTests
 // ソースジェネレータが、テストクラスの中に入れ子になった [MemoryTable] 型を解決したり
 // 参照したりできないためである（UnityKits.MasterSheet.Core.Tests でも同じ制約がある）。
 [MemoryTable("ref_parent_master")]
-public class ReferenceParentFixture
+public partial class ReferenceParentFixture
 {
     [PrimaryKey]
     public int Id { get; init; }
@@ -549,7 +549,7 @@ public class ReferenceParentFixture
 }
 
 [MemoryTable("ConditionalFormatFixture")]
-public sealed class ConditionalFormatFixture
+public sealed partial class ConditionalFormatFixture
 {
     [PrimaryKey]
     public int Id { get; init; }
@@ -567,7 +567,7 @@ public sealed class ConditionalFormatFixture
 }
 
 [MemoryTable("ConditionalFormatRangedKeyFixture")]
-public sealed class ConditionalFormatRangedKeyFixture
+public sealed partial class ConditionalFormatRangedKeyFixture
 {
     [PrimaryKey]
     [MasterRange(1, 9999)]
@@ -598,7 +598,7 @@ public sealed class ConditionalFormatPatternAndDateFixture
 }
 
 [MemoryTable("ReferenceChildFixture")]
-public sealed class ReferenceChildFixture
+public sealed partial class ReferenceChildFixture
 {
     [PrimaryKey]
     public int Id { get; init; }

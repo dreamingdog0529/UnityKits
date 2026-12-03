@@ -3,8 +3,8 @@ using MessagePack;
 
 namespace UnityKits.MasterSheet.Core.Tests;
 
-[MemoryTable("sample_master"), MessagePackObject(true)]
-public record SampleMaster
+[MemoryTable("sample_master")]
+public partial record SampleMaster
 {
     [PrimaryKey]
     public int Id { get; init; }

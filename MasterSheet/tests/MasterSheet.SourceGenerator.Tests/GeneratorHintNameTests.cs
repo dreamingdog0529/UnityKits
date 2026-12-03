@@ -37,8 +37,8 @@ public class GeneratorHintNameTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error), Is.Empty);
-        Assert.That(generatedTrees.Count, Is.EqualTo(2));
-        Assert.That(generatedTrees.Select(t => t.FilePath).Distinct().Count(), Is.EqualTo(2));
+        Assert.That(generatedTrees.Count, Is.EqualTo(4));
+        Assert.That(generatedTrees.Select(t => t.FilePath).Distinct().Count(), Is.EqualTo(4));
     }
 
     static (System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics, System.Collections.Immutable.ImmutableArray<SyntaxTree> GeneratedTrees) RunGenerator(string additionalSource)

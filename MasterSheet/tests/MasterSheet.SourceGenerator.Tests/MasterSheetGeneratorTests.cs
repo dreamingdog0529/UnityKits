@@ -18,7 +18,7 @@ public class MasterSheetGeneratorTests
             namespace Sample;
 
             [MemoryTable("item_master")]
-            public class ItemMaster
+            public partial class ItemMaster
             {
                 [PrimaryKey]
                 public int Id { get; set; }
@@ -40,6 +40,35 @@ public class MasterSheetGeneratorTests
         Assert.That(text, Does.Contain("CreateSchema"));
         Assert.That(text, Does.Contain("new global::UnityKits.MasterSheet.Core.MasterColumn"));
         Assert.That(text, Does.Not.Contain("MasterSchemaFactory.FromRecordType"));
+
+        var messagePack = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("ItemMaster.MasterSheet.MessagePack.g.cs", StringComparison.Ordinal));
+        Assert.That(messagePack, Is.Not.Null);
+        Assert.That(messagePack!.GetText().ToString(), Does.Contain("MessagePackObject(true)"));
+    }
+
+    [Test]
+    public void MessagePackObjectAlreadyPresent_DoesNotGeneratePartialDeclaration()
+    {
+        const string source = """
+            using MasterMemory;
+            using MessagePack;
+            using UnityKits.MasterSheet.Core;
+
+            namespace Sample;
+
+            [MemoryTable("item_master"), MessagePackObject(true)]
+            public partial class ItemMaster
+            {
+                [PrimaryKey]
+                public int Id { get; set; }
+                public string Name { get; set; } = "";
+            }
+            """;
+
+        var (diagnostics, generatedTrees) = RunGenerator(source);
+
+        Assert.That(diagnostics, Is.Empty);
+        Assert.That(generatedTrees.Any(t => t.FilePath.EndsWith("MessagePack.g.cs", StringComparison.Ordinal)), Is.False);
     }
 
     [Test]
@@ -330,7 +359,7 @@ public class MasterSheetGeneratorTests
 
     static (System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics, System.Collections.Immutable.ImmutableArray<SyntaxTree> GeneratedTrees) RunGenerator(string additionalSource)
     {
-        var references = Basic.Reference.Assemblies.Net90.References.All.Append(MetadataReference.CreateFromFile(typeof(UnityKits.MasterSheet.Core.MasterSchema).Assembly.Location)).Append(MetadataReference.CreateFromFile(typeof(MasterMemory.MemoryTableAttribute).Assembly.Location));
+        var references = Basic.Reference.Assemblies.Net90.References.All.Append(MetadataReference.CreateFromFile(typeof(UnityKits.MasterSheet.Core.MasterSchema).Assembly.Location)).Append(MetadataReference.CreateFromFile(typeof(MasterMemory.MemoryTableAttribute).Assembly.Location)).Append(MetadataReference.CreateFromFile(typeof(MessagePack.MessagePackObjectAttribute).Assembly.Location));
 
         var compilation = CSharpCompilation.Create(assemblyName: "UnityKits.MasterSheet.SourceGenerator.Tests.Compilation", syntaxTrees: new[] { CSharpSyntaxTree.ParseText(additionalSource) }, references: references, options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 

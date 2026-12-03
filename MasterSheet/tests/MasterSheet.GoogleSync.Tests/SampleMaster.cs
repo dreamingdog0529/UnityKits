@@ -10,7 +10,7 @@ public enum SampleType
 }
 
 [MemoryTable("SampleMaster")]
-public class SampleMaster
+public partial class SampleMaster
 {
     [PrimaryKey]
     [MasterDescription("Unique identifier for the sample", Example = "1")]

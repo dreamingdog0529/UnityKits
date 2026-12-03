@@ -12,6 +12,7 @@ namespace UnityKits.MasterSheet.SourceGenerator;
 public sealed class MasterSheetGenerator : IIncrementalGenerator
 {
     const string MemoryTableAttributeMetadataName = "MasterMemory.MemoryTableAttribute";
+    const string MessagePackObjectAttributeMetadataName = "MessagePack.MessagePackObjectAttribute";
     const string PrimaryKeyAttributeName = "MasterMemory.PrimaryKeyAttribute";
     const string SecondaryKeyAttributeName = "MasterMemory.SecondaryKeyAttribute";
     const string NonUniqueAttributeName = "MasterMemory.NonUniqueAttribute";
@@ -189,6 +190,31 @@ public sealed class MasterSheetGenerator : IIncrementalGenerator
 
         var source = Wrap(ns, body);
         context.AddSource($"{BuildHintName(type)}.MasterSheet.g.cs", SourceText.From(source, Encoding.UTF8));
+
+        if (type.ContainingType == null && !HasAttribute(type, MessagePackObjectAttributeMetadataName))
+        {
+            context.AddSource($"{BuildHintName(type)}.MasterSheet.MessagePack.g.cs", SourceText.From(BuildMessagePackObjectSource(type, ns), Encoding.UTF8));
+        }
+    }
+
+    static string BuildMessagePackObjectSource(INamedTypeSymbol type, string? ns)
+    {
+        var accessibility = type.DeclaredAccessibility switch
+        {
+            Accessibility.Public => "public",
+            Accessibility.Internal => "internal",
+            _ => "public",
+        };
+        var kind = type.IsRecord
+            ? (type.TypeKind == TypeKind.Struct ? "record struct" : "record")
+            : type.TypeKind switch
+            {
+                TypeKind.Struct => "struct",
+                _ => "class",
+            };
+        var typeParameters = type.TypeParameters.Length == 0 ? string.Empty : "<" + string.Join(", ", type.TypeParameters.Select(tp => tp.Name)) + ">";
+        var body = $"[global::MessagePack.MessagePackObject(true)]\n    {accessibility} partial {kind} {type.Name}{typeParameters}\n    {{\n    }}";
+        return Wrap(ns, body);
     }
 
     static string BuildHintName(INamedTypeSymbol type)

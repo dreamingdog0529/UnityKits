@@ -254,8 +254,8 @@ public class MasterImportTests
     }
 }
 
-[MemoryTable("described_master"), MessagePackObject(true)]
-public record DescribedMaster
+[MemoryTable("described_master")]
+public partial record DescribedMaster
 {
     [PrimaryKey]
     [MasterDescription("Unique id", Example = "1")]
@@ -265,8 +265,8 @@ public record DescribedMaster
     public string Name { get; init; } = string.Empty;
 }
 
-[MemoryTable("dup_desc_master"), MessagePackObject(true)]
-public record DuplicateDescriptionMaster
+[MemoryTable("dup_desc_master")]
+public partial record DuplicateDescriptionMaster
 {
     [PrimaryKey]
     [MasterDescription("Same label")]

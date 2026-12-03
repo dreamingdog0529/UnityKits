@@ -6,8 +6,8 @@ using UnityKits.MasterSheet.Core;
 
 namespace UnityKits.MasterSheet.SourceGenerator.IntegrationTests;
 
-[MemoryTable("pack_sample"), MessagePackObject(true)]
-public record PackSampleMaster
+[MemoryTable("pack_sample")]
+public partial record PackSampleMaster
 {
     [PrimaryKey]
     public int Id { get; init; }

@@ -454,8 +454,8 @@ public class MasterFieldMetadataExtractorTests
 // 上の異常系テストで使う、[MasterReference] の参照先で [MemoryTable] が付いた型は、
 // トップレベルに置く必要がある。MasterMemory と UnityKits.MasterSheet のソースジェネレータが、
 // 入れ子になった [MemoryTable] 付きの型を解決したり参照したりできないためである。
-[MemoryTable("target_two_pk"), MessagePackObject(true)]
-public record TargetWithTwoPrimaryKeys
+[MemoryTable("target_two_pk")]
+public partial record TargetWithTwoPrimaryKeys
 {
     [PrimaryKey]
     public int Id { get; init; }
@@ -464,8 +464,8 @@ public record TargetWithTwoPrimaryKeys
     public int Id2 { get; init; }
 }
 
-[MemoryTable("target_string_pk"), MessagePackObject(true)]
-public record TargetWithStringPrimaryKey
+[MemoryTable("target_string_pk")]
+public partial record TargetWithStringPrimaryKey
 {
     [PrimaryKey]
     public string Id { get; init; } = string.Empty;

@@ -14,8 +14,8 @@ public enum ReviewStatus
     Inactive,
 }
 
-[MemoryTable("nullable_enum_master"), MessagePackObject(true)]
-public record NullableEnumMaster
+[MemoryTable("nullable_enum_master")]
+public partial record NullableEnumMaster
 {
     [PrimaryKey]
     public int Id { get; init; }
@@ -23,8 +23,8 @@ public record NullableEnumMaster
     public ReviewStatus? Status { get; init; }
 }
 
-[MemoryTable("pattern_master"), MessagePackObject(true)]
-public record PatternMaster
+[MemoryTable("pattern_master")]
+public partial record PatternMaster
 {
     [PrimaryKey]
     public int Id { get; init; }

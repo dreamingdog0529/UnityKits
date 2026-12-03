@@ -4,8 +4,8 @@ using UnityKits.MasterSheet.Core;
 
 namespace UnityKits.MasterSheet.Samples.CsvQuickstart;
 
-[MemoryTable("item_master"), MessagePackObject(true)]
-public record ItemMaster
+[MemoryTable("item_master")]
+public partial record ItemMaster
 {
     [PrimaryKey]
     [MasterDescription("Unique item id", Example = "1001")]

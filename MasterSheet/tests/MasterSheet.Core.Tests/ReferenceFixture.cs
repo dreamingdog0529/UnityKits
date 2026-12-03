@@ -3,8 +3,8 @@ using MessagePack;
 
 namespace UnityKits.MasterSheet.Core.Tests;
 
-[MemoryTable("ref_parent_master"), MessagePackObject(true)]
-public record RefParentMaster
+[MemoryTable("ref_parent_master")]
+public partial record RefParentMaster
 {
     [PrimaryKey]
     public int Id { get; init; }
@@ -12,8 +12,8 @@ public record RefParentMaster
     public string Name { get; init; } = string.Empty;
 }
 
-[MemoryTable("ref_child_master"), MessagePackObject(true)]
-public record RefChildMaster
+[MemoryTable("ref_child_master")]
+public partial record RefChildMaster
 {
     [PrimaryKey]
     public int Id { get; init; }
