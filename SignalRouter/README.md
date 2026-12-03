@@ -6,7 +6,7 @@ UI操作のシミュレーションとリプレイを担うパッケージ
 
 UI 操作を構造化コマンドとして扱うライブラリ。操作を記録してそのまま再生できるので、デバッグが再現可能になる。主な入り口は CLI で、コアは Pure C# で書かれている。
 
-世界の側は、操作対象をノードとして登録し、できる操作をケイパビリティとして宣言する。カーネルは投入された呼び出しをポンプで順に処理し、効果の実行はアダプタ側に委ねる。記録は成果物として残り、再生は記録を別の環境で流して意味の比較で突き合わせる。同じ入力からは常に同じ結果が返ることが設計の中心にある。
+世界の側は、操作対象をノードとして登録し、できる操作をケイパビリティとして宣言する。カーネルは投入された呼び出しを順に処理し、副作用の実行はアダプタ側に委ねる。記録は成果物として残り、再生は記録を別の環境で流して意味の比較で突き合わせる。同じ入力からは常に同じ結果が返ることが設計の中心にある。
 
 ## 入れ方
 
@@ -28,21 +28,32 @@ Unity 側のアセンブリはコアの DLL を precompiled 参照として期�
 
 ## 使い方
 
+### 用語集
+
+- Node: 操作対象の単位。画面上の要素をカーネルへ登録したもので、呼び出しの宛先になる
+- Capability: ノードに対してできる操作の宣言。呼び出しはケイパビリティを単位に行う
+- Evidence: 実行の過程で確定した事実の記録。記録と再生は証拠を単位に突き合わせる
+- Advance: カーネルの処理を進める操作。ホストがフレームやティックの間隔を決めて呼ぶ
+- SideEffect: カーネルの外で起きる実際の変更。実行はアダプタ側が担う
+- Coverage: 観測が対象範囲をどこまで覆えているかを表す表。覆えていない範囲は理由とともに残る
+- Predicate: 観測に対する条件式。閉じた構文木で表し、記録へ埋め込める形で保持する
+- 決定性: カーネルと述語の評価と状態の符号化の公開操作は、注入された時計の読みを含め、同じ入力からは常に同じ結果を返す。例外はアダプタが実装する IExternalSideEffectExecutor だけで、非決定的な境界であることは External の接頭辞で示す
+
 ### 世界の組み立て
 
 カーネルの生成には、単調時計と秘匿用の鍵と、主体とセキュリティドメインの対応と、記録用のドメインが要る。ノードとケイパビリティの登録は起動時に行う。
 
 ```csharp
 var kernelOptions = new KernelOptions(new ManualClock(), new byte[] { 9, 9, 9, 9 },
-    ValueArray<PrincipalDomainBinding>.From(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, agentDomain) }),
-    recordDomain, canonicalStateCodec: new CanonicalStateCodec());
+    ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, agentDomain) }),
+    recordDomain, deterministicStateCodec: new DeterministicStateCodec());
 var runtime = new KernelRuntime(new RuntimeIncarnationId("incarnation-1"), kernelOptions, NullLogger<KernelRuntime>.Instance, coordinator);
 
-runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(invoke, ArgumentSchema.Empty, precondition: null, applied, postcondition: null));
+runtime.Bootstrap.RegisterCapability(new CapabilityDescriptor(invoke, ArgumentSchema.Empty, precondition: null, applied, postcondition: null));
 runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("save"), NodeRole.Button, parent: null,
-    ValueArray<NodeAttribute>.From(new[] { new NodeAttribute("label", FieldValue.Of("Save"), Sensitivity.Standard) }),
-    ValueArray<CapabilityDeclaration>.From(new[] { new CapabilityDeclaration(invoke, initiallyAvailable: true) }),
-    new ExposurePolicy(ValueArray<SecurityDomainId>.From(new[] { agentDomain, recordDomain }))));
+    ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Save"), Sensitivity.Standard) }),
+    ImmutableArray.CreateRange(new[] { new CapabilityDeclaration(invoke, initiallyAvailable: true) }),
+    new ExposurePolicy(ImmutableArray.CreateRange(new[] { agentDomain, recordDomain }))));
 runtime.Start(executor);
 ```
 
@@ -56,27 +67,27 @@ runtime.Ingress.Submit(new IntentSubmission(new RequestId(request), invoke,
     new IdentityEnvelope(agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()), observer: null));
 
 runtime.Ingress.PublishSourceDocument(new SourcePublication(new StateSourceKey("inventory"),
-    new SourceDocument(ValueArray<NamedField>.From(new[] { new NamedField("count", FieldValue.Of(count)) })), causation));
+    new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(count)) })), causation));
 
-runtime.Pump(new PumpBudget(64, long.MaxValue, new LogicalTime(now), FramePhase.Update));
+runtime.Advance(new AdvanceBudget(64, long.MaxValue, new LogicalTime(now), FramePhase.Update));
 ```
 
-処理は Pump を呼ぶたびに進む。ホストがフレームやティックの間隔を決める。
+処理は Advance を呼ぶたびに進む。ホストがフレームやティックの間隔を決める。
 
-### 効果の実行側
+### 副作用の実行側
 
-効果の実体はアダプタ側が持ち、IEffectExecutor として渡す。受け取った要求を引き受けるか返し、完了は sink へ報告する。
+副作用の実体はアダプタ側が持ち、IExternalSideEffectExecutor として渡す。受け取った要求を引き受けるか返し、完了は sink へ報告する。
 
 ```csharp
-public EffectAdoption Execute(EffectRequest request)
+public SideEffectAdoption Execute(SideEffectRequest request)
 {
     Requests.Add(request);
-    return EffectAdoption.Adopted;
+    return SideEffectAdoption.Adopted;
 }
 
 // 完了時
-sink.ReportCompletion(new EffectCompletion(request.Permit,
-    EffectResolution.Succeeded(new CompletionEvidence(applied, CompletionEvidenceKind.Applied, default)), continuations: null));
+sink.ReportCompletion(new SideEffectCompletion(request.Permit,
+    SideEffectResolution.Succeeded(new CompletionEvidence(applied, CompletionEvidenceKind.Applied, default)), continuations: null));
 ```
 
 ### 記録と再生
@@ -102,12 +113,12 @@ signalrouter replay
 
 ## Unity アダプタ
 
-名前空間は UnityKits.SignalRouter.Adapter.Unity。Unity 側のノード源と入力源と効果実行を基底クラスから作り、UnityAdapterHost.Create で実行時を組み立てて Start で始める。
+名前空間は UnityKits.SignalRouter.Adapter.Unity。Unity 側のノード源と入力源と副作用の実行を基底クラスから作り、UnityAdapterHost.Create で実行時を組み立てて Start で始める。
 
 ```csharp
-bootstrap.RegisterCapabilityContract(UiCapabilities.InvokeDescriptor());
-bootstrap.RegisterCapabilityContract(UiCapabilities.SetValueDescriptor());
-bootstrap.RegisterCapabilityContract(UiCapabilities.CloseDescriptor());
+bootstrap.RegisterCapability(UiCapabilities.InvokeDescriptor());
+bootstrap.RegisterCapability(UiCapabilities.SetValueDescriptor());
+bootstrap.RegisterCapability(UiCapabilities.CloseDescriptor());
 bootstrap.RegisterNode(new NodeRegistration(buttonKey, NodeRole.Button, parent: null, attributes, capabilities, exposurePolicy));
 ```
 
@@ -120,12 +131,12 @@ bootstrap.RegisterNode(new NodeRegistration(buttonKey, NodeRole.Button, parent: 
 
 - 同じ手順を流すと同じ答えと同じイベント列が返る。状態の正規化符号化は、インスタンスや入力順に依らずバイト単位で決定的
 - 記録したセッションは双子の環境で再生でき、全て一致すれば等しいと判定される。差異が注入されると、最初に一致しなかった比較で止まり、型つきの差分が返る
-- 結果の分類は仕様表に沿って固定されている。記録の不完全を表す結果は理由なしには作れない
+- 結果の分類は仕様表に沿って固定されている。観測が覆えていないことを表す結果は理由なしには作れない
 - アダプタは TCK のハーネスを通すことで適合とみなす。不正なハーネスは拒否される
 - 各アセンブリの公開 API はスナップショットで固定されており、変更はテストの失敗として現れる
 
 ## ホスト側の作業
 
 - KernelOptions に渡す単調時計、秘匿用の鍵、主体とドメインの対応、記録用ドメインを用意する
-- INodeSource と IIngressSource と IEffectExecutor を実装し、起動時の登録と効果の実行を担う
+- INodeSource と IIngressSource と IExternalSideEffectExecutor を実装し、起動時の登録と副作用の実行を担う
 - 記録の成果物の置き場として IArtifactStore を用意する。Unity アダプタでは、証拠の調整役を渡さなければメモリ上の置き場が使われ、その場合は記録は永続化されない
