@@ -63,15 +63,18 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
 
     internal long Version => Volatile.Read(ref _version);
 
-    public bool Contains(TKey key) => _items.ContainsKey(key);
+    public bool ContainsKey(TKey key) => _items.ContainsKey(key);
 
-    public bool TryGet(TKey key, out T value) => _items.TryGetValue(key, out value!);
+    public bool TryGetValue(TKey key, out T value) => _items.TryGetValue(key, out value!);
 
-    public T Get(TKey key)
+    public T this[TKey key]
     {
-        if (TryGet(key, out var value))
-            return value;
-        throw new KeyNotFoundException($"No item with key '{key}' exists in the bag.");
+        get
+        {
+            if (TryGetValue(key, out var value))
+                return value;
+            throw new KeyNotFoundException($"No item with key '{key}' exists in the bag.");
+        }
     }
 
     public T Upsert(T entity)

@@ -247,8 +247,8 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
                 _panel.ApplyForTests();
 
                 Assert.That(IsShown(ErrorBox), Is.False, ErrorBox.text);
-                Assert.That(_session.Items.Contains("newEntry"), Is.True);
-                Assert.That(_session.Items.Contains("potion"), Is.True, "existing entries must be preserved");
+                Assert.That(_session.Items.ContainsKey("newEntry"), Is.True);
+                Assert.That(_session.Items.ContainsKey("potion"), Is.True, "existing entries must be preserved");
             }
         }
 
@@ -266,7 +266,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
                 _panel.ApplyForTests();
 
                 Assert.That(IsShown(ErrorBox), Is.False, ErrorBox.text);
-                Assert.That(_session.Items.Contains("elixir"), Is.False);
+                Assert.That(_session.Items.ContainsKey("elixir"), Is.False);
                 Assert.That(_session.Items.Count, Is.EqualTo(1));
             }
         }
@@ -305,7 +305,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
                 _panel.ApplyForTests();
 
                 Assert.That(IsShown(ErrorBox), Is.False, ErrorBox.text);
-                Assert.That(_session.Items.Contains("elixir"), Is.False);
+                Assert.That(_session.Items.ContainsKey("elixir"), Is.False);
                 Assert.That(_session.Items.Count, Is.EqualTo(1));
             }
         }
