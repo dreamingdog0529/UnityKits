@@ -51,10 +51,10 @@ namespace UnityKits.Debug.Tests
         }
 
         [Test]
-        public void EntitiesState_CopiesItemsFromCaller()
+        public void EntitySnapshotList_CopiesItemsFromCaller()
         {
             var items = new List<DebugEntitySnapshot> { new("a", "ally") };
-            var state = new DebugEntitySnapshotList(items);
+            var snapshotList = new DebugEntitySnapshotList(items);
 
             items.Add(new DebugEntitySnapshot("b", "enemy"));
             items[0] = new DebugEntitySnapshot("z", "enemy");
@@ -67,10 +67,10 @@ namespace UnityKits.Debug.Tests
         [Test]
         public void EntitySnapshotList_SerializesToJson()
         {
-            var state = new DebugEntitySnapshotList(new[] { new DebugEntitySnapshot("a", "ally", new DebugEntityPosition(1, 2, 3), life: 30, maxLife: 50, status: "alive") });
+            var snapshotList = new DebugEntitySnapshotList(new[] { new DebugEntitySnapshot("a", "ally", new DebugEntityPosition(1, 2, 3), life: 30, maxLife: 50, status: "alive") });
 
             string json = null!;
-            Assert.DoesNotThrow(() => json = JsonSerializer.Serialize(state));
+            Assert.DoesNotThrow(() => json = JsonSerializer.Serialize(snapshotList));
             StringAssert.Contains("\"Count\":1", json);
         }
 
