@@ -361,6 +361,34 @@ namespace UnityKits.Foundation.Time.Tests
         }
 
         [Test]
+        public void Tick_ChannelCreatedDuringNotification_IsNotAdvancedUntilNextTick()
+        {
+            using var service = new TimeService();
+            var first = new StandaloneChannel();
+            var state = service.GetChannel(first);
+            var created = new StandaloneChannel();
+            ITimeChannelState createdState = null;
+            var armed = false;
+            using var subscription = state.DeltaTime.Subscribe(_ =>
+            {
+                if (armed && createdState == null)
+                {
+                    createdState = service.GetChannel(created);
+                }
+            });
+            armed = true;
+
+            service.Tick(0.5f);
+
+            Assert.That(createdState, Is.Not.Null);
+            Assert.That(createdState.ElapsedTime.CurrentValue, Is.EqualTo(0f).Within(Delta));
+
+            service.Tick(0.5f);
+
+            Assert.That(createdState.ElapsedTime.CurrentValue, Is.EqualTo(0.5f).Within(Delta));
+        }
+
+        [Test]
         public void GetChannel_Null_Throws()
         {
             using var service = new TimeService();

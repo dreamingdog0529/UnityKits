@@ -7,6 +7,10 @@ namespace UnityKits.Foundation.Time
     public sealed class TimeService : ITimeService, IDisposable
     {
         private readonly Dictionary<ITimeChannel, ChannelState> _channels = new();
+
+        // 観測者がリアクティブプロパティの更新中にチャンネルを作っても列挙が壊れないよう、列挙は開始時点の配列で行う。
+        // 配列の作り直しはチャンネル生成時だけにし、毎フレームの割り当てはしない
+        private ChannelState[] _channelSnapshot = Array.Empty<ChannelState>();
         private readonly ReactiveProperty<bool> _isGloballyPaused = new(false);
 
         public ReadOnlyReactiveProperty<bool> IsGloballyPaused => _isGloballyPaused;
@@ -23,31 +27,30 @@ namespace UnityKits.Foundation.Time
         {
             ValidateTimeValue(unscaledDeltaTime, nameof(unscaledDeltaTime));
             var globallyPaused = _isGloballyPaused.CurrentValue;
-            foreach (var state in SnapshotChannels())
+            var snapshot = _channelSnapshot;
+            for (var i = 0; i < snapshot.Length; i++)
             {
-                state.Advance(unscaledDeltaTime, globallyPaused);
+                snapshot[i].Advance(unscaledDeltaTime, globallyPaused);
             }
         }
 
         public void StepFrame(float deltaTime)
         {
             ValidateTimeValue(deltaTime, nameof(deltaTime));
-            foreach (var state in SnapshotChannels())
+            var snapshot = _channelSnapshot;
+            for (var i = 0; i < snapshot.Length; i++)
             {
-                state.Step(deltaTime);
+                snapshot[i].Step(deltaTime);
             }
         }
 
         public void Dispose()
         {
-            foreach (var state in SnapshotChannels())
-                state.Dispose();
+            var snapshot = _channelSnapshot;
+            for (var i = 0; i < snapshot.Length; i++)
+                snapshot[i].Dispose();
             _isGloballyPaused.Dispose();
         }
-
-        // 観測者がリアクティブプロパティの更新中にチャンネルを作っても列挙が壊れないよう、
-        // 毎回スナップショットを列挙する
-        private List<ChannelState> SnapshotChannels() => new(_channels.Values);
 
         private static void ValidateTimeValue(float value, string paramName)
         {
@@ -78,6 +81,9 @@ namespace UnityKits.Foundation.Time
             var parentState = channel.Parent != null ? GetOrCreate(channel.Parent) : null;
             state = new ChannelState(channel, parentState);
             _channels.Add(channel, state);
+            var snapshot = new ChannelState[_channels.Count];
+            _channels.Values.CopyTo(snapshot, 0);
+            _channelSnapshot = snapshot;
             return state;
         }
 
