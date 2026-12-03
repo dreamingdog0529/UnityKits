@@ -70,7 +70,6 @@ for f in "${all_paths[@]}"; do
       mark SignalRouter/SignalRouter.slnx
       mark PlayerData/PlayerData.slnx
       mark MasterSheet/MasterSheet.sln
-      mark EaseChain/EaseChain.slnx
       mark Foundation/Foundation.slnx
       ;;
     Packages/SignalRouter.Adapter.Unity/*)
@@ -81,7 +80,6 @@ for f in "${all_paths[@]}"; do
     SignalRouter/*) mark SignalRouter/SignalRouter.slnx ;;
     PlayerData/*) mark PlayerData/PlayerData.slnx ;;
     MasterSheet/*) mark MasterSheet/MasterSheet.sln ;;
-    EaseChain/*) mark EaseChain/EaseChain.slnx ;;
     Foundation/*) mark Foundation/Foundation.slnx ;;
   esac
 done
@@ -107,7 +105,6 @@ lib_of() {
     SignalRouter/*) echo "SignalRouter/SignalRouter.slnx" ;;
     PlayerData/*) echo "PlayerData/PlayerData.slnx" ;;
     MasterSheet/*) echo "MasterSheet/MasterSheet.sln" ;;
-    EaseChain/*) echo "EaseChain/EaseChain.slnx" ;;
     Foundation/*) echo "Foundation/Foundation.slnx" ;;
   esac
 }
