@@ -7,7 +7,7 @@ namespace UnityKits.Debug
 {
     public sealed class DebugControlSnapshot
     {
-        public DebugControlSnapshot(string id, DebugControlKind kind, DebugControlOperations operations, bool interactable, JsonElement? value = null, string? label = null, DebugControlDefinition? spec = null, IReadOnlyList<string>? valueKinds = null, IReadOnlyList<JsonElement>? examples = null)
+        public DebugControlSnapshot(string id, DebugControlKind kind, DebugControlOperations operations, bool interactable, JsonElement? value = null, string? label = null, DebugControlDefinition? definition = null, IReadOnlyList<string>? valueKinds = null, IReadOnlyList<JsonElement>? examples = null)
         {
             if (id is null)
                 throw new ArgumentNullException(nameof(id));
@@ -18,8 +18,8 @@ namespace UnityKits.Debug
             Interactable = interactable;
             Value = value;
             Label = label;
-            Definition = spec;
-            // 呼び出し側のリストを保持すると、構築後の変更で記述の内容が変わるためコピーする
+            Definition = definition;
+            // 呼び出し側のリストを保持すると、構築後の変更で写しの内容が変わるためコピーする
             ValueKinds = valueKinds is null ? Array.Empty<string>() : new List<string>(valueKinds).AsReadOnly();
             Examples = examples is null ? Array.Empty<JsonElement>() : new List<JsonElement>(examples).AsReadOnly();
         }
