@@ -83,8 +83,6 @@ namespace UnityKits.Movement
 
         public CharacterMotor Motor { get; internal set; }
 
-        public virtual int Priority => 0;
-
         // 無効の間は所有権の決定とフックと操作の振り分けから外れる。登録自体は残り、OnAttach と OnDetach は呼ばれない
         public bool IsEnabled
         {
@@ -121,7 +119,7 @@ namespace UnityKits.Movement
 
         protected virtual void OnDisabled() { }
 
-        public virtual bool WantsVelocityOwnership => false;
+        public virtual VelocityOwnership VelocityOwnership => VelocityOwnership.None;
 
         public virtual AbilityVelocity ComputeVelocity(in AbilityStep step)
         {

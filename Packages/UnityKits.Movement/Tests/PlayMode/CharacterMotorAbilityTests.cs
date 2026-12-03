@@ -105,9 +105,7 @@ namespace UnityKits.Movement.Tests
                 _velocity = velocity;
             }
 
-            public override int Priority => _priority;
-
-            public override bool WantsVelocityOwnership => true;
+            public override VelocityOwnership VelocityOwnership => VelocityOwnership.Claim(_priority);
 
             public override AbilityVelocity ComputeVelocity(in AbilityStep step)
             {

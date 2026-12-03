@@ -57,12 +57,12 @@ namespace UnityKits.Movement
             for (var i = 0; i < _abilities.Count; i++)
             {
                 var ability = _abilities[i];
-                if (!ability.IsEnabled || !ability.WantsVelocityOwnership)
+                if (!ability.IsEnabled || !ability.VelocityOwnership.ClaimsOwnership)
                 {
                     continue;
                 }
 
-                if (owner == null || ability.Priority > owner.Priority)
+                if (owner == null || ability.VelocityOwnership.Outranks(owner.VelocityOwnership))
                 {
                     owner = ability;
                 }

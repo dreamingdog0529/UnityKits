@@ -27,9 +27,9 @@ UPM で入れる。
 
 名前空間は、移動の本体が UnityKits.Movement、入力が UnityKits.Movement.Input、カメラが UnityKits.Movement.Camera、NavMesh が UnityKits.Movement.NavMesh、Box3D が UnityKits.Movement.Box3D。
 
-- CharacterMotor — 移動の本体。Move、Jump、StopJumping、Crouch、UnCrouch、AddForce、AddImpulse、Launch、SetVelocity、Teleport、SetPosition、ApplyRootMotion、IgnoreCollision、PauseGroundConstraint を持ち、IsGrounded と IsGroundedState、GroundState、Landed、Velocity、ReferenceFrame を公開する
+- CharacterMotor — 移動の本体。Move、Jump、StopJumping、Crouch、UnCrouch、AddForce、AddImpulse、Launch、SetVelocity、Teleport、SetPosition、ApplyRootMotion、IgnoreCollision、PauseGroundConstraint を持ち、状態は IsGrounded、WasGrounded、Ground、Velocity の読み取り専用プロパティと Landed で公開する
 - MotorSettings — モーターの設定。コンポーネント上にインラインで持ち、ScriptableObject ではない。Locomotion、Jump、Crouch の入れ子設定を持つ
-- MovementAbility — 挙動の単位。Priority と WantsVelocityOwnership と ComputeVelocity を持ち、ステップ前後のフックを受ける
+- MovementAbility — 挙動の単位。VelocityOwnership で速度の所有を宣言し、ComputeVelocity で速度を返し、ステップ前後のフックを受ける
 - LocomotionAbility / JumpAbility / CrouchAbility — 組み込みのアビリティ。Awake で自動登録される
 - GroundInfo / LandingInfo — 地面と着地の情報
 - SlopeLimitOverride — 坂の制限の上書き
@@ -77,7 +77,7 @@ motor.Settings.Jump.MaxJumps = 1;
 
 ### アビリティを足す
 
-速度を所有するアビリティは、WantsVelocityOwnership を真にして ComputeVelocity で速度を返す。
+速度を所有するアビリティは、VelocityOwnership で所有を宣言して ComputeVelocity で速度を返す。
 
 ```csharp
 private sealed class ConstantVelocityAbility : MovementAbility
@@ -91,9 +91,7 @@ private sealed class ConstantVelocityAbility : MovementAbility
         _velocity = velocity;
     }
 
-    public override int Priority => _priority;
-
-    public override bool WantsVelocityOwnership => true;
+    public override VelocityOwnership VelocityOwnership => VelocityOwnership.Claim(_priority);
 
     public override AbilityVelocity ComputeVelocity(in AbilityStep step)
     {
@@ -114,6 +112,5 @@ private sealed class ConstantVelocityAbility : MovementAbility
 - ジャンプの回数の既定は MaxJumps の 2。地面を離れた直後の猶予と、着地前の先行入力が効く
 - 動く床の上では、床の平行移動とヨー回転と、その地点の速度を引き継ぐ
 - Teleport は Landed を出さない。Landed は着地ごとに1回だけ流れる
-- 速度の所有は最も優先度の高いアビリティが取り、同点では先に登録された方が取る
+- 速度の所有は VelocityOwnership で宣言する。None は所有を主張せず、Claim は優先度付きで主張し、Fallback は最も低い優先度で主張する。所有者は、有効で主張しているアビリティの中で優先度が最も高いものに決まり、同点では先に登録された方が取る。Locomotion は Fallback で宣言するため、他に主張するアビリティが無ければ常に Locomotion が取り、Jump と StopJumping は Locomotion が所有している間だけ効く
 - 無効なアビリティはフックを呼ばれない
-- Locomotion 以外が速度を所有している間、Jump は何もしない

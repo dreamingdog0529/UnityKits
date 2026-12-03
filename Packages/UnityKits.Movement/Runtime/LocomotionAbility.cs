@@ -4,8 +4,6 @@ namespace UnityKits.Movement
 {
     public class LocomotionAbility : MovementAbility
     {
-        public const int FallbackPriority = -1000;
-
         private const float GroundStickVelocity = -2f;
 
         public LocomotionAbility(LocomotionSettings settings)
@@ -15,16 +13,14 @@ namespace UnityKits.Movement
 
         public LocomotionSettings Settings { get; }
 
-        public override int Priority => FallbackPriority;
-
-        public override bool WantsVelocityOwnership => true;
+        public override VelocityOwnership VelocityOwnership => VelocityOwnership.Fallback;
 
         public Vector3 LastDesiredVelocity { get; private set; }
 
         public override AbilityVelocity ComputeVelocity(in AbilityStep step)
         {
             var crouch = Motor.GetAbility<CrouchAbility>();
-            var maxSpeed = crouch != null && crouch.IsEnabled && crouch.IsCrouched ? crouch.Settings.CrouchSpeed : Settings.MaxSpeed;
+            var maxSpeed = crouch != null && crouch.IsEnabled && crouch.IsCrouched.CurrentValue ? crouch.Settings.CrouchSpeed : Settings.MaxSpeed;
             var desired = step.DesiredDirection * maxSpeed;
             LastDesiredVelocity = desired;
 

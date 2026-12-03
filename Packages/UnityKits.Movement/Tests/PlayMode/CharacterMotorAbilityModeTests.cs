@@ -27,7 +27,7 @@ namespace UnityKits.Movement.Tests
                 DetachCount++;
             }
 
-            public override bool WantsVelocityOwnership => true;
+            public override VelocityOwnership VelocityOwnership => VelocityOwnership.Claim(0);
 
             public override AbilityVelocity ComputeVelocity(in AbilityStep step)
             {
@@ -38,7 +38,7 @@ namespace UnityKits.Movement.Tests
 
         private sealed class PassThroughAbility : MovementAbility
         {
-            public override bool WantsVelocityOwnership => true;
+            public override VelocityOwnership VelocityOwnership => VelocityOwnership.Claim(0);
 
             public override AbilityVelocity ComputeVelocity(in AbilityStep step)
             {
@@ -48,7 +48,7 @@ namespace UnityKits.Movement.Tests
 
         private sealed class GravityAbility : MovementAbility
         {
-            public override bool WantsVelocityOwnership => true;
+            public override VelocityOwnership VelocityOwnership => VelocityOwnership.Claim(0);
 
             public override AbilityVelocity ComputeVelocity(in AbilityStep step)
             {

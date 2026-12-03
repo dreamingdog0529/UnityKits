@@ -186,23 +186,18 @@ namespace UnityKits.Movement
             }
 
             var direction = planarDelta / speed;
-            var planar = new Vector3(_velocity.x, 0f, _velocity.z);
+            var planar = new Vector3(VelocityValue.x, 0f, VelocityValue.z);
             var along = Vector3.Dot(planar, direction);
             if (along < speed)
             {
                 planar += direction * (speed - along);
-                _velocity = new Vector3(planar.x, _velocity.y, planar.z);
+                VelocityValue = new Vector3(planar.x, VelocityValue.y, planar.z);
             }
         }
 
         public void Jump()
         {
-            if (!(ResolveVelocityOwner() is LocomotionAbility))
-            {
-                return;
-            }
-
-            GetEnabledJumpAbility()?.PressJump();
+            GetJumpAbilityWhileLocomotionOwnsVelocity()?.PressJump();
         }
 
         public void AddForce(Vector3 force)
@@ -297,12 +292,12 @@ namespace UnityKits.Movement
 
         public void StopJumping()
         {
-            if (!(ResolveVelocityOwner() is LocomotionAbility))
-            {
-                return;
-            }
+            GetJumpAbilityWhileLocomotionOwnsVelocity()?.ReleaseJump();
+        }
 
-            GetEnabledJumpAbility()?.ReleaseJump();
+        private JumpAbility GetJumpAbilityWhileLocomotionOwnsVelocity()
+        {
+            return ResolveVelocityOwner() is LocomotionAbility ? GetEnabledJumpAbility() : null;
         }
 
         private JumpAbility GetEnabledJumpAbility()
