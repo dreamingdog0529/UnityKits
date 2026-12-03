@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using CsvHelper;
+using CsvHelper.Configuration;
 using UnityKits.MasterSheet.Core;
 
 namespace UnityKits.MasterSheet.Csv;
@@ -10,6 +13,15 @@ namespace UnityKits.MasterSheet.Csv;
 public static class CsvIO
 {
     private static readonly char[] _anyOf = new[] { ',', '"', '\r', '\n' };
+
+    static CsvConfiguration CreateConfiguration() =>
+        new(CultureInfo.InvariantCulture)
+        {
+            HasHeaderRecord = false,
+            MissingFieldFound = null,
+            BadDataFound = null,
+            NewLine = Environment.NewLine,
+        };
 
     public static SheetTable ReadFile(string path, string sheetName)
     {
@@ -60,20 +72,27 @@ public static class CsvIO
             Directory.CreateDirectory(dir);
         }
 
-        var sb = new StringBuilder();
-        sb.AppendLine(string.Join(",", table.Headers.Select(Escape)));
-        foreach (var row in table.Rows)
+        using var stringWriter = new StringWriter(CultureInfo.InvariantCulture);
+        using (var writer = new CsvWriter(stringWriter, CreateConfiguration()))
         {
-            var cells = new string[table.Headers.Count];
-            for (var i = 0; i < table.Headers.Count; i++)
+            foreach (var header in table.Headers)
             {
-                cells[i] = Escape(row[i].Text ?? string.Empty);
+                writer.WriteField(header);
             }
 
-            sb.AppendLine(string.Join(",", cells));
+            writer.NextRecord();
+            foreach (var row in table.Rows)
+            {
+                for (var i = 0; i < table.Headers.Count; i++)
+                {
+                    writer.WriteField(row[i].Text ?? string.Empty);
+                }
+
+                writer.NextRecord();
+            }
         }
 
-        File.WriteAllText(path, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        File.WriteAllText(path, stringWriter.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 
     public static void WriteHeaderOnly(string path, IReadOnlyList<string> headers)
@@ -87,77 +106,18 @@ public static class CsvIO
         return records.Count > 0 ? records[0] : new List<string> { string.Empty };
     }
 
-    // 引用フィールド内の改行はレコードの区切りではないため、物理行ではなく文字単位で読む。
     static List<List<string>> ParseRecords(string text)
     {
         var records = new List<List<string>>();
-        var fields = new List<string>();
-        var sb = new StringBuilder();
-        var inQuotes = false;
-        var recordHasContent = false;
-
-        void EndRecord()
+        using var stringReader = new StringReader(text);
+        using var reader = new CsvReader(stringReader, CreateConfiguration());
+        while (reader.Read())
         {
-            fields.Add(sb.ToString());
-            sb.Clear();
-            records.Add(new List<string>(fields));
-            fields.Clear();
-            recordHasContent = false;
-        }
-
-        for (var i = 0; i < text.Length; i++)
-        {
-            var c = text[i];
-            if (inQuotes)
+            var record = reader.Parser.Record;
+            if (record != null)
             {
-                recordHasContent = true;
-                if (c == '"')
-                {
-                    if (i + 1 < text.Length && text[i + 1] == '"')
-                    {
-                        sb.Append('"');
-                        i++;
-                    }
-                    else
-                    {
-                        inQuotes = false;
-                    }
-                }
-                else
-                {
-                    sb.Append(c);
-                }
+                records.Add(new List<string>(record));
             }
-            else if (c == '"')
-            {
-                recordHasContent = true;
-                inQuotes = true;
-            }
-            else if (c == ',')
-            {
-                recordHasContent = true;
-                fields.Add(sb.ToString());
-                sb.Clear();
-            }
-            else if (c == '\r' || c == '\n')
-            {
-                if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
-                {
-                    i++;
-                }
-
-                EndRecord();
-            }
-            else
-            {
-                recordHasContent = true;
-                sb.Append(c);
-            }
-        }
-
-        if (recordHasContent || fields.Count > 0 || sb.Length > 0)
-        {
-            EndRecord();
         }
 
         return records;
