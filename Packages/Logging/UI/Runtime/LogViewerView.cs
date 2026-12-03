@@ -14,7 +14,8 @@ namespace UnityKits.Logging.UI
     {
         private const int CanvasSortingOrder = 2000;
 
-        private static readonly LogLevel[] LevelCycle = { LogLevel.Trace, LogLevel.Debug, LogLevel.Information, LogLevel.Warning, LogLevel.Error, LogLevel.Critical, LogLevel.None };
+        // LogLevel.None は共有の LogLevelFilter 経由でファイル出力を含む全ログを止めてしまうため循環対象に含めない
+        private static readonly LogLevel[] _levelCycle = { LogLevel.Trace, LogLevel.Debug, LogLevel.Information, LogLevel.Warning, LogLevel.Error, LogLevel.Critical };
 
         private readonly StringBuilder _refreshBuilder = new StringBuilder();
         private LogViewerModel? _model;
@@ -151,8 +152,8 @@ namespace UnityKits.Logging.UI
             if (_model == null || _bodyText == null || !IsVisible)
                 return;
 
-            _levelButtonLabel!.text = string.Format(CultureInfo.InvariantCulture, "レベル: {0}", _model.MinimumLevel.CurrentValue);
-            var category = _model.CategoryFilter.CurrentValue;
+            _levelButtonLabel!.text = string.Format(CultureInfo.InvariantCulture, "レベル: {0}", _model.MinimumLevel);
+            var category = _model.CategoryFilter;
             _categoryButtonLabel!.text = category.Length == 0 ? "カテゴリ: すべて" : string.Format(CultureInfo.InvariantCulture, "カテゴリ: {0}", ShortenCategory(category));
 
             var builder = _refreshBuilder;
@@ -160,9 +161,9 @@ namespace UnityKits.Logging.UI
             foreach (var entry in _model.GetVisibleEntries())
             {
                 builder.AppendFormat("[{0:HH:mm:ss}] [{1}] {2}: {3}\n", entry.Timestamp.ToLocalTime(), entry.Level, ShortenCategory(entry.Category), entry.Message);
-                if (entry.ExceptionText != null)
+                if (entry.Exception != null)
                 {
-                    builder.Append(entry.ExceptionText);
+                    builder.Append(entry.Exception.ToString());
                     builder.Append('\n');
                 }
             }
@@ -183,8 +184,8 @@ namespace UnityKits.Logging.UI
             if (_model == null)
                 return;
 
-            var current = Array.IndexOf(LevelCycle, _model.MinimumLevel.CurrentValue);
-            _model.SetMinimumLevel(LevelCycle[(current + 1) % LevelCycle.Length]);
+            var current = Array.IndexOf(_levelCycle, _model.MinimumLevel);
+            _model.MinimumLevel = _levelCycle[(current + 1) % _levelCycle.Length];
         }
 
         private void CycleCategory()
@@ -193,7 +194,7 @@ namespace UnityKits.Logging.UI
                 return;
 
             var categories = _model.GetCategories();
-            var current = _model.CategoryFilter.CurrentValue;
+            var current = _model.CategoryFilter;
             var index = -1;
             for (var i = 0; i < categories.Count; i++)
             {
@@ -201,7 +202,7 @@ namespace UnityKits.Logging.UI
                     index = i;
             }
 
-            _model.CategoryFilter.Value = index + 1 >= categories.Count ? string.Empty : categories[index + 1];
+            _model.CategoryFilter = index + 1 >= categories.Count ? string.Empty : categories[index + 1];
         }
 
         private TextMeshProUGUI CreateButtonLabel(Transform parent, string text, Action onClick)
