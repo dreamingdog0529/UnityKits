@@ -10,6 +10,7 @@ namespace UnityKits.Logging
 
         private readonly Queue<LogEntry> _entries;
         private readonly Subject<LogEntry> _added = new();
+        private readonly Subject<Unit> _cleared = new();
         private readonly object _gate = new();
         private bool _disposed;
 
@@ -35,6 +36,8 @@ namespace UnityKits.Logging
 
         public Observable<LogEntry> Added => _added;
 
+        public Observable<Unit> Cleared => _cleared;
+
         public void Add(LogEntry entry)
         {
             lock (_gate)
@@ -47,10 +50,11 @@ namespace UnityKits.Logging
                 _entries.Enqueue(entry);
             }
 
+            // 購読者の再入でデッドロックしないようロックの外で通知する
             _added.OnNext(entry);
         }
 
-        public IReadOnlyList<LogEntry> Snapshot()
+        public IReadOnlyList<LogEntry> GetSnapshot()
         {
             lock (_gate)
                 return _entries.ToArray();
@@ -59,14 +63,30 @@ namespace UnityKits.Logging
         public void Clear()
         {
             lock (_gate)
+            {
+                if (_disposed)
+                    return;
+
                 _entries.Clear();
+            }
+
+            _cleared.OnNext(Unit.Default);
         }
 
         public void Dispose()
         {
             lock (_gate)
+            {
+                if (_disposed)
+                    return;
+
                 _disposed = true;
+            }
+
+            _added.OnCompleted();
             _added.Dispose();
+            _cleared.OnCompleted();
+            _cleared.Dispose();
         }
     }
 }
