@@ -28,9 +28,17 @@ namespace UnityKits.SceneScope.Navigation
 
         UniTask ClearHistoryAsync(CancellationToken cancellationToken = default);
 
-        UniTask<TResult> InvokeAsync<TResult>(ScreenRoute<TResult> route, CancellationToken cancellationToken = default);
+        /// <summary>
+        /// 結果を返す画面を開く。await は呼ばれた画面が取り除かれ、呼び出し側が再びアクティブになった後に再開する。
+        /// Complete を経ない閉鎖はすべて HasResult が false の値として届き、例外にはならない。
+        /// OperationCanceledException になるのは、呼び出し側自身の cancellationToken が発火した場合だけであり、その場合も呼ばれた画面は閉じられる。
+        /// </summary>
+        UniTask<ScreenCallResult<TResult>> InvokeAndResumeAfterReactivationAsync<TResult>(ScreenRoute<TResult> route, CancellationToken cancellationToken = default);
 
-        UniTask InvokeAsync(ScreenRoute route, CancellationToken cancellationToken = default);
+        /// <summary>
+        /// 結果を持たない画面を開く。await は呼ばれた画面が取り除かれ、呼び出し側が再びアクティブになった後に再開する。
+        /// </summary>
+        UniTask InvokeAndResumeAfterReactivationAsync(ScreenRoute route, CancellationToken cancellationToken = default);
 
         UniTask<bool> HandleBackInputAsync(CancellationToken cancellationToken = default);
 

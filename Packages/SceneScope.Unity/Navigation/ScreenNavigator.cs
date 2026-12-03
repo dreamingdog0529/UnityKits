@@ -105,7 +105,7 @@ namespace UnityKits.SceneScope.Navigation
             if (top.Call != null)
             {
                 var removed = await RemoveTopCoreAsync(cancellationToken);
-                DeliverCallAfterRemoval(removed.Call!, viaBack: true);
+                DeliverCallAfterRemoval(removed.Call!);
                 LogTransitionCompleted(_logger, "Pop", removed.ScreenRoute.GetType().Name, null);
                 return true;
             }
@@ -115,12 +115,13 @@ namespace UnityKits.SceneScope.Navigation
 
         public UniTask ReloadAsync(CancellationToken cancellationToken = default) => ExecuteAsync(() => ReloadCoreAsync(cancellationToken));
 
-        public async UniTask<TResult> InvokeAsync<TResult>(ScreenRoute<TResult> route, CancellationToken cancellationToken = default)
+        public async UniTask<ScreenCallResult<TResult>> InvokeAndResumeAfterReactivationAsync<TResult>(ScreenRoute<TResult> route, CancellationToken cancellationToken = default)
         {
             if (route == null)
                 throw new ArgumentNullException(nameof(route));
 
             var slot = new CallSlot(this, expectsResult: true);
+            slot.OutcomeFactory = (hasResult, result) => new ScreenCallResult<TResult>(hasResult, hasResult ? (TResult)result! : default!);
             slot.ActivityContextFactory = (navigation, isFirst) => new ScreenActivityContext<TResult>(navigation, isFirst, new ScreenCall<TResult>(slot));
             var entry = await ExecuteAsync(() => PushCoreAsync(route, RouteEntryOperations.Invoke, slot, cancellationToken));
             slot.Entry = entry;
@@ -128,13 +129,13 @@ namespace UnityKits.SceneScope.Navigation
             if (cancellationToken.CanBeCanceled)
             {
                 using var registration = cancellationToken.Register(() => OnCallCancellationRequested(entry, slot));
-                return (TResult)(await slot.Completion.Task)!;
+                return (ScreenCallResult<TResult>)(await slot.Completion.Task)!;
             }
 
-            return (TResult)(await slot.Completion.Task)!;
+            return (ScreenCallResult<TResult>)(await slot.Completion.Task)!;
         }
 
-        public async UniTask InvokeAsync(ScreenRoute route, CancellationToken cancellationToken = default)
+        public async UniTask InvokeAndResumeAfterReactivationAsync(ScreenRoute route, CancellationToken cancellationToken = default)
         {
             if (route == null)
                 throw new ArgumentNullException(nameof(route));
@@ -164,7 +165,7 @@ namespace UnityKits.SceneScope.Navigation
                 while (_entries.Count > 0)
                 {
                     var removed = await RemoveTopCoreAsync(cancellationToken);
-                    removed.Call?.CancelWait();
+                    removed.Call?.DeliverOutcome();
                 }
             });
         }
@@ -204,7 +205,7 @@ namespace UnityKits.SceneScope.Navigation
                 _entries.RemoveAt(0);
                 await ReleaseInstanceIfOrphanedAsync(entry, cancellationToken);
                 if (entry.Call != null)
-                    DeliverCallAfterRemoval(entry.Call, viaBack: false);
+                    DeliverCallAfterRemoval(entry.Call);
             }
         }
 
@@ -337,7 +338,7 @@ namespace UnityKits.SceneScope.Navigation
 
             if (definition.IsResultScreenRoute && operation != RouteEntryOperations.Invoke)
             {
-                throw new InvalidOperationException($"画面ルート {routeType.Name} は結果を返すため、Invoke で開く");
+                throw new InvalidOperationException($"画面ルート {routeType.Name} は結果を返すため、InvokeAndResumeAfterReactivationAsync で開く");
             }
 
             if (!definition.AllowedOperations.HasFlag(operation))
@@ -387,7 +388,7 @@ namespace UnityKits.SceneScope.Navigation
             {
                 var removed = await RemoveTopCoreAsync(cancellationToken);
                 if (removed.Call != null)
-                    DeliverCallAfterRemoval(removed.Call, viaBack: false);
+                    DeliverCallAfterRemoval(removed.Call);
             }
 
             var top = TopEntry;
@@ -406,7 +407,7 @@ namespace UnityKits.SceneScope.Navigation
             {
                 var removed = await RemoveTopCoreAsync(cancellationToken);
                 if (removed.Call != null)
-                    DeliverCallAfterRemoval(removed.Call, viaBack: false);
+                    DeliverCallAfterRemoval(removed.Call);
             }
 
             await AddTopAsync(definition, route, null, cancellationToken);
@@ -421,7 +422,7 @@ namespace UnityKits.SceneScope.Navigation
             var removed = await RemoveTopCoreAsync(cancellationToken);
             await RevealTopAsync(cancellationToken);
             if (removed.Call != null)
-                DeliverCallAfterRemoval(removed.Call, viaBack: true);
+                DeliverCallAfterRemoval(removed.Call);
             LogTransitionCompleted(_logger, "Pop", removed.ScreenRoute.GetType().Name, null);
             return true;
         }
@@ -651,28 +652,19 @@ namespace UnityKits.SceneScope.Navigation
             entry.IsShown = false;
         }
 
-        private void DeliverCallAfterRemoval(CallSlot slot, bool viaBack)
+        private void DeliverCallAfterRemoval(CallSlot slot)
         {
-            if (slot.IsCompleted)
-            {
-                if (slot.HasResult)
-                    slot.DeliverResult();
-                else
-                    slot.CancelWait();
-                return;
-            }
-
-            if (!viaBack || slot.ExpectsResult)
+            if (slot.CallerCancellationRequested)
                 slot.CancelWait();
             else
-                slot.DeliverResult();
+                slot.DeliverOutcome();
         }
 
         private void OnCallCancellationRequested(ScreenEntry entry, CallSlot slot)
         {
             if (slot.IsCompleted)
                 return;
-            slot.MarkDismissed();
+            slot.MarkCallerCancellationRequested();
 
             if (!_entries.Contains(entry) || !ReferenceEquals(TopEntry, entry))
             {
@@ -719,10 +711,10 @@ namespace UnityKits.SceneScope.Navigation
                 await RevealTopAsync(cancellationToken);
             }
 
-            if (slot.HasResult)
-                slot.DeliverResult();
-            else
+            if (slot.CallerCancellationRequested)
                 slot.CancelWait();
+            else
+                slot.DeliverOutcome();
 
             LogCallClosed(_logger, entry.ScreenRoute.GetType().Name, null);
         }
@@ -763,6 +755,10 @@ namespace UnityKits.SceneScope.Navigation
 
             public bool ExpectsResult { get; }
 
+            public Func<bool, object?, object?>? OutcomeFactory { get; set; }
+
+            public bool CallerCancellationRequested { get; private set; }
+
             public ScreenEntry Entry { get; set; } = null!;
 
             public Func<IScreenNavigator, bool, ScreenActivityContext>? ActivityContextFactory { get; set; }
@@ -786,13 +782,19 @@ namespace UnityKits.SceneScope.Navigation
                 _navigator.RequestCallClose(Entry, this);
             }
 
-            void ICallControl.Dismiss()
+            void ICallControl.DismissWithoutResult()
             {
                 if (IsCompleted)
                     throw new InvalidOperationException("この呼び出しは既に完了している");
 
                 MarkDismissed();
                 _navigator.RequestCallClose(Entry, this);
+            }
+
+            public void MarkCallerCancellationRequested()
+            {
+                CallerCancellationRequested = true;
+                MarkDismissed();
             }
 
             public void MarkDismissed()
@@ -802,7 +804,7 @@ namespace UnityKits.SceneScope.Navigation
                 Result = null;
             }
 
-            public void DeliverResult() => Completion.TrySetResult(Result);
+            public void DeliverOutcome() => Completion.TrySetResult(OutcomeFactory != null ? OutcomeFactory(HasResult, Result) : Result);
 
             public void CancelWait() => Completion.TrySetCanceled();
 

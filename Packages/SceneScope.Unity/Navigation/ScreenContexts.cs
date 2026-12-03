@@ -53,7 +53,7 @@ namespace UnityKits.SceneScope.Navigation
 
         public void Complete(TResult result) => _control.Complete(result);
 
-        public void Dismiss() => _control.Dismiss();
+        public void DismissWithoutResult() => _control.DismissWithoutResult();
     }
 
     internal interface ICallControl
@@ -62,6 +62,6 @@ namespace UnityKits.SceneScope.Navigation
 
         void Complete(object? result);
 
-        void Dismiss();
+        void DismissWithoutResult();
     }
 }
