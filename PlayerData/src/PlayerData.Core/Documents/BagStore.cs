@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
@@ -35,6 +36,15 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
     public int Count => _items.Count;
 
     public IReadOnlyDictionary<TKey, T> Snapshot => _items;
+
+    public IEnumerator<T> GetEnumerator()
+    {
+        // 列挙中の書き込みで壊れないよう、列挙子は取得時点の値の写しを回す。生きている辞書の列挙は使わない
+        var snapshot = new List<T>(_items.Values);
+        return snapshot.GetEnumerator();
+    }
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     internal ConcurrentDictionary<TKey, T> SnapshotItems => _items;
 

@@ -4,7 +4,7 @@ using R3;
 
 namespace UnityKits.PlayerData.Documents;
 
-public interface IBag<TKey, T>
+public interface IBag<TKey, T> : IEnumerable<T>
     where TKey : notnull
     where T : class
 {

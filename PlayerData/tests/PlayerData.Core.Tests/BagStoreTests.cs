@@ -103,6 +103,111 @@ public class BagStoreTests
     }
 
     [Test]
+    public void Enumeration_ViaInterface_YieldsAllValues()
+    {
+        var store = CreateStore();
+        store.Upsert(new SampleItem("a", 1));
+        store.Upsert(new SampleItem("b", 2));
+
+        IBag<string, SampleItem> bag = store;
+        var enumerated = new List<SampleItem>();
+        foreach (var item in bag)
+            enumerated.Add(item);
+
+        Assert.That(enumerated.OrderBy(item => item.ItemId), Is.EqualTo(new[] { new SampleItem("a", 1), new SampleItem("b", 2) }));
+    }
+
+    [Test]
+    public void Enumeration_EmptyBag_YieldsNothing()
+    {
+        IBag<string, SampleItem> bag = CreateStore();
+
+        Assert.That(bag, Is.Empty);
+    }
+
+    [Test]
+    public void Enumeration_UsesValuesFromEnumeratorCreation_MutationsDuringEnumerationDoNotThrow()
+    {
+        var store = CreateStore();
+        store.Upsert(new SampleItem("a", 1));
+        store.Upsert(new SampleItem("b", 2));
+
+        using var enumerator = store.GetEnumerator();
+        store.Upsert(new SampleItem("c", 3));
+        store.Remove("a");
+
+        var enumerated = new List<SampleItem>();
+        Assert.DoesNotThrow(() =>
+        {
+            while (enumerator.MoveNext())
+                enumerated.Add(enumerator.Current);
+        });
+        Assert.That(enumerated.OrderBy(item => item.ItemId), Is.EqualTo(new[] { new SampleItem("a", 1), new SampleItem("b", 2) }));
+    }
+
+    [Test]
+    public void Enumeration_DoesNotRaiseChanged_AndMutationsDuringEnumerationRaiseChangedNormally()
+    {
+        var store = CreateStore();
+        store.Upsert(new SampleItem("a", 1));
+
+        var events = new List<PlayerDataChangeKind>();
+        store.Changed.Subscribe(change => events.Add(change.Kind));
+
+        var enumeratedCount = 0;
+        foreach (var _ in store)
+            enumeratedCount++;
+
+        Assert.That(enumeratedCount, Is.EqualTo(1));
+        Assert.That(events, Is.Empty);
+
+        using var enumerator = store.GetEnumerator();
+        Assert.That(enumerator.MoveNext(), Is.True);
+        store.Upsert(new SampleItem("b", 2));
+        store.Remove("a");
+        var remaining = 0;
+        while (enumerator.MoveNext())
+            remaining++;
+        Assert.That(remaining, Is.EqualTo(1));
+
+        Assert.That(events, Is.EqualTo(new[] { PlayerDataChangeKind.Upserted, PlayerDataChangeKind.Removed }));
+    }
+
+    [Test]
+    public async Task Enumeration_DuringConcurrentWrites_DoesNotThrow()
+    {
+        var store = CreateStore();
+        for (var i = 0; i < 50; i++)
+            store.Upsert(new SampleItem("seed" + i, i));
+
+        using var cts = new CancellationTokenSource();
+        var writer = Task.Run(() =>
+        {
+            var i = 0;
+            while (!cts.IsCancellationRequested)
+            {
+                var key = "k" + (i % 500);
+                store.Upsert(new SampleItem(key, i));
+                i++;
+            }
+        });
+
+        try
+        {
+            for (var round = 0; round < 200; round++)
+            {
+                foreach (var item in store)
+                    Assert.That(item, Is.Not.Null);
+            }
+        }
+        finally
+        {
+            cts.Cancel();
+            await writer;
+        }
+    }
+
+    [Test]
     public void Clear_EmptiesBag()
     {
         var store = CreateStore();
