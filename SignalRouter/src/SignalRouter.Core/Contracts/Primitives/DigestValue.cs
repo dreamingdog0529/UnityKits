@@ -51,20 +51,7 @@ namespace UnityKits.SignalRouter.Contracts
                 return _value == other._value;
             }
 
-            if (_value.Length != other._value.Length)
-            {
-                return false;
-            }
-
-            for (var i = 0; i < _value.Length; i++)
-            {
-                if (_value[i] != other._value[i])
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            return _value.AsSpan().SequenceEqual(other._value.AsSpan());
         }
 
         public override bool Equals(object? obj)
