@@ -15,7 +15,7 @@ public sealed class DeadlineIndexTests
             fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeout, observer);
         }
 
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         return fixture;
     }
 
@@ -31,11 +31,11 @@ public sealed class DeadlineIndexTests
             operations[i] = fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeouts[i], observer);
         }
 
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(observer.Resolutions, Is.Empty, "nothing is due at logical now 100");
 
         fixture.LogicalNow = 300;
-        fixture.Pump();
+        fixture.Advance();
 
         Assert.That(observer.Resolutions.Select(pair => pair.Resolution).Distinct().Single(), Is.EqualTo(PredicateResolution.TimedOut));
         Assert.That(observer.Resolutions.Select(pair => pair.Operation).ToArray(), Is.EqualTo(new[] { operations[1], operations[3], operations[2], operations[0] }), "deadline ascending (150, 150, 200, 300); the tie at 150 resolves in arm order");
@@ -47,12 +47,12 @@ public sealed class DeadlineIndexTests
         var fixture = Arm(out var observer, 200, 300);
 
         fixture.LogicalNow = 250;
-        fixture.Pump();
+        fixture.Advance();
 
         Assert.That(observer.Resolutions.Count, Is.EqualTo(1), "only the 200 deadline is due at 250");
 
         fixture.LogicalNow = 300;
-        fixture.Pump();
+        fixture.Advance();
         Assert.That(observer.Resolutions.Count, Is.EqualTo(2), "the 300 deadline follows exactly at 300");
     }
 
@@ -62,7 +62,7 @@ public sealed class DeadlineIndexTests
         var fixture = Arm(out var observer, long.MaxValue);
 
         fixture.LogicalNow = long.MaxValue - 1;
-        fixture.Pump();
+        fixture.Advance();
 
         Assert.That(observer.Resolutions, Is.Empty);
     }
@@ -74,12 +74,12 @@ public sealed class DeadlineIndexTests
         var observer = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeoutAtLogicalTime: 50, observer);
 
-        fixture.Pump();
+        fixture.Advance();
 
         Assert.That(observer.Resolutions.Count, Is.EqualTo(1), "logical now is already 100, so a wait armed with deadline 50 resolves on the first pump instead of being stored");
         Assert.That(observer.Resolutions[0].Resolution, Is.EqualTo(PredicateResolution.TimedOut));
 
-        fixture.Pump();
+        fixture.Advance();
         Assert.That(observer.Resolutions.Count, Is.EqualTo(1), "the immediately resolved wait leaves nothing behind to fire again");
     }
 
@@ -94,13 +94,13 @@ public sealed class DeadlineIndexTests
             operations[i] = fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, long.MaxValue, observer);
         }
 
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         foreach (var operation in operations)
         {
             fixture.Runtime.Control.CancelWait(operation);
         }
 
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         var cancelled = observer.Resolutions.Count;
 
         var second = new RecordingWaitObserver();
@@ -109,11 +109,11 @@ public sealed class DeadlineIndexTests
             fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, 500 + i, second);
         }
 
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(observer.Resolutions.Count, Is.EqualTo(cancelled), "no stale resolution from the first batch");
 
         fixture.LogicalNow = 10_000;
-        fixture.Pump();
+        fixture.Advance();
         Assert.That(second.Resolutions.Count, Is.EqualTo(256), "the second full batch armed and timed out completely — nothing leaked from the first");
         Assert.That(second.Resolutions.Select(pair => pair.Resolution).Distinct().Single(), Is.EqualTo(PredicateResolution.TimedOut));
     }
@@ -129,17 +129,17 @@ public sealed class DeadlineIndexTests
             operations[i] = fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, 400 - 10 * i, observer);
         }
 
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         for (var i = 0; i < 16; i += 2)
         {
             fixture.Runtime.Control.CancelWait(operations[i]);
         }
 
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         var cancelledCount = observer.Resolutions.Count;
 
         fixture.LogicalNow = 1000;
-        fixture.Pump();
+        fixture.Advance();
 
         var timedOut = observer.Resolutions.Skip(cancelledCount).Select(pair => pair.Operation).ToArray();
         Assert.That(timedOut, Is.EqualTo(new[] { operations[15], operations[13], operations[11], operations[9], operations[7], operations[5], operations[3], operations[1] }), "survivors resolve in strict deadline order after middle removals");

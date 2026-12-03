@@ -93,8 +93,8 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             _world = CatalogSampleWorldInstance.Create(store: _store, manifest: manifest);
             for (var frame = 0; frame < 120; frame++)
             {
-                _world.Host.PumpHost.DriveFrame();
-                if (!_world.Host.PumpHost.LastFrameHadWork)
+                _world.Host.AdvanceHost.DriveFrame();
+                if (!_world.Host.AdvanceHost.LastFrameHadWork)
                 {
                     break;
                 }
@@ -120,7 +120,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
         {
             for (var frame = 0; frame < 600 && !done(); frame++)
             {
-                _world.Host.PumpHost.DriveFrame();
+                _world.Host.AdvanceHost.DriveFrame();
             }
 
             Assert.IsTrue(done(), "The recording operation did not settle within the frame budget.");

@@ -19,10 +19,10 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 
         protected override void RegisterBootstrap(IBootstrapRegistry bootstrap)
         {
-            bootstrap.RegisterCapabilityContract(UiCapabilities.InvokeDescriptor());
-            bootstrap.RegisterCapabilityContract(UiCapabilities.SetValueDescriptor());
-            bootstrap.RegisterCapabilityContract(UiCapabilities.CloseDescriptor());
-            bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(SampleWorld.SlowInvoke, ArgumentSchema.Empty, precondition: null, UiCapabilities.FrameCommittedProfile, postcondition: null));
+            bootstrap.RegisterCapability(UiCapabilities.InvokeDescriptor());
+            bootstrap.RegisterCapability(UiCapabilities.SetValueDescriptor());
+            bootstrap.RegisterCapability(UiCapabilities.CloseDescriptor());
+            bootstrap.RegisterCapability(new CapabilityDescriptor(SampleWorld.SlowInvoke, ArgumentSchema.Empty, precondition: null, UiCapabilities.FrameCommittedProfile, postcondition: null));
 
             _buttonNode = bootstrap.RegisterNode(new NodeRegistration(SampleWorld.ButtonKey, NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of(_button.Label), Sensitivity.Standard), new NodeAttribute("closed", FieldValue.Of(false), Sensitivity.Standard) }), ImmutableArray.CreateRange(new[] { new CapabilityDeclaration(UiCapabilities.Invoke, initiallyAvailable: true), new CapabilityDeclaration(UiCapabilities.SetValue, initiallyAvailable: true), new CapabilityDeclaration(UiCapabilities.Close, initiallyAvailable: true), new CapabilityDeclaration(SampleWorld.SlowInvoke, initiallyAvailable: true) }), new ExposurePolicy(ImmutableArray.CreateRange(new[] { SampleWorld.AgentDomain, SampleWorld.HumanDomain, SampleWorld.RecordDomain }))));
 

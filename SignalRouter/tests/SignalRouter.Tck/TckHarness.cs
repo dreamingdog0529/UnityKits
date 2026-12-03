@@ -24,15 +24,15 @@ namespace UnityKits.SignalRouter.Tck
 
         AuthorKey VisibleTargetKey { get; }
 
-        CapabilityContractRef MutatingCapability { get; }
+        CapabilityRef MutatingCapability { get; }
 
-        CapabilityContractRef SlowCapability { get; }
+        CapabilityRef SlowCapability { get; }
 
         StateSourceKey RevisionBoundSource { get; }
 
-        PredicateContractRef CountAtLeastOne { get; }
+        RecordedPredicateRef CountAtLeastOne { get; }
 
-        PredicateContractRef CountAtLeastTwo { get; }
+        RecordedPredicateRef CountAtLeastTwo { get; }
 
         LogicalTime LogicalNow { get; }
 
@@ -50,7 +50,7 @@ namespace UnityKits.SignalRouter.Tck
 
         byte[] RedactionKey { get; }
 
-        PredicateDefinition DefinitionOf(PredicateContractRef predicate);
+        PredicateDefinition DefinitionOf(RecordedPredicateRef predicate);
 
         byte[] ReadArtifact(OperationId recording);
 

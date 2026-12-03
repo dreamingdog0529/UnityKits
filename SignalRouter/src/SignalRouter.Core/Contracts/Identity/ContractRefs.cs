@@ -2,9 +2,9 @@ using System;
 
 namespace UnityKits.SignalRouter.Contracts
 {
-    public readonly struct CapabilityContractRef : IEquatable<CapabilityContractRef>
+    public readonly struct CapabilityRef : IEquatable<CapabilityRef>
     {
-        public CapabilityContractRef(CapabilityContractId id, ContractVersion version)
+        public CapabilityRef(CapabilityId id, ContractVersion version)
         {
             if (id.IsDefault)
             {
@@ -15,23 +15,23 @@ namespace UnityKits.SignalRouter.Contracts
             Version = version;
         }
 
-        public CapabilityContractId Id { get; }
+        public CapabilityId Id { get; }
 
         public ContractVersion Version { get; }
 
         public bool IsDefault => Id.IsDefault;
 
-        public bool Equals(CapabilityContractRef other) => Id.Equals(other.Id) && Version.Equals(other.Version);
+        public bool Equals(CapabilityRef other) => Id.Equals(other.Id) && Version.Equals(other.Version);
 
-        public override bool Equals(object? obj) => obj is CapabilityContractRef other && Equals(other);
+        public override bool Equals(object? obj) => obj is CapabilityRef other && Equals(other);
 
         public override int GetHashCode() => ContractGrammar.CombineHashes(Id.GetHashCode(), Version.GetHashCode());
 
         public override string ToString() => IsDefault ? "(default)" : $"{Id}@{Version}";
 
-        public static bool operator ==(CapabilityContractRef left, CapabilityContractRef right) => left.Equals(right);
+        public static bool operator ==(CapabilityRef left, CapabilityRef right) => left.Equals(right);
 
-        public static bool operator !=(CapabilityContractRef left, CapabilityContractRef right) => !left.Equals(right);
+        public static bool operator !=(CapabilityRef left, CapabilityRef right) => !left.Equals(right);
     }
 
     public readonly struct CompletionProfileRef : IEquatable<CompletionProfileRef>
@@ -130,9 +130,9 @@ namespace UnityKits.SignalRouter.Contracts
         public static bool operator !=(StateSourceContractRef left, StateSourceContractRef right) => !left.Equals(right);
     }
 
-    public readonly struct PredicateContractRef : IEquatable<PredicateContractRef>
+    public readonly struct RecordedPredicateRef : IEquatable<RecordedPredicateRef>
     {
-        public PredicateContractRef(PredicateContractId id, ContractVersion version)
+        public RecordedPredicateRef(RecordedPredicateId id, ContractVersion version)
         {
             if (id.IsDefault)
             {
@@ -143,23 +143,23 @@ namespace UnityKits.SignalRouter.Contracts
             Version = version;
         }
 
-        public PredicateContractId Id { get; }
+        public RecordedPredicateId Id { get; }
 
         public ContractVersion Version { get; }
 
         public bool IsDefault => Id.IsDefault;
 
-        public bool Equals(PredicateContractRef other) => Id.Equals(other.Id) && Version.Equals(other.Version);
+        public bool Equals(RecordedPredicateRef other) => Id.Equals(other.Id) && Version.Equals(other.Version);
 
-        public override bool Equals(object? obj) => obj is PredicateContractRef other && Equals(other);
+        public override bool Equals(object? obj) => obj is RecordedPredicateRef other && Equals(other);
 
         public override int GetHashCode() => ContractGrammar.CombineHashes(Id.GetHashCode(), Version.GetHashCode());
 
         public override string ToString() => IsDefault ? "(default)" : $"{Id}@{Version}";
 
-        public static bool operator ==(PredicateContractRef left, PredicateContractRef right) => left.Equals(right);
+        public static bool operator ==(RecordedPredicateRef left, RecordedPredicateRef right) => left.Equals(right);
 
-        public static bool operator !=(PredicateContractRef left, PredicateContractRef right) => !left.Equals(right);
+        public static bool operator !=(RecordedPredicateRef left, RecordedPredicateRef right) => !left.Equals(right);
     }
 
     public readonly struct ReplayComparisonProfileRef : IEquatable<ReplayComparisonProfileRef>

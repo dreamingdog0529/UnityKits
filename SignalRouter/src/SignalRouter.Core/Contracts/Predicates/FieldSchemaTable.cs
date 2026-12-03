@@ -44,11 +44,11 @@ namespace UnityKits.SignalRouter.Contracts
         public static bool operator !=(FieldSchema left, FieldSchema right) => !left.Equals(right);
     }
 
-    public sealed class PredicateCatalog
+    public sealed class FieldSchemaTable
     {
         private readonly Dictionary<FieldPath, FieldType> _fields;
 
-        public PredicateCatalog(ImmutableArray<FieldSchema> fields)
+        public FieldSchemaTable(ImmutableArray<FieldSchema> fields)
         {
             this._fields = new Dictionary<FieldPath, FieldType>();
             foreach (var field in fields)

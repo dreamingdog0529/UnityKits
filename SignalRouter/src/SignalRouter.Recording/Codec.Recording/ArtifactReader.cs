@@ -176,7 +176,7 @@ namespace UnityKits.SignalRouter.Codec.Recording
                             var cut = RecordingPayloadCodec.ReadCut(reader);
                             reader.ExpectEnd();
 
-                            foreach (var reference in EvidenceSemantics.ReferencedContentIds(cut))
+                            foreach (var reference in EvidenceRules.ReferencedContentIds(cut))
                             {
                                 if (!blobs.ContainsKey(reference))
                                 {

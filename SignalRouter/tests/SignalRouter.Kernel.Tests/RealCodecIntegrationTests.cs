@@ -14,36 +14,36 @@ public sealed class RealCodecIntegrationTests
     [Test]
     public void SnapshotsAddressAndVerifyUnderTheProductionCodec()
     {
-        var fixture = new KernelFixture(codec: new CanonicalStateCodec(), start: false);
+        var fixture = new KernelFixture(codec: new DeterministicStateCodec(), start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(_agentView, ViewFamily.Agent, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         fixture.Runtime.Start(fixture.Executor);
         fixture.PublishInventory(3);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         var observer = new RecordingSnapshotObserver();
         fixture.Runtime.Control.RequestSnapshot(_agentView, KernelFixture._agent, "root", observer);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         var snapshot = observer.Pinned.Single().Snapshot;
         Assert.That(snapshot.Snapshot.IsAddressed, Is.True);
         Assert.That(snapshot.Snapshot.ContentId.DigestAlgorithmId, Is.EqualTo("sha256"));
         Assert.That(snapshot.Snapshot.ContentId.CanonicalRepresentationVersion, Is.EqualTo(1));
 
-        var reencoded = new CanonicalStateCodec().Encode(snapshot.Materialization);
+        var reencoded = new DeterministicStateCodec().Encode(snapshot.Materialization);
         Assert.That(reencoded.Id, Is.EqualTo(snapshot.Snapshot.ContentId));
-        Assert.That(CanonicalStateCodec.Verify(snapshot.Snapshot.ContentId, reencoded.CopyPayload()), Is.True, "verify-before-use holds for the kernel-produced address");
+        Assert.That(DeterministicStateCodec.Verify(snapshot.Snapshot.ContentId, reencoded.CopyPayload()), Is.True, "verify-before-use holds for the kernel-produced address");
     }
 
     [Test]
     public void AnUnchangedStateReaddressesToTheSameBlobAcrossRevisions()
     {
-        var fixture = new KernelFixture(codec: new CanonicalStateCodec());
+        var fixture = new KernelFixture(codec: new DeterministicStateCodec());
         fixture.PublishInventory(1);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         var first = fixture.Runtime.Timeline.Snapshot(_recorder)[^1];
 
         fixture.PublishInventory(1);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         var entries = fixture.Runtime.Timeline.Snapshot(_recorder);
         var second = entries[^1];
 
@@ -52,7 +52,7 @@ public sealed class RealCodecIntegrationTests
         Assert.That(entries.Count(entry => entry.ContentId.Equals(first.ContentId)), Is.GreaterThanOrEqualTo(2), "both timeline entries reference the one deduplicated blob");
 
         fixture.PublishInventory(2);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder)[^1].ContentId, Is.Not.EqualTo(first.ContentId));
     }
 
@@ -60,15 +60,15 @@ public sealed class RealCodecIntegrationTests
     public void TheRecordSeamProducesVerifiableMaterializations()
     {
         var recordView = new ViewContractRef(new ViewContractId("record-standard"), new ContractVersion(1, 0));
-        var fixture = new KernelFixture(codec: new CanonicalStateCodec(), start: false);
+        var fixture = new KernelFixture(codec: new DeterministicStateCodec(), start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(recordView, ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         fixture.Runtime.Start(fixture.Executor);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         var services = fixture.Runtime.RecordObservation;
         Assert.That(services.CanAddress, Is.True);
         Assert.That(services.TryMaterializeView(recordView, "root", null, out var materialization, out _), Is.True);
-        Assert.That(CanonicalStateCodec.Verify(materialization!.Snapshot.ContentId, materialization.Canonical.CopyPayload()), Is.True);
-        Assert.That(new CanonicalStateCodec().Decode(materialization.Canonical.CopyPayload(), materialization.Snapshot.Basis.Incarnation, materialization.Snapshot.Basis.Revision).Basis, Is.EqualTo(materialization.Snapshot.Basis), "the round trip through the seam reconstructs the exact basis");
+        Assert.That(DeterministicStateCodec.Verify(materialization!.Snapshot.ContentId, materialization.Canonical.CopyPayload()), Is.True);
+        Assert.That(new DeterministicStateCodec().Decode(materialization.Canonical.CopyPayload(), materialization.Snapshot.Basis.Incarnation, materialization.Snapshot.Basis.Revision).Basis, Is.EqualTo(materialization.Snapshot.Basis), "the round trip through the seam reconstructs the exact basis");
     }
 }

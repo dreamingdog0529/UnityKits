@@ -132,7 +132,7 @@ namespace UnityKits.SignalRouter.Recording
                 _openStep = 4;
             }
 
-            var opened = EvidenceCut.RecordingOpened(new EvidenceSequence(_nextSequence), evidence.Profile, evidence.RecordView, evidence.RedactionPolicy, evidence.Catalog.CompletionBindings, evidence.Catalog.StateSourceContracts, evidence.Catalog.PredicateContracts, evidence.Incarnation, evidence.BaseSnapshot.Snapshot.ContentId);
+            var opened = EvidenceCut.RecordingOpened(new EvidenceSequence(_nextSequence), evidence.Profile, evidence.RecordView, evidence.RedactionPolicy, evidence.Catalog.CompletionBindings, evidence.Catalog.StateSourceContracts, evidence.Catalog.RecordedPredicates, evidence.Incarnation, evidence.BaseSnapshot.Snapshot.ContentId);
             switch (AppendCut(opened))
             {
                 case EvidenceReadiness.Fault:
@@ -424,7 +424,7 @@ namespace UnityKits.SignalRouter.Recording
                     _scope,
                     evidence.Domain,
                     snapshotId,
-                    completeForScope: snapshot.Completeness.Equals(CompletenessMap.Complete),
+                    completeForScope: snapshot.Coverage.Equals(CoverageMap.Full),
                     evidence.Predicate,
                     evidence.Operands,
                     evidence.Clauses,
@@ -448,7 +448,7 @@ namespace UnityKits.SignalRouter.Recording
                 return EvidenceReadiness.Fault;
             }
 
-            if (evidence.Reason.IsCompleted && _unresolvedCommitments.Count > 0)
+            if (evidence.Reason.IsFulld && _unresolvedCommitments.Count > 0)
             {
                 EndRecording();
                 return EvidenceReadiness.Fault;
@@ -657,8 +657,8 @@ namespace UnityKits.SignalRouter.Recording
 
         private void TrackReachable(EvidenceCut cut)
         {
-            // 到達可能性の定義はEvidenceSemanticsの1か所だけにする。新しいカットの種類は、書く側・読む側・閉包の検証のためにまとめて1回だけ拡張する
-            foreach (var contentId in EvidenceSemantics.ReferencedContentIds(cut))
+            // 到達可能性の定義はEvidenceRulesの1か所だけにする。新しいカットの種類は、書く側・読む側・閉包の検証のためにまとめて1回だけ拡張する
+            foreach (var contentId in EvidenceRules.ReferencedContentIds(cut))
             {
                 AddReachable(contentId);
             }

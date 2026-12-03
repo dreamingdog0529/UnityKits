@@ -10,7 +10,7 @@ using UnityKits.SignalRouter.Contracts;
 
 namespace UnityKits.SignalRouter.Kernel
 {
-    public sealed class KernelRuntime : IPumpable
+    public sealed class KernelRuntime : IAdvanceable
     {
         private const string KernelViewId = "kernel-raw";
 
@@ -34,7 +34,7 @@ namespace UnityKits.SignalRouter.Kernel
         private readonly KernelTraceRing _trace;
         private readonly ViewContractRef _kernelView;
 
-        private readonly Dictionary<CapabilityContractRef, CapabilityContractDescriptor> _capabilityContracts = new Dictionary<CapabilityContractRef, CapabilityContractDescriptor>();
+        private readonly Dictionary<CapabilityRef, CapabilityDescriptor> _capabilities = new Dictionary<CapabilityRef, CapabilityDescriptor>();
 
         private readonly Dictionary<ViewContractRef, ViewContractDescriptor> _viewContracts = new Dictionary<ViewContractRef, ViewContractDescriptor>();
 
@@ -80,7 +80,7 @@ namespace UnityKits.SignalRouter.Kernel
         private LogicalOrder? _lastCause;
         private SecurityDomainId _gateHolder;
         private bool _gated;
-        private IEffectExecutor? _executor;
+        private IExternalSideEffectExecutor? _executor;
         private volatile bool _executingEffect;
         private readonly bool _coordinatorIsNoOp;
 
@@ -140,7 +140,7 @@ namespace UnityKits.SignalRouter.Kernel
 
         public IIngressSink Ingress { get; }
 
-        public IEffectCompletionSink Completions { get; }
+        public ISideEffectCompletionSink Completions { get; }
 
         public IKernelQueries Queries => _statusBoard;
 
@@ -154,14 +154,14 @@ namespace UnityKits.SignalRouter.Kernel
 
         public IRecordingControl Recording { get; }
 
-        public void Start(IEffectExecutor effectExecutor)
+        public void Start(IExternalSideEffectExecutor externalSideEffectExecutor)
         {
             if (_started)
             {
                 throw new KernelFaultException("The runtime is already started.");
             }
 
-            _executor = effectExecutor ?? throw new ArgumentNullException(nameof(effectExecutor));
+            _executor = externalSideEffectExecutor ?? throw new ArgumentNullException(nameof(externalSideEffectExecutor));
             _executor.Attach(Completions);
 
             // サンプリング公開の答えはキャッシュする。セットされた待機のたびにレジストリを走査し直さないため
@@ -172,7 +172,7 @@ namespace UnityKits.SignalRouter.Kernel
             _started = true;
         }
 
-        public PumpReport Pump(PumpBudget budget)
+        public AdvanceReport Advance(AdvanceBudget budget)
         {
             if (Interlocked.CompareExchange(ref _pumping, 1, 0) != 0)
             {
@@ -183,7 +183,7 @@ namespace UnityKits.SignalRouter.Kernel
             {
                 if (!_started)
                 {
-                    throw new KernelFaultException("Pump before Start.");
+                    throw new KernelFaultException("Advance before Start.");
                 }
 
                 CheckMonotonic();
@@ -337,7 +337,7 @@ namespace UnityKits.SignalRouter.Kernel
             _lastMonotonic = now;
         }
 
-        private bool DeadlinePassed(PumpBudget budget)
+        private bool DeadlinePassed(AdvanceBudget budget)
         {
             var now = _options.MonotonicClock.Now;
             if (now < _lastMonotonic)
@@ -349,12 +349,12 @@ namespace UnityKits.SignalRouter.Kernel
             return now >= budget.Deadline;
         }
 
-        private PumpReport BuildReport(int turns)
+        private AdvanceReport BuildReport(int turns)
         {
             var awaitingCompletion = _active != null && _active.State == InteractionState.WaitingCompletion;
             _mailbox.ReadDepths(out var controlDepth, out var publicationDepth, out var submissionDepth);
             var workRemaining = controlDepth > 0 || submissionDepth > 0 || (!_tornDown && (publicationDepth > 0 || _stalledAdmissions.Count > 0 || _committingEvidence.Count > 0 || _recordingEvidenceQueue.Count > 0 || _deferredSnapshots.Count > 0 || (_recordingPhase != RecordingPhase.NotRecording && _recordingPhase != RecordingPhase.Active) || (_recordingPhase == RecordingPhase.Active && _recordingCoordinator!.CloseRequested.HasValue) || (!awaitingCompletion && (_admitted.Count > 0 || _active != null))));
-            return new PumpReport(turns, workRemaining, controlDepth, publicationDepth, submissionDepth, awaitingCompletion, awaitingFramePhase: null);
+            return new AdvanceReport(turns, workRemaining, controlDepth, publicationDepth, submissionDepth, awaitingCompletion, awaitingFramePhase: null);
         }
 
         private bool ProcessSubmission(SubmissionMessage message)
@@ -372,7 +372,7 @@ namespace UnityKits.SignalRouter.Kernel
                 return true;
             }
 
-            if (!_capabilityContracts.TryGetValue(submission.Capability, out var descriptor) || !record.Availability.ContainsKey(submission.Capability))
+            if (!_capabilities.TryGetValue(submission.Capability, out var descriptor) || !record.Availability.ContainsKey(submission.Capability))
             {
                 Reject(submission, OutcomeReason.CapabilityUnavailable);
                 return true;
@@ -536,7 +536,7 @@ namespace UnityKits.SignalRouter.Kernel
                 return true;
             }
 
-            if (!record.Availability.TryGetValue(interaction.Descriptor.Contract, out var available) || !available)
+            if (!record.Availability.TryGetValue(interaction.Descriptor.Capability, out var available) || !available)
             {
                 Terminate(interaction, TerminalDetails.Rejected(OutcomeReason.CapabilityUnavailable));
                 return true;
@@ -545,7 +545,7 @@ namespace UnityKits.SignalRouter.Kernel
             if (interaction.Descriptor.Precondition != null)
             {
                 var reader = PinReader(interaction.Domain);
-                var result = PredicateEvaluator.Evaluate(interaction.Descriptor.Precondition, reader, PredicateStructuralBounds.Default);
+                var result = DeterministicPredicateEvaluator.Evaluate(interaction.Descriptor.Precondition, reader, PredicateStructuralBounds.Default);
                 if (result.Outcome.Kind != PredicateEvaluationKind.Satisfied)
                 {
                     Terminate(interaction, TerminalDetails.Rejected(OutcomeReason.PreconditionFailed));
@@ -575,16 +575,16 @@ namespace UnityKits.SignalRouter.Kernel
                     return true;
             }
 
-            var permit = new EffectPermitToken(interaction.Request, Incarnation, ++_nonceCounter);
+            var permit = new SideEffectPermitToken(interaction.Request, Incarnation, ++_nonceCounter);
             interaction.Permit = permit;
             interaction.EffectPermitted = true;
             Emit(EventKind.EffectPermitted, EventCausation.OfRequest(interaction.Request), request: interaction.Request, order: interaction.Order);
 
-            EffectAdoption adoption;
+            SideEffectAdoption adoption;
             _executingEffect = true;
             try
             {
-                adoption = _executor!.Execute(new EffectRequest(interaction.Invocation, interaction.Payload!, interaction.Target, permit, interaction.Descriptor.CompletionProfile));
+                adoption = _executor!.Execute(new SideEffectRequest(interaction.Invocation, interaction.Payload!, interaction.Target, permit, interaction.Descriptor.CompletionProfile));
             }
             catch (Exception)
             {
@@ -631,11 +631,11 @@ namespace UnityKits.SignalRouter.Kernel
             var completion = interaction.Completion!;
             switch (completion.Resolution.Kind)
             {
-                case EffectResolutionKind.Faulted:
+                case SideEffectResolutionKind.Faulted:
                     Terminate(interaction, TerminalDetails.Faulted(completion.Resolution.FaultCode, effectPermitted: true, effectStarted: true));
                     return true;
 
-                case EffectResolutionKind.Cancelled:
+                case SideEffectResolutionKind.Cancelled:
                     Terminate(interaction, TerminalDetails.Cancelled(completion.Resolution.CancellationPhase, completion.Resolution.CancellationDisposition));
                     return true;
             }
@@ -643,7 +643,7 @@ namespace UnityKits.SignalRouter.Kernel
             if (interaction.Descriptor.Postcondition != null)
             {
                 var reader = PinReader(_options.RecordDomain);
-                var result = PredicateEvaluator.Evaluate(interaction.Descriptor.Postcondition, reader, PredicateStructuralBounds.Default);
+                var result = DeterministicPredicateEvaluator.Evaluate(interaction.Descriptor.Postcondition, reader, PredicateStructuralBounds.Default);
                 switch (result.Outcome.Kind)
                 {
                     case PredicateEvaluationKind.False:
@@ -766,7 +766,7 @@ namespace UnityKits.SignalRouter.Kernel
                 var continuation = continuations[ordinal];
                 try
                 {
-                    if (!TryResolveVisibleTarget(continuation.Target, domain, out var childRecord) || !_capabilityContracts.TryGetValue(continuation.Capability, out var childDescriptor))
+                    if (!TryResolveVisibleTarget(continuation.Target, domain, out var childRecord) || !_capabilities.TryGetValue(continuation.Capability, out var childDescriptor))
                     {
                         return false;
                     }
@@ -895,7 +895,7 @@ namespace UnityKits.SignalRouter.Kernel
             var effective = string.Equals(message.Scope, descriptor.Scope, StringComparison.Ordinal) ? descriptor : new ViewContractDescriptor(descriptor.Contract, descriptor.Family, message.Scope, descriptor.MaxNodes, descriptor.MaxFieldBytes, descriptor.IncludeKeylessNodes);
             var budget = new ObservationBudget(Math.Min(_pumpObservationBytesRemaining, _options.Limits.MaxMaterializationBytes), Math.Min(_pumpObservationNodesRemaining, _options.Limits.MaxMaterializationNodes));
             var partialBudget = _pumpObservationBytesRemaining < _options.Limits.ObservationBudgetBytes || _pumpObservationNodesRemaining < _options.Limits.ObservationBudgetNodes;
-            var result = ObservationProjector.Materialize(_nodeStore, _sourceTable, effective, domain, _currentLogicalNow, budget, _options.Limits.MaxObservationFieldBytes, _options.Limits.MaxCompletenessEntries, _projectionScratch);
+            var result = ObservationProjector.Materialize(_nodeStore, _sourceTable, effective, domain, _currentLogicalNow, budget, _options.Limits.MaxObservationFieldBytes, _options.Limits.MaxCoverageEntries, _projectionScratch);
             if (result.Truncated && partialBudget)
             {
                 _deferredSnapshots.Enqueue(message);
@@ -906,11 +906,11 @@ namespace UnityKits.SignalRouter.Kernel
             _pumpObservationNodesRemaining = Math.Max(0, _pumpObservationNodesRemaining - result.Materialization.Nodes.Length);
 
             var contentId = default(ContentId);
-            if (_options.CanonicalStateCodec != null)
+            if (_options.DeterministicStateCodec != null)
             {
                 try
                 {
-                    var canonical = _options.CanonicalStateCodec.Encode(result.Materialization);
+                    var canonical = _options.DeterministicStateCodec.Encode(result.Materialization);
                     if (_stateStore.TryPut(domain, canonical.Id, result.Materialization, canonical.Length) == PutAnswer.Retained)
                     {
                         _stateStore.TryPin(domain, canonical.Id, LeaseOwner.Of(message.Operation));
@@ -924,7 +924,7 @@ namespace UnityKits.SignalRouter.Kernel
                 }
             }
 
-            var pinned = new PinnedSnapshot(new ObservationSnapshot(result.Materialization.Basis, contentId, result.Materialization.Completeness), result.Materialization);
+            var pinned = new PinnedSnapshot(new ObservationSnapshot(result.Materialization.Basis, contentId, result.Materialization.Coverage), result.Materialization);
             _pinnedSnapshots[message.Operation] = pinned;
             message.Observer.OnPinned(message.Operation, pinned);
         }
@@ -945,9 +945,9 @@ namespace UnityKits.SignalRouter.Kernel
 
         private RecordMaterialization MaterializeRecord(ViewContractDescriptor descriptor, ObservationBudget budget, out ProjectionResult projection)
         {
-            projection = ObservationProjector.Materialize(_nodeStore, _sourceTable, descriptor, _options.RecordDomain, _currentLogicalNow, budget, _options.Limits.MaxObservationFieldBytes, _options.Limits.MaxCompletenessEntries, _projectionScratch);
-            var canonical = _options.CanonicalStateCodec!.Encode(projection.Materialization);
-            return new RecordMaterialization(new ObservationSnapshot(projection.Materialization.Basis, canonical.Id, projection.Materialization.Completeness), projection.Materialization, canonical);
+            projection = ObservationProjector.Materialize(_nodeStore, _sourceTable, descriptor, _options.RecordDomain, _currentLogicalNow, budget, _options.Limits.MaxObservationFieldBytes, _options.Limits.MaxCoverageEntries, _projectionScratch);
+            var canonical = _options.DeterministicStateCodec!.Encode(projection.Materialization);
+            return new RecordMaterialization(new ObservationSnapshot(projection.Materialization.Basis, canonical.Id, projection.Materialization.Coverage), projection.Materialization, canonical);
         }
 
         private ObservationBudget MaterializationCeiling() => new ObservationBudget(_options.Limits.MaxMaterializationBytes, _options.Limits.MaxMaterializationNodes);
@@ -967,7 +967,7 @@ namespace UnityKits.SignalRouter.Kernel
 
         private void CaptureAfterBasis(Interaction interaction)
         {
-            if (_options.CanonicalStateCodec == null || _afterBases.ContainsKey(interaction.Request))
+            if (_options.DeterministicStateCodec == null || _afterBases.ContainsKey(interaction.Request))
             {
                 return;
             }
@@ -1000,9 +1000,9 @@ namespace UnityKits.SignalRouter.Kernel
 
         private LogicalOrder? EffectWindowOrder() => _active != null && _active.EffectStarted ? _active.Order : (LogicalOrder?)null;
 
-        private void RunCheckpointFeed(PumpBudget budget)
+        private void RunCheckpointFeed(AdvanceBudget budget)
         {
-            if (_options.CanonicalStateCodec == null || DeadlinePassed(budget))
+            if (_options.DeterministicStateCodec == null || DeadlinePassed(budget))
             {
                 return;
             }
@@ -1100,7 +1100,7 @@ namespace UnityKits.SignalRouter.Kernel
                     var results = new List<PredicateEvaluationResult>();
                     foreach (var _ in assertion.Batch.Predicates)
                     {
-                        results.Add(new PredicateEvaluationResult(PredicateEvaluationOutcome.Unevaluable(OutcomeReason.Incompleteness), ImmutableArray<ClauseEvaluation>.Empty));
+                        results.Add(new PredicateEvaluationResult(PredicateEvaluationOutcome.Unevaluable(OutcomeReason.Incoverage), ImmutableArray<ClauseEvaluation>.Empty));
                     }
 
                     assertion.Batch.Observer.OnEvaluated(ImmutableArray.CreateRange(results));
@@ -1161,7 +1161,7 @@ namespace UnityKits.SignalRouter.Kernel
             }
         }
 
-        private void ProcessFence(EffectPermitToken permit)
+        private void ProcessFence(SideEffectPermitToken permit)
         {
             if (!IsLivePermit(permit) || _active!.Fenced)
             {
@@ -1173,7 +1173,7 @@ namespace UnityKits.SignalRouter.Kernel
             Emit(EventKind.EffectFenceReached, EventCausation.OfRequest(_active.Request), request: _active.Request, order: _active.Order);
         }
 
-        private void ProcessCompletion(EffectCompletion completion)
+        private void ProcessCompletion(SideEffectCompletion completion)
         {
             if (!IsLivePermit(completion.Permit) || _active!.Completion != null)
             {
@@ -1181,7 +1181,7 @@ namespace UnityKits.SignalRouter.Kernel
                 return;
             }
 
-            if (completion.Resolution.Kind == EffectResolutionKind.Succeeded)
+            if (completion.Resolution.Kind == SideEffectResolutionKind.Succeeded)
             {
                 var evidence = completion.Resolution.CompletionEvidence;
                 if (!evidence.Profile.Equals(_active.Descriptor.CompletionProfile) || (IsStandardProfile(evidence.Profile) && evidence.Kind.Value != evidence.Profile.Id.Value))
@@ -1210,12 +1210,12 @@ namespace UnityKits.SignalRouter.Kernel
             return id == "Applied" || id == "FrameCommitted" || id == "PostconditionSatisfied" || id == "AdapterAcknowledged";
         }
 
-        private bool IsLivePermit(EffectPermitToken permit)
+        private bool IsLivePermit(SideEffectPermitToken permit)
         {
             return !_tornDown && _active != null && _active.Permit.HasValue && _active.Permit.Value.Equals(permit) && permit.Incarnation.Equals(Incarnation);
         }
 
-        private void EmitProtocolViolation(EffectPermitToken permit, string detail)
+        private void EmitProtocolViolation(SideEffectPermitToken permit, string detail)
         {
             Emit(EventKind.StateTransition, permit.IsDefault ? EventCausation.None : EventCausation.OfRequest(permit.Request), detailCode: detail);
         }
@@ -1283,7 +1283,7 @@ namespace UnityKits.SignalRouter.Kernel
             Emit(EventKind.PredicateArmed, EventCausation.None, operation: message.Operation);
             var recordedArm = RecordWaitArmed(message.Operation, message.Predicate, definition);
             var entry = new WaitEntry(message.Operation, message.Predicate, definition, domain, message.TimeoutAtLogicalTime, message.Observer, recordedArm);
-            var result = PredicateEvaluator.Evaluate(definition, PinReader(domain), PredicateStructuralBounds.Default);
+            var result = DeterministicPredicateEvaluator.Evaluate(definition, PinReader(domain), PredicateStructuralBounds.Default);
             if (result.Outcome.Kind == PredicateEvaluationKind.Satisfied)
             {
                 RecordWaitResolved(message.Operation, PredicateResolution.Satisfied, recordedArm, definition);
@@ -1304,7 +1304,7 @@ namespace UnityKits.SignalRouter.Kernel
             _waitDeadlines.Add(message.Operation, message.TimeoutAtLogicalTime);
         }
 
-        private bool RecordWaitArmed(OperationId operation, PredicateContractRef predicate, PredicateDefinition definition)
+        private bool RecordWaitArmed(OperationId operation, RecordedPredicateRef predicate, PredicateDefinition definition)
         {
             if (_recordingPhase != RecordingPhase.Active)
             {
@@ -1330,7 +1330,7 @@ namespace UnityKits.SignalRouter.Kernel
 
             if (resolution == PredicateResolution.Satisfied)
             {
-                var confirmation = PredicateEvaluator.Evaluate(definition, new MaterializationLookup(witness!.Materialization), PredicateStructuralBounds.Default);
+                var confirmation = DeterministicPredicateEvaluator.Evaluate(definition, new MaterializationLookup(witness!.Materialization), PredicateStructuralBounds.Default);
                 if (confirmation.Outcome.Kind != PredicateEvaluationKind.Satisfied)
                 {
                     DegradeRecording(new OutcomeReason("RecordExposure"));
@@ -1381,7 +1381,7 @@ namespace UnityKits.SignalRouter.Kernel
             List<OperationId>? satisfied = null;
             foreach (var pair in _waits)
             {
-                var result = PredicateEvaluator.Evaluate(pair.Value.Definition, WaitEvaluationReader(pair.Value.Domain, ref sharedReaders), PredicateStructuralBounds.Default);
+                var result = DeterministicPredicateEvaluator.Evaluate(pair.Value.Definition, WaitEvaluationReader(pair.Value.Domain, ref sharedReaders), PredicateStructuralBounds.Default);
                 if (result.Outcome.Kind == PredicateEvaluationKind.Satisfied)
                 {
                     (satisfied ??= new List<OperationId>()).Add(pair.Key);
@@ -1438,7 +1438,7 @@ namespace UnityKits.SignalRouter.Kernel
                 var reader = PinReader(domain);
                 foreach (var assertion in batch.Predicates)
                 {
-                    results.Add(PredicateEvaluator.Evaluate(assertion.Definition, reader, PredicateStructuralBounds.Default));
+                    results.Add(DeterministicPredicateEvaluator.Evaluate(assertion.Definition, reader, PredicateStructuralBounds.Default));
                     Emit(EventKind.AssertionEvaluated, EventCausation.None);
                 }
             }
@@ -1468,7 +1468,7 @@ namespace UnityKits.SignalRouter.Kernel
             foreach (var assertion in batch.Predicates)
             {
                 lookup.ResetExposure();
-                var result = PredicateEvaluator.Evaluate(assertion.Definition, lookup, PredicateStructuralBounds.Default);
+                var result = DeterministicPredicateEvaluator.Evaluate(assertion.Definition, lookup, PredicateStructuralBounds.Default);
                 if (lookup.OutOfScopeReferenced)
                 {
                     results.Add(new PredicateEvaluationResult(PredicateEvaluationOutcome.Unevaluable(new OutcomeReason("RecordExposure")), ImmutableArray<ClauseEvaluation>.Empty));
@@ -1502,7 +1502,7 @@ namespace UnityKits.SignalRouter.Kernel
                 return;
             }
 
-            if (_options.CanonicalStateCodec == null)
+            if (_options.DeterministicStateCodec == null)
             {
                 message.Observer.OnOpenRefused(message.Operation, "CodecUnavailable");
                 return;
@@ -1615,7 +1615,7 @@ namespace UnityKits.SignalRouter.Kernel
                     {
                         BeginRecordingClose(RecordingCloseReason.Incomplete(answer.RequestedClose.Value));
                     }
-                    else if (_recordingPhase == RecordingPhase.ClosingDraining && _pendingCloseReason.IsCompleted)
+                    else if (_recordingPhase == RecordingPhase.ClosingDraining && _pendingCloseReason.IsFulld)
                     {
                         _pendingCloseReason = RecordingCloseReason.Incomplete(answer.RequestedClose.Value);
                     }
@@ -1680,7 +1680,7 @@ namespace UnityKits.SignalRouter.Kernel
             {
                 BeginRecordingClose(RecordingCloseReason.Incomplete(reason));
             }
-            else if (_recordingPhase == RecordingPhase.ClosingDraining && _pendingCloseReason.IsCompleted)
+            else if (_recordingPhase == RecordingPhase.ClosingDraining && _pendingCloseReason.IsFulld)
             {
                 _pendingCloseReason = RecordingCloseReason.Incomplete(reason);
             }
@@ -1724,7 +1724,7 @@ namespace UnityKits.SignalRouter.Kernel
                     DrainRecordingEvidence();
 
                     var degraded = _recordingCoordinator!.CloseRequested;
-                    if (degraded.HasValue && _pendingCloseReason.IsCompleted)
+                    if (degraded.HasValue && _pendingCloseReason.IsFulld)
                     {
                         _pendingCloseReason = RecordingCloseReason.Incomplete(degraded.Value);
                     }
@@ -1796,7 +1796,7 @@ namespace UnityKits.SignalRouter.Kernel
                 return false;
             }
 
-            _pendingOpenEvidence = new OpenEvidence(_recordingOperation, request.Profile, request.RecordView, request.Scope, request.RedactionPolicy, RecordObservation.SnapshotCatalog(request.PredicateContracts), baseSnapshot!, Incarnation);
+            _pendingOpenEvidence = new OpenEvidence(_recordingOperation, request.Profile, request.RecordView, request.Scope, request.RedactionPolicy, RecordObservation.SnapshotCatalog(request.RecordedPredicates), baseSnapshot!, Incarnation);
             return true;
         }
 
@@ -1986,7 +1986,7 @@ namespace UnityKits.SignalRouter.Kernel
             // カーネルの生の記述子は1回だけ作り、すべての評価の読み取りで使い回す。パラメーターはオプションだけにする
             var record = domain.Equals(_options.RecordDomain);
             var descriptor = record ? _kernelRawRecordView ??= BuildKernelRawView(ViewFamily.Record) : _kernelRawAgentView ??= BuildKernelRawView(ViewFamily.Agent);
-            var result = ObservationProjector.Materialize(_nodeStore, _sourceTable, descriptor, domain, _currentLogicalNow, new ObservationBudget(_options.Limits.MaxMaterializationBytes, _options.Limits.MaxMaterializationNodes), _options.Limits.MaxObservationFieldBytes, _options.Limits.MaxCompletenessEntries, _projectionScratch);
+            var result = ObservationProjector.Materialize(_nodeStore, _sourceTable, descriptor, domain, _currentLogicalNow, new ObservationBudget(_options.Limits.MaxMaterializationBytes, _options.Limits.MaxMaterializationNodes), _options.Limits.MaxObservationFieldBytes, _options.Limits.MaxCoverageEntries, _projectionScratch);
             return new MaterializationLookup(result.Materialization);
         }
 
@@ -2042,7 +2042,7 @@ namespace UnityKits.SignalRouter.Kernel
 
         private sealed class Interaction
         {
-            internal Interaction(RequestId request, LogicalOrder order, SemanticFingerprint fingerprint, CapabilityInvocation invocation, InvocationPayload payload, IdentityEnvelope envelope, SecurityDomainId domain, NodeRef target, CapabilityContractDescriptor descriptor)
+            internal Interaction(RequestId request, LogicalOrder order, SemanticFingerprint fingerprint, CapabilityInvocation invocation, InvocationPayload payload, IdentityEnvelope envelope, SecurityDomainId domain, NodeRef target, CapabilityDescriptor descriptor)
             {
                 Request = request;
                 Order = order;
@@ -2072,11 +2072,11 @@ namespace UnityKits.SignalRouter.Kernel
 
             internal NodeRef Target { get; }
 
-            internal CapabilityContractDescriptor Descriptor { get; }
+            internal CapabilityDescriptor Descriptor { get; }
 
             internal InteractionState State { get; set; }
 
-            internal EffectPermitToken? Permit { get; set; }
+            internal SideEffectPermitToken? Permit { get; set; }
 
             internal bool EffectPermitted { get; set; }
 
@@ -2084,7 +2084,7 @@ namespace UnityKits.SignalRouter.Kernel
 
             internal bool Fenced { get; set; }
 
-            internal EffectCompletion? Completion { get; set; }
+            internal SideEffectCompletion? Completion { get; set; }
 
             internal bool CancellationRequested { get; set; }
 
@@ -2115,7 +2115,7 @@ namespace UnityKits.SignalRouter.Kernel
 
         private sealed class WaitEntry
         {
-            internal WaitEntry(OperationId operation, PredicateContractRef predicate, PredicateDefinition definition, SecurityDomainId domain, long timeoutAtLogicalTime, IWaitObserver observer, bool recordedArm)
+            internal WaitEntry(OperationId operation, RecordedPredicateRef predicate, PredicateDefinition definition, SecurityDomainId domain, long timeoutAtLogicalTime, IWaitObserver observer, bool recordedArm)
             {
                 Operation = operation;
                 Predicate = predicate;
@@ -2128,7 +2128,7 @@ namespace UnityKits.SignalRouter.Kernel
 
             internal OperationId Operation { get; }
 
-            internal PredicateContractRef Predicate { get; }
+            internal RecordedPredicateRef Predicate { get; }
 
             internal PredicateDefinition Definition { get; }
 
@@ -2184,7 +2184,7 @@ namespace UnityKits.SignalRouter.Kernel
                 return _runtime._nodeStore.Register(registration);
             }
 
-            public void RegisterCapabilityContract(CapabilityContractDescriptor descriptor)
+            public void RegisterCapability(CapabilityDescriptor descriptor)
             {
                 RequireBootstrapPhase();
                 if (descriptor == null)
@@ -2192,12 +2192,12 @@ namespace UnityKits.SignalRouter.Kernel
                     throw new ArgumentNullException(nameof(descriptor));
                 }
 
-                if (_runtime._capabilityContracts.ContainsKey(descriptor.Contract))
+                if (_runtime._capabilities.ContainsKey(descriptor.Capability))
                 {
-                    throw new ArgumentException("Duplicate capability contract.", nameof(descriptor));
+                    throw new ArgumentException("Duplicate capability.", nameof(descriptor));
                 }
 
-                _runtime._capabilityContracts.Add(descriptor.Contract, descriptor);
+                _runtime._capabilities.Add(descriptor.Capability, descriptor);
             }
 
             public void RegisterStateSource(StateSourceRegistration registration)
@@ -2275,7 +2275,7 @@ namespace UnityKits.SignalRouter.Kernel
                 _runtime._mailbox.EnqueueControl(new RegistrationMessage(RegistrationMessage.Operation.UpdateAttributes, null, node, updates, default, false, observer));
             }
 
-            public void SetCapabilityAvailability(NodeRef node, CapabilityContractRef capability, bool available, IRegistrationObserver? observer)
+            public void SetCapabilityAvailability(NodeRef node, CapabilityRef capability, bool available, IRegistrationObserver? observer)
             {
                 _runtime._mailbox.EnqueueControl(new RegistrationMessage(RegistrationMessage.Operation.SetAvailability, null, node, null, capability, available, observer));
             }
@@ -2376,7 +2376,7 @@ namespace UnityKits.SignalRouter.Kernel
             }
         }
 
-        private sealed class CompletionSink : IEffectCompletionSink
+        private sealed class CompletionSink : ISideEffectCompletionSink
         {
             private readonly KernelRuntime _runtime;
 
@@ -2385,12 +2385,12 @@ namespace UnityKits.SignalRouter.Kernel
                 this._runtime = runtime;
             }
 
-            public void ReportFenceReached(EffectPermitToken permit)
+            public void ReportFenceReached(SideEffectPermitToken permit)
             {
                 _runtime._mailbox.EnqueuePostFence(new FenceMessage(permit));
             }
 
-            public void ReportCompletion(EffectCompletion completion)
+            public void ReportCompletion(SideEffectCompletion completion)
             {
                 if (completion == null)
                 {
@@ -2420,7 +2420,7 @@ namespace UnityKits.SignalRouter.Kernel
                 _runtime._mailbox.EnqueueControl(new CancelMessage(request));
             }
 
-            public OperationId ArmWait(PredicateContractRef predicate, PredicateDefinition definition, Principal principal, long timeoutAtLogicalTime, IWaitObserver observer)
+            public OperationId ArmWait(RecordedPredicateRef predicate, PredicateDefinition definition, Principal principal, long timeoutAtLogicalTime, IWaitObserver observer)
             {
                 if (predicate.IsDefault)
                 {
@@ -2535,13 +2535,13 @@ namespace UnityKits.SignalRouter.Kernel
                 this._runtime = runtime;
             }
 
-            public bool CanAddress => _runtime._options.CanonicalStateCodec != null && !_runtime._tornDown;
+            public bool CanAddress => _runtime._options.DeterministicStateCodec != null && !_runtime._tornDown;
 
             public bool RecordViewIsRevisionPure => !_runtime._sampledVisibleToRecord;
 
             public bool TryMaterializeView(ViewContractRef view, string scope, SourceRevision? expectedBasis, out RecordMaterialization? materialization, out bool basisMismatch)
             {
-                if (_runtime._options.CanonicalStateCodec == null)
+                if (_runtime._options.DeterministicStateCodec == null)
                 {
                     throw new KernelFaultException("Record materialization requires the canonical-state codec (ADR 0011).");
                 }
@@ -2582,7 +2582,7 @@ namespace UnityKits.SignalRouter.Kernel
                     throw new ArgumentException("A lease requires a non-default recording operation.", nameof(recording));
                 }
 
-                if (_runtime._options.CanonicalStateCodec == null)
+                if (_runtime._options.DeterministicStateCodec == null)
                 {
                     return LeaseAnswer.Unaddressable;
                 }
@@ -2635,11 +2635,11 @@ namespace UnityKits.SignalRouter.Kernel
                 _runtime._stateStore.ReleaseOwner(LeaseOwner.Of(recording));
             }
 
-            public RecordingCatalog SnapshotCatalog(ImmutableArray<PredicateContractRef> predicateContracts)
+            public RecordingCatalog SnapshotCatalog(ImmutableArray<RecordedPredicateRef> recordedPredicates)
             {
-                var completions = new CompletionBinding[_runtime._capabilityContracts.Count];
+                var completions = new CompletionBinding[_runtime._capabilities.Count];
                 var index = 0;
-                foreach (var pair in _runtime._capabilityContracts)
+                foreach (var pair in _runtime._capabilities)
                 {
                     completions[index++] = new CompletionBinding(pair.Key, pair.Value.CompletionProfile);
                 }
@@ -2656,10 +2656,10 @@ namespace UnityKits.SignalRouter.Kernel
                     return byMajor != 0 ? byMajor : left.Capability.Version.Minor.CompareTo(right.Capability.Version.Minor);
                 });
 
-                var predicates = new PredicateContractRef[predicateContracts.Length];
-                for (var predicateIndex = 0; predicateIndex < predicateContracts.Length; predicateIndex++)
+                var predicates = new RecordedPredicateRef[recordedPredicates.Length];
+                for (var predicateIndex = 0; predicateIndex < recordedPredicates.Length; predicateIndex++)
                 {
-                    predicates[predicateIndex] = predicateContracts[predicateIndex];
+                    predicates[predicateIndex] = recordedPredicates[predicateIndex];
                 }
 
                 Array.Sort(predicates, static (left, right) =>

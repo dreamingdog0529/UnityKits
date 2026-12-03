@@ -4,18 +4,18 @@ using System.Collections.Immutable;
 
 namespace UnityKits.SignalRouter.Contracts
 {
-    public readonly struct CompletenessEntry : IEquatable<CompletenessEntry>
+    public readonly struct CoverageEntry : IEquatable<CoverageEntry>
     {
-        public CompletenessEntry(FieldPath region, CompletenessReason reason)
+        public CoverageEntry(FieldPath region, CoverageReason reason)
         {
             if (region.IsDefault)
             {
-                throw new ArgumentException("A completeness entry requires a region.", nameof(region));
+                throw new ArgumentException("A coverage entry requires a region.", nameof(region));
             }
 
-            if (reason < CompletenessReason.Virtualized || reason > CompletenessReason.UnsupportedContract)
+            if (reason < CoverageReason.Virtualized || reason > CoverageReason.UnsupportedContract)
             {
-                throw new ArgumentException("A completeness entry requires a defined reason.", nameof(reason));
+                throw new ArgumentException("A coverage entry requires a defined reason.", nameof(reason));
             }
 
             Region = region;
@@ -24,34 +24,34 @@ namespace UnityKits.SignalRouter.Contracts
 
         public FieldPath Region { get; }
 
-        public CompletenessReason Reason { get; }
+        public CoverageReason Reason { get; }
 
         public bool IsDefault => Region.IsDefault;
 
-        public bool Equals(CompletenessEntry other) => Region.Equals(other.Region) && Reason == other.Reason;
+        public bool Equals(CoverageEntry other) => Region.Equals(other.Region) && Reason == other.Reason;
 
-        public override bool Equals(object? obj) => obj is CompletenessEntry other && Equals(other);
+        public override bool Equals(object? obj) => obj is CoverageEntry other && Equals(other);
 
         public override int GetHashCode() => ContractGrammar.CombineHashes(Region.GetHashCode(), (int)Reason);
 
         public override string ToString() => $"{Region}: {Reason}";
 
-        public static bool operator ==(CompletenessEntry left, CompletenessEntry right) => left.Equals(right);
+        public static bool operator ==(CoverageEntry left, CoverageEntry right) => left.Equals(right);
 
-        public static bool operator !=(CompletenessEntry left, CompletenessEntry right) => !left.Equals(right);
+        public static bool operator !=(CoverageEntry left, CoverageEntry right) => !left.Equals(right);
     }
 
-    public sealed class CompletenessMap : IEquatable<CompletenessMap>
+    public sealed class CoverageMap : IEquatable<CoverageMap>
     {
-        private CompletenessMap(ImmutableArray<CompletenessEntry> entries, bool rootTruncated)
+        private CoverageMap(ImmutableArray<CoverageEntry> entries, bool rootTruncated)
         {
             Entries = entries;
             RootTruncated = rootTruncated;
         }
 
-        public static CompletenessMap Complete { get; } = new CompletenessMap(ImmutableArray<CompletenessEntry>.Empty, rootTruncated: false);
+        public static CoverageMap Full { get; } = new CoverageMap(ImmutableArray<CoverageEntry>.Empty, rootTruncated: false);
 
-        public static CompletenessMap From(IReadOnlyList<CompletenessEntry> entries, int maxEntries, bool rootTruncated = false)
+        public static CoverageMap From(IReadOnlyList<CoverageEntry> entries, int maxEntries, bool rootTruncated = false)
         {
             if (entries == null)
             {
@@ -63,7 +63,7 @@ namespace UnityKits.SignalRouter.Contracts
                 throw new ArgumentOutOfRangeException(nameof(maxEntries), "The entry bound is at least one.");
             }
 
-            var byRegion = new SortedDictionary<string, CompletenessEntry>(StringComparer.Ordinal);
+            var byRegion = new SortedDictionary<string, CoverageEntry>(StringComparer.Ordinal);
             foreach (var entry in entries)
             {
                 if (entry.IsDefault)
@@ -73,7 +73,7 @@ namespace UnityKits.SignalRouter.Contracts
 
                 if (byRegion.ContainsKey(entry.Region.Value))
                 {
-                    throw new ArgumentException($"Duplicate completeness region '{entry.Region}'.", nameof(entries));
+                    throw new ArgumentException($"Duplicate coverage region '{entry.Region}'.", nameof(entries));
                 }
 
                 byRegion.Add(entry.Region.Value, entry);
@@ -84,7 +84,7 @@ namespace UnityKits.SignalRouter.Contracts
             {
                 rootTruncated = true;
                 budget = maxEntries - 1;
-                var ordered = new List<CompletenessEntry>(byRegion.Values);
+                var ordered = new List<CoverageEntry>(byRegion.Values);
                 ordered.Sort(DeepestFirstThenOrdinalLast);
                 for (var i = 0; byRegion.Count > budget && i < ordered.Count; i++)
                 {
@@ -94,20 +94,20 @@ namespace UnityKits.SignalRouter.Contracts
 
             if (byRegion.Count == 0 && !rootTruncated)
             {
-                return Complete;
+                return Full;
             }
 
-            var sorted = new List<CompletenessEntry>(byRegion.Values);
-            return new CompletenessMap(ImmutableArray.CreateRange(sorted), rootTruncated);
+            var sorted = new List<CoverageEntry>(byRegion.Values);
+            return new CoverageMap(ImmutableArray.CreateRange(sorted), rootTruncated);
         }
 
-        public ImmutableArray<CompletenessEntry> Entries { get; }
+        public ImmutableArray<CoverageEntry> Entries { get; }
 
         public bool RootTruncated { get; }
 
-        public bool IsComplete => Entries.Length == 0 && !RootTruncated;
+        public bool IsFull => Entries.Length == 0 && !RootTruncated;
 
-        public bool TryGetReason(FieldPath path, out CompletenessReason reason)
+        public bool TryGetReason(FieldPath path, out CoverageReason reason)
         {
             if (path.IsDefault)
             {
@@ -134,14 +134,14 @@ namespace UnityKits.SignalRouter.Contracts
 
             if (RootTruncated)
             {
-                reason = CompletenessReason.BudgetTruncated;
+                reason = CoverageReason.BudgetTruncated;
                 return true;
             }
 
             return false;
         }
 
-        public bool IsCompleteUnder(FieldPath regionPrefix)
+        public bool IsFullUnder(FieldPath regionPrefix)
         {
             if (regionPrefix.IsDefault)
             {
@@ -165,15 +165,15 @@ namespace UnityKits.SignalRouter.Contracts
             return true;
         }
 
-        public bool Equals(CompletenessMap? other) => other != null && RootTruncated == other.RootTruncated && ContractGrammar.SequenceEquals(Entries, other.Entries);
+        public bool Equals(CoverageMap? other) => other != null && RootTruncated == other.RootTruncated && ContractGrammar.SequenceEquals(Entries, other.Entries);
 
-        public override bool Equals(object? obj) => Equals(obj as CompletenessMap);
+        public override bool Equals(object? obj) => Equals(obj as CoverageMap);
 
         public override int GetHashCode() => ContractGrammar.CombineHashes(ContractGrammar.SequenceHash(Entries), RootTruncated ? 1 : 0);
 
-        public override string ToString() => IsComplete ? "Complete" : $"{Entries.Length} regions{(RootTruncated ? " + root" : "")}";
+        public override string ToString() => IsFull ? "Complete" : $"{Entries.Length} regions{(RootTruncated ? " + root" : "")}";
 
-        private static int DeepestFirstThenOrdinalLast(CompletenessEntry left, CompletenessEntry right)
+        private static int DeepestFirstThenOrdinalLast(CoverageEntry left, CoverageEntry right)
         {
             var byDepth = right.Region.SegmentCount.CompareTo(left.Region.SegmentCount);
             if (byDepth != 0)

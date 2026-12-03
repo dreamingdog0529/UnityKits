@@ -77,26 +77,26 @@ namespace UnityKits.SignalRouter.Contracts
 
     public readonly struct CapabilityDeclaration : IEquatable<CapabilityDeclaration>
     {
-        public CapabilityDeclaration(CapabilityContractRef contract, bool initiallyAvailable)
+        public CapabilityDeclaration(CapabilityRef capability, bool initiallyAvailable)
         {
-            if (contract.IsDefault)
+            if (capability.IsDefault)
             {
-                throw new ArgumentException("Declaration requires a non-default contract reference.", nameof(contract));
+                throw new ArgumentException("Declaration requires a non-default capability reference.", nameof(capability));
             }
 
-            Contract = contract;
+            Capability = capability;
             InitiallyAvailable = initiallyAvailable;
         }
 
-        public CapabilityContractRef Contract { get; }
+        public CapabilityRef Capability { get; }
 
         public bool InitiallyAvailable { get; }
 
-        public bool Equals(CapabilityDeclaration other) => Contract.Equals(other.Contract) && InitiallyAvailable == other.InitiallyAvailable;
+        public bool Equals(CapabilityDeclaration other) => Capability.Equals(other.Capability) && InitiallyAvailable == other.InitiallyAvailable;
 
         public override bool Equals(object? obj) => obj is CapabilityDeclaration other && Equals(other);
 
-        public override int GetHashCode() => ContractGrammar.CombineHashes(Contract.GetHashCode(), InitiallyAvailable ? 1 : 0);
+        public override int GetHashCode() => ContractGrammar.CombineHashes(Capability.GetHashCode(), InitiallyAvailable ? 1 : 0);
 
         public static bool operator ==(CapabilityDeclaration left, CapabilityDeclaration right) => left.Equals(right);
 
@@ -131,12 +131,12 @@ namespace UnityKits.SignalRouter.Contracts
                 }
             }
 
-            var contracts = new HashSet<CapabilityContractRef>();
+            var capabilityRefs = new HashSet<CapabilityRef>();
             foreach (var capability in capabilities)
             {
-                if (!contracts.Add(capability.Contract))
+                if (!capabilityRefs.Add(capability.Capability))
                 {
-                    throw new ArgumentException("Capability contracts must be unique per node.", nameof(capabilities));
+                    throw new ArgumentException("Capabilities must be unique per node.", nameof(capabilities));
                 }
             }
 

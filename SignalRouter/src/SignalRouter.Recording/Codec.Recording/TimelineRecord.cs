@@ -12,7 +12,7 @@ namespace UnityKits.SignalRouter.Codec.Recording
 
     public sealed class TimelineRecord
     {
-        private TimelineRecord(string kind, OperationId operation, PredicateContractRef predicate, SourceRevision revision, long droppedCount)
+        private TimelineRecord(string kind, OperationId operation, RecordedPredicateRef predicate, SourceRevision revision, long droppedCount)
         {
             Kind = kind;
             Operation = operation;
@@ -25,13 +25,13 @@ namespace UnityKits.SignalRouter.Codec.Recording
 
         public OperationId Operation { get; }
 
-        public PredicateContractRef Predicate { get; }
+        public RecordedPredicateRef Predicate { get; }
 
         public SourceRevision Revision { get; }
 
         public long DroppedCount { get; }
 
-        public static TimelineRecord WaitPoll(OperationId operation, PredicateContractRef predicate, SourceRevision revision)
+        public static TimelineRecord WaitPoll(OperationId operation, RecordedPredicateRef predicate, SourceRevision revision)
         {
             if (operation.IsDefault)
             {

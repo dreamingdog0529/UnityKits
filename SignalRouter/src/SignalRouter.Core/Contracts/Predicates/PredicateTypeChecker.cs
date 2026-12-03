@@ -54,7 +54,7 @@ namespace UnityKits.SignalRouter.Contracts
 
     public static class PredicateTypeChecker
     {
-        public static PredicateValidationResult Check(PredicateDefinition definition, PredicateCatalog catalog, PredicateStructuralBounds bounds)
+        public static PredicateValidationResult Check(PredicateDefinition definition, FieldSchemaTable catalog, PredicateStructuralBounds bounds)
         {
             if (definition == null)
             {
@@ -90,7 +90,7 @@ namespace UnityKits.SignalRouter.Contracts
             return new PredicateValidationResult(ImmutableArray.CreateRange(errors));
         }
 
-        private static void CheckExpression(ClauseId clause, PredicateExpression expression, PredicateCatalog catalog, PredicateStructuralBounds bounds, List<PredicateValidationError> errors)
+        private static void CheckExpression(ClauseId clause, PredicateExpression expression, FieldSchemaTable catalog, PredicateStructuralBounds bounds, List<PredicateValidationError> errors)
         {
             switch (expression)
             {
@@ -175,12 +175,12 @@ namespace UnityKits.SignalRouter.Contracts
             }
         }
 
-        private static bool RequireKnown(ClauseId clause, FieldPath path, PredicateCatalog catalog, List<PredicateValidationError> errors)
+        private static bool RequireKnown(ClauseId clause, FieldPath path, FieldSchemaTable catalog, List<PredicateValidationError> errors)
         {
             return RequireKnown(clause, path, catalog, errors, out _);
         }
 
-        private static bool RequireKnown(ClauseId clause, FieldPath path, PredicateCatalog catalog, List<PredicateValidationError> errors, out FieldType type)
+        private static bool RequireKnown(ClauseId clause, FieldPath path, FieldSchemaTable catalog, List<PredicateValidationError> errors, out FieldType type)
         {
             if (catalog.TryGetType(path, out type))
             {

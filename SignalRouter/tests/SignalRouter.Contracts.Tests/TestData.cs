@@ -17,7 +17,7 @@ internal static class TestData
 
     internal static ArgumentDigest Arguments(string seed) => new($"args-{seed}");
 
-    internal static CapabilityContractRef Capability { get; } = new(new CapabilityContractId("Invoke"), new ContractVersion(1, 0));
+    internal static CapabilityRef Capability { get; } = new(new CapabilityId("Invoke"), new ContractVersion(1, 0));
 
     internal static CompletionProfileRef CompletionProfile { get; } = new(new CompletionProfileId("Applied"), new ContractVersion(1, 0));
 
@@ -25,7 +25,7 @@ internal static class TestData
 
     internal static ReplayComparisonProfileRef ComparisonProfile { get; } = new(new ReplayComparisonProfileId("strict-semantic"), new ContractVersion(1, 0));
 
-    internal static PredicateContractRef Predicate { get; } = new(new PredicateContractId("std.exists"), new ContractVersion(1, 0));
+    internal static RecordedPredicateRef Predicate { get; } = new(new RecordedPredicateId("std.exists"), new ContractVersion(1, 0));
 
     internal static NodeRef Node(ulong value) => new(Incarnation, value);
 

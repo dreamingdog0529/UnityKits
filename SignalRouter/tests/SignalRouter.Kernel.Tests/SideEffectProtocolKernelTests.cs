@@ -14,14 +14,14 @@ public sealed class EffectProtocolKernelTests
     {
         var fixture = new KernelFixture();
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         fixture.Executor.FenceLast();
-        fixture.Pump();
+        fixture.Advance();
         Assert.That(fixture.TraceKinds(), Has.Some.StartsWith("EffectFenceReached"));
 
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
-        fixture.PumpUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
     }
 
@@ -30,15 +30,15 @@ public sealed class EffectProtocolKernelTests
     {
         var fixture = new KernelFixture();
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         var permit = fixture.Executor.Requests.Single().Permit;
 
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
-        fixture.PumpUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
 
-        fixture.Executor.Sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Faulted(new OutcomeReason("Late"))));
-        fixture.PumpUntilIdle();
+        fixture.Executor.Sink.ReportCompletion(new SideEffectCompletion(permit, SideEffectResolution.Faulted(new OutcomeReason("Late"))));
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)), "the late duplicate never alters interaction state");
         Assert.That(fixture.TraceKinds(), Has.Some.Contains("CompletionRejected"));
     }
@@ -48,11 +48,11 @@ public sealed class EffectProtocolKernelTests
     {
         var fixture = new KernelFixture();
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
-        var forged = new EffectPermitToken(new RequestId("r1"), fixture.Runtime.Incarnation, nonce: 999);
-        fixture.Executor.Sink.ReportCompletion(new EffectCompletion(forged, EffectResolution.Succeeded(Applied())));
-        fixture.PumpUntilIdle();
+        var forged = new SideEffectPermitToken(new RequestId("r1"), fixture.Runtime.Incarnation, nonce: 999);
+        fixture.Executor.Sink.ReportCompletion(new SideEffectCompletion(forged, SideEffectResolution.Succeeded(Applied())));
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.Pending));
         Assert.That(fixture.TraceKinds(), Has.Some.Contains("CompletionRejected"));
@@ -63,11 +63,11 @@ public sealed class EffectProtocolKernelTests
     {
         var fixture = new KernelFixture();
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         fixture.Executor.FenceLast();
         fixture.Executor.FenceLast();
-        fixture.Pump();
+        fixture.Advance();
         Assert.That(fixture.TraceKinds().Count(kind => kind.StartsWith("EffectFenceReached", StringComparison.Ordinal)), Is.EqualTo(1));
         Assert.That(fixture.TraceKinds(), Has.Some.Contains("FenceRejected"));
     }

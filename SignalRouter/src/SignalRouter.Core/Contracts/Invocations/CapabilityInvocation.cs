@@ -4,11 +4,11 @@ namespace UnityKits.SignalRouter.Contracts
 {
     public sealed class CapabilityInvocation : IEquatable<CapabilityInvocation>
     {
-        public CapabilityInvocation(CapabilityContractRef contract, TargetReference target, ArgumentDigest arguments)
+        public CapabilityInvocation(CapabilityRef capability, TargetReference target, ArgumentDigest arguments)
         {
-            if (contract.IsDefault)
+            if (capability.IsDefault)
             {
-                throw new ArgumentException("CapabilityInvocation requires a non-default contract reference.", nameof(contract));
+                throw new ArgumentException("CapabilityInvocation requires a non-default capability reference.", nameof(capability));
             }
 
             if (target.IsDefault)
@@ -21,27 +21,27 @@ namespace UnityKits.SignalRouter.Contracts
                 throw new ArgumentException("CapabilityInvocation requires a non-default argument digest.", nameof(arguments));
             }
 
-            Contract = contract;
+            Capability = capability;
             Target = target;
             Arguments = arguments;
         }
 
-        public CapabilityContractRef Contract { get; }
+        public CapabilityRef Capability { get; }
 
         public TargetReference Target { get; }
 
         public ArgumentDigest Arguments { get; }
 
-        public bool Equals(CapabilityInvocation? other) => other != null && Contract.Equals(other.Contract) && Target.Equals(other.Target) && Arguments.Equals(other.Arguments);
+        public bool Equals(CapabilityInvocation? other) => other != null && Capability.Equals(other.Capability) && Target.Equals(other.Target) && Arguments.Equals(other.Arguments);
 
         public override bool Equals(object? obj) => Equals(obj as CapabilityInvocation);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes(Contract.GetHashCode(), Target.GetHashCode());
+            var hash = ContractGrammar.CombineHashes(Capability.GetHashCode(), Target.GetHashCode());
             return ContractGrammar.CombineHashes(hash, Arguments.GetHashCode());
         }
 
-        public override string ToString() => $"{Contract} -> {Target}";
+        public override string ToString() => $"{Capability} -> {Target}";
     }
 }

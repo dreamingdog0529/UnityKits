@@ -31,7 +31,7 @@ namespace UnityKits.SignalRouter.Contracts
 
         private RecordingCloseReason(bool completed, OutcomeReason reason)
         {
-            IsCompleted = completed;
+            IsFulld = completed;
             this._reason = reason;
         }
 
@@ -47,19 +47,19 @@ namespace UnityKits.SignalRouter.Contracts
             return new RecordingCloseReason(false, reason);
         }
 
-        public bool IsDefault => !IsCompleted && _reason.IsDefault;
+        public bool IsDefault => !IsFulld && _reason.IsDefault;
 
-        public bool IsCompleted { get; }
+        public bool IsFulld { get; }
 
-        public OutcomeReason Reason => !IsCompleted && !_reason.IsDefault ? _reason : throw new InvalidOperationException("Only an Incomplete close carries a reason.");
+        public OutcomeReason Reason => !IsFulld && !_reason.IsDefault ? _reason : throw new InvalidOperationException("Only an Incomplete close carries a reason.");
 
-        public bool Equals(RecordingCloseReason other) => IsCompleted == other.IsCompleted && _reason.Equals(other._reason);
+        public bool Equals(RecordingCloseReason other) => IsFulld == other.IsFulld && _reason.Equals(other._reason);
 
         public override bool Equals(object? obj) => obj is RecordingCloseReason other && Equals(other);
 
-        public override int GetHashCode() => ContractGrammar.CombineHashes(IsCompleted ? 1 : 0, _reason.GetHashCode());
+        public override int GetHashCode() => ContractGrammar.CombineHashes(IsFulld ? 1 : 0, _reason.GetHashCode());
 
-        public override string ToString() => IsCompleted ? "Completed" : $"Incomplete({_reason})";
+        public override string ToString() => IsFulld ? "Completed" : $"Incomplete({_reason})";
 
         public static bool operator ==(RecordingCloseReason left, RecordingCloseReason right) => left.Equals(right);
 
@@ -121,7 +121,7 @@ namespace UnityKits.SignalRouter.Contracts
 
         public ImmutableArray<StateSourceBinding> StateSourceContracts { get; private set; }
 
-        public ImmutableArray<PredicateContractRef> PredicateContracts { get; private set; }
+        public ImmutableArray<RecordedPredicateRef> RecordedPredicates { get; private set; }
 
         public ContentId BaseSnapshot { get; private set; }
 
@@ -187,7 +187,7 @@ namespace UnityKits.SignalRouter.Contracts
         public OperationId OperationId { get; private set; }
 
         // Shared by PredicateArmed and AssertionEvaluated
-        public PredicateContractRef Predicate { get; private set; }
+        public RecordedPredicateRef Predicate { get; private set; }
 
         public ArgumentDigest Operands { get; private set; }
 
@@ -235,7 +235,7 @@ namespace UnityKits.SignalRouter.Contracts
 
         public ImmutableArray<string> WitnessPaths { get; private set; }
 
-        public static EvidenceCut RecordingOpened(EvidenceSequence sequence, ReplayComparisonProfileRef profile, ViewContractRef recordView, RedactionPolicyId redactionPolicy, ImmutableArray<CompletionBinding> completionBindings, ImmutableArray<StateSourceBinding> stateSourceContracts, ImmutableArray<PredicateContractRef> predicateContracts, RuntimeIncarnationId incarnation, ContentId baseSnapshot)
+        public static EvidenceCut RecordingOpened(EvidenceSequence sequence, ReplayComparisonProfileRef profile, ViewContractRef recordView, RedactionPolicyId redactionPolicy, ImmutableArray<CompletionBinding> completionBindings, ImmutableArray<StateSourceBinding> stateSourceContracts, ImmutableArray<RecordedPredicateRef> recordedPredicates, RuntimeIncarnationId incarnation, ContentId baseSnapshot)
         {
             if (profile.IsDefault)
             {
@@ -269,7 +269,7 @@ namespace UnityKits.SignalRouter.Contracts
                 RedactionPolicy = redactionPolicy,
                 CompletionBindings = completionBindings,
                 StateSourceContracts = stateSourceContracts,
-                PredicateContracts = predicateContracts,
+                RecordedPredicates = recordedPredicates,
                 Incarnation = incarnation,
                 BaseSnapshot = baseSnapshot,
             };
@@ -484,7 +484,7 @@ namespace UnityKits.SignalRouter.Contracts
             };
         }
 
-        public static EvidenceCut PredicateArmed(EvidenceSequence sequence, OperationId operationId, PredicateContractRef predicate, ArgumentDigest operands, SemanticFingerprint fingerprint, ViewContractRef scope, string observationScope, Causality causality, ViewSequence armedSequence)
+        public static EvidenceCut PredicateArmed(EvidenceSequence sequence, OperationId operationId, RecordedPredicateRef predicate, ArgumentDigest operands, SemanticFingerprint fingerprint, ViewContractRef scope, string observationScope, Causality causality, ViewSequence armedSequence)
         {
             ContractGrammar.ValidateIdentifier(observationScope, nameof(observationScope));
             if (operationId.IsDefault)
@@ -572,7 +572,7 @@ namespace UnityKits.SignalRouter.Contracts
             };
         }
 
-        public static EvidenceCut AssertionEvaluated(EvidenceSequence sequence, RuntimeIncarnationId incarnation, SourceRevision watermark, ViewContractRef view, int stateSourceTableVersion, string scope, SecurityDomainId domain, ContentId snapshot, bool completeForScope, PredicateContractRef predicate, ArgumentDigest operands, ImmutableArray<ClauseEvaluation> clauses, PredicateEvaluationOutcome outcome, ImmutableArray<string> witnessPaths)
+        public static EvidenceCut AssertionEvaluated(EvidenceSequence sequence, RuntimeIncarnationId incarnation, SourceRevision watermark, ViewContractRef view, int stateSourceTableVersion, string scope, SecurityDomainId domain, ContentId snapshot, bool completeForScope, RecordedPredicateRef predicate, ArgumentDigest operands, ImmutableArray<ClauseEvaluation> clauses, PredicateEvaluationOutcome outcome, ImmutableArray<string> witnessPaths)
         {
             if (incarnation.IsDefault)
             {

@@ -12,7 +12,7 @@ internal static class SdkTestData
 
     internal static NodeRef Node(ulong value) => new(Incarnation, value);
 
-    internal static CapabilityContractRef Capability { get; } = new(new CapabilityContractId("Invoke"), new ContractVersion(1, 0));
+    internal static CapabilityRef Capability { get; } = new(new CapabilityId("Invoke"), new ContractVersion(1, 0));
 
     internal static CompletionProfileRef Applied { get; } = new(new CompletionProfileId("Applied"), new ContractVersion(1, 0));
 
@@ -22,7 +22,7 @@ internal static class SdkTestData
 
     internal static IdentityEnvelope Envelope { get; } = new(new Principal(Principal.WellKnownKinds.AgentSession, "agent-1"), IngressPath.InProcessApi, Provenance.Automation, Causality.Root());
 
-    internal static EffectPermitToken Permit(string request = "r1", ulong nonce = 1) => new(Request(request), Incarnation, nonce);
+    internal static SideEffectPermitToken Permit(string request = "r1", ulong nonce = 1) => new(Request(request), Incarnation, nonce);
 
     internal static CompletionEvidence Completion { get; } = new(Applied, CompletionEvidenceKind.Applied, default);
 }

@@ -9,7 +9,7 @@ public sealed class ReaderProjectorParityTests
 {
     private static PredicateAssertion Register(KernelFixture fixture, string id, PredicateExpression expression)
     {
-        var contract = new PredicateContractRef(new PredicateContractId(id), new ContractVersion(1, 0));
+        var contract = new RecordedPredicateRef(new RecordedPredicateId(id), new ContractVersion(1, 0));
         return new PredicateAssertion(contract, new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), expression) })));
     }
 
@@ -34,7 +34,7 @@ public sealed class ReaderProjectorParityTests
         Assert.That(before[5], Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(OutcomeReason.SourceUnavailable)), "a registered source without a document");
 
         fixture.PublishInventory(2);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         var after = Evaluate(fixture, unpublishedSource, secretSourceField);
         Assert.That(after[0], Is.EqualTo(PredicateEvaluationOutcome.Satisfied));
         Assert.That(after[1], Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(OutcomeReason.Redacted)), "once a document exists the sensitive field answers Redacted, never False");
@@ -44,7 +44,7 @@ public sealed class ReaderProjectorParityTests
     {
         var observer = new RecordingAssertionObserver();
         fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ImmutableArray.CreateRange(predicates), KernelFixture._agent, observer));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         return observer.Results!.Value.Select(result => result.Outcome).ToArray();
     }
 }

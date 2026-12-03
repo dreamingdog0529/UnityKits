@@ -10,9 +10,9 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 {
     public sealed class ReferenceTckHarnessFactory : ITckHarnessFactory
     {
-        private readonly Func<IEffectExecutor, IEffectExecutor>? _decorateExecutor;
+        private readonly Func<IExternalSideEffectExecutor, IExternalSideEffectExecutor>? _decorateExecutor;
 
-        public ReferenceTckHarnessFactory(Func<IEffectExecutor, IEffectExecutor>? decorateExecutor = null)
+        public ReferenceTckHarnessFactory(Func<IExternalSideEffectExecutor, IExternalSideEffectExecutor>? decorateExecutor = null)
         {
             this._decorateExecutor = decorateExecutor;
         }
@@ -41,17 +41,17 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 
         public AuthorKey VisibleTargetKey => ReferenceWorld.TargetKey;
 
-        public CapabilityContractRef MutatingCapability => ReferenceWorld.SetLabel;
+        public CapabilityRef MutatingCapability => ReferenceWorld.SetLabel;
 
-        public CapabilityContractRef SlowCapability => ReferenceWorld.SlowSetLabel;
+        public CapabilityRef SlowCapability => ReferenceWorld.SlowSetLabel;
 
         public StateSourceKey RevisionBoundSource => ReferenceWorld.CounterSource;
 
-        public PredicateContractRef CountAtLeastOne => ReferenceWorld.CountAtLeastOne;
+        public RecordedPredicateRef CountAtLeastOne => ReferenceWorld.CountAtLeastOne;
 
-        public PredicateContractRef CountAtLeastTwo => ReferenceWorld.CountAtLeastTwo;
+        public RecordedPredicateRef CountAtLeastTwo => ReferenceWorld.CountAtLeastTwo;
 
-        public LogicalTime LogicalNow => _host.PumpHost.LogicalNow;
+        public LogicalTime LogicalNow => _host.AdvanceHost.LogicalNow;
 
         public void SimulateManagedInput(RequestId request, ISubmissionObserver observer, bool asHuman)
         {
@@ -70,13 +70,13 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
             return _host.Ingress.Publish(new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("undeclared", FieldValue.Of(1L)) })));
         }
 
-        public int DriveFrames(int frames) => _host.PumpHost.DriveFrames(frames);
+        public int DriveFrames(int frames) => _host.AdvanceHost.DriveFrames(frames);
 
         public ReplayComparisonProfile RecordingProfile => ReferenceWorld.RecordingProfile();
 
         public byte[] RedactionKey => ReferenceWorld.RedactionKey;
 
-        public PredicateDefinition DefinitionOf(PredicateContractRef predicate)
+        public PredicateDefinition DefinitionOf(RecordedPredicateRef predicate)
         {
             if (predicate.Equals(ReferenceWorld.CountAtLeastOne))
             {

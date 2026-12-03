@@ -6,31 +6,31 @@ using UnityKits.SignalRouter.Contracts;
 
 namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 {
-    public sealed class SampleEffectExecutor : UnityEffectExecutorBase
+    public sealed class SampleEffectExecutor : UnityExternalSideEffectExecutorBase
     {
         public const int SlowEffectFrames = 2;
 
         private sealed class PendingSetValue
         {
-            internal EffectPermitToken _permit;
+            internal SideEffectPermitToken _permit;
             internal FieldValue _value;
         }
 
         private sealed class PendingSlow
         {
-            internal EffectPermitToken _permit;
+            internal SideEffectPermitToken _permit;
             internal int _remainingFrames;
         }
 
         private readonly INodeRegistry _registry;
         private readonly NodeRef _target;
         private readonly SampleButtonState _button;
-        private readonly List<EffectPermitToken> _pendingInvoke = new List<EffectPermitToken>();
+        private readonly List<SideEffectPermitToken> _pendingInvoke = new List<SideEffectPermitToken>();
         private readonly List<PendingSetValue> _pendingSetValue = new List<PendingSetValue>();
-        private readonly List<EffectPermitToken> _pendingClose = new List<EffectPermitToken>();
+        private readonly List<SideEffectPermitToken> _pendingClose = new List<SideEffectPermitToken>();
         private readonly List<PendingSlow> _pendingSlow = new List<PendingSlow>();
-        private readonly List<EffectPermitToken> _maturedSlow = new List<EffectPermitToken>();
-        private readonly List<EffectPermitToken> _awaitingFence = new List<EffectPermitToken>();
+        private readonly List<SideEffectPermitToken> _maturedSlow = new List<SideEffectPermitToken>();
+        private readonly List<SideEffectPermitToken> _awaitingFence = new List<SideEffectPermitToken>();
 
         public SampleEffectExecutor(INodeRegistry registry, NodeRef target, SampleButtonState button)
         {
@@ -44,42 +44,42 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             this._button = button ?? throw new ArgumentNullException(nameof(button));
         }
 
-        public override EffectAdoption Execute(EffectRequest request)
+        public override SideEffectAdoption Execute(SideEffectRequest request)
         {
-            var contract = request.Invocation.Contract;
+            var contract = request.Invocation.Capability;
             if (contract.Equals(UiCapabilities.Invoke))
             {
                 _pendingInvoke.Add(request.Permit);
-                return EffectAdoption.Adopted;
+                return SideEffectAdoption.Adopted;
             }
 
             if (contract.Equals(UiCapabilities.SetValue))
             {
                 if (!UiCapabilities.TryGetSetValue(request.Payload, out var value))
                 {
-                    return EffectAdoption.Refused(new OutcomeReason("MissingValueArgument"));
+                    return SideEffectAdoption.Refused(new OutcomeReason("MissingValueArgument"));
                 }
 
                 _pendingSetValue.Add(new PendingSetValue { _permit = request.Permit, _value = value });
-                return EffectAdoption.Adopted;
+                return SideEffectAdoption.Adopted;
             }
 
             if (contract.Equals(UiCapabilities.Close))
             {
                 _pendingClose.Add(request.Permit);
-                return EffectAdoption.Adopted;
+                return SideEffectAdoption.Adopted;
             }
 
             if (contract.Equals(SampleWorld.SlowInvoke))
             {
                 _pendingSlow.Add(new PendingSlow { _permit = request.Permit, _remainingFrames = SlowEffectFrames });
-                return EffectAdoption.Adopted;
+                return SideEffectAdoption.Adopted;
             }
 
-            return EffectAdoption.Refused(new OutcomeReason("UnsupportedCapability"));
+            return SideEffectAdoption.Refused(new OutcomeReason("UnsupportedCapability"));
         }
 
-        public override void RequestCancel(EffectPermitToken permit)
+        public override void RequestCancel(SideEffectPermitToken permit)
         {
             if (RemoveToken(_pendingInvoke, permit) || RemoveSetValue(permit) || RemoveToken(_pendingClose, permit) || RemoveSlow(permit))
             {
@@ -176,7 +176,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             _registry.UpdateAttributes(_target, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of(_button.Label), Sensitivity.Standard) }), observer: null);
         }
 
-        private static bool RemoveToken(List<EffectPermitToken> tokens, EffectPermitToken permit)
+        private static bool RemoveToken(List<SideEffectPermitToken> tokens, SideEffectPermitToken permit)
         {
             for (var i = 0; i < tokens.Count; i++)
             {
@@ -190,7 +190,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             return false;
         }
 
-        private bool RemoveSetValue(EffectPermitToken permit)
+        private bool RemoveSetValue(SideEffectPermitToken permit)
         {
             for (var i = 0; i < _pendingSetValue.Count; i++)
             {
@@ -204,7 +204,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             return false;
         }
 
-        private bool RemoveSlow(EffectPermitToken permit)
+        private bool RemoveSlow(SideEffectPermitToken permit)
         {
             for (var i = 0; i < _pendingSlow.Count; i++)
             {

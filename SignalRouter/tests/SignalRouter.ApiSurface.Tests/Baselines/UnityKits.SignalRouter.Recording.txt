@@ -92,10 +92,10 @@ sealed class UnityKits.SignalRouter.Codec.Recording.TimelineRecord
   property DroppedCount : System.Int64 { public get; }
   property Kind : System.String { public get; }
   property Operation : UnityKits.SignalRouter.Contracts.OperationId { public get; }
-  property Predicate : UnityKits.SignalRouter.Contracts.PredicateContractRef { public get; }
+  property Predicate : UnityKits.SignalRouter.Contracts.RecordedPredicateRef { public get; }
   property Revision : UnityKits.SignalRouter.Contracts.SourceRevision { public get; }
   public static method Gap(System.Int64 droppedCount) : UnityKits.SignalRouter.Codec.Recording.TimelineRecord
-  public static method WaitPoll(UnityKits.SignalRouter.Contracts.OperationId operation, UnityKits.SignalRouter.Contracts.PredicateContractRef predicate, UnityKits.SignalRouter.Contracts.SourceRevision revision) : UnityKits.SignalRouter.Codec.Recording.TimelineRecord
+  public static method WaitPoll(UnityKits.SignalRouter.Contracts.OperationId operation, UnityKits.SignalRouter.Contracts.RecordedPredicateRef predicate, UnityKits.SignalRouter.Contracts.SourceRevision revision) : UnityKits.SignalRouter.Codec.Recording.TimelineRecord
 
 static class UnityKits.SignalRouter.Codec.Recording.TimelineRecordKinds
   public const field Gap : System.String = "TimelineGap"

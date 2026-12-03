@@ -36,13 +36,13 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 
             public bool Advance()
             {
-                _host.PumpHost.DriveFrames(1);
-                return _host.PumpHost.LastFrameHadWork;
+                _host.AdvanceHost.DriveFrames(1);
+                return _host.AdvanceHost.LastFrameHadWork;
             }
 
             public void AdvanceAdmissionOnly()
             {
-                _host.Runtime.Pump(new PumpBudget(1, long.MaxValue, _host.PumpHost.LogicalNow, FramePhase.Update));
+                _host.Runtime.Advance(new AdvanceBudget(1, long.MaxValue, _host.AdvanceHost.LogicalNow, FramePhase.Update));
             }
 
             public void Dispose() => _host.TearDown();

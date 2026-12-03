@@ -33,9 +33,9 @@ public sealed class CatalogDescriptorTests
     [Test]
     public void CapabilityDescriptorBindsContractArgumentsAndProfile()
     {
-        var descriptor = new CapabilityContractDescriptor(TestData.Capability, ArgumentSchema.Empty, precondition: null, TestData.CompletionProfile);
+        var descriptor = new CapabilityDescriptor(TestData.Capability, ArgumentSchema.Empty, precondition: null, TestData.CompletionProfile);
         Assert.That(descriptor.Precondition, Is.Null);
-        AssertEx.Throws<ArgumentException>(() => _ = new CapabilityContractDescriptor(default, ArgumentSchema.Empty, null, TestData.CompletionProfile));
+        AssertEx.Throws<ArgumentException>(() => _ = new CapabilityDescriptor(default, ArgumentSchema.Empty, null, TestData.CompletionProfile));
     }
 
     [Test]

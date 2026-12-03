@@ -18,9 +18,9 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 
         public static readonly AuthorKey TargetKey = new AuthorKey("tck-target");
 
-        public static readonly CapabilityContractRef SetLabel = new CapabilityContractRef(new CapabilityContractId("SetLabel"), new ContractVersion(1, 0));
+        public static readonly CapabilityRef SetLabel = new CapabilityRef(new CapabilityId("SetLabel"), new ContractVersion(1, 0));
 
-        public static readonly CapabilityContractRef SlowSetLabel = new CapabilityContractRef(new CapabilityContractId("SlowSetLabel"), new ContractVersion(1, 0));
+        public static readonly CapabilityRef SlowSetLabel = new CapabilityRef(new CapabilityId("SlowSetLabel"), new ContractVersion(1, 0));
 
         public static readonly CompletionProfileRef AppliedProfile = new CompletionProfileRef(new CompletionProfileId("Applied"), new ContractVersion(1, 0));
 
@@ -28,9 +28,9 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 
         public static readonly StateSourceKey CounterSource = new StateSourceKey("tck-counter");
 
-        public static readonly PredicateContractRef CountAtLeastOne = new PredicateContractRef(new PredicateContractId("tck-count-ge-1"), new ContractVersion(1, 0));
+        public static readonly RecordedPredicateRef CountAtLeastOne = new RecordedPredicateRef(new RecordedPredicateId("tck-count-ge-1"), new ContractVersion(1, 0));
 
-        public static readonly PredicateContractRef CountAtLeastTwo = new PredicateContractRef(new PredicateContractId("tck-count-ge-2"), new ContractVersion(1, 0));
+        public static readonly RecordedPredicateRef CountAtLeastTwo = new RecordedPredicateRef(new RecordedPredicateId("tck-count-ge-2"), new ContractVersion(1, 0));
 
         public const string ManagedInputClass = "synthetic-click";
 

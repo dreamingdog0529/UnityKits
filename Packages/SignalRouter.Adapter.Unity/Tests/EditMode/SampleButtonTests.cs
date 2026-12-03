@@ -86,7 +86,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             }
         }
 
-        private static void Submit(SampleWorldInstance world, CapabilityContractRef capability, InvocationPayload payload, string requestId)
+        private static void Submit(SampleWorldInstance world, CapabilityRef capability, InvocationPayload payload, string requestId)
         {
             world.Host.Runtime.Ingress.Submit(new IntentSubmission(new RequestId(requestId), capability, TargetReference.ForKey(SampleWorld.ButtonKey), payload, new IdentityEnvelope(SampleWorld.Agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()), observer: null));
         }
@@ -95,7 +95,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
         {
             for (var i = 0; i < frames; i++)
             {
-                world.Host.PumpHost.DriveFrame();
+                world.Host.AdvanceHost.DriveFrame();
             }
         }
 

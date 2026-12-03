@@ -109,7 +109,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             Assert.AreEqual(0, _world.ButtonState.InvokeCount);
         }
 
-        private QueryAnswer SubmitAndDrive(string requestId, CapabilityContractRef capability, string targetId, InvocationPayload payload, out SubmissionObserver observer)
+        private QueryAnswer SubmitAndDrive(string requestId, CapabilityRef capability, string targetId, InvocationPayload payload, out SubmissionObserver observer)
         {
             observer = new SubmissionObserver();
             var id = new RequestId(requestId);
@@ -117,7 +117,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 
             for (var frame = 0; frame < 240; frame++)
             {
-                _world.Host.PumpHost.DriveFrame();
+                _world.Host.AdvanceHost.DriveFrame();
                 var answer = _world.Runtime.Queries.Query(id, SampleWorld.Agent);
                 if (answer.Kind == QueryAnswerKind.Terminal)
                 {

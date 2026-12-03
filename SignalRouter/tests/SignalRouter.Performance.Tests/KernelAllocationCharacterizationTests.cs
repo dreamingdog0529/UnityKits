@@ -16,27 +16,27 @@ public sealed class KernelAllocationCharacterizationTests
     }
 
     [Test]
-    public void IdlePump()
+    public void IdleAdvance()
     {
         var world = BenchWorld.Create(nodeCount: 64, withCodec: true);
-        world.PumpUntilIdle();
+        world.AdvanceUntilIdle();
 
-        var bytes = AllocationMeter.BytesPerOperation(() => world.Pump());
+        var bytes = AllocationMeter.BytesPerOperation(() => world.Advance());
 
-        Report(nameof(IdlePump), bytes);
+        Report(nameof(IdleAdvance), bytes);
         Assert.That(bytes, Is.GreaterThanOrEqualTo(0));
     }
 
     [Test]
-    public void IdlePumpWithRetainedTerminals()
+    public void IdleAdvanceWithRetainedTerminals()
     {
         var world = BenchWorld.Create(nodeCount: 64, withCodec: true);
         world.FillTerminals(1024);
-        world.PumpUntilIdle();
+        world.AdvanceUntilIdle();
 
-        var bytes = AllocationMeter.BytesPerOperation(() => world.Pump());
+        var bytes = AllocationMeter.BytesPerOperation(() => world.Advance());
 
-        Report(nameof(IdlePumpWithRetainedTerminals), bytes);
+        Report(nameof(IdleAdvanceWithRetainedTerminals), bytes);
         Assert.That(bytes, Is.GreaterThanOrEqualTo(0));
     }
 
@@ -44,13 +44,13 @@ public sealed class KernelAllocationCharacterizationTests
     public void SubmitToZeroEffectTerminal()
     {
         var world = BenchWorld.Create(nodeCount: 64, withCodec: true);
-        world.PumpUntilIdle();
+        world.AdvanceUntilIdle();
 
         var bytes = AllocationMeter.BytesPerOperation(
             () =>
             {
                 world.SubmitOne();
-                world.PumpUntilIdle();
+                world.AdvanceUntilIdle();
             },
             warmupIterations: 32,
             measuredIterations: 128
@@ -70,9 +70,9 @@ public sealed class KernelAllocationCharacterizationTests
             () =>
             {
                 var operation = world.RequestSnapshot();
-                world.PumpUntilIdle();
+                world.AdvanceUntilIdle();
                 world.ReleaseSnapshot(operation);
-                world.PumpUntilIdle();
+                world.AdvanceUntilIdle();
             },
             warmupIterations: 16,
             measuredIterations: 64

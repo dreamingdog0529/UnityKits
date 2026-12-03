@@ -47,7 +47,7 @@ internal sealed class RecordingAssertionObserver : IAssertionObserver
     public void OnEvaluated(ImmutableArray<PredicateEvaluationResult> results) => Results = results;
 }
 
-internal sealed class TestCanonicalStateCodec : ICanonicalStateCodec
+internal sealed class TestDeterministicStateCodec : IDeterministicStateCodec
 {
     public CanonicalStateResult Encode(ObservationMaterialization materialization)
     {
@@ -64,7 +64,7 @@ internal sealed class TestCanonicalStateCodec : ICanonicalStateCodec
 
             foreach (var capability in node.Capabilities)
             {
-                text.Append('|').Append(capability.Contract).Append(':').Append(capability.Available);
+                text.Append('|').Append(capability.Capability).Append(':').Append(capability.Available);
             }
 
             text.Append('\n');
@@ -81,7 +81,7 @@ internal sealed class TestCanonicalStateCodec : ICanonicalStateCodec
             text.Append('\n');
         }
 
-        text.Append("c:").Append(materialization.Completeness.ToString());
+        text.Append("c:").Append(materialization.Coverage.ToString());
         var payload = System.Text.Encoding.UTF8.GetBytes(text.ToString());
 
         var hash = 14695981039346656037UL;
@@ -112,7 +112,7 @@ internal sealed class RecordingSnapshotObserver : ISnapshotObserver
     public void OnRefused(OperationId operation, string reasonCode) => Refused.Add((operation, reasonCode));
 }
 
-internal sealed class ScriptedExecutor : IEffectExecutor
+internal sealed class ScriptedExecutor : IExternalSideEffectExecutor
 {
     internal enum Mode
     {
@@ -121,41 +121,41 @@ internal sealed class ScriptedExecutor : IEffectExecutor
         Throw,
     }
 
-    private IEffectCompletionSink? _sink;
+    private ISideEffectCompletionSink? _sink;
 
     internal Mode Behavior { get; set; } = Mode.Capture;
 
     internal OutcomeReason RefusalCode { get; set; } = new("TargetGone");
 
-    internal List<EffectRequest> Requests { get; } = new();
+    internal List<SideEffectRequest> Requests { get; } = new();
 
-    internal List<EffectPermitToken> CancelRequests { get; } = new();
+    internal List<SideEffectPermitToken> CancelRequests { get; } = new();
 
-    internal Action<EffectRequest>? OnExecute { get; set; }
+    internal Action<SideEffectRequest>? OnExecute { get; set; }
 
-    internal IEffectCompletionSink Sink => _sink ?? throw new InvalidOperationException("Not attached.");
+    internal ISideEffectCompletionSink Sink => _sink ?? throw new InvalidOperationException("Not attached.");
 
-    public void Attach(IEffectCompletionSink completionSink) => _sink = completionSink;
+    public void Attach(ISideEffectCompletionSink completionSink) => _sink = completionSink;
 
     public void Detach() => _sink = null;
 
-    public EffectAdoption Execute(EffectRequest request)
+    public SideEffectAdoption Execute(SideEffectRequest request)
     {
         Requests.Add(request);
         OnExecute?.Invoke(request);
         return Behavior switch
         {
-            Mode.Refuse => EffectAdoption.Refused(RefusalCode),
+            Mode.Refuse => SideEffectAdoption.Refused(RefusalCode),
             Mode.Throw => throw new InvalidOperationException("executor exploded"),
-            _ => EffectAdoption.Adopted,
+            _ => SideEffectAdoption.Adopted,
         };
     }
 
-    public void RequestCancel(EffectPermitToken permit) => CancelRequests.Add(permit);
+    public void RequestCancel(SideEffectPermitToken permit) => CancelRequests.Add(permit);
 
-    internal void CompleteLast(EffectResolution resolution, ImmutableArray<ContinuationRequest>? continuations = null)
+    internal void CompleteLast(SideEffectResolution resolution, ImmutableArray<ContinuationRequest>? continuations = null)
     {
-        Sink.ReportCompletion(new EffectCompletion(Requests[^1].Permit, resolution, continuations));
+        Sink.ReportCompletion(new SideEffectCompletion(Requests[^1].Permit, resolution, continuations));
     }
 
     internal void FenceLast()
@@ -173,11 +173,11 @@ internal sealed class KernelFixture
     internal static readonly Principal _agent = new(Principal.WellKnownKinds.AgentSession, "agent-1");
     internal static readonly Principal _human = new(Principal.WellKnownKinds.LocalUser, "user-1");
 
-    internal static readonly CapabilityContractRef _invoke = new(new CapabilityContractId("Invoke"), new ContractVersion(1, 0));
+    internal static readonly CapabilityRef _invoke = new(new CapabilityId("Invoke"), new ContractVersion(1, 0));
 
     internal static readonly CompletionProfileRef _applied = new(new CompletionProfileId("Applied"), new ContractVersion(1, 0));
 
-    internal static readonly PredicateContractRef _labelExists = new(new PredicateContractId("labelExists"), new ContractVersion(1, 0));
+    internal static readonly RecordedPredicateRef _labelExists = new(new RecordedPredicateId("labelExists"), new ContractVersion(1, 0));
 
     internal static PredicateDefinition LabelExistsDefinition => new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Saved"))) }));
 
@@ -191,14 +191,14 @@ internal sealed class KernelFixture
 
     internal long LogicalNow { get; set; } = 100;
 
-    internal KernelFixture(int mutationCapacity = 256, int pendingCapacity = 4096, int terminalCapacity = 4096, long terminalRetention = 300, int traceCapacity = 8192, int perSourcePending = 16, PredicateDefinition? invokePrecondition = null, PredicateDefinition? invokePostcondition = null, ArgumentSchema? invokeSchema = null, CompletionProfileRef? invokeProfile = null, IEvidenceCoordinator? coordinator = null, int observationBudgetBytes = 256 * 1024, int observationBudgetNodes = 2048, int maxPinnedSnapshots = 32, int maxObservationFieldBytes = 4096, ICanonicalStateCodec? codec = null, ILogger<KernelRuntime>? logger = null, int stateStoreMaxBlobBytes = 1024 * 1024, long stateStoreMaxTotalBytes = 64L * 1024 * 1024, int timelineRetentionEntries = 128, long timelineRetentionBytes = 8L * 1024 * 1024, bool start = true)
+    internal KernelFixture(int mutationCapacity = 256, int pendingCapacity = 4096, int terminalCapacity = 4096, long terminalRetention = 300, int traceCapacity = 8192, int perSourcePending = 16, PredicateDefinition? invokePrecondition = null, PredicateDefinition? invokePostcondition = null, ArgumentSchema? invokeSchema = null, CompletionProfileRef? invokeProfile = null, IEvidenceCoordinator? coordinator = null, int observationBudgetBytes = 256 * 1024, int observationBudgetNodes = 2048, int maxPinnedSnapshots = 32, int maxObservationFieldBytes = 4096, IDeterministicStateCodec? codec = null, ILogger<KernelRuntime>? logger = null, int stateStoreMaxBlobBytes = 1024 * 1024, long stateStoreMaxTotalBytes = 64L * 1024 * 1024, int timelineRetentionEntries = 128, long timelineRetentionBytes = 8L * 1024 * 1024, bool start = true)
     {
-        var options = new KernelOptions(Clock, new byte[] { 1, 2, 3, 4 }, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, _agentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, _humanDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, _recordDomain) }), _recordDomain, canonicalStateCodec: codec, limits: new KernelLimits(mailboxMutationCapacity: mutationCapacity, sourcePublicationPendingPerSource: perSourcePending, recoveryIndexPendingCapacity: pendingCapacity, recoveryIndexTerminalCapacity: terminalCapacity, recoveryIndexTerminalRetentionLogicalTime: terminalRetention, traceRingCapacity: traceCapacity, observationBudgetBytes: observationBudgetBytes, observationBudgetNodes: observationBudgetNodes, maxPinnedSnapshots: maxPinnedSnapshots, maxObservationFieldBytes: maxObservationFieldBytes, stateStoreMaxBlobBytes: stateStoreMaxBlobBytes, stateStoreMaxTotalBytes: stateStoreMaxTotalBytes, timelineRetentionEntries: timelineRetentionEntries, timelineRetentionBytes: timelineRetentionBytes));
+        var options = new KernelOptions(Clock, new byte[] { 1, 2, 3, 4 }, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, _agentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, _humanDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, _recordDomain) }), _recordDomain, deterministicStateCodec: codec, limits: new KernelLimits(mailboxMutationCapacity: mutationCapacity, sourcePublicationPendingPerSource: perSourcePending, recoveryIndexPendingCapacity: pendingCapacity, recoveryIndexTerminalCapacity: terminalCapacity, recoveryIndexTerminalRetentionLogicalTime: terminalRetention, traceRingCapacity: traceCapacity, observationBudgetBytes: observationBudgetBytes, observationBudgetNodes: observationBudgetNodes, maxPinnedSnapshots: maxPinnedSnapshots, maxObservationFieldBytes: maxObservationFieldBytes, stateStoreMaxBlobBytes: stateStoreMaxBlobBytes, stateStoreMaxTotalBytes: stateStoreMaxTotalBytes, timelineRetentionEntries: timelineRetentionEntries, timelineRetentionBytes: timelineRetentionBytes));
         Runtime = new KernelRuntime(new RuntimeIncarnationId("incarnation-1"), options, logger ?? NullLogger<KernelRuntime>.Instance, coordinator);
 
         var visibleToAll = new ExposurePolicy(ImmutableArray.CreateRange(new[] { _agentDomain, _humanDomain, _recordDomain }));
 
-        Runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(_invoke, invokeSchema ?? ArgumentSchema.Empty, invokePrecondition, invokeProfile ?? _applied, invokePostcondition));
+        Runtime.Bootstrap.RegisterCapability(new CapabilityDescriptor(_invoke, invokeSchema ?? ArgumentSchema.Empty, invokePrecondition, invokeProfile ?? _applied, invokePostcondition));
 
         SaveNode = Runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("save"), NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Save"), Sensitivity.Standard) }), ImmutableArray.CreateRange(new[] { new CapabilityDeclaration(_invoke, initiallyAvailable: true) }), visibleToAll));
 
@@ -219,16 +219,16 @@ internal sealed class KernelFixture
         return observer;
     }
 
-    internal PumpReport Pump(int maxTurns = 64)
+    internal AdvanceReport Advance(int maxTurns = 64)
     {
-        return Runtime.Pump(new PumpBudget(maxTurns, deadline: long.MaxValue, new LogicalTime(LogicalNow), FramePhase.Update));
+        return Runtime.Advance(new AdvanceBudget(maxTurns, deadline: long.MaxValue, new LogicalTime(LogicalNow), FramePhase.Update));
     }
 
-    internal void PumpUntilIdle(int maxPumps = 16)
+    internal void AdvanceUntilIdle(int maxAdvances = 16)
     {
-        for (var i = 0; i < maxPumps; i++)
+        for (var i = 0; i < maxAdvances; i++)
         {
-            var report = Pump();
+            var report = Advance();
             if (!report.WorkRemaining)
             {
                 return;

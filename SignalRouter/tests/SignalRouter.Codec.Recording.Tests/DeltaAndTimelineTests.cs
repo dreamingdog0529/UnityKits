@@ -9,7 +9,7 @@ namespace UnityKits.SignalRouter.Codec.Recording.Tests;
 
 public sealed class DeltaAndTimelineTests
 {
-    private static readonly PredicateContractRef _probe = new(new PredicateContractId("probe"), new ContractVersion(1, 0));
+    private static readonly RecordedPredicateRef _probe = new(new RecordedPredicateId("probe"), new ContractVersion(1, 0));
 
     private static ContentId IdOf(byte[] payload)
     {

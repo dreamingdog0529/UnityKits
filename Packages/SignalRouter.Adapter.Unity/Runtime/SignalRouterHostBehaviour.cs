@@ -16,7 +16,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
         {
             if (_host != null)
             {
-                _host.PumpHost.DriveUpdatePhase();
+                _host.AdvanceHost.DriveUpdatePhase();
             }
         }
 
@@ -24,7 +24,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
         {
             if (_host != null)
             {
-                _host.PumpHost.DriveLateUpdatePhase();
+                _host.AdvanceHost.DriveLateUpdatePhase();
             }
         }
 

@@ -2,13 +2,13 @@ using System;
 
 namespace UnityKits.SignalRouter.Contracts
 {
-    public sealed class CapabilityContractDescriptor
+    public sealed class CapabilityDescriptor
     {
-        public CapabilityContractDescriptor(CapabilityContractRef contract, ArgumentSchema arguments, PredicateDefinition? precondition, CompletionProfileRef completionProfile, PredicateDefinition? postcondition = null)
+        public CapabilityDescriptor(CapabilityRef capability, ArgumentSchema arguments, PredicateDefinition? precondition, CompletionProfileRef completionProfile, PredicateDefinition? postcondition = null)
         {
-            if (contract.IsDefault)
+            if (capability.IsDefault)
             {
-                throw new ArgumentException("Descriptor requires a non-default contract reference.", nameof(contract));
+                throw new ArgumentException("Descriptor requires a non-default capability reference.", nameof(capability));
             }
 
             if (completionProfile.IsDefault)
@@ -16,14 +16,14 @@ namespace UnityKits.SignalRouter.Contracts
                 throw new ArgumentException("Descriptor requires a non-default completion profile.", nameof(completionProfile));
             }
 
-            Contract = contract;
+            Capability = capability;
             Arguments = arguments ?? throw new ArgumentNullException(nameof(arguments));
             Precondition = precondition;
             CompletionProfile = completionProfile;
             Postcondition = postcondition;
         }
 
-        public CapabilityContractRef Contract { get; }
+        public CapabilityRef Capability { get; }
 
         public ArgumentSchema Arguments { get; }
 

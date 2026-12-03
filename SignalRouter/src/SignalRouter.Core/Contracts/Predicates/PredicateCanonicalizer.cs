@@ -30,7 +30,7 @@ namespace UnityKits.SignalRouter.Contracts
             return new ArgumentDigest(Sha256Hex(builder.ToString()));
         }
 
-        public static SemanticFingerprint FingerprintOf(PredicateContractRef predicate, ArgumentDigest operands)
+        public static SemanticFingerprint FingerprintOf(RecordedPredicateRef predicate, ArgumentDigest operands)
         {
             if (predicate.IsDefault)
             {

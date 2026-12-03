@@ -5,25 +5,25 @@ using UnityKits.SignalRouter.Contracts;
 
 namespace UnityKits.SignalRouter.AdapterSdk.Tests;
 
-public sealed class PumpAndIngressTests
+public sealed class AdvanceAndIngressTests
 {
     [Test]
-    public void PumpBudgetRequiresTurnsAndAPhase()
+    public void AdvanceBudgetRequiresTurnsAndAPhase()
     {
-        var budget = new PumpBudget(8, deadline: 1000, new LogicalTime(50), FramePhase.Update);
+        var budget = new AdvanceBudget(8, deadline: 1000, new LogicalTime(50), FramePhase.Update);
         Assert.That(budget.MaxTurns, Is.EqualTo(8));
-        AssertEx.Throws<ArgumentOutOfRangeException>(() => _ = new PumpBudget(0, 1000, new LogicalTime(50), FramePhase.Update));
-        AssertEx.Throws<ArgumentException>(() => _ = new PumpBudget(8, 1000, new LogicalTime(50), default));
+        AssertEx.Throws<ArgumentOutOfRangeException>(() => _ = new AdvanceBudget(0, 1000, new LogicalTime(50), FramePhase.Update));
+        AssertEx.Throws<ArgumentException>(() => _ = new AdvanceBudget(8, 1000, new LogicalTime(50), default));
     }
 
     [Test]
-    public void PumpReportsRejectNegativeCountsAndDefaultAwaitedPhases()
+    public void AdvanceReportsRejectNegativeCountsAndDefaultAwaitedPhases()
     {
-        var report = new PumpReport(turnsExecuted: 3, workRemaining: true, controlQueueDepth: 1, sourcePublicationQueueDepth: 0, mutationQueueDepth: 2, awaitingAdapterCompletion: true, awaitingFramePhase: FramePhase.LateUpdate);
+        var report = new AdvanceReport(turnsExecuted: 3, workRemaining: true, controlQueueDepth: 1, sourcePublicationQueueDepth: 0, mutationQueueDepth: 2, awaitingAdapterCompletion: true, awaitingFramePhase: FramePhase.LateUpdate);
         Assert.That(report.AwaitingFramePhase, Is.EqualTo(FramePhase.LateUpdate));
 
-        AssertEx.Throws<ArgumentOutOfRangeException>(() => _ = new PumpReport(-1, false, 0, 0, 0, false, null));
-        AssertEx.Throws<ArgumentException>(() => _ = new PumpReport(0, false, 0, 0, 0, false, default(FramePhase)));
+        AssertEx.Throws<ArgumentOutOfRangeException>(() => _ = new AdvanceReport(-1, false, 0, 0, 0, false, null));
+        AssertEx.Throws<ArgumentException>(() => _ = new AdvanceReport(0, false, 0, 0, 0, false, default(FramePhase)));
     }
 
     [Test]

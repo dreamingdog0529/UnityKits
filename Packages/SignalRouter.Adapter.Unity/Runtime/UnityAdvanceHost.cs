@@ -4,18 +4,18 @@ using UnityKits.SignalRouter.AdapterSdk;
 
 namespace UnityKits.SignalRouter.Adapter.Unity
 {
-    public sealed class UnityPumpHost : IPumpHost
+    public sealed class UnityAdvanceHost : IAdvanceHost
     {
         private const int TurnsPerPhase = 64;
 
         private readonly IMonotonicClock _clock;
         private readonly IUnityEffectFrameHooks _hooks;
         private readonly int _pumpDeadlineMilliseconds;
-        private IPumpable _kernel;
+        private IAdvanceable _kernel;
         private long _logicalNow;
         private bool _frameOpen;
 
-        public UnityPumpHost(IMonotonicClock clock, IUnityEffectFrameHooks hooks = null, int pumpDeadlineMilliseconds = 4)
+        public UnityAdvanceHost(IMonotonicClock clock, IUnityEffectFrameHooks hooks = null, int pumpDeadlineMilliseconds = 4)
         {
             this._clock = clock ?? throw new ArgumentNullException(nameof(clock));
             this._hooks = hooks;
@@ -34,7 +34,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
         public bool FrameOpen => _frameOpen;
 
         [SuppressMessage("Naming", "CA1725", Justification = "引数名は具象クラスの公開 API の一部（名前付き引数と ArgumentNullException.ParamName）であり、互換を保つためインターフェース側の名前には合わせない。")]
-        public void Attach(IPumpable pumpable) => _kernel = pumpable ?? throw new ArgumentNullException(nameof(pumpable));
+        public void Attach(IAdvanceable pumpable) => _kernel = pumpable ?? throw new ArgumentNullException(nameof(pumpable));
 
         public void Detach() => _kernel = null;
 
@@ -59,7 +59,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
                 _hooks.OnFrameBegin();
             }
 
-            PumpPhase(FramePhase.Update);
+            AdvancePhase(FramePhase.Update);
         }
 
         public void DriveLateUpdatePhase()
@@ -69,15 +69,15 @@ namespace UnityKits.SignalRouter.Adapter.Unity
                 throw new InvalidOperationException("No frame is open; drive the Update phase before the LateUpdate phase.");
             }
 
-            PumpPhase(FramePhase.LateUpdate);
+            AdvancePhase(FramePhase.LateUpdate);
             _frameOpen = false;
         }
 
-        private void PumpPhase(FramePhase phase)
+        private void AdvancePhase(FramePhase phase)
         {
             var pumpable = _kernel ?? throw new InvalidOperationException("The pump host is not attached.");
             var deadline = _clock.Now + UnityMonotonicClock.MillisecondsToTicks(_pumpDeadlineMilliseconds);
-            var report = pumpable.Pump(new PumpBudget(TurnsPerPhase, deadline, new LogicalTime(_logicalNow), phase));
+            var report = pumpable.Advance(new AdvanceBudget(TurnsPerPhase, deadline, new LogicalTime(_logicalNow), phase));
             LastFrameHadWork |= report.WorkRemaining || report.AwaitingAdapterCompletion;
 
             if (_hooks != null)

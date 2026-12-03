@@ -182,7 +182,7 @@ public sealed class ReaderSemanticsTests
     [Test]
     public void TheSharedSourceNamespaceExposesNoPublicTypes()
     {
-        foreach (var assembly in new[] { typeof(ArtifactReader).Assembly, typeof(UnityKits.SignalRouter.Codec.CanonicalState.CanonicalStateCodec).Assembly })
+        foreach (var assembly in new[] { typeof(ArtifactReader).Assembly, typeof(UnityKits.SignalRouter.Codec.CanonicalState.DeterministicStateCodec).Assembly })
         {
             var leaked = assembly.GetExportedTypes().Where(type => type.Namespace == "UnityKits.SignalRouter.Codec.Shared").Select(type => type.FullName).ToArray();
             Assert.That(leaked, Is.Empty, assembly.GetName().Name);

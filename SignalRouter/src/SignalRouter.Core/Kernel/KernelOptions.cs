@@ -44,10 +44,10 @@ namespace UnityKits.SignalRouter.Kernel
     {
         private readonly Dictionary<string, SecurityDomainId> _domainsByKind;
 
-        public KernelOptions(IMonotonicClock monotonicClock, byte[] redactionKey, ImmutableArray<PrincipalDomainBinding> principalDomains, SecurityDomainId recordDomain, ICanonicalStateCodec? canonicalStateCodec = null)
-            : this(monotonicClock, redactionKey, principalDomains, recordDomain, canonicalStateCodec, KernelLimits.Default) { }
+        public KernelOptions(IMonotonicClock monotonicClock, byte[] redactionKey, ImmutableArray<PrincipalDomainBinding> principalDomains, SecurityDomainId recordDomain, IDeterministicStateCodec? deterministicStateCodec = null)
+            : this(monotonicClock, redactionKey, principalDomains, recordDomain, deterministicStateCodec, KernelLimits.Default) { }
 
-        internal KernelOptions(IMonotonicClock monotonicClock, byte[] redactionKey, ImmutableArray<PrincipalDomainBinding> principalDomains, SecurityDomainId recordDomain, ICanonicalStateCodec? canonicalStateCodec, KernelLimits limits)
+        internal KernelOptions(IMonotonicClock monotonicClock, byte[] redactionKey, ImmutableArray<PrincipalDomainBinding> principalDomains, SecurityDomainId recordDomain, IDeterministicStateCodec? deterministicStateCodec, KernelLimits limits)
         {
             MonotonicClock = monotonicClock ?? throw new ArgumentNullException(nameof(monotonicClock));
             if (redactionKey == null || redactionKey.Length == 0)
@@ -82,7 +82,7 @@ namespace UnityKits.SignalRouter.Kernel
 
             RecordDomain = recordDomain;
             Limits = limits ?? throw new ArgumentNullException(nameof(limits));
-            CanonicalStateCodec = canonicalStateCodec;
+            DeterministicStateCodec = deterministicStateCodec;
         }
 
         public IMonotonicClock MonotonicClock { get; }
@@ -93,7 +93,7 @@ namespace UnityKits.SignalRouter.Kernel
 
         internal KernelLimits Limits { get; }
 
-        public ICanonicalStateCodec? CanonicalStateCodec { get; }
+        public IDeterministicStateCodec? DeterministicStateCodec { get; }
 
         public bool TryResolveDomain(Principal principal, out SecurityDomainId domain)
         {

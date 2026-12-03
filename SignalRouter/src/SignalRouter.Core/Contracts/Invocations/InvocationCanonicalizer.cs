@@ -35,7 +35,7 @@ namespace UnityKits.SignalRouter.Contracts
         private const char FieldSeparator = '\u001f';
         private const char RecordSeparator = '\u001e';
 
-        public static CanonicalInvocation Canonicalize(CapabilityContractRef contract, ResolvedTarget target, InvocationPayload payload, ArgumentSchema schema, byte[] redactionKey)
+        public static CanonicalInvocation Canonicalize(CapabilityRef contract, ResolvedTarget target, InvocationPayload payload, ArgumentSchema schema, byte[] redactionKey)
         {
             if (contract.IsDefault)
             {
@@ -91,7 +91,7 @@ namespace UnityKits.SignalRouter.Contracts
             return new CanonicalInvocation(fingerprint, argumentDigest);
         }
 
-        public static RecordedArguments Project(CapabilityContractRef contract, InvocationPayload payload, ArgumentSchema schema, byte[] redactionKey)
+        public static RecordedArguments Project(CapabilityRef contract, InvocationPayload payload, ArgumentSchema schema, byte[] redactionKey)
         {
             if (contract.IsDefault)
             {

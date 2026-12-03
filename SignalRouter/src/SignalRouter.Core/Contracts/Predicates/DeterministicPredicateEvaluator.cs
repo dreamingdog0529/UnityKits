@@ -17,7 +17,7 @@ namespace UnityKits.SignalRouter.Contracts
         public ImmutableArray<ClauseEvaluation> Clauses { get; }
     }
 
-    public static class PredicateEvaluator
+    public static class DeterministicPredicateEvaluator
     {
         public static OutcomeReason EvaluationBudgetExceeded => new OutcomeReason("EvaluationBudgetExceeded");
 

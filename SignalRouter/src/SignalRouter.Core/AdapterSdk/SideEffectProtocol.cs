@@ -4,9 +4,9 @@ using UnityKits.SignalRouter.Contracts;
 
 namespace UnityKits.SignalRouter.AdapterSdk
 {
-    public readonly struct EffectPermitToken : IEquatable<EffectPermitToken>
+    public readonly struct SideEffectPermitToken : IEquatable<SideEffectPermitToken>
     {
-        public EffectPermitToken(RequestId request, RuntimeIncarnationId incarnation, ulong nonce)
+        public SideEffectPermitToken(RequestId request, RuntimeIncarnationId incarnation, ulong nonce)
         {
             if (request.IsDefault)
             {
@@ -31,9 +31,9 @@ namespace UnityKits.SignalRouter.AdapterSdk
 
         public bool IsDefault => Request.IsDefault;
 
-        public bool Equals(EffectPermitToken other) => Request.Equals(other.Request) && Incarnation.Equals(other.Incarnation) && Nonce == other.Nonce;
+        public bool Equals(SideEffectPermitToken other) => Request.Equals(other.Request) && Incarnation.Equals(other.Incarnation) && Nonce == other.Nonce;
 
-        public override bool Equals(object? obj) => obj is EffectPermitToken other && Equals(other);
+        public override bool Equals(object? obj) => obj is SideEffectPermitToken other && Equals(other);
 
         public override int GetHashCode()
         {
@@ -44,14 +44,14 @@ namespace UnityKits.SignalRouter.AdapterSdk
 
         public override string ToString() => IsDefault ? "(default)" : $"permit:{Request}#{Nonce}";
 
-        public static bool operator ==(EffectPermitToken left, EffectPermitToken right) => left.Equals(right);
+        public static bool operator ==(SideEffectPermitToken left, SideEffectPermitToken right) => left.Equals(right);
 
-        public static bool operator !=(EffectPermitToken left, EffectPermitToken right) => !left.Equals(right);
+        public static bool operator !=(SideEffectPermitToken left, SideEffectPermitToken right) => !left.Equals(right);
     }
 
-    public sealed class EffectRequest
+    public sealed class SideEffectRequest
     {
-        public EffectRequest(CapabilityInvocation invocation, InvocationPayload payload, NodeRef target, EffectPermitToken permit, CompletionProfileRef profile)
+        public SideEffectRequest(CapabilityInvocation invocation, InvocationPayload payload, NodeRef target, SideEffectPermitToken permit, CompletionProfileRef profile)
         {
             if (target.IsDefault)
             {
@@ -81,65 +81,65 @@ namespace UnityKits.SignalRouter.AdapterSdk
 
         public NodeRef Target { get; }
 
-        public EffectPermitToken Permit { get; }
+        public SideEffectPermitToken Permit { get; }
 
         public CompletionProfileRef Profile { get; }
     }
 
-    public readonly struct EffectAdoption : IEquatable<EffectAdoption>
+    public readonly struct SideEffectAdoption : IEquatable<SideEffectAdoption>
     {
         private readonly OutcomeReason _refusal;
 
-        private EffectAdoption(bool adopted, OutcomeReason refusal)
+        private SideEffectAdoption(bool adopted, OutcomeReason refusal)
         {
             IsAdopted = adopted;
             this._refusal = refusal;
         }
 
-        public static EffectAdoption Adopted => new EffectAdoption(true, default);
+        public static SideEffectAdoption Adopted => new SideEffectAdoption(true, default);
 
-        public static EffectAdoption Refused(OutcomeReason code)
+        public static SideEffectAdoption Refused(OutcomeReason code)
         {
             if (code.IsDefault)
             {
                 throw new ArgumentException("A refusal requires a stable fault code.", nameof(code));
             }
 
-            return new EffectAdoption(false, code);
+            return new SideEffectAdoption(false, code);
         }
 
         public bool IsAdopted { get; }
 
         public OutcomeReason RefusalCode => !IsAdopted && !_refusal.IsDefault ? _refusal : throw new InvalidOperationException("Only a refusal carries a fault code.");
 
-        public bool Equals(EffectAdoption other) => IsAdopted == other.IsAdopted && _refusal.Equals(other._refusal);
+        public bool Equals(SideEffectAdoption other) => IsAdopted == other.IsAdopted && _refusal.Equals(other._refusal);
 
-        public override bool Equals(object? obj) => obj is EffectAdoption other && Equals(other);
+        public override bool Equals(object? obj) => obj is SideEffectAdoption other && Equals(other);
 
         public override int GetHashCode() => ((IsAdopted ? 1 : 0) * 397) ^ _refusal.GetHashCode();
 
         public override string ToString() => IsAdopted ? "Adopted" : $"Refused({_refusal})";
 
-        public static bool operator ==(EffectAdoption left, EffectAdoption right) => left.Equals(right);
+        public static bool operator ==(SideEffectAdoption left, SideEffectAdoption right) => left.Equals(right);
 
-        public static bool operator !=(EffectAdoption left, EffectAdoption right) => !left.Equals(right);
+        public static bool operator !=(SideEffectAdoption left, SideEffectAdoption right) => !left.Equals(right);
     }
 
-    public enum EffectResolutionKind
+    public enum SideEffectResolutionKind
     {
         Succeeded,
         Faulted,
         Cancelled,
     }
 
-    public sealed class EffectResolution
+    public sealed class SideEffectResolution
     {
         private readonly CompletionEvidence? _evidence;
         private readonly OutcomeReason _faultCode;
         private readonly CancellationPhase _cancellationPhase;
         private readonly string? _cancellationDisposition;
 
-        private EffectResolution(EffectResolutionKind kind, CompletionEvidence? evidence, OutcomeReason faultCode, CancellationPhase cancellationPhase, string? cancellationDisposition)
+        private SideEffectResolution(SideEffectResolutionKind kind, CompletionEvidence? evidence, OutcomeReason faultCode, CancellationPhase cancellationPhase, string? cancellationDisposition)
         {
             Kind = kind;
             this._evidence = evidence;
@@ -148,50 +148,50 @@ namespace UnityKits.SignalRouter.AdapterSdk
             this._cancellationDisposition = cancellationDisposition;
         }
 
-        public static EffectResolution Succeeded(CompletionEvidence evidence)
+        public static SideEffectResolution Succeeded(CompletionEvidence evidence)
         {
             if (evidence == null)
             {
                 throw new ArgumentNullException(nameof(evidence));
             }
 
-            return new EffectResolution(EffectResolutionKind.Succeeded, evidence, default, default, null);
+            return new SideEffectResolution(SideEffectResolutionKind.Succeeded, evidence, default, default, null);
         }
 
-        public static EffectResolution Faulted(OutcomeReason code)
+        public static SideEffectResolution Faulted(OutcomeReason code)
         {
             if (code.IsDefault)
             {
                 throw new ArgumentException("A fault requires a stable code.", nameof(code));
             }
 
-            return new EffectResolution(EffectResolutionKind.Faulted, null, code, default, null);
+            return new SideEffectResolution(SideEffectResolutionKind.Faulted, null, code, default, null);
         }
 
-        public static EffectResolution Cancelled(CancellationPhase phase, string disposition)
+        public static SideEffectResolution Cancelled(CancellationPhase phase, string disposition)
         {
             if (phase == CancellationPhase.BeforeEffect)
             {
                 throw new ArgumentException("An adopted effect cannot cancel BeforeEffect; pre-permit cancellation never reaches the executor.", nameof(phase));
             }
 
-            return new EffectResolution(EffectResolutionKind.Cancelled, null, default, phase, ContractGrammar.ValidateCode(disposition, nameof(disposition)));
+            return new SideEffectResolution(SideEffectResolutionKind.Cancelled, null, default, phase, ContractGrammar.ValidateCode(disposition, nameof(disposition)));
         }
 
-        public EffectResolutionKind Kind { get; }
+        public SideEffectResolutionKind Kind { get; }
 
-        public CompletionEvidence CompletionEvidence => Kind == EffectResolutionKind.Succeeded ? _evidence! : throw new InvalidOperationException("Only a success carries completion evidence.");
+        public CompletionEvidence CompletionEvidence => Kind == SideEffectResolutionKind.Succeeded ? _evidence! : throw new InvalidOperationException("Only a success carries completion evidence.");
 
-        public OutcomeReason FaultCode => Kind == EffectResolutionKind.Faulted ? _faultCode : throw new InvalidOperationException("Only a fault carries a fault code.");
+        public OutcomeReason FaultCode => Kind == SideEffectResolutionKind.Faulted ? _faultCode : throw new InvalidOperationException("Only a fault carries a fault code.");
 
-        public CancellationPhase CancellationPhase => Kind == EffectResolutionKind.Cancelled ? _cancellationPhase : throw new InvalidOperationException("Only a cancellation carries a phase.");
+        public CancellationPhase CancellationPhase => Kind == SideEffectResolutionKind.Cancelled ? _cancellationPhase : throw new InvalidOperationException("Only a cancellation carries a phase.");
 
-        public string CancellationDisposition => Kind == EffectResolutionKind.Cancelled ? _cancellationDisposition! : throw new InvalidOperationException("Only a cancellation carries a disposition.");
+        public string CancellationDisposition => Kind == SideEffectResolutionKind.Cancelled ? _cancellationDisposition! : throw new InvalidOperationException("Only a cancellation carries a disposition.");
     }
 
     public sealed class ContinuationRequest
     {
-        public ContinuationRequest(CapabilityContractRef capability, TargetReference target, InvocationPayload payload)
+        public ContinuationRequest(CapabilityRef capability, TargetReference target, InvocationPayload payload)
         {
             if (capability.IsDefault)
             {
@@ -208,16 +208,16 @@ namespace UnityKits.SignalRouter.AdapterSdk
             Payload = payload ?? throw new ArgumentNullException(nameof(payload));
         }
 
-        public CapabilityContractRef Capability { get; }
+        public CapabilityRef Capability { get; }
 
         public TargetReference Target { get; }
 
         public InvocationPayload Payload { get; }
     }
 
-    public sealed class EffectCompletion
+    public sealed class SideEffectCompletion
     {
-        public EffectCompletion(EffectPermitToken permit, EffectResolution resolution, ImmutableArray<ContinuationRequest>? continuations = null)
+        public SideEffectCompletion(SideEffectPermitToken permit, SideEffectResolution resolution, ImmutableArray<ContinuationRequest>? continuations = null)
         {
             if (permit.IsDefault)
             {
@@ -229,9 +229,9 @@ namespace UnityKits.SignalRouter.AdapterSdk
             Continuations = continuations ?? ImmutableArray<ContinuationRequest>.Empty;
         }
 
-        public EffectPermitToken Permit { get; }
+        public SideEffectPermitToken Permit { get; }
 
-        public EffectResolution Resolution { get; }
+        public SideEffectResolution Resolution { get; }
 
         public ImmutableArray<ContinuationRequest> Continuations { get; }
     }

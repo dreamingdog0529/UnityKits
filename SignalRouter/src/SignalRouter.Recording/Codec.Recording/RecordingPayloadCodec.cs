@@ -133,7 +133,7 @@ namespace UnityKits.SignalRouter.Codec.Recording
                 case TimelineRecordKinds.WaitPoll:
                 {
                     var operation = new OperationId(reader.ReadString());
-                    var predicate = new PredicateContractRef(new PredicateContractId(reader.ReadString()), ReadVersion(reader));
+                    var predicate = new RecordedPredicateRef(new RecordedPredicateId(reader.ReadString()), ReadVersion(reader));
                     var revision = new SourceRevision(unchecked((ulong)reader.ReadInt64()));
                     return TimelineRecord.WaitPoll(operation, predicate, revision);
                 }
@@ -402,10 +402,10 @@ namespace UnityKits.SignalRouter.Codec.Recording
                         WriteContract(ref writer, binding.Contract.Id.Value, binding.Contract.Version);
                     }
 
-                    writer.WriteVaruint(opened.PredicateContracts.Length);
-                    for (var i = 0; i < opened.PredicateContracts.Length; i++)
+                    writer.WriteVaruint(opened.RecordedPredicates.Length);
+                    for (var i = 0; i < opened.RecordedPredicates.Length; i++)
                     {
-                        WriteContract(ref writer, opened.PredicateContracts[i].Id.Value, opened.PredicateContracts[i].Version);
+                        WriteContract(ref writer, opened.RecordedPredicates[i].Id.Value, opened.RecordedPredicates[i].Version);
                     }
 
                     writer.WriteString(opened.Incarnation.Value);
@@ -416,7 +416,7 @@ namespace UnityKits.SignalRouter.Codec.Recording
                     writer.WriteString(admission.RequestId.Value);
                     writer.WriteInt64(unchecked((long)admission.LogicalOrder.Value));
                     writer.WriteString(admission.Fingerprint.Value);
-                    WriteContract(ref writer, admission.Invocation.Contract.Id.Value, admission.Invocation.Contract.Version);
+                    WriteContract(ref writer, admission.Invocation.Capability.Id.Value, admission.Invocation.Capability.Version);
                     WriteTarget(ref writer, admission.Invocation.Target);
                     writer.WriteString(admission.Invocation.Arguments.Value);
                     WriteRecordedArguments(ref writer, admission.Arguments);
@@ -528,8 +528,8 @@ namespace UnityKits.SignalRouter.Codec.Recording
                     break;
 
                 case EvidenceCut closed when closed.Kind == EvidenceCutKind.RecordingClosed:
-                    writer.WriteBool(closed.Reason.IsCompleted);
-                    if (!closed.Reason.IsCompleted)
+                    writer.WriteBool(closed.Reason.IsFulld);
+                    if (!closed.Reason.IsFulld)
                     {
                         writer.WriteString(closed.Reason.Reason.Value);
                     }
@@ -603,7 +603,7 @@ namespace UnityKits.SignalRouter.Codec.Recording
                     var completions = new CompletionBinding[completionCount];
                     for (var i = 0; i < completionCount; i++)
                     {
-                        completions[i] = new CompletionBinding(new CapabilityContractRef(new CapabilityContractId(reader.ReadString()), ReadVersion(reader)), new CompletionProfileRef(new CompletionProfileId(reader.ReadString()), ReadVersion(reader)));
+                        completions[i] = new CompletionBinding(new CapabilityRef(new CapabilityId(reader.ReadString()), ReadVersion(reader)), new CompletionProfileRef(new CompletionProfileId(reader.ReadString()), ReadVersion(reader)));
                     }
 
                     var sourceCount = reader.ReadCount(3);
@@ -614,10 +614,10 @@ namespace UnityKits.SignalRouter.Codec.Recording
                     }
 
                     var predicateCount = reader.ReadCount(3);
-                    var predicates = new PredicateContractRef[predicateCount];
+                    var predicates = new RecordedPredicateRef[predicateCount];
                     for (var i = 0; i < predicateCount; i++)
                     {
-                        predicates[i] = new PredicateContractRef(new PredicateContractId(reader.ReadString()), ReadVersion(reader));
+                        predicates[i] = new RecordedPredicateRef(new RecordedPredicateId(reader.ReadString()), ReadVersion(reader));
                     }
 
                     return EvidenceCut.RecordingOpened(sequence, profile, view, redaction, ImmutableArray.CreateRange(completions), ImmutableArray.CreateRange(sources), ImmutableArray.CreateRange(predicates), new RuntimeIncarnationId(reader.ReadString()), ReadContentId(reader));
@@ -628,7 +628,7 @@ namespace UnityKits.SignalRouter.Codec.Recording
                     var request = new RequestId(reader.ReadString());
                     var order = new LogicalOrder(unchecked((ulong)reader.ReadInt64()));
                     var fingerprint = new SemanticFingerprint(reader.ReadString());
-                    var contract = new CapabilityContractRef(new CapabilityContractId(reader.ReadString()), ReadVersion(reader));
+                    var contract = new CapabilityRef(new CapabilityId(reader.ReadString()), ReadVersion(reader));
                     var target = ReadTarget(reader);
                     var digest = new ArgumentDigest(reader.ReadString());
                     var recorded = ReadRecordedArguments(reader);
@@ -725,7 +725,7 @@ namespace UnityKits.SignalRouter.Codec.Recording
                 }
 
                 case "PredicateArmed":
-                    return EvidenceCut.PredicateArmed(sequence, new OperationId(reader.ReadString()), new PredicateContractRef(new PredicateContractId(reader.ReadString()), ReadVersion(reader)), new ArgumentDigest(reader.ReadString()), new SemanticFingerprint(reader.ReadString()), new ViewContractRef(new ViewContractId(reader.ReadString()), ReadVersion(reader)), reader.ReadString(), ReadCausality(reader), new ViewSequence(unchecked((ulong)reader.ReadInt64())));
+                    return EvidenceCut.PredicateArmed(sequence, new OperationId(reader.ReadString()), new RecordedPredicateRef(new RecordedPredicateId(reader.ReadString()), ReadVersion(reader)), new ArgumentDigest(reader.ReadString()), new SemanticFingerprint(reader.ReadString()), new ViewContractRef(new ViewContractId(reader.ReadString()), ReadVersion(reader)), reader.ReadString(), ReadCausality(reader), new ViewSequence(unchecked((ulong)reader.ReadInt64())));
 
                 case "PredicateResolved":
                 {
@@ -761,7 +761,7 @@ namespace UnityKits.SignalRouter.Codec.Recording
                     var domain = new SecurityDomainId(reader.ReadString());
                     var snapshot = ReadContentId(reader);
                     var complete = reader.ReadBool();
-                    var predicate = new PredicateContractRef(new PredicateContractId(reader.ReadString()), ReadVersion(reader));
+                    var predicate = new RecordedPredicateRef(new RecordedPredicateId(reader.ReadString()), ReadVersion(reader));
                     var operands = new ArgumentDigest(reader.ReadString());
                     var clauseCount = reader.ReadCount(3);
                     var clauses = new ClauseEvaluation[clauseCount];

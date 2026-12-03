@@ -5,7 +5,7 @@ using UnityKits.SignalRouter.Contracts;
 
 namespace UnityKits.SignalRouter.Kernel.Tests;
 
-public sealed class PumpGatingAndLifecycleTests
+public sealed class AdvanceGatingAndLifecycleTests
 {
     private static CompletionEvidence Applied() => new(KernelFixture._applied, CompletionEvidenceKind.Applied, default);
 
@@ -16,12 +16,12 @@ public sealed class PumpGatingAndLifecycleTests
         fixture.Submit("r1");
         fixture.Submit("r2");
 
-        var report = fixture.Pump(maxTurns: 1);
+        var report = fixture.Advance(maxTurns: 1);
         Assert.That(report.TurnsExecuted, Is.EqualTo(1));
         Assert.That(report.WorkRemaining, Is.True);
 
-        fixture.PumpUntilIdle();
-        var idle = fixture.Pump();
+        fixture.AdvanceUntilIdle();
+        var idle = fixture.Advance();
         Assert.That(idle.TurnsExecuted, Is.Zero);
         Assert.That(idle.WorkRemaining, Is.False);
         Assert.That(idle.AwaitingAdapterCompletion, Is.True, "the adopted effect has not completed");
@@ -34,7 +34,7 @@ public sealed class PumpGatingAndLifecycleTests
         fixture.Submit("r1");
 
         fixture.Clock._value = 500;
-        var report = fixture.Runtime.Pump(new PumpBudget(64, deadline: 500, new LogicalTime(fixture.LogicalNow), FramePhase.Update));
+        var report = fixture.Runtime.Advance(new AdvanceBudget(64, deadline: 500, new LogicalTime(fixture.LogicalNow), FramePhase.Update));
         Assert.That(report.TurnsExecuted, Is.Zero, "the deadline had already passed");
         Assert.That(report.WorkRemaining, Is.True);
     }
@@ -44,18 +44,18 @@ public sealed class PumpGatingAndLifecycleTests
     {
         var fixture = new KernelFixture();
         fixture.Clock._value = 100;
-        fixture.Pump();
+        fixture.Advance();
         fixture.Clock._value = 50;
-        AssertEx.Throws<KernelFaultException>(() => fixture.Pump());
+        AssertEx.Throws<KernelFaultException>(() => fixture.Advance());
     }
 
     [Test]
-    public void ConcurrentPumpingIsAKernelFault()
+    public void ConcurrentAdvancingIsAKernelFault()
     {
         var fixture = new KernelFixture();
-        fixture.Executor.OnExecute = _ => AssertEx.Throws<KernelFaultException>(() => fixture.Pump());
+        fixture.Executor.OnExecute = _ => AssertEx.Throws<KernelFaultException>(() => fixture.Advance());
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Executor.Requests, Has.Count.EqualTo(1));
     }
 
@@ -64,39 +64,39 @@ public sealed class PumpGatingAndLifecycleTests
     {
         var fixture = new KernelFixture();
         fixture.Runtime.Control.AcquireExclusiveControl(KernelFixture._agentDomain);
-        fixture.Pump();
+        fixture.Advance();
 
         var human = fixture.Submit("h1", principal: KernelFixture._human, provenance: Provenance.HumanDirected);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(human.Rejected.Single().Reason, Is.EqualTo(new OutcomeReason("AdmissionGated")));
         Assert.That(fixture.TraceKinds(), Has.Some.StartsWith("HumanIntentBlocked"));
 
         var owner = fixture.Submit("a1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(owner.Accepted, Has.Count.EqualTo(1));
         Assert.That(fixture.Query("a1").Kind, Is.EqualTo(QueryAnswerKind.Pending));
 
         fixture.Runtime.Control.ReleaseExclusiveControl();
-        fixture.Pump();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
-        fixture.PumpUntilIdle();
+        fixture.Advance();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
+        fixture.AdvanceUntilIdle();
         var humanRetry = fixture.Submit("h2", principal: KernelFixture._human, provenance: Provenance.HumanDirected);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(humanRetry.Accepted, Has.Count.EqualTo(1));
     }
 
     [Test]
-    public void TerminalsExpireOnlyByRetentionAtPumpBoundaries()
+    public void TerminalsExpireOnlyByRetentionAtAdvanceBoundaries()
     {
         var fixture = new KernelFixture(terminalRetention: 50);
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.Terminal));
 
         fixture.LogicalNow += 100;
-        fixture.Pump();
+        fixture.Advance();
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown));
     }
 
@@ -105,25 +105,25 @@ public sealed class PumpGatingAndLifecycleTests
     {
         var fixture = new KernelFixture();
         fixture.Submit("r1");
-        fixture.Pump(maxTurns: 1);
+        fixture.Advance(maxTurns: 1);
 
         Assert.That(fixture.Query("r1", KernelFixture._agent).Kind, Is.EqualTo(QueryAnswerKind.Pending));
         Assert.That(fixture.Query("r1", KernelFixture._human).Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown), "an unauthorized RequestId answers exactly as an unknown id");
     }
 
     [Test]
-    public void PumpReportStaysTruthfulWhenALaneIsAdapterBlocked()
+    public void AdvanceReportStaysTruthfulWhenALaneIsAdapterBlocked()
     {
         var fixture = new KernelFixture();
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Executor.Requests, Has.Count.EqualTo(1), "r1 is adopted and awaiting the adapter's completion");
 
         fixture.Submit("r2");
-        fixture.Pump();
+        fixture.Advance();
         Assert.That(fixture.Query("r2").Kind, Is.EqualTo(QueryAnswerKind.Pending), "r2 was admitted and is queued behind the blocked lane");
 
-        var report = fixture.Pump();
+        var report = fixture.Advance();
         Assert.That(report.TurnsExecuted, Is.Zero, "the blocked lane executes nothing");
         Assert.That(report.AwaitingAdapterCompletion, Is.True);
         Assert.That(report.WorkRemaining, Is.False, "queued mutation work behind an adapter-blocked lane is not processable, and the report must not claim otherwise");
@@ -134,7 +134,7 @@ public sealed class PumpGatingAndLifecycleTests
     {
         var fixture = new KernelFixture();
         fixture.Submit("r1");
-        fixture.Pump(maxTurns: 1);
+        fixture.Advance(maxTurns: 1);
 
         var unknownForAgent = fixture.Query("never-existed", KernelFixture._agent);
         var unauthorized = fixture.Query("r1", KernelFixture._human);
@@ -152,7 +152,7 @@ public sealed class PumpGatingAndLifecycleTests
         for (var i = 0; i < 8; i++)
         {
             fixture.PublishInventory(i);
-            fixture.Pump();
+            fixture.Advance();
         }
 
         Assert.That(fixture.Runtime.Trace.TotalDropped, Is.GreaterThan(0));
@@ -166,22 +166,22 @@ public sealed class PumpGatingAndLifecycleTests
         fixture.Submit("r1");
         var waitObserver = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeoutAtLogicalTime: 1000, waitObserver);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         var oldPermit = fixture.Executor.Requests.Single().Permit;
         var staleSink = fixture.Executor.Sink; // 切り離されたアダプターが、古い参照を持ち続けているケースです
 
         fixture.Runtime.Control.TearDownIncarnation();
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown));
         Assert.That(waitObserver.Resolutions.Single().Resolution, Is.EqualTo(PredicateResolution.Cancelled));
 
         var late = fixture.Submit("r2");
-        fixture.Pump();
+        fixture.Advance();
         Assert.That(late.Rejected.Single().Reason, Is.EqualTo(OutcomeReason.IncarnationMismatch));
 
-        staleSink.ReportCompletion(new EffectCompletion(oldPermit, EffectResolution.Succeeded(Applied())));
-        fixture.Pump();
+        staleSink.ReportCompletion(new SideEffectCompletion(oldPermit, SideEffectResolution.Succeeded(Applied())));
+        fixture.Advance();
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown));
     }
 }

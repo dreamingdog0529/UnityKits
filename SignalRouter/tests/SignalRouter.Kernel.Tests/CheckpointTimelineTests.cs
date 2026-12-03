@@ -19,16 +19,16 @@ public sealed class CheckpointTimelineTests
     {
         var fixture = new KernelFixture();
         fixture.PublishInventory(1);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder), Is.Empty);
     }
 
     [Test]
     public void TimelineReadingIsPrincipalBoundDefaultDeny()
     {
-        var fixture = new KernelFixture(codec: new TestCanonicalStateCodec());
+        var fixture = new KernelFixture(codec: new TestDeterministicStateCodec());
         fixture.PublishInventory(1);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder), Is.Not.Empty);
         Assert.That(fixture.Runtime.Timeline.Snapshot(KernelFixture._agent), Is.Empty, "record-view ContentIds never reach an agent-domain reader");
@@ -38,21 +38,21 @@ public sealed class CheckpointTimelineTests
     [Test]
     public void RevisionAdvancesProduceCheckpointsWithCausationMetadata()
     {
-        var fixture = new KernelFixture(codec: new TestCanonicalStateCodec());
+        var fixture = new KernelFixture(codec: new TestDeterministicStateCodec());
         fixture.Executor.OnExecute = _ => fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.AdvanceUntilIdle();
 
         var afterEffect = fixture.Runtime.Timeline.Snapshot(_recorder);
         Assert.That(afterEffect, Is.Not.Empty);
         Assert.That(afterEffect[^1].CausingOrder, Is.EqualTo(new LogicalOrder(1)), "the entry at the terminal's watermark cites the interaction's order");
 
         fixture.PublishInventory(5);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         var afterPublication = fixture.Runtime.Timeline.Snapshot(_recorder);
         Assert.That(afterPublication[^1].CausingOrder, Is.Null);
         Assert.That(afterPublication[^1].Revision.Value, Is.GreaterThan(afterEffect[^1].Revision.Value));
@@ -60,31 +60,31 @@ public sealed class CheckpointTimelineTests
     }
 
     [Test]
-    public void ABudgetStarvedPumpRecordsAGapAndTheNextCheckpointResyncs()
+    public void ABudgetStarvedAdvanceRecordsAGapAndTheNextCheckpointResyncs()
     {
         var view = new ViewContractRef(new ViewContractId("agent-standard"), new ContractVersion(1, 0));
-        var fixture = new KernelFixture(codec: new TestCanonicalStateCodec(), observationBudgetNodes: 1, start: false);
+        var fixture = new KernelFixture(codec: new TestDeterministicStateCodec(), observationBudgetNodes: 1, start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(view, ViewFamily.Agent, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         fixture.Runtime.Start(fixture.Executor);
         fixture.PublishInventory(1);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         var baseline = fixture.Runtime.Timeline.Snapshot(_recorder).Length;
 
         var observer = new RecordingSnapshotObserver();
         fixture.Runtime.Control.RequestSnapshot(view, KernelFixture._agent, "root", observer);
         fixture.PublishInventory(2);
-        fixture.Pump();
+        fixture.Advance();
         Assert.That(observer.Pinned, Has.Count.EqualTo(1), "the snapshot consumed the pump budget");
         Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder).Length, Is.EqualTo(baseline), "no checkpoint could be retained this pump — the advance is a gap");
 
         fixture.PublishInventory(3);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         var entries = fixture.Runtime.Timeline.Snapshot(_recorder);
         Assert.That(entries.Length, Is.GreaterThan(baseline));
         Assert.That(entries[^1].AfterGap, Is.True, "the resynchronizing checkpoint carries the mark");
     }
 
-    private sealed class ThrowingCodec : ICanonicalStateCodec
+    private sealed class ThrowingCodec : IDeterministicStateCodec
     {
         public CanonicalStateResult Encode(ObservationMaterialization materialization) => throw new System.InvalidOperationException("codec exploded");
     }
@@ -94,9 +94,9 @@ public sealed class CheckpointTimelineTests
     {
         var fixture = new KernelFixture(codec: new ThrowingCodec());
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
         Assert.That(fixture.TraceKinds(), Has.Some.Contains("AfterBasisUnavailable"));
@@ -109,9 +109,9 @@ public sealed class CheckpointTimelineTests
         var logger = new CaptureKernelLogger();
         var fixture = new KernelFixture(codec: new ThrowingCodec(), logger: logger);
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)), "the terminal is unchanged by the codec failure");
         Assert.That(logger.Exceptions, Has.Some.TypeOf<InvalidOperationException>(), "the swallowed codec exception reaches the logger seam");
@@ -143,18 +143,18 @@ public sealed class CheckpointTimelineTests
     }
 
     [Test]
-    public void TheFeedNeverRunsPastThePumpDeadlineAndRetriesLater()
+    public void TheFeedNeverRunsPastTheAdvanceDeadlineAndRetriesLater()
     {
-        var fixture = new KernelFixture(codec: new TestCanonicalStateCodec());
-        fixture.PumpUntilIdle();
+        var fixture = new KernelFixture(codec: new TestDeterministicStateCodec());
+        fixture.AdvanceUntilIdle();
         var baseline = fixture.Runtime.Timeline.Snapshot(_recorder).Length;
 
         fixture.PublishInventory(1);
         fixture.Clock._value = 10;
-        fixture.Runtime.Pump(new PumpBudget(maxTurns: 64, deadline: 5, new LogicalTime(fixture.LogicalNow), FramePhase.Update));
+        fixture.Runtime.Advance(new AdvanceBudget(maxTurns: 64, deadline: 5, new LogicalTime(fixture.LogicalNow), FramePhase.Update));
         Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder).Length, Is.EqualTo(baseline), "no checkpoint work past the deadline");
 
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder).Length, Is.GreaterThan(baseline), "the unobserved revision is checkpointed at the next pump without another mutation");
     }
 
@@ -162,35 +162,35 @@ public sealed class CheckpointTimelineTests
     public void ASkippedRevisionIsRetriedWithoutAnotherMutation()
     {
         var view = new ViewContractRef(new ViewContractId("agent-standard"), new ContractVersion(1, 0));
-        var fixture = new KernelFixture(codec: new TestCanonicalStateCodec(), observationBudgetNodes: 1, start: false);
+        var fixture = new KernelFixture(codec: new TestDeterministicStateCodec(), observationBudgetNodes: 1, start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(view, ViewFamily.Agent, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         fixture.Runtime.Start(fixture.Executor);
         fixture.PublishInventory(1);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         var baseline = fixture.Runtime.Timeline.Snapshot(_recorder).Length;
 
         var observer = new RecordingSnapshotObserver();
         fixture.Runtime.Control.RequestSnapshot(view, KernelFixture._agent, "root", observer);
         fixture.PublishInventory(2);
-        fixture.Pump();
+        fixture.Advance();
         Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder).Length, Is.EqualTo(baseline));
 
-        fixture.Pump();
+        fixture.Advance();
         var entries = fixture.Runtime.Timeline.Snapshot(_recorder);
         Assert.That(entries.Length, Is.GreaterThan(baseline), "retried against the fresh budget");
         Assert.That(entries[^1].AfterGap, Is.True);
     }
 
     [Test]
-    public void MixedCausesInOnePumpNeverMisattributeASourceAdvance()
+    public void MixedCausesInOneAdvanceNeverMisattributeASourceAdvance()
     {
         var failingPrecondition = new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("NeverThisValue"))) }));
-        var fixture = new KernelFixture(codec: new TestCanonicalStateCodec(), invokePrecondition: failingPrecondition);
-        fixture.PumpUntilIdle();
+        var fixture = new KernelFixture(codec: new TestDeterministicStateCodec(), invokePrecondition: failingPrecondition);
+        fixture.AdvanceUntilIdle();
 
         fixture.Submit("r1");
         fixture.PublishInventory(1);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Rejected(OutcomeReason.PreconditionFailed)));
         var entries = fixture.Runtime.Timeline.Snapshot(_recorder);
@@ -200,17 +200,17 @@ public sealed class CheckpointTimelineTests
     [Test]
     public void ASelfEvictedCheckpointIsAGapNotASilentSuccess()
     {
-        var fixture = new KernelFixture(codec: new TestCanonicalStateCodec(), timelineRetentionBytes: 450);
-        fixture.PumpUntilIdle();
+        var fixture = new KernelFixture(codec: new TestDeterministicStateCodec(), timelineRetentionBytes: 450);
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Runtime.Timeline.Snapshot(_recorder), Is.Not.Empty, "the small world fits");
 
         fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of(new string('x', 600)), Sensitivity.Standard) }), observer: null);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         var afterBig = fixture.Runtime.Timeline.Snapshot(_recorder);
         Assert.That(afterBig.All(entry => entry.Revision.Value < 100) && afterBig.Length <= 1, Is.True, "the oversized checkpoint never pretends to be retained");
 
         fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("small"), Sensitivity.Standard) }), observer: null);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         var entries = fixture.Runtime.Timeline.Snapshot(_recorder);
         Assert.That(entries[^1].AfterGap, Is.True, "the resynchronizing checkpoint carries the mark");
     }
@@ -218,11 +218,11 @@ public sealed class CheckpointTimelineTests
     [Test]
     public void RetentionKeepsTheNewestEntriesOnly()
     {
-        var fixture = new KernelFixture(codec: new TestCanonicalStateCodec(), timelineRetentionEntries: 2);
+        var fixture = new KernelFixture(codec: new TestDeterministicStateCodec(), timelineRetentionEntries: 2);
         for (var i = 1; i <= 4; i++)
         {
             fixture.PublishInventory(i);
-            fixture.PumpUntilIdle();
+            fixture.AdvanceUntilIdle();
         }
 
         var entries = fixture.Runtime.Timeline.Snapshot(_recorder);

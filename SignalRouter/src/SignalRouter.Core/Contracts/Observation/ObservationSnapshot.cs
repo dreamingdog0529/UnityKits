@@ -4,11 +4,11 @@ namespace UnityKits.SignalRouter.Contracts
 {
     public sealed class ObservationSnapshot : IEquatable<ObservationSnapshot>
     {
-        public ObservationSnapshot(ObservationBasis basis, ContentId contentId, CompletenessMap completeness)
+        public ObservationSnapshot(ObservationBasis basis, ContentId contentId, CoverageMap coverage)
         {
             Basis = basis ?? throw new ArgumentNullException(nameof(basis));
             ContentId = contentId;
-            Completeness = completeness ?? throw new ArgumentNullException(nameof(completeness));
+            Coverage = coverage ?? throw new ArgumentNullException(nameof(coverage));
         }
 
         public ObservationBasis Basis { get; }
@@ -17,16 +17,16 @@ namespace UnityKits.SignalRouter.Contracts
 
         public bool IsAddressed => !ContentId.IsDefault;
 
-        public CompletenessMap Completeness { get; }
+        public CoverageMap Coverage { get; }
 
-        public bool Equals(ObservationSnapshot? other) => other != null && Basis.Equals(other.Basis) && ContentId.Equals(other.ContentId) && Completeness.Equals(other.Completeness);
+        public bool Equals(ObservationSnapshot? other) => other != null && Basis.Equals(other.Basis) && ContentId.Equals(other.ContentId) && Coverage.Equals(other.Coverage);
 
         public override bool Equals(object? obj) => Equals(obj as ObservationSnapshot);
 
         public override int GetHashCode()
         {
             var hash = ContractGrammar.CombineHashes(Basis.GetHashCode(), ContentId.GetHashCode());
-            return ContractGrammar.CombineHashes(hash, Completeness.GetHashCode());
+            return ContractGrammar.CombineHashes(hash, Coverage.GetHashCode());
         }
 
         public override string ToString() => IsAddressed ? $"{Basis} [{ContentId}]" : $"{Basis} [unaddressed]";

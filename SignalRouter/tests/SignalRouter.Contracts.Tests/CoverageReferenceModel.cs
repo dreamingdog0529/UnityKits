@@ -4,22 +4,22 @@ using System.Linq;
 
 namespace UnityKits.SignalRouter.Contracts.Tests;
 
-// 参照モデルは本番のCompletenessMapやFieldPathから独立させる。その表現が変わっても、ものさしとして使えるようにするため
-internal sealed class CompletenessReferenceModel
+// 参照モデルは本番のCoverageMapやFieldPathから独立させる。その表現が変わっても、ものさしとして使えるようにするため
+internal sealed class CoverageReferenceModel
 {
-    private readonly List<(string Region, CompletenessReason Reason)> _entries;
+    private readonly List<(string Region, CoverageReason Reason)> _entries;
 
     public bool RootTruncated { get; }
 
-    private CompletenessReferenceModel(List<(string, CompletenessReason)> entries, bool rootTruncated)
+    private CoverageReferenceModel(List<(string, CoverageReason)> entries, bool rootTruncated)
     {
         this._entries = entries;
         RootTruncated = rootTruncated;
     }
 
-    public static CompletenessReferenceModel Build(IReadOnlyList<(string Region, CompletenessReason Reason)> input, int maxEntries, bool rootTruncated)
+    public static CoverageReferenceModel Build(IReadOnlyList<(string Region, CoverageReason Reason)> input, int maxEntries, bool rootTruncated)
     {
-        var unique = new SortedDictionary<string, CompletenessReason>(StringComparer.Ordinal);
+        var unique = new SortedDictionary<string, CoverageReason>(StringComparer.Ordinal);
         foreach (var (region, reason) in input)
         {
             unique.Add(region, reason); // 領域の重複は、呼び出し側の間違いです
@@ -42,12 +42,12 @@ internal sealed class CompletenessReferenceModel
             }
         }
 
-        return new CompletenessReferenceModel(unique.Select(pair => (pair.Key, pair.Value)).ToList(), rootTruncated);
+        return new CoverageReferenceModel(unique.Select(pair => (pair.Key, pair.Value)).ToList(), rootTruncated);
     }
 
-    public IReadOnlyList<(string Region, CompletenessReason Reason)> Entries => _entries;
+    public IReadOnlyList<(string Region, CoverageReason Reason)> Entries => _entries;
 
-    public bool TryGetReason(string path, out CompletenessReason reason)
+    public bool TryGetReason(string path, out CoverageReason reason)
     {
         var pathSegments = Segments(path);
         var bestLength = -1;
@@ -69,14 +69,14 @@ internal sealed class CompletenessReferenceModel
 
         if (RootTruncated)
         {
-            reason = CompletenessReason.BudgetTruncated;
+            reason = CoverageReason.BudgetTruncated;
             return true;
         }
 
         return false;
     }
 
-    public bool IsCompleteUnder(string regionPrefix)
+    public bool IsFullUnder(string regionPrefix)
     {
         if (RootTruncated)
         {

@@ -18,13 +18,13 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 
         public static readonly AuthorKey ButtonKey = new AuthorKey("sample-button");
 
-        public static readonly CapabilityContractRef SlowInvoke = new CapabilityContractRef(new CapabilityContractId("sample.invoke-slow"), UiCapabilities.ContractVersion10);
+        public static readonly CapabilityRef SlowInvoke = new CapabilityRef(new CapabilityId("sample.invoke-slow"), UiCapabilities.ContractVersion10);
 
         public static readonly StateSourceKey CounterSource = new StateSourceKey("sample-counter");
 
-        public static readonly PredicateContractRef CountAtLeastOne = new PredicateContractRef(new PredicateContractId("sample-count-ge-1"), UiCapabilities.ContractVersion10);
+        public static readonly RecordedPredicateRef CountAtLeastOne = new RecordedPredicateRef(new RecordedPredicateId("sample-count-ge-1"), UiCapabilities.ContractVersion10);
 
-        public static readonly PredicateContractRef CountAtLeastTwo = new PredicateContractRef(new PredicateContractId("sample-count-ge-2"), UiCapabilities.ContractVersion10);
+        public static readonly RecordedPredicateRef CountAtLeastTwo = new RecordedPredicateRef(new RecordedPredicateId("sample-count-ge-2"), UiCapabilities.ContractVersion10);
 
         public static readonly ViewContractRef RecordView = new ViewContractRef(new ViewContractId("sample-record"), UiCapabilities.ContractVersion10);
 

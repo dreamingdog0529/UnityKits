@@ -1,6 +1,6 @@
 namespace UnityKits.SignalRouter.Contracts
 {
-    public enum CompletenessReason
+    public enum CoverageReason
     {
         Virtualized,
 
@@ -17,24 +17,24 @@ namespace UnityKits.SignalRouter.Contracts
         UnsupportedContract,
     }
 
-    public static class CompletenessReasons
+    public static class CoverageReasons
     {
-        public static OutcomeReason ToUnevaluable(CompletenessReason reason)
+        public static OutcomeReason ToUnevaluable(CoverageReason reason)
         {
             switch (reason)
             {
-                case CompletenessReason.Redacted:
+                case CoverageReason.Redacted:
                     return OutcomeReason.Redacted;
-                case CompletenessReason.OutOfScope:
+                case CoverageReason.OutOfScope:
                     return OutcomeReason.OutOfScope;
-                case CompletenessReason.SourceUnavailable:
+                case CoverageReason.SourceUnavailable:
                     return OutcomeReason.SourceUnavailable;
-                case CompletenessReason.Stale:
+                case CoverageReason.Stale:
                     return OutcomeReason.Stale;
-                case CompletenessReason.UnsupportedContract:
+                case CoverageReason.UnsupportedContract:
                     return OutcomeReason.UnsupportedContract;
                 default:
-                    return OutcomeReason.Incompleteness;
+                    return OutcomeReason.Incoverage;
             }
         }
     }

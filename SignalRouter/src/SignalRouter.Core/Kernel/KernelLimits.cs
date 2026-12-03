@@ -4,9 +4,9 @@ namespace UnityKits.SignalRouter.Kernel
 {
     internal sealed class KernelLimits
     {
-        public KernelLimits(int mailboxControlCapacity = 4096, int mailboxMaxOutstandingPostFenceOperations = 64, int mailboxMutationCapacity = 256, int sourcePublicationCapacity = 512, int sourcePublicationAggregateBytes = 16 * 1024 * 1024, int sourcePublicationPendingPerSource = 16, int recoveryIndexPendingCapacity = 4096, int recoveryIndexTerminalCapacity = 4096, long recoveryIndexTerminalRetentionLogicalTime = 300, int traceRingCapacity = 8192, int traceRingByteCapacity = 4 * 1024 * 1024, int maxArmedWaits = 256, int maxContinuationsPerParent = 32, int observationBudgetBytes = 256 * 1024, int observationBudgetNodes = 2048, int maxRegisteredViewContracts = 64, int maxPinnedSnapshots = 32, int maxCompletenessEntries = 1024, int maxObservationFieldBytes = 4096, int maxMaterializationNodes = 2048, int maxMaterializationBytes = 256 * 1024, int stateStoreMaxBlobBytes = 1024 * 1024, long stateStoreMaxTotalBytes = 64L * 1024 * 1024, int timelineRetentionEntries = 128, long timelineRetentionBytes = 8L * 1024 * 1024)
+        public KernelLimits(int mailboxControlCapacity = 4096, int mailboxMaxOutstandingPostFenceOperations = 64, int mailboxMutationCapacity = 256, int sourcePublicationCapacity = 512, int sourcePublicationAggregateBytes = 16 * 1024 * 1024, int sourcePublicationPendingPerSource = 16, int recoveryIndexPendingCapacity = 4096, int recoveryIndexTerminalCapacity = 4096, long recoveryIndexTerminalRetentionLogicalTime = 300, int traceRingCapacity = 8192, int traceRingByteCapacity = 4 * 1024 * 1024, int maxArmedWaits = 256, int maxContinuationsPerParent = 32, int observationBudgetBytes = 256 * 1024, int observationBudgetNodes = 2048, int maxRegisteredViewContracts = 64, int maxPinnedSnapshots = 32, int maxCoverageEntries = 1024, int maxObservationFieldBytes = 4096, int maxMaterializationNodes = 2048, int maxMaterializationBytes = 256 * 1024, int stateStoreMaxBlobBytes = 1024 * 1024, long stateStoreMaxTotalBytes = 64L * 1024 * 1024, int timelineRetentionEntries = 128, long timelineRetentionBytes = 8L * 1024 * 1024)
         {
-            if (mailboxControlCapacity < 1 || mailboxMaxOutstandingPostFenceOperations < 1 || mailboxMutationCapacity < 1 || sourcePublicationCapacity < 1 || sourcePublicationAggregateBytes < 1 || sourcePublicationPendingPerSource < 1 || recoveryIndexPendingCapacity < 1 || recoveryIndexTerminalCapacity < 1 || recoveryIndexTerminalRetentionLogicalTime < 1 || traceRingCapacity < 1 || traceRingByteCapacity < 1 || maxArmedWaits < 1 || maxContinuationsPerParent < 1 || observationBudgetBytes < 1 || observationBudgetNodes < 1 || maxRegisteredViewContracts < 1 || maxPinnedSnapshots < 1 || maxCompletenessEntries < 1 || maxObservationFieldBytes < 1 || maxMaterializationNodes < 1 || maxMaterializationBytes < 1 || stateStoreMaxBlobBytes < 1 || stateStoreMaxTotalBytes < 1 || timelineRetentionEntries < 1 || timelineRetentionBytes < 1)
+            if (mailboxControlCapacity < 1 || mailboxMaxOutstandingPostFenceOperations < 1 || mailboxMutationCapacity < 1 || sourcePublicationCapacity < 1 || sourcePublicationAggregateBytes < 1 || sourcePublicationPendingPerSource < 1 || recoveryIndexPendingCapacity < 1 || recoveryIndexTerminalCapacity < 1 || recoveryIndexTerminalRetentionLogicalTime < 1 || traceRingCapacity < 1 || traceRingByteCapacity < 1 || maxArmedWaits < 1 || maxContinuationsPerParent < 1 || observationBudgetBytes < 1 || observationBudgetNodes < 1 || maxRegisteredViewContracts < 1 || maxPinnedSnapshots < 1 || maxCoverageEntries < 1 || maxObservationFieldBytes < 1 || maxMaterializationNodes < 1 || maxMaterializationBytes < 1 || stateStoreMaxBlobBytes < 1 || stateStoreMaxTotalBytes < 1 || timelineRetentionEntries < 1 || timelineRetentionBytes < 1)
             {
                 throw new ArgumentOutOfRangeException(nameof(mailboxControlCapacity), "Every bound must be positive.");
             }
@@ -28,7 +28,7 @@ namespace UnityKits.SignalRouter.Kernel
             ObservationBudgetNodes = observationBudgetNodes;
             MaxRegisteredViewContracts = maxRegisteredViewContracts;
             MaxPinnedSnapshots = maxPinnedSnapshots;
-            MaxCompletenessEntries = maxCompletenessEntries;
+            MaxCoverageEntries = maxCoverageEntries;
             MaxObservationFieldBytes = maxObservationFieldBytes;
             MaxMaterializationNodes = maxMaterializationNodes;
             MaxMaterializationBytes = maxMaterializationBytes;
@@ -74,7 +74,7 @@ namespace UnityKits.SignalRouter.Kernel
 
         public int MaxPinnedSnapshots { get; }
 
-        public int MaxCompletenessEntries { get; }
+        public int MaxCoverageEntries { get; }
 
         public int MaxObservationFieldBytes { get; }
 

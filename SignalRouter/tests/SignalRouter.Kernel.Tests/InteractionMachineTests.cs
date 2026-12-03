@@ -15,12 +15,12 @@ public sealed class InteractionMachineTests
     {
         var fixture = new KernelFixture();
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Executor.Requests, Has.Count.EqualTo(1));
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.Pending));
 
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
-        fixture.PumpUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
     }
 
@@ -30,11 +30,11 @@ public sealed class InteractionMachineTests
         var fixture = new KernelFixture(start: false);
         fixture.Runtime.Start(fixture.Executor);
         var observer = fixture.Submit("r1");
-        fixture.Pump(maxTurns: 1); // 受け付けだけを行います
+        fixture.Advance(maxTurns: 1); // 受け付けだけを行います
 
         var receipt = new RecordingRegistrationObserver();
         fixture.Runtime.Registry.SetCapabilityAvailability(fixture.SaveNode, KernelFixture._invoke, available: false, receipt);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(receipt.Receipt!.Succeeded, Is.True);
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Rejected(OutcomeReason.CapabilityUnavailable)));
@@ -48,7 +48,7 @@ public sealed class InteractionMachineTests
         var precondition = new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Ready"))) }));
         var fixture = new KernelFixture(invokePrecondition: precondition);
         var observer = fixture.Submit("r1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Rejected(OutcomeReason.PreconditionFailed)));
         Assert.That(observer.Rejected, Is.Empty, "a dispatch rejection is not an admission answer");
@@ -61,7 +61,7 @@ public sealed class InteractionMachineTests
         var fixture = new KernelFixture();
         fixture.Executor.Behavior = ScriptedExecutor.Mode.Refuse;
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Faulted)));
     }
@@ -72,7 +72,7 @@ public sealed class InteractionMachineTests
         var fixture = new KernelFixture();
         fixture.Executor.Behavior = ScriptedExecutor.Mode.Throw;
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Faulted)));
     }
@@ -84,7 +84,7 @@ public sealed class InteractionMachineTests
         RecordingObserver? nested = null;
         fixture.Executor.OnExecute = _ => nested = fixture.Submit("nested");
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(nested!.Rejected.Single().Reason, Is.EqualTo(OutcomeReason.ReentrantDispatch));
     }
@@ -95,17 +95,17 @@ public sealed class InteractionMachineTests
         var postcondition = new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Saved"))) }));
         var failing = new KernelFixture(invokePostcondition: postcondition);
         failing.Submit("r1");
-        failing.PumpUntilIdle();
-        failing.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
-        failing.PumpUntilIdle();
+        failing.AdvanceUntilIdle();
+        failing.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
+        failing.AdvanceUntilIdle();
         Assert.That(failing.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Faulted)));
 
         var satisfied = new KernelFixture(invokePostcondition: postcondition);
         satisfied.Executor.OnExecute = _ => satisfied.Runtime.Registry.UpdateAttributes(satisfied.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
         satisfied.Submit("r1");
-        satisfied.PumpUntilIdle();
-        satisfied.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
-        satisfied.PumpUntilIdle();
+        satisfied.AdvanceUntilIdle();
+        satisfied.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
+        satisfied.AdvanceUntilIdle();
         Assert.That(satisfied.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
     }
 
@@ -115,13 +115,13 @@ public sealed class InteractionMachineTests
         var fixture = new KernelFixture();
         fixture.Submit("r1");
         fixture.Submit("r2");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Executor.Requests, Has.Count.EqualTo(1), "the lane is held");
         Assert.That(fixture.Executor.Requests[0].Permit.Request, Is.EqualTo(new RequestId("r1")));
 
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
-        fixture.PumpUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Executor.Requests, Has.Count.EqualTo(2));
         Assert.That(fixture.Executor.Requests[1].Permit.Request, Is.EqualTo(new RequestId("r2")));
     }
@@ -132,18 +132,18 @@ public sealed class InteractionMachineTests
         var coordinator = new ScriptedCoordinator { PermitAnswer = EvidenceReadiness.Pending };
         var fixture = new KernelFixture(coordinator: coordinator);
         fixture.Submit("r1");
-        var report = fixture.Pump();
+        var report = fixture.Advance();
         Assert.That(fixture.Executor.Requests, Is.Empty, "no permit while evidence is pending");
         Assert.That(report.WorkRemaining, Is.True, "the kernel honestly awaits evidence readiness");
 
         coordinator.PermitAnswer = EvidenceReadiness.Ready;
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Executor.Requests, Has.Count.EqualTo(1));
 
         var faulting = new ScriptedCoordinator { PermitAnswer = EvidenceReadiness.Fault };
         var faulted = new KernelFixture(coordinator: faulting);
         faulted.Submit("r1");
-        faulted.PumpUntilIdle();
+        faulted.AdvanceUntilIdle();
         Assert.That(faulted.Executor.Requests, Is.Empty);
         Assert.That(faulted.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Faulted)));
     }

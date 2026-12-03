@@ -15,7 +15,7 @@ public sealed class EvidenceMaterialSufficiencyTests
     private static (KernelFixture Fixture, ScriptedCoordinator Coordinator) Build(PredicateDefinition? precondition = null)
     {
         var coordinator = new ScriptedCoordinator();
-        var fixture = new KernelFixture(coordinator: coordinator, codec: new TestCanonicalStateCodec(), invokePrecondition: precondition);
+        var fixture = new KernelFixture(coordinator: coordinator, codec: new TestDeterministicStateCodec(), invokePrecondition: precondition);
         return (fixture, coordinator);
     }
 
@@ -24,9 +24,9 @@ public sealed class EvidenceMaterialSufficiencyTests
     {
         var (fixture, coordinator) = Build();
         fixture.Submit("r-1");
-        fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.AdvanceUntilIdle();
 
         var admission = coordinator.Admissions[0];
         Assert.That(InvocationCanonicalizer.DigestOf(admission.Arguments), Is.EqualTo(admission.Invocation.Arguments), "the recorded form re-digests to the invocation's redacted digest");
@@ -38,9 +38,9 @@ public sealed class EvidenceMaterialSufficiencyTests
     {
         var (fixture, coordinator) = Build();
         fixture.Submit("r-1");
-        fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.AdvanceUntilIdle();
 
         var evidence = coordinator.Terminals[0];
         Assert.That(evidence.Outcome, Is.EqualTo(InteractionOutcome.Succeeded));
@@ -53,7 +53,7 @@ public sealed class EvidenceMaterialSufficiencyTests
     {
         var (fixture, coordinator) = Build(precondition: new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Never"))) })));
         fixture.Submit("r-1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         var evidence = coordinator.Terminals[0];
         Assert.That(evidence.Outcome, Is.EqualTo(InteractionOutcome.Rejected));
@@ -67,7 +67,7 @@ public sealed class EvidenceMaterialSufficiencyTests
         var (fixture, coordinator) = Build();
         coordinator.PermitAnswer = EvidenceReadiness.Fault;
         fixture.Submit("r-1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         var evidence = coordinator.Terminals[0];
         Assert.That(evidence.Outcome, Is.EqualTo(InteractionOutcome.Faulted));
@@ -81,13 +81,13 @@ public sealed class EvidenceMaterialSufficiencyTests
     {
         var (fixture, coordinator) = Build();
         fixture.Submit("r-1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         fixture.Submit("r-2");
-        fixture.Pump();
+        fixture.Advance();
         fixture.Runtime.Control.RequestCancel(new RequestId("r-2"));
-        fixture.Pump();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
-        fixture.PumpUntilIdle();
+        fixture.Advance();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.AdvanceUntilIdle();
 
         var evidence = coordinator.Terminals[1];
         Assert.That(evidence.Request, Is.EqualTo(new RequestId("r-2")));
@@ -104,9 +104,9 @@ public sealed class EvidenceMaterialSufficiencyTests
     {
         var (fixture, coordinator) = Build();
         fixture.Submit("r-1");
-        fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(EffectResolution.Cancelled(CancellationPhase.DuringEffect, "Cooperative"));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Cancelled(CancellationPhase.DuringEffect, "Cooperative"));
+        fixture.AdvanceUntilIdle();
 
         var evidence = coordinator.Terminals[0];
         Assert.That(evidence.Cancellation!.Phase, Is.EqualTo(CancellationPhase.DuringEffect));
@@ -118,7 +118,7 @@ public sealed class EvidenceMaterialSufficiencyTests
     [Test]
     public void AMalformedDispositionNeverReachesTheKernel()
     {
-        AssertEx.Throws<ArgumentException>(() => _ = EffectResolution.Cancelled(CancellationPhase.DuringEffect, "co-op!"));
+        AssertEx.Throws<ArgumentException>(() => _ = SideEffectResolution.Cancelled(CancellationPhase.DuringEffect, "co-op!"));
     }
 
     [Test]
@@ -126,11 +126,11 @@ public sealed class EvidenceMaterialSufficiencyTests
     {
         var (fixture, coordinator) = Build();
         fixture.Submit("r-1");
-        fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)), ImmutableArray.CreateRange(new[] { new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) }));
-        fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)), ImmutableArray.CreateRange(new[] { new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) }));
+        fixture.AdvanceUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.AdvanceUntilIdle();
 
         var parent = coordinator.Terminals[0];
         Assert.That(parent.Commitments.Length, Is.EqualTo(1));
@@ -147,7 +147,7 @@ public sealed class EvidenceMaterialSufficiencyTests
         var (fixture, coordinator) = Build();
         fixture.Executor.Behavior = ScriptedExecutor.Mode.Refuse;
         fixture.Submit("r-1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         var evidence = coordinator.Terminals[0];
         Assert.That(evidence.Outcome, Is.EqualTo(InteractionOutcome.Faulted));
@@ -159,11 +159,11 @@ public sealed class EvidenceMaterialSufficiencyTests
     public void APostconditionFaultIsE4Sufficient()
     {
         var coordinator = new ScriptedCoordinator();
-        var fixture = new KernelFixture(coordinator: coordinator, codec: new TestCanonicalStateCodec(), invokePostcondition: new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Never"))) })));
+        var fixture = new KernelFixture(coordinator: coordinator, codec: new TestDeterministicStateCodec(), invokePostcondition: new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Never"))) })));
         fixture.Submit("r-1");
-        fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.AdvanceUntilIdle();
 
         var evidence = coordinator.Terminals[0];
         Assert.That(evidence.FaultCode, Is.EqualTo(OutcomeReason.CompletionPostconditionNotSatisfied));
@@ -176,15 +176,15 @@ public sealed class EvidenceMaterialSufficiencyTests
     {
         var (fixture, coordinator) = Build();
         fixture.Submit("r-1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         fixture.Runtime.Control.RequestCancel(new RequestId("r-1"));
-        fixture.Pump();
+        fixture.Advance();
         fixture.Submit("r-2");
-        fixture.Pump();
-        fixture.Executor.CompleteLast(EffectResolution.Cancelled(CancellationPhase.DuringEffect, "Cooperative"));
-        fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
-        fixture.PumpUntilIdle();
+        fixture.Advance();
+        fixture.Executor.CompleteLast(SideEffectResolution.Cancelled(CancellationPhase.DuringEffect, "Cooperative"));
+        fixture.AdvanceUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.AdvanceUntilIdle();
 
         var evidence = coordinator.Terminals[0];
         Assert.That(evidence.Request, Is.EqualTo(new RequestId("r-1")));
@@ -197,9 +197,9 @@ public sealed class EvidenceMaterialSufficiencyTests
     public void SecretArgumentsAdmitAndRedigestAsReferences()
     {
         var coordinator = new ScriptedCoordinator();
-        var fixture = new KernelFixture(coordinator: coordinator, codec: new TestCanonicalStateCodec(), invokeSchema: new ArgumentSchema(ImmutableArray.CreateRange(new[] { new ArgumentField("token", FieldType.String, required: true, Sensitivity.Sensitive) })));
+        var fixture = new KernelFixture(coordinator: coordinator, codec: new TestDeterministicStateCodec(), invokeSchema: new ArgumentSchema(ImmutableArray.CreateRange(new[] { new ArgumentField("token", FieldType.String, required: true, Sensitivity.Sensitive) })));
         fixture.Submit("r-1", payload: new InvocationPayload(ImmutableArray.CreateRange(new[] { new NamedField("token", FieldValue.Of("hunter2")) })));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         var admission = coordinator.Admissions[0];
         Assert.That(admission.Arguments.Fields[0].IsSecret, Is.True);
@@ -213,14 +213,14 @@ public sealed class EvidenceMaterialSufficiencyTests
         coordinator.AdmissionAnswer = EvidenceReadiness.Pending;
         fixture.Submit("r-1");
         fixture.Submit("r-2");
-        fixture.Pump(maxTurns: 4);
+        fixture.Advance(maxTurns: 4);
         fixture.Runtime.Control.RequestCancel(new RequestId("r-1"));
-        fixture.Pump(maxTurns: 4);
+        fixture.Advance(maxTurns: 4);
 
         coordinator.AdmissionAnswer = EvidenceReadiness.Ready;
-        fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.AdvanceUntilIdle();
 
         Assert.That(coordinator.Admissions, Has.Count.EqualTo(2));
         Assert.That(coordinator.Admissions[0].Request, Is.EqualTo(new RequestId("r-1")));
@@ -236,15 +236,15 @@ public sealed class EvidenceMaterialSufficiencyTests
     {
         var (fixture, coordinator) = Build();
         fixture.Submit("r-1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         var overLimit = new ContinuationRequest[33]; // MaxContinuationsPerParent の既定値は 32 です
         for (var i = 0; i < overLimit.Length; i++)
         {
             overLimit[i] = new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty);
         }
 
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)), ImmutableArray.CreateRange(overLimit));
-        fixture.PumpUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)), ImmutableArray.CreateRange(overLimit));
+        fixture.AdvanceUntilIdle();
 
         var evidence = coordinator.Terminals[0];
         Assert.That(evidence.Commitments.Length, Is.Zero);
@@ -258,9 +258,9 @@ public sealed class EvidenceMaterialSufficiencyTests
     {
         var (fixture, coordinator) = Build();
         fixture.Submit("r-1");
-        fixture.PumpUntilIdle();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)), ImmutableArray.CreateRange(new[] { new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty), new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("missing")), InvocationPayload.Empty) }));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)), ImmutableArray.CreateRange(new[] { new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty), new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("missing")), InvocationPayload.Empty) }));
+        fixture.AdvanceUntilIdle();
 
         var evidence = coordinator.Terminals[0];
         Assert.That(evidence.Commitments.Length, Is.Zero, "never partially honored");

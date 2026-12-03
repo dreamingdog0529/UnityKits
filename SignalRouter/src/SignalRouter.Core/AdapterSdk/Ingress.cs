@@ -12,7 +12,7 @@ namespace UnityKits.SignalRouter.AdapterSdk
 
     public sealed class IntentSubmission
     {
-        public IntentSubmission(RequestId request, CapabilityContractRef capability, TargetReference target, InvocationPayload payload, IdentityEnvelope envelope, ISubmissionObserver? observer)
+        public IntentSubmission(RequestId request, CapabilityRef capability, TargetReference target, InvocationPayload payload, IdentityEnvelope envelope, ISubmissionObserver? observer)
         {
             if (request.IsDefault)
             {
@@ -39,7 +39,7 @@ namespace UnityKits.SignalRouter.AdapterSdk
 
         public RequestId Request { get; }
 
-        public CapabilityContractRef Capability { get; }
+        public CapabilityRef Capability { get; }
 
         public TargetReference Target { get; }
 

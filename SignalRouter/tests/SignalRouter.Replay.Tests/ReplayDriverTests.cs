@@ -26,7 +26,7 @@ public sealed class ReplayDriverTests
 
         public bool Advance()
         {
-            return Runtime.Pump(new PumpBudget(1, long.MaxValue, new LogicalTime(_logicalNow++), FramePhase.Update)).WorkRemaining;
+            return Runtime.Advance(new AdvanceBudget(1, long.MaxValue, new LogicalTime(_logicalNow++), FramePhase.Update)).WorkRemaining;
         }
 
         public void AdvanceAdmissionOnly()
@@ -108,7 +108,7 @@ public sealed class ReplayDriverTests
         var plan = Plan(artifact);
         Assert.That(plan.Stop, Is.Null, "a clean recording plans no stop");
 
-        var driver = new ReplayDriver(new CanonicalStateCodec(), new ComparisonVocabulary());
+        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
         var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
 
         Assert.That(report.Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), report.DetailCode + ": " + Render(report.Diff));
@@ -126,7 +126,7 @@ public sealed class ReplayDriverTests
         var artifact = world.Artifact();
         var plan = Plan(artifact);
 
-        var driver = new ReplayDriver(new CanonicalStateCodec(), new ComparisonVocabulary());
+        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
         var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 7), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
 
         Assert.That(report.Outcome, Is.EqualTo(ReplayComparisonOutcome.Diverged), "at " + report.StoppedAt + " detail=" + report.DetailCode + " " + Render(report.Diff));
@@ -144,7 +144,7 @@ public sealed class ReplayDriverTests
     {
         var artifact = RichArtifact();
         var plan = Plan(artifact);
-        var driver = new ReplayDriver(new CanonicalStateCodec(), new ComparisonVocabulary());
+        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
         var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.ExactArtifact);
 
         Assert.That(report.Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), "same build, same effects: every canonical ContentId reproduces (§5.3)");
@@ -155,7 +155,7 @@ public sealed class ReplayDriverTests
     {
         var artifact = RichArtifact();
         var plan = Plan(artifact);
-        var driver = new ReplayDriver(new CanonicalStateCodec(), new ComparisonVocabulary());
+        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
         driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
 
         // 直接try/catchで書く。このNUnitのバージョンでは、Assert.Throwsのラムダのオーバーロードが曖昧になってしまうため
@@ -183,10 +183,10 @@ public sealed class ReplayDriverTests
             return result.Plan!;
         }
 
-        var faithful = new ReplayDriver(new CanonicalStateCodec(), new ComparisonVocabulary()).Execute(PlanWith(new FixedSecretResolver("hunter2")), AllowlistFor(artifact), new TwinFactory(publishCount: null, sensitiveArgument: true), new FixedSecretResolver("hunter2"), new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
+        var faithful = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary()).Execute(PlanWith(new FixedSecretResolver("hunter2")), AllowlistFor(artifact), new TwinFactory(publishCount: null, sensitiveArgument: true), new FixedSecretResolver("hunter2"), new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
         Assert.That(faithful.Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), faithful.DetailCode + ": " + Render(faithful.Diff));
 
-        var substituted = new ReplayDriver(new CanonicalStateCodec(), new ComparisonVocabulary()).Execute(PlanWith(new FixedSecretResolver("hunter2")), AllowlistFor(artifact), new TwinFactory(publishCount: null, sensitiveArgument: true), new FixedSecretResolver("wrong"), new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
+        var substituted = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary()).Execute(PlanWith(new FixedSecretResolver("hunter2")), AllowlistFor(artifact), new TwinFactory(publishCount: null, sensitiveArgument: true), new FixedSecretResolver("wrong"), new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
         Assert.That(substituted.Outcome, Is.EqualTo(ReplayComparisonOutcome.Diverged));
         Assert.That(substituted.DetailCode, Is.EqualTo("SecretDigestMismatch"), "the resolved value re-digests against the recorded keyed digest " + "BEFORE the entry executes — never a silent substitution (ADR 0015)");
         Assert.That(substituted.StoppedAt, Is.EqualTo(ArtifactEntrySequence(artifact)), "stopped before the affected entry: nothing was submitted");
@@ -205,7 +205,7 @@ public sealed class ReplayDriverTests
         var plan = Plan(artifact);
         Assert.That(plan.Entries[0].Kind, Is.EqualTo(ReplayEntryKind.PreCancelled));
 
-        var driver = new ReplayDriver(new CanonicalStateCodec(), new ComparisonVocabulary());
+        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
         var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
 
         Assert.That(report.Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), report.DetailCode + ": " + Render(report.Diff) + " — a BeforeEffect cancellation replays deterministically (guarantees.md §5.7)");
@@ -224,7 +224,7 @@ public sealed class ReplayDriverTests
         var plan = Plan(artifact);
         Assert.That(plan.Stop, Is.Not.Null);
 
-        var driver = new ReplayDriver(new CanonicalStateCodec(), new ComparisonVocabulary());
+        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
         var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
 
         Assert.That(report.StopKind, Is.EqualTo(ReplayStopKind.Contamination));
@@ -244,7 +244,7 @@ public sealed class ReplayDriverTests
         var plan = Plan(artifact);
         Assert.That(plan.Stop, Is.Null, "the recording itself is clean — only the twin cannot reproduce the satisfaction");
 
-        var driver = new ReplayDriver(new CanonicalStateCodec(), new ComparisonVocabulary());
+        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
         var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: null), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
 
         Assert.That(report.Outcome, Is.Not.EqualTo(ReplayComparisonOutcome.Equal), "a satisfaction the twin cannot reproduce degrades the run instead of passing as Equal or silently recording an unreplayable pair");
@@ -264,7 +264,7 @@ public sealed class ReplayDriverTests
         var artifact = world.Artifact();
         var plan = Plan(artifact);
 
-        var driver = new ReplayDriver(new CanonicalStateCodec(), new ComparisonVocabulary());
+        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
         var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
 
         Assert.That(report.Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), report.DetailCode + ": " + Render(report.Diff));
@@ -284,24 +284,24 @@ public sealed class ReplayDriverTests
         Assert.That(environment.Advance(), Is.True, "a frame with work reports it");
     }
 
-    private sealed class CountingExecutor : IEffectExecutor
+    private sealed class CountingExecutor : IExternalSideEffectExecutor
     {
-        private IEffectCompletionSink? _sink;
+        private ISideEffectCompletionSink? _sink;
 
-        internal System.Collections.Generic.List<EffectRequest> Requests { get; } = new();
+        internal System.Collections.Generic.List<SideEffectRequest> Requests { get; } = new();
 
-        public void Attach(IEffectCompletionSink completionSink) => _sink = completionSink;
+        public void Attach(ISideEffectCompletionSink completionSink) => _sink = completionSink;
 
         public void Detach() => _sink = null;
 
-        public EffectAdoption Execute(EffectRequest request)
+        public SideEffectAdoption Execute(SideEffectRequest request)
         {
             Requests.Add(request);
-            _sink!.ReportCompletion(new EffectCompletion(request.Permit, EffectResolution.Succeeded(new CompletionEvidence(ReplayArtifactWorld._applied, CompletionEvidenceKind.Applied, default)), continuations: null));
-            return EffectAdoption.Adopted;
+            _sink!.ReportCompletion(new SideEffectCompletion(request.Permit, SideEffectResolution.Succeeded(new CompletionEvidence(ReplayArtifactWorld._applied, CompletionEvidenceKind.Applied, default)), continuations: null));
+            return SideEffectAdoption.Adopted;
         }
 
-        public void RequestCancel(EffectPermitToken permit) { }
+        public void RequestCancel(SideEffectPermitToken permit) { }
     }
 
     private sealed class CountingTwinFactory : IReplayEnvironmentFactory
@@ -328,7 +328,7 @@ public sealed class ReplayDriverTests
         Assert.That(plan.Entries[0].Kind, Is.EqualTo(ReplayEntryKind.PreCancelled));
 
         var factory = new CountingTwinFactory();
-        var driver = new ReplayDriver(new CanonicalStateCodec(), new ComparisonVocabulary());
+        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
         var report = driver.Execute(plan, AllowlistFor(artifact), factory, secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
 
         Assert.That(report.Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), report.DetailCode + ": " + Render(report.Diff));

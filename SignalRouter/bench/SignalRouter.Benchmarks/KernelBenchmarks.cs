@@ -7,10 +7,10 @@ using UnityKits.SignalRouter.Contracts;
 
 namespace UnityKits.SignalRouter.Benchmarks;
 
-// DisassemblyDiagnoserはこれらでは使わない。Pump()のダンプはカーネルの半分にまたがり説明にならないためで、個別最適化のマイクロベンチマークで使う
+// DisassemblyDiagnoserはこれらでは使わない。Advance()のダンプはカーネルの半分にまたがり説明にならないためで、個別最適化のマイクロベンチマークで使う
 
 [MemoryDiagnoser]
-public class IdlePumpBenchmarks
+public class IdleAdvanceBenchmarks
 {
     [Params(0, 4096)]
     public int RetainedTerminals { get; set; }
@@ -22,11 +22,11 @@ public class IdlePumpBenchmarks
     {
         _world = BenchWorld.Create(nodeCount: 64, withCodec: true);
         _world.FillTerminals(RetainedTerminals);
-        _world.PumpUntilIdle();
+        _world.AdvanceUntilIdle();
     }
 
     [Benchmark]
-    public PumpReport IdlePump() => _world.Pump();
+    public AdvanceReport IdleAdvance() => _world.Advance();
 }
 
 [MemoryDiagnoser]
@@ -38,7 +38,7 @@ public class SubmitToTerminalBenchmarks
     public void IterationSetup()
     {
         _world = BenchWorld.Create(nodeCount: 64, withCodec: true);
-        _world.PumpUntilIdle();
+        _world.AdvanceUntilIdle();
     }
 
     [Benchmark(OperationsPerInvoke = 512)]
@@ -47,7 +47,7 @@ public class SubmitToTerminalBenchmarks
         for (var i = 0; i < 512; i++)
         {
             _world.SubmitOne();
-            _world.PumpUntilIdle();
+            _world.AdvanceUntilIdle();
         }
     }
 }
@@ -74,9 +74,9 @@ public class SnapshotBenchmarks
     public void PinAndRelease()
     {
         var operation = _world.RequestSnapshot();
-        _world.PumpUntilIdle();
+        _world.AdvanceUntilIdle();
         _world.ReleaseSnapshot(operation);
-        _world.PumpUntilIdle();
+        _world.AdvanceUntilIdle();
     }
 }
 
@@ -86,7 +86,7 @@ public class CanonicalEncodeBenchmarks
     [Params(64, 512, 2048)]
     public int Nodes { get; set; }
 
-    private readonly CanonicalStateCodec _codec = new();
+    private readonly DeterministicStateCodec _codec = new();
 
     private ObservationMaterialization _materialization = default!;
 
@@ -100,7 +100,7 @@ public class CanonicalEncodeBenchmarks
             nodes[i] = new MaterializedNode(new AuthorKey("node-" + ordinal), NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new MaterializedAttribute("label", FieldValue.Of("Label " + ordinal), redacted: false), new MaterializedAttribute("value", FieldValue.Of((long)i), redacted: false) }), ImmutableArray.CreateRange(new[] { new MaterializedCapability(BenchWorld.Invoke, available: true) }), visibleChildCount: 0);
         }
 
-        _materialization = new ObservationMaterialization(new ObservationBasis(new RuntimeIncarnationId("bench-incarnation"), new SourceRevision(7), BenchWorld.AgentView, BenchWorld.AgentDomain, "root"), ImmutableArray.CreateRange(nodes), ImmutableArray.CreateRange(new[] { new MaterializedSource(new StateSourceKey("inventory"), new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(5L)) }), ImmutableArray<string>.Empty, omission: null) }), CompletenessMap.Complete);
+        _materialization = new ObservationMaterialization(new ObservationBasis(new RuntimeIncarnationId("bench-incarnation"), new SourceRevision(7), BenchWorld.AgentView, BenchWorld.AgentDomain, "root"), ImmutableArray.CreateRange(nodes), ImmutableArray.CreateRange(new[] { new MaterializedSource(new StateSourceKey("inventory"), new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(5L)) }), ImmutableArray<string>.Empty, omission: null) }), CoverageMap.Full);
     }
 
     [Benchmark]
@@ -126,6 +126,6 @@ public class WaitReevaluationBenchmarks
     public void PublishAndReevaluate()
     {
         _world.PublishInventory(5);
-        _world.PumpUntilIdle();
+        _world.AdvanceUntilIdle();
     }
 }

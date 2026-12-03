@@ -71,18 +71,18 @@ namespace UnityKits.SignalRouter.AdapterSdk
         long Now { get; }
     }
 
-    public readonly struct PumpBudget
+    public readonly struct AdvanceBudget
     {
-        public PumpBudget(int maxTurns, long deadline, LogicalTime logicalNow, FramePhase framePhase)
+        public AdvanceBudget(int maxTurns, long deadline, LogicalTime logicalNow, FramePhase framePhase)
         {
             if (maxTurns < 1)
             {
-                throw new ArgumentOutOfRangeException(nameof(maxTurns), "A pump processes at least one turn.");
+                throw new ArgumentOutOfRangeException(nameof(maxTurns), "An advance processes at least one turn.");
             }
 
             if (framePhase.IsDefault)
             {
-                throw new ArgumentException("A pump requires a frame phase.", nameof(framePhase));
+                throw new ArgumentException("An advance requires a frame phase.", nameof(framePhase));
             }
 
             MaxTurns = maxTurns;
@@ -100,9 +100,9 @@ namespace UnityKits.SignalRouter.AdapterSdk
         public FramePhase FramePhase { get; }
     }
 
-    public readonly struct PumpReport
+    public readonly struct AdvanceReport
     {
-        public PumpReport(int turnsExecuted, bool workRemaining, int controlQueueDepth, int sourcePublicationQueueDepth, int mutationQueueDepth, bool awaitingAdapterCompletion, FramePhase? awaitingFramePhase)
+        public AdvanceReport(int turnsExecuted, bool workRemaining, int controlQueueDepth, int sourcePublicationQueueDepth, int mutationQueueDepth, bool awaitingAdapterCompletion, FramePhase? awaitingFramePhase)
         {
             if (turnsExecuted < 0 || controlQueueDepth < 0 || sourcePublicationQueueDepth < 0 || mutationQueueDepth < 0)
             {

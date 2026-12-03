@@ -6,7 +6,7 @@ namespace UnityKits.SignalRouter.Kernel
 {
     internal sealed class ProjectionScratch
     {
-        internal readonly List<CompletenessEntry> _completeness = new List<CompletenessEntry>();
+        internal readonly List<CoverageEntry> _coverage = new List<CoverageEntry>();
         internal readonly List<NodeRecord> _candidates = new List<NodeRecord>();
         internal readonly List<NodeRecord> _included = new List<NodeRecord>();
         internal readonly HashSet<string> _includedKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -35,7 +35,7 @@ namespace UnityKits.SignalRouter.Kernel
 
         internal void End()
         {
-            ReleaseAndClamp(_completeness);
+            ReleaseAndClamp(_coverage);
             ReleaseAndClamp(_candidates);
             ReleaseAndClamp(_included);
             ReleaseAndClamp(_nodes);

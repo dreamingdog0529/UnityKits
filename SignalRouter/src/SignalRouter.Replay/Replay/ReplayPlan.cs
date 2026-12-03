@@ -33,7 +33,7 @@ namespace UnityKits.SignalRouter.Replay
 
     public sealed class PredicateAllowlistEntry
     {
-        public PredicateAllowlistEntry(PredicateContractRef reference, PredicateDefinition definition)
+        public PredicateAllowlistEntry(RecordedPredicateRef reference, PredicateDefinition definition)
         {
             if (reference.IsDefault)
             {
@@ -44,7 +44,7 @@ namespace UnityKits.SignalRouter.Replay
             Definition = definition ?? throw new ArgumentNullException(nameof(definition));
         }
 
-        public PredicateContractRef Reference { get; }
+        public RecordedPredicateRef Reference { get; }
 
         public PredicateDefinition Definition { get; }
     }

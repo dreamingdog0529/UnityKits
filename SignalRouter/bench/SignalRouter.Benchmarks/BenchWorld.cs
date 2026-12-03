@@ -16,13 +16,13 @@ public sealed class BenchWorld
 
     public static readonly Principal Agent = new(Principal.WellKnownKinds.AgentSession, "agent-1");
 
-    public static readonly CapabilityContractRef Invoke = new(new CapabilityContractId("Invoke"), new ContractVersion(1, 0));
+    public static readonly CapabilityRef Invoke = new(new CapabilityId("Invoke"), new ContractVersion(1, 0));
 
     public static readonly CompletionProfileRef Applied = new(new CompletionProfileId("Applied"), new ContractVersion(1, 0));
 
     public static readonly ViewContractRef AgentView = new(new ViewContractId("agent-standard"), new ContractVersion(1, 0));
 
-    public static readonly PredicateContractRef NeverSatisfied = new(new PredicateContractId("neverSatisfied"), new ContractVersion(1, 0));
+    public static readonly RecordedPredicateRef NeverSatisfied = new(new RecordedPredicateId("neverSatisfied"), new ContractVersion(1, 0));
 
     private static PredicateDefinition NeverSatisfiedDefinition() => new(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("nodes/node-00000/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("never"))) }));
 
@@ -31,15 +31,15 @@ public sealed class BenchWorld
         public long Now => 0;
     }
 
-    private sealed class RefusingExecutor : IEffectExecutor
+    private sealed class RefusingExecutor : IExternalSideEffectExecutor
     {
-        public void Attach(IEffectCompletionSink completionSink) { }
+        public void Attach(ISideEffectCompletionSink completionSink) { }
 
         public void Detach() { }
 
-        public EffectAdoption Execute(EffectRequest request) => EffectAdoption.Refused(new OutcomeReason("BenchRefusal"));
+        public SideEffectAdoption Execute(SideEffectRequest request) => SideEffectAdoption.Refused(new OutcomeReason("BenchRefusal"));
 
-        public void RequestCancel(EffectPermitToken permit) { }
+        public void RequestCancel(SideEffectPermitToken permit) { }
     }
 
     private sealed class NullSubmissionObserver : ISubmissionObserver
@@ -93,10 +93,10 @@ public sealed class BenchWorld
 
     public static BenchWorld Create(int nodeCount, bool withCodec)
     {
-        var options = new KernelOptions(new FixedClock(), new byte[] { 1, 2, 3, 4 }, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, RecordDomain) }), RecordDomain, canonicalStateCodec: withCodec ? new CanonicalStateCodec() : null, limits: new KernelLimits(observationBudgetBytes: 8 * 1024 * 1024, observationBudgetNodes: 4096, maxMaterializationNodes: 4096, maxMaterializationBytes: 8 * 1024 * 1024));
+        var options = new KernelOptions(new FixedClock(), new byte[] { 1, 2, 3, 4 }, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, RecordDomain) }), RecordDomain, deterministicStateCodec: withCodec ? new DeterministicStateCodec() : null, limits: new KernelLimits(observationBudgetBytes: 8 * 1024 * 1024, observationBudgetNodes: 4096, maxMaterializationNodes: 4096, maxMaterializationBytes: 8 * 1024 * 1024));
         var runtime = new KernelRuntime(new RuntimeIncarnationId("bench-incarnation"), options, NullLogger<KernelRuntime>.Instance);
 
-        runtime.Bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(Invoke, ArgumentSchema.Empty, precondition: null, Applied, postcondition: null));
+        runtime.Bootstrap.RegisterCapability(new CapabilityDescriptor(Invoke, ArgumentSchema.Empty, precondition: null, Applied, postcondition: null));
 
         var visible = new ExposurePolicy(ImmutableArray.CreateRange(new[] { AgentDomain, RecordDomain }));
         for (var i = 0; i < nodeCount; i++)
@@ -113,17 +113,17 @@ public sealed class BenchWorld
         var world = new BenchWorld(runtime);
 
         world.PublishInventory(0);
-        world.PumpUntilIdle();
+        world.AdvanceUntilIdle();
         return world;
     }
 
-    public PumpReport Pump() => Runtime.Pump(new PumpBudget(maxTurns: 64, deadline: long.MaxValue, new LogicalTime(100), FramePhase.Update));
+    public AdvanceReport Advance() => Runtime.Advance(new AdvanceBudget(maxTurns: 64, deadline: long.MaxValue, new LogicalTime(100), FramePhase.Update));
 
-    public void PumpUntilIdle(int maxPumps = 256)
+    public void AdvanceUntilIdle(int maxAdvances = 256)
     {
-        for (var i = 0; i < maxPumps; i++)
+        for (var i = 0; i < maxAdvances; i++)
         {
-            if (!Pump().WorkRemaining)
+            if (!Advance().WorkRemaining)
             {
                 return;
             }
@@ -143,7 +143,7 @@ public sealed class BenchWorld
         for (var i = 0; i < count; i++)
         {
             SubmitOne();
-            PumpUntilIdle();
+            AdvanceUntilIdle();
         }
     }
 
@@ -155,14 +155,14 @@ public sealed class BenchWorld
     {
         var observer = new CountingSnapshotObserver();
         var operation = Runtime.Control.RequestSnapshot(AgentView, Agent, "root", observer);
-        PumpUntilIdle();
+        AdvanceUntilIdle();
         if (observer.PinnedCount != 1)
         {
             throw new InvalidOperationException("Expected exactly one pinned snapshot.");
         }
 
         var snapshot = observer.Last!;
-        if (!snapshot.Snapshot.Completeness.IsComplete)
+        if (!snapshot.Snapshot.Coverage.IsFull)
         {
             throw new InvalidOperationException("The verification snapshot is incomplete; the bench world must materialize fully.");
         }
@@ -173,7 +173,7 @@ public sealed class BenchWorld
         }
 
         ReleaseSnapshot(operation);
-        PumpUntilIdle();
+        AdvanceUntilIdle();
     }
 
     public void ArmWaits(int count)
@@ -183,7 +183,7 @@ public sealed class BenchWorld
             Runtime.Control.ArmWait(NeverSatisfied, NeverSatisfiedDefinition(), Agent, timeoutAtLogicalTime: long.MaxValue, NullWaitObserver.Instance);
         }
 
-        PumpUntilIdle();
+        AdvanceUntilIdle();
     }
 
     public void PublishInventory(long count)

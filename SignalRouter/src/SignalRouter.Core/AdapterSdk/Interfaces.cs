@@ -20,20 +20,20 @@ namespace UnityKits.SignalRouter.AdapterSdk
         void Detach();
     }
 
-    public interface IEffectExecutor
+    public interface IExternalSideEffectExecutor
     {
-        void Attach(IEffectCompletionSink sink);
+        void Attach(ISideEffectCompletionSink sink);
 
         void Detach();
 
-        EffectAdoption Execute(EffectRequest request);
+        SideEffectAdoption Execute(SideEffectRequest request);
 
-        void RequestCancel(EffectPermitToken permit);
+        void RequestCancel(SideEffectPermitToken permit);
     }
 
-    public interface IPumpHost
+    public interface IAdvanceHost
     {
-        void Attach(IPumpable kernel);
+        void Attach(IAdvanceable kernel);
 
         void Detach();
     }
@@ -42,7 +42,7 @@ namespace UnityKits.SignalRouter.AdapterSdk
     {
         NodeRef RegisterNode(NodeRegistration registration);
 
-        void RegisterCapabilityContract(CapabilityContractDescriptor descriptor);
+        void RegisterCapability(CapabilityDescriptor descriptor);
 
         void RegisterStateSource(StateSourceRegistration registration);
 
@@ -82,7 +82,7 @@ namespace UnityKits.SignalRouter.AdapterSdk
 
         void UpdateAttributes(NodeRef node, ImmutableArray<NodeAttribute> updates, IRegistrationObserver? observer);
 
-        void SetCapabilityAvailability(NodeRef node, CapabilityContractRef capability, bool available, IRegistrationObserver? observer);
+        void SetCapabilityAvailability(NodeRef node, CapabilityRef capability, bool available, IRegistrationObserver? observer);
     }
 
     public interface IIngressSink
@@ -94,15 +94,15 @@ namespace UnityKits.SignalRouter.AdapterSdk
         PublicationAnswer PublishSourceDocument(SourcePublication publication);
     }
 
-    public interface IEffectCompletionSink
+    public interface ISideEffectCompletionSink
     {
-        void ReportFenceReached(EffectPermitToken permit);
+        void ReportFenceReached(SideEffectPermitToken permit);
 
-        void ReportCompletion(EffectCompletion completion);
+        void ReportCompletion(SideEffectCompletion completion);
     }
 
-    public interface IPumpable
+    public interface IAdvanceable
     {
-        PumpReport Pump(PumpBudget budget);
+        AdvanceReport Advance(AdvanceBudget budget);
     }
 }

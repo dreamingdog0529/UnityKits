@@ -6,11 +6,11 @@ namespace UnityKits.SignalRouter.Kernel
 {
     public sealed class RecordingCatalog
     {
-        public RecordingCatalog(ImmutableArray<CompletionBinding> completionBindings, ImmutableArray<StateSourceBinding> stateSourceContracts, ImmutableArray<PredicateContractRef> predicateContracts, int stateSourceTableVersion)
+        public RecordingCatalog(ImmutableArray<CompletionBinding> completionBindings, ImmutableArray<StateSourceBinding> stateSourceContracts, ImmutableArray<RecordedPredicateRef> recordedPredicates, int stateSourceTableVersion)
         {
             CompletionBindings = completionBindings;
             StateSourceContracts = stateSourceContracts;
-            PredicateContracts = predicateContracts;
+            RecordedPredicates = recordedPredicates;
             StateSourceTableVersion = stateSourceTableVersion;
         }
 
@@ -18,7 +18,7 @@ namespace UnityKits.SignalRouter.Kernel
 
         public ImmutableArray<StateSourceBinding> StateSourceContracts { get; }
 
-        public ImmutableArray<PredicateContractRef> PredicateContracts { get; }
+        public ImmutableArray<RecordedPredicateRef> RecordedPredicates { get; }
 
         public int StateSourceTableVersion { get; }
     }
@@ -118,7 +118,7 @@ namespace UnityKits.SignalRouter.Kernel
 
     public sealed class WaitPollEvidence
     {
-        public WaitPollEvidence(OperationId operation, PredicateContractRef predicate, SourceRevision revision)
+        public WaitPollEvidence(OperationId operation, RecordedPredicateRef predicate, SourceRevision revision)
         {
             if (operation.IsDefault)
             {
@@ -137,14 +137,14 @@ namespace UnityKits.SignalRouter.Kernel
 
         public OperationId Operation { get; }
 
-        public PredicateContractRef Predicate { get; }
+        public RecordedPredicateRef Predicate { get; }
 
         public SourceRevision Revision { get; }
     }
 
     public sealed class WaitArmedEvidence
     {
-        public WaitArmedEvidence(OperationId operation, PredicateContractRef predicate, ArgumentDigest operands, SemanticFingerprint fingerprint, Causality causality, ViewSequence armedSequence)
+        public WaitArmedEvidence(OperationId operation, RecordedPredicateRef predicate, ArgumentDigest operands, SemanticFingerprint fingerprint, Causality causality, ViewSequence armedSequence)
         {
             if (operation.IsDefault)
             {
@@ -166,7 +166,7 @@ namespace UnityKits.SignalRouter.Kernel
 
         public OperationId Operation { get; }
 
-        public PredicateContractRef Predicate { get; }
+        public RecordedPredicateRef Predicate { get; }
 
         public ArgumentDigest Operands { get; }
 
@@ -203,7 +203,7 @@ namespace UnityKits.SignalRouter.Kernel
 
     public sealed class AssertionEvidence
     {
-        public AssertionEvidence(PredicateContractRef predicate, ArgumentDigest operands, SecurityDomainId domain, int stateSourceTableVersion, RecordMaterialization snapshot, ImmutableArray<ClauseEvaluation> clauses, PredicateEvaluationOutcome outcome)
+        public AssertionEvidence(RecordedPredicateRef predicate, ArgumentDigest operands, SecurityDomainId domain, int stateSourceTableVersion, RecordMaterialization snapshot, ImmutableArray<ClauseEvaluation> clauses, PredicateEvaluationOutcome outcome)
         {
             if (predicate.IsDefault)
             {
@@ -224,7 +224,7 @@ namespace UnityKits.SignalRouter.Kernel
             Outcome = outcome;
         }
 
-        public PredicateContractRef Predicate { get; }
+        public RecordedPredicateRef Predicate { get; }
 
         public ArgumentDigest Operands { get; }
 
@@ -284,7 +284,7 @@ namespace UnityKits.SignalRouter.Kernel
 
     public sealed class RecordingOpenRequest
     {
-        public RecordingOpenRequest(ReplayComparisonProfileRef profile, ViewContractRef recordView, string scope, RedactionPolicyId redactionPolicy, ImmutableArray<PredicateContractRef> predicateContracts = default)
+        public RecordingOpenRequest(ReplayComparisonProfileRef profile, ViewContractRef recordView, string scope, RedactionPolicyId redactionPolicy, ImmutableArray<RecordedPredicateRef> recordedPredicates = default)
         {
             if (profile.IsDefault)
             {
@@ -305,7 +305,7 @@ namespace UnityKits.SignalRouter.Kernel
             RecordView = recordView;
             Scope = ContractGrammar.ValidateIdentifier(scope, nameof(scope));
             RedactionPolicy = redactionPolicy;
-            PredicateContracts = predicateContracts.IsDefault ? ImmutableArray<PredicateContractRef>.Empty : predicateContracts;
+            RecordedPredicates = recordedPredicates.IsDefault ? ImmutableArray<RecordedPredicateRef>.Empty : recordedPredicates;
         }
 
         public ReplayComparisonProfileRef Profile { get; }
@@ -316,6 +316,6 @@ namespace UnityKits.SignalRouter.Kernel
 
         public RedactionPolicyId RedactionPolicy { get; }
 
-        public ImmutableArray<PredicateContractRef> PredicateContracts { get; }
+        public ImmutableArray<RecordedPredicateRef> RecordedPredicates { get; }
     }
 }

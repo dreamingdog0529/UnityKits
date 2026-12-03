@@ -16,12 +16,12 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
         private readonly ReferenceNodeSource _nodeSource;
         private bool _tornDown;
 
-        private ReferenceAdapterHost(KernelRuntime runtime, ReferenceNodeSource nodeSource, ReferenceIngress ingress, ReferencePumpHost pumpHost, MemoryArtifactStore? artifactStore)
+        private ReferenceAdapterHost(KernelRuntime runtime, ReferenceNodeSource nodeSource, ReferenceIngress ingress, ReferenceAdvanceHost pumpHost, MemoryArtifactStore? artifactStore)
         {
             Runtime = runtime;
             this._nodeSource = nodeSource;
             Ingress = ingress;
-            PumpHost = pumpHost;
+            AdvanceHost = pumpHost;
             ArtifactStore = artifactStore;
         }
 
@@ -29,14 +29,14 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 
         public ReferenceIngress Ingress { get; }
 
-        public ReferencePumpHost PumpHost { get; }
+        public ReferenceAdvanceHost AdvanceHost { get; }
 
         public MemoryArtifactStore? ArtifactStore { get; }
 
-        public static ReferenceAdapterHost Create(Func<IEffectExecutor, IEffectExecutor>? decorateExecutor = null, IEvidenceCoordinator? evidence = null)
+        public static ReferenceAdapterHost Create(Func<IExternalSideEffectExecutor, IExternalSideEffectExecutor>? decorateExecutor = null, IEvidenceCoordinator? evidence = null)
         {
             var clock = new FrameTickClock();
-            var options = new KernelOptions(clock, ReferenceWorld.RedactionKey, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, ReferenceWorld.AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, ReferenceWorld.HumanDomain) }), ReferenceWorld.RecordDomain, canonicalStateCodec: new Codec.CanonicalState.CanonicalStateCodec());
+            var options = new KernelOptions(clock, ReferenceWorld.RedactionKey, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, ReferenceWorld.AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, ReferenceWorld.HumanDomain) }), ReferenceWorld.RecordDomain, deterministicStateCodec: new Codec.CanonicalState.DeterministicStateCodec());
             MemoryArtifactStore? store = null;
             if (evidence == null)
             {
@@ -52,11 +52,11 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
             var ingress = new ReferenceIngress();
             ingress.Attach(runtime.Ingress);
 
-            var referenceExecutor = new ReferenceEffectExecutor(runtime.Registry, nodeSource.TargetNode);
+            var referenceExecutor = new ReferenceExternalSideEffectExecutor(runtime.Registry, nodeSource.TargetNode);
             var executor = decorateExecutor == null ? referenceExecutor : decorateExecutor(referenceExecutor) ?? throw new InvalidOperationException("The executor decorator returned null.");
             runtime.Start(executor);
 
-            var pumpHost = new ReferencePumpHost(referenceExecutor, clock);
+            var pumpHost = new ReferenceAdvanceHost(referenceExecutor, clock);
             pumpHost.Attach(runtime);
             return new ReferenceAdapterHost(runtime, nodeSource, ingress, pumpHost, store);
         }
@@ -70,10 +70,10 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 
             _tornDown = true;
             Runtime.Control.TearDownIncarnation();
-            PumpHost.DriveFrames(1);
+            AdvanceHost.DriveFrames(1);
             Ingress.Detach();
             _nodeSource.Detach();
-            PumpHost.Detach();
+            AdvanceHost.Detach();
         }
     }
 }

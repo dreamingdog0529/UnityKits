@@ -19,7 +19,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
         private readonly INodeSource _nodeSource;
         private readonly IIngressSource _ingress;
         private readonly UnityMonotonicClock _clock;
-        private UnityPumpHost _pumpHost;
+        private UnityAdvanceHost _pumpHost;
         private bool _started;
         private bool _tornDown;
 
@@ -36,7 +36,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
 
         public IArtifactStore ArtifactStore { get; }
 
-        public UnityPumpHost PumpHost => _pumpHost ?? throw new InvalidOperationException("The host is not started.");
+        public UnityAdvanceHost AdvanceHost => _pumpHost ?? throw new InvalidOperationException("The host is not started.");
 
         public static UnityAdapterHost Create(UnityAdapterHostOptions options, INodeSource nodeSource, IIngressSource ingress, IEvidenceCoordinator evidence = null)
         {
@@ -56,7 +56,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
             }
 
             var clock = new UnityMonotonicClock();
-            var kernelOptions = new KernelOptions(clock, options.RedactionKey, options.PrincipalDomains, options.RecordDomain, canonicalStateCodec: new CanonicalStateCodec());
+            var kernelOptions = new KernelOptions(clock, options.RedactionKey, options.PrincipalDomains, options.RecordDomain, deterministicStateCodec: new DeterministicStateCodec());
 
             var store = options.ArtifactStore;
             if (evidence == null)
@@ -73,7 +73,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
             return new UnityAdapterHost(runtime, nodeSource, ingress, store, clock);
         }
 
-        public void Start(IEffectExecutor executor)
+        public void Start(IExternalSideEffectExecutor executor)
         {
             if (_started)
             {
@@ -87,7 +87,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
 
             _started = true;
             Runtime.Start(executor);
-            _pumpHost = new UnityPumpHost(_clock, executor as IUnityEffectFrameHooks);
+            _pumpHost = new UnityAdvanceHost(_clock, executor as IUnityEffectFrameHooks);
             _pumpHost.Attach(Runtime);
         }
 

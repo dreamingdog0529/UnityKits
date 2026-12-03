@@ -6,12 +6,12 @@ using UnityKits.SignalRouter.Contracts;
 
 namespace UnityKits.SignalRouter.Contracts.Tests;
 
-public sealed class CompletenessDifferentialTests
+public sealed class CoverageDifferentialTests
 {
     private static readonly string[] _expected = new[] { "a/a", "z" };
     private static readonly string[] _segmentAlphabet = { "a", "b", "ab", "nodes", "save", "save2", "sources", "attributes", "label", "x" };
 
-    private static readonly CompletenessReason[] _reasons = Enum.GetValues<CompletenessReason>();
+    private static readonly CoverageReason[] _reasons = Enum.GetValues<CoverageReason>();
 
     [Test]
     public void ProductionAgreesWithTheFrozenReferenceOverTheGeneratedCorpus()
@@ -24,8 +24,8 @@ public sealed class CompletenessDifferentialTests
             var maxEntries = random.Next(1, 8);
             var rootTruncated = random.Next(2) == 0;
 
-            var reference = CompletenessReferenceModel.Build(input, maxEntries, rootTruncated);
-            var production = CompletenessMap.From(input.Select(pair => new CompletenessEntry(new FieldPath(pair.Region), pair.Reason)).ToArray(), maxEntries, rootTruncated);
+            var reference = CoverageReferenceModel.Build(input, maxEntries, rootTruncated);
+            var production = CoverageMap.From(input.Select(pair => new CoverageEntry(new FieldPath(pair.Region), pair.Reason)).ToArray(), maxEntries, rootTruncated);
 
             AssertSameShape(reference, production, iteration);
             foreach (var query in GenerateQueries(random, regions))
@@ -38,32 +38,32 @@ public sealed class CompletenessDifferentialTests
     [Test]
     public void SegmentBoundariesNeverMatchByStringPrefix()
     {
-        var map = CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("nodes/save"), CompletenessReason.Redacted) }, maxEntries: 4);
+        var map = CoverageMap.From(new[] { new CoverageEntry(new FieldPath("nodes/save"), CoverageReason.Redacted) }, maxEntries: 4);
 
         Assert.That(map.TryGetReason(new FieldPath("nodes/save/attributes/label"), out var reason), Is.True);
-        Assert.That(reason, Is.EqualTo(CompletenessReason.Redacted));
+        Assert.That(reason, Is.EqualTo(CoverageReason.Redacted));
         Assert.That(map.TryGetReason(new FieldPath("nodes/save2"), out _), Is.False);
-        Assert.That(map.IsCompleteUnder(new FieldPath("nodes/save2")), Is.True);
-        Assert.That(map.IsCompleteUnder(new FieldPath("nodes/save")), Is.False);
-        Assert.That(map.IsCompleteUnder(new FieldPath("nodes")), Is.False, "an entry inside the subtree");
+        Assert.That(map.IsFullUnder(new FieldPath("nodes/save2")), Is.True);
+        Assert.That(map.IsFullUnder(new FieldPath("nodes/save")), Is.False);
+        Assert.That(map.IsFullUnder(new FieldPath("nodes")), Is.False, "an entry inside the subtree");
     }
 
     [Test]
     public void FoldingIsDeepestFirstWithOrdinalLastTies()
     {
-        var map = CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("a/a"), CompletenessReason.Virtualized), new CompletenessEntry(new FieldPath("a/b"), CompletenessReason.Virtualized), new CompletenessEntry(new FieldPath("a/b/c"), CompletenessReason.Virtualized), new CompletenessEntry(new FieldPath("z"), CompletenessReason.Stale) }, maxEntries: 3);
+        var map = CoverageMap.From(new[] { new CoverageEntry(new FieldPath("a/a"), CoverageReason.Virtualized), new CoverageEntry(new FieldPath("a/b"), CoverageReason.Virtualized), new CoverageEntry(new FieldPath("a/b/c"), CoverageReason.Virtualized), new CoverageEntry(new FieldPath("z"), CoverageReason.Stale) }, maxEntries: 3);
 
         Assert.That(map.RootTruncated, Is.True);
         Assert.That(map.Entries.Select(entry => entry.Region.Value).ToArray(), Is.EqualTo(_expected));
     }
 
-    private static void AssertSameShape(CompletenessReferenceModel reference, CompletenessMap production, int iteration)
+    private static void AssertSameShape(CoverageReferenceModel reference, CoverageMap production, int iteration)
     {
         Assert.That(production.RootTruncated, Is.EqualTo(reference.RootTruncated), $"iteration {iteration}: rootTruncated diverged");
         Assert.That(production.Entries.Select(entry => (entry.Region.Value, entry.Reason)).ToArray(), Is.EqualTo(reference.Entries.Select(pair => (pair.Region, pair.Reason)).ToArray()), $"iteration {iteration}: surviving entries diverged");
     }
 
-    private static void AssertSameAnswers(CompletenessReferenceModel reference, CompletenessMap production, string query, int iteration)
+    private static void AssertSameAnswers(CoverageReferenceModel reference, CoverageMap production, string query, int iteration)
     {
         var referenceAnswered = reference.TryGetReason(query, out var referenceReason);
         var productionAnswered = production.TryGetReason(new FieldPath(query), out var productionReason);
@@ -73,7 +73,7 @@ public sealed class CompletenessDifferentialTests
             Assert.That(productionReason, Is.EqualTo(referenceReason), $"iteration {iteration}: TryGetReason reason diverged for '{query}'");
         }
 
-        Assert.That(production.IsCompleteUnder(new FieldPath(query)), Is.EqualTo(reference.IsCompleteUnder(query)), $"iteration {iteration}: IsCompleteUnder diverged for '{query}'");
+        Assert.That(production.IsFullUnder(new FieldPath(query)), Is.EqualTo(reference.IsFullUnder(query)), $"iteration {iteration}: IsFullUnder diverged for '{query}'");
     }
 
     private static List<string> GenerateDistinctRegions(Random random, int count)

@@ -2,30 +2,30 @@ using System;
 
 namespace UnityKits.SignalRouter.Contracts
 {
-    public readonly struct CapabilityContractId : IEquatable<CapabilityContractId>
+    public readonly struct CapabilityId : IEquatable<CapabilityId>
     {
         private readonly string? _value;
 
-        public CapabilityContractId(string value)
+        public CapabilityId(string value)
         {
             this._value = ContractGrammar.ValidateIdentifier(value, nameof(value));
         }
 
         public bool IsDefault => _value == null;
 
-        public string Value => _value ?? throw new InvalidOperationException("A default CapabilityContractId carries no value.");
+        public string Value => _value ?? throw new InvalidOperationException("A default CapabilityId carries no value.");
 
-        public bool Equals(CapabilityContractId other) => string.Equals(_value, other._value, StringComparison.Ordinal);
+        public bool Equals(CapabilityId other) => string.Equals(_value, other._value, StringComparison.Ordinal);
 
-        public override bool Equals(object? obj) => obj is CapabilityContractId other && Equals(other);
+        public override bool Equals(object? obj) => obj is CapabilityId other && Equals(other);
 
         public override int GetHashCode() => _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
         public override string ToString() => _value ?? "(default)";
 
-        public static bool operator ==(CapabilityContractId left, CapabilityContractId right) => left.Equals(right);
+        public static bool operator ==(CapabilityId left, CapabilityId right) => left.Equals(right);
 
-        public static bool operator !=(CapabilityContractId left, CapabilityContractId right) => !left.Equals(right);
+        public static bool operator !=(CapabilityId left, CapabilityId right) => !left.Equals(right);
     }
 
     public readonly struct CompletionProfileId : IEquatable<CompletionProfileId>
@@ -106,30 +106,30 @@ namespace UnityKits.SignalRouter.Contracts
         public static bool operator !=(StateSourceContractId left, StateSourceContractId right) => !left.Equals(right);
     }
 
-    public readonly struct PredicateContractId : IEquatable<PredicateContractId>
+    public readonly struct RecordedPredicateId : IEquatable<RecordedPredicateId>
     {
         private readonly string? _value;
 
-        public PredicateContractId(string value)
+        public RecordedPredicateId(string value)
         {
             this._value = ContractGrammar.ValidateIdentifier(value, nameof(value));
         }
 
         public bool IsDefault => _value == null;
 
-        public string Value => _value ?? throw new InvalidOperationException("A default PredicateContractId carries no value.");
+        public string Value => _value ?? throw new InvalidOperationException("A default RecordedPredicateId carries no value.");
 
-        public bool Equals(PredicateContractId other) => string.Equals(_value, other._value, StringComparison.Ordinal);
+        public bool Equals(RecordedPredicateId other) => string.Equals(_value, other._value, StringComparison.Ordinal);
 
-        public override bool Equals(object? obj) => obj is PredicateContractId other && Equals(other);
+        public override bool Equals(object? obj) => obj is RecordedPredicateId other && Equals(other);
 
         public override int GetHashCode() => _value == null ? 0 : StringComparer.Ordinal.GetHashCode(_value);
 
         public override string ToString() => _value ?? "(default)";
 
-        public static bool operator ==(PredicateContractId left, PredicateContractId right) => left.Equals(right);
+        public static bool operator ==(RecordedPredicateId left, RecordedPredicateId right) => left.Equals(right);
 
-        public static bool operator !=(PredicateContractId left, PredicateContractId right) => !left.Equals(right);
+        public static bool operator !=(RecordedPredicateId left, RecordedPredicateId right) => !left.Equals(right);
     }
 
     public readonly struct ReplayComparisonProfileId : IEquatable<ReplayComparisonProfileId>

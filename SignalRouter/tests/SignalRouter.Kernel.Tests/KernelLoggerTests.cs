@@ -14,9 +14,9 @@ namespace UnityKits.SignalRouter.Kernel.Tests
         {
             var fixture = new KernelFixture(codec: new ThrowingCodec());
             fixture.Submit("r1");
-            fixture.PumpUntilIdle();
-            fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
-            fixture.PumpUntilIdle();
+            fixture.AdvanceUntilIdle();
+            fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+            fixture.AdvanceUntilIdle();
 
             Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
         }
@@ -27,14 +27,14 @@ namespace UnityKits.SignalRouter.Kernel.Tests
             var logger = new CaptureLogger();
             var fixture = new KernelFixture(codec: new ThrowingCodec(), logger: logger);
             fixture.Submit("r1");
-            fixture.PumpUntilIdle();
-            fixture.Executor.CompleteLast(EffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
-            fixture.PumpUntilIdle();
+            fixture.AdvanceUntilIdle();
+            fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+            fixture.AdvanceUntilIdle();
 
             Assert.That(logger.Exceptions, Has.Some.TypeOf<InvalidOperationException>());
         }
 
-        private sealed class ThrowingCodec : ICanonicalStateCodec
+        private sealed class ThrowingCodec : IDeterministicStateCodec
         {
             public CanonicalStateResult Encode(ObservationMaterialization materialization) => throw new InvalidOperationException("codec exploded");
         }

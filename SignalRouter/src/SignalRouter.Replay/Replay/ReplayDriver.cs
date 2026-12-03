@@ -10,11 +10,11 @@ namespace UnityKits.SignalRouter.Replay
 {
     public sealed class ReplayDriver
     {
-        private readonly Codec.CanonicalState.CanonicalStateCodec _codec;
+        private readonly Codec.CanonicalState.DeterministicStateCodec _codec;
         private readonly SemanticComparator _comparator;
         private bool _executed;
 
-        public ReplayDriver(Codec.CanonicalState.CanonicalStateCodec codec, ComparisonVocabulary vocabulary)
+        public ReplayDriver(Codec.CanonicalState.DeterministicStateCodec codec, ComparisonVocabulary vocabulary)
         {
             this._codec = codec ?? throw new ArgumentNullException(nameof(codec));
             _comparator = new SemanticComparator(vocabulary ?? throw new ArgumentNullException(nameof(vocabulary)));
@@ -151,7 +151,7 @@ namespace UnityKits.SignalRouter.Replay
                 _requestMap[admission.RequestId] = admission.RequestId;
                 var probe = new SubmissionProbe();
                 _probes[admission.RequestId] = probe;
-                _runtime.Ingress.Submit(new IntentSubmission(admission.RequestId, admission.Invocation.Contract, TargetReference.ForKey(admission.ResolvedTarget.AuthorKey!.Value), payload, admission.Envelope, probe));
+                _runtime.Ingress.Submit(new IntentSubmission(admission.RequestId, admission.Invocation.Capability, TargetReference.ForKey(admission.ResolvedTarget.AuthorKey!.Value), payload, admission.Envelope, probe));
 
                 if (entry.Kind == ReplayEntryKind.PreCancelled)
                 {
@@ -161,7 +161,7 @@ namespace UnityKits.SignalRouter.Replay
 
                 if (entry.Kind == ReplayEntryKind.Rejected)
                 {
-                    PumpUntil(() => probe.Answered || HasTerminal(admission.RequestId));
+                    AdvanceUntil(() => probe.Answered || HasTerminal(admission.RequestId));
 
                     if (_capture.TryGet(admission.RequestId, out var rejectedCapture) && rejectedCapture.Admission != null && !rejectedCapture.Admission.Fingerprint.Equals(admission.Fingerprint))
                     {
@@ -171,7 +171,7 @@ namespace UnityKits.SignalRouter.Replay
                     return null;
                 }
 
-                PumpUntilAdmitted(() => probe.Answered || (_capture.TryGet(admission.RequestId, out var captured) && captured.Admission != null));
+                AdvanceUntilAdmitted(() => probe.Answered || (_capture.TryGet(admission.RequestId, out var captured) && captured.Admission != null));
                 if (probe.RejectionReason != null)
                 {
                     return ReplayReport.Diverged(admission.Sequence, "AdmissionRefused", ReasonDiff("entries/" + admission.RequestId.Value, "accepted", probe.RejectionReason.Value.Value));
@@ -189,7 +189,7 @@ namespace UnityKits.SignalRouter.Replay
             private ReplayReport? AwaitContinuationAdmission(EvidenceCut admission)
             {
                 var link = admission.Envelope.Causality.Continuation!.Value;
-                PumpUntil(() => FindContinuation(link) != null);
+                AdvanceUntil(() => FindContinuation(link) != null);
                 var captured = FindContinuation(link)!;
                 if (!captured.Fingerprint.Equals(admission.Fingerprint))
                 {
@@ -249,7 +249,7 @@ namespace UnityKits.SignalRouter.Replay
             private ReplayReport? ComparePermit(EvidenceCut permit)
             {
                 var twinId = MapId(permit.RequestId);
-                PumpUntil(() => _capture.TryGet(twinId, out var captured) && (captured.Before != null || captured.MaterializationFailed));
+                AdvanceUntil(() => _capture.TryGet(twinId, out var captured) && (captured.Before != null || captured.MaterializationFailed));
                 _capture.TryGet(twinId, out var entry);
                 if (entry.Before == null)
                 {
@@ -271,7 +271,7 @@ namespace UnityKits.SignalRouter.Replay
                 }
 
                 var twinId = MapId(terminal.RequestId);
-                PumpUntil(() => _capture.TryGet(twinId, out var captured) && captured.Terminal != null);
+                AdvanceUntil(() => _capture.TryGet(twinId, out var captured) && captured.Terminal != null);
                 _capture.TryGet(twinId, out var twin);
                 var observed = twin.Terminal!;
 
@@ -372,7 +372,7 @@ namespace UnityKits.SignalRouter.Replay
             private ReplayReport? ReevaluateWait(EvidenceCut resolved)
             {
                 var definition = DefinitionFor(resolved.OperationId);
-                var result = PredicateEvaluator.Evaluate(definition, new MaterializationLookup(MaterializeTwinView().Materialization), PredicateStructuralBounds.Default);
+                var result = DeterministicPredicateEvaluator.Evaluate(definition, new MaterializationLookup(MaterializeTwinView().Materialization), PredicateStructuralBounds.Default);
                 if (result.Outcome.Kind == PredicateEvaluationKind.Unevaluable)
                 {
                     return ReplayReport.Incomparable(resolved.Sequence, result.Outcome.Reason);
@@ -389,7 +389,7 @@ namespace UnityKits.SignalRouter.Replay
             private ReplayReport? ReevaluateAssertion(EvidenceCut assertion)
             {
                 var definition = PredicateDefinitionFor(assertion.Predicate);
-                var result = PredicateEvaluator.Evaluate(definition, new MaterializationLookup(MaterializeTwinView().Materialization), PredicateStructuralBounds.Default);
+                var result = DeterministicPredicateEvaluator.Evaluate(definition, new MaterializationLookup(MaterializeTwinView().Materialization), PredicateStructuralBounds.Default);
                 if (result.Outcome.Kind == PredicateEvaluationKind.Unevaluable)
                 {
                     return ReplayReport.Incomparable(assertion.Sequence, result.Outcome.Reason);
@@ -416,7 +416,7 @@ namespace UnityKits.SignalRouter.Replay
                 throw new InvalidOperationException("A resolved wait without its armed cut survived the pre-scan.");
             }
 
-            private PredicateDefinition PredicateDefinitionFor(PredicateContractRef reference)
+            private PredicateDefinition PredicateDefinitionFor(RecordedPredicateRef reference)
             {
                 for (var index = 0; index < _allowlist.Predicates.Length; index++)
                 {
@@ -477,7 +477,7 @@ namespace UnityKits.SignalRouter.Replay
 
             private bool HasTerminal(RequestId request) => _capture.TryGet(MapId(request), out var captured) && captured.Terminal != null;
 
-            private void PumpUntilAdmitted(Func<bool> condition)
+            private void AdvanceUntilAdmitted(Func<bool> condition)
             {
                 const int maxAdmissionSteps = 256;
                 for (var step = 0; step < maxAdmissionSteps; step++)
@@ -496,7 +496,7 @@ namespace UnityKits.SignalRouter.Replay
                 }
             }
 
-            private void PumpUntil(Func<bool> condition)
+            private void AdvanceUntil(Func<bool> condition)
             {
                 const int maxStepsPerWait = 65536;
                 var idleGrace = 256;

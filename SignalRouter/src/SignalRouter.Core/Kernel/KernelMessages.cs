@@ -17,7 +17,7 @@ namespace UnityKits.SignalRouter.Kernel
 
     public sealed class PredicateAssertion
     {
-        public PredicateAssertion(PredicateContractRef predicate, PredicateDefinition definition)
+        public PredicateAssertion(RecordedPredicateRef predicate, PredicateDefinition definition)
         {
             if (predicate.IsDefault)
             {
@@ -28,7 +28,7 @@ namespace UnityKits.SignalRouter.Kernel
             Definition = definition ?? throw new ArgumentNullException(nameof(definition));
         }
 
-        public PredicateContractRef Predicate { get; }
+        public RecordedPredicateRef Predicate { get; }
 
         public PredicateDefinition Definition { get; }
     }
@@ -69,7 +69,7 @@ namespace UnityKits.SignalRouter.Kernel
     {
         void RequestCancel(RequestId request);
 
-        OperationId ArmWait(PredicateContractRef predicate, PredicateDefinition definition, Principal principal, long timeoutAtLogicalTime, IWaitObserver observer);
+        OperationId ArmWait(RecordedPredicateRef predicate, PredicateDefinition definition, Principal principal, long timeoutAtLogicalTime, IWaitObserver observer);
 
         void CancelWait(OperationId operation);
 
@@ -100,22 +100,22 @@ namespace UnityKits.SignalRouter.Kernel
 
     internal sealed class FenceMessage : ControlMessage
     {
-        internal FenceMessage(EffectPermitToken permit)
+        internal FenceMessage(SideEffectPermitToken permit)
         {
             Permit = permit;
         }
 
-        internal EffectPermitToken Permit { get; }
+        internal SideEffectPermitToken Permit { get; }
     }
 
     internal sealed class CompletionMessage : ControlMessage
     {
-        internal CompletionMessage(EffectCompletion completion)
+        internal CompletionMessage(SideEffectCompletion completion)
         {
             Completion = completion;
         }
 
-        internal EffectCompletion Completion { get; }
+        internal SideEffectCompletion Completion { get; }
     }
 
     internal sealed class ObservedExternalMessage : ControlMessage
@@ -138,7 +138,7 @@ namespace UnityKits.SignalRouter.Kernel
             SetAvailability,
         }
 
-        internal RegistrationMessage(Operation kind, NodeRegistration? registration, NodeRef node, ImmutableArray<NodeAttribute>? updates, CapabilityContractRef capability, bool available, IRegistrationObserver? observer)
+        internal RegistrationMessage(Operation kind, NodeRegistration? registration, NodeRef node, ImmutableArray<NodeAttribute>? updates, CapabilityRef capability, bool available, IRegistrationObserver? observer)
         {
             Kind = kind;
             Registration = registration;
@@ -157,7 +157,7 @@ namespace UnityKits.SignalRouter.Kernel
 
         internal ImmutableArray<NodeAttribute>? Updates { get; }
 
-        internal CapabilityContractRef Capability { get; }
+        internal CapabilityRef Capability { get; }
 
         internal bool Available { get; }
 
@@ -166,7 +166,7 @@ namespace UnityKits.SignalRouter.Kernel
 
     internal sealed class ArmWaitMessage : ControlMessage
     {
-        internal ArmWaitMessage(OperationId operation, PredicateContractRef predicate, PredicateDefinition definition, Principal principal, long timeoutAtLogicalTime, IWaitObserver observer)
+        internal ArmWaitMessage(OperationId operation, RecordedPredicateRef predicate, PredicateDefinition definition, Principal principal, long timeoutAtLogicalTime, IWaitObserver observer)
         {
             Operation = operation;
             Predicate = predicate;
@@ -180,7 +180,7 @@ namespace UnityKits.SignalRouter.Kernel
 
         internal PredicateDefinition Definition { get; }
 
-        internal PredicateContractRef Predicate { get; }
+        internal RecordedPredicateRef Predicate { get; }
 
         internal Principal Principal { get; }
 

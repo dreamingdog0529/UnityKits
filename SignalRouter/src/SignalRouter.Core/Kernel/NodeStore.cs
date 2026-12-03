@@ -17,10 +17,10 @@ namespace UnityKits.SignalRouter.Kernel
                 Attributes.Add(attribute.Name, attribute);
             }
 
-            Availability = new Dictionary<CapabilityContractRef, bool>();
+            Availability = new Dictionary<CapabilityRef, bool>();
             foreach (var declaration in registration.Capabilities)
             {
-                Availability.Add(declaration.Contract, declaration.InitiallyAvailable);
+                Availability.Add(declaration.Capability, declaration.InitiallyAvailable);
             }
         }
 
@@ -30,7 +30,7 @@ namespace UnityKits.SignalRouter.Kernel
 
         internal Dictionary<string, NodeAttribute> Attributes { get; }
 
-        internal Dictionary<CapabilityContractRef, bool> Availability { get; }
+        internal Dictionary<CapabilityRef, bool> Availability { get; }
 
         internal bool Unregistered { get; set; }
     }
@@ -137,7 +137,7 @@ namespace UnityKits.SignalRouter.Kernel
             return true;
         }
 
-        internal bool TrySetAvailability(NodeRef node, CapabilityContractRef capability, bool available)
+        internal bool TrySetAvailability(NodeRef node, CapabilityRef capability, bool available)
         {
             if (!TryResolveLive(node, out var record))
             {

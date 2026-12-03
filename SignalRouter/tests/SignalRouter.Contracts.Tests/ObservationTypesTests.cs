@@ -24,11 +24,11 @@ public sealed class ObservationTypesTests
     [Test]
     public void AnUnaddressedSnapshotIsHonestAboutItsMissingContentId()
     {
-        var snapshot = new ObservationSnapshot(Basis(), default, CompletenessMap.Complete);
+        var snapshot = new ObservationSnapshot(Basis(), default, CoverageMap.Full);
         Assert.That(snapshot.IsAddressed, Is.False);
         Assert.That(snapshot.ContentId.IsDefault, Is.True);
 
-        var addressed = new ObservationSnapshot(Basis(), new ContentId("sha256", 1, DigestValue.From(new byte[] { 1, 2, 3 })), CompletenessMap.Complete);
+        var addressed = new ObservationSnapshot(Basis(), new ContentId("sha256", 1, DigestValue.From(new byte[] { 1, 2, 3 })), CoverageMap.Full);
         Assert.That(addressed.IsAddressed, Is.True);
         Assert.That(addressed, Is.Not.EqualTo(snapshot), "the ContentId leg participates in identity");
     }
@@ -36,23 +36,23 @@ public sealed class ObservationTypesTests
     [Test]
     public void SnapshotEqualityIsTheWholeTuple()
     {
-        var left = new ObservationSnapshot(Basis(), default, CompletenessMap.Complete);
-        var right = new ObservationSnapshot(Basis(), default, CompletenessMap.Complete);
+        var left = new ObservationSnapshot(Basis(), default, CoverageMap.Full);
+        var right = new ObservationSnapshot(Basis(), default, CoverageMap.Full);
         Assert.That(left, Is.EqualTo(right));
 
-        var incomplete = new ObservationSnapshot(Basis(), default, CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("nodes"), CompletenessReason.BudgetTruncated) }, maxEntries: 4));
-        Assert.That(left, Is.Not.EqualTo(incomplete), "completeness participates in identity");
+        var incomplete = new ObservationSnapshot(Basis(), default, CoverageMap.From(new[] { new CoverageEntry(new FieldPath("nodes"), CoverageReason.BudgetTruncated) }, maxEntries: 4));
+        Assert.That(left, Is.Not.EqualTo(incomplete), "coverage participates in identity");
     }
 
     [Test]
     public void MaterializedNodesSortAttributesAndCapabilitiesOrdinally()
     {
-        var invoke = new CapabilityContractRef(new CapabilityContractId("Invoke"), new ContractVersion(1, 0));
-        var abort = new CapabilityContractRef(new CapabilityContractId("Abort"), new ContractVersion(1, 0));
+        var invoke = new CapabilityRef(new CapabilityId("Invoke"), new ContractVersion(1, 0));
+        var abort = new CapabilityRef(new CapabilityId("Abort"), new ContractVersion(1, 0));
         var node = new MaterializedNode(new AuthorKey("save"), NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new MaterializedAttribute("zeta", FieldValue.Of("z"), redacted: false), new MaterializedAttribute("alpha", FieldValue.Of("a"), redacted: false) }), ImmutableArray.CreateRange(new[] { new MaterializedCapability(invoke, available: true), new MaterializedCapability(abort, available: false) }), visibleChildCount: 0);
 
         Assert.That(node.Attributes[0].Name, Is.EqualTo("alpha"));
-        Assert.That(node.Capabilities[0].Contract, Is.EqualTo(abort));
+        Assert.That(node.Capabilities[0].Capability, Is.EqualTo(abort));
     }
 
     [Test]
@@ -76,11 +76,11 @@ public sealed class ObservationTypesTests
         var contract = new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0));
         AssertEx.Throws<ArgumentException>(() =>
         {
-            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray<NamedField>.Empty, ImmutableArray<string>.Empty, CompletenessReason.Redacted);
+            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray<NamedField>.Empty, ImmutableArray<string>.Empty, CoverageReason.Redacted);
         });
         AssertEx.Throws<ArgumentException>(() =>
         {
-            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(1L)) }), ImmutableArray<string>.Empty, CompletenessReason.Stale);
+            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(1L)) }), ImmutableArray<string>.Empty, CoverageReason.Stale);
         });
     }
 
@@ -102,11 +102,11 @@ public sealed class ObservationTypesTests
         var node = new MaterializedNode(new AuthorKey("save"), NodeRole.Button, null, ImmutableArray<MaterializedAttribute>.Empty, ImmutableArray<MaterializedCapability>.Empty, 0);
         AssertEx.Throws<ArgumentException>(() =>
         {
-            _ = new ObservationMaterialization(Basis(), ImmutableArray.CreateRange(new[] { node, node }), ImmutableArray<MaterializedSource>.Empty, CompletenessMap.Complete);
+            _ = new ObservationMaterialization(Basis(), ImmutableArray.CreateRange(new[] { node, node }), ImmutableArray<MaterializedSource>.Empty, CoverageMap.Full);
         });
 
         var zebra = new MaterializedNode(new AuthorKey("zebra"), NodeRole.Button, null, ImmutableArray<MaterializedAttribute>.Empty, ImmutableArray<MaterializedCapability>.Empty, 0);
-        var materialization = new ObservationMaterialization(Basis(), ImmutableArray.CreateRange(new[] { zebra, node }), ImmutableArray<MaterializedSource>.Empty, CompletenessMap.Complete);
+        var materialization = new ObservationMaterialization(Basis(), ImmutableArray.CreateRange(new[] { zebra, node }), ImmutableArray<MaterializedSource>.Empty, CoverageMap.Full);
         Assert.That(materialization.Nodes[0].Key, Is.EqualTo(new AuthorKey("save")));
     }
 }

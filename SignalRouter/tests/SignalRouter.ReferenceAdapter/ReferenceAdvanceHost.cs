@@ -12,18 +12,18 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
         internal void Advance() => _ticks++;
     }
 
-    public sealed class ReferencePumpHost : IPumpHost
+    public sealed class ReferenceAdvanceHost : IAdvanceHost
     {
         private const int TurnsPerPhase = 64;
 
-        private readonly ReferenceEffectExecutor _executor;
+        private readonly ReferenceExternalSideEffectExecutor _executor;
         private readonly FrameTickClock _clock;
-        private IPumpable? _kernel;
+        private IAdvanceable? _kernel;
         private long _logicalNow;
 
         public bool LastFrameHadWork { get; private set; }
 
-        public ReferencePumpHost(ReferenceEffectExecutor executor, FrameTickClock clock)
+        public ReferenceAdvanceHost(ReferenceExternalSideEffectExecutor executor, FrameTickClock clock)
         {
             this._executor = executor ?? throw new ArgumentNullException(nameof(executor));
             this._clock = clock ?? throw new ArgumentNullException(nameof(clock));
@@ -31,7 +31,7 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 
         public LogicalTime LogicalNow => new LogicalTime(_logicalNow);
 
-        public void Attach(IPumpable kernel) => _kernel = kernel ?? throw new ArgumentNullException(nameof(kernel));
+        public void Attach(IAdvanceable kernel) => _kernel = kernel ?? throw new ArgumentNullException(nameof(kernel));
 
         public void Detach() => _kernel = null;
 
@@ -48,17 +48,17 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
                 _logicalNow++;
                 LastFrameHadWork = false;
                 _executor.OnFrame();
-                PumpPhase(pumpable, FramePhase.Update);
-                PumpPhase(pumpable, FramePhase.LateUpdate);
+                AdvancePhase(pumpable, FramePhase.Update);
+                AdvancePhase(pumpable, FramePhase.LateUpdate);
             }
 
             return frames;
         }
 
-        private void PumpPhase(IPumpable pumpable, FramePhase phase)
+        private void AdvancePhase(IAdvanceable pumpable, FramePhase phase)
         {
             _clock.Advance();
-            var report = pumpable.Pump(new PumpBudget(TurnsPerPhase, deadline: long.MaxValue, new LogicalTime(_logicalNow), phase));
+            var report = pumpable.Advance(new AdvanceBudget(TurnsPerPhase, deadline: long.MaxValue, new LogicalTime(_logicalNow), phase));
             LastFrameHadWork |= report.WorkRemaining || report.AwaitingAdapterCompletion;
 
             _executor.AfterPhase(phase);

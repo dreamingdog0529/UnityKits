@@ -12,7 +12,7 @@ expectation generators.
 
 Materialization: basis view `v@1.0`, domain `d`, scope `root` (temporal legs
 `incarnation-1`/revision 7 supplied out-of-band and absent from the payload);
-no nodes, no sources, `CompletenessMap.Complete`.
+no nodes, no sources, `CoverageMap.Complete`.
 
 | Bytes (hex) | Meaning |
 |---|---|
@@ -26,7 +26,7 @@ no nodes, no sources, `CompletenessMap.Complete`.
 | `00` | node count 0 |
 | `00` | source count 0 |
 | `00` | rootTruncated false |
-| `00` | completeness entry count 0 |
+| `00` | coverage entry count 0 |
 
 Payload (20 bytes):
 
@@ -40,7 +40,7 @@ Materialization: view `agent-standard@1.0`, domain `agent-domain`, scope `root`;
 one node `save` (role `button`, parent `panel`, attributes `label`="Save" and
 `secret` redacted, capability `Invoke@1.0` available, visibleChildCount 2); one
 source `inventory` (contract `inventory@1.0`, no omission, field `count`=Integer 5,
-redacted name `secret`); completeness rootTruncated=true with one entry
+redacted name `secret`); coverage rootTruncated=true with one entry
 (`nodes/cut`, `BudgetTruncated`).
 
 | Bytes (hex) | Meaning |
@@ -76,7 +76,7 @@ redacted name `secret`); completeness rootTruncated=true with one entry
 | `01` | redacted-name count 1 |
 | `06 73 65 63 72 65 74` | "secret" |
 | `01` | rootTruncated true |
-| `01` | completeness entry count 1 |
+| `01` | coverage entry count 1 |
 | `09 6E 6F 64 65 73 2F 63 75 74` | region "nodes/cut" |
 | `0F 42 75 64 67 65 74 54 72 75 6E 63 61 74 65 64` | reason "BudgetTruncated" |
 
@@ -90,12 +90,12 @@ Payload (170 bytes):
 
 Materialization: basis `v@1.0` / `d` / `root`; two nodes and two sources whose
 fixture registers every list in **reverse canonical order** (nodes `[b, a]`,
-sources `[s2, s1]`, completeness `[sources/s2, nodes/b]`) so the vector pins the
+sources `[s2, s1]`, coverage `[sources/s2, nodes/b]`) so the vector pins the
 `string.CompareOrdinal` normalization, not the input order. Node `a`: role `r`,
 no parent, empty. Node `b`: role `r`, parent `a`, attribute `x`=Boolean true,
 capability `Cap@2.3` unavailable, visibleChildCount 1. Source `s1`
 (`s1@1.0`): field `m`=Null. Source `s2` (`s2@1.0`): omission `Stale`, redacted
-name `z`. Completeness: `nodes/b`→`Virtualized`, `sources/s2`→`Stale`.
+name `z`. Coverage: `nodes/b`→`Virtualized`, `sources/s2`→`Stale`.
 
 | Bytes (hex) | Meaning |
 |---|---|
@@ -115,7 +115,7 @@ name `z`. Completeness: `nodes/b`→`Virtualized`, `sources/s2`→`Stale`.
 | `02 73 32 02 73 32 01 00` | source `s2`, contract `s2@1.0` |
 | `01 05 53 74 61 6C 65` | omission present, `Stale` |
 | `00 01 01 7A` | 0 fields, 1 redacted name `z` |
-| `00 02` | rootTruncated false, 2 completeness entries |
+| `00 02` | rootTruncated false, 2 coverage entries |
 | `07 6E 6F 64 65 73 2F 62 0B 56 69 72 74 75 61 6C 69 7A 65 64` | `nodes/b`: `Virtualized` |
 | `0A 73 6F 75 72 63 65 73 2F 73 32 05 53 74 61 6C 65` | `sources/s2`: `Stale` |
 

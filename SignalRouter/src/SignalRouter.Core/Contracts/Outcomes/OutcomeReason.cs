@@ -41,7 +41,7 @@ namespace UnityKits.SignalRouter.Contracts
 
         public static OutcomeReason OutOfScope => new OutcomeReason("OutOfScope");
 
-        public static OutcomeReason Incompleteness => new OutcomeReason("Incompleteness");
+        public static OutcomeReason Incoverage => new OutcomeReason("Incoverage");
 
         public static OutcomeReason UnsupportedContract => new OutcomeReason("UnsupportedContract");
 
@@ -71,7 +71,7 @@ namespace UnityKits.SignalRouter.Contracts
 
         public string Value => _value ?? throw new InvalidOperationException("A default OutcomeReason carries no value.");
 
-        public bool IsCanonical => Equals(RequestIdConflict) || Equals(CapacityExhausted) || Equals(ReentrantDispatch) || Equals(TargetNotFound) || Equals(CapabilityUnavailable) || Equals(PreconditionFailed) || Equals(IncarnationMismatch) || Equals(UnkeyedTarget) || Equals(SizeLimit) || Equals(ExternalMutation) || Equals(SinkFault) || Equals(ContractChanged) || Equals(IncarnationChanged) || Equals(Redacted) || Equals(OutOfScope) || Equals(Incompleteness) || Equals(UnsupportedContract) || Equals(SourceUnavailable) || Equals(Stale) || Equals(UnsupportedProfileVersion) || Equals(UnknownMandatoryExtension) || Equals(MissingMigration) || Equals(Contamination) || Equals(CancellationTiming) || Equals(TemporalPredicate) || Equals(PredicateFault) || Equals(CompletionPostconditionNotSatisfied) || Equals(EvidenceUnavailable);
+        public bool IsCanonical => Equals(RequestIdConflict) || Equals(CapacityExhausted) || Equals(ReentrantDispatch) || Equals(TargetNotFound) || Equals(CapabilityUnavailable) || Equals(PreconditionFailed) || Equals(IncarnationMismatch) || Equals(UnkeyedTarget) || Equals(SizeLimit) || Equals(ExternalMutation) || Equals(SinkFault) || Equals(ContractChanged) || Equals(IncarnationChanged) || Equals(Redacted) || Equals(OutOfScope) || Equals(Incoverage) || Equals(UnsupportedContract) || Equals(SourceUnavailable) || Equals(Stale) || Equals(UnsupportedProfileVersion) || Equals(UnknownMandatoryExtension) || Equals(MissingMigration) || Equals(Contamination) || Equals(CancellationTiming) || Equals(TemporalPredicate) || Equals(PredicateFault) || Equals(CompletionPostconditionNotSatisfied) || Equals(EvidenceUnavailable);
 
         public bool Equals(OutcomeReason other) => string.Equals(_value, other._value, StringComparison.Ordinal);
 

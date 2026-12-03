@@ -19,7 +19,7 @@ public sealed class SemanticComparatorTests
 
     private static readonly SecurityDomainId _recordDomain = new("record-domain");
 
-    private static readonly CapabilityContractRef _invoke = new(new CapabilityContractId("Invoke"), new ContractVersion(1, 0));
+    private static readonly CapabilityRef _invoke = new(new CapabilityId("Invoke"), new ContractVersion(1, 0));
 
     private static readonly StateSourceContractRef _inventoryContract = new(new StateSourceContractId("inventory"), new ContractVersion(1, 0));
 
@@ -30,14 +30,14 @@ public sealed class SemanticComparatorTests
         return new MaterializedNode(new AuthorKey(key), new NodeRole(role), parent == null ? null : new AuthorKey(parent), attributes == null ? ImmutableArray<MaterializedAttribute>.Empty : ImmutableArray.CreateRange(attributes), capabilities == null ? ImmutableArray<MaterializedCapability>.Empty : ImmutableArray.CreateRange(capabilities), children);
     }
 
-    private static MaterializedSource Source(string key, NamedField[]? fields = null, string[]? redacted = null, CompletenessReason? omission = null)
+    private static MaterializedSource Source(string key, NamedField[]? fields = null, string[]? redacted = null, CoverageReason? omission = null)
     {
         return new MaterializedSource(new StateSourceKey(key), _inventoryContract, fields == null ? ImmutableArray<NamedField>.Empty : ImmutableArray.CreateRange(fields), redacted == null ? ImmutableArray<string>.Empty : ImmutableArray.CreateRange(redacted), omission);
     }
 
-    private static ObservationMaterialization State(MaterializedNode[]? nodes = null, MaterializedSource[]? sources = null, CompletenessMap? completeness = null)
+    private static ObservationMaterialization State(MaterializedNode[]? nodes = null, MaterializedSource[]? sources = null, CoverageMap? coverage = null)
     {
-        return new ObservationMaterialization(Basis(), nodes == null ? ImmutableArray<MaterializedNode>.Empty : ImmutableArray.CreateRange(nodes), sources == null ? ImmutableArray<MaterializedSource>.Empty : ImmutableArray.CreateRange(sources), completeness ?? CompletenessMap.Complete);
+        return new ObservationMaterialization(Basis(), nodes == null ? ImmutableArray<MaterializedNode>.Empty : ImmutableArray.CreateRange(nodes), sources == null ? ImmutableArray<MaterializedSource>.Empty : ImmutableArray.CreateRange(sources), coverage ?? CoverageMap.Full);
     }
 
     private static ReplayComparisonProfile Profile(ComparedNodeRule[]? nodeRules = null, ComparedSourceRule[]? sourceRules = null, ItemKeyRule[]? itemKeyRules = null, CollectionRule[]? collectionRules = null, NormalizationRule[]? normalizationRules = null, bool requireCompleteForScope = true, ExtensionPolicy[]? extensions = null, string nodeMatching = ReplayComparisonProfile.MatchByAuthorKey, ContractVersion? version = null, ContractVersion[]? projectableFrom = null)
@@ -146,7 +146,7 @@ public sealed class SemanticComparatorTests
     public void CapabilityVersionAndAvailabilityDiverge()
     {
         var left = State(nodes: new[] { Node("save", capabilities: new[] { new MaterializedCapability(_invoke, true) }) });
-        var right = State(nodes: new[] { Node("save", capabilities: new[] { new MaterializedCapability(new CapabilityContractRef(new CapabilityContractId("Invoke"), new ContractVersion(2, 0)), available: false) }) });
+        var right = State(nodes: new[] { Node("save", capabilities: new[] { new MaterializedCapability(new CapabilityRef(new CapabilityId("Invoke"), new ContractVersion(2, 0)), available: false) }) });
         var result = Comparator().CompareState(left, right, Profile());
         Assert.That(result.Diff!.Entries[0].DetailCode, Is.EqualTo("VersionMismatch"));
         Assert.That(result.Diff.Entries[1].DetailCode, Is.EqualTo("AvailabilityMismatch"));
@@ -177,7 +177,7 @@ public sealed class SemanticComparatorTests
     [Test]
     public void DeterministicSourceAbsenceComparesAsAState()
     {
-        var unavailable = State(sources: new[] { Source("inventory", omission: CompletenessReason.SourceUnavailable) });
+        var unavailable = State(sources: new[] { Source("inventory", omission: CoverageReason.SourceUnavailable) });
         var present = State(sources: new[] { Source("inventory", fields: new[] { new NamedField("count", FieldValue.Of(1L)) }) });
 
         Assert.That(Comparator().CompareState(unavailable, unavailable, Profile()).Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal));
@@ -190,12 +190,12 @@ public sealed class SemanticComparatorTests
     [Test]
     public void OutOfTierOmissionsAreIncomparable()
     {
-        var stale = State(sources: new[] { Source("inventory", omission: CompletenessReason.Stale) });
+        var stale = State(sources: new[] { Source("inventory", omission: CoverageReason.Stale) });
         var fresh = State(sources: new[] { Source("inventory", fields: new[] { new NamedField("count", FieldValue.Of(1L)) }) });
         var result = Comparator().CompareState(stale, fresh, Profile());
         Assert.That(result.Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new OutcomeReason("Stale"))));
 
-        var unsupported = State(sources: new[] { Source("inventory", omission: CompletenessReason.UnsupportedContract) });
+        var unsupported = State(sources: new[] { Source("inventory", omission: CoverageReason.UnsupportedContract) });
         Assert.That(Comparator().CompareState(unsupported, fresh, Profile()).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new OutcomeReason("UnsupportedContract"))));
     }
 
@@ -238,21 +238,21 @@ public sealed class SemanticComparatorTests
     }
 
     [Test]
-    public void RequiredCompletenessRefusesIncompleteInput()
+    public void RequiredCoverageRefusesIncompleteInput()
     {
-        var incomplete = State(completeness: CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("nodes/save"), CompletenessReason.BudgetTruncated) }, maxEntries: 8));
+        var incomplete = State(coverage: CoverageMap.From(new[] { new CoverageEntry(new FieldPath("nodes/save"), CoverageReason.BudgetTruncated) }, maxEntries: 8));
         var result = Comparator().CompareState(incomplete, State(), Profile());
-        Assert.That(result.Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(OutcomeReason.Incompleteness)));
+        Assert.That(result.Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(OutcomeReason.Incoverage)));
     }
 
     [Test]
     public void CoincidingUnknownRegionsCompareWithoutTheRequirement()
     {
-        CompletenessMap Truncated() => CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("nodes/save"), CompletenessReason.BudgetTruncated) }, maxEntries: 8);
+        CoverageMap Truncated() => CoverageMap.From(new[] { new CoverageEntry(new FieldPath("nodes/save"), CoverageReason.BudgetTruncated) }, maxEntries: 8);
         var relaxed = Profile(requireCompleteForScope: false);
 
-        Assert.That(Comparator().CompareState(State(completeness: Truncated()), State(completeness: Truncated()), relaxed).Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), "unknown is the fourth input at region granularity — coinciding regions compare");
-        Assert.That(Comparator().CompareState(State(completeness: Truncated()), State(), relaxed).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(OutcomeReason.Incompleteness)), "differing unknown regions cannot be told apart from divergence");
+        Assert.That(Comparator().CompareState(State(coverage: Truncated()), State(coverage: Truncated()), relaxed).Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), "unknown is the fourth input at region granularity — coinciding regions compare");
+        Assert.That(Comparator().CompareState(State(coverage: Truncated()), State(), relaxed).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(OutcomeReason.Incoverage)), "differing unknown regions cannot be told apart from divergence");
     }
 
     [Test]
@@ -281,7 +281,7 @@ public sealed class SemanticComparatorTests
     [Test]
     public void MultipleVersionsOfOneCapabilityPairExactly()
     {
-        var invoke2 = new CapabilityContractRef(new CapabilityContractId("Invoke"), new ContractVersion(2, 0));
+        var invoke2 = new CapabilityRef(new CapabilityId("Invoke"), new ContractVersion(2, 0));
         var left = State(nodes: new[] { Node("save", capabilities: new[] { new MaterializedCapability(_invoke, true), new MaterializedCapability(invoke2, true) }) });
         var right = State(nodes: new[] { Node("save", capabilities: new[] { new MaterializedCapability(invoke2, true) }) });
         var result = Comparator().CompareState(left, right, Profile());
@@ -294,11 +294,11 @@ public sealed class SemanticComparatorTests
     [Test]
     public void ResidualContentInsideCoincidingUnknownRegionsIsMasked()
     {
-        CompletenessMap Truncated() => CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("nodes/save"), CompletenessReason.BudgetTruncated) }, maxEntries: 8);
+        CoverageMap Truncated() => CoverageMap.From(new[] { new CoverageEntry(new FieldPath("nodes/save"), CoverageReason.BudgetTruncated) }, maxEntries: 8);
         var relaxed = Profile(requireCompleteForScope: false);
 
-        var left = State(nodes: new[] { Node("other"), Node("save", attributes: new[] { new MaterializedAttribute("label", FieldValue.Of("partial-a"), false) }) }, completeness: Truncated());
-        var right = State(nodes: new[] { Node("other") }, completeness: Truncated());
+        var left = State(nodes: new[] { Node("other"), Node("save", attributes: new[] { new MaterializedAttribute("label", FieldValue.Of("partial-a"), false) }) }, coverage: Truncated());
+        var right = State(nodes: new[] { Node("other") }, coverage: Truncated());
 
         Assert.That(Comparator().CompareState(left, right, relaxed).Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), "content at or under a coinciding unknown region is masked out of the walk");
     }
@@ -306,19 +306,19 @@ public sealed class SemanticComparatorTests
     [Test]
     public void CoincidingRootTruncationComparesEqual()
     {
-        CompletenessMap Root() => CompletenessMap.From(System.Array.Empty<CompletenessEntry>(), maxEntries: 8, rootTruncated: true);
+        CoverageMap Root() => CoverageMap.From(System.Array.Empty<CoverageEntry>(), maxEntries: 8, rootTruncated: true);
         var relaxed = Profile(requireCompleteForScope: false);
-        var left = State(nodes: new[] { Node("alpha") }, completeness: Root());
-        var right = State(nodes: new[] { Node("beta") }, completeness: Root());
+        var left = State(nodes: new[] { Node("alpha") }, coverage: Root());
+        var right = State(nodes: new[] { Node("beta") }, coverage: Root());
         Assert.That(Comparator().CompareState(left, right, relaxed).Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), "the root marker covers every path");
     }
 
     [Test]
     public void AStaleSourceInsideACoincidingUnknownRegionStaysIncomparable()
     {
-        CompletenessMap WithStaleRegion() => CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("sources/inventory"), CompletenessReason.Stale) }, maxEntries: 8);
+        CoverageMap WithStaleRegion() => CoverageMap.From(new[] { new CoverageEntry(new FieldPath("sources/inventory"), CoverageReason.Stale) }, maxEntries: 8);
         var relaxed = Profile(requireCompleteForScope: false);
-        var stale = State(sources: new[] { Source("inventory", omission: CompletenessReason.Stale) }, completeness: WithStaleRegion());
+        var stale = State(sources: new[] { Source("inventory", omission: CoverageReason.Stale) }, coverage: WithStaleRegion());
 
         var result = Comparator().CompareState(stale, stale, relaxed);
         Assert.That(result.Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new OutcomeReason("Stale"))));
@@ -337,8 +337,8 @@ public sealed class SemanticComparatorTests
     [Test]
     public void CapabilityIdsAroundTheCanonicalSeparatorMergeCorrectly()
     {
-        var a = new CapabilityContractRef(new CapabilityContractId("a"), new ContractVersion(1, 0));
-        var a0 = new CapabilityContractRef(new CapabilityContractId("a0"), new ContractVersion(1, 0));
+        var a = new CapabilityRef(new CapabilityId("a"), new ContractVersion(1, 0));
+        var a0 = new CapabilityRef(new CapabilityId("a0"), new ContractVersion(1, 0));
         var left = State(nodes: new[] { Node("save", capabilities: new[] { new MaterializedCapability(a, true), new MaterializedCapability(a0, true) }) });
         var right = State(nodes: new[] { Node("save", capabilities: new[] { new MaterializedCapability(a, true) }) });
 
@@ -351,21 +351,21 @@ public sealed class SemanticComparatorTests
     [Test]
     public void ADomainMismatchBetweenTheSidesIsIncomparable()
     {
-        var otherDomain = new ObservationMaterialization(new ObservationBasis(new RuntimeIncarnationId("incarnation-1"), new SourceRevision(5), _recordView, new SecurityDomainId("agent-domain"), "root"), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CompletenessMap.Complete);
+        var otherDomain = new ObservationMaterialization(new ObservationBasis(new RuntimeIncarnationId("incarnation-1"), new SourceRevision(5), _recordView, new SecurityDomainId("agent-domain"), "root"), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CoverageMap.Full);
         Assert.That(Comparator().CompareState(State(), otherDomain, Profile()).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new OutcomeReason("ViewMismatch"))), "different exposures are not the same observation surface");
     }
 
     [Test]
     public void ABasisOutsideTheProfileIsIncomparable()
     {
-        var otherView = new ObservationMaterialization(new ObservationBasis(new RuntimeIncarnationId("incarnation-1"), new SourceRevision(5), new ViewContractRef(new ViewContractId("other"), new ContractVersion(1, 0)), _recordDomain, "root"), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CompletenessMap.Complete);
+        var otherView = new ObservationMaterialization(new ObservationBasis(new RuntimeIncarnationId("incarnation-1"), new SourceRevision(5), new ViewContractRef(new ViewContractId("other"), new ContractVersion(1, 0)), _recordDomain, "root"), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CoverageMap.Full);
         Assert.That(Comparator().CompareState(otherView, State(), Profile()).Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(new OutcomeReason("ViewMismatch"))));
     }
 
     [Test]
     public void TemporalLegsAreNotCompared()
     {
-        var later = new ObservationMaterialization(new ObservationBasis(new RuntimeIncarnationId("incarnation-2"), new SourceRevision(99), _recordView, _recordDomain, "root"), Representative().Nodes, Representative().Sources, CompletenessMap.Complete);
+        var later = new ObservationMaterialization(new ObservationBasis(new RuntimeIncarnationId("incarnation-2"), new SourceRevision(99), _recordView, _recordDomain, "root"), Representative().Nodes, Representative().Sources, CoverageMap.Full);
         Assert.That(Comparator().CompareState(Representative(), later, Profile()).Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal));
     }
 

@@ -85,7 +85,7 @@ public sealed class ArtifactCrashAndIntegrityTests
             Assert.That(result.Cuts.Length, Is.LessThanOrEqualTo(5));
             if (!result.TruncatedTail)
             {
-                Assert.That(EvidenceSemantics.ClassifyArtifact(result.Facts).Outcome.Kind, Is.Not.EqualTo(RecordingOutcomeKind.Completed), $"length {length} lost bytes silently");
+                Assert.That(EvidenceRules.ClassifyArtifact(result.Facts).Outcome.Kind, Is.Not.EqualTo(RecordingOutcomeKind.Completed), $"length {length} lost bytes silently");
             }
         }
     }
@@ -118,7 +118,7 @@ public sealed class ArtifactCrashAndIntegrityTests
 
         var result = ArtifactReader.Read(store.ReadAll("bad-blob", ArtifactRoundTripTests._limits.MaxArtifactBytes), ArtifactRoundTripTests._limits);
         Assert.That(result.IntegrityFailure, Is.True);
-        Assert.That(EvidenceSemantics.ClassifyArtifact(result.Facts).Outcome.Kind, Is.Not.EqualTo(RecordingOutcomeKind.Completed));
+        Assert.That(EvidenceRules.ClassifyArtifact(result.Facts).Outcome.Kind, Is.Not.EqualTo(RecordingOutcomeKind.Completed));
     }
 
     [Test]

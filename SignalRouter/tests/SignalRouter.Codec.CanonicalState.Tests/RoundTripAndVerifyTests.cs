@@ -9,7 +9,7 @@ namespace UnityKits.SignalRouter.Codec.CanonicalState.Tests;
 public sealed class RoundTripAndVerifyTests
 {
     private static readonly string[] _source = new[] { "secret" };
-    private static readonly CanonicalStateCodec _codec = new();
+    private static readonly DeterministicStateCodec _codec = new();
 
     private static ObservationMaterialization RoundTrip(ObservationMaterialization original)
     {
@@ -26,14 +26,14 @@ public sealed class RoundTripAndVerifyTests
         Assert.That(decoded.Basis, Is.EqualTo(original.Basis));
         Assert.That(decoded.Nodes, Is.EqualTo(original.Nodes));
         Assert.That(decoded.Sources, Is.EqualTo(original.Sources));
-        Assert.That(decoded.Completeness, Is.EqualTo(original.Completeness));
+        Assert.That(decoded.Coverage, Is.EqualTo(original.Coverage));
     }
 
     [Test]
     public void EveryValueKindRoundTrips()
     {
         var source = new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new NamedField("b", FieldValue.Of(true)), new NamedField("f", FieldValue.Of(-123.456)), new NamedField("i", FieldValue.Of(-9007199254740993L)), new NamedField("n", FieldValue.Null), new NamedField("s", FieldValue.Of("text-\U0001F600")) }), ImmutableArray<string>.Empty, omission: null);
-        var original = new ObservationMaterialization(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray.CreateRange(new[] { source }), CompletenessMap.Complete);
+        var original = new ObservationMaterialization(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray.CreateRange(new[] { source }), CoverageMap.Full);
 
         Assert.That(RoundTrip(original).Sources, Is.EqualTo(original.Sources));
     }
@@ -41,12 +41,12 @@ public sealed class RoundTripAndVerifyTests
     [Test]
     public void OmittedSourcesAndRootTruncationRoundTrip()
     {
-        var original = new ObservationMaterialization(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray.CreateRange(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ImmutableArray<NamedField>.Empty, ImmutableArray.CreateRange(_source), CompletenessReason.Stale) }), CompletenessMap.From(new[] { new CompletenessEntry(new FieldPath("sources/s"), CompletenessReason.Stale) }, maxEntries: 2, rootTruncated: true));
+        var original = new ObservationMaterialization(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray.CreateRange(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ImmutableArray<NamedField>.Empty, ImmutableArray.CreateRange(_source), CoverageReason.Stale) }), CoverageMap.From(new[] { new CoverageEntry(new FieldPath("sources/s"), CoverageReason.Stale) }, maxEntries: 2, rootTruncated: true));
         var decoded = RoundTrip(original);
 
         Assert.That(decoded.Sources, Is.EqualTo(original.Sources));
-        Assert.That(decoded.Completeness, Is.EqualTo(original.Completeness));
-        Assert.That(decoded.Completeness.RootTruncated, Is.True);
+        Assert.That(decoded.Coverage, Is.EqualTo(original.Coverage));
+        Assert.That(decoded.Coverage.RootTruncated, Is.True);
     }
 
     [Test]
@@ -73,13 +73,13 @@ public sealed class RoundTripAndVerifyTests
     {
         var encoded = _codec.Encode(CodecFixtures.Minimal());
         var payload = encoded.CopyPayload();
-        Assert.That(CanonicalStateCodec.Verify(encoded.Id, payload), Is.True);
+        Assert.That(DeterministicStateCodec.Verify(encoded.Id, payload), Is.True);
 
         for (var offset = 0; offset < payload.Length; offset++)
         {
             var tampered = encoded.CopyPayload();
             tampered[offset] ^= 0x01;
-            Assert.That(CanonicalStateCodec.Verify(encoded.Id, tampered), Is.False, $"a flip at offset {offset} must fail verification");
+            Assert.That(DeterministicStateCodec.Verify(encoded.Id, tampered), Is.False, $"a flip at offset {offset} must fail verification");
         }
     }
 
@@ -89,23 +89,23 @@ public sealed class RoundTripAndVerifyTests
         var encoded = _codec.Encode(CodecFixtures.Minimal());
         var payload = encoded.CopyPayload();
 
-        Assert.That(CanonicalStateCodec.Verify(new ContentId("sha512", 1, encoded.Id.Digest), payload), Is.False, "a foreign algorithm never verifies, it answers false");
-        Assert.That(CanonicalStateCodec.Verify(new ContentId("sha256", 2, encoded.Id.Digest), payload), Is.False, "a foreign representation version answers false");
-        Assert.That(CanonicalStateCodec.Verify(default, payload), Is.False);
-        AssertEx.Throws<ArgumentNullException>(() => CanonicalStateCodec.Verify(encoded.Id, null!));
+        Assert.That(DeterministicStateCodec.Verify(new ContentId("sha512", 1, encoded.Id.Digest), payload), Is.False, "a foreign algorithm never verifies, it answers false");
+        Assert.That(DeterministicStateCodec.Verify(new ContentId("sha256", 2, encoded.Id.Digest), payload), Is.False, "a foreign representation version answers false");
+        Assert.That(DeterministicStateCodec.Verify(default, payload), Is.False);
+        AssertEx.Throws<ArgumentNullException>(() => DeterministicStateCodec.Verify(encoded.Id, null!));
     }
 
     [Test]
     public void ReconstructionAtTheCapDoesNotFoldEntries()
     {
-        var entries = new[] { new CompletenessEntry(new FieldPath("nodes/a"), CompletenessReason.BudgetTruncated), new CompletenessEntry(new FieldPath("nodes/b"), CompletenessReason.Stale), new CompletenessEntry(new FieldPath("sources/s"), CompletenessReason.SourceUnavailable) };
-        var original = new ObservationMaterialization(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CompletenessMap.From(entries, maxEntries: entries.Length, rootTruncated: false));
+        var entries = new[] { new CoverageEntry(new FieldPath("nodes/a"), CoverageReason.BudgetTruncated), new CoverageEntry(new FieldPath("nodes/b"), CoverageReason.Stale), new CoverageEntry(new FieldPath("sources/s"), CoverageReason.SourceUnavailable) };
+        var original = new ObservationMaterialization(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CoverageMap.From(entries, maxEntries: entries.Length, rootTruncated: false));
 
         var decoded = RoundTrip(original);
 
-        Assert.That(decoded.Completeness, Is.EqualTo(original.Completeness));
-        Assert.That(decoded.Completeness.Entries.Length, Is.EqualTo(entries.Length), "at the cap the reconstruction budget equals the entry count, so no entry folds");
-        Assert.That(decoded.Completeness.RootTruncated, Is.False);
+        Assert.That(decoded.Coverage, Is.EqualTo(original.Coverage));
+        Assert.That(decoded.Coverage.Entries.Length, Is.EqualTo(entries.Length), "at the cap the reconstruction budget equals the entry count, so no entry folds");
+        Assert.That(decoded.Coverage.RootTruncated, Is.False);
     }
 
     [Test]
@@ -132,9 +132,9 @@ public sealed class RoundTripAndVerifyTests
     [Test]
     public void TheCodecSurfaceIsStableAndReusable()
     {
-        Assert.That(CanonicalStateCodec.AlgorithmId, Is.EqualTo("sha256"));
-        Assert.That(CanonicalStateCodec.RepresentationVersion, Is.EqualTo(1));
-        var codec = new CanonicalStateCodec();
+        Assert.That(DeterministicStateCodec.AlgorithmId, Is.EqualTo("sha256"));
+        Assert.That(DeterministicStateCodec.RepresentationVersion, Is.EqualTo(1));
+        var codec = new DeterministicStateCodec();
         var first = codec.Encode(CodecFixtures.Minimal());
         var second = codec.Encode(CodecFixtures.Representative());
         var third = codec.Encode(CodecFixtures.Minimal());

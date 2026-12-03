@@ -8,9 +8,9 @@ namespace UnityKits.SignalRouter.Contracts.Tests;
 
 public sealed class CapabilityOrderParityTests
 {
-    private static MaterializedCapability Capability(string id, int major, int minor) => new(new CapabilityContractRef(new CapabilityContractId(id), new ContractVersion(major, minor)), available: true);
+    private static MaterializedCapability Capability(string id, int major, int minor) => new(new CapabilityRef(new CapabilityId(id), new ContractVersion(major, minor)), available: true);
 
-    private static string LegacyKey(MaterializedCapability capability) => capability.Contract.Id.Value + "@" + capability.Contract.Version;
+    private static string LegacyKey(MaterializedCapability capability) => capability.Capability.Id.Value + "@" + capability.Capability.Version;
 
     [Test]
     public void PiecewiseComparisonMatchesTheLegacyStringKeyOverTheCorpus()
@@ -54,6 +54,6 @@ public sealed class CapabilityOrderParityTests
         var reversed = ImmutableArray.CreateRange(new[] { Capability("Cap", 1, 0), Capability("Cap2", 1, 0) });
         var normalized = new MaterializedNode(new AuthorKey("n"), NodeRole.Button, null, ImmutableArray<MaterializedAttribute>.Empty, reversed, 0);
 
-        Assert.That(normalized.Capabilities[0].Contract.Id.Value, Is.EqualTo("Cap2"), "unordered input is normalized to the same canonical order");
+        Assert.That(normalized.Capabilities[0].Capability.Id.Value, Is.EqualTo("Cap2"), "unordered input is normalized to the same canonical order");
     }
 }

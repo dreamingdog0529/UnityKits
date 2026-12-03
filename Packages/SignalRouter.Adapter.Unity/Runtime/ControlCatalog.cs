@@ -404,7 +404,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
     }
 
     [SuppressMessage("Performance", "CA1510", Justification = "ArgumentNullException.ThrowIfNull は Unity の .NET Standard 2.1 プロファイルに存在しないため、明示的な throw を使う。")]
-    public class ControlCatalog : UnityNodeSourceBase, IEffectExecutor, IUnityEffectFrameHooks
+    public class ControlCatalog : UnityNodeSourceBase, IExternalSideEffectExecutor, IUnityEffectFrameHooks
     {
         private sealed class Entry
         {
@@ -419,7 +419,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
 
         private sealed class PendingOp
         {
-            internal EffectPermitToken _permit;
+            internal SideEffectPermitToken _permit;
             internal CompletionProfileRef _profile;
             internal Entry _entry;
             internal ControlOperations _operation;
@@ -474,7 +474,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
         private readonly Dictionary<string, Entry> _byId = new Dictionary<string, Entry>(StringComparer.Ordinal);
         private readonly Dictionary<NodeRef, Entry> _byNode = new Dictionary<NodeRef, Entry>();
         private readonly List<PendingOp> _pending = new List<PendingOp>();
-        private IEffectCompletionSink _sink;
+        private ISideEffectCompletionSink _sink;
         private bool _attached;
 
         public ControlCatalog(ImmutableArray<SecurityDomainId> exposureDomains)
@@ -564,9 +564,9 @@ namespace UnityKits.SignalRouter.Adapter.Unity
 
         protected override void RegisterBootstrap(IBootstrapRegistry bootstrap)
         {
-            bootstrap.RegisterCapabilityContract(UiCapabilities.InvokeDescriptor());
-            bootstrap.RegisterCapabilityContract(UiCapabilities.SetValueDescriptor());
-            bootstrap.RegisterCapabilityContract(UiCapabilities.CloseDescriptor());
+            bootstrap.RegisterCapability(UiCapabilities.InvokeDescriptor());
+            bootstrap.RegisterCapability(UiCapabilities.SetValueDescriptor());
+            bootstrap.RegisterCapability(UiCapabilities.CloseDescriptor());
 
             foreach (var entry in _entries)
             {
@@ -599,16 +599,16 @@ namespace UnityKits.SignalRouter.Adapter.Unity
         }
 
         [SuppressMessage("Naming", "CA1725", Justification = "引数名は具象クラスの公開 API の一部（名前付き引数と ArgumentNullException.ParamName）であり、互換を保つためインターフェース側の名前には合わせない。")]
-        public void Attach(IEffectCompletionSink completionSink) => _sink = completionSink ?? throw new ArgumentNullException(nameof(completionSink));
+        public void Attach(ISideEffectCompletionSink completionSink) => _sink = completionSink ?? throw new ArgumentNullException(nameof(completionSink));
 
-        public EffectAdoption Execute(EffectRequest request)
+        public SideEffectAdoption Execute(SideEffectRequest request)
         {
             if (!_byNode.TryGetValue(request.Target, out var entry))
             {
-                return EffectAdoption.Refused(new OutcomeReason("UnknownControlTarget"));
+                return SideEffectAdoption.Refused(new OutcomeReason("UnknownControlTarget"));
             }
 
-            var contract = request.Invocation.Contract;
+            var contract = request.Invocation.Capability;
             if (contract.Equals(UiCapabilities.Invoke))
             {
                 _pending.Add(
@@ -620,14 +620,14 @@ namespace UnityKits.SignalRouter.Adapter.Unity
                         _operation = ControlOperations.Invoke,
                     }
                 );
-                return EffectAdoption.Adopted;
+                return SideEffectAdoption.Adopted;
             }
 
             if (contract.Equals(UiCapabilities.SetValue))
             {
                 if (!UiCapabilities.TryGetSetValue(request.Payload, out var value))
                 {
-                    return EffectAdoption.Refused(new OutcomeReason("MissingValueArgument"));
+                    return SideEffectAdoption.Refused(new OutcomeReason("MissingValueArgument"));
                 }
 
                 _pending.Add(
@@ -640,7 +640,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
                         _value = value,
                     }
                 );
-                return EffectAdoption.Adopted;
+                return SideEffectAdoption.Adopted;
             }
 
             if (contract.Equals(UiCapabilities.Close))
@@ -654,13 +654,13 @@ namespace UnityKits.SignalRouter.Adapter.Unity
                         _operation = ControlOperations.Close,
                     }
                 );
-                return EffectAdoption.Adopted;
+                return SideEffectAdoption.Adopted;
             }
 
-            return EffectAdoption.Refused(new OutcomeReason("UnsupportedCapability"));
+            return SideEffectAdoption.Refused(new OutcomeReason("UnsupportedCapability"));
         }
 
-        public void RequestCancel(EffectPermitToken permit)
+        public void RequestCancel(SideEffectPermitToken permit)
         {
             for (var i = 0; i < _pending.Count; i++)
             {
@@ -827,19 +827,19 @@ namespace UnityKits.SignalRouter.Adapter.Unity
             return ImmutableArray.CreateRange(attributes);
         }
 
-        private void ReportSucceeded(EffectPermitToken permit, CompletionProfileRef profile)
+        private void ReportSucceeded(SideEffectPermitToken permit, CompletionProfileRef profile)
         {
-            _sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Succeeded(new CompletionEvidence(profile, CompletionEvidenceKind.Applied, default))));
+            _sink.ReportCompletion(new SideEffectCompletion(permit, SideEffectResolution.Succeeded(new CompletionEvidence(profile, CompletionEvidenceKind.Applied, default))));
         }
 
-        private void ReportFaulted(EffectPermitToken permit, OutcomeReason code)
+        private void ReportFaulted(SideEffectPermitToken permit, OutcomeReason code)
         {
-            _sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Faulted(code)));
+            _sink.ReportCompletion(new SideEffectCompletion(permit, SideEffectResolution.Faulted(code)));
         }
 
-        private void ReportCancelled(EffectPermitToken permit)
+        private void ReportCancelled(SideEffectPermitToken permit)
         {
-            _sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored")));
+            _sink.ReportCompletion(new SideEffectCompletion(permit, SideEffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored")));
         }
     }
 }

@@ -6,7 +6,7 @@ namespace UnityKits.SignalRouter.Contracts.Tests;
 
 public sealed class PredicateTypeCheckTests
 {
-    private static readonly PredicateCatalog _catalog = new(ImmutableArray.CreateRange(new[] { new FieldSchema(new FieldPath("nodes/save/attributes/label"), FieldType.String), new FieldSchema(new FieldPath("nodes/save/attributes/enabled"), FieldType.Boolean), new FieldSchema(new FieldPath("sources/inventory/count"), FieldType.Integer), new FieldSchema(new FieldPath("sources/inventory/items"), FieldType.KeyedCollection) }));
+    private static readonly FieldSchemaTable _catalog = new(ImmutableArray.CreateRange(new[] { new FieldSchema(new FieldPath("nodes/save/attributes/label"), FieldType.String), new FieldSchema(new FieldPath("nodes/save/attributes/enabled"), FieldType.Boolean), new FieldSchema(new FieldPath("sources/inventory/count"), FieldType.Integer), new FieldSchema(new FieldPath("sources/inventory/items"), FieldType.KeyedCollection) }));
 
     private static PredicateDefinition Define(params PredicateExpression[] expressions)
     {

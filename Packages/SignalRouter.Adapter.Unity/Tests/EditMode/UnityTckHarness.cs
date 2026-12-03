@@ -41,17 +41,17 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 
         public AuthorKey VisibleTargetKey => SampleWorld.ButtonKey;
 
-        public CapabilityContractRef MutatingCapability => UiCapabilities.Invoke;
+        public CapabilityRef MutatingCapability => UiCapabilities.Invoke;
 
-        public CapabilityContractRef SlowCapability => SampleWorld.SlowInvoke;
+        public CapabilityRef SlowCapability => SampleWorld.SlowInvoke;
 
         public StateSourceKey RevisionBoundSource => SampleWorld.CounterSource;
 
-        public PredicateContractRef CountAtLeastOne => SampleWorld.CountAtLeastOne;
+        public RecordedPredicateRef CountAtLeastOne => SampleWorld.CountAtLeastOne;
 
-        public PredicateContractRef CountAtLeastTwo => SampleWorld.CountAtLeastTwo;
+        public RecordedPredicateRef CountAtLeastTwo => SampleWorld.CountAtLeastTwo;
 
-        public LogicalTime LogicalNow => _world.Host.PumpHost.LogicalNow;
+        public LogicalTime LogicalNow => _world.Host.AdvanceHost.LogicalNow;
 
         public void SimulateManagedInput(RequestId request, ISubmissionObserver observer, bool asHuman)
         {
@@ -79,7 +79,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 
             for (var i = 0; i < frames; i++)
             {
-                _world.Host.PumpHost.DriveFrame();
+                _world.Host.AdvanceHost.DriveFrame();
             }
 
             return frames;
@@ -89,7 +89,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 
         public byte[] RedactionKey => SampleWorld.RedactionKey;
 
-        public PredicateDefinition DefinitionOf(PredicateContractRef predicate)
+        public PredicateDefinition DefinitionOf(RecordedPredicateRef predicate)
         {
             if (predicate.Equals(SampleWorld.CountAtLeastOne))
             {
@@ -141,13 +141,13 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 
             public bool Advance()
             {
-                _world.Host.PumpHost.DriveFrame();
-                return _world.Host.PumpHost.LastFrameHadWork;
+                _world.Host.AdvanceHost.DriveFrame();
+                return _world.Host.AdvanceHost.LastFrameHadWork;
             }
 
             public void AdvanceAdmissionOnly()
             {
-                _world.Host.Runtime.Pump(new PumpBudget(1, long.MaxValue, _world.Host.PumpHost.LogicalNow, FramePhase.Update));
+                _world.Host.Runtime.Advance(new AdvanceBudget(1, long.MaxValue, _world.Host.AdvanceHost.LogicalNow, FramePhase.Update));
             }
 
             public void Dispose() => _world.Host.TearDown();

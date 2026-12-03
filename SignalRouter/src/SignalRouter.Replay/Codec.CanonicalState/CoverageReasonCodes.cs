@@ -2,53 +2,53 @@ using UnityKits.SignalRouter.Contracts;
 
 namespace UnityKits.SignalRouter.Codec.CanonicalState
 {
-    internal static class CompletenessReasonCodes
+    internal static class CoverageReasonCodes
     {
-        internal static string ToCode(CompletenessReason reason)
+        internal static string ToCode(CoverageReason reason)
         {
             switch (reason)
             {
-                case CompletenessReason.Virtualized:
+                case CoverageReason.Virtualized:
                     return "Virtualized";
-                case CompletenessReason.Redacted:
+                case CoverageReason.Redacted:
                     return "Redacted";
-                case CompletenessReason.OutOfScope:
+                case CoverageReason.OutOfScope:
                     return "OutOfScope";
-                case CompletenessReason.BudgetTruncated:
+                case CoverageReason.BudgetTruncated:
                     return "BudgetTruncated";
-                case CompletenessReason.SourceUnavailable:
+                case CoverageReason.SourceUnavailable:
                     return "SourceUnavailable";
-                case CompletenessReason.Stale:
+                case CoverageReason.Stale:
                     return "Stale";
                 default:
                     return "UnsupportedContract";
             }
         }
 
-        internal static bool TryFromCode(string code, out CompletenessReason reason)
+        internal static bool TryFromCode(string code, out CoverageReason reason)
         {
             switch (code)
             {
                 case "Virtualized":
-                    reason = CompletenessReason.Virtualized;
+                    reason = CoverageReason.Virtualized;
                     return true;
                 case "Redacted":
-                    reason = CompletenessReason.Redacted;
+                    reason = CoverageReason.Redacted;
                     return true;
                 case "OutOfScope":
-                    reason = CompletenessReason.OutOfScope;
+                    reason = CoverageReason.OutOfScope;
                     return true;
                 case "BudgetTruncated":
-                    reason = CompletenessReason.BudgetTruncated;
+                    reason = CoverageReason.BudgetTruncated;
                     return true;
                 case "SourceUnavailable":
-                    reason = CompletenessReason.SourceUnavailable;
+                    reason = CoverageReason.SourceUnavailable;
                     return true;
                 case "Stale":
-                    reason = CompletenessReason.Stale;
+                    reason = CoverageReason.Stale;
                     return true;
                 case "UnsupportedContract":
-                    reason = CompletenessReason.UnsupportedContract;
+                    reason = CoverageReason.UnsupportedContract;
                     return true;
                 default:
                     reason = default;

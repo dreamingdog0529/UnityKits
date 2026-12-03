@@ -13,8 +13,8 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 
         public void Attach(IBootstrapRegistry bootstrap, INodeRegistry registry)
         {
-            bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(ReferenceWorld.SetLabel, ArgumentSchema.Empty, precondition: null, ReferenceWorld.AppliedProfile, postcondition: null));
-            bootstrap.RegisterCapabilityContract(new CapabilityContractDescriptor(ReferenceWorld.SlowSetLabel, ArgumentSchema.Empty, precondition: null, ReferenceWorld.FrameCommittedProfile, postcondition: null));
+            bootstrap.RegisterCapability(new CapabilityDescriptor(ReferenceWorld.SetLabel, ArgumentSchema.Empty, precondition: null, ReferenceWorld.AppliedProfile, postcondition: null));
+            bootstrap.RegisterCapability(new CapabilityDescriptor(ReferenceWorld.SlowSetLabel, ArgumentSchema.Empty, precondition: null, ReferenceWorld.FrameCommittedProfile, postcondition: null));
 
             _targetNode = bootstrap.RegisterNode(new NodeRegistration(ReferenceWorld.TargetKey, NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("initial"), Sensitivity.Standard) }), ImmutableArray.CreateRange(new[] { new CapabilityDeclaration(ReferenceWorld.SetLabel, initiallyAvailable: true), new CapabilityDeclaration(ReferenceWorld.SlowSetLabel, initiallyAvailable: true) }), new ExposurePolicy(ImmutableArray.CreateRange(new[] { ReferenceWorld.AgentDomain, ReferenceWorld.HumanDomain, ReferenceWorld.RecordDomain }))));
 

@@ -6,33 +6,33 @@ using UnityKits.SignalRouter.Contracts;
 
 namespace UnityKits.SignalRouter.ReferenceAdapter
 {
-    public sealed class ReferenceEffectExecutor : IEffectExecutor
+    public sealed class ReferenceExternalSideEffectExecutor : IExternalSideEffectExecutor
     {
         public const int SlowEffectFrames = 2;
 
         private sealed class PendingSlowEffect
         {
-            internal PendingSlowEffect(EffectPermitToken permit, int remainingFrames)
+            internal PendingSlowEffect(SideEffectPermitToken permit, int remainingFrames)
             {
                 Permit = permit;
                 RemainingFrames = remainingFrames;
             }
 
-            internal EffectPermitToken Permit { get; }
+            internal SideEffectPermitToken Permit { get; }
 
             internal int RemainingFrames { get; set; }
         }
 
         private readonly INodeRegistry _registry;
         private readonly NodeRef _target;
-        private readonly List<EffectPermitToken> _pendingFast = new List<EffectPermitToken>();
+        private readonly List<SideEffectPermitToken> _pendingFast = new List<SideEffectPermitToken>();
         private readonly List<PendingSlowEffect> _pendingSlow = new List<PendingSlowEffect>();
-        private readonly List<EffectPermitToken> _maturedSlow = new List<EffectPermitToken>();
-        private readonly List<EffectPermitToken> _awaitingFence = new List<EffectPermitToken>();
-        private IEffectCompletionSink? _sink;
+        private readonly List<SideEffectPermitToken> _maturedSlow = new List<SideEffectPermitToken>();
+        private readonly List<SideEffectPermitToken> _awaitingFence = new List<SideEffectPermitToken>();
+        private ISideEffectCompletionSink? _sink;
         private int _applyCounter;
 
-        public ReferenceEffectExecutor(INodeRegistry registry, NodeRef target)
+        public ReferenceExternalSideEffectExecutor(INodeRegistry registry, NodeRef target)
         {
             this._registry = registry ?? throw new ArgumentNullException(nameof(registry));
             if (target.IsDefault)
@@ -43,9 +43,9 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
             this._target = target;
         }
 
-        private IEffectCompletionSink Sink => _sink ?? throw new InvalidOperationException("The executor is not attached.");
+        private ISideEffectCompletionSink Sink => _sink ?? throw new InvalidOperationException("The executor is not attached.");
 
-        public void Attach(IEffectCompletionSink sink) => _sink = sink ?? throw new ArgumentNullException(nameof(sink));
+        public void Attach(ISideEffectCompletionSink sink) => _sink = sink ?? throw new ArgumentNullException(nameof(sink));
 
         public void Detach()
         {
@@ -56,28 +56,28 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
             _awaitingFence.Clear();
         }
 
-        public EffectAdoption Execute(EffectRequest request)
+        public SideEffectAdoption Execute(SideEffectRequest request)
         {
-            if (request.Invocation.Contract.Equals(ReferenceWorld.SetLabel))
+            if (request.Invocation.Capability.Equals(ReferenceWorld.SetLabel))
             {
                 _pendingFast.Add(request.Permit);
-                return EffectAdoption.Adopted;
+                return SideEffectAdoption.Adopted;
             }
 
-            if (request.Invocation.Contract.Equals(ReferenceWorld.SlowSetLabel))
+            if (request.Invocation.Capability.Equals(ReferenceWorld.SlowSetLabel))
             {
                 _pendingSlow.Add(new PendingSlowEffect(request.Permit, SlowEffectFrames));
-                return EffectAdoption.Adopted;
+                return SideEffectAdoption.Adopted;
             }
 
-            return EffectAdoption.Refused(new OutcomeReason("UnsupportedCapability"));
+            return SideEffectAdoption.Refused(new OutcomeReason("UnsupportedCapability"));
         }
 
-        public void RequestCancel(EffectPermitToken permit)
+        public void RequestCancel(SideEffectPermitToken permit)
         {
             if (RemoveToken(_pendingFast, permit) || RemoveSlow(permit))
             {
-                Sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored")));
+                Sink.ReportCompletion(new SideEffectCompletion(permit, SideEffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored")));
             }
         }
 
@@ -104,7 +104,7 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
                 foreach (var permit in _pendingFast)
                 {
                     ApplyLabel("saved");
-                    Sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Succeeded(new CompletionEvidence(ReferenceWorld.AppliedProfile, CompletionEvidenceKind.Applied, default))));
+                    Sink.ReportCompletion(new SideEffectCompletion(permit, SideEffectResolution.Succeeded(new CompletionEvidence(ReferenceWorld.AppliedProfile, CompletionEvidenceKind.Applied, default))));
                 }
 
                 _pendingFast.Clear();
@@ -123,14 +123,14 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
             {
                 foreach (var permit in _awaitingFence)
                 {
-                    Sink.ReportCompletion(new EffectCompletion(permit, EffectResolution.Succeeded(new CompletionEvidence(ReferenceWorld.FrameCommittedProfile, CompletionEvidenceKind.FrameCommitted, default))));
+                    Sink.ReportCompletion(new SideEffectCompletion(permit, SideEffectResolution.Succeeded(new CompletionEvidence(ReferenceWorld.FrameCommittedProfile, CompletionEvidenceKind.FrameCommitted, default))));
                 }
 
                 _awaitingFence.Clear();
             }
         }
 
-        private static bool RemoveToken(List<EffectPermitToken> tokens, EffectPermitToken permit)
+        private static bool RemoveToken(List<SideEffectPermitToken> tokens, SideEffectPermitToken permit)
         {
             for (var i = 0; i < tokens.Count; i++)
             {
@@ -144,7 +144,7 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
             return false;
         }
 
-        private bool RemoveSlow(EffectPermitToken permit)
+        private bool RemoveSlow(SideEffectPermitToken permit)
         {
             for (var i = 0; i < _pendingSlow.Count; i++)
             {

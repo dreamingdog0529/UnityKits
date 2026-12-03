@@ -69,9 +69,9 @@ namespace UnityKits.SignalRouter.Contracts
     public readonly struct FieldLookup : IEquatable<FieldLookup>
     {
         private readonly FieldValue _value;
-        private readonly CompletenessReason _reason;
+        private readonly CoverageReason _reason;
 
-        private FieldLookup(FieldLookupKind kind, FieldValue value, CompletenessReason reason)
+        private FieldLookup(FieldLookupKind kind, FieldValue value, CoverageReason reason)
         {
             Kind = kind;
             this._value = value;
@@ -94,13 +94,13 @@ namespace UnityKits.SignalRouter.Contracts
 
         public static FieldLookup OutOfScope => new FieldLookup(FieldLookupKind.OutOfScope, default, default);
 
-        public static FieldLookup Incomplete(CompletenessReason reason) => new FieldLookup(FieldLookupKind.Incomplete, default, reason);
+        public static FieldLookup Incomplete(CoverageReason reason) => new FieldLookup(FieldLookupKind.Incomplete, default, reason);
 
         public FieldLookupKind Kind { get; }
 
         public FieldValue Value => Kind == FieldLookupKind.Present ? _value : throw new InvalidOperationException("Only a present lookup carries a value.");
 
-        public CompletenessReason IncompleteReason => Kind == FieldLookupKind.Incomplete ? _reason : throw new InvalidOperationException("Only an incomplete lookup carries a reason.");
+        public CoverageReason IncompleteReason => Kind == FieldLookupKind.Incomplete ? _reason : throw new InvalidOperationException("Only an incomplete lookup carries a reason.");
 
         public OutcomeReason ToUnevaluable()
         {
@@ -111,7 +111,7 @@ namespace UnityKits.SignalRouter.Contracts
                 case FieldLookupKind.OutOfScope:
                     return OutcomeReason.OutOfScope;
                 case FieldLookupKind.Incomplete:
-                    return CompletenessReasons.ToUnevaluable(_reason);
+                    return CoverageReasons.ToUnevaluable(_reason);
                 default:
                     throw new InvalidOperationException("Present and absent lookups are evaluable; they map to no Unevaluable reason.");
             }
@@ -140,9 +140,9 @@ namespace UnityKits.SignalRouter.Contracts
     public readonly struct CollectionCountLookup : IEquatable<CollectionCountLookup>
     {
         private readonly int _count;
-        private readonly CompletenessReason _reason;
+        private readonly CoverageReason _reason;
 
-        private CollectionCountLookup(FieldLookupKind kind, int count, CompletenessReason reason)
+        private CollectionCountLookup(FieldLookupKind kind, int count, CoverageReason reason)
         {
             Kind = kind;
             this._count = count;
@@ -165,13 +165,13 @@ namespace UnityKits.SignalRouter.Contracts
 
         public static CollectionCountLookup OutOfScope => new CollectionCountLookup(FieldLookupKind.OutOfScope, 0, default);
 
-        public static CollectionCountLookup Incomplete(CompletenessReason reason) => new CollectionCountLookup(FieldLookupKind.Incomplete, 0, reason);
+        public static CollectionCountLookup Incomplete(CoverageReason reason) => new CollectionCountLookup(FieldLookupKind.Incomplete, 0, reason);
 
         public FieldLookupKind Kind { get; }
 
         public int Count => Kind == FieldLookupKind.Present ? _count : throw new InvalidOperationException("Only a present lookup carries a count.");
 
-        public CompletenessReason IncompleteReason => Kind == FieldLookupKind.Incomplete ? _reason : throw new InvalidOperationException("Only an incomplete lookup carries a reason.");
+        public CoverageReason IncompleteReason => Kind == FieldLookupKind.Incomplete ? _reason : throw new InvalidOperationException("Only an incomplete lookup carries a reason.");
 
         public OutcomeReason ToUnevaluable()
         {
@@ -182,7 +182,7 @@ namespace UnityKits.SignalRouter.Contracts
                 case FieldLookupKind.OutOfScope:
                     return OutcomeReason.OutOfScope;
                 case FieldLookupKind.Incomplete:
-                    return CompletenessReasons.ToUnevaluable(_reason);
+                    return CoverageReasons.ToUnevaluable(_reason);
                 default:
                     throw new InvalidOperationException("Present and absent lookups are evaluable; they map to no Unevaluable reason.");
             }

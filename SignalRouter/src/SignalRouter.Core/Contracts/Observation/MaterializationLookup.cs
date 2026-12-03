@@ -73,7 +73,7 @@ namespace UnityKits.SignalRouter.Contracts
                 {
                     if (!TryFindNode(key, out var node))
                     {
-                        return _materialization.Completeness.TryGetReason(path, out var reason) ? CollectionCountLookup.Incomplete(reason) : CollectionCountLookup.OutOfScope;
+                        return _materialization.Coverage.TryGetReason(path, out var reason) ? CollectionCountLookup.Incomplete(reason) : CollectionCountLookup.OutOfScope;
                     }
 
                     return CollectionCountLookup.Present(node.VisibleChildCount);
@@ -134,7 +134,7 @@ namespace UnityKits.SignalRouter.Contracts
 
         private FieldLookup IncompleteOr(FieldPath path, FieldLookup fallback)
         {
-            return _materialization.Completeness.TryGetReason(path, out var reason) ? FieldLookup.Incomplete(reason) : fallback;
+            return _materialization.Coverage.TryGetReason(path, out var reason) ? FieldLookup.Incomplete(reason) : fallback;
         }
 
         private bool TryFindNode(ReadOnlySpan<char> key, out MaterializedNode node)

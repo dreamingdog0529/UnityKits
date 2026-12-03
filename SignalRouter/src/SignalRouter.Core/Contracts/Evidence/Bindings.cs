@@ -4,7 +4,7 @@ namespace UnityKits.SignalRouter.Contracts
 {
     public readonly struct CompletionBinding : IEquatable<CompletionBinding>
     {
-        public CompletionBinding(CapabilityContractRef capability, CompletionProfileRef profile)
+        public CompletionBinding(CapabilityRef capability, CompletionProfileRef profile)
         {
             if (capability.IsDefault)
             {
@@ -20,7 +20,7 @@ namespace UnityKits.SignalRouter.Contracts
             Profile = profile;
         }
 
-        public CapabilityContractRef Capability { get; }
+        public CapabilityRef Capability { get; }
 
         public CompletionProfileRef Profile { get; }
 

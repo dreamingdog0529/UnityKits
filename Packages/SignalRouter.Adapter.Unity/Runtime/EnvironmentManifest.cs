@@ -192,7 +192,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
                 ObservationMaterialization materialization;
                 try
                 {
-                    materialization = new CanonicalStateCodec().Decode(payload, opened.Incarnation, new SourceRevision(0));
+                    materialization = new DeterministicStateCodec().Decode(payload, opened.Incarnation, new SourceRevision(0));
                 }
                 catch (CanonicalStateFormatException)
                 {

@@ -8,7 +8,7 @@ using UnityKits.SignalRouter.Contracts;
 
 namespace UnityKits.SignalRouter.Codec.CanonicalState
 {
-    public sealed class CanonicalStateCodec : ICanonicalStateCodec
+    public sealed class DeterministicStateCodec : IDeterministicStateCodec
     {
         public const string AlgorithmId = "sha256";
 
@@ -143,7 +143,7 @@ namespace UnityKits.SignalRouter.Codec.CanonicalState
                 writer.WriteVaruint(node.Capabilities.Length);
                 foreach (var capability in node.Capabilities)
                 {
-                    WriteContract(ref writer, capability.Contract.Id.Value, capability.Contract.Version);
+                    WriteContract(ref writer, capability.Capability.Id.Value, capability.Capability.Version);
                     writer.WriteBool(capability.Available);
                 }
 
@@ -158,7 +158,7 @@ namespace UnityKits.SignalRouter.Codec.CanonicalState
                 if (source.Omission.HasValue)
                 {
                     writer.WriteRaw(0x01);
-                    writer.WriteString(CompletenessReasonCodes.ToCode(source.Omission.Value));
+                    writer.WriteString(CoverageReasonCodes.ToCode(source.Omission.Value));
                 }
                 else
                 {
@@ -179,12 +179,12 @@ namespace UnityKits.SignalRouter.Codec.CanonicalState
                 }
             }
 
-            writer.WriteBool(materialization.Completeness.RootTruncated);
-            writer.WriteVaruint(materialization.Completeness.Entries.Length);
-            foreach (var entry in materialization.Completeness.Entries)
+            writer.WriteBool(materialization.Coverage.RootTruncated);
+            writer.WriteVaruint(materialization.Coverage.Entries.Length);
+            foreach (var entry in materialization.Coverage.Entries)
             {
                 writer.WriteString(entry.Region.Value);
-                writer.WriteString(CompletenessReasonCodes.ToCode(entry.Reason));
+                writer.WriteString(CoverageReasonCodes.ToCode(entry.Reason));
             }
         }
 
@@ -227,7 +227,7 @@ namespace UnityKits.SignalRouter.Codec.CanonicalState
         private const int MinSourceBytes = 9;
         private const int MinFieldBytes = 3;
         private const int MinNameBytes = 2;
-        private const int MinCompletenessEntryBytes = 4;
+        private const int MinCoverageEntryBytes = 4;
 
         private static ObservationMaterialization DecodePayload(PayloadReader reader, RuntimeIncarnationId incarnation, SourceRevision revision)
         {
@@ -265,25 +265,25 @@ namespace UnityKits.SignalRouter.Codec.CanonicalState
                 }
 
                 var rootTruncated = reader.ReadBool();
-                var entryCount = reader.ReadCount(MinCompletenessEntryBytes);
-                var entries = new List<CompletenessEntry>(entryCount);
+                var entryCount = reader.ReadCount(MinCoverageEntryBytes);
+                var entries = new List<CoverageEntry>(entryCount);
                 for (var i = 0; i < entryCount; i++)
                 {
                     var region = new FieldPath(reader.ReadString());
                     var reasonStart = reader.Position;
                     var reasonCode = reader.ReadString();
-                    if (!CompletenessReasonCodes.TryFromCode(reasonCode, out var reason))
+                    if (!CoverageReasonCodes.TryFromCode(reasonCode, out var reason))
                     {
-                        throw new CanonicalStateFormatException("UnknownReasonCode", reasonStart, "Unknown completeness reason code '" + reasonCode + "'.");
+                        throw new CanonicalStateFormatException("UnknownReasonCode", reasonStart, "Unknown coverage reason code '" + reasonCode + "'.");
                     }
 
-                    entries.Add(new CompletenessEntry(region, reason));
+                    entries.Add(new CoverageEntry(region, reason));
                 }
 
-                var completeness = CompletenessMap.From(entries, Math.Max(1, checked(entries.Count + (rootTruncated ? 1 : 0))), rootTruncated);
+                var coverage = CoverageMap.From(entries, Math.Max(1, checked(entries.Count + (rootTruncated ? 1 : 0))), rootTruncated);
 
                 var basis = new ObservationBasis(incarnation, revision, view, domain, scope);
-                return new ObservationMaterialization(basis, ImmutableArray.CreateRange(nodes), ImmutableArray.CreateRange(sources), completeness);
+                return new ObservationMaterialization(basis, ImmutableArray.CreateRange(nodes), ImmutableArray.CreateRange(sources), coverage);
             }
             catch (ArgumentException exception)
             {
@@ -326,7 +326,7 @@ namespace UnityKits.SignalRouter.Codec.CanonicalState
                 var major = reader.ReadVaruint();
                 var minor = reader.ReadVaruint();
                 var available = reader.ReadBool();
-                capabilities.Add(new MaterializedCapability(new CapabilityContractRef(new CapabilityContractId(id), new ContractVersion(major, minor)), available));
+                capabilities.Add(new MaterializedCapability(new CapabilityRef(new CapabilityId(id), new ContractVersion(major, minor)), available));
             }
 
             var childCount = reader.ReadVaruint();
@@ -339,14 +339,14 @@ namespace UnityKits.SignalRouter.Codec.CanonicalState
             var id = reader.ReadString();
             var major = reader.ReadVaruint();
             var minor = reader.ReadVaruint();
-            CompletenessReason? omission = null;
+            CoverageReason? omission = null;
             if (reader.ReadOption())
             {
                 var reasonStart = reader.Position;
                 var code = reader.ReadString();
-                if (!CompletenessReasonCodes.TryFromCode(code, out var reason))
+                if (!CoverageReasonCodes.TryFromCode(code, out var reason))
                 {
-                    throw new CanonicalStateFormatException("UnknownReasonCode", reasonStart, "Unknown completeness reason code '" + code + "'.");
+                    throw new CanonicalStateFormatException("UnknownReasonCode", reasonStart, "Unknown coverage reason code '" + code + "'.");
                 }
 
                 omission = reason;

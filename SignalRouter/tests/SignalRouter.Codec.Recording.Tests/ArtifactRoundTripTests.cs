@@ -40,11 +40,11 @@ public sealed class ArtifactRoundTripTests
         Assert.That(writer.AppendProfile(Profile()), Is.EqualTo(WriteAnswer.Committed));
         Assert.That(writer.AppendBlob(baseId, basePayload), Is.EqualTo(WriteAnswer.Committed));
 
-        var capability = new CapabilityContractRef(new CapabilityContractId("Invoke"), V1);
+        var capability = new CapabilityRef(new CapabilityId("Invoke"), V1);
         var recorded = new RecordedArguments(ImmutableArray.CreateRange(new[] { RecordedArgument.OfSecret("token", new SecretReference("6:Invoke@1.0/5:token"), new ArgumentDigest("ab12cd")), RecordedArgument.OfValue("value", FieldValue.Of("x")) }));
         var digest = InvocationCanonicalizer.DigestOf(recorded);
 
-        Assert.That(writer.AppendCut(EvidenceCut.RecordingOpened(new EvidenceSequence(0), Profile().Reference, new ViewContractRef(new ViewContractId("record-standard"), V1), new RedactionPolicyId("default-redaction"), ImmutableArray.CreateRange(new[] { new CompletionBinding(capability, new CompletionProfileRef(new CompletionProfileId("Applied"), V1)) }), ImmutableArray.CreateRange(new[] { new StateSourceBinding(new StateSourceKey("inventory"), new StateSourceContractRef(new StateSourceContractId("inventory"), V1)) }), ImmutableArray.CreateRange(new[] { new PredicateContractRef(new PredicateContractId("labelExists"), V1) }), _incarnation, baseId)), Is.EqualTo(WriteAnswer.Committed));
+        Assert.That(writer.AppendCut(EvidenceCut.RecordingOpened(new EvidenceSequence(0), Profile().Reference, new ViewContractRef(new ViewContractId("record-standard"), V1), new RedactionPolicyId("default-redaction"), ImmutableArray.CreateRange(new[] { new CompletionBinding(capability, new CompletionProfileRef(new CompletionProfileId("Applied"), V1)) }), ImmutableArray.CreateRange(new[] { new StateSourceBinding(new StateSourceKey("inventory"), new StateSourceContractRef(new StateSourceContractId("inventory"), V1)) }), ImmutableArray.CreateRange(new[] { new RecordedPredicateRef(new RecordedPredicateId("labelExists"), V1) }), _incarnation, baseId)), Is.EqualTo(WriteAnswer.Committed));
 
         Assert.That(writer.AppendCut(EvidenceCut.AdmissionCut(new EvidenceSequence(1), new RequestId("r-1"), new LogicalOrder(1), new SemanticFingerprint("fp-r-1"), new CapabilityInvocation(capability, TargetReference.ForKey(new AuthorKey("save")), digest), recorded, new ResolvedTarget(new NodeRef(_incarnation, 7), new AuthorKey("save")), new IdentityEnvelope(new Principal(Principal.WellKnownKinds.AgentSession, "agent-1"), IngressPath.InProcessApi, Provenance.Automation, Causality.Root()))), Is.EqualTo(WriteAnswer.Committed));
 
@@ -78,7 +78,7 @@ public sealed class ArtifactRoundTripTests
         Assert.That(result.TryGetBlob(IdOf(basePayload), out var blob), Is.True);
         Assert.That(blob, Is.EqualTo(basePayload));
 
-        var classification = EvidenceSemantics.ClassifyArtifact(result.Facts);
+        var classification = EvidenceRules.ClassifyArtifact(result.Facts);
         Assert.That(classification.Outcome.Kind, Is.EqualTo(RecordingOutcomeKind.Completed), "a well-formed E1..E7 stream classifies Completed through the reader's facts");
     }
 
@@ -123,9 +123,9 @@ public sealed class ArtifactRoundTripTests
         writer.AppendBlob(witness, new byte[] { 42 });
 
         writer.AppendCut(EvidenceCut.ExternalMutationBarrier(new EvidenceSequence(0), new EvidenceSequence(0), new EvidenceSequence(0), new SourceRevision(9), "external-source", ImmutableArray.CreateRange(new[] { new RequestId("r-9") })));
-        writer.AppendCut(EvidenceCut.PredicateArmed(new EvidenceSequence(1), new OperationId("w-1"), new PredicateContractRef(new PredicateContractId("labelExists"), V1), new ArgumentDigest("op-digest"), new SemanticFingerprint("fp-w-1"), new ViewContractRef(new ViewContractId("record-standard"), V1), "root", Causality.OfContinuation(new ContinuationLink(new RequestId("r-1"), 0, new SemanticFingerprint("fp-child"))), new ViewSequence(1)));
+        writer.AppendCut(EvidenceCut.PredicateArmed(new EvidenceSequence(1), new OperationId("w-1"), new RecordedPredicateRef(new RecordedPredicateId("labelExists"), V1), new ArgumentDigest("op-digest"), new SemanticFingerprint("fp-w-1"), new ViewContractRef(new ViewContractId("record-standard"), V1), "root", Causality.OfContinuation(new ContinuationLink(new RequestId("r-1"), 0, new SemanticFingerprint("fp-child"))), new ViewSequence(1)));
         writer.AppendCut(EvidenceCut.PredicateResolved(new EvidenceSequence(2), new OperationId("w-1"), PredicateResolution.Satisfied, witness, new ViewSequence(2)));
-        writer.AppendCut(EvidenceCut.AssertionEvaluated(new EvidenceSequence(3), _incarnation, new SourceRevision(9), new ViewContractRef(new ViewContractId("record-standard"), V1), stateSourceTableVersion: 1, "root", new SecurityDomainId("record-domain"), witness, completeForScope: true, new PredicateContractRef(new PredicateContractId("labelExists"), V1), new ArgumentDigest("op-digest"), ImmutableArray.CreateRange(new[] { new ClauseEvaluation("c0", "Saved", "Saved") }), PredicateEvaluationOutcome.Satisfied, ImmutableArray.CreateRange(_source2)));
+        writer.AppendCut(EvidenceCut.AssertionEvaluated(new EvidenceSequence(3), _incarnation, new SourceRevision(9), new ViewContractRef(new ViewContractId("record-standard"), V1), stateSourceTableVersion: 1, "root", new SecurityDomainId("record-domain"), witness, completeForScope: true, new RecordedPredicateRef(new RecordedPredicateId("labelExists"), V1), new ArgumentDigest("op-digest"), ImmutableArray.CreateRange(new[] { new ClauseEvaluation("c0", "Saved", "Saved") }), PredicateEvaluationOutcome.Satisfied, ImmutableArray.CreateRange(_source2)));
 
         var result = ArtifactReader.Read(store.ReadAll("cuts", _limits.MaxArtifactBytes), _limits);
         Assert.That(result.IntegrityFailure, Is.False, result.IntegrityDetail);

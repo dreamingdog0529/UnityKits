@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace UnityKits.SignalRouter.Contracts.Tests;
 
-public sealed class PredicateEvaluatorTests
+public sealed class DeterministicPredicateEvaluatorTests
 {
     private const string Label = "nodes/save/attributes/label";
     private const string Enabled = "nodes/save/attributes/enabled";
@@ -16,7 +16,7 @@ public sealed class PredicateEvaluatorTests
         return new PredicateDefinition(ImmutableArray.CreateRange(clauses));
     }
 
-    private static PredicateEvaluationOutcome Evaluate(FakeObservationLookup lookup, params PredicateExpression[] expressions) => PredicateEvaluator.Evaluate(Define(expressions), lookup, PredicateStructuralBounds.Default).Outcome;
+    private static PredicateEvaluationOutcome Evaluate(FakeObservationLookup lookup, params PredicateExpression[] expressions) => DeterministicPredicateEvaluator.Evaluate(Define(expressions), lookup, PredicateStructuralBounds.Default).Outcome;
 
     [Test]
     public void OperatorSemanticsMatchTheSpecTable()
@@ -48,7 +48,7 @@ public sealed class PredicateEvaluatorTests
     [Test]
     public void HiddenValuesNeverEvaluateFalse()
     {
-        var lookup = new FakeObservationLookup().With(Label, FieldLookup.Redacted).With(Enabled, FieldLookup.OutOfScope).With("sources/inventory/count", FieldLookup.Incomplete(CompletenessReason.SourceUnavailable));
+        var lookup = new FakeObservationLookup().With(Label, FieldLookup.Redacted).With(Enabled, FieldLookup.OutOfScope).With("sources/inventory/count", FieldLookup.Incomplete(CoverageReason.SourceUnavailable));
 
         Assert.That(Evaluate(lookup, new ComparisonExpression(new FieldPath(Label), ComparisonOperator.Eq, PredicateOperand.Of("secret-guess"))), Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(OutcomeReason.Redacted)));
         Assert.That(Evaluate(lookup, new ExistsExpression(new FieldPath(Enabled))), Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(OutcomeReason.OutOfScope)));
@@ -93,8 +93,8 @@ public sealed class PredicateEvaluatorTests
         var lookup = new FakeObservationLookup().WithValue(Label, FieldValue.Of("Save")).WithCollection(Items, CollectionCountLookup.Present(2));
         var definition = Define(new ExistsExpression(new FieldPath(Label)), new CountExpression(new FieldPath(Items), ComparisonOperator.Eq, 2));
 
-        var first = PredicateEvaluator.Evaluate(definition, lookup, PredicateStructuralBounds.Default);
-        var second = PredicateEvaluator.Evaluate(definition, lookup, PredicateStructuralBounds.Default);
+        var first = DeterministicPredicateEvaluator.Evaluate(definition, lookup, PredicateStructuralBounds.Default);
+        var second = DeterministicPredicateEvaluator.Evaluate(definition, lookup, PredicateStructuralBounds.Default);
 
         Assert.That(second.Outcome, Is.EqualTo(first.Outcome));
         Assert.That(second.Clauses, Is.EqualTo(first.Clauses));
@@ -107,15 +107,15 @@ public sealed class PredicateEvaluatorTests
         var tinyBounds = new PredicateStructuralBounds(maxDepth: 16, maxNodeCount: 256, maxOperandLength: 4096, maxBatchSize: 32, maxEvaluationSteps: 2);
         var definition = Define(new BooleanExpression(BooleanOperator.And, ImmutableArray.CreateRange(new PredicateExpression[] { new ExistsExpression(new FieldPath(Label)), new ExistsExpression(new FieldPath(Label)), new ExistsExpression(new FieldPath(Label)) })));
 
-        var result = PredicateEvaluator.Evaluate(definition, lookup, tinyBounds);
-        Assert.That(result.Outcome, Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(PredicateEvaluator.EvaluationBudgetExceeded)));
+        var result = DeterministicPredicateEvaluator.Evaluate(definition, lookup, tinyBounds);
+        Assert.That(result.Outcome, Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(DeterministicPredicateEvaluator.EvaluationBudgetExceeded)));
     }
 
     [Test]
     public void ClauseReportsCarryStableIdsAndRenderings()
     {
         var lookup = new FakeObservationLookup().WithValue(Label, FieldValue.Of("Save"));
-        var result = PredicateEvaluator.Evaluate(Define(new ExistsExpression(new FieldPath(Label)), new ExistsExpression(new FieldPath("nodes/gone/attributes/x"))), lookup, PredicateStructuralBounds.Default);
+        var result = DeterministicPredicateEvaluator.Evaluate(Define(new ExistsExpression(new FieldPath(Label)), new ExistsExpression(new FieldPath("nodes/gone/attributes/x"))), lookup, PredicateStructuralBounds.Default);
 
         Assert.That(result.Outcome, Is.EqualTo(PredicateEvaluationOutcome.False));
         Assert.That(result.Clauses[0], Is.EqualTo(new ClauseEvaluation("c0", "true", "true")));

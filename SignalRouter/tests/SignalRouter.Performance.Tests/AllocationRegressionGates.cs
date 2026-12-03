@@ -9,28 +9,28 @@ namespace UnityKits.SignalRouter.Performance.Tests;
 public sealed class AllocationRegressionGates
 {
     [Test]
-    public void IdlePumpAllocationIsIndependentOfRetainedTerminals()
+    public void IdleAdvanceAllocationIsIndependentOfRetainedTerminals()
     {
         var pristine = BenchWorld.Create(nodeCount: 64, withCodec: true);
-        pristine.PumpUntilIdle();
+        pristine.AdvanceUntilIdle();
         var loaded = BenchWorld.Create(nodeCount: 64, withCodec: true);
         loaded.FillTerminals(4096);
-        loaded.PumpUntilIdle();
+        loaded.AdvanceUntilIdle();
 
-        var pristineBytes = AllocationMeter.BytesPerOperation(() => pristine.Pump());
-        var loadedBytes = AllocationMeter.BytesPerOperation(() => loaded.Pump());
+        var pristineBytes = AllocationMeter.BytesPerOperation(() => pristine.Advance());
+        var loadedBytes = AllocationMeter.BytesPerOperation(() => loaded.Advance());
 
         TestContext.Out.WriteLine($"[allocation-gate] idle pump: pristine {pristineBytes} B/op, " + $"4096 retained terminals {loadedBytes} B/op");
         Assert.That(loadedBytes, Is.EqualTo(pristineBytes), "the quiescent pump must not allocate proportionally to retained state (plan L0)");
     }
 
     [Test]
-    public void IdlePumpAllocatesOnlyThePumpReport()
+    public void IdleAdvanceAllocatesOnlyTheAdvanceReport()
     {
         var world = BenchWorld.Create(nodeCount: 64, withCodec: true);
-        world.PumpUntilIdle();
+        world.AdvanceUntilIdle();
 
-        var bytes = AllocationMeter.BytesPerOperation(() => world.Pump());
+        var bytes = AllocationMeter.BytesPerOperation(() => world.Advance());
 
         TestContext.Out.WriteLine($"[allocation-gate] idle pump absolute: {bytes} B/op");
         Assert.That(bytes, Is.EqualTo(0), "the report is a value type: the quiescent pump allocates nothing (L0)");
@@ -56,7 +56,7 @@ public sealed class AllocationRegressionGates
     public void AggregateConstructionFromSortedInputAllocatesOnlyTheObject()
     {
         var attributes = System.Collections.Immutable.ImmutableArray.CreateRange(new[] { new UnityKits.SignalRouter.Contracts.MaterializedAttribute("label", UnityKits.SignalRouter.Contracts.FieldValue.Of("x"), redacted: false), new UnityKits.SignalRouter.Contracts.MaterializedAttribute("value", UnityKits.SignalRouter.Contracts.FieldValue.Of(1L), redacted: false) });
-        var capabilities = System.Collections.Immutable.ImmutableArray.CreateRange(new[] { new UnityKits.SignalRouter.Contracts.MaterializedCapability(new UnityKits.SignalRouter.Contracts.CapabilityContractRef(new UnityKits.SignalRouter.Contracts.CapabilityContractId("Invoke"), new UnityKits.SignalRouter.Contracts.ContractVersion(1, 0)), available: true) });
+        var capabilities = System.Collections.Immutable.ImmutableArray.CreateRange(new[] { new UnityKits.SignalRouter.Contracts.MaterializedCapability(new UnityKits.SignalRouter.Contracts.CapabilityRef(new UnityKits.SignalRouter.Contracts.CapabilityId("Invoke"), new UnityKits.SignalRouter.Contracts.ContractVersion(1, 0)), available: true) });
         var key = new UnityKits.SignalRouter.Contracts.AuthorKey("n");
         var role = UnityKits.SignalRouter.Contracts.NodeRole.Button;
         object? sink = null;
@@ -74,14 +74,14 @@ public sealed class AllocationRegressionGates
         world.VerifySnapshotSucceeds(expectedNodes: 512);
         var observer = new CollectingSnapshotObserver();
         world.Runtime.Control.RequestSnapshot(BenchWorld.AgentView, BenchWorld.Agent, "root", observer);
-        world.PumpUntilIdle();
+        world.AdvanceUntilIdle();
         var lookup = observer._last!.Lookup;
         var present = new UnityKits.SignalRouter.Contracts.FieldPath("nodes/node-00300/attributes/label");
         var missing = new UnityKits.SignalRouter.Contracts.FieldPath("nodes/never-registered/attributes/label");
         var sourceField = new UnityKits.SignalRouter.Contracts.FieldPath("sources/inventory/count");
         var children = new UnityKits.SignalRouter.Contracts.FieldPath("nodes/node-00300/children");
 
-        var incompleteLookup = new UnityKits.SignalRouter.Contracts.MaterializationLookup(new UnityKits.SignalRouter.Contracts.ObservationMaterialization(new UnityKits.SignalRouter.Contracts.ObservationBasis(new UnityKits.SignalRouter.Contracts.RuntimeIncarnationId("gate-incarnation"), new UnityKits.SignalRouter.Contracts.SourceRevision(1), BenchWorld.AgentView, BenchWorld.AgentDomain, "root"), System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Contracts.MaterializedNode>.Empty, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Contracts.MaterializedSource>.Empty, UnityKits.SignalRouter.Contracts.CompletenessMap.From(new[] { new UnityKits.SignalRouter.Contracts.CompletenessEntry(new UnityKits.SignalRouter.Contracts.FieldPath("nodes/virtual"), UnityKits.SignalRouter.Contracts.CompletenessReason.Virtualized), new UnityKits.SignalRouter.Contracts.CompletenessEntry(new UnityKits.SignalRouter.Contracts.FieldPath("nodes/virtual/attributes/label"), UnityKits.SignalRouter.Contracts.CompletenessReason.Redacted), new UnityKits.SignalRouter.Contracts.CompletenessEntry(new UnityKits.SignalRouter.Contracts.FieldPath("sources/gone"), UnityKits.SignalRouter.Contracts.CompletenessReason.SourceUnavailable) }, maxEntries: 8)));
+        var incompleteLookup = new UnityKits.SignalRouter.Contracts.MaterializationLookup(new UnityKits.SignalRouter.Contracts.ObservationMaterialization(new UnityKits.SignalRouter.Contracts.ObservationBasis(new UnityKits.SignalRouter.Contracts.RuntimeIncarnationId("gate-incarnation"), new UnityKits.SignalRouter.Contracts.SourceRevision(1), BenchWorld.AgentView, BenchWorld.AgentDomain, "root"), System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Contracts.MaterializedNode>.Empty, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Contracts.MaterializedSource>.Empty, UnityKits.SignalRouter.Contracts.CoverageMap.From(new[] { new UnityKits.SignalRouter.Contracts.CoverageEntry(new UnityKits.SignalRouter.Contracts.FieldPath("nodes/virtual"), UnityKits.SignalRouter.Contracts.CoverageReason.Virtualized), new UnityKits.SignalRouter.Contracts.CoverageEntry(new UnityKits.SignalRouter.Contracts.FieldPath("nodes/virtual/attributes/label"), UnityKits.SignalRouter.Contracts.CoverageReason.Redacted), new UnityKits.SignalRouter.Contracts.CoverageEntry(new UnityKits.SignalRouter.Contracts.FieldPath("sources/gone"), UnityKits.SignalRouter.Contracts.CoverageReason.SourceUnavailable) }, maxEntries: 8)));
         var underRegion = new UnityKits.SignalRouter.Contracts.FieldPath("nodes/virtual/attributes/value");
         var noRegion = new UnityKits.SignalRouter.Contracts.FieldPath("nodes/other/attributes/value");
 
@@ -95,7 +95,7 @@ public sealed class AllocationRegressionGates
             incompleteLookup.Lookup(noRegion);
         });
 
-        TestContext.Out.WriteLine($"[allocation-gate] six lookups incl. completeness walk: {bytes} B/op");
+        TestContext.Out.WriteLine($"[allocation-gate] six lookups incl. coverage walk: {bytes} B/op");
         Assert.That(bytes, Is.EqualTo(0), "lookups parse by span and search sorted lists in place");
     }
 
@@ -120,7 +120,7 @@ public sealed class AllocationRegressionGates
             () =>
             {
                 single.PublishInventory(5);
-                single.PumpUntilIdle();
+                single.AdvanceUntilIdle();
             },
             warmupIterations: 16,
             measuredIterations: 64
@@ -129,7 +129,7 @@ public sealed class AllocationRegressionGates
             () =>
             {
                 many.PublishInventory(5);
-                many.PumpUntilIdle();
+                many.AdvanceUntilIdle();
             },
             warmupIterations: 16,
             measuredIterations: 64

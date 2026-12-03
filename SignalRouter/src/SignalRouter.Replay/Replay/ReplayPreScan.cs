@@ -56,7 +56,7 @@ namespace UnityKits.SignalRouter.Replay
                 return PreScanResult.Refused(new ReplayRefusal(ReplayRefusalCodes.ArtifactIntegrity));
             }
 
-            var classification = EvidenceSemantics.ClassifyArtifact(reading.Facts);
+            var classification = EvidenceRules.ClassifyArtifact(reading.Facts);
             if (classification.Outcome.Kind == RecordingOutcomeKind.OpenFailed)
             {
                 return PreScanResult.Refused(new ReplayRefusal(ReplayRefusalCodes.OpenFailed));
@@ -69,7 +69,7 @@ namespace UnityKits.SignalRouter.Replay
 
             for (var index = 0; index < classification.Violations.Length; index++)
             {
-                if (!IsHonestIncompleteness(classification.Violations[index]))
+                if (!IsHonestIncoverage(classification.Violations[index]))
                 {
                     return PreScanResult.Refused(new ReplayRefusal(ReplayRefusalCodes.ArtifactIntegrity));
                 }
@@ -108,7 +108,7 @@ namespace UnityKits.SignalRouter.Replay
             return PreScanResult.Planned(new ReplayPlan(opened, resolution.Effective!, classification, entries, stop, reading));
         }
 
-        private static bool IsHonestIncompleteness(RuleViolation violation) => string.Equals(violation.Description, "Permitted interaction without terminal", StringComparison.Ordinal) || string.Equals(violation.Description, "Admitted interaction without terminal", StringComparison.Ordinal) || string.Equals(violation.Description, "PredicateArmed without a matching PredicateResolved", StringComparison.Ordinal);
+        private static bool IsHonestIncoverage(RuleViolation violation) => string.Equals(violation.Description, "Permitted interaction without terminal", StringComparison.Ordinal) || string.Equals(violation.Description, "Admitted interaction without terminal", StringComparison.Ordinal) || string.Equals(violation.Description, "PredicateArmed without a matching PredicateResolved", StringComparison.Ordinal);
 
         private static EvidenceCut? FindOpened(ImmutableArray<EvidenceCut> cuts)
         {
@@ -141,9 +141,9 @@ namespace UnityKits.SignalRouter.Replay
                 }
             }
 
-            for (var index = 0; index < opened.PredicateContracts.Length; index++)
+            for (var index = 0; index < opened.RecordedPredicates.Length; index++)
             {
-                if (FindPredicate(allowlist, opened.PredicateContracts[index]) == null)
+                if (FindPredicate(allowlist, opened.RecordedPredicates[index]) == null)
                 {
                     return new ReplayRefusal(ReplayRefusalCodes.ContractAllowlist);
                 }
@@ -186,7 +186,7 @@ namespace UnityKits.SignalRouter.Replay
                     }
 
                     case EvidenceCut admission when admission.Kind == EvidenceCutKind.AdmissionCut:
-                        if (!ContainsCapability(allowlist.Capabilities, admission.Invocation.Contract))
+                        if (!ContainsCapability(allowlist.Capabilities, admission.Invocation.Capability))
                         {
                             return new ReplayRefusal(ReplayRefusalCodes.ContractAllowlist);
                         }
@@ -211,7 +211,7 @@ namespace UnityKits.SignalRouter.Replay
             return false;
         }
 
-        private static bool ContainsCapability(ImmutableArray<CompletionBinding> bindings, CapabilityContractRef capability)
+        private static bool ContainsCapability(ImmutableArray<CompletionBinding> bindings, CapabilityRef capability)
         {
             for (var index = 0; index < bindings.Length; index++)
             {
@@ -237,7 +237,7 @@ namespace UnityKits.SignalRouter.Replay
             return false;
         }
 
-        private static PredicateAllowlistEntry? FindPredicate(ReplayAllowlist allowlist, PredicateContractRef reference)
+        private static PredicateAllowlistEntry? FindPredicate(ReplayAllowlist allowlist, RecordedPredicateRef reference)
         {
             for (var index = 0; index < allowlist.Predicates.Length; index++)
             {

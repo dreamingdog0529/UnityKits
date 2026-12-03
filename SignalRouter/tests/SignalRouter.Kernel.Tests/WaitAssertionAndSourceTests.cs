@@ -14,11 +14,11 @@ public sealed class WaitAssertionAndSourceTests
         var fixture = new KernelFixture();
         var observer = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeoutAtLogicalTime: 1000, observer);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(observer.Resolutions, Is.Empty, "label is still 'Save'");
 
         fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(observer.Resolutions.Single().Resolution, Is.EqualTo(PredicateResolution.Satisfied));
     }
@@ -29,11 +29,11 @@ public sealed class WaitAssertionAndSourceTests
         var fixture = new KernelFixture();
         var observer = new RecordingWaitObserver();
         fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeoutAtLogicalTime: 150, observer);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(observer.Resolutions, Is.Empty);
 
         fixture.LogicalNow = 200;
-        fixture.Pump();
+        fixture.Advance();
         Assert.That(observer.Resolutions.Single().Resolution, Is.EqualTo(PredicateResolution.TimedOut));
     }
 
@@ -43,10 +43,10 @@ public sealed class WaitAssertionAndSourceTests
         var fixture = new KernelFixture();
         var observer = new RecordingWaitObserver();
         var operation = fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeoutAtLogicalTime: 1000, observer);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         fixture.Runtime.Control.CancelWait(operation);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(observer.Resolutions.Single().Resolution, Is.EqualTo(PredicateResolution.Cancelled));
     }
 
@@ -55,8 +55,8 @@ public sealed class WaitAssertionAndSourceTests
     {
         var fixture = new KernelFixture();
         var observer = new RecordingAssertionObserver();
-        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ImmutableArray.CreateRange(new[] { new PredicateAssertion(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition), new PredicateAssertion(new PredicateContractRef(new PredicateContractId("nope"), new ContractVersion(1, 0)), new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ExistsExpression(new FieldPath("nodes/secret/attributes/label"))) }))) }), KernelFixture._agent, observer));
-        fixture.PumpUntilIdle();
+        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ImmutableArray.CreateRange(new[] { new PredicateAssertion(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition), new PredicateAssertion(new RecordedPredicateRef(new RecordedPredicateId("nope"), new ContractVersion(1, 0)), new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ExistsExpression(new FieldPath("nodes/secret/attributes/label"))) }))) }), KernelFixture._agent, observer));
+        fixture.AdvanceUntilIdle();
 
         Assert.That(observer.Results!.Value.Length, Is.EqualTo(2));
         Assert.That(observer.Results!.Value[0].Outcome, Is.EqualTo(PredicateEvaluationOutcome.False), "label is 'Save', the predicate expects 'Saved'");
@@ -67,15 +67,15 @@ public sealed class WaitAssertionAndSourceTests
     public void HiddenSourceFieldsNeverEvaluateFalseEndToEnd()
     {
         var fixture = new KernelFixture(start: false);
-        var secretProbe = new PredicateContractRef(new PredicateContractId("secretProbe"), new ContractVersion(1, 0));
+        var secretProbe = new RecordedPredicateRef(new RecordedPredicateId("secretProbe"), new ContractVersion(1, 0));
         var secretDefinition = new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("sources/inventory/secret"), ComparisonOperator.Eq, PredicateOperand.Of("hunter2"))) }));
         fixture.Runtime.Start(fixture.Executor);
         fixture.PublishInventory(1);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         var observer = new RecordingAssertionObserver();
         fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ImmutableArray.CreateRange(new[] { new PredicateAssertion(secretProbe, secretDefinition) }), KernelFixture._agent, observer));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(observer.Results!.Value.Single().Outcome, Is.EqualTo(PredicateEvaluationOutcome.Unevaluable(OutcomeReason.Redacted)));
     }
@@ -92,7 +92,7 @@ public sealed class WaitAssertionAndSourceTests
         {
             var observer = new RecordingSnapshotObserver();
             fixture.Runtime.Control.RequestSnapshot(agentView, KernelFixture._agent, "root", observer);
-            fixture.PumpUntilIdle();
+            fixture.AdvanceUntilIdle();
             return observer.Pinned.Single().Snapshot.Snapshot.Basis.Revision;
         }
 
@@ -100,13 +100,13 @@ public sealed class WaitAssertionAndSourceTests
 
         var noop = new RecordingRegistrationObserver();
         fixture.Runtime.Registry.SetCapabilityAvailability(fixture.SaveNode, KernelFixture._invoke, available: true, noop);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(noop.Receipt!.Succeeded, Is.True, "setting availability to its current value is a successful no-op");
         Assert.That(PinRevision(), Is.EqualTo(before), "a no-op never advances the revision");
 
         var change = new RecordingRegistrationObserver();
         fixture.Runtime.Registry.SetCapabilityAvailability(fixture.SaveNode, KernelFixture._invoke, available: false, change);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(change.Receipt!.Succeeded, Is.True);
         Assert.That(PinRevision(), Is.GreaterThan(before), "a real change does advance the revision — the contrast pins the no-op case");
     }
@@ -125,10 +125,10 @@ public sealed class WaitAssertionAndSourceTests
     {
         var fixture = new KernelFixture();
         fixture.Submit("r1");
-        fixture.PumpUntilIdle(); // エフェクトは引き受け済みで、完了を待っています
+        fixture.AdvanceUntilIdle(); // エフェクトは引き受け済みで、完了を待っています
 
         fixture.PublishInventory(9, EventCausation.OfExternal("scene-loader"));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.TraceKinds(), Has.Some.StartsWith("ContaminationObserved"));
     }
@@ -138,15 +138,15 @@ public sealed class WaitAssertionAndSourceTests
     {
         var fixture = new KernelFixture();
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         fixture.Runtime.Ingress.ReportObservedExternal(new ObservedExternalReport("native-toggle", null, null));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.TraceKinds(), Has.Some.StartsWith("ContaminationObserved"));
 
         var idle = new KernelFixture();
         idle.Runtime.Ingress.ReportObservedExternal(new ObservedExternalReport("native-toggle", null, null));
-        idle.PumpUntilIdle();
+        idle.AdvanceUntilIdle();
         Assert.That(idle.TraceKinds(), Has.None.StartsWith("ContaminationObserved"));
         Assert.That(idle.TraceKinds(), Has.Some.StartsWith("ObservedExternal"));
     }

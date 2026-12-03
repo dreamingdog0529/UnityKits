@@ -38,7 +38,7 @@ namespace UnityKits.SignalRouter.Kernel
 
         bool TryGetAfterMaterialization(RequestId request, out RecordMaterialization? materialization);
 
-        RecordingCatalog SnapshotCatalog(ImmutableArray<PredicateContractRef> predicateContracts);
+        RecordingCatalog SnapshotCatalog(ImmutableArray<RecordedPredicateRef> recordedPredicates);
 
         bool RecordViewIsRevisionPure { get; }
 

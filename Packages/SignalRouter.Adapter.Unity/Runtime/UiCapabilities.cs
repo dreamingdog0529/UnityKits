@@ -8,11 +8,11 @@ namespace UnityKits.SignalRouter.Adapter.Unity
     {
         public static readonly ContractVersion ContractVersion10 = new ContractVersion(1, 0);
 
-        public static readonly CapabilityContractRef Invoke = new CapabilityContractRef(new CapabilityContractId("ui.invoke"), ContractVersion10);
+        public static readonly CapabilityRef Invoke = new CapabilityRef(new CapabilityId("ui.invoke"), ContractVersion10);
 
-        public static readonly CapabilityContractRef SetValue = new CapabilityContractRef(new CapabilityContractId("ui.set-value"), ContractVersion10);
+        public static readonly CapabilityRef SetValue = new CapabilityRef(new CapabilityId("ui.set-value"), ContractVersion10);
 
-        public static readonly CapabilityContractRef Close = new CapabilityContractRef(new CapabilityContractId("ui.close"), ContractVersion10);
+        public static readonly CapabilityRef Close = new CapabilityRef(new CapabilityId("ui.close"), ContractVersion10);
 
         public static readonly CompletionProfileRef AppliedProfile = new CompletionProfileRef(new CompletionProfileId("Applied"), ContractVersion10);
 
@@ -26,11 +26,11 @@ namespace UnityKits.SignalRouter.Adapter.Unity
 
         public const string SetValueBooleanArgumentName = "value-boolean";
 
-        public static CapabilityContractDescriptor InvokeDescriptor() => new CapabilityContractDescriptor(Invoke, ArgumentSchema.Empty, null, AppliedProfile, null);
+        public static CapabilityDescriptor InvokeDescriptor() => new CapabilityDescriptor(Invoke, ArgumentSchema.Empty, null, AppliedProfile, null);
 
-        public static CapabilityContractDescriptor CloseDescriptor() => new CapabilityContractDescriptor(Close, ArgumentSchema.Empty, null, AppliedProfile, null);
+        public static CapabilityDescriptor CloseDescriptor() => new CapabilityDescriptor(Close, ArgumentSchema.Empty, null, AppliedProfile, null);
 
-        public static CapabilityContractDescriptor SetValueDescriptor() => new CapabilityContractDescriptor(SetValue, new ArgumentSchema(ImmutableArray.CreateRange(new[] { new ArgumentField(SetValueStringArgumentName, FieldType.String, required: false, Sensitivity.Standard), new ArgumentField(SetValueIntegerArgumentName, FieldType.Integer, required: false, Sensitivity.Standard), new ArgumentField(SetValueFloatArgumentName, FieldType.Float, required: false, Sensitivity.Standard), new ArgumentField(SetValueBooleanArgumentName, FieldType.Boolean, required: false, Sensitivity.Standard) })), null, AppliedProfile, null);
+        public static CapabilityDescriptor SetValueDescriptor() => new CapabilityDescriptor(SetValue, new ArgumentSchema(ImmutableArray.CreateRange(new[] { new ArgumentField(SetValueStringArgumentName, FieldType.String, required: false, Sensitivity.Standard), new ArgumentField(SetValueIntegerArgumentName, FieldType.Integer, required: false, Sensitivity.Standard), new ArgumentField(SetValueFloatArgumentName, FieldType.Float, required: false, Sensitivity.Standard), new ArgumentField(SetValueBooleanArgumentName, FieldType.Boolean, required: false, Sensitivity.Standard) })), null, AppliedProfile, null);
 
         public static InvocationPayload SetValuePayload(FieldValue value)
         {

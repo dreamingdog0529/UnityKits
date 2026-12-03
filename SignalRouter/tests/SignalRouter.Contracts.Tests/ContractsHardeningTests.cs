@@ -49,7 +49,7 @@ public sealed class ContractsHardeningTests
             _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(1L)) }), ImmutableArray.CreateRange(_source), omission: null);
         });
 
-        var omitted = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray<NamedField>.Empty, ImmutableArray.CreateRange(_source2), CompletenessReason.SourceUnavailable);
+        var omitted = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray<NamedField>.Empty, ImmutableArray.CreateRange(_source2), CoverageReason.SourceUnavailable);
         Assert.That(omitted.RedactedFieldNames.Length, Is.EqualTo(1));
     }
 
@@ -68,12 +68,12 @@ public sealed class ContractsHardeningTests
     }
 
     [Test]
-    public void CompletenessEntriesRejectUndefinedReasons()
+    public void CoverageEntriesRejectUndefinedReasons()
     {
         AssertEx.Throws<ArgumentException>(() =>
         {
-            _ = new CompletenessEntry(new FieldPath("nodes/save"), (CompletenessReason)999);
+            _ = new CoverageEntry(new FieldPath("nodes/save"), (CoverageReason)999);
         });
-        Assert.That(new CompletenessEntry(new FieldPath("nodes/save"), CompletenessReason.UnsupportedContract).Reason, Is.EqualTo(CompletenessReason.UnsupportedContract), "every defined reason stays constructible");
+        Assert.That(new CoverageEntry(new FieldPath("nodes/save"), CoverageReason.UnsupportedContract).Reason, Is.EqualTo(CoverageReason.UnsupportedContract), "every defined reason stays constructible");
     }
 }

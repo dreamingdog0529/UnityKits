@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace UnityKits.SignalRouter.Contracts
 {
-    public static class EvidenceSemantics
+    public static class EvidenceRules
     {
         public static ImmutableArray<EvidenceCutKind> ComparisonBearingCutKinds { get; } = ImmutableArray.CreateRange(new[] { EvidenceCutKind.RecordingOpened, EvidenceCutKind.AdmissionCut, EvidenceCutKind.EffectPermit, EvidenceCutKind.TerminalCut, EvidenceCutKind.ExternalMutationBarrier, EvidenceCutKind.PredicateArmed, EvidenceCutKind.PredicateResolved, EvidenceCutKind.RecordingClosed, EvidenceCutKind.AssertionEvaluated });
 
@@ -182,7 +182,7 @@ namespace UnityKits.SignalRouter.Contracts
             }
 
             var close = closes[0];
-            if (!close.Reason.IsCompleted)
+            if (!close.Reason.IsFulld)
             {
                 return RecordingOutcome.Incomplete(close.Reason.Reason);
             }

@@ -89,6 +89,6 @@ public sealed class IdentifierFamilyTests
     [Test]
     public void ContractRefsRequireANonDefaultId()
     {
-        AssertEx.Throws<ArgumentException>(() => _ = new CapabilityContractRef(default, new ContractVersion(1, 0)));
+        AssertEx.Throws<ArgumentException>(() => _ = new CapabilityRef(default, new ContractVersion(1, 0)));
     }
 }

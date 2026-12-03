@@ -40,7 +40,7 @@ namespace UnityKits.SignalRouter.Contracts
         }
     }
 
-    public interface ICanonicalStateCodec
+    public interface IDeterministicStateCodec
     {
         CanonicalStateResult Encode(ObservationMaterialization materialization);
     }

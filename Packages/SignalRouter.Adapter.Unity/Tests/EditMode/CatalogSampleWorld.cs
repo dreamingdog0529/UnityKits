@@ -133,7 +133,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 
         public IReadOnlyList<ManifestEntry> ManifestEntries { get; }
 
-        public PredicateDefinition DefinitionOf(PredicateContractRef predicate)
+        public PredicateDefinition DefinitionOf(RecordedPredicateRef predicate)
         {
             if (predicate.Equals(SampleWorld.CountAtLeastOne))
             {
@@ -199,8 +199,8 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             var instance = CatalogSampleWorldInstance.Create(evidence, store: null, _manifest);
             for (var frame = 0; frame < 120; frame++)
             {
-                instance.Host.PumpHost.DriveFrame();
-                if (!instance.Host.PumpHost.LastFrameHadWork)
+                instance.Host.AdvanceHost.DriveFrame();
+                if (!instance.Host.AdvanceHost.LastFrameHadWork)
                 {
                     break;
                 }
@@ -222,13 +222,13 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 
             public bool Advance()
             {
-                _world.Host.PumpHost.DriveFrame();
-                return _world.Host.PumpHost.LastFrameHadWork;
+                _world.Host.AdvanceHost.DriveFrame();
+                return _world.Host.AdvanceHost.LastFrameHadWork;
             }
 
             public void AdvanceAdmissionOnly()
             {
-                _world.Host.Runtime.Pump(new PumpBudget(1, long.MaxValue, _world.Host.PumpHost.LogicalNow, FramePhase.Update));
+                _world.Host.Runtime.Advance(new AdvanceBudget(1, long.MaxValue, _world.Host.AdvanceHost.LogicalNow, FramePhase.Update));
             }
 
             public void Dispose() => _world.Host.TearDown();

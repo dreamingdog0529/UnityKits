@@ -39,12 +39,12 @@ public sealed class WaitSharedReadTests
             fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, long.MaxValue, observer);
         }
 
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         var readsAfterArming = reader._readCount;
         Assert.That(readsAfterArming, Is.GreaterThanOrEqualTo(3), "each arm evaluates immediately");
 
         fixture.PublishInventory(1); // リビジョンが進みます
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(reader._readCount - readsAfterArming, Is.GreaterThanOrEqualTo(3), "sampled sources are read at materialization time: one fresh read per wait, never shared");
         Assert.That(observer.Resolutions, Is.Empty, "the label predicate stays unsatisfied");
@@ -60,11 +60,11 @@ public sealed class WaitSharedReadTests
             fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, long.MaxValue, observer);
         }
 
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(observer.Resolutions, Is.Empty);
 
         fixture.Runtime.Registry.UpdateAttributes(fixture.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(observer.Resolutions.Count, Is.EqualTo(8), "every wait saw the satisfying state");
         Assert.That(observer.Resolutions.Select(pair => pair.Resolution).Distinct().Single(), Is.EqualTo(PredicateResolution.Satisfied));

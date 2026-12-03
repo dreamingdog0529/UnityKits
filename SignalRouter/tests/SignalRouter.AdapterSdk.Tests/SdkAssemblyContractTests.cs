@@ -7,9 +7,9 @@ namespace UnityKits.SignalRouter.AdapterSdk.Tests;
 
 public sealed class SdkAssemblyContractTests
 {
-    private static readonly string[] _expected2 = new[] { "INodeSource", "IEffectExecutor", "IIngressSource", "IPumpHost", "IBootstrapRegistry", "INodeRegistry", "IIngressSink", "IEffectCompletionSink", "IPumpable", "IMonotonicClock" };
+    private static readonly string[] _expected2 = new[] { "INodeSource", "IExternalSideEffectExecutor", "IIngressSource", "IAdvanceHost", "IBootstrapRegistry", "INodeRegistry", "IIngressSink", "ISideEffectCompletionSink", "IAdvanceable", "IMonotonicClock" };
     private static readonly string[] _expected = new[] { "Microsoft.Extensions.Logging.Abstractions", "System.Collections.Immutable", "netstandard" };
-    private static readonly System.Reflection.Assembly _sdkAssembly = typeof(IEffectExecutor).Assembly;
+    private static readonly System.Reflection.Assembly _sdkAssembly = typeof(IExternalSideEffectExecutor).Assembly;
 
     [Test]
     public void AssemblyTargetsNetStandard21()

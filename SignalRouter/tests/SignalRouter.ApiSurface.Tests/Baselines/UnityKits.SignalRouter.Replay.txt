@@ -1,20 +1,20 @@
 # API surface of UnityKits.SignalRouter.Replay
 
-sealed class UnityKits.SignalRouter.Codec.CanonicalState.CanonicalStateCodec
-  implements UnityKits.SignalRouter.Contracts.ICanonicalStateCodec
-  public const field AlgorithmId : System.String = "sha256"
-  public const field RepresentationVersion : System.Int32 = 1
-  public ctor()
-  public method Decode(System.Byte[] canonicalPayload, UnityKits.SignalRouter.Contracts.RuntimeIncarnationId incarnation, UnityKits.SignalRouter.Contracts.SourceRevision revision) : UnityKits.SignalRouter.Contracts.ObservationMaterialization
-  public method Encode(UnityKits.SignalRouter.Contracts.ObservationMaterialization materialization) : UnityKits.SignalRouter.Contracts.CanonicalStateResult
-  public static method Verify(UnityKits.SignalRouter.Contracts.ContentId id, System.Byte[] canonicalPayload) : System.Boolean
-
 sealed class UnityKits.SignalRouter.Codec.CanonicalState.CanonicalStateFormatException
   : System.Exception
   implements System.Runtime.Serialization.ISerializable
   property Code : System.String { public get; }
   property Offset : System.Int32 { public get; }
   public ctor(System.String code, System.Int32 offset, System.String message)
+
+sealed class UnityKits.SignalRouter.Codec.CanonicalState.DeterministicStateCodec
+  implements UnityKits.SignalRouter.Contracts.IDeterministicStateCodec
+  public const field AlgorithmId : System.String = "sha256"
+  public const field RepresentationVersion : System.Int32 = 1
+  public ctor()
+  public method Decode(System.Byte[] canonicalPayload, UnityKits.SignalRouter.Contracts.RuntimeIncarnationId incarnation, UnityKits.SignalRouter.Contracts.SourceRevision revision) : UnityKits.SignalRouter.Contracts.ObservationMaterialization
+  public method Encode(UnityKits.SignalRouter.Contracts.ObservationMaterialization materialization) : UnityKits.SignalRouter.Contracts.CanonicalStateResult
+  public static method Verify(UnityKits.SignalRouter.Contracts.ContentId id, System.Byte[] canonicalPayload) : System.Boolean
 
 sealed class UnityKits.SignalRouter.Comparison.ComparisonResult
   property Diff : UnityKits.SignalRouter.Contracts.SemanticDiff? { public get; }
@@ -82,8 +82,8 @@ sealed class UnityKits.SignalRouter.Replay.PreScanResult
 
 sealed class UnityKits.SignalRouter.Replay.PredicateAllowlistEntry
   property Definition : UnityKits.SignalRouter.Contracts.PredicateDefinition { public get; }
-  property Reference : UnityKits.SignalRouter.Contracts.PredicateContractRef { public get; }
-  public ctor(UnityKits.SignalRouter.Contracts.PredicateContractRef reference, UnityKits.SignalRouter.Contracts.PredicateDefinition definition)
+  property Reference : UnityKits.SignalRouter.Contracts.RecordedPredicateRef { public get; }
+  public ctor(UnityKits.SignalRouter.Contracts.RecordedPredicateRef reference, UnityKits.SignalRouter.Contracts.PredicateDefinition definition)
 
 sealed class UnityKits.SignalRouter.Replay.ReplayAllowlist
   property Capabilities : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Contracts.CompletionBinding> { public get; }
@@ -93,7 +93,7 @@ sealed class UnityKits.SignalRouter.Replay.ReplayAllowlist
   public ctor(System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Contracts.CompletionBinding> capabilities, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Contracts.StateSourceBinding> stateSources, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Replay.PredicateAllowlistEntry> predicates, UnityKits.SignalRouter.Contracts.ReplayComparisonProfile supportedProfile)
 
 sealed class UnityKits.SignalRouter.Replay.ReplayDriver
-  public ctor(UnityKits.SignalRouter.Codec.CanonicalState.CanonicalStateCodec codec, UnityKits.SignalRouter.Comparison.ComparisonVocabulary vocabulary)
+  public ctor(UnityKits.SignalRouter.Codec.CanonicalState.DeterministicStateCodec codec, UnityKits.SignalRouter.Comparison.ComparisonVocabulary vocabulary)
   public method Execute(UnityKits.SignalRouter.Replay.ReplayPlan plan, UnityKits.SignalRouter.Replay.ReplayAllowlist allowlist, UnityKits.SignalRouter.Replay.IReplayEnvironmentFactory factory, UnityKits.SignalRouter.Replay.ISecretReferenceResolver? secretResolver, System.Byte[] redactionKey, UnityKits.SignalRouter.Replay.ReplayMode mode) : UnityKits.SignalRouter.Replay.ReplayReport
 
 sealed class UnityKits.SignalRouter.Replay.ReplayEntry

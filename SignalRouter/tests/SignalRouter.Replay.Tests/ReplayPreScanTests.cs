@@ -124,7 +124,7 @@ public sealed class ReplayPreScanTests
         var basePayload = new byte[] { 1, 2, 3, 4 };
         var baseId = Sha256Id(basePayload);
         Assert.That(writer.AppendBlob(baseId, basePayload), Is.EqualTo(WriteAnswer.Committed));
-        Assert.That(writer.AppendCut(EvidenceCut.RecordingOpened(new EvidenceSequence(0), ReplayArtifactWorld.Profile().Reference, ReplayArtifactWorld._recordView, new RedactionPolicyId("default-redaction"), ImmutableArray.CreateRange(new[] { new CompletionBinding(ReplayArtifactWorld._invoke, ReplayArtifactWorld._applied) }), ImmutableArray<StateSourceBinding>.Empty, ImmutableArray<PredicateContractRef>.Empty, new RuntimeIncarnationId("incarnation-x"), baseId)), Is.EqualTo(WriteAnswer.Committed));
+        Assert.That(writer.AppendCut(EvidenceCut.RecordingOpened(new EvidenceSequence(0), ReplayArtifactWorld.Profile().Reference, ReplayArtifactWorld._recordView, new RedactionPolicyId("default-redaction"), ImmutableArray.CreateRange(new[] { new CompletionBinding(ReplayArtifactWorld._invoke, ReplayArtifactWorld._applied) }), ImmutableArray<StateSourceBinding>.Empty, ImmutableArray<RecordedPredicateRef>.Empty, new RuntimeIncarnationId("incarnation-x"), baseId)), Is.EqualTo(WriteAnswer.Committed));
 
         var recorded = new RecordedArguments(ImmutableArray.CreateRange(new[] { RecordedArgument.OfValue("label", FieldValue.Of("x")) }));
         var invocation = new CapabilityInvocation(ReplayArtifactWorld._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationCanonicalizer.DigestOf(recorded));
@@ -167,7 +167,7 @@ public sealed class ReplayPreScanTests
     }
 
     [Test]
-    public void AMissingCapabilityContractRefusesTheAllowlist()
+    public void AMissingCapabilityRefusesTheAllowlist()
     {
         var artifact = HappyArtifact();
         var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
@@ -337,7 +337,7 @@ public sealed class ReplayPreScanTests
         var basePayload = new byte[] { 1, 2, 3, 4 };
         var baseId = Sha256ContentId(basePayload);
         Assert.That(writer.AppendBlob(baseId, basePayload), Is.EqualTo(WriteAnswer.Committed));
-        Assert.That(writer.AppendCut(EvidenceCut.RecordingOpened(new EvidenceSequence(0), ReplayArtifactWorld.Profile().Reference, ReplayArtifactWorld._recordView, new RedactionPolicyId("default-redaction"), ImmutableArray.CreateRange(new[] { new CompletionBinding(ReplayArtifactWorld._invoke, ReplayArtifactWorld._applied) }), ImmutableArray<StateSourceBinding>.Empty, ImmutableArray<PredicateContractRef>.Empty, new RuntimeIncarnationId("incarnation-x"), baseId)), Is.EqualTo(WriteAnswer.Committed));
+        Assert.That(writer.AppendCut(EvidenceCut.RecordingOpened(new EvidenceSequence(0), ReplayArtifactWorld.Profile().Reference, ReplayArtifactWorld._recordView, new RedactionPolicyId("default-redaction"), ImmutableArray.CreateRange(new[] { new CompletionBinding(ReplayArtifactWorld._invoke, ReplayArtifactWorld._applied) }), ImmutableArray<StateSourceBinding>.Empty, ImmutableArray<RecordedPredicateRef>.Empty, new RuntimeIncarnationId("incarnation-x"), baseId)), Is.EqualTo(WriteAnswer.Committed));
         Assert.That(writer.AppendCut(EvidenceCut.EffectPermit(new EvidenceSequence(1), new RequestId("orphan"), new LogicalOrder(1), new SourceRevision(1), baseId, reusedCheckpointBlob: true)), Is.EqualTo(WriteAnswer.Committed));
 
         var artifact = store.ReadAll("malformed", ReplayArtifactWorld._limits.MaxArtifactBytes);

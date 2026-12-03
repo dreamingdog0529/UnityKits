@@ -56,9 +56,9 @@ namespace UnityKits.SignalRouter.Contracts
 
             Span<char> leftTail = stackalloc char[24];
             Span<char> rightTail = stackalloc char[24];
-            var leftLength = FormatVersionTail(left.Contract.Version, leftTail);
-            var rightLength = FormatVersionTail(right.Contract.Version, rightTail);
-            return CompareConcat(left.Contract.Id.Value.AsSpan(), leftTail.Slice(0, leftLength), right.Contract.Id.Value.AsSpan(), rightTail.Slice(0, rightLength));
+            var leftLength = FormatVersionTail(left.Capability.Version, leftTail);
+            var rightLength = FormatVersionTail(right.Capability.Version, rightTail);
+            return CompareConcat(left.Capability.Id.Value.AsSpan(), leftTail.Slice(0, leftLength), right.Capability.Id.Value.AsSpan(), rightTail.Slice(0, rightLength));
         }
 
         private static int FormatVersionTail(ContractVersion version, Span<char> destination)
@@ -90,26 +90,26 @@ namespace UnityKits.SignalRouter.Contracts
             return leftLength - rightLength;
         }
 
-        public MaterializedCapability(CapabilityContractRef contract, bool available)
+        public MaterializedCapability(CapabilityRef capability, bool available)
         {
-            if (contract.IsDefault)
+            if (capability.IsDefault)
             {
-                throw new ArgumentException("A materialized capability requires a non-default contract.", nameof(contract));
+                throw new ArgumentException("A materialized capability requires a non-default capability.", nameof(capability));
             }
 
-            Contract = contract;
+            Capability = capability;
             Available = available;
         }
 
-        public CapabilityContractRef Contract { get; }
+        public CapabilityRef Capability { get; }
 
         public bool Available { get; }
 
-        public bool Equals(MaterializedCapability? other) => other != null && Contract.Equals(other.Contract) && Available == other.Available;
+        public bool Equals(MaterializedCapability? other) => other != null && Capability.Equals(other.Capability) && Available == other.Available;
 
         public override bool Equals(object? obj) => Equals(obj as MaterializedCapability);
 
-        public override int GetHashCode() => ContractGrammar.CombineHashes(Contract.GetHashCode(), Available ? 1 : 0);
+        public override int GetHashCode() => ContractGrammar.CombineHashes(Capability.GetHashCode(), Available ? 1 : 0);
     }
 
     public sealed class MaterializedNode : IEquatable<MaterializedNode>
@@ -169,7 +169,7 @@ namespace UnityKits.SignalRouter.Contracts
             return ContractGrammar.CombineHashes(hash, VisibleChildCount);
         }
 
-        internal static string CapabilityOrderKey(CapabilityContractRef contract) => contract.Id.Value + "@" + contract.Version;
+        internal static string CapabilityOrderKey(CapabilityRef contract) => contract.Id.Value + "@" + contract.Version;
 
         // デリゲートはキャッシュする。メソッドグループ変換は使うたびに割り当てが発生し、構築はホットパスのため
         private static readonly Comparison<MaterializedAttribute> _attributeOrder = static (left, right) => string.CompareOrdinal(left.Name, right.Name);
@@ -217,7 +217,7 @@ namespace UnityKits.SignalRouter.Contracts
 
     public sealed class MaterializedSource : IEquatable<MaterializedSource>
     {
-        public MaterializedSource(StateSourceKey key, StateSourceContractRef contract, ImmutableArray<NamedField> fields, ImmutableArray<string> redactedFieldNames, CompletenessReason? omission)
+        public MaterializedSource(StateSourceKey key, StateSourceContractRef contract, ImmutableArray<NamedField> fields, ImmutableArray<string> redactedFieldNames, CoverageReason? omission)
         {
             if (key.IsDefault)
             {
@@ -229,7 +229,7 @@ namespace UnityKits.SignalRouter.Contracts
                 throw new ArgumentException("A materialized source requires a non-default contract.", nameof(contract));
             }
 
-            if (omission.HasValue && omission.Value != CompletenessReason.SourceUnavailable && omission.Value != CompletenessReason.Stale && omission.Value != CompletenessReason.UnsupportedContract)
+            if (omission.HasValue && omission.Value != CoverageReason.SourceUnavailable && omission.Value != CoverageReason.Stale && omission.Value != CoverageReason.UnsupportedContract)
             {
                 throw new ArgumentException("A source omission is SourceUnavailable, Stale, or UnsupportedContract.", nameof(omission));
             }
@@ -292,7 +292,7 @@ namespace UnityKits.SignalRouter.Contracts
 
         public ImmutableArray<string> RedactedFieldNames { get; }
 
-        public CompletenessReason? Omission { get; }
+        public CoverageReason? Omission { get; }
 
         public bool Equals(MaterializedSource? other) => other != null && Key.Equals(other.Key) && Contract.Equals(other.Contract) && ContractGrammar.SequenceEquals(Fields, other.Fields) && ContractGrammar.SequenceEquals(RedactedFieldNames, other.RedactedFieldNames) && Nullable.Equals(Omission, other.Omission);
 
@@ -309,10 +309,10 @@ namespace UnityKits.SignalRouter.Contracts
 
     public sealed class ObservationMaterialization
     {
-        public ObservationMaterialization(ObservationBasis basis, ImmutableArray<MaterializedNode> nodes, ImmutableArray<MaterializedSource> sources, CompletenessMap completeness)
+        public ObservationMaterialization(ObservationBasis basis, ImmutableArray<MaterializedNode> nodes, ImmutableArray<MaterializedSource> sources, CoverageMap coverage)
         {
             Basis = basis ?? throw new ArgumentNullException(nameof(basis));
-            Completeness = completeness ?? throw new ArgumentNullException(nameof(completeness));
+            Coverage = coverage ?? throw new ArgumentNullException(nameof(coverage));
 
             Nodes = MaterializedNode.SortUnique(nodes, static (left, right) => string.CompareOrdinal(left.Key.Value, right.Key.Value), nameof(nodes));
             Sources = MaterializedNode.SortUnique(sources, static (left, right) => string.CompareOrdinal(left.Key.Value, right.Key.Value), nameof(sources));
@@ -324,6 +324,6 @@ namespace UnityKits.SignalRouter.Contracts
 
         public ImmutableArray<MaterializedSource> Sources { get; }
 
-        public CompletenessMap Completeness { get; }
+        public CoverageMap Coverage { get; }
     }
 }

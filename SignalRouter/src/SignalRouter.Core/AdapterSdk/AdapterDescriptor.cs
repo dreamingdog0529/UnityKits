@@ -36,7 +36,7 @@ namespace UnityKits.SignalRouter.AdapterSdk
 
     public sealed class CapabilityProfileSupport
     {
-        public CapabilityProfileSupport(CapabilityContractRef capability, ImmutableArray<CompletionProfileRef> profiles)
+        public CapabilityProfileSupport(CapabilityRef capability, ImmutableArray<CompletionProfileRef> profiles)
         {
             if (capability.IsDefault)
             {
@@ -66,7 +66,7 @@ namespace UnityKits.SignalRouter.AdapterSdk
             Profiles = profiles;
         }
 
-        public CapabilityContractRef Capability { get; }
+        public CapabilityRef Capability { get; }
 
         public ImmutableArray<CompletionProfileRef> Profiles { get; }
     }
@@ -140,7 +140,7 @@ namespace UnityKits.SignalRouter.AdapterSdk
                 throw new ArgumentNullException(nameof(capabilities));
             }
 
-            var capabilityRefs = new HashSet<CapabilityContractRef>();
+            var capabilityRefs = new HashSet<CapabilityRef>();
             foreach (var support in capabilities)
             {
                 if (!capabilityRefs.Add(support.Capability))

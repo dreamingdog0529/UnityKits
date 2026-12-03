@@ -20,12 +20,12 @@ public sealed class CancellationAndContinuationTests
         var fixture = new KernelFixture();
         fixture.Submit("r1");
         fixture.Submit("r2");
-        fixture.PumpUntilIdle(); // r1 は実行中、r2 はキュー待ちの状態です
+        fixture.AdvanceUntilIdle(); // r1 は実行中、r2 はキュー待ちの状態です
 
         fixture.Runtime.Control.RequestCancel(new RequestId("r2"));
-        fixture.Pump();
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
-        fixture.PumpUntilIdle();
+        fixture.Advance();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("r2"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Cancelled)));
         Assert.That(fixture.Executor.Requests.Select(r => r.Permit.Request), Is.EqualTo(new[] { new RequestId("r1") }), "the cancelled queued interaction never reached the executor");
@@ -36,10 +36,10 @@ public sealed class CancellationAndContinuationTests
     {
         var fixture = new KernelFixture();
         fixture.Submit("r1");
-        fixture.Pump(maxTurns: 1); // 受け付け済みですが、まだ実行中ではありません
+        fixture.Advance(maxTurns: 1); // 受け付け済みですが、まだ実行中ではありません
 
         fixture.Runtime.Control.RequestCancel(new RequestId("r1"));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Cancelled)));
         Assert.That(fixture.Executor.Requests, Is.Empty);
@@ -50,15 +50,15 @@ public sealed class CancellationAndContinuationTests
     {
         var fixture = new KernelFixture();
         fixture.Submit("r1");
-        fixture.PumpUntilIdle(); // 引き受け済みで、完了を待っている状態です
+        fixture.AdvanceUntilIdle(); // 引き受け済みで、完了を待っている状態です
 
         fixture.Runtime.Control.RequestCancel(new RequestId("r1"));
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Executor.CancelRequests, Has.Count.EqualTo(1));
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.Pending), "the effect still completes exactly once");
 
-        fixture.Executor.CompleteLast(EffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored"));
-        fixture.PumpUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored"));
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Cancelled)));
     }
 
@@ -67,10 +67,10 @@ public sealed class CancellationAndContinuationTests
     {
         var fixture = new KernelFixture();
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()), ImmutableArray.CreateRange(new[] { new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) }));
-        fixture.PumpUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()), ImmutableArray.CreateRange(new[] { new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) }));
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
         Assert.That(fixture.Query("continuation-1-0").Kind, Is.EqualTo(QueryAnswerKind.Pending));
@@ -79,8 +79,8 @@ public sealed class CancellationAndContinuationTests
         Assert.That(childAdmission.Order!.Value, Is.EqualTo(new LogicalOrder(2)));
         Assert.That(childAdmission.Causation, Is.EqualTo(EventCausation.OfRequest(new RequestId("r1"))));
 
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
-        fixture.PumpUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
+        fixture.AdvanceUntilIdle();
         Assert.That(fixture.Query("continuation-1-0"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
     }
 
@@ -89,11 +89,11 @@ public sealed class CancellationAndContinuationTests
     {
         var fixture = new KernelFixture();
         fixture.Submit("caller-chosen-name");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         var continuations = ImmutableArray.CreateRange(new[] { new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty), new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) });
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()), continuations);
-        fixture.PumpUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()), continuations);
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("continuation-1-0").Kind, Is.EqualTo(QueryAnswerKind.Pending), "the first child is named from the parent's LogicalOrder (1) and its ordinal, not from the caller's id");
         Assert.That(fixture.Query("continuation-1-1").Kind, Is.EqualTo(QueryAnswerKind.Pending));
@@ -101,7 +101,7 @@ public sealed class CancellationAndContinuationTests
 
         var requestsBefore = fixture.Executor.Requests.Count;
         var duplicate = fixture.Submit("continuation-1-0");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(duplicate.Accepted, Has.Count.EqualTo(1), "a caller submission hitting a continuation id is answered explicitly as the duplicate it is, never silently swallowed");
         Assert.That(fixture.Executor.Requests.Count, Is.EqualTo(requestsBefore), "the duplicate hit does not execute the child a second time");
     }
@@ -112,12 +112,12 @@ public sealed class CancellationAndContinuationTests
         var coordinator = new ScriptedCoordinator { AdmissionAnswer = EvidenceReadiness.Pending };
         var fixture = new KernelFixture(coordinator: coordinator);
         fixture.Submit("r-1");
-        fixture.Pump(maxTurns: 4);
+        fixture.Advance(maxTurns: 4);
         Assert.That(fixture.Executor.Requests, Is.Empty, "the admission is stalled at E2 Pending");
 
         fixture.Runtime.Control.RequestCancel(new RequestId("r-1"));
         coordinator.AdmissionAnswer = EvidenceReadiness.Ready;
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("r-1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Cancelled)), "the cancellation window stays open while the E2 answer is in flight");
         Assert.That(fixture.Executor.Requests, Is.Empty, "the stalled, cancelled admission never reaches the executor");
@@ -128,35 +128,35 @@ public sealed class CancellationAndContinuationTests
     public void ContinuationAdmittedDuringClosingDrainingIsAnArtifactMember()
     {
         var coordinator = new RecordingStateMachineTests.ScriptedRecordingCoordinator();
-        var fixture = new KernelFixture(coordinator: coordinator, codec: new TestCanonicalStateCodec(), start: false);
+        var fixture = new KernelFixture(coordinator: coordinator, codec: new TestDeterministicStateCodec(), start: false);
         fixture.Runtime.Bootstrap.RegisterViewContract(new ViewContractDescriptor(new ViewContractRef(new ViewContractId("record-standard"), new ContractVersion(1, 0)), ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         fixture.Runtime.Start(fixture.Executor);
 
         var observer = new RecordingLifecycleObserver();
         var recording = fixture.Runtime.Recording.OpenRecording(new RecordingOpenRequest(new ReplayComparisonProfileRef(new ReplayComparisonProfileId("strict"), new ContractVersion(1, 0)), new ViewContractRef(new ViewContractId("record-standard"), new ContractVersion(1, 0)), "root", new RedactionPolicyId("default-redaction")), observer);
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
         Assert.That(observer.Answers, Is.EqualTo(_openedOnly));
 
         fixture.Submit("r-1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         fixture.Runtime.Recording.CloseRecording(recording, observer);
-        fixture.Pump();
+        fixture.Advance();
         Assert.That(observer.Answers, Is.EqualTo(_openedOnly), "the close fence is draining the in-flight parent");
 
         var continuations = ImmutableArray.CreateRange(new[] { new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty) });
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()), continuations);
-        fixture.Pump();
-        fixture.Pump();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()), continuations);
+        fixture.Advance();
+        fixture.Advance();
 
         Assert.That(coordinator.Terminals, Has.Count.EqualTo(1), "only the parent's terminal has committed");
         Assert.That(observer.Answers, Is.EqualTo(_openedOnly), "the child admitted during ClosingDraining is a fence member, so E7 still waits for it");
 
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()));
-        fixture.PumpUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
+        fixture.AdvanceUntilIdle();
 
         Assert.That(observer.Answers, Is.EqualTo(_openedClosed));
-        Assert.That(observer.ClosedReason!.Value.IsCompleted, Is.True);
+        Assert.That(observer.ClosedReason!.Value.IsFulld, Is.True);
         Assert.That(coordinator.Terminals, Has.Count.EqualTo(2), "the child's terminal committed into the artifact before E7");
         Assert.That(coordinator.Terminals[1].Request, Is.EqualTo(new RequestId("continuation-1-0")));
     }
@@ -185,7 +185,7 @@ public sealed class CancellationAndContinuationTests
     {
         var fixture = new KernelFixture();
         fixture.Submit("r1");
-        fixture.PumpUntilIdle();
+        fixture.AdvanceUntilIdle();
 
         var tooMany = new ContinuationRequest[33];
         for (var i = 0; i < tooMany.Length; i++)
@@ -193,8 +193,8 @@ public sealed class CancellationAndContinuationTests
             tooMany[i] = new ContinuationRequest(KernelFixture._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty);
         }
 
-        fixture.Executor.CompleteLast(EffectResolution.Succeeded(Applied()), ImmutableArray.CreateRange(tooMany));
-        fixture.PumpUntilIdle();
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()), ImmutableArray.CreateRange(tooMany));
+        fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("continuation-1-0").Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown));
         Assert.That(fixture.TraceKinds(), Has.Some.Contains("ContinuationLimitExceeded"));

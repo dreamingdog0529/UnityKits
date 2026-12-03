@@ -43,14 +43,14 @@ namespace UnityKits.SignalRouter.Kernel
 
         private static readonly Comparison<NamedField> _fieldOrder = static (left, right) => string.CompareOrdinal(left.Name, right.Name);
 
-        internal static ProjectionResult Materialize(NodeStore store, SourceSlotTable sourceTable, ViewContractDescriptor descriptor, SecurityDomainId domain, long logicalNow, ObservationBudget budget, int maxFieldBytes, int maxCompletenessEntries, ProjectionScratch scratch)
+        internal static ProjectionResult Materialize(NodeStore store, SourceSlotTable sourceTable, ViewContractDescriptor descriptor, SecurityDomainId domain, long logicalNow, ObservationBudget budget, int maxFieldBytes, int maxCoverageEntries, ProjectionScratch scratch)
         {
             var effectiveFieldBytes = Math.Min(maxFieldBytes, descriptor.MaxFieldBytes);
             var maxNodes = Math.Min(budget.MaxNodes, descriptor.MaxNodes);
             scratch.Begin();
             try
             {
-                var completeness = scratch._completeness;
+                var coverage = scratch._coverage;
                 var truncated = false;
                 var bytesUsed = 0;
 
@@ -127,7 +127,7 @@ namespace UnityKits.SignalRouter.Kernel
 
                         if (ValueUnits(attribute.Value) > effectiveFieldBytes)
                         {
-                            completeness.Add(new CompletenessEntry(new FieldPath("nodes/" + key.Value + "/attributes/" + attribute.Name), CompletenessReason.BudgetTruncated));
+                            coverage.Add(new CoverageEntry(new FieldPath("nodes/" + key.Value + "/attributes/" + attribute.Name), CoverageReason.BudgetTruncated));
                             continue;
                         }
 
@@ -154,7 +154,7 @@ namespace UnityKits.SignalRouter.Kernel
                         }
                         else
                         {
-                            completeness.Add(new CompletenessEntry(new FieldPath("nodes/" + key.Value + "/parent"), CompletenessReason.OutOfScope));
+                            coverage.Add(new CoverageEntry(new FieldPath("nodes/" + key.Value + "/parent"), CoverageReason.OutOfScope));
                         }
                     }
 
@@ -177,7 +177,7 @@ namespace UnityKits.SignalRouter.Kernel
                 var sources = scratch._sources;
                 foreach (var registration in sourceCandidates)
                 {
-                    var materialized = MaterializeSource(sourceTable, registration, logicalNow, effectiveFieldBytes, completeness, scratch, out var cost);
+                    var materialized = MaterializeSource(sourceTable, registration, logicalNow, effectiveFieldBytes, coverage, scratch, out var cost);
                     if (bytesUsed + cost > budget.MaxBytes)
                     {
                         truncated = true;
@@ -187,14 +187,14 @@ namespace UnityKits.SignalRouter.Kernel
                     bytesUsed += cost;
                     if (materialized.Omission.HasValue)
                     {
-                        completeness.Add(new CompletenessEntry(new FieldPath("sources/" + registration.Key.Value), materialized.Omission.Value));
+                        coverage.Add(new CoverageEntry(new FieldPath("sources/" + registration.Key.Value), materialized.Omission.Value));
                     }
 
                     sources.Add(materialized);
                 }
 
                 var basis = new ObservationBasis(store.Incarnation, store.Revision, descriptor.Contract, domain, descriptor.Scope);
-                var materialization = new ObservationMaterialization(basis, ImmutableArray.CreateRange(nodes), ImmutableArray.CreateRange(sources), CompletenessMap.From(completeness, maxCompletenessEntries, rootTruncated: truncated));
+                var materialization = new ObservationMaterialization(basis, ImmutableArray.CreateRange(nodes), ImmutableArray.CreateRange(sources), CoverageMap.From(coverage, maxCoverageEntries, rootTruncated: truncated));
                 return new ProjectionResult(materialization, truncated, bytesUsed);
             }
             finally
@@ -203,7 +203,7 @@ namespace UnityKits.SignalRouter.Kernel
             }
         }
 
-        private static MaterializedSource MaterializeSource(SourceSlotTable sourceTable, StateSourceRegistration registration, long logicalNow, int maxFieldUnits, List<CompletenessEntry> completeness, ProjectionScratch scratch, out int approximateBytes)
+        private static MaterializedSource MaterializeSource(SourceSlotTable sourceTable, StateSourceRegistration registration, long logicalNow, int maxFieldUnits, List<CoverageEntry> coverage, ProjectionScratch scratch, out int approximateBytes)
         {
             var descriptor = registration.Descriptor;
             var redactedNames = scratch._redactedNames;
@@ -216,13 +216,13 @@ namespace UnityKits.SignalRouter.Kernel
                 }
             }
 
-            CompletenessReason? omission = null;
+            CoverageReason? omission = null;
             SourceDocument? document = null;
             if (registration.SourceClass == StateSourceClass.RevisionBound)
             {
                 if (!sourceTable.TryGetDocument(registration.Key, out var adopted))
                 {
-                    omission = CompletenessReason.SourceUnavailable;
+                    omission = CoverageReason.SourceUnavailable;
                 }
                 else
                 {
@@ -234,15 +234,15 @@ namespace UnityKits.SignalRouter.Kernel
                 var reading = registration.SampledReader!.Read();
                 if (reading == null)
                 {
-                    omission = CompletenessReason.SourceUnavailable;
+                    omission = CoverageReason.SourceUnavailable;
                 }
                 else if (logicalNow - reading.ProducedAtLogicalTime > registration.FreshnessBoundLogicalTime!.Value)
                 {
-                    omission = CompletenessReason.Stale;
+                    omission = CoverageReason.Stale;
                 }
                 else if (!ConformsToContract(descriptor, reading.Document))
                 {
-                    omission = CompletenessReason.SourceUnavailable;
+                    omission = CoverageReason.SourceUnavailable;
                 }
                 else
                 {
@@ -274,7 +274,7 @@ namespace UnityKits.SignalRouter.Kernel
 
                     if (ValueUnits(field.Value) > maxFieldUnits)
                     {
-                        completeness.Add(new CompletenessEntry(new FieldPath("sources/" + registration.Key.Value + "/" + field.Name), CompletenessReason.BudgetTruncated));
+                        coverage.Add(new CoverageEntry(new FieldPath("sources/" + registration.Key.Value + "/" + field.Name), CoverageReason.BudgetTruncated));
                         continue;
                     }
 

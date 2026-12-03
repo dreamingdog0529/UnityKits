@@ -9,7 +9,7 @@ namespace UnityKits.SignalRouter.Codec.CanonicalState.Tests;
 
 public sealed class MalformedInputTests
 {
-    private static readonly CanonicalStateCodec _codec = new();
+    private static readonly DeterministicStateCodec _codec = new();
 
     private static byte[] Golden() => _codec.Encode(CodecFixtures.Representative()).CopyPayload();
 
@@ -68,14 +68,14 @@ public sealed class MalformedInputTests
     {
         foreach (var length in new[] { 127, 128 })
         {
-            var materialization = new ObservationMaterialization(CodecFixtures.Basis(scope: new string('x', length)), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CompletenessMap.Complete);
+            var materialization = new ObservationMaterialization(CodecFixtures.Basis(scope: new string('x', length)), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CoverageMap.Full);
             var decoded = _codec.Decode(_codec.Encode(materialization).CopyPayload(), CodecFixtures._incarnation, CodecFixtures._revision);
             Assert.That(decoded.Basis.Scope.Length, Is.EqualTo(length));
         }
 
         foreach (var length in new[] { 16383, 16384 })
         {
-            var materialization = new ObservationMaterialization(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray.CreateRange(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new NamedField("v", FieldValue.Of(new string('x', length))) }), ImmutableArray<string>.Empty, omission: null) }), CompletenessMap.Complete);
+            var materialization = new ObservationMaterialization(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray.CreateRange(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new NamedField("v", FieldValue.Of(new string('x', length))) }), ImmutableArray<string>.Empty, omission: null) }), CoverageMap.Full);
             var decoded = _codec.Decode(_codec.Encode(materialization).CopyPayload(), CodecFixtures._incarnation, CodecFixtures._revision);
             Assert.That(decoded.Sources[0].Fields[0].Value.AsString.Length, Is.EqualTo(length));
         }
