@@ -61,3 +61,9 @@ tasks:
         echo "  - task (https://taskfile.dev/)"
         command -v lefthook && lefthook version || echo "lefthook: not installed"
         command -v task && task --version || echo "task: not installed"
+
+  publish-unity:
+    desc: Rebuild the Unity DLL set and republish it to the local feed
+    cmds:
+      - mkdir -p ../.local-feed
+      - dotnet pack ./src/PlayerData.Core/PlayerData.Core.csproj -c Release

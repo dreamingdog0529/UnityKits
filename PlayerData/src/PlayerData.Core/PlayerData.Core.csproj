@@ -8,7 +8,7 @@
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.PlayerData.Core</PackageId>
-    <Version>0.6.1</Version>
+    <Version>0.7.0</Version>
     <Description>セッションを中心にした、スレッドセーフなプレイヤーのセーブデータです。MemoryPack で保存します（IDoc/IBag、セッションの明示的な組み立て、複数ドキュメントのまとめてのコミットに対応しています）。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
   </PropertyGroup>
