@@ -73,6 +73,22 @@ IProgress<float> sub = composite.CreateSubProgress();
 sub.Report(0.5f);
 ```
 
+## 対応表
+
+部品ごとに、.NET 側と Unity 側のどちらで使えるかを示す。
+
+| 部品 | .NET | Unity |
+| --- | --- | --- |
+| Base | 使える | 使える |
+| StateMachines | 使える | 使える |
+| Pooling | 使える | 使えない |
+| Progress | 使える | 使えない |
+| Threading | 使える | 使えない |
+| Time | 使えない | 使える |
+| Graphics | 使えない | 使える |
+
+Pooling を Unity で使う場合は、代わりに Unity 標準の UnityEngine.Pool を使う。自前のプールを Unity 側へは同梱しない。
+
 ## Unity 側の領域
 
 ### Time
@@ -149,6 +165,21 @@ var hudDelta = time.Channels.Gameplay.Hud.DeltaTime;
 ```
 
 全体の停止は PauseAll と ResumeAll で行う。チャンネルの DeltaTime と ElapsedTime と EffectiveScale は購読して読める。StepFrame は停止を無視して倍率の積だけで進める手動送りで、通常の Tick とは意味が違う例外である。デバッグ境界で名前から引きたい場合は、TryFind がドット区切りの完全パスで引く。入れ子では葉の名前が重なり得るため、葉の名前だけでは引けない。
+
+### StateMachines
+
+状態機械。名前空間は UnityKits.Foundation.StateMachines。.NET 側と同じソースを共用し、両側で同じ形で使える。
+
+- StateMachine<TEvent> — 状態と遷移を登録し、イベントとガードで遷移する平坦な状態機械
+- State<TEvent> / LambdaState<TEvent> — 状態の基底と、デリゲートで作る状態
+
+```csharp
+var machine = new StateMachine<TestEvent>();
+machine.AddState(a);
+machine.AddState(b);
+machine.Start(a);
+machine.Send(TestEvent.Begin);
+```
 
 ### Graphics
 

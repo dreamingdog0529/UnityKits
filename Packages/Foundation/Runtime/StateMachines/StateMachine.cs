@@ -179,8 +179,30 @@ namespace UnityKits.Foundation.StateMachines
             }
         }
 
-        private readonly record struct EventTransition(State<TEvent> To, Func<bool>? Guard);
+        private readonly struct EventTransition
+        {
+            public EventTransition(State<TEvent> to, Func<bool>? guard)
+            {
+                To = to;
+                Guard = guard;
+            }
 
-        private readonly record struct GuardedTransition(State<TEvent> To, Func<bool> Condition);
+            public State<TEvent> To { get; }
+
+            public Func<bool>? Guard { get; }
+        }
+
+        private readonly struct GuardedTransition
+        {
+            public GuardedTransition(State<TEvent> to, Func<bool> condition)
+            {
+                To = to;
+                Condition = condition;
+            }
+
+            public State<TEvent> To { get; }
+
+            public Func<bool> Condition { get; }
+        }
     }
 }

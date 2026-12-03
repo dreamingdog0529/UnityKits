@@ -4,6 +4,7 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>10.0</LangVersion>
     <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.Foundation.StateMachines</PackageId>
@@ -12,6 +13,11 @@
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\\..\\.local-feed</PackageOutputPath>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\Packages\Foundation\Runtime\StateMachines\StateMachine.cs" Link="StateMachine.cs" />
+    <Compile Include="..\..\..\Packages\Foundation\Runtime\StateMachines\State.cs" Link="State.cs" />
+    <Compile Include="..\..\..\Packages\Foundation\Runtime\StateMachines\LambdaState.cs" Link="LambdaState.cs" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Foundation.Base\Foundation.Base.csproj" />
   </ItemGroup>
