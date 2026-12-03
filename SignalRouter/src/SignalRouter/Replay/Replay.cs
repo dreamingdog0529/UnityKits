@@ -224,7 +224,8 @@ namespace UnityKits.SignalRouter.Replay
                 return new ReplayResult(ReplayVerdict.IncompleteRecording, 0, null, coverage, data._contentHash);
             }
 
-            var recorded = new RecordedSideEffectExecutor(data._entries);
+            var actualToRecorded = new Dictionary<long, long>();
+            var recorded = new RecordedSideEffectExecutor(data._entries, actualToRecorded);
             using (var kernel = createKernel())
             {
                 if (kernel == null)
@@ -233,7 +234,7 @@ namespace UnityKits.SignalRouter.Replay
                 using (kernel.Subscribe(new Collector(actual)))
                 {
                     kernel.Start(recorded);
-                    Drive(kernel, data._entries);
+                    Drive(kernel, data._entries, actualToRecorded);
                     kernel.Stop();
                 }
 
@@ -241,13 +242,15 @@ namespace UnityKits.SignalRouter.Replay
             }
         }
 
-        private static void Drive(SignalKernel kernel, IReadOnlyList<EvidenceEntry> entries)
+        private static void Drive(SignalKernel kernel, IReadOnlyList<EvidenceEntry> entries, Dictionary<long, long> actualToRecorded)
         {
             foreach (var entry in entries)
             {
                 if (entry.Kind == EvidenceEntryKind.OperationSubmitted)
                 {
                     var id = kernel.Submit(entry.NodeId!, entry.Capability!, entry.Values);
+                    if (entry.OperationId.HasValue)
+                        actualToRecorded[id.Value] = entry.OperationId.Value.Value;
                     for (var i = 0; i < 100 && kernel.GetOperation(id) == null; i++)
                         kernel.Tick();
                 }
@@ -267,11 +270,12 @@ namespace UnityKits.SignalRouter.Replay
         {
             var expected = FilterComparable(data._entries);
             var actual = FilterComparable(actualAll);
+            var operationIds = new Dictionary<long, long>();
             var compared = 0L;
             var count = Math.Min(expected.Count, actual.Count);
             for (var i = 0; i < count; i++)
             {
-                var mismatch = ComparePair(expected[i], actual[i]);
+                var mismatch = ComparePair(expected[i], actual[i], operationIds);
                 if (mismatch != null)
                     return new ReplayResult(ReplayVerdict.Mismatch, compared, mismatch, coverage, data._contentHash);
                 compared++;
@@ -300,14 +304,14 @@ namespace UnityKits.SignalRouter.Replay
             return list;
         }
 
-        private ReplayMismatch? ComparePair(EvidenceEntry expected, EvidenceEntry actual)
+        private ReplayMismatch? ComparePair(EvidenceEntry expected, EvidenceEntry actual, Dictionary<long, long> operationIds)
         {
             if (_options.CustomComparer != null)
                 return _options.CustomComparer.Compare(expected, actual);
             var diffs = new List<FieldDiff>();
             if (expected.Kind != actual.Kind)
                 diffs.Add(new FieldDiff("kind", expected.Kind.ToString(), actual.Kind.ToString()));
-            if (expected.OperationId != actual.OperationId)
+            if (!OperationIdsMatch(expected, actual, operationIds))
                 diffs.Add(new FieldDiff("operationId", Text(expected.OperationId), Text(actual.OperationId)));
             if (!string.Equals(expected.NodeId, actual.NodeId, StringComparison.Ordinal))
                 diffs.Add(new FieldDiff("nodeId", expected.NodeId ?? "null", actual.NodeId ?? "null"));
@@ -329,6 +333,20 @@ namespace UnityKits.SignalRouter.Replay
             if (diffs.Count == 0)
                 return null;
             return new ReplayMismatch(expected.Sequence, expected.Tick, expected.OperationId, KindOf(expected.Kind), expected.StateHash, actual.StateHash, Summarize(expected), Summarize(actual), diffs);
+        }
+
+        private static bool OperationIdsMatch(EvidenceEntry expected, EvidenceEntry actual, Dictionary<long, long> operationIds)
+        {
+            if (expected.OperationId == actual.OperationId)
+                return true;
+            if (!expected.OperationId.HasValue || !actual.OperationId.HasValue)
+                return false;
+            if (operationIds.TryGetValue(expected.OperationId.Value.Value, out var known))
+                return known == actual.OperationId.Value.Value;
+            if (expected.Kind != EvidenceEntryKind.OperationSubmitted)
+                return false;
+            operationIds[expected.OperationId.Value.Value] = actual.OperationId.Value.Value;
+            return true;
         }
 
         private void CompareValues(EvidenceEntry expected, EvidenceEntry actual, List<FieldDiff> diffs)
@@ -409,9 +427,11 @@ namespace UnityKits.SignalRouter.Replay
         private sealed class RecordedSideEffectExecutor : ISideEffectExecutor
         {
             private readonly Dictionary<long, EvidenceEntry> _completions = new Dictionary<long, EvidenceEntry>();
+            private readonly Dictionary<long, long> _actualToRecorded;
 
-            internal RecordedSideEffectExecutor(IEnumerable<EvidenceEntry> entries)
+            internal RecordedSideEffectExecutor(IEnumerable<EvidenceEntry> entries, Dictionary<long, long> actualToRecorded)
             {
+                _actualToRecorded = actualToRecorded;
                 foreach (var entry in entries)
                 {
                     if (entry.Kind == EvidenceEntryKind.SideEffectCompleted && entry.OperationId.HasValue)
@@ -423,7 +443,10 @@ namespace UnityKits.SignalRouter.Replay
 
             public ValueTask<SideEffectResult> ExecuteAsync(SideEffectRequest request, CancellationToken cancellationToken)
             {
-                if (!_completions.TryGetValue(request.OperationId.Value, out var recorded))
+                var key = request.OperationId.Value;
+                if (_actualToRecorded.TryGetValue(key, out var recordedId))
+                    key = recordedId;
+                if (!_completions.TryGetValue(key, out var recorded))
                 {
                     return new ValueTask<SideEffectResult>(SideEffectResult.NotCovered("No recorded side effect completion for operation " + request.OperationId + "."));
                 }

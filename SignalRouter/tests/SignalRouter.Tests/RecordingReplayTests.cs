@@ -207,4 +207,25 @@ public sealed class RecordingReplayTests
         });
         Assert.That(result.IsMatch, Is.True);
     }
+
+    [Test]
+    public void MidSessionRecordingWithOperationsReplaysToAMatch()
+    {
+        var path = Path.Combine(_directory, "mid-ops.srec");
+        using var kernel = KernelTests.BuildKernel();
+        kernel.Start(SideEffectExecutor.Create(_ => SideEffectResult.Succeeded()));
+        var before = kernel.Submit("plate.1", "invoke");
+        for (var i = 0; i < 50 && kernel.GetOperation(before) == null; i++)
+            kernel.Tick();
+        using (kernel.StartRecording(path))
+        {
+            kernel.State.Publish("game.state", writer => writer.Set("score", 5).Set("hp", 6));
+            var id = kernel.Submit("title.start", "invoke");
+            for (var i = 0; i < 50 && kernel.GetOperation(id) == null; i++)
+                kernel.Tick();
+        }
+
+        var result = new ReplayRunner().Run(path, () => KernelTests.BuildKernel());
+        Assert.That(result.Verdict, Is.EqualTo(ReplayVerdict.Match), result.FirstMismatch?.ExpectedSummary + " vs " + result.FirstMismatch?.ActualSummary);
+    }
 }
