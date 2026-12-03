@@ -7,18 +7,32 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
     public sealed class TckConformanceTests
     {
         [Test]
-        public void TckSuitePasses()
+        public void ExecutorConformanceSuitePasses()
         {
-            var report = TckSuite.Run(new UnityTckHarnessFactory());
+            AssertReport(SideEffectExecutorConformanceTests.Run(() => SideEffectExecutor.Create(_ => SideEffectResult.Succeeded())));
+        }
 
+        [Test]
+        public void ReplayConformanceSuitePasses()
+        {
+            AssertReport(ReplayConformanceTests.Run());
+        }
+
+        [Test]
+        public void HostRoundTripConformanceSuitePasses()
+        {
+            AssertReport(HostRoundTripConformanceTests.Run());
+        }
+
+        private static void AssertReport(TckReport report)
+        {
             var message = new StringBuilder();
-            message.Append("TCK aggregate: ").Append(report.Aggregate);
-            foreach (var check in report.Checks)
+            foreach (var item in report.Cases)
             {
-                message.Append('\n').Append(check);
+                message.Append(item.Name).Append(": ").Append(item.Detail).Append('\n');
             }
 
-            Assert.That(report.Aggregate, Is.EqualTo(TckAggregate.Passed), message.ToString());
+            Assert.That(report.AllPassed, Is.True, message.ToString());
         }
     }
 }
