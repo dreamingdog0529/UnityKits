@@ -88,15 +88,65 @@ sub.Report(0.5f);
 
 定義は2つの経路があり、どちらの経路でも同じ形になる。手書き経路は、入れ子の型を TimeChannelNode の継承と入口のプロパティで書く。型名と同名のメンバーは置けないため、型名は Channel 接尾辞とし、入口の名前は接尾辞を落とした形にする。
 
+```csharp
+public sealed class TimeChannels
+{
+    public GameplayChannel Gameplay { get; } = new GameplayChannel();
 
+    public CutsceneChannel Cutscene { get; } = new CutsceneChannel();
+
+    public sealed class GameplayChannel : TimeChannelNode
+    {
+        public HudChannel Hud { get; } = new HudChannel();
+
+        public WorldChannel World { get; } = new WorldChannel();
+
+        public sealed class HudChannel : TimeChannelNode
+        {
+        }
+
+        public sealed class WorldChannel : TimeChannelNode
+        {
+        }
+    }
+
+    public sealed class CutsceneChannel : TimeChannelNode
+    {
+    }
+}
+```
 
 生成経路は、入れ子の骨組みへ TimeChannels 属性を付ける。ソースジェネレータが TimeChannelNode の継承と入口のプロパティを補い、手書きと同じ形にする。
 
+```csharp
+[TimeChannels]
+public partial class TimeChannels
+{
+    public partial class GameplayChannel
+    {
+        public partial class HudChannel
+        {
+        }
 
+        public partial class WorldChannel
+        {
+        }
+    }
+
+    public partial class CutsceneChannel
+    {
+    }
+}
+```
 
 使用は Time クラス経由で、文字列は出てこない。ITimeService を注入する構成では、Time のコンストラクタへサービスを渡す。
 
-
+```csharp
+var time = new Time<TimeChannels>();
+time.Channels.Gameplay.Pause();
+time.Channels.Gameplay.Hud.SetScale(0.5f);
+var hudDelta = time.Channels.Gameplay.Hud.DeltaTime;
+```
 
 全体の停止は PauseAll と ResumeAll で行う。チャンネルの DeltaTime と ElapsedTime と EffectiveScale は購読して読める。StepFrame は停止を無視して倍率の積だけで進める手動送りで、通常の Tick とは意味が違う例外である。デバッグ境界で名前から引きたい場合は、TryFind がドット区切りの完全パスで引く。入れ子では葉の名前が重なり得るため、葉の名前だけでは引けない。
 
