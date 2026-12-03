@@ -1,6 +1,6 @@
 {
   "name": "com.dreamingdog0529.playerdata",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "displayName": "PlayerData for Unity",
   "description": "PlayerDataのUnity連携パッケージ",
   "unity": "6000.0",

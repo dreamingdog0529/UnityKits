@@ -15,11 +15,11 @@ public interface IBag<TKey, T> : IEnumerable<T>
 
     IReadOnlyDictionary<TKey, T> Snapshot { get; }
 
-    bool Contains(TKey key);
+    bool ContainsKey(TKey key);
 
-    bool TryGet(TKey key, out T value);
+    bool TryGetValue(TKey key, out T value);
 
-    T Get(TKey key);
+    T this[TKey key] { get; }
 
     T Upsert(T entity);
 

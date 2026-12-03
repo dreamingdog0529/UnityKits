@@ -158,7 +158,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
             Assert.That(error, Is.Not.Null);
             Assert.That(error, Does.Contain("elixir"));
             Assert.That(_session.Items.Snapshot["potion"].Count, Is.EqualTo(3));
-            Assert.That(_session.Items.Contains("elixir"), Is.False);
+            Assert.That(_session.Items.ContainsKey("elixir"), Is.False);
         }
 
         [Test]

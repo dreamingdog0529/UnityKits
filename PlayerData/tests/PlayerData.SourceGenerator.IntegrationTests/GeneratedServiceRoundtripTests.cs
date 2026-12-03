@@ -46,7 +46,7 @@ public class GeneratedServiceRoundtripTests
         Assert.That(reader.Profile.Value.Level, Is.EqualTo(42));
         Assert.That(reader.Profile.Value.Name, Is.EqualTo("Saved"));
         Assert.That(reader.Inventory.Snapshot.Count, Is.EqualTo(2));
-        Assert.That(reader.Inventory.TryGet("sword", out var sword), Is.True);
+        Assert.That(reader.Inventory.TryGetValue("sword", out var sword), Is.True);
         Assert.That(sword!.Count, Is.EqualTo(1));
     }
 
@@ -116,7 +116,7 @@ public class GeneratedServiceRoundtripTests
         await writer.CommitAsync();
 
         var reader = await GameSave.OpenAsync(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
-        Assert.That(reader.Inventory.Get("potion").Count, Is.EqualTo(5));
+        Assert.That(reader.Inventory["potion"].Count, Is.EqualTo(5));
         Assert.That(reader.Profile.Value.Level, Is.EqualTo(1)); // 既定のファクトリの値です
     }
 

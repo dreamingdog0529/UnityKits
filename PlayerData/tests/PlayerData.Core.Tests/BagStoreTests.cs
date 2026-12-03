@@ -28,7 +28,7 @@ public class BagStoreTests
         var result = store.Upsert(new SampleItem("sword", 1));
 
         Assert.That(result, Is.EqualTo(new SampleItem("sword", 1)));
-        Assert.That(store.TryGet("sword", out var value), Is.True);
+        Assert.That(store.TryGetValue("sword", out var value), Is.True);
         Assert.That(value, Is.EqualTo(result));
     }
 
@@ -68,10 +68,10 @@ public class BagStoreTests
     }
 
     [Test]
-    public void TryGet_MissingKey_ReturnsFalse()
+    public void TryGetValue_MissingKey_ReturnsFalse()
     {
         var store = CreateStore();
-        Assert.That(store.TryGet("missing", out _), Is.False);
+        Assert.That(store.TryGetValue("missing", out _), Is.False);
     }
 
     [Test]
@@ -81,7 +81,7 @@ public class BagStoreTests
         store.Upsert(new SampleItem("sword", 1));
 
         Assert.That(store.Remove("sword"), Is.True);
-        Assert.That(store.TryGet("sword", out _), Is.False);
+        Assert.That(store.TryGetValue("sword", out _), Is.False);
     }
 
     [Test]
@@ -366,7 +366,7 @@ public class BagStoreTests
 
         Assert.That(eventCount, Is.EqualTo(threads * perThread));
         Assert.That(violations, Is.Empty, "every Changed event's Previous must be the value its own write replaced");
-        Assert.That(store.Get("sword").Count, Is.EqualTo(threads * perThread));
+        Assert.That(store["sword"].Count, Is.EqualTo(threads * perThread));
     }
 
     [Test]
@@ -421,7 +421,7 @@ public class BagStoreTests
             }
         });
 
-        Assert.That(store.Get("sword").Count, Is.EqualTo(threads * perThread));
+        Assert.That(store["sword"].Count, Is.EqualTo(threads * perThread));
     }
 
     [Test]
@@ -431,27 +431,27 @@ public class BagStoreTests
     }
 
     [Test]
-    public void Get_ExistingKey_ReturnsValue()
+    public void Indexer_ExistingKey_ReturnsValue()
     {
         var store = CreateStore();
         store.Upsert(new SampleItem("sword", 3));
-        Assert.That(store.Get("sword"), Is.EqualTo(new SampleItem("sword", 3)));
+        Assert.That(store["sword"], Is.EqualTo(new SampleItem("sword", 3)));
     }
 
     [Test]
-    public void Get_MissingKey_Throws()
+    public void Indexer_MissingKey_Throws()
     {
         var store = CreateStore();
-        Assert.Throws<KeyNotFoundException>(() => store.Get("missing"));
+        Assert.Throws<KeyNotFoundException>(() => _ = store["missing"]);
     }
 
     [Test]
-    public void Contains_ReflectsPresence()
+    public void ContainsKey_ReflectsPresence()
     {
         var store = CreateStore();
-        Assert.That(store.Contains("sword"), Is.False);
+        Assert.That(store.ContainsKey("sword"), Is.False);
         store.Upsert(new SampleItem("sword", 1));
-        Assert.That(store.Contains("sword"), Is.True);
+        Assert.That(store.ContainsKey("sword"), Is.True);
     }
 
     [Test]
@@ -460,7 +460,7 @@ public class BagStoreTests
         var store = CreateStore();
         store.Set("sword", new SampleItem("sword", 1));
         store.Set("sword", new SampleItem("sword", 5));
-        Assert.That(store.Get("sword").Count, Is.EqualTo(5));
+        Assert.That(store["sword"].Count, Is.EqualTo(5));
     }
 
     [Test]
@@ -571,8 +571,8 @@ public class BagStoreTests
         });
 
         Assert.That(store.Count, Is.EqualTo(1));
-        Assert.That(store.Get("potion").Count, Is.EqualTo(1));
-        Assert.That(store.Contains("potion"), Is.True);
+        Assert.That(store["potion"].Count, Is.EqualTo(1));
+        Assert.That(store.ContainsKey("potion"), Is.True);
     }
 
     [Test]
@@ -589,10 +589,10 @@ public class BagStoreTests
 
             var changes = 0;
             bag.Changed.Subscribe(_ => changes++);
-            Assert.That(bag.TryGet("sword", out var retrieved), Is.True);
+            Assert.That(bag.TryGetValue("sword", out var retrieved), Is.True);
             retrieved.Count = 99;
 
-            Assert.That(bag.Get("sword").Count, Is.EqualTo(99), "the in-place mutation itself is visible through the bag");
+            Assert.That(bag["sword"].Count, Is.EqualTo(99), "the in-place mutation itself is visible through the bag");
             Assert.That(changes, Is.EqualTo(0), "in-place mutation is not tracked as a change");
             Assert.That(session.IsDirty, Is.False, "in-place mutation must not dirty the session");
         }
@@ -675,7 +675,7 @@ public class BagStoreTests
         start.Set();
         Task.WaitAll(tasks);
 
-        Assert.That(store.Get("sword").Count, Is.EqualTo(threads * perThread), "no update may be lost even when updaters re-run");
+        Assert.That(store["sword"].Count, Is.EqualTo(threads * perThread), "no update may be lost even when updaters re-run");
         Assert.That(updaterCalls, Is.GreaterThan(threads * perThread), "CAS contention must re-run the state-carrying updater at least once");
 
         var factoryStore = CreateStore();
@@ -704,7 +704,7 @@ public class BagStoreTests
 
         Assert.That(factoryCalls, Is.GreaterThan(1), "competing threads may each run the state-carrying factory before one value wins");
         Assert.That(factoryStore.Count, Is.EqualTo(1));
-        var stored = factoryStore.Get("potion");
+        var stored = factoryStore["potion"];
         Assert.That(stored, Is.EqualTo(new SampleItem("potion", 7)));
         foreach (var value in returned)
             Assert.That(value, Is.SameAs(stored), "GetOrAdd must only ever return the value that was actually stored");
@@ -731,11 +731,11 @@ public class BagStoreTests
 
         Assert.That(store.Count, Is.EqualTo(1));
         Assert.That(store.Snapshot.Count, Is.EqualTo(1));
-        var final = store.Get("sword");
+        var final = store["sword"];
         Assert.That(writtenValues, Does.Contain(final.Count), "the stored value must be exactly one of the written values, never a mix");
 
         store.Upsert(new SampleItem("sword", -777));
-        Assert.That(store.Get("sword"), Is.EqualTo(new SampleItem("sword", -777)));
+        Assert.That(store["sword"], Is.EqualTo(new SampleItem("sword", -777)));
         Assert.That(store.Count, Is.EqualTo(1));
     }
 

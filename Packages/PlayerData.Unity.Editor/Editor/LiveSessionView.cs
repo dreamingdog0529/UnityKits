@@ -313,7 +313,7 @@ namespace UnityKits.PlayerData.Unity.Editor
                 return keys;
             }
 
-            public override string GetEntryJson(object key) => MemoryPackJsonConverter.ToJson(_bag.Get((TKey)key), typeof(T));
+            public override string GetEntryJson(object key) => MemoryPackJsonConverter.ToJson(_bag[(TKey)key], typeof(T));
 
             public override void ApplyEntryJson(object key, string json)
             {

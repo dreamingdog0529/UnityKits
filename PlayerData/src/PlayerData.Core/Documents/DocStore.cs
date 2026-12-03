@@ -1,10 +1,12 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using R3;
 using UnityKits.PlayerData.Sessions;
 
 namespace UnityKits.PlayerData.Documents;
 
+[SuppressMessage("Design", "CA1001", Justification = "Changed の Subject はストア自体と同じ寿命で、ストアに破棄の契約を持たせない設計のため")]
 public sealed class DocStore<T> : IDoc<T>
     where T : class
 {

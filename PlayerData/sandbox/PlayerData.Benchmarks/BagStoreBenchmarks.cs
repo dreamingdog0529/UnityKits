@@ -66,9 +66,9 @@ public class BagStoreBenchmarks
     }
 
     [Benchmark]
-    public bool TryGet_ExistingKey()
+    public bool TryGetValue_ExistingKey()
     {
-        return _store.TryGet("item3", out _);
+        return _store.TryGetValue("item3", out _);
     }
 
     [Benchmark]

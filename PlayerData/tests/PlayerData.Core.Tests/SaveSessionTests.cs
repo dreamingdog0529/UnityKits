@@ -73,7 +73,7 @@ public class SaveSessionTests
 
         Assert.That(result.Found, Is.True);
         Assert.That(player2.Value, Is.EqualTo(new SamplePlayerData(42, "Saved")));
-        Assert.That(items2.TryGet("sword", out var sword), Is.True);
+        Assert.That(items2.TryGetValue("sword", out var sword), Is.True);
         Assert.That(sword, Is.EqualTo(new SampleItem("sword", 3)));
         Assert.That(reader.IsDirty, Is.False);
     }
@@ -92,9 +92,9 @@ public class SaveSessionTests
         Assert.That(result.Found, Is.True);
         Assert.That(player.Value, Is.EqualTo(new SamplePlayerData(1, "Legacy")));
         Assert.That(items.Snapshot.Count, Is.EqualTo(2));
-        Assert.That(items.TryGet("sword", out var sword), Is.True);
+        Assert.That(items.TryGetValue("sword", out var sword), Is.True);
         Assert.That(sword, Is.EqualTo(new SampleItem("sword", 3)));
-        Assert.That(items.TryGet("shield", out var shield), Is.True);
+        Assert.That(items.TryGetValue("shield", out var shield), Is.True);
         Assert.That(shield, Is.EqualTo(new SampleItem("shield", 1)));
     }
 
@@ -275,7 +275,7 @@ public class SaveSessionTests
         var reader = CreateSession(out var player2, out var items2);
         await reader.LoadAsync();
         Assert.That(player2.Value.Level, Is.EqualTo(99));
-        Assert.That(items2.Get("sword").Count, Is.EqualTo(1));
+        Assert.That(items2["sword"].Count, Is.EqualTo(1));
     }
 
     [Test]
@@ -501,7 +501,7 @@ public class SaveSessionTests
 
         Assert.That(result.Found, Is.True);
         Assert.That(player.Value.Level, Is.EqualTo(3));
-        Assert.That(items.TryGet("sword", out _), Is.True);
+        Assert.That(items.TryGetValue("sword", out _), Is.True);
         Assert.That(reader.IsDirty, Is.False);
     }
 
@@ -518,7 +518,7 @@ public class SaveSessionTests
         await reader.LoadAsync();
         Assert.That(player2.Value, Is.EqualTo(new SamplePlayerData(11, "Multi")));
         Assert.That(items2.Snapshot.Count, Is.EqualTo(2));
-        Assert.That(items2.Get("b").Count, Is.EqualTo(2));
+        Assert.That(items2["b"].Count, Is.EqualTo(2));
     }
 
     [Test]
@@ -616,7 +616,7 @@ public class SaveSessionTests
         var reader = CreateSession(out var player3, out var items3);
         await reader.LoadAsync();
         Assert.That(player3.Value.Level, Is.EqualTo(5));
-        Assert.That(items3.Get("sword").Count, Is.EqualTo(9));
+        Assert.That(items3["sword"].Count, Is.EqualTo(9));
     }
 
     [Test]

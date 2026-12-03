@@ -88,9 +88,9 @@ public class ZeroAllocationBenchmarks : IAsyncDisposable
     }
 
     [Benchmark]
-    public bool CollectionTryGet()
+    public bool CollectionTryGetValue()
     {
-        return _items.TryGet("item1", out _);
+        return _items.TryGetValue("item1", out _);
     }
 
     [Benchmark]
