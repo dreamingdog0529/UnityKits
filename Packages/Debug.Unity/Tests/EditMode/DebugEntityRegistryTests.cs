@@ -11,7 +11,7 @@ namespace UnityKits.Debug.Tests
         public void Capture_ReturnsStandardFormSortedById()
         {
             var registry = new DebugRegistry<IDebugEntity>();
-            using var regB = registry.Register(new FakeEntity("b", "enemy", life: 30, maxLife: 50, state: "alive"));
+            using var regB = registry.Register(new FakeEntity("b", "enemy", life: 30, maxLife: 50, status: "alive"));
             using var regA = registry.Register(new FakeEntity("a"));
 
             var state = DebugEntitySnapshotList.Capture(registry);
@@ -67,7 +67,7 @@ namespace UnityKits.Debug.Tests
         [Test]
         public void EntitiesState_SerializesToJson()
         {
-            var state = new DebugEntitySnapshotList(new[] { new DebugEntitySnapshot("a", "ally", new DebugEntityPosition(1, 2, 3), life: 30, maxLife: 50, state: "alive") });
+            var state = new DebugEntitySnapshotList(new[] { new DebugEntitySnapshot("a", "ally", new DebugEntityPosition(1, 2, 3), life: 30, maxLife: 50, status: "alive") });
 
             string json = null!;
             Assert.DoesNotThrow(() => json = JsonSerializer.Serialize(state));
