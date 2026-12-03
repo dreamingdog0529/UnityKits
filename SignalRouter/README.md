@@ -10,7 +10,7 @@ UI 操作を構造化コマンドとして扱うライブラリ。操作を記�
 
 ## 入れ方
 
-コアは NuGet から参照する。バージョンは 0.2.1 で、ローカルのフィードから配布している。
+コアは NuGet から参照する。バージョンは 0.2.2 で、ローカルのフィードから配布している。
 
 - UnityKits.SignalRouter.Core — 操作と結果の語彙、アダプタ作者向けの受け口、実行時
 - UnityKits.SignalRouter.Recording — 記録の調整と、記録成果物の読み書き
@@ -25,6 +25,38 @@ Unity adapter は UPM で入れる。
 ```
 
 Unity 側のアセンブリはコアの DLL を precompiled 参照として期待する。UPM 側に依存宣言は無いので、NuGet 側で揃えた DLL をプロジェクトに置いておく必要がある。
+
+DLL の再発行は、.NET 側の語彙や公開 API を変える変更と常に対にする。同じ変更の中でバージョンを上げ、 で UnityKits.SignalRouter.* の DLL 一式をローカルフィードへ再発行し、新規の消費プロジェクトでコンパイルできることを確認する。語彙を変えた場合は、この文書の移行ノートへ旧名と新名の対応を同じ変更で追記する。
+
+## 移行ノート
+
+### 0.2.2
+
+0.2.1 から公開語彙を変えた。記録形式に変更は無い。
+
+| 旧名 | 新名 |
+|---|---|
+| Pump | Advance |
+| UnityPumpHost | UnityAdvanceHost |
+| Effect | SideEffect |
+| EffectRequest | SideEffectRequest |
+| IEffectExecutor | IExternalSideEffectExecutor |
+| UnityEffectExecutorBase | UnityExternalSideEffectExecutorBase |
+| Completeness | Coverage |
+| CapabilityContract | Capability |
+| CapabilityContractRef | CapabilityRef |
+| CapabilityContractDescriptor | CapabilityDescriptor |
+| RegisterCapabilityContract | RegisterCapability |
+| CapabilityInvocation.Contract | CapabilityInvocation.Capability |
+| EvidenceSemantics | EvidenceRules |
+| PredicateCatalog | FieldSchemaTable |
+| PredicateContractId | RecordedPredicateId |
+| PredicateContracts | RecordedPredicates |
+| CanonicalStateCodec | DeterministicStateCodec |
+| PredicateEvaluator | DeterministicPredicateEvaluator |
+
+あわせて、フレームが開いていない LateUpdate を例外にせず受け流す形にした。非同期ブートの途中でホストを有効化しても、初回フレームに例外は出ない。
+
 
 ## 使い方
 
