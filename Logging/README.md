@@ -28,12 +28,22 @@ UPM で入れる。
 名前空間は UnityKits.Logging。
 
 - UnityKitsLoggerFactory — ILoggerFactory の生成。CreateDefault と Create を持ち、出力先の組み立てを担う
-- LogLevelController — レベルの管理。MinimumLevel をリアクティブに持ち、カテゴリ接頭辞ごとの上書きを適用する
+- RuntimeLogLevelFilter — レベルの管理。MinimumLevel をリアクティブに持ち、カテゴリ接頭辞ごとの上書きを適用する
 - LogBuffer — 直近ログのリングバッファ。容量の既定は DefaultCapacity の 512
 - LogBufferProvider — ログを LogBuffer へ流すプロバイダ
 - LogEntry — バッファに残る1件のログ
-- LogEntryFilter — レベルとカテゴリとキーワードで LogEntry を絞る
+- LogEntryDisplayFilter — レベルとカテゴリとキーワードで LogEntry を絞る
 - LogFileRetention — ログファイルの保持管理。合計の上限は MaxTotalBytes の 32MiB
+
+### MEL との対応
+
+土台は Microsoft.Extensions.Logging で、自前型は MEL に無い役割だけを担う。
+
+- UnityKitsLoggerFactory は MEL の LoggerFactory.Create の組み立て役で、名前の LoggerFactory がその対応を示す
+- LogBufferProvider は MEL の ILoggerProvider の実装で、名前の Provider がその対応を示す
+- RuntimeLogLevelFilter は MEL の LoggerFilterOptions とは別物である。LoggerFilterOptions は生成時に決まる静的な設定で、RuntimeLogLevelFilter は実行時に変更でき、現在値を R3 で購読でき、カテゴリ接頭辞は最も長く一致する上書きが勝つ。名前の Runtime がこの違いを示す
+- LogEntryDisplayFilter は出力側の絞り込みではなく、ビューアの表示側の絞り込みである。名前の Display が、MEL のフィルタとも RuntimeLogLevelFilter とも別系統であることを示す
+- LogBuffer と LogEntry と LogFileRetention は MEL に対応物が無い独自概念で、直近ログの保持とビューア表示のために残す
 
 ## 使い方
 
@@ -42,7 +52,7 @@ UPM で入れる。
 既定の構成でよければ CreateDefault を使う。出力先は Application.persistentDataPath 配下の Logs フォルダで、ファイル名は app-{date}_{seq}.log の形になる。
 
 ```csharp
-using var factory = UnityKitsLoggerFactory.CreateDefault(levelController, buffer);
+using var factory = UnityKitsLoggerFactory.CreateDefault(filter, buffer);
 var logger = factory.CreateLogger<Program>();
 ```
 
@@ -61,24 +71,22 @@ using var factory = UnityKitsLoggerFactory.Create(builder =>
 ### レベルを切り替える
 
 ```csharp
-var controller = new LogLevelController();
-controller.SetMinimumLevel(LogLevel.Warning);
-controller.SetCategoryMinimumLevel("Example.Audio", LogLevel.Error);
+var filter = new RuntimeLogLevelFilter();
+filter.SetMinimumLevel(LogLevel.Warning);
+filter.SetCategoryMinimumLevel("Example.Audio", LogLevel.Error);
 ```
 
 上書きは接頭辞が一致するカテゴリへ効き、複数が一致する場合は最も長い接頭辞の上書きが勝つ。null を渡すと上書きが外れる。切り替えは即座に反映され、MinimumLevel は購読して読める。
 
 ### ホストでの登録
 
-ファクトリと、レベル管理とバッファは同じインスタンスを共有する。次は M4U の登録例で、ビューアも同じインスタンスを受け取る。
+VContainer 向けの登録ヘルパー RegisterLogging を使う。ファクトリとフィルタとバッファは同じインスタンスを共有し、ビューアも同じインスタンスを受け取る。
 
 ```csharp
-builder.Register<LogLevelController>(_ => new LogLevelController(), Lifetime.Singleton);
-builder.Register<LogBuffer>(_ => new LogBuffer(), Lifetime.Singleton);
-builder.Register<ILoggerFactory>(resolver => UnityKitsLoggerFactory.CreateDefault(
-    resolver.Resolve<LogLevelController>(),
-    resolver.Resolve<LogBuffer>()), Lifetime.Singleton);
+builder.RegisterLogging();
 ```
+
+1回の呼び出しで RuntimeLogLevelFilter と LogBuffer と ILoggerFactory が Singleton で入り、ILogger<T> はどのカテゴリでも ILoggerFactory から作られて注入できる。初期の最小レベルを変える場合は RegisterLogging(LogLevel.Warning) のように渡す。登録ヘルパーは VContainer がある場合だけ有効になる任意アダプタで、Logging 本体は VContainer に依存しない。
 
 ## 振る舞い
 
@@ -92,16 +100,16 @@ builder.Register<ILoggerFactory>(resolver => UnityKitsLoggerFactory.CreateDefaul
 
 名前空間は UnityKits.Logging.UI。
 
-- LogViewerModel — ビューアのモデル。コンストラクタで LogBuffer と LogLevelController を受け取る
+- LogViewerModel — ビューアのモデル。コンストラクタで LogBuffer と RuntimeLogLevelFilter を受け取る
 - LogViewerView — コードで組み立てるビュー。Canvas の並び順は 2000 で、隠れた状態で始まる
 
-モデルは MinimumLevel、CategoryFilter、Keyword を持ち、GetVisibleEntries で絞り込み済みのエントリを返す。GetCategories はバッファにあるカテゴリの一覧、Clear はバッファの消去。Changed は表示が変わるたびに流れる。最小レベルの変更は SetMinimumLevel で行い、ファクトリ側の LogLevelController へそのまま届く。
+モデルは MinimumLevel、CategoryFilter、Keyword を持ち、GetVisibleEntries で絞り込み済みのエントリを返す。GetCategories はバッファにあるカテゴリの一覧、Clear はバッファの消去。Changed は表示が変わるたびに流れる。最小レベルの変更は SetMinimumLevel で行い、ファクトリ側の RuntimeLogLevelFilter へそのまま届く。
 
 ```csharp
-_model = new LogViewerModel(_buffer, _levelController);
+_model = new LogViewerModel(_buffer, _levelFilter);
 _root = new GameObject("LogViewer", typeof(LogViewerView));
 UnityEngine.Object.DontDestroyOnLoad(_root);
 _root.GetComponent<LogViewerView>().Initialize(_model);
 ```
 
-ファクトリとビューアで同じ LogBuffer と LogLevelController を共有しないと、ビューアには何も流れてこない。表示の切り替えは Show、Hide、Toggle で行う。キーを押して切り替える配線はホスト側の選択になる。M4U では F9 で切り替えている。
+ファクトリとビューアで同じ LogBuffer と RuntimeLogLevelFilter を共有しないと、ビューアには何も流れてこない。表示の切り替えは Show、Hide、Toggle で行う。キーを押して切り替える配線はホスト側の選択になる。M4U では F9 で切り替えている。
