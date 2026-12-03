@@ -8,7 +8,7 @@
   <PropertyGroup>
     <PackageId>UnityKits.Foundation.StateMachines</PackageId>
     <Version>0.1.0</Version>
-    <Description>階層つきステートマシン。</Description>
+    <Description>ステートマシン</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\\..\\.local-feed</PackageOutputPath>
   </PropertyGroup>

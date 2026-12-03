@@ -35,7 +35,7 @@ Unity 側は UPM で入れる。
 - UnityKits.Foundation.Base — 名前空間 UnityKits.Foundation。引数検証の Throw と、古いランタイム向けのポリフィルを持つ。一番下の土台
 - UnityKits.Foundation.Pooling — オブジェクトプール。ObjectPool<T>、PooledObjectLease<T>、PooledObjectPolicy<T> を持つ
 - UnityKits.Foundation.Progress — 進捗の合成。CompositeProgress が子進捗を重み付き平均でまとめる
-- UnityKits.Foundation.StateMachines — 状態機械。StateMachine<TEvent>、State<TEvent>、LambdaState<TEvent> を持ち、状態は階層に組める
+- UnityKits.Foundation.StateMachines — 状態機械。StateMachine<TEvent>、State<TEvent>、LambdaState<TEvent> を持つ
 - UnityKits.Foundation.Threading — ReusableCancellationTokenSource。使い回せるキャンセルトークンの発行元
 
 ### 使い方
