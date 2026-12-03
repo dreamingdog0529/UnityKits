@@ -49,7 +49,7 @@ namespace UnityKits.SceneScope.Sandbox
             RegisterAddressableTestScene(TestSceneAddressablePath);
 
             AssetDatabase.SaveAssets();
-            Debug.Log("[UnityKits.SceneScope] Created TestSceneA.unity / TestSceneB.unity / TestSceneAddressable.unity / Duplicate/TestSceneA.unity. " + "Added A/B to Build Settings, and registered the Addressable scene in group " + $"'{AddressableTestGroupName}' under address '{TestSceneNames.AddressableSceneAddress}'.");
+            UnityEngine.Debug.Log("[UnityKits.SceneScope] Created TestSceneA.unity / TestSceneB.unity / TestSceneAddressable.unity / Duplicate/TestSceneA.unity. " + "Added A/B to Build Settings, and registered the Addressable scene in group " + $"'{AddressableTestGroupName}' under address '{TestSceneNames.AddressableSceneAddress}'.");
         }
 
         const string SampleScenePath = "Assets/Scenes/SampleScene.unity";
@@ -62,7 +62,7 @@ namespace UnityKits.SceneScope.Sandbox
             {
                 if (root.GetComponentInChildren<TestLifetimeScope>(true) != null)
                 {
-                    Debug.Log("[UnityKits.SceneScope] SampleScene already has a TestLifetimeScope; nothing to do.");
+                    UnityEngine.Debug.Log("[UnityKits.SceneScope] SampleScene already has a TestLifetimeScope; nothing to do.");
                     return;
                 }
             }
@@ -76,7 +76,7 @@ namespace UnityKits.SceneScope.Sandbox
                 throw new InvalidOperationException("Failed to save the sample scene.");
             }
 
-            Debug.Log("[UnityKits.SceneScope] Added a TestLifetimeScope to SampleScene.");
+            UnityEngine.Debug.Log("[UnityKits.SceneScope] Added a TestLifetimeScope to SampleScene.");
         }
 
         static void CreateTestScene(string path)

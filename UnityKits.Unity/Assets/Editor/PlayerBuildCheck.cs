@@ -13,7 +13,7 @@ namespace UnityKits
             string[] scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();
             if (scenes.Length == 0)
             {
-                Debug.LogError("[PlayerBuildCheck] Build Settings に有効なシーンが無いためプレイヤービルドを確認できない");
+                UnityEngine.Debug.LogError("[PlayerBuildCheck] Build Settings に有効なシーンが無いためプレイヤービルドを確認できない");
                 EditorApplication.Exit(1);
                 return;
             }
@@ -31,12 +31,12 @@ namespace UnityKits
             BuildReport report = BuildPipeline.BuildPlayer(options);
             if (report.summary.result != BuildResult.Succeeded)
             {
-                Debug.LogError($"[PlayerBuildCheck] プレイヤービルドが失敗した: target={target} errors={report.summary.totalErrors}");
+                UnityEngine.Debug.LogError($"[PlayerBuildCheck] プレイヤービルドが失敗した: target={target} errors={report.summary.totalErrors}");
                 EditorApplication.Exit(1);
                 return;
             }
 
-            Debug.Log($"[PlayerBuildCheck] プレイヤービルドが成功した: target={target} warnings={report.summary.totalWarnings}");
+            UnityEngine.Debug.Log($"[PlayerBuildCheck] プレイヤービルドが成功した: target={target} warnings={report.summary.totalWarnings}");
             EditorApplication.Exit(0);
         }
     }

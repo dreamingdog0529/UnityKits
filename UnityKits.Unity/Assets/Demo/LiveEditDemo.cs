@@ -83,17 +83,17 @@ namespace UnityKits.PlayerData.Unity.Demo
             _itemsSubscription = _session.Items.Changed.Subscribe(OnItemsChanged);
 
             _viewerToken = LiveSessionRegistry.Register("Demo", _session);
-            Debug.Log("[LiveEditDemo] session opened and registered");
+            UnityEngine.Debug.Log("[LiveEditDemo] session opened and registered");
         }
 
         void OnProfileChanged(DocChange<DemoProfile> change)
         {
-            Debug.Log($"[LiveEditDemo] Profile Changed cause={change.Cause} Level={change.Current.Level} Name={change.Current.Name}");
+            UnityEngine.Debug.Log($"[LiveEditDemo] Profile Changed Level={change.Current.Level} Name={change.Current.Name}");
         }
 
         void OnItemsChanged(BagChange<string, DemoItem> change)
         {
-            Debug.Log($"[LiveEditDemo] Items Changed cause={change.Cause} kind={change.Kind} key={change.Key}");
+            UnityEngine.Debug.Log($"[LiveEditDemo] Items Changed kind={change.Kind} key={change.Key}");
         }
 
         void Update()
