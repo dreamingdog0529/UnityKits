@@ -164,16 +164,28 @@ InstancePolicy は、同じ画面ルートを複数の入口で開いたとき�
 
 ### 結果を返すスクリーン
 
-ScreenRoute<TResult> のスクリーンは Push できず、InvokeAsync でだけ開く。
+ScreenRoute<TResult> のスクリーンは Push できず、InvokeAndResumeAfterReactivationAsync でだけ開く。
+
+呼び出し側:
 
 ```csharp
-var task = navigator.InvokeAsync(new ConfirmRoute());
-// スクリーン側が Activate で受け取った ScreenActivityContext<TResult> の Call を使う
-call.Complete(true);
-var result = await task;
+// Confirm 表示中はこの画面は非アクティブになる。
+// await は Confirm が閉じた時点ではなく、この画面の Activate が済んだ後に再開する。
+ScreenCallResult<bool> outcome = await navigator.InvokeAndResumeAfterReactivationAsync(new ConfirmRoute());
+if (!outcome.HasResult)
+    return; // 結果なしで閉じられた。通常の分岐であり、例外ではない
+if (outcome.Result)
+    Apply();
 ```
 
-結果は呼び出し側が再び Activate された後に届く。Call.Dismiss で閉じる、戻る入力で閉じる、呼び出し側がキャンセルする、といった結果の無い閉じ方は、待っている側に OperationCanceledException として届く。
+画面側は、Activate で受け取った ScreenActivityContext<TResult> の Call を使う。
+
+```csharp
+protected override void OnOkClicked() => Call.Complete(true);
+protected override void OnCloseClicked() => Call.DismissWithoutResult();
+```
+
+結果なしは値で届く。DismissWithoutResult、戻る入力、Pop や Replace や Reset による除去、Shutdown のいずれで閉じても、HasResult が false の ScreenCallResult として完了し、経路による違いは無い。例外になるのは呼び出し側自身の CancellationToken が発火した場合だけで、その場合も呼ばれた画面は閉じられ、OperationCanceledException になる。
 
 ### スクリーンの戻る入力
 
@@ -188,7 +200,7 @@ var result = await task;
 - HideAndRelease で捨てたスクリーンに戻ると、生成から作り直され、Prepare に保存済みの状態が渡る
 - Single の実体共有では、入口ごとに保存状態は別々に保たれる
 - Reload は最上位のスクリーンを作り直し、Prepare には状態なしで理由 Reload が渡る
-- Reset と Shutdown は最上位から順に全て Terminate する。Shutdown は結果待ちの Invoke もキャンセルする
+- Reset と Shutdown は最上位から順に全て Terminate する。Shutdown で閉じられた結果待ちの呼び出しには、結果なしが値として届く
 - CreatedScreen の後片付けは、Terminate の後に呼ばれる
 
 ## ホスト側の作業
