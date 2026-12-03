@@ -4,7 +4,7 @@ using R3;
 namespace UnityKits.Audio
 {
     // チャンネル定義の入れ子の型が継承する操作対象。名前と完全パスと親は結び付け時に決まる。Audio へ結び付くと操作できるようになる
-    public abstract class AudioChannelNode : IAudioChannel
+    public abstract partial class AudioChannelNode : IAudioChannel
     {
         private string _name = null!;
         private string _path = null!;
@@ -26,7 +26,10 @@ namespace UnityKits.Audio
             Parent = parent;
         }
 
-        public IAudioChannelState State => _state ?? throw new InvalidOperationException($"チャンネル '{Path}' は Audio へ結び付いていません");
+        // Stream チャンネルの切り替えで使う既定のクロスフェード時間。チャンネル宣言で上書きできる。定義側にフェードが指定された場合はそちらが優先される
+        public virtual TimeSpan DefaultCrossfadeDuration => TimeSpan.Zero;
+
+        public IAudioChannelState State => _state ?? throw new InvalidOperationException($"チャンネル {Path} は Audio へ結び付いていません");
 
         public ReadOnlyReactiveProperty<float> Volume => State.Volume;
 

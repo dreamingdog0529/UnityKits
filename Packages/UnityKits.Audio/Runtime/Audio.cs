@@ -2,59 +2,53 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
-using R3;
 using UnityEngine;
 using UnityKits.Assets;
 
 namespace UnityKits.Audio
 {
-    // チャンネル定義を結び付けた音の入口。チャンネルの音量とミュートは Channels の入れ子経由で操作し、再生はチャンネルを指定してこの入口から行う
+    // チャンネル定義を結び付けた音の入口。チャンネルの音量とミュートは Channels の入れ子経由で操作し、再生は音源定義を指定してこの入口から行う。AudioSource 群の置き場は入口が自分で用意するため、ホストを別に定義する必要はない
     public sealed class Audio<TChannels> : IDisposable
         where TChannels : class, new()
     {
         private readonly IAudioService _service;
         private readonly bool _ownsService;
+        private readonly GameObject? _ownedHost;
         private readonly IReadOnlyList<AudioChannelNode> _allChannels;
 
-        public Audio(IAssetLoader loader, AudioSource bgmSource, IReadOnlyList<AudioSource> seSources)
-            : this(new AudioService(loader, bgmSource, seSources), ownsService: true) { }
+        public Audio(IAssetLoader loader)
+        {
+            if (loader == null)
+            {
+                throw new ArgumentNullException(nameof(loader));
+            }
+
+            _ownedHost = new GameObject("UnityKits.Audio");
+            _service = new AudioService(loader, _ownedHost);
+            _ownsService = true;
+            Channels = new TChannels();
+            _allChannels = BindChannels();
+        }
 
         public Audio(IAudioService service)
-            : this(service, ownsService: false) { }
-
-        internal static Audio<TChannels> CreateOwned(IAudioService service) => new Audio<TChannels>(service, ownsService: true);
-
-        private Audio(IAudioService service, bool ownsService)
         {
             _service = service ?? throw new ArgumentNullException(nameof(service));
-            _ownsService = ownsService;
+            _ownsService = false;
             Channels = new TChannels();
-            _allChannels = AudioChannelTree.Bind(Channels, node => node.BindState(_service.GetChannel(node)));
+            _allChannels = BindChannels();
         }
 
         public TChannels Channels { get; }
 
         public IAudioService Service => _service;
 
+        public AudioDefinitionRegistry Definitions { get; } = new AudioDefinitionRegistry();
+
         public IReadOnlyList<AudioChannelNode> AllChannels => _allChannels;
-
-        public ReadOnlyReactiveProperty<AudioClip?> CurrentBgmClip => _service.CurrentBgmClip;
-
-        public ReadOnlyReactiveProperty<bool> IsBgmPlaying => _service.IsBgmPlaying;
-
-        public ReadOnlyReactiveProperty<bool> IsSePlaying => _service.IsSePlaying;
-
-        public Observable<AudioClip> BgmPlayed => _service.BgmPlayed;
-
-        public Observable<AudioClip> SePlayed => _service.SePlayed;
 
         public bool TryFind(string path, out AudioChannelNode channel) => AudioChannelTree.TryFind(_allChannels, path, out channel);
 
-        public UniTask PlayBgmAsync(IAudioChannel channel, string address, CancellationToken cancellation = default) => _service.PlayBgmAsync(channel, address, cancellation);
-
-        public void StopBgm() => _service.StopBgm();
-
-        public UniTask PlaySeAsync(IAudioChannel channel, string address, CancellationToken cancellation = default) => _service.PlaySeAsync(channel, address, cancellation);
+        public UniTask PlayAsync(AudioDefinition definition, CancellationToken cancellation = default) => _service.PlayAsync(definition, cancellation);
 
         public void Dispose()
         {
@@ -62,6 +56,17 @@ namespace UnityKits.Audio
             {
                 disposable.Dispose();
             }
+
+            if (_ownedHost != null)
+            {
+                UnityEngine.Object.Destroy(_ownedHost);
+            }
         }
+
+        private IReadOnlyList<AudioChannelNode> BindChannels() => AudioChannelTree.Bind(Channels, node =>
+            {
+                node.BindState(_service.GetChannel(node));
+                node.BindPlayback(_service.GetPlayback(node));
+            });
     }
 }

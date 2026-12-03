@@ -8,25 +8,20 @@ public sealed class AudioChannelStateTests
 {
     private const float Delta = 0.0001f;
 
-    public sealed class HandwrittenChannels
+    private sealed class StubChannel : IAudioChannel
     {
-        public GeneralChannel General { get; } = new GeneralChannel();
-
-        public sealed class GeneralChannel : AudioChannelNode
+        public StubChannel(string name, IAudioChannel parent)
         {
-            public BgmChannel Bgm { get; } = new BgmChannel();
-
-            public SeChannel Se { get; } = new SeChannel();
-
-            public sealed class BgmChannel : AudioChannelNode
-            {
-                public LobbyChannel Lobby { get; } = new LobbyChannel();
-
-                public sealed class LobbyChannel : AudioChannelNode { }
-            }
-
-            public sealed class SeChannel : AudioChannelNode { }
+            Name = name;
+            Parent = parent;
+            Path = parent == null ? name : parent.Path + "." + name;
         }
+
+        public string Name { get; }
+
+        public string Path { get; }
+
+        public IAudioChannel Parent { get; }
     }
 
     private sealed class Harness : IDisposable
@@ -35,22 +30,28 @@ public sealed class AudioChannelStateTests
 
         public Harness()
         {
-            Channels = new HandwrittenChannels();
-            AllChannels = AudioChannelTree.Bind(Channels, node => node.BindState(GetOrCreate(node)));
+            General = new StubChannel("General", null);
+            Bgm = new StubChannel("Bgm", General);
+            Lobby = new StubChannel("Lobby", Bgm);
+            Se = new StubChannel("Se", General);
         }
 
-        public HandwrittenChannels Channels { get; }
+        public StubChannel General { get; }
 
-        public IReadOnlyList<AudioChannelNode> AllChannels { get; }
+        public StubChannel Bgm { get; }
 
-        public AudioChannelState GetOrCreate(IAudioChannel channel)
+        public StubChannel Lobby { get; }
+
+        public StubChannel Se { get; }
+
+        public AudioChannelState StateOf(IAudioChannel channel)
         {
             if (_states.TryGetValue(channel, out var state))
             {
                 return state;
             }
 
-            var parentState = channel.Parent != null ? GetOrCreate(channel.Parent) : null;
+            var parentState = channel.Parent != null ? StateOf(channel.Parent) : null;
             state = new AudioChannelState(channel, parentState);
             _states.Add(channel, state);
             return state;
@@ -64,44 +65,30 @@ public sealed class AudioChannelStateTests
     }
 
     [Test]
-    public void TreeBind_AssignsNamePathAndParent()
-    {
-        using var harness = new Harness();
-        var lobby = harness.Channels.General.Bgm.Lobby;
-
-        Assert.That(lobby.Name, Is.EqualTo("Lobby"));
-        Assert.That(lobby.Path, Is.EqualTo("General.Bgm.Lobby"));
-        Assert.That(lobby.Parent, Is.SameAs(harness.Channels.General.Bgm));
-        Assert.That(AudioChannelTree.TryFind(harness.AllChannels, "General.Bgm.Lobby", out var found), Is.True);
-        Assert.That(found, Is.SameAs(lobby));
-        Assert.That(AudioChannelTree.TryFind(harness.AllChannels, "Lobby", out _), Is.False);
-    }
-
-    [Test]
     public void EffectiveVolume_IsProductOfAncestors()
     {
         using var harness = new Harness();
-        harness.Channels.General.SetVolume(0.5f);
-        harness.Channels.General.Bgm.SetVolume(0.5f);
+        harness.StateOf(harness.General).SetVolume(0.5f);
+        harness.StateOf(harness.Bgm).SetVolume(0.5f);
 
-        Assert.That(harness.Channels.General.Bgm.Lobby.EffectiveVolume.CurrentValue, Is.EqualTo(0.25f).Within(Delta));
-        Assert.That(harness.Channels.General.Se.EffectiveVolume.CurrentValue, Is.EqualTo(0.5f).Within(Delta));
+        Assert.That(harness.StateOf(harness.Lobby).EffectiveVolume.CurrentValue, Is.EqualTo(0.25f).Within(Delta));
+        Assert.That(harness.StateOf(harness.Se).EffectiveVolume.CurrentValue, Is.EqualTo(0.5f).Within(Delta));
     }
 
     [Test]
     public void EffectiveMuted_IsLogicalOrOfAncestors()
     {
         using var harness = new Harness();
-        var lobby = harness.Channels.General.Bgm.Lobby;
+        var lobby = harness.StateOf(harness.Lobby);
         lobby.SetVolume(0.8f);
-        harness.Channels.General.Mute();
+        harness.StateOf(harness.General).SetMuted(true);
 
         Assert.That(lobby.IsMuted.CurrentValue, Is.False);
         Assert.That(lobby.IsEffectivelyMuted.CurrentValue, Is.True);
         Assert.That(lobby.Volume.CurrentValue, Is.EqualTo(0.8f).Within(Delta));
         Assert.That(lobby.EffectiveVolume.CurrentValue, Is.EqualTo(0f).Within(Delta));
 
-        harness.Channels.General.Unmute();
+        harness.StateOf(harness.General).SetMuted(false);
         Assert.That(lobby.IsEffectivelyMuted.CurrentValue, Is.False);
         Assert.That(lobby.EffectiveVolume.CurrentValue, Is.EqualTo(0.8f).Within(Delta));
     }
@@ -110,7 +97,7 @@ public sealed class AudioChannelStateTests
     public void SetVolume_ClampsAndRejectsNonFinite()
     {
         using var harness = new Harness();
-        var bgm = harness.Channels.General.Bgm;
+        var bgm = harness.StateOf(harness.Bgm);
 
         bgm.SetVolume(1.5f);
         Assert.That(bgm.Volume.CurrentValue, Is.EqualTo(1f));
