@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using System.Text;
 
-namespace UnityKits.SignalRouter.Contracts.Tests;
+namespace UnityKits.SignalRouter.Tests;
 
 internal static class TestData
 {

@@ -3,12 +3,12 @@ using System.Linq;
 using System.Runtime.Versioning;
 using NUnit.Framework;
 
-namespace UnityKits.SignalRouter.Contracts.Tests;
+namespace UnityKits.SignalRouter.Tests;
 
 public sealed class AssemblyContractTests
 {
     private static readonly string[] _expected = new[] { "Microsoft.Extensions.Logging.Abstractions", "System.Collections.Immutable", "netstandard" };
-    private static readonly System.Reflection.Assembly _contractsAssembly = typeof(EvidenceCut).Assembly;
+    private static readonly System.Reflection.Assembly _contractsAssembly = typeof(KernelRuntime).Assembly;
 
     [Test]
     public void AssemblyTargetsNetStandard21()
@@ -20,7 +20,7 @@ public sealed class AssemblyContractTests
     [Test]
     public void AssemblyHasExpectedIdentity()
     {
-        Assert.That(_contractsAssembly.GetName().Name, Is.EqualTo("UnityKits.SignalRouter.Core"));
+        Assert.That(_contractsAssembly.GetName().Name, Is.EqualTo("UnityKits.SignalRouter"));
     }
 
     [Test]

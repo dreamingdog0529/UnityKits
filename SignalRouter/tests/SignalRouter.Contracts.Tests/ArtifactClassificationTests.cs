@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-namespace UnityKits.SignalRouter.Contracts.Tests;
+namespace UnityKits.SignalRouter.Tests;
 
 public sealed class ArtifactClassificationTests
 {

@@ -14,7 +14,7 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/SignalRouter.Replay/SignalRouter.Replay.csproj" />
-    <ProjectReference Include="../../src/SignalRouter.Core/SignalRouter.Core.csproj" />
+    <ProjectReference Include="../../src/SignalRouter/SignalRouter.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Sessions/SignalRouter.Sessions.csproj" />
   </ItemGroup>
 </Project>

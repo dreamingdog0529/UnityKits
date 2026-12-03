@@ -1,7 +1,11 @@
 using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
-using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Sessions;
+using UnityKits.SignalRouter.Sessions.Comparison;
+using UnityKits.SignalRouter.Sessions.Replay;
 using UnityKits.SignalRouter.Tck;
 
 namespace UnityKits.SignalRouter.ReferenceAdapter.Tests;

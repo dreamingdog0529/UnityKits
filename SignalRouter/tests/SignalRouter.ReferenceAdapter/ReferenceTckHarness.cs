@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter.AdapterSdk;
-using UnityKits.SignalRouter.Contracts;
-using UnityKits.SignalRouter.Kernel;
-using UnityKits.SignalRouter.Replay;
+using UnityKits.SignalRouter;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Sessions;
+using UnityKits.SignalRouter.Sessions.Comparison;
+using UnityKits.SignalRouter.Sessions.Replay;
 using UnityKits.SignalRouter.Tck;
 
 namespace UnityKits.SignalRouter.ReferenceAdapter

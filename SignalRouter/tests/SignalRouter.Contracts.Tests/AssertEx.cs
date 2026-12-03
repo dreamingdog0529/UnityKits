@@ -1,7 +1,7 @@
 using System;
 using NUnit.Framework;
 
-namespace UnityKits.SignalRouter.Contracts.Tests;
+namespace UnityKits.SignalRouter.Tests;
 
 internal static class AssertEx
 {

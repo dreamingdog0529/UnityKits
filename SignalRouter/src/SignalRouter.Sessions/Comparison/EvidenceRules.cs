@@ -1,0 +1,596 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using UnityKits.SignalRouter;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Sessions;
+using UnityKits.SignalRouter.Sessions.Recording;
+using UnityKits.SignalRouter.Sessions.Replay;
+
+namespace UnityKits.SignalRouter.Sessions.Comparison
+{
+    public static class EvidenceRules
+    {
+        public static ImmutableArray<EvidenceCutKind> ComparisonBearingCutKinds { get; } = ImmutableArray.CreateRange(new[] { EvidenceCutKind.RecordingOpened, EvidenceCutKind.AdmissionCut, EvidenceCutKind.EffectPermit, EvidenceCutKind.TerminalCut, EvidenceCutKind.ExternalMutationBarrier, EvidenceCutKind.PredicateArmed, EvidenceCutKind.PredicateResolved, EvidenceCutKind.RecordingClosed, EvidenceCutKind.AssertionEvaluated });
+
+        public static ImmutableArray<InteractionClassification> ClassifyInteractions(ArtifactFacts facts)
+        {
+            if (facts == null)
+            {
+                throw new ArgumentNullException(nameof(facts));
+            }
+
+            var contaminated = CollectContaminatedRequests(facts);
+            var results = new List<InteractionClassification>();
+            foreach (var chain in CollectChains(facts))
+            {
+                if (chain.Admission == null)
+                {
+                    continue;
+                }
+
+                results.Add(ClassifyChain(chain, contaminated.Contains(chain.RequestId)));
+            }
+
+            return ImmutableArray.CreateRange(results);
+        }
+
+        public static ImmutableArray<RuleViolation> CheckStructure(ArtifactFacts facts)
+        {
+            if (facts == null)
+            {
+                throw new ArgumentNullException(nameof(facts));
+            }
+
+            var violations = new List<RuleViolation>();
+            CheckInteractionStructure(facts, violations);
+            CheckPredicatePairing(facts, violations);
+            CheckContinuations(facts, violations);
+            return ImmutableArray.CreateRange(violations);
+        }
+
+        public static ClosureCheckResult VerifyRecomputableClosure(ArtifactFacts facts)
+        {
+            if (facts == null)
+            {
+                throw new ArgumentNullException(nameof(facts));
+            }
+
+            var close = facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.RecordingClosed).LastOrDefault();
+            if (close == null)
+            {
+                return ClosureCheckResult.MissingClose;
+            }
+
+            if (close.DeclaredEventCount != facts.Cuts.Length)
+            {
+                return ClosureCheckResult.EventCountMismatch;
+            }
+
+            var declared = new HashSet<ContentId>(close.DeclaredReachableContentIds);
+            var referenced = new HashSet<ContentId>(CollectReferencedContentIds(facts));
+            foreach (var contentId in referenced)
+            {
+                if (!declared.Contains(contentId))
+                {
+                    return ClosureCheckResult.UnreachableContentId;
+                }
+            }
+
+            foreach (var contentId in declared)
+            {
+                if (!referenced.Contains(contentId))
+                {
+                    return ClosureCheckResult.SurplusDeclaredContentId;
+                }
+            }
+
+            return ClosureCheckResult.Verified;
+        }
+
+        public static ImmutableArray<StaticReplayHazard> ScanStaticReplayHazards(ArtifactFacts facts)
+        {
+            if (facts == null)
+            {
+                throw new ArgumentNullException(nameof(facts));
+            }
+
+            var hazards = new List<StaticReplayHazard>();
+            var contaminated = CollectContaminatedRequests(facts);
+
+            foreach (var chain in CollectChains(facts))
+            {
+                if (chain.Admission == null)
+                {
+                    continue;
+                }
+
+                if (chain.Permit != null && chain.Terminal == null)
+                {
+                    hazards.Add(new StaticReplayHazard(StaticReplayHazardKind.OutcomeUnknownShape, chain.Permit.Sequence, chain.RequestId));
+                }
+
+                if (chain.Permit != null && contaminated.Contains(chain.RequestId))
+                {
+                    hazards.Add(new StaticReplayHazard(StaticReplayHazardKind.ContaminatedEffect, chain.Permit.Sequence, chain.RequestId, reason: OutcomeReason.Contamination));
+                }
+
+                if (chain.Terminal?.Cancellation != null)
+                {
+                    var entryPosition = chain.Permit?.Sequence ?? chain.Terminal.Sequence;
+                    if (chain.Terminal.Cancellation.Phase == CancellationPhase.DuringEffect)
+                    {
+                        hazards.Add(new StaticReplayHazard(StaticReplayHazardKind.DuringEffectCancellation, entryPosition, chain.RequestId, reason: OutcomeReason.CancellationTiming));
+                    }
+                    else if (chain.Terminal.Cancellation.Phase == CancellationPhase.AfterEffect && chain.Terminal.Outcome == InteractionOutcome.Cancelled)
+                    {
+                        hazards.Add(new StaticReplayHazard(StaticReplayHazardKind.CancelledAfterEffectTerminal, entryPosition, chain.RequestId, reason: OutcomeReason.CancellationTiming));
+                    }
+                }
+            }
+
+            var armedByOperation = facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.PredicateArmed).GroupBy(cut => cut.OperationId).ToDictionary(group => group.Key, group => group.First());
+            foreach (var resolved in facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.PredicateResolved))
+            {
+                if (resolved.Resolution == PredicateResolution.Satisfied)
+                {
+                    continue;
+                }
+
+                var position = armedByOperation.TryGetValue(resolved.OperationId, out var armed) ? armed.Sequence : resolved.Sequence;
+                hazards.Add(new StaticReplayHazard(StaticReplayHazardKind.PredicateResolutionNotSatisfied, position, operation: resolved.OperationId, reason: resolved.Resolution == PredicateResolution.Faulted ? OutcomeReason.PredicateFault : (OutcomeReason?)null));
+            }
+
+            hazards.Sort((left, right) => left.Position.CompareTo(right.Position));
+            return ImmutableArray.CreateRange(hazards);
+        }
+
+        public static ArtifactClassification ClassifyArtifact(ArtifactFacts facts)
+        {
+            if (facts == null)
+            {
+                throw new ArgumentNullException(nameof(facts));
+            }
+
+            var interactions = ClassifyInteractions(facts);
+            var violations = CheckStructure(facts);
+            var closure = VerifyRecomputableClosure(facts);
+            var hazards = ScanStaticReplayHazards(facts);
+
+            var outcome = DecideOutcome(facts, violations, closure);
+            return new ArtifactClassification(outcome, interactions, violations, closure, hazards);
+        }
+
+        private static RecordingOutcome DecideOutcome(ArtifactFacts facts, ImmutableArray<RuleViolation> violations, ClosureCheckResult closure)
+        {
+            var opens = facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.RecordingOpened).ToList();
+            if (!facts.BaseSnapshotDurable || opens.Count == 0)
+            {
+                return RecordingOutcome.OpenFailed;
+            }
+
+            var closes = facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.RecordingClosed).ToList();
+            if (closes.Count == 0)
+            {
+                return RecordingOutcome.Interrupted;
+            }
+
+            if (!IsStreamSound(facts, opens.Count, closes.Count))
+            {
+                return RecordingOutcome.Interrupted;
+            }
+
+            if (closure != ClosureCheckResult.Verified || facts.ExternalIntegrityFailure)
+            {
+                return RecordingOutcome.Interrupted;
+            }
+
+            var close = closes[0];
+            if (!close.Reason.IsFulld)
+            {
+                return RecordingOutcome.Incomplete(close.Reason.Reason);
+            }
+
+            return violations.Length > 0 ? RecordingOutcome.Interrupted : RecordingOutcome.Completed;
+        }
+
+        private static bool IsStreamSound(ArtifactFacts facts, int openCount, int closeCount)
+        {
+            if (openCount != 1 || closeCount > 1)
+            {
+                return false;
+            }
+
+            if (facts.Cuts.Length == 0 || facts.Cuts[0].Kind != EvidenceCutKind.RecordingOpened)
+            {
+                return false;
+            }
+
+            if (closeCount == 1 && facts.Cuts[facts.Cuts.Length - 1].Kind != EvidenceCutKind.RecordingClosed)
+            {
+                return false;
+            }
+
+            for (var i = 1; i < facts.Cuts.Length; i++)
+            {
+                if (facts.Cuts[i].Sequence <= facts.Cuts[i - 1].Sequence)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static InteractionClassification ClassifyChain(InteractionChain chain, bool contaminated)
+        {
+            InteractionShape shape;
+            InteractionOutcome readerOutcome;
+            var evidenceIncomplete = false;
+            var stopsBeforeEffect = false;
+
+            if (chain.Terminal != null)
+            {
+                shape = chain.Permit != null ? InteractionShape.TerminalWithEffect : InteractionShape.TerminalWithoutEffect;
+                readerOutcome = chain.Terminal.Outcome;
+                if (chain.Terminal.Cancellation != null && (chain.Terminal.Cancellation.Phase == CancellationPhase.DuringEffect || (chain.Terminal.Cancellation.Phase == CancellationPhase.AfterEffect && chain.Terminal.Outcome == InteractionOutcome.Cancelled)))
+                {
+                    stopsBeforeEffect = true;
+                }
+            }
+            else if (chain.Permit != null)
+            {
+                shape = InteractionShape.PermittedWithoutTerminal;
+                readerOutcome = InteractionOutcome.OutcomeUnknown;
+                evidenceIncomplete = true;
+                stopsBeforeEffect = true;
+            }
+            else
+            {
+                shape = InteractionShape.AdmittedOnly;
+                readerOutcome = InteractionOutcome.OutcomeUnknown;
+                evidenceIncomplete = true;
+            }
+
+            if (contaminated && chain.Permit != null)
+            {
+                stopsBeforeEffect = true;
+            }
+
+            return new InteractionClassification(chain.RequestId, shape, readerOutcome, evidenceIncomplete, contaminated, stopsBeforeEffect);
+        }
+
+        private static void CheckInteractionStructure(ArtifactFacts facts, List<RuleViolation> violations)
+        {
+            var admittedRequests = new HashSet<RequestId>(facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.AdmissionCut).Select(cut => cut.RequestId));
+
+            foreach (var orphan in facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.EffectPermit).Where(cut => !admittedRequests.Contains(cut.RequestId)))
+            {
+                violations.Add(new RuleViolation(ShapeRule.R1, "E3 without a preceding E2 for its RequestId", orphan.RequestId));
+            }
+
+            foreach (var orphan in facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.TerminalCut).Where(cut => !admittedRequests.Contains(cut.RequestId)))
+            {
+                violations.Add(new RuleViolation(ShapeRule.R1, "E4 without a preceding E2 for its RequestId", orphan.RequestId));
+            }
+
+            foreach (var chain in CollectChains(facts))
+            {
+                if (chain.DuplicateCuts)
+                {
+                    violations.Add(new RuleViolation(ShapeRule.R1, "Duplicate interaction cut for one RequestId", chain.RequestId));
+                }
+
+                if (chain.OutOfOrder)
+                {
+                    violations.Add(new RuleViolation(ShapeRule.R1, "Interaction cuts out of order", chain.RequestId));
+                }
+
+                if (chain.Terminal != null && chain.Terminal.EffectPermitted != (chain.Permit != null))
+                {
+                    violations.Add(new RuleViolation(ShapeRule.R1, "Terminal permit flag disagrees with E3 presence", chain.RequestId));
+                }
+
+                if (chain.Terminal == null)
+                {
+                    violations.Add(new RuleViolation(ShapeRule.R1, chain.Permit != null ? "Permitted interaction without terminal" : "Admitted interaction without terminal", chain.RequestId));
+                }
+
+                if (chain.Admission != null)
+                {
+                    if (chain.Permit != null && chain.Permit.LogicalOrder != chain.Admission.LogicalOrder)
+                    {
+                        violations.Add(new RuleViolation(ShapeRule.R1, "E3 LogicalOrder disagrees with its E2", chain.RequestId));
+                    }
+
+                    if (chain.Terminal != null && chain.Terminal.LogicalOrder != chain.Admission.LogicalOrder)
+                    {
+                        violations.Add(new RuleViolation(ShapeRule.R1, "E4 LogicalOrder disagrees with its E2", chain.RequestId));
+                    }
+                }
+            }
+
+            CheckLogicalOrderMonotonic(facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.AdmissionCut).Select(cut => (cut.LogicalOrder, cut.RequestId)), "E2 cuts out of LogicalOrder", violations);
+            CheckLogicalOrderMonotonic(facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.EffectPermit).Select(cut => (cut.LogicalOrder, cut.RequestId)), "E3 cuts out of LogicalOrder", violations);
+            CheckLogicalOrderMonotonic(facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.TerminalCut).Select(cut => (cut.LogicalOrder, cut.RequestId)), "E4 cuts out of LogicalOrder", violations);
+        }
+
+        private static void CheckLogicalOrderMonotonic(IEnumerable<(LogicalOrder Order, RequestId Request)> cuts, string description, List<RuleViolation> violations)
+        {
+            LogicalOrder? previous = null;
+            foreach (var (order, request) in cuts)
+            {
+                if (previous.HasValue && order <= previous.Value)
+                {
+                    violations.Add(new RuleViolation(ShapeRule.R1, description, request));
+                }
+
+                previous = order;
+            }
+        }
+
+        private static void CheckPredicatePairing(ArtifactFacts facts, List<RuleViolation> violations)
+        {
+            var armedGroups = facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.PredicateArmed).GroupBy(cut => cut.OperationId).ToList();
+            var resolvedGroups = facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.PredicateResolved).GroupBy(cut => cut.OperationId).ToList();
+            var armedOperations = new HashSet<OperationId>(armedGroups.Select(group => group.Key));
+            var resolvedOperations = new HashSet<OperationId>(resolvedGroups.Select(group => group.Key));
+
+            foreach (var group in armedGroups.Where(group => group.Count() > 1))
+            {
+                violations.Add(new RuleViolation(ShapeRule.R1, "Duplicate PredicateArmed for one OperationId", operation: group.Key));
+            }
+
+            foreach (var group in resolvedGroups.Where(group => group.Count() > 1))
+            {
+                violations.Add(new RuleViolation(ShapeRule.R1, "Duplicate PredicateResolved for one OperationId", operation: group.Key));
+            }
+
+            foreach (var operation in armedOperations.Where(operation => !resolvedOperations.Contains(operation)))
+            {
+                violations.Add(new RuleViolation(ShapeRule.R1, "PredicateArmed without a matching PredicateResolved", operation: operation));
+            }
+
+            foreach (var operation in resolvedOperations.Where(operation => !armedOperations.Contains(operation)))
+            {
+                violations.Add(new RuleViolation(ShapeRule.R1, "PredicateResolved without a matching PredicateArmed", operation: operation));
+            }
+
+            var firstArmed = armedGroups.ToDictionary(group => group.Key, group => group.First());
+            foreach (var group in resolvedGroups)
+            {
+                if (firstArmed.TryGetValue(group.Key, out var armed) && group.First().Sequence <= armed.Sequence)
+                {
+                    violations.Add(new RuleViolation(ShapeRule.R1, "PredicateResolved precedes its PredicateArmed", operation: group.Key));
+                }
+            }
+        }
+
+        private static void CheckContinuations(ArtifactFacts facts, List<RuleViolation> violations)
+        {
+            var chains = CollectChains(facts).ToDictionary(chain => chain.RequestId);
+            var childrenByLink = new Dictionary<(RequestId Parent, int Ordinal), List<EvidenceCut>>();
+            foreach (var admission in facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.AdmissionCut))
+            {
+                var link = admission.Envelope.Causality.Continuation;
+                if (link == null)
+                {
+                    continue;
+                }
+
+                var key = (link.Value.ParentRequestId, link.Value.ContinuationOrdinal);
+                if (!childrenByLink.TryGetValue(key, out var list))
+                {
+                    list = new List<EvidenceCut>();
+                    childrenByLink[key] = list;
+                }
+
+                list.Add(admission);
+            }
+
+            var committedLinks = new HashSet<(RequestId Parent, int Ordinal)>();
+            foreach (var parent in facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.TerminalCut))
+            {
+                foreach (var commitment in parent.Continuations)
+                {
+                    var key = (parent.RequestId, commitment.Ordinal);
+                    committedLinks.Add(key);
+                    if (!childrenByLink.TryGetValue(key, out var children) || children.Count == 0)
+                    {
+                        violations.Add(new RuleViolation(ShapeRule.R3, "Unresolved continuation commitment", parent.RequestId));
+                        continue;
+                    }
+
+                    if (children.Count > 1)
+                    {
+                        violations.Add(new RuleViolation(ShapeRule.R3, "Duplicate children for one continuation commitment", parent.RequestId));
+                    }
+
+                    var child = children[0];
+                    if (!child.Envelope.Causality.Continuation!.Value.Fingerprint.Equals(commitment.Fingerprint))
+                    {
+                        violations.Add(new RuleViolation(ShapeRule.R3, "Continuation fingerprint mismatch", child.RequestId));
+                    }
+
+                    if (child.Sequence <= parent.Sequence)
+                    {
+                        violations.Add(new RuleViolation(ShapeRule.R3, "Continuation child admitted before its parent terminal", child.RequestId));
+                    }
+
+                    if (!chains.TryGetValue(child.RequestId, out var childChain) || childChain.Terminal == null)
+                    {
+                        violations.Add(new RuleViolation(ShapeRule.R3, "Continuation child without a terminal", child.RequestId));
+                    }
+                }
+            }
+
+            foreach (var entry in childrenByLink.Where(entry => !committedLinks.Contains(entry.Key)))
+            {
+                foreach (var child in entry.Value)
+                {
+                    violations.Add(new RuleViolation(ShapeRule.R3, "Continuation child without a matching commitment", child.RequestId));
+                }
+            }
+        }
+
+        private static HashSet<RequestId> CollectContaminatedRequests(ArtifactFacts facts)
+        {
+            var contaminated = new HashSet<RequestId>();
+            foreach (var barrier in facts.Cuts.Where(cut => cut.Kind == EvidenceCutKind.ExternalMutationBarrier))
+            {
+                foreach (var request in barrier.ContaminatedRequests)
+                {
+                    contaminated.Add(request);
+                }
+            }
+
+            return contaminated;
+        }
+
+        private static IEnumerable<ContentId> CollectReferencedContentIds(ArtifactFacts facts)
+        {
+            foreach (var cut in facts.Cuts)
+            {
+                foreach (var contentId in ReferencedContentIds(cut))
+                {
+                    yield return contentId;
+                }
+            }
+        }
+
+        public static IEnumerable<ContentId> ReferencedContentIds(EvidenceCut cut)
+        {
+            if (cut == null)
+            {
+                throw new ArgumentNullException(nameof(cut));
+            }
+
+            switch (cut)
+            {
+                case EvidenceCut opened when opened.Kind == EvidenceCutKind.RecordingOpened:
+                    yield return opened.BaseSnapshot;
+                    break;
+                case EvidenceCut permit when permit.Kind == EvidenceCutKind.EffectPermit:
+                    yield return permit.BeforeView;
+                    break;
+                case EvidenceCut terminal when terminal.Kind == EvidenceCutKind.TerminalCut:
+                    yield return terminal.AfterView;
+                    break;
+                case EvidenceCut resolved when resolved.Kind == EvidenceCutKind.PredicateResolved:
+                    yield return resolved.WitnessOrFinalObservation;
+                    break;
+                case EvidenceCut assertion when assertion.Kind == EvidenceCutKind.AssertionEvaluated:
+                    yield return assertion.Snapshot;
+                    break;
+                case EvidenceCut closed when closed.Kind == EvidenceCutKind.RecordingClosed:
+                    yield return closed.FinalCheckpoint;
+                    break;
+            }
+        }
+
+        private static List<InteractionChain> CollectChains(ArtifactFacts facts)
+        {
+            var chains = new Dictionary<RequestId, InteractionChain>();
+            var order = new List<InteractionChain>();
+            foreach (var cut in facts.Cuts)
+            {
+                RequestId requestId;
+                switch (cut)
+                {
+                    case EvidenceCut admission when admission.Kind == EvidenceCutKind.AdmissionCut:
+                        requestId = admission.RequestId;
+                        break;
+                    case EvidenceCut permit when permit.Kind == EvidenceCutKind.EffectPermit:
+                        requestId = permit.RequestId;
+                        break;
+                    case EvidenceCut terminal when terminal.Kind == EvidenceCutKind.TerminalCut:
+                        requestId = terminal.RequestId;
+                        break;
+                    default:
+                        continue;
+                }
+
+                if (!chains.TryGetValue(requestId, out var chain))
+                {
+                    chain = new InteractionChain(requestId);
+                    chains[requestId] = chain;
+                    order.Add(chain);
+                }
+
+                chain.Accept(cut);
+            }
+
+            return order;
+        }
+
+        private sealed class InteractionChain
+        {
+            internal InteractionChain(RequestId requestId)
+            {
+                RequestId = requestId;
+            }
+
+            internal RequestId RequestId { get; }
+
+            internal EvidenceCut? Admission { get; private set; }
+
+            internal EvidenceCut? Permit { get; private set; }
+
+            internal EvidenceCut? Terminal { get; private set; }
+
+            internal bool DuplicateCuts { get; private set; }
+
+            internal bool OutOfOrder { get; private set; }
+
+            internal void Accept(EvidenceCut cut)
+            {
+                switch (cut)
+                {
+                    case EvidenceCut admission when admission.Kind == EvidenceCutKind.AdmissionCut:
+                        if (Admission != null)
+                        {
+                            DuplicateCuts = true;
+                        }
+                        else
+                        {
+                            Admission = admission;
+                            if (Permit != null || Terminal != null)
+                            {
+                                OutOfOrder = true;
+                            }
+                        }
+
+                        break;
+                    case EvidenceCut permit when permit.Kind == EvidenceCutKind.EffectPermit:
+                        if (Permit != null)
+                        {
+                            DuplicateCuts = true;
+                        }
+                        else
+                        {
+                            Permit = permit;
+                            if (Terminal != null)
+                            {
+                                OutOfOrder = true;
+                            }
+                        }
+
+                        break;
+                    case EvidenceCut terminal when terminal.Kind == EvidenceCutKind.TerminalCut:
+                        if (Terminal != null)
+                        {
+                            DuplicateCuts = true;
+                        }
+                        else
+                        {
+                            Terminal = terminal;
+                        }
+
+                        break;
+                }
+            }
+        }
+    }
+}

@@ -1,9 +1,13 @@
 using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
-using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Sessions;
+using UnityKits.SignalRouter.Sessions.Comparison;
+using UnityKits.SignalRouter.Sessions.Replay;
 
-namespace UnityKits.SignalRouter.Codec.CanonicalState.Tests;
+namespace UnityKits.SignalRouter.Tests;
 
 public sealed class GoldenVectorAndDeterminismTests
 {

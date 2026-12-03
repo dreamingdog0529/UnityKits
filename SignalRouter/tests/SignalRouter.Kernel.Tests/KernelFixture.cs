@@ -4,10 +4,14 @@ using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using UnityKits.SignalRouter.AdapterSdk;
-using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Sessions;
+using UnityKits.SignalRouter.Sessions.Comparison;
+using UnityKits.SignalRouter.Sessions.Replay;
 
-namespace UnityKits.SignalRouter.Kernel.Tests;
+namespace UnityKits.SignalRouter.Tests;
 
 internal static class AssertEx
 {

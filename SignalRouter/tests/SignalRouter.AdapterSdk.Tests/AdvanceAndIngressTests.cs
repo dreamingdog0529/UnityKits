@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Immutable;
 using NUnit.Framework;
-using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter;
+using UnityKits.SignalRouter.Predicates;
 
-namespace UnityKits.SignalRouter.AdapterSdk.Tests;
+namespace UnityKits.SignalRouter.Adapters.Tests;
 
 public sealed class AdvanceAndIngressTests
 {

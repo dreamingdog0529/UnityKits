@@ -1,6 +1,9 @@
 using BenchmarkDotNet.Attributes;
-using UnityKits.SignalRouter.Contracts;
-using UnityKits.SignalRouter.Kernel;
+using UnityKits.SignalRouter;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Sessions;
+using UnityKits.SignalRouter.Sessions.Comparison;
+using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Benchmarks;
 

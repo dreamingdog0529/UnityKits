@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Immutable;
 using Microsoft.Extensions.Logging.Abstractions;
-using UnityKits.SignalRouter.AdapterSdk;
-using UnityKits.SignalRouter.Codec.Recording;
-using UnityKits.SignalRouter.Contracts;
-using UnityKits.SignalRouter.Kernel;
-using UnityKits.SignalRouter.Recording;
+using UnityKits.SignalRouter;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Sessions;
+using UnityKits.SignalRouter.Sessions.Comparison;
+using UnityKits.SignalRouter.Sessions.Recording;
+using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.ReferenceAdapter
 {
@@ -36,7 +38,7 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
         public static ReferenceAdapterHost Create(Func<IExternalSideEffectExecutor, IExternalSideEffectExecutor>? decorateExecutor = null, IEvidenceCoordinator? evidence = null)
         {
             var clock = new FrameTickClock();
-            var options = new KernelOptions(clock, ReferenceWorld.RedactionKey, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, ReferenceWorld.AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, ReferenceWorld.HumanDomain) }), ReferenceWorld.RecordDomain, deterministicStateCodec: new Codec.CanonicalState.DeterministicStateCodec());
+            var options = new KernelOptions(clock, ReferenceWorld.RedactionKey, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, ReferenceWorld.AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, ReferenceWorld.HumanDomain) }), ReferenceWorld.RecordDomain, deterministicStateCodec: new DeterministicStateCodec());
             MemoryArtifactStore? store = null;
             if (evidence == null)
             {

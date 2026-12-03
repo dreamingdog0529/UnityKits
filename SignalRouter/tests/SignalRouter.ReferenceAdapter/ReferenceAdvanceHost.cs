@@ -1,5 +1,5 @@
 using System;
-using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Adapters;
 
 namespace UnityKits.SignalRouter.ReferenceAdapter
 {

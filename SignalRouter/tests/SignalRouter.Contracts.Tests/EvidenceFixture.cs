@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 
-namespace UnityKits.SignalRouter.Contracts.Tests;
+namespace UnityKits.SignalRouter.Tests;
 
 // このフィクスチャはEvidenceRulesから独立させる。テストの期待結果は仕様の文字どおりの書き写しで、本番の分類器から導かないため
 internal sealed class EvidenceFixture

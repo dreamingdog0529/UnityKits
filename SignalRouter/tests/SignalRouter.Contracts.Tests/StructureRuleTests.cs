@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 
-namespace UnityKits.SignalRouter.Contracts.Tests;
+namespace UnityKits.SignalRouter.Tests;
 
 public sealed class StructureRuleTests
 {

@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter.AdapterSdk;
-using UnityKits.SignalRouter.Codec.Recording;
-using UnityKits.SignalRouter.Comparison;
-using UnityKits.SignalRouter.Contracts;
-using UnityKits.SignalRouter.Kernel;
-using UnityKits.SignalRouter.Replay;
+using UnityKits.SignalRouter;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Sessions;
+using UnityKits.SignalRouter.Sessions.Comparison;
+using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Tck
 {
@@ -173,7 +173,7 @@ namespace UnityKits.SignalRouter.Tck
             DriveUntilIdle(harness, options);
 
             CloseRecording(harness, recording, options);
-            var reading = Codec.Recording.ArtifactReader.Read(harness.ReadArtifact(recording), ReadLimits());
+            var reading = Sessions.ArtifactReader.Read(harness.ReadArtifact(recording), ReadLimits());
             var contaminated = false;
             for (var index = 0; index < reading.Cuts.Length; index++)
             {
@@ -239,7 +239,7 @@ namespace UnityKits.SignalRouter.Tck
             Require(scan.Plan!.Stop == null, "a clean recording must plan no strict-replay stop");
 
             var traceBefore = TraceKinds(harness);
-            var report = new ReplayDriver(new Codec.CanonicalState.DeterministicStateCodec(), new ComparisonVocabulary()).Execute(scan.Plan, allowlist, harness.ReplayEnvironments, secretResolver: null, harness.RedactionKey, ReplayMode.StrictSemantic);
+            var report = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary()).Execute(scan.Plan, allowlist, harness.ReplayEnvironments, secretResolver: null, harness.RedactionKey, ReplayMode.StrictSemantic);
             Require(report.Outcome.Equals(ReplayComparisonOutcome.Equal), "the twin must replay the recording all-Equal (recording-replay.md §6); " + "answered " + report.Outcome + " detail=" + report.DetailCode);
 
             var traceAfter = TraceKinds(harness);

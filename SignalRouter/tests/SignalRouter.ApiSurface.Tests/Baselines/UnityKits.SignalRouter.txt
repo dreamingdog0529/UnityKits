@@ -1,0 +1,1991 @@
+# API surface of UnityKits.SignalRouter
+
+sealed class UnityKits.SignalRouter.Adapters.AdapterDescriptor
+  property AdapterId : System.String { public get; }
+  property Capabilities : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Adapters.CapabilityProfileSupport> { public get; }
+  property CompletionLatencies : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Adapters.CompletionLatencyBound> { public get; }
+  property FencePhase : UnityKits.SignalRouter.Adapters.FramePhase { public get; }
+  property FramePhases : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Adapters.FramePhase> { public get; }
+  property InputClassifications : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Adapters.InputClassification> { public get; }
+  property SyncExecutionBoundMilliseconds : System.Int32 { public get; }
+  property Version : UnityKits.SignalRouter.ContractVersion { public get; }
+  public ctor(System.String adapterId, UnityKits.SignalRouter.ContractVersion version, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Adapters.FramePhase> framePhases, UnityKits.SignalRouter.Adapters.FramePhase fencePhase, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Adapters.CapabilityProfileSupport> capabilities, System.Int32 syncExecutionBoundMilliseconds, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Adapters.CompletionLatencyBound> completionLatencies, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Adapters.InputClassification> inputClassifications)
+
+readonly struct UnityKits.SignalRouter.Adapters.AdvanceBudget
+  property Deadline : System.Int64 { public get; }
+  property FramePhase : UnityKits.SignalRouter.Adapters.FramePhase { public get; }
+  property LogicalNow : UnityKits.SignalRouter.Adapters.LogicalTime { public get; }
+  property MaxTurns : System.Int32 { public get; }
+  public ctor(System.Int32 maxTurns, System.Int64 deadline, UnityKits.SignalRouter.Adapters.LogicalTime logicalNow, UnityKits.SignalRouter.Adapters.FramePhase framePhase)
+
+readonly struct UnityKits.SignalRouter.Adapters.AdvanceReport
+  property AwaitingAdapterCompletion : System.Boolean { public get; }
+  property AwaitingFramePhase : UnityKits.SignalRouter.Adapters.FramePhase? { public get; }
+  property ControlQueueDepth : System.Int32 { public get; }
+  property MutationQueueDepth : System.Int32 { public get; }
+  property SourcePublicationQueueDepth : System.Int32 { public get; }
+  property TurnsExecuted : System.Int32 { public get; }
+  property WorkRemaining : System.Boolean { public get; }
+  public ctor(System.Int32 turnsExecuted, System.Boolean workRemaining, System.Int32 controlQueueDepth, System.Int32 sourcePublicationQueueDepth, System.Int32 mutationQueueDepth, System.Boolean awaitingAdapterCompletion, UnityKits.SignalRouter.Adapters.FramePhase? awaitingFramePhase)
+
+sealed class UnityKits.SignalRouter.Adapters.CapabilityProfileSupport
+  property Capability : UnityKits.SignalRouter.CapabilityRef { public get; }
+  property Profiles : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.CompletionProfileRef> { public get; }
+  public ctor(UnityKits.SignalRouter.CapabilityRef capability, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.CompletionProfileRef> profiles)
+
+readonly struct UnityKits.SignalRouter.Adapters.CompletionLatencyBound
+  implements System.IEquatable<UnityKits.SignalRouter.Adapters.CompletionLatencyBound>
+  property MaxFrames : System.Int32 { public get; }
+  property Profile : UnityKits.SignalRouter.CompletionProfileRef { public get; }
+  public ctor(UnityKits.SignalRouter.CompletionProfileRef profile, System.Int32 maxFrames)
+  public method Equals(UnityKits.SignalRouter.Adapters.CompletionLatencyBound other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.Adapters.CompletionLatencyBound left, UnityKits.SignalRouter.Adapters.CompletionLatencyBound right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Adapters.CompletionLatencyBound left, UnityKits.SignalRouter.Adapters.CompletionLatencyBound right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+
+sealed class UnityKits.SignalRouter.Adapters.ContinuationRequest
+  property Capability : UnityKits.SignalRouter.CapabilityRef { public get; }
+  property Payload : UnityKits.SignalRouter.InvocationPayload { public get; }
+  property Target : UnityKits.SignalRouter.TargetReference { public get; }
+  public ctor(UnityKits.SignalRouter.CapabilityRef capability, UnityKits.SignalRouter.TargetReference target, UnityKits.SignalRouter.InvocationPayload payload)
+
+readonly struct UnityKits.SignalRouter.Adapters.FramePhase
+  implements System.IEquatable<UnityKits.SignalRouter.Adapters.FramePhase>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.Adapters.FramePhase other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.Adapters.FramePhase left, UnityKits.SignalRouter.Adapters.FramePhase right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Adapters.FramePhase left, UnityKits.SignalRouter.Adapters.FramePhase right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  static property LateUpdate : UnityKits.SignalRouter.Adapters.FramePhase { public get; }
+  static property Update : UnityKits.SignalRouter.Adapters.FramePhase { public get; }
+
+interface UnityKits.SignalRouter.Adapters.IAdvanceHost
+  public method Attach(UnityKits.SignalRouter.Adapters.IAdvanceable kernel) : System.Void
+  public method Detach() : System.Void
+
+interface UnityKits.SignalRouter.Adapters.IAdvanceable
+  public method Advance(UnityKits.SignalRouter.Adapters.AdvanceBudget budget) : UnityKits.SignalRouter.Adapters.AdvanceReport
+
+interface UnityKits.SignalRouter.Adapters.IBootstrapRegistry
+  public method RegisterCapability(UnityKits.SignalRouter.CapabilityDescriptor descriptor) : System.Void
+  public method RegisterNode(UnityKits.SignalRouter.NodeRegistration registration) : UnityKits.SignalRouter.NodeRef
+  public method RegisterStateSource(UnityKits.SignalRouter.StateSourceRegistration registration) : System.Void
+  public method RegisterViewContract(UnityKits.SignalRouter.ViewContractDescriptor descriptor) : System.Void
+
+interface UnityKits.SignalRouter.Adapters.IExternalSideEffectExecutor
+  public method Attach(UnityKits.SignalRouter.Adapters.ISideEffectCompletionSink sink) : System.Void
+  public method Detach() : System.Void
+  public method Execute(UnityKits.SignalRouter.Adapters.SideEffectRequest request) : UnityKits.SignalRouter.Adapters.SideEffectAdoption
+  public method RequestCancel(UnityKits.SignalRouter.Adapters.SideEffectPermitToken permit) : System.Void
+
+interface UnityKits.SignalRouter.Adapters.IIngressSink
+  public method PublishSourceDocument(UnityKits.SignalRouter.Adapters.SourcePublication publication) : UnityKits.SignalRouter.Adapters.PublicationAnswer
+  public method ReportObservedExternal(UnityKits.SignalRouter.Adapters.ObservedExternalReport report) : System.Void
+  public method Submit(UnityKits.SignalRouter.Adapters.IntentSubmission submission) : System.Void
+
+interface UnityKits.SignalRouter.Adapters.IIngressSource
+  public method Attach(UnityKits.SignalRouter.Adapters.IIngressSink sink) : System.Void
+  public method Detach() : System.Void
+
+interface UnityKits.SignalRouter.Adapters.IMonotonicClock
+  property Now : System.Int64 { public get; }
+
+interface UnityKits.SignalRouter.Adapters.INodeRegistry
+  public method Register(UnityKits.SignalRouter.NodeRegistration registration, UnityKits.SignalRouter.Adapters.IRegistrationObserver? observer) : System.Void
+  public method SetCapabilityAvailability(UnityKits.SignalRouter.NodeRef node, UnityKits.SignalRouter.CapabilityRef capability, System.Boolean available, UnityKits.SignalRouter.Adapters.IRegistrationObserver? observer) : System.Void
+  public method Unregister(UnityKits.SignalRouter.NodeRef node, UnityKits.SignalRouter.Adapters.IRegistrationObserver? observer) : System.Void
+  public method UpdateAttributes(UnityKits.SignalRouter.NodeRef node, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.NodeAttribute> updates, UnityKits.SignalRouter.Adapters.IRegistrationObserver? observer) : System.Void
+
+interface UnityKits.SignalRouter.Adapters.INodeSource
+  public method Attach(UnityKits.SignalRouter.Adapters.IBootstrapRegistry bootstrap, UnityKits.SignalRouter.Adapters.INodeRegistry registry) : System.Void
+  public method Detach() : System.Void
+
+interface UnityKits.SignalRouter.Adapters.IRegistrationObserver
+  public method OnCompleted(UnityKits.SignalRouter.Adapters.RegistrationReceipt receipt) : System.Void
+
+interface UnityKits.SignalRouter.Adapters.ISideEffectCompletionSink
+  public method ReportCompletion(UnityKits.SignalRouter.Adapters.SideEffectCompletion completion) : System.Void
+  public method ReportFenceReached(UnityKits.SignalRouter.Adapters.SideEffectPermitToken permit) : System.Void
+
+interface UnityKits.SignalRouter.Adapters.ISubmissionObserver
+  public method OnAccepted(UnityKits.SignalRouter.RequestId request) : System.Void
+  public method OnRejected(UnityKits.SignalRouter.RequestId request, UnityKits.SignalRouter.OutcomeReason reason) : System.Void
+
+enum UnityKits.SignalRouter.Adapters.InputClass
+  : System.Int32
+  Managed = 0
+  Observed = 1
+
+readonly struct UnityKits.SignalRouter.Adapters.InputClassification
+  implements System.IEquatable<UnityKits.SignalRouter.Adapters.InputClassification>
+  property Classification : UnityKits.SignalRouter.Adapters.InputClass { public get; }
+  property InputClassCode : System.String { public get; }
+  public ctor(System.String inputClass, UnityKits.SignalRouter.Adapters.InputClass classification)
+  public method Equals(UnityKits.SignalRouter.Adapters.InputClassification other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.Adapters.InputClassification left, UnityKits.SignalRouter.Adapters.InputClassification right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Adapters.InputClassification left, UnityKits.SignalRouter.Adapters.InputClassification right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+
+sealed class UnityKits.SignalRouter.Adapters.IntentSubmission
+  property Capability : UnityKits.SignalRouter.CapabilityRef { public get; }
+  property Envelope : UnityKits.SignalRouter.IdentityEnvelope { public get; }
+  property Observer : UnityKits.SignalRouter.Adapters.ISubmissionObserver? { public get; }
+  property Payload : UnityKits.SignalRouter.InvocationPayload { public get; }
+  property Request : UnityKits.SignalRouter.RequestId { public get; }
+  property Target : UnityKits.SignalRouter.TargetReference { public get; }
+  public ctor(UnityKits.SignalRouter.RequestId request, UnityKits.SignalRouter.CapabilityRef capability, UnityKits.SignalRouter.TargetReference target, UnityKits.SignalRouter.InvocationPayload payload, UnityKits.SignalRouter.IdentityEnvelope envelope, UnityKits.SignalRouter.Adapters.ISubmissionObserver? observer)
+
+readonly struct UnityKits.SignalRouter.Adapters.LogicalTime
+  implements System.IComparable<UnityKits.SignalRouter.Adapters.LogicalTime>, System.IEquatable<UnityKits.SignalRouter.Adapters.LogicalTime>
+  property Value : System.Int64 { public get; }
+  public ctor(System.Int64 value)
+  public method CompareTo(UnityKits.SignalRouter.Adapters.LogicalTime other) : System.Int32
+  public method Equals(UnityKits.SignalRouter.Adapters.LogicalTime other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.Adapters.LogicalTime left, UnityKits.SignalRouter.Adapters.LogicalTime right) : System.Boolean
+  public operator op_GreaterThan(UnityKits.SignalRouter.Adapters.LogicalTime left, UnityKits.SignalRouter.Adapters.LogicalTime right) : System.Boolean
+  public operator op_GreaterThanOrEqual(UnityKits.SignalRouter.Adapters.LogicalTime left, UnityKits.SignalRouter.Adapters.LogicalTime right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Adapters.LogicalTime left, UnityKits.SignalRouter.Adapters.LogicalTime right) : System.Boolean
+  public operator op_LessThan(UnityKits.SignalRouter.Adapters.LogicalTime left, UnityKits.SignalRouter.Adapters.LogicalTime right) : System.Boolean
+  public operator op_LessThanOrEqual(UnityKits.SignalRouter.Adapters.LogicalTime left, UnityKits.SignalRouter.Adapters.LogicalTime right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.Adapters.ObservedExternalReport
+  property AuthorKey : UnityKits.SignalRouter.AuthorKey? { public get; }
+  property Node : UnityKits.SignalRouter.NodeRef? { public get; }
+  property SourceHint : System.String { public get; }
+  public ctor(System.String sourceHint, UnityKits.SignalRouter.NodeRef? node, UnityKits.SignalRouter.AuthorKey? authorKey)
+
+enum UnityKits.SignalRouter.Adapters.PublicationAnswer
+  : System.Int32
+  Accepted = 0
+  Refused = 1
+
+sealed class UnityKits.SignalRouter.Adapters.RegistrationReceipt
+  property FailureCode : System.String? { public get; }
+  property Node : UnityKits.SignalRouter.NodeRef? { public get; }
+  property Succeeded : System.Boolean { public get; }
+  public static method Failure(System.String failureCode) : UnityKits.SignalRouter.Adapters.RegistrationReceipt
+  public static method Success(UnityKits.SignalRouter.NodeRef? node) : UnityKits.SignalRouter.Adapters.RegistrationReceipt
+
+readonly struct UnityKits.SignalRouter.Adapters.SideEffectAdoption
+  implements System.IEquatable<UnityKits.SignalRouter.Adapters.SideEffectAdoption>
+  property IsAdopted : System.Boolean { public get; }
+  property RefusalCode : UnityKits.SignalRouter.OutcomeReason { public get; }
+  public method Equals(UnityKits.SignalRouter.Adapters.SideEffectAdoption other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.Adapters.SideEffectAdoption left, UnityKits.SignalRouter.Adapters.SideEffectAdoption right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Adapters.SideEffectAdoption left, UnityKits.SignalRouter.Adapters.SideEffectAdoption right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  public static method Refused(UnityKits.SignalRouter.OutcomeReason code) : UnityKits.SignalRouter.Adapters.SideEffectAdoption
+  static property Adopted : UnityKits.SignalRouter.Adapters.SideEffectAdoption { public get; }
+
+sealed class UnityKits.SignalRouter.Adapters.SideEffectCompletion
+  property Continuations : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Adapters.ContinuationRequest> { public get; }
+  property Permit : UnityKits.SignalRouter.Adapters.SideEffectPermitToken { public get; }
+  property Resolution : UnityKits.SignalRouter.Adapters.SideEffectResolution { public get; }
+  public ctor(UnityKits.SignalRouter.Adapters.SideEffectPermitToken permit, UnityKits.SignalRouter.Adapters.SideEffectResolution resolution, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Adapters.ContinuationRequest>? continuations = null)
+
+readonly struct UnityKits.SignalRouter.Adapters.SideEffectPermitToken
+  implements System.IEquatable<UnityKits.SignalRouter.Adapters.SideEffectPermitToken>
+  property Incarnation : UnityKits.SignalRouter.RuntimeIncarnationId { public get; }
+  property IsDefault : System.Boolean { public get; }
+  property Nonce : System.UInt64 { public get; }
+  property Request : UnityKits.SignalRouter.RequestId { public get; }
+  public ctor(UnityKits.SignalRouter.RequestId request, UnityKits.SignalRouter.RuntimeIncarnationId incarnation, System.UInt64 nonce)
+  public method Equals(UnityKits.SignalRouter.Adapters.SideEffectPermitToken other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.Adapters.SideEffectPermitToken left, UnityKits.SignalRouter.Adapters.SideEffectPermitToken right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Adapters.SideEffectPermitToken left, UnityKits.SignalRouter.Adapters.SideEffectPermitToken right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.Adapters.SideEffectRequest
+  property Invocation : UnityKits.SignalRouter.CapabilityInvocation { public get; }
+  property Payload : UnityKits.SignalRouter.InvocationPayload { public get; }
+  property Permit : UnityKits.SignalRouter.Adapters.SideEffectPermitToken { public get; }
+  property Profile : UnityKits.SignalRouter.CompletionProfileRef { public get; }
+  property Target : UnityKits.SignalRouter.NodeRef { public get; }
+  public ctor(UnityKits.SignalRouter.CapabilityInvocation invocation, UnityKits.SignalRouter.InvocationPayload payload, UnityKits.SignalRouter.NodeRef target, UnityKits.SignalRouter.Adapters.SideEffectPermitToken permit, UnityKits.SignalRouter.CompletionProfileRef profile)
+
+sealed class UnityKits.SignalRouter.Adapters.SideEffectResolution
+  property CancellationDisposition : System.String { public get; }
+  property CancellationPhase : UnityKits.SignalRouter.CancellationPhase { public get; }
+  property CompletionEvidence : UnityKits.SignalRouter.CompletionEvidence { public get; }
+  property FaultCode : UnityKits.SignalRouter.OutcomeReason { public get; }
+  property Kind : UnityKits.SignalRouter.Adapters.SideEffectResolutionKind { public get; }
+  public static method Cancelled(UnityKits.SignalRouter.CancellationPhase phase, System.String disposition) : UnityKits.SignalRouter.Adapters.SideEffectResolution
+  public static method Faulted(UnityKits.SignalRouter.OutcomeReason code) : UnityKits.SignalRouter.Adapters.SideEffectResolution
+  public static method Succeeded(UnityKits.SignalRouter.CompletionEvidence evidence) : UnityKits.SignalRouter.Adapters.SideEffectResolution
+
+enum UnityKits.SignalRouter.Adapters.SideEffectResolutionKind
+  : System.Int32
+  Cancelled = 2
+  Faulted = 1
+  Succeeded = 0
+
+sealed class UnityKits.SignalRouter.Adapters.SourcePublication
+  property Causation : UnityKits.SignalRouter.EventCausation { public get; }
+  property Document : UnityKits.SignalRouter.SourceDocument { public get; }
+  property Source : UnityKits.SignalRouter.StateSourceKey { public get; }
+  public ctor(UnityKits.SignalRouter.StateSourceKey source, UnityKits.SignalRouter.SourceDocument document, UnityKits.SignalRouter.EventCausation causation)
+
+sealed class UnityKits.SignalRouter.AdmissionEvidence
+  property Arguments : UnityKits.SignalRouter.RecordedArguments { public get; }
+  property Envelope : UnityKits.SignalRouter.IdentityEnvelope { public get; }
+  property Fingerprint : UnityKits.SignalRouter.SemanticFingerprint { public get; }
+  property Invocation : UnityKits.SignalRouter.CapabilityInvocation { public get; }
+  property Order : UnityKits.SignalRouter.LogicalOrder { public get; }
+  property Request : UnityKits.SignalRouter.RequestId { public get; }
+  property ResolvedTarget : UnityKits.SignalRouter.ResolvedTarget { public get; }
+  public ctor(UnityKits.SignalRouter.RequestId request, UnityKits.SignalRouter.LogicalOrder order, UnityKits.SignalRouter.SemanticFingerprint fingerprint, UnityKits.SignalRouter.CapabilityInvocation invocation, UnityKits.SignalRouter.RecordedArguments arguments, UnityKits.SignalRouter.ResolvedTarget resolvedTarget, UnityKits.SignalRouter.IdentityEnvelope envelope)
+
+readonly struct UnityKits.SignalRouter.ArgumentDigest
+  implements System.IEquatable<UnityKits.SignalRouter.ArgumentDigest>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.ArgumentDigest other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.ArgumentDigest left, UnityKits.SignalRouter.ArgumentDigest right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.ArgumentDigest left, UnityKits.SignalRouter.ArgumentDigest right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.ArgumentField
+  implements System.IEquatable<UnityKits.SignalRouter.ArgumentField>
+  property Name : System.String { public get; }
+  property Required : System.Boolean { public get; }
+  property Sensitivity : UnityKits.SignalRouter.Sensitivity { public get; }
+  property Type : UnityKits.SignalRouter.Predicates.FieldType { public get; }
+  public ctor(System.String name, UnityKits.SignalRouter.Predicates.FieldType type, System.Boolean required, UnityKits.SignalRouter.Sensitivity sensitivity)
+  public method Equals(UnityKits.SignalRouter.ArgumentField other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.ArgumentField left, UnityKits.SignalRouter.ArgumentField right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.ArgumentField left, UnityKits.SignalRouter.ArgumentField right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+
+sealed class UnityKits.SignalRouter.ArgumentSchema
+  property Fields : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.ArgumentField> { public get; }
+  public ctor(System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.ArgumentField> fields)
+  public method TryGetField(System.String name, out UnityKits.SignalRouter.ArgumentField field) : System.Boolean
+  static property Empty : UnityKits.SignalRouter.ArgumentSchema { public get; }
+
+sealed class UnityKits.SignalRouter.AssertionBatch
+  property DiagnosticOnly : System.Boolean { public get; }
+  property Observer : UnityKits.SignalRouter.IAssertionObserver { public get; }
+  property Predicates : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.PredicateAssertion> { public get; }
+  property Principal : UnityKits.SignalRouter.Principal { public get; }
+  public ctor(System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.PredicateAssertion> predicates, UnityKits.SignalRouter.Principal principal, UnityKits.SignalRouter.IAssertionObserver observer)
+  public ctor(System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.PredicateAssertion> predicates, UnityKits.SignalRouter.Principal principal, UnityKits.SignalRouter.IAssertionObserver observer, System.Boolean diagnosticOnly)
+
+sealed class UnityKits.SignalRouter.AssertionEvidence
+  property Clauses : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.ClauseEvaluation> { public get; }
+  property Domain : UnityKits.SignalRouter.SecurityDomainId { public get; }
+  property Operands : UnityKits.SignalRouter.ArgumentDigest { public get; }
+  property Outcome : UnityKits.SignalRouter.PredicateEvaluationOutcome { public get; }
+  property Predicate : UnityKits.SignalRouter.RecordedPredicateRef { public get; }
+  property Snapshot : UnityKits.SignalRouter.RecordMaterialization { public get; }
+  property StateSourceTableVersion : System.Int32 { public get; }
+  public ctor(UnityKits.SignalRouter.RecordedPredicateRef predicate, UnityKits.SignalRouter.ArgumentDigest operands, UnityKits.SignalRouter.SecurityDomainId domain, System.Int32 stateSourceTableVersion, UnityKits.SignalRouter.RecordMaterialization snapshot, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.ClauseEvaluation> clauses, UnityKits.SignalRouter.PredicateEvaluationOutcome outcome)
+
+readonly struct UnityKits.SignalRouter.AuthorKey
+  implements System.IEquatable<UnityKits.SignalRouter.AuthorKey>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.AuthorKey other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.AuthorKey left, UnityKits.SignalRouter.AuthorKey right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.AuthorKey left, UnityKits.SignalRouter.AuthorKey right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.BarrierAnswer
+  property Readiness : UnityKits.SignalRouter.EvidenceReadiness { public get; }
+  property RequestedClose : UnityKits.SignalRouter.OutcomeReason? { public get; }
+  public static method Continue(UnityKits.SignalRouter.EvidenceReadiness readiness) : UnityKits.SignalRouter.BarrierAnswer
+  public static method RequestClose(UnityKits.SignalRouter.EvidenceReadiness readiness, UnityKits.SignalRouter.OutcomeReason reason) : UnityKits.SignalRouter.BarrierAnswer
+
+sealed class UnityKits.SignalRouter.BarrierEvidence
+  property ContaminatedRequests : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.RequestId> { public get; }
+  property RevisionAtDetection : UnityKits.SignalRouter.SourceRevision { public get; }
+  property SourceHint : System.String { public get; }
+  public ctor(UnityKits.SignalRouter.SourceRevision revisionAtDetection, System.String sourceHint, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.RequestId> contaminatedRequests)
+
+sealed class UnityKits.SignalRouter.CancellationEvidence
+  implements System.IEquatable<UnityKits.SignalRouter.CancellationEvidence>
+  property Disposition : System.String { public get; }
+  property EffectPermitted : System.Boolean { public get; }
+  property EffectStarted : System.Boolean { public get; }
+  property ObservedOrder : UnityKits.SignalRouter.LogicalOrder { public get; }
+  property Phase : UnityKits.SignalRouter.CancellationPhase { public get; }
+  property RequestedOrder : UnityKits.SignalRouter.LogicalOrder { public get; }
+  public ctor(UnityKits.SignalRouter.LogicalOrder requestedOrder, UnityKits.SignalRouter.LogicalOrder observedOrder, UnityKits.SignalRouter.CancellationPhase phase, System.String disposition, System.Boolean effectPermitted, System.Boolean effectStarted)
+  public method Equals(UnityKits.SignalRouter.CancellationEvidence? other) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+enum UnityKits.SignalRouter.CancellationPhase
+  : System.Int32
+  AfterEffect = 2
+  BeforeEffect = 0
+  DuringEffect = 1
+
+sealed class UnityKits.SignalRouter.CanonicalInvocation
+  property Arguments : UnityKits.SignalRouter.ArgumentDigest { public get; }
+  property Fingerprint : UnityKits.SignalRouter.SemanticFingerprint { public get; }
+  public ctor(UnityKits.SignalRouter.SemanticFingerprint fingerprint, UnityKits.SignalRouter.ArgumentDigest arguments)
+
+sealed class UnityKits.SignalRouter.CanonicalStateFormatException
+  : System.Exception
+  implements System.Runtime.Serialization.ISerializable
+  property Code : System.String { public get; }
+  property Offset : System.Int32 { public get; }
+  public ctor(System.String code, System.Int32 offset, System.String message)
+
+sealed class UnityKits.SignalRouter.CanonicalStateResult
+  property Id : UnityKits.SignalRouter.ContentId { public get; }
+  property Length : System.Int32 { public get; }
+  public ctor(UnityKits.SignalRouter.ContentId id, System.Byte[] canonicalPayload)
+  public method CopyPayload() : System.Byte[]
+
+readonly struct UnityKits.SignalRouter.CapabilityDeclaration
+  implements System.IEquatable<UnityKits.SignalRouter.CapabilityDeclaration>
+  property Capability : UnityKits.SignalRouter.CapabilityRef { public get; }
+  property InitiallyAvailable : System.Boolean { public get; }
+  public ctor(UnityKits.SignalRouter.CapabilityRef capability, System.Boolean initiallyAvailable)
+  public method Equals(UnityKits.SignalRouter.CapabilityDeclaration other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.CapabilityDeclaration left, UnityKits.SignalRouter.CapabilityDeclaration right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.CapabilityDeclaration left, UnityKits.SignalRouter.CapabilityDeclaration right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+
+sealed class UnityKits.SignalRouter.CapabilityDescriptor
+  property Arguments : UnityKits.SignalRouter.ArgumentSchema { public get; }
+  property Capability : UnityKits.SignalRouter.CapabilityRef { public get; }
+  property CompletionProfile : UnityKits.SignalRouter.CompletionProfileRef { public get; }
+  property Postcondition : UnityKits.SignalRouter.Predicates.PredicateDefinition? { public get; }
+  property Precondition : UnityKits.SignalRouter.Predicates.PredicateDefinition? { public get; }
+  public ctor(UnityKits.SignalRouter.CapabilityRef capability, UnityKits.SignalRouter.ArgumentSchema arguments, UnityKits.SignalRouter.Predicates.PredicateDefinition? precondition, UnityKits.SignalRouter.CompletionProfileRef completionProfile, UnityKits.SignalRouter.Predicates.PredicateDefinition? postcondition = null)
+
+readonly struct UnityKits.SignalRouter.CapabilityId
+  implements System.IEquatable<UnityKits.SignalRouter.CapabilityId>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.CapabilityId other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.CapabilityId left, UnityKits.SignalRouter.CapabilityId right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.CapabilityId left, UnityKits.SignalRouter.CapabilityId right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.CapabilityInvocation
+  implements System.IEquatable<UnityKits.SignalRouter.CapabilityInvocation>
+  property Arguments : UnityKits.SignalRouter.ArgumentDigest { public get; }
+  property Capability : UnityKits.SignalRouter.CapabilityRef { public get; }
+  property Target : UnityKits.SignalRouter.TargetReference { public get; }
+  public ctor(UnityKits.SignalRouter.CapabilityRef capability, UnityKits.SignalRouter.TargetReference target, UnityKits.SignalRouter.ArgumentDigest arguments)
+  public method Equals(UnityKits.SignalRouter.CapabilityInvocation? other) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.CapabilityRef
+  implements System.IEquatable<UnityKits.SignalRouter.CapabilityRef>
+  property Id : UnityKits.SignalRouter.CapabilityId { public get; }
+  property IsDefault : System.Boolean { public get; }
+  property Version : UnityKits.SignalRouter.ContractVersion { public get; }
+  public ctor(UnityKits.SignalRouter.CapabilityId id, UnityKits.SignalRouter.ContractVersion version)
+  public method Equals(UnityKits.SignalRouter.CapabilityRef other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.CapabilityRef left, UnityKits.SignalRouter.CapabilityRef right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.CapabilityRef left, UnityKits.SignalRouter.CapabilityRef right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.Causality
+  implements System.IEquatable<UnityKits.SignalRouter.Causality>
+  property Continuation : UnityKits.SignalRouter.ContinuationLink? { public get; }
+  property ExternalTriggerHint : System.String? { public get; }
+  property Kind : UnityKits.SignalRouter.CausalityKind { public get; }
+  public method Equals(UnityKits.SignalRouter.Causality? other) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  public static method OfContinuation(UnityKits.SignalRouter.ContinuationLink link) : UnityKits.SignalRouter.Causality
+  public static method OfExternalTrigger(System.String? hint) : UnityKits.SignalRouter.Causality
+  public static method Root() : UnityKits.SignalRouter.Causality
+
+enum UnityKits.SignalRouter.CausalityKind
+  : System.Int32
+  Continuation = 1
+  ExternalTrigger = 2
+  Root = 0
+
+sealed class UnityKits.SignalRouter.CloseEvidence
+  property FinalSnapshot : UnityKits.SignalRouter.RecordMaterialization { public get; }
+  property Reason : UnityKits.SignalRouter.RecordingCloseReason { public get; }
+  property Recording : UnityKits.SignalRouter.OperationId { public get; }
+  public ctor(UnityKits.SignalRouter.OperationId recording, UnityKits.SignalRouter.RecordingCloseReason reason, UnityKits.SignalRouter.RecordMaterialization finalSnapshot)
+
+readonly struct UnityKits.SignalRouter.CompletionBinding
+  implements System.IEquatable<UnityKits.SignalRouter.CompletionBinding>
+  property Capability : UnityKits.SignalRouter.CapabilityRef { public get; }
+  property Profile : UnityKits.SignalRouter.CompletionProfileRef { public get; }
+  public ctor(UnityKits.SignalRouter.CapabilityRef capability, UnityKits.SignalRouter.CompletionProfileRef profile)
+  public method Equals(UnityKits.SignalRouter.CompletionBinding other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.CompletionBinding left, UnityKits.SignalRouter.CompletionBinding right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.CompletionBinding left, UnityKits.SignalRouter.CompletionBinding right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.CompletionEvidence
+  implements System.IEquatable<UnityKits.SignalRouter.CompletionEvidence>
+  property Kind : UnityKits.SignalRouter.CompletionEvidenceKind { public get; }
+  property PayloadDigest : UnityKits.SignalRouter.DigestValue { public get; }
+  property Profile : UnityKits.SignalRouter.CompletionProfileRef { public get; }
+  public ctor(UnityKits.SignalRouter.CompletionProfileRef profile, UnityKits.SignalRouter.CompletionEvidenceKind kind, UnityKits.SignalRouter.DigestValue payloadDigest)
+  public method Equals(UnityKits.SignalRouter.CompletionEvidence? other) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.CompletionEvidenceKind
+  implements System.IEquatable<UnityKits.SignalRouter.CompletionEvidenceKind>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.CompletionEvidenceKind other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.CompletionEvidenceKind left, UnityKits.SignalRouter.CompletionEvidenceKind right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.CompletionEvidenceKind left, UnityKits.SignalRouter.CompletionEvidenceKind right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  static property AdapterAcknowledged : UnityKits.SignalRouter.CompletionEvidenceKind { public get; }
+  static property Applied : UnityKits.SignalRouter.CompletionEvidenceKind { public get; }
+  static property FrameCommitted : UnityKits.SignalRouter.CompletionEvidenceKind { public get; }
+  static property PostconditionSatisfied : UnityKits.SignalRouter.CompletionEvidenceKind { public get; }
+
+readonly struct UnityKits.SignalRouter.CompletionProfileId
+  implements System.IEquatable<UnityKits.SignalRouter.CompletionProfileId>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.CompletionProfileId other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.CompletionProfileId left, UnityKits.SignalRouter.CompletionProfileId right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.CompletionProfileId left, UnityKits.SignalRouter.CompletionProfileId right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.CompletionProfileRef
+  implements System.IEquatable<UnityKits.SignalRouter.CompletionProfileRef>
+  property Id : UnityKits.SignalRouter.CompletionProfileId { public get; }
+  property IsDefault : System.Boolean { public get; }
+  property Version : UnityKits.SignalRouter.ContractVersion { public get; }
+  public ctor(UnityKits.SignalRouter.CompletionProfileId id, UnityKits.SignalRouter.ContractVersion version)
+  public method Equals(UnityKits.SignalRouter.CompletionProfileRef other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.CompletionProfileRef left, UnityKits.SignalRouter.CompletionProfileRef right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.CompletionProfileRef left, UnityKits.SignalRouter.CompletionProfileRef right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.ContentId
+  implements System.IEquatable<UnityKits.SignalRouter.ContentId>
+  property CanonicalRepresentationVersion : System.Int32 { public get; }
+  property Digest : UnityKits.SignalRouter.DigestValue { public get; }
+  property DigestAlgorithmId : System.String { public get; }
+  property IsDefault : System.Boolean { public get; }
+  public ctor(System.String digestAlgorithmId, System.Int32 canonicalRepresentationVersion, UnityKits.SignalRouter.DigestValue digest)
+  public method Equals(UnityKits.SignalRouter.ContentId other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.ContentId left, UnityKits.SignalRouter.ContentId right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.ContentId left, UnityKits.SignalRouter.ContentId right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.ContinuationCommitment
+  implements System.IEquatable<UnityKits.SignalRouter.ContinuationCommitment>
+  property Fingerprint : UnityKits.SignalRouter.SemanticFingerprint { public get; }
+  property Ordinal : System.Int32 { public get; }
+  public ctor(System.Int32 ordinal, UnityKits.SignalRouter.SemanticFingerprint fingerprint)
+  public method Equals(UnityKits.SignalRouter.ContinuationCommitment other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.ContinuationCommitment left, UnityKits.SignalRouter.ContinuationCommitment right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.ContinuationCommitment left, UnityKits.SignalRouter.ContinuationCommitment right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.ContinuationLink
+  implements System.IEquatable<UnityKits.SignalRouter.ContinuationLink>
+  property ContinuationOrdinal : System.Int32 { public get; }
+  property Fingerprint : UnityKits.SignalRouter.SemanticFingerprint { public get; }
+  property IsDefault : System.Boolean { public get; }
+  property ParentRequestId : UnityKits.SignalRouter.RequestId { public get; }
+  public ctor(UnityKits.SignalRouter.RequestId parentRequestId, System.Int32 continuationOrdinal, UnityKits.SignalRouter.SemanticFingerprint fingerprint)
+  public method Equals(UnityKits.SignalRouter.ContinuationLink other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.ContinuationLink left, UnityKits.SignalRouter.ContinuationLink right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.ContinuationLink left, UnityKits.SignalRouter.ContinuationLink right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+static class UnityKits.SignalRouter.ContractGrammar
+  public const field MaxCodeLength : System.Int32 = 128
+  public const field MaxIdentifierLength : System.Int32 = 1024
+  public static method CombineHashes(System.Int32 first, System.Int32 second) : System.Int32
+  public static method ValidateCode(System.String value, System.String parameterName) : System.String
+  public static method ValidateIdentifier(System.String value, System.String parameterName) : System.String
+  public static method ValidateScalarText(System.String value, System.String parameterName) : System.String
+
+readonly struct UnityKits.SignalRouter.ContractVersion
+  implements System.IComparable<UnityKits.SignalRouter.ContractVersion>, System.IEquatable<UnityKits.SignalRouter.ContractVersion>
+  property Major : System.Int32 { public get; }
+  property Minor : System.Int32 { public get; }
+  public ctor(System.Int32 major, System.Int32 minor)
+  public method CompareTo(UnityKits.SignalRouter.ContractVersion other) : System.Int32
+  public method Equals(UnityKits.SignalRouter.ContractVersion other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.ContractVersion left, UnityKits.SignalRouter.ContractVersion right) : System.Boolean
+  public operator op_GreaterThan(UnityKits.SignalRouter.ContractVersion left, UnityKits.SignalRouter.ContractVersion right) : System.Boolean
+  public operator op_GreaterThanOrEqual(UnityKits.SignalRouter.ContractVersion left, UnityKits.SignalRouter.ContractVersion right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.ContractVersion left, UnityKits.SignalRouter.ContractVersion right) : System.Boolean
+  public operator op_LessThan(UnityKits.SignalRouter.ContractVersion left, UnityKits.SignalRouter.ContractVersion right) : System.Boolean
+  public operator op_LessThanOrEqual(UnityKits.SignalRouter.ContractVersion left, UnityKits.SignalRouter.ContractVersion right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.CoverageEntry
+  implements System.IEquatable<UnityKits.SignalRouter.CoverageEntry>
+  property IsDefault : System.Boolean { public get; }
+  property Reason : UnityKits.SignalRouter.Predicates.CoverageReason { public get; }
+  property Region : UnityKits.SignalRouter.Predicates.FieldPath { public get; }
+  public ctor(UnityKits.SignalRouter.Predicates.FieldPath region, UnityKits.SignalRouter.Predicates.CoverageReason reason)
+  public method Equals(UnityKits.SignalRouter.CoverageEntry other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.CoverageEntry left, UnityKits.SignalRouter.CoverageEntry right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.CoverageEntry left, UnityKits.SignalRouter.CoverageEntry right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.CoverageMap
+  implements System.IEquatable<UnityKits.SignalRouter.CoverageMap>
+  property Entries : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.CoverageEntry> { public get; }
+  property IsFull : System.Boolean { public get; }
+  property RootTruncated : System.Boolean { public get; }
+  public method Equals(UnityKits.SignalRouter.CoverageMap? other) : System.Boolean
+  public method IsFullUnder(UnityKits.SignalRouter.Predicates.FieldPath regionPrefix) : System.Boolean
+  public method TryGetReason(UnityKits.SignalRouter.Predicates.FieldPath path, out UnityKits.SignalRouter.Predicates.CoverageReason reason) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  public static method From(System.Collections.Generic.IReadOnlyList<UnityKits.SignalRouter.CoverageEntry> entries, System.Int32 maxEntries, System.Boolean rootTruncated = false) : UnityKits.SignalRouter.CoverageMap
+  static property Full : UnityKits.SignalRouter.CoverageMap { public get; }
+
+sealed class UnityKits.SignalRouter.DeterministicStateCodec
+  implements UnityKits.SignalRouter.IDeterministicStateCodec
+  public const field AlgorithmId : System.String = "sha256"
+  public const field RepresentationVersion : System.Int32 = 1
+  public ctor()
+  public method Decode(System.Byte[] canonicalPayload, UnityKits.SignalRouter.RuntimeIncarnationId incarnation, UnityKits.SignalRouter.SourceRevision revision) : UnityKits.SignalRouter.ObservationMaterialization
+  public method Encode(UnityKits.SignalRouter.ObservationMaterialization materialization) : UnityKits.SignalRouter.CanonicalStateResult
+  public static method Verify(UnityKits.SignalRouter.ContentId id, System.Byte[] canonicalPayload) : System.Boolean
+
+readonly struct UnityKits.SignalRouter.DigestValue
+  implements System.IEquatable<UnityKits.SignalRouter.DigestValue>
+  property IsDefault : System.Boolean { public get; }
+  property Length : System.Int32 { public get; }
+  public method Equals(UnityKits.SignalRouter.DigestValue other) : System.Boolean
+  public method ToArray() : System.Byte[]
+  public operator op_Equality(UnityKits.SignalRouter.DigestValue left, UnityKits.SignalRouter.DigestValue right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.DigestValue left, UnityKits.SignalRouter.DigestValue right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  public static method From(System.Byte[] bytes) : UnityKits.SignalRouter.DigestValue
+
+readonly struct UnityKits.SignalRouter.EventCausation
+  implements System.IEquatable<UnityKits.SignalRouter.EventCausation>
+  property ExternalHint : System.String { public get; }
+  property Kind : UnityKits.SignalRouter.EventCausationKind { public get; }
+  property Request : UnityKits.SignalRouter.RequestId { public get; }
+  public method Equals(UnityKits.SignalRouter.EventCausation other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.EventCausation left, UnityKits.SignalRouter.EventCausation right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.EventCausation left, UnityKits.SignalRouter.EventCausation right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  public static method OfExternal(System.String hint) : UnityKits.SignalRouter.EventCausation
+  public static method OfRequest(UnityKits.SignalRouter.RequestId request) : UnityKits.SignalRouter.EventCausation
+  static property None : UnityKits.SignalRouter.EventCausation { public get; }
+
+enum UnityKits.SignalRouter.EventCausationKind
+  : System.Int32
+  External = 2
+  None = 0
+  Request = 1
+
+readonly struct UnityKits.SignalRouter.EventKind
+  implements System.IEquatable<UnityKits.SignalRouter.EventKind>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.EventKind other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.EventKind left, UnityKits.SignalRouter.EventKind right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.EventKind left, UnityKits.SignalRouter.EventKind right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  static property Admitted : UnityKits.SignalRouter.EventKind { public get; }
+  static property AssertionEvaluated : UnityKits.SignalRouter.EventKind { public get; }
+  static property ContaminationObserved : UnityKits.SignalRouter.EventKind { public get; }
+  static property EffectFenceReached : UnityKits.SignalRouter.EventKind { public get; }
+  static property EffectPermitted : UnityKits.SignalRouter.EventKind { public get; }
+  static property HumanIntentBlocked : UnityKits.SignalRouter.EventKind { public get; }
+  static property IncarnationLifecycle : UnityKits.SignalRouter.EventKind { public get; }
+  static property PredicateArmed : UnityKits.SignalRouter.EventKind { public get; }
+  static property PredicateResolved : UnityKits.SignalRouter.EventKind { public get; }
+  static property SourcePublicationAdopted : UnityKits.SignalRouter.EventKind { public get; }
+  static property StateTransition : UnityKits.SignalRouter.EventKind { public get; }
+  static property TerminalCommitted : UnityKits.SignalRouter.EventKind { public get; }
+  static property TraceGap : UnityKits.SignalRouter.EventKind { public get; }
+
+enum UnityKits.SignalRouter.EvidenceReadiness
+  : System.Int32
+  Fault = 2
+  Pending = 1
+  Ready = 0
+
+readonly struct UnityKits.SignalRouter.EvidenceSequence
+  implements System.IComparable<UnityKits.SignalRouter.EvidenceSequence>, System.IEquatable<UnityKits.SignalRouter.EvidenceSequence>
+  property Value : System.UInt64 { public get; }
+  public ctor(System.UInt64 value)
+  public method CompareTo(UnityKits.SignalRouter.EvidenceSequence other) : System.Int32
+  public method Equals(UnityKits.SignalRouter.EvidenceSequence other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.EvidenceSequence left, UnityKits.SignalRouter.EvidenceSequence right) : System.Boolean
+  public operator op_GreaterThan(UnityKits.SignalRouter.EvidenceSequence left, UnityKits.SignalRouter.EvidenceSequence right) : System.Boolean
+  public operator op_GreaterThanOrEqual(UnityKits.SignalRouter.EvidenceSequence left, UnityKits.SignalRouter.EvidenceSequence right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.EvidenceSequence left, UnityKits.SignalRouter.EvidenceSequence right) : System.Boolean
+  public operator op_LessThan(UnityKits.SignalRouter.EvidenceSequence left, UnityKits.SignalRouter.EvidenceSequence right) : System.Boolean
+  public operator op_LessThanOrEqual(UnityKits.SignalRouter.EvidenceSequence left, UnityKits.SignalRouter.EvidenceSequence right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.ExposurePolicy
+  property VisibleTo : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.SecurityDomainId> { public get; }
+  public ctor(System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.SecurityDomainId> visibleTo)
+  public method IsVisibleTo(UnityKits.SignalRouter.SecurityDomainId domain) : System.Boolean
+  static property Hidden : UnityKits.SignalRouter.ExposurePolicy { public get; }
+
+interface UnityKits.SignalRouter.IAssertionObserver
+  public method OnEvaluated(System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.PredicateEvaluationResult> results) : System.Void
+
+interface UnityKits.SignalRouter.IDeterministicStateCodec
+  public method Encode(UnityKits.SignalRouter.ObservationMaterialization materialization) : UnityKits.SignalRouter.CanonicalStateResult
+
+interface UnityKits.SignalRouter.IEvidenceCoordinator
+  public method CommitTerminalEvidence(UnityKits.SignalRouter.TerminalEvidence evidence) : UnityKits.SignalRouter.EvidenceReadiness
+  public method PrepareAdmissionEvidence(UnityKits.SignalRouter.AdmissionEvidence evidence) : UnityKits.SignalRouter.EvidenceReadiness
+  public method PrepareEffectPermit(UnityKits.SignalRouter.PermitEvidence evidence) : UnityKits.SignalRouter.EvidenceReadiness
+
+interface UnityKits.SignalRouter.IKernelControl
+  public method AcquireExclusiveControl(UnityKits.SignalRouter.SecurityDomainId holder) : System.Void
+  public method ArmWait(UnityKits.SignalRouter.RecordedPredicateRef predicate, UnityKits.SignalRouter.Predicates.PredicateDefinition definition, UnityKits.SignalRouter.Principal principal, System.Int64 timeoutAtLogicalTime, UnityKits.SignalRouter.IWaitObserver observer) : UnityKits.SignalRouter.OperationId
+  public method CancelWait(UnityKits.SignalRouter.OperationId operation) : System.Void
+  public method EvaluateAssertions(UnityKits.SignalRouter.AssertionBatch batch) : System.Void
+  public method ReleaseExclusiveControl() : System.Void
+  public method ReleaseSnapshot(UnityKits.SignalRouter.OperationId operation) : System.Void
+  public method RequestCancel(UnityKits.SignalRouter.RequestId request) : System.Void
+  public method RequestSnapshot(UnityKits.SignalRouter.ViewContractRef view, UnityKits.SignalRouter.Principal principal, System.String scope, UnityKits.SignalRouter.ISnapshotObserver observer) : UnityKits.SignalRouter.OperationId
+  public method TearDownIncarnation() : System.Void
+
+interface UnityKits.SignalRouter.IKernelQueries
+  public method Query(UnityKits.SignalRouter.RequestId request, UnityKits.SignalRouter.Principal principal) : UnityKits.SignalRouter.QueryAnswer
+
+interface UnityKits.SignalRouter.IRecordObservationServices
+  property CanAddress : System.Boolean { public get; }
+  property RecordViewIsRevisionPure : System.Boolean { public get; }
+  public method ReleaseLease(UnityKits.SignalRouter.ContentId id, UnityKits.SignalRouter.OperationId recording) : System.Void
+  public method ReleaseRecording(UnityKits.SignalRouter.OperationId recording) : System.Void
+  public method SnapshotCatalog(System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.RecordedPredicateRef> recordedPredicates) : UnityKits.SignalRouter.RecordingCatalog
+  public method TryGetAfterMaterialization(UnityKits.SignalRouter.RequestId request, out UnityKits.SignalRouter.RecordMaterialization? materialization) : System.Boolean
+  public method TryLease(UnityKits.SignalRouter.RecordMaterialization materialization, UnityKits.SignalRouter.OperationId recording) : UnityKits.SignalRouter.LeaseAnswer
+  public method TryMaterializeView(UnityKits.SignalRouter.ViewContractRef view, System.String scope, UnityKits.SignalRouter.SourceRevision? expectedBasis, out UnityKits.SignalRouter.RecordMaterialization? materialization, out System.Boolean basisMismatch) : System.Boolean
+
+interface UnityKits.SignalRouter.IRecordingControl
+  public method CloseRecording(UnityKits.SignalRouter.OperationId recording, UnityKits.SignalRouter.IRecordingObserver observer) : System.Void
+  public method OpenRecording(UnityKits.SignalRouter.RecordingOpenRequest request, UnityKits.SignalRouter.IRecordingObserver observer) : UnityKits.SignalRouter.OperationId
+
+interface UnityKits.SignalRouter.IRecordingCoordinator
+  implements UnityKits.SignalRouter.IEvidenceCoordinator
+  property AdmissionPolicy : UnityKits.SignalRouter.RecordingAdmissionPolicy { public get; }
+  property CloseRequested : UnityKits.SignalRouter.OutcomeReason? { public get; }
+  public method Bind(UnityKits.SignalRouter.IRecordObservationServices services) : System.Void
+  public method CommitAssertionEvidence(UnityKits.SignalRouter.AssertionEvidence evidence) : UnityKits.SignalRouter.EvidenceReadiness
+  public method CommitCloseEvidence(UnityKits.SignalRouter.CloseEvidence evidence) : UnityKits.SignalRouter.EvidenceReadiness
+  public method CommitExternalMutation(UnityKits.SignalRouter.BarrierEvidence evidence) : UnityKits.SignalRouter.BarrierAnswer
+  public method CommitWaitArmed(UnityKits.SignalRouter.WaitArmedEvidence evidence) : UnityKits.SignalRouter.EvidenceReadiness
+  public method CommitWaitResolved(UnityKits.SignalRouter.WaitResolvedEvidence evidence) : UnityKits.SignalRouter.EvidenceReadiness
+  public method NotifyTeardown() : System.Void
+  public method OfferWaitPoll(UnityKits.SignalRouter.WaitPollEvidence evidence) : System.Void
+  public method PrepareOpenEvidence(UnityKits.SignalRouter.OpenEvidence evidence) : UnityKits.SignalRouter.EvidenceReadiness
+
+interface UnityKits.SignalRouter.IRecordingObserver
+  public method OnClosed(UnityKits.SignalRouter.OperationId recording, UnityKits.SignalRouter.RecordingCloseReason reason) : System.Void
+  public method OnFailed(UnityKits.SignalRouter.OperationId recording, System.String reasonCode) : System.Void
+  public method OnOpenRefused(UnityKits.SignalRouter.OperationId recording, System.String reasonCode) : System.Void
+  public method OnOpened(UnityKits.SignalRouter.OperationId recording) : System.Void
+
+interface UnityKits.SignalRouter.ISampledSourceReader
+  public method Read() : UnityKits.SignalRouter.SampledDocument?
+
+interface UnityKits.SignalRouter.ISnapshotObserver
+  public method OnPinned(UnityKits.SignalRouter.OperationId operation, UnityKits.SignalRouter.PinnedSnapshot snapshot) : System.Void
+  public method OnRefused(UnityKits.SignalRouter.OperationId operation, System.String reasonCode) : System.Void
+
+interface UnityKits.SignalRouter.IWaitObserver
+  public method OnResolved(UnityKits.SignalRouter.OperationId operation, UnityKits.SignalRouter.PredicateResolution resolution) : System.Void
+
+sealed class UnityKits.SignalRouter.IdentityEnvelope
+  implements System.IEquatable<UnityKits.SignalRouter.IdentityEnvelope>
+  property Causality : UnityKits.SignalRouter.Causality { public get; }
+  property Ingress : UnityKits.SignalRouter.IngressPath { public get; }
+  property Principal : UnityKits.SignalRouter.Principal { public get; }
+  property Provenance : UnityKits.SignalRouter.Provenance { public get; }
+  public ctor(UnityKits.SignalRouter.Principal principal, UnityKits.SignalRouter.IngressPath ingress, UnityKits.SignalRouter.Provenance provenance, UnityKits.SignalRouter.Causality causality)
+  public method Equals(UnityKits.SignalRouter.IdentityEnvelope? other) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+
+readonly struct UnityKits.SignalRouter.IngressPath
+  implements System.IEquatable<UnityKits.SignalRouter.IngressPath>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.IngressPath other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.IngressPath left, UnityKits.SignalRouter.IngressPath right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.IngressPath left, UnityKits.SignalRouter.IngressPath right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  static property Accessibility : UnityKits.SignalRouter.IngressPath { public get; }
+  static property InProcessApi : UnityKits.SignalRouter.IngressPath { public get; }
+  static property PhysicalInput : UnityKits.SignalRouter.IngressPath { public get; }
+  static property Replay : UnityKits.SignalRouter.IngressPath { public get; }
+
+sealed class UnityKits.SignalRouter.InteractionClassification
+  implements System.IEquatable<UnityKits.SignalRouter.InteractionClassification>
+  property Contaminated : System.Boolean { public get; }
+  property EvidenceIncomplete : System.Boolean { public get; }
+  property ReaderOutcome : UnityKits.SignalRouter.InteractionOutcome { public get; }
+  property RequestId : UnityKits.SignalRouter.RequestId { public get; }
+  property Shape : UnityKits.SignalRouter.InteractionShape { public get; }
+  property StrictReplayStopsBeforeEffect : System.Boolean { public get; }
+  public ctor(UnityKits.SignalRouter.RequestId requestId, UnityKits.SignalRouter.InteractionShape shape, UnityKits.SignalRouter.InteractionOutcome readerOutcome, System.Boolean evidenceIncomplete, System.Boolean contaminated, System.Boolean strictReplayStopsBeforeEffect)
+  public method Equals(UnityKits.SignalRouter.InteractionClassification? other) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+enum UnityKits.SignalRouter.InteractionOutcome
+  : System.Int32
+  Cancelled = 3
+  Faulted = 2
+  OutcomeUnknown = 4
+  Rejected = 1
+  Succeeded = 0
+
+enum UnityKits.SignalRouter.InteractionShape
+  : System.Int32
+  AdmittedOnly = 2
+  PermittedWithoutTerminal = 3
+  TerminalWithEffect = 1
+  TerminalWithoutEffect = 0
+
+static class UnityKits.SignalRouter.InvocationCanonicalizer
+  public static method Canonicalize(UnityKits.SignalRouter.CapabilityRef contract, UnityKits.SignalRouter.ResolvedTarget target, UnityKits.SignalRouter.InvocationPayload payload, UnityKits.SignalRouter.ArgumentSchema schema, System.Byte[] redactionKey) : UnityKits.SignalRouter.CanonicalInvocation
+  public static method DigestOf(UnityKits.SignalRouter.RecordedArguments recorded) : UnityKits.SignalRouter.ArgumentDigest
+  public static method Project(UnityKits.SignalRouter.CapabilityRef contract, UnityKits.SignalRouter.InvocationPayload payload, UnityKits.SignalRouter.ArgumentSchema schema, System.Byte[] redactionKey) : UnityKits.SignalRouter.RecordedArguments
+  public static method SensitiveValueDigest(System.Byte[] redactionKey, UnityKits.SignalRouter.Predicates.FieldValue value) : UnityKits.SignalRouter.ArgumentDigest
+
+sealed class UnityKits.SignalRouter.InvocationPayload
+  property Fields : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.NamedField> { public get; }
+  public ctor(System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.NamedField> fields)
+  public method TryGetValue(System.String name, out UnityKits.SignalRouter.Predicates.FieldValue value) : System.Boolean
+  static property Empty : UnityKits.SignalRouter.InvocationPayload { public get; }
+
+sealed class UnityKits.SignalRouter.KernelFaultException
+  : System.Exception
+  implements System.Runtime.Serialization.ISerializable
+  public ctor(System.String message)
+
+sealed class UnityKits.SignalRouter.KernelOptions
+  property DeterministicStateCodec : UnityKits.SignalRouter.IDeterministicStateCodec? { public get; }
+  property MonotonicClock : UnityKits.SignalRouter.Adapters.IMonotonicClock { public get; }
+  property RecordDomain : UnityKits.SignalRouter.SecurityDomainId { public get; }
+  public ctor(UnityKits.SignalRouter.Adapters.IMonotonicClock monotonicClock, System.Byte[] redactionKey, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.PrincipalDomainBinding> principalDomains, UnityKits.SignalRouter.SecurityDomainId recordDomain, UnityKits.SignalRouter.IDeterministicStateCodec? deterministicStateCodec = null)
+  public method TryResolveDomain(UnityKits.SignalRouter.Principal principal, out UnityKits.SignalRouter.SecurityDomainId domain) : System.Boolean
+
+sealed class UnityKits.SignalRouter.KernelRuntime
+  implements UnityKits.SignalRouter.Adapters.IAdvanceable
+  property Bootstrap : UnityKits.SignalRouter.Adapters.IBootstrapRegistry { public get; }
+  property Completions : UnityKits.SignalRouter.Adapters.ISideEffectCompletionSink { public get; }
+  property Control : UnityKits.SignalRouter.IKernelControl { public get; }
+  property Incarnation : UnityKits.SignalRouter.RuntimeIncarnationId { public get; }
+  property Ingress : UnityKits.SignalRouter.Adapters.IIngressSink { public get; }
+  property Queries : UnityKits.SignalRouter.IKernelQueries { public get; }
+  property RecordObservation : UnityKits.SignalRouter.IRecordObservationServices { public get; }
+  property Recording : UnityKits.SignalRouter.IRecordingControl { public get; }
+  property Registry : UnityKits.SignalRouter.Adapters.INodeRegistry { public get; }
+  property Timeline : UnityKits.SignalRouter.TimelineIndex { public get; }
+  property Trace : UnityKits.SignalRouter.KernelTraceRing { public get; }
+  public ctor(UnityKits.SignalRouter.RuntimeIncarnationId incarnation, UnityKits.SignalRouter.KernelOptions options, Microsoft.Extensions.Logging.ILogger<UnityKits.SignalRouter.KernelRuntime> logger, UnityKits.SignalRouter.IEvidenceCoordinator? evidenceCoordinator = null)
+  public method Advance(UnityKits.SignalRouter.Adapters.AdvanceBudget budget) : UnityKits.SignalRouter.Adapters.AdvanceReport
+  public method Start(UnityKits.SignalRouter.Adapters.IExternalSideEffectExecutor externalSideEffectExecutor) : System.Void
+
+sealed class UnityKits.SignalRouter.KernelTraceRing
+  property TotalDropped : System.Int64 { public get; }
+  public ctor(System.Int32 capacity, System.Int32 byteCapacity)
+  public method Emit(UnityKits.SignalRouter.SemanticEvent semanticEvent) : System.Void
+  public method Snapshot() : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.SemanticEvent>
+
+enum UnityKits.SignalRouter.LeaseAnswer
+  : System.Int32
+  OverBlobBound = 2
+  OverBudget = 1
+  Retained = 0
+  Unaddressable = 3
+
+readonly struct UnityKits.SignalRouter.LogicalOrder
+  implements System.IComparable<UnityKits.SignalRouter.LogicalOrder>, System.IEquatable<UnityKits.SignalRouter.LogicalOrder>
+  property Value : System.UInt64 { public get; }
+  public ctor(System.UInt64 value)
+  public method CompareTo(UnityKits.SignalRouter.LogicalOrder other) : System.Int32
+  public method Equals(UnityKits.SignalRouter.LogicalOrder other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.LogicalOrder left, UnityKits.SignalRouter.LogicalOrder right) : System.Boolean
+  public operator op_GreaterThan(UnityKits.SignalRouter.LogicalOrder left, UnityKits.SignalRouter.LogicalOrder right) : System.Boolean
+  public operator op_GreaterThanOrEqual(UnityKits.SignalRouter.LogicalOrder left, UnityKits.SignalRouter.LogicalOrder right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.LogicalOrder left, UnityKits.SignalRouter.LogicalOrder right) : System.Boolean
+  public operator op_LessThan(UnityKits.SignalRouter.LogicalOrder left, UnityKits.SignalRouter.LogicalOrder right) : System.Boolean
+  public operator op_LessThanOrEqual(UnityKits.SignalRouter.LogicalOrder left, UnityKits.SignalRouter.LogicalOrder right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.MaterializationLookup
+  implements UnityKits.SignalRouter.Predicates.IObservationLookup
+  property Basis : UnityKits.SignalRouter.ObservationBasis { public get; }
+  public ctor(UnityKits.SignalRouter.ObservationMaterialization materialization)
+  public method CountCollection(UnityKits.SignalRouter.Predicates.FieldPath path) : UnityKits.SignalRouter.Predicates.CollectionCountLookup
+  public method Lookup(UnityKits.SignalRouter.Predicates.FieldPath path) : UnityKits.SignalRouter.Predicates.FieldLookup
+
+sealed class UnityKits.SignalRouter.MaterializedAttribute
+  implements System.IEquatable<UnityKits.SignalRouter.MaterializedAttribute>
+  property Name : System.String { public get; }
+  property Redacted : System.Boolean { public get; }
+  property Value : UnityKits.SignalRouter.Predicates.FieldValue { public get; }
+  public ctor(System.String name, UnityKits.SignalRouter.Predicates.FieldValue value, System.Boolean redacted)
+  public method Equals(UnityKits.SignalRouter.MaterializedAttribute? other) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+
+sealed class UnityKits.SignalRouter.MaterializedCapability
+  implements System.IEquatable<UnityKits.SignalRouter.MaterializedCapability>
+  property Available : System.Boolean { public get; }
+  property Capability : UnityKits.SignalRouter.CapabilityRef { public get; }
+  public ctor(UnityKits.SignalRouter.CapabilityRef capability, System.Boolean available)
+  public method Equals(UnityKits.SignalRouter.MaterializedCapability? other) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public static method CompareCanonical(UnityKits.SignalRouter.MaterializedCapability left, UnityKits.SignalRouter.MaterializedCapability right) : System.Int32
+
+sealed class UnityKits.SignalRouter.MaterializedNode
+  implements System.IEquatable<UnityKits.SignalRouter.MaterializedNode>
+  property Attributes : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.MaterializedAttribute> { public get; }
+  property Capabilities : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.MaterializedCapability> { public get; }
+  property Key : UnityKits.SignalRouter.AuthorKey { public get; }
+  property Parent : UnityKits.SignalRouter.AuthorKey? { public get; }
+  property Role : UnityKits.SignalRouter.NodeRole { public get; }
+  property VisibleChildCount : System.Int32 { public get; }
+  public ctor(UnityKits.SignalRouter.AuthorKey key, UnityKits.SignalRouter.NodeRole role, UnityKits.SignalRouter.AuthorKey? parent, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.MaterializedAttribute> attributes, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.MaterializedCapability> capabilities, System.Int32 visibleChildCount)
+  public method Equals(UnityKits.SignalRouter.MaterializedNode? other) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+
+sealed class UnityKits.SignalRouter.MaterializedSource
+  implements System.IEquatable<UnityKits.SignalRouter.MaterializedSource>
+  property Contract : UnityKits.SignalRouter.StateSourceContractRef { public get; }
+  property Fields : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.NamedField> { public get; }
+  property Key : UnityKits.SignalRouter.StateSourceKey { public get; }
+  property Omission : UnityKits.SignalRouter.Predicates.CoverageReason? { public get; }
+  property RedactedFieldNames : System.Collections.Immutable.ImmutableArray<System.String> { public get; }
+  public ctor(UnityKits.SignalRouter.StateSourceKey key, UnityKits.SignalRouter.StateSourceContractRef contract, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.NamedField> fields, System.Collections.Immutable.ImmutableArray<System.String> redactedFieldNames, UnityKits.SignalRouter.Predicates.CoverageReason? omission)
+  public method Equals(UnityKits.SignalRouter.MaterializedSource? other) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+
+sealed class UnityKits.SignalRouter.NoOpEvidenceCoordinator
+  implements UnityKits.SignalRouter.IEvidenceCoordinator
+  public method CommitTerminalEvidence(UnityKits.SignalRouter.TerminalEvidence evidence) : UnityKits.SignalRouter.EvidenceReadiness
+  public method PrepareAdmissionEvidence(UnityKits.SignalRouter.AdmissionEvidence evidence) : UnityKits.SignalRouter.EvidenceReadiness
+  public method PrepareEffectPermit(UnityKits.SignalRouter.PermitEvidence evidence) : UnityKits.SignalRouter.EvidenceReadiness
+  static property Instance : UnityKits.SignalRouter.NoOpEvidenceCoordinator { public get; }
+
+readonly struct UnityKits.SignalRouter.NodeAttribute
+  implements System.IEquatable<UnityKits.SignalRouter.NodeAttribute>
+  property Name : System.String { public get; }
+  property Sensitivity : UnityKits.SignalRouter.Sensitivity { public get; }
+  property Value : UnityKits.SignalRouter.Predicates.FieldValue { public get; }
+  public ctor(System.String name, UnityKits.SignalRouter.Predicates.FieldValue value, UnityKits.SignalRouter.Sensitivity sensitivity)
+  public method Equals(UnityKits.SignalRouter.NodeAttribute other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.NodeAttribute left, UnityKits.SignalRouter.NodeAttribute right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.NodeAttribute left, UnityKits.SignalRouter.NodeAttribute right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+
+readonly struct UnityKits.SignalRouter.NodeRef
+  implements System.IEquatable<UnityKits.SignalRouter.NodeRef>
+  property Incarnation : UnityKits.SignalRouter.RuntimeIncarnationId { public get; }
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.UInt64 { public get; }
+  public ctor(UnityKits.SignalRouter.RuntimeIncarnationId incarnation, System.UInt64 value)
+  public method Equals(UnityKits.SignalRouter.NodeRef other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.NodeRef left, UnityKits.SignalRouter.NodeRef right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.NodeRef left, UnityKits.SignalRouter.NodeRef right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.NodeRegistration
+  property Attributes : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.NodeAttribute> { public get; }
+  property AuthorKey : UnityKits.SignalRouter.AuthorKey? { public get; }
+  property Capabilities : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.CapabilityDeclaration> { public get; }
+  property Exposure : UnityKits.SignalRouter.ExposurePolicy { public get; }
+  property Parent : UnityKits.SignalRouter.AuthorKey? { public get; }
+  property Role : UnityKits.SignalRouter.NodeRole { public get; }
+  public ctor(UnityKits.SignalRouter.AuthorKey? authorKey, UnityKits.SignalRouter.NodeRole role, UnityKits.SignalRouter.AuthorKey? parent, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.NodeAttribute> attributes, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.CapabilityDeclaration> capabilities, UnityKits.SignalRouter.ExposurePolicy exposure)
+
+readonly struct UnityKits.SignalRouter.NodeRole
+  implements System.IEquatable<UnityKits.SignalRouter.NodeRole>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.NodeRole other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.NodeRole left, UnityKits.SignalRouter.NodeRole right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.NodeRole left, UnityKits.SignalRouter.NodeRole right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  static property Button : UnityKits.SignalRouter.NodeRole { public get; }
+  static property Container : UnityKits.SignalRouter.NodeRole { public get; }
+  static property List : UnityKits.SignalRouter.NodeRole { public get; }
+  static property ListItem : UnityKits.SignalRouter.NodeRole { public get; }
+  static property Textbox : UnityKits.SignalRouter.NodeRole { public get; }
+
+sealed class UnityKits.SignalRouter.ObservationBasis
+  implements System.IEquatable<UnityKits.SignalRouter.ObservationBasis>
+  property Domain : UnityKits.SignalRouter.SecurityDomainId { public get; }
+  property Incarnation : UnityKits.SignalRouter.RuntimeIncarnationId { public get; }
+  property Revision : UnityKits.SignalRouter.SourceRevision { public get; }
+  property Scope : System.String { public get; }
+  property View : UnityKits.SignalRouter.ViewContractRef { public get; }
+  public ctor(UnityKits.SignalRouter.RuntimeIncarnationId incarnation, UnityKits.SignalRouter.SourceRevision revision, UnityKits.SignalRouter.ViewContractRef view, UnityKits.SignalRouter.SecurityDomainId domain, System.String scope)
+  public method Equals(UnityKits.SignalRouter.ObservationBasis? other) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.ObservationMaterialization
+  property Basis : UnityKits.SignalRouter.ObservationBasis { public get; }
+  property Coverage : UnityKits.SignalRouter.CoverageMap { public get; }
+  property Nodes : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.MaterializedNode> { public get; }
+  property Sources : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.MaterializedSource> { public get; }
+  public ctor(UnityKits.SignalRouter.ObservationBasis basis, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.MaterializedNode> nodes, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.MaterializedSource> sources, UnityKits.SignalRouter.CoverageMap coverage)
+
+sealed class UnityKits.SignalRouter.ObservationSnapshot
+  implements System.IEquatable<UnityKits.SignalRouter.ObservationSnapshot>
+  property Basis : UnityKits.SignalRouter.ObservationBasis { public get; }
+  property ContentId : UnityKits.SignalRouter.ContentId { public get; }
+  property Coverage : UnityKits.SignalRouter.CoverageMap { public get; }
+  property IsAddressed : System.Boolean { public get; }
+  public ctor(UnityKits.SignalRouter.ObservationBasis basis, UnityKits.SignalRouter.ContentId contentId, UnityKits.SignalRouter.CoverageMap coverage)
+  public method Equals(UnityKits.SignalRouter.ObservationSnapshot? other) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.OpenEvidence
+  property BaseSnapshot : UnityKits.SignalRouter.RecordMaterialization { public get; }
+  property Catalog : UnityKits.SignalRouter.RecordingCatalog { public get; }
+  property Incarnation : UnityKits.SignalRouter.RuntimeIncarnationId { public get; }
+  property Profile : UnityKits.SignalRouter.ReplayComparisonProfileRef { public get; }
+  property RecordView : UnityKits.SignalRouter.ViewContractRef { public get; }
+  property Recording : UnityKits.SignalRouter.OperationId { public get; }
+  property RedactionPolicy : UnityKits.SignalRouter.RedactionPolicyId { public get; }
+  property Scope : System.String { public get; }
+  public ctor(UnityKits.SignalRouter.OperationId recording, UnityKits.SignalRouter.ReplayComparisonProfileRef profile, UnityKits.SignalRouter.ViewContractRef recordView, System.String scope, UnityKits.SignalRouter.RedactionPolicyId redactionPolicy, UnityKits.SignalRouter.RecordingCatalog catalog, UnityKits.SignalRouter.RecordMaterialization baseSnapshot, UnityKits.SignalRouter.RuntimeIncarnationId incarnation)
+
+readonly struct UnityKits.SignalRouter.OperationId
+  implements System.IEquatable<UnityKits.SignalRouter.OperationId>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.OperationId other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.OperationId left, UnityKits.SignalRouter.OperationId right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.OperationId left, UnityKits.SignalRouter.OperationId right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.OutcomeReason
+  implements System.IEquatable<UnityKits.SignalRouter.OutcomeReason>
+  property IsCanonical : System.Boolean { public get; }
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.OutcomeReason other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.OutcomeReason left, UnityKits.SignalRouter.OutcomeReason right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.OutcomeReason left, UnityKits.SignalRouter.OutcomeReason right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  static property CancellationTiming : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property CapabilityUnavailable : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property CapacityExhausted : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property CompletionPostconditionNotSatisfied : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property Contamination : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property ContractChanged : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property EvidenceUnavailable : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property ExternalMutation : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property IncarnationChanged : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property IncarnationMismatch : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property Incoverage : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property MissingMigration : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property OutOfScope : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property PreconditionFailed : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property PredicateFault : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property Redacted : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property ReentrantDispatch : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property RequestIdConflict : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property SinkFault : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property SizeLimit : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property SourceUnavailable : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property Stale : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property TargetNotFound : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property TemporalPredicate : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property UnkeyedTarget : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property UnknownMandatoryExtension : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property UnsupportedContract : UnityKits.SignalRouter.OutcomeReason { public get; }
+  static property UnsupportedProfileVersion : UnityKits.SignalRouter.OutcomeReason { public get; }
+
+sealed class UnityKits.SignalRouter.PermitEvidence
+  property Order : UnityKits.SignalRouter.LogicalOrder { public get; }
+  property Request : UnityKits.SignalRouter.RequestId { public get; }
+  property Watermark : UnityKits.SignalRouter.SourceRevision { public get; }
+  public ctor(UnityKits.SignalRouter.RequestId request, UnityKits.SignalRouter.LogicalOrder order, UnityKits.SignalRouter.SourceRevision watermark)
+
+sealed class UnityKits.SignalRouter.PinnedSnapshot
+  property Lookup : UnityKits.SignalRouter.Predicates.IObservationLookup { public get; }
+  property Materialization : UnityKits.SignalRouter.ObservationMaterialization { public get; }
+  property Snapshot : UnityKits.SignalRouter.ObservationSnapshot { public get; }
+  public ctor(UnityKits.SignalRouter.ObservationSnapshot snapshot, UnityKits.SignalRouter.ObservationMaterialization materialization)
+
+enum UnityKits.SignalRouter.PostconditionResult
+  : System.Int32
+  False = 1
+  Satisfied = 0
+  TimedOut = 2
+  Unknown = 3
+
+sealed class UnityKits.SignalRouter.PredicateAssertion
+  property Definition : UnityKits.SignalRouter.Predicates.PredicateDefinition { public get; }
+  property Predicate : UnityKits.SignalRouter.RecordedPredicateRef { public get; }
+  public ctor(UnityKits.SignalRouter.RecordedPredicateRef predicate, UnityKits.SignalRouter.Predicates.PredicateDefinition definition)
+
+enum UnityKits.SignalRouter.PredicateEvaluationKind
+  : System.Int32
+  False = 1
+  Satisfied = 0
+  Unevaluable = 2
+
+readonly struct UnityKits.SignalRouter.PredicateEvaluationOutcome
+  implements System.IEquatable<UnityKits.SignalRouter.PredicateEvaluationOutcome>
+  property Kind : UnityKits.SignalRouter.PredicateEvaluationKind { public get; }
+  property Reason : UnityKits.SignalRouter.OutcomeReason { public get; }
+  public method Equals(UnityKits.SignalRouter.PredicateEvaluationOutcome other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.PredicateEvaluationOutcome left, UnityKits.SignalRouter.PredicateEvaluationOutcome right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.PredicateEvaluationOutcome left, UnityKits.SignalRouter.PredicateEvaluationOutcome right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  public static method Unevaluable(UnityKits.SignalRouter.OutcomeReason reason) : UnityKits.SignalRouter.PredicateEvaluationOutcome
+  static property False : UnityKits.SignalRouter.PredicateEvaluationOutcome { public get; }
+  static property Satisfied : UnityKits.SignalRouter.PredicateEvaluationOutcome { public get; }
+
+enum UnityKits.SignalRouter.PredicateResolution
+  : System.Int32
+  Cancelled = 2
+  Faulted = 3
+  Satisfied = 0
+  TimedOut = 1
+  Unknown = 4
+
+sealed class UnityKits.SignalRouter.Predicates.BooleanExpression
+  : UnityKits.SignalRouter.Predicates.PredicateExpression
+  override property Depth : System.Int32 { public get; }
+  override property NodeCount : System.Int32 { public get; }
+  property Operands : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.PredicateExpression> { public get; }
+  property Operator : UnityKits.SignalRouter.Predicates.BooleanOperator { public get; }
+  public ctor(UnityKits.SignalRouter.Predicates.BooleanOperator operator, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.PredicateExpression> operands)
+
+enum UnityKits.SignalRouter.Predicates.BooleanOperator
+  : System.Int32
+  And = 0
+  Or = 1
+
+readonly struct UnityKits.SignalRouter.Predicates.ClauseEvaluation
+  implements System.IEquatable<UnityKits.SignalRouter.Predicates.ClauseEvaluation>
+  property Actual : System.String { public get; }
+  property ClauseId : System.String { public get; }
+  property Expected : System.String { public get; }
+  public ctor(System.String clauseId, System.String expected, System.String actual)
+  public method Equals(UnityKits.SignalRouter.Predicates.ClauseEvaluation other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.Predicates.ClauseEvaluation left, UnityKits.SignalRouter.Predicates.ClauseEvaluation right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Predicates.ClauseEvaluation left, UnityKits.SignalRouter.Predicates.ClauseEvaluation right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.Predicates.ClauseId
+  implements System.IEquatable<UnityKits.SignalRouter.Predicates.ClauseId>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.Predicates.ClauseId other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.Predicates.ClauseId left, UnityKits.SignalRouter.Predicates.ClauseId right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Predicates.ClauseId left, UnityKits.SignalRouter.Predicates.ClauseId right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.Predicates.CollectionCountLookup
+  implements System.IEquatable<UnityKits.SignalRouter.Predicates.CollectionCountLookup>
+  property Count : System.Int32 { public get; }
+  property IncompleteReason : UnityKits.SignalRouter.Predicates.CoverageReason { public get; }
+  property Kind : UnityKits.SignalRouter.Predicates.FieldLookupKind { public get; }
+  public method Equals(UnityKits.SignalRouter.Predicates.CollectionCountLookup other) : System.Boolean
+  public method ToUnevaluable() : UnityKits.SignalRouter.OutcomeReason
+  public operator op_Equality(UnityKits.SignalRouter.Predicates.CollectionCountLookup left, UnityKits.SignalRouter.Predicates.CollectionCountLookup right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Predicates.CollectionCountLookup left, UnityKits.SignalRouter.Predicates.CollectionCountLookup right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public static method Incomplete(UnityKits.SignalRouter.Predicates.CoverageReason reason) : UnityKits.SignalRouter.Predicates.CollectionCountLookup
+  public static method Present(System.Int32 count) : UnityKits.SignalRouter.Predicates.CollectionCountLookup
+  static property Absent : UnityKits.SignalRouter.Predicates.CollectionCountLookup { public get; }
+  static property OutOfScope : UnityKits.SignalRouter.Predicates.CollectionCountLookup { public get; }
+  static property Redacted : UnityKits.SignalRouter.Predicates.CollectionCountLookup { public get; }
+
+sealed class UnityKits.SignalRouter.Predicates.ComparisonExpression
+  : UnityKits.SignalRouter.Predicates.PredicateExpression
+  override property Depth : System.Int32 { public get; }
+  override property NodeCount : System.Int32 { public get; }
+  property Operand : UnityKits.SignalRouter.Predicates.PredicateOperand { public get; }
+  property Operator : UnityKits.SignalRouter.Predicates.ComparisonOperator { public get; }
+  property Path : UnityKits.SignalRouter.Predicates.FieldPath { public get; }
+  public ctor(UnityKits.SignalRouter.Predicates.FieldPath path, UnityKits.SignalRouter.Predicates.ComparisonOperator operator, UnityKits.SignalRouter.Predicates.PredicateOperand operand)
+
+enum UnityKits.SignalRouter.Predicates.ComparisonOperator
+  : System.Int32
+  Eq = 0
+  Ge = 5
+  Gt = 4
+  Le = 3
+  Lt = 2
+  Ne = 1
+
+sealed class UnityKits.SignalRouter.Predicates.CountExpression
+  : UnityKits.SignalRouter.Predicates.PredicateExpression
+  override property Depth : System.Int32 { public get; }
+  override property NodeCount : System.Int32 { public get; }
+  property Operand : System.Int64 { public get; }
+  property Operator : UnityKits.SignalRouter.Predicates.ComparisonOperator { public get; }
+  property Path : UnityKits.SignalRouter.Predicates.FieldPath { public get; }
+  public ctor(UnityKits.SignalRouter.Predicates.FieldPath path, UnityKits.SignalRouter.Predicates.ComparisonOperator operator, System.Int64 operand)
+
+enum UnityKits.SignalRouter.Predicates.CoverageReason
+  : System.Int32
+  BudgetTruncated = 3
+  OutOfScope = 2
+  Redacted = 1
+  SourceUnavailable = 4
+  Stale = 5
+  UnsupportedContract = 6
+  Virtualized = 0
+
+static class UnityKits.SignalRouter.Predicates.CoverageReasons
+  public static method ToUnevaluable(UnityKits.SignalRouter.Predicates.CoverageReason reason) : UnityKits.SignalRouter.OutcomeReason
+
+static class UnityKits.SignalRouter.Predicates.DeterministicPredicateEvaluator
+  public static method Evaluate(UnityKits.SignalRouter.Predicates.PredicateDefinition definition, UnityKits.SignalRouter.Predicates.IObservationLookup lookup, UnityKits.SignalRouter.Predicates.PredicateStructuralBounds bounds) : UnityKits.SignalRouter.Predicates.PredicateEvaluationResult
+  static property EvaluationBudgetExceeded : UnityKits.SignalRouter.OutcomeReason { public get; }
+
+sealed class UnityKits.SignalRouter.Predicates.ExistsExpression
+  : UnityKits.SignalRouter.Predicates.PredicateExpression
+  override property Depth : System.Int32 { public get; }
+  override property NodeCount : System.Int32 { public get; }
+  property Path : UnityKits.SignalRouter.Predicates.FieldPath { public get; }
+  public ctor(UnityKits.SignalRouter.Predicates.FieldPath path)
+
+readonly struct UnityKits.SignalRouter.Predicates.FieldLookup
+  implements System.IEquatable<UnityKits.SignalRouter.Predicates.FieldLookup>
+  property IncompleteReason : UnityKits.SignalRouter.Predicates.CoverageReason { public get; }
+  property Kind : UnityKits.SignalRouter.Predicates.FieldLookupKind { public get; }
+  property Value : UnityKits.SignalRouter.Predicates.FieldValue { public get; }
+  public method Equals(UnityKits.SignalRouter.Predicates.FieldLookup other) : System.Boolean
+  public method ToUnevaluable() : UnityKits.SignalRouter.OutcomeReason
+  public operator op_Equality(UnityKits.SignalRouter.Predicates.FieldLookup left, UnityKits.SignalRouter.Predicates.FieldLookup right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Predicates.FieldLookup left, UnityKits.SignalRouter.Predicates.FieldLookup right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  public static method Incomplete(UnityKits.SignalRouter.Predicates.CoverageReason reason) : UnityKits.SignalRouter.Predicates.FieldLookup
+  public static method Present(UnityKits.SignalRouter.Predicates.FieldValue value) : UnityKits.SignalRouter.Predicates.FieldLookup
+  static property Absent : UnityKits.SignalRouter.Predicates.FieldLookup { public get; }
+  static property OutOfScope : UnityKits.SignalRouter.Predicates.FieldLookup { public get; }
+  static property Redacted : UnityKits.SignalRouter.Predicates.FieldLookup { public get; }
+
+enum UnityKits.SignalRouter.Predicates.FieldLookupKind
+  : System.Int32
+  Absent = 1
+  Incomplete = 4
+  OutOfScope = 3
+  Present = 0
+  Redacted = 2
+
+readonly struct UnityKits.SignalRouter.Predicates.FieldPath
+  implements System.IEquatable<UnityKits.SignalRouter.Predicates.FieldPath>
+  property IsDefault : System.Boolean { public get; }
+  property SegmentCount : System.Int32 { public get; }
+  property Segments : UnityKits.SignalRouter.Predicates.FieldPath+SegmentEnumerable { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.Predicates.FieldPath other) : System.Boolean
+  public method IsSegmentPrefixOf(UnityKits.SignalRouter.Predicates.FieldPath path) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.Predicates.FieldPath left, UnityKits.SignalRouter.Predicates.FieldPath right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Predicates.FieldPath left, UnityKits.SignalRouter.Predicates.FieldPath right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+ref readonly struct UnityKits.SignalRouter.Predicates.FieldPath+SegmentEnumerable
+  public method GetEnumerator() : UnityKits.SignalRouter.Predicates.FieldPath+SegmentEnumerator
+
+ref struct UnityKits.SignalRouter.Predicates.FieldPath+SegmentEnumerator
+  property Current : System.ReadOnlySpan<System.Char> { public get; }
+  public method MoveNext() : System.Boolean
+
+readonly struct UnityKits.SignalRouter.Predicates.FieldSchema
+  implements System.IEquatable<UnityKits.SignalRouter.Predicates.FieldSchema>
+  property Path : UnityKits.SignalRouter.Predicates.FieldPath { public get; }
+  property Type : UnityKits.SignalRouter.Predicates.FieldType { public get; }
+  public ctor(UnityKits.SignalRouter.Predicates.FieldPath path, UnityKits.SignalRouter.Predicates.FieldType type)
+  public method Equals(UnityKits.SignalRouter.Predicates.FieldSchema other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.Predicates.FieldSchema left, UnityKits.SignalRouter.Predicates.FieldSchema right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Predicates.FieldSchema left, UnityKits.SignalRouter.Predicates.FieldSchema right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.Predicates.FieldSchemaTable
+  property Fields : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.FieldSchema> { public get; }
+  public ctor(System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.FieldSchema> fields)
+  public method TryGetType(UnityKits.SignalRouter.Predicates.FieldPath path, out UnityKits.SignalRouter.Predicates.FieldType type) : System.Boolean
+
+enum UnityKits.SignalRouter.Predicates.FieldType
+  : System.Int32
+  Boolean = 2
+  Float = 3
+  Integer = 1
+  KeyedCollection = 4
+  String = 0
+
+readonly struct UnityKits.SignalRouter.Predicates.FieldValue
+  implements System.IEquatable<UnityKits.SignalRouter.Predicates.FieldValue>
+  property AsBoolean : System.Boolean { public get; }
+  property AsFloat : System.Double { public get; }
+  property AsInteger : System.Int64 { public get; }
+  property AsString : System.String { public get; }
+  property IsDefault : System.Boolean { public get; }
+  property Kind : UnityKits.SignalRouter.Predicates.FieldValueKind { public get; }
+  public method Equals(UnityKits.SignalRouter.Predicates.FieldValue other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.Predicates.FieldValue left, UnityKits.SignalRouter.Predicates.FieldValue right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Predicates.FieldValue left, UnityKits.SignalRouter.Predicates.FieldValue right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  public static method Of(System.Boolean value) : UnityKits.SignalRouter.Predicates.FieldValue
+  public static method Of(System.Double value) : UnityKits.SignalRouter.Predicates.FieldValue
+  public static method Of(System.Int64 value) : UnityKits.SignalRouter.Predicates.FieldValue
+  public static method Of(System.String value) : UnityKits.SignalRouter.Predicates.FieldValue
+  static property Null : UnityKits.SignalRouter.Predicates.FieldValue { public get; }
+
+enum UnityKits.SignalRouter.Predicates.FieldValueKind
+  : System.Int32
+  Boolean = 2
+  Float = 3
+  Integer = 1
+  Null = 4
+  String = 0
+
+interface UnityKits.SignalRouter.Predicates.IObservationLookup
+  property Basis : UnityKits.SignalRouter.ObservationBasis { public get; }
+  public method CountCollection(UnityKits.SignalRouter.Predicates.FieldPath path) : UnityKits.SignalRouter.Predicates.CollectionCountLookup
+  public method Lookup(UnityKits.SignalRouter.Predicates.FieldPath path) : UnityKits.SignalRouter.Predicates.FieldLookup
+
+readonly struct UnityKits.SignalRouter.Predicates.NamedField
+  implements System.IEquatable<UnityKits.SignalRouter.Predicates.NamedField>
+  property IsDefault : System.Boolean { public get; }
+  property Name : System.String { public get; }
+  property Value : UnityKits.SignalRouter.Predicates.FieldValue { public get; }
+  public ctor(System.String name, UnityKits.SignalRouter.Predicates.FieldValue value)
+  public method Equals(UnityKits.SignalRouter.Predicates.NamedField other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.Predicates.NamedField left, UnityKits.SignalRouter.Predicates.NamedField right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Predicates.NamedField left, UnityKits.SignalRouter.Predicates.NamedField right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.Predicates.NotExpression
+  : UnityKits.SignalRouter.Predicates.PredicateExpression
+  override property Depth : System.Int32 { public get; }
+  override property NodeCount : System.Int32 { public get; }
+  property Operand : UnityKits.SignalRouter.Predicates.PredicateExpression { public get; }
+  public ctor(UnityKits.SignalRouter.Predicates.PredicateExpression operand)
+
+static class UnityKits.SignalRouter.Predicates.PredicateCanonicalizer
+  public static method DigestOf(UnityKits.SignalRouter.Predicates.PredicateDefinition definition) : UnityKits.SignalRouter.ArgumentDigest
+  public static method FingerprintOf(UnityKits.SignalRouter.RecordedPredicateRef predicate, UnityKits.SignalRouter.ArgumentDigest operands) : UnityKits.SignalRouter.SemanticFingerprint
+
+sealed class UnityKits.SignalRouter.Predicates.PredicateClause
+  property Expression : UnityKits.SignalRouter.Predicates.PredicateExpression { public get; }
+  property Id : UnityKits.SignalRouter.Predicates.ClauseId { public get; }
+  public ctor(UnityKits.SignalRouter.Predicates.ClauseId id, UnityKits.SignalRouter.Predicates.PredicateExpression expression)
+
+sealed class UnityKits.SignalRouter.Predicates.PredicateDefinition
+  property Clauses : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.PredicateClause> { public get; }
+  property Depth : System.Int32 { public get; }
+  property NodeCount : System.Int32 { public get; }
+  public ctor(System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.PredicateClause> clauses)
+
+sealed class UnityKits.SignalRouter.Predicates.PredicateEvaluationResult
+  property Clauses : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.ClauseEvaluation> { public get; }
+  property Outcome : UnityKits.SignalRouter.PredicateEvaluationOutcome { public get; }
+  public ctor(UnityKits.SignalRouter.PredicateEvaluationOutcome outcome, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.ClauseEvaluation> clauses)
+
+abstract class UnityKits.SignalRouter.Predicates.PredicateExpression
+  abstract property Depth : System.Int32 { public get; }
+  abstract property NodeCount : System.Int32 { public get; }
+
+readonly struct UnityKits.SignalRouter.Predicates.PredicateOperand
+  implements System.IEquatable<UnityKits.SignalRouter.Predicates.PredicateOperand>
+  property IsDefault : System.Boolean { public get; }
+  property Kind : UnityKits.SignalRouter.Predicates.PredicateOperandKind { public get; }
+  property Literal : UnityKits.SignalRouter.Predicates.FieldValue { public get; }
+  property Secret : UnityKits.SignalRouter.Predicates.SecretReference { public get; }
+  public method Equals(UnityKits.SignalRouter.Predicates.PredicateOperand other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.Predicates.PredicateOperand left, UnityKits.SignalRouter.Predicates.PredicateOperand right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Predicates.PredicateOperand left, UnityKits.SignalRouter.Predicates.PredicateOperand right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  public static method Of(System.Boolean value) : UnityKits.SignalRouter.Predicates.PredicateOperand
+  public static method Of(System.Double value) : UnityKits.SignalRouter.Predicates.PredicateOperand
+  public static method Of(System.Int64 value) : UnityKits.SignalRouter.Predicates.PredicateOperand
+  public static method Of(System.String value) : UnityKits.SignalRouter.Predicates.PredicateOperand
+  public static method OfSecret(UnityKits.SignalRouter.Predicates.SecretReference reference) : UnityKits.SignalRouter.Predicates.PredicateOperand
+
+enum UnityKits.SignalRouter.Predicates.PredicateOperandKind
+  : System.Int32
+  Boolean = 2
+  Float = 3
+  Integer = 1
+  SecretReference = 4
+  String = 0
+
+readonly struct UnityKits.SignalRouter.Predicates.PredicateStructuralBounds
+  implements System.IEquatable<UnityKits.SignalRouter.Predicates.PredicateStructuralBounds>
+  property IsDefault : System.Boolean { public get; }
+  property MaxBatchSize : System.Int32 { public get; }
+  property MaxDepth : System.Int32 { public get; }
+  property MaxEvaluationSteps : System.Int32 { public get; }
+  property MaxNodeCount : System.Int32 { public get; }
+  property MaxOperandLength : System.Int32 { public get; }
+  public ctor(System.Int32 maxDepth, System.Int32 maxNodeCount, System.Int32 maxOperandLength, System.Int32 maxBatchSize, System.Int32 maxEvaluationSteps)
+  public method Equals(UnityKits.SignalRouter.Predicates.PredicateStructuralBounds other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.Predicates.PredicateStructuralBounds left, UnityKits.SignalRouter.Predicates.PredicateStructuralBounds right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Predicates.PredicateStructuralBounds left, UnityKits.SignalRouter.Predicates.PredicateStructuralBounds right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  static property Default : UnityKits.SignalRouter.Predicates.PredicateStructuralBounds { public get; }
+
+static class UnityKits.SignalRouter.Predicates.PredicateTypeChecker
+  public static method Check(UnityKits.SignalRouter.Predicates.PredicateDefinition definition, UnityKits.SignalRouter.Predicates.FieldSchemaTable catalog, UnityKits.SignalRouter.Predicates.PredicateStructuralBounds bounds) : UnityKits.SignalRouter.Predicates.PredicateValidationResult
+
+sealed class UnityKits.SignalRouter.Predicates.PredicateValidationError
+  property Clause : UnityKits.SignalRouter.Predicates.ClauseId { public get; }
+  property Description : System.String { public get; }
+  property Kind : UnityKits.SignalRouter.Predicates.PredicateValidationErrorKind { public get; }
+  public ctor(UnityKits.SignalRouter.Predicates.ClauseId clause, UnityKits.SignalRouter.Predicates.PredicateValidationErrorKind kind, System.String description)
+  public override method ToString() : System.String
+
+enum UnityKits.SignalRouter.Predicates.PredicateValidationErrorKind
+  : System.Int32
+  BoundViolation = 3
+  TypeMismatch = 1
+  UnknownField = 0
+  UnsupportedOperator = 2
+
+sealed class UnityKits.SignalRouter.Predicates.PredicateValidationResult
+  property Errors : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.PredicateValidationError> { public get; }
+  property IsValid : System.Boolean { public get; }
+  public ctor(System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.PredicateValidationError> errors)
+
+readonly struct UnityKits.SignalRouter.Predicates.SecretReference
+  implements System.IEquatable<UnityKits.SignalRouter.Predicates.SecretReference>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.Predicates.SecretReference other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.Predicates.SecretReference left, UnityKits.SignalRouter.Predicates.SecretReference right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.Predicates.SecretReference left, UnityKits.SignalRouter.Predicates.SecretReference right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.Predicates.StringMatchExpression
+  : UnityKits.SignalRouter.Predicates.PredicateExpression
+  override property Depth : System.Int32 { public get; }
+  override property NodeCount : System.Int32 { public get; }
+  property Match : UnityKits.SignalRouter.Predicates.StringMatchKind { public get; }
+  property Operand : UnityKits.SignalRouter.Predicates.PredicateOperand { public get; }
+  property Path : UnityKits.SignalRouter.Predicates.FieldPath { public get; }
+  public ctor(UnityKits.SignalRouter.Predicates.FieldPath path, UnityKits.SignalRouter.Predicates.StringMatchKind match, UnityKits.SignalRouter.Predicates.PredicateOperand operand)
+
+enum UnityKits.SignalRouter.Predicates.StringMatchKind
+  : System.Int32
+  Contains = 2
+  Prefix = 0
+  Suffix = 1
+
+sealed class UnityKits.SignalRouter.Principal
+  implements System.IEquatable<UnityKits.SignalRouter.Principal>
+  property Id : System.String { public get; }
+  property Kind : System.String { public get; }
+  public ctor(System.String kind, System.String id)
+  public method Equals(UnityKits.SignalRouter.Principal? other) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+static class UnityKits.SignalRouter.Principal+WellKnownKinds
+  public const field AgentSession : System.String = "AgentSession"
+  public const field LocalUser : System.String = "LocalUser"
+  public const field TestHarness : System.String = "TestHarness"
+
+readonly struct UnityKits.SignalRouter.PrincipalDomainBinding
+  implements System.IEquatable<UnityKits.SignalRouter.PrincipalDomainBinding>
+  property Domain : UnityKits.SignalRouter.SecurityDomainId { public get; }
+  property PrincipalKind : System.String { public get; }
+  public ctor(System.String principalKind, UnityKits.SignalRouter.SecurityDomainId domain)
+  public method Equals(UnityKits.SignalRouter.PrincipalDomainBinding other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.PrincipalDomainBinding left, UnityKits.SignalRouter.PrincipalDomainBinding right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.PrincipalDomainBinding left, UnityKits.SignalRouter.PrincipalDomainBinding right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+
+enum UnityKits.SignalRouter.Provenance
+  : System.Int32
+  Automation = 1
+  HumanDirected = 0
+  Unknown = 2
+
+readonly struct UnityKits.SignalRouter.QueryAnswer
+  implements System.IEquatable<UnityKits.SignalRouter.QueryAnswer>
+  property Kind : UnityKits.SignalRouter.QueryAnswerKind { public get; }
+  property RejectionReason : UnityKits.SignalRouter.OutcomeReason { public get; }
+  property TerminalOutcome : UnityKits.SignalRouter.InteractionOutcome { public get; }
+  public method Equals(UnityKits.SignalRouter.QueryAnswer other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.QueryAnswer left, UnityKits.SignalRouter.QueryAnswer right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.QueryAnswer left, UnityKits.SignalRouter.QueryAnswer right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  public static method Rejected(UnityKits.SignalRouter.OutcomeReason reason) : UnityKits.SignalRouter.QueryAnswer
+  public static method Terminal(UnityKits.SignalRouter.InteractionOutcome outcome) : UnityKits.SignalRouter.QueryAnswer
+  static property OutcomeUnknown : UnityKits.SignalRouter.QueryAnswer { public get; }
+  static property Pending : UnityKits.SignalRouter.QueryAnswer { public get; }
+  static property RuntimeUnavailable : UnityKits.SignalRouter.QueryAnswer { public get; }
+
+enum UnityKits.SignalRouter.QueryAnswerKind
+  : System.Int32
+  OutcomeUnknown = 3
+  Pending = 0
+  RuntimeUnavailable = 2
+  Terminal = 1
+
+sealed class UnityKits.SignalRouter.RecordMaterialization
+  property Canonical : UnityKits.SignalRouter.CanonicalStateResult { public get; }
+  property Materialization : UnityKits.SignalRouter.ObservationMaterialization { public get; }
+  property Snapshot : UnityKits.SignalRouter.ObservationSnapshot { public get; }
+
+readonly struct UnityKits.SignalRouter.RecordedArgument
+  implements System.IEquatable<UnityKits.SignalRouter.RecordedArgument>
+  property IsDefault : System.Boolean { public get; }
+  property IsSecret : System.Boolean { public get; }
+  property Name : System.String { public get; }
+  property Secret : UnityKits.SignalRouter.Predicates.SecretReference { public get; }
+  property SecretValueDigest : UnityKits.SignalRouter.ArgumentDigest { public get; }
+  property Value : UnityKits.SignalRouter.Predicates.FieldValue { public get; }
+  public method Equals(UnityKits.SignalRouter.RecordedArgument other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.RecordedArgument left, UnityKits.SignalRouter.RecordedArgument right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.RecordedArgument left, UnityKits.SignalRouter.RecordedArgument right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  public static method OfSecret(System.String name, UnityKits.SignalRouter.Predicates.SecretReference reference, UnityKits.SignalRouter.ArgumentDigest valueDigest) : UnityKits.SignalRouter.RecordedArgument
+  public static method OfValue(System.String name, UnityKits.SignalRouter.Predicates.FieldValue value) : UnityKits.SignalRouter.RecordedArgument
+
+sealed class UnityKits.SignalRouter.RecordedArguments
+  implements System.IEquatable<UnityKits.SignalRouter.RecordedArguments>
+  property Fields : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.RecordedArgument> { public get; }
+  public ctor(System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.RecordedArgument> fields)
+  public method Equals(UnityKits.SignalRouter.RecordedArguments? other) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  static property Empty : UnityKits.SignalRouter.RecordedArguments { public get; }
+
+readonly struct UnityKits.SignalRouter.RecordedPredicateId
+  implements System.IEquatable<UnityKits.SignalRouter.RecordedPredicateId>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.RecordedPredicateId other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.RecordedPredicateId left, UnityKits.SignalRouter.RecordedPredicateId right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.RecordedPredicateId left, UnityKits.SignalRouter.RecordedPredicateId right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.RecordedPredicateRef
+  implements System.IEquatable<UnityKits.SignalRouter.RecordedPredicateRef>
+  property Id : UnityKits.SignalRouter.RecordedPredicateId { public get; }
+  property IsDefault : System.Boolean { public get; }
+  property Version : UnityKits.SignalRouter.ContractVersion { public get; }
+  public ctor(UnityKits.SignalRouter.RecordedPredicateId id, UnityKits.SignalRouter.ContractVersion version)
+  public method Equals(UnityKits.SignalRouter.RecordedPredicateRef other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.RecordedPredicateRef left, UnityKits.SignalRouter.RecordedPredicateRef right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.RecordedPredicateRef left, UnityKits.SignalRouter.RecordedPredicateRef right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+enum UnityKits.SignalRouter.RecordingAdmissionPolicy
+  : System.Int32
+  RefuseUnkeyedTargets = 0
+
+sealed class UnityKits.SignalRouter.RecordingCatalog
+  property CompletionBindings : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.CompletionBinding> { public get; }
+  property RecordedPredicates : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.RecordedPredicateRef> { public get; }
+  property StateSourceContracts : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.StateSourceBinding> { public get; }
+  property StateSourceTableVersion : System.Int32 { public get; }
+  public ctor(System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.CompletionBinding> completionBindings, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.StateSourceBinding> stateSourceContracts, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.RecordedPredicateRef> recordedPredicates, System.Int32 stateSourceTableVersion)
+
+readonly struct UnityKits.SignalRouter.RecordingCloseReason
+  implements System.IEquatable<UnityKits.SignalRouter.RecordingCloseReason>
+  property IsDefault : System.Boolean { public get; }
+  property IsFulld : System.Boolean { public get; }
+  property Reason : UnityKits.SignalRouter.OutcomeReason { public get; }
+  public method Equals(UnityKits.SignalRouter.RecordingCloseReason other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.RecordingCloseReason left, UnityKits.SignalRouter.RecordingCloseReason right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.RecordingCloseReason left, UnityKits.SignalRouter.RecordingCloseReason right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  public static method Incomplete(UnityKits.SignalRouter.OutcomeReason reason) : UnityKits.SignalRouter.RecordingCloseReason
+  static property Completed : UnityKits.SignalRouter.RecordingCloseReason { public get; }
+
+enum UnityKits.SignalRouter.RecordingControlOutcome
+  : System.Int32
+  Failed = 1
+  Succeeded = 0
+
+sealed class UnityKits.SignalRouter.RecordingOpenRequest
+  property Profile : UnityKits.SignalRouter.ReplayComparisonProfileRef { public get; }
+  property RecordView : UnityKits.SignalRouter.ViewContractRef { public get; }
+  property RecordedPredicates : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.RecordedPredicateRef> { public get; }
+  property RedactionPolicy : UnityKits.SignalRouter.RedactionPolicyId { public get; }
+  property Scope : System.String { public get; }
+  public ctor(UnityKits.SignalRouter.ReplayComparisonProfileRef profile, UnityKits.SignalRouter.ViewContractRef recordView, System.String scope, UnityKits.SignalRouter.RedactionPolicyId redactionPolicy, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.RecordedPredicateRef> recordedPredicates = null)
+
+readonly struct UnityKits.SignalRouter.RedactionPolicyId
+  implements System.IEquatable<UnityKits.SignalRouter.RedactionPolicyId>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.RedactionPolicyId other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.RedactionPolicyId left, UnityKits.SignalRouter.RedactionPolicyId right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.RedactionPolicyId left, UnityKits.SignalRouter.RedactionPolicyId right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.ReplayComparisonProfileId
+  implements System.IEquatable<UnityKits.SignalRouter.ReplayComparisonProfileId>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.ReplayComparisonProfileId other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.ReplayComparisonProfileId left, UnityKits.SignalRouter.ReplayComparisonProfileId right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.ReplayComparisonProfileId left, UnityKits.SignalRouter.ReplayComparisonProfileId right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.ReplayComparisonProfileRef
+  implements System.IEquatable<UnityKits.SignalRouter.ReplayComparisonProfileRef>
+  property Id : UnityKits.SignalRouter.ReplayComparisonProfileId { public get; }
+  property IsDefault : System.Boolean { public get; }
+  property Version : UnityKits.SignalRouter.ContractVersion { public get; }
+  public ctor(UnityKits.SignalRouter.ReplayComparisonProfileId id, UnityKits.SignalRouter.ContractVersion version)
+  public method Equals(UnityKits.SignalRouter.ReplayComparisonProfileRef other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.ReplayComparisonProfileRef left, UnityKits.SignalRouter.ReplayComparisonProfileRef right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.ReplayComparisonProfileRef left, UnityKits.SignalRouter.ReplayComparisonProfileRef right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.RequestId
+  implements System.IEquatable<UnityKits.SignalRouter.RequestId>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.RequestId other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.RequestId left, UnityKits.SignalRouter.RequestId right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.RequestId left, UnityKits.SignalRouter.RequestId right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.ResolvedTarget
+  implements System.IEquatable<UnityKits.SignalRouter.ResolvedTarget>
+  property AuthorKey : UnityKits.SignalRouter.AuthorKey? { public get; }
+  property HasAuthorKey : System.Boolean { public get; }
+  property IsDefault : System.Boolean { public get; }
+  property Node : UnityKits.SignalRouter.NodeRef { public get; }
+  public ctor(UnityKits.SignalRouter.NodeRef node, UnityKits.SignalRouter.AuthorKey? authorKey)
+  public method Equals(UnityKits.SignalRouter.ResolvedTarget other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.ResolvedTarget left, UnityKits.SignalRouter.ResolvedTarget right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.ResolvedTarget left, UnityKits.SignalRouter.ResolvedTarget right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.RuntimeIncarnationId
+  implements System.IEquatable<UnityKits.SignalRouter.RuntimeIncarnationId>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.RuntimeIncarnationId other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.RuntimeIncarnationId left, UnityKits.SignalRouter.RuntimeIncarnationId right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.RuntimeIncarnationId left, UnityKits.SignalRouter.RuntimeIncarnationId right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.SampledDocument
+  property Document : UnityKits.SignalRouter.SourceDocument { public get; }
+  property ProducedAtLogicalTime : System.Int64 { public get; }
+  public ctor(UnityKits.SignalRouter.SourceDocument document, System.Int64 producedAtLogicalTime)
+
+readonly struct UnityKits.SignalRouter.SecurityDomainId
+  implements System.IEquatable<UnityKits.SignalRouter.SecurityDomainId>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.SecurityDomainId other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.SecurityDomainId left, UnityKits.SignalRouter.SecurityDomainId right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.SecurityDomainId left, UnityKits.SignalRouter.SecurityDomainId right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.SemanticEvent
+  property Causation : UnityKits.SignalRouter.EventCausation { public get; }
+  property DetailCode : System.String? { public get; }
+  property Incarnation : UnityKits.SignalRouter.RuntimeIncarnationId { public get; }
+  property Kind : UnityKits.SignalRouter.EventKind { public get; }
+  property Operation : UnityKits.SignalRouter.OperationId? { public get; }
+  property Order : UnityKits.SignalRouter.LogicalOrder? { public get; }
+  property Request : UnityKits.SignalRouter.RequestId? { public get; }
+  property Revision : UnityKits.SignalRouter.SourceRevision? { public get; }
+  public ctor(UnityKits.SignalRouter.EventKind kind, UnityKits.SignalRouter.RuntimeIncarnationId incarnation, UnityKits.SignalRouter.EventCausation causation, UnityKits.SignalRouter.RequestId? request = null, UnityKits.SignalRouter.OperationId? operation = null, UnityKits.SignalRouter.LogicalOrder? order = null, UnityKits.SignalRouter.SourceRevision? revision = null, System.String? detailCode = null)
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.SemanticFingerprint
+  implements System.IEquatable<UnityKits.SignalRouter.SemanticFingerprint>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.SemanticFingerprint other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.SemanticFingerprint left, UnityKits.SignalRouter.SemanticFingerprint right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.SemanticFingerprint left, UnityKits.SignalRouter.SemanticFingerprint right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+enum UnityKits.SignalRouter.Sensitivity
+  : System.Int32
+  Sensitive = 1
+  Standard = 0
+
+sealed class UnityKits.SignalRouter.SourceDocument
+  property Fields : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.NamedField> { public get; }
+  public ctor(System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Predicates.NamedField> fields)
+  public method TryGetValue(System.String name, out UnityKits.SignalRouter.Predicates.FieldValue value) : System.Boolean
+
+readonly struct UnityKits.SignalRouter.SourceFieldSchema
+  implements System.IEquatable<UnityKits.SignalRouter.SourceFieldSchema>
+  property Name : System.String { public get; }
+  property Sensitivity : UnityKits.SignalRouter.Sensitivity { public get; }
+  property Type : UnityKits.SignalRouter.Predicates.FieldType { public get; }
+  public ctor(System.String name, UnityKits.SignalRouter.Predicates.FieldType type, UnityKits.SignalRouter.Sensitivity sensitivity)
+  public method Equals(UnityKits.SignalRouter.SourceFieldSchema other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.SourceFieldSchema left, UnityKits.SignalRouter.SourceFieldSchema right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.SourceFieldSchema left, UnityKits.SignalRouter.SourceFieldSchema right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+
+readonly struct UnityKits.SignalRouter.SourceRevision
+  implements System.IComparable<UnityKits.SignalRouter.SourceRevision>, System.IEquatable<UnityKits.SignalRouter.SourceRevision>
+  property Value : System.UInt64 { public get; }
+  public ctor(System.UInt64 value)
+  public method CompareTo(UnityKits.SignalRouter.SourceRevision other) : System.Int32
+  public method Equals(UnityKits.SignalRouter.SourceRevision other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.SourceRevision left, UnityKits.SignalRouter.SourceRevision right) : System.Boolean
+  public operator op_GreaterThan(UnityKits.SignalRouter.SourceRevision left, UnityKits.SignalRouter.SourceRevision right) : System.Boolean
+  public operator op_GreaterThanOrEqual(UnityKits.SignalRouter.SourceRevision left, UnityKits.SignalRouter.SourceRevision right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.SourceRevision left, UnityKits.SignalRouter.SourceRevision right) : System.Boolean
+  public operator op_LessThan(UnityKits.SignalRouter.SourceRevision left, UnityKits.SignalRouter.SourceRevision right) : System.Boolean
+  public operator op_LessThanOrEqual(UnityKits.SignalRouter.SourceRevision left, UnityKits.SignalRouter.SourceRevision right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.StateSourceBinding
+  implements System.IEquatable<UnityKits.SignalRouter.StateSourceBinding>
+  property Contract : UnityKits.SignalRouter.StateSourceContractRef { public get; }
+  property Key : UnityKits.SignalRouter.StateSourceKey { public get; }
+  public ctor(UnityKits.SignalRouter.StateSourceKey key, UnityKits.SignalRouter.StateSourceContractRef contract)
+  public method Equals(UnityKits.SignalRouter.StateSourceBinding other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.StateSourceBinding left, UnityKits.SignalRouter.StateSourceBinding right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.StateSourceBinding left, UnityKits.SignalRouter.StateSourceBinding right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+enum UnityKits.SignalRouter.StateSourceClass
+  : System.Int32
+  RevisionBound = 0
+  Sampled = 1
+
+sealed class UnityKits.SignalRouter.StateSourceContractDescriptor
+  property AgentVisible : System.Boolean { public get; }
+  property Contract : UnityKits.SignalRouter.StateSourceContractRef { public get; }
+  property Fields : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.SourceFieldSchema> { public get; }
+  property MaxDocumentBytes : System.Int32 { public get; }
+  property RecordVisible : System.Boolean { public get; }
+  public ctor(UnityKits.SignalRouter.StateSourceContractRef contract, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.SourceFieldSchema> fields, System.Boolean agentVisible, System.Boolean recordVisible, System.Int32 maxDocumentBytes)
+
+readonly struct UnityKits.SignalRouter.StateSourceContractId
+  implements System.IEquatable<UnityKits.SignalRouter.StateSourceContractId>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.StateSourceContractId other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.StateSourceContractId left, UnityKits.SignalRouter.StateSourceContractId right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.StateSourceContractId left, UnityKits.SignalRouter.StateSourceContractId right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.StateSourceContractRef
+  implements System.IEquatable<UnityKits.SignalRouter.StateSourceContractRef>
+  property Id : UnityKits.SignalRouter.StateSourceContractId { public get; }
+  property IsDefault : System.Boolean { public get; }
+  property Version : UnityKits.SignalRouter.ContractVersion { public get; }
+  public ctor(UnityKits.SignalRouter.StateSourceContractId id, UnityKits.SignalRouter.ContractVersion version)
+  public method Equals(UnityKits.SignalRouter.StateSourceContractRef other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.StateSourceContractRef left, UnityKits.SignalRouter.StateSourceContractRef right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.StateSourceContractRef left, UnityKits.SignalRouter.StateSourceContractRef right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.StateSourceKey
+  implements System.IEquatable<UnityKits.SignalRouter.StateSourceKey>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.StateSourceKey other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.StateSourceKey left, UnityKits.SignalRouter.StateSourceKey right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.StateSourceKey left, UnityKits.SignalRouter.StateSourceKey right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.StateSourceRegistration
+  property Descriptor : UnityKits.SignalRouter.StateSourceContractDescriptor { public get; }
+  property FreshnessBoundLogicalTime : System.Int64? { public get; }
+  property Key : UnityKits.SignalRouter.StateSourceKey { public get; }
+  property SampledReader : UnityKits.SignalRouter.ISampledSourceReader? { public get; }
+  property SourceClass : UnityKits.SignalRouter.StateSourceClass { public get; }
+  public ctor(UnityKits.SignalRouter.StateSourceKey key, UnityKits.SignalRouter.StateSourceContractDescriptor descriptor, UnityKits.SignalRouter.StateSourceClass sourceClass, UnityKits.SignalRouter.ISampledSourceReader? sampledReader = null, System.Int64? freshnessBoundLogicalTime = null)
+
+readonly struct UnityKits.SignalRouter.TargetReference
+  implements System.IEquatable<UnityKits.SignalRouter.TargetReference>
+  property IsDefault : System.Boolean { public get; }
+  property Key : UnityKits.SignalRouter.AuthorKey { public get; }
+  property Kind : UnityKits.SignalRouter.TargetReferenceKind { public get; }
+  property Node : UnityKits.SignalRouter.NodeRef { public get; }
+  public method Equals(UnityKits.SignalRouter.TargetReference other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.TargetReference left, UnityKits.SignalRouter.TargetReference right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.TargetReference left, UnityKits.SignalRouter.TargetReference right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  public static method ForKey(UnityKits.SignalRouter.AuthorKey key) : UnityKits.SignalRouter.TargetReference
+  public static method ForNode(UnityKits.SignalRouter.NodeRef node) : UnityKits.SignalRouter.TargetReference
+
+enum UnityKits.SignalRouter.TargetReferenceKind
+  : System.Int32
+  AuthorKey = 1
+  NodeRef = 0
+
+sealed class UnityKits.SignalRouter.TerminalEvidence
+  property AfterWatermark : UnityKits.SignalRouter.SourceRevision { public get; }
+  property Cancellation : UnityKits.SignalRouter.CancellationEvidence? { public get; }
+  property Commitments : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.ContinuationCommitment> { public get; }
+  property Completion : UnityKits.SignalRouter.CompletionEvidence? { public get; }
+  property Continuations : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Adapters.ContinuationRequest> { public get; }
+  property EffectPermitted : System.Boolean { public get; }
+  property EffectStarted : System.Boolean { public get; }
+  property FaultCode : UnityKits.SignalRouter.OutcomeReason? { public get; }
+  property Order : UnityKits.SignalRouter.LogicalOrder { public get; }
+  property Outcome : UnityKits.SignalRouter.InteractionOutcome { public get; }
+  property Postcondition : UnityKits.SignalRouter.PostconditionResult? { public get; }
+  property RejectionReason : UnityKits.SignalRouter.OutcomeReason? { public get; }
+  property Request : UnityKits.SignalRouter.RequestId { public get; }
+  public ctor(UnityKits.SignalRouter.RequestId request, UnityKits.SignalRouter.LogicalOrder order, UnityKits.SignalRouter.InteractionOutcome outcome, System.Boolean effectPermitted, System.Boolean effectStarted, UnityKits.SignalRouter.OutcomeReason? rejectionReason, UnityKits.SignalRouter.OutcomeReason? faultCode, UnityKits.SignalRouter.CancellationEvidence? cancellation, UnityKits.SignalRouter.PostconditionResult? postcondition, UnityKits.SignalRouter.CompletionEvidence? completion, UnityKits.SignalRouter.SourceRevision afterWatermark, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Adapters.ContinuationRequest> continuations, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.ContinuationCommitment> commitments)
+
+sealed class UnityKits.SignalRouter.TimelineEntry
+  property AfterGap : System.Boolean { public get; }
+  property CausingOrder : UnityKits.SignalRouter.LogicalOrder? { public get; }
+  property ContentId : UnityKits.SignalRouter.ContentId { public get; }
+  property EntrySequence : System.UInt64 { public get; }
+  property LogicalTime : System.Int64 { public get; }
+  property Revision : UnityKits.SignalRouter.SourceRevision { public get; }
+
+sealed class UnityKits.SignalRouter.TimelineIndex
+  public method Snapshot(UnityKits.SignalRouter.Principal principal) : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.TimelineEntry>
+
+sealed class UnityKits.SignalRouter.ViewContractDescriptor
+  property Contract : UnityKits.SignalRouter.ViewContractRef { public get; }
+  property Family : UnityKits.SignalRouter.ViewFamily { public get; }
+  property IncludeKeylessNodes : System.Boolean { public get; }
+  property MaxFieldBytes : System.Int32 { public get; }
+  property MaxNodes : System.Int32 { public get; }
+  property Scope : System.String { public get; }
+  public const field RootScope : System.String = "root"
+  public ctor(UnityKits.SignalRouter.ViewContractRef contract, UnityKits.SignalRouter.ViewFamily family, System.String scope, System.Int32 maxNodes, System.Int32 maxFieldBytes, System.Boolean includeKeylessNodes)
+
+readonly struct UnityKits.SignalRouter.ViewContractId
+  implements System.IEquatable<UnityKits.SignalRouter.ViewContractId>
+  property IsDefault : System.Boolean { public get; }
+  property Value : System.String { public get; }
+  public ctor(System.String value)
+  public method Equals(UnityKits.SignalRouter.ViewContractId other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.ViewContractId left, UnityKits.SignalRouter.ViewContractId right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.ViewContractId left, UnityKits.SignalRouter.ViewContractId right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+readonly struct UnityKits.SignalRouter.ViewContractRef
+  implements System.IEquatable<UnityKits.SignalRouter.ViewContractRef>
+  property Id : UnityKits.SignalRouter.ViewContractId { public get; }
+  property IsDefault : System.Boolean { public get; }
+  property Version : UnityKits.SignalRouter.ContractVersion { public get; }
+  public ctor(UnityKits.SignalRouter.ViewContractId id, UnityKits.SignalRouter.ContractVersion version)
+  public method Equals(UnityKits.SignalRouter.ViewContractRef other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.ViewContractRef left, UnityKits.SignalRouter.ViewContractRef right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.ViewContractRef left, UnityKits.SignalRouter.ViewContractRef right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+enum UnityKits.SignalRouter.ViewFamily
+  : System.Int32
+  Agent = 0
+  Record = 1
+
+readonly struct UnityKits.SignalRouter.ViewSequence
+  implements System.IComparable<UnityKits.SignalRouter.ViewSequence>, System.IEquatable<UnityKits.SignalRouter.ViewSequence>
+  property Value : System.UInt64 { public get; }
+  public ctor(System.UInt64 value)
+  public method CompareTo(UnityKits.SignalRouter.ViewSequence other) : System.Int32
+  public method Equals(UnityKits.SignalRouter.ViewSequence other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.ViewSequence left, UnityKits.SignalRouter.ViewSequence right) : System.Boolean
+  public operator op_GreaterThan(UnityKits.SignalRouter.ViewSequence left, UnityKits.SignalRouter.ViewSequence right) : System.Boolean
+  public operator op_GreaterThanOrEqual(UnityKits.SignalRouter.ViewSequence left, UnityKits.SignalRouter.ViewSequence right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.ViewSequence left, UnityKits.SignalRouter.ViewSequence right) : System.Boolean
+  public operator op_LessThan(UnityKits.SignalRouter.ViewSequence left, UnityKits.SignalRouter.ViewSequence right) : System.Boolean
+  public operator op_LessThanOrEqual(UnityKits.SignalRouter.ViewSequence left, UnityKits.SignalRouter.ViewSequence right) : System.Boolean
+  public override method Equals(System.Object? obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.WaitArmedEvidence
+  property ArmedSequence : UnityKits.SignalRouter.ViewSequence { public get; }
+  property Causality : UnityKits.SignalRouter.Causality { public get; }
+  property Fingerprint : UnityKits.SignalRouter.SemanticFingerprint { public get; }
+  property Operands : UnityKits.SignalRouter.ArgumentDigest { public get; }
+  property Operation : UnityKits.SignalRouter.OperationId { public get; }
+  property Predicate : UnityKits.SignalRouter.RecordedPredicateRef { public get; }
+  public ctor(UnityKits.SignalRouter.OperationId operation, UnityKits.SignalRouter.RecordedPredicateRef predicate, UnityKits.SignalRouter.ArgumentDigest operands, UnityKits.SignalRouter.SemanticFingerprint fingerprint, UnityKits.SignalRouter.Causality causality, UnityKits.SignalRouter.ViewSequence armedSequence)
+
+sealed class UnityKits.SignalRouter.WaitPollEvidence
+  property Operation : UnityKits.SignalRouter.OperationId { public get; }
+  property Predicate : UnityKits.SignalRouter.RecordedPredicateRef { public get; }
+  property Revision : UnityKits.SignalRouter.SourceRevision { public get; }
+  public ctor(UnityKits.SignalRouter.OperationId operation, UnityKits.SignalRouter.RecordedPredicateRef predicate, UnityKits.SignalRouter.SourceRevision revision)
+
+sealed class UnityKits.SignalRouter.WaitResolvedEvidence
+  property Observation : UnityKits.SignalRouter.RecordMaterialization { public get; }
+  property Operation : UnityKits.SignalRouter.OperationId { public get; }
+  property Resolution : UnityKits.SignalRouter.PredicateResolution { public get; }
+  property ResolvedSequence : UnityKits.SignalRouter.ViewSequence { public get; }
+  public ctor(UnityKits.SignalRouter.OperationId operation, UnityKits.SignalRouter.PredicateResolution resolution, UnityKits.SignalRouter.RecordMaterialization observation, UnityKits.SignalRouter.ViewSequence resolvedSequence)

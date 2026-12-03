@@ -1,6 +1,9 @@
-using UnityKits.SignalRouter.AdapterSdk;
-using UnityKits.SignalRouter.Contracts;
-using UnityKits.SignalRouter.Kernel;
+using UnityKits.SignalRouter;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Sessions;
+using UnityKits.SignalRouter.Sessions.Comparison;
+using UnityKits.SignalRouter.Sessions.Replay;
 using UnityKits.SignalRouter.Tck;
 
 namespace UnityKits.SignalRouter.ReferenceAdapter.Tests;
@@ -156,15 +159,15 @@ internal static class BadHarnesses
 
         public int DriveFrames(int frames) => _inner.DriveFrames(frames);
 
-        public Contracts.ReplayComparisonProfile RecordingProfile => _inner.RecordingProfile;
+        public ReplayComparisonProfile RecordingProfile => _inner.RecordingProfile;
 
         public byte[] RedactionKey => _inner.RedactionKey;
 
-        public Contracts.PredicateDefinition DefinitionOf(Contracts.RecordedPredicateRef predicate) => _inner.DefinitionOf(predicate);
+        public PredicateDefinition DefinitionOf(RecordedPredicateRef predicate) => _inner.DefinitionOf(predicate);
 
-        public byte[] ReadArtifact(Contracts.OperationId recording) => _inner.ReadArtifact(recording);
+        public byte[] ReadArtifact(OperationId recording) => _inner.ReadArtifact(recording);
 
-        public Replay.IReplayEnvironmentFactory ReplayEnvironments => _inner.ReplayEnvironments;
+        public IReplayEnvironmentFactory ReplayEnvironments => _inner.ReplayEnvironments;
 
         public void TearDown() => _inner.TearDown();
     }

@@ -3,13 +3,14 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using UnityKits.SignalRouter.AdapterSdk;
-using UnityKits.SignalRouter.Codec.CanonicalState;
-using UnityKits.SignalRouter.Codec.Recording;
-using UnityKits.SignalRouter.Contracts;
-using UnityKits.SignalRouter.Kernel;
+using UnityKits.SignalRouter;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Sessions;
+using UnityKits.SignalRouter.Sessions.Comparison;
+using UnityKits.SignalRouter.Sessions.Replay;
 
-namespace UnityKits.SignalRouter.Recording.Tests;
+namespace UnityKits.SignalRouter.Sessions.Recording.Tests;
 
 public sealed class RecordingEndToEndTests
 {

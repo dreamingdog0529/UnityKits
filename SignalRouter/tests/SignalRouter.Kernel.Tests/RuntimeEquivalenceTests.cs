@@ -4,11 +4,14 @@ using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using UnityKits.SignalRouter.AdapterSdk;
-using UnityKits.SignalRouter.Contracts;
-using UnityKits.SignalRouter.Kernel;
+using UnityKits.SignalRouter;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Sessions;
+using UnityKits.SignalRouter.Sessions.Comparison;
+using UnityKits.SignalRouter.Sessions.Replay;
 
-namespace UnityKits.SignalRouter.Kernel.Tests;
+namespace UnityKits.SignalRouter.Tests;
 
 public sealed class RuntimeEquivalenceTests
 {
@@ -41,7 +44,7 @@ public sealed class RuntimeEquivalenceTests
                 ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, KernelFixture._agentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, KernelFixture._humanDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.TestHarness, KernelFixture._recordDomain) }),
                 KernelFixture._recordDomain,
                 // TestDeterministicStateCodecではなく本物のコーデックを使う。FNVのテスト用ダブルはリビジョンをペイロードに描いてしまうので、ここで固定したい性質がずれてしまうため
-                deterministicStateCodec: new UnityKits.SignalRouter.Codec.CanonicalState.DeterministicStateCodec()
+                deterministicStateCodec: new UnityKits.SignalRouter.DeterministicStateCodec()
             );
             Runtime = new KernelRuntime(new RuntimeIncarnationId("incarnation-1"), options, NullLogger<KernelRuntime>.Instance);
 

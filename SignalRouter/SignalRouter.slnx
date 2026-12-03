@@ -3,9 +3,8 @@
     <Project Path="bench/SignalRouter.Benchmarks/SignalRouter.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/src/">
-    <Project Path="src/SignalRouter.Core/SignalRouter.Core.csproj" />
-    <Project Path="src/SignalRouter.Recording/SignalRouter.Recording.csproj" />
-    <Project Path="src/SignalRouter.Replay/SignalRouter.Replay.csproj" />
+    <Project Path="src/SignalRouter/SignalRouter.csproj" />
+    <Project Path="src/SignalRouter.Sessions/SignalRouter.Sessions.csproj" />
     <Project Path="src/SignalRouter.Cli/SignalRouter.Cli.csproj" />
   </Folder>
   <Folder Name="/tests/">
