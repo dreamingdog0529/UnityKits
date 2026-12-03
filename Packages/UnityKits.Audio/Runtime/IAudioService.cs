@@ -15,6 +15,10 @@ namespace UnityKits.Audio
 
         ReadOnlyReactiveProperty<bool> IsBgmPlaying { get; }
 
+        ReadOnlyReactiveProperty<bool> IsSePlaying { get; }
+
+        Observable<AudioClip> BgmPlayed { get; }
+
         Observable<AudioClip> SePlayed { get; }
 
         void SetBgmVolume(float volume);

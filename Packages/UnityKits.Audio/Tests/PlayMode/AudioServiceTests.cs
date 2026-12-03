@@ -122,6 +122,32 @@ namespace UnityKits.Audio.Tests
                 Assert.That(assigned, Is.True, "プールのソースにクリップと現在の SE 音量が設定される");
             });
 
+        [UnityTest]
+        public IEnumerator PlayBgm_NotifiesBgmPlayed() =>
+            UniTask.ToCoroutine(async () =>
+            {
+                AudioClip? notified = null;
+                using var subscription = _service.BgmPlayed.Subscribe(played => notified = played);
+
+                await _service.PlayBgmAsync("bgm-a");
+
+                Assert.That(notified, Is.Not.Null);
+                Assert.That(notified!.name, Is.EqualTo("bgm-a"));
+            });
+
+        [UnityTest]
+        public IEnumerator PlaySe_IsSePlayingFollowsPlayback() =>
+            UniTask.ToCoroutine(async () =>
+            {
+                Assert.That(_service.IsSePlaying.CurrentValue, Is.False);
+
+                await _service.PlaySeAsync("se-tap");
+                Assert.That(_service.IsSePlaying.CurrentValue, Is.True);
+
+                await UniTask.Delay(1200);
+                Assert.That(_service.IsSePlaying.CurrentValue, Is.False);
+            });
+
         [Test]
         public void PlaySe_EmptyAddress_Throws()
         {

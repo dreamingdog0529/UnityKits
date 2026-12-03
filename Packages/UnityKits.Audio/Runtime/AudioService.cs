@@ -16,6 +16,8 @@ namespace UnityKits.Audio
         private readonly ReactiveProperty<float> _seVolume = new(1f);
         private readonly ReactiveProperty<AudioClip?> _currentBgmClip = new(null);
         private readonly ReactiveProperty<bool> _isBgmPlaying = new(false);
+        private readonly ReactiveProperty<bool> _isSePlaying = new(false);
+        private readonly Subject<AudioClip> _bgmPlayed = new();
         private readonly Subject<AudioClip> _sePlayed = new();
 
         private readonly AudioSource _bgmSource;
@@ -26,6 +28,7 @@ namespace UnityKits.Audio
         private readonly Dictionary<string, IAssetLease<AudioClip>> _seLeases = new();
         private bool _disposed;
         private int _bgmRequestVersion;
+        private CancellationTokenSource? _seMonitorCancellation;
 
         public AudioService(IAssetLoader loader, AudioSource bgmSource, IReadOnlyList<AudioSource> seSources)
         {
@@ -53,6 +56,8 @@ namespace UnityKits.Audio
         public ReadOnlyReactiveProperty<float> SeVolume => _seVolume;
         public ReadOnlyReactiveProperty<AudioClip?> CurrentBgmClip => _currentBgmClip;
         public ReadOnlyReactiveProperty<bool> IsBgmPlaying => _isBgmPlaying;
+        public ReadOnlyReactiveProperty<bool> IsSePlaying => _isSePlaying;
+        public Observable<AudioClip> BgmPlayed => _bgmPlayed;
         public Observable<AudioClip> SePlayed => _sePlayed;
 
         internal AudioSource BgmSource => _bgmSource;
@@ -164,6 +169,10 @@ namespace UnityKits.Audio
                 source.clip = null;
             }
 
+            _seMonitorCancellation?.Cancel();
+            _seMonitorCancellation?.Dispose();
+            _seMonitorCancellation = null;
+
             ReleaseBgmLease();
             foreach (var lease in _seLeases.Values)
                 lease.Dispose();
@@ -173,6 +182,8 @@ namespace UnityKits.Audio
             _seVolume.Dispose();
             _currentBgmClip.Dispose();
             _isBgmPlaying.Dispose();
+            _isSePlaying.Dispose();
+            _bgmPlayed.Dispose();
             _sePlayed.Dispose();
         }
 
@@ -183,6 +194,7 @@ namespace UnityKits.Audio
             _bgmSource.Play();
             _currentBgmClip.Value = clip;
             _isBgmPlaying.Value = true;
+            _bgmPlayed.OnNext(clip);
         }
 
         private void PlaySeCore(AudioClip clip)
@@ -191,7 +203,44 @@ namespace UnityKits.Audio
             source.clip = clip;
             source.volume = _seVolume.Value;
             source.Play();
+            _isSePlaying.Value = true;
+            StartSeMonitor();
             _sePlayed.OnNext(clip);
+        }
+
+        private void StartSeMonitor()
+        {
+            if (_seMonitorCancellation != null)
+                return;
+            _seMonitorCancellation = new CancellationTokenSource();
+            MonitorSePlayingAsync(_seMonitorCancellation.Token).Forget();
+        }
+
+        private async UniTaskVoid MonitorSePlayingAsync(CancellationToken cancellation)
+        {
+            while (!cancellation.IsCancellationRequested)
+            {
+                try
+                {
+                    await UniTask.Yield(PlayerLoopTiming.Update, cancellation);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                if (_disposed)
+                    return;
+                var anyPlaying = false;
+                foreach (var source in _seSources)
+                {
+                    if (source.isPlaying)
+                    {
+                        anyPlaying = true;
+                        break;
+                    }
+                }
+                _isSePlaying.Value = anyPlaying;
+            }
         }
 
         private AudioSource GetIdleSeSource()
