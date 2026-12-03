@@ -28,6 +28,23 @@ public class DirectorySaveBackendTests
     }
 
     [Test]
+    public async Task WriteAsync_KeepsOnlyCurrentAndPreviousGenerations()
+    {
+        var backend = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
+        var documents = new Dictionary<string, byte[]> { ["a"] = new byte[] { 1 } };
+
+        await backend.WriteAsync(new SaveBundle(2, documents));
+        await backend.WriteAsync(new SaveBundle(2, documents));
+        await backend.WriteAsync(new SaveBundle(2, documents));
+
+        var generations = Directory.GetDirectories(Path.Combine(_directory, "generations"));
+        Assert.That(generations, Has.Length.EqualTo(2));
+        Assert.That(Directory.Exists(Path.Combine(_directory, "generations", "gen-3")), Is.True);
+        Assert.That(Directory.Exists(Path.Combine(_directory, "generations", "gen-2")), Is.True);
+        Assert.That(Directory.Exists(Path.Combine(_directory, "generations", "gen-1")), Is.False);
+    }
+
+    [Test]
     public async Task ReadAsync_NoSave_ReturnsNull()
     {
         var backend = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
