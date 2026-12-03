@@ -79,45 +79,26 @@ sub.Report(0.5f);
 
 時間の管理。名前空間は UnityKits.Foundation.Time。
 
+- Time<TChannels> — チャンネル定義を結び付けた時間の入口
 - ITimeService / TimeService — 時間サービスの受け口と実装
-- ITimeChannel — チャンネルの共通契約。Time 側はこれだけを受け取る
+- TimeChannelNode — チャンネルの操作対象。定義の入れ子の型が継承する
 - ITimeChannelState — チャンネルごとの倍率と停止と、経過時間の状態
 
-チャンネルは親を持てて、有効な倍率は親までの積になる。親は定義時に固定し、後から変えられない。UnityEngine.Time.timeScale には触れず、駆動はホストが Tick へ unscaledDeltaTime を渡して行う。
+チャンネルは入れ子の型で階層を表す。親の倍率と停止が子へ伝播し、有効な倍率は祖先の積になる。親が止まると子も止まる。子の IsPaused は自分の停止だけを表し、親の停止で止まっているかは IsEffectivelyPaused で読む。UnityEngine.Time.timeScale には触れず、駆動はホストが Tick へ unscaledDeltaTime を渡して行う。
 
-チャンネルの定義は2つの経路がある。生成経路は、enum に TimeChannels 属性を付けるだけである。ソースジェネレータが、ハンドルと定義クラスを生成する。親は TimeChannelParent 属性で enum 定数として書く。
+定義は2つの経路があり、どちらの経路でも同じ形になる。手書き経路は、入れ子の型を TimeChannelNode の継承と入口のプロパティで書く。型名と同名のメンバーは置けないため、型名は Channel 接尾辞とし、入口の名前は接尾辞を落とした形にする。
 
-```csharp
-[TimeChannels]
-public enum AppChannel
-{
-    Gameplay,
-    Ui,
-    [TimeChannelParent(AppChannel.Gameplay)] Hud,
-}
-```
 
-生成される定義クラスは enum の複数形の名前を持ち、ハンドルの静的プロパティと All と TryFind と RegisterAll を備える。TryFind は名前から定義済みチャンネルへの逆引きで、大小文字を区別しない。
 
-手書き経路は、生成に乗らないチャンネルを DefinedTimeChannel で定義する。定義クラスに並べ、生成経路の定義クラスと All と TryFind の形を揃える。All への追加漏れは、定義クラスの公開ハンドル全件と All の一致を検証するテストで検出する。
+生成経路は、入れ子の骨組みへ TimeChannels 属性を付ける。ソースジェネレータが TimeChannelNode の継承と入口のプロパティを補い、手書きと同じ形にする。
 
-使用は両経路で同じ形である。
 
-```csharp
-builder.Register<ITimeService>(_ =>
-{
-    var service = new TimeService();
-    AppChannels.RegisterAll(service);
-    return service;
-}, Lifetime.Singleton);
-builder.RegisterEntryPoint<TimeServiceTicker>();
-```
 
-```csharp
-public void Tick() => _timeService.Tick(UnityEngine.Time.unscaledDeltaTime);
-```
+使用は Time クラス経由で、文字列は出てこない。ITimeService を注入する構成では、Time のコンストラクタへサービスを渡す。
 
-倍率と停止はチャンネルごとに SetScale と SetPaused で変え、全体の停止は PauseAll と ResumeAll で行う。チャンネルの DeltaTime と ElapsedTime と EffectiveScale は購読して読める。
+
+
+全体の停止は PauseAll と ResumeAll で行う。チャンネルの DeltaTime と ElapsedTime と EffectiveScale は購読して読める。StepFrame は停止を無視して倍率の積だけで進める手動送りで、通常の Tick とは意味が違う例外である。デバッグ境界で名前から引きたい場合は、TryFind がドット区切りの完全パスで引く。入れ子では葉の名前が重なり得るため、葉の名前だけでは引けない。
 
 ### Graphics
 
