@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -6,6 +7,9 @@ namespace UnityKits.Movement
     internal sealed class MotorAbilitySet
     {
         private readonly List<MovementAbility> _abilities = new List<MovementAbility>();
+
+        private MovementAbility[] _snapshot = Array.Empty<MovementAbility>();
+        private bool _snapshotDirty = true;
 
         public IReadOnlyList<MovementAbility> Abilities => _abilities;
 
@@ -19,12 +23,19 @@ namespace UnityKits.Movement
             }
 
             _abilities.Add(ability);
+            _snapshotDirty = true;
             return true;
         }
 
         public bool Remove(MovementAbility ability)
         {
-            return ability != null && _abilities.Remove(ability);
+            if (ability == null || !_abilities.Remove(ability))
+            {
+                return false;
+            }
+
+            _snapshotDirty = true;
+            return true;
         }
 
         public bool Contains(MovementAbility ability)
@@ -46,9 +57,16 @@ namespace UnityKits.Movement
             return null;
         }
 
+        // 返した配列は呼び出し側が保持する。登録が変わると次の呼び出しで新しい配列へ作り替えるため、保持中の配列は変わらない
         public MovementAbility[] Snapshot()
         {
-            return _abilities.ToArray();
+            if (_snapshotDirty)
+            {
+                _snapshot = _abilities.ToArray();
+                _snapshotDirty = false;
+            }
+
+            return _snapshot;
         }
 
         public MovementAbility ResolveVelocityOwner()
