@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
+using R3;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -18,6 +19,8 @@ namespace UnityKits.Movement.Input.Tests
         private double _nextEventStamp;
         private InputAction _crouchAction;
         private MotorInput _input;
+        private MotorActionBinding _dashBinding;
+        private InputAction _extraAction;
 
         public override void Setup()
         {
@@ -67,6 +70,8 @@ namespace UnityKits.Movement.Input.Tests
             var jump = map.AddAction("jump", InputActionType.Button, "<Keyboard>/space");
             var crouch = map.AddAction("crouch", InputActionType.Button, "<Keyboard>/c");
             _crouchAction = crouch;
+            var dash = map.AddAction("dash", InputActionType.Button, "<Keyboard>/g");
+            _extraAction = map.AddAction("extra", InputActionType.Button, "<Keyboard>/f");
 
             var obj = new GameObject("Motor");
             _created.Add(obj);
@@ -78,6 +83,7 @@ namespace UnityKits.Movement.Input.Tests
             _input.MoveAction = InputActionReference.Create(move);
             _input.JumpAction = InputActionReference.Create(jump);
             _input.CrouchAction = InputActionReference.Create(crouch);
+            _dashBinding = _input.AddExtraAction("Dash", InputActionReference.Create(dash));
             obj.SetActive(true);
 
             for (var i = 0; i < 3; i++)
@@ -175,6 +181,116 @@ namespace UnityKits.Movement.Input.Tests
             Assert.That(capsule.height, Is.EqualTo(2f).Within(0.01f));
             Assert.That(_motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
             Assert.That(_motor.IsGrounded.CurrentValue, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator ExtraAction_PressedAndReleasedFire()
+        {
+            yield return SetUpScene();
+
+            var pressed = 0;
+            var released = 0;
+            using (_dashBinding.Pressed.Subscribe(_ => pressed++))
+            using (_dashBinding.Released.Subscribe(_ => released++))
+            {
+                // このバッチ実行環境では合成イベントがまれに届かないため、押下と離反はそれぞれ届くまで上限付きで押し直す。再押下も状態ではなく届いたこと自体で確認する
+                for (var attempt = 0; attempt < 5 && pressed == 0; attempt++)
+                {
+                    SetKey(Key.G, true);
+                    yield return WaitUntil(() => pressed > 0, 2f);
+                    if (pressed == 0)
+                    {
+                        SetKey(Key.G, false);
+                        yield return WaitUntil(() => !_dashBinding.IsPressed, 2f);
+                    }
+                }
+
+                Assert.That(_dashBinding.IsPressed, Is.True);
+
+                for (var attempt = 0; attempt < 5 && released == 0; attempt++)
+                {
+                    var pressedBefore = pressed;
+                    SetKey(Key.G, false);
+                    yield return WaitUntil(() => released > 0, 2f);
+                    if (released == 0)
+                    {
+                        SetKey(Key.G, true);
+                        yield return WaitUntil(() => pressed > pressedBefore, 2f);
+                    }
+                }
+            }
+
+            Assert.That(pressed, Is.GreaterThan(0));
+            Assert.That(released, Is.GreaterThan(0));
+            Assert.That(_dashBinding.IsPressed, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator ExtraAction_BindAbilityInvokesAbility()
+        {
+            yield return SetUpScene();
+
+            var ability = new RecordingAbility();
+            Assert.That(_motor.AddAbility(ability), Is.True);
+            using (_input.BindAbility<RecordingAbility>(_dashBinding, a => a.RecordPress(), a => a.RecordRelease()))
+            {
+                for (var attempt = 0; attempt < 5 && ability.PressCount == 0; attempt++)
+                {
+                    SetKey(Key.G, true);
+                    yield return WaitUntil(() => ability.PressCount > 0, 2f);
+                    if (ability.PressCount == 0)
+                    {
+                        SetKey(Key.G, false);
+                        yield return WaitUntil(() => !_dashBinding.IsPressed, 2f);
+                    }
+                }
+
+                for (var attempt = 0; attempt < 5 && ability.ReleaseCount == 0; attempt++)
+                {
+                    var pressBefore = ability.PressCount;
+                    SetKey(Key.G, false);
+                    yield return WaitUntil(() => ability.ReleaseCount > 0, 2f);
+                    if (ability.ReleaseCount == 0)
+                    {
+                        SetKey(Key.G, true);
+                        yield return WaitUntil(() => ability.PressCount > pressBefore, 2f);
+                    }
+                }
+            }
+
+            Assert.That(ability.PressCount, Is.GreaterThan(0));
+            Assert.That(ability.ReleaseCount, Is.GreaterThan(0));
+        }
+
+        [UnityTest]
+        public IEnumerator ExtraAction_RuntimeAddedAndRemoved()
+        {
+            yield return SetUpScene();
+
+            var binding = _input.AddExtraAction("Extra", InputActionReference.Create(_extraAction));
+            var pressed = 0;
+            using (binding.Pressed.Subscribe(_ => pressed++))
+            {
+                SetKey(Key.F, true);
+                yield return WaitUntil(() => pressed > 0);
+                SetKey(Key.F, false);
+                yield return WaitUntil(() => !binding.IsPressed);
+            }
+
+            Assert.That(pressed, Is.EqualTo(1));
+            Assert.That(_input.RemoveExtraAction("Extra"), Is.True);
+            Assert.That(_input.FindExtraAction("Extra"), Is.Null);
+        }
+
+        private sealed class RecordingAbility : MovementAbility
+        {
+            public int PressCount;
+
+            public int ReleaseCount;
+
+            public void RecordPress() => PressCount++;
+
+            public void RecordRelease() => ReleaseCount++;
         }
 
         private CrouchAbility MotorCrouch() => _motor.GetAbility<CrouchAbility>();

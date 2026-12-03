@@ -12,7 +12,8 @@
     "precompiledReferences": [],
     "references": [
         "UnityKits.Movement",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "R3.Unity"
     ],
     "rootNamespace": "UnityKits.Movement.Input",
     "versionDefines": [
