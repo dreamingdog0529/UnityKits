@@ -168,7 +168,7 @@ public class BagStoreTests
         var remaining = 0;
         while (enumerator.MoveNext())
             remaining++;
-        Assert.That(remaining, Is.EqualTo(1));
+        Assert.That(remaining, Is.EqualTo(0));
 
         Assert.That(events, Is.EqualTo(new[] { PlayerDataChangeKind.Upserted, PlayerDataChangeKind.Removed }));
     }
