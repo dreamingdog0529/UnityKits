@@ -9,14 +9,16 @@
         "UniTask",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
-        "UnityKits.SceneScope.Navigation"
+        "UnityKits.SceneScope.Navigation",
+        "UnityKits.SceneScope.Navigation.Unity"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "nunit.framework.dll"
+        "nunit.framework.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [
