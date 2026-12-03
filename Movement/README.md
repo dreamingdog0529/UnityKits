@@ -21,7 +21,7 @@ UPM で入れる。
 "com.dreamingdog0529.movement": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Movement"
 ```
 
-依存は R3 1.3.1 のみ。Input System がある環境では入力アダプタが、Box3D のパッケージがある環境では Box3D アダプタが、それぞれ自動で有効になる。
+依存は R3 1.3.1 のみ。Input System がある環境では入力アダプタが、Box3D のパッケージがある環境では Box3D アダプタが、AI モジュールがある環境では NavMesh ドライバが、それぞれ自動で有効になる。NavMesh ドライバを使う場合はプロジェクトへ AI モジュールを入れる。モジュールが無い環境ではドライバだけが無効になり、本体のコンパイルには影響しない。
 
 ## 主な型
 
@@ -34,7 +34,8 @@ UPM で入れる。
 - GroundInfo / LandingInfo — 地面と着地の情報
 - SlopeLimitOverride — 坂の制限の上書き
 - RootMotionDriver — ルートモーションの駆動
-- MotorInput — 入力の受け口
+- MotorInput — 入力の受け口。固定の受け口に加えて、名前付きの追加アクションを MotorActionBinding で足せる
+- MotorActionBinding — 追加アクション1件の受け口。押下と離反を R3 で公開する
 - FollowCamera / FollowCameraInput — 追随カメラと、その入力
 - NavMeshDriver — NavMesh 上の移動
 
@@ -101,6 +102,21 @@ private sealed class ConstantVelocityAbility : MovementAbility
 ```
 
 登録と解除は AddAbility と RemoveAbility で行い、GetAbility<T> で取り出す。
+
+### 追加アクション
+
+MotorInput の固定の受け口は Move と Jump と Crouch で、ゲーム固有のアクションは追加アクションとして足す。Inspector で MotorActionBinding に名前とアクションを入れるか、実行時に AddExtraAction で登録する。押下と離反は Pressed と Released で届く。
+
+```csharp
+var dash = motorInput.FindExtraAction("Dash");
+dash.Pressed.Subscribe(_ => dashAbility.TryDash());
+```
+
+アビリティへ届ける場合は BindAbility を使う。対象のアビリティが登録されていないか無効な間は届かない。
+
+```csharp
+motorInput.BindAbility<DashAbility>(dash, ability => ability.TryDash());
+```
 
 ## バックエンド
 
