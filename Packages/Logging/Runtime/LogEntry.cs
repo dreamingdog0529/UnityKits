@@ -5,13 +5,13 @@ namespace UnityKits.Logging
 {
     public readonly struct LogEntry
     {
-        public LogEntry(DateTimeOffset timestamp, LogLevel level, string category, string message, string? exceptionText)
+        public LogEntry(DateTimeOffset timestamp, LogLevel level, string category, string message, Exception? exception = null)
         {
             Timestamp = timestamp;
             Level = level;
             Category = category;
             Message = message;
-            ExceptionText = exceptionText;
+            Exception = exception;
         }
 
         public DateTimeOffset Timestamp { get; }
@@ -22,6 +22,6 @@ namespace UnityKits.Logging
 
         public string Message { get; }
 
-        public string? ExceptionText { get; }
+        public Exception? Exception { get; }
     }
 }

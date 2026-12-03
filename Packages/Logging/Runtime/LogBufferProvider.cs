@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 
 namespace UnityKits.Logging
 {
-    public sealed class LogBufferProvider : ILoggerProvider
+    internal sealed class LogBufferProvider : ILoggerProvider
     {
         private readonly LogBuffer _buffer;
 
@@ -16,6 +16,7 @@ namespace UnityKits.Logging
 
         public ILogger CreateLogger(string categoryName) => new BufferLogger(_buffer, categoryName);
 
+        // LogBuffer の所有権は呼び出し元にあるためここでは破棄しない
         public void Dispose() { }
 
         private sealed class BufferLogger : ILogger
@@ -32,6 +33,7 @@ namespace UnityKits.Logging
             public IDisposable BeginScope<TState>(TState state)
                 where TState : notnull => NullScope.Instance;
 
+            // レベルとカテゴリの判定は MEL のフィルタパイプラインへ一元化するためここでは重複検査しない
             public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
 
             public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
@@ -39,11 +41,11 @@ namespace UnityKits.Logging
                 if (!IsEnabled(logLevel))
                     return;
 
-                var message = formatter != null ? formatter(state, exception) : string.Empty;
+                var message = formatter != null ? formatter(state, exception) ?? string.Empty : string.Empty;
                 if (message.Length == 0 && exception == null)
                     return;
 
-                _buffer.Add(new LogEntry(DateTimeOffset.Now, logLevel, _category, message, exception?.ToString()));
+                _buffer.Add(new LogEntry(DateTimeOffset.Now, logLevel, _category, message, exception));
             }
 
             private sealed class NullScope : IDisposable
