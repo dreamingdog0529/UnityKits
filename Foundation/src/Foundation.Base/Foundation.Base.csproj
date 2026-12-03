@@ -5,15 +5,21 @@
     <LangVersion>10.0</LangVersion>
     <Nullable>enable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <PolySharpUsePublicAccessibilityForGeneratedTypes>true</PolySharpUsePublicAccessibilityForGeneratedTypes>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Base\Polyfills.cs" Link="Polyfills.cs" />
+    <PackageReference Include="PolySharp" Version="1.16.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="..\..\..\Packages\Foundation\Runtime\Base\Throw.cs" Link="Throw.cs" />
   </ItemGroup>
   <PropertyGroup>
     <PackageId>UnityKits.Foundation.Base</PackageId>
     <Version>0.1.0</Version>
-    <Description>全パッケージが依存してよい基盤（ポリフィルと引数チェックの Throw）。</Description>
+    <Description>全パッケージが依存してよい基盤。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
   </PropertyGroup>
