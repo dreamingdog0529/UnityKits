@@ -45,7 +45,7 @@ namespace UnityKits.Debug
             if (!Interactable)
                 return NotInteractableResult();
 
-            var result = TryNormalizeValue(value, definition, out var normalized);
+            var result = TryNormalizeValue(value, SliderDefinition, out var normalized);
             if (!result.Success)
             {
                 return result;
