@@ -47,11 +47,11 @@ UI操作のシミュレーションとリプレイを担うパッケージ
 
 [DebugContractsのREADME](DebugContracts/README.md)
 
-### UnityKits.EaseChain
+### UnityKits.LitMotion
 
-値を時間で動かすトゥイーンを担うパッケージ
+LitMotionのトゥイーンへ前回の置き換えを加えるパッケージ
 
-[EaseChainのREADME](EaseChain/README.md)
+[LitMotionのREADME](LitMotion/README.md)
 
 ### Logging
 
