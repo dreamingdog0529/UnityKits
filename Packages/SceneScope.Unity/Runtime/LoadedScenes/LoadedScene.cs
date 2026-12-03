@@ -28,7 +28,8 @@ namespace UnityKits.SceneScope
             {
                 if (!_entrypointResolved)
                 {
-                    _entrypoint = FindScope()?.Entrypoint;
+                    var scope = FindScope();
+                    _entrypoint = scope != null ? scope.Entrypoint : null;
                     _entrypointResolved = true;
                 }
                 return _entrypoint;
@@ -41,7 +42,8 @@ namespace UnityKits.SceneScope
             {
                 if (!_screenNavigatorResolved)
                 {
-                    _screenNavigator = FindScope()?.ScreenNavigator;
+                    var scope = FindScope();
+                    _screenNavigator = scope != null ? scope.ScreenNavigator : null;
                     _screenNavigatorResolved = true;
                 }
                 return _screenNavigator;
