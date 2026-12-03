@@ -8,7 +8,7 @@ namespace UnityKits.SignalRouter.ApiSurface.Tests;
 [TestFixture]
 public sealed class ApiSurfaceSnapshotTests
 {
-    private static readonly string[] _assemblyNames = { "UnityKits.SignalRouter.Core", "UnityKits.SignalRouter.Recording", "UnityKits.SignalRouter.Replay" };
+    private static readonly string[] _assemblyNames = { "UnityKits.SignalRouter" };
 
     [TestCaseSource(nameof(_assemblyNames))]
     public void TheExportedSurfaceMatchesTheBaseline(string assemblyName)

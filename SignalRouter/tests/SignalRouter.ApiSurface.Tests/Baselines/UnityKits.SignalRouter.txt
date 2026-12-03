@@ -1,0 +1,382 @@
+# API surface of UnityKits.SignalRouter
+
+sealed class UnityKits.SignalRouter.CanonicalStateCodec
+  implements UnityKits.SignalRouter.IStateCodec
+  public ctor()
+  public method Encode(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue>> documents) : System.Byte[]
+  public method Hash(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue>> documents) : UnityKits.SignalRouter.ContentHash
+  static property Instance : UnityKits.SignalRouter.CanonicalStateCodec { public get; }
+
+sealed class UnityKits.SignalRouter.CapabilityBuilder
+  public ctor()
+  public method AddParameter(System.String name, UnityKits.SignalRouter.StateFieldKind kind, System.Boolean required = true) : UnityKits.SignalRouter.CapabilityBuilder
+  public method RequirePostcondition(UnityKits.SignalRouter.StatePredicate predicate) : UnityKits.SignalRouter.CapabilityBuilder
+  public method RequirePrecondition(UnityKits.SignalRouter.StatePredicate predicate) : UnityKits.SignalRouter.CapabilityBuilder
+
+sealed class UnityKits.SignalRouter.CapabilityDescriptor
+  property Name : System.String { public get; }
+  property Parameters : System.Collections.Generic.IReadOnlyList<UnityKits.SignalRouter.CapabilityParameter> { public get; }
+  property Postcondition : UnityKits.SignalRouter.StatePredicate? { public get; }
+  property Precondition : UnityKits.SignalRouter.StatePredicate? { public get; }
+  public ctor(System.String name, System.Collections.Generic.IReadOnlyList<UnityKits.SignalRouter.CapabilityParameter>? parameters = null, UnityKits.SignalRouter.StatePredicate? precondition = null, UnityKits.SignalRouter.StatePredicate? postcondition = null)
+
+sealed class UnityKits.SignalRouter.CapabilityParameter
+  property Kind : UnityKits.SignalRouter.StateFieldKind { public get; }
+  property Name : System.String { public get; }
+  property Required : System.Boolean { public get; }
+  public ctor(System.String name, UnityKits.SignalRouter.StateFieldKind kind, System.Boolean required = true)
+
+readonly struct UnityKits.SignalRouter.ContentHash
+  implements System.IEquatable<UnityKits.SignalRouter.ContentHash>
+  public method Equals(UnityKits.SignalRouter.ContentHash other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.ContentHash left, UnityKits.SignalRouter.ContentHash right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.ContentHash left, UnityKits.SignalRouter.ContentHash right) : System.Boolean
+  public override method Equals(System.Object obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  public static method Parse(System.String text) : UnityKits.SignalRouter.ContentHash
+  public static method TryParse(System.String text, out UnityKits.SignalRouter.ContentHash hash) : System.Boolean
+
+sealed class UnityKits.SignalRouter.EvidenceEntry
+  property Capability : System.String? { public get; }
+  property Detail : System.String? { public get; }
+  property DocumentId : System.String? { public get; }
+  property Kind : UnityKits.SignalRouter.EvidenceEntryKind { public get; }
+  property NodeId : System.String? { public get; }
+  property OperationId : UnityKits.SignalRouter.OperationId? { public get; }
+  property Outcome : UnityKits.SignalRouter.OutcomeKind? { public get; }
+  property Reason : System.String? { public get; }
+  property Sequence : System.Int64 { public get; }
+  property StateHash : UnityKits.SignalRouter.ContentHash? { public get; }
+  property Tick : System.Int64 { public get; }
+  property Values : System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue> { public get; }
+
+enum UnityKits.SignalRouter.EvidenceEntryKind
+  : System.Int32
+  CoverageGap = 5
+  OperationCompleted = 2
+  OperationSubmitted = 0
+  SideEffectCompleted = 1
+  StatePublished = 3
+  TopologyChanged = 4
+
+interface UnityKits.SignalRouter.IKernelObserver
+  public method OnEntry(UnityKits.SignalRouter.EvidenceEntry entry) : System.Void
+
+interface UnityKits.SignalRouter.ISideEffectExecutor
+  public method ExecuteAsync(UnityKits.SignalRouter.SideEffectRequest request, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.ValueTask<UnityKits.SignalRouter.SideEffectResult>
+
+interface UnityKits.SignalRouter.IStateCodec
+  public method Encode(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue>> documents) : System.Byte[]
+  public method Hash(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue>> documents) : UnityKits.SignalRouter.ContentHash
+
+sealed class UnityKits.SignalRouter.InvocationOptions
+  property CorrelationId : System.String? { public get; public set; }
+  property Source : System.String? { public get; public set; }
+  public ctor()
+
+enum UnityKits.SignalRouter.KernelLifecycleState
+  : System.Int32
+  Created = 0
+  Disposed = 3
+  Running = 1
+  Stopped = 2
+
+sealed class UnityKits.SignalRouter.NodeBuilder
+  public ctor()
+  public method AddCapability(System.String name, System.Action<UnityKits.SignalRouter.CapabilityBuilder>? configure = null) : UnityKits.SignalRouter.NodeBuilder
+  public method WithAttribute(System.String key, System.String value) : UnityKits.SignalRouter.NodeBuilder
+
+sealed class UnityKits.SignalRouter.NodeCatalog
+  property All : System.Collections.Generic.IReadOnlyList<UnityKits.SignalRouter.NodeDescriptor> { public get; }
+  public method Get(System.String nodeId) : UnityKits.SignalRouter.NodeDescriptor
+  public method Register(UnityKits.SignalRouter.NodeDescriptor descriptor) : System.IDisposable
+  public method TryGet(System.String nodeId, out UnityKits.SignalRouter.NodeDescriptor descriptor) : System.Boolean
+
+sealed class UnityKits.SignalRouter.NodeDescriptor
+  property Attributes : System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> { public get; }
+  property Capabilities : System.Collections.Generic.IReadOnlyList<UnityKits.SignalRouter.CapabilityDescriptor> { public get; }
+  property NodeId : System.String { public get; }
+  public ctor(System.String nodeId, System.Collections.Generic.IReadOnlyList<UnityKits.SignalRouter.CapabilityDescriptor>? capabilities = null, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>? attributes = null)
+  public method FindCapability(System.String name) : UnityKits.SignalRouter.CapabilityDescriptor?
+
+readonly struct UnityKits.SignalRouter.OperationId
+  implements System.IComparable<UnityKits.SignalRouter.OperationId>, System.IEquatable<UnityKits.SignalRouter.OperationId>
+  public method CompareTo(UnityKits.SignalRouter.OperationId other) : System.Int32
+  public method Equals(UnityKits.SignalRouter.OperationId other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.OperationId left, UnityKits.SignalRouter.OperationId right) : System.Boolean
+  public operator op_GreaterThan(UnityKits.SignalRouter.OperationId left, UnityKits.SignalRouter.OperationId right) : System.Boolean
+  public operator op_GreaterThanOrEqual(UnityKits.SignalRouter.OperationId left, UnityKits.SignalRouter.OperationId right) : System.Boolean
+  public operator op_Inequality(UnityKits.SignalRouter.OperationId left, UnityKits.SignalRouter.OperationId right) : System.Boolean
+  public operator op_LessThan(UnityKits.SignalRouter.OperationId left, UnityKits.SignalRouter.OperationId right) : System.Boolean
+  public operator op_LessThanOrEqual(UnityKits.SignalRouter.OperationId left, UnityKits.SignalRouter.OperationId right) : System.Boolean
+  public override method Equals(System.Object obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+
+sealed class UnityKits.SignalRouter.OperationResult
+  property Capability : System.String { public get; }
+  property CompletedTick : System.Int64 { public get; }
+  property NodeId : System.String { public get; }
+  property OperationId : UnityKits.SignalRouter.OperationId { public get; }
+  property Outcome : UnityKits.SignalRouter.OutcomeKind { public get; }
+  property Outputs : System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue> { public get; }
+  property Reason : System.String? { public get; }
+  property SemanticHash : UnityKits.SignalRouter.ContentHash { public get; }
+  property SubmittedTick : System.Int64 { public get; }
+
+enum UnityKits.SignalRouter.OutcomeKind
+  : System.Int32
+  Failed = 1
+  NotCovered = 4
+  Refused = 3
+  Rejected = 2
+  Succeeded = 0
+
+sealed class UnityKits.SignalRouter.Recording.CoverageGap
+  property Kind : UnityKits.SignalRouter.Recording.CoverageGapKind { public get; }
+  property Reason : System.String { public get; }
+  public ctor(UnityKits.SignalRouter.Recording.CoverageGapKind kind, System.String reason)
+
+enum UnityKits.SignalRouter.Recording.CoverageGapKind
+  : System.Int32
+  StartedMidSession = 0
+  StateSourceUnavailable = 1
+  Truncated = 2
+
+sealed class UnityKits.SignalRouter.Recording.EvidenceFormatException
+  : System.FormatException
+  implements System.Runtime.Serialization.ISerializable
+  public ctor(System.String message)
+
+static class UnityKits.SignalRouter.Recording.EvidenceRecorder
+  public static method Start(UnityKits.SignalRouter.SignalKernel kernel, System.IO.Stream output, UnityKits.SignalRouter.Recording.RecordingOptions? options = null, System.Boolean leaveOpen = false) : UnityKits.SignalRouter.Recording.RecordingSession
+  public static method Start(UnityKits.SignalRouter.SignalKernel kernel, System.String filePath, UnityKits.SignalRouter.Recording.RecordingOptions? options = null) : UnityKits.SignalRouter.Recording.RecordingSession
+
+sealed class UnityKits.SignalRouter.Recording.ObservationCoverage
+  property Gaps : System.Collections.Generic.IReadOnlyList<UnityKits.SignalRouter.Recording.CoverageGap> { public get; }
+  property HasGaps : System.Boolean { public get; }
+
+sealed class UnityKits.SignalRouter.Recording.RecordingOptions
+  property DiagnosticTimestampProvider : System.Func<System.DateTimeOffset>? { public get; public set; }
+  property FlushPerEntry : System.Boolean { public get; public set; }
+  property RedactedFields : System.Collections.Generic.IReadOnlyCollection<System.String>? { public get; public set; }
+  property RedactionSalt : System.Byte[]? { public get; public set; }
+  public ctor()
+
+sealed class UnityKits.SignalRouter.Recording.RecordingSession
+  implements System.IDisposable, UnityKits.SignalRouter.IKernelObserver
+  property Coverage : UnityKits.SignalRouter.Recording.ObservationCoverage { public get; }
+  property EntryCount : System.Int64 { public get; }
+  property IsActive : System.Boolean { public get; }
+  public method Dispose() : System.Void
+  public method Stop() : UnityKits.SignalRouter.Recording.RecordingSummary
+
+sealed class UnityKits.SignalRouter.Recording.RecordingSummary
+  property ApplicationName : System.String? { public get; }
+  property ContentHash : UnityKits.SignalRouter.ContentHash? { public get; }
+  property Coverage : UnityKits.SignalRouter.Recording.ObservationCoverage { public get; }
+  property EntryCount : System.Int64 { public get; }
+  property IsComplete : System.Boolean { public get; }
+
+static class UnityKits.SignalRouter.Recording.SignalKernelRecordingExtensions
+  public static method StartRecording(UnityKits.SignalRouter.SignalKernel kernel, System.IO.Stream output, UnityKits.SignalRouter.Recording.RecordingOptions? options = null, System.Boolean leaveOpen = false) : UnityKits.SignalRouter.Recording.RecordingSession
+  public static method StartRecording(UnityKits.SignalRouter.SignalKernel kernel, System.String filePath, UnityKits.SignalRouter.Recording.RecordingOptions? options = null) : UnityKits.SignalRouter.Recording.RecordingSession
+
+static class UnityKits.SignalRouter.Replay.EvidenceReader
+  public static method ReadSummary(System.IO.Stream stream) : UnityKits.SignalRouter.Recording.RecordingSummary
+  public static method ReadSummary(System.String filePath) : UnityKits.SignalRouter.Recording.RecordingSummary
+
+sealed class UnityKits.SignalRouter.Replay.FieldDiff
+  property Actual : System.String { public get; }
+  property Expected : System.String { public get; }
+  property FieldPath : System.String { public get; }
+  public ctor(System.String fieldPath, System.String expected, System.String actual)
+
+interface UnityKits.SignalRouter.Replay.IReplayComparer
+  public method Compare(UnityKits.SignalRouter.EvidenceEntry expected, UnityKits.SignalRouter.EvidenceEntry actual) : UnityKits.SignalRouter.Replay.ReplayMismatch?
+
+sealed class UnityKits.SignalRouter.Replay.ReplayMismatch
+  property ActualHash : UnityKits.SignalRouter.ContentHash? { public get; }
+  property ActualSummary : System.String { public get; }
+  property EntrySequence : System.Int64 { public get; }
+  property ExpectedHash : UnityKits.SignalRouter.ContentHash? { public get; }
+  property ExpectedSummary : System.String { public get; }
+  property FieldDiffs : System.Collections.Generic.IReadOnlyList<UnityKits.SignalRouter.Replay.FieldDiff> { public get; }
+  property Kind : UnityKits.SignalRouter.Replay.ReplayMismatchKind { public get; }
+  property OperationId : UnityKits.SignalRouter.OperationId? { public get; }
+  property Tick : System.Int64 { public get; }
+
+enum UnityKits.SignalRouter.Replay.ReplayMismatchKind
+  : System.Int32
+  EntryCountMismatch = 4
+  OperationOutcomeMismatch = 1
+  PredicateEvaluationMismatch = 3
+  SideEffectRequestMismatch = 0
+  StateSnapshotMismatch = 2
+
+sealed class UnityKits.SignalRouter.Replay.ReplayOptions
+  property AllowIncompleteRecording : System.Boolean { public get; public set; }
+  property CustomComparer : UnityKits.SignalRouter.Replay.IReplayComparer? { public get; public set; }
+  property IgnoredStateFields : System.Collections.Generic.IReadOnlyCollection<System.String>? { public get; public set; }
+  public ctor()
+
+sealed class UnityKits.SignalRouter.Replay.ReplayResult
+  property ComparedEntries : System.Int64 { public get; }
+  property Coverage : UnityKits.SignalRouter.Recording.ObservationCoverage { public get; }
+  property FirstMismatch : UnityKits.SignalRouter.Replay.ReplayMismatch? { public get; }
+  property IsMatch : System.Boolean { public get; }
+  property RecordingHash : UnityKits.SignalRouter.ContentHash? { public get; }
+  property Verdict : UnityKits.SignalRouter.Replay.ReplayVerdict { public get; }
+
+sealed class UnityKits.SignalRouter.Replay.ReplayRunner
+  public ctor(UnityKits.SignalRouter.Replay.ReplayOptions? options = null)
+  public method Run(System.IO.Stream recordingStream, System.Func<UnityKits.SignalRouter.SignalKernel> createKernel) : UnityKits.SignalRouter.Replay.ReplayResult
+  public method Run(System.String filePath, System.Func<UnityKits.SignalRouter.SignalKernel> createKernel) : UnityKits.SignalRouter.Replay.ReplayResult
+  public static method Replay(System.String filePath, System.Action<UnityKits.SignalRouter.SignalKernelBuilder> configure, UnityKits.SignalRouter.Replay.ReplayOptions? options = null) : UnityKits.SignalRouter.Replay.ReplayResult
+
+enum UnityKits.SignalRouter.Replay.ReplayVerdict
+  : System.Int32
+  CorruptedRecording = 2
+  IncompatibleFormat = 4
+  IncompleteRecording = 3
+  Match = 0
+  Mismatch = 1
+
+static class UnityKits.SignalRouter.SideEffectExecutor
+  public static method Create(System.Func<UnityKits.SignalRouter.SideEffectRequest, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<UnityKits.SignalRouter.SideEffectResult>> handler) : UnityKits.SignalRouter.ISideEffectExecutor
+  public static method Create(System.Func<UnityKits.SignalRouter.SideEffectRequest, UnityKits.SignalRouter.SideEffectResult> handler) : UnityKits.SignalRouter.ISideEffectExecutor
+
+sealed class UnityKits.SignalRouter.SideEffectRequest
+  property Arguments : System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue> { public get; }
+  property Capability : System.String { public get; }
+  property DispatchedTick : System.Int64 { public get; }
+  property NodeId : System.String { public get; }
+  property OperationId : UnityKits.SignalRouter.OperationId { public get; }
+
+sealed class UnityKits.SignalRouter.SideEffectResult
+  property ErrorCode : System.String? { public get; }
+  property Kind : UnityKits.SignalRouter.OutcomeKind { public get; }
+  property Outputs : System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue> { public get; }
+  property Reason : System.String? { public get; }
+  public static method Failed(System.String reason, System.String? errorCode = null) : UnityKits.SignalRouter.SideEffectResult
+  public static method NotCovered(System.String reason) : UnityKits.SignalRouter.SideEffectResult
+  public static method Refused(System.String reason) : UnityKits.SignalRouter.SideEffectResult
+  public static method Rejected(System.String reason) : UnityKits.SignalRouter.SideEffectResult
+  public static method Succeeded(System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue>? outputs = null) : UnityKits.SignalRouter.SideEffectResult
+
+sealed class UnityKits.SignalRouter.SignalKernel
+  implements System.IDisposable
+  property ApplicationName : System.String { public get; }
+  property CurrentTick : System.Int64 { public get; }
+  property IsRunning : System.Boolean { public get; }
+  property Lifecycle : UnityKits.SignalRouter.KernelLifecycleState { public get; }
+  property Nodes : UnityKits.SignalRouter.NodeCatalog { public get; }
+  property State : UnityKits.SignalRouter.StateStore { public get; }
+  public method Dispose() : System.Void
+  public method GetOperation(UnityKits.SignalRouter.OperationId operationId) : UnityKits.SignalRouter.OperationResult?
+  public method GetRecentOperations(System.Int32 maxCount = 64) : System.Collections.Generic.IReadOnlyList<UnityKits.SignalRouter.OperationResult>
+  public method Start(UnityKits.SignalRouter.ISideEffectExecutor executor) : System.Void
+  public method Stop() : System.Void
+  public method Submit(System.String nodeId, System.String capability, System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue>? arguments = null, UnityKits.SignalRouter.InvocationOptions? options = null) : UnityKits.SignalRouter.OperationId
+  public method Subscribe(UnityKits.SignalRouter.IKernelObserver observer) : System.IDisposable
+  public method Tick(System.Int32 maxOperations = 2147483647) : UnityKits.SignalRouter.TickResult
+  public static method CreateBuilder() : UnityKits.SignalRouter.SignalKernelBuilder
+
+sealed class UnityKits.SignalRouter.SignalKernelBuilder
+  property Options : UnityKits.SignalRouter.SignalKernelOptions { public get; }
+  public ctor()
+  public method AddInvokeNode(System.String nodeId) : UnityKits.SignalRouter.SignalKernelBuilder
+  public method AddNode(System.String nodeId, System.Action<UnityKits.SignalRouter.NodeBuilder> configure) : UnityKits.SignalRouter.SignalKernelBuilder
+  public method AddStateDocument(System.String documentId, System.Action<UnityKits.SignalRouter.StateDocumentBuilder> configure) : UnityKits.SignalRouter.SignalKernelBuilder
+  public method Build() : UnityKits.SignalRouter.SignalKernel
+  public method Configure(System.Action<UnityKits.SignalRouter.SignalKernelOptions> configure) : UnityKits.SignalRouter.SignalKernelBuilder
+
+sealed class UnityKits.SignalRouter.SignalKernelOptions
+  property ApplicationName : System.String { public get; public set; }
+  property HistoryCapacity : System.Int32 { public get; public set; }
+  property MaxConcurrentSideEffects : System.Int32 { public get; public set; }
+  property StateCodec : UnityKits.SignalRouter.IStateCodec { public get; public set; }
+  public ctor()
+
+sealed class UnityKits.SignalRouter.StateDocumentBuilder
+  public ctor()
+  public method AddBoolean(System.String name, System.Boolean required = true) : UnityKits.SignalRouter.StateDocumentBuilder
+  public method AddDouble(System.String name, System.Boolean required = true) : UnityKits.SignalRouter.StateDocumentBuilder
+  public method AddInt32(System.String name, System.Boolean required = true) : UnityKits.SignalRouter.StateDocumentBuilder
+  public method AddInt64(System.String name, System.Boolean required = true) : UnityKits.SignalRouter.StateDocumentBuilder
+  public method AddString(System.String name, System.Boolean required = true) : UnityKits.SignalRouter.StateDocumentBuilder
+
+sealed class UnityKits.SignalRouter.StateDocumentSchema
+  property DocumentId : System.String { public get; }
+  property Fields : System.Collections.Generic.IReadOnlyList<UnityKits.SignalRouter.CapabilityParameter> { public get; }
+
+sealed class UnityKits.SignalRouter.StateDocumentWriter
+  public method Set(System.String name, UnityKits.SignalRouter.StateValue value) : UnityKits.SignalRouter.StateDocumentWriter
+
+enum UnityKits.SignalRouter.StateFieldKind
+  : System.Int32
+  Boolean = 0
+  Double = 3
+  Int32 = 1
+  Int64 = 2
+  String = 4
+
+abstract class UnityKits.SignalRouter.StatePredicate
+  public abstract method Evaluate(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue>> documents) : System.Boolean
+  public method ToCanonicalString() : System.String
+  public static method Always(System.Boolean value) : UnityKits.SignalRouter.StatePredicate
+  public static method And(UnityKits.SignalRouter.StatePredicate left, UnityKits.SignalRouter.StatePredicate right) : UnityKits.SignalRouter.StatePredicate
+  public static method Equals(System.String documentId, System.String field, UnityKits.SignalRouter.StateValue value) : UnityKits.SignalRouter.StatePredicate
+  public static method GreaterThan(System.String documentId, System.String field, UnityKits.SignalRouter.StateValue value) : UnityKits.SignalRouter.StatePredicate
+  public static method GreaterThanOrEqual(System.String documentId, System.String field, UnityKits.SignalRouter.StateValue value) : UnityKits.SignalRouter.StatePredicate
+  public static method LessThan(System.String documentId, System.String field, UnityKits.SignalRouter.StateValue value) : UnityKits.SignalRouter.StatePredicate
+  public static method LessThanOrEqual(System.String documentId, System.String field, UnityKits.SignalRouter.StateValue value) : UnityKits.SignalRouter.StatePredicate
+  public static method Not(UnityKits.SignalRouter.StatePredicate inner) : UnityKits.SignalRouter.StatePredicate
+  public static method NotEquals(System.String documentId, System.String field, UnityKits.SignalRouter.StateValue value) : UnityKits.SignalRouter.StatePredicate
+  public static method Or(UnityKits.SignalRouter.StatePredicate left, UnityKits.SignalRouter.StatePredicate right) : UnityKits.SignalRouter.StatePredicate
+
+sealed class UnityKits.SignalRouter.StateSnapshot
+  property Documents : System.Collections.Generic.IReadOnlyDictionary<System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue>> { public get; }
+  property Hash : UnityKits.SignalRouter.ContentHash { public get; }
+  property Revision : System.Int64 { public get; }
+  public method GetDocument(System.String documentId) : System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue>?
+
+sealed class UnityKits.SignalRouter.StateStore
+  property Revision : System.Int64 { public get; }
+  property Schemas : System.Collections.Generic.IReadOnlyList<UnityKits.SignalRouter.StateDocumentSchema> { public get; }
+  public method Evaluate(UnityKits.SignalRouter.StatePredicate predicate) : System.Boolean
+  public method GetDocument(System.String documentId) : System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue>?
+  public method GetSnapshot() : UnityKits.SignalRouter.StateSnapshot
+  public method Publish(System.String documentId, System.Action<UnityKits.SignalRouter.StateDocumentWriter> write) : System.Void
+  public method Publish(System.String documentId, System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue> fields) : System.Void
+
+readonly struct UnityKits.SignalRouter.StateValue
+  implements System.IEquatable<UnityKits.SignalRouter.StateValue>
+  property BooleanValue : System.Boolean { public get; }
+  property DoubleValue : System.Double { public get; }
+  property Int32Value : System.Int32 { public get; }
+  property Int64Value : System.Int64 { public get; }
+  property Kind : UnityKits.SignalRouter.StateFieldKind { public get; }
+  property StringValue : System.String { public get; }
+  public method Equals(UnityKits.SignalRouter.StateValue other) : System.Boolean
+  public operator op_Equality(UnityKits.SignalRouter.StateValue left, UnityKits.SignalRouter.StateValue right) : System.Boolean
+  public operator op_Implicit(System.Boolean value) : UnityKits.SignalRouter.StateValue
+  public operator op_Implicit(System.Double value) : UnityKits.SignalRouter.StateValue
+  public operator op_Implicit(System.Int32 value) : UnityKits.SignalRouter.StateValue
+  public operator op_Implicit(System.Int64 value) : UnityKits.SignalRouter.StateValue
+  public operator op_Implicit(System.String value) : UnityKits.SignalRouter.StateValue
+  public operator op_Inequality(UnityKits.SignalRouter.StateValue left, UnityKits.SignalRouter.StateValue right) : System.Boolean
+  public override method Equals(System.Object obj) : System.Boolean
+  public override method GetHashCode() : System.Int32
+  public override method ToString() : System.String
+  public static method FromBoolean(System.Boolean value) : UnityKits.SignalRouter.StateValue
+  public static method FromDouble(System.Double value) : UnityKits.SignalRouter.StateValue
+  public static method FromInt32(System.Int32 value) : UnityKits.SignalRouter.StateValue
+  public static method FromInt64(System.Int64 value) : UnityKits.SignalRouter.StateValue
+  public static method FromString(System.String value) : UnityKits.SignalRouter.StateValue
+
+sealed class UnityKits.SignalRouter.TickResult
+  property Completed : System.Int32 { public get; }
+  property Dispatched : System.Int32 { public get; }
+  property Tick : System.Int64 { public get; }
