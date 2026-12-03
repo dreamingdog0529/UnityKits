@@ -43,7 +43,7 @@ await button.WaitUntilClickAsync(cancellationToken);
 
 RefinedGroup の合成規則は、不透明度は乗算、操作可否とレイキャスト可否は論理積で効く。IgnoreParentGroups が有効なグループで上への遡りが止まる。無効なグループは合成に影響しない。
 
-UnityKits.SignalRouter 連携は任意のアダプタで、UnityKits.SignalRouter の UPM パッケージがある環境でのみアセンブリが有効になる。ホストは ControlCatalog を作って SignalRouterBinder へ渡し、対象ごとに Bind する。BindToggleGroup は、先に対象グループのメンバーを Bind しておく必要がある。
+UnityKits.SignalRouter 連携は任意のアダプタで、UnityKits.SignalRouter の UPM パッケージがある環境でのみアセンブリが有効になる。連携は SignalRouterBinder が担い、Bind したコントロールをノードとしてカーネルへ動的に登録し、操作の実行と状態の公開を引き受ける。コントロールの値と操作可否は状態ドキュメント ui で観測でき、操作できないコントロールへの実行は Refused で返る。バインダが担当しないノードには NotCovered を返すため、ゲーム側の Executor と合成して使える。トグルグループの選択肢は、そのグループに属するトグルのうち Bind 済みのものになる。
 
 ```csharp
 var catalog = new ControlCatalog(domains);
