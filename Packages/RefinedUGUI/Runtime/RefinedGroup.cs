@@ -65,8 +65,6 @@ namespace UnityKits.RefinedUGUI
             }
         }
 
-        public float AlphaInHierarchy => GroupComposition.Compose(transform).Alpha;
-
         protected virtual void OnEnable()
         {
             Propagate();

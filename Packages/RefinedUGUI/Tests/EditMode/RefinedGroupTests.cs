@@ -28,7 +28,6 @@ namespace UnityKits.RefinedUGUI.Tests
             Assert.IsTrue(group.Interactable);
             Assert.IsTrue(group.BlocksRaycasts);
             Assert.IsFalse(group.IgnoreParentGroups);
-            Assert.AreEqual(1f, group.AlphaInHierarchy);
         }
 
         [Test]
@@ -44,44 +43,47 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [Test]
-        public void AlphaInHierarchy_MultipliesAncestors()
+        public void RendererAlpha_IgnoreParentGroups_StopsAboveThatGroup()
         {
-            var parent = CreateGroup(alpha: 0.5f);
-            var child = CreateGroup(alpha: 0.5f, parent: parent.transform);
+            var grandParent = CreateGroup();
+            var parent = CreateGroup(ignoreParentGroups: true, parent: grandParent.transform);
+            var child = CreateGroup(parent: parent.transform);
+            var renderer = CreateRenderer(child.transform);
 
-            Assert.AreEqual(0.25f, child.AlphaInHierarchy);
+            grandParent.Alpha = 0.5f;
+            parent.Alpha = 0.5f;
+            child.Alpha = 0.5f;
+
+            Assert.AreEqual(0.25f, renderer.GetAlpha());
         }
 
         [Test]
-        public void AlphaInHierarchy_IgnoreParentGroups_StopsAscent()
+        public void RendererAlpha_DisabledGroup_DoesNotAffectSubtree()
         {
-            var grandParent = CreateGroup(alpha: 0.5f);
-            var parent = CreateGroup(alpha: 0.5f, ignoreParentGroups: true, parent: grandParent.transform);
-            var child = CreateGroup(alpha: 0.5f, parent: parent.transform);
+            var parent = CreateGroup();
+            var child = CreateGroup(parent: parent.transform);
+            var renderer = CreateRenderer(child.transform);
 
-            Assert.AreEqual(0.5f, parent.AlphaInHierarchy);
-            Assert.AreEqual(0.25f, child.AlphaInHierarchy);
-        }
-
-        [Test]
-        public void AlphaInHierarchy_DisabledGroup_IsTransparent()
-        {
-            var parent = CreateGroup(alpha: 0.5f);
+            child.Alpha = 0.5f;
             parent.enabled = false;
-            var child = CreateGroup(alpha: 0.5f, parent: parent.transform);
+            parent.Alpha = 0.5f;
 
-            Assert.AreEqual(0.5f, child.AlphaInHierarchy);
+            Assert.AreEqual(0.5f, renderer.GetAlpha());
         }
 
         [Test]
-        public void AlphaInHierarchy_DisabledIgnoreParentGroupsGroup_DoesNotStopAscent()
+        public void RendererAlpha_DisabledIgnoreParentGroupsGroup_DoesNotStopAscent()
         {
-            var grandParent = CreateGroup(alpha: 0.5f);
-            var parent = CreateGroup(alpha: 0.2f, ignoreParentGroups: true, parent: grandParent.transform);
-            parent.enabled = false;
-            var child = CreateGroup(alpha: 1f, parent: parent.transform);
+            var grandParent = CreateGroup();
+            var parent = CreateGroup(ignoreParentGroups: true, parent: grandParent.transform);
+            var child = CreateGroup(parent: parent.transform);
+            var renderer = CreateRenderer(child.transform);
 
-            Assert.AreEqual(0.5f, child.AlphaInHierarchy);
+            parent.Alpha = 0.2f;
+            parent.enabled = false;
+            grandParent.Alpha = 0.5f;
+
+            Assert.AreEqual(0.5f, renderer.GetAlpha());
         }
 
         [Test]
@@ -166,14 +168,15 @@ namespace UnityKits.RefinedUGUI.Tests
             var second = CreateGroup(alpha: 0.2f);
             var gameObject = CreateRoot("Group");
             var group = gameObject.AddComponent<TestRefinedGroup>();
+            var renderer = CreateRenderer(gameObject.transform);
             gameObject.transform.SetParent(first.transform, false);
             group.InvokeOnTransformParentChanged();
-            Assert.AreEqual(0.5f, group.AlphaInHierarchy);
+            Assert.AreEqual(0.5f, renderer.GetAlpha());
 
             gameObject.transform.SetParent(second.transform, false);
             group.InvokeOnTransformParentChanged();
 
-            Assert.AreEqual(0.2f, group.AlphaInHierarchy);
+            Assert.AreEqual(0.2f, renderer.GetAlpha());
         }
 
         private GameObject CreateRoot(string name)
