@@ -2,19 +2,7 @@ using System;
 
 namespace UnityKits.Foundation.Time
 {
-    // この属性を付けた enum から、ソースジェネレータがチャンネル定義クラスを生成する
-    [AttributeUsage(AttributeTargets.Enum)]
+    // この属性を付けたクラスについて、ソースジェネレータが入れ子のチャンネル定義を補う
+    [AttributeUsage(AttributeTargets.Class)]
     public sealed class TimeChannelsAttribute : Attribute { }
-
-    // 親チャンネルを enum 定数で定義時に固定する
-    [AttributeUsage(AttributeTargets.Field)]
-    public sealed class TimeChannelParentAttribute : Attribute
-    {
-        public TimeChannelParentAttribute(object parent)
-        {
-            Parent = parent;
-        }
-
-        public object Parent { get; }
-    }
 }

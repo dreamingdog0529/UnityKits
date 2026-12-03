@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
@@ -13,11 +14,11 @@ namespace UnityKits.Foundation.Time.SourceGenerator;
 public sealed class TimeChannelGenerator : IIncrementalGenerator
 {
     private const string TimeChannelsAttributeMetadataName = "UnityKits.Foundation.Time.TimeChannelsAttribute";
-    private const string TimeChannelParentAttributeMetadataName = "UnityKits.Foundation.Time.TimeChannelParentAttribute";
+    private const string TimeChannelNodeMetadataName = "UnityKits.Foundation.Time.TimeChannelNode";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var targets = context.SyntaxProvider.ForAttributeWithMetadataName(TimeChannelsAttributeMetadataName, predicate: static (node, _) => node is EnumDeclarationSyntax, transform: static (ctx, _) => ctx);
+        var targets = context.SyntaxProvider.ForAttributeWithMetadataName(TimeChannelsAttributeMetadataName, predicate: static (node, _) => node is ClassDeclarationSyntax, transform: static (ctx, _) => ctx);
 
         context.RegisterSourceOutput(targets.Collect(), static (spc, targets) => Emit(spc, targets));
     }
@@ -26,42 +27,36 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
     {
         foreach (var target in targets)
         {
-            var enumType = (INamedTypeSymbol)target.TargetSymbol;
+            var rootType = (INamedTypeSymbol)target.TargetSymbol;
 
-            if (enumType.ContainingType is not null)
+            if (!IsPartial(rootType))
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.EnumNested, enumType.Locations.FirstOrDefault(), enumType.Name));
+                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.RootNotPartial, rootType.Locations.FirstOrDefault(), rootType.Name));
                 continue;
             }
 
-            var members = new List<MemberInfo>();
-            var membersByName = new Dictionary<string, MemberInfo>(StringComparer.Ordinal);
-            foreach (var member in enumType.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue))
-            {
-                var info = new MemberInfo(member.Name, member);
-                members.Add(info);
-                membersByName[member.Name] = info;
-            }
-
             var valid = true;
-            foreach (var info in members)
+            foreach (var nested in EnumerateNested(rootType))
             {
-                var parentAttribute = info.Symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == TimeChannelParentAttributeMetadataName);
-                if (parentAttribute is null || parentAttribute.ConstructorArguments.Length == 0)
+                if (!IsPartial(nested))
                 {
-                    continue;
-                }
-
-                var argument = parentAttribute.ConstructorArguments[0];
-                var parentName = ResolveParentName(argument, enumType, members);
-                if (parentName is null)
-                {
-                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.ParentIsNotSameEnumMember, info.Symbol.Locations.FirstOrDefault(), info.Name, enumType.Name));
+                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.NestedNotPartial, nested.Locations.FirstOrDefault(), nested.Name, rootType.Name));
                     valid = false;
                     continue;
                 }
 
-                info.ParentName = parentName;
+                if (!nested.Name.EndsWith("Channel", StringComparison.Ordinal) || nested.Name.Length <= "Channel".Length)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.NestedNameMissingChannelSuffix, nested.Locations.FirstOrDefault(), nested.Name, rootType.Name));
+                    valid = false;
+                    continue;
+                }
+
+                if (nested.IsStatic || nested.IsAbstract || (nested.BaseType is not null && nested.BaseType.SpecialType != SpecialType.System_Object && !DerivesFromNode(nested)))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.NestedInvalidShape, nested.Locations.FirstOrDefault(), nested.Name, rootType.Name));
+                    valid = false;
+                }
             }
 
             if (!valid)
@@ -69,131 +64,82 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
                 continue;
             }
 
-            var ordered = SortParentsFirst(members, membersByName, out var cycleMember);
-            if (cycleMember is not null)
-            {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.ParentCycle, cycleMember.Symbol.Locations.FirstOrDefault(), cycleMember.Name, enumType.Name));
-                continue;
-            }
-
-            var source = BuildSource(enumType, members, ordered);
-            context.AddSource($"{enumType.ToDisplayString()}.TimeChannels.g.cs", SourceText.From(source, Encoding.UTF8));
+            var source = BuildSource(rootType);
+            context.AddSource($"{rootType.ToDisplayString()}.TimeChannels.g.cs", SourceText.From(source, Encoding.UTF8));
         }
     }
 
-    private static string? ResolveParentName(TypedConstant argument, INamedTypeSymbol enumType, List<MemberInfo> members)
+    private static IEnumerable<INamedTypeSymbol> EnumerateNested(INamedTypeSymbol type)
     {
-        if (argument.Kind != TypedConstantKind.Enum || argument.Value is null)
+        foreach (var nested in type.GetTypeMembers())
         {
-            return null;
-        }
-
-        if (!SymbolEqualityComparer.Default.Equals(argument.Type, enumType))
-        {
-            return null;
-        }
-
-        foreach (var member in members)
-        {
-            if (Equals(member.Symbol.ConstantValue, argument.Value))
+            yield return nested;
+            foreach (var deeper in EnumerateNested(nested))
             {
-                return member.Name;
+                yield return deeper;
             }
-        }
-
-        return null;
-    }
-
-    private static List<MemberInfo> SortParentsFirst(List<MemberInfo> members, Dictionary<string, MemberInfo> membersByName, out MemberInfo? cycleMember)
-    {
-        var ordered = new List<MemberInfo>();
-        var states = new Dictionary<string, int>(StringComparer.Ordinal);
-        cycleMember = null;
-
-        foreach (var member in members)
-        {
-            if (!Visit(member))
-            {
-                cycleMember ??= member;
-            }
-        }
-
-        return ordered;
-
-        bool Visit(MemberInfo member)
-        {
-            if (states.TryGetValue(member.Name, out var state))
-            {
-                return state == 2;
-            }
-
-            states[member.Name] = 1;
-            if (member.ParentName is not null && !Visit(membersByName[member.ParentName]))
-            {
-                return false;
-            }
-
-            states[member.Name] = 2;
-            ordered.Add(member);
-            return true;
         }
     }
 
-    private static string BuildSource(INamedTypeSymbol enumType, List<MemberInfo> members, List<MemberInfo> ordered)
+    private static bool IsPartial(INamedTypeSymbol type)
     {
-        var enumFullName = "global::" + enumType.ToDisplayString();
-        var className = enumType.Name.EndsWith("s", StringComparison.Ordinal) ? enumType.Name + "es" : enumType.Name + "s";
-        var handleType = $"global::UnityKits.Foundation.Time.TimeChannel<{enumFullName}>";
+        foreach (var syntax in type.DeclaringSyntaxReferences)
+        {
+            if (syntax.GetSyntax() is TypeDeclarationSyntax declaration && declaration.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword)))
+            {
+                return true;
+            }
+        }
 
+        return false;
+    }
+
+    private static bool DerivesFromNode(INamedTypeSymbol type)
+    {
+        for (var current = type.BaseType; current is not null; current = current.BaseType)
+        {
+            if (current.ToDisplayString() == TimeChannelNodeMetadataName)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string BuildSource(INamedTypeSymbol rootType)
+    {
         var builder = new StringBuilder();
         builder.AppendLine("// <auto-generated/>");
-        var hasNamespace = !enumType.ContainingNamespace.IsGlobalNamespace;
+        var hasNamespace = !rootType.ContainingNamespace.IsGlobalNamespace;
         if (hasNamespace)
         {
-            builder.AppendLine($"namespace {enumType.ContainingNamespace.ToDisplayString()}");
+            builder.AppendLine($"namespace {rootType.ContainingNamespace.ToDisplayString()}");
             builder.AppendLine("{");
         }
 
-        builder.AppendLine($"    public static class {className}");
-        builder.AppendLine("    {");
-        foreach (var member in ordered)
+        var containers = new List<INamedTypeSymbol>();
+        for (var container = rootType.ContainingType; container is not null; container = container.ContainingType)
         {
-            var parent = member.ParentName is null ? "null" : member.ParentName;
-            builder.AppendLine($"        public static {handleType} {member.Name} {{ get; }} = {handleType}.Create({enumFullName}.{member.Name}, {parent});");
-            builder.AppendLine();
+            containers.Insert(0, container);
         }
 
-        var all = string.Join(", ", members.Select(m => m.Name));
-        builder.AppendLine($"        public static global::System.Collections.Generic.IReadOnlyList<{handleType}> All {{ get; }} = new[] {{ {all} }};");
-        builder.AppendLine();
-        builder.AppendLine($"        public static bool TryFind(string name, out {handleType} channel)");
-        builder.AppendLine("        {");
-        builder.AppendLine("            foreach (var candidate in All)");
-        builder.AppendLine("            {");
-        builder.AppendLine("                if (string.Equals(candidate.Name, name, global::System.StringComparison.OrdinalIgnoreCase))");
-        builder.AppendLine("                {");
-        builder.AppendLine("                    channel = candidate;");
-        builder.AppendLine("                    return true;");
-        builder.AppendLine("                }");
-        builder.AppendLine("            }");
-        builder.AppendLine();
-        builder.AppendLine("            channel = default;");
-        builder.AppendLine("            return false;");
-        builder.AppendLine("        }");
-        builder.AppendLine();
-        builder.AppendLine("        public static void RegisterAll(global::UnityKits.Foundation.Time.ITimeService time)");
-        builder.AppendLine("        {");
-        builder.AppendLine("            if (time == null)");
-        builder.AppendLine("            {");
-        builder.AppendLine("                throw new global::System.ArgumentNullException(nameof(time));");
-        builder.AppendLine("            }");
-        builder.AppendLine();
-        builder.AppendLine("            foreach (var channel in All)");
-        builder.AppendLine("            {");
-        builder.AppendLine("                time.GetChannel(channel);");
-        builder.AppendLine("            }");
-        builder.AppendLine("        }");
-        builder.AppendLine("    }");
+        var indent = hasNamespace ? 1 : 0;
+        foreach (var container in containers)
+        {
+            AppendLine(builder, indent, $"{Accessibility(container)} partial class {container.Name}");
+            AppendLine(builder, indent, "{");
+            indent++;
+        }
+
+        EmitType(builder, rootType, indent, isRoot: true);
+
+        foreach (var _ in containers)
+        {
+            indent--;
+            AppendLine(builder, indent, "}");
+        }
+
         if (hasNamespace)
         {
             builder.AppendLine("}");
@@ -202,18 +148,66 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
         return builder.ToString();
     }
 
-    private sealed class MemberInfo
+    private static void EmitType(StringBuilder builder, INamedTypeSymbol type, int indent, bool isRoot)
     {
-        public MemberInfo(string name, IFieldSymbol symbol)
+        var baseClause = string.Empty;
+        if (!isRoot && !DerivesFromNode(type))
         {
-            Name = name;
-            Symbol = symbol;
+            baseClause = $" : global::{TimeChannelNodeMetadataName}";
         }
 
-        public string Name { get; }
+        AppendLine(builder, indent, $"{Accessibility(type)} partial class {type.Name}{baseClause}");
+        AppendLine(builder, indent, "{");
 
-        public IFieldSymbol Symbol { get; }
+        foreach (var child in type.GetTypeMembers())
+        {
+            var propertyName = child.Name.Substring(0, child.Name.Length - "Channel".Length);
+            if (HasInstanceMemberNamed(type, propertyName))
+            {
+                continue;
+            }
 
-        public string? ParentName { get; set; }
+            AppendLine(builder, indent + 1, $"public {child.Name} {propertyName} {{ get; }} = new {child.Name}();");
+        }
+
+        foreach (var child in type.GetTypeMembers())
+        {
+            builder.AppendLine();
+            EmitType(builder, child, indent + 1, isRoot: false);
+        }
+
+        AppendLine(builder, indent, "}");
     }
+
+    private static bool HasInstanceMemberNamed(INamedTypeSymbol type, string name)
+    {
+        foreach (var member in type.GetMembers(name))
+        {
+            if (member is IPropertySymbol property && !property.IsStatic)
+            {
+                return true;
+            }
+
+            if (member is IFieldSymbol field && !field.IsStatic)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string Accessibility(INamedTypeSymbol type) =>
+        type.DeclaredAccessibility switch
+        {
+            Microsoft.CodeAnalysis.Accessibility.Public => "public",
+            Microsoft.CodeAnalysis.Accessibility.Internal => "internal",
+            Microsoft.CodeAnalysis.Accessibility.Protected => "protected",
+            Microsoft.CodeAnalysis.Accessibility.Private => "private",
+            Microsoft.CodeAnalysis.Accessibility.ProtectedOrInternal => "protected internal",
+            Microsoft.CodeAnalysis.Accessibility.ProtectedAndInternal => "private protected",
+            _ => "public",
+        };
+
+    private static void AppendLine(StringBuilder builder, int indent, string text) => builder.AppendLine(new string(' ', indent * 4) + text);
 }

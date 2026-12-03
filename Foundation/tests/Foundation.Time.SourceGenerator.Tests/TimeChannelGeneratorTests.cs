@@ -19,31 +19,41 @@ public sealed class TimeChannelGeneratorTests
         namespace Sample;
 
         [TimeChannels]
-        public enum AppChannel
+        public partial class TimeChannels
         {
-            Gameplay,
-            Ui,
-            [TimeChannelParent(AppChannel.Gameplay)] Hud,
-            Effects,
+            public partial class GameplayChannel
+            {
+                public partial class HudChannel
+                {
+                }
+
+                public partial class WorldChannel
+                {
+                }
+            }
+
+            public partial class CutsceneChannel
+            {
+            }
         }
         """;
 
     [Test]
-    public void Enum_GeneratesDefinitionClass()
+    public void NestedSkeleton_GeneratesNestedNodeTypes()
     {
         var (diagnostics, generatedTrees, _) = RunGenerator(ValidSource);
 
         Assert.That(diagnostics, Is.Empty);
-        var generated = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("Sample.AppChannel.TimeChannels.g.cs", StringComparison.Ordinal));
+        var generated = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("Sample.TimeChannels.TimeChannels.g.cs", StringComparison.Ordinal));
         Assert.That(generated, Is.Not.Null);
         var text = generated!.GetText().ToString();
-        Assert.That(text, Does.Contain("public static class AppChannels"));
-        Assert.That(text, Does.Contain("TimeChannel<global::Sample.AppChannel> Gameplay"));
-        Assert.That(text, Does.Contain("TimeChannel<global::Sample.AppChannel> Hud"));
-        Assert.That(text, Does.Contain(".Create(global::Sample.AppChannel.Hud, Gameplay)"));
-        Assert.That(text, Does.Contain("IReadOnlyList<global::UnityKits.Foundation.Time.TimeChannel<global::Sample.AppChannel>> All"));
-        Assert.That(text, Does.Contain("public static bool TryFind(string name, out"));
-        Assert.That(text, Does.Contain("public static void RegisterAll(global::UnityKits.Foundation.Time.ITimeService time)"));
+        Assert.That(text, Does.Contain("public partial class TimeChannels"));
+        Assert.That(text, Does.Contain("public GameplayChannel Gameplay { get; } = new GameplayChannel();"));
+        Assert.That(text, Does.Contain("public partial class GameplayChannel : global::UnityKits.Foundation.Time.TimeChannelNode"));
+        Assert.That(text, Does.Contain("public HudChannel Hud { get; } = new HudChannel();"));
+        Assert.That(text, Does.Contain("public WorldChannel World { get; } = new WorldChannel();"));
+        Assert.That(text, Does.Contain("public partial class HudChannel : global::UnityKits.Foundation.Time.TimeChannelNode"));
+        Assert.That(text, Does.Contain("public partial class CutsceneChannel : global::UnityKits.Foundation.Time.TimeChannelNode"));
     }
 
     [Test]
@@ -57,51 +67,35 @@ public sealed class TimeChannelGeneratorTests
         stream.Position = 0;
         var assembly = Assembly.Load(stream.ToArray());
 
-        var channelsType = assembly.GetType("Sample.AppChannels")!;
-        var all = (System.Collections.IList)channelsType.GetProperty("All")!.GetValue(null)!;
-        Assert.That(all.Count, Is.EqualTo(4));
+        var rootType = assembly.GetType("Sample.TimeChannels")!;
+        var timeType = typeof(Time<>).MakeGenericType(rootType);
+        var time = Activator.CreateInstance(timeType)!;
+        using var disposable = (IDisposable)time;
 
-        var hud = (ITimeChannel)channelsType.GetProperty("Hud")!.GetValue(null)!;
-        Assert.That(hud.Name, Is.EqualTo("Hud"));
-        Assert.That(hud.Parent!.Name, Is.EqualTo("Gameplay"));
+        var channels = timeType.GetProperty("Channels")!.GetValue(time)!;
+        var gameplay = channels.GetType().GetProperty("Gameplay")!.GetValue(channels)!;
+        var hud = gameplay.GetType().GetProperty("Hud")!.GetValue(gameplay)!;
+        var hudNode = (TimeChannelNode)hud;
+        Assert.That(hudNode.Name, Is.EqualTo("Hud"));
+        Assert.That(hudNode.Path, Is.EqualTo("Gameplay.Hud"));
+        Assert.That(hudNode.Parent, Is.SameAs(gameplay));
 
-        var tryFind = channelsType.GetMethod("TryFind")!;
-        var args = new object[] { "hud", null };
-        Assert.That((bool)tryFind.Invoke(null, args), Is.True);
-        Assert.That(((ITimeChannel)args[1]).Name, Is.EqualTo("Hud"));
+        gameplay.GetType().GetMethod("SetScale")!.Invoke(gameplay, new object[] { 0.5f });
+        hud.GetType().GetMethod("SetScale")!.Invoke(hud, new object[] { 0.5f });
+        timeType.GetMethod("Tick")!.Invoke(time, new object[] { 1f });
 
-        var unknownArgs = new object[] { "Missing", null };
-        Assert.That((bool)tryFind.Invoke(null, unknownArgs), Is.False);
+        Assert.That(hudNode.DeltaTime, Is.EqualTo(0.25f).Within(0.0001f));
+
+        gameplay.GetType().GetMethod("Pause")!.Invoke(gameplay, null);
+        timeType.GetMethod("Tick")!.Invoke(time, new object[] { 1f });
+
+        Assert.That(hudNode.DeltaTime, Is.EqualTo(0f).Within(0.0001f));
+        Assert.That(hudNode.IsPaused.CurrentValue, Is.False);
+        Assert.That(hudNode.IsEffectivelyPaused.CurrentValue, Is.True);
     }
 
     [Test]
-    public void Parent_FromOtherEnum_ReportsError()
-    {
-        const string source = """
-            using UnityKits.Foundation.Time;
-
-            namespace Sample;
-
-            public enum OtherChannel
-            {
-                Gameplay,
-            }
-
-            [TimeChannels]
-            public enum AppChannel
-            {
-                [TimeChannelParent(OtherChannel.Gameplay)] Hud,
-            }
-            """;
-
-        var (diagnostics, generatedTrees, _) = RunGenerator(source);
-
-        Assert.That(diagnostics.Select(d => d.Id), Does.Contain("TC0001"));
-        Assert.That(generatedTrees, Is.Empty);
-    }
-
-    [Test]
-    public void Parent_UndeclaredValue_ReportsError()
+    public void RootNotPartial_ReportsError()
     {
         const string source = """
             using UnityKits.Foundation.Time;
@@ -109,73 +103,56 @@ public sealed class TimeChannelGeneratorTests
             namespace Sample;
 
             [TimeChannels]
-            public enum AppChannel
+            public class TimeChannels
             {
-                [TimeChannelParent((AppChannel)42)] Hud,
-            }
-            """;
-
-        var (diagnostics, _, _) = RunGenerator(source);
-
-        Assert.That(diagnostics.Select(d => d.Id), Does.Contain("TC0001"));
-    }
-
-    [Test]
-    public void Parent_Cycle_ReportsError()
-    {
-        const string source = """
-            using UnityKits.Foundation.Time;
-
-            namespace Sample;
-
-            [TimeChannels]
-            public enum AppChannel
-            {
-                [TimeChannelParent(AppChannel.Second)] First,
-                [TimeChannelParent(AppChannel.First)] Second,
-            }
-            """;
-
-        var (diagnostics, generatedTrees, _) = RunGenerator(source);
-
-        Assert.That(diagnostics.Select(d => d.Id), Does.Contain("TC0002"));
-        Assert.That(generatedTrees, Is.Empty);
-    }
-
-    [Test]
-    public void Parent_Self_ReportsError()
-    {
-        const string source = """
-            using UnityKits.Foundation.Time;
-
-            namespace Sample;
-
-            [TimeChannels]
-            public enum AppChannel
-            {
-                [TimeChannelParent(AppChannel.Only)] Only,
-            }
-            """;
-
-        var (diagnostics, _, _) = RunGenerator(source);
-
-        Assert.That(diagnostics.Select(d => d.Id), Does.Contain("TC0002"));
-    }
-
-    [Test]
-    public void NestedEnum_ReportsError()
-    {
-        const string source = """
-            using UnityKits.Foundation.Time;
-
-            namespace Sample;
-
-            public static class Holder
-            {
-                [TimeChannels]
-                public enum AppChannel
+                public partial class GameplayChannel
                 {
-                    Gameplay,
+                }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, _) = RunGenerator(source);
+
+        Assert.That(diagnostics.Select(d => d.Id), Does.Contain("TC0001"));
+        Assert.That(generatedTrees, Is.Empty);
+    }
+
+    [Test]
+    public void NestedNotPartial_ReportsError()
+    {
+        const string source = """
+            using UnityKits.Foundation.Time;
+
+            namespace Sample;
+
+            [TimeChannels]
+            public partial class TimeChannels
+            {
+                public class GameplayChannel
+                {
+                }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, _) = RunGenerator(source);
+
+        Assert.That(diagnostics.Select(d => d.Id), Does.Contain("TC0002"));
+        Assert.That(generatedTrees, Is.Empty);
+    }
+
+    [Test]
+    public void NestedStatic_ReportsError()
+    {
+        const string source = """
+            using UnityKits.Foundation.Time;
+
+            namespace Sample;
+
+            [TimeChannels]
+            public partial class TimeChannels
+            {
+                public static partial class GameplayChannel
+                {
                 }
             }
             """;
@@ -183,6 +160,55 @@ public sealed class TimeChannelGeneratorTests
         var (diagnostics, _, _) = RunGenerator(source);
 
         Assert.That(diagnostics.Select(d => d.Id), Does.Contain("TC0003"));
+    }
+
+    [Test]
+    public void NestedOtherBase_ReportsError()
+    {
+        const string source = """
+            using UnityKits.Foundation.Time;
+
+            namespace Sample;
+
+            public class OtherBase
+            {
+            }
+
+            [TimeChannels]
+            public partial class TimeChannels
+            {
+                public partial class GameplayChannel : OtherBase
+                {
+                }
+            }
+            """;
+
+        var (diagnostics, _, _) = RunGenerator(source);
+
+        Assert.That(diagnostics.Select(d => d.Id), Does.Contain("TC0003"));
+    }
+
+    [Test]
+    public void NestedNameWithoutChannelSuffix_ReportsError()
+    {
+        const string source = """
+            using UnityKits.Foundation.Time;
+
+            namespace Sample;
+
+            [TimeChannels]
+            public partial class TimeChannels
+            {
+                public partial class Gameplay
+                {
+                }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, _) = RunGenerator(source);
+
+        Assert.That(diagnostics.Select(d => d.Id), Does.Contain("TC0004"));
+        Assert.That(generatedTrees, Is.Empty);
     }
 
     private static (ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<SyntaxTree> GeneratedTrees, Compilation UpdatedCompilation) RunGenerator(string source)

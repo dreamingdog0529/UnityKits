@@ -12,6 +12,8 @@ namespace UnityKits.Foundation.Time
 
         ReadOnlyReactiveProperty<bool> IsPaused { get; }
 
+        ReadOnlyReactiveProperty<bool> IsEffectivelyPaused { get; }
+
         ReadOnlyReactiveProperty<float> DeltaTime { get; }
 
         ReadOnlyReactiveProperty<float> ElapsedTime { get; }

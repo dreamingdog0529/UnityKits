@@ -87,6 +87,7 @@ namespace UnityKits.Foundation.Time
             private readonly ReactiveProperty<float> _scale = new(1f);
             private readonly ReactiveProperty<bool> _isPaused = new(false);
             private readonly ReactiveProperty<float> _effectiveScale;
+            private readonly ReactiveProperty<bool> _isEffectivelyPaused;
             private readonly ReactiveProperty<float> _deltaTime = new(0f);
             private readonly ReactiveProperty<float> _elapsedTime = new(0f);
 
@@ -96,11 +97,14 @@ namespace UnityKits.Foundation.Time
                 ParentState = parentState;
 
                 _effectiveScale = new ReactiveProperty<float>(ComputeEffectiveScale());
+                _isEffectivelyPaused = new ReactiveProperty<bool>(ComputeEffectivelyPaused());
                 _subscriptions.Add(_scale.Subscribe(_ => RefreshEffectiveScale()));
                 _subscriptions.Add(_isPaused.Subscribe(_ => RefreshEffectiveScale()));
+                _subscriptions.Add(_isPaused.Subscribe(_ => RefreshEffectivelyPaused()));
                 if (parentState != null)
                 {
                     _subscriptions.Add(parentState.EffectiveScale.Subscribe(_ => RefreshEffectiveScale()));
+                    _subscriptions.Add(parentState.IsEffectivelyPaused.Subscribe(_ => RefreshEffectivelyPaused()));
                 }
             }
 
@@ -115,6 +119,8 @@ namespace UnityKits.Foundation.Time
             public ReadOnlyReactiveProperty<float> EffectiveScale => _effectiveScale;
 
             public ReadOnlyReactiveProperty<bool> IsPaused => _isPaused;
+
+            public ReadOnlyReactiveProperty<bool> IsEffectivelyPaused => _isEffectivelyPaused;
 
             public ReadOnlyReactiveProperty<float> DeltaTime => _deltaTime;
 
@@ -155,6 +161,7 @@ namespace UnityKits.Foundation.Time
                 _scale.Dispose();
                 _isPaused.Dispose();
                 _effectiveScale.Dispose();
+                _isEffectivelyPaused.Dispose();
                 _deltaTime.Dispose();
                 _elapsedTime.Dispose();
             }
@@ -166,6 +173,10 @@ namespace UnityKits.Foundation.Time
             }
 
             private void RefreshEffectiveScale() => _effectiveScale.Value = ComputeEffectiveScale();
+
+            private bool ComputeEffectivelyPaused() => _isPaused.CurrentValue || (ParentState != null && ParentState.IsEffectivelyPaused.CurrentValue);
+
+            private void RefreshEffectivelyPaused() => _isEffectivelyPaused.Value = ComputeEffectivelyPaused();
         }
     }
 }

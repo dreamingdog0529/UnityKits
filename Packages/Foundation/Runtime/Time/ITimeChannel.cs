@@ -5,6 +5,8 @@ namespace UnityKits.Foundation.Time
     {
         string Name { get; }
 
+        string Path { get; }
+
         ITimeChannel Parent { get; }
     }
 }

@@ -20,8 +20,9 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\ITimeChannel.cs" Link="Time\ITimeChannel.cs" />
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\TimeChannel.cs" Link="Time\TimeChannel.cs" />
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\DefinedTimeChannel.cs" Link="Time\DefinedTimeChannel.cs" />
+    <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\TimeChannelNode.cs" Link="Time\TimeChannelNode.cs" />
+    <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\TimeChannelTree.cs" Link="Time\TimeChannelTree.cs" />
+    <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\Time.cs" Link="Time\Time.cs" />
     <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\TimeChannelAttributes.cs" Link="Time\TimeChannelAttributes.cs" />
     <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\ITimeService.cs" Link="Time\ITimeService.cs" />
     <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\TimeService.cs" Link="Time\TimeService.cs" />
