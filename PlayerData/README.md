@@ -32,7 +32,7 @@ Unity 側のパッケージは Newtonsoft Json の UPM パッケージに依存�
 
 - ISaveSession — セッションの公開表面。読み込み、コミット、検証、移行を担う。実装は宣言から生成されるセッションクラスで、基底の SaveSession は直接は作れない
 - IDoc<T> — 単一値のドキュメント。Value の読み取りと、Update と Replace による書き換えを行い、変更は Changed の Observable で流れる
-- IBag<TKey, T> — キー付きコレクションのドキュメント。Upsert や Remove などを行い、変更は Changed の Observable で流れる
+- IBag<TKey, T> — キー付きコレクションのドキュメント。Upsert や Remove などを行い、変更は Changed の Observable で流れる。一覧は IBag 自体の foreach で列挙でき、列挙は開始時点の値の写しを回すため列挙中の書き込みで壊れない
 - DocChange と BagChange — 変更の通知。置き換え前の値と現在の値を持ち、BagChange はキーと変更の種別も持つ
 - ISaveBackend — 保存先の受け口。SaveBundle の読み書きだけを持つ
 - DirectorySaveBackend — フォルダへ保存する標準の実装。世代管理つき
