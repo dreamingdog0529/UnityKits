@@ -14,22 +14,22 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
         public void Clear() => Events.Clear();
     }
 
-    internal sealed class RouteA : Route { }
+    internal sealed class RouteA : ScreenRoute { }
 
-    internal sealed class RouteB : Route { }
+    internal sealed class RouteB : ScreenRoute { }
 
-    internal sealed class RouteC : Route { }
+    internal sealed class RouteC : ScreenRoute { }
 
-    internal sealed class RouteD : Route { }
+    internal sealed class RouteD : ScreenRoute { }
 
-    internal sealed class ChapterRoute : Route
+    internal sealed class ChapterRoute : ScreenRoute
     {
         public ChapterRoute(int chapter) => Chapter = chapter;
 
         public int Chapter { get; }
     }
 
-    internal sealed class ConfirmRoute : Route<bool> { }
+    internal sealed class ConfirmRoute : ScreenRoute<bool> { }
 
     internal sealed class FakePresentation : IScreenPresentation
     {
@@ -70,7 +70,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
     }
 
     internal class FakeScreenHandler<TRoute> : IScreenLifecycleHandler<TRoute>, IScreenStateCapture
-        where TRoute : Route
+        where TRoute : ScreenRoute
     {
         private readonly EventLog _log;
 
@@ -84,7 +84,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
 
         public object? StateToCapture { get; set; }
 
-        public List<(TRoute Route, object? SavedState, ScreenPreparationReason Reason)> Preparations { get; } = new();
+        public List<(TRoute ScreenRoute, object? SavedState, ScreenPreparationReason Reason)> Preparations { get; } = new();
 
         public List<TRoute> Activations { get; } = new();
 
@@ -140,7 +140,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
     }
 
     internal sealed class FakeBackInputScreenHandler<TRoute> : FakeScreenHandler<TRoute>, IScreenBackInputHandler
-        where TRoute : Route
+        where TRoute : ScreenRoute
     {
         public FakeBackInputScreenHandler(string name, EventLog log)
             : base(name, log) { }
@@ -157,7 +157,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
     }
 
     internal sealed class FakeResultHandler<TRoute, TResult> : IScreenLifecycleHandler<TRoute, TResult>, IScreenStateCapture
-        where TRoute : Route<TResult>
+        where TRoute : ScreenRoute<TResult>
     {
         private readonly EventLog _log;
 
@@ -219,7 +219,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
     }
 
     internal sealed class HandlerPool<TRoute>
-        where TRoute : Route
+        where TRoute : ScreenRoute
     {
         private readonly string _name;
         private readonly EventLog _log;
@@ -247,7 +247,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
     }
 
     internal sealed class FakeScreenDefinition<TRoute> : ScreenDefinition
-        where TRoute : Route
+        where TRoute : ScreenRoute
     {
         private readonly Func<CancellationToken, UniTask<CreatedScreen>> _factory;
 
@@ -262,7 +262,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
             _factory = factory ?? throw new ArgumentNullException(nameof(factory));
         }
 
-        public override Type RouteType => typeof(TRoute);
+        public override Type ScreenRouteType => typeof(TRoute);
 
         public override RouteEntryOperations Operations { get; }
 
@@ -276,9 +276,9 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
     internal static class FakeScreenDefinition
     {
         public static ScreenDefinition Create<TRoute>(RouteEntryOperations operations, LowerPresentationPolicy lowerPolicy, Func<CancellationToken, UniTask<CreatedScreen>> factory)
-            where TRoute : Route => new FakeScreenDefinition<TRoute>(operations, lowerPolicy, factory);
+            where TRoute : ScreenRoute => new FakeScreenDefinition<TRoute>(operations, lowerPolicy, factory);
 
         public static ScreenDefinition Create<TRoute>(RouteEntryOperations operations, LowerPresentationPolicy lowerPolicy, ScreenInstancePolicy instancePolicy, Func<CancellationToken, UniTask<CreatedScreen>> factory)
-            where TRoute : Route => new FakeScreenDefinition<TRoute>(operations, lowerPolicy, instancePolicy, factory);
+            where TRoute : ScreenRoute => new FakeScreenDefinition<TRoute>(operations, lowerPolicy, instancePolicy, factory);
     }
 }

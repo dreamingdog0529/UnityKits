@@ -10,17 +10,17 @@ namespace UnityKits.SceneScope.Navigation
 
         bool CanGoBack { get; }
 
-        Route? Current { get; }
+        ScreenRoute? Current { get; }
 
-        IReadOnlyList<Route> History { get; }
+        IReadOnlyList<ScreenRoute> History { get; }
 
         IReadOnlyAsyncReactiveProperty<bool> IsTransitioningState { get; }
 
-        UniTask PushAsync(Route route, CancellationToken cancellationToken = default);
+        UniTask PushAsync(ScreenRoute route, CancellationToken cancellationToken = default);
 
-        UniTask ReplaceAsync(Route route, CancellationToken cancellationToken = default);
+        UniTask ReplaceAsync(ScreenRoute route, CancellationToken cancellationToken = default);
 
-        UniTask ResetToAsync(Route route, CancellationToken cancellationToken = default);
+        UniTask ResetToAsync(ScreenRoute route, CancellationToken cancellationToken = default);
 
         UniTask PopAsync(CancellationToken cancellationToken = default);
 
@@ -28,9 +28,9 @@ namespace UnityKits.SceneScope.Navigation
 
         UniTask ClearHistoryAsync(CancellationToken cancellationToken = default);
 
-        UniTask<TResult> InvokeAsync<TResult>(Route<TResult> route, CancellationToken cancellationToken = default);
+        UniTask<TResult> InvokeAsync<TResult>(ScreenRoute<TResult> route, CancellationToken cancellationToken = default);
 
-        UniTask InvokeAsync(Route route, CancellationToken cancellationToken = default);
+        UniTask InvokeAsync(ScreenRoute route, CancellationToken cancellationToken = default);
 
         UniTask<bool> HandleBackInputAsync(CancellationToken cancellationToken = default);
 
@@ -38,11 +38,11 @@ namespace UnityKits.SceneScope.Navigation
 
         UniTask ShutdownAsync(CancellationToken cancellationToken = default);
 
-        void PostPush(Route route);
+        void PostPush(ScreenRoute route);
 
-        void PostReplace(Route route);
+        void PostReplace(ScreenRoute route);
 
-        void PostResetTo(Route route);
+        void PostResetTo(ScreenRoute route);
 
         void PostPop();
     }

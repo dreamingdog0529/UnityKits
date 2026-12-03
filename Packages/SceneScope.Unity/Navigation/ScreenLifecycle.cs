@@ -11,7 +11,7 @@ namespace UnityKits.SceneScope.Navigation
     }
 
     public interface IScreenLifecycleHandler<TRoute> : IScreenLifecycleHandler
-        where TRoute : Route
+        where TRoute : ScreenRoute
     {
         UniTask PrepareAsync(TRoute route, ScreenPreparationContext context, CancellationToken cancellationToken);
 
@@ -21,7 +21,7 @@ namespace UnityKits.SceneScope.Navigation
     }
 
     public interface IScreenLifecycleHandler<TRoute, TResult> : IScreenLifecycleHandler
-        where TRoute : Route<TResult>
+        where TRoute : ScreenRoute<TResult>
     {
         UniTask PrepareAsync(TRoute route, ScreenPreparationContext context, CancellationToken cancellationToken);
 

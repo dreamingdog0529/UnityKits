@@ -17,7 +17,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
         private static void Run(UniTask task) => task.GetAwaiter().GetResult();
 
         private Func<CancellationToken, UniTask<CreatedScreen>> Factory<TRoute>(IScreenLifecycleHandler<TRoute> handler, IScreenPresentation? presentation = null)
-            where TRoute : Route => (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(handler, presentation));
+            where TRoute : ScreenRoute => (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(handler, presentation));
 
         [Test]
         public void Navigator_OnlyTogglesPresentationState()

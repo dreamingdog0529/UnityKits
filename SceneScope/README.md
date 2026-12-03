@@ -95,22 +95,22 @@ Push は現在のシーンの状態を CaptureState で保存してから次の�
 
 ### 主な型
 
-- Route と Route<TResult> — スクリーンを指すルート。スクリーンはルートの型で区別する
-- ScreenDefinition — スクリーンの定義の基底。ルートの型と方針と生成方法を持つ
+- ScreenRoute と ScreenRoute<TResult> — 画面そのものの識別子。画面は型で区別し、開くときに渡す値はサブクラスのインスタンスが持つ
+- ScreenDefinition — スクリーンの定義の基底。画面ルートの型と方針と生成方法を持つ
 - IScreenNavigator — スクリーンスタックの受け口。状態の読み取りと遷移の指示を担う
 - ScreenNavigator — 唯一の実装。コンストラクタで ScreenDefinition の列と ILogger を受け取る
 - IScreenLifecycleHandler — スクリーンの寿命に合わせた処理の受け口
 - IScreenStateCapture — 状態の保存を担う任意の受け口
 - IScreenBackInputHandler — スクリーンの戻る挙動を上書きする任意の受け口
 - IScreenPresentation — 表示と非表示と入力境界の受け口。GameObject の有効化で実装した GameObjectScreenPresentation が Unity 側に付いている
-- ScreenLifetimeScope — Unity 側でスクリーンを VContainer のスコープとして定義する基底。ルートの型で引く版は ScreenLifetimeScope<TRoute> と ScreenLifetimeScope<TRoute, TResult>
+- ScreenLifetimeScope — Unity 側でスクリーンを VContainer のスコープとして定義する基底。画面ルートの型で引く版は ScreenLifetimeScope<TRoute> と ScreenLifetimeScope<TRoute, TResult>
 
 ### 定義と遷移
 
-ルートは画面の識別子で、パラメータはルートのサブクラスのインスタンスが持つ。
+画面の識別子は型そのものである。ChapterRoute という型が章画面を指し、どの章を開くかはインスタンスが持つ。
 
 ```csharp
-public sealed class ChapterRoute : Route
+public sealed class ChapterRoute : ScreenRoute
 {
     public ChapterRoute(int chapter) => Chapter = chapter;
 
@@ -123,7 +123,7 @@ public sealed class ChapterRoute : Route
 ```csharp
 public sealed class ChapterScreenDefinition : ScreenDefinition
 {
-    public override Type RouteType => typeof(ChapterRoute);
+    public override Type ScreenRouteType => typeof(ChapterRoute);
 
     protected override UniTask<CreatedScreen> CreateAsync(CancellationToken cancellationToken)
         => UniTask.FromResult(CreatedScreen.Create(new ChapterScreenHandler()));
@@ -133,7 +133,7 @@ var navigator = new ScreenNavigator(new ScreenDefinition[] { new ChapterScreenDe
 await navigator.PushAsync(new ChapterRoute(1));
 ```
 
-生成は CreatedScreen.Create で、寿命の処理を担うハンドラと任意で表示の受け口を渡して作る。同じルート型を2回登録すると例外になる。許可されていない入り方や、未登録のルートへの遷移も例外になる。
+生成は CreatedScreen.Create で、寿命の処理を担うハンドラと任意で表示の受け口を渡して作る。同じ画面ルート型を2回登録すると例外になる。許可されていない入り方や、未登録の画面ルートへの遷移も例外になる。
 
 方針は ScreenDefinition の仮想プロパティで決める。既定は次のとおり。
 
@@ -158,7 +158,7 @@ InstancePolicy の2値で、実体がどうなるかは次のとおり。
 
 ### 結果を返すスクリーン
 
-Route<TResult> のスクリーンは Push できず、InvokeAsync でだけ開く。
+ScreenRoute<TResult> のスクリーンは Push できず、InvokeAsync でだけ開く。
 
 ```csharp
 var task = navigator.InvokeAsync(new ConfirmRoute());
@@ -191,4 +191,4 @@ var result = await task;
 - シーンごとに SceneLifetimeScope<TEntrypoint> のサブクラスとエントリポイントを用意する
 - 戻る入力の発火元を用意し、HandleBackInputAsync につなぐ
 - スクリーン層を使う場合は、ScreenDefinition の列で ScreenNavigator を生成し、そのシーンのコンテナへ IScreenNavigator として登録する。戻る入力の連携は、この登録があるシーンでのみ働く
-- ルート、ハンドラ、表示の受け口の実装は全てホストが書く
+- 画面ルート、ハンドラ、表示の受け口の実装は全てホストが書く

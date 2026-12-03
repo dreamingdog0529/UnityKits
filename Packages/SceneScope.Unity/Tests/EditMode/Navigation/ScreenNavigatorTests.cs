@@ -22,7 +22,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
         private void AssertEvents(params string[] expected) => Assert.AreEqual(expected, _log.Events.ToArray());
 
         private Func<CancellationToken, UniTask<CreatedScreen>> Factory<TRoute>(IScreenLifecycleHandler<TRoute> handler, IScreenPresentation? presentation = null)
-            where TRoute : Route => (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(handler, presentation));
+            where TRoute : ScreenRoute => (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(handler, presentation));
 
         [Test]
         public void Push_FirstScreen_RunsLifecycleInOrder()
@@ -143,7 +143,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
 
             AssertEvents("Chapter.Deactivate", "Chapter.Capture", "Chapter.Prepare", "Chapter.Activate");
             Assert.AreEqual(1, pool.Created.Count);
-            Assert.AreEqual(2, handler.Preparations[1].Route.Chapter);
+            Assert.AreEqual(2, handler.Preparations[1].ScreenRoute.Chapter);
 
             handler.StateToCapture = "s2";
             _log.Clear();
@@ -151,7 +151,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
 
             AssertEvents("Chapter.Deactivate", "Chapter.Capture", "Chapter.Prepare", "Chapter.Activate");
             Assert.AreEqual(0, handler.TerminateCount);
-            Assert.AreEqual(1, handler.Preparations[2].Route.Chapter);
+            Assert.AreEqual(1, handler.Preparations[2].ScreenRoute.Chapter);
             Assert.AreEqual("s1", handler.Preparations[2].SavedState);
             Assert.AreEqual(ScreenPreparationReason.HistoryReturn, handler.Preparations[2].Reason);
         }
@@ -196,7 +196,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
 
             AssertEvents("B.Deactivate", "B.Capture", "B.Hide", "B.Terminate", "A.Show", "A.Boundary(True)", "C.Initialize", "C.Prepare", "C.Show", "C.Activate");
             Assert.AreEqual(2, navigator.Depth);
-            Assert.AreEqual(new Route[] { routeA, routeC }, navigator.History);
+            Assert.AreEqual(new ScreenRoute[] { routeA, routeC }, navigator.History);
             Assert.AreEqual(0, handlerA.TerminateCount);
         }
 

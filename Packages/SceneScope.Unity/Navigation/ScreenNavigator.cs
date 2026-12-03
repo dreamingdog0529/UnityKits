@@ -8,9 +8,9 @@ namespace UnityKits.SceneScope.Navigation
 {
     public sealed class ScreenNavigator : IScreenNavigator
     {
-        private static readonly Action<ILogger, string, string, Exception?> LogTransitionCompleted = LoggerMessage.Define<string, string>(LogLevel.Debug, new EventId(1, nameof(ScreenNavigator)), "画面遷移 {Operation} が終わった。対象は {Route}");
+        private static readonly Action<ILogger, string, string, Exception?> LogTransitionCompleted = LoggerMessage.Define<string, string>(LogLevel.Debug, new EventId(1, nameof(ScreenNavigator)), "画面遷移 {Operation} が終わった。対象は {ScreenRoute}");
 
-        private static readonly Action<ILogger, string, Exception?> LogCallClosed = LoggerMessage.Define<string>(LogLevel.Debug, new EventId(2, nameof(ScreenNavigator)), "結果を返す画面 {Route} が閉じた");
+        private static readonly Action<ILogger, string, Exception?> LogCallClosed = LoggerMessage.Define<string>(LogLevel.Debug, new EventId(2, nameof(ScreenNavigator)), "結果を返す画面 {ScreenRoute} が閉じた");
 
         private readonly IReadOnlyDictionary<Type, ScreenDefinition> _definitions;
         private readonly ILogger<ScreenNavigator> _logger;
@@ -34,10 +34,10 @@ namespace UnityKits.SceneScope.Navigation
                 if (definition == null)
                     throw new ArgumentException("画面定義に null が含まれている", nameof(definitions));
 
-                var routeType = definition.RouteType;
+                var routeType = definition.ScreenRouteType;
                 if (map.ContainsKey(routeType))
                 {
-                    throw new InvalidOperationException($"ルート {routeType.Name} は既に登録されている");
+                    throw new InvalidOperationException($"画面ルート {routeType.Name} は既に登録されている");
                 }
 
                 map.Add(routeType, definition);
@@ -50,15 +50,15 @@ namespace UnityKits.SceneScope.Navigation
 
         public bool CanGoBack => _entries.Count > 1;
 
-        public Route? Current => _entries.Count > 0 ? _entries[_entries.Count - 1].Route : null;
+        public ScreenRoute? Current => _entries.Count > 0 ? _entries[_entries.Count - 1].ScreenRoute : null;
 
-        public IReadOnlyList<Route> History
+        public IReadOnlyList<ScreenRoute> History
         {
             get
             {
-                var routes = new List<Route>(_entries.Count);
+                var routes = new List<ScreenRoute>(_entries.Count);
                 foreach (var entry in _entries)
-                    routes.Add(entry.Route);
+                    routes.Add(entry.ScreenRoute);
                 return routes;
             }
         }
@@ -67,11 +67,11 @@ namespace UnityKits.SceneScope.Navigation
 
         private ScreenEntry? TopEntry => _entries.Count > 0 ? _entries[_entries.Count - 1] : null;
 
-        public async UniTask PushAsync(Route route, CancellationToken cancellationToken = default) => await ExecuteAsync(() => PushCoreAsync(route, RouteEntryOperations.Push, null, cancellationToken));
+        public async UniTask PushAsync(ScreenRoute route, CancellationToken cancellationToken = default) => await ExecuteAsync(() => PushCoreAsync(route, RouteEntryOperations.Push, null, cancellationToken));
 
-        public UniTask ReplaceAsync(Route route, CancellationToken cancellationToken = default) => ExecuteAsync(() => ReplaceCoreAsync(route, cancellationToken));
+        public UniTask ReplaceAsync(ScreenRoute route, CancellationToken cancellationToken = default) => ExecuteAsync(() => ReplaceCoreAsync(route, cancellationToken));
 
-        public UniTask ResetToAsync(Route route, CancellationToken cancellationToken = default) => ExecuteAsync(() => ResetCoreAsync(route, cancellationToken));
+        public UniTask ResetToAsync(ScreenRoute route, CancellationToken cancellationToken = default) => ExecuteAsync(() => ResetCoreAsync(route, cancellationToken));
 
         public UniTask PopAsync(CancellationToken cancellationToken = default) =>
             ExecuteAsync(async () =>
@@ -106,7 +106,7 @@ namespace UnityKits.SceneScope.Navigation
             {
                 var removed = await RemoveTopCoreAsync(cancellationToken);
                 DeliverCallAfterRemoval(removed.Call!, viaBack: true);
-                LogTransitionCompleted(_logger, "Pop", removed.Route.GetType().Name, null);
+                LogTransitionCompleted(_logger, "Pop", removed.ScreenRoute.GetType().Name, null);
                 return true;
             }
 
@@ -115,7 +115,7 @@ namespace UnityKits.SceneScope.Navigation
 
         public UniTask ReloadAsync(CancellationToken cancellationToken = default) => ExecuteAsync(() => ReloadCoreAsync(cancellationToken));
 
-        public async UniTask<TResult> InvokeAsync<TResult>(Route<TResult> route, CancellationToken cancellationToken = default)
+        public async UniTask<TResult> InvokeAsync<TResult>(ScreenRoute<TResult> route, CancellationToken cancellationToken = default)
         {
             if (route == null)
                 throw new ArgumentNullException(nameof(route));
@@ -134,7 +134,7 @@ namespace UnityKits.SceneScope.Navigation
             return (TResult)(await slot.Completion.Task)!;
         }
 
-        public async UniTask InvokeAsync(Route route, CancellationToken cancellationToken = default)
+        public async UniTask InvokeAsync(ScreenRoute route, CancellationToken cancellationToken = default)
         {
             if (route == null)
                 throw new ArgumentNullException(nameof(route));
@@ -169,21 +169,21 @@ namespace UnityKits.SceneScope.Navigation
             });
         }
 
-        public void PostPush(Route route)
+        public void PostPush(ScreenRoute route)
         {
             if (route == null)
                 throw new ArgumentNullException(nameof(route));
             EnqueuePosted(() => PushCoreAsync(route, RouteEntryOperations.Push, null, default));
         }
 
-        public void PostReplace(Route route)
+        public void PostReplace(ScreenRoute route)
         {
             if (route == null)
                 throw new ArgumentNullException(nameof(route));
             EnqueuePosted(() => ReplaceCoreAsync(route, default));
         }
 
-        public void PostResetTo(Route route)
+        public void PostResetTo(ScreenRoute route)
         {
             if (route == null)
                 throw new ArgumentNullException(nameof(route));
@@ -324,7 +324,7 @@ namespace UnityKits.SceneScope.Navigation
             }
         }
 
-        private ScreenDefinition GetDefinition(Route route, RouteEntryOperations operation)
+        private ScreenDefinition GetDefinition(ScreenRoute route, RouteEntryOperations operation)
         {
             if (route == null)
                 throw new ArgumentNullException(nameof(route));
@@ -332,23 +332,23 @@ namespace UnityKits.SceneScope.Navigation
             var routeType = route.GetType();
             if (!_definitions.TryGetValue(routeType, out var definition))
             {
-                throw new InvalidOperationException($"ルート {routeType.Name} は登録されていない");
+                throw new InvalidOperationException($"画面ルート {routeType.Name} は登録されていない");
             }
 
-            if (definition.IsResultRoute && operation != RouteEntryOperations.Invoke)
+            if (definition.IsResultScreenRoute && operation != RouteEntryOperations.Invoke)
             {
-                throw new InvalidOperationException($"ルート {routeType.Name} は結果を返すため、Invoke で開く");
+                throw new InvalidOperationException($"画面ルート {routeType.Name} は結果を返すため、Invoke で開く");
             }
 
             if (!definition.Operations.HasFlag(operation))
             {
-                throw new InvalidOperationException($"ルート {routeType.Name} への {operation} は許可されていない");
+                throw new InvalidOperationException($"画面ルート {routeType.Name} への {operation} は許可されていない");
             }
 
             return definition;
         }
 
-        private async UniTask<ScreenEntry> PushCoreAsync(Route route, RouteEntryOperations operation, CallSlot? call, CancellationToken cancellationToken)
+        private async UniTask<ScreenEntry> PushCoreAsync(ScreenRoute route, RouteEntryOperations operation, CallSlot? call, CancellationToken cancellationToken)
         {
             var definition = GetDefinition(route, operation);
 
@@ -361,12 +361,12 @@ namespace UnityKits.SceneScope.Navigation
             return entry;
         }
 
-        private async UniTask<ScreenEntry> AddTopAsync(ScreenDefinition definition, Route route, CallSlot? call, CancellationToken cancellationToken)
+        private async UniTask<ScreenEntry> AddTopAsync(ScreenDefinition definition, ScreenRoute route, CallSlot? call, CancellationToken cancellationToken)
         {
             var entry = new ScreenEntry
             {
                 Definition = definition,
-                Route = route,
+                ScreenRoute = route,
                 Call = call,
             };
             if (call != null)
@@ -379,7 +379,7 @@ namespace UnityKits.SceneScope.Navigation
             return entry;
         }
 
-        private async UniTask ReplaceCoreAsync(Route route, CancellationToken cancellationToken)
+        private async UniTask ReplaceCoreAsync(ScreenRoute route, CancellationToken cancellationToken)
         {
             var definition = GetDefinition(route, RouteEntryOperations.Replace);
 
@@ -398,7 +398,7 @@ namespace UnityKits.SceneScope.Navigation
             LogTransitionCompleted(_logger, nameof(RouteEntryOperations.Replace), route.GetType().Name, null);
         }
 
-        private async UniTask ResetCoreAsync(Route route, CancellationToken cancellationToken)
+        private async UniTask ResetCoreAsync(ScreenRoute route, CancellationToken cancellationToken)
         {
             var definition = GetDefinition(route, RouteEntryOperations.Reset);
 
@@ -422,7 +422,7 @@ namespace UnityKits.SceneScope.Navigation
             await RevealTopAsync(cancellationToken);
             if (removed.Call != null)
                 DeliverCallAfterRemoval(removed.Call, viaBack: true);
-            LogTransitionCompleted(_logger, "Pop", removed.Route.GetType().Name, null);
+            LogTransitionCompleted(_logger, "Pop", removed.ScreenRoute.GetType().Name, null);
             return true;
         }
 
@@ -443,7 +443,7 @@ namespace UnityKits.SceneScope.Navigation
             await EnsureInstanceAsync(top, ScreenPreparationReason.Reload, cancellationToken);
             await ShowEntryAsync(top, cancellationToken);
             await ActivateEntryAsync(top, cancellationToken);
-            LogTransitionCompleted(_logger, "Reload", top.Route.GetType().Name, null);
+            LogTransitionCompleted(_logger, "Reload", top.ScreenRoute.GetType().Name, null);
         }
 
         private async UniTask<ScreenEntry> RemoveTopCoreAsync(CancellationToken cancellationToken)
@@ -532,7 +532,7 @@ namespace UnityKits.SceneScope.Navigation
             {
                 var context = new ScreenPreparationContext(entry.SavedState, reason);
                 entry.SavedState = null;
-                await InvokeEffectAsync(() => instance.Handler.PrepareAsync(entry.Route, context, cancellationToken));
+                await InvokeEffectAsync(() => instance.Handler.PrepareAsync(entry.ScreenRoute, context, cancellationToken));
                 instance.BoundEntry = entry;
             }
         }
@@ -542,7 +542,7 @@ namespace UnityKits.SceneScope.Navigation
             var created = await InvokeEffectAsync(() => definition.CreateAsync(cancellationToken));
             if (created == null)
             {
-                throw new InvalidOperationException($"ルート {definition.RouteType.Name} の定義が画面を返さなかった");
+                throw new InvalidOperationException($"画面ルート {definition.ScreenRouteType.Name} の定義が画面を返さなかった");
             }
 
             var instance = new ScreenInstance
@@ -610,7 +610,7 @@ namespace UnityKits.SceneScope.Navigation
 
             var context = entry.Call?.ActivityContextFactory != null ? entry.Call.ActivityContextFactory(this, isFirstActivation) : new ScreenActivityContext(this, isFirstActivation);
 
-            await InvokeEffectAsync(() => instance.Handler.ActivateAsync(entry.Route, context, cancellationToken));
+            await InvokeEffectAsync(() => instance.Handler.ActivateAsync(entry.ScreenRoute, context, cancellationToken));
             entry.IsForeground = true;
         }
 
@@ -724,13 +724,13 @@ namespace UnityKits.SceneScope.Navigation
             else
                 slot.CancelWait();
 
-            LogCallClosed(_logger, entry.Route.GetType().Name, null);
+            LogCallClosed(_logger, entry.ScreenRoute.GetType().Name, null);
         }
 
         private sealed class ScreenEntry
         {
             public ScreenDefinition Definition { get; set; } = null!;
-            public Route Route { get; set; } = null!;
+            public ScreenRoute ScreenRoute { get; set; } = null!;
             public CallSlot? Call { get; set; }
             public ScreenInstance? Instance { get; set; }
             public object? SavedState { get; set; }

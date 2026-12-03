@@ -15,14 +15,14 @@ namespace UnityKits.SceneScope.Tests.EditMode
         FakeSceneEntrypoint _entryB;
         SceneNavigator _navigator;
 
-        sealed class ScreenRouteA : Route { }
+        sealed class ScreenRouteA : ScreenRoute { }
 
-        sealed class ScreenRouteB : Route { }
+        sealed class ScreenRouteB : ScreenRoute { }
 
-        sealed class ConfirmRoute : Route<bool> { }
+        sealed class ConfirmRoute : ScreenRoute<bool> { }
 
         class PlainHandler<TRoute> : IScreenLifecycleHandler<TRoute>
-            where TRoute : Route
+            where TRoute : ScreenRoute
         {
             public UniTask InitializeAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
 
@@ -36,7 +36,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
         }
 
         sealed class BackInputHandler<TRoute> : PlainHandler<TRoute>, IScreenBackInputHandler
-            where TRoute : Route
+            where TRoute : ScreenRoute
         {
             public BackInputResult ResultToReturn { get; set; } = BackInputResult.GoBack;
 
@@ -63,7 +63,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
         }
 
         sealed class TestDefinition<TRoute> : ScreenDefinition
-            where TRoute : Route
+            where TRoute : ScreenRoute
         {
             private readonly System.Func<CancellationToken, UniTask<CreatedScreen>> _factory;
 
@@ -73,7 +73,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
                 _factory = factory;
             }
 
-            public override System.Type RouteType => typeof(TRoute);
+            public override System.Type ScreenRouteType => typeof(TRoute);
 
             public override RouteEntryOperations Operations { get; }
 

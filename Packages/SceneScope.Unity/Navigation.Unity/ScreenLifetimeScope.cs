@@ -11,7 +11,7 @@ namespace UnityKits.SceneScope.Navigation.Unity
     {
         private ScopeDefinition? _definition;
 
-        public abstract Type RouteType { get; }
+        public abstract Type ScreenRouteType { get; }
 
         public virtual RouteEntryOperations Operations => RouteEntryOperations.Push | RouteEntryOperations.Replace | RouteEntryOperations.Reset | RouteEntryOperations.Invoke;
 
@@ -38,7 +38,7 @@ namespace UnityKits.SceneScope.Navigation.Unity
 
             public ScopeDefinition(ScreenLifetimeScope template) => _template = template;
 
-            public override Type RouteType => _template.RouteType;
+            public override Type ScreenRouteType => _template.ScreenRouteType;
 
             public override RouteEntryOperations Operations => _template.Operations;
 
@@ -63,9 +63,9 @@ namespace UnityKits.SceneScope.Navigation.Unity
     }
 
     public abstract class ScreenLifetimeScope<TRoute> : ScreenLifetimeScope
-        where TRoute : Route
+        where TRoute : ScreenRoute
     {
-        public sealed override Type RouteType => typeof(TRoute);
+        public sealed override Type ScreenRouteType => typeof(TRoute);
 
         internal sealed override CreatedScreen CreateScreen()
         {
@@ -77,9 +77,9 @@ namespace UnityKits.SceneScope.Navigation.Unity
     }
 
     public abstract class ScreenLifetimeScope<TRoute, TResult> : ScreenLifetimeScope
-        where TRoute : Route<TResult>
+        where TRoute : ScreenRoute<TResult>
     {
-        public sealed override Type RouteType => typeof(TRoute);
+        public sealed override Type ScreenRouteType => typeof(TRoute);
 
         internal sealed override CreatedScreen CreateScreen()
         {

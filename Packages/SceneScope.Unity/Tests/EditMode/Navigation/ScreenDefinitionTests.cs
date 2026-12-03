@@ -36,7 +36,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
             Assert.AreEqual(RouteEntryOperations.Push | RouteEntryOperations.Replace | RouteEntryOperations.Reset | RouteEntryOperations.Invoke, definition.Operations);
             Assert.AreEqual(LowerPresentationPolicy.Preserve, definition.LowerPolicy);
             Assert.AreEqual(ScreenInstancePolicy.Single, definition.InstancePolicy);
-            Assert.AreEqual(typeof(RouteA), definition.RouteType);
+            Assert.AreEqual(typeof(RouteA), definition.ScreenRouteType);
         }
 
         [Test]
@@ -66,7 +66,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
 
         private sealed class MinimalDefinition : ScreenDefinition
         {
-            public override Type RouteType => typeof(RouteA);
+            public override Type ScreenRouteType => typeof(RouteA);
 
             protected override UniTask<CreatedScreen> CreateAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         }

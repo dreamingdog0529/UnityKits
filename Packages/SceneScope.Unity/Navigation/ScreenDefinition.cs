@@ -32,7 +32,7 @@ namespace UnityKits.SceneScope.Navigation
 
     public abstract class ScreenDefinition
     {
-        public abstract Type RouteType { get; }
+        public abstract Type ScreenRouteType { get; }
 
         public virtual RouteEntryOperations Operations => RouteEntryOperations.Push | RouteEntryOperations.Replace | RouteEntryOperations.Reset | RouteEntryOperations.Invoke;
 
@@ -40,13 +40,13 @@ namespace UnityKits.SceneScope.Navigation
 
         public virtual ScreenInstancePolicy InstancePolicy => ScreenInstancePolicy.Single;
 
-        internal bool IsResultRoute
+        internal bool IsResultScreenRoute
         {
             get
             {
-                for (var type = RouteType; type != null; type = type.BaseType)
+                for (var type = ScreenRouteType; type != null; type = type.BaseType)
                 {
-                    if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Route<>))
+                    if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ScreenRoute<>))
                         return true;
                 }
 
@@ -74,7 +74,7 @@ namespace UnityKits.SceneScope.Navigation
         public IScreenPresentation? Presentation { get; }
 
         public static CreatedScreen Create<TRoute>(IScreenLifecycleHandler<TRoute> handler, IScreenPresentation? presentation = null, Action? teardown = null)
-            where TRoute : Route
+            where TRoute : ScreenRoute
         {
             if (handler == null)
                 throw new ArgumentNullException(nameof(handler));
@@ -82,7 +82,7 @@ namespace UnityKits.SceneScope.Navigation
         }
 
         public static CreatedScreen Create<TRoute, TResult>(IScreenLifecycleHandler<TRoute, TResult> handler, IScreenPresentation? presentation = null, Action? teardown = null)
-            where TRoute : Route<TResult>
+            where TRoute : ScreenRoute<TResult>
         {
             if (handler == null)
                 throw new ArgumentNullException(nameof(handler));
@@ -98,7 +98,7 @@ namespace UnityKits.SceneScope.Navigation
         }
 
         private sealed class ScreenHandlerAdapter<TRoute> : IScreenHandler
-            where TRoute : Route
+            where TRoute : ScreenRoute
         {
             private readonly IScreenLifecycleHandler<TRoute> _handler;
 
@@ -106,9 +106,9 @@ namespace UnityKits.SceneScope.Navigation
 
             public UniTask InitializeAsync(CancellationToken cancellationToken) => _handler.InitializeAsync(cancellationToken);
 
-            public UniTask PrepareAsync(Route route, ScreenPreparationContext context, CancellationToken cancellationToken) => _handler.PrepareAsync((TRoute)route, context, cancellationToken);
+            public UniTask PrepareAsync(ScreenRoute route, ScreenPreparationContext context, CancellationToken cancellationToken) => _handler.PrepareAsync((TRoute)route, context, cancellationToken);
 
-            public UniTask ActivateAsync(Route route, ScreenActivityContext context, CancellationToken cancellationToken) => _handler.ActivateAsync((TRoute)route, context, cancellationToken);
+            public UniTask ActivateAsync(ScreenRoute route, ScreenActivityContext context, CancellationToken cancellationToken) => _handler.ActivateAsync((TRoute)route, context, cancellationToken);
 
             public UniTask DeactivateAsync(CancellationToken cancellationToken) => _handler.DeactivateAsync(cancellationToken);
 
@@ -120,7 +120,7 @@ namespace UnityKits.SceneScope.Navigation
         }
 
         private sealed class ScreenHandlerAdapter<TRoute, TResult> : IScreenHandler
-            where TRoute : Route<TResult>
+            where TRoute : ScreenRoute<TResult>
         {
             private readonly IScreenLifecycleHandler<TRoute, TResult> _handler;
 
@@ -128,9 +128,9 @@ namespace UnityKits.SceneScope.Navigation
 
             public UniTask InitializeAsync(CancellationToken cancellationToken) => _handler.InitializeAsync(cancellationToken);
 
-            public UniTask PrepareAsync(Route route, ScreenPreparationContext context, CancellationToken cancellationToken) => _handler.PrepareAsync((TRoute)route, context, cancellationToken);
+            public UniTask PrepareAsync(ScreenRoute route, ScreenPreparationContext context, CancellationToken cancellationToken) => _handler.PrepareAsync((TRoute)route, context, cancellationToken);
 
-            public UniTask ActivateAsync(Route route, ScreenActivityContext context, CancellationToken cancellationToken) => _handler.ActivateAsync((TRoute)route, (ScreenActivityContext<TResult>)context, cancellationToken);
+            public UniTask ActivateAsync(ScreenRoute route, ScreenActivityContext context, CancellationToken cancellationToken) => _handler.ActivateAsync((TRoute)route, (ScreenActivityContext<TResult>)context, cancellationToken);
 
             public UniTask DeactivateAsync(CancellationToken cancellationToken) => _handler.DeactivateAsync(cancellationToken);
 
@@ -146,9 +146,9 @@ namespace UnityKits.SceneScope.Navigation
     {
         UniTask InitializeAsync(CancellationToken cancellationToken);
 
-        UniTask PrepareAsync(Route route, ScreenPreparationContext context, CancellationToken cancellationToken);
+        UniTask PrepareAsync(ScreenRoute route, ScreenPreparationContext context, CancellationToken cancellationToken);
 
-        UniTask ActivateAsync(Route route, ScreenActivityContext context, CancellationToken cancellationToken);
+        UniTask ActivateAsync(ScreenRoute route, ScreenActivityContext context, CancellationToken cancellationToken);
 
         UniTask DeactivateAsync(CancellationToken cancellationToken);
 
