@@ -89,10 +89,7 @@ namespace UnityKits.SignalRouter.Codec.Recording
             {
                 RecordingPayloadCodec.WriteContentId(ref writer, id);
                 writer.WriteVaruint(canonicalPayload.Length);
-                foreach (var value in canonicalPayload)
-                {
-                    writer.WriteRaw(value);
-                }
+                writer.WriteBytes(canonicalPayload);
 
                 var answer = AppendRecord(RecordKind.Blob, writer.WrittenSpan, totalByteBudget);
                 if (answer == WriteAnswer.Committed)
@@ -140,10 +137,7 @@ namespace UnityKits.SignalRouter.Codec.Recording
                 delta.WriteVaruint(prefix);
                 delta.WriteVaruint(suffix);
                 delta.WriteVaruint(insert);
-                for (var i = 0; i < insert; i++)
-                {
-                    delta.WriteRaw(canonicalPayload[prefix + i]);
-                }
+                delta.WriteBytes(canonicalPayload.Slice(prefix, insert));
 
                 var fullPayloadSize = idEncodedSize + VaruintSize(canonicalPayload.Length) + canonicalPayload.Length;
                 if (delta.WrittenSpan.Length < fullPayloadSize)
@@ -255,10 +249,7 @@ namespace UnityKits.SignalRouter.Codec.Recording
             {
                 framing.WriteRaw((byte)kind);
                 framing.WriteVaruint(payload.Length);
-                foreach (var value in payload)
-                {
-                    framing.WriteRaw(value);
-                }
+                framing.WriteBytes(payload);
 
                 var crc = Crc32C.Compute(framing.WrittenSpan);
                 framing.WriteRaw((byte)(crc >> 24));

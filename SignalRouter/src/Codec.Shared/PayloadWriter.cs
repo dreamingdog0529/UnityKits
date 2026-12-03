@@ -53,6 +53,13 @@ namespace UnityKits.SignalRouter.Codec.Shared
             _buffer[_written++] = value;
         }
 
+        internal void WriteBytes(ReadOnlySpan<byte> values)
+        {
+            Ensure(values.Length);
+            values.CopyTo(_buffer.AsSpan(_written));
+            _written += values.Length;
+        }
+
         internal void WriteMagic(byte b0, byte b1, byte b2, byte b3)
         {
             Ensure(4);

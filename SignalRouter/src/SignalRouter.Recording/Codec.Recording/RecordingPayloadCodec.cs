@@ -161,10 +161,7 @@ namespace UnityKits.SignalRouter.Codec.Recording
             writer.WriteVaruint(id.CanonicalRepresentationVersion);
             var digest = id.Digest.ToArray();
             writer.WriteVaruint(digest.Length);
-            foreach (var value in digest)
-            {
-                writer.WriteRaw(value);
-            }
+            writer.WriteBytes(digest);
         }
 
         internal static ContentId ReadContentId(PayloadReader reader)
@@ -461,10 +458,7 @@ namespace UnityKits.SignalRouter.Codec.Recording
                         {
                             var digest = completion.PayloadDigest.ToArray();
                             writer.WriteVaruint(digest.Length);
-                            foreach (var value in digest)
-                            {
-                                writer.WriteRaw(value);
-                            }
+                            writer.WriteBytes(digest);
                         }
                     }
 
