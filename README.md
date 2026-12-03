@@ -79,7 +79,7 @@ LitMotionのトゥイーンへ前回の置き換えを加えるパッケージ
 
 ### Audio
 
-BGMとSEの再生と音量を担うパッケージ
+BGMとSEの再生とチャンネルの音量を担うパッケージ
 
 [AudioのREADME](Audio/README.md)
 
