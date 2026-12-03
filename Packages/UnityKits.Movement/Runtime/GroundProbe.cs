@@ -73,7 +73,7 @@ namespace UnityKits.Movement
                 }
 
                 // 接地点が足元より大きく上にあるヒットは候補にしない。横の角や縁へのめり込み由来であるため
-                var tolerance = radius * (1f - Mathf.Cos(candidate.Surface.GetSlopeLimitDegrees(settings) * Mathf.Deg2Rad)) + AboveFeetBaseMargin;
+                var tolerance = radius * (1f - candidate.Surface.GetSlopeLimitCos(settings)) + AboveFeetBaseMargin;
                 if (candidate.Point.y > feetY + tolerance)
                 {
                     continue;
@@ -85,8 +85,7 @@ namespace UnityKits.Movement
                     bestAny = i;
                 }
 
-                var candidateSlope = Vector3.Angle(candidate.Normal, Vector3.up);
-                if (candidateSlope <= candidate.Surface.GetSlopeLimitDegrees(settings) && candidate.Distance < bestWalkableDistance)
+                if (candidate.Surface.IsWithinSlopeLimit(candidate.Normal, settings) && candidate.Distance < bestWalkableDistance)
                 {
                     bestWalkableDistance = candidate.Distance;
                     bestWalkable = i;
@@ -101,8 +100,10 @@ namespace UnityKits.Movement
 
             // 支えの確認は同じバッファを使い回すため、選んだヒットは先に手元へ写しておく
             var hit = _hits[chosen];
+
+            // 角度の実値は報告用に選んだヒットについてだけ求める。歩行可否の判定は法線の y 成分で済ませる
             var slopeDegrees = Vector3.Angle(hit.Normal, Vector3.up);
-            var isWalkable = slopeDegrees <= hit.Surface.GetSlopeLimitDegrees(settings);
+            var isWalkable = hit.Surface.IsWithinSlopeLimit(hit.Normal, settings);
             if (isWalkable)
             {
                 var axis = new Vector2(capsuleCenter.x, capsuleCenter.z);
@@ -123,8 +124,7 @@ namespace UnityKits.Movement
                 return false;
             }
 
-            var slopeDegrees = Vector3.Angle(hit.Normal, Vector3.up);
-            return slopeDegrees <= hit.Surface.GetSlopeLimitDegrees(settings);
+            return hit.Surface.IsWithinSlopeLimit(hit.Normal, settings);
         }
 
         internal static float EffectiveLimit(Collider collider, MotorSettings settings)

@@ -14,6 +14,7 @@ namespace UnityKits.Movement.Box3D
         private readonly Box3DBody _bodyComponent;
         private readonly Body _body;
         private IPlatformBody _platform;
+        private SlopeThresholdCache _slopeThreshold;
 
         private Box3DSurface() { }
 
@@ -59,6 +60,16 @@ namespace UnityKits.Movement.Box3D
         public float GetSlopeLimitDegrees(MotorSettings settings)
         {
             return GroundProbe.EffectiveLimit(_gameObject, settings);
+        }
+
+        public float GetSlopeLimitCos(MotorSettings settings)
+        {
+            return _slopeThreshold.Cos(GetSlopeLimitDegrees(settings));
+        }
+
+        public bool IsWithinSlopeLimit(Vector3 normal, MotorSettings settings)
+        {
+            return MotorMath.IsWithinSlopeLimit(normal, GetSlopeLimitCos(settings));
         }
 
         public IPlatformBody Platform

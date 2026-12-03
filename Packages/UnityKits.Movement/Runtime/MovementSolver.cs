@@ -157,10 +157,9 @@ namespace UnityKits.Movement
                 current += direction * advance;
                 var leftover = remaining - direction * advance;
 
-                var slopeDegrees = Vector3.Angle(hit.Normal, Vector3.up);
                 Vector3 planeNormal;
                 var horizontalLeftover = new Vector3(leftover.x, 0f, leftover.z).magnitude;
-                if (slopeDegrees > hit.Surface.GetSlopeLimitDegrees(settings) && horizontalLeftover > Mathf.Abs(leftover.y))
+                if (!hit.Surface.IsWithinSlopeLimit(hit.Normal, settings) && horizontalLeftover > Mathf.Abs(leftover.y))
                 {
                     // 制限を超える斜面は垂直な壁として扱うのは水平成分が支配的な場合だけに限る。落下や張り付きが主体の接触では真の法線で投影しないと角の上で接線方向へ逃げられず固まってしまうため
                     planeNormal = new Vector3(hit.Normal.x, 0f, hit.Normal.z);
@@ -215,7 +214,7 @@ namespace UnityKits.Movement
                 return false;
             }
 
-            if (Vector3.Angle(hit.Normal, Vector3.up) > hit.Surface.GetSlopeLimitDegrees(settings))
+            if (!hit.Surface.IsWithinSlopeLimit(hit.Normal, settings))
             {
                 return false;
             }
@@ -249,7 +248,7 @@ namespace UnityKits.Movement
                     continue;
                 }
 
-                if (Vector3.Angle(hit.Normal, Vector3.up) <= hit.Surface.GetSlopeLimitDegrees(settings))
+                if (hit.Surface.IsWithinSlopeLimit(hit.Normal, settings))
                 {
                     continue;
                 }
@@ -308,7 +307,7 @@ namespace UnityKits.Movement
                 return false;
             }
 
-            if (Vector3.Angle(topHit.Normal, Vector3.up) > topHit.Surface.GetSlopeLimitDegrees(settings) || Mathf.Abs(topHit.Point.y - bestHit.Point.y) > RimTopTolerance)
+            if (!topHit.Surface.IsWithinSlopeLimit(topHit.Normal, settings) || Mathf.Abs(topHit.Point.y - bestHit.Point.y) > RimTopTolerance)
             {
                 return false;
             }
@@ -346,7 +345,7 @@ namespace UnityKits.Movement
                     continue;
                 }
 
-                if (Vector3.Angle(hit.Normal, Vector3.up) > hit.Surface.GetSlopeLimitDegrees(settings))
+                if (!hit.Surface.IsWithinSlopeLimit(hit.Normal, settings))
                 {
                     continue;
                 }

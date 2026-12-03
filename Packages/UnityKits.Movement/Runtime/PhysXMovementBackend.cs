@@ -159,6 +159,7 @@ namespace UnityKits.Movement
     internal sealed class PhysXSurface : IMotorSurface
     {
         private readonly Collider _collider;
+        private SlopeThresholdCache _slopeThreshold;
         private Rigidbody _platformBody;
         private PhysXPlatformBody _platform;
 
@@ -175,6 +176,16 @@ namespace UnityKits.Movement
         public float GetSlopeLimitDegrees(MotorSettings settings)
         {
             return GroundProbe.EffectiveLimit(_collider, settings);
+        }
+
+        public float GetSlopeLimitCos(MotorSettings settings)
+        {
+            return _slopeThreshold.Cos(GetSlopeLimitDegrees(settings));
+        }
+
+        public bool IsWithinSlopeLimit(Vector3 normal, MotorSettings settings)
+        {
+            return MotorMath.IsWithinSlopeLimit(normal, GetSlopeLimitCos(settings));
         }
 
         public IPlatformBody Platform

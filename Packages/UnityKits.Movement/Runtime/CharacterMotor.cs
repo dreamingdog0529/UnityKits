@@ -598,9 +598,8 @@ namespace UnityKits.Movement
                     continue;
                 }
 
-                var slopeDegrees = Vector3.Angle(hit.Normal, Vector3.up);
                 var planarSpeed = new Vector3(VelocityValue.x, 0f, VelocityValue.z).magnitude;
-                if (hit.Normal.y > 0f && slopeDegrees > hit.Surface.GetSlopeLimitDegrees(_settings) && planarSpeed > Mathf.Abs(VelocityValue.y))
+                if (hit.Normal.y > 0f && !hit.Surface.IsWithinSlopeLimit(hit.Normal, _settings) && planarSpeed > Mathf.Abs(VelocityValue.y))
                 {
                     var horizontalNormal = new Vector3(hit.Normal.x, 0f, hit.Normal.z).normalized;
                     var projectedPlanar = Vector3.ProjectOnPlane(new Vector3(VelocityValue.x, 0f, VelocityValue.z), horizontalNormal);

@@ -29,6 +29,24 @@ namespace UnityKits.Movement
             return Mathf.Max(next, -maxFallSpeed);
         }
 
+        public static float SlopeLimitCos(float slopeLimitDegrees)
+        {
+            return Mathf.Cos(slopeLimitDegrees * Mathf.Deg2Rad);
+        }
+
+        public static bool IsWithinSlopeLimit(Vector3 normal, float slopeLimitCos)
+        {
+            var length = normal.magnitude;
+
+            // 長さを持たない法線は角度0として扱う。Vector3.Angle の戻り値と揃えるため
+            if (length <= MinDirectionDistance)
+            {
+                return true;
+            }
+
+            return normal.y / length >= slopeLimitCos;
+        }
+
         public static float CutJumpRise(float verticalVelocity, float releaseScale)
         {
             return verticalVelocity > 0f ? verticalVelocity * releaseScale : verticalVelocity;
@@ -45,6 +63,25 @@ namespace UnityKits.Movement
 
             var direction = distance > MinDirectionDistance ? offset / distance : Vector3.up;
             return direction * (force * (1f - distance / radius) / mass);
+        }
+    }
+
+    internal struct SlopeThresholdCache
+    {
+        private float _degrees;
+        private float _cos;
+        private bool _hasValue;
+
+        public float Cos(float degrees)
+        {
+            if (!_hasValue || _degrees != degrees)
+            {
+                _degrees = degrees;
+                _cos = MotorMath.SlopeLimitCos(degrees);
+                _hasValue = true;
+            }
+
+            return _cos;
         }
     }
 }

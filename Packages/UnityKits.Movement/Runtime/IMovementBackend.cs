@@ -35,6 +35,8 @@ namespace UnityKits.Movement
         Collider Collider { get; }
         CharacterMotor OtherMotor { get; }
         float GetSlopeLimitDegrees(MotorSettings settings);
+        float GetSlopeLimitCos(MotorSettings settings);
+        bool IsWithinSlopeLimit(Vector3 normal, MotorSettings settings);
         IPlatformBody Platform { get; }
         bool HasDynamicBody { get; }
         float BodyMass { get; }
