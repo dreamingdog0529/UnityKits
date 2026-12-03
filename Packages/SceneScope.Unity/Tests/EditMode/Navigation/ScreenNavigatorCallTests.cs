@@ -36,9 +36,9 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
         private void AssertEvents(params string[] expected) => Assert.AreEqual(expected, _log.Events.ToArray());
 
         [Test]
-        public void Invoke_Complete_ReturnsResultAfterCallerReactivated()
+        public void InvokeAndResumeAfterReactivation_Complete_ReturnsResultAfterCallerReactivated()
         {
-            var task = _navigator.InvokeAsync(new ConfirmRoute());
+            var task = _navigator.InvokeAndResumeAfterReactivationAsync(new ConfirmRoute());
 
             Assert.AreEqual(UniTaskStatus.Pending, task.Status);
             Assert.AreEqual(1, _handlerA.DeactivateCount);
@@ -49,40 +49,49 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
 
             AssertEvents("Confirm.Deactivate", "Confirm.Capture", "Confirm.Hide", "Confirm.Terminate", "A.Boundary(False)", "A.Activate");
             Assert.AreEqual(UniTaskStatus.Succeeded, task.Status);
-            Assert.IsTrue(Run(task));
+            var outcome = Run(task);
+            Assert.IsTrue(outcome.HasResult);
+            Assert.IsTrue(outcome.Result);
             Assert.AreEqual(1, _navigator.Depth);
         }
 
         [Test]
-        public void Invoke_Dismiss_CancelsWait()
+        public void InvokeAndResumeAfterReactivation_DismissWithoutResult_DeliversNoResult()
         {
-            var task = _navigator.InvokeAsync(new ConfirmRoute());
+            var task = _navigator.InvokeAndResumeAfterReactivationAsync(new ConfirmRoute());
 
-            _confirmHandler.LastCall!.Dismiss();
+            _confirmHandler.LastCall!.DismissWithoutResult();
 
-            Assert.Catch<OperationCanceledException>(() => Run(task));
+            Assert.AreEqual(UniTaskStatus.Succeeded, task.Status);
+            var outcome = Run(task);
+            Assert.IsFalse(outcome.HasResult);
+            Assert.Catch<InvalidOperationException>(() =>
+            {
+                var _ = outcome.Result;
+            });
             Assert.AreEqual(2, _handlerA.Activations.Count);
             Assert.AreEqual(1, _navigator.Depth);
         }
 
         [Test]
-        public void Invoke_BackOverPopup_CancelsWait()
+        public void InvokeAndResumeAfterReactivation_BackOverPopup_DeliversNoResult()
         {
-            var task = _navigator.InvokeAsync(new ConfirmRoute());
+            var task = _navigator.InvokeAndResumeAfterReactivationAsync(new ConfirmRoute());
 
             Run(_navigator.PopAsync());
 
-            Assert.Catch<OperationCanceledException>(() => Run(task));
+            Assert.AreEqual(UniTaskStatus.Succeeded, task.Status);
+            Assert.IsFalse(Run(task).HasResult);
             Assert.AreEqual(1, _confirmHandler.TerminateCount);
             Assert.AreEqual(2, _handlerA.Activations.Count);
             Assert.AreEqual(1, _navigator.Depth);
         }
 
         [Test]
-        public void Invoke_CallerCancellation_ClosesPopup()
+        public void InvokeAndResumeAfterReactivation_CallerCancellation_ClosesPopup()
         {
             using var cts = new CancellationTokenSource();
-            var task = _navigator.InvokeAsync(new ConfirmRoute(), cts.Token);
+            var task = _navigator.InvokeAndResumeAfterReactivationAsync(new ConfirmRoute(), cts.Token);
 
             cts.Cancel();
 
@@ -93,9 +102,9 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
         }
 
         [Test]
-        public void Invoke_NoResult_WaitsForClosure()
+        public void InvokeAndResumeAfterReactivation_NoResult_WaitsForClosure()
         {
-            var task = _navigator.InvokeAsync(new RouteB());
+            var task = _navigator.InvokeAndResumeAfterReactivationAsync(new RouteB());
 
             Assert.AreEqual(UniTaskStatus.Pending, task.Status);
 
@@ -107,13 +116,14 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
         }
 
         [Test]
-        public void Shutdown_CancelsPendingCall()
+        public void Shutdown_DeliversNoResultToPendingCall()
         {
-            var task = _navigator.InvokeAsync(new ConfirmRoute());
+            var task = _navigator.InvokeAndResumeAfterReactivationAsync(new ConfirmRoute());
 
             Run(_navigator.ShutdownAsync());
 
-            Assert.Catch<OperationCanceledException>(() => Run(task));
+            Assert.AreEqual(UniTaskStatus.Succeeded, task.Status);
+            Assert.IsFalse(Run(task).HasResult);
             Assert.AreEqual(0, _navigator.Depth);
         }
     }

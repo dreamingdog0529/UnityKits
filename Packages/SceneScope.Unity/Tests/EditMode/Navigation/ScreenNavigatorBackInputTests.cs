@@ -94,14 +94,15 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
         [Test]
         public void InvokedScreen_AsOnlyEntry_BackDismisses()
         {
-            var task = _navigator.InvokeAsync(new ConfirmRoute());
+            var task = _navigator.InvokeAndResumeAfterReactivationAsync(new ConfirmRoute());
             Assert.AreEqual(UniTaskStatus.Pending, task.Status);
             Assert.AreEqual(1, _navigator.Depth);
 
             Assert.IsTrue(RunBool(_navigator.HandleBackInputAsync()));
 
             Assert.AreEqual(0, _navigator.Depth);
-            Assert.Catch<OperationCanceledException>(() => task.GetAwaiter().GetResult());
+            Assert.AreEqual(UniTaskStatus.Succeeded, task.Status);
+            Assert.IsFalse(task.GetAwaiter().GetResult().HasResult);
         }
 
         [Test]

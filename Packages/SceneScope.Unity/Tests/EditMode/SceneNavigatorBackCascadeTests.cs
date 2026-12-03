@@ -144,14 +144,15 @@ namespace UnityKits.SceneScope.Tests.EditMode
         {
             var screens = CreateScreenNavigator();
             Run(screens.PushAsync(new ScreenRouteA()));
-            var invoke = screens.InvokeAsync(new ConfirmRoute());
+            var invoke = screens.InvokeAndResumeAfterReactivationAsync(new ConfirmRoute());
             Assert.AreEqual(UniTaskStatus.Pending, invoke.Status);
             EnterTwoScenes(screens);
 
             Assert.IsTrue(Run(_navigator.HandleBackInputAsync()));
 
             Assert.AreEqual(1, screens.Depth);
-            Assert.AreEqual(UniTaskStatus.Canceled, invoke.Status);
+            Assert.AreEqual(UniTaskStatus.Succeeded, invoke.Status);
+            Assert.IsFalse(invoke.GetAwaiter().GetResult().HasResult);
             Assert.AreEqual(2, _navigator.Depth);
         }
 
