@@ -11,7 +11,8 @@
     "references": [
         "UnityKits.SceneScope.Navigation",
         "UniTask",
-        "VContainer"
+        "VContainer",
+        "UnityKits.SceneScope.Unity"
     ],
     "rootNamespace": "UnityKits.SceneScope.Navigation.Unity",
     "versionDefines": []

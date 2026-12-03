@@ -21,6 +21,22 @@ namespace UnityKits.SceneScope.Navigation.Unity
 
         public ScreenDefinition Definition => _definition ??= new ScopeDefinition(this);
 
+        protected override LifetimeScope FindParent()
+        {
+            var scene = gameObject.scene;
+            if (!scene.IsValid())
+                return null!;
+
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                var scope = root.GetComponentInChildren<SceneLifetimeScope>(true);
+                if (scope != null && scope.Container != null)
+                    return scope;
+            }
+
+            return null!;
+        }
+
         internal abstract CreatedScreen CreateScreen();
 
         internal ScreenLifetimeScope CreateClone()
