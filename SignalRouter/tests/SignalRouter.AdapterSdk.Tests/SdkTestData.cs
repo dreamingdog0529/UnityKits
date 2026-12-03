@@ -1,0 +1,34 @@
+using System;
+using NUnit.Framework;
+using UnityKits.SignalRouter.Contracts;
+
+namespace UnityKits.SignalRouter.AdapterSdk.Tests;
+
+internal static class SdkTestData
+{
+    internal static RuntimeIncarnationId Incarnation { get; } = new("incarnation-1");
+
+    internal static RequestId Request(string id) => new(id);
+
+    internal static NodeRef Node(ulong value) => new(Incarnation, value);
+
+    internal static CapabilityRef Capability { get; } = new(new CapabilityId("Invoke"), new ContractVersion(1, 0));
+
+    internal static CompletionProfileRef Applied { get; } = new(new CompletionProfileId("Applied"), new ContractVersion(1, 0));
+
+    internal static CompletionProfileRef FrameCommitted { get; } = new(new CompletionProfileId("FrameCommitted"), new ContractVersion(1, 0));
+
+    internal static CapabilityInvocation Invocation { get; } = new(Capability, TargetReference.ForKey(new AuthorKey("save")), new ArgumentDigest("args-1"));
+
+    internal static IdentityEnvelope Envelope { get; } = new(new Principal(Principal.WellKnownKinds.AgentSession, "agent-1"), IngressPath.InProcessApi, Provenance.Automation, Causality.Root());
+
+    internal static SideEffectPermitToken Permit(string request = "r1", ulong nonce = 1) => new(Request(request), Incarnation, nonce);
+
+    internal static CompletionEvidence Completion { get; } = new(Applied, CompletionEvidenceKind.Applied, default);
+}
+
+internal static class AssertEx
+{
+    internal static TException Throws<TException>(Action action)
+        where TException : Exception => Assert.Throws<TException>(action)!;
+}

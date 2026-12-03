@@ -14,6 +14,12 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/SignalRouter/SignalRouter.csproj" />
+    <!--
+      Every v2 production assembly is under snapshot: an unreviewed public-surface
+      change anywhere in src must show up as a baseline diff in this project.
+    -->
+    <ProjectReference Include="../../src/SignalRouter.Core/SignalRouter.Core.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Replay/SignalRouter.Replay.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Recording/SignalRouter.Recording.csproj" />
   </ItemGroup>
 </Project>

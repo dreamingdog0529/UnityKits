@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>UnityKits.SignalRouter.Core</AssemblyName>
+    <PackageId>UnityKits.SignalRouter.Core</PackageId>
+    <RootNamespace>UnityKits.SignalRouter.Core</RootNamespace>
+    <LangVersion>11.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <!-- The merged core: contracts, the adapter SDK shape, and the single-owner
+         kernel. Logging goes through Microsoft.Extensions.Logging.Abstractions. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Collections.Immutable" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="UnityKits.SignalRouter.Kernel.Tests" />
+    <InternalsVisibleTo Include="UnityKits.SignalRouter.Benchmarks" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\RequiredPolyfills.cs" Link="RequiredPolyfills.cs" />
+  </ItemGroup>
+</Project>

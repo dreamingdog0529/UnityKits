@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>UnityKits.SignalRouter.Recording</AssemblyName>
+    <PackageId>UnityKits.SignalRouter.Recording</PackageId>
+    <RootNamespace>UnityKits.SignalRouter.Recording</RootNamespace>
+    <LangVersion>11.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <!-- The durable evidence coordinator and the recording-artifact codec:
+         RecordingEventSchema v1 is a hand-rolled length-framed binary with
+         per-record CRC32C commit markers, so this module takes no serializer
+         dependency at all. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SignalRouter.Core/SignalRouter.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Codec.Shared/*.cs" LinkBase="Shared" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\RequiredPolyfills.cs" Link="RequiredPolyfills.cs" />
+  </ItemGroup>
+</Project>

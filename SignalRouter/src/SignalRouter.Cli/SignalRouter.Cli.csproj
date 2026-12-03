@@ -5,11 +5,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>signalrouter</ToolCommandName>
-    <Description>Command line companion for a running UnityKits.SignalRouter host: status, nodes, state, invoke, operations, record, and offline replay.</Description>
+    <Description>Command line companion for a running UnityKits.SignalRouter gateway: list nodes, invoke, set, close, record, and replay.</Description>
     <Nullable>disable</Nullable>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../SignalRouter/SignalRouter.csproj" />
-  </ItemGroup>
 </Project>

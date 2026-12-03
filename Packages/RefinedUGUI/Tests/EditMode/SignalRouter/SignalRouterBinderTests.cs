@@ -1,39 +1,31 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
+using System.Collections.Immutable;
 using NUnit.Framework;
 using R3;
 using UnityEngine;
-using UnityKits.RefinedUGUI.SignalRouter;
-using UnityKits.SignalRouter;
-using UnityKits.SignalRouter.Recording;
-using UnityKits.SignalRouter.Replay;
+using UnityKits.SignalRouter.Adapter.Unity;
+using UnityKits.SignalRouter.Contracts;
 
 namespace UnityKits.RefinedUGUI.Tests
 {
     public class SignalRouterBinderTests
     {
         private readonly List<GameObject> _roots = new();
-        private readonly List<SignalKernel> _kernels = new();
-        private readonly List<SignalRouterBinder> _binders = new();
+        private ControlCatalog _catalog;
+        private UnityKits.RefinedUGUI.SignalRouter.SignalRouterBinder _binder;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _catalog = new ControlCatalog(ImmutableArray.Create(new SecurityDomainId("test-domain")));
+            _binder = new UnityKits.RefinedUGUI.SignalRouter.SignalRouterBinder(_catalog);
+        }
 
         [TearDown]
         public void TearDown()
         {
-            foreach (var binder in _binders)
-            {
-                binder.Dispose();
-            }
-
-            _binders.Clear();
-            foreach (var kernel in _kernels)
-            {
-                kernel.Dispose();
-            }
-
-            _kernels.Clear();
+            _binder.Dispose();
             foreach (var root in _roots)
             {
                 UnityEngine.Object.DestroyImmediate(root);
@@ -43,750 +35,381 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [Test]
-        public void AddRefinedUguiState_RegistersTheUiDocumentSchema()
+        public void BindButton_RegistersAButtonControlWithInvoke()
         {
-            var kernel = new SignalKernelBuilder().AddRefinedUguiState().Build();
-            _kernels.Add(kernel);
+            var button = CreateButton();
 
-            StateDocumentSchema uiSchema = null;
-            foreach (var schema in kernel.State.Schemas)
-            {
-                if (schema.DocumentId == SignalRouterBinder.DefaultStateDocumentId)
-                {
-                    uiSchema = schema;
-                }
-            }
+            using var binding = _binder.BindButton("ok-button", button);
 
-            Assert.IsNotNull(uiSchema);
-            Assert.AreEqual(2, uiSchema.Fields.Count);
-            Assert.AreEqual("controls", uiSchema.Fields[0].Name);
-            Assert.AreEqual(StateFieldKind.String, uiSchema.Fields[0].Kind);
-            Assert.AreEqual("controlCount", uiSchema.Fields[1].Name);
-            Assert.AreEqual(StateFieldKind.Int32, uiSchema.Fields[1].Kind);
+            var descriptor = Describe("ok-button");
+            Assert.IsNotNull(descriptor);
+            Assert.AreEqual(ControlKind.Button, descriptor.Kind);
+            Assert.AreEqual(ControlOperations.Invoke, descriptor.Operations);
+            Assert.IsTrue(descriptor.Interactable);
         }
 
         [Test]
-        public void ButtonInvoke_ThroughTheKernel_ClicksTheButtonAndSucceeds()
+        public void ButtonControl_TryInvoke_ClicksTheButton()
         {
             var button = CreateButton();
             var clicks = 0;
             button.Clicked.Subscribe(_ => clicks++);
-            var binder = CreateBinder();
-            using var binding = binder.BindButton("play", button);
-            var kernel = CreateKernel(binder);
+            using var binding = _binder.BindButton("ok-button", button);
 
-            var result = Invoke(kernel, "play");
+            Assert.IsTrue(_catalog.TryGet("ok-button", out var control));
+            var invoked = control.TryInvoke(out var error);
 
-            Assert.AreEqual(OutcomeKind.Succeeded, result.Outcome);
+            Assert.IsTrue(invoked, error);
             Assert.AreEqual(1, clicks);
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"play\":{\"kind\":\"button\",\"interactable\":true}"));
         }
 
         [Test]
-        public void ButtonInvoke_WhenNotInteractable_IsRefusedAndDoesNotClick()
+        public void ButtonControl_TryInvoke_WhenNotInteractable_FailsWithoutClicking()
         {
             var button = CreateButton();
             button.IsInteractable = false;
             var clicks = 0;
             button.Clicked.Subscribe(_ => clicks++);
-            var binder = CreateBinder();
-            using var binding = binder.BindButton("play", button);
-            var kernel = CreateKernel(binder);
+            using var binding = _binder.BindButton("ok-button", button);
 
-            var result = Invoke(kernel, "play");
+            Assert.IsFalse(Describe("ok-button").Interactable);
+            Assert.IsTrue(_catalog.TryGet("ok-button", out var control));
+            var invoked = control.TryInvoke(out _);
 
-            Assert.AreEqual(OutcomeKind.Refused, result.Outcome);
-            Assert.IsFalse(string.IsNullOrEmpty(result.Reason));
+            Assert.IsFalse(invoked);
             Assert.AreEqual(0, clicks);
         }
 
         [Test]
-        public void ButtonBecomingNonInteractable_UpdatesTheUiSnapshot()
+        public void ButtonBecomingNonInteractable_RefreshesThePublishedDescriptor()
         {
             var button = CreateButton();
-            var binder = CreateBinder();
-            using var binding = binder.BindButton("play", button);
-            var kernel = CreateKernel(binder);
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"interactable\":true"));
+            using var binding = _binder.BindButton("ok-button", button);
+            Assert.IsTrue(Describe("ok-button").Interactable);
 
             button.IsInteractable = false;
 
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"play\":{\"kind\":\"button\",\"interactable\":false}"));
+            Assert.IsFalse(Describe("ok-button").Interactable);
         }
 
         [Test]
-        public void ButtonWhenInputBlockedFlips_TheUiSnapshotFollows()
-        {
-            var groupRoot = new GameObject("Group");
-            _roots.Add(groupRoot);
-            var group = groupRoot.AddComponent<RefinedGroup>();
-            var button = CreateButton();
-            button.transform.SetParent(groupRoot.transform, false);
-            var binder = CreateBinder();
-            using var binding = binder.BindButton("play", button);
-            var kernel = CreateKernel(binder);
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"interactable\":true"));
-
-            group.BlocksRaycasts = false;
-
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"play\":{\"kind\":\"button\",\"interactable\":false}"), "the snapshot follows a block flip without any interactable change");
-
-            group.BlocksRaycasts = true;
-
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"play\":{\"kind\":\"button\",\"interactable\":true}"));
-        }
-
-        [Test]
-        public void ButtonInvoke_AfterTheControlIsDestroyed_IsRefused()
-        {
-            var button = CreateButton();
-            var binder = CreateBinder();
-            using var binding = binder.BindButton("play", button);
-            var kernel = CreateKernel(binder);
-            UnityEngine.Object.DestroyImmediate(button.gameObject);
-
-            var result = Invoke(kernel, "play");
-
-            Assert.AreEqual(OutcomeKind.Refused, result.Outcome);
-            Assert.IsFalse(string.IsNullOrEmpty(result.Reason));
-        }
-
-        [Test]
-        public void ToggleSetValue_ThroughTheKernel_SetsIsOnAndSucceeds()
+        public void ToggleStateChange_RefreshesThePublishedValue()
         {
             var toggle = CreateToggle();
-            var binder = CreateBinder();
-            using var binding = binder.BindToggle("sound", toggle);
-            var kernel = CreateKernel(binder);
-
-            var result = SetValue(kernel, "sound", StateValue.FromBoolean(true));
-
-            Assert.AreEqual(OutcomeKind.Succeeded, result.Outcome);
-            Assert.IsTrue(toggle.IsOn.CurrentValue);
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"sound\":{\"kind\":\"toggle\",\"interactable\":true,\"value\":true}"));
-        }
-
-        [Test]
-        public void ToggleInvoke_TogglesTheValue()
-        {
-            var toggle = CreateToggle();
-            var binder = CreateBinder();
-            using var binding = binder.BindToggle("sound", toggle);
-            var kernel = CreateKernel(binder);
-
-            Assert.AreEqual(OutcomeKind.Succeeded, Invoke(kernel, "sound").Outcome);
-            Assert.IsTrue(toggle.IsOn.CurrentValue);
-
-            Assert.AreEqual(OutcomeKind.Succeeded, Invoke(kernel, "sound").Outcome);
-            Assert.IsFalse(toggle.IsOn.CurrentValue);
-        }
-
-        [Test]
-        public void ToggleSetValue_WhenNotInteractable_IsRefused()
-        {
-            var toggle = CreateToggle();
-            toggle.IsInteractable = false;
-            var binder = CreateBinder();
-            using var binding = binder.BindToggle("sound", toggle);
-            var kernel = CreateKernel(binder);
-
-            var result = SetValue(kernel, "sound", StateValue.FromBoolean(true));
-
-            Assert.AreEqual(OutcomeKind.Refused, result.Outcome);
-            Assert.IsFalse(toggle.IsOn.CurrentValue);
-        }
-
-        [Test]
-        public void ToggleSetValue_WithANonBoolean_IsRejectedAndLeavesTheToggle()
-        {
-            var toggle = CreateToggle();
-            var binder = CreateBinder();
-            using var binding = binder.BindToggle("sound", toggle);
-            var kernel = CreateKernel(binder);
-
-            var result = SetValue(kernel, "sound", StateValue.FromString("on"));
-
-            Assert.AreEqual(OutcomeKind.Rejected, result.Outcome);
-            Assert.IsFalse(toggle.IsOn.CurrentValue);
-        }
-
-        [Test]
-        public void ToggleValueChange_UpdatesTheUiSnapshot()
-        {
-            var toggle = CreateToggle();
-            var binder = CreateBinder();
-            using var binding = binder.BindToggle("sound", toggle);
-            var kernel = CreateKernel(binder);
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"value\":false"));
+            using var binding = _binder.BindToggle("sound-toggle", toggle);
+            Assert.IsFalse(Describe("sound-toggle").Value.Value.AsBoolean);
 
             toggle.SetIsOn(true);
 
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"sound\":{\"kind\":\"toggle\",\"interactable\":true,\"value\":true}"));
+            Assert.IsTrue(Describe("sound-toggle").Value.Value.AsBoolean);
         }
 
         [Test]
-        public void ToggleSetValue_WhenTheGroupRefusesDeselection_FailsAndStaysOn()
+        public void ToggleControl_TrySetValue_SetsIsOn()
+        {
+            var toggle = CreateToggle();
+            using var binding = _binder.BindToggle("sound-toggle", toggle);
+            Assert.IsTrue(_catalog.TryGet("sound-toggle", out var control));
+
+            var applied = control.TrySetValue(FieldValue.Of(true), out var error);
+
+            Assert.IsTrue(applied, error);
+            Assert.IsTrue(toggle.IsOn.CurrentValue);
+        }
+
+        [Test]
+        public void ToggleControl_TrySetValue_WithANonBoolean_FailsAndLeavesTheToggle()
+        {
+            var toggle = CreateToggle();
+            using var binding = _binder.BindToggle("sound-toggle", toggle);
+            Assert.IsTrue(_catalog.TryGet("sound-toggle", out var control));
+
+            var applied = control.TrySetValue(FieldValue.Of("on"), out _);
+
+            Assert.IsFalse(applied);
+            Assert.IsFalse(toggle.IsOn.CurrentValue);
+        }
+
+        [Test]
+        public void ToggleControl_TrySetValue_WhenTheGroupRefusesDeselection_FailsAndStaysOn()
         {
             var group = CreateGroup();
             var first = CreateGroupedToggle(group);
-            CreateGroupedToggle(group);
-            var binder = CreateBinder();
-            using var firstBinding = binder.BindToggle("first", first);
-            var kernel = CreateKernel(binder);
+            var second = CreateGroupedToggle(group);
+            using var firstBinding = _binder.BindToggle("first", first);
+            using var secondBinding = _binder.BindToggle("second", second);
             first.SetIsOn(true);
+            Assert.IsTrue(_catalog.TryGet("first", out var control));
 
-            var result = SetValue(kernel, "first", StateValue.FromBoolean(false));
+            var applied = control.TrySetValue(FieldValue.Of(false), out _);
 
-            Assert.AreEqual(OutcomeKind.Failed, result.Outcome);
+            Assert.IsFalse(applied);
             Assert.IsTrue(first.IsOn.CurrentValue);
             Assert.AreSame(first, group.SelectedToggle.CurrentValue);
         }
 
         [Test]
-        public void SliderSetValue_ThroughTheKernel_SetsTheValueAndSucceeds()
-        {
-            var slider = CreateSlider();
-            var binder = CreateBinder();
-            using var binding = binder.BindSlider("volume", slider);
-            var kernel = CreateKernel(binder);
-
-            var result = SetValue(kernel, "volume", StateValue.FromDouble(0.75));
-
-            Assert.AreEqual(OutcomeKind.Succeeded, result.Outcome);
-            Assert.AreEqual(0.75f, slider.Value.CurrentValue, 0.0001f);
-        }
-
-        [Test]
-        public void SliderSetValue_OutOfRange_ClampsToTheRange()
-        {
-            var slider = CreateSlider();
-            var binder = CreateBinder();
-            using var binding = binder.BindSlider("volume", slider);
-            var kernel = CreateKernel(binder);
-
-            var result = SetValue(kernel, "volume", StateValue.FromDouble(2.0));
-
-            Assert.AreEqual(OutcomeKind.Succeeded, result.Outcome);
-            Assert.AreEqual(1f, slider.Value.CurrentValue);
-        }
-
-        [Test]
-        public void SliderSetValue_WholeNumbers_SnapsToTheStep()
-        {
-            var slider = CreateSlider();
-            slider.WholeNumbers = true;
-            var binder = CreateBinder();
-            using var binding = binder.BindSlider("volume", slider);
-            var kernel = CreateKernel(binder);
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"step\":1"));
-
-            var result = SetValue(kernel, "volume", StateValue.FromDouble(0.6));
-
-            Assert.AreEqual(OutcomeKind.Succeeded, result.Outcome);
-            Assert.AreEqual(1f, slider.Value.CurrentValue);
-        }
-
-        [Test]
-        public void SliderSetValue_WhenNotInteractable_IsRefused()
-        {
-            var slider = CreateSlider();
-            slider.IsInteractable = false;
-            var binder = CreateBinder();
-            using var binding = binder.BindSlider("volume", slider);
-            var kernel = CreateKernel(binder);
-
-            var result = SetValue(kernel, "volume", StateValue.FromDouble(0.5));
-
-            Assert.AreEqual(OutcomeKind.Refused, result.Outcome);
-            Assert.AreEqual(0f, slider.Value.CurrentValue);
-        }
-
-        [Test]
-        public void SliderSetValue_WithAString_IsRejectedAndLeavesTheValue()
-        {
-            var slider = CreateSlider();
-            var binder = CreateBinder();
-            using var binding = binder.BindSlider("volume", slider);
-            var kernel = CreateKernel(binder);
-
-            var result = SetValue(kernel, "volume", StateValue.FromString("loud"));
-
-            Assert.AreEqual(OutcomeKind.Rejected, result.Outcome);
-            Assert.AreEqual(0f, slider.Value.CurrentValue);
-        }
-
-        [Test]
-        public void SliderSetValue_WithoutTheValueArgument_IsRejected()
-        {
-            var slider = CreateSlider();
-            var binder = CreateBinder();
-            using var binding = binder.BindSlider("volume", slider);
-            var kernel = CreateKernel(binder);
-
-            var result = Complete(kernel, kernel.Submit("volume", RefinedUguiCapabilities.SetValue));
-
-            Assert.AreEqual(OutcomeKind.Rejected, result.Outcome);
-            Assert.AreEqual(0f, slider.Value.CurrentValue);
-        }
-
-        [Test]
-        public void SliderSnapshot_CarriesValueMinMaxAndNoStepForContinuousSliders()
-        {
-            var slider = CreateSlider();
-            slider.SetValue(0.5f);
-            var binder = CreateBinder();
-            using var binding = binder.BindSlider("volume", slider);
-            var kernel = CreateKernel(binder);
-
-            var controls = ControlsJson(kernel);
-
-            Assert.IsTrue(controls.Contains("\"volume\":{\"kind\":\"slider\",\"interactable\":true,\"value\":0.5,\"min\":0,\"max\":1}"), controls);
-        }
-
-        [Test]
-        public void SliderValueChange_UpdatesTheUiSnapshot()
-        {
-            var slider = CreateSlider();
-            var binder = CreateBinder();
-            using var binding = binder.BindSlider("volume", slider);
-            var kernel = CreateKernel(binder);
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"value\":0"));
-
-            slider.SetValue(0.5f);
-
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"value\":0.5"));
-        }
-
-        [Test]
-        public void GroupSnapshot_ListsBoundMembersAsOptionsAndTheSelectionAsValue()
+        public void GroupControl_PublishesOptionsAndSelection()
         {
             var group = CreateGroup();
             var first = CreateGroupedToggle(group);
             var second = CreateGroupedToggle(group);
-            var binder = CreateBinder();
-            using var firstBinding = binder.BindToggle("first", first);
-            using var secondBinding = binder.BindToggle("second", second);
-            using var groupBinding = binder.BindToggleGroup("tabs", group);
-            var kernel = CreateKernel(binder);
+            using var firstBinding = _binder.BindToggle("first", first);
+            using var secondBinding = _binder.BindToggle("second", second);
+            using var groupBinding = _binder.BindToggleGroup("tabs", group);
 
-            var controls = ControlsJson(kernel);
-            Assert.IsTrue(controls.Contains("\"tabs\":{\"kind\":\"toggle-group\",\"interactable\":true,\"value\":null,\"options\":[\"first\",\"second\"]}"), controls);
+            var descriptor = Describe("tabs");
+            Assert.AreEqual(ControlKind.Select, descriptor.Kind);
+            Assert.AreEqual(new[] { "first", "second" }, ((SelectSpec)descriptor.Spec).Options);
+            Assert.IsFalse(descriptor.Value.HasValue);
 
             group.Select(second);
 
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"tabs\":{\"kind\":\"toggle-group\",\"interactable\":true,\"value\":\"second\",\"options\":[\"first\",\"second\"]}"));
+            Assert.AreEqual("second", Describe("tabs").Value.Value.AsString);
         }
 
         [Test]
-        public void GroupSetValue_SelectsTheNamedMemberAndSucceeds()
+        public void GroupControl_TrySetValue_SelectsTheNamedMember()
         {
             var group = CreateGroup();
             var first = CreateGroupedToggle(group);
             var second = CreateGroupedToggle(group);
-            var binder = CreateBinder();
-            using var firstBinding = binder.BindToggle("first", first);
-            using var secondBinding = binder.BindToggle("second", second);
-            using var groupBinding = binder.BindToggleGroup("tabs", group);
-            var kernel = CreateKernel(binder);
+            using var firstBinding = _binder.BindToggle("first", first);
+            using var secondBinding = _binder.BindToggle("second", second);
+            using var groupBinding = _binder.BindToggleGroup("tabs", group);
+            Assert.IsTrue(_catalog.TryGet("tabs", out var control));
 
-            var result = SetValue(kernel, "tabs", StateValue.FromString("second"));
+            var applied = control.TrySetValue(FieldValue.Of("second"), out var error);
 
-            Assert.AreEqual(OutcomeKind.Succeeded, result.Outcome);
+            Assert.IsTrue(applied, error);
             Assert.AreSame(second, group.SelectedToggle.CurrentValue);
             Assert.IsTrue(second.IsOn.CurrentValue);
             Assert.IsFalse(first.IsOn.CurrentValue);
         }
 
         [Test]
-        public void GroupSetValue_WithAnUnknownOption_IsRejectedAndKeepsTheSelection()
+        public void GroupControl_TrySetValue_WithAnUnknownId_FailsAndKeepsTheSelection()
         {
             var group = CreateGroup();
             var first = CreateGroupedToggle(group);
-            var binder = CreateBinder();
-            using var firstBinding = binder.BindToggle("first", first);
-            using var groupBinding = binder.BindToggleGroup("tabs", group);
-            var kernel = CreateKernel(binder);
+            using var firstBinding = _binder.BindToggle("first", first);
+            using var groupBinding = _binder.BindToggleGroup("tabs", group);
             group.Select(first);
+            Assert.IsTrue(_catalog.TryGet("tabs", out var control));
 
-            var result = SetValue(kernel, "tabs", StateValue.FromString("missing"));
+            var applied = control.TrySetValue(FieldValue.Of("missing"), out _);
 
-            Assert.AreEqual(OutcomeKind.Rejected, result.Outcome);
-            Assert.IsFalse(string.IsNullOrEmpty(result.Reason));
+            Assert.IsFalse(applied);
             Assert.AreSame(first, group.SelectedToggle.CurrentValue);
         }
 
         [Test]
-        public void GroupSetValue_WhenTheTargetMemberIsNotInteractable_IsRefused()
+        public void BindToggleGroup_WithoutAnyBoundMember_Throws()
+        {
+            var group = CreateGroup();
+            CreateGroupedToggle(group);
+
+            Assert.Throws<InvalidOperationException>(() => _binder.BindToggleGroup("tabs", group));
+        }
+
+        [Test]
+        public void BindingAToggleAfterTheGroup_RefreshesTheGroupOptions()
         {
             var group = CreateGroup();
             var first = CreateGroupedToggle(group);
             var second = CreateGroupedToggle(group);
-            second.IsInteractable = false;
-            var binder = CreateBinder();
-            using var firstBinding = binder.BindToggle("first", first);
-            using var secondBinding = binder.BindToggle("second", second);
-            using var groupBinding = binder.BindToggleGroup("tabs", group);
-            var kernel = CreateKernel(binder);
-            group.Select(first);
+            using var firstBinding = _binder.BindToggle("first", first);
+            using var groupBinding = _binder.BindToggleGroup("tabs", group);
+            Assert.AreEqual(new[] { "first" }, ((SelectSpec)Describe("tabs").Spec).Options);
 
-            var result = SetValue(kernel, "tabs", StateValue.FromString("second"));
+            using var secondBinding = _binder.BindToggle("second", second);
 
-            Assert.AreEqual(OutcomeKind.Refused, result.Outcome);
-            Assert.AreSame(first, group.SelectedToggle.CurrentValue);
+            Assert.AreEqual(new[] { "first", "second" }, ((SelectSpec)Describe("tabs").Spec).Options);
         }
 
         [Test]
-        public void BindingAndUnbindingAMember_UpdatesTheGroupOptions()
-        {
-            var group = CreateGroup();
-            var first = CreateGroupedToggle(group);
-            var second = CreateGroupedToggle(group);
-            var binder = CreateBinder();
-            using var firstBinding = binder.BindToggle("first", first);
-            using var groupBinding = binder.BindToggleGroup("tabs", group);
-            var kernel = CreateKernel(binder);
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"options\":[\"first\"]"));
-
-            var secondBinding = binder.BindToggle("second", second);
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"options\":[\"first\",\"second\"]"));
-
-            secondBinding.Dispose();
-            Assert.IsTrue(ControlsJson(kernel).Contains("\"options\":[\"first\"]"));
-        }
-
-        [Test]
-        public void Bind_WithADuplicateNodeId_Throws()
-        {
-            var binder = CreateBinder();
-            using var binding = binder.BindButton("play", CreateButton());
-
-            Assert.Throws<ArgumentException>(() => binder.BindButton("play", CreateButton()));
-        }
-
-        [Test]
-        public void Bind_WithABlankNodeId_Throws()
-        {
-            var binder = CreateBinder();
-
-            Assert.Throws<ArgumentException>(() => binder.BindButton(" ", CreateButton()));
-        }
-
-        [Test]
-        public void Bind_WithANullControl_Throws()
-        {
-            var binder = CreateBinder();
-
-            Assert.Throws<ArgumentNullException>(() => binder.BindButton("play", null));
-        }
-
-        [Test]
-        public void BindToggle_WithTheSameToggleTwice_Throws()
-        {
-            var toggle = CreateToggle();
-            var binder = CreateBinder();
-            using var binding = binder.BindToggle("sound", toggle);
-
-            Assert.Throws<InvalidOperationException>(() => binder.BindToggle("music", toggle));
-        }
-
-        [Test]
-        public void BindToggleGroup_WithTheSameGroupTwice_Throws()
-        {
-            var group = CreateGroup();
-            var binder = CreateBinder();
-            using var binding = binder.BindToggleGroup("tabs", group);
-
-            Assert.Throws<InvalidOperationException>(() => binder.BindToggleGroup("pages", group));
-        }
-
-        [Test]
-        public void DisposingABinding_UnregistersTheNodeAndRemovesItFromTheSnapshot()
+        public void BindSlider_RegistersASliderControlWithSetValueAndSpec()
         {
             var slider = CreateSlider();
-            var binder = CreateBinder();
-            var binding = binder.BindSlider("volume", slider);
-            var kernel = CreateKernel(binder);
-            Assert.IsTrue(binder.Contains("volume"));
-            Assert.AreEqual(1, ControlCount(kernel));
 
-            binding.Dispose();
+            using var binding = _binder.BindSlider("volume-slider", slider);
 
-            Assert.IsFalse(binder.Contains("volume"));
-            Assert.IsFalse(kernel.Nodes.TryGet("volume", out _));
-            Assert.AreEqual(0, ControlCount(kernel));
-            Assert.AreEqual("{}", ControlsJson(kernel));
-
-            slider.SetValue(0.5f);
-            Assert.AreEqual("{}", ControlsJson(kernel), "a disposed binding no longer publishes");
+            var descriptor = Describe("volume-slider");
+            Assert.IsNotNull(descriptor);
+            Assert.AreEqual(ControlKind.Slider, descriptor.Kind);
+            Assert.AreEqual(ControlOperations.SetValue, descriptor.Operations);
+            Assert.IsTrue(descriptor.Interactable);
+            Assert.AreEqual(0.0, descriptor.Value.Value.AsFloat);
+            var spec = (SliderSpec)descriptor.Spec;
+            Assert.AreEqual(0.0, spec.Min);
+            Assert.AreEqual(1.0, spec.Max);
+            Assert.IsFalse(spec.Step.HasValue);
         }
 
         [Test]
-        public void DisposingTheBinder_UnregistersEverythingAndPublishesTheEmptyState()
-        {
-            var binder = CreateBinder();
-            binder.BindButton("play", CreateButton());
-            binder.BindToggle("sound", CreateToggle());
-            var kernel = CreateKernel(binder);
-            Assert.AreEqual(2, ControlCount(kernel));
-
-            binder.Dispose();
-
-            Assert.IsFalse(kernel.Nodes.TryGet("play", out _));
-            Assert.IsFalse(kernel.Nodes.TryGet("sound", out _));
-            Assert.AreEqual(0, ControlCount(kernel));
-            Assert.AreEqual("{}", ControlsJson(kernel));
-        }
-
-        [Test]
-        public void RebindingTheSameNodeIdAfterDisposingTheBinding_Succeeds()
-        {
-            var binder = CreateBinder();
-            var binding = binder.BindButton("play", CreateButton());
-            var kernel = CreateKernel(binder);
-            binding.Dispose();
-
-            var clicks = 0;
-            var button = CreateButton();
-            button.Clicked.Subscribe(_ => clicks++);
-            using var rebound = binder.BindButton("play", button);
-            var result = Invoke(kernel, "play");
-
-            Assert.AreEqual(OutcomeKind.Succeeded, result.Outcome);
-            Assert.AreEqual(1, clicks);
-        }
-
-        [Test]
-        public void ControlsBoundBeforeAttach_AreRegisteredAndPublishedOnAttach()
-        {
-            var button = CreateButton();
-            var clicks = 0;
-            button.Clicked.Subscribe(_ => clicks++);
-            var binder = CreateBinder();
-            using var binding = binder.BindButton("play", button);
-
-            var kernel = CreateKernel(binder);
-
-            Assert.IsTrue(kernel.Nodes.TryGet("play", out _));
-            Assert.AreEqual(1, ControlCount(kernel));
-            Assert.AreEqual(OutcomeKind.Succeeded, Invoke(kernel, "play").Outcome);
-            Assert.AreEqual(1, clicks);
-        }
-
-        [Test]
-        public void ABindingDisposedBeforeAttach_IsNotRegisteredOnAttach()
-        {
-            var binder = CreateBinder();
-            var binding = binder.BindButton("play", CreateButton());
-            binding.Dispose();
-
-            var kernel = CreateKernel(binder);
-
-            Assert.IsFalse(kernel.Nodes.TryGet("play", out _));
-            Assert.AreEqual(0, ControlCount(kernel));
-        }
-
-        [Test]
-        public void AttachingTwice_Throws()
-        {
-            var binder = CreateBinder();
-            CreateKernel(binder);
-            var other = new SignalKernelBuilder().AddRefinedUguiState().Build();
-            _kernels.Add(other);
-
-            Assert.Throws<InvalidOperationException>(() => binder.Attach(other));
-        }
-
-        [Test]
-        public void AttachingWithoutTheStateDocument_FailsImmediately()
-        {
-            var binder = CreateBinder();
-            var kernel = new SignalKernelBuilder().Build();
-            _kernels.Add(kernel);
-
-            var exception = Assert.Throws<InvalidOperationException>(() => binder.Attach(kernel));
-            Assert.IsTrue(exception.Message.Contains("AddRefinedUguiState"), exception.Message);
-        }
-
-        [Test]
-        public void ANullStateDocumentId_OptsOutOfStatePublishing()
-        {
-            var binder = new SignalRouterBinder((string)null);
-            _binders.Add(binder);
-            var button = CreateButton();
-            var clicks = 0;
-            button.Clicked.Subscribe(_ => clicks++);
-            using var binding = binder.BindButton("play", button);
-            var kernel = new SignalKernelBuilder().Build();
-            _kernels.Add(kernel);
-            binder.Attach(kernel);
-            kernel.Start(binder);
-
-            Assert.AreEqual(OutcomeKind.Succeeded, Invoke(kernel, "play").Outcome);
-            Assert.AreEqual(1, clicks);
-            Assert.IsNull(kernel.State.GetDocument(SignalRouterBinder.DefaultStateDocumentId));
-        }
-
-        [Test]
-        public void AnUnboundNode_IsNotCoveredWithAReason()
-        {
-            var binder = CreateBinder();
-            var kernel = CreateKernel(binder, builder => builder.AddInvokeNode("game.start"));
-
-            var result = Invoke(kernel, "game.start");
-
-            Assert.AreEqual(OutcomeKind.NotCovered, result.Outcome);
-            Assert.IsFalse(string.IsNullOrEmpty(result.Reason));
-            Assert.IsTrue(result.Reason.Contains("game.start"), result.Reason);
-        }
-
-        [Test]
-        public void ComposingWithAFallbackExecutor_RoutesUiAndNonUiNodes()
-        {
-            var button = CreateButton();
-            var clicks = 0;
-            button.Clicked.Subscribe(_ => clicks++);
-            var binder = CreateBinder();
-            using var binding = binder.BindButton("play", button);
-            var fallback = new FallbackExecutor(binder);
-            var kernel = CreateKernel(binder, builder => builder.AddInvokeNode("game.start"), fallback);
-
-            Assert.AreEqual(OutcomeKind.Succeeded, Invoke(kernel, "play").Outcome);
-            Assert.AreEqual(OutcomeKind.Succeeded, Invoke(kernel, "game.start").Outcome);
-
-            Assert.AreEqual(1, clicks);
-            Assert.AreEqual(new[] { "game.start" }, fallback.FallbackNodes);
-        }
-
-        [Test]
-        public void ControlsJson_IsDeterministicRegardlessOfBindOrder()
-        {
-            var firstBinder = CreateBinder();
-            using var firstSlider = firstBinder.BindSlider("volume", CreateSlider());
-            using var firstButton = firstBinder.BindButton("play", CreateButton());
-            var firstKernel = CreateKernel(firstBinder);
-
-            var secondBinder = CreateBinder();
-            using var secondButton = secondBinder.BindButton("play", CreateButton());
-            using var secondSlider = secondBinder.BindSlider("volume", CreateSlider());
-            var secondKernel = CreateKernel(secondBinder);
-
-            Assert.AreEqual(ControlsJson(firstKernel), ControlsJson(secondKernel));
-            Assert.AreEqual(2, ControlCount(firstKernel));
-            Assert.AreEqual(2, ControlCount(secondKernel));
-        }
-
-        [Test]
-        public void NotificationsWithoutAChange_DoNotRepublishTheState()
+        public void SliderValueChange_RefreshesThePublishedValue()
         {
             var slider = CreateSlider();
-            slider.SetValue(0.5f);
-            var toggle = CreateToggle();
-            var binder = CreateBinder();
-            using var sliderBinding = binder.BindSlider("volume", slider);
-            using var toggleBinding = binder.BindToggle("sound", toggle);
-            var kernel = CreateKernel(binder);
-            var revision = kernel.State.Revision;
+            using var binding = _binder.BindSlider("volume-slider", slider);
+            Assert.AreEqual(0.0, Describe("volume-slider").Value.Value.AsFloat);
 
             slider.SetValue(0.5f);
-            toggle.SetIsOn(false);
 
-            Assert.AreEqual(revision, kernel.State.Revision);
+            Assert.AreEqual(0.5, Describe("volume-slider").Value.Value.AsFloat, 0.0001);
         }
 
         [Test]
-        public void RecordedButtonInvocation_ReplaysToAMatch()
+        public void SliderBecomingNonInteractable_RefreshesThePublishedDescriptor()
+        {
+            var slider = CreateSlider();
+            using var binding = _binder.BindSlider("volume-slider", slider);
+            Assert.IsTrue(Describe("volume-slider").Interactable);
+
+            slider.IsInteractable = false;
+
+            Assert.IsFalse(Describe("volume-slider").Interactable);
+        }
+
+        [Test]
+        public void SliderControl_TrySetValue_SetsTheValueFromAFloat()
+        {
+            var slider = CreateSlider();
+            using var binding = _binder.BindSlider("volume-slider", slider);
+            Assert.IsTrue(_catalog.TryGet("volume-slider", out var control));
+
+            var applied = control.TrySetValue(FieldValue.Of(0.75), out var error);
+
+            Assert.IsTrue(applied, error);
+            Assert.AreEqual(0.75f, slider.Value.CurrentValue, 0.0001f);
+        }
+
+        [Test]
+        public void SliderControl_TrySetValue_AcceptsAnInteger()
+        {
+            var slider = CreateSlider();
+            using var binding = _binder.BindSlider("volume-slider", slider);
+            Assert.IsTrue(_catalog.TryGet("volume-slider", out var control));
+
+            var applied = control.TrySetValue(FieldValue.Of(1L), out var error);
+
+            Assert.IsTrue(applied, error);
+            Assert.AreEqual(1f, slider.Value.CurrentValue);
+        }
+
+        [Test]
+        public void SliderControl_TrySetValue_OutOfRange_FailsAndLeavesTheValue()
+        {
+            var slider = CreateSlider();
+            slider.SetValue(0.25f);
+            using var binding = _binder.BindSlider("volume-slider", slider);
+            Assert.IsTrue(_catalog.TryGet("volume-slider", out var control));
+
+            var applied = control.TrySetValue(FieldValue.Of(2.0), out _);
+
+            Assert.IsFalse(applied);
+            Assert.AreEqual(0.25f, slider.Value.CurrentValue);
+        }
+
+        [Test]
+        public void SliderControl_TrySetValue_WithAString_FailsAndLeavesTheValue()
+        {
+            var slider = CreateSlider();
+            using var binding = _binder.BindSlider("volume-slider", slider);
+            Assert.IsTrue(_catalog.TryGet("volume-slider", out var control));
+
+            var applied = control.TrySetValue(FieldValue.Of("loud"), out _);
+
+            Assert.IsFalse(applied);
+            Assert.AreEqual(0f, slider.Value.CurrentValue);
+        }
+
+        [Test]
+        public void SliderControl_WholeNumbers_TheSpecCarriesTheStepAndSnaps()
+        {
+            var slider = CreateSlider();
+            slider.WholeNumbers = true;
+            using var binding = _binder.BindSlider("volume-slider", slider);
+
+            var spec = (SliderSpec)Describe("volume-slider").Spec;
+            Assert.AreEqual(1.0, spec.Step.Value);
+
+            Assert.IsTrue(_catalog.TryGet("volume-slider", out var control));
+            var applied = control.TrySetValue(FieldValue.Of(0.6), out var error);
+
+            Assert.IsTrue(applied, error);
+            Assert.AreEqual(1f, slider.Value.CurrentValue);
+        }
+
+        [Test]
+        public void DisposingASliderBinding_UnregistersTheControl()
+        {
+            var slider = CreateSlider();
+            var binding = _binder.BindSlider("volume-slider", slider);
+            Assert.IsTrue(_catalog.TryGet("volume-slider", out _));
+
+            binding.Dispose();
+
+            Assert.IsFalse(_catalog.TryGet("volume-slider", out _));
+            Assert.IsNull(Describe("volume-slider"));
+        }
+
+        [Test]
+        public void ButtonControl_WhenInputBlockedFlips_CachedAvailabilityFollows()
+        {
+            var groupRoot = new GameObject("Group");
+            _roots.Add(groupRoot);
+            var group = groupRoot.AddComponent<RefinedGroup>();
+            var button = CreateButton();
+            button.transform.SetParent(groupRoot.transform, false);
+            using var binding = _binder.BindButton("ok-button", button);
+
+            Assert.IsTrue(Describe("ok-button").Interactable);
+
+            group.BlocksRaycasts = false;
+            Assert.IsFalse(Describe("ok-button").Interactable, "the cached descriptor follows a block flip without any interactable change");
+
+            group.BlocksRaycasts = true;
+            Assert.IsTrue(Describe("ok-button").Interactable);
+        }
+
+        [Test]
+        public void DisposingABinding_UnregistersTheControl()
         {
             var button = CreateButton();
-            var clicks = 0;
-            button.Clicked.Subscribe(_ => clicks++);
-            var binder = CreateBinder();
-            using var binding = binder.BindButton("play", button);
-            var kernel = CreateKernel(binder);
-            var path = Path.Combine(Path.GetTempPath(), "refinedugui-signalrouter-" + Guid.NewGuid().ToString("N") + ".ndjson");
-            try
+            var binding = _binder.BindButton("ok-button", button);
+            Assert.IsTrue(_catalog.TryGet("ok-button", out _));
+
+            binding.Dispose();
+
+            Assert.IsFalse(_catalog.TryGet("ok-button", out _));
+            Assert.IsNull(Describe("ok-button"));
+        }
+
+        [Test]
+        public void DisposingTheBinder_UnregistersEverything()
+        {
+            var button = CreateButton();
+            var toggle = CreateToggle();
+            _binder.BindButton("ok-button", button);
+            _binder.BindToggle("sound-toggle", toggle);
+
+            _binder.Dispose();
+
+            Assert.IsFalse(_catalog.TryGet("ok-button", out _));
+            Assert.IsFalse(_catalog.TryGet("sound-toggle", out _));
+        }
+
+        private ControlDescriptor Describe(string id)
+        {
+            foreach (var descriptor in _catalog.Controls)
             {
-                RecordingSummary summary;
-                using (var recording = kernel.StartRecording(path))
+                if (descriptor.Id == id)
                 {
-                    Assert.AreEqual(OutcomeKind.Succeeded, Invoke(kernel, "play").Outcome);
-                    summary = recording.Stop();
-                }
-
-                Assert.IsTrue(summary.IsComplete);
-
-                var replay = ReplayRunner.Replay(path, builder =>
-                {
-                    builder.AddNode("play", node => node.AddCapability(RefinedUguiCapabilities.Invoke));
-                    builder.AddRefinedUguiState();
-                });
-
-                Assert.IsTrue(replay.IsMatch, replay.FirstMismatch == null ? string.Empty : replay.FirstMismatch.ExpectedSummary + " vs " + replay.FirstMismatch.ActualSummary);
-            }
-            finally
-            {
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
+                    return descriptor;
                 }
             }
 
-            Assert.AreEqual(1, clicks);
-        }
-
-        private SignalRouterBinder CreateBinder()
-        {
-            var binder = new SignalRouterBinder();
-            _binders.Add(binder);
-            return binder;
-        }
-
-        private SignalKernel CreateKernel(SignalRouterBinder binder, Action<SignalKernelBuilder> configure = null, ISideEffectExecutor executor = null)
-        {
-            var builder = new SignalKernelBuilder();
-            builder.AddRefinedUguiState();
-            configure?.Invoke(builder);
-            var kernel = builder.Build();
-            _kernels.Add(kernel);
-            binder.Attach(kernel);
-            kernel.Start(executor ?? binder);
-            return kernel;
-        }
-
-        private static OperationResult Complete(SignalKernel kernel, OperationId operationId)
-        {
-            for (var i = 0; i < 50 && kernel.GetOperation(operationId) == null; i++)
-            {
-                kernel.Tick();
-            }
-
-            var result = kernel.GetOperation(operationId);
-            Assert.IsNotNull(result);
-            return result;
-        }
-
-        private static OperationResult Invoke(SignalKernel kernel, string nodeId)
-        {
-            return Complete(kernel, kernel.Submit(nodeId, RefinedUguiCapabilities.Invoke));
-        }
-
-        private static OperationResult SetValue(SignalKernel kernel, string nodeId, StateValue value)
-        {
-            var arguments = new Dictionary<string, StateValue> { [RefinedUguiCapabilities.ValueArgument] = value };
-            return Complete(kernel, kernel.Submit(nodeId, RefinedUguiCapabilities.SetValue, arguments));
-        }
-
-        private static string ControlsJson(SignalKernel kernel)
-        {
-            var document = kernel.State.GetDocument(SignalRouterBinder.DefaultStateDocumentId);
-            Assert.IsNotNull(document);
-            return document["controls"].StringValue;
-        }
-
-        private static int ControlCount(SignalKernel kernel)
-        {
-            var document = kernel.State.GetDocument(SignalRouterBinder.DefaultStateDocumentId);
-            Assert.IsNotNull(document);
-            return document["controlCount"].Int32Value;
+            return null;
         }
 
         private RefinedButton CreateButton()
@@ -822,31 +445,6 @@ namespace UnityKits.RefinedUGUI.Tests
             var toggle = CreateToggle();
             toggle.Group = group;
             return toggle;
-        }
-
-        private sealed class FallbackExecutor : ISideEffectExecutor
-        {
-            private readonly SignalRouterBinder _binder;
-            private readonly List<string> _fallbackNodes = new();
-
-            internal FallbackExecutor(SignalRouterBinder binder)
-            {
-                _binder = binder;
-            }
-
-            internal IReadOnlyList<string> FallbackNodes => _fallbackNodes;
-
-            public async ValueTask<SideEffectResult> ExecuteAsync(SideEffectRequest request, CancellationToken cancellationToken)
-            {
-                var result = await _binder.ExecuteAsync(request, cancellationToken);
-                if (result.Kind != OutcomeKind.NotCovered)
-                {
-                    return result;
-                }
-
-                _fallbackNodes.Add(request.NodeId);
-                return SideEffectResult.Succeeded();
-            }
         }
     }
 }

@@ -1,0 +1,41 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+
+namespace UnityKits.SignalRouter.Contracts
+{
+    public sealed class InvocationPayload
+    {
+        private readonly Dictionary<string, FieldValue> _byName;
+
+        public InvocationPayload(ImmutableArray<NamedField> fields)
+        {
+            _byName = new Dictionary<string, FieldValue>(StringComparer.Ordinal);
+            foreach (var field in fields)
+            {
+                if (_byName.ContainsKey(field.Name))
+                {
+                    throw new ArgumentException("Payload field names must be unique.", nameof(fields));
+                }
+
+                _byName.Add(field.Name, field.Value);
+            }
+
+            Fields = fields;
+        }
+
+        public static InvocationPayload Empty { get; } = new InvocationPayload(ImmutableArray<NamedField>.Empty);
+
+        public ImmutableArray<NamedField> Fields { get; }
+
+        public bool TryGetValue(string name, out FieldValue value)
+        {
+            if (name == null)
+            {
+                throw new ArgumentNullException(nameof(name));
+            }
+
+            return _byName.TryGetValue(name, out value);
+        }
+    }
+}

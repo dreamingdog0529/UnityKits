@@ -1,16 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>
+    <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>UnityKits.SignalRouter.Tck</AssemblyName>
     <PackageId>UnityKits.SignalRouter.Tck</PackageId>
     <RootNamespace>UnityKits.SignalRouter.Tck</RootNamespace>
     <LangVersion>11.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Description>Framework-free conformance fixtures for UnityKits.SignalRouter side effect executors and replay.</Description>
+    <!-- Test-side fixture: the versioned, black-box TCK core, deliberately free
+         of any test-framework dependency so the same suite runs under plain
+         .NET CI and inside engine test runners. -->
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/SignalRouter/SignalRouter.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Core/SignalRouter.Core.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Replay/SignalRouter.Replay.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\src\RequiredPolyfills.cs" Link="RequiredPolyfills.cs" />

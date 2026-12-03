@@ -25,5 +25,7 @@ tasks:
     desc: Rebuild the Unity DLL set and republish it to the local feed
     cmds:
       - mkdir -p ../.local-feed
-      - dotnet pack ./src/SignalRouter/SignalRouter.csproj -c Release
+      - dotnet pack ./src/SignalRouter.Core/SignalRouter.Core.csproj -c Release
+      - dotnet pack ./src/SignalRouter.Recording/SignalRouter.Recording.csproj -c Release
+      - dotnet pack ./src/SignalRouter.Replay/SignalRouter.Replay.csproj -c Release
       - dotnet pack ./tests/SignalRouter.Tck/SignalRouter.Tck.csproj -c Release

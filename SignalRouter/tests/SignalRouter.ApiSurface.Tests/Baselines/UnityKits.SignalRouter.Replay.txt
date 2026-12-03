@@ -1,0 +1,180 @@
+# API surface of UnityKits.SignalRouter.Replay
+
+sealed class UnityKits.SignalRouter.Codec.CanonicalState.CanonicalStateFormatException
+  : System.Exception
+  implements System.Runtime.Serialization.ISerializable
+  property Code : System.String { public get; }
+  property Offset : System.Int32 { public get; }
+  public ctor(System.String code, System.Int32 offset, System.String message)
+
+sealed class UnityKits.SignalRouter.Codec.CanonicalState.DeterministicStateCodec
+  implements UnityKits.SignalRouter.Contracts.IDeterministicStateCodec
+  public const field AlgorithmId : System.String = "sha256"
+  public const field RepresentationVersion : System.Int32 = 1
+  public ctor()
+  public method Decode(System.Byte[] canonicalPayload, UnityKits.SignalRouter.Contracts.RuntimeIncarnationId incarnation, UnityKits.SignalRouter.Contracts.SourceRevision revision) : UnityKits.SignalRouter.Contracts.ObservationMaterialization
+  public method Encode(UnityKits.SignalRouter.Contracts.ObservationMaterialization materialization) : UnityKits.SignalRouter.Contracts.CanonicalStateResult
+  public static method Verify(UnityKits.SignalRouter.Contracts.ContentId id, System.Byte[] canonicalPayload) : System.Boolean
+
+sealed class UnityKits.SignalRouter.Comparison.ComparisonResult
+  property Diff : UnityKits.SignalRouter.Contracts.SemanticDiff? { public get; }
+  property Outcome : UnityKits.SignalRouter.Contracts.ReplayComparisonOutcome { public get; }
+  public static method Diverged(UnityKits.SignalRouter.Contracts.SemanticDiff diff) : UnityKits.SignalRouter.Comparison.ComparisonResult
+  public static method Incomparable(UnityKits.SignalRouter.Contracts.OutcomeReason reason) : UnityKits.SignalRouter.Comparison.ComparisonResult
+  static property Equal : UnityKits.SignalRouter.Comparison.ComparisonResult { public get; }
+
+sealed class UnityKits.SignalRouter.Comparison.ComparisonVocabulary
+  public ctor()
+  public method RegisterMigration(UnityKits.SignalRouter.Contracts.ReplayComparisonProfileRef recordedVersion, UnityKits.SignalRouter.Comparison.IProfileMigration migration) : System.Void
+  public method RegisterNormalizer(System.String code, UnityKits.SignalRouter.Comparison.IValueNormalizer normalizer) : System.Void
+  public method TryGetMigration(UnityKits.SignalRouter.Contracts.ReplayComparisonProfileRef recordedVersion, out UnityKits.SignalRouter.Comparison.IProfileMigration migration) : System.Boolean
+  public method TryGetNormalizer(System.String code, out UnityKits.SignalRouter.Comparison.IValueNormalizer normalizer) : System.Boolean
+
+interface UnityKits.SignalRouter.Comparison.IProfileMigration
+  public method Project(UnityKits.SignalRouter.Contracts.ReplayComparisonProfile recorded) : UnityKits.SignalRouter.Contracts.ReplayComparisonProfile
+
+interface UnityKits.SignalRouter.Comparison.IValueNormalizer
+  public method Normalize(UnityKits.SignalRouter.Contracts.FieldValue value) : UnityKits.SignalRouter.Contracts.FieldValue
+
+sealed class UnityKits.SignalRouter.Comparison.ProfileResolution
+  property Effective : UnityKits.SignalRouter.Contracts.ReplayComparisonProfile? { public get; }
+  property IncomparableReason : UnityKits.SignalRouter.Contracts.OutcomeReason? { public get; }
+  property IsResolved : System.Boolean { public get; }
+
+static class UnityKits.SignalRouter.Comparison.ProfileResolver
+  public static method Resolve(UnityKits.SignalRouter.Contracts.ReplayComparisonProfile recorded, UnityKits.SignalRouter.Contracts.ReplayComparisonProfile supported, UnityKits.SignalRouter.Comparison.ComparisonVocabulary vocabulary) : UnityKits.SignalRouter.Comparison.ProfileResolution
+
+sealed class UnityKits.SignalRouter.Comparison.SemanticComparator
+  public ctor(UnityKits.SignalRouter.Comparison.ComparisonVocabulary vocabulary)
+  public method CompareState(UnityKits.SignalRouter.Contracts.ObservationMaterialization recorded, UnityKits.SignalRouter.Contracts.ObservationMaterialization actual, UnityKits.SignalRouter.Contracts.ReplayComparisonProfile profile) : UnityKits.SignalRouter.Comparison.ComparisonResult
+
+enum UnityKits.SignalRouter.Replay.ArtifactProvenance
+  : System.Int32
+  Trusted = 1
+  Untrusted = 0
+
+interface UnityKits.SignalRouter.Replay.IReplayEnvironment
+  implements System.IDisposable
+  property Runtime : UnityKits.SignalRouter.Kernel.KernelRuntime { public get; }
+  public method Advance() : System.Boolean
+  public method AdvanceAdmissionOnly() : System.Void
+
+interface UnityKits.SignalRouter.Replay.IReplayEnvironmentFactory
+  public method Create(UnityKits.SignalRouter.Contracts.EvidenceCut opened, UnityKits.SignalRouter.Kernel.IEvidenceCoordinator evidence) : UnityKits.SignalRouter.Replay.IReplayEnvironment
+
+interface UnityKits.SignalRouter.Replay.ISecretReferenceResolver
+  public method CanResolve(UnityKits.SignalRouter.Contracts.SecretReference reference) : System.Boolean
+  public method TryResolve(UnityKits.SignalRouter.Contracts.SecretReference reference, UnityKits.SignalRouter.Contracts.ArgumentDigest expectedDigest, out UnityKits.SignalRouter.Contracts.FieldValue value) : System.Boolean
+
+sealed class UnityKits.SignalRouter.Replay.PlannedStop
+  property Incomparability : UnityKits.SignalRouter.Contracts.OutcomeReason? { public get; }
+  property Kind : UnityKits.SignalRouter.Replay.ReplayStopKind { public get; }
+  property Position : UnityKits.SignalRouter.Contracts.EvidenceSequence { public get; }
+  public ctor(UnityKits.SignalRouter.Contracts.EvidenceSequence position, UnityKits.SignalRouter.Replay.ReplayStopKind kind, UnityKits.SignalRouter.Contracts.OutcomeReason? incomparability)
+
+sealed class UnityKits.SignalRouter.Replay.PreScanResult
+  property Incomparability : UnityKits.SignalRouter.Contracts.OutcomeReason? { public get; }
+  property Plan : UnityKits.SignalRouter.Replay.ReplayPlan? { public get; }
+  property Refusal : UnityKits.SignalRouter.Replay.ReplayRefusal? { public get; }
+  public static method Incomparable(UnityKits.SignalRouter.Contracts.OutcomeReason reason) : UnityKits.SignalRouter.Replay.PreScanResult
+  public static method Planned(UnityKits.SignalRouter.Replay.ReplayPlan plan) : UnityKits.SignalRouter.Replay.PreScanResult
+  public static method Refused(UnityKits.SignalRouter.Replay.ReplayRefusal refusal) : UnityKits.SignalRouter.Replay.PreScanResult
+
+sealed class UnityKits.SignalRouter.Replay.PredicateAllowlistEntry
+  property Definition : UnityKits.SignalRouter.Contracts.PredicateDefinition { public get; }
+  property Reference : UnityKits.SignalRouter.Contracts.RecordedPredicateRef { public get; }
+  public ctor(UnityKits.SignalRouter.Contracts.RecordedPredicateRef reference, UnityKits.SignalRouter.Contracts.PredicateDefinition definition)
+
+sealed class UnityKits.SignalRouter.Replay.ReplayAllowlist
+  property Capabilities : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Contracts.CompletionBinding> { public get; }
+  property Predicates : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Replay.PredicateAllowlistEntry> { public get; }
+  property StateSources : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Contracts.StateSourceBinding> { public get; }
+  property SupportedProfile : UnityKits.SignalRouter.Contracts.ReplayComparisonProfile { public get; }
+  public ctor(System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Contracts.CompletionBinding> capabilities, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Contracts.StateSourceBinding> stateSources, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Replay.PredicateAllowlistEntry> predicates, UnityKits.SignalRouter.Contracts.ReplayComparisonProfile supportedProfile)
+
+sealed class UnityKits.SignalRouter.Replay.ReplayDriver
+  public ctor(UnityKits.SignalRouter.Codec.CanonicalState.DeterministicStateCodec codec, UnityKits.SignalRouter.Comparison.ComparisonVocabulary vocabulary)
+  public method Execute(UnityKits.SignalRouter.Replay.ReplayPlan plan, UnityKits.SignalRouter.Replay.ReplayAllowlist allowlist, UnityKits.SignalRouter.Replay.IReplayEnvironmentFactory factory, UnityKits.SignalRouter.Replay.ISecretReferenceResolver? secretResolver, System.Byte[] redactionKey, UnityKits.SignalRouter.Replay.ReplayMode mode) : UnityKits.SignalRouter.Replay.ReplayReport
+
+sealed class UnityKits.SignalRouter.Replay.ReplayEntry
+  property Admission : UnityKits.SignalRouter.Contracts.EvidenceCut { public get; }
+  property Kind : UnityKits.SignalRouter.Replay.ReplayEntryKind { public get; }
+  property Permit : UnityKits.SignalRouter.Contracts.EvidenceCut? { public get; }
+  property Request : UnityKits.SignalRouter.Contracts.RequestId { public get; }
+  property Terminal : UnityKits.SignalRouter.Contracts.EvidenceCut? { public get; }
+  public ctor(UnityKits.SignalRouter.Contracts.RequestId request, UnityKits.SignalRouter.Replay.ReplayEntryKind kind, UnityKits.SignalRouter.Contracts.EvidenceCut admission, UnityKits.SignalRouter.Contracts.EvidenceCut? permit, UnityKits.SignalRouter.Contracts.EvidenceCut? terminal)
+
+enum UnityKits.SignalRouter.Replay.ReplayEntryKind
+  : System.Int32
+  AdmittedOnly = 5
+  Completed = 0
+  OutcomeUnknown = 4
+  PreCancelled = 2
+  PreEffectFault = 3
+  Rejected = 1
+
+enum UnityKits.SignalRouter.Replay.ReplayMode
+  : System.Int32
+  ExactArtifact = 1
+  StrictSemantic = 0
+
+sealed class UnityKits.SignalRouter.Replay.ReplayPlan
+  property Classification : UnityKits.SignalRouter.Contracts.ArtifactClassification { public get; }
+  property Entries : System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Replay.ReplayEntry> { public get; }
+  property Opened : UnityKits.SignalRouter.Contracts.EvidenceCut { public get; }
+  property Profile : UnityKits.SignalRouter.Contracts.ReplayComparisonProfile { public get; }
+  property Reading : UnityKits.SignalRouter.Codec.Recording.ArtifactReadResult { public get; }
+  property Stop : UnityKits.SignalRouter.Replay.PlannedStop? { public get; }
+  public ctor(UnityKits.SignalRouter.Contracts.EvidenceCut opened, UnityKits.SignalRouter.Contracts.ReplayComparisonProfile profile, UnityKits.SignalRouter.Contracts.ArtifactClassification classification, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Replay.ReplayEntry> entries, UnityKits.SignalRouter.Replay.PlannedStop? stop, UnityKits.SignalRouter.Codec.Recording.ArtifactReadResult reading)
+
+static class UnityKits.SignalRouter.Replay.ReplayPreScan
+  public static method Scan(System.Byte[] artifact, UnityKits.SignalRouter.Codec.Recording.ArtifactReadLimits limits, UnityKits.SignalRouter.Replay.ReplayAllowlist allowlist, UnityKits.SignalRouter.Comparison.ComparisonVocabulary vocabulary, UnityKits.SignalRouter.Replay.ISecretReferenceResolver? secretResolver, UnityKits.SignalRouter.Replay.ReplayTrustOptions trust) : UnityKits.SignalRouter.Replay.PreScanResult
+
+sealed class UnityKits.SignalRouter.Replay.ReplayRefusal
+  property Code : System.String { public get; }
+  public ctor(System.String code)
+
+static class UnityKits.SignalRouter.Replay.ReplayRefusalCodes
+  public const field ArtifactIntegrity : System.String = "ArtifactIntegrity"
+  public const field ContractAllowlist : System.String = "ContractAllowlist"
+  public const field OpenFailed : System.String = "OpenFailed"
+  public const field PredicateDigestMismatch : System.String = "PredicateDigestMismatch"
+  public const field ResourceLimit : System.String = "ResourceLimit"
+  public const field UntrustedProvenance : System.String = "UntrustedProvenance"
+
+sealed class UnityKits.SignalRouter.Replay.ReplayReport
+  property DetailCode : System.String? { public get; }
+  property Diff : UnityKits.SignalRouter.Contracts.SemanticDiff? { public get; }
+  property Outcome : UnityKits.SignalRouter.Contracts.ReplayComparisonOutcome { public get; }
+  property StopKind : UnityKits.SignalRouter.Replay.ReplayStopKind? { public get; }
+  property StoppedAt : UnityKits.SignalRouter.Contracts.EvidenceSequence? { public get; }
+
+enum UnityKits.SignalRouter.Replay.ReplayStopKind
+  : System.Int32
+  CancellationTiming = 3
+  Contamination = 0
+  OutcomeUnknown = 4
+  PreEffectFault = 5
+  PredicateFault = 2
+  RecordedUnevaluable = 6
+  SecretUnresolvable = 7
+  WaitTiming = 1
+
+sealed class UnityKits.SignalRouter.Replay.ReplayTrustOptions
+  property AcceptUntrustedArtifacts : System.Boolean { public get; }
+  property Provenance : UnityKits.SignalRouter.Replay.ArtifactProvenance { public get; }
+  public ctor(UnityKits.SignalRouter.Replay.ArtifactProvenance provenance, System.Boolean acceptUntrustedArtifacts = false)
+
+static class UnityKits.SignalRouter.Replay.SealConditions
+  public const field ArtifactRefused : System.String = "ArtifactRefused"
+  public const field ContractPreflight : System.String = "ContractPreflight"
+  public const field NotCompleted : System.String = "NotCompleted"
+  public const field RequiredAssertionNotSatisfied : System.String = "RequiredAssertionNotSatisfied"
+  public const field StrictIneligible : System.String = "StrictIneligible"
+
+sealed class UnityKits.SignalRouter.Replay.SealEvaluation
+  property FailedCondition : System.String? { public get; }
+  property IsSealable : System.Boolean { public get; }
+
+static class UnityKits.SignalRouter.Replay.SealEvaluator
+  public static method Evaluate(System.Byte[] artifact, UnityKits.SignalRouter.Codec.Recording.ArtifactReadLimits limits, UnityKits.SignalRouter.Replay.ReplayAllowlist allowlist, UnityKits.SignalRouter.Comparison.ComparisonVocabulary vocabulary, UnityKits.SignalRouter.Replay.ReplayTrustOptions trust, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.Contracts.EvidenceSequence> requiredAssertions) : UnityKits.SignalRouter.Replay.SealEvaluation
