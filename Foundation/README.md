@@ -80,16 +80,34 @@ sub.Report(0.5f);
 時間の管理。名前空間は UnityKits.Foundation.Time。
 
 - ITimeService / TimeService — 時間サービスの受け口と実装
-- TimeChannel — 名前で区別するチャンネル
+- ITimeChannel — チャンネルの共通契約。Time 側はこれだけを受け取る
 - ITimeChannelState — チャンネルごとの倍率と停止と、経過時間の状態
 
-チャンネルは親を持てて、有効な倍率は親までの積になる。UnityEngine.Time.timeScale には触れず、駆動はホストが Tick へ unscaledDeltaTime を渡して行う。チャンネルの定義はホスト側に置く。次は M4U の登録例で、チャンネルの定義は M4U 側の TimeChannels に集めてある。
+チャンネルは親を持てて、有効な倍率は親までの積になる。親は定義時に固定し、後から変えられない。UnityEngine.Time.timeScale には触れず、駆動はホストが Tick へ unscaledDeltaTime を渡して行う。
+
+チャンネルの定義は2つの経路がある。生成経路は、enum に TimeChannels 属性を付けるだけである。ソースジェネレータが、ハンドルと定義クラスを生成する。親は TimeChannelParent 属性で enum 定数として書く。
+
+```csharp
+[TimeChannels]
+public enum AppChannel
+{
+    Gameplay,
+    Ui,
+    [TimeChannelParent(AppChannel.Gameplay)] Hud,
+}
+```
+
+生成される定義クラスは enum の複数形の名前を持ち、ハンドルの静的プロパティと All と TryFind と RegisterAll を備える。TryFind は名前から定義済みチャンネルへの逆引きで、大小文字を区別しない。
+
+手書き経路は、生成に乗らないチャンネルを DefinedTimeChannel で定義する。定義クラスに並べ、生成経路の定義クラスと All と TryFind の形を揃える。All への追加漏れは、定義クラスの公開ハンドル全件と All の一致を検証するテストで検出する。
+
+使用は両経路で同じ形である。
 
 ```csharp
 builder.Register<ITimeService>(_ =>
 {
     var service = new TimeService();
-    TimeChannels.CreateAll(service);
+    AppChannels.RegisterAll(service);
     return service;
 }, Lifetime.Singleton);
 builder.RegisterEntryPoint<TimeServiceTicker>();
