@@ -81,7 +81,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
         }
 
         [Test]
-        public void ApplyJson_ValidJson_ReplacesValueAndFiresChangedWithUserWrite()
+        public void ApplyJson_ValidJson_ReplacesValueAndFiresChanged()
         {
             DocChange<SampleStats>? observed = null;
             _session.Stats.Changed.Subscribe(change => observed = change);
@@ -91,7 +91,6 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
             Assert.That(applied, Is.True, error);
             Assert.That(_session.Stats.Value.Hp, Is.EqualTo(42));
             Assert.That(observed, Is.Not.Null, "Changed did not fire");
-            Assert.That(observed!.Value.Cause, Is.EqualTo(DataChangeCause.UserWrite));
             Assert.That(observed!.Value.Current.Hp, Is.EqualTo(42));
         }
 
@@ -120,7 +119,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
         }
 
         [Test]
-        public void AddEntryJson_NewEntity_UpsertsAndFiresChangedWithUserWrite()
+        public void AddEntryJson_NewEntity_UpsertsAndFiresChanged()
         {
             BagChange<string, SampleItem>? observed = null;
             _session.Items.Changed.Subscribe(change => observed = change);
@@ -131,7 +130,6 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
             Assert.That(_session.Items.Snapshot["potion"].Count, Is.EqualTo(3));
             Assert.That(observed, Is.Not.Null, "Changed did not fire");
             Assert.That(observed!.Value.Kind, Is.EqualTo(PlayerDataChangeKind.Upserted));
-            Assert.That(observed!.Value.Cause, Is.EqualTo(DataChangeCause.UserWrite));
         }
 
         [Test]

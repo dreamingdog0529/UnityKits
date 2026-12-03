@@ -32,7 +32,7 @@ public class SuppressionCycleBenchmarks : IAsyncDisposable
     public void GlobalSetup()
     {
         _session = new BenchmarkSaveSession(new NullSaveBackend());
-        _session.DirtyChanged += static _ => { };
+        _session.DirtyChanged.Subscribe(static _ => { });
         _items = _session.AddCollection<string, InventoryItem>("items", i => i.ItemId);
         _items.Changed.Subscribe(static _ => { });
         _itemA = new InventoryItem("item0", 1);

@@ -38,7 +38,7 @@ public class ZeroAllocationBenchmarks : IAsyncDisposable
     public void GlobalSetup()
     {
         _session = new BenchmarkSaveSession(new InMemorySaveBackend());
-        _session.DirtyChanged += static _ => { };
+        _session.DirtyChanged.Subscribe(static _ => { });
         _profile = _session.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
         _profile.Changed.Subscribe(static _ => { });
         _items = _session.AddCollection<string, InventoryItem>("items", i => i.ItemId);

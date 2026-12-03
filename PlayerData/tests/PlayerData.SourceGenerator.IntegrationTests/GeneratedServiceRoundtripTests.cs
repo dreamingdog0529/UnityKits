@@ -125,7 +125,7 @@ public class GeneratedServiceRoundtripTests
     {
         var save = new GameSave(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
         var flags = new System.Collections.Generic.List<bool>();
-        save.DirtyChanged += flags.Add;
+        save.DirtyChanged.Subscribe(flags.Add);
 
         save.Profile.Update(_ => new PlayerProfile { Level = 2, Name = "Z" });
         Assert.That(flags, Is.EqualTo(_expected));

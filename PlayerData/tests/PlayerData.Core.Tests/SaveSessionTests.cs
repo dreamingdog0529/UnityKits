@@ -120,7 +120,7 @@ public class SaveSessionTests
         player2.Changed.Subscribe(_ => playerChanges++);
         items2.Changed.Subscribe(_ => itemChanges++);
         var loadedEvents = 0;
-        reader.Loaded += () => loadedEvents++;
+        reader.Loaded.Subscribe(_ => loadedEvents++);
 
         await reader.LoadAsync();
 
@@ -135,7 +135,7 @@ public class SaveSessionTests
     {
         var session = CreateSession(out var player, out _);
         var committed = 0;
-        session.Committed += () => committed++;
+        session.Committed.Subscribe(_ => committed++);
         player.Update(p => p with { Level = 2 });
         await session.CommitAsync();
         Assert.That(committed, Is.EqualTo(1));
@@ -146,7 +146,7 @@ public class SaveSessionTests
     {
         var session = CreateSession(out var player, out _);
         var flags = new System.Collections.Generic.List<bool>();
-        session.DirtyChanged += flags.Add;
+        session.DirtyChanged.Subscribe(flags.Add);
 
         player.Update(p => p with { Level = 2 });
         Assert.That(flags, Is.EqualTo(_expected));
@@ -287,7 +287,7 @@ public class SaveSessionTests
         var dirtyFlags = new System.Collections.Generic.List<bool>();
         player.Changed.Subscribe(_ => playerChanges++);
         items.Changed.Subscribe(_ => itemChanges++);
-        session.DirtyChanged += dirtyFlags.Add;
+        session.DirtyChanged.Subscribe(dirtyFlags.Add);
 
         using (session.SuppressNotifications())
         {

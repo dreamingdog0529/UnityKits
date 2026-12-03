@@ -16,7 +16,7 @@
 dotnet add package UnityKits.PlayerData.Core
 ```
 
-通知の橋渡しが要る場合は、使う先に合わせて UnityKits.PlayerData.R3、UnityKits.PlayerData.MessagePipe、UnityKits.PlayerData.VitalRouter を足す。どれも任意で、コアだけでも完結する。
+変更通知はコアの中で R3 の Observable に一本化されている。橋渡し用の別パッケージは無い。
 
 Unity では NuGetForUnity などで Core を先に入れてから、UPM パッケージを足す。
 
@@ -31,9 +31,9 @@ Unity 側のパッケージは Newtonsoft Json の UPM パッケージに依存�
 名前空間は UnityKits.PlayerData.Documents、UnityKits.PlayerData.Sessions、UnityKits.PlayerData.Persistence など、関心ごとに分かれている。
 
 - ISaveSession — セッションの公開表面。読み込み、コミット、検証、移行を担う。実装は宣言から生成されるセッションクラスで、基底の SaveSession は直接は作れない
-- IDoc<T> — 単一値のドキュメント。Value の読み取りと、Update と Replace による書き換えと、Changed イベントを持つ
-- IBag<TKey, T> — キー付きコレクションのドキュメント。Upsert や Remove などと Changed イベントを持つ
-- DocChange と BagChange — 変更の通知。中身は置き換え前の値と現在の値と、変更の原因
+- IDoc<T> — 単一値のドキュメント。Value の読み取りと、Update と Replace による書き換えを行い、変更は Changed の Observable で流れる
+- IBag<TKey, T> — キー付きコレクションのドキュメント。Upsert や Remove などを行い、変更は Changed の Observable で流れる
+- DocChange と BagChange — 変更の通知。置き換え前の値と現在の値を持ち、BagChange はキーと変更の種別も持つ
 - ISaveBackend — 保存先の受け口。SaveBundle の読み書きだけを持つ
 - DirectorySaveBackend — フォルダへ保存する標準の実装。世代管理つき
 - SlotSaveBackend — スロットごとに保存先を分ける実装
@@ -71,6 +71,8 @@ public partial class GameSave { }
 
 コレクションの要素型は、キーのメンバーに PlayerDataKey を付ける。生成されたクラスはコンストラクタで保存先を受け取り、OpenAsync で読み込みまで済ませて返せる。
 
+PlayerDataSession の AutoCommitOnDispose を true にすると、破棄時に未保存の変更があれば自動でコミットされる。宣言したセッションが自動コミット付きかどうかは属性で決まり、生成される DisposeAsync の説明にも同じ動作が書かれる。
+
 ```csharp
 var save = await GameSave.OpenAsync(new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance));
 save.Profile.Update(_ => new PlayerProfile { Level = 42, Name = "Saved" });
@@ -79,6 +81,29 @@ await save.CommitAsync();
 ```
 
 M4U と harasu のセーブはこの宣言形で、対象は設定データ1つから始めている。
+
+### セッションのライフサイクル
+
+セッションは次の段階で進む。段階の名前は API の名前と一致する。
+
+1. 生成と読み込み — OpenAsync が生成と LoadAsync までを行い、Loaded に1回流れる。コンストラクタで作って LoadAsync を自分で呼ぶ形でもよい
+2. 書き込み — ドキュメントの Update や Upsert でメモリ上の値が変わり、汚れた状態になると DirtyChanged に true が流れる
+3. 通知抑制 — SuppressNotifications の範囲では変更通知がまとまり、抜けた時点でまとめて流れる
+4. 検証 — AddValidator で登録した検証は、次のコミットの前に実行される
+5. コミット — CommitAsync が全ドキュメントをまとめて書き、Committed に流れる。検証に失敗した場合は何も書かれない
+6. 破棄 — DisposeAsync で終える。AutoCommitOnDispose が宣言されている場合は、未保存の変更がここでコミットされる
+
+```csharp
+var save = await GameSave.OpenAsync(backend);
+save.AddValidator(session =>
+{
+    if (save.Profile.Value.Level < 0)
+        throw new SaveValidationException("Level must be non-negative.");
+});
+save.Profile.Update(profile => profile with { Level = 42 });
+await save.CommitAsync();
+await save.DisposeAsync();
+```
 
 ### 通知をまとめる
 
@@ -117,7 +142,7 @@ builder.RegisterPlayerDataSession<GameSave>(relativeFolder: "UnityKits.PlayerDat
 - コミットは全ドキュメントを1つのセーブとして書く。検証に失敗したら何も書かず、汚れた状態のまま残る
 - 汚れていない状態でのコミットは何もしない。ファイルも作られない
 - セーブが無い状態で読み込むと NotFound が返り、初期値が保たれ、汚れた状態にはならない
-- 読み込みでは Loaded が1回だけ上がり、ドキュメントの Changed は上がらない
+- 読み込みでは Loaded に1回だけ流れ、ドキュメントの Changed は流れない
 - 読み込んだセーブに未知のキーのドキュメントがあっても、次のコミットでそのまま残る
 - 取得した値をその場で書き換えても、汚れた状態にはならない。書き込みは Update や Replace や Upsert を通す
 - 通常の変更通知では、Previous はその書き込みが置き換えた値そのもの、つまり現在の値の1世代前になる。通知の抑制で合体した変更では、Previous は合体の最初の書き込みより前の値になり、Value は最新の値になる
