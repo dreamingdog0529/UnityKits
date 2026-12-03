@@ -60,6 +60,37 @@ enum UnityKits.SignalRouter.EvidenceEntryKind
   StatePublished = 3
   TopologyChanged = 4
 
+sealed class UnityKits.SignalRouter.Hosting.ConnectionInfo
+  property ApplicationName : System.String { public get; }
+  property BaseUrl : System.String { public get; }
+  property ConnectionFilePath : System.String { public get; }
+  property ProcessId : System.Int32 { public get; }
+  property ProtocolVersion : System.Int32 { public get; }
+  property StartedAtUtc : System.DateTimeOffset { public get; }
+  property Token : System.String { public get; }
+
+sealed class UnityKits.SignalRouter.Hosting.SignalRouterHost
+  implements System.IDisposable
+  property Connection : UnityKits.SignalRouter.Hosting.ConnectionInfo { public get; }
+  property Kernel : UnityKits.SignalRouter.SignalKernel { public get; }
+  property Nodes : UnityKits.SignalRouter.NodeCatalog { public get; }
+  property State : UnityKits.SignalRouter.StateStore { public get; }
+  public ctor(UnityKits.SignalRouter.SignalKernel kernel, UnityKits.SignalRouter.Hosting.SignalRouterHostOptions? options = null)
+  public method Dispose() : System.Void
+  public method Start() : System.Void
+  public method Submit(System.String nodeId, System.String capability, System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.StateValue>? arguments = null, UnityKits.SignalRouter.InvocationOptions? options = null) : UnityKits.SignalRouter.OperationId
+  public method Tick(System.Int32? maxOperations = null) : UnityKits.SignalRouter.TickResult
+  public static method StartNew(System.Action<UnityKits.SignalRouter.SignalKernelBuilder> configure, System.Func<UnityKits.SignalRouter.SideEffectRequest, UnityKits.SignalRouter.SideEffectResult> execute, UnityKits.SignalRouter.Hosting.SignalRouterHostOptions? options = null) : UnityKits.SignalRouter.Hosting.SignalRouterHost
+  public static method StartNew(System.Action<UnityKits.SignalRouter.SignalKernelBuilder> configure, UnityKits.SignalRouter.ISideEffectExecutor executor, UnityKits.SignalRouter.Hosting.SignalRouterHostOptions? options = null) : UnityKits.SignalRouter.Hosting.SignalRouterHost
+
+sealed class UnityKits.SignalRouter.Hosting.SignalRouterHostOptions
+  property ConnectionFilePath : System.String? { public get; public set; }
+  property DefaultRecordingDirectory : System.String? { public get; public set; }
+  property MaxOperationsPerTick : System.Int32 { public get; public set; }
+  property Port : System.Int32 { public get; public set; }
+  property RequestTimeout : System.TimeSpan { public get; public set; }
+  public ctor()
+
 interface UnityKits.SignalRouter.IKernelObserver
   public method OnEntry(UnityKits.SignalRouter.EvidenceEntry entry) : System.Void
 
