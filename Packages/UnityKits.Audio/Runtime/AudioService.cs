@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using R3;
 using UnityEngine;
 using UnityKits.Assets;
 
@@ -292,11 +293,13 @@ namespace UnityKits.Audio
 
         private async UniTaskVoid RunCrossfade(StreamDeck deck, AudioSource outgoing, AudioSource incoming, IAssetLease<AudioClip>? previousLease, TimeSpan fadeOut, TimeSpan fadeIn, CancellationToken cancellation)
         {
-            var elapsed = TimeSpan.Zero;
-            var total = fadeIn > fadeOut ? fadeIn : fadeOut;
+            var elapsedSeconds = 0f;
+            var fadeInSeconds = (float)fadeIn.TotalSeconds;
+            var fadeOutSeconds = (float)fadeOut.TotalSeconds;
+            var totalSeconds = Mathf.Max(fadeInSeconds, fadeOutSeconds);
             try
             {
-                while (elapsed < total)
+                while (elapsedSeconds < totalSeconds)
                 {
                     await UniTask.Yield(PlayerLoopTiming.Update, cancellation);
                     if (_disposed)
@@ -304,16 +307,16 @@ namespace UnityKits.Audio
                         return;
                     }
 
-                    elapsed += TimeSpan.FromSeconds(Time.deltaTime);
+                    elapsedSeconds += Time.deltaTime;
                     if (_slots.TryGetValue(outgoing, out var outSlot))
                     {
-                        outSlot.FadeFactor = fadeOut <= TimeSpan.Zero ? 0f : Mathf.Clamp01(1f - (float)(elapsed / fadeOut));
+                        outSlot.FadeFactor = fadeOutSeconds <= 0f ? 0f : Mathf.Clamp01(1f - elapsedSeconds / fadeOutSeconds);
                         ApplySourceVolume(outgoing);
                     }
 
                     if (_slots.TryGetValue(incoming, out var inSlot))
                     {
-                        inSlot.FadeFactor = fadeIn <= TimeSpan.Zero ? 1f : Mathf.Clamp01((float)(elapsed / fadeIn));
+                        inSlot.FadeFactor = fadeInSeconds <= 0f ? 1f : Mathf.Clamp01(elapsedSeconds / fadeInSeconds);
                         ApplySourceVolume(incoming);
                     }
                 }
@@ -395,10 +398,11 @@ namespace UnityKits.Audio
 
         private async UniTaskVoid RunFadeIn(AudioSource source, PlaybackSlot slot, TimeSpan fadeIn, CancellationToken cancellation)
         {
-            var elapsed = TimeSpan.Zero;
+            var elapsedSeconds = 0f;
+            var fadeInSeconds = (float)fadeIn.TotalSeconds;
             try
             {
-                while (elapsed < fadeIn)
+                while (elapsedSeconds < fadeInSeconds)
                 {
                     await UniTask.Yield(PlayerLoopTiming.Update, cancellation);
                     if (_disposed)
@@ -406,8 +410,8 @@ namespace UnityKits.Audio
                         return;
                     }
 
-                    elapsed += TimeSpan.FromSeconds(Time.deltaTime);
-                    slot.FadeFactor = Mathf.Clamp01((float)(elapsed / fadeIn));
+                    elapsedSeconds += Time.deltaTime;
+                    slot.FadeFactor = Mathf.Clamp01(elapsedSeconds / fadeInSeconds);
                     ApplySourceVolume(source);
                 }
             }

@@ -16,6 +16,7 @@ namespace UnityKits.Audio.Tests
         private AudioService _service = null!;
         private AudioChannelNode _bgm = null!;
         private AudioChannelNode _se = null!;
+        private AudioDefinitionRegistry _definitions = null!;
         private GameObject _host = null!;
 
         [SetUp]
@@ -25,6 +26,7 @@ namespace UnityKits.Audio.Tests
             _service = AudioTestHost.Create(_source, out _host);
             _bgm = AudioTestHost.CreateChannel();
             _se = AudioTestHost.CreateChannel();
+            _definitions = new AudioDefinitionRegistry();
         }
 
         [TearDown]
@@ -41,8 +43,9 @@ namespace UnityKits.Audio.Tests
             var service = AudioTestHost.Create(source, out var host);
             try
             {
-                var first = service.PlaySeAsync(_se, "se-x");
-                var second = service.PlaySeAsync(_se, "se-x");
+                var pooled = _definitions.Define(_se, "se-x", AudioPlaybackMode.Pooled);
+                var first = service.PlayAsync(pooled);
+                var second = service.PlayAsync(pooled);
                 source.CompleteAll();
                 yield return first.ToCoroutine();
                 yield return second.ToCoroutine();
@@ -50,7 +53,7 @@ namespace UnityKits.Audio.Tests
                 Assert.That(source.AcquireCount, Is.EqualTo(2));
                 Assert.That(source.ReleasedCount, Is.EqualTo(1));
 
-                yield return service.PlaySeAsync(_se, "se-x").ToCoroutine();
+                yield return service.PlayAsync(pooled).ToCoroutine();
                 Assert.That(source.AcquireCount, Is.EqualTo(2));
             }
             finally
@@ -60,6 +63,8 @@ namespace UnityKits.Audio.Tests
             }
             Assert.That(source.ReleasedCount, Is.EqualTo(2));
         }
+
+        private AudioDefinition Stream(string address) => _definitions.Define(_bgm, address, AudioPlaybackMode.Stream, loop: true);
 
         private sealed class PerCallPendingSource : IAssetLoader
         {
@@ -131,17 +136,18 @@ namespace UnityKits.Audio.Tests
         [UnityTest]
         public IEnumerator FailedSwitch_PreservesCurrentBgm()
         {
-            yield return _service.PlayBgmAsync(_bgm, "bgm-main").ToCoroutine();
+            yield return _service.PlayAsync(Stream("bgm-main")).ToCoroutine();
             _source.FailOn("bgm-next");
 
             Exception? caught = null;
-            _service.PlayBgmAsync(_bgm, "bgm-next").Forget(error => caught = error);
+            _service.PlayAsync(Stream("bgm-next")).Forget(error => caught = error);
             yield return null;
 
             Assert.That(caught, Is.TypeOf<InvalidOperationException>());
-            Assert.That(_service.CurrentBgmClip.CurrentValue, Is.Not.Null);
-            Assert.That(_service.CurrentBgmClip.CurrentValue!.name, Is.EqualTo("bgm-main"));
-            Assert.That(_service.IsBgmPlaying.CurrentValue, Is.True);
+            var playback = _service.GetPlayback(_bgm);
+            Assert.That(playback.CurrentClip.CurrentValue, Is.Not.Null);
+            Assert.That(playback.CurrentClip.CurrentValue!.name, Is.EqualTo("bgm-main"));
+            Assert.That(playback.IsPlaying.CurrentValue, Is.True);
             Assert.That(_source.ReleasedCount, Is.EqualTo(0));
         }
 
@@ -149,29 +155,29 @@ namespace UnityKits.Audio.Tests
         public IEnumerator StaleCompletion_DoesNotOverrideNewerSwitch()
         {
             _source.PendOn("bgm-a");
-            var staleTask = _service.PlayBgmAsync(_bgm, "bgm-a");
-            yield return _service.PlayBgmAsync(_bgm, "bgm-b").ToCoroutine();
+            var staleTask = _service.PlayAsync(Stream("bgm-a"));
+            yield return _service.PlayAsync(Stream("bgm-b")).ToCoroutine();
 
             _source.Complete("bgm-a");
             yield return staleTask.ToCoroutine();
 
-            Assert.That(_service.CurrentBgmClip.CurrentValue, Is.Not.Null);
-            Assert.That(_service.CurrentBgmClip.CurrentValue!.name, Is.EqualTo("bgm-b"));
+            Assert.That(_service.GetPlayback(_bgm).CurrentClip.CurrentValue, Is.Not.Null);
+            Assert.That(_service.GetPlayback(_bgm).CurrentClip.CurrentValue!.name, Is.EqualTo("bgm-b"));
             Assert.That(_source.ReleasedCount, Is.EqualTo(1));
         }
 
         [UnityTest]
-        public IEnumerator StopBgm_PendingAcquire_DoesNotStartPlayback()
+        public IEnumerator Stop_PendingAcquire_DoesNotStartPlayback()
         {
             _source.PendOn("bgm-a");
-            var pendingTask = _service.PlayBgmAsync(_bgm, "bgm-a");
-            _service.StopBgm();
+            var pendingTask = _service.PlayAsync(Stream("bgm-a"));
+            _service.Stop(_bgm);
 
             _source.Complete("bgm-a");
             yield return pendingTask.ToCoroutine();
 
-            Assert.That(_service.IsBgmPlaying.CurrentValue, Is.False);
-            Assert.That(_service.CurrentBgmClip.CurrentValue, Is.Null);
+            Assert.That(_service.GetPlayback(_bgm).IsPlaying.CurrentValue, Is.False);
+            Assert.That(_service.GetPlayback(_bgm).CurrentClip.CurrentValue, Is.Null);
             Assert.That(_source.ReleasedCount, Is.EqualTo(1));
         }
 
@@ -179,7 +185,7 @@ namespace UnityKits.Audio.Tests
         public IEnumerator Dispose_DuringAcquire_ReleasesLateLease()
         {
             _source.PendOn("bgm-a");
-            var pendingTask = _service.PlayBgmAsync(_bgm, "bgm-a");
+            var pendingTask = _service.PlayAsync(Stream("bgm-a"));
             _service.Dispose();
 
             Exception? caught = null;

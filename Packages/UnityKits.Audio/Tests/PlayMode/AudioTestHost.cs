@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityKits.Assets;
 
@@ -6,21 +5,26 @@ namespace UnityKits.Audio.Tests
 {
     internal static class AudioTestHost
     {
-        private const int SePoolSize = 8;
-
         public static AudioService Create(IAssetLoader loader, out GameObject host)
         {
             host = new GameObject("UnityKits.Audio.Tests");
-            var bgmSource = host.AddComponent<AudioSource>();
-            var seSources = new List<AudioSource>();
-            for (var i = 0; i < SePoolSize; i++)
-            {
-                seSources.Add(host.AddComponent<AudioSource>());
-            }
-            return new AudioService(loader, bgmSource, seSources);
+            return new AudioService(loader, host);
         }
 
         public static AudioChannelNode CreateChannel() => new StandaloneChannel();
+
+        public static AudioSource? FindSourceWithClip(GameObject host, AudioClip? clip)
+        {
+            foreach (var source in host.GetComponents<AudioSource>())
+            {
+                if (source.clip == clip)
+                {
+                    return source;
+                }
+            }
+
+            return null;
+        }
 
         private sealed class StandaloneChannel : AudioChannelNode { }
     }

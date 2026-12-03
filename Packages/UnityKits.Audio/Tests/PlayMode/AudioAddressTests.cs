@@ -12,6 +12,7 @@ namespace UnityKits.Audio.Tests
         private AudioService _service = null!;
         private AudioChannelNode _bgm = null!;
         private AudioChannelNode _se = null!;
+        private AudioDefinitionRegistry _definitions = null!;
         private UnityEngine.GameObject _host = null!;
 
         [SetUp]
@@ -21,6 +22,7 @@ namespace UnityKits.Audio.Tests
             _service = AudioTestHost.Create(_source, out _host);
             _bgm = AudioTestHost.CreateChannel();
             _se = AudioTestHost.CreateChannel();
+            _definitions = new AudioDefinitionRegistry();
         }
 
         [TearDown]
@@ -30,47 +32,52 @@ namespace UnityKits.Audio.Tests
             UnityEngine.Object.Destroy(_host);
         }
 
+        private AudioDefinition Stream(string address) => _definitions.Define(_bgm, address, AudioPlaybackMode.Stream, loop: true);
+
+        private AudioDefinition Pooled(string address) => _definitions.Define(_se, address, AudioPlaybackMode.Pooled);
+
         [UnityTest]
-        public IEnumerator PlayBgmByAddress_AcquiresLeaseFromSource()
+        public IEnumerator PlayStreamByAddress_AcquiresLeaseFromSource()
         {
-            yield return _service.PlayBgmAsync(_bgm, "bgm-main").ToCoroutine();
+            yield return _service.PlayAsync(Stream("bgm-main")).ToCoroutine();
             Assert.That(_source.AcquireCount, Is.EqualTo(1));
-            Assert.That(_service.CurrentBgmClip.CurrentValue, Is.Not.Null);
-            Assert.That(_service.CurrentBgmClip.CurrentValue!.name, Is.EqualTo("bgm-main"));
-            Assert.That(_service.IsBgmPlaying.CurrentValue, Is.True);
+            var playback = _service.GetPlayback(_bgm);
+            Assert.That(playback.CurrentClip.CurrentValue, Is.Not.Null);
+            Assert.That(playback.CurrentClip.CurrentValue!.name, Is.EqualTo("bgm-main"));
+            Assert.That(playback.IsPlaying.CurrentValue, Is.True);
         }
 
         [UnityTest]
-        public IEnumerator PlayBgmByAddress_SameAddress_DoesNotReacquire()
+        public IEnumerator PlayStreamByAddress_SameAddress_DoesNotReacquire()
         {
-            yield return _service.PlayBgmAsync(_bgm, "bgm-main").ToCoroutine();
-            yield return _service.PlayBgmAsync(_bgm, "bgm-main").ToCoroutine();
+            yield return _service.PlayAsync(Stream("bgm-main")).ToCoroutine();
+            yield return _service.PlayAsync(Stream("bgm-main")).ToCoroutine();
             Assert.That(_source.AcquireCount, Is.EqualTo(1));
         }
 
         [UnityTest]
-        public IEnumerator PlayBgmByAddress_Switch_ReleasesPreviousLease()
+        public IEnumerator PlayStreamByAddress_Switch_ReleasesPreviousLease()
         {
-            yield return _service.PlayBgmAsync(_bgm, "bgm-main").ToCoroutine();
-            yield return _service.PlayBgmAsync(_bgm, "bgm-next").ToCoroutine();
+            yield return _service.PlayAsync(Stream("bgm-main")).ToCoroutine();
+            yield return _service.PlayAsync(Stream("bgm-next")).ToCoroutine();
             Assert.That(_source.AcquireCount, Is.EqualTo(2));
             Assert.That(_source.ReleasedCount, Is.EqualTo(1));
-            Assert.That(_service.CurrentBgmClip.CurrentValue!.name, Is.EqualTo("bgm-next"));
+            Assert.That(_service.GetPlayback(_bgm).CurrentClip.CurrentValue!.name, Is.EqualTo("bgm-next"));
         }
 
         [UnityTest]
-        public IEnumerator PlaySeByAddress_SameAddressTwice_AcquiresOnce()
+        public IEnumerator PlayPooledByAddress_SameAddressTwice_AcquiresOnce()
         {
-            yield return _service.PlaySeAsync(_se, "se-tap").ToCoroutine();
-            yield return _service.PlaySeAsync(_se, "se-tap").ToCoroutine();
+            yield return _service.PlayAsync(Pooled("se-tap")).ToCoroutine();
+            yield return _service.PlayAsync(Pooled("se-tap")).ToCoroutine();
             Assert.That(_source.AcquireCount, Is.EqualTo(1));
         }
 
         [UnityTest]
         public IEnumerator Dispose_ReleasesHeldLeases()
         {
-            yield return _service.PlayBgmAsync(_bgm, "bgm-main").ToCoroutine();
-            yield return _service.PlaySeAsync(_se, "se-tap").ToCoroutine();
+            yield return _service.PlayAsync(Stream("bgm-main")).ToCoroutine();
+            yield return _service.PlayAsync(Pooled("se-tap")).ToCoroutine();
             _service.Dispose();
             Assert.That(_source.ReleasedCount, Is.EqualTo(2));
         }

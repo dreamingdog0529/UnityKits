@@ -46,6 +46,17 @@ namespace UnityKits.Audio.Tests
         }
     }
 
+    // クロスフェードの既定時間を宣言した手書き経路の定義
+    public sealed class HandwrittenCrossfadeChannels
+    {
+        public BgmChannel Bgm { get; } = new BgmChannel();
+
+        public sealed class BgmChannel : AudioChannelNode
+        {
+            public override TimeSpan DefaultCrossfadeDuration => TimeSpan.FromSeconds(0.3);
+        }
+    }
+
     public sealed class AudioChannelTests
     {
         private interface ITree : IDisposable
@@ -214,36 +225,40 @@ namespace UnityKits.Audio.Tests
         }
 
         [UnityTest]
-        public IEnumerator PlayBgm_AppliesEffectiveVolumeAtStart_AndReflectsChangesWhilePlaying() =>
+        public IEnumerator PlayStream_AppliesEffectiveVolumeAtStart_AndReflectsChangesWhilePlaying() =>
             UniTask.ToCoroutine(async () =>
             {
                 using var tree = new HandwrittenTree(_service);
                 tree.General.SetVolume(0.5f);
                 tree.Bgm.SetVolume(0.4f);
 
-                await _service.PlayBgmAsync(tree.Lobby, "bgm-a");
-                Assert.That(_service.BgmSource.volume, Is.EqualTo(0.2f), "再生開始時に実効音量がソースへ適用される");
+                var definitions = new AudioDefinitionRegistry();
+                await _service.PlayAsync(definitions.Define(tree.Lobby, "bgm-a", AudioPlaybackMode.Stream, loop: true));
+                var source = AudioTestHost.FindSourceWithClip(_host, tree.Lobby.CurrentClip.CurrentValue);
+                Assert.That(source, Is.Not.Null);
+                Assert.That(source!.volume, Is.EqualTo(0.2f), "再生開始時に実効音量がソースへ適用される");
 
                 tree.General.SetVolume(0.25f);
-                Assert.That(_service.BgmSource.volume, Is.EqualTo(0.1f), "親の音量変更が再生中のソースへ即時に反映される");
+                Assert.That(source.volume, Is.EqualTo(0.1f), "親の音量変更が再生中のソースへ即時に反映される");
 
                 tree.Bgm.Mute();
-                Assert.That(_service.BgmSource.volume, Is.EqualTo(0f), "親のミュートが再生中のソースへ即時に反映される");
+                Assert.That(source.volume, Is.EqualTo(0f), "親のミュートが再生中のソースへ即時に反映される");
 
                 tree.Bgm.Unmute();
-                Assert.That(_service.BgmSource.volume, Is.EqualTo(0.1f));
+                Assert.That(source.volume, Is.EqualTo(0.1f));
             });
 
         [UnityTest]
-        public IEnumerator PlaySe_ReflectsChannelChangesWhilePlaying() =>
+        public IEnumerator PlayPooled_ReflectsChannelChangesWhilePlaying() =>
             UniTask.ToCoroutine(async () =>
             {
                 using var tree = new HandwrittenTree(_service);
                 tree.General.SetVolume(0.5f);
 
-                await _service.PlaySeAsync(tree.Se, "se-tap");
+                var definitions = new AudioDefinitionRegistry();
+                await _service.PlayAsync(definitions.Define(tree.Se, "se-tap", AudioPlaybackMode.Pooled));
                 AudioSource? assigned = null;
-                foreach (var source in _service.SeSources)
+                foreach (var source in _service.PooledSources)
                 {
                     if (source.clip != null)
                         assigned = source;
@@ -253,10 +268,46 @@ namespace UnityKits.Audio.Tests
                 Assert.That(assigned!.volume, Is.EqualTo(0.5f));
 
                 tree.General.SetVolume(0.2f);
-                Assert.That(assigned.volume, Is.EqualTo(0.2f), "再生中の SE ソースへも実効音量が即時に反映される");
+                Assert.That(assigned.volume, Is.EqualTo(0.2f), "再生中のプールソースへも実効音量が即時に反映される");
 
                 tree.Se.Mute();
                 Assert.That(assigned.volume, Is.EqualTo(0f));
+            });
+
+        [UnityTest]
+        public IEnumerator Crossfade_SwitchesStreamOverDeckPair() =>
+            UniTask.ToCoroutine(async () =>
+            {
+                var definitions = new AudioDefinitionRegistry();
+                using var audio = new Audio<HandwrittenCrossfadeChannels>(_service);
+                var channel = audio.Channels.Bgm;
+
+                await _service.PlayAsync(definitions.Define(channel, "bgm-a", AudioPlaybackMode.Stream, loop: true));
+                var firstClip = channel.CurrentClip.CurrentValue;
+                Assert.That(firstClip, Is.Not.Null);
+
+                await _service.PlayAsync(definitions.Define(channel, "bgm-b", AudioPlaybackMode.Stream, loop: true));
+                Assert.That(channel.CurrentClip.CurrentValue, Is.Not.Null);
+                Assert.That(channel.CurrentClip.CurrentValue!.name, Is.EqualTo("bgm-b"));
+
+                var decksDuring = _service.GetDeckSources(channel);
+                var outgoingSource = AudioTestHost.FindSourceWithClip(_host, firstClip);
+                Assert.That(outgoingSource, Is.Not.Null, "クロスフェード中は前の音源がデッキに残る");
+                Assert.That(AudioTestHost.FindSourceWithClip(_host, channel.CurrentClip.CurrentValue), Is.Not.Null);
+                Assert.That(decksDuring.Count, Is.EqualTo(2));
+
+                var fadeFinished = false;
+                for (var i = 0; i < 50 && !fadeFinished; i++)
+                {
+                    await UniTask.Delay(100);
+                    fadeFinished = outgoingSource!.clip == null;
+                }
+
+                Assert.That(fadeFinished, Is.True, "クロスフェードが終わると前の音源はデッキから外れる");
+                var active = AudioTestHost.FindSourceWithClip(_host, channel.CurrentClip.CurrentValue);
+                Assert.That(active, Is.Not.Null);
+                Assert.That(active!.volume, Is.EqualTo(1f).Within(0.05f));
+                Assert.That(channel.IsPlaying.CurrentValue, Is.True);
             });
     }
 }
