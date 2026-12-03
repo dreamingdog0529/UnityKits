@@ -4,7 +4,6 @@
     "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask",
     "com.dreamingdog0529.assets": "file:../../Packages/UnityKits.Assets",
     "com.dreamingdog0529.debug-contracts": "file:../../Packages/DebugContracts.Unity",
-    "com.dreamingdog0529.easechain": "file:../../Packages/EaseChain.Unity",
     "com.dreamingdog0529.foundation": "file:../../Packages/Foundation",
     "com.dreamingdog0529.logging": "file:../../Packages/Logging",
     "com.dreamingdog0529.movement": "file:../../Packages/UnityKits.Movement",
@@ -57,12 +56,13 @@
     "com.dreamingdog0529.audio": "file:../../Packages/UnityKits.Audio",
     "com.dreamingdog0529.input": "file:../../Packages/UnityKits.Input",
     "com.dreamingdog0529.mastersheet": "file:../../Packages/MasterSheet.Unity",
-    "com.dreamingdog0529.refinedugui": "file:../../Packages/RefinedUGUI"
+    "com.dreamingdog0529.refinedugui": "file:../../Packages/RefinedUGUI",
+    "com.annulusgames.lit-motion": "https://github.com/annulusgames/LitMotion.git?path=src/LitMotion/Assets/LitMotion#v2.0.2",
+    "com.dreamingdog0529.litmotion-replace-previous": "file:../../Packages/LitMotion.ReplacePrevious"
   },
   "testables": [
     "com.dreamingdog0529.assets",
     "com.dreamingdog0529.debug-contracts",
-    "com.dreamingdog0529.easechain",
     "com.dreamingdog0529.foundation",
     "com.dreamingdog0529.logging",
     "com.dreamingdog0529.movement",
@@ -73,6 +73,7 @@
     "com.dreamingdog0529.audio",
     "com.dreamingdog0529.input",
     "com.dreamingdog0529.mastersheet",
-    "com.dreamingdog0529.refinedugui"
+    "com.dreamingdog0529.refinedugui",
+    "com.dreamingdog0529.litmotion-replace-previous"
   ]
 }

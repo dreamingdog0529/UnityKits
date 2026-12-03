@@ -1,0 +1,17 @@
+{
+    "name": "UnityKits.LitMotion.ReplacePrevious",
+    "rootNamespace": "UnityKits.LitMotion",
+    "references": [
+        "LitMotion",
+        "LitMotion.Extensions"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
