@@ -24,7 +24,23 @@ Unity では NuGetForUnity などで Core を先に入れてから、UPM パッ�
 "com.dreamingdog0529.playerdata": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/PlayerData.Unity"
 ```
 
-Unity 側のパッケージは Newtonsoft Json の UPM パッケージに依存する。導入実例の M4U と harasu では、Core のバージョンはリポジトリで 0.6.1 に統一されている。VContainer 向けの登録拡張は、VContainer のパッケージがあるプロジェクトでのみ有効になる。
+Unity 側のパッケージは Newtonsoft Json の UPM パッケージに依存する。導入実例の M4U と harasu では、Core のバージョンはリポジトリで 0.7.0 に統一されている。VContainer 向けの登録拡張は、VContainer のパッケージがあるプロジェクトでのみ有効になる。
+
+コアは NuGet から参照する。バージョンは 0.7.0 で、ローカルのフィードから配布している。
+
+DLL の再発行は、.NET 側の語彙や公開 API を変える変更と常に対にする。同じ変更の中でバージョンを上げ、task publish-unity で UnityKits.PlayerData.Core の DLL をローカルフィードへ再発行し、新規の消費プロジェクトでコンパイルできることを確認する。語彙を変えた場合は、この文書の移行ノートへ旧名と新名の対応を同じ変更で追記する。
+
+## 移行ノート
+
+### 0.7.0
+
+0.6.1 では IBag へ列挙の継承を足したのにバージョンを上げなかったため、中身の違う 0.6.1 の DLL が複数流通した。0.7.0 でその列挙を含む形を正式な版として再発行し、あわせてキー操作の名前と形を .NET 標準ライブラリの辞書の形へ揃えた。旧名は残さない。
+
+| 旧名 | 新名 |
+|---|---|
+| IBag.TryGet | IBag.TryGetValue |
+| IBag.Contains | IBag.ContainsKey |
+| IBag.Get | IBag のインデクサ |
 
 ## 主な型
 
