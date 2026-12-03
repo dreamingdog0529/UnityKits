@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>UnityKits.Foundation.Threading</AssemblyName>
     <TargetFramework>netstandard2.0</TargetFramework>
-    <LangVersion>10.0</LangVersion>
+    <LangVersion>11.0</LangVersion>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <PropertyGroup>
@@ -12,4 +12,7 @@
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\\..\\.local-feed</PackageOutputPath>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\RequiredPolyfills.cs" Link="RequiredPolyfills.cs" />
+  </ItemGroup>
 </Project>

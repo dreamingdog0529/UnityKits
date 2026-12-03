@@ -4,7 +4,7 @@
     <AssemblyName>UnityKits.SignalRouter.Recording</AssemblyName>
     <PackageId>UnityKits.SignalRouter.Recording</PackageId>
     <RootNamespace>UnityKits.SignalRouter.Recording</RootNamespace>
-    <LangVersion>9.0</LangVersion>
+    <LangVersion>11.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <!-- The durable evidence coordinator and the recording-artifact codec:
@@ -17,5 +17,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Codec.Shared/*.cs" LinkBase="Shared" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\RequiredPolyfills.cs" Link="RequiredPolyfills.cs" />
   </ItemGroup>
 </Project>
