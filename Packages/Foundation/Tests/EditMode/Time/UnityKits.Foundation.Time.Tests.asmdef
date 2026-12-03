@@ -5,8 +5,7 @@
         "UnityKits.Foundation.Time",
         "R3.Unity",
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner",
-        "UnityKits.Foundation.Channels"
+        "UnityEditor.TestRunner"
     ],
     "includePlatforms": [
         "Editor"

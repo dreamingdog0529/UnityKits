@@ -5,7 +5,6 @@ using Cysharp.Threading.Tasks;
 using R3;
 using UnityEngine;
 using UnityKits.Assets;
-using UnityKits.Foundation.Channels;
 
 namespace UnityKits.Audio
 {
@@ -30,7 +29,7 @@ namespace UnityKits.Audio
             _service = service ?? throw new ArgumentNullException(nameof(service));
             _ownsService = ownsService;
             Channels = new TChannels();
-            _allChannels = ChannelTree.Bind<AudioChannelNode>(Channels, node => node.BindState(_service.GetChannel(node)));
+            _allChannels = AudioChannelTree.Bind(Channels, node => node.BindState(_service.GetChannel(node)));
         }
 
         public TChannels Channels { get; }
@@ -49,7 +48,7 @@ namespace UnityKits.Audio
 
         public Observable<AudioClip> SePlayed => _service.SePlayed;
 
-        public bool TryFind(string path, out AudioChannelNode channel) => ChannelTree.TryFind(_allChannels, path, out channel);
+        public bool TryFind(string path, out AudioChannelNode channel) => AudioChannelTree.TryFind(_allChannels, path, out channel);
 
         public UniTask PlayBgmAsync(IAudioChannel channel, string address, CancellationToken cancellation = default) => _service.PlayBgmAsync(channel, address, cancellation);
 

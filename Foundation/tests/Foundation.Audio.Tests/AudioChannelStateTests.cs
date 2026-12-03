@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
-using UnityKits.Foundation.Channels;
 
 namespace UnityKits.Audio.Tests;
 
@@ -37,7 +36,7 @@ public sealed class AudioChannelStateTests
         public Harness()
         {
             Channels = new HandwrittenChannels();
-            AllChannels = ChannelTree.Bind<AudioChannelNode>(Channels, node => node.BindState(GetOrCreate(node)));
+            AllChannels = AudioChannelTree.Bind(Channels, node => node.BindState(GetOrCreate(node)));
         }
 
         public HandwrittenChannels Channels { get; }
@@ -73,9 +72,9 @@ public sealed class AudioChannelStateTests
         Assert.That(lobby.Name, Is.EqualTo("Lobby"));
         Assert.That(lobby.Path, Is.EqualTo("General.Bgm.Lobby"));
         Assert.That(lobby.Parent, Is.SameAs(harness.Channels.General.Bgm));
-        Assert.That(ChannelTree.TryFind(harness.AllChannels, "General.Bgm.Lobby", out var found), Is.True);
+        Assert.That(AudioChannelTree.TryFind(harness.AllChannels, "General.Bgm.Lobby", out var found), Is.True);
         Assert.That(found, Is.SameAs(lobby));
-        Assert.That(ChannelTree.TryFind(harness.AllChannels, "Lobby", out _), Is.False);
+        Assert.That(AudioChannelTree.TryFind(harness.AllChannels, "Lobby", out _), Is.False);
     }
 
     [Test]

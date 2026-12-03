@@ -2,13 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 
-namespace UnityKits.Foundation.Channels
+namespace UnityKits.Foundation.Time
 {
     // 定義の入れ子をたどり、各チャンネルへ親とパスを結び付ける
-    public static class ChannelTree
+    internal static class TimeChannelTree
     {
-        public static IReadOnlyList<TNode> Bind<TNode>(object root, Action<TNode> bindNode)
-            where TNode : ChannelNodeBase
+        public static IReadOnlyList<TimeChannelNode> Bind(object root, Action<TimeChannelNode> bindNode)
         {
             if (root == null)
             {
@@ -20,14 +19,13 @@ namespace UnityKits.Foundation.Channels
                 throw new ArgumentNullException(nameof(bindNode));
             }
 
-            var channels = new List<TNode>();
+            var channels = new List<TimeChannelNode>();
             BindChildren(root, null, null, bindNode, channels);
             return channels;
         }
 
         // 逆引きはドット区切りの完全パスで引く。入れ子では葉の名前が重なり得るため、葉の名前だけでは引けない
-        public static bool TryFind<TNode>(IReadOnlyList<TNode> channels, string path, out TNode channel)
-            where TNode : ChannelNodeBase
+        public static bool TryFind(IReadOnlyList<TimeChannelNode> channels, string path, out TimeChannelNode channel)
         {
             foreach (var candidate in channels)
             {
@@ -42,8 +40,7 @@ namespace UnityKits.Foundation.Channels
             return false;
         }
 
-        private static void BindChildren<TNode>(object owner, TNode parent, string parentPath, Action<TNode> bindNode, List<TNode> channels)
-            where TNode : ChannelNodeBase
+        private static void BindChildren(object owner, TimeChannelNode parent, string parentPath, Action<TimeChannelNode> bindNode, List<TimeChannelNode> channels)
         {
             foreach (var property in owner.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
             {
@@ -52,12 +49,12 @@ namespace UnityKits.Foundation.Channels
                     continue;
                 }
 
-                if (!typeof(TNode).IsAssignableFrom(property.PropertyType))
+                if (!typeof(TimeChannelNode).IsAssignableFrom(property.PropertyType))
                 {
                     continue;
                 }
 
-                var node = (TNode)property.GetValue(owner);
+                var node = (TimeChannelNode)property.GetValue(owner);
                 if (node == null)
                 {
                     throw new InvalidOperationException($"チャンネルのプロパティ '{property.Name}' が null です");

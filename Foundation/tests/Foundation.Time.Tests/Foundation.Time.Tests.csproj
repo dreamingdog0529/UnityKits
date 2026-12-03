@@ -25,11 +25,8 @@
     <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\TimeChannelAttributes.cs" Link="Time\TimeChannelAttributes.cs" />
     <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\ITimeService.cs" Link="Time\ITimeService.cs" />
     <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\TimeService.cs" Link="Time\TimeService.cs" />
+    <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\TimeChannelTree.cs" Link="Time\TimeChannelTree.cs" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Channels\IChannel.cs" Link="Channels\IChannel.cs" />
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Channels\ChannelNodeBase.cs" Link="Channels\ChannelNodeBase.cs" />
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Channels\ChannelTree.cs" Link="Channels\ChannelTree.cs" />
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Channels\ChannelStateBase.cs" Link="Channels\ChannelStateBase.cs" />
   </ItemGroup>
 </Project>

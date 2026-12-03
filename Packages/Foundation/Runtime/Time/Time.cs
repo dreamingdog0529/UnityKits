@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using R3;
-using UnityKits.Foundation.Channels;
 
 namespace UnityKits.Foundation.Time
 {
@@ -24,7 +23,7 @@ namespace UnityKits.Foundation.Time
             _service = service ?? throw new ArgumentNullException(nameof(service));
             _ownsService = ownsService;
             Channels = new TChannels();
-            _allChannels = ChannelTree.Bind<TimeChannelNode>(Channels, node => node.BindState(_service.GetChannel(node)));
+            _allChannels = TimeChannelTree.Bind(Channels, node => node.BindState(_service.GetChannel(node)));
         }
 
         public TChannels Channels { get; }
@@ -35,7 +34,7 @@ namespace UnityKits.Foundation.Time
 
         public ReadOnlyReactiveProperty<bool> IsGloballyPaused => _service.IsGloballyPaused;
 
-        public bool TryFind(string path, out TimeChannelNode channel) => ChannelTree.TryFind(_allChannels, path, out channel);
+        public bool TryFind(string path, out TimeChannelNode channel) => TimeChannelTree.TryFind(_allChannels, path, out channel);
 
         public void PauseAll() => _service.PauseAll();
 

@@ -1,15 +1,30 @@
 using System;
 using R3;
-using UnityKits.Foundation.Channels;
 
 namespace UnityKits.Audio
 {
-    // チャンネル定義の入れ子の型が継承する操作対象。Audio へ結び付くと操作できるようになる
-    public abstract class AudioChannelNode : ChannelNodeBase, IAudioChannel
+    // チャンネル定義の入れ子の型が継承する操作対象。名前と完全パスと親は結び付け時に決まる。Audio へ結び付くと操作できるようになる
+    public abstract class AudioChannelNode : IAudioChannel
     {
-        private IAudioChannelState _state;
+        private string _name = null!;
+        private string _path = null!;
+        private IAudioChannelState _state = null!;
 
-        IAudioChannel IAudioChannel.Parent => (IAudioChannel)Parent;
+        public string Name => _name ?? GetType().Name;
+
+        public string Path => _path ?? Name;
+
+        public IAudioChannel Parent { get; private set; } = null!;
+
+        public bool IsBound => Parent != null || _path != null;
+
+        // 木の結び付け専用。利用側が呼ぶものではない
+        public void BindIdentity(string name, string path, IAudioChannel parent)
+        {
+            _name = name;
+            _path = path;
+            Parent = parent;
+        }
 
         public IAudioChannelState State => _state ?? throw new InvalidOperationException($"チャンネル '{Path}' は Audio へ結び付いていません");
 

@@ -15,14 +15,11 @@
     <PackageReference Include="Microsoft.Bcl.TimeProvider" Version="8.0.0" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Channels\IChannel.cs" Link="Channels\IChannel.cs" />
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Channels\ChannelNodeBase.cs" Link="Channels\ChannelNodeBase.cs" />
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Channels\ChannelTree.cs" Link="Channels\ChannelTree.cs" />
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Channels\ChannelStateBase.cs" Link="Channels\ChannelStateBase.cs" />
     <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\IAudioChannel.cs" Link="Audio\IAudioChannel.cs" />
     <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\IAudioChannelState.cs" Link="Audio\IAudioChannelState.cs" />
     <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\AudioChannelNode.cs" Link="Audio\AudioChannelNode.cs" />
     <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\AudioChannelAttributes.cs" Link="Audio\AudioChannelAttributes.cs" />
     <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\AudioChannelState.cs" Link="Audio\AudioChannelState.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\AudioChannelTree.cs" Link="Audio\AudioChannelTree.cs" />
   </ItemGroup>
 </Project>

@@ -8,7 +8,6 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 using UnityKits.Audio.SourceGenerator;
-using UnityKits.Foundation.Channels;
 
 namespace UnityKits.Audio.SourceGenerator.Tests;
 
@@ -83,7 +82,7 @@ public sealed class AudioChannelGeneratorTests
             return state;
         }
 
-        var all = ChannelTree.Bind<AudioChannelNode>(root, node => node.BindState(GetOrCreate(node)));
+        var all = AudioChannelTree.Bind(root, node => node.BindState(GetOrCreate(node)));
         var general = (AudioChannelNode)rootType.GetProperty("General")!.GetValue(root)!;
         var bgm = (AudioChannelNode)general.GetType().GetProperty("Bgm")!.GetValue(general)!;
         var lobby = (AudioChannelNode)bgm.GetType().GetProperty("Lobby")!.GetValue(bgm)!;

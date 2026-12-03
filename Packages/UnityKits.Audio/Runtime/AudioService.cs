@@ -213,7 +213,11 @@ namespace UnityKits.Audio
                 return state;
             }
 
-            var parentState = channel.Parent != null ? GetOrCreate(channel.Parent) : null;
+            AudioChannelState parentState = null!;
+            if (channel.Parent != null)
+            {
+                parentState = GetOrCreate(channel.Parent);
+            }
             state = new AudioChannelState(channel, parentState);
             _channels.Add(channel, state);
             _channelSubscriptions.Add(state.EffectiveVolume.Subscribe(_ => ApplyEffectiveVolume(state)));

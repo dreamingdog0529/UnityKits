@@ -2,8 +2,7 @@
     "name": "UnityKits.Foundation.Time",
     "rootNamespace": "UnityKits.Foundation.Time",
     "references": [
-        "R3.Unity",
-        "UnityKits.Foundation.Channels"
+        "R3.Unity"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
