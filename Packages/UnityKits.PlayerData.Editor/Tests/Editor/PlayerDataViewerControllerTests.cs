@@ -3,7 +3,7 @@ using System;
 using System.IO;
 using NUnit.Framework;
 
-namespace UnityKits.PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Editor.Tests
 {
     public sealed class PlayerDataViewerControllerTests
     {

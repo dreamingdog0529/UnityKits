@@ -1,4 +1,3 @@
-#nullable enable
 using System;
 using System.Collections.Generic;
 using UnityEditor;
@@ -6,7 +5,7 @@ using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace UnityKits.PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Editor
 {
     [CustomEditor(typeof(PlayerDataDocumentAsset))]
     public sealed class PlayerDataDocumentAssetEditor : UnityEditor.Editor

@@ -2,7 +2,7 @@
 using MemoryPack;
 using NUnit.Framework;
 
-namespace UnityKits.PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Editor.Tests
 {
     [MemoryPackable(GenerateType.VersionTolerant)]
     public partial record SmokeProfile

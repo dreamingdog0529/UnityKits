@@ -1,9 +1,9 @@
 {
-    "name": "UnityKits.PlayerData.Unity.Editor.Tests",
-    "rootNamespace": "UnityKits.PlayerData.Unity.Editor.Tests",
+    "name": "UnityKits.PlayerData.Editor.Tests",
+    "rootNamespace": "UnityKits.PlayerData.Editor.Tests",
     "references": [
         "UnityKits.PlayerData.Unity",
-        "UnityKits.PlayerData.Unity.Editor",
+        "UnityKits.PlayerData.Editor",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
@@ -14,13 +14,12 @@
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "UnityKits.PlayerData.Core.dll",
+        "UnityKits.PlayerData.dll",
         "MemoryPack.Core.dll",
         "System.Collections.Immutable.dll",
         "Newtonsoft.Json.dll",
         "nunit.framework.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll",
-        "R3.dll"
+        "Microsoft.Extensions.Logging.Abstractions.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [

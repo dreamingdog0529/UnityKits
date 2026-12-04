@@ -8,7 +8,7 @@ using UnityEditor.UIElements;
 using UnityEngine.UIElements;
 using UnityKits.PlayerData.Persistence;
 
-namespace UnityKits.PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Editor.Tests
 {
     public sealed class PlayerDataViewerLiveModeTests
     {

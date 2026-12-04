@@ -1,5 +1,4 @@
-#nullable enable
-#if PLAYERDATA_VCONTAINER_SUPPORT
+#if UNITYKITS_PLAYERDATA_VCONTAINER
 
 using System;
 using System.Collections.Generic;
@@ -17,8 +16,9 @@ using VContainer.Unity;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Migrations;
 using UnityKits.PlayerData.Sessions;
+using UnityKits.PlayerData.Unity;
 
-namespace UnityKits.PlayerData.Unity
+namespace UnityKits.PlayerData.VContainer
 {
     public static class PlayerDataVContainerExtensions
     {

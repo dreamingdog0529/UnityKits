@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Sessions;
 
-namespace UnityKits.PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Editor.Tests
 {
     public static class SampleSaveMenu
     {

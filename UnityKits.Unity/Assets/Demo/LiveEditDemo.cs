@@ -79,8 +79,8 @@ namespace UnityKits.PlayerData.Unity.Demo
         {
             _session = await DemoSession.OpenAsync(new UnitySaveBackend(NullLogger<DirectorySaveBackend>.Instance, "PlayerDataDemo"));
 
-            _profileSubscription = _session.DemoProfile.Changed.Subscribe(OnProfileChanged);
-            _itemsSubscription = _session.Items.Changed.Subscribe(OnItemsChanged);
+            _profileSubscription = _session.DemoProfile.AsChangeObservable().Subscribe(OnProfileChanged);
+            _itemsSubscription = _session.Items.AsObservable().Subscribe(OnItemsChanged);
 
             _viewerToken = LiveSessionRegistry.Register("Demo", _session);
             UnityEngine.Debug.Log("[LiveEditDemo] session opened and registered");

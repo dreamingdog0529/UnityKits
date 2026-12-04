@@ -1,4 +1,3 @@
-#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -7,7 +6,7 @@ using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Schema;
 using UnityKits.PlayerData.Sessions;
 
-namespace UnityKits.PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Editor
 {
     public static class PlayerDataDocumentAssetUtility
     {

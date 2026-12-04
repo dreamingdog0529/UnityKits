@@ -1,9 +1,8 @@
-#nullable enable
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace UnityKits.PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Editor
 {
     public static class ViewerDisplayNames
     {

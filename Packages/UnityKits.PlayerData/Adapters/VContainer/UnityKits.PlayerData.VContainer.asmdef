@@ -1,6 +1,6 @@
 {
-    "name": "UnityKits.PlayerData.Unity.VContainer",
-    "rootNamespace": "UnityKits.PlayerData.Unity",
+    "name": "UnityKits.PlayerData.VContainer",
+    "rootNamespace": "UnityKits.PlayerData.VContainer",
     "references": [
         "UnityKits.PlayerData.Unity",
         "VContainer",
@@ -11,20 +11,20 @@
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "UnityKits.PlayerData.Core.dll",
+        "UnityKits.PlayerData.dll",
         "MemoryPack.Core.dll",
         "System.Collections.Immutable.dll",
         "Microsoft.Extensions.Logging.Abstractions.dll"
     ],
     "autoReferenced": true,
     "defineConstraints": [
-        "PLAYERDATA_VCONTAINER_SUPPORT"
+        "UNITYKITS_PLAYERDATA_VCONTAINER"
     ],
     "versionDefines": [
         {
             "name": "jp.hadashikick.vcontainer",
             "expression": "",
-            "define": "PLAYERDATA_VCONTAINER_SUPPORT"
+            "define": "UNITYKITS_PLAYERDATA_VCONTAINER"
         },
         {
             "name": "com.cysharp.unitask",

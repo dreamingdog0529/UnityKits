@@ -7,7 +7,7 @@
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "UnityKits.PlayerData.Core.dll",
+        "UnityKits.PlayerData.dll",
         "MemoryPack.Core.dll",
         "System.Collections.Immutable.dll",
         "Microsoft.Extensions.Logging.Abstractions.dll"

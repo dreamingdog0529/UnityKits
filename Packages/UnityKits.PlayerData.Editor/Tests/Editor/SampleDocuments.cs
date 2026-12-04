@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using MemoryPack;
 
-namespace UnityKits.PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Editor.Tests
 {
     public enum SampleRank
     {

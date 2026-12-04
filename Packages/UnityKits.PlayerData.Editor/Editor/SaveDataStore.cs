@@ -1,4 +1,3 @@
-#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -8,7 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Sessions;
 
-namespace UnityKits.PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Editor
 {
     public sealed class SaveLocation
     {

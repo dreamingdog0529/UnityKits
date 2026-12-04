@@ -6,7 +6,7 @@ using NUnit.Framework;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Sessions;
 
-namespace UnityKits.PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Editor.Tests
 {
     public sealed class LiveSessionRegistryTests
     {

@@ -1,6 +1,6 @@
 {
-    "name": "UnityKits.PlayerData.Unity.Editor",
-    "rootNamespace": "UnityKits.PlayerData.Unity.Editor",
+    "name": "UnityKits.PlayerData.Editor",
+    "rootNamespace": "UnityKits.PlayerData.Editor",
     "references": [
         "UnityKits.PlayerData.Unity"
     ],
@@ -11,11 +11,10 @@
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "UnityKits.PlayerData.Core.dll",
+        "UnityKits.PlayerData.dll",
         "MemoryPack.Core.dll",
         "System.Collections.Immutable.dll",
-        "Newtonsoft.Json.dll",
-        "R3.dll"
+        "Newtonsoft.Json.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [],
