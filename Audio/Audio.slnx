@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UnityKits.Audio.SourceGenerator/UnityKits.Audio.SourceGenerator.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UnityKits.Audio.Tests/UnityKits.Audio.Tests.csproj" />
+    <Project Path="tests/UnityKits.Audio.SourceGenerator.Tests/UnityKits.Audio.SourceGenerator.Tests.csproj" />
+  </Folder>
+</Solution>
