@@ -2,9 +2,9 @@ using System.Text.Json;
 
 namespace UnityKits.Debug
 {
-    public interface IDebugSectionProvider
+    public interface IDebugSection
     {
-        string SectionName { get; }
+        string Name { get; }
 
         JsonElement CaptureSnapshot();
     }
