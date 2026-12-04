@@ -2,71 +2,96 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using UnityEngine;
-using UnityKits.Assets;
 
 namespace UnityKits.Audio
 {
-    // チャンネル定義を結び付けた音の入口。チャンネルの音量とミュートは Channels の入れ子経由で操作し、再生は音源定義を指定してこの入口から行う。AudioSource 群の置き場は入口が自分で用意するため、ホストを別に定義する必要はない
-    public sealed class Audio<TChannels> : IDisposable
-        where TChannels : class, new()
+    public sealed class Audio<TChannels> : IAudio<TChannels>, IDisposable
+        where TChannels : AudioChannel, new()
     {
-        private readonly IAudioService _service;
-        private readonly bool _ownsService;
-        private readonly GameObject? _ownedHost;
-        private readonly IReadOnlyList<AudioChannelNode> _allChannels;
+        private const string HostObjectName = "UnityKits.Audio";
 
-        public Audio(IAssetLoader loader)
+        private readonly AudioEngine _engine;
+        private readonly IReadOnlyList<AudioChannel> _allChannels;
+        private readonly Dictionary<string, AudioChannel> _channelsByPath;
+
+        public Audio(IAudioClipLoader clipLoader, AudioOptions? options = null, ILogger<Audio<TChannels>>? logger = null)
         {
-            if (loader == null)
+            if (clipLoader is null)
             {
-                throw new ArgumentNullException(nameof(loader));
+                throw new ArgumentNullException(nameof(clipLoader));
             }
 
-            _ownedHost = new GameObject("UnityKits.Audio");
-            _service = new AudioService(loader, _ownedHost);
-            _ownsService = true;
-            Channels = new TChannels();
-            _allChannels = BindChannels();
-        }
+            var resolvedOptions = options ?? new AudioOptions();
+            if (resolvedOptions.PooledSourceCount < AudioOptions.MinPooledSourceCount)
+            {
+                throw new ArgumentOutOfRangeException(nameof(options), resolvedOptions.PooledSourceCount, "PooledSourceCount must be at least 1.");
+            }
 
-        public Audio(IAudioService service)
-        {
-            _service = service ?? throw new ArgumentNullException(nameof(service));
-            _ownsService = false;
+            ILogger resolvedLogger = (ILogger?)logger ?? NullLogger<Audio<TChannels>>.Instance;
+
             Channels = new TChannels();
-            _allChannels = BindChannels();
+            var allChannels = new List<AudioChannel>();
+            var ownedChannels = new List<AudioChannel> { Channels };
+            var channelsByPath = new Dictionary<string, AudioChannel>(StringComparer.OrdinalIgnoreCase);
+            CollectDescendants(Channels, allChannels, ownedChannels, channelsByPath);
+
+            _allChannels = allChannels;
+            _channelsByPath = channelsByPath;
+
+            var host = new GameObject(HostObjectName);
+            var persisted = resolvedOptions.DontDestroyOnLoad && Application.isPlaying;
+            if (persisted)
+            {
+                UnityEngine.Object.DontDestroyOnLoad(host);
+            }
+
+            if (resolvedLogger.IsEnabled(LogLevel.Debug))
+            {
+                resolvedLogger.LogDebug("Created audio host GameObject '{HostName}' (dontDestroyOnLoad: {DontDestroyOnLoad}).", HostObjectName, persisted);
+            }
+
+            _engine = new AudioEngine(clipLoader, host, resolvedOptions.PooledSourceCount, ownedChannels, resolvedLogger);
         }
 
         public TChannels Channels { get; }
 
-        public IAudioService Service => _service;
+        public IReadOnlyList<AudioChannel> AllChannels => _allChannels;
 
-        public AudioDefinitionRegistry Definitions { get; } = new AudioDefinitionRegistry();
+        internal AudioEngine Engine => _engine;
 
-        public IReadOnlyList<AudioChannelNode> AllChannels => _allChannels;
-
-        public bool TryFind(string path, out AudioChannelNode channel) => AudioChannelTree.TryFind(_allChannels, path, out channel);
-
-        public UniTask PlayAsync(AudioDefinition definition, CancellationToken cancellation = default) => _service.PlayAsync(definition, cancellation);
-
-        public void Dispose()
+        public bool TryFindChannel(string path, out AudioChannel? channel)
         {
-            if (_ownsService && _service is IDisposable disposable)
+            if (string.IsNullOrEmpty(path))
             {
-                disposable.Dispose();
+                channel = null;
+                return false;
             }
 
-            if (_ownedHost != null)
-            {
-                UnityEngine.Object.Destroy(_ownedHost);
-            }
+            return _channelsByPath.TryGetValue(path, out channel);
         }
 
-        private IReadOnlyList<AudioChannelNode> BindChannels() => AudioChannelTree.Bind(Channels, node =>
+        public UniTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default) => _engine.PlayAsync(definition, cancellationToken);
+
+        public void Stop(AudioChannel channel) => _engine.Stop(channel);
+
+        public void StopAll() => _engine.StopAll();
+
+        public void Dispose() => _engine.Dispose();
+
+        private static void CollectDescendants(AudioChannel parent, List<AudioChannel> allChannels, List<AudioChannel> ownedChannels, Dictionary<string, AudioChannel> channelsByPath)
+        {
+            var children = parent.RawChildren;
+            for (var i = 0; i < children.Count; i++)
             {
-                node.BindState(_service.GetChannel(node));
-                node.BindPlayback(_service.GetPlayback(node));
-            });
+                var child = children[i];
+                allChannels.Add(child);
+                ownedChannels.Add(child);
+                channelsByPath[child.Path] = child;
+                CollectDescendants(child, allChannels, ownedChannels, channelsByPath);
+            }
+        }
     }
 }
