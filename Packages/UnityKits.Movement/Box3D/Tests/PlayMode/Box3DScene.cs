@@ -99,7 +99,7 @@ namespace UnityKits.Movement.Box3D.Tests
 
         private void FixedUpdate()
         {
-            var dt = Time.fixedDeltaTime;
+            var dt = UnityEngine.Time.fixedDeltaTime;
             if (Velocity != Vector3.zero)
             {
                 transform.position += Velocity * dt;

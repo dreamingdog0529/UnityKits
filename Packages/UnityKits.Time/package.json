@@ -1,0 +1,19 @@
+{
+  "name": "com.dreamingdog0529.time",
+  "version": "0.1.0",
+  "displayName": "UnityKits Time",
+  "description": "外部依存ゼロの階層時間管理とソースジェネレータを提供するパッケージ",
+  "unity": "6000.0",
+  "author": {
+    "name": "dreamingdog0529",
+    "url": "https://github.com/dreamingdog0529"
+  },
+  "license": "MIT",
+  "keywords": [
+    "time",
+    "clock",
+    "hierarchy",
+    "pause"
+  ],
+  "dependencies": {}
+}

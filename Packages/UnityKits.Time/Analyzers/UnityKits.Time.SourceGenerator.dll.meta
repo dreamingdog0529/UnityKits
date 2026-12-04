@@ -1,0 +1,32 @@
+fileFormatVersion: 2
+guid: 1dd2d3a4678ad5e0d8f2bfbc813e9e78
+labels:
+- RoslynAnalyzer
+PluginImporter:
+  serializedVersion: 2
+  defineConstraints: []
+  isPreloaded: 0
+  isOverridable: 0
+  isExplicitlyReferenced: 0
+  validateReferences: 0
+  platformData:
+  - first:
+      : Any
+    second:
+      enabled: 0
+      settings:
+        Exclude : 1
+        Exclude Android: 1
+        Exclude Editor: 1
+        Exclude Linux64: 1
+        Exclude OSXUniversal: 1
+        Exclude Win: 1
+        Exclude Win64: 1
+        Exclude WindowsStoreApps: 1
+  - first:
+      Any:
+    second:
+      enabled: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

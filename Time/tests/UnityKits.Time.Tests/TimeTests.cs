@@ -1,0 +1,465 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+
+namespace UnityKits.Time.Tests
+{
+    [TimeChannels]
+    public sealed partial class FlatGeneratedChannels
+    {
+        public sealed partial class GameplayChannel { }
+
+        public sealed partial class UiChannel { }
+
+        public sealed partial class EffectsChannel { }
+    }
+
+    [TimeChannels]
+    public sealed partial class GeneratedChannels
+    {
+        public sealed partial class GameplayChannel
+        {
+            public sealed partial class HudChannel { }
+
+            public sealed partial class WorldChannel { }
+        }
+
+        public sealed partial class CutsceneChannel { }
+    }
+
+    internal sealed class TestChannel : TimeChannel
+    {
+        public TestChannel(string name, string path, TimeChannel? parent = null)
+            : base(name, path, parent) { }
+
+        public void SetChildren(TimeChannel[] children) => InitializeChildren(children);
+    }
+
+    internal sealed class NullRootArrayChannelSet : ITimeChannelSet
+    {
+        public TimeChannel[] GetRootChannels() => null!;
+    }
+
+    internal sealed class NullRootEntryChannelSet : ITimeChannelSet
+    {
+        public TimeChannel[] GetRootChannels() => [null!];
+    }
+
+    internal sealed class DuplicateInstanceChannelSet : ITimeChannelSet
+    {
+        private readonly TestChannel _shared = new("Shared", "Shared");
+
+        public TimeChannel[] GetRootChannels() => [_shared, _shared];
+    }
+
+    internal sealed class DuplicatePathChannelSet : ITimeChannelSet
+    {
+        public TimeChannel[] GetRootChannels() => [new TestChannel("Gameplay", "Gameplay"), new TestChannel("gameplay", "gameplay")];
+    }
+
+    internal sealed class NullChildChannelSet : ITimeChannelSet
+    {
+        public TimeChannel[] GetRootChannels()
+        {
+            var root = new TestChannel("Gameplay", "Gameplay");
+            root.SetChildren([null!]);
+            return [root];
+        }
+    }
+
+    [TestFixture]
+    public sealed class TimeTests
+    {
+        private const float Delta = 0.0001f;
+        private static readonly bool[] _expectedGlobalPauseSequence = [true, false];
+        private static readonly bool[] _expectedPauseSequence = [true, false];
+        private static readonly float[] _expectedSingleTwo = [2f];
+        private static readonly float[] _expectedSingleHalf = [0.5f];
+        private static readonly float[] _expectedHudEffectiveScales = [0.5f, 0.4f];
+
+        [Test]
+        public void TimeAssemblyExposesOnlyDesignPublicTypes()
+        {
+            var exportedTypes = typeof(TimeChannel).Assembly.GetExportedTypes();
+
+            Assert.That(exportedTypes, Is.EquivalentTo(new[] { typeof(Time<>), typeof(TimeChannel), typeof(TimeChannelsAttribute), typeof(ITimeChannelSet) }));
+        }
+
+        [Test]
+        public void TimeFacade_DoesNotImplementIDisposable_AndTimeChannelIsAbstract()
+        {
+            Assert.That(typeof(IDisposable).IsAssignableFrom(typeof(Time<GeneratedChannels>)), Is.False);
+            Assert.That(typeof(IDisposable).IsAssignableFrom(typeof(TimeChannel)), Is.False);
+            Assert.That(typeof(TimeChannel).IsAbstract, Is.True);
+        }
+
+        [Test]
+        public void FlatGeneratedChannels_WorkWithoutNesting()
+        {
+            var time = new Time<FlatGeneratedChannels>();
+
+            Assert.That(time.AllChannels.Count, Is.EqualTo(3));
+            Assert.That(time.Channels.Gameplay.Name, Is.EqualTo("Gameplay"));
+            Assert.That(time.Channels.Gameplay.Path, Is.EqualTo("Gameplay"));
+            Assert.That(time.Channels.Gameplay.Parent, Is.Null);
+            Assert.That(time.Channels.Gameplay.Children, Is.Empty);
+
+            time.Channels.Gameplay.Scale = 0.5f;
+            time.Channels.Ui.Pause();
+            time.Tick(1f);
+
+            Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(time.Channels.Ui.DeltaTime, Is.EqualTo(0f).Within(Delta));
+            Assert.That(time.Channels.Effects.DeltaTime, Is.EqualTo(1f).Within(Delta));
+        }
+
+        [Test]
+        public void Tick_AppliesUnscaledDeltaToChannels()
+        {
+            var time = new Time<GeneratedChannels>();
+
+            time.Tick(0.5f);
+
+            Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(time.Channels.Cutscene.DeltaTime, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.ElapsedTime, Is.EqualTo(0.5d).Within(Delta));
+        }
+
+        [Test]
+        public void AllChannels_AreTopologicalAndReadyBeforeFirstTick()
+        {
+            var time = new Time<GeneratedChannels>();
+
+            Assert.That(time.AllChannels.Count, Is.EqualTo(4));
+
+            var indexByChannel = new Dictionary<TimeChannel, int>();
+            for (var i = 0; i < time.AllChannels.Count; i++)
+            {
+                var channel = time.AllChannels[i];
+                indexByChannel[channel] = i;
+                if (channel.Parent is not null)
+                {
+                    Assert.That(indexByChannel.ContainsKey(channel.Parent), Is.True, "Parent must precede child");
+                }
+            }
+
+            time.Tick(0.5f);
+
+            foreach (var channel in time.AllChannels)
+            {
+                Assert.That(channel.ElapsedTime, Is.EqualTo(0.5d).Within(Delta), channel.Path);
+            }
+        }
+
+        [Test]
+        public void ChannelIdentity_ReflectsNestingAndImmutableChildrenView()
+        {
+            var time = new Time<GeneratedChannels>();
+            var gameplay = time.Channels.Gameplay;
+            var hud = gameplay.Hud;
+            var world = gameplay.World;
+            var cutscene = time.Channels.Cutscene;
+
+            Assert.That(hud.Name, Is.EqualTo("Hud"));
+            Assert.That(hud.Path, Is.EqualTo("Gameplay.Hud"));
+            Assert.That(hud.Parent, Is.SameAs(gameplay));
+            Assert.That(world.Path, Is.EqualTo("Gameplay.World"));
+            Assert.That(gameplay.Path, Is.EqualTo("Gameplay"));
+            Assert.That(gameplay.Parent, Is.Null);
+            Assert.That(cutscene.Path, Is.EqualTo("Cutscene"));
+
+            Assert.That(gameplay.Children, Is.EqualTo(new TimeChannel[] { hud, world }));
+            Assert.That(hud.Children, Is.Empty);
+            Assert.That(cutscene.Children, Is.SameAs(hud.Children));
+            Assert.That(gameplay.Children is IList<TimeChannel> list && list.IsReadOnly, Is.True);
+        }
+
+        [Test]
+        public void Scale_AppliesOnlyToThatChannelAndDescendants()
+        {
+            var time = new Time<GeneratedChannels>();
+            var scaleEvents = new List<float>();
+            time.Channels.Gameplay.ScaleChanged += scaleEvents.Add;
+
+            time.Channels.Gameplay.Scale = 2f;
+            time.Channels.Gameplay.Scale = 2f;
+
+            time.Tick(0.25f);
+
+            Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.Hud.DeltaTime, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(time.Channels.Cutscene.DeltaTime, Is.EqualTo(0.25f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.Scale, Is.EqualTo(2f).Within(Delta));
+            Assert.That(scaleEvents, Is.EqualTo(_expectedSingleTwo).Within(Delta));
+        }
+
+        [Test]
+        public void Scale_OnLeaf_AppliesOnlyToThatLeaf()
+        {
+            var time = new Time<GeneratedChannels>();
+
+            time.Channels.Gameplay.Hud.Scale = 0.5f;
+
+            time.Tick(1f);
+
+            Assert.That(time.Channels.Gameplay.Hud.DeltaTime, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.World.DeltaTime, Is.EqualTo(1f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(1f).Within(Delta));
+        }
+
+        [TestCase(-0.5f)]
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        [TestCase(float.NegativeInfinity)]
+        public void Scale_Invalid_ThrowsAndPreservesValue(float scale)
+        {
+            var time = new Time<GeneratedChannels>();
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => time.Channels.Gameplay.Scale = scale);
+            Assert.That(time.Channels.Gameplay.Scale, Is.EqualTo(1f).Within(Delta));
+        }
+
+        [Test]
+        public void Pause_StopsOnlyThatChannelAndFreezesElapsed()
+        {
+            var time = new Time<GeneratedChannels>();
+            var pauseEvents = new List<bool>();
+            time.Channels.Cutscene.IsPausedChanged += pauseEvents.Add;
+
+            time.Tick(0.5f);
+            time.Channels.Cutscene.Pause();
+            time.Channels.Cutscene.IsPaused = true;
+
+            time.Tick(0.5f);
+
+            Assert.That(time.Channels.Cutscene.DeltaTime, Is.EqualTo(0f).Within(Delta));
+            Assert.That(time.Channels.Cutscene.ElapsedTime, Is.EqualTo(0.5d).Within(Delta));
+            Assert.That(time.Channels.Gameplay.ElapsedTime, Is.EqualTo(1d).Within(Delta));
+            Assert.That(time.Channels.Cutscene.IsPaused, Is.True);
+
+            time.Channels.Cutscene.Resume();
+            time.Tick(0.5f);
+
+            Assert.That(time.Channels.Cutscene.DeltaTime, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(pauseEvents, Is.EqualTo(_expectedPauseSequence));
+        }
+
+        [Test]
+        public void PauseAll_PropagatesGlobalPauseAndResumeAll_RestoresFlow()
+        {
+            var time = new Time<GeneratedChannels>();
+            var globalEvents = new List<bool>();
+            time.IsGloballyPausedChanged += globalEvents.Add;
+
+            time.PauseAll();
+            time.IsGloballyPaused = true;
+            Assert.That(time.IsGloballyPaused, Is.True);
+            Assert.That(time.Channels.Gameplay.IsPaused, Is.False);
+            Assert.That(time.Channels.Gameplay.IsEffectivelyPaused, Is.True);
+            Assert.That(time.Channels.Gameplay.Hud.IsEffectivelyPaused, Is.True);
+            Assert.That(time.Channels.Gameplay.Hud.EffectiveScale, Is.EqualTo(0f).Within(Delta));
+
+            time.Tick(0.5f);
+            Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(0f).Within(Delta));
+            Assert.That(time.Channels.Cutscene.DeltaTime, Is.EqualTo(0f).Within(Delta));
+
+            time.ResumeAll();
+            Assert.That(time.IsGloballyPaused, Is.False);
+            Assert.That(time.Channels.Gameplay.Hud.IsEffectivelyPaused, Is.False);
+            Assert.That(time.Channels.Gameplay.Hud.EffectiveScale, Is.EqualTo(1f).Within(Delta));
+
+            time.Tick(0.5f);
+            Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(globalEvents, Is.EqualTo(_expectedGlobalPauseSequence));
+        }
+
+        [Test]
+        public void PauseAll_DoesNotChangeIndividualChannelPauseState()
+        {
+            var time = new Time<GeneratedChannels>();
+            time.Channels.Cutscene.Pause();
+
+            time.PauseAll();
+            time.ResumeAll();
+            time.Tick(0.5f);
+
+            Assert.That(time.Channels.Cutscene.IsPaused, Is.True);
+            Assert.That(time.Channels.Cutscene.IsEffectivelyPaused, Is.True);
+            Assert.That(time.Channels.Cutscene.DeltaTime, Is.EqualTo(0f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(0.5f).Within(Delta));
+        }
+
+        [Test]
+        public void Tick_AccumulatesScaledElapsedInDoublePrecision()
+        {
+            var time = new Time<GeneratedChannels>();
+            time.Channels.Gameplay.Scale = 0.5f;
+
+            time.Tick(0.4f);
+            time.Tick(0.4f);
+
+            Assert.That(time.Channels.Gameplay.ElapsedTime, Is.EqualTo(0.4d).Within(Delta));
+            Assert.That(time.Channels.Cutscene.ElapsedTime, Is.EqualTo(0.8d).Within(Delta));
+        }
+
+        [Test]
+        public void StepFrame_AdvancesChannel_IgnoringPauseAndGlobalPause()
+        {
+            var time = new Time<GeneratedChannels>();
+            time.Channels.Gameplay.Scale = 0.5f;
+            time.Channels.Gameplay.Pause();
+            time.Channels.Gameplay.Hud.Scale = 0.8f;
+            time.PauseAll();
+
+            time.StepFrame(1f);
+
+            Assert.That(time.Channels.Gameplay.Hud.DeltaTime, Is.EqualTo(0.4f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(time.Channels.Cutscene.DeltaTime, Is.EqualTo(1f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.Hud.ElapsedTime, Is.EqualTo(0.4d).Within(Delta));
+        }
+
+        [Test]
+        public void TryGetChannel_FindsByFullPathIgnoringCase_AndRejectsLeafNameAndUnknown()
+        {
+            var time = new Time<GeneratedChannels>();
+
+            Assert.That(time.TryGetChannel("gameplay.hud", out var hud), Is.True);
+            Assert.That(hud, Is.SameAs(time.Channels.Gameplay.Hud));
+            Assert.That(time.TryGetChannel("Cutscene", out var cutscene), Is.True);
+            Assert.That(cutscene, Is.SameAs(time.Channels.Cutscene));
+            Assert.That(time.TryGetChannel("Hud", out _), Is.False);
+            Assert.That(time.TryGetChannel("Gameplay.Missing", out _), Is.False);
+            Assert.That(time.TryGetChannel(string.Empty, out _), Is.False);
+            Assert.That(time.TryGetChannel(null!, out _), Is.False);
+        }
+
+        [Test]
+        public void Hierarchy_EffectiveScale_MultipliesUpTheChainAndNotifiesEvents()
+        {
+            var time = new Time<GeneratedChannels>();
+            var hudEffectiveScales = new List<float>();
+            time.Channels.Gameplay.Hud.EffectiveScaleChanged += hudEffectiveScales.Add;
+
+            time.Channels.Gameplay.Scale = 0.5f;
+            time.Channels.Gameplay.Hud.Scale = 0.8f;
+
+            Assert.That(time.Channels.Gameplay.Hud.Scale, Is.EqualTo(0.8f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.Hud.EffectiveScale, Is.EqualTo(0.4f).Within(Delta));
+            Assert.That(hudEffectiveScales, Is.EqualTo(_expectedHudEffectiveScales).Within(Delta));
+
+            time.Tick(1f);
+
+            Assert.That(time.Channels.Gameplay.Hud.DeltaTime, Is.EqualTo(0.4f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.World.DeltaTime, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(0.5f).Within(Delta));
+        }
+
+        [Test]
+        public void Hierarchy_ParentPause_StopsDescendantsAndSkipsAlreadyPausedSubtreeNotifications()
+        {
+            var time = new Time<GeneratedChannels>();
+            time.Channels.Gameplay.Hud.Pause();
+            var hudPauseNotifications = 0;
+            time.Channels.Gameplay.Hud.IsEffectivelyPausedChanged += _ => hudPauseNotifications++;
+
+            time.Channels.Gameplay.Pause();
+            time.Channels.Gameplay.Resume();
+
+            Assert.That(hudPauseNotifications, Is.EqualTo(0));
+            Assert.That(time.Channels.Gameplay.Hud.IsEffectivelyPaused, Is.True);
+        }
+
+        [Test]
+        public void Hierarchy_ParentScaleZero_StopsDescendantsAndRestoresWithoutPrecisionLoss()
+        {
+            var time = new Time<GeneratedChannels>();
+            time.Channels.Gameplay.Hud.Scale = 0.5f;
+            time.Channels.Gameplay.Scale = 0f;
+            time.Tick(0.5f);
+
+            Assert.That(time.Channels.Gameplay.Hud.EffectiveScale, Is.EqualTo(0f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.Hud.DeltaTime, Is.EqualTo(0f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.World.DeltaTime, Is.EqualTo(0f).Within(Delta));
+
+            time.Channels.Gameplay.Scale = 2f;
+            Assert.That(time.Channels.Gameplay.Hud.EffectiveScale, Is.EqualTo(1f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.World.EffectiveScale, Is.EqualTo(2f).Within(Delta));
+        }
+
+        [Test]
+        public void Hierarchy_ScaleChangeWhilePaused_AppliesOnResumeWithoutPrematureEffectiveScaleEvent()
+        {
+            var time = new Time<GeneratedChannels>();
+            time.Channels.Gameplay.Pause();
+
+            var effectiveScaleEvents = new List<float>();
+            time.Channels.Gameplay.Hud.EffectiveScaleChanged += effectiveScaleEvents.Add;
+
+            time.Channels.Gameplay.Scale = 0.5f;
+            Assert.That(effectiveScaleEvents, Is.Empty);
+            Assert.That(time.Channels.Gameplay.Hud.EffectiveScale, Is.EqualTo(0f).Within(Delta));
+
+            time.Channels.Gameplay.Resume();
+            Assert.That(time.Channels.Gameplay.Hud.EffectiveScale, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(effectiveScaleEvents, Is.EqualTo(_expectedSingleHalf).Within(Delta));
+        }
+
+        [Test]
+        public void InvalidChannelSet_NullRootArray_ThrowsInvalidOperationException()
+        {
+            Assert.Throws<InvalidOperationException>(() => _ = new Time<NullRootArrayChannelSet>());
+        }
+
+        [Test]
+        public void InvalidChannelSet_NullRootEntry_ThrowsInvalidOperationException()
+        {
+            Assert.Throws<InvalidOperationException>(() => _ = new Time<NullRootEntryChannelSet>());
+        }
+
+        [Test]
+        public void InvalidChannelSet_NullChildEntry_ThrowsInvalidOperationException()
+        {
+            Assert.Throws<InvalidOperationException>(() => _ = new Time<NullChildChannelSet>());
+        }
+
+        [Test]
+        public void InvalidChannelSet_DuplicateInstance_ThrowsInvalidOperationException()
+        {
+            Assert.Throws<InvalidOperationException>(() => _ = new Time<DuplicateInstanceChannelSet>());
+        }
+
+        [Test]
+        public void InvalidChannelSet_DuplicatePathCaseInsensitive_ThrowsInvalidOperationException()
+        {
+            Assert.Throws<InvalidOperationException>(() => _ = new Time<DuplicatePathChannelSet>());
+        }
+
+        [TestCase(-0.1f)]
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        [TestCase(float.NegativeInfinity)]
+        public void Tick_InvalidDelta_ThrowsAndDoesNotAdvance(float deltaTime)
+        {
+            var time = new Time<GeneratedChannels>();
+            time.Tick(0.5f);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => time.Tick(deltaTime));
+            Assert.That(time.Channels.Gameplay.ElapsedTime, Is.EqualTo(0.5d).Within(Delta));
+        }
+
+        [TestCase(-0.1f)]
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        [TestCase(float.NegativeInfinity)]
+        public void StepFrame_InvalidDelta_ThrowsAndDoesNotAdvance(float deltaTime)
+        {
+            var time = new Time<GeneratedChannels>();
+            time.StepFrame(0.5f);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => time.StepFrame(deltaTime));
+            Assert.That(time.Channels.Gameplay.ElapsedTime, Is.EqualTo(0.5d).Within(Delta));
+        }
+    }
+}

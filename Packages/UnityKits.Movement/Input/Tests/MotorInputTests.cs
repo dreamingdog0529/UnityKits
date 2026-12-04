@@ -32,7 +32,7 @@ namespace UnityKits.Movement.Input.Tests
         private void SetKey(Key key, bool pressed)
         {
             _keyboardState.Set(key, pressed);
-            _nextEventStamp = System.Math.Max(_nextEventStamp + 0.01, Time.realtimeSinceStartup);
+            _nextEventStamp = System.Math.Max(_nextEventStamp + 0.01, UnityEngine.Time.realtimeSinceStartup);
             InputSystem.QueueStateEvent(_keyboard, _keyboardState, _nextEventStamp);
             InputSystem.Update();
         }
@@ -254,8 +254,8 @@ namespace UnityKits.Movement.Input.Tests
         // 締め切りは実時間で取る。このバッチ実行環境ではフレームと物理ステップの進み方がばらばらで、どちらか一方の回数で待つと配送や適用を取りこぼすため
         private static IEnumerator WaitUntil(System.Func<bool> condition, float timeoutSeconds = 10f)
         {
-            var deadline = Time.realtimeSinceStartup + timeoutSeconds;
-            while (!condition() && Time.realtimeSinceStartup < deadline)
+            var deadline = UnityEngine.Time.realtimeSinceStartup + timeoutSeconds;
+            while (!condition() && UnityEngine.Time.realtimeSinceStartup < deadline)
             {
                 InputSystem.Update();
                 yield return null;

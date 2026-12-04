@@ -71,16 +71,21 @@ for f in "${all_paths[@]}"; do
       mark PlayerData/PlayerData.slnx
       mark MasterSerializer/MasterSerializer.sln
       mark Foundation/Foundation.slnx
+      mark Time/Time.slnx
       ;;
     Packages/UnityKits.SignalRouter/*)
       # Unity adapter changes still trigger a SignalRouter solution build
       mark SignalRouter/SignalRouter.slnx
+      ;;
+    Packages/UnityKits.Time/*)
+      mark Time/Time.slnx
       ;;
     Packages/*) ;;
     SignalRouter/*) mark SignalRouter/SignalRouter.slnx ;;
     PlayerData/*) mark PlayerData/PlayerData.slnx ;;
     MasterSerializer/*) mark MasterSerializer/MasterSerializer.sln ;;
     Foundation/*) mark Foundation/Foundation.slnx ;;
+    Time/*) mark Time/Time.slnx ;;
   esac
 done
 
@@ -106,6 +111,7 @@ lib_of() {
     PlayerData/*) echo "PlayerData/PlayerData.slnx" ;;
     MasterSerializer/*) echo "MasterSerializer/MasterSerializer.sln" ;;
     Foundation/*) echo "Foundation/Foundation.slnx" ;;
+    Time/*) echo "Time/Time.slnx" ;;
   esac
 }
 coverage_fail=""

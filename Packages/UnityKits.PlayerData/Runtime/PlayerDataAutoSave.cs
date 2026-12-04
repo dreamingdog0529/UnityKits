@@ -58,7 +58,7 @@ namespace UnityKits.PlayerData.Unity
             if (!_session.IsDirty)
                 return;
 
-            _elapsed += Time.unscaledDeltaTime;
+            _elapsed += UnityEngine.Time.unscaledDeltaTime;
             if (_elapsed < _intervalSeconds)
                 return;
             _elapsed = 0f;

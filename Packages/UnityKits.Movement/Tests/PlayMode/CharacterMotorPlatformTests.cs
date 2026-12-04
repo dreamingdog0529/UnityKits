@@ -25,7 +25,7 @@ namespace UnityKits.Movement.Tests
 
             private void FixedUpdate()
             {
-                var dt = Time.fixedDeltaTime;
+                var dt = UnityEngine.Time.fixedDeltaTime;
                 if (LinearVelocity != Vector3.zero)
                 {
                     _body.MovePosition(_body.position + LinearVelocity * dt);
