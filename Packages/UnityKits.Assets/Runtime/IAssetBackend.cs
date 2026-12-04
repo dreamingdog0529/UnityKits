@@ -1,17 +1,11 @@
-using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 
 namespace UnityKits.Assets
 {
-    public interface IAssetHandle : IDisposable
-    {
-        UnityEngine.Object Asset { get; }
-    }
-
     public interface IAssetBackend
     {
-        UniTask<IAssetHandle> LoadAsync<T>(string address, CancellationToken cancellation)
+        UniTask<LoadedAsset<T>> LoadAsync<T>(string address, CancellationToken cancellationToken = default)
             where T : UnityEngine.Object;
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine.AddressableAssets;
@@ -7,45 +8,36 @@ namespace UnityKits.Assets
 {
     public sealed class AddressablesAssetBackend : IAssetBackend
     {
-        public async UniTask<IAssetHandle> LoadAsync<T>(string address, CancellationToken cancellation)
+        public static AddressablesAssetBackend Default { get; } = new();
+
+        public AddressablesAssetBackend() { }
+
+        public async UniTask<LoadedAsset<T>> LoadAsync<T>(string address, CancellationToken cancellationToken = default)
             where T : UnityEngine.Object
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var handle = Addressables.LoadAssetAsync<T>(address);
             try
             {
-                var asset = await handle.ToUniTask(cancellationToken: cancellation);
-                return new Handle<T>(handle, asset);
+                var asset = await handle.ToUniTask(cancellationToken: cancellationToken);
+                if (asset == null)
+                    throw new InvalidOperationException($"Addressables returned a null asset for address '{address}'.");
+
+                return new LoadedAsset<T>(asset, () => ReleaseHandle(handle));
             }
             catch
             {
-                if (handle.IsValid())
-                    Addressables.Release(handle);
+                ReleaseHandle(handle);
                 throw;
             }
         }
 
-        private sealed class Handle<T> : IAssetHandle
+        private static void ReleaseHandle<T>(AsyncOperationHandle<T> handle)
             where T : UnityEngine.Object
         {
-            private AsyncOperationHandle<T>? _handle;
-
-            public Handle(AsyncOperationHandle<T> handle, T asset)
-            {
-                _handle = handle;
-                Asset = asset;
-            }
-
-            public UnityEngine.Object Asset { get; }
-
-            public void Dispose()
-            {
-                if (_handle is not { } handle)
-                    return;
-
-                _handle = null;
-                if (handle.IsValid())
-                    Addressables.Release(handle);
-            }
+            if (handle.IsValid())
+                Addressables.Release(handle);
         }
     }
 }
