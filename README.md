@@ -12,7 +12,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 | UnityKits.SceneScope | シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ | [README](SceneScope/README.md) |
 | UnityKits.MasterSerializer | マスタデータの管理を担うパッケージ | [README](MasterSerializer/README.md) |
 | UnityKits.Debug | デバッグ情報の登録と取得を担うパッケージ | [README](Debug/README.md) |
-| UnityKits.LitMotion | LitMotion 向け拡張を担うパッケージ | [README](LitMotion/README.md) |
+| UnityKits.LitMotionExtensions | LitMotion 向け拡張を担うパッケージ | [README](LitMotionExtensions/README.md) |
 | Logging | ログの出力側を担うパッケージ | [README](Logging/README.md) |
 | Assets | アセット読み込みの基盤を担うパッケージ | [README](Assets/README.md) |
 | Input | Unity Input System のアセット管理、マップ切替、ポーリング読み取り、イベント購読、リバインドを統合するパッケージ | [README](Input/README.md) |

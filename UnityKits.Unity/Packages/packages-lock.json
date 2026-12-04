@@ -76,8 +76,8 @@
         "com.unity.inputsystem": "1.19.0"
       }
     },
-    "com.dreamingdog0529.litmotion": {
-      "version": "file:../../LitMotion/Unity",
+    "com.dreamingdog0529.litmotionextensions": {
+      "version": "file:../../LitMotionExtensions/Unity",
       "depth": 0,
       "source": "local",
       "dependencies": {
