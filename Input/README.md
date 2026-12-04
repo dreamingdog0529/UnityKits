@@ -4,17 +4,17 @@
 
 ## 概要
 
-Unity の Input System に対して、キーバインドの変更を持続化する仕組み。保存済みのバインディング上書きを読み込んで InputActionAsset へ適用し、対話的リバインドで次の入力へ付け替え、結果を持ち帰らせる。
+Unity の Input System に対して、キーバインドの変更を持続化する仕組み。保存済みのバインディング上書きを読み込んで `InputActionAsset` へ適用し、対話的リバインドで次の入力へ付け替え、結果を判別可能なレコード型で返す。
 
-保存先は PlayerPrefs への標準実装を同梱する。アクションの定義はホスト側に置き、アクション定義そのものはパッケージに含まれない。
+保存先は `PlayerPrefs` への標準実装を同梱する。アクションの定義はホスト側に置き、アクション定義そのものはパッケージに含まれない。
 
 ## できること
 
-- 保存済みのバインディング上書きを読み込んで InputActionAsset へ適用する
+- 保存済みのバインディング上書きを読み込んで `InputActionAsset` へ適用する
 - 次に入力されたキーやボタンへ付け替える対話的リバインド
-- 競合する入力と、コントロールスキームで使えないデバイスの入力は適用せず、結果で知らせる
-- バインディング単位と全体の既定リセット
-- 設定画面向けの表示文字列の取得と、競合の事前検出
+- キャンセル入力、除外コントロール、操作構成フックによるリバインド挙動の調整
+- 競合する入力と、コントロールスキームで使えないデバイスの入力を拒否し、元のバインディングを保つ
+- バインディング単位と全体の既定リセット、および競合の事前検出
 
 ## 入れ方
 
@@ -24,20 +24,18 @@ UPM で入れる。
 "com.dreamingdog0529.input": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Input"
 ```
 
-依存は UniTask と Input System。アセンブリ UnityKits.Input は自動参照が無効なので、使う側の asmdef から参照を足す。ログは必須で、ILogger<InputConfigService> をコンストラクタで渡す。
+依存は UniTask と Input System と `Microsoft.Extensions.Logging.Abstractions`。アセンブリ `UnityKits.Input` は自動参照が無効なので、使う側の asmdef から参照を足す。ロガーはコンストラクタで任意に注入でき、省略または `null` を渡した場合は無出力になる。
 
 ## 主な型
 
-名前空間は UnityKits.Input。
+名前空間は `UnityKits.Input`。
 
-- IInputBindingStore — 保存の受け口。Load、Save、Clear の3つで、上書きの JSON 文字列を受け渡しする
-- PlayerPrefsInputBindingStore — IInputBindingStore の標準実装。PlayerPrefs へ保存する。キーはコンストラクタで変えられる
-- IInputConfigService — 読み込み、リバインド、リセット、表示文字列の取得を行うサービスの受け口
-- InputConfigService — 唯一の実装。コンストラクタで InputActionAsset と IInputBindingStore と ILogger を受け取る
-- RebindResult — リバインドの結果。状態を表す RebindStatus と、新しいパスと競合情報をあわせて持つ
-- InputBindingConflict — 競合先のアクションとバインディングとパスを持つ競合情報
-
-RebindStatus の値は、完了を表す Completed、キャンセルの Canceled、競合の Conflict、デバイス不一致の DeviceMismatch の4つ。
+- `InputBindingService` — 読み込み、保存、対話的リバインド、競合検出、リセットを担う具象サービス。`IDisposable` を実装し、破棄時に待機中のリバインド操作と入力監視の購読を解放する
+- `IInputBindingStore` — 上書き JSON 文字列の永続化境界。`LoadOverridesJson`、`SaveOverridesJson`、`Clear` を定義する
+- `PlayerPrefsInputBindingStore` — `IInputBindingStore` の標準実装。`PlayerPrefs` へ保存し、書き込みと消去のたびに即座に `PlayerPrefs.Save` を呼ぶ。キーの既定は `DefaultKey` で、コンストラクタから任意のキーへ変更できる
+- `RebindOptions` — リバインド時の挙動を定めるレコード。キャンセル入力パス `CancelControlPath`、除外コントロール一覧 `ExcludedControls`、操作構成デリゲート `ConfigureOperation` を持ち、既定値として `Default` と `DefaultExcludedControls` を提供する
+- `RebindResult` — リバインド結果を表す閉じた抽象レコード階層。派生レコードとして `Completed`、`Canceled`、`Conflicted`、`DeviceMismatch` を持つ
+- `InputBindingConflict` — 競合先のアクション `Action`、位置 `BindingIndex`、パス `Path` を保持する読み取り専用レコード構造体
 
 ## 使い方
 
@@ -46,66 +44,99 @@ RebindStatus の値は、完了を表す Completed、キャンセルの Canceled
 ```csharp
 using UnityKits.Input;
 
-var config = new InputConfigService(asset, new PlayerPrefsInputBindingStore(), NullLogger<InputConfigService>.Instance);
-config.Load();
+using var bindings = new InputBindingService(asset, new PlayerPrefsInputBindingStore(), logger);
+bindings.Load();
 ```
 
-Load は保存先から JSON を読み、空でなければアセットへ上書きとして適用する。起動時は入力を有効化する前に Load を呼ぶ。M4U ではルートのエントリポイントがこの順序で呼んでいる。
-
-保存は Save で行い、アセットの上書きを JSON 化して保存先へ渡す。リバインドやリセットは内部で保存まで行う。
+`Load` は保存先から上書き JSON を読み、空でなければアセットへ適用する。起動時は入力を有効化する前に `Load` を呼ぶ。`Save` はアセットの上書きを JSON 化して保存先へ渡す。リバインド完了時と `Reset` 時は自動で保存し、`ResetAll` 時は全ての上書きを外して保存先を消去する。
 
 ### 対話的リバインド
 
 ```csharp
-var result = await config.RebindAsync(action, bindingIndex, cancellation);
+try
+{
+    var result = await bindings.RebindAsync(action, bindingIndex, destroyCancellationToken);
+    switch (result)
+    {
+        case RebindResult.Completed(var path):
+            break;
+        case RebindResult.Canceled:
+            break;
+        case RebindResult.Conflicted(var conflict):
+            break;
+        case RebindResult.DeviceMismatch(var controlPath):
+            break;
+    }
+}
+catch (OperationCanceledException)
+{
+    // 画面破棄など呼び出し側のキャンセル時は UI を触らず終える
+}
 ```
 
-リバインド中は対象のアクションを無効化し、次に入力されたコントロールへ付け替える。ポインタの位置や移動量のような、キーやボタンでない入力は対象から外れている。キャンセルキーは Escape 固定で、押すと元のバインディングのままキャンセルになる。
-
-結果の扱いは RebindResult の Status で分ける。
-
-- Completed — 付け替えが適用され、保存された。NewPath に新しいパスが入る
-- Canceled — 元のバインディングのまま。何も保存されない
-- Conflict — 付け替え先が他のバインディングと競合したため、元のバインディングに戻した。Conflict に競合先が入る
-- DeviceMismatch — 対象のコントロールスキームで使えないデバイスの入力だったため、元のバインディングのまま終えた。NewPath に押されたコントロールのパスが入る
-
-同じパスへの付け替えは競合ではなく Completed になる。複合バインディングの見出し位置を指定すると ArgumentException、範囲外の位置では ArgumentOutOfRangeException になる。リバインドの実行中にもう1つ始めると InvalidOperationException になる。
-
-### リセットと表示
+リバインド中は対象アクションを一時無効化し、終了時に開始前の有効状態へ戻す。既定の `RebindOptions.Default` ではポインタ位置・移動量・マウスホイールを除外し、キャンセルキーへ `<Keyboard>/escape` を割り当てている。挙動を変える場合は `RebindOptions` を渡すオーバーロードを使う。
 
 ```csharp
-config.ResetBinding(action, bindingIndex);
-config.ResetAll();
+var options = new RebindOptions
+{
+    CancelControlPath = "<Gamepad>/start",
+    ExcludedControls = Array.Empty<string>(),
+    ConfigureOperation = op => op.WithMagnitudeHavingToBeGreaterThan(0.5f),
+};
 
-var label = config.GetDisplayString(action, bindingIndex);
-var conflict = config.FindConflict(action, bindingIndex);
+var result = await bindings.RebindAsync(action, bindingIndex, options, destroyCancellationToken);
 ```
 
-ResetBinding は対象の上書きを外して保存し、ResetAll は全ての上書きを外して保存先も消す。FindConflict は、対象の現在のパスが他のバインディングと競合しているかを事前に調べるためのもので、競合が無ければ null が返る。
+`CancelControlPath` に `null` を指定すると、入力によるキャンセルを無効化できる。`ConfigureOperation` は除外コントロールとキャンセル入力の適用後、完了・キャンセルコールバックの配線前に呼ばれる。
+
+結果の分岐は次の 4 種類になる。
+
+- `RebindResult.Completed` — 付け替えが適用され保存された。`Path` に新しいパスが入る
+- `RebindResult.Canceled` — プレイヤーがキャンセル入力を押して中断した。元のバインディングのままで保存されない
+- `RebindResult.Conflicted` — 他のバインディングと競合したため元のバインディングへ戻した。`Conflict` に競合先が入る
+- `RebindResult.DeviceMismatch` — 対象のコントロールスキームで使えないデバイスの入力だったため元のバインディングへ戻した。`ControlPath` に押されたコントロールのパスが入る
+
+呼び出し側が渡した `CancellationToken` がキャンセルされた場合、または待機中にサービスが `Dispose` された場合は `RebindResult.Canceled` を返さず、`OperationCanceledException` を送出しつつ操作と購読を解放する。
+
+同じパスへの付け替えは競合ではなく `Completed` になる。サービスのアセットに属さないアクションや複合バインディングの見出しを指定すると `ArgumentException`、範囲外の位置では `ArgumentOutOfRangeException`、リバインドの多重実行では `InvalidOperationException` を送出する。
+
+### リセット・競合確認・表示文字列
+
+```csharp
+bindings.Reset(action, bindingIndex);
+bindings.ResetAll();
+
+var conflict = bindings.FindConflict(action, bindingIndex);
+var label = action.GetBindingDisplayString(bindingIndex, InputBinding.DisplayStringOptions.DontUseShortDisplayNames);
+```
+
+表示文字列の生成は Unity Input System 標準の `GetBindingDisplayString` を直接呼び出す。`FindConflict` は対象の現在のパスが他のバインディングと競合しているかを事前に調べ、競合が無ければ `null` を返す。
 
 ## 振る舞い
 
 テストで固定している契約。
 
-- 保存データが無い状態で Load しても、既定のバインディングは変わらない
-- ResetBinding は上書きを外すだけでなく保存まで行い、新しく作ったサービスが読み込むと既定に戻っている
-- DeviceMismatch の判定は、対象バインディングのグループに対応するコントロールスキームから決まる。グループが無いバインディングと、対応するスキームが無いグループでは、どのデバイスの入力でも許可される
-- DeviceMismatch は待機中の入力の監視でも判定する。スキーム外のボタン入力が来た時点で、操作はキャンセルではなく DeviceMismatch として終える
-- Escape はスキーム外のデバイスのキーでも DeviceMismatch にはならず、常に Canceled になる
-- 競合の検出では、複合バインディングの見出しは無視し、部品側は検出する。グループが空のバインディングは全てのグループと重なるものとして扱う
+- 保存データが無い状態で `Load` しても、既定のバインディングは変わらない
+- `Reset` は上書きを外して保存まで行い、新しく作ったサービスが読み込むと既定に戻っている
+- `ResetAll` は全バインディングの上書きを外し、ストアの保存データも消去する
+- `DeviceMismatch` の判定は対象バインディングのグループに対応するコントロールスキームから決まる。グループが無いバインディングと、対応するスキームが無いグループではどのデバイス入力も許可される
+- 待機中のボタン入力監視でも `DeviceMismatch` を判定し、スキーム外のボタン入力が来た時点で `DeviceMismatch` として終える。`RebindOptions.CancelControlPath` に一致する入力だけはスキーム外であってもキャンセルとして扱い、`null` のときは除外しない
+- 競合の検出では複合バインディングの見出しを無視し、構成要素を検出する。グループが空のバインディングは全てのグループと重なるものとして扱う
+- リバインド終了後、対象アクションの有効状態は開始前の状態へ復元される
+- `CancellationToken` によるキャンセルと `Dispose` は `OperationCanceledException` を送出し、待機中の操作と入力監視を解放して次のリバインドを受け付けられる状態へ戻す
 
 ## ホスト側の作業
 
-- アクションの定義を用意する。M4U では InputMaster という生成コードと、その元になる inputactions ファイルをアプリ側に置いている
-- 保存先は標準実装の PlayerPrefsInputBindingStore を使う。保存先を PlayerPrefs 以外へ変える場合だけ、IInputBindingStore を自前で実装する
-- サービスを登録し、起動時に入力の有効化より前に Load を呼ぶ。M4U ではルートの LifetimeScope で保存先とサービスを単一で登録している
+- アクション定義をアプリ側に用意する
+- 保存先は標準実装の `PlayerPrefsInputBindingStore` を使う。独自セーブデータへ統合する場合だけ `IInputBindingStore` を実装する
+- サービスを DI コンテナへ登録し、起動時に入力の有効化より前に `Load` を呼ぶ。コンテナ破棄時に `Dispose` されるようライフタイムを管理する
 
 ```csharp
 builder.Register<IInputBindingStore, PlayerPrefsInputBindingStore>(Lifetime.Singleton);
-builder.Register<IInputConfigService>(container => new InputConfigService(
-    inputService.Asset,
+builder.Register(container => new InputBindingService(
+    asset,
     container.Resolve<IInputBindingStore>(),
-    container.Resolve<ILoggerFactory>().CreateLogger<InputConfigService>()), Lifetime.Singleton);
+    container.Resolve<ILoggerFactory>().CreateLogger<InputBindingService>()), Lifetime.Singleton);
 ```
 
-- 設定画面の UI から RebindAsync や GetDisplayString やリセットを呼ぶ配線はホストの担当
+- 設定画面の UI から `RebindAsync`、`FindConflict`、`Reset`、`ResetAll`、および Unity 標準の `GetBindingDisplayString` を呼ぶ配線はホストが担う
