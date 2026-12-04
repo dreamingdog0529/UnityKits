@@ -53,6 +53,61 @@ UPM 側では `UnityKits.Debug.UI` が `com.unity.ugui` 2.0.0 以上を参照す
 - `DebugSnapshot` — セクションとコントロールの統合スナップショット。`Capture` で一括取得する
 - `DebugControlRegistry` — コントロールの登録、検索、スナップショット取得、操作ディスパッチを担うレジストリ
 
+## 型の関係
+
+```mermaid
+classDiagram
+    class IDebugSection {
+        +Name string
+        +CaptureSnapshot() JsonElement
+    }
+    class DebugControl {
+        +Id string
+        +Kind DebugControlKind
+        +CaptureSnapshot() DebugControlSnapshot
+    }
+    class IDebugInvokable
+    class IDebugValueControl
+    class DebugValueControl~T~
+    class DebugButton
+    class DebugToggle
+    class DebugSlider
+    class DebugSelect
+    class DebugInput
+    class DebugControlRegistry {
+        +Register(control) IDisposable
+        +Invoke(id) DebugControlResult
+        +SetValue(id, value) DebugControlResult
+    }
+    class DebugControlResult
+    class DebugSnapshot {
+        +Capture(sections, registry)$ DebugSnapshot
+    }
+    class DebugSectionSnapshot
+    class DebugControlSnapshot
+    class DebugPanelModel
+    class DebugPanelView
+    DebugControl <|-- DebugValueControl~T~
+    DebugValueControl~T~ ..|> IDebugValueControl
+    DebugControl <|-- DebugButton
+    DebugButton ..|> IDebugInvokable
+    DebugValueControl~T~ <|-- DebugToggle
+    DebugValueControl~T~ <|-- DebugSlider
+    DebugValueControl~T~ <|-- DebugSelect
+    DebugValueControl~T~ <|-- DebugInput
+    DebugControlRegistry o-- DebugControl
+    DebugControlRegistry ..> DebugControlResult : 操作結果
+    DebugControl ..> DebugControlSnapshot : CaptureSnapshot
+    IDebugSection ..> DebugSectionSnapshot : CaptureSnapshot
+    DebugSnapshot *-- DebugSectionSnapshot
+    DebugSnapshot *-- DebugControlSnapshot
+    DebugPanelModel --> DebugControlRegistry
+    DebugPanelModel ..> DebugSnapshot : Refresh
+    DebugPanelView --> DebugPanelModel
+```
+
+コントロールは `DebugControl` を基底とし、`DebugControlRegistry` が登録と操作のディスパッチを担う。スナップショットは `DebugSnapshot.Capture` でセクションとコントロールを一括取得する。
+
 ## 使い方
 
 ### 状態を出す
