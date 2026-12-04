@@ -5,7 +5,7 @@ using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine.TestTools;
 
-namespace UnityKits.Assets.Tests
+namespace UnityKits.AssetLoading.Tests
 {
     public sealed class AssetLeasePlayModeTests
     {

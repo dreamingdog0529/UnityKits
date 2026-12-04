@@ -1,7 +1,7 @@
 using System.Threading;
 using Cysharp.Threading.Tasks;
 
-namespace UnityKits.Assets
+namespace UnityKits.AssetLoading
 {
     public interface IAssetBackend
     {

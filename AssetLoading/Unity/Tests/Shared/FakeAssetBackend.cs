@@ -4,7 +4,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-namespace UnityKits.Assets.Tests
+namespace UnityKits.AssetLoading.Tests
 {
     public sealed class TestAsset : ScriptableObject { }
 

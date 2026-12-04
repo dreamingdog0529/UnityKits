@@ -1,4 +1,4 @@
-# Assets
+# AssetLoading
 
 アセット読み込みの基盤を担うパッケージ
 
@@ -10,17 +10,17 @@ Addressables の上に、参照カウントつきのリースでアセットを�
 
 ## 入れ方
 
-UPM で入れる。バージョンは `0.2.0`。
+UPM で入れる。バージョンは `0.3.0`。
 
 ```json
-"com.dreamingdog0529.assets": "https://github.com/dreamingdog0529/UnityKits.git?path=/Assets/Unity"
+"com.dreamingdog0529.assetloading": "https://github.com/dreamingdog0529/UnityKits.git?path=/AssetLoading/Unity"
 ```
 
-依存は UniTask と Addressables で、NuGet の事前導入は要らない。アセンブリ `UnityKits.Assets` は自動参照が無効なので、使う側の asmdef から参照を足す。
+依存は UniTask と Addressables で、NuGet の事前導入は要らない。アセンブリ `UnityKits.AssetLoading` は自動参照が無効なので、使う側の asmdef から参照を足す。
 
 ## 主な型
 
-名前空間は `UnityKits.Assets`。公開型は次の5型のみ。
+名前空間は `UnityKits.AssetLoading`。公開型は次の5型のみ。
 
 - `AssetLoader` — 参照カウントと共有キャッシュでアセットを読み込むローダ。バックエンド省略時は `AddressablesAssetBackend.Default` を使う
 - `AssetLease<T>` — 読み込んだアセットの保持権を表すリース。`Asset` でアセットを取得し、`IsValid` で有効性を確認し、`Dispose` で保持を手放す

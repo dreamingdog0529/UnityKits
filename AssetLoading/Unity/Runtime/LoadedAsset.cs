@@ -1,6 +1,6 @@
 using System;
 
-namespace UnityKits.Assets
+namespace UnityKits.AssetLoading
 {
     public readonly struct LoadedAsset<T>
         where T : UnityEngine.Object

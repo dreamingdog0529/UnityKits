@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 
-namespace UnityKits.Assets
+namespace UnityKits.AssetLoading
 {
     public sealed class AssetLoader : IDisposable
     {

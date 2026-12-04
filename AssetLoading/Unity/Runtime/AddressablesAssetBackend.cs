@@ -4,7 +4,7 @@ using Cysharp.Threading.Tasks;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
 
-namespace UnityKits.Assets
+namespace UnityKits.AssetLoading
 {
     public sealed class AddressablesAssetBackend : IAssetBackend
     {

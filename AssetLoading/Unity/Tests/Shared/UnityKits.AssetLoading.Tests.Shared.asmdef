@@ -1,11 +1,9 @@
 {
-    "name": "UnityKits.Assets",
-    "rootNamespace": "UnityKits.Assets",
+    "name": "UnityKits.AssetLoading.Tests.Shared",
+    "rootNamespace": "UnityKits.AssetLoading.Tests",
     "references": [
-        "UniTask",
-        "UniTask.Addressables",
-        "Unity.Addressables",
-        "Unity.ResourceManager"
+        "UnityKits.AssetLoading",
+        "UniTask"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -13,7 +11,9 @@
     "overrideReferences": false,
     "precompiledReferences": [],
     "autoReferenced": false,
-    "defineConstraints": [],
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
     "versionDefines": [],
     "noEngineReferences": false
 }

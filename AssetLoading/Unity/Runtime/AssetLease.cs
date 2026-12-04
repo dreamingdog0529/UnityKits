@@ -1,6 +1,6 @@
 using System;
 
-namespace UnityKits.Assets
+namespace UnityKits.AssetLoading
 {
     public sealed class AssetLease<T> : IDisposable
         where T : UnityEngine.Object

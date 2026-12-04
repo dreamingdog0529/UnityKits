@@ -1,14 +1,16 @@
 {
-    "name": "UnityKits.Assets.Tests.PlayMode",
-    "rootNamespace": "UnityKits.Assets.Tests",
+    "name": "UnityKits.AssetLoading.Tests.EditMode",
+    "rootNamespace": "UnityKits.AssetLoading.Tests",
     "references": [
-        "UnityKits.Assets",
-        "UnityKits.Assets.Tests.Shared",
+        "UnityKits.AssetLoading",
+        "UnityKits.AssetLoading.Tests.Shared",
         "UniTask",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
-    "includePlatforms": [],
+    "includePlatforms": [
+        "Editor"
+    ],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
     "overrideReferences": true,

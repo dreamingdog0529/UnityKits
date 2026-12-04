@@ -3,7 +3,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 
-namespace UnityKits.Assets.Tests
+namespace UnityKits.AssetLoading.Tests
 {
     public sealed class AssetLoaderTests
     {
