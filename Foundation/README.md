@@ -59,10 +59,14 @@ classDiagram
 ```csharp
 using UnityKits.Foundation.Progress;
 
+// 全体の進捗はこの1つへ集約し、内訳は子へ分けて持つ
 var composite = new CompositeProgress(target);
+
+// 重みは合成時の比率になるため、読み込み量の見込みに合わせて配る
 var assets = composite.CreateChild(3f);
 var scene = composite.CreateChild(1f);
 
+// 子は自分の進みだけを報告し、合成は composite 側が行う
 assets.Report(0.5f);
 scene.Report(1f);
 ```
@@ -77,6 +81,7 @@ using UnityKits.Foundation.Threading;
 using var cts = new ReusableCancellationTokenSource();
 var token = cts.Token;
 
+// 旧世代のトークン保持者はキャンセルで止まり、以降の処理は戻り値の新しいトークンを受け取る
 var nextToken = cts.CancelAndReset();
 ```
 
