@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
-using R3;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -18,9 +17,9 @@ namespace UnityKits.Movement.Input.Tests
         private KeyboardState _keyboardState;
         private double _nextEventStamp;
         private InputAction _crouchAction;
+        private InputAction _dashAction;
+        private InputActionReference _dashActionRef;
         private MotorInput _input;
-        private MotorActionBinding _dashBinding;
-        private InputAction _extraAction;
 
         public override void Setup()
         {
@@ -70,8 +69,8 @@ namespace UnityKits.Movement.Input.Tests
             var jump = map.AddAction("jump", InputActionType.Button, "<Keyboard>/space");
             var crouch = map.AddAction("crouch", InputActionType.Button, "<Keyboard>/c");
             _crouchAction = crouch;
-            var dash = map.AddAction("dash", InputActionType.Button, "<Keyboard>/g");
-            _extraAction = map.AddAction("extra", InputActionType.Button, "<Keyboard>/f");
+            _dashAction = map.AddAction("dash", InputActionType.Button, "<Keyboard>/g");
+            _dashActionRef = InputActionReference.Create(_dashAction);
 
             var obj = new GameObject("Motor");
             _created.Add(obj);
@@ -83,7 +82,6 @@ namespace UnityKits.Movement.Input.Tests
             _input.MoveAction = InputActionReference.Create(move);
             _input.JumpAction = InputActionReference.Create(jump);
             _input.CrouchAction = InputActionReference.Create(crouch);
-            _dashBinding = _input.AddExtraAction("Dash", InputActionReference.Create(dash));
             obj.SetActive(true);
 
             for (var i = 0; i < 3; i++)
@@ -91,7 +89,7 @@ namespace UnityKits.Movement.Input.Tests
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(_motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(_motor.IsGrounded, Is.True);
         }
 
         [UnityTest]
@@ -116,9 +114,9 @@ namespace UnityKits.Movement.Input.Tests
             yield return SetUpScene();
 
             SetKey(Key.Space, true);
-            yield return WaitUntil(() => !_motor.IsGrounded.CurrentValue);
+            yield return WaitUntil(() => !_motor.IsGrounded);
             SetKey(Key.Space, false);
-            Assert.That(_motor.IsGrounded.CurrentValue, Is.False);
+            Assert.That(_motor.IsGrounded, Is.False);
         }
 
         [UnityTest]
@@ -127,20 +125,20 @@ namespace UnityKits.Movement.Input.Tests
             yield return SetUpScene();
 
             SetKey(Key.C, true);
-            yield return WaitUntil(() => MotorCrouch().IsCrouched.CurrentValue);
+            yield return WaitUntil(() => _motor.IsCrouching);
             SetKey(Key.C, false);
-            Assert.That(MotorCrouch().IsCrouched.CurrentValue, Is.True);
+            Assert.That(_motor.IsCrouching, Is.True);
 
             yield return WaitUntil(() => !_crouchAction.IsPressed());
 
             // このバッチ実行環境では合成イベントがまれに届かないため、2回目の押下は届くまで上限付きで押し直す
-            for (var attempt = 0; attempt < 5 && MotorCrouch().IsCrouched.CurrentValue; attempt++)
+            for (var attempt = 0; attempt < 5 && _motor.IsCrouching; attempt++)
             {
                 yield return null;
                 InputSystem.Update();
                 SetKey(Key.C, true);
-                yield return WaitUntil(() => !MotorCrouch().IsCrouched.CurrentValue, 2f);
-                if (MotorCrouch().IsCrouched.CurrentValue)
+                yield return WaitUntil(() => !_motor.IsCrouching, 2f);
+                if (_motor.IsCrouching)
                 {
                     SetKey(Key.C, false);
                     yield return WaitUntil(() => !_crouchAction.IsPressed(), 2f);
@@ -148,19 +146,15 @@ namespace UnityKits.Movement.Input.Tests
             }
 
             SetKey(Key.C, false);
-            Assert.That(MotorCrouch().IsCrouched.CurrentValue, Is.False);
+            Assert.That(_motor.IsCrouching, Is.False);
         }
 
         [UnityTest]
-        public IEnumerator MotorInputWithoutCrouchAbility_DoesNothing()
+        public IEnumerator MotorInputWithCrouchDisabled_DoesNothing()
         {
             yield return SetUpScene();
 
-            var crouch = _motor.GetAbility<CrouchAbility>();
-            Assert.That(crouch, Is.Not.Null);
-            Assert.That(_motor.RemoveAbility(crouch), Is.True);
-            Assert.That(_motor.GetAbility<CrouchAbility>(), Is.Null);
-
+            _motor.Settings.Crouch.Enabled = false;
             var capsule = _motor.GetComponent<CapsuleCollider>();
             Assert.That(capsule.height, Is.EqualTo(2f).Within(0.01f));
 
@@ -178,61 +172,20 @@ namespace UnityKits.Movement.Input.Tests
                 yield return new WaitForFixedUpdate();
             }
 
+            Assert.That(_motor.IsCrouching, Is.False);
             Assert.That(capsule.height, Is.EqualTo(2f).Within(0.01f));
             Assert.That(_motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
-            Assert.That(_motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(_motor.IsGrounded, Is.True);
         }
 
         [UnityTest]
-        public IEnumerator ExtraAction_PressedAndReleasedFire()
-        {
-            yield return SetUpScene();
-
-            var pressed = 0;
-            var released = 0;
-            using (_dashBinding.Pressed.Subscribe(_ => pressed++))
-            using (_dashBinding.Released.Subscribe(_ => released++))
-            {
-                // このバッチ実行環境では合成イベントがまれに届かないため、押下と離反はそれぞれ届くまで上限付きで押し直す。再押下も状態ではなく届いたこと自体で確認する
-                for (var attempt = 0; attempt < 5 && pressed == 0; attempt++)
-                {
-                    SetKey(Key.G, true);
-                    yield return WaitUntil(() => pressed > 0, 2f);
-                    if (pressed == 0)
-                    {
-                        SetKey(Key.G, false);
-                        yield return WaitUntil(() => !_dashBinding.IsPressed, 2f);
-                    }
-                }
-
-                Assert.That(_dashBinding.IsPressed, Is.True);
-
-                for (var attempt = 0; attempt < 5 && released == 0; attempt++)
-                {
-                    var pressedBefore = pressed;
-                    SetKey(Key.G, false);
-                    yield return WaitUntil(() => released > 0, 2f);
-                    if (released == 0)
-                    {
-                        SetKey(Key.G, true);
-                        yield return WaitUntil(() => pressed > pressedBefore, 2f);
-                    }
-                }
-            }
-
-            Assert.That(pressed, Is.GreaterThan(0));
-            Assert.That(released, Is.GreaterThan(0));
-            Assert.That(_dashBinding.IsPressed, Is.False);
-        }
-
-        [UnityTest]
-        public IEnumerator ExtraAction_BindAbilityInvokesAbility()
+        public IEnumerator BindAbility_InvokesStartedAndCanceled_AndStopsAfterDispose()
         {
             yield return SetUpScene();
 
             var ability = new RecordingAbility();
             Assert.That(_motor.AddAbility(ability), Is.True);
-            using (_input.BindAbility<RecordingAbility>(_dashBinding, a => a.RecordPress(), a => a.RecordRelease()))
+            using (_input.BindAbility<RecordingAbility>(_dashActionRef, a => a.RecordPress(), a => a.RecordRelease()))
             {
                 for (var attempt = 0; attempt < 5 && ability.PressCount == 0; attempt++)
                 {
@@ -241,7 +194,7 @@ namespace UnityKits.Movement.Input.Tests
                     if (ability.PressCount == 0)
                     {
                         SetKey(Key.G, false);
-                        yield return WaitUntil(() => !_dashBinding.IsPressed, 2f);
+                        yield return WaitUntil(() => !_dashAction.IsPressed(), 2f);
                     }
                 }
 
@@ -258,28 +211,33 @@ namespace UnityKits.Movement.Input.Tests
                 }
             }
 
-            Assert.That(ability.PressCount, Is.GreaterThan(0));
+            var countAfterDispose = ability.PressCount;
+            Assert.That(countAfterDispose, Is.GreaterThan(0));
             Assert.That(ability.ReleaseCount, Is.GreaterThan(0));
+
+            SetKey(Key.G, true);
+            yield return null;
+            SetKey(Key.G, false);
+            yield return null;
+            Assert.That(ability.PressCount, Is.EqualTo(countAfterDispose));
         }
 
         [UnityTest]
-        public IEnumerator ExtraAction_RuntimeAddedAndRemoved()
+        public IEnumerator BindAbility_DisabledAbility_IsNotInvoked()
         {
             yield return SetUpScene();
 
-            var binding = _input.AddExtraAction("Extra", InputActionReference.Create(_extraAction));
-            var pressed = 0;
-            using (binding.Pressed.Subscribe(_ => pressed++))
+            var ability = new RecordingAbility { IsEnabled = false };
+            Assert.That(_motor.AddAbility(ability), Is.True);
+            using (_input.BindAbility<RecordingAbility>(_dashActionRef, a => a.RecordPress()))
             {
-                SetKey(Key.F, true);
-                yield return WaitUntil(() => pressed > 0);
-                SetKey(Key.F, false);
-                yield return WaitUntil(() => !binding.IsPressed);
+                SetKey(Key.G, true);
+                yield return null;
+                SetKey(Key.G, false);
+                yield return null;
             }
 
-            Assert.That(pressed, Is.EqualTo(1));
-            Assert.That(_input.RemoveExtraAction("Extra"), Is.True);
-            Assert.That(_input.FindExtraAction("Extra"), Is.Null);
+            Assert.That(ability.PressCount, Is.EqualTo(0));
         }
 
         private sealed class RecordingAbility : MovementAbility
@@ -292,8 +250,6 @@ namespace UnityKits.Movement.Input.Tests
 
             public void RecordRelease() => ReleaseCount++;
         }
-
-        private CrouchAbility MotorCrouch() => _motor.GetAbility<CrouchAbility>();
 
         // 締め切りは実時間で取る。このバッチ実行環境ではフレームと物理ステップの進み方がばらばらで、どちらか一方の回数で待つと配送や適用を取りこぼすため
         private static IEnumerator WaitUntil(System.Func<bool> condition, float timeoutSeconds = 10f)

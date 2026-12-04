@@ -49,7 +49,7 @@ namespace UnityKits.Movement.Tests
 
         private static IEnumerator WaitUntilGrounded(CharacterMotor motor, int maxSteps)
         {
-            for (var i = 0; i < maxSteps && !motor.IsGrounded.CurrentValue; i++)
+            for (var i = 0; i < maxSteps && !motor.IsGrounded; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
@@ -57,7 +57,7 @@ namespace UnityKits.Movement.Tests
 
         private static float PlanarSpeed(CharacterMotor motor)
         {
-            return new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z).magnitude;
+            return new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
         }
 
         [UnityTest]
@@ -66,10 +66,10 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitUntilGrounded(motor, 50);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
             var startY = motor.transform.position.y;
-            motor.AddImpulse(new Vector3(0f, 6.5f, 0f));
+            motor.AddForce(new Vector3(0f, 6.5f, 0f), ForceMode.Impulse);
 
             var leftGround = false;
             var rose = false;
@@ -77,7 +77,7 @@ namespace UnityKits.Movement.Tests
             for (var i = 0; i < 200 && !landed; i++)
             {
                 yield return new WaitForFixedUpdate();
-                if (!motor.IsGrounded.CurrentValue)
+                if (!motor.IsGrounded)
                 {
                     leftGround = true;
                 }
@@ -87,7 +87,7 @@ namespace UnityKits.Movement.Tests
                     rose = true;
                 }
 
-                landed = leftGround && motor.IsGrounded.CurrentValue;
+                landed = leftGround && motor.IsGrounded;
             }
 
             Assert.That(leftGround, Is.True);
@@ -103,7 +103,7 @@ namespace UnityKits.Movement.Tests
             yield return WaitUntilGrounded(motor, 50);
 
             var startZ = motor.transform.position.z;
-            motor.AddImpulse(new Vector3(0f, 0f, 4f));
+            motor.AddForce(new Vector3(0f, 0f, 4f), ForceMode.Impulse);
 
             yield return WaitSteps(5);
             var earlySpeed = PlanarSpeed(motor);
@@ -139,22 +139,52 @@ namespace UnityKits.Movement.Tests
         }
 
         [UnityTest]
-        public IEnumerator Launch_OverridesFall()
+        public IEnumerator ForceModes_AccelerationAndVelocityChange_IgnoreMass()
+        {
+            CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
+            var heavy = CreateMotor(new Vector3(-3f, 1f, 0f));
+            heavy.Settings.Mass = 5f;
+            var light = CreateMotor(new Vector3(3f, 1f, 0f));
+            light.Settings.Mass = 1f;
+            yield return WaitUntilGrounded(heavy, 50);
+            yield return WaitUntilGrounded(light, 50);
+
+            heavy.AddForce(new Vector3(0f, 0f, 4f), ForceMode.VelocityChange);
+            light.AddForce(new Vector3(0f, 0f, 4f), ForceMode.VelocityChange);
+            yield return new WaitForFixedUpdate();
+
+            Assert.That(heavy.Velocity.z, Is.EqualTo(light.Velocity.z).Within(0.05f));
+            Assert.That(heavy.Velocity.z, Is.GreaterThan(3f));
+
+            heavy.SetVelocity(Vector3.zero);
+            light.SetVelocity(Vector3.zero);
+            yield return new WaitForFixedUpdate();
+
+            heavy.AddForce(new Vector3(0f, 0f, 50f), ForceMode.Acceleration);
+            light.AddForce(new Vector3(0f, 0f, 50f), ForceMode.Acceleration);
+            yield return new WaitForFixedUpdate();
+
+            Assert.That(heavy.Velocity.z, Is.EqualTo(light.Velocity.z).Within(0.05f));
+            Assert.That(heavy.Velocity.z, Is.GreaterThan(0.5f));
+        }
+
+        [UnityTest]
+        public IEnumerator SetVelocity_OverridesFall()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(0f, 11f, 0f));
 
-            for (var i = 0; i < 200 && motor.Velocity.CurrentValue.y > -8f; i++)
+            for (var i = 0; i < 200 && motor.Velocity.y > -8f; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(-8f));
+            Assert.That(motor.Velocity.y, Is.LessThan(-8f));
             var yAtLaunch = motor.transform.position.y;
-            motor.Launch(new Vector3(0f, 5f, 0f));
+            motor.SetVelocity(new Vector3(0f, 5f, 0f));
 
             yield return WaitSteps(2);
-            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(0f));
+            Assert.That(motor.Velocity.y, Is.GreaterThan(0f));
             Assert.That(motor.transform.position.y, Is.GreaterThan(yAtLaunch));
         }
 

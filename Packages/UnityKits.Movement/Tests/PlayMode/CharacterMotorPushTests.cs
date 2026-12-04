@@ -115,12 +115,12 @@ namespace UnityKits.Movement.Tests
 
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
             yield return WaitSteps(25);
 
             Assert.That(slab.transform.position.y, Is.LessThan(-0.6f));
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
         }
 
         [UnityTest]

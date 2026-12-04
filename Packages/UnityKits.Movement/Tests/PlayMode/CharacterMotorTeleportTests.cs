@@ -99,15 +99,31 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 3f, 0f));
             yield return WaitSteps(5);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
+            Assert.That(motor.IsGrounded, Is.False);
 
             motor.Teleport(new Vector3(0f, 1.1f, 0f));
             yield return new WaitForFixedUpdate();
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
             yield return WaitSteps(20);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
+        }
+
+        [UnityTest]
+        public IEnumerator Teleport_WithRotation_SetsPositionAndYaw()
+        {
+            CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
+            var motor = CreateMotor(new Vector3(0f, 1f, 0f));
+            yield return WaitSteps(3);
+
+            motor.Teleport(new Vector3(5f, 1f, 2f), Quaternion.Euler(0f, 135f, 0f));
+            yield return new WaitForFixedUpdate();
+
+            Assert.That(motor.Position.x, Is.EqualTo(5f).Within(0.05f));
+            Assert.That(motor.Position.z, Is.EqualTo(2f).Within(0.05f));
+            Assert.That(motor.Rotation.eulerAngles.y, Is.EqualTo(135f).Within(1f));
+            Assert.That(motor.transform.eulerAngles.y, Is.EqualTo(135f).Within(1f));
         }
 
         [UnityTest]
@@ -119,7 +135,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(20f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
             motor.Teleport(new Vector3(20f, 1.1f, 0f));
             yield return new WaitForFixedUpdate();
@@ -127,7 +143,7 @@ namespace UnityKits.Movement.Tests
 
             yield return WaitSteps(20);
             Assert.That(Vector3.Distance(motor.transform.position, afterTeleport), Is.LessThan(0.05f));
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
         }
 
         [UnityTest]
@@ -136,16 +152,16 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(-10f, 3f, 0f));
             yield return WaitSteps(5);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
+            Assert.That(motor.IsGrounded, Is.False);
 
             motor.Teleport(new Vector3(10f, 6f, 5f));
-            for (var i = 0; i < 200 && !motor.IsGrounded.CurrentValue; i++)
+            for (var i = 0; i < 200 && !motor.IsGrounded; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
             yield return WaitSteps(20);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.transform.position.x, Is.EqualTo(10f).Within(0.1f));
             Assert.That(motor.transform.position.z, Is.EqualTo(5f).Within(0.1f));
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
@@ -157,12 +173,12 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(0f, 6f, 0f));
             yield return WaitSteps(10);
-            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(-1f));
+            Assert.That(motor.Velocity.y, Is.LessThan(-1f));
 
             motor.SetPosition(new Vector3(3f, 6f, 0f));
             yield return new WaitForFixedUpdate();
 
-            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(-1f));
+            Assert.That(motor.Velocity.y, Is.LessThan(-1f));
             Assert.That(motor.transform.position.x, Is.EqualTo(3f).Within(0.1f));
         }
 
@@ -172,7 +188,7 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
             motor.SetRotation(Quaternion.Euler(0f, 90f, 0f));
             yield return new WaitForFixedUpdate();
@@ -186,49 +202,49 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
             motor.SetVelocity(new Vector3(0f, 5f, 0f));
             yield return new WaitForFixedUpdate();
-            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(4.9f));
-            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
+            Assert.That(motor.Velocity.y, Is.GreaterThan(4.9f));
+            Assert.That(motor.IsGrounded, Is.False);
 
             yield return WaitSteps(10);
             Assert.That(motor.transform.position.y, Is.GreaterThan(1.3f));
         }
 
         [UnityTest]
-        public IEnumerator Teleport_AfterLaunch_CancelsVelocity()
+        public IEnumerator Teleport_AfterSetVelocity_CancelsVelocity()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
-            motor.Launch(new Vector3(0f, 6f, 3f));
+            motor.SetVelocity(new Vector3(0f, 6f, 3f));
             motor.Teleport(new Vector3(5f, 1f, 0f));
             yield return WaitSteps(10);
 
             Assert.That(motor.transform.position.x, Is.EqualTo(5f).Within(0.1f));
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.1f));
-            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThanOrEqualTo(0f));
-            var planarSpeed = new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z).magnitude;
+            Assert.That(motor.Velocity.y, Is.LessThanOrEqualTo(0f));
+            var planarSpeed = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
             Assert.That(planarSpeed, Is.LessThan(0.1f));
         }
 
         [UnityTest]
-        public IEnumerator Teleport_ThenLaunch_Launches()
+        public IEnumerator Teleport_ThenSetVelocity_Launches()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
             motor.Teleport(new Vector3(5f, 1f, 0f));
-            motor.Launch(new Vector3(0f, 6f, 0f));
+            motor.SetVelocity(new Vector3(0f, 6f, 0f));
             yield return WaitSteps(3);
 
-            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(3f));
+            Assert.That(motor.Velocity.y, Is.GreaterThan(3f));
             Assert.That(motor.transform.position.y, Is.GreaterThan(1.1f));
         }
 
@@ -238,14 +254,14 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
             motor.Teleport(new Vector3(5f, 1f, 0f));
             motor.Jump();
             yield return WaitSteps(5);
 
-            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
-            Assert.That(motor.Velocity.CurrentValue.y, Is.GreaterThan(0f));
+            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.Velocity.y, Is.GreaterThan(0f));
             Assert.That(motor.transform.position.y, Is.GreaterThan(1.1f));
         }
 
@@ -261,7 +277,7 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(20);
 
             subscription.Dispose();
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
             Assert.That(count, Is.EqualTo(0));
         }
 
@@ -271,52 +287,51 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
             motor.Jump();
             motor.Teleport(new Vector3(5f, 1f, 0f));
             yield return WaitSteps(5);
 
             Assert.That(motor.transform.position.x, Is.EqualTo(5f).Within(0.1f));
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
-            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(1f));
+            Assert.That(motor.Velocity.y, Is.LessThan(1f));
         }
 
         [UnityTest]
-        public IEnumerator SetVelocity_OneStepOverrideAndCoyoteArmed()
+        public IEnumerator SetVelocity_OneStepOverride_AndUpwardTreatsAsDeparture()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateConfiguredMotor(new Vector3(0f, 1f, 0f), settings =>
             {
                 settings.Jump.MaxJumps = 1;
                 settings.Jump.CoyoteTime = 0.15f;
-                settings.Jump.JumpBufferTime = 0f;
+                settings.Jump.BufferTime = 0f;
             });
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
-            motor.Launch(new Vector3(0f, 6f, 0f));
             motor.SetVelocity(new Vector3(2f, 0f, 0f));
             yield return new WaitForFixedUpdate();
-            Assert.That(motor.Velocity.CurrentValue.x, Is.EqualTo(2f).Within(0.1f));
-            Assert.That(motor.Velocity.CurrentValue.y, Is.EqualTo(0f).Within(0.1f));
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.Velocity.x, Is.EqualTo(2f).Within(0.1f));
+            Assert.That(motor.Velocity.y, Is.EqualTo(0f).Within(0.1f));
+            Assert.That(motor.IsGrounded, Is.True);
 
             yield return WaitSteps(15);
-            var planarSpeed = new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z).magnitude;
+            var planarSpeed = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
             Assert.That(planarSpeed, Is.LessThan(0.3f));
-            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(-1f));
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.Velocity.y, Is.LessThan(-1f));
+            Assert.That(motor.IsGrounded, Is.True);
 
             motor.SetVelocity(new Vector3(0f, 8f, 0f));
             yield return WaitSteps(20);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
-            Assert.That(motor.GetAbility<JumpAbility>().RemainingJumps.CurrentValue, Is.EqualTo(0));
+            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(motor.RemainingJumps, Is.EqualTo(1));
 
             motor.Jump();
             yield return new WaitForFixedUpdate();
-            Assert.That(motor.Velocity.CurrentValue.y, Is.LessThan(6f));
+            Assert.That(motor.Velocity.y, Is.GreaterThan(6f));
         }
     }
 }

@@ -58,7 +58,7 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(50);
             Assert.That(motor.transform.position.x, Is.LessThan(2.1f));
 
-            motor.IgnoreCollision(wall.GetComponent<BoxCollider>());
+            motor.IgnoreCollision(wall);
             yield return WaitSteps(50);
             Assert.That(motor.transform.position.x, Is.GreaterThan(4f));
         }
@@ -69,12 +69,12 @@ namespace UnityKits.Movement.Tests
             var floor = CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
-            motor.IgnoreCollision(floor.GetComponent<BoxCollider>());
+            motor.IgnoreCollision(floor);
             yield return WaitSteps(30);
 
-            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
+            Assert.That(motor.IsGrounded, Is.False);
             Assert.That(motor.transform.position.y, Is.LessThan(0f));
         }
 
@@ -82,24 +82,23 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Unignore_RestoresCollision()
         {
             var floor = CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
-            var floorCollider = floor.GetComponent<BoxCollider>();
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
-            motor.IgnoreCollision(floorCollider);
+            motor.IgnoreCollision(floor);
             yield return WaitSteps(10);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
+            Assert.That(motor.IsGrounded, Is.False);
 
-            motor.IgnoreCollision(floorCollider, false);
+            motor.IgnoreCollision(floor, false);
             motor.Teleport(new Vector3(0f, 3f, 0f));
-            for (var i = 0; i < 200 && !motor.IsGrounded.CurrentValue; i++)
+            for (var i = 0; i < 200 && !motor.IsGrounded; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
             yield return WaitSteps(20);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
         }
 
@@ -110,10 +109,10 @@ namespace UnityKits.Movement.Tests
             var a = CreateMotor(new Vector3(0f, 1f, 0f));
             var b = CreateMotor(new Vector3(2f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(a.IsGrounded.CurrentValue, Is.True);
-            Assert.That(b.IsGrounded.CurrentValue, Is.True);
+            Assert.That(a.IsGrounded, Is.True);
+            Assert.That(b.IsGrounded, Is.True);
 
-            a.IgnoreCollision(b.GetComponent<CapsuleCollider>());
+            a.IgnoreCollision(b.gameObject);
             a.Move(Vector2.right);
             yield return WaitSteps(50);
 
@@ -125,14 +124,13 @@ namespace UnityKits.Movement.Tests
         public IEnumerator IsIgnoringCollision_ReportsState()
         {
             var floor = CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
-            var floorCollider = floor.GetComponent<BoxCollider>();
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
 
-            Assert.That(motor.IsIgnoringCollision(floorCollider), Is.False);
-            motor.IgnoreCollision(floorCollider);
-            Assert.That(motor.IsIgnoringCollision(floorCollider), Is.True);
-            motor.IgnoreCollision(floorCollider, false);
-            Assert.That(motor.IsIgnoringCollision(floorCollider), Is.False);
+            Assert.That(motor.IsIgnoringCollision(floor), Is.False);
+            motor.IgnoreCollision(floor);
+            Assert.That(motor.IsIgnoringCollision(floor), Is.True);
+            motor.IgnoreCollision(floor, false);
+            Assert.That(motor.IsIgnoringCollision(floor), Is.False);
             yield return null;
         }
     }
