@@ -153,6 +153,7 @@ classDiagram
 ドキュメントの型は MemoryPack の属性で直列化できる形にする。
 
 ```csharp
+// 版に耐える形にしておくと、項目を足しても旧いセーブを読み続けられる
 [MemoryPackable(GenerateType.VersionTolerant)]
 public partial record SamplePlayerData(
     [property: MemoryPackOrder(0)] int Level,
@@ -160,6 +161,7 @@ public partial record SamplePlayerData(
 ```
 
 ```csharp
+// 本体はソース生成が作るため、ここではドキュメントの構成だけを宣言する
 [PlayerDataSession]
 [PlayerDataSingle(typeof(PlayerProfile), "Profile", Default = nameof(PlayerProfile.NewGame))]
 [PlayerDataCollection(typeof(InventoryItem), "Inventory")]
@@ -171,9 +173,14 @@ public partial class GameSave { }
 PlayerDataSession の AutoCommitOnDispose を true にすると、破棄時に未保存の変更があれば自動でコミットされる。宣言したセッションが自動コミット付きかどうかは属性で決まり、生成される DisposeAsync の説明にも同じ動作が書かれる。
 
 ```csharp
+// 生成と読み込みをまとめて行い、使える状態のセッションを返す
 var save = await GameSave.OpenAsync(new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance));
+
+// 書き込みはメモリ上だけで、この時点では保存先へ何も書かれていない
 save.Profile.Update(_ => new PlayerProfile { Level = 42, Name = "Saved" });
 save.Inventory.Upsert(new InventoryItem { ItemId = "sword", Count = 1 });
+
+// コミットで初めて、全ドキュメントがまとめて保存先へ書かれる
 await save.CommitAsync();
 ```
 
@@ -192,6 +199,8 @@ M4U と harasu のセーブはこの宣言形で、対象は設定データ1つ�
 
 ```csharp
 var save = await GameSave.OpenAsync(backend);
+
+// 検証は次のコミットの直前に走り、失敗した場合は何も書かれない
 save.AddValidator(session =>
 {
     if (save.Profile.Value.Level < 0)
@@ -205,6 +214,7 @@ await save.DisposeAsync();
 ### 通知をまとめる
 
 ```csharp
+// 抑制中の変更は通知されず、範囲を抜けた時点でキーごとに1回へまとまる
 using (save.SuppressNotifications())
 {
     save.Inventory.Upsert(new InventoryItem { ItemId = "sword", Count = 2 });
@@ -218,6 +228,7 @@ using (save.SuppressNotifications())
 ### 保存先を重ねる
 
 ```csharp
+// 装飾は内側ほど先に効き、読み込み時は逆順にほどかれる
 var backend = new EncryptedSaveBackend(
     new CompressedSaveBackend(new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance)), passphrase);
 ```
@@ -227,6 +238,7 @@ var backend = new EncryptedSaveBackend(
 ### Unity での登録
 
 ```csharp
+// 登録で起動時の読み込みまで用意されるため、読み込みの呼び出しはホスト側に要らない
 builder.RegisterPlayerDataSession<GameSave>(relativeFolder: "UnityKits.SaveData");
 ```
 
