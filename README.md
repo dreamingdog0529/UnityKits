@@ -7,9 +7,9 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 
 ### Movement
 
-キャラクター移動を担うパッケージ
+バックエンド非依存のキネマティック・キャラクターモーターを担うパッケージ
 
-[MovementのREADME](Movement/README.md)
+[MovementのREADME](Packages/UnityKits.Movement/README.md)
 
 ### UnityKits.SignalRouter
 
