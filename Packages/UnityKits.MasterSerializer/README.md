@@ -1,4 +1,4 @@
-# MasterSerializer Unity
+# UnityKits MasterSerializer
 
 MasterSerializer の Unity 向け連携パッケージ。
 
@@ -8,19 +8,19 @@ Runtime では Addressables からマスタデータバイナリを読み込み�
 
 ## 入れ方
 
-先に NuGetForUnity で `MasterSerializer.Core` 0.2.0 と利用するストアのパッケージを入れる。そのあと UPM で本パッケージを追加する。
+先に NuGetForUnity で `UnityKits.MasterSerializer` 0.3.0 と利用するストアのパッケージを入れる。そのあと UPM で本パッケージを追加する。
 
 ```json
 "com.dreamingdog0529.masterserializer": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.MasterSerializer"
 ```
 
-Google Sheets を使うプロジェクトでは、`MasterSerializer.GoogleSheets` 0.2.0 を入れたうえで Scripting Define Symbols に `MASTERSERIALIZER_GOOGLE_SHEETS` を追加する。
+Google Sheets を使うプロジェクトでは、`UnityKits.MasterSerializer.GoogleSheets` 0.3.0 を入れたうえで Scripting Define Symbols に `MASTERSERIALIZER_GOOGLE_SHEETS` を追加する。
 
 ## 主な型
 
 ### Runtime
 
-名前空間は `MasterSerializer.Unity`。
+名前空間は `UnityKits.MasterSerializer.Unity`。
 
 - `MasterDataProvider<TDatabase>` — Addressables からバイナリを読み込み、構築後にハンドルを解放するローダー
 - `MasterDataRuntimeSettings` — Addressables アドレスを保持する ScriptableObject。Create メニューは `MasterSerializer/Runtime Settings`
@@ -28,7 +28,7 @@ Google Sheets を使うプロジェクトでは、`MasterSerializer.GoogleSheets
 
 ### Editor
 
-名前空間は `MasterSerializer.Unity.Editor`。
+名前空間は `UnityKits.MasterSerializer.Editor`。
 
 - `IMasterTableRegistryProvider` — ホスト側が実装するテーブルレジストリとビルダーの提供口。プロジェクト内に厳密に 1 つだけ配置する
 - `MasterDataImporter` — 同期・検証・ビルド・マニフェスト出力を担うインポーター
