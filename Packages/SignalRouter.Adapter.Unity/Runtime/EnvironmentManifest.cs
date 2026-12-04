@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using UnityEngine;
+using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
 using UnityKits.SignalRouter.Sessions;
 
@@ -59,7 +60,7 @@ namespace UnityKits.SignalRouter.Unity
                 fields.Add(new SourceFieldSchema(entry.Name, FieldTypeOf(entry.Value), Sensitivity.Standard));
             }
 
-            registry.RegisterStateSource(new StateSourceRegistration(SourceKey, new StateSourceContractDescriptor(ContractId, ImmutableArray.CreateRange(fields), agentVisible: false, recordVisible: true, maxDocumentBytes: MaxManifestDocumentBytes, version: ContractVersion), StateSourceClass.RevisionBound));
+            registry.RegisterStateSource(new StateSourceRegistration(SourceKey, new StateSourceContractDescriptor(ContractId, ImmutableArray.CreateRange(fields), agentVisible: false, recordVisible: true, maxDocumentBytes: MaxManifestDocumentBytes, contractVersion: ContractVersion), StateSourceClass.RevisionBound));
         }
 
         public static SourceDocument BuildDocument(IReadOnlyList<ManifestEntry> entries)

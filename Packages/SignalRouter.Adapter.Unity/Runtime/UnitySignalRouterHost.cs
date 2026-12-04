@@ -141,7 +141,6 @@ namespace UnityKits.SignalRouter.Unity
                 Recorder = recorder ?? NullSessionRecorder.Instance,
                 Security = effective.Security,
                 Redaction = effective.Redaction,
-                Limits = effective.Limits,
                 Logger = effective.Logger ?? NullLogger<SignalRouterKernel>.Instance,
             };
 
@@ -164,8 +163,8 @@ namespace UnityKits.SignalRouter.Unity
             ThrowIfDisposed();
             EnsureCapabilityRegistered(capability);
             var parsedNodeId = new NodeId(nodeId);
-            Kernel.Registry.RegisterNode(new NodeDescriptor(parsedNodeId, new[] { capability.Id }, role ?? NodeRole.Button, attributes: attributes));
-            _handlers[(parsedNodeId, capability.Id)] = handler;
+            Kernel.Registry.RegisterNode(new NodeDescriptor(parsedNodeId, new[] { capability.Capability }, role ?? NodeRole.Button, attributes: attributes));
+            _handlers[(parsedNodeId, capability.Capability)] = handler;
         }
 
         public void RegisterNode(string nodeId, CapabilityId capabilityId, Func<SideEffectRequest, SideEffectResult> handler, NodeRole? role = null, IReadOnlyList<NodeAttribute> attributes = null)
@@ -251,13 +250,11 @@ namespace UnityKits.SignalRouter.Unity
             var entry = new PendingInvocation { _operationId = operationId, _completion = tcs };
             if (cancellationToken.CanBeCanceled)
             {
-                entry._cancellationRegistration = cancellationToken.Register(
-                    () =>
-                    {
-                        Kernel.Cancel(operationId);
-                        tcs.TrySetCanceled(cancellationToken);
-                    }
-                );
+                entry._cancellationRegistration = cancellationToken.Register(() =>
+                {
+                    Kernel.Cancel(operationId);
+                    tcs.TrySetCanceled(cancellationToken);
+                });
             }
 
             _pendingInvocations.Add(entry);
@@ -339,7 +336,7 @@ namespace UnityKits.SignalRouter.Unity
         {
             foreach (var existing in Kernel.Registry.Capabilities)
             {
-                if (existing.Id.Equals(descriptor.Id))
+                if (existing.Capability.Equals(descriptor.Capability))
                 {
                     return;
                 }
@@ -367,13 +364,7 @@ namespace UnityKits.SignalRouter.Unity
                 fields.Add(new SourceFieldSchema(pair.Key, FieldTypeOf(pair.Value), Sensitivity.Standard));
             }
 
-            Kernel.Registry.RegisterStateSource(
-                new StateSourceRegistration(
-                    publisher._sourceId,
-                    new StateSourceContractDescriptor(publisher._sourceId, ImmutableArray.CreateRange(fields), agentVisible: true, recordVisible: true, maxDocumentBytes: DefaultStateSourceMaxBytes),
-                    StateSourceClass.RevisionBound
-                )
-            );
+            Kernel.Registry.RegisterStateSource(new StateSourceRegistration(publisher._sourceId, new StateSourceContractDescriptor(publisher._sourceId, ImmutableArray.CreateRange(fields), agentVisible: true, recordVisible: true, maxDocumentBytes: DefaultStateSourceMaxBytes), StateSourceClass.RevisionBound));
             publisher._registered = true;
         }
 

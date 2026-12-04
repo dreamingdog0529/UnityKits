@@ -1,89 +1,90 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter.AdapterSdk;
-using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Unity;
 
 namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 {
-    public sealed class SampleEffectExecutor : UnityExternalSideEffectExecutorBase
+    public sealed class SampleEffectExecutor : SideEffectExecutorBase
     {
         public const int SlowEffectFrames = 2;
 
         private sealed class PendingSetValue
         {
-            internal SideEffectPermitToken _permit;
+            internal OperationId _operationId;
             internal FieldValue _value;
         }
 
         private sealed class PendingSlow
         {
-            internal SideEffectPermitToken _permit;
+            internal OperationId _operationId;
             internal int _remainingFrames;
         }
 
-        private readonly INodeRegistry _registry;
-        private readonly NodeRef _target;
+        private readonly IRegistry _registry;
+        private readonly NodeId _target;
         private readonly SampleButtonState _button;
-        private readonly List<SideEffectPermitToken> _pendingInvoke = new List<SideEffectPermitToken>();
+        private readonly List<OperationId> _pendingInvoke = new List<OperationId>();
         private readonly List<PendingSetValue> _pendingSetValue = new List<PendingSetValue>();
-        private readonly List<SideEffectPermitToken> _pendingClose = new List<SideEffectPermitToken>();
+        private readonly List<OperationId> _pendingClose = new List<OperationId>();
         private readonly List<PendingSlow> _pendingSlow = new List<PendingSlow>();
-        private readonly List<SideEffectPermitToken> _maturedSlow = new List<SideEffectPermitToken>();
-        private readonly List<SideEffectPermitToken> _awaitingFence = new List<SideEffectPermitToken>();
+        private readonly List<OperationId> _maturedSlow = new List<OperationId>();
+        private readonly List<OperationId> _awaitingFence = new List<OperationId>();
 
-        public SampleEffectExecutor(INodeRegistry registry, NodeRef target, SampleButtonState button)
+        public SampleEffectExecutor(IRegistry registry, NodeId target, SampleButtonState button)
         {
-            this._registry = registry ?? throw new ArgumentNullException(nameof(registry));
+            _registry = registry ?? throw new ArgumentNullException(nameof(registry));
             if (target.IsDefault)
             {
                 throw new ArgumentException("The executor requires a non-default target node.", nameof(target));
             }
 
-            this._target = target;
-            this._button = button ?? throw new ArgumentNullException(nameof(button));
+            _target = target;
+            _button = button ?? throw new ArgumentNullException(nameof(button));
         }
 
-        public override SideEffectAdoption Execute(SideEffectRequest request)
+        public override SideEffectResolution Execute(SideEffectRequest request)
         {
-            var contract = request.Invocation.Capability;
-            if (contract.Equals(UiCapabilities.Invoke))
+            var capability = request.Invocation.Capability;
+            if (capability.Equals(UiCapabilities.Invoke))
             {
-                _pendingInvoke.Add(request.Permit);
-                return SideEffectAdoption.Adopted;
+                _pendingInvoke.Add(request.OperationId);
+                return SideEffectResolution.Accepted();
             }
 
-            if (contract.Equals(UiCapabilities.SetValue))
+            if (capability.Equals(UiCapabilities.SetValue))
             {
                 if (!UiCapabilities.TryGetSetValue(request.Payload, out var value))
                 {
-                    return SideEffectAdoption.Refused(new OutcomeReason("MissingValueArgument"));
+                    return SideEffectResolution.Rejected(new OutcomeReason("MissingValueArgument"));
                 }
 
-                _pendingSetValue.Add(new PendingSetValue { _permit = request.Permit, _value = value });
-                return SideEffectAdoption.Adopted;
+                _pendingSetValue.Add(new PendingSetValue { _operationId = request.OperationId, _value = value });
+                return SideEffectResolution.Accepted();
             }
 
-            if (contract.Equals(UiCapabilities.Close))
+            if (capability.Equals(UiCapabilities.Close))
             {
-                _pendingClose.Add(request.Permit);
-                return SideEffectAdoption.Adopted;
+                _pendingClose.Add(request.OperationId);
+                return SideEffectResolution.Accepted();
             }
 
-            if (contract.Equals(SampleWorld.SlowInvoke))
+            if (capability.Equals(SampleWorld.SlowInvoke))
             {
-                _pendingSlow.Add(new PendingSlow { _permit = request.Permit, _remainingFrames = SlowEffectFrames });
-                return SideEffectAdoption.Adopted;
+                _pendingSlow.Add(new PendingSlow { _operationId = request.OperationId, _remainingFrames = SlowEffectFrames });
+                return SideEffectResolution.Accepted();
             }
 
-            return SideEffectAdoption.Refused(new OutcomeReason("UnsupportedCapability"));
+            return SideEffectResolution.Rejected(new OutcomeReason("UnsupportedCapability"));
         }
 
-        public override void RequestCancel(SideEffectPermitToken permit)
+        public override void RequestCancel(OperationId operationId)
         {
-            if (RemoveToken(_pendingInvoke, permit) || RemoveSetValue(permit) || RemoveToken(_pendingClose, permit) || RemoveSlow(permit))
+            if (RemoveOperation(_pendingInvoke, operationId) || RemoveSetValue(operationId) || RemoveOperation(_pendingClose, operationId) || RemoveSlow(operationId))
             {
-                ReportCancelled(permit, CancellationPhase.DuringEffect, "Honored");
+                ReportCancelled(operationId, CancellationPhase.DuringEffect, "Honored");
             }
         }
 
@@ -99,7 +100,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
                 }
 
                 _pendingSlow.RemoveAt(i);
-                _maturedSlow.Add(effect._permit);
+                _maturedSlow.Add(effect._operationId);
             }
         }
 
@@ -107,12 +108,12 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
         {
             if (phase == FramePhase.Update)
             {
-                foreach (var permit in _pendingInvoke)
+                foreach (var operationId in _pendingInvoke)
                 {
                     _button.InvokeCount++;
                     _button.Label = "invoked-" + _button.InvokeCount;
                     PublishLabel();
-                    ReportSucceeded(permit, UiCapabilities.AppliedProfile, CompletionEvidenceKind.Applied);
+                    ReportSucceeded(operationId, UiCapabilities.AppliedProfile, CompletionEvidenceKind.Applied);
                 }
 
                 _pendingInvoke.Clear();
@@ -121,28 +122,28 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
                 {
                     _button.Label = pending._value.Kind == FieldValueKind.String ? pending._value.AsString : pending._value.ToString();
                     PublishLabel();
-                    ReportSucceeded(pending._permit, UiCapabilities.AppliedProfile, CompletionEvidenceKind.Applied);
+                    ReportSucceeded(pending._operationId, UiCapabilities.AppliedProfile, CompletionEvidenceKind.Applied);
                 }
 
                 _pendingSetValue.Clear();
 
-                foreach (var permit in _pendingClose)
+                foreach (var operationId in _pendingClose)
                 {
                     _button.Closed = true;
                     _registry.UpdateAttributes(_target, ImmutableArray.CreateRange(new[] { new NodeAttribute("closed", FieldValue.Of(true), Sensitivity.Standard) }), observer: null);
                     _registry.SetCapabilityAvailability(_target, UiCapabilities.Invoke, false, observer: null);
                     _registry.SetCapabilityAvailability(_target, UiCapabilities.SetValue, false, observer: null);
-                    ReportSucceeded(permit, UiCapabilities.AppliedProfile, CompletionEvidenceKind.Applied);
+                    ReportSucceeded(operationId, UiCapabilities.AppliedProfile, CompletionEvidenceKind.Applied);
                 }
 
                 _pendingClose.Clear();
 
-                foreach (var permit in _maturedSlow)
+                foreach (var operationId in _maturedSlow)
                 {
                     _button.InvokeCount++;
                     _button.Label = "slow-invoked-" + _button.InvokeCount;
                     PublishLabel();
-                    _awaitingFence.Add(permit);
+                    _awaitingFence.Add(operationId);
                 }
 
                 _maturedSlow.Clear();
@@ -151,9 +152,9 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 
             if (phase == FramePhase.LateUpdate)
             {
-                foreach (var permit in _awaitingFence)
+                foreach (var operationId in _awaitingFence)
                 {
-                    ReportSucceeded(permit, UiCapabilities.FrameCommittedProfile, CompletionEvidenceKind.FrameCommitted);
+                    ReportSucceeded(operationId, UiCapabilities.FrameCommittedProfile, CompletionEvidenceKind.FrameCommitted);
                 }
 
                 _awaitingFence.Clear();
@@ -176,13 +177,13 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             _registry.UpdateAttributes(_target, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of(_button.Label), Sensitivity.Standard) }), observer: null);
         }
 
-        private static bool RemoveToken(List<SideEffectPermitToken> tokens, SideEffectPermitToken permit)
+        private static bool RemoveOperation(List<OperationId> operations, OperationId operationId)
         {
-            for (var i = 0; i < tokens.Count; i++)
+            for (var i = 0; i < operations.Count; i++)
             {
-                if (tokens[i].Equals(permit))
+                if (operations[i].Equals(operationId))
                 {
-                    tokens.RemoveAt(i);
+                    operations.RemoveAt(i);
                     return true;
                 }
             }
@@ -190,11 +191,11 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             return false;
         }
 
-        private bool RemoveSetValue(SideEffectPermitToken permit)
+        private bool RemoveSetValue(OperationId operationId)
         {
             for (var i = 0; i < _pendingSetValue.Count; i++)
             {
-                if (_pendingSetValue[i]._permit.Equals(permit))
+                if (_pendingSetValue[i]._operationId.Equals(operationId))
                 {
                     _pendingSetValue.RemoveAt(i);
                     return true;
@@ -204,11 +205,11 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             return false;
         }
 
-        private bool RemoveSlow(SideEffectPermitToken permit)
+        private bool RemoveSlow(OperationId operationId)
         {
             for (var i = 0; i < _pendingSlow.Count; i++)
             {
-                if (_pendingSlow[i]._permit.Equals(permit))
+                if (_pendingSlow[i]._operationId.Equals(operationId))
                 {
                     _pendingSlow.RemoveAt(i);
                     return true;

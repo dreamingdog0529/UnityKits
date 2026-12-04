@@ -700,7 +700,7 @@ namespace UnityKits.SignalRouter.Unity
         {
             foreach (var existing in registry.Capabilities)
             {
-                if (existing.Id.Equals(descriptor.Id))
+                if (existing.Capability.Equals(descriptor.Capability))
                 {
                     return;
                 }

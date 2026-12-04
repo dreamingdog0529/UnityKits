@@ -1,7 +1,8 @@
 using System.Text.Json;
 using NUnit.Framework;
-using UnityKits.SignalRouter.AdapterSdk;
-using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Unity;
 
 namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 {
@@ -22,7 +23,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             }
             finally
             {
-                world.Host.TearDown();
+                world.TearDown();
             }
         }
 
@@ -46,7 +47,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             }
             finally
             {
-                world.Host.TearDown();
+                world.TearDown();
             }
         }
 
@@ -56,7 +57,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             var world = SampleWorldInstance.Create();
             try
             {
-                world.Ingress.SimulateManagedClick(new RequestId("sample-click-1"), observer: null, SampleWorld.Human, Provenance.HumanDirected);
+                world.Ingress.SimulateManagedClick(new OperationId("sample-click-1"), observer: null, SampleWorld.Human, Provenance.HumanDirected);
                 DriveFrames(world, 2);
 
                 Assert.That(world.Button.InvokeCount, Is.EqualTo(1));
@@ -64,7 +65,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             }
             finally
             {
-                world.Host.TearDown();
+                world.TearDown();
             }
         }
 
@@ -82,27 +83,27 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             }
             finally
             {
-                world.Host.TearDown();
+                world.TearDown();
             }
         }
 
-        private static void Submit(SampleWorldInstance world, CapabilityRef capability, InvocationPayload payload, string requestId)
+        private static void Submit(SampleWorldInstance world, CapabilityId capability, InvocationPayload payload, string operationId)
         {
-            world.Host.Runtime.Ingress.Submit(new IntentSubmission(new RequestId(requestId), capability, TargetReference.ForKey(SampleWorld.ButtonKey), payload, new IdentityEnvelope(SampleWorld.Agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()), observer: null));
+            world.Kernel.Submit(new InvocationRequest(capability, TargetReference.ForKey(SampleWorld.ButtonKey), payload, new InvocationContext(SampleWorld.Agent, InvocationContext.DefaultOrigin, Provenance.Automation, Causality.Root()), new OperationId(operationId), observer: null));
         }
 
         private static void DriveFrames(SampleWorldInstance world, int frames)
         {
             for (var i = 0; i < frames; i++)
             {
-                world.Host.AdvanceHost.DriveFrame();
+                world.AdvanceHost.DriveFrame();
             }
         }
 
-        private static void AssertTerminalSucceeded(SampleWorldInstance world, string requestId, Principal observer = null)
+        private static void AssertTerminalSucceeded(SampleWorldInstance world, string operationId, Principal principal = null)
         {
-            var answer = world.Host.Runtime.Queries.Query(new RequestId(requestId), observer ?? SampleWorld.Agent);
-            Assert.That(answer, Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)), "request " + requestId + " must reach Terminal(Succeeded); observed " + answer);
+            var answer = world.Kernel.GetOperation(new OperationId(operationId), principal ?? SampleWorld.Agent);
+            Assert.That(answer, Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)), "request " + operationId + " must reach Terminal(Succeeded); observed " + answer);
         }
     }
 }

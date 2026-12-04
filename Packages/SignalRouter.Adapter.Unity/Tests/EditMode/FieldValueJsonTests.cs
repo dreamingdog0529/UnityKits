@@ -1,6 +1,7 @@
 using System.Text.Json;
 using NUnit.Framework;
-using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Unity;
 
 namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 {

@@ -28,27 +28,11 @@ namespace UnityKits.SignalRouter.Unity
 
         public const string SetValueBooleanArgumentName = "value-boolean";
 
-        public static CapabilityDescriptor InvokeDescriptor() => new CapabilityDescriptor(Invoke, ArgumentSchema.Empty, completionProfile: AppliedProfile, completionProfileVersion: ContractVersion10);
+        public static CapabilityDescriptor InvokeDescriptor() => new CapabilityDescriptor(Invoke, ArgumentSchema.Empty, completionProfile: AppliedProfile, version: ContractVersion10);
 
-        public static CapabilityDescriptor CloseDescriptor() => new CapabilityDescriptor(Close, ArgumentSchema.Empty, completionProfile: AppliedProfile, completionProfileVersion: ContractVersion10);
+        public static CapabilityDescriptor CloseDescriptor() => new CapabilityDescriptor(Close, ArgumentSchema.Empty, completionProfile: AppliedProfile, version: ContractVersion10);
 
-        public static CapabilityDescriptor SetValueDescriptor() =>
-            new CapabilityDescriptor(
-                SetValue,
-                new ArgumentSchema(
-                    ImmutableArray.CreateRange(
-                        new[]
-                        {
-                            new ArgumentField(SetValueStringArgumentName, FieldType.String, required: false, Sensitivity.Standard),
-                            new ArgumentField(SetValueIntegerArgumentName, FieldType.Integer, required: false, Sensitivity.Standard),
-                            new ArgumentField(SetValueFloatArgumentName, FieldType.Float, required: false, Sensitivity.Standard),
-                            new ArgumentField(SetValueBooleanArgumentName, FieldType.Boolean, required: false, Sensitivity.Standard),
-                        }
-                    )
-                ),
-                completionProfile: AppliedProfile,
-                completionProfileVersion: ContractVersion10
-            );
+        public static CapabilityDescriptor SetValueDescriptor() => new CapabilityDescriptor(SetValue, new ArgumentSchema(ImmutableArray.CreateRange(new[] { new ArgumentField(SetValueStringArgumentName, FieldType.String, required: false, Sensitivity.Standard), new ArgumentField(SetValueIntegerArgumentName, FieldType.Integer, required: false, Sensitivity.Standard), new ArgumentField(SetValueFloatArgumentName, FieldType.Float, required: false, Sensitivity.Standard), new ArgumentField(SetValueBooleanArgumentName, FieldType.Boolean, required: false, Sensitivity.Standard) })), completionProfile: AppliedProfile, version: ContractVersion10);
 
         public static InvocationPayload SetValuePayload(FieldValue value)
         {
@@ -79,11 +63,7 @@ namespace UnityKits.SignalRouter.Unity
 
         public static bool TryGetSetValue(InvocationPayload payload, out FieldValue value)
         {
-            return payload.TryGetValue(SetValueStringArgumentName, out value)
-                || payload.TryGetValue(SetValueIntegerArgumentName, out value)
-                || payload.TryGetValue(SetValueFloatArgumentName, out value)
-                || payload.TryGetValue(SetValueBooleanArgumentName, out value)
-                || payload.TryGetValue(SetValueArgumentName, out value);
+            return payload.TryGetValue(SetValueStringArgumentName, out value) || payload.TryGetValue(SetValueIntegerArgumentName, out value) || payload.TryGetValue(SetValueFloatArgumentName, out value) || payload.TryGetValue(SetValueBooleanArgumentName, out value) || payload.TryGetValue(SetValueArgumentName, out value);
         }
     }
 }

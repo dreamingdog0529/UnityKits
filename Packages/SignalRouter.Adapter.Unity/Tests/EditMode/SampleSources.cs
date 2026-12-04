@@ -1,34 +1,35 @@
 using System;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter.AdapterSdk;
-using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Unity;
 
 namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 {
-    public sealed class SampleNodeSource : UnityNodeSourceBase
+    public sealed class SampleNodeSource : NodeSourceBase
     {
         private readonly SampleButtonState _button;
-        private NodeRef _buttonNode;
+        private NodeId _buttonNode;
 
         public SampleNodeSource(SampleButtonState button)
         {
-            this._button = button ?? throw new ArgumentNullException(nameof(button));
+            _button = button ?? throw new ArgumentNullException(nameof(button));
         }
 
-        public NodeRef ButtonNode => _buttonNode.IsDefault ? throw new InvalidOperationException("The node source is not attached.") : _buttonNode;
+        public NodeId ButtonNode => _buttonNode.IsDefault ? throw new InvalidOperationException("The node source is not attached.") : _buttonNode;
 
-        protected override void RegisterBootstrap(IBootstrapRegistry bootstrap)
+        protected override void OnAttached(IRegistry registry)
         {
-            bootstrap.RegisterCapability(UiCapabilities.InvokeDescriptor());
-            bootstrap.RegisterCapability(UiCapabilities.SetValueDescriptor());
-            bootstrap.RegisterCapability(UiCapabilities.CloseDescriptor());
-            bootstrap.RegisterCapability(new CapabilityDescriptor(SampleWorld.SlowInvoke, ArgumentSchema.Empty, precondition: null, UiCapabilities.FrameCommittedProfile, postcondition: null));
+            registry.RegisterCapability(UiCapabilities.InvokeDescriptor());
+            registry.RegisterCapability(UiCapabilities.SetValueDescriptor());
+            registry.RegisterCapability(UiCapabilities.CloseDescriptor());
+            registry.RegisterCapability(new CapabilityDescriptor(SampleWorld.SlowInvoke, ArgumentSchema.Empty, precondition: null, UiCapabilities.FrameCommittedProfile, postcondition: null));
 
-            _buttonNode = bootstrap.RegisterNode(new NodeRegistration(SampleWorld.ButtonKey, NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of(_button.Label), Sensitivity.Standard), new NodeAttribute("closed", FieldValue.Of(false), Sensitivity.Standard) }), ImmutableArray.CreateRange(new[] { new CapabilityDeclaration(UiCapabilities.Invoke, initiallyAvailable: true), new CapabilityDeclaration(UiCapabilities.SetValue, initiallyAvailable: true), new CapabilityDeclaration(UiCapabilities.Close, initiallyAvailable: true), new CapabilityDeclaration(SampleWorld.SlowInvoke, initiallyAvailable: true) }), new ExposurePolicy(ImmutableArray.CreateRange(new[] { SampleWorld.AgentDomain, SampleWorld.HumanDomain, SampleWorld.RecordDomain }))));
+            _buttonNode = registry.RegisterNode(new NodeRegistration(SampleWorld.ButtonKey, NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of(_button.Label), Sensitivity.Standard), new NodeAttribute("closed", FieldValue.Of(false), Sensitivity.Standard) }), ImmutableArray.CreateRange(new[] { new CapabilityDeclaration(UiCapabilities.Invoke, initiallyAvailable: true), new CapabilityDeclaration(UiCapabilities.SetValue, initiallyAvailable: true), new CapabilityDeclaration(UiCapabilities.Close, initiallyAvailable: true), new CapabilityDeclaration(SampleWorld.SlowInvoke, initiallyAvailable: true) }), new ExposurePolicy(ImmutableArray.CreateRange(new[] { SampleWorld.AgentDomain, SampleWorld.HumanDomain, SampleWorld.RecordDomain }))));
 
-            bootstrap.RegisterStateSource(new StateSourceRegistration(SampleWorld.CounterSource, new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("sample-counter"), UiCapabilities.ContractVersion10), ImmutableArray.CreateRange(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.RevisionBound));
+            registry.RegisterStateSource(new StateSourceRegistration(SampleWorld.CounterSource, new StateSourceContractDescriptor("sample-counter", ImmutableArray.CreateRange(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.RevisionBound));
 
-            bootstrap.RegisterViewContract(new ViewContractDescriptor(SampleWorld.RecordView, ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
+            registry.RegisterViewContract(new ViewContractDescriptor(SampleWorld.RecordView, ViewFamily.Record, ViewContractDescriptor.RootScope, maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
         }
 
         public override void Detach()
@@ -38,21 +39,29 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
         }
     }
 
-    public sealed class SampleIngress : UnityIngressSourceBase
+    public sealed class SampleInvocationSource : IInvocationSource
     {
-        public void SimulateManagedClick(RequestId request, ISubmissionObserver observer, Principal principal, Provenance provenance)
+        private SignalRouterKernel _kernel;
+
+        private SignalRouterKernel Kernel => _kernel ?? throw new InvalidOperationException("The invocation source is not attached.");
+
+        public void Attach(SignalRouterKernel kernel) => _kernel = kernel ?? throw new ArgumentNullException(nameof(kernel));
+
+        public void Detach() => _kernel = null;
+
+        public void SimulateManagedClick(OperationId operationId, ISubmissionObserver observer, Principal principal, Provenance provenance)
         {
-            Submit(new IntentSubmission(request, UiCapabilities.Invoke, TargetReference.ForKey(SampleWorld.ButtonKey), InvocationPayload.Empty, new IdentityEnvelope(principal, IngressPath.PhysicalInput, provenance, Causality.Root()), observer));
+            Kernel.Submit(new InvocationRequest(UiCapabilities.Invoke, TargetReference.ForKey(SampleWorld.ButtonKey), InvocationPayload.Empty, new InvocationContext(principal, "physical-input", provenance, Causality.Root()), operationId, observer));
         }
 
         public void SimulateExternalMutation()
         {
-            ReportObservedExternal(new ObservedExternalReport(SampleWorld.ObservedInputClass, node: null, authorKey: null));
+            Kernel.ReportObservedExternal(new ObservedExternalReport(SampleWorld.ObservedInputClass, node: null, authorKey: null));
         }
 
         public PublicationAnswer Publish(SourceDocument document)
         {
-            return Publish(new SourcePublication(SampleWorld.CounterSource, document, EventCausation.None));
+            return Kernel.PublishSourceDocument(new SourcePublication(SampleWorld.CounterSource, document, EventCausation.None));
         }
     }
 }

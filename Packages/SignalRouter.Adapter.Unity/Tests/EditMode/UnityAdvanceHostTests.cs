@@ -1,5 +1,6 @@
 using NUnit.Framework;
-using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Unity;
 
 namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 {

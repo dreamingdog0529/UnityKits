@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Immutable;
-using System.IO;
-using UnityKits.SignalRouter.AdapterSdk;
-using UnityKits.SignalRouter.Codec.Recording;
-using UnityKits.SignalRouter.Contracts;
-using UnityKits.SignalRouter.Kernel;
-using UnityKits.SignalRouter.Replay;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Sessions;
+using UnityKits.SignalRouter.Sessions.Comparison;
+using UnityKits.SignalRouter.Sessions.Replay;
 using UnityKits.SignalRouter.Tck;
+using UnityKits.SignalRouter.Unity;
 
 namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 {
@@ -14,9 +14,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
     {
         public ITckHarness Create()
         {
-            var root = Path.Combine(Path.GetTempPath(), "signalrouter-adapter-unity", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(root);
-            return new UnityTckHarness(SampleWorldInstance.Create(store: new FileArtifactStore(root)));
+            return new UnityTckHarness(SampleWorldInstance.Create());
         }
     }
 
@@ -26,10 +24,10 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 
         public UnityTckHarness(SampleWorldInstance world)
         {
-            this._world = world ?? throw new ArgumentNullException(nameof(world));
+            _world = world ?? throw new ArgumentNullException(nameof(world));
         }
 
-        public KernelRuntime Runtime => _world.Host.Runtime;
+        public SignalRouterKernel Kernel => _world.Kernel;
 
         public AdapterDescriptor Descriptor => SampleWorld.Descriptor;
 
@@ -37,25 +35,25 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 
         public Principal HumanPrincipal => SampleWorld.Human;
 
-        public SecurityDomainId AgentDomain => SampleWorld.AgentDomain;
+        public string AgentDomain => SampleWorld.AgentDomain;
 
-        public AuthorKey VisibleTargetKey => SampleWorld.ButtonKey;
+        public string VisibleTargetKey => SampleWorld.ButtonKey;
 
-        public CapabilityRef MutatingCapability => UiCapabilities.Invoke;
+        public CapabilityId MutatingCapability => UiCapabilities.Invoke;
 
-        public CapabilityRef SlowCapability => SampleWorld.SlowInvoke;
+        public CapabilityId SlowCapability => SampleWorld.SlowInvoke;
 
-        public StateSourceKey RevisionBoundSource => SampleWorld.CounterSource;
+        public string RevisionBoundSource => SampleWorld.CounterSource;
 
-        public RecordedPredicateRef CountAtLeastOne => SampleWorld.CountAtLeastOne;
+        public RecordedPredicateDescriptor CountAtLeastOne => SampleWorld.CountAtLeastOne;
 
-        public RecordedPredicateRef CountAtLeastTwo => SampleWorld.CountAtLeastTwo;
+        public RecordedPredicateDescriptor CountAtLeastTwo => SampleWorld.CountAtLeastTwo;
 
-        public LogicalTime LogicalNow => _world.Host.AdvanceHost.LogicalNow;
+        public LogicalTime LogicalNow => _world.AdvanceHost.LogicalNow;
 
-        public void SimulateManagedInput(RequestId request, ISubmissionObserver observer, bool asHuman)
+        public void SimulateManagedInput(OperationId operationId, ISubmissionObserver observer, bool asHuman)
         {
-            _world.Ingress.SimulateManagedClick(request, observer, asHuman ? SampleWorld.Human : SampleWorld.Agent, asHuman ? Provenance.HumanDirected : Provenance.Automation);
+            _world.Ingress.SimulateManagedClick(operationId, observer, asHuman ? SampleWorld.Human : SampleWorld.Agent, asHuman ? Provenance.HumanDirected : Provenance.Automation);
         }
 
         public void SimulateExternalMutation() => _world.Ingress.SimulateExternalMutation();
@@ -79,7 +77,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 
             for (var i = 0; i < frames; i++)
             {
-                _world.Host.AdvanceHost.DriveFrame();
+                _world.AdvanceHost.DriveFrame();
             }
 
             return frames;
@@ -89,7 +87,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 
         public byte[] RedactionKey => SampleWorld.RedactionKey;
 
-        public PredicateDefinition DefinitionOf(RecordedPredicateRef predicate)
+        public PredicateDefinition DefinitionOf(RecordedPredicateDescriptor predicate)
         {
             if (predicate.Equals(SampleWorld.CountAtLeastOne))
             {
@@ -104,28 +102,28 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             throw new ArgumentException("Not a registered sample predicate: " + predicate, nameof(predicate));
         }
 
-        public byte[] ReadArtifact(OperationId recording) => _world.Host.ArtifactStore.ReadAll(recording.Value, 8L * 1024 * 1024);
+        public byte[] ReadSession(OperationId recording) => _world.SessionStore.ReadAll(recording.Value, 8L * 1024 * 1024);
 
         public IReplayEnvironmentFactory ReplayEnvironments { get; } = new UnityReplayEnvironmentFactory();
 
-        public void TearDown() => _world.Host.TearDown();
+        public void TearDown() => _world.TearDown();
     }
 
     public sealed class UnityReplayEnvironmentFactory : IReplayEnvironmentFactory
     {
-        public IReplayEnvironment Create(EvidenceCut opened, IEvidenceCoordinator evidence)
+        public IReplayEnvironment Create(EvidenceCheckpoint opened, ISessionRecorder recorder)
         {
             if (opened == null)
             {
                 throw new ArgumentNullException(nameof(opened));
             }
 
-            if (evidence == null)
+            if (recorder == null)
             {
-                throw new ArgumentNullException(nameof(evidence));
+                throw new ArgumentNullException(nameof(recorder));
             }
 
-            return new UnityReplayEnvironment(SampleWorldInstance.Create(evidence));
+            return new UnityReplayEnvironment(SampleWorldInstance.Create(recorder: recorder));
         }
 
         private sealed class UnityReplayEnvironment : IReplayEnvironment
@@ -134,23 +132,23 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 
             internal UnityReplayEnvironment(SampleWorldInstance world)
             {
-                this._world = world;
+                _world = world;
             }
 
-            public KernelRuntime Runtime => _world.Host.Runtime;
+            public SignalRouterKernel Kernel => _world.Kernel;
 
             public bool Advance()
             {
-                _world.Host.AdvanceHost.DriveFrame();
-                return _world.Host.AdvanceHost.LastFrameHadWork;
+                _world.AdvanceHost.DriveFrame();
+                return _world.AdvanceHost.LastFrameHadWork;
             }
 
             public void AdvanceAdmissionOnly()
             {
-                _world.Host.Runtime.Advance(new AdvanceBudget(1, long.MaxValue, _world.Host.AdvanceHost.LogicalNow, FramePhase.Update));
+                _world.Kernel.Advance(new AdvanceBudget(1, long.MaxValue, _world.AdvanceHost.LogicalNow, FramePhase.Update));
             }
 
-            public void Dispose() => _world.Host.TearDown();
+            public void Dispose() => _world.TearDown();
         }
     }
 }

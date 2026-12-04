@@ -1,7 +1,8 @@
 using System;
 using NUnit.Framework;
-using UnityKits.SignalRouter.AdapterSdk;
-using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Unity;
 
 namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 {
@@ -11,9 +12,9 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
         {
             internal OutcomeReason? _rejected;
 
-            public void OnAccepted(RequestId request) { }
+            public void OnAccepted(OperationId operationId) { }
 
-            public void OnRejected(RequestId request, OutcomeReason reason) => _rejected = reason;
+            public void OnRejected(OperationId operationId, OutcomeReason reason) => _rejected = reason;
         }
 
         private CatalogSampleWorldInstance _world;
@@ -27,7 +28,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
         [TearDown]
         public void TearDown()
         {
-            _world.Host.TearDown();
+            _world.TearDown();
         }
 
         [Test]
@@ -109,16 +110,16 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             Assert.AreEqual(0, _world.ButtonState.InvokeCount);
         }
 
-        private QueryAnswer SubmitAndDrive(string requestId, CapabilityRef capability, string targetId, InvocationPayload payload, out SubmissionObserver observer)
+        private QueryAnswer SubmitAndDrive(string operationId, CapabilityId capability, string targetId, InvocationPayload payload, out SubmissionObserver observer)
         {
             observer = new SubmissionObserver();
-            var id = new RequestId(requestId);
-            _world.Runtime.Ingress.Submit(new IntentSubmission(id, capability, TargetReference.ForKey(new AuthorKey(targetId)), payload, new IdentityEnvelope(SampleWorld.Agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()), observer));
+            var id = new OperationId(operationId);
+            _world.Kernel.Submit(new InvocationRequest(capability, TargetReference.ForKey(targetId), payload, new InvocationContext(SampleWorld.Agent, InvocationContext.DefaultOrigin, Provenance.Automation, Causality.Root()), id, observer));
 
             for (var frame = 0; frame < 240; frame++)
             {
-                _world.Host.AdvanceHost.DriveFrame();
-                var answer = _world.Runtime.Queries.Query(id, SampleWorld.Agent);
+                _world.AdvanceHost.DriveFrame();
+                var answer = _world.Kernel.GetOperation(id, SampleWorld.Agent);
                 if (answer.Kind == QueryAnswerKind.Terminal)
                 {
                     return answer;

@@ -1,9 +1,10 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using NUnit.Framework;
-using UnityKits.SignalRouter.Codec.Recording;
-using UnityKits.SignalRouter.Contracts;
-using UnityKits.SignalRouter.Kernel;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Sessions;
+using UnityKits.SignalRouter.Unity;
 
 namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 {
@@ -24,10 +25,10 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             public void OnFailed(OperationId recording, string reasonCode) => _failureCode = reasonCode;
         }
 
-        private static readonly ArtifactReadLimits _limits = new ArtifactReadLimits(maxArtifactBytes: 8L * 1024 * 1024, maxRecordCount: 4096, maxRecordBytes: 1024 * 1024, maxBlobBytes: 1024 * 1024, maxStringLength: 64 * 1024);
+        private static readonly SessionReadLimits _limits = new SessionReadLimits(maxSessionBytes: 8L * 1024 * 1024, maxRecordCount: 4096, maxRecordBytes: 1024 * 1024, maxBlobBytes: 1024 * 1024, maxStringLength: 64 * 1024);
 
         private string _storeDir;
-        private FileArtifactStore _store;
+        private FileSessionStore _store;
         private CatalogSampleWorldInstance _world;
 
         [SetUp]
@@ -35,13 +36,13 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
         {
             _storeDir = Path.Combine(Path.GetTempPath(), "sr-manifest-" + System.Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_storeDir);
-            _store = new FileArtifactStore(_storeDir);
+            _store = new FileSessionStore(_storeDir);
         }
 
         [TearDown]
         public void TearDown()
         {
-            _world?.Host.TearDown();
+            _world?.TearDown();
             if (Directory.Exists(_storeDir))
             {
                 Directory.Delete(_storeDir, recursive: true);
@@ -93,25 +94,25 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
             _world = CatalogSampleWorldInstance.Create(store: _store, manifest: manifest);
             for (var frame = 0; frame < 120; frame++)
             {
-                _world.Host.AdvanceHost.DriveFrame();
-                if (!_world.Host.AdvanceHost.LastFrameHadWork)
+                _world.AdvanceHost.DriveFrame();
+                if (!_world.AdvanceHost.LastFrameHadWork)
                 {
                     break;
                 }
             }
-            var profile = SampleWorld.RecordingProfile();
+
             var observer = new RecordingObserver();
-            var recording = _world.Runtime.Recording.OpenRecording(new RecordingOpenRequest(profile.Reference, profile.RecordView, profile.Scope, profile.RedactionPolicy, System.Collections.Immutable.ImmutableArray.CreateRange(new[] { SampleWorld.CountAtLeastOne, SampleWorld.CountAtLeastTwo })), observer);
+            var recording = _world.Kernel.Recording.Start(new RecordingOpenRequest("sample-strict", SampleWorld.RecordView, ViewContractDescriptor.RootScope, SampleWorld.RedactionPolicy, ImmutableArray.CreateRange(new[] { SampleWorld.CountAtLeastOne, SampleWorld.CountAtLeastTwo })), observer);
             DriveUntil(() => observer._opened || observer._failureCode != null);
             Assert.IsTrue(observer._opened, observer._failureCode);
 
             var closer = new RecordingObserver();
-            _world.Runtime.Recording.CloseRecording(recording, closer);
+            _world.Kernel.Recording.Stop(recording, closer);
             DriveUntil(() => closer._closed || closer._failureCode != null);
             Assert.IsTrue(closer._closed, closer._failureCode);
 
             var artifact = _store.ReadAll(recording.Value, 64L * 1024 * 1024);
-            _world.Host.TearDown();
+            _world.TearDown();
             _world = null;
             return artifact;
         }
@@ -120,7 +121,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
         {
             for (var frame = 0; frame < 600 && !done(); frame++)
             {
-                _world.Host.AdvanceHost.DriveFrame();
+                _world.AdvanceHost.DriveFrame();
             }
 
             Assert.IsTrue(done(), "The recording operation did not settle within the frame budget.");

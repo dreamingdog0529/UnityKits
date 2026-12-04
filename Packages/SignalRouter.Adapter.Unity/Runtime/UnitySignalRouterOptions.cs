@@ -31,8 +31,6 @@ namespace UnityKits.SignalRouter.Unity
 
         public ISessionRecorder Recorder { get; set; }
 
-        public KernelLimits Limits { get; set; }
-
         public ILogger<SignalRouterKernel> Logger { get; set; }
     }
 }

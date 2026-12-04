@@ -8,22 +8,23 @@
     "includePlatforms": [
         "Editor"
     ],
-    "name": "UnityKits.SignalRouter.Adapter.Unity.Tests",
+    "name": "UnityKits.SignalRouter.Unity.Tests",
     "noEngineReferences": false,
     "overrideReferences": true,
     "precompiledReferences": [
         "nunit.framework.dll",
-        "UnityKits.SignalRouter.Core.dll",
-        "UnityKits.SignalRouter.Recording.dll",
-        "UnityKits.SignalRouter.Replay.dll",
+        "UnityKits.SignalRouter.dll",
+        "UnityKits.SignalRouter.Sessions.dll",
         "UnityKits.SignalRouter.Tck.dll",
+        "System.Collections.Immutable.dll",
         "System.Text.Json.dll",
         "System.Text.Encodings.Web.dll",
         "System.Runtime.CompilerServices.Unsafe.dll",
-        "Microsoft.Bcl.AsyncInterfaces.dll"
+        "Microsoft.Bcl.AsyncInterfaces.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
     ],
     "references": [
-        "UnityKits.SignalRouter.Adapter.Unity",
+        "UnityKits.SignalRouter.Unity",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

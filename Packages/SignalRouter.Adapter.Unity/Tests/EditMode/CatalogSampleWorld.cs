@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
-using UnityKits.SignalRouter.AdapterSdk;
-using UnityKits.SignalRouter.Codec.Recording;
-using UnityKits.SignalRouter.Contracts;
-using UnityKits.SignalRouter.Kernel;
-using UnityKits.SignalRouter.Replay;
+using System.Threading;
+using Microsoft.Extensions.Logging.Abstractions;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Sessions;
+using UnityKits.SignalRouter.Sessions.Recording;
+using UnityKits.SignalRouter.Unity;
 
 namespace UnityKits.SignalRouter.Adapter.Unity.Tests
 {
@@ -17,7 +18,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
         public SampleButtonControl(SampleButtonState state)
             : base("sample-button")
         {
-            this._state = state ?? throw new ArgumentNullException(nameof(state));
+            _state = state ?? throw new ArgumentNullException(nameof(state));
         }
 
         public override ControlDescriptor Describe() => new ControlDescriptor("sample-button", ControlKind.Button, ControlOperations.Invoke | ControlOperations.SetValue | ControlOperations.Close, interactable: !_state.Closed, value: FieldValue.Of(_state.Label), label: "Sample button", valueFormat: new ValueFormat(new[] { FieldValueKind.String }, Array.Empty<NamedField>(), new[] { FieldValue.Of("renamed") }));
@@ -78,20 +79,20 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
         private readonly IReadOnlyList<ManifestEntry> _manifest;
 
         public SampleCatalog(IReadOnlyList<ManifestEntry> manifest)
-            : base(ImmutableArray.CreateRange(new[] { SampleWorld.AgentDomain, SampleWorld.HumanDomain, SampleWorld.RecordDomain }))
+            : base(new[] { SampleWorld.AgentDomain, SampleWorld.HumanDomain, SampleWorld.RecordDomain })
         {
-            this._manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
+            _manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
         }
 
-        protected override void RegisterAdditionalBootstrap(IBootstrapRegistry bootstrap)
+        protected override void RegisterAdditional(IRegistry registry)
         {
-            bootstrap.RegisterStateSource(new StateSourceRegistration(SampleWorld.CounterSource, new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("sample-counter"), UiCapabilities.ContractVersion10), ImmutableArray.CreateRange(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.RevisionBound));
+            registry.RegisterStateSource(new StateSourceRegistration(SampleWorld.CounterSource, new StateSourceContractDescriptor("sample-counter", ImmutableArray.CreateRange(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 4096), StateSourceClass.RevisionBound));
 
-            bootstrap.RegisterViewContract(new ViewContractDescriptor(SampleWorld.RecordView, ViewFamily.Record, "root", maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
+            registry.RegisterViewContract(new ViewContractDescriptor(SampleWorld.RecordView, ViewFamily.Record, ViewContractDescriptor.RootScope, maxNodes: 256, maxFieldBytes: 4096, includeKeylessNodes: false));
 
             if (_manifest.Count > 0)
             {
-                EnvironmentManifest.RegisterSource(bootstrap, _manifest);
+                EnvironmentManifest.RegisterSource(registry, _manifest);
             }
         }
     }
@@ -100,138 +101,87 @@ namespace UnityKits.SignalRouter.Adapter.Unity.Tests
     {
         public static readonly IReadOnlyList<ManifestEntry> DefaultManifest = new[] { new ManifestEntry("build", FieldValue.Of("sample-build-1")), new ManifestEntry("data-version", FieldValue.Of(3L)) };
 
-        private CatalogSampleWorldInstance(UnityAdapterHost host, SampleCatalog catalog, SampleButtonState buttonState, SampleSliderControl slider, IReadOnlyList<ManifestEntry> manifest)
+        private static int _instanceCounter;
+
+        private bool _tornDown;
+
+        private CatalogSampleWorldInstance(SignalRouterKernel kernel, UnityAdvanceHost advanceHost, SampleCatalog catalog, SampleButtonState buttonState, SampleSliderControl slider, ISessionStore sessionStore, IReadOnlyList<ManifestEntry> manifest)
         {
-            Host = host;
-            SampleCatalog = catalog;
+            Kernel = kernel;
+            AdvanceHost = advanceHost;
+            Catalog = catalog;
             ButtonState = buttonState;
             Slider = slider;
+            SessionStore = sessionStore;
             ManifestEntries = manifest;
         }
 
-        public UnityAdapterHost Host { get; }
+        public SignalRouterKernel Kernel { get; }
 
-        public SampleCatalog SampleCatalog { get; }
+        public UnityAdvanceHost AdvanceHost { get; }
+
+        public SampleCatalog Catalog { get; }
 
         public SampleButtonState ButtonState { get; }
 
         public SampleSliderControl Slider { get; }
 
-        public KernelRuntime Runtime => Host.Runtime;
-
-        public ControlCatalog Catalog => SampleCatalog;
-
-        public Principal AgentPrincipal => SampleWorld.Agent;
-
-        public ReplayComparisonProfile RecordingProfile => SampleWorld.RecordingProfile();
-
-        public IArtifactStore ArtifactStore => Host.ArtifactStore;
-
-        public byte[] RedactionKey => SampleWorld.RedactionKey;
-
-        public IReplayEnvironmentFactory ReplayEnvironments { get; private set; }
+        public ISessionStore SessionStore { get; }
 
         public IReadOnlyList<ManifestEntry> ManifestEntries { get; }
 
-        public PredicateDefinition DefinitionOf(RecordedPredicateRef predicate)
+        public static CatalogSampleWorldInstance Create(ISessionStore store = null, IReadOnlyList<ManifestEntry> manifest = null)
         {
-            if (predicate.Equals(SampleWorld.CountAtLeastOne))
+            manifest ??= DefaultManifest;
+            var clock = new UnityMonotonicClock();
+            store ??= new InMemorySessionStore();
+            var recorder = new DurableSessionRecorder(store, new RecordingOptions(SampleWorld.RecordingProfile(), allowNonDurableStore: true));
+
+            var instance = Interlocked.Increment(ref _instanceCounter);
+            var options = new SignalRouterOptions
             {
-                return SampleWorld.CountPredicate(1);
-            }
+                Clock = clock,
+                InstanceId = "unity-catalog-sample-" + instance,
+                StateCodec = DeterministicStateCodec.Default,
+                Recorder = recorder,
+                Security = new SecurityOptions(defaultRecordDomain: SampleWorld.RecordDomain, principalDomains: new Dictionary<string, string>(StringComparer.Ordinal) { [Principal.WellKnownKinds.AgentSession] = SampleWorld.AgentDomain, [Principal.WellKnownKinds.LocalUser] = SampleWorld.HumanDomain }, defaultPrincipalDomain: SampleWorld.AgentDomain),
+                Redaction = new RedactionOptions(SampleWorld.RedactionKey, SampleWorld.RedactionPolicy),
+                Logger = NullLogger<SignalRouterKernel>.Instance,
+            };
 
-            if (predicate.Equals(SampleWorld.CountAtLeastTwo))
-            {
-                return SampleWorld.CountPredicate(2);
-            }
-
-            throw new ArgumentException("Not a registered sample predicate: " + predicate, nameof(predicate));
-        }
-
-        public static CatalogSampleWorldInstance Create(IEvidenceCoordinator evidence = null, IArtifactStore store = null, IReadOnlyList<ManifestEntry> manifest = null)
-        {
-            manifest = manifest ?? DefaultManifest;
+            var kernel = new SignalRouterKernel(options);
             var buttonState = new SampleButtonState();
             var slider = new SampleSliderControl();
             var catalog = new SampleCatalog(manifest);
             catalog.Register(new SampleButtonControl(buttonState));
             catalog.Register(slider);
-            var ingress = new SampleIngress();
-            var options = new UnityAdapterHostOptions("unity-catalog-sample", SampleWorld.RedactionKey, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, SampleWorld.AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, SampleWorld.HumanDomain) }), SampleWorld.RecordDomain, SampleWorld.RecordingProfile()) { ArtifactStore = store, AllowNonDurableStore = store == null };
+            catalog.Attach(kernel.Registry);
+            kernel.Start(catalog);
+            var advanceHost = new UnityAdvanceHost(clock, catalog);
+            advanceHost.Attach(kernel);
 
-            var host = UnityAdapterHost.Create(options, catalog, ingress, evidence);
-            host.Start(catalog);
-
-            var instance = new CatalogSampleWorldInstance(host, catalog, buttonState, slider, manifest);
-            instance.ReplayEnvironments = new CatalogReplayEnvironmentFactory(manifest);
-
+            var world = new CatalogSampleWorldInstance(kernel, advanceHost, catalog, buttonState, slider, store, manifest);
             if (manifest.Count > 0)
             {
-                host.Runtime.Ingress.PublishSourceDocument(new SourcePublication(EnvironmentManifest.SourceKey, EnvironmentManifest.BuildDocument(manifest), EventCausation.None));
+                EnvironmentManifest.Publish(kernel, manifest);
             }
 
-            return instance;
-        }
-    }
-
-    [SuppressMessage("Performance", "CA1510", Justification = "ArgumentNullException.ThrowIfNull は Unity の .NET Standard 2.1 プロファイルに存在しないため、明示的な throw を使う。")]
-    public sealed class CatalogReplayEnvironmentFactory : IReplayEnvironmentFactory
-    {
-        private readonly IReadOnlyList<ManifestEntry> _manifest;
-
-        public CatalogReplayEnvironmentFactory(IReadOnlyList<ManifestEntry> manifest)
-        {
-            this._manifest = manifest ?? throw new ArgumentNullException(nameof(manifest));
+            return world;
         }
 
-        public IReplayEnvironment Create(EvidenceCut opened, IEvidenceCoordinator evidence)
+        public void TearDown()
         {
-            if (opened == null)
+            if (_tornDown)
             {
-                throw new ArgumentNullException(nameof(opened));
+                return;
             }
 
-            if (evidence == null)
-            {
-                throw new ArgumentNullException(nameof(evidence));
-            }
-
-            var instance = CatalogSampleWorldInstance.Create(evidence, store: null, _manifest);
-            for (var frame = 0; frame < 120; frame++)
-            {
-                instance.Host.AdvanceHost.DriveFrame();
-                if (!instance.Host.AdvanceHost.LastFrameHadWork)
-                {
-                    break;
-                }
-            }
-
-            return new CatalogReplayEnvironment(instance);
-        }
-
-        private sealed class CatalogReplayEnvironment : IReplayEnvironment
-        {
-            private readonly CatalogSampleWorldInstance _world;
-
-            internal CatalogReplayEnvironment(CatalogSampleWorldInstance world)
-            {
-                this._world = world;
-            }
-
-            public KernelRuntime Runtime => _world.Host.Runtime;
-
-            public bool Advance()
-            {
-                _world.Host.AdvanceHost.DriveFrame();
-                return _world.Host.AdvanceHost.LastFrameHadWork;
-            }
-
-            public void AdvanceAdmissionOnly()
-            {
-                _world.Host.Runtime.Advance(new AdvanceBudget(1, long.MaxValue, _world.Host.AdvanceHost.LogicalNow, FramePhase.Update));
-            }
-
-            public void Dispose() => _world.Host.TearDown();
+            _tornDown = true;
+            Kernel.TearDown();
+            AdvanceHost.DriveFrame();
+            Catalog.Detach();
+            AdvanceHost.Detach();
+            Kernel.Dispose();
         }
     }
 }
