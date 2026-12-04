@@ -6,20 +6,28 @@ namespace UnityKits.Movement.NavMesh
 {
     public sealed class NavMeshDriver : MonoBehaviour
     {
+        private const float DefaultStoppingDistance = 0.3f;
+        private const float DefaultCornerReachDistance = 0.3f;
+        private const float DefaultOffPathDistance = 1.5f;
         private const float MinLengthSquared = 0.0001f;
 
         [SerializeField]
         private CharacterMotor _motor;
 
-        public float StoppingDistance = 0.3f;
-        public float CornerReachDistance = 0.3f;
-        public float OffPathDistance = 1.5f;
+        [SerializeField]
+        private float _stoppingDistance = DefaultStoppingDistance;
+
+        [SerializeField]
+        private float _cornerReachDistance = DefaultCornerReachDistance;
+
+        [SerializeField]
+        private float _offPathDistance = DefaultOffPathDistance;
 
         private readonly PathFollower _follower = new PathFollower();
         private NavMeshPath _path;
         private Vector3 _destination;
-        private ReactiveProperty<bool> _navigatingSource;
-        private ReadOnlyReactiveProperty<bool> _navigatingState;
+        private bool _isNavigating;
+        private Subject<bool> _navigatingChanged;
 
         public CharacterMotor Motor
         {
@@ -27,24 +35,46 @@ namespace UnityKits.Movement.NavMesh
             set => _motor = value;
         }
 
-        public ReadOnlyReactiveProperty<bool> IsNavigating => _navigatingState;
+        public float StoppingDistance
+        {
+            get => _stoppingDistance;
+            set => _stoppingDistance = SanitizeNonNegative(value, DefaultStoppingDistance);
+        }
 
-        private bool Navigating => _navigatingSource != null && _navigatingSource.Value;
+        public float CornerReachDistance
+        {
+            get => _cornerReachDistance;
+            set => _cornerReachDistance = SanitizeNonNegative(value, DefaultCornerReachDistance);
+        }
 
-        public float RemainingDistance => Navigating && _motor != null ? _follower.RemainingDistance(_motor.transform.position) : 0f;
+        public float OffPathDistance
+        {
+            get => _offPathDistance;
+            set => _offPathDistance = SanitizeNonNegative(value, DefaultOffPathDistance);
+        }
+
+        public bool IsNavigating => _isNavigating;
+
+        public Observable<bool> NavigatingChanged => _navigatingChanged ??= new Subject<bool>();
+
+        public float RemainingDistance => _isNavigating && _motor != null ? _follower.RemainingDistance(_motor.Position) : 0f;
+
+        private void OnValidate()
+        {
+            StoppingDistance = _stoppingDistance;
+            CornerReachDistance = _cornerReachDistance;
+            OffPathDistance = _offPathDistance;
+        }
 
         private void Awake()
         {
             // NavMeshPath は MonoBehaviour のコンストラクタやフィールド初期化では作れないため、そこでは作らない
             _path = new NavMeshPath();
-            _navigatingSource = new ReactiveProperty<bool>(false);
-            _navigatingState = _navigatingSource.ToReadOnlyReactiveProperty();
         }
 
         private void OnDestroy()
         {
-            _navigatingState?.Dispose();
-            _navigatingSource?.Dispose();
+            _navigatingChanged?.Dispose();
         }
 
         public bool SetDestination(Vector3 target)
@@ -71,25 +101,25 @@ namespace UnityKits.Movement.NavMesh
             SetNavigating(false);
             if (_motor != null)
             {
-                _motor.Move(Vector2.zero);
+                _motor.MoveWorld(Vector3.zero);
             }
         }
 
         private void FixedUpdate()
         {
-            if (!Navigating || _motor == null)
+            if (!_isNavigating || _motor == null)
             {
                 return;
             }
 
-            var position = _motor.transform.position;
-            if (_follower.Advance(position, CornerReachDistance, StoppingDistance))
+            var position = _motor.Position;
+            if (_follower.Advance(position, _cornerReachDistance, _stoppingDistance))
             {
                 Stop();
                 return;
             }
 
-            if (DistanceFromCurrentSegment(position) > OffPathDistance && !CalculatePathTo(_destination))
+            if (DistanceFromCurrentSegment(position) > _offPathDistance && !CalculatePathTo(_destination))
             {
                 Stop();
                 return;
@@ -102,18 +132,13 @@ namespace UnityKits.Movement.NavMesh
                 direction.Normalize();
             }
 
-            if (_motor.ReferenceFrame != null)
-            {
-                direction = Quaternion.Euler(0f, -_motor.ReferenceFrame.eulerAngles.y, 0f) * direction;
-            }
-
-            _motor.Move(new Vector2(direction.x, direction.z));
+            _motor.MoveWorld(direction);
         }
 
         private bool CalculatePathTo(Vector3 target)
         {
             _path ??= new NavMeshPath();
-            var start = _motor.transform.position;
+            var start = _motor.Position;
             if (UnityEngine.AI.NavMesh.CalculatePath(start, target, UnityEngine.AI.NavMesh.AllAreas, _path) && _path.status == NavMeshPathStatus.PathComplete)
             {
                 _follower.SetPath(_path.corners);
@@ -159,10 +184,23 @@ namespace UnityKits.Movement.NavMesh
 
         private void SetNavigating(bool value)
         {
-            if (_navigatingSource != null)
+            if (_isNavigating == value)
             {
-                _navigatingSource.Value = value;
+                return;
             }
+
+            _isNavigating = value;
+            _navigatingChanged?.OnNext(value);
+        }
+
+        private static float SanitizeNonNegative(float value, float fallback)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value))
+            {
+                return fallback;
+            }
+
+            return Mathf.Max(0f, value);
         }
 
         private static float PlanarDistance(Vector3 a, Vector3 b)
