@@ -1,0 +1,27 @@
+{
+    "allowUnsafeCode": false,
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "excludePlatforms": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "name": "UnityKits.UI.Tests.EditMode",
+    "noEngineReferences": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "R3.dll"
+    ],
+    "references": [
+        "UnityKits.UI",
+        "R3.Unity",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "VContainer"
+    ],
+    "rootNamespace": "UnityKits.UI.Tests",
+    "versionDefines": []
+}

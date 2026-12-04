@@ -1,0 +1,26 @@
+{
+    "allowUnsafeCode": false,
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "excludePlatforms": [],
+    "includePlatforms": [],
+    "name": "UnityKits.UI.Tests.PlayMode",
+    "noEngineReferences": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "R3.dll"
+    ],
+    "references": [
+        "UnityKits.UI",
+        "R3.Unity",
+        "UniTask",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "VContainer"
+    ],
+    "rootNamespace": "UnityKits.UI.Tests",
+    "versionDefines": []
+}

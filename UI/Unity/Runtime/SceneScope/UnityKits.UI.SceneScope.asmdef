@@ -1,0 +1,26 @@
+{
+    "allowUnsafeCode": false,
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_UI_SCENESCOPE"
+    ],
+    "excludePlatforms": [],
+    "includePlatforms": [],
+    "name": "UnityKits.UI.SceneScope",
+    "noEngineReferences": false,
+    "overrideReferences": true,
+    "precompiledReferences": [],
+    "references": [
+        "UnityKits.UI",
+        "UnityKits.SceneScope",
+        "UniTask"
+    ],
+    "rootNamespace": "UnityKits.UI.SceneScope",
+    "versionDefines": [
+        {
+            "define": "UNITYKITS_UI_SCENESCOPE",
+            "expression": "",
+            "name": "com.dreamingdog0529.scenescope"
+        }
+    ]
+}
