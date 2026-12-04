@@ -209,9 +209,12 @@ signalrouter replay
 名前空間は UnityKits.SignalRouter.Unity。Unity 側のノード源と入力源と副作用の実行を基底クラスから作り、UnitySignalRouterHost で実行時を組み立てて Start で始める。
 
 ```csharp
+// 標準の UI 操作は UiCapabilities の記述子をそのまま登録する
 bootstrap.RegisterCapability(UiCapabilities.InvokeDescriptor());
 bootstrap.RegisterCapability(UiCapabilities.SetValueDescriptor());
 bootstrap.RegisterCapability(UiCapabilities.CloseDescriptor());
+
+// ノードの登録で、その要素が持つケイパビリティと公開先が決まる
 bootstrap.RegisterNode(new NodeRegistration(buttonKey, NodeRole.Button, parent: null, attributes, capabilities, exposurePolicy));
 ```
 
