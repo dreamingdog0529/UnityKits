@@ -118,6 +118,7 @@ classDiagram
 using System.Text.Json;
 using UnityKits.Debug;
 
+// 状態を出したい機能ごとに用意し、Name がスナップショット上の識別子になる
 public sealed class SaveDebugSection : IDebugSection
 {
     private readonly ISaveService _saveService;
@@ -129,6 +130,7 @@ public sealed class SaveDebugSection : IDebugSection
 
     public string Name => "save";
 
+    // 例外を投げても他のセクションへは波及せず、このセクションだけがエラーとして隔離される
     public JsonElement CaptureSnapshot() => JsonSerializer.SerializeToElement(_saveService.GetState());
 }
 ```
@@ -142,9 +144,11 @@ using UnityKits.Debug;
 
 var registry = new DebugControlRegistry();
 
+// 登録の返り値を破棄すると、そのコントロールだけが登録解除される
 using var closeButton = registry.Register(
     new DebugButton("dialog.close", CloseCurrentDialog, label: "Close Dialog", isInteractable: () => IsDialogOpen));
 
+// 値の読み書きはデリゲート経由で実際の設定値へつなぐ
 using var speedSlider = registry.Register(
     new DebugSlider("player.speed", 0, 20, () => _speed, v => _speed = v, step: 0.5, label: "Speed"));
 ```
@@ -154,7 +158,10 @@ using var speedSlider = registry.Register(
 ### スナップショット取得と操作ディスパッチ
 
 ```csharp
+// セクションとコントロールを一括で写し取る
 var snapshot = DebugSnapshot.Capture(sections, registry);
+
+// 操作は Id 指定でディスパッチし、成否は例外ではなく結果型で返る
 var result = registry.Invoke("dialog.close");
 var setResult = registry.SetValue("player.speed", JsonSerializer.SerializeToElement(10.0));
 ```
@@ -183,6 +190,8 @@ using UnityEngine;
 using UnityKits.Debug.UI;
 
 var model = new DebugPanelModel(sections, registry, logger);
+
+// ビューはコードで組み立てられるため、プレハブの用意やシーンへの配置は要らない
 var root = new GameObject("DebugPanel", typeof(DebugPanelView));
 Object.DontDestroyOnLoad(root);
 
