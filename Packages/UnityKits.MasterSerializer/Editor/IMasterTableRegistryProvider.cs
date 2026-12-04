@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using MasterMemory;
 
-namespace MasterSerializer.Unity.Editor
+namespace UnityKits.MasterSerializer.Editor
 {
     public interface IMasterTableRegistryProvider
     {

@@ -1,6 +1,6 @@
 using System;
 
-namespace MasterSerializer.Unity
+namespace UnityKits.MasterSerializer.Unity
 {
     public sealed class MasterDataLoadException : Exception
     {

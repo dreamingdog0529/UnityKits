@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace MasterSerializer.Unity
+namespace UnityKits.MasterSerializer.Unity
 {
     [CreateAssetMenu(fileName = "MasterDataRuntimeSettings", menuName = "MasterSerializer/Runtime Settings")]
     public sealed class MasterDataRuntimeSettings : ScriptableObject

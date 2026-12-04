@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using UnityEditor;
 
-namespace MasterSerializer.Unity.Editor
+namespace UnityKits.MasterSerializer.Editor
 {
     internal static class EditorProviderResolver
     {
@@ -30,7 +30,7 @@ namespace MasterSerializer.Unity.Editor
 
             if (backendTypes.Length == 0)
             {
-                throw new InvalidOperationException("Google Sheets backend is not enabled. Install MasterSerializer.GoogleSheets and define the 'MASTERSERIALIZER_GOOGLE_SHEETS' Scripting Define Symbol.");
+                throw new InvalidOperationException("Google Sheets backend is not enabled. Install UnityKits.MasterSerializer.GoogleSheets and define the 'MASTERSERIALIZER_GOOGLE_SHEETS' Scripting Define Symbol.");
             }
 
             return (IGoogleSheetsEditorBackend)Activator.CreateInstance(backendTypes[0]);

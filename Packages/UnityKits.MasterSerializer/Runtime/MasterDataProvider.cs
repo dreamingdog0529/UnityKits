@@ -8,7 +8,7 @@ using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
 
-namespace MasterSerializer.Unity
+namespace UnityKits.MasterSerializer.Unity
 {
     public sealed class MasterDataProvider<TDatabase> : IDisposable
         where TDatabase : class
