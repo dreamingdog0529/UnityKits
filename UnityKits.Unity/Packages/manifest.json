@@ -15,7 +15,7 @@
     "com.dreamingdog0529.movement": "file:../../Movement/Unity",
     "com.dreamingdog0529.playerdata": "file:../../PlayerData/Unity",
     "com.dreamingdog0529.playerdata.editor": "file:../../PlayerData/Unity.Editor",
-    "com.dreamingdog0529.refinedugui": "file:../../RefinedUGUI/Unity",
+    "com.dreamingdog0529.ui": "file:../../UI/Unity",
     "com.dreamingdog0529.scenescope": "file:../../SceneScope/Unity",
     "com.dreamingdog0529.signalrouter": "file:../../SignalRouter/Unity",
     "com.dreamingdog0529.time": "file:../../Time/Unity",
@@ -77,7 +77,7 @@
     "com.dreamingdog0529.audio",
     "com.dreamingdog0529.input",
     "com.dreamingdog0529.masterserializer",
-    "com.dreamingdog0529.refinedugui",
+    "com.dreamingdog0529.ui",
     "com.dreamingdog0529.litmotionextensions",
     "com.dreamingdog0529.time"
   ]
