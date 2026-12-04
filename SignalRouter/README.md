@@ -87,9 +87,25 @@ Unity adapter は UPM で入れる。
 
 Unity 側のアセンブリはコアの DLL を precompiled 参照として期待する。UPM 側に依存宣言は無いので、NuGet 側で揃えた DLL をプロジェクトに置いておく必要がある。
 
-DLL の再発行は、.NET 側の語彙や公開 API を変える変更と常に対にする。同じ変更の中でバージョンを上げ、 で UnityKits.SignalRouter.* の DLL 一式をローカルフィードへ再発行し、新規の消費プロジェクトでコンパイルできることを確認する。語彙を変えた場合は、この文書の移行ノートへ旧名と新名の対応を同じ変更で追記する。
+DLL の再発行は、.NET 側の語彙や公開 API を変える変更と常に対にする。同じ変更の中でバージョンを上げ、`task publish-unity` で UnityKits.SignalRouter.* の DLL 一式をローカルフィードへ再発行し、新規の消費プロジェクトでコンパイルできることを確認する。語彙を変えた場合は、この文書の移行ノートへ旧名と新名の対応を同じ変更で追記する。
 
 ## 移行ノート
+
+### 0.4.0
+
+カーネルの表面を `SignalRouterKernel` へ寄せ、記録と再生の受け口を Sessions 側へ揃えた。
+
+| 旧名 | 新名 |
+|---|---|
+| KernelRuntime | SignalRouterKernel |
+| KernelOptions | SignalRouterOptions |
+| IExternalSideEffectExecutor | ISideEffectExecutor |
+| UnityExternalSideEffectExecutorBase | SideEffectExecutorBase |
+| DurableEvidenceCoordinator | DurableSessionRecorder |
+| IArtifactStore | ISessionStore |
+| IIngressSource | IInvocationSource |
+| ReplayDriver | SessionReplayer |
+| ReplayPreScan | SessionReplayer.Inspect |
 
 ### 0.2.2
 
@@ -101,17 +117,17 @@ DLL の再発行は、.NET 側の語彙や公開 API を変える変更と常に
 | UnityPumpHost | UnityAdvanceHost |
 | Effect | SideEffect |
 | EffectRequest | SideEffectRequest |
-| IEffectExecutor | IExternalSideEffectExecutor |
-| UnityEffectExecutorBase | UnityExternalSideEffectExecutorBase |
+| IEffectExecutor | ISideEffectExecutor |
+| UnityEffectExecutorBase | SideEffectExecutorBase |
 | Completeness | Coverage |
-| CapabilityContract | Capability |
-| CapabilityContractRef | CapabilityRef |
+| CapabilityContract | CapabilityDescriptor |
+| CapabilityContractRef | CapabilityId |
 | CapabilityContractDescriptor | CapabilityDescriptor |
 | RegisterCapabilityContract | RegisterCapability |
 | CapabilityInvocation.Contract | CapabilityInvocation.Capability |
 | EvidenceSemantics | EvidenceRules |
 | PredicateCatalog | FieldSchemaTable |
-| PredicateContractId | RecordedPredicateId |
+| PredicateContractId | RecordedPredicateDescriptor |
 | PredicateContracts | RecordedPredicates |
 | CanonicalStateCodec | DeterministicStateCodec |
 | PredicateEvaluator | DeterministicPredicateEvaluator |
@@ -130,62 +146,109 @@ DLL の再発行は、.NET 側の語彙や公開 API を変える変更と常に
 - SideEffect: カーネルの外で起きる実際の変更。実行はアダプタ側が担う
 - Coverage: 観測が対象範囲をどこまで覆えているかを表す表。覆えていない範囲は理由とともに残る
 - Predicate: 観測に対する条件式。閉じた構文木で表し、記録へ埋め込める形で保持する
-- 決定性: カーネルと述語の評価と状態の符号化の公開操作は、注入された時計の読みを含め、同じ入力からは常に同じ結果を返す。例外はアダプタが実装する IExternalSideEffectExecutor だけで、非決定的な境界であることは External の接頭辞で示す
+- 決定性: カーネルと述語の評価と状態の符号化の公開操作は、注入された時計の読みを含め、同じ入力からは常に同じ結果を返す。例外はアダプタが実装する ISideEffectExecutor で、ここが非決定的な境界になる
 
 ### 世界の組み立て
 
-カーネルの生成には、単調時計と秘匿用の鍵と、主体とセキュリティドメインの対応と、記録用のドメインが要る。ノードとケイパビリティの登録は起動時に行う。
+カーネルの生成には `SignalRouterOptions` を渡す。時計と状態コーデックには既定があるので、差し替える場合だけ指定する。主体とセキュリティドメインの対応は `SecurityOptions`、秘匿用の鍵は `RedactionOptions` で渡す。ノードとケイパビリティの登録は `Registry` から行い、開始は `Start` へ副作用の実行側を渡す。
 
 ```csharp
-var kernelOptions = new KernelOptions(new ManualClock(), new byte[] { 9, 9, 9, 9 },
-    ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, agentDomain) }),
-    recordDomain, deterministicStateCodec: new DeterministicStateCodec());
-var runtime = new KernelRuntime(new RuntimeIncarnationId("incarnation-1"), kernelOptions, NullLogger<KernelRuntime>.Instance, coordinator);
+// 記録を使う場合は、保存先を持つ記録役を Recorder へ渡す。渡さなければ記録は残らない
+var recorder = new DurableSessionRecorder(new FileSessionStore("sessions"));
 
-runtime.Bootstrap.RegisterCapability(new CapabilityDescriptor(invoke, ArgumentSchema.Empty, precondition: null, applied, postcondition: null));
-runtime.Bootstrap.RegisterNode(new NodeRegistration(new AuthorKey("save"), NodeRole.Button, parent: null,
-    ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Save"), Sensitivity.Standard) }),
-    ImmutableArray.CreateRange(new[] { new CapabilityDeclaration(invoke, initiallyAvailable: true) }),
-    new ExposurePolicy(ImmutableArray.CreateRange(new[] { agentDomain, recordDomain }))));
-runtime.Start(executor);
+var options = new SignalRouterOptions
+{
+    Clock = new ManualClock(),
+    Recorder = recorder,
+    Security = new SecurityOptions(
+        defaultRecordDomain: "record-domain",
+        principalDomains: new Dictionary<string, string>
+        {
+            [Principal.WellKnownKinds.AgentSession] = "agent-domain",
+        }),
+    Redaction = new RedactionOptions(new byte[] { 1, 2, 3, 4 }),
+};
+var kernel = new SignalRouterKernel(options);
+
+// 登録は Registry から行う。ケイパビリティの宣言が先で、ノードは宣言済みのケイパビリティを参照する
+var invoke = new CapabilityId("Invoke");
+kernel.Registry.RegisterCapability(new CapabilityDescriptor(invoke, ArgumentSchema.Empty, precondition: null, completionProfile: "Applied", postcondition: null));
+var saveNode = kernel.Registry.RegisterNode(new NodeRegistration("save", NodeRole.Button, parent: null,
+    ImmutableArray.Create(new NodeAttribute("label", FieldValue.Of("Save"))),
+    ImmutableArray.Create(new CapabilityDeclaration(invoke, initiallyAvailable: true)),
+    new ExposurePolicy(ImmutableArray.Create("agent-domain", "record-domain"))));
+
+kernel.Start(executor);
 ```
 
-記録を使う場合は、成果物の置き場を持つ DurableEvidenceCoordinator を生成時に渡す。渡さなければ記録は使えない。
+状態の公開に使うソースは、あらかじめ `Registry.RegisterStateSource` で宣言しておく。
 
 ### 呼び出しの投入と状態の公開
 
 ```csharp
-runtime.Ingress.Submit(new IntentSubmission(new RequestId(request), invoke,
-    TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty,
-    new IdentityEnvelope(agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()), observer: null));
+// 宛先は著者キーでも指定できる。戻り値は、カーネル側で割り当てられた操作 ID
+var operation = kernel.Submit(new InvocationRequest(invoke, TargetReference.ForKey("save"), InvocationPayload.Empty,
+    new InvocationContext(new Principal(Principal.WellKnownKinds.AgentSession, "agent-1"))));
 
-runtime.Ingress.PublishSourceDocument(new SourcePublication(new StateSourceKey("inventory"),
-    new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(count)) })), causation));
+// ノード ID で宛先を指定し、引数を辞書で渡す形もある
+kernel.Submit(saveNode, invoke, new Dictionary<string, FieldValue> { ["value"] = FieldValue.Of("x") });
 
-runtime.Advance(new AdvanceBudget(64, long.MaxValue, new LogicalTime(now), FramePhase.Update));
+// 投入した操作の結果は、操作 ID で引く
+var answer = kernel.GetOperation(operation);
+
+// 状態の公開は、宣言済みのソースへ文書を差し替える
+kernel.PublishSourceDocument(new SourcePublication("inventory",
+    new SourceDocument(ImmutableArray.Create(new NamedField("count", FieldValue.Of(3L))))));
+
+// 処理は Advance を呼ぶたびに進む。間隔はホストが決める
+kernel.Advance(new AdvanceBudget(64, long.MaxValue, new LogicalTime(100), FramePhase.Update));
 ```
-
-処理は Advance を呼ぶたびに進む。ホストがフレームやティックの間隔を決める。
 
 ### 副作用の実行側
 
-副作用の実体はアダプタ側が持ち、IExternalSideEffectExecutor として渡す。受け取った要求を引き受けるか返し、完了は sink へ報告する。
+副作用の実体はアダプタ側が持ち、`ISideEffectExecutor` として `Start` へ渡す。`Attach` で完了報告用の sink を受け取り、`Execute` の戻り値で要求を引き受けるかどうかを返す。非同期に終える要求は、完了時に sink へ報告する。
 
 ```csharp
-public SideEffectAdoption Execute(SideEffectRequest request)
+public sealed class MyExecutor : ISideEffectExecutor
 {
-    Requests.Add(request);
-    return SideEffectAdoption.Adopted;
-}
+    private ISideEffectCompletionSink _sink;
 
-// 完了時
-sink.ReportCompletion(new SideEffectCompletion(request.Permit,
-    SideEffectResolution.Succeeded(new CompletionEvidence(applied, CompletionEvidenceKind.Applied, default)), continuations: null));
+    public void Attach(ISideEffectCompletionSink sink) => _sink = sink;
+
+    public void Detach() => _sink = null;
+
+    // その場で終えられる要求は結果を戻り値で返し、長くかかる要求は引き受けだけを返す
+    public SideEffectResolution Execute(SideEffectRequest request)
+    {
+        Requests.Add(request);
+        return SideEffectResolution.Accepted();
+    }
+
+    public void RequestCancel(OperationId operationId) { }
+
+    // 引き受けた要求が終わったら、完了を sink へ報告する
+    public void Complete(SideEffectRequest request)
+    {
+        _sink.ReportCompletion(new SideEffectCompletion(request.OperationId, SideEffectResolution.Succeeded()));
+    }
+}
 ```
 
 ### 記録と再生
 
-記録は Runtime.Recording の OpenRecording と CloseRecording で開始と終了を指示し、成否は IRecordingObserver に届く。再生は ReplayDriver が担い、1つのドライバは1回だけ実行できる。再生の前に ReplayPreScan で記録を走査し、環境のマニフェストと照合する。
+記録の開始と終了は `Recording` の `Start` と `Stop` で指示し、成否は `IRecordingObserver` へ届く。記録役を渡していないカーネルでは記録は使えない。
+
+再生は Sessions の `SessionReplayer` が担う。`ReplayAsync` は保存先から記録を読み、再生環境を作るファクトリを受けて実行する。実行前に `Inspect` で記録を走査して `ReplayPlan` を作り、実行できる状態かを確認してから `ExecuteAsync` へ渡すこともできる。
+
+```csharp
+// 開始と終了は Recording から指示する
+var recording = kernel.Recording.Start(new RecordingOpenRequest("default", "record-default"), observer);
+kernel.Recording.Stop(recording, observer);
+
+// 再生は、保存先とセッション ID と再生環境のファクトリを渡す
+var replayer = new SessionReplayer();
+var report = await replayer.ReplayAsync(store, sessionId, environmentFactory);
+```
 
 ## CLI
 
@@ -206,16 +269,21 @@ signalrouter replay
 
 ## Unity アダプタ
 
-名前空間は UnityKits.SignalRouter.Unity。Unity 側のノード源と入力源と副作用の実行を基底クラスから作り、UnitySignalRouterHost で実行時を組み立てて Start で始める。
+名前空間は UnityKits.SignalRouter.Unity。Unity 側のノード源と入力源と副作用の実行を基底クラスから作り、`UnitySignalRouterHost` で実行時を組み立てて `Start` で始める。
 
 ```csharp
+var host = UnitySignalRouterHost.Create();
+var registry = host.Kernel.Registry;
+
 // 標準の UI 操作は UiCapabilities の記述子をそのまま登録する
-bootstrap.RegisterCapability(UiCapabilities.InvokeDescriptor());
-bootstrap.RegisterCapability(UiCapabilities.SetValueDescriptor());
-bootstrap.RegisterCapability(UiCapabilities.CloseDescriptor());
+registry.RegisterCapability(UiCapabilities.InvokeDescriptor());
+registry.RegisterCapability(UiCapabilities.SetValueDescriptor());
+registry.RegisterCapability(UiCapabilities.CloseDescriptor());
 
 // ノードの登録で、その要素が持つケイパビリティと公開先が決まる
-bootstrap.RegisterNode(new NodeRegistration(buttonKey, NodeRole.Button, parent: null, attributes, capabilities, exposurePolicy));
+registry.RegisterNode(new NodeRegistration("save-button", NodeRole.Button, parent: null, attributes, capabilities, exposurePolicy));
+
+host.Start();
 ```
 
 
@@ -233,6 +301,6 @@ bootstrap.RegisterNode(new NodeRegistration(buttonKey, NodeRole.Button, parent: 
 
 ## ホスト側の作業
 
-- KernelOptions に渡す単調時計、秘匿用の鍵、主体とドメインの対応、記録用ドメインを用意する
-- INodeSource と IIngressSource と IExternalSideEffectExecutor を実装し、起動時の登録と副作用の実行を担う
-- 記録の成果物の置き場として IArtifactStore を用意する。Unity アダプタでは、証拠の調整役を渡さなければメモリ上の置き場が使われ、その場合は記録は永続化されない
+- SignalRouterOptions に渡す単調時計、SecurityOptions の主体とドメインの対応、RedactionOptions の秘匿用の鍵を用意する
+- INodeSource と ISideEffectExecutor を実装し、起動時の登録と副作用の実行を担う。外部からの投入を別コンポーネントに分けたい場合は IInvocationSource も実装する
+- 記録の保存先として ISessionStore を用意し、DurableSessionRecorder を SignalRouterOptions の Recorder へ渡す。渡さなければ NullSessionRecorder が使われ、記録は残らない。Unity アダプタでは UnitySignalRouterOptions の SessionStore で保存先を差し替えられる
