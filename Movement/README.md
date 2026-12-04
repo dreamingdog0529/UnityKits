@@ -52,12 +52,15 @@ public sealed class PlayerMovement
     public PlayerMovement(CharacterMotor motor, Camera camera)
     {
         _motor = motor;
+
+        // カメラを渡すと入力の向きがカメラ基準になり、省略時はワールド基準のままになる
         if (camera != null)
         {
             _motor.ReferenceFrame = camera.transform;
         }
     }
 
+    // 操作の受け口はこのクラスへ集め、実際の移動処理はモーター側へ委譲する
     public void Move(Vector2 input) => _motor.Move(input);
 
     public void Jump() => _motor.Jump();
@@ -84,6 +87,7 @@ public sealed class DashAbility : MovementAbility
     private float _remainingTime;
     private Vector3 _direction;
 
+    // ダッシュ中だけ値を返して速度の決定権を取り、通常時はコア移動へ譲る
     public override int? VelocityPriority => _isDashing ? 10 : null;
 
     public void Trigger(Vector3 direction)
@@ -95,8 +99,10 @@ public sealed class DashAbility : MovementAbility
 
     public override Vector3 ComputeVelocity(in AbilityContext context) => _direction * Speed;
 
+    // テレポートで位置が飛ぶため、進行中のダッシュはここで取り消す
     public override void OnTeleported() => _isDashing = false;
 
+    // ダッシュの寿命はステップ後のフックで残り時間を減らして管理する
     public override void OnAfterStep(in AbilityContext context)
     {
         if (!_isDashing)
@@ -193,6 +199,7 @@ classDiagram
 名前空間は `UnityKits.Movement.Input`。`MoveAction`、`JumpAction`、`CrouchAction` を `CharacterMotor` へ接続する。カスタムアビリティの入力は `BindAbility<TAbility>` で `InputActionReference` を直接バインドする。
 
 ```csharp
+// 結線の戻り値は解除に使うため、フィールドへ保持する
 _dashBinding = _motorInput.BindAbility<DashAbility>(_dashAction, dash => dash.Trigger(transform.forward));
 ```
 
