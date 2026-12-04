@@ -4,7 +4,7 @@ uGUI の上に置く UI コンポーネント群と画面単位の DI スコー�
 
 ## 概要
 
-uGUI の操作モデルと R3 の購読規則に沿って UI コンポーネントを提供する。継続する状態はすべて `ReadOnlyReactiveProperty<T>` で公開し、瞬間イベントは `Observable<Unit>` で公開する。コアは `UnityKits.SignalRouter` と `UnityKits.SceneScope` に依存せず、連携は任意アダプタアセンブリに分離している。
+uGUI の操作モデルと R3 の購読規則に沿って UI コンポーネントを提供する。継続する状態はすべて `ReadOnlyReactiveProperty<T>` で公開し、瞬間イベントは `Observable<Unit>` で公開する。コアは `UnityKits.SignalRouter` と `UnityKits.Navigation` に依存せず、連携は任意アダプタアセンブリに分離している。
 
 ## 入れ方
 
@@ -14,13 +14,13 @@ UPM で導入する。
 "com.dreamingdog0529.ui": "https://github.com/dreamingdog0529/UnityKits.git?path=/UI/Unity"
 ```
 
-必須依存は R3、VContainer、Unity uGUI。`UnityKits.SignalRouter`、`UnityKits.SceneScope`、`UniTask` は対応する任意アダプタを使う環境でのみ必要になる。
+必須依存は R3、VContainer、Unity uGUI。`UnityKits.SignalRouter`、`UnityKits.Navigation`、`UniTask` は対応する任意アダプタを使う環境でのみ必要になる。
 
 ### アセンブリ構成
 
 - `UnityKits.UI` — コアの UI コンポーネントと画面 DI スコープを提供するランタイムアセンブリ。名前空間は `UnityKits.UI`
 - `UnityKits.UI.SignalRouter` — `com.dreamingdog0529.signalrouter` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.UI.SignalRouter`
-- `UnityKits.UI.SceneScope` — `com.dreamingdog0529.scenescope` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.UI.SceneScope`
+- `UnityKits.UI.Navigation` — `com.dreamingdog0529.navigation` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.UI.Navigation`
 
 ## コア API
 
@@ -155,9 +155,9 @@ using var tabsBinding = binder.BindToggleGroup("ui.settings.tabs", tabGroup, new
 });
 ```
 
-### SceneScope アダプタ
+### Navigation アダプタ
 
-名前空間は `UnityKits.UI.SceneScope`。`com.dreamingdog0529.scenescope` 導入時にコンパイルされる。
+名前空間は `UnityKits.UI.Navigation`。`com.dreamingdog0529.navigation` 導入時にコンパイルされる。
 
 - `RefinedGroupScreenPresentation` — `IScreenPresentation` の実装。`RefinedGroup` を介して表示切替と入力遮断を行い、ポインタだけでなくゲームパッドやキーボードのフォーカス入力も確実に遮断する
 
@@ -177,7 +177,7 @@ classDiagram
     class RefinedButton
     class RefinedToggleGroup
     class RefinedGroupScreenPresentation
-    class IScreenPresentation["IScreenPresentation (SceneScope)"]
+    class IScreenPresentation["IScreenPresentation (Navigation)"]
     class RefinedGroup
     RefinedUiSignalBinder --> ControlCatalog : 登録と同期
     RefinedUiSignalBinder ..> RefinedButton : 対象

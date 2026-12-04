@@ -1,0 +1,36 @@
+{
+    "allowUnsafeCode": false,
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "UNITYKITS_UI_NAVIGATION"
+    ],
+    "excludePlatforms": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "name": "UnityKits.UI.Navigation.Tests",
+    "noEngineReferences": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "R3.dll"
+    ],
+    "references": [
+        "UnityKits.UI",
+        "UnityKits.UI.Navigation",
+        "UnityKits.Navigation",
+        "UniTask",
+        "R3.Unity",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "rootNamespace": "UnityKits.UI.Tests",
+    "versionDefines": [
+        {
+            "define": "UNITYKITS_UI_NAVIGATION",
+            "expression": "",
+            "name": "com.dreamingdog0529.navigation"
+        }
+    ]
+}

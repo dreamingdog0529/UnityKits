@@ -1,0 +1,26 @@
+{
+    "allowUnsafeCode": false,
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_UI_NAVIGATION"
+    ],
+    "excludePlatforms": [],
+    "includePlatforms": [],
+    "name": "UnityKits.UI.Navigation",
+    "noEngineReferences": false,
+    "overrideReferences": true,
+    "precompiledReferences": [],
+    "references": [
+        "UnityKits.UI",
+        "UnityKits.Navigation",
+        "UniTask"
+    ],
+    "rootNamespace": "UnityKits.UI.Navigation",
+    "versionDefines": [
+        {
+            "define": "UNITYKITS_UI_NAVIGATION",
+            "expression": "",
+            "name": "com.dreamingdog0529.navigation"
+        }
+    ]
+}
