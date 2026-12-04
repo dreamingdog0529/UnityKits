@@ -69,7 +69,7 @@ for f in "${all_paths[@]}"; do
     .editorconfig | Directory.Build.props | Directory.Build.targets | .config/* | .csharpierrc)
       mark SignalRouter/SignalRouter.slnx
       mark PlayerData/PlayerData.slnx
-      mark MasterSheet/MasterSheet.sln
+      mark MasterSerializer/MasterSerializer.sln
       mark Foundation/Foundation.slnx
       ;;
     Packages/SignalRouter.Adapter.Unity/*)
@@ -79,7 +79,7 @@ for f in "${all_paths[@]}"; do
     Packages/*) ;;
     SignalRouter/*) mark SignalRouter/SignalRouter.slnx ;;
     PlayerData/*) mark PlayerData/PlayerData.slnx ;;
-    MasterSheet/*) mark MasterSheet/MasterSheet.sln ;;
+    MasterSerializer/*) mark MasterSerializer/MasterSerializer.sln ;;
     Foundation/*) mark Foundation/Foundation.slnx ;;
   esac
 done
@@ -104,7 +104,7 @@ lib_of() {
   case "$1" in
     SignalRouter/*) echo "SignalRouter/SignalRouter.slnx" ;;
     PlayerData/*) echo "PlayerData/PlayerData.slnx" ;;
-    MasterSheet/*) echo "MasterSheet/MasterSheet.sln" ;;
+    MasterSerializer/*) echo "MasterSerializer/MasterSerializer.sln" ;;
     Foundation/*) echo "Foundation/Foundation.slnx" ;;
   esac
 }
@@ -154,6 +154,9 @@ fi
 # .local-feed は gitignore 対象のため、実物へのリンクを張る（restore 用）
 if [ -d "$ROOT/.local-feed" ] && [ ! -e "$snap/.local-feed" ]; then
   ln -s "$ROOT/.local-feed" "$snap/.local-feed"
+fi
+if [ -d "$ROOT/MasterSerializer/.local-feed" ] && [ ! -e "$snap/MasterSerializer/.local-feed" ]; then
+  ln -s "$ROOT/MasterSerializer/.local-feed" "$snap/MasterSerializer/.local-feed"
 fi
 cd "$snap" || exit 1
 
