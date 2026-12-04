@@ -13,7 +13,7 @@ namespace UnityKits.Audio
         private readonly IAudioClipLoader _clipLoader;
         private readonly ILogger _logger;
         private readonly Dictionary<string, AudioClipLease> _cached = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, UniTask<AudioClip>> _inFlight = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, UniTaskCompletionSource<AudioClip>> _inFlight = new(StringComparer.Ordinal);
         private bool _disposed;
 
         public ClipLeaseCache(IAudioClipLoader clipLoader, ILogger logger)
@@ -36,7 +36,7 @@ namespace UnityKits.Audio
 
         public UniTask<AudioClip> GetOrLoadAsync(string address, string channelPath, CancellationToken disposeToken, CancellationToken callerToken)
         {
-            if (_disposed)
+            if (_disposed || disposeToken.IsCancellationRequested)
             {
                 throw new ObjectDisposedException(nameof(AudioEngine));
             }
@@ -50,18 +50,15 @@ namespace UnityKits.Audio
 
             if (_inFlight.TryGetValue(address, out var existing))
             {
-                return AwaitSharedAsync(existing, callerToken);
+                return AwaitSharedAsync(existing.Task, callerToken);
             }
 
-            var loadTask = LoadAndCacheAsync(address, channelPath, disposeToken);
-            if (loadTask.Status == UniTaskStatus.Pending)
-            {
-                var preserved = loadTask.Preserve();
-                _inFlight[address] = preserved;
-                return AwaitSharedAsync(preserved, callerToken);
-            }
-
-            return loadTask;
+            // UniTask.Preserve() only memoizes after GetResult and still delegates pending OnCompleted calls to a single-continuation core;
+            // UniTaskCompletionSource<T> maintains a continuation list so any number of concurrent callers can await one in-flight load.
+            var completion = new UniTaskCompletionSource<AudioClip>();
+            _inFlight[address] = completion;
+            LoadIntoCompletionAsync(address, channelPath, disposeToken, completion).Forget();
+            return AwaitSharedAsync(completion.Task, callerToken);
         }
 
         public void Dispose()
@@ -82,56 +79,70 @@ namespace UnityKits.Audio
             _inFlight.Clear();
         }
 
-        private async UniTask<AudioClip> LoadAndCacheAsync(string address, string channelPath, CancellationToken disposeToken)
+        private async UniTaskVoid LoadIntoCompletionAsync(string address, string channelPath, CancellationToken disposeToken, UniTaskCompletionSource<AudioClip> completion)
         {
+            AudioClipLease lease;
             try
             {
-                var lease = await _clipLoader.LoadAsync(address, disposeToken);
-                if (_disposed)
-                {
-                    AudioEngine.DisposeLeaseSafely(lease, address, _logger);
-                    throw new ObjectDisposedException(nameof(AudioEngine));
-                }
-
-                _cached[address] = lease;
-                return lease.Clip;
+                lease = await _clipLoader.LoadAsync(address, disposeToken);
             }
-            catch (OperationCanceledException) when (_disposed)
+            catch (OperationCanceledException) when (_disposed || disposeToken.IsCancellationRequested)
             {
-                throw new ObjectDisposedException(nameof(AudioEngine));
+                RemoveInFlight(address, completion);
+                completion.TrySetException(new ObjectDisposedException(nameof(AudioEngine)));
+                return;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException exception)
             {
-                throw;
+                RemoveInFlight(address, completion);
+                completion.TrySetCanceled(exception.CancellationToken);
+                return;
             }
             catch (Exception exception)
             {
                 _logger.LogError(exception, "Failed to load audio clip '{Address}' on channel '{ChannelPath}'.", address, channelPath);
-                throw;
+                RemoveInFlight(address, completion);
+                completion.TrySetException(exception);
+                return;
             }
-            finally
+
+            if (_disposed || disposeToken.IsCancellationRequested)
+            {
+                AudioEngine.DisposeLeaseSafely(lease, address, _logger);
+                RemoveInFlight(address, completion);
+                completion.TrySetException(new ObjectDisposedException(nameof(AudioEngine)));
+                return;
+            }
+
+            _cached[address] = lease;
+            RemoveInFlight(address, completion);
+            completion.TrySetResult(lease.Clip);
+        }
+
+        private void RemoveInFlight(string address, UniTaskCompletionSource<AudioClip> completion)
+        {
+            // Compare by reference so settling an earlier load never removes a newer retry's entry.
+            if (_inFlight.TryGetValue(address, out var current) && ReferenceEquals(current, completion))
             {
                 _inFlight.Remove(address);
             }
         }
 
-        private static async UniTask<AudioClip> AwaitSharedAsync(UniTask<AudioClip> sharedTask, CancellationToken callerToken)
+        private static UniTask<AudioClip> AwaitSharedAsync(UniTask<AudioClip> sharedTask, CancellationToken callerToken)
         {
             if (!callerToken.CanBeCanceled)
             {
-                return await sharedTask;
+                return sharedTask;
             }
 
-            try
+            if (callerToken.IsCancellationRequested)
             {
-                return await sharedTask.AttachExternalCancellation(callerToken);
-            }
-            catch (OperationCanceledException)
-            {
-                // Do not leave sharedTask unobserved after external cancellation, or UniTask will report an unobserved exception if the detaching caller was the sole awaiter.
+                // Observe the shared task with a no-op handler so a sole canceled caller does not leave a later fault unobserved.
                 sharedTask.Forget(static _ => { });
-                throw;
+                return UniTask.FromCanceled<AudioClip>(callerToken);
             }
+
+            return sharedTask.AttachExternalCancellation(callerToken);
         }
     }
 }
