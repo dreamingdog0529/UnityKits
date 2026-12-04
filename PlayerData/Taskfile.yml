@@ -66,5 +66,5 @@ tasks:
     desc: Rebuild the Unity DLL set and republish it to the local feed
     cmds:
       - mkdir -p ../.local-feed
-      - dotnet pack ./src/UnityKits.PlayerData/UnityKits.PlayerData.csproj -c Release
-      - dotnet pack ./src/UnityKits.PlayerData.R3/UnityKits.PlayerData.R3.csproj -c Release
+      - dotnet build ./src/UnityKits.PlayerData/UnityKits.PlayerData.csproj -c Release
+      - dotnet build ./src/UnityKits.PlayerData.R3/UnityKits.PlayerData.R3.csproj -c Release
