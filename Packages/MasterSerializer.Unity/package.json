@@ -1,0 +1,11 @@
+{
+  "name": "com.dreamingdog0529.masterserializer",
+  "displayName": "MasterSerializer Unity",
+  "version": "0.2.0",
+  "unity": "6000.0",
+  "description": "MasterSerializerのUnity連携パッケージ",
+  "dependencies": {
+    "com.cysharp.unitask": "2.5.11",
+    "com.unity.addressables": "2.9.1"
+  }
+}

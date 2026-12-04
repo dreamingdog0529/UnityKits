@@ -1,0 +1,25 @@
+{
+    "name": "MasterSerializer.Unity.Editor.GoogleSheets",
+    "rootNamespace": "MasterSerializer.Unity.Editor.GoogleSheets",
+    "references": [
+        "MasterSerializer.Unity",
+        "MasterSerializer.Unity.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "MasterSerializer.Core.dll",
+        "MasterSerializer.GoogleSheets.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "MASTERSERIALIZER_GOOGLE_SHEETS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

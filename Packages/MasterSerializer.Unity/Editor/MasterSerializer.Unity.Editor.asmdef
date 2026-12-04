@@ -1,8 +1,8 @@
 {
-    "name": "UnityKits.MasterSheet.Unity.Editor",
-    "rootNamespace": "UnityKits.MasterSheet.Unity.Editor",
+    "name": "MasterSerializer.Unity.Editor",
+    "rootNamespace": "MasterSerializer.Unity.Editor",
     "references": [
-        "UnityKits.MasterSheet.Unity",
+        "MasterSerializer.Unity",
         "UniTask",
         "Unity.Addressables",
         "Unity.Addressables.Editor",
@@ -15,11 +15,10 @@
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "UnityKits.MasterSheet.Core.dll",
         "MasterMemory.dll",
-        "MessagePack.dll",
-        "UnityKits.MasterSheet.Csv.dll",
-        "UnityKits.MasterSheet.GoogleSync.dll"
+        "MasterSerializer.Core.dll",
+        "MasterSerializer.Csv.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
     ],
     "autoReferenced": true,
     "defineConstraints": [],

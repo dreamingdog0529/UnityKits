@@ -1,17 +1,18 @@
 using System;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
-using UnityKits.MasterSheet.Core;
 
-namespace UnityKits.MasterSheet.Unity.Editor
+namespace MasterSerializer.Unity.Editor
 {
-    public sealed class MasterDataImportWindow : EditorWindow
+    internal sealed class MasterDataImportWindow : EditorWindow
     {
-        const string SettingsGuidConfigKey = "MasterSheet.ImportWindow.SettingsGuid";
+        const string SettingsGuidConfigKey = "MasterSerializer.ImportWindow.SettingsGuid";
+        const string DialogTitle = "MasterSerializer";
 
         [SerializeField]
         MasterDataImportSettings? _settings;
@@ -23,7 +24,7 @@ namespace UnityKits.MasterSheet.Unity.Editor
         ValidationReport? _lastReport;
         Vector2 _scrollPosition;
 
-        [MenuItem("MasterSheet/Master Data Importer")]
+        [MenuItem("Tools/MasterSerializer/Master Data Importer")]
         static void Open() => GetWindow<MasterDataImportWindow>("Master Data Importer");
 
         void OnEnable()
@@ -87,6 +88,7 @@ namespace UnityKits.MasterSheet.Unity.Editor
                 {
                     CreateSettingsAsset();
                 }
+
                 return;
             }
 
@@ -94,25 +96,30 @@ namespace UnityKits.MasterSheet.Unity.Editor
             {
                 _settingsEditor = global::UnityEditor.Editor.CreateEditor(_settings);
             }
-            _settingsEditor.OnInspectorGUI();
 
+            _settingsEditor.OnInspectorGUI();
             EditorGUILayout.Space();
 
             using (new EditorGUI.DisabledScope(_cts != null))
             {
-                if (GUILayout.Button(new GUIContent("Prepare Templates", "Creates/updates the per-table templates in the configured store.")))
+                if (GUILayout.Button(new GUIContent("Sync Templates", "Creates or evolves table templates in the configured store.")))
                 {
-                    RunWithReport((s, p, progress, ct) => MasterDataImporter.PrepareTemplatesAsync(s, p, progress, ct), "Prepare Templates", "Templates prepared.", "Prepare failed");
+                    RunSyncTemplates();
                 }
 
-                if (GUILayout.Button(new GUIContent("Validate", "Reads every table and lists the problems without building.")))
+                if (GUILayout.Button(new GUIContent("Validate", "Reads every table and lists validation problems without building.")))
                 {
                     RunValidate();
                 }
 
                 if (GUILayout.Button(new GUIContent("Build & Register", "Reads every table, builds the MasterMemory binary, and registers it as an Addressable.")))
                 {
-                    Run((s, p, progress, ct) => MasterDataImporter.BuildAsync(s, p, progress, ct), "Build & Register", "Build completed.", "Build failed");
+                    RunBuild();
+                }
+
+                if (GUILayout.Button(new GUIContent("Export Schema Manifest", "Writes master-schema.json for headless CLI tooling.")))
+                {
+                    RunExportManifest();
                 }
             }
 
@@ -153,7 +160,7 @@ namespace UnityKits.MasterSheet.Unity.Editor
                 return;
             }
 
-            var isCsv = _settings != null && _settings.StoreKind == MasterDataStoreKind.Csv;
+            var isCsv = _settings != null && _settings.StoreKind == MasterStoreKind.Csv;
             EditorGUILayout.LabelField($"{_lastReport.Problems.Count} problem(s) — click to open {(isCsv ? "in your external editor" : "the spreadsheet")}:", EditorStyles.boldLabel);
             foreach (var problem in _lastReport.Problems)
             {
@@ -175,7 +182,7 @@ namespace UnityKits.MasterSheet.Unity.Editor
             }
 
             var path = settings == null ? null : AssetDatabase.GetAssetPath(settings);
-            EditorUserSettings.SetConfigValue(SettingsGuidConfigKey, string.IsNullOrEmpty(path) ? "" : AssetDatabase.AssetPathToGUID(path));
+            EditorUserSettings.SetConfigValue(SettingsGuidConfigKey, string.IsNullOrEmpty(path) ? string.Empty : AssetDatabase.AssetPathToGUID(path));
         }
 
         void CreateSettingsAsset()
@@ -210,42 +217,28 @@ namespace UnityKits.MasterSheet.Unity.Editor
                 return;
             }
 
-            if (settings.StoreKind == MasterDataStoreKind.Csv)
+            var importer = MasterDataImporter.CreateDefault(settings);
+            if (settings.StoreKind == MasterStoreKind.Csv)
             {
-                OpenInExternalEditor(settings, problem);
-            }
-            else
-            {
-                OpenSpreadsheet(settings, problem);
-            }
-        }
+                if (!importer.TryFindSchema(problem.TableName, out _))
+                {
+                    Debug.LogWarning($"[{DialogTitle}] No schema found for table '{problem.TableName}'.");
+                    return;
+                }
 
-        void OpenInExternalEditor(MasterDataImportSettings settings, ValidationProblem problem)
-        {
-            var provider = EditorProviderResolver.Resolve();
-            var schema = MasterDataImporter.FindSchema(provider, problem.Table);
-            if (schema == null)
-            {
-                Debug.LogWarning($"[MasterSheet] No schema found for table '{problem.Table}'.");
+                var path = importer.GetCsvPath(problem.TableName);
+                InternalEditorUtility.OpenFileAtLineExternal(path, problem.RowNumber);
                 return;
             }
 
-            var path = MasterDataImporter.GetCsvPath(settings, schema);
-            var column = MasterDataImporter.ComputeColumnOffset(path, problem.Row, schema, problem.Column);
-            InternalEditorUtility.OpenFileAtLineExternal(path, problem.Row, column);
-        }
-
-        void OpenSpreadsheet(MasterDataImportSettings settings, ValidationProblem problem)
-        {
-            var provider = EditorProviderResolver.Resolve();
-            foreach (var pair in provider.GetRegistriesByNamespace())
+            foreach (var registry in importer.GetRegistries())
             {
-                if (pair.Value.Schemas.All(schema => schema.TableName != problem.Table))
+                if (!registry.TryGetSchema(problem.TableName, out _))
                 {
                     continue;
                 }
 
-                var entry = settings.Namespaces.FirstOrDefault(e => e.NamespaceName == pair.Key);
+                var entry = settings.Namespaces.FirstOrDefault(e => e.NamespaceName == registry.Namespace);
                 if (entry != null && !string.IsNullOrWhiteSpace(entry.SpreadsheetId))
                 {
                     Application.OpenURL($"https://docs.google.com/spreadsheets/d/{entry.SpreadsheetId}");
@@ -253,7 +246,7 @@ namespace UnityKits.MasterSheet.Unity.Editor
                 }
             }
 
-            Debug.LogWarning($"[MasterSheet] No spreadsheet found for table '{problem.Table}'.");
+            Debug.LogWarning($"[{DialogTitle}] No spreadsheet found for table '{problem.TableName}'.");
         }
 
         IProgress<string> BeginRun(string operationName)
@@ -277,23 +270,56 @@ namespace UnityKits.MasterSheet.Unity.Editor
             Repaint();
         }
 
+        async void RunSyncTemplates()
+        {
+            var settings = _settings!;
+            var progress = BeginRun("Sync Templates");
+            try
+            {
+                var importer = MasterDataImporter.CreateDefault(settings);
+                var results = await importer.SyncTemplatesInternalAsync(TemplateSyncMode.AppendMissing, progress, _cts!.Token);
+                var sb = new StringBuilder();
+                foreach (var r in results)
+                {
+                    sb.AppendLine($"{r.TableName}: {r.Action} ({r.Location})");
+                }
+
+                var summary = sb.ToString().TrimEnd();
+                Debug.Log(summary);
+                EditorUtility.DisplayDialog(DialogTitle, $"Templates synced.\n\n{summary}", "OK");
+            }
+            catch (OperationCanceledException)
+            {
+                Debug.Log($"[{DialogTitle}] Sync Templates was canceled.");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                EditorUtility.DisplayDialog(DialogTitle, $"Sync Templates failed:\n{ex.Message}", "OK");
+            }
+            finally
+            {
+                EndRun();
+            }
+        }
+
         async void RunValidate()
         {
             var settings = _settings!;
             var progress = BeginRun("Validate");
             try
             {
-                var provider = EditorProviderResolver.Resolve();
-                _lastReport = await MasterDataImporter.ValidateAsync(settings, provider, progress, _cts!.Token);
+                var importer = MasterDataImporter.CreateDefault(settings);
+                _lastReport = await importer.ValidateInternalAsync(progress, _cts!.Token);
             }
             catch (OperationCanceledException)
             {
-                Debug.Log("[MasterSheet] Validate was canceled.");
+                Debug.Log($"[{DialogTitle}] Validate was canceled.");
             }
             catch (Exception ex)
             {
                 Debug.LogException(ex);
-                EditorUtility.DisplayDialog("MasterSheet", $"Validate failed:\n{ex.Message}", "OK");
+                EditorUtility.DisplayDialog(DialogTitle, $"Validate failed:\n{ex.Message}", "OK");
             }
             finally
             {
@@ -301,31 +327,37 @@ namespace UnityKits.MasterSheet.Unity.Editor
             }
         }
 
-        async void Run(Func<MasterDataImportSettings, IMasterTableRegistryProvider, IProgress<string>, CancellationToken, Task> operation, string operationName, string successMessage, string failureTitle)
+        async void RunBuild()
         {
             var settings = _settings!;
-            var progress = BeginRun(operationName);
+            var progress = BeginRun("Build & Register");
             try
             {
-                var provider = EditorProviderResolver.Resolve();
-                await operation(settings, provider, progress, _cts!.Token);
-                _lastReport = ValidationReport.Empty;
+                var importer = MasterDataImporter.CreateDefault(settings);
+                var result = await importer.BuildInternalAsync(progress, _cts!.Token);
+                _lastReport = result.Report;
+                if (!result.IsSuccess)
+                {
+                    EditorUtility.DisplayDialog(DialogTitle, $"Build failed: {result.Report.Problems.Count} problem(s). See the list below.", "OK");
+                    return;
+                }
+
                 PingTargetAsset(settings);
-                EditorUtility.DisplayDialog("MasterSheet", successMessage, "OK");
+                EditorUtility.DisplayDialog(DialogTitle, "Build completed.", "OK");
             }
             catch (OperationCanceledException)
             {
-                Debug.Log($"[MasterSheet] {operationName} was canceled.");
+                Debug.Log($"[{DialogTitle}] Build & Register was canceled.");
             }
             catch (MasterValidationException ex)
             {
                 _lastReport = ex.Report;
-                EditorUtility.DisplayDialog("MasterSheet", $"{failureTitle}: {ex.Report.Problems.Count} problem(s). See the list below.", "OK");
+                EditorUtility.DisplayDialog(DialogTitle, $"Build failed: {ex.Report.Problems.Count} problem(s). See the list below.", "OK");
             }
             catch (Exception ex)
             {
                 Debug.LogException(ex);
-                EditorUtility.DisplayDialog("MasterSheet", $"{failureTitle}:\n{ex.Message}", "OK");
+                EditorUtility.DisplayDialog(DialogTitle, $"Build failed:\n{ex.Message}", "OK");
             }
             finally
             {
@@ -333,25 +365,25 @@ namespace UnityKits.MasterSheet.Unity.Editor
             }
         }
 
-        async void RunWithReport(Func<MasterDataImportSettings, IMasterTableRegistryProvider, IProgress<string>, CancellationToken, Task<string>> operation, string operationName, string successMessage, string failureTitle)
+        async void RunExportManifest()
         {
             var settings = _settings!;
-            var progress = BeginRun(operationName);
+            var progress = BeginRun("Export Schema Manifest");
             try
             {
-                var provider = EditorProviderResolver.Resolve();
-                var report = await operation(settings, provider, progress, _cts!.Token);
-                Debug.Log(report);
-                EditorUtility.DisplayDialog("MasterSheet", $"{successMessage}\n\n{report}", "OK");
+                var importer = MasterDataImporter.CreateDefault(settings);
+                var path = await importer.ExportSchemaManifestAsync(cancellationToken: _cts!.Token);
+                progress.Report($"Exported {path}");
+                EditorUtility.DisplayDialog(DialogTitle, $"Schema manifest exported to:\n{path}", "OK");
             }
             catch (OperationCanceledException)
             {
-                Debug.Log($"[MasterSheet] {operationName} was canceled.");
+                Debug.Log($"[{DialogTitle}] Export Schema Manifest was canceled.");
             }
             catch (Exception ex)
             {
                 Debug.LogException(ex);
-                EditorUtility.DisplayDialog("MasterSheet", $"{failureTitle}:\n{ex.Message}", "OK");
+                EditorUtility.DisplayDialog(DialogTitle, $"Export Schema Manifest failed:\n{ex.Message}", "OK");
             }
             finally
             {

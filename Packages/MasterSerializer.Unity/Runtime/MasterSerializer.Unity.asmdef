@@ -1,6 +1,6 @@
 {
-    "name": "UnityKits.MasterSheet.Unity",
-    "rootNamespace": "UnityKits.MasterSheet.Unity",
+    "name": "MasterSerializer.Unity",
+    "rootNamespace": "MasterSerializer.Unity",
     "references": [
         "UniTask",
         "UniTask.Addressables",
@@ -12,7 +12,6 @@
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "MasterMemory.dll",
         "Microsoft.Extensions.Logging.Abstractions.dll"
     ],
     "autoReferenced": true,
