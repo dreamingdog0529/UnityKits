@@ -9,9 +9,11 @@
 ```csharp
 using UnityKits.Audio;
 
+// 階層の形はこの定義だけに書き、継承や子プロパティの生成はソースジェネレータへ任せる
 [AudioChannels]
 public sealed partial class AudioChannels
 {
+    // 入れ子にしたクラスが、そのまま子チャネルになる
     public sealed partial class GeneralChannel
     {
         public sealed partial class BgmChannel
@@ -30,8 +32,10 @@ public sealed partial class AudioChannels
 using System;
 using UnityKits.Audio;
 
+// 入口の実体は1つ作り、再生用ホストの生成と所有もここへ集約される
 using var audio = new Audio<AudioChannels>(clipLoader);
 
+// BGM は排他再生とし、切り替え時のクロスフェードは定義側のフェード時間で決める
 var lobbyBgm = new AudioDefinition(
     audio.Channels.General.Bgm.Lobby,
     "bgm-lobby",
@@ -41,11 +45,13 @@ var lobbyBgm = new AudioDefinition(
     fadeOut: TimeSpan.FromSeconds(1));
 await audio.PlayAsync(lobbyBgm);
 
+// 効果音は重ねて鳴らすため多重再生にし、定義はその場で作って渡す
 await audio.PlayAsync(new AudioDefinition(
     audio.Channels.General.Se,
     "se-tap",
     AudioPlaybackMode.Overlapping));
 
+// 音量とミュートは子孫へ伝播するため、設定は途中の階層へ行うだけで配下へ効く
 audio.Channels.General.Bgm.SetVolume(0.8f);
 audio.Channels.General.SetMuted(true);
 audio.Channels.General.Bgm.Lobby.Stop();
@@ -73,8 +79,11 @@ audio.Channels.General.Bgm.Lobby.Stop();
 再生状態の参照と停止操作は `AudioChannel` 上に集約されている。
 
 ```csharp
+// 再生状態はチャネル側が保持し、現在値はその場で読み取れる
 var playing = audio.Channels.General.Bgm.Lobby.IsPlaying.CurrentValue;
 var clip = audio.Channels.General.Bgm.Lobby.CurrentClip.CurrentValue;
+
+// 購読の破棄がそのまま解除になるため、購読ハンドルを保持する
 using var subscription = audio.Channels.General.Bgm.Lobby.Played.Subscribe(played =>
 {
     // 再生されたクリップが届く

@@ -29,10 +29,12 @@ NuGet は `UnityKits.MasterSerializer` が必須で、使うストアに合わ�
 テーブルはホスト側のレコードとして定義する。付けるのは MasterMemory の MemoryTable と PrimaryKey で、型は partial で宣言する。MessagePackObject は生成側が partial 宣言で補うため、利用側では書かない。列の意味と検証は `UnityKits.MasterSerializer` 名前空間の属性で足す。
 
 ```csharp
+// partial で宣言し、生成側が同じ型へメンバーを足せる形にしておく
 [MemoryTable("item_master")]
 public sealed partial record ItemMaster
 {
     [PrimaryKey]
+    // 説明文はシートのヘッダ注釈にだけ使われ、値そのものの扱いには関わらない
     [MasterDescription("Unique item id", Example = "1001")]
     public int Id { get; init; }
 
@@ -148,9 +150,13 @@ classDiagram
 
 ```csharp
 var store = new CsvTableStore(mastersDir);
+
+// 読み書きの前にテンプレートを同期し、CSV の列をスキーマの形へ揃える
 var syncResult = await store.SyncTemplateAsync(ItemMasterTable.Schema, TemplateSyncMode.AppendMissing);
 
 var table = await store.ReadTableAsync(ItemMasterTable.Schema);
+
+// パースの失敗は例外ではなく問題として貯まるため、全行を走査してからまとめて扱える
 var problems = new List<ValidationProblem>();
 foreach (var row in table.Rows)
 {
@@ -161,6 +167,7 @@ foreach (var row in table.Rows)
 ### 同期してバイナリを作る
 
 ```csharp
+// グローバルなリゾルバは書き換えず、合成したものを各所へ直接渡す
 var resolver = CompositeResolver.Create(
     MasterMemoryResolver.Instance,
     StandardResolver.Instance);
@@ -169,10 +176,12 @@ var registry = MasterRegistry.CreateBuilder<DatabaseBuilder>("Game")
     .Add(ItemMasterTable.Definition, static (b, rows) => b.Append(rows))
     .Build();
 
+// ビルドは検証込みで行われ、失敗の場合は GetBinaryOrThrow が例外にする
 var pipeline = new MasterSyncPipeline(store);
 var result = await pipeline.BuildAsync(registry, () => new DatabaseBuilder(resolver));
 var binary = result.GetBinaryOrThrow();
 
+// 実行時の読み取りはホスト側の MemoryDatabase 経由になる
 var database = new MemoryDatabase(binary.ToArray(), internString: true, formatterResolver: resolver);
 ```
 
@@ -204,11 +213,13 @@ var resolver = CompositeResolver.Create(
     MasterMemoryResolver.Instance,
     StandardResolver.Instance);
 
+// パッケージ側はバイナリの読み込みまでを担い、MemoryDatabase の構築は渡した関数へ委ねる
 var provider = new MasterDataProvider<MemoryDatabase>(
     runtimeSettings,
     bytes => new MemoryDatabase(bytes, internString: true, formatterResolver: resolver),
     logger);
 
+// 構築が終わると Addressables のハンドルは解放されるため、保持するのは database だけでよい
 var database = await provider.LoadAsync(destroyCancellationToken);
 ```
 

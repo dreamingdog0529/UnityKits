@@ -47,7 +47,10 @@ classDiagram
 ```csharp
 using UnityKits.Graphics;
 
+// 設定値の保存と復元はパッケージの担当外で、呼び出し側が担う
 using var graphics = new GraphicsService();
+
+// 変更はメソッドを呼んだ時点で Unity の表示設定へ即時適用される
 graphics.SetResolution(1920, 1080);
 graphics.SetFullScreen(true);
 graphics.SetQualityLevel(2);
