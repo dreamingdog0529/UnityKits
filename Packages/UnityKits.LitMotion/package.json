@@ -1,0 +1,10 @@
+{
+  "name": "com.dreamingdog0529.litmotion",
+  "version": "0.2.0",
+  "unity": "6000.0",
+  "displayName": "UnityKits LitMotion",
+  "description": "LitMotion 向け拡張を担うパッケージ",
+  "dependencies": {
+    "com.annulusgames.lit-motion": "2.0.2"
+  }
+}

@@ -1,9 +1,8 @@
 {
-    "name": "UnityKits.LitMotion.ReplacePrevious",
+    "name": "UnityKits.LitMotion",
     "rootNamespace": "UnityKits.LitMotion",
     "references": [
-        "LitMotion",
-        "LitMotion.Extensions"
+        "LitMotion"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
