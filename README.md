@@ -91,9 +91,15 @@ UIコンポーネントと画面のスコープを担うパッケージ
 
 ### UnityKits.Foundation
 
-共通部品をまとめたパッケージ
+汎用プリミティブと階層時間管理を提供する最下層パッケージ
 
 [FoundationのREADME](Foundation/README.md)
+
+### UnityKits.Graphics
+
+解像度・フルスクリーン・画質・VSync・フレームレートを管理するパッケージ
+
+[UnityKits.GraphicsのREADME](Packages/UnityKits.Graphics/README.md)
 
 ## 開発者向け
 
