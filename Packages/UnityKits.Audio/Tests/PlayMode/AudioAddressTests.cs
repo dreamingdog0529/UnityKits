@@ -1,85 +1,81 @@
 using System.Collections;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
-using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace UnityKits.Audio.Tests
 {
-    public class AudioAddressTests
+    public sealed class AudioAddressTests
     {
-        private FakeAssetLoader _source = null!;
-        private AudioService _service = null!;
-        private AudioChannelNode _bgm = null!;
-        private AudioChannelNode _se = null!;
-        private AudioDefinitionRegistry _definitions = null!;
-        private UnityEngine.GameObject _host = null!;
+        private FakeAudioClipLoader _loader = null!;
+        private Audio<TestAudioChannels> _audio = null!;
 
         [SetUp]
         public void SetUp()
         {
-            _source = new FakeAssetLoader();
-            _service = AudioTestHost.Create(_source, out _host);
-            _bgm = AudioTestHost.CreateChannel();
-            _se = AudioTestHost.CreateChannel();
-            _definitions = new AudioDefinitionRegistry();
+            _loader = new FakeAudioClipLoader();
+            _audio = new Audio<TestAudioChannels>(_loader, new AudioOptions { DontDestroyOnLoad = false });
         }
 
         [TearDown]
         public void TearDown()
         {
-            _service.Dispose();
-            UnityEngine.Object.Destroy(_host);
+            _audio.Dispose();
         }
 
-        private AudioDefinition Stream(string address) => _definitions.Define(_bgm, address, AudioPlaybackMode.Stream, loop: true);
+        private AudioDefinition Exclusive(string address) => new(_audio.Channels.General.Bgm, address, AudioPlaybackMode.Exclusive, loop: true);
 
-        private AudioDefinition Pooled(string address) => _definitions.Define(_se, address, AudioPlaybackMode.Pooled);
-
-        [UnityTest]
-        public IEnumerator PlayStreamByAddress_AcquiresLeaseFromSource()
-        {
-            yield return _service.PlayAsync(Stream("bgm-main")).ToCoroutine();
-            Assert.That(_source.AcquireCount, Is.EqualTo(1));
-            var playback = _service.GetPlayback(_bgm);
-            Assert.That(playback.CurrentClip.CurrentValue, Is.Not.Null);
-            Assert.That(playback.CurrentClip.CurrentValue!.name, Is.EqualTo("bgm-main"));
-            Assert.That(playback.IsPlaying.CurrentValue, Is.True);
-        }
+        private AudioDefinition Overlapping(string address) => new(_audio.Channels.General.Se, address, AudioPlaybackMode.Overlapping);
 
         [UnityTest]
-        public IEnumerator PlayStreamByAddress_SameAddress_DoesNotReacquire()
+        public IEnumerator PlayExclusiveByAddress_LoadsLeaseFromLoader()
         {
-            yield return _service.PlayAsync(Stream("bgm-main")).ToCoroutine();
-            yield return _service.PlayAsync(Stream("bgm-main")).ToCoroutine();
-            Assert.That(_source.AcquireCount, Is.EqualTo(1));
+            yield return _audio.PlayAsync(Exclusive("bgm-main")).ToCoroutine();
+
+            var bgm = _audio.Channels.General.Bgm;
+            Assert.That(_loader.LoadCount, Is.EqualTo(1));
+            Assert.That(bgm.CurrentClip.CurrentValue, Is.Not.Null);
+            Assert.That(bgm.CurrentClip.CurrentValue!.name, Is.EqualTo("bgm-main"));
+            Assert.That(bgm.IsPlaying.CurrentValue, Is.True);
         }
 
         [UnityTest]
-        public IEnumerator PlayStreamByAddress_Switch_ReleasesPreviousLease()
+        public IEnumerator PlayExclusiveByAddress_SameAddress_DoesNotReload()
         {
-            yield return _service.PlayAsync(Stream("bgm-main")).ToCoroutine();
-            yield return _service.PlayAsync(Stream("bgm-next")).ToCoroutine();
-            Assert.That(_source.AcquireCount, Is.EqualTo(2));
-            Assert.That(_source.ReleasedCount, Is.EqualTo(1));
-            Assert.That(_service.GetPlayback(_bgm).CurrentClip.CurrentValue!.name, Is.EqualTo("bgm-next"));
+            yield return _audio.PlayAsync(Exclusive("bgm-main")).ToCoroutine();
+            yield return _audio.PlayAsync(Exclusive("bgm-main")).ToCoroutine();
+
+            Assert.That(_loader.LoadCount, Is.EqualTo(1));
         }
 
         [UnityTest]
-        public IEnumerator PlayPooledByAddress_SameAddressTwice_AcquiresOnce()
+        public IEnumerator PlayExclusiveByAddress_Switch_ReleasesPreviousLease()
         {
-            yield return _service.PlayAsync(Pooled("se-tap")).ToCoroutine();
-            yield return _service.PlayAsync(Pooled("se-tap")).ToCoroutine();
-            Assert.That(_source.AcquireCount, Is.EqualTo(1));
+            yield return _audio.PlayAsync(Exclusive("bgm-main")).ToCoroutine();
+            yield return _audio.PlayAsync(Exclusive("bgm-next")).ToCoroutine();
+
+            Assert.That(_loader.LoadCount, Is.EqualTo(2));
+            Assert.That(_loader.ReleasedCount, Is.EqualTo(1));
+            Assert.That(_audio.Channels.General.Bgm.CurrentClip.CurrentValue!.name, Is.EqualTo("bgm-next"));
+        }
+
+        [UnityTest]
+        public IEnumerator PlayOverlappingByAddress_SameAddressTwice_LoadsOnce()
+        {
+            yield return _audio.PlayAsync(Overlapping("se-tap")).ToCoroutine();
+            yield return _audio.PlayAsync(Overlapping("se-tap")).ToCoroutine();
+
+            Assert.That(_loader.LoadCount, Is.EqualTo(1));
         }
 
         [UnityTest]
         public IEnumerator Dispose_ReleasesHeldLeases()
         {
-            yield return _service.PlayAsync(Stream("bgm-main")).ToCoroutine();
-            yield return _service.PlayAsync(Pooled("se-tap")).ToCoroutine();
-            _service.Dispose();
-            Assert.That(_source.ReleasedCount, Is.EqualTo(2));
+            yield return _audio.PlayAsync(Exclusive("bgm-main")).ToCoroutine();
+            yield return _audio.PlayAsync(Overlapping("se-tap")).ToCoroutine();
+
+            _audio.Dispose();
+            Assert.That(_loader.ReleasedCount, Is.EqualTo(2));
         }
     }
 }

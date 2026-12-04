@@ -1,0 +1,90 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using UnityEngine;
+
+namespace UnityKits.Audio.Tests
+{
+    public sealed class ControllableAudioClipLoader : IAudioClipLoader
+    {
+        private const float ToneFrequency = 440f;
+        private const float ToneDurationSeconds = 0.5f;
+
+        private readonly Dictionary<string, UniTaskCompletionSource<AudioClipLease>> _pending = new();
+        private readonly HashSet<string> _failing = new();
+        private readonly List<ControllableHandle> _handles = new();
+
+        public int LoadCount { get; private set; }
+
+        public int ReleasedCount
+        {
+            get
+            {
+                var count = 0;
+                for (var i = 0; i < _handles.Count; i++)
+                {
+                    if (_handles[i].Disposed)
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+        }
+
+        public void FailOn(string address) => _failing.Add(address);
+
+        public void PendOn(string address) => _pending[address] = new UniTaskCompletionSource<AudioClipLease>();
+
+        public void Complete(string address)
+        {
+            var completion = _pending[address];
+            _pending.Remove(address);
+            completion.TrySetResult(MakeLease(address));
+        }
+
+        public UniTask<AudioClipLease> LoadAsync(string address, CancellationToken cancellationToken = default)
+        {
+            LoadCount++;
+            if (_failing.Contains(address))
+            {
+                return UniTask.FromException<AudioClipLease>(new InvalidOperationException($"Failed to load: {address}"));
+            }
+
+            if (_pending.TryGetValue(address, out var completion))
+            {
+                return completion.Task;
+            }
+
+            return UniTask.FromResult(MakeLease(address));
+        }
+
+        private AudioClipLease MakeLease(string address)
+        {
+            var clip = AudioTestTone.Create(ToneFrequency, ToneDurationSeconds, address);
+            var handle = new ControllableHandle(clip);
+            _handles.Add(handle);
+            return new AudioClipLease(clip, handle);
+        }
+
+        private sealed class ControllableHandle : IDisposable
+        {
+            private AudioClip? _clip;
+
+            public ControllableHandle(AudioClip clip) => _clip = clip;
+
+            public bool Disposed => _clip == null;
+
+            public void Dispose()
+            {
+                if (_clip is { } clip)
+                {
+                    UnityEngine.Object.Destroy(clip);
+                    _clip = null;
+                }
+            }
+        }
+    }
+}

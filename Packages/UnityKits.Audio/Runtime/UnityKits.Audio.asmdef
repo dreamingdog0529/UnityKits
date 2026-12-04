@@ -3,15 +3,15 @@
     "rootNamespace": "UnityKits.Audio",
     "references": [
         "UniTask",
-        "R3.Unity",
-        "UnityKits.Assets"
+        "R3.Unity"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "R3.dll"
+        "R3.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [],

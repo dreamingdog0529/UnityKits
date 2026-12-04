@@ -6,8 +6,7 @@
         "UniTask",
         "R3.Unity",
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner",
-        "UnityKits.Assets"
+        "UnityEditor.TestRunner"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -15,7 +14,8 @@
     "overrideReferences": true,
     "precompiledReferences": [
         "nunit.framework.dll",
-        "R3.dll"
+        "R3.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [

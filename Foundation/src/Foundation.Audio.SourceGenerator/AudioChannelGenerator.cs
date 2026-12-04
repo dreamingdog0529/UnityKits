@@ -14,7 +14,8 @@ namespace UnityKits.Audio.SourceGenerator;
 public sealed class AudioChannelGenerator : IIncrementalGenerator
 {
     private const string AudioChannelsAttributeMetadataName = "UnityKits.Audio.AudioChannelsAttribute";
-    private const string AudioChannelNodeMetadataName = "UnityKits.Audio.AudioChannelNode";
+    private const string AudioChannelMetadataName = "UnityKits.Audio.AudioChannel";
+    private const string ChannelTypeSuffix = "Channel";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -45,14 +46,14 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
                     continue;
                 }
 
-                if (!nested.Name.EndsWith("Channel", StringComparison.Ordinal) || nested.Name.Length <= "Channel".Length)
+                if (!nested.Name.EndsWith(ChannelTypeSuffix, StringComparison.Ordinal) || nested.Name.Length <= ChannelTypeSuffix.Length)
                 {
                     context.ReportDiagnostic(Diagnostic.Create(Diagnostics.NestedNameMissingChannelSuffix, nested.Locations.FirstOrDefault(), nested.Name, rootType.Name));
                     valid = false;
                     continue;
                 }
 
-                if (nested.IsStatic || nested.IsAbstract || (nested.BaseType is not null && nested.BaseType.SpecialType != SpecialType.System_Object && !DerivesFromNode(nested)))
+                if (nested.IsStatic || nested.IsAbstract || (nested.BaseType is not null && nested.BaseType.SpecialType != SpecialType.System_Object && !DerivesFromChannel(nested)))
                 {
                     context.ReportDiagnostic(Diagnostic.Create(Diagnostics.NestedInvalidShape, nested.Locations.FirstOrDefault(), nested.Name, rootType.Name));
                     valid = false;
@@ -94,11 +95,11 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static bool DerivesFromNode(INamedTypeSymbol type)
+    private static bool DerivesFromChannel(INamedTypeSymbol type)
     {
         for (var current = type.BaseType; current is not null; current = current.BaseType)
         {
-            if (current.ToDisplayString() == AudioChannelNodeMetadataName)
+            if (current.ToDisplayString() == AudioChannelMetadataName)
             {
                 return true;
             }
@@ -150,24 +151,44 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
 
     private static void EmitType(StringBuilder builder, INamedTypeSymbol type, int indent, bool isRoot)
     {
-        var baseClause = string.Empty;
-        if (!isRoot && !DerivesFromNode(type))
-        {
-            baseClause = $" : global::{AudioChannelNodeMetadataName}";
-        }
+        var baseClause = DerivesFromChannel(type) ? string.Empty : $" : global::{AudioChannelMetadataName}";
 
         AppendLine(builder, indent, $"{Accessibility(type)} partial class {type.Name}{baseClause}");
         AppendLine(builder, indent, "{");
 
+        var generatedChildren = new List<(INamedTypeSymbol Child, string PropertyName)>();
         foreach (var child in type.GetTypeMembers())
         {
-            var propertyName = child.Name.Substring(0, child.Name.Length - "Channel".Length);
+            var propertyName = child.Name.Substring(0, child.Name.Length - ChannelTypeSuffix.Length);
             if (HasInstanceMemberNamed(type, propertyName))
             {
                 continue;
             }
 
-            AppendLine(builder, indent + 1, $"public {child.Name} {propertyName} {{ get; }} = new {child.Name}();");
+            generatedChildren.Add((child, propertyName));
+        }
+
+        if (isRoot)
+        {
+            AppendLine(builder, indent + 1, $"public {type.Name}() : base(string.Empty, null)");
+        }
+        else
+        {
+            AppendLine(builder, indent + 1, $"internal {type.Name}(string name, global::{AudioChannelMetadataName} parent) : base(name, parent)");
+        }
+
+        AppendLine(builder, indent + 1, "{");
+        foreach (var (child, propertyName) in generatedChildren)
+        {
+            AppendLine(builder, indent + 2, $"{propertyName} = new {child.Name}(\"{propertyName}\", this);");
+        }
+
+        AppendLine(builder, indent + 1, "}");
+
+        foreach (var (child, propertyName) in generatedChildren)
+        {
+            builder.AppendLine();
+            AppendLine(builder, indent + 1, $"public {child.Name} {propertyName} {{ get; }}");
         }
 
         foreach (var child in type.GetTypeMembers())
