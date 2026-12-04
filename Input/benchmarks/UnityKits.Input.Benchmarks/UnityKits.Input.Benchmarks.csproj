@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.Input.Benchmarks</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <Optimize>true</Optimize>
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\IInputBindingStore.cs" Link="Runtime\IInputBindingStore.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\InputBindingConflict.cs" Link="Runtime\InputBindingConflict.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\InputBindingRules.cs" Link="Runtime\InputBindingRules.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\InputBindings.cs" Link="Runtime\InputBindings.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\InputButton.cs" Link="Runtime\InputButton.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\InputService.cs" Link="Runtime\InputService.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\InputValue.cs" Link="Runtime\InputValue.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\MapState.cs" Link="Runtime\MapState.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\NoOpDisposable.cs" Link="Runtime\NoOpDisposable.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\PlayerPrefsInputBindingStore.cs" Link="Runtime\PlayerPrefsInputBindingStore.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\RebindOptions.cs" Link="Runtime\RebindOptions.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\RebindResult.cs" Link="Runtime\RebindResult.cs" />
+  </ItemGroup>
+</Project>
