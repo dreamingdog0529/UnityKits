@@ -149,7 +149,7 @@
         "jp.hadashikick.vcontainer": "1.19.0"
       }
     },
-    "com.dreamingdog0529.signalrouter.unity": {
+    "com.dreamingdog0529.signalrouter": {
       "version": "file:../../Packages/UnityKits.SignalRouter",
       "depth": 0,
       "source": "local",

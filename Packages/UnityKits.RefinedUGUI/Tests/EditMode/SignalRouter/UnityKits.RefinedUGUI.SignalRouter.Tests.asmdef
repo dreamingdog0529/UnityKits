@@ -30,7 +30,7 @@
         {
             "define": "REFINEDUGUI_SUPPORT_SIGNALROUTER",
             "expression": "",
-            "name": "com.dreamingdog0529.signalrouter.unity"
+            "name": "com.dreamingdog0529.signalrouter"
         }
     ]
 }

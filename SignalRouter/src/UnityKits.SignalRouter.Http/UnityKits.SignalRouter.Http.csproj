@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>UnityKits.SignalRouter.Http</AssemblyName>
+    <PackageId>UnityKits.SignalRouter.Http</PackageId>
+    <RootNamespace>UnityKits.SignalRouter.Http</RootNamespace>
+    <LangVersion>11.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../UnityKits.SignalRouter/UnityKits.SignalRouter.csproj" />
+    <ProjectReference Include="../UnityKits.SignalRouter.Sessions/UnityKits.SignalRouter.Sessions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Text.Json" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../RequiredPolyfills.cs" Link="RequiredPolyfills.cs" />
+  </ItemGroup>
+</Project>

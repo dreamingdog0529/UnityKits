@@ -4,7 +4,7 @@ using UnityKits.SignalRouter.Predicates;
 using UnityKits.SignalRouter.Sessions.Comparison;
 using UnityKits.SignalRouter.Unity;
 
-namespace UnityKits.SignalRouter.Adapter.Unity.Tests
+namespace UnityKits.SignalRouter.Unity.Tests
 {
     public static class SampleWorld
     {

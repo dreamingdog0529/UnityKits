@@ -10,18 +10,19 @@ UI 操作を構造化コマンドとして扱うライブラリ。操作を記�
 
 ## 入れ方
 
-コアは NuGet から参照する。バージョンは 0.2.2 で、ローカルのフィードから配布している。
+コアは NuGet から参照する。バージョンは 0.4.0 で、ローカルのフィードから配布している。
 
-- UnityKits.SignalRouter.Core — 操作と結果の語彙、アダプタ作者向けの受け口、実行時
-- UnityKits.SignalRouter.Recording — 記録の調整と、記録成果物の読み書き
-- UnityKits.SignalRouter.Replay — 再生の実行、意味の比較、状態の正規化符号化
+- UnityKits.SignalRouter — カーネル本体と操作語彙、アダプタ向け受け口
+- UnityKits.SignalRouter.Sessions — セッション記録と再生、意味の比較
+- UnityKits.SignalRouter.Http — 実行中のホストへ接続する HTTP ゲートウェイ
+- UnityKits.SignalRouter.Tck — アダプタ適合検証用のテストスイート
 
 CLI は .NET ツールとして入れる。ツール名は signalrouter。
 
 Unity adapter は UPM で入れる。
 
 ```json
-"com.dreamingdog0529.signalrouter.unity": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.SignalRouter"
+"com.dreamingdog0529.signalrouter": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.SignalRouter"
 ```
 
 Unity 側のアセンブリはコアの DLL を precompiled 参照として期待する。UPM 側に依存宣言は無いので、NuGet 側で揃えた DLL をプロジェクトに置いておく必要がある。
@@ -145,7 +146,7 @@ signalrouter replay
 
 ## Unity アダプタ
 
-名前空間は UnityKits.SignalRouter.Adapter.Unity。Unity 側のノード源と入力源と副作用の実行を基底クラスから作り、UnityAdapterHost.Create で実行時を組み立てて Start で始める。
+名前空間は UnityKits.SignalRouter.Unity。Unity 側のノード源と入力源と副作用の実行を基底クラスから作り、UnitySignalRouterHost で実行時を組み立てて Start で始める。
 
 ```csharp
 bootstrap.RegisterCapability(UiCapabilities.InvokeDescriptor());

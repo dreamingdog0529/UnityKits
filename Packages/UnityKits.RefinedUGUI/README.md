@@ -19,7 +19,7 @@ UPM で導入する。
 ### アセンブリ構成
 
 - `UnityKits.RefinedUGUI` — コアの UI コンポーネントと画面 DI スコープを提供するランタイムアセンブリ。名前空間は `UnityKits.RefinedUGUI`
-- `UnityKits.RefinedUGUI.SignalRouter` — `com.dreamingdog0529.signalrouter.unity` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.RefinedUGUI.SignalRouter`
+- `UnityKits.RefinedUGUI.SignalRouter` — `com.dreamingdog0529.signalrouter` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.RefinedUGUI.SignalRouter`
 - `UnityKits.RefinedUGUI.SceneScope` — `com.dreamingdog0529.scenescope` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.RefinedUGUI.SceneScope`
 
 ## コア API
@@ -82,7 +82,7 @@ public sealed class SettingsScreenScope : RefinedScope
 
 ### SignalRouter アダプタ
 
-名前空間は `UnityKits.RefinedUGUI.SignalRouter`。`com.dreamingdog0529.signalrouter.unity` 導入時にコンパイルされる。
+名前空間は `UnityKits.RefinedUGUI.SignalRouter`。`com.dreamingdog0529.signalrouter` 導入時にコンパイルされる。
 
 - `RefinedUiSignalBinder` — `ControlCatalog` に対して `RefinedButton`、`RefinedToggle`、`RefinedSlider`、`RefinedToggleGroup` を登録・同期するバインダ。任意で `ILogger<RefinedUiSignalBinder>` を受け取る。`BindToggleGroup` はオプション ID と `RefinedToggle` の辞書を明示的に受け取るため、メンバートグルを個別バインドする必要がない
 
