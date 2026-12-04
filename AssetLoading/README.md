@@ -59,11 +59,14 @@ classDiagram
 ### リースで読み込む
 
 ```csharp
+// バックエンドを省略すると、標準の Addressables 実装が使われる
 using var loader = new AssetLoader();
 
+// 同じアドレスと型の組み合わせでは、読み込みは共有され実体は1回だけ読み込まれる
 using var leaseA = await loader.LoadAsync<GameObject>("shared");
 using var leaseB = await loader.LoadAsync<GameObject>("shared");
 
+// アセットは最後のリースが破棄されるまで解放されない
 var prefab = leaseA.Asset;
 ```
 
@@ -74,6 +77,7 @@ var prefab = leaseA.Asset;
 `IAssetBackend` を実装して `AssetLoader` のコンストラクタへ渡せば、Addressables 以外の読み込み元にもつなげる。テスト用の偽物も同じ形で作る。
 
 ```csharp
+// 読み込み元を差し替える場合は IAssetBackend を実装し、AssetLoader のコンストラクタへ渡す
 public sealed class CustomBackend : IAssetBackend
 {
     public UniTask<LoadedAsset<T>> LoadAsync<T>(string address, CancellationToken cancellationToken = default)
@@ -89,6 +93,7 @@ public sealed class CustomBackend : IAssetBackend
 共有かシーンかは寿命の違いであり、型は分けていない。登録の Lifetime で決める。
 
 ```csharp
+// 寿命の違いは型ではなく登録側の Lifetime で表す
 builder.Register<AssetLoader>(Lifetime.Singleton);
 ```
 
