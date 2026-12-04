@@ -1,82 +1,111 @@
 # UnityKits.RefinedUGUI
 
-UIコンポーネントと画面のスコープを担うパッケージ
+uGUI の上に置く UI コンポーネント群と画面単位の DI スコープを担う Unity パッケージ。バージョンは `0.2.0`。
 
 ## 概要
 
-uGUI の上に置く UI コンポーネント群と、画面単位の DI スコープ。名前空間は UnityKits.RefinedUGUI。状態と通知は R3 を前提にし、イベントは Observable、状態は ReadOnlyReactiveProperty で出す。前提は標準スタックで、R3、UniTask、VContainer を使う。
+uGUI の操作モデルと R3 の購読規則に沿って UI コンポーネントを提供する。継続する状態はすべて `ReadOnlyReactiveProperty<T>` で公開し、瞬間イベントは `Observable<Unit>` で公開する。コアは `UnityKits.SignalRouter` と `UnityKits.SceneScope` に依存せず、連携は任意アダプタアセンブリに分離している。
 
 ## 入れ方
 
-Unity 側は UPM で入れる。
+UPM で導入する。
 
 ```json
 "com.dreamingdog0529.refinedugui": "https://github.com/dreamingdog0529/UnityKits.git?path=/RefinedUGUI/Unity"
 ```
 
-## コンポーネント
+必須依存は R3、VContainer、Unity uGUI。`UnityKits.SignalRouter`、`UnityKits.SceneScope`、`UniTask` は対応する任意アダプタを使う環境でのみ必要になる。
 
-- Interactable — 操作可否の土台。階層で合成した操作可否を IsInteractableInHierarchy、入力遮断を IsInputBlockedInHierarchy で出す
-- Pressable — 押下の土台。Pressed、Released、Clicked、Entered、Exited、FocusChanged、Cancelled を持ち、PerformClick でプログラムからクリックできる。フォーカスの移動は FocusNavigation で指定する
-- RefinedButton — ボタン
-- RefinedToggle / RefinedToggleGroup — トグルと、その排他グループ。選択は SelectedToggle で出し、AllowEmptySelection が空の選択を許すかを決める
-- RefinedSlider / RefinedScrollbar — スライダーとスクロールバー。値は Value で出す
-- RefinedScrollView — スクロールビュー。正規化位置は NormalizedPosition で出し、動き方は ScrollMovementType で選ぶ
-- RefinedGroup — 階層の状態合成。不透明度と操作可否とレイキャスト可否を子へ効かせる
-- PressableAnimatorDriver — Pressable の状態を Animator へ渡す
-- PressableUniTaskExtensions — 押下やクリックやフォーカス変化を UniTask で待つ拡張
+### アセンブリ構成
 
-状態の公開は読み取り専用の ReactiveProperty 1系統だけで、現在の値は CurrentValue で読み、変更は購読で受け取る。値の書き込みは SetValue や SetIsOn や SetNormalizedPosition で行う。
+- `UnityKits.RefinedUGUI` — コアの UI コンポーネントと画面 DI スコープを提供するランタイムアセンブリ。名前空間は `UnityKits.RefinedUGUI`
+- `UnityKits.RefinedUGUI.SignalRouter` — `com.dreamingdog0529.signalrouter` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.RefinedUGUI.SignalRouter`
+- `UnityKits.RefinedUGUI.SceneScope` — `com.dreamingdog0529.scenescope` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.RefinedUGUI.SceneScope`
 
-購読は通常の R3 の形で行う。
+## コア API
+
+名前空間は `UnityKits.RefinedUGUI`。
+
+### 主な型
+
+- `RefinedSelectable` — 操作可能 UI の抽象基底。`UIBehaviour` を継承し、`IsInteractable`、`IsInteractableInHierarchy`、`IsInputBlocked`、`AcceptsInput`、`IsHovered`、`IsPressed`、`IsFocused`、`Cancelled`、`Navigation`、`Select()`、`FindNavigationTarget` を備える
+- `RefinedButton` — クリックと Submit を担うボタン。`Clicked`、`PerformClick()`、`OnClicked()` を備える
+- `RefinedSlider` — 任意範囲の数値入力スライダー。`Value`、`NormalizedValue`、`MinValue`、`MaxValue`、`WholeNumbers`、`FillRect`、`HandleRect`、`Direction`、`SetValue`、`SetNormalizedValue` を備える
+- `RefinedScrollbar` — スクロールつまみ。`Value`、`Size`、`HandleRect`、`Direction`、`SetValue` を備える
+- `RefinedToggle` — 単独またはグループ所属のトグル。`IsOn`、`Group`、`SetIsOn` を備える
+- `RefinedToggleGroup` — トグルの排他選択グループ。`SelectedToggle`、`Members`、`AllowEmptySelection`、`Select`、`ClearSelection` を備える
+- `RefinedScrollView` — ドラッグ・ホイール・慣性・弾性・ネスト転送・スクロールバー同期を担うスクロールビュー。`NormalizedPosition`、`Velocity`、`SetNormalizedPosition`、`StopMovement` と階層状態プロパティを備える
+- `RefinedGroup` — `CanvasGroup` を必須伴走する階層状態合成コンポーネント。`Alpha`、`Interactable`、`BlocksRaycasts`、`IgnoreParentGroups` を `CanvasGroup` と子孫コントロールへ同期する
+- `RefinedScope` — 画面や独立パネル単位の VContainer `LifetimeScope`。`ConfigureScope`、`FindParent`、`InjectSubtree` を備える
+- `FocusNavigation` — フォーカス移動設定を表す構造体。静的ファクトリ `Automatic`、`None`、`Explicit` を備える
+- `FocusNavigationMode` — フォーカス移動方式の列挙型
+- `AxisDirection` — スライダーとスクロールバーで共有する軸方向の列挙型
+- `ScrollMovementType` — スクロール端の挙動を表す列挙型
+
+### 購読と待機
+
+状態の読み取りは `.CurrentValue`、変化の購読は R3 の `.Subscribe(...)` を使う。1 回だけの待機は R3 標準の `FirstAsync` をそのまま使う。`RefinedSelectable` と `RefinedButton` は破棄時に `Cancelled` と `Clicked` を完了させるため、破棄後も待機が残留しない。
 
 ```csharp
-button.Clicked.Subscribe(_ => OnClicked());
-toggle.IsOn.Subscribe(isOn => Apply(isOn));
+button.Clicked
+    .Subscribe(_ => StartGame())
+    .AddTo(this);
+
+button.IsPressed
+    .Subscribe(pressed => ApplyPressVisual(pressed))
+    .AddTo(this);
+
+await button.Clicked.FirstAsync(cancellationToken);
 ```
 
-待つ形では UniTask の拡張を使う。
+### 階層状態合成とフォーカス境界
+
+`RefinedGroup` は不透明度を `CanvasGroup` に委譲し、操作可否とレイキャスト可否は論理積で子孫へ効かせる。`IgnoreParentGroups` が有効なグループで親方向への遡りが止まり、無効化されたグループは合成に影響しない。`RefinedSelectable` は単独の `CanvasGroup` 変更にも追従する。
+
+`FocusNavigationMode.Automatic` の自動探索は、自身と同一の最近接 `RefinedScope` に属する候補へ限定される。`RefinedScope` 配下にない場合は、同一のルート `Canvas` に属する候補へ限定される。
+
+### 画面 DI スコープ
+
+ホストは `RefinedScope` を継承し、`ConfigureScope` で自スコープの登録を書く。スコープは自身を `RefinedScope` として登録し、直下への子追加時に配下の未注入 `MonoBehaviour` へ注入する。深い階層へ動的に追加した場合は `InjectSubtree()` を呼ぶ。
 
 ```csharp
-await button.WaitUntilClickAsync(cancellationToken);
-```
-
-RefinedGroup の合成規則は、不透明度は乗算、操作可否とレイキャスト可否は論理積で効く。IgnoreParentGroups が有効なグループで上への遡りが止まる。無効なグループは合成に影響しない。
-
-UnityKits.SignalRouter 連携は任意のアダプタで、UnityKits.SignalRouter の UPM パッケージがある環境でのみアセンブリが有効になる。連携は SignalRouterBinder が担い、Bind したコントロールをノードとしてカーネルへ動的に登録し、操作の実行と状態の公開を引き受ける。コントロールの値と操作可否は状態ドキュメント ui で観測でき、操作できないコントロールへの実行は Refused で返る。バインダが担当しないノードには NotCovered を返すため、ゲーム側の Executor と合成して使える。トグルグループの選択肢は、そのグループに属するトグルのうち Bind 済みのものになる。
-
-```csharp
-var binder = new SignalRouterBinder();
-var kernel = new SignalKernelBuilder()
-    .AddRefinedUguiState()
-    .Build();
-kernel.Start(binder);
-binder.Attach(kernel);
-using var binding = binder.BindButton("ok-button", button);
-```
-
-## スコープと構造
-
-画面の単位は2つの部品で表す。
-
-- RefinedScope — UI の DI スコープ。VContainer の LifetimeScope を継承し、配下の MonoBehaviour への注入と、親スコープへの接続を担う
-- RefinedStructure — 画面の構造。配下の Interactable、RefinedGroup、RefinedToggleGroup をメンバーとして集め、グループの所属更新と Pressable のフォーカス移動候補を担う通常のコンポーネント
-
-ホストは RefinedScope を継承し、ConfigureScope で自スコープの登録を書く。スコープは自身を RefinedScope として自コンテナへ登録する。
-
-```csharp
-private sealed class ScreenScope : RefinedScope
+public sealed class SettingsScreenScope : RefinedScope
 {
     protected override void ConfigureScope(IContainerBuilder builder)
     {
-        builder.Register<ScreenService>(Lifetime.Singleton);
+        builder.Register<SettingsPresenter>(Lifetime.Singleton);
     }
 }
 ```
 
-構造が要る画面では、スコープと同じ GameObject に RefinedStructure を付ける。Members でメンバーを読み、StructureChanged はメンバーの集合が実際に変わったときだけ流れる。構造の再構築では、まだ注入されていない配下の MonoBehaviour へ注入してからメンバーを取り直す。実行時に足した UI は、所属するコンポーネントの有効化で自動的に取り込まれる。
+## 任意アダプタ
 
-親スコープは、階層で最も近い祖先の LifetimeScope になる。祖先に無い場合はシーンルートにある RefinedScope でない LifetimeScope を取る。兄弟の RefinedScope 同士が親子になることはない。構造に属する Pressable のフォーカス移動候補は、その構造のメンバーから選ばれる。
+### SignalRouter アダプタ
+
+名前空間は `UnityKits.RefinedUGUI.SignalRouter`。`com.dreamingdog0529.signalrouter` 導入時にコンパイルされる。
+
+- `RefinedUiSignalBinder` — `ControlCatalog` に対して `RefinedButton`、`RefinedToggle`、`RefinedSlider`、`RefinedToggleGroup` を登録・同期するバインダ。任意で `ILogger<RefinedUiSignalBinder>` を受け取る。`BindToggleGroup` はオプション ID と `RefinedToggle` の辞書を明示的に受け取るため、メンバートグルを個別バインドする必要がない
+
+```csharp
+var catalog = new ControlCatalog(domains);
+using var binder = new RefinedUiSignalBinder(catalog);
+using var startBinding = binder.BindButton("ui.title.start", startButton);
+using var tabsBinding = binder.BindToggleGroup("ui.settings.tabs", tabGroup, new Dictionary<string, RefinedToggle>
+{
+    { "audio", audioTab },
+    { "control", controlTab },
+});
+```
+
+### SceneScope アダプタ
+
+名前空間は `UnityKits.RefinedUGUI.SceneScope`。`com.dreamingdog0529.scenescope` 導入時にコンパイルされる。
+
+- `RefinedGroupScreenPresentation` — `IScreenPresentation` の実装。`RefinedGroup` を介して表示切替と入力遮断を行い、ポインタだけでなくゲームパッドやキーボードのフォーカス入力も確実に遮断する
+
+```csharp
+var presentation = new RefinedGroupScreenPresentation(screenRootGroup, deactivateOnHide: true);
+```
 
 ## UnityKits.Foundation からの移行
 
