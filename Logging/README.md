@@ -99,6 +99,7 @@ classDiagram
 ローリングファイル出力だけを使う場合は `LoggerFactory.Create` に `AddRollingFile` を渡す。`LogDirectory` を省略すると出力先は `Application.persistentDataPath` 配下の `Logs` フォルダになり、ファイル名は `app-{date}_{seq}.log` の形になる。
 
 ```csharp
+// ローリングファイルだけを使う最小構成。出力先を省略すると persistentDataPath 配下の Logs になる
 using var factory = LoggerFactory.Create(builder => builder
     .SetMinimumLevel(LogLevel.Trace)
     .AddRollingFile());
@@ -108,6 +109,7 @@ var logger = factory.CreateLogger<Program>();
 動的フィルタ・リングバッファ・ローリングファイルを組み合わせる場合は次のように構成する。
 
 ```csharp
+// フィルタとバッファはインスタンスを外で保持し、ビューアとも同じものを共有する
 using var filter = new LogLevelFilter();
 using var buffer = new LogBuffer();
 using var factory = LoggerFactory.Create(builder => builder
@@ -122,7 +124,11 @@ using var factory = LoggerFactory.Create(builder => builder
 
 ```csharp
 using var filter = new LogLevelFilter();
+
+// 全体の最小レベルは実行時に変えられ、即座に反映される
 filter.MinimumLevel = LogLevel.Warning;
+
+// カテゴリ接頭辞ごとの上書きは、接頭辞が一致するカテゴリだけに効く
 filter.SetCategoryLevel("Example.Audio", LogLevel.Error);
 filter.RemoveCategoryLevel("Example.Audio");
 filter.ClearCategoryLevels();
@@ -135,12 +141,14 @@ filter.ClearCategoryLevels();
 VContainer 向けの登録ヘルパー `RegisterLogging` を使う。
 
 ```csharp
+// ファクトリとビューアが同じフィルタとバッファを共有する構成で登録される
 builder.RegisterLogging();
 ```
 
 1 回の呼び出しで `LogLevelFilter`、`LogBuffer`、`ILoggerFactory`、オープンジェネリックの `ILogger<>` が Singleton で登録される。ファクトリとビューアはコンテナから同じ `LogLevelFilter` と `LogBuffer` を解決して共有する。設定を変える場合はオプションデリゲートを渡す。
 
 ```csharp
+// 既定値を変える場合だけオプションデリゲートを渡す
 builder.RegisterLogging(options =>
 {
     options.MinimumLevel = LogLevel.Information;
@@ -167,7 +175,10 @@ builder.RegisterLogging(options =>
 モデルは `MinimumLevel`、`CategoryFilter`、`Keyword` の各プロパティを持ち、`GetVisibleEntries` でフィルタ済みのエントリを返す。`GetCategories` はバッファにあるカテゴリの一覧、`Clear` はバッファの消去。`Changed` はログの追加・消去や各種フィルタ変更のたびに流れる。`MinimumLevel` への代入は共有の `LogLevelFilter.MinimumLevel` へそのまま届く。`LogViewerView` のレベル循環ボタンは `Trace` から `Critical` までを巡回し、全ログ出力が止まる `LogLevel.None` は選択肢に含めない。
 
 ```csharp
+// モデルには、コンテナで共有しているバッファとフィルタをそのまま渡す
 _model = new LogViewerModel(_buffer, _levelFilter);
+
+// ビューはコードで組み立てるため、シーンへの配置は要らない
 _root = new GameObject("LogViewer", typeof(LogViewerView));
 UnityEngine.Object.DontDestroyOnLoad(_root);
 _root.GetComponent<LogViewerView>().Initialize(_model);
