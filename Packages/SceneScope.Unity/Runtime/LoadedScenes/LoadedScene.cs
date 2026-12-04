@@ -1,4 +1,3 @@
-using System;
 using Cysharp.Threading.Tasks;
 using UnityEngine.SceneManagement;
 
@@ -6,23 +5,20 @@ namespace UnityKits.SceneScope
 {
     internal sealed class LoadedScene : ILoadedScene
     {
-        readonly Func<UniTask> _unload;
-        SceneEntrypoint _entrypoint;
-        bool _entrypointResolved;
-        UnityKits.SceneScope.Navigation.IScreenNavigator _screenNavigator;
-        bool _screenNavigatorResolved;
+        private readonly SceneLoadHandle _handle;
+        private SceneEntrypoint? _entrypoint;
+        private bool _entrypointResolved;
+        private IScreenNavigator? _screenNavigator;
+        private bool _screenNavigatorResolved;
 
-        public LoadedScene(Scene scene, Func<UniTask> unload)
+        public LoadedScene(SceneLoadHandle handle)
         {
-            Scene = scene;
-            _unload = unload ?? throw new ArgumentNullException(nameof(unload));
+            _handle = handle;
         }
 
-        public static LoadedScene Adopt(Scene scene) => new(scene, () => UnloadAdoptedAsync(scene));
+        public Scene Scene => _handle.Scene;
 
-        public Scene Scene { get; }
-
-        public SceneEntrypoint Entrypoint
+        public SceneEntrypoint? Entrypoint
         {
             get
             {
@@ -32,29 +28,31 @@ namespace UnityKits.SceneScope
                     _entrypoint = scope != null ? scope.Entrypoint : null;
                     _entrypointResolved = true;
                 }
+
                 return _entrypoint;
             }
         }
 
-        public UnityKits.SceneScope.Navigation.IScreenNavigator ScreenNavigator
+        public IScreenNavigator? ScreenNavigator
         {
             get
             {
                 if (!_screenNavigatorResolved)
                 {
                     var scope = FindScope();
-                    _screenNavigator = scope != null ? scope.ScreenNavigator : null;
+                    _screenNavigator = scope != null ? scope.AttachedScreenNavigator : null;
                     _screenNavigatorResolved = true;
                 }
+
                 return _screenNavigator;
             }
         }
 
         public void Activate() => SceneManager.SetActiveScene(Scene);
 
-        public UniTask UnloadAsync() => _unload();
+        public UniTask UnloadAsync() => _handle.UnloadAsync();
 
-        SceneLifetimeScope FindScope()
+        private SceneLifetimeScope? FindScope()
         {
             if (!Scene.IsValid() || !Scene.isLoaded)
                 return null;
@@ -62,29 +60,11 @@ namespace UnityKits.SceneScope
             foreach (var root in Scene.GetRootGameObjects())
             {
                 var scope = root.GetComponentInChildren<SceneLifetimeScope>(true);
-                if (scope != null && scope.Container != null)
+                if (scope != null && scope.Container is not null)
                     return scope;
             }
 
             return null;
-        }
-
-        static async UniTask UnloadAdoptedAsync(Scene scene)
-        {
-            if (!scene.IsValid() || !scene.isLoaded)
-                return;
-
-            // ロードされている最後の1つはアンロードできないため、先に空の受け皿シーンを作る
-            if (SceneManager.loadedSceneCount == 1)
-            {
-                SceneManager.SetActiveScene(SceneManager.CreateScene("Empty"));
-            }
-
-            var operation = SceneManager.UnloadSceneAsync(scene);
-            if (operation != null)
-            {
-                await operation.ToUniTask();
-            }
         }
     }
 }

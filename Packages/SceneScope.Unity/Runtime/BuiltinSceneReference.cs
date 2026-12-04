@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
@@ -6,20 +7,26 @@ using UnityEngine.SceneManagement;
 
 namespace UnityKits.SceneScope
 {
-    public sealed class BuiltinSceneReference : SceneReference
+    public sealed class BuiltinSceneReference : SceneReference, IEquatable<BuiltinSceneReference>
     {
-        readonly string _scenePath;
+        private readonly string _scenePath;
 
         public BuiltinSceneReference(string scenePath)
         {
-            if (string.IsNullOrEmpty(scenePath))
-                throw new ArgumentException("The value cannot be an empty string.", nameof(scenePath));
+            if (scenePath is null)
+                throw new ArgumentNullException(nameof(scenePath));
+            if (string.IsNullOrWhiteSpace(scenePath))
+                throw new ArgumentException("The scene path cannot be empty or whitespace.", nameof(scenePath));
+
             _scenePath = scenePath;
+            Name = Path.GetFileNameWithoutExtension(scenePath);
         }
 
         public string ScenePath => _scenePath;
 
-        internal override async UniTask<ILoadedScene> LoadAsync(CancellationToken cancellationToken, IProgress<float> progress)
+        public override string Name { get; }
+
+        protected internal override async UniTask<SceneLoadHandle> LoadAsync(IProgress<float>? progress, CancellationToken cancellationToken)
         {
             var buildIndex = SceneUtility.GetBuildIndexByScenePath(_scenePath);
             if (buildIndex < 0)
@@ -45,6 +52,7 @@ namespace UnityKits.SceneScope
                 {
                     throw new SceneLoadException($"Failed to begin loading builtin scene '{_scenePath}'. Is it registered in Build Settings?");
                 }
+
                 ReportProgressWhileLoadingAsync(operation, progress).Forget();
                 await operation.ToUniTask(cancellationToken: cancellationToken);
             }
@@ -58,25 +66,33 @@ namespace UnityKits.SceneScope
                 throw new SceneLoadException($"Builtin scene '{_scenePath}' finished loading but could not be captured.");
             }
 
-            return new LoadedScene(loaded, () => UnloadAsync(loaded));
+            return new SceneLoadHandle(loaded, () => UnloadAsync(loaded));
         }
+
+        public bool Equals(BuiltinSceneReference? other) => other is not null && string.Equals(_scenePath, other._scenePath, StringComparison.Ordinal);
+
+        public override bool Equals(object? obj) => obj is BuiltinSceneReference other && Equals(other);
+
+        public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(_scenePath);
 
         public override string ToString() => $"Builtin({_scenePath})";
 
-        static async UniTask UnloadAsync(Scene scene)
+        private static async UniTask UnloadAsync(Scene scene)
         {
             var operation = SceneManager.UnloadSceneAsync(scene);
             if (operation == null)
             {
                 throw new SceneLoadException($"Failed to begin unloading builtin scene '{scene.name}'.");
             }
+
             await operation.ToUniTask();
         }
 
-        static async UniTaskVoid ReportProgressWhileLoadingAsync(AsyncOperation operation, IProgress<float> progress)
+        private static async UniTaskVoid ReportProgressWhileLoadingAsync(AsyncOperation operation, IProgress<float>? progress)
         {
             if (progress is null)
                 return;
+
             try
             {
                 while (!operation.isDone)

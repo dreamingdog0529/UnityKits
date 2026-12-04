@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
-using UnityEngine.SceneManagement;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using R3;
 using VContainer;
 using VContainer.Unity;
 
@@ -11,45 +13,73 @@ namespace UnityKits.SceneScope
     // 全てのロードは単一のゲートを通す。VContainerの静的スタックの取り違えを防げる唯一の保証であり、壊さない
     public sealed class SceneNavigator : ISceneNavigator, IDisposable
     {
-        readonly ISceneLoader _loader;
-        readonly SemaphoreSlim _gate = new(1, 1);
+        private const int GateInitialCount = 1;
+        private const int GateMaxCount = 1;
+        private const int MinimumEntriesForPop = 2;
+        private const int HistoryPreviousOffset = 2;
+        private const float MinProgress = 0f;
+        private const float MaxProgress = 1f;
+        private const int LogEventTransitionCompleted = 1;
 
-        readonly AsyncLocal<bool> _operationInProgress = new();
-        readonly AsyncReactiveProperty<bool> _isTransitioningState = new(false);
-        readonly AsyncReactiveProperty<float> _transitionProgressState = new(0f);
-        readonly TransitionProgressSink _progressSink;
-        readonly List<SceneEntry> _stack = new();
+        private static readonly Action<ILogger, string, string, Exception?> _logTransitionCompleted = LoggerMessage.Define<string, string>(LogLevel.Debug, new EventId(LogEventTransitionCompleted, nameof(SceneNavigator)), "Scene transition {Operation} completed for {Scene}.");
 
-        readonly List<SceneEntry> _preserved = new();
+        private readonly ISceneLoader _loader;
+        private readonly ILogger<SceneNavigator> _logger;
+        private readonly SemaphoreSlim _gate = new(GateInitialCount, GateMaxCount);
+        private readonly AsyncLocal<bool> _operationInProgress = new();
+        private readonly ReactiveProperty<bool> _isTransitioning = new(false);
+        private readonly ReactiveProperty<float> _transitionProgress = new(MinProgress);
+        private readonly TransitionProgressSink _progressSink;
+        private readonly List<SceneEntry> _stack = new();
+        private readonly List<SceneEntry> _preserved = new();
+        private bool _disposed;
 
-        bool _disposed;
+        public SceneNavigator(LifetimeScope root, ILogger<SceneNavigator>? logger = null)
+            : this(new EnqueueScopeSceneLoader(root), logger) { }
 
-        public SceneNavigator(LifetimeScope root)
-            : this(new EnqueueScopeSceneLoader(root)) { }
-
-        internal SceneNavigator(ISceneLoader loader)
+        internal SceneNavigator(ISceneLoader loader, ILogger<SceneNavigator>? logger = null)
         {
             _loader = loader ?? throw new ArgumentNullException(nameof(loader));
+            _logger = logger ?? NullLogger<SceneNavigator>.Instance;
             _progressSink = new TransitionProgressSink(this);
         }
 
         public int Depth => _stack.Count;
-        public SceneReference Current => _stack.Count > 0 ? _stack[^1].Scene : null;
 
-        public IReadOnlyAsyncReactiveProperty<bool> IsTransitioningState => _isTransitioningState;
-        public IReadOnlyAsyncReactiveProperty<float> TransitionProgressState => _transitionProgressState;
+        public SceneReference? Current => _stack.Count > 0 ? _stack[^1].Scene : null;
+
+        public IReadOnlyList<SceneReference> History
+        {
+            get
+            {
+                var snapshot = new SceneReference[_stack.Count];
+                for (var i = 0; i < _stack.Count; i++)
+                {
+                    snapshot[i] = _stack[i].Scene;
+                }
+
+                return snapshot;
+            }
+        }
+
+        public ReadOnlyReactiveProperty<bool> IsTransitioning => _isTransitioning;
+
+        public ReadOnlyReactiveProperty<float> TransitionProgress => _transitionProgress;
 
         public UniTask PushAsync(SceneReference scene, CancellationToken cancellationToken = default) => PushCoreAsync(scene, null, cancellationToken);
 
-        public UniTask PushAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default) => PushCoreAsync(scene, MakeParamInstaller(param), cancellationToken);
+        public UniTask PushAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default)
+            where TParam : notnull => PushCoreAsync(scene, MakeParamInstaller(param), cancellationToken);
 
         public UniTask ReplaceAsync(SceneReference scene, CancellationToken cancellationToken = default) => ReplaceCoreAsync(scene, null, cancellationToken);
 
-        public UniTask ReplaceAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default) => ReplaceCoreAsync(scene, MakeParamInstaller(param), cancellationToken);
+        public UniTask ReplaceAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default)
+            where TParam : notnull => ReplaceCoreAsync(scene, MakeParamInstaller(param), cancellationToken);
 
         public UniTask ResetToAsync(SceneReference scene, CancellationToken cancellationToken = default) => ResetToCoreAsync(scene, null, cancellationToken);
 
-        public UniTask ResetToAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default) => ResetToCoreAsync(scene, MakeParamInstaller(param), cancellationToken);
+        public UniTask ResetToAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default)
+            where TParam : notnull => ResetToCoreAsync(scene, MakeParamInstaller(param), cancellationToken);
 
         public UniTask PopAsync(CancellationToken cancellationToken = default) => PopCoreAsync(throwIfCannotGoBack: true, cancellationToken);
 
@@ -63,9 +93,9 @@ namespace UnityKits.SceneScope
             await AcquireGateAsync(cancellationToken);
             try
             {
-                while (_stack.Count > 1)
+                while (_stack.Count >= MinimumEntriesForPop)
                 {
-                    var entry = _stack[^2];
+                    var entry = _stack[^HistoryPreviousOffset];
                     if (entry.LoadedHandle is { } handle)
                     {
                         await ExitEntryAsync(entry, SceneTransitionMode.Reset, _stack[^1].Scene, cancellationToken);
@@ -73,7 +103,7 @@ namespace UnityKits.SceneScope
                         entry.LoadedHandle = null;
                     }
 
-                    _stack.RemoveAt(_stack.Count - 2);
+                    _stack.RemoveAt(_stack.Count - HistoryPreviousOffset);
                 }
 
                 await UnloadPreservedAsync();
@@ -84,18 +114,62 @@ namespace UnityKits.SceneScope
             }
         }
 
-        static IInstaller MakeParamInstaller<TParam>(TParam param) => new ParamInstaller<TParam>(param);
-
-        sealed class ParamInstaller<TParam> : IInstaller
+        public async UniTask<bool> HandleBackInputAsync(CancellationToken cancellationToken = default)
         {
-            readonly TParam _param;
+            ThrowIfDisposed();
+            ThrowIfReentrantOperation();
+
+            if (_stack.Count == 0)
+                return false;
+
+            var top = _stack[^1];
+
+            if (top.LoadedHandle?.ScreenNavigator is { } screenNavigator && await screenNavigator.HandleBackInputAsync(cancellationToken))
+            {
+                return true;
+            }
+
+            if (top.LoadedHandle?.Entrypoint is { } entrypoint)
+            {
+                var result = await entrypoint.HandleBackInputAsync(cancellationToken);
+                if (result == BackInputResult.Consumed)
+                    return true;
+            }
+
+            return await BackFallbackAsync(top, cancellationToken);
+        }
+
+        // 同期メソッドではawaitできないため、Disposeではロード済みシーンをアンロードしない
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+
+            _disposed = true;
+            _isTransitioning.Dispose();
+            _transitionProgress.Dispose();
+        }
+
+        private static IInstaller MakeParamInstaller<TParam>(TParam param)
+            where TParam : notnull
+        {
+            if (param is null)
+                throw new ArgumentNullException(nameof(param));
+
+            return new ParamInstaller<TParam>(param);
+        }
+
+        private sealed class ParamInstaller<TParam> : IInstaller
+            where TParam : notnull
+        {
+            private readonly TParam _param;
 
             public ParamInstaller(TParam param) => _param = param;
 
             public void Install(IContainerBuilder builder) => builder.RegisterInstance(_param);
         }
 
-        async UniTask PushCoreAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
+        private async UniTask PushCoreAsync(SceneReference scene, IInstaller? paramInstaller, CancellationToken cancellationToken)
         {
             if (scene is null)
                 throw new ArgumentNullException(nameof(scene));
@@ -107,12 +181,12 @@ namespace UnityKits.SceneScope
             var reused = TakePreserved(scene);
             SceneEntry newEntry;
             ILoadedScene loaded;
-            if (reused is not null)
+            if (reused is { LoadedHandle: { } reusedHandle })
             {
                 newEntry = reused;
-                newEntry.ParamInstaller = paramInstaller;
+                newEntry.ParamInstaller = paramInstaller!;
                 newEntry.CapturedState = null;
-                loaded = reused.LoadedHandle;
+                loaded = reusedHandle;
             }
             else
             {
@@ -141,6 +215,7 @@ namespace UnityKits.SceneScope
                 committed = true;
                 loaded.Activate();
                 await InvokeEnterGuardedAsync(loaded.Entrypoint, context, cancellationToken);
+                _logTransitionCompleted(_logger, nameof(SceneTransitionMode.Push), scene.Name, null);
                 succeeded = true;
             }
             catch
@@ -157,6 +232,7 @@ namespace UnityKits.SceneScope
                         await UnloadQuietlyAsync(loaded);
                     }
                 }
+
                 throw;
             }
             finally
@@ -166,7 +242,7 @@ namespace UnityKits.SceneScope
             }
         }
 
-        async UniTask ReplaceCoreAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
+        private async UniTask ReplaceCoreAsync(SceneReference scene, IInstaller? paramInstaller, CancellationToken cancellationToken)
         {
             if (scene is null)
                 throw new ArgumentNullException(nameof(scene));
@@ -204,6 +280,7 @@ namespace UnityKits.SceneScope
                 committed = true;
                 loaded.Activate();
                 await InvokeEnterGuardedAsync(loaded.Entrypoint, context, cancellationToken);
+                _logTransitionCompleted(_logger, nameof(SceneTransitionMode.Replace), scene.Name, null);
                 succeeded = true;
             }
             catch
@@ -213,6 +290,7 @@ namespace UnityKits.SceneScope
                     newEntry.LoadedHandle = null;
                     await UnloadQuietlyAsync(loaded);
                 }
+
                 throw;
             }
             finally
@@ -222,7 +300,7 @@ namespace UnityKits.SceneScope
             }
         }
 
-        async UniTask ResetToCoreAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
+        private async UniTask ResetToCoreAsync(SceneReference scene, IInstaller? paramInstaller, CancellationToken cancellationToken)
         {
             if (scene is null)
                 throw new ArgumentNullException(nameof(scene));
@@ -251,6 +329,7 @@ namespace UnityKits.SceneScope
                         await handle.UnloadAsync();
                         top.LoadedHandle = null;
                     }
+
                     _stack.RemoveAt(_stack.Count - 1);
                 }
 
@@ -260,6 +339,7 @@ namespace UnityKits.SceneScope
                 committed = true;
                 loaded.Activate();
                 await InvokeEnterGuardedAsync(loaded.Entrypoint, context, cancellationToken);
+                _logTransitionCompleted(_logger, nameof(SceneTransitionMode.Reset), scene.Name, null);
                 succeeded = true;
             }
             catch
@@ -269,6 +349,7 @@ namespace UnityKits.SceneScope
                     newEntry.LoadedHandle = null;
                     await UnloadQuietlyAsync(loaded);
                 }
+
                 throw;
             }
             finally
@@ -278,7 +359,7 @@ namespace UnityKits.SceneScope
             }
         }
 
-        async UniTask<bool> PopCoreAsync(bool throwIfCannotGoBack, CancellationToken cancellationToken)
+        private async UniTask<bool> PopCoreAsync(bool throwIfCannotGoBack, CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
             ThrowIfReentrantOperation();
@@ -287,22 +368,23 @@ namespace UnityKits.SceneScope
             return await PopWithGateHeldAsync(throwIfCannotGoBack, cancellationToken);
         }
 
-        async UniTask<bool> PopWithGateHeldAsync(bool throwIfCannotGoBack, CancellationToken cancellationToken)
+        private async UniTask<bool> PopWithGateHeldAsync(bool throwIfCannotGoBack, CancellationToken cancellationToken)
         {
-            if (_stack.Count <= 1)
+            if (_stack.Count < MinimumEntriesForPop)
             {
                 _gate.Release();
                 if (throwIfCannotGoBack)
                 {
                     throw new InvalidOperationException("Cannot go back: there is no previous scene.");
                 }
+
                 return false;
             }
 
             BeginTransition();
 
             var outgoing = _stack[^1];
-            var target = _stack[^2];
+            var target = _stack[^HistoryPreviousOffset];
 
             var loadedNow = false;
             if (target.LoadedHandle is null)
@@ -314,7 +396,8 @@ namespace UnityKits.SceneScope
             var succeeded = false;
             try
             {
-                var context = target.LoadedHandle.Entrypoint is null ? null : new SceneEnterContext(target.Scene, SceneTransitionMode.Back, outgoing.Scene, target.CapturedState);
+                var targetHandle = target.LoadedHandle;
+                var context = targetHandle.Entrypoint is null ? null : new SceneEnterContext(target.Scene, SceneTransitionMode.Back, outgoing.Scene, target.CapturedState);
 
                 try
                 {
@@ -322,15 +405,16 @@ namespace UnityKits.SceneScope
                 }
                 catch
                 {
-                    if (loadedNow && await TryUnloadAsync(target.LoadedHandle))
+                    if (loadedNow && await TryUnloadAsync(targetHandle))
                     {
                         target.LoadedHandle = null;
                     }
+
                     throw;
                 }
 
                 _stack.RemoveAt(_stack.Count - 1);
-                target.LoadedHandle.Activate();
+                targetHandle.Activate();
 
                 if (outgoing.LoadedHandle is { } outgoingHandle)
                 {
@@ -343,11 +427,13 @@ namespace UnityKits.SceneScope
                         _preserved.Add(outgoing);
                         throw;
                     }
+
                     outgoing.LoadedHandle = null;
                 }
 
                 target.CapturedState = null;
-                await InvokeEnterGuardedAsync(target.LoadedHandle.Entrypoint, context, cancellationToken);
+                await InvokeEnterGuardedAsync(targetHandle.Entrypoint, context, cancellationToken);
+                _logTransitionCompleted(_logger, nameof(SceneTransitionMode.Back), target.Scene.Name, null);
 
                 succeeded = true;
                 return true;
@@ -359,31 +445,7 @@ namespace UnityKits.SceneScope
             }
         }
 
-        public async UniTask<bool> HandleBackInputAsync(CancellationToken cancellationToken = default)
-        {
-            ThrowIfDisposed();
-            ThrowIfReentrantOperation();
-
-            if (_stack.Count == 0)
-                return false;
-            var top = _stack[^1];
-
-            if (top.LoadedHandle?.ScreenNavigator is { } screenNavigator && await screenNavigator.HandleBackInputAsync(cancellationToken))
-            {
-                return true;
-            }
-
-            if (top.LoadedHandle?.Entrypoint is { } entrypoint)
-            {
-                var result = await entrypoint.HandleBackInputAsync(cancellationToken);
-                if (result == BackInputResult.Consumed)
-                    return true;
-            }
-
-            return await BackFallbackAsync(top, cancellationToken);
-        }
-
-        async UniTask<bool> BackFallbackAsync(SceneEntry expectedTop, CancellationToken cancellationToken)
+        private async UniTask<bool> BackFallbackAsync(SceneEntry expectedTop, CancellationToken cancellationToken)
         {
             await AcquireGateAsync(cancellationToken);
 
@@ -393,7 +455,7 @@ namespace UnityKits.SceneScope
                 return !_stack.Contains(expectedTop);
             }
 
-            if (_stack.Count > 1)
+            if (_stack.Count >= MinimumEntriesForPop)
             {
                 return await PopWithGateHeldAsync(throwIfCannotGoBack: true, cancellationToken);
             }
@@ -402,90 +464,32 @@ namespace UnityKits.SceneScope
             return false;
         }
 
-        public async UniTask<bool> TryEnterLoadedSceneAsync(CancellationToken cancellationToken = default)
+        private async UniTask ExitEntryAsync(SceneEntry entry, SceneTransitionMode mode, SceneReference? to, CancellationToken cancellationToken)
         {
-            ThrowIfDisposed();
-            ThrowIfReentrantOperation();
-            ThrowIfAnySceneEntered();
+            var loaded = entry.LoadedHandle;
+            if (loaded is null)
+                return;
 
-            await AcquireGateAsync(cancellationToken);
+            _operationInProgress.Value = true;
             try
             {
-                ThrowIfAnySceneEntered();
-
-                var scene = SceneManager.GetActiveScene();
-                if (FindAdoptableScope(scene) == null)
-                    return false;
-
-                cancellationToken.ThrowIfCancellationRequested();
-
-                BeginTransition();
-                var succeeded = false;
-                try
+                if (loaded.Entrypoint is { } entrypoint)
                 {
-                    var reference = new BuiltinSceneReference(string.IsNullOrEmpty(scene.path) ? scene.name : scene.path);
-                    var handle = LoadedScene.Adopt(scene);
-                    var entry = new SceneEntry(reference, null) { LoadedHandle = handle };
-                    var context = handle.Entrypoint is null ? null : new SceneEnterContext(reference, SceneTransitionMode.Reset, null, null);
-
-                    _stack.Add(entry);
-                    handle.Activate();
-                    await InvokeEnterGuardedAsync(handle.Entrypoint, context, cancellationToken);
-
-                    succeeded = true;
-                    return true;
+                    await entrypoint.ExitAsync(new SceneExitContext(entry.Scene, mode, to), cancellationToken);
                 }
-                finally
+
+                if (loaded.ScreenNavigator is IUniTaskAsyncDisposable disposableScreens)
                 {
-                    EndTransition(succeeded);
+                    await disposableScreens.DisposeAsync();
                 }
             }
             finally
             {
-                _gate.Release();
+                _operationInProgress.Value = false;
             }
         }
 
-        void ThrowIfAnySceneEntered()
-        {
-            if (_stack.Count > 0)
-            {
-                throw new InvalidOperationException("A scene has already been entered. TryEnterLoadedSceneAsync can only adopt a scene before any transition has run.");
-            }
-        }
-
-        static SceneLifetimeScope FindAdoptableScope(Scene scene)
-        {
-            if (!scene.IsValid() || !scene.isLoaded)
-                return null;
-
-            foreach (var root in scene.GetRootGameObjects())
-            {
-                var scope = root.GetComponentInChildren<SceneLifetimeScope>(true);
-                if (scope != null && scope.Container != null)
-                    return scope;
-            }
-
-            return null;
-        }
-
-        async UniTask ExitEntryAsync(SceneEntry entry, SceneTransitionMode mode, SceneReference to, CancellationToken cancellationToken)
-        {
-            if (entry.LoadedHandle?.Entrypoint is { } entrypoint)
-            {
-                _operationInProgress.Value = true;
-                try
-                {
-                    await entrypoint.ExitAsync(new SceneExitContext(entry.Scene, mode, to), cancellationToken);
-                }
-                finally
-                {
-                    _operationInProgress.Value = false;
-                }
-            }
-        }
-
-        async UniTask InvokeEnterGuardedAsync(SceneEntrypoint entrypoint, SceneEnterContext context, CancellationToken cancellationToken)
+        private async UniTask InvokeEnterGuardedAsync(SceneEntrypoint? entrypoint, SceneEnterContext? context, CancellationToken cancellationToken)
         {
             if (entrypoint is null || context is null)
                 return;
@@ -501,7 +505,7 @@ namespace UnityKits.SceneScope
             }
         }
 
-        object CaptureStateGuarded(SceneEntrypoint entrypoint)
+        private object? CaptureStateGuarded(SceneEntrypoint? entrypoint)
         {
             if (entrypoint is null)
                 return null;
@@ -509,7 +513,7 @@ namespace UnityKits.SceneScope
             _operationInProgress.Value = true;
             try
             {
-                return entrypoint.CaptureState();
+                return entrypoint.CaptureStateInternal();
             }
             finally
             {
@@ -517,16 +521,19 @@ namespace UnityKits.SceneScope
             }
         }
 
-        static async UniTask UnloadQuietlyAsync(ILoadedScene loaded)
+        private static async UniTask UnloadQuietlyAsync(ILoadedScene loaded)
         {
             try
             {
                 await loaded.UnloadAsync();
             }
-            catch { }
+            catch
+            {
+                // ロールバック時の解放失敗で元の例外を覆い隠さない
+            }
         }
 
-        static async UniTask<bool> TryUnloadAsync(ILoadedScene loaded)
+        private static async UniTask<bool> TryUnloadAsync(ILoadedScene loaded)
         {
             try
             {
@@ -539,50 +546,51 @@ namespace UnityKits.SceneScope
             }
         }
 
-        void BeginTransition()
+        private void BeginTransition()
         {
             _progressSink.Reset();
-            SetTransitionProgress(0f);
-            if (!_isTransitioningState.Value)
-                _isTransitioningState.Value = true;
+            SetTransitionProgress(MinProgress);
+            if (!_isTransitioning.Value)
+                _isTransitioning.Value = true;
         }
 
-        void EndTransition(bool completed)
+        private void EndTransition(bool completed)
         {
-            SetTransitionProgress(completed ? 1f : 0f);
-            if (_isTransitioningState.Value)
-                _isTransitioningState.Value = false;
+            SetTransitionProgress(completed ? MaxProgress : MinProgress);
+            if (_isTransitioning.Value)
+                _isTransitioning.Value = false;
         }
 
-        void SetTransitionProgress(float value)
+        private void SetTransitionProgress(float value)
         {
-            if (_transitionProgressState.Value != value)
-                _transitionProgressState.Value = value;
+            if (_transitionProgress.Value != value)
+                _transitionProgress.Value = value;
         }
 
-        sealed class TransitionProgressSink : IProgress<float>
+        private sealed class TransitionProgressSink : IProgress<float>
         {
-            readonly SceneNavigator _owner;
-            float _reported;
+            private readonly SceneNavigator _owner;
+            private float _reported;
 
             public TransitionProgressSink(SceneNavigator owner) => _owner = owner;
 
-            public void Reset() => _reported = 0f;
+            public void Reset() => _reported = MinProgress;
 
             public void Report(float value)
             {
-                if (value < 0f)
-                    value = 0f;
-                else if (value > 1f)
-                    value = 1f;
+                if (value < MinProgress)
+                    value = MinProgress;
+                else if (value > MaxProgress)
+                    value = MaxProgress;
                 if (value <= _reported)
                     return;
+
                 _reported = value;
                 _owner.SetTransitionProgress(value);
             }
         }
 
-        async UniTask<ILoadedScene> LoadForTransitionAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
+        private async UniTask<ILoadedScene> LoadForTransitionAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
         {
             ILoadedScene loaded;
             try
@@ -595,16 +603,16 @@ namespace UnityKits.SceneScope
                 throw;
             }
 
-            _progressSink.Report(1f);
+            _progressSink.Report(MaxProgress);
             return loaded;
         }
 
-        async UniTask AcquireGateAsync(CancellationToken cancellationToken)
+        private async UniTask AcquireGateAsync(CancellationToken cancellationToken)
         {
             await _gate.WaitAsync(cancellationToken);
         }
 
-        async UniTask<ILoadedScene> LoadOrThrowReleasingGateOnFailureAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
+        private async UniTask<ILoadedScene> LoadOrThrowReleasingGateOnFailureAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken)
         {
             var raceState = new LoadRaceState();
             try
@@ -621,7 +629,7 @@ namespace UnityKits.SceneScope
         }
 
         // UniTaskは同じインスタンスを複数箇所からawaitできないため、ロードのawaitはObserveLoadOnceAsyncの中の1箇所だけにする
-        async UniTask<ILoadedScene> LoadWithCancellationRaceAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken, LoadRaceState raceState)
+        private async UniTask<ILoadedScene> LoadWithCancellationRaceAsync(SceneReference scene, IInstaller paramInstaller, CancellationToken cancellationToken, LoadRaceState raceState)
         {
             var loadTask = _loader.LoadAsync(scene, paramInstaller, _progressSink);
 
@@ -655,13 +663,13 @@ namespace UnityKits.SceneScope
             throw new OperationCanceledException(cancellationToken);
         }
 
-        sealed class LoadRaceState
+        private sealed class LoadRaceState
         {
-            const int Pending = 0;
-            const int Delivered = 1;
-            const int GaveUp = 2;
+            private const int Pending = 0;
+            private const int Delivered = 1;
+            private const int GaveUp = 2;
 
-            int _outcome = Pending;
+            private int _outcome = Pending;
 
             public bool WasGivenUp => Volatile.Read(ref _outcome) == GaveUp;
 
@@ -670,7 +678,7 @@ namespace UnityKits.SceneScope
             public bool TryGiveUp() => Interlocked.CompareExchange(ref _outcome, GaveUp, Pending) == Pending;
         }
 
-        async UniTaskVoid ObserveLoadOnceAsync(UniTask<ILoadedScene> loadTask, UniTaskCompletionSource<ILoadedScene> completionSource, LoadRaceState raceState)
+        private async UniTaskVoid ObserveLoadOnceAsync(UniTask<ILoadedScene> loadTask, UniTaskCompletionSource<ILoadedScene> completionSource, LoadRaceState raceState)
         {
             ILoadedScene loaded;
             try
@@ -687,6 +695,7 @@ namespace UnityKits.SceneScope
                 {
                     _gate.Release();
                 }
+
                 return;
             }
 
@@ -707,43 +716,36 @@ namespace UnityKits.SceneScope
             }
         }
 
-        void ThrowIfDisposed()
+        private void ThrowIfDisposed()
         {
             if (_disposed)
                 throw new ObjectDisposedException(nameof(SceneNavigator));
         }
 
-        void ThrowIfReentrantOperation()
+        private void ThrowIfReentrantOperation()
         {
             if (_operationInProgress.Value)
             {
-                throw new InvalidOperationException("A scene transition cannot be started from inside a scene lifecycle callback " + "(EnterAsync, ExitAsync, or CaptureState). The current transition already holds " + "the gate, so a nested transition would deadlock. Start the transition after the " + "current one has completed instead.");
+                throw new InvalidOperationException("A scene transition cannot be started from inside a scene lifecycle callback.");
             }
         }
 
-        // 同期メソッドではawaitできないため、Disposeではロード済みシーンをアンロードしない
-        public void Dispose()
-        {
-            _disposed = true;
-            _isTransitioningState.Dispose();
-            _transitionProgressState.Dispose();
-        }
-
-        SceneEntry TakePreserved(SceneReference scene)
+        private SceneEntry? TakePreserved(SceneReference scene)
         {
             for (var i = 0; i < _preserved.Count; i++)
             {
                 var entry = _preserved[i];
-                if (entry.LoadedHandle is not null && entry.Scene.ToString() == scene.ToString())
+                if (entry.LoadedHandle is not null && Equals(entry.Scene, scene))
                 {
                     _preserved.RemoveAt(i);
                     return entry;
                 }
             }
+
             return null;
         }
 
-        async UniTask UnloadPreservedAsync()
+        private async UniTask UnloadPreservedAsync()
         {
             for (var i = _preserved.Count - 1; i >= 0; i--)
             {
@@ -753,6 +755,7 @@ namespace UnityKits.SceneScope
                     await handle.UnloadAsync();
                     preserved.LoadedHandle = null;
                 }
+
                 _preserved.RemoveAt(i);
             }
         }

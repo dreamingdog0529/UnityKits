@@ -6,9 +6,9 @@ namespace UnityKits.SceneScope
 {
     internal sealed class SceneEntry
     {
-        public SceneReference Scene { get; }
+        private IInstaller _paramInstaller = NoopInstaller.Instance;
 
-        IInstaller _paramInstaller;
+        public SceneReference Scene { get; }
 
         public IInstaller ParamInstaller
         {
@@ -16,19 +16,17 @@ namespace UnityKits.SceneScope
             set => _paramInstaller = value ?? NoopInstaller.Instance;
         }
 
-        public object CapturedState { get; set; }
+        public object? CapturedState { get; set; }
 
-        public ILoadedScene LoadedHandle { get; set; }
+        public ILoadedScene? LoadedHandle { get; set; }
 
-        public SceneEntry(SceneReference scene, IInstaller paramInstaller)
+        public SceneEntry(SceneReference scene, IInstaller? paramInstaller)
         {
-            if (scene is null)
-                throw new ArgumentNullException(nameof(scene));
-            Scene = scene;
-            ParamInstaller = paramInstaller;
+            Scene = scene ?? throw new ArgumentNullException(nameof(scene));
+            ParamInstaller = paramInstaller!;
         }
 
-        sealed class NoopInstaller : IInstaller
+        private sealed class NoopInstaller : IInstaller
         {
             public static readonly NoopInstaller Instance = new();
 
