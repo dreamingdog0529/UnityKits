@@ -98,12 +98,14 @@ classDiagram
 ```csharp
 using UnityKits.Input;
 
+// 既存のアセットは外部が所有する前提で借り、破棄対象から外す
 using var input = new InputService(
     actions.asset,
     new PlayerPrefsInputBindingStore(),
     ownsAsset: false,
     logger);
 
+// コンストラクタは全マップ無効で始まるため、保存済みの上書きを適用してから初期マップを有効化する
 input.Bindings.Load();
 input.SwitchMap(actions.Player);
 ```
@@ -120,14 +122,17 @@ private InputButton _jump;
 
 public void Construct(InputService input, GameInput actions)
 {
+    // ハンドルは初期化時に1回だけ解決して保持し、毎フレームの解決は行わない
     _move = input.GetValue<Vector2>(actions.Player.Move);
     _jump = input.GetButton(actions.Player.Jump);
 
+    // 購読は所有者の破棄へ連動させるため、生存期間のトークンを渡す
     _jump.OnPerformed(PerformJump, destroyCancellationToken);
 }
 
 private void Update()
 {
+    // 毎フレームの読み取りは保持済みハンドルだけで完結する
     Vector2 move = _move.Read();
     if (_jump.WasPressedThisFrame)
     {
@@ -154,6 +159,7 @@ R3 を使う場合は `UnityKits.Input.R3` を参照して `OnStartedAsObservabl
 ```csharp
 try
 {
+    // 結果は例外ではなく結果型で返るため、成否の種類ごとに分岐して扱う
     var result = await input.Bindings.RebindAsync(action, bindingIndex, destroyCancellationToken);
     switch (result)
     {
@@ -169,6 +175,7 @@ try
 }
 catch (OperationCanceledException)
 {
+    // キャンセルだけは例外で届くため、ここで受けて静かに終える
 }
 ```
 
