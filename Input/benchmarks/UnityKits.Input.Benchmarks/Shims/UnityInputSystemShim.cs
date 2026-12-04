@@ -377,9 +377,32 @@ namespace Cysharp.Threading.Tasks
             where TStateMachine : IAsyncStateMachine => _builder.AwaitUnsafeOnCompleted(ref awaiter, ref stateMachine);
     }
 
+    public enum PlayerLoopTiming
+    {
+        Update = 8,
+    }
+
+    public readonly struct YieldAwaitable
+    {
+        public Awaiter GetAwaiter() => default;
+
+        public readonly struct Awaiter : ICriticalNotifyCompletion
+        {
+            public bool IsCompleted => true;
+
+            public void GetResult() { }
+
+            public void OnCompleted(Action continuation) => continuation();
+
+            public void UnsafeOnCompleted(Action continuation) => continuation();
+        }
+    }
+
     public static class UniTask
     {
         public static UniTask<T> FromCanceled<T>(CancellationToken cancellationToken) => new(Task.FromCanceled<T>(cancellationToken));
+
+        public static YieldAwaitable Yield(PlayerLoopTiming timing) => default;
     }
 
     public sealed class UniTaskCompletionSource<T>

@@ -297,16 +297,26 @@ namespace UnityKits.Input
                 throw;
             }
 
-            using var registration = cancellationToken.Register(() =>
+            RebindResult result;
+            using (
+                cancellationToken.Register(() =>
+                {
+                    if (finished)
+                        return;
+
+                    canceledByToken = true;
+                    operation.Cancel();
+                })
+            )
             {
-                if (finished)
-                    return;
+                result = await completion.Task;
+            }
 
-                canceledByToken = true;
-                operation.Cancel();
-            });
-
-            return await completion.Task;
+            // InputSystem の onEvent / onAfterUpdate コールバック内で呼び出し元を同期再開すると、
+            // RebindingOperation の後処理完了前かつ InputManager.OnUpdate 実行中に後続のリバインドや
+            // イベント投入が走り再入不整合を起こすため、同一フレームの Update へ抜けてから結果を返す。
+            await UniTask.Yield(PlayerLoopTiming.Update);
+            return result;
         }
 
         private void CompleteOperation(InputActionRebindingExtensions.RebindingOperation? operation, InputAction action, IDisposable? suppressScope, bool wasActionEnabled)
