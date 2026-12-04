@@ -20,7 +20,7 @@
 UPM で入れる。バージョンは `0.3.0`。
 
 ```json
-"com.dreamingdog0529.debug": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Debug"
+"com.dreamingdog0529.debug": "https://github.com/dreamingdog0529/UnityKits.git?path=/Debug/Unity"
 ```
 
 プロジェクトを開く前に、NuGetForUnity で必要な NuGet パッケージを復元しておく必要がある。

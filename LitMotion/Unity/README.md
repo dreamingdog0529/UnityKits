@@ -11,7 +11,7 @@ LitMotion 向け拡張を担うパッケージ
 UPM で入れる。バージョンは `0.2.0`。
 
 ```json
-"com.dreamingdog0529.litmotion": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.LitMotion"
+"com.dreamingdog0529.litmotion": "https://github.com/dreamingdog0529/UnityKits.git?path=/LitMotion/Unity"
 ```
 
 ランタイムのアセンブリ名は `UnityKits.LitMotion` で、依存アセンブリは `LitMotion` のみ。`BindToPosition` や `BindToLocalScale` などの標準バインドを使う場合は利用側で `LitMotion.Extensions` を参照する。

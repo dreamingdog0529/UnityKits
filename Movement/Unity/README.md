@@ -11,7 +11,7 @@
 UPM で導入する。
 
 ```json
-"com.dreamingdog0529.movement": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Movement"
+"com.dreamingdog0529.movement": "https://github.com/dreamingdog0529/UnityKits.git?path=/Movement/Unity"
 ```
 
 必須依存は R3 `1.3.1` のみ。任意アダプタは対応パッケージが導入された環境で自動的に有効になる。

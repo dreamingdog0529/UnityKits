@@ -11,7 +11,7 @@ uGUI の上に置く UI コンポーネント群と、画面単位の DI スコ�
 Unity 側は UPM で入れる。
 
 ```json
-"com.dreamingdog0529.refinedugui": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.RefinedUGUI"
+"com.dreamingdog0529.refinedugui": "https://github.com/dreamingdog0529/UnityKits.git?path=/RefinedUGUI/Unity"
 ```
 
 ## コンポーネント

@@ -11,7 +11,7 @@
 UPM で導入する。
 
 ```json
-"com.dreamingdog0529.scenescope": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.SceneScope"
+"com.dreamingdog0529.scenescope": "https://github.com/dreamingdog0529/UnityKits.git?path=/SceneScope/Unity"
 ```
 
 必須依存は R3、UniTask、VContainer。Addressables は必須ではない。

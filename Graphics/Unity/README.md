@@ -11,7 +11,7 @@
 UPM で導入する。バージョンは `0.2.0`。
 
 ```json
-"com.dreamingdog0529.graphics": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Graphics"
+"com.dreamingdog0529.graphics": "https://github.com/dreamingdog0529/UnityKits.git?path=/Graphics/Unity"
 ```
 
 依存は R3 のみ。

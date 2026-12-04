@@ -13,7 +13,7 @@ Addressables の上に、参照カウントつきのリースでアセットを�
 UPM で入れる。バージョンは `0.2.0`。
 
 ```json
-"com.dreamingdog0529.assets": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Assets"
+"com.dreamingdog0529.assets": "https://github.com/dreamingdog0529/UnityKits.git?path=/Assets/Unity"
 ```
 
 依存は UniTask と Addressables で、NuGet の事前導入は要らない。アセンブリ `UnityKits.Assets` は自動参照が無効なので、使う側の asmdef から参照を足す。

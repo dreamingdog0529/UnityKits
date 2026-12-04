@@ -18,7 +18,7 @@
 UPM で入れる。
 
 ```json
-"com.dreamingdog0529.movement": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Movement"
+"com.dreamingdog0529.movement": "https://github.com/dreamingdog0529/UnityKits.git?path=/Movement/Unity"
 ```
 
 依存は R3 1.3.1 のみ。Input System がある環境では入力アダプタが、Box3D のパッケージがある環境では Box3D アダプタが、AI モジュールがある環境では NavMesh ドライバが、それぞれ自動で有効になる。NavMesh ドライバを使う場合はプロジェクトへ AI モジュールを入れる。モジュールが無い環境ではドライバだけが無効になり、本体のコンパイルには影響しない。
