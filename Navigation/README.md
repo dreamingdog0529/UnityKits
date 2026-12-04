@@ -80,6 +80,7 @@ classDiagram
 ルートの `LifetimeScope` で `ISceneNavigator` を登録し、初期シーンへ `ResetToAsync` で遷移する。
 
 ```csharp
+// 実装はルートの LifetimeScope を受け取るため、登録時に自スコープを渡す
 builder.Register<ISceneNavigator, SceneNavigator>(Lifetime.Singleton)
     .WithParameter<LifetimeScope>(this);
 ```
@@ -87,6 +88,7 @@ builder.Register<ISceneNavigator, SceneNavigator>(Lifetime.Singleton)
 各シーンは `SceneLifetimeScope<TEntrypoint>` と `SceneEntrypoint` のサブクラスで構成する。戻る遷移で状態を復元したいシーンは `SceneEntrypoint<TState>` を継承し、`CaptureState` と型付き `EnterAsync` を実装する。
 
 ```csharp
+// 復元したい状態だけを切り出した型を用意する
 public sealed class StageSelectState
 {
     public int SelectedIndex { get; init; }
@@ -98,6 +100,7 @@ public sealed class StageSelectEntrypoint : SceneEntrypoint<StageSelectState>
 
     protected override UniTask EnterAsync(SceneEnterContext context, StageSelectState? restoredState, CancellationToken cancellationToken)
     {
+        // 初回入場では restoredState が null で、戻ってきたときだけ復元値が入る
         if (restoredState is not null)
         {
             _selectedIndex = restoredState.SelectedIndex;
@@ -106,6 +109,7 @@ public sealed class StageSelectEntrypoint : SceneEntrypoint<StageSelectState>
         return UniTask.CompletedTask;
     }
 
+    // 退場時に現在の状態を退避し、次の入場で restoredState として受け取る
     protected override StageSelectState CaptureState() => new() { SelectedIndex = _selectedIndex };
 }
 ```
@@ -113,7 +117,10 @@ public sealed class StageSelectEntrypoint : SceneEntrypoint<StageSelectState>
 遷移は `ISceneNavigator` から行う。引数付きオーバーロードは遷移先シーンのコンテナへ引数を登録し、戻る遷移時にも同じ引数を再適用する。
 
 ```csharp
+// スタックを空にして積み直す。初期シーンへの遷移はこれを使う
 await _scenes.ResetToAsync(SceneReference.FromPath("Assets/Scenes/Title.unity"), ct);
+
+// 引数は遷移先のコンテナへ登録され、戻る遷移でも再適用される
 await _scenes.PushAsync(SceneReference.FromPath("Assets/Scenes/StageSelect.unity"), args, ct);
 await _scenes.PopAsync(ct);
 ```
@@ -207,6 +214,7 @@ classDiagram
 1 スタックエントリにつき 1 インスタンスを生成し、ライフサイクルは `EnterAsync`、`ActivateAsync`、`DeactivateAsync`、`ExitAsync` の 4 段階で進む。`ScreenLifetimeScope` 内でカスタムの `IScreenPresentation` を登録しない場合は、`GameObjectScreenPresentation` が自動適用される。
 
 ```csharp
+// 画面テンプレートを登録すると、戻る入力の連携とシーン退場時の自動破棄まで配線される
 public sealed class GameplaySceneScope : SceneLifetimeScope<GameplayEntrypoint>
 {
     [SerializeField] private ScreenLifetimeScope[] _screenTemplates = default!;
@@ -217,6 +225,7 @@ public sealed class GameplaySceneScope : SceneLifetimeScope<GameplayEntrypoint>
     }
 }
 
+// ルートが起動引数と結果の型を宣言し、画面はその組を受け取る
 public sealed class ConfirmRoute : ScreenRoute<bool>
 {
     public string Message { get; init; } = string.Empty;
@@ -240,6 +249,7 @@ public sealed class ConfirmScreenScope : ScreenLifetimeScope<ConfirmRoute, Confi
 `ScreenRoute<TResult>` は `PushAsync`、`ReplaceAsync`、`ResetToAsync` では開けず、`CallAsync` で開く。`await` は呼ばれた画面が取り除かれ、呼び出し元画面が再アクティブ化した後に再開する。
 
 ```csharp
+// 結果を返さずに閉じられた場合は値が無いため、既定値をここで決める
 var confirmed = (await _screens.CallAsync(new ConfirmRoute { Message = "破棄しますか？" }, ct))
     .GetValueOrDefault(false);
 ```
