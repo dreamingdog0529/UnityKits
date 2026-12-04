@@ -1,7 +1,8 @@
 {
-    "name": "UnityKits.Foundation.Time.Tests",
-    "rootNamespace": "UnityKits.Foundation.Time.Tests",
+    "name": "UnityKits.Foundation.Unity.SmokeTests",
+    "rootNamespace": "UnityKits.Foundation.Unity.SmokeTests",
     "references": [
+        "UnityKits.Foundation",
         "UnityKits.Foundation.Time",
         "R3.Unity",
         "UnityEngine.TestRunner",
@@ -15,13 +16,12 @@
     "overrideReferences": true,
     "precompiledReferences": [
         "nunit.framework.dll",
-        "R3.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll"
+        "R3.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [
         "UNITY_INCLUDE_TESTS"
     ],
     "versionDefines": [],
-    "noEngineReferences": false
+    "noEngineReferences": true
 }
