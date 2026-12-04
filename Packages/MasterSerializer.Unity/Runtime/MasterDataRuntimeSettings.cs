@@ -1,0 +1,13 @@
+using UnityEngine;
+
+namespace MasterSerializer.Unity
+{
+    [CreateAssetMenu(fileName = "MasterDataRuntimeSettings", menuName = "MasterSerializer/Runtime Settings")]
+    public sealed class MasterDataRuntimeSettings : ScriptableObject
+    {
+        [SerializeField]
+        string _address = "MasterData";
+
+        public string Address => _address;
+    }
+}

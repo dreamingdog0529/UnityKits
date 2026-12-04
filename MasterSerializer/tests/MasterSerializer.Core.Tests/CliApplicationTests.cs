@@ -1,0 +1,110 @@
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using MasterSerializer.Cli;
+using MasterSerializer.Core.Tests.Tables;
+using MasterSerializer.Schema;
+using MessagePack.Resolvers;
+using NUnit.Framework;
+
+namespace MasterSerializer.Core.Tests;
+
+public class CliApplicationTests
+{
+    string _tempDir = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "masterserializer-cli-tests-" + Path.GetRandomFileName());
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task CsvSyncDiffValidate_EndToEnd_ReturnsExpectedExitCodes()
+    {
+        var manifestPath = Path.Combine(_tempDir, "master-schema.json");
+        var csvDir = Path.Combine(_tempDir, "csv");
+        File.WriteAllText(manifestPath, MasterSchemaManifest.Serialize(new[] { SampleMasterTable.Schema }));
+
+        var (syncCode, _, _) = await RunAsync("csv", "sync", "--schema", manifestPath, "--dir", csvDir, "--mode", "create-only");
+        Assert.That(syncCode, Is.EqualTo(CliApplication.ExitSuccess));
+
+        var (diffOkCode, _, _) = await RunAsync("csv", "diff", "--schema", manifestPath, "--dir", csvDir);
+        Assert.That(diffOkCode, Is.EqualTo(CliApplication.ExitSuccess));
+
+        var csvPath = Path.Combine(csvDir, "sample_master.csv");
+        File.WriteAllText(csvPath, "Id,Name,Value\n1,Alpha,100\n2,Bravo,200\n");
+
+        var (validateOkCode, _, _) = await RunAsync("csv", "validate", "--schema", manifestPath, "--dir", csvDir);
+        Assert.That(validateOkCode, Is.EqualTo(CliApplication.ExitSuccess));
+
+        File.WriteAllText(csvPath, "Id,Name,Value\n1,,9999\n");
+        var (validateFailCode, _, stderr) = await RunAsync("csv", "validate", "--schema", manifestPath, "--dir", csvDir);
+        Assert.That(validateFailCode, Is.EqualTo(CliApplication.ExitValidationOrDiffError));
+        Assert.That(stderr, Does.Contain("Required"));
+
+        File.WriteAllText(csvPath, "Id,WrongHeader,Value\n1,Alpha,10\n");
+        var (diffFailCode, _, _) = await RunAsync("csv", "diff", "--schema", manifestPath, "--dir", csvDir);
+        Assert.That(diffFailCode, Is.EqualTo(CliApplication.ExitValidationOrDiffError));
+    }
+
+    [Test]
+    public async Task SchemaExportAndBuild_FromCompiledAssembly_ProducesValidMasterMemoryBinary()
+    {
+        var assemblyPath = typeof(SampleMaster).Assembly.Location;
+        var manifestPath = Path.Combine(_tempDir, "exported-schema.json");
+        var csvDir = Path.Combine(_tempDir, "build-csv");
+        var bytesPath = Path.Combine(_tempDir, "MasterData.bytes");
+
+        var (exportCode, _, exportErr) = await RunAsync("schema", "export", "--assembly", assemblyPath, "--out", manifestPath);
+        Assert.That(exportCode, Is.EqualTo(CliApplication.ExitSuccess), exportErr);
+        var exportedSchemas = MasterSchemaManifest.Deserialize(File.ReadAllText(manifestPath));
+        Assert.That(exportedSchemas.Count, Is.EqualTo(4));
+
+        Directory.CreateDirectory(csvDir);
+        File.WriteAllText(Path.Combine(csvDir, "sample_master.csv"), "Id,Name,Value\n1,Potion,50\n");
+        File.WriteAllText(Path.Combine(csvDir, "rich_master.csv"), "Id,Code,Category,Rarity,IsEnabled,Price,ReleasedAt,OptionalBonus,Tags,Levels\n1,AA-001,Alpha,Common,true,10.5,2026-01-01T00:00:00Z,,a,1\n");
+        File.WriteAllText(Path.Combine(csvDir, "ref_parent_master.csv"), "Id,Code\n10,P-10\n");
+        File.WriteAllText(Path.Combine(csvDir, "ref_child_master.csv"), "Id,ParentId,ParentCode\n1,10,P-10\n");
+
+        var (buildCode, _, buildErr) = await RunAsync("build", "--assembly", assemblyPath, "--source", "csv", "--dir", csvDir, "--out", bytesPath);
+        Assert.That(buildCode, Is.EqualTo(CliApplication.ExitSuccess), buildErr);
+        Assert.That(File.Exists(bytesPath), Is.True);
+
+        var resolver = CompositeResolver.Create(MasterMemoryResolver.Instance, StandardResolver.Instance);
+        var db = new MemoryDatabase(File.ReadAllBytes(bytesPath), internString: true, formatterResolver: resolver);
+        Assert.That(db.SampleMasterTable.FindById(1).Name, Is.EqualTo("Potion"));
+        Assert.That(db.RefChildMasterTable.FindById(1).ParentId, Is.EqualTo(10));
+    }
+
+    [Test]
+    public async Task InvalidArgumentsAndMissingFiles_ReturnExitCode2()
+    {
+        var (unknownCode, _, _) = await RunAsync("nonexistent");
+        Assert.That(unknownCode, Is.EqualTo(CliApplication.ExitConfigurationOrAuthError));
+
+        var (missingOptCode, _, _) = await RunAsync("csv", "sync");
+        Assert.That(missingOptCode, Is.EqualTo(CliApplication.ExitConfigurationOrAuthError));
+
+        var (missingSchemaCode, _, _) = await RunAsync("csv", "validate", "--schema", Path.Combine(_tempDir, "missing.json"), "--dir", _tempDir);
+        Assert.That(missingSchemaCode, Is.EqualTo(CliApplication.ExitConfigurationOrAuthError));
+    }
+
+    static async Task<(int ExitCode, string Stdout, string Stderr)> RunAsync(params string[] args)
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        var code = await CliApplication.RunAsync(args, stdout, stderr);
+        return (code, stdout.ToString(), stderr.ToString());
+    }
+}

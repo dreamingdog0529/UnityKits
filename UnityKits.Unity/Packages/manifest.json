@@ -10,7 +10,7 @@
     "com.dreamingdog0529.input": "file:../../Packages/UnityKits.Input",
     "com.dreamingdog0529.litmotion": "file:../../Packages/UnityKits.LitMotion",
     "com.dreamingdog0529.logging": "file:../../Packages/Logging",
-    "com.dreamingdog0529.mastersheet": "file:../../Packages/MasterSheet.Unity",
+    "com.dreamingdog0529.masterserializer": "file:../../Packages/MasterSerializer.Unity",
     "com.dreamingdog0529.movement": "file:../../Packages/UnityKits.Movement",
     "com.dreamingdog0529.playerdata": "file:../../Packages/PlayerData.Unity",
     "com.dreamingdog0529.playerdata.editor": "file:../../Packages/PlayerData.Unity.Editor",
@@ -73,7 +73,7 @@
     "com.dreamingdog0529.signalrouter.unity",
     "com.dreamingdog0529.audio",
     "com.dreamingdog0529.input",
-    "com.dreamingdog0529.mastersheet",
+    "com.dreamingdog0529.masterserializer",
     "com.dreamingdog0529.refinedugui",
     "com.dreamingdog0529.litmotion"
   ]
