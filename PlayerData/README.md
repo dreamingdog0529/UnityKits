@@ -27,7 +27,7 @@ dotnet add package UnityKits.PlayerData.R3
 Unity では NuGetForUnity などで `UnityKits.PlayerData` を先に入れてから、UPM パッケージを足す。
 
 ```json
-"com.dreamingdog0529.playerdata": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.PlayerData"
+"com.dreamingdog0529.playerdata": "https://github.com/dreamingdog0529/UnityKits.git?path=/PlayerData/Unity"
 ```
 
 Unity 側のパッケージは Newtonsoft Json の UPM パッケージに依存する。R3 向け拡張と VContainer 向け登録拡張はそれぞれ存在検知で有効化されるアダプタアセンブリとして同梱されており、対象パッケージを導入したプロジェクトでのみ有効になる。

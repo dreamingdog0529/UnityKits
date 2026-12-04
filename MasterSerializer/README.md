@@ -19,7 +19,7 @@ dotnet run --project MasterSerializer/samples/CsvQuickstart
 NuGet は `UnityKits.MasterSerializer` が必須で、使うストアに合わせて `UnityKits.MasterSerializer.Csv` や `UnityKits.MasterSerializer.GoogleSheets` を足す。`UnityKits.MasterSerializer.SourceGenerator` は `UnityKits.MasterSerializer` に同梱されるため、個別に入れる必要はない。Unity 連携は UPM で入れる。NuGet の DLL が先、UPM は後。
 
 ```json
-"com.dreamingdog0529.masterserializer": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.MasterSerializer"
+"com.dreamingdog0529.masterserializer": "https://github.com/dreamingdog0529/UnityKits.git?path=/MasterSerializer/Unity"
 ```
 
 全パッケージのバージョンは 0.3.0 に揃えている。

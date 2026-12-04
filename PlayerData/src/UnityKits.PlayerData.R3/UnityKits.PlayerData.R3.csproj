@@ -20,11 +20,11 @@
     <ProjectReference Include="..\UnityKits.PlayerData\UnityKits.PlayerData.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\Packages\UnityKits.PlayerData\Adapters\R3\PlayerDataCollectionObservable.cs" Link="PlayerDataCollectionObservable.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.PlayerData\Adapters\R3\PlayerDataCollectionR3Extensions.cs" Link="PlayerDataCollectionR3Extensions.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.PlayerData\Adapters\R3\PlayerDataSessionObservable.cs" Link="PlayerDataSessionObservable.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.PlayerData\Adapters\R3\PlayerDataSessionR3Extensions.cs" Link="PlayerDataSessionR3Extensions.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.PlayerData\Adapters\R3\PlayerDataStoreObservable.cs" Link="PlayerDataStoreObservable.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.PlayerData\Adapters\R3\PlayerDataStoreR3Extensions.cs" Link="PlayerDataStoreR3Extensions.cs" />
+    <Compile Include="..\..\Unity\Adapters\R3\PlayerDataCollectionObservable.cs" Link="PlayerDataCollectionObservable.cs" />
+    <Compile Include="..\..\Unity\Adapters\R3\PlayerDataCollectionR3Extensions.cs" Link="PlayerDataCollectionR3Extensions.cs" />
+    <Compile Include="..\..\Unity\Adapters\R3\PlayerDataSessionObservable.cs" Link="PlayerDataSessionObservable.cs" />
+    <Compile Include="..\..\Unity\Adapters\R3\PlayerDataSessionR3Extensions.cs" Link="PlayerDataSessionR3Extensions.cs" />
+    <Compile Include="..\..\Unity\Adapters\R3\PlayerDataStoreObservable.cs" Link="PlayerDataStoreObservable.cs" />
+    <Compile Include="..\..\Unity\Adapters\R3\PlayerDataStoreR3Extensions.cs" Link="PlayerDataStoreR3Extensions.cs" />
   </ItemGroup>
 </Project>

@@ -11,7 +11,7 @@ Runtime では Addressables からマスタデータバイナリを読み込み�
 先に NuGetForUnity で `UnityKits.MasterSerializer` 0.3.0 と利用するストアのパッケージを入れる。そのあと UPM で本パッケージを追加する。
 
 ```json
-"com.dreamingdog0529.masterserializer": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.MasterSerializer"
+"com.dreamingdog0529.masterserializer": "https://github.com/dreamingdog0529/UnityKits.git?path=/MasterSerializer/Unity"
 ```
 
 Google Sheets を使うプロジェクトでは、`UnityKits.MasterSerializer.GoogleSheets` 0.3.0 を入れたうえで Scripting Define Symbols に `MASTERSERIALIZER_GOOGLE_SHEETS` を追加する。
