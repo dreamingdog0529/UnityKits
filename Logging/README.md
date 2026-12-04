@@ -50,6 +50,48 @@ VContainer がある場合だけ有効になる任意アダプタで、名前空
 - `LogLevelFilter` は MEL の静的な `LoggerFilterOptions` とは異なり、実行時に全体・カテゴリ接頭辞ごとの最小レベルを変更でき、変更通知を R3 の `Observable<Unit>` で購読できる
 - `LogBuffer` と `LogEntry` は MEL に対応物が無い独自概念で、直近ログの保持とビューア表示のために用意している
 
+## 型の関係
+
+```mermaid
+classDiagram
+    class UnityKitsLoggingBuilderExtensions {
+        +AddRollingFile()$
+        +AddLogBuffer()$
+        +AddLogLevelFilter()$
+    }
+    class RollingFileLoggerOptions {
+        +LogDirectory string
+        +MaxTotalBytes long
+    }
+    class LogLevelFilter {
+        +MinimumLevel LogLevel
+        +SetCategoryLevel(prefix, level)
+        +Changed Observable~Unit~
+    }
+    class LogBuffer {
+        +GetSnapshot()
+    }
+    class LogEntry
+    class LoggingOptions
+    class LoggingVContainerExtensions {
+        +RegisterLogging()$
+    }
+    class LogViewerModel
+    class LogViewerView
+    UnityKitsLoggingBuilderExtensions ..> RollingFileLoggerOptions
+    UnityKitsLoggingBuilderExtensions ..> LogBuffer : プロバイダ登録
+    UnityKitsLoggingBuilderExtensions ..> LogLevelFilter : フィルタ登録
+    LogBuffer *-- LogEntry : 保持
+    LoggingVContainerExtensions ..> LoggingOptions
+    LoggingVContainerExtensions ..> LogBuffer : 登録して共有
+    LoggingVContainerExtensions ..> LogLevelFilter : 登録して共有
+    LogViewerModel --> LogBuffer
+    LogViewerModel --> LogLevelFilter
+    LogViewerView --> LogViewerModel
+```
+
+出力の合成は `UnityKitsLoggingBuilderExtensions` が担い、状態を持つ部品は `LogLevelFilter` と `LogBuffer` の2つに絞る。ビューアはこの2つを共有して読む。
+
 ## 使い方
 
 ### ファクトリを作る
