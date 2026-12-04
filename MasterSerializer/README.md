@@ -88,6 +88,60 @@ Editor の名前空間は `UnityKits.MasterSerializer.Editor`。
 
 インポーターのウィンドウは `Tools/MasterSerializer/Master Data Importer` から開く。
 
+## 型の関係
+
+```mermaid
+classDiagram
+    class IMasterTableStore {
+        +SyncTemplateAsync(schema, mode)
+        +ReadTableAsync(schema)
+    }
+    class CsvTableStore
+    class GoogleSheetsTableStore
+    class MasterTableDefinition~TRow~
+    class MasterRegistryBuilder~TBuilder~ {
+        +Add(definition, append)
+        +Build() MasterRegistry~TBuilder~
+    }
+    class MasterRegistry~TBuilder~
+    class MasterSyncPipeline {
+        +ValidateAsync(registry) ValidationReport
+        +BuildAsync(registry) MasterBuildResult
+    }
+    class MasterBuildResult
+    class ValidationReport
+    class ValidationProblem
+    IMasterTableStore <|.. CsvTableStore
+    IMasterTableStore <|.. GoogleSheetsTableStore
+    MasterRegistryBuilder~TBuilder~ ..> MasterRegistry~TBuilder~ : Build
+    MasterRegistry~TBuilder~ *-- MasterTableDefinition~TRow~
+    MasterSyncPipeline --> IMasterTableStore
+    MasterSyncPipeline ..> MasterRegistry~TBuilder~ : 取り込み対象
+    MasterSyncPipeline ..> MasterBuildResult : BuildAsync の結果
+    MasterSyncPipeline ..> ValidationReport : ValidateAsync の結果
+    ValidationReport *-- ValidationProblem
+```
+
+取り込みは `MasterSyncPipeline` が担い、読み書きの実体は `IMasterTableStore` の実装へ委譲する。対象テーブルの登録は `MasterRegistry<TBuilder>` へ集約する。
+
+Unity 側は、エディタの取り込みと実行時の読み込みで入口が分かれる。
+
+```mermaid
+classDiagram
+    class IMasterTableRegistryProvider
+    class MasterDataImporter
+    class MasterDataImportSettings
+    class MasterSyncPipeline
+    class MasterDataProvider~TDatabase~ {
+        +LoadAsync(cancellationToken) TDatabase
+    }
+    class MasterDataRuntimeSettings
+    MasterDataImporter --> IMasterTableRegistryProvider : TypeCache で探索
+    MasterDataImporter --> MasterDataImportSettings
+    MasterDataImporter ..> MasterSyncPipeline : 同期とビルド
+    MasterDataProvider~TDatabase~ --> MasterDataRuntimeSettings : アドレス参照
+```
+
 ## 使い方
 
 ### CSV で読み書きする
