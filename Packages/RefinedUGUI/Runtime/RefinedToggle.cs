@@ -4,17 +4,39 @@ using UnityEngine.EventSystems;
 
 namespace UnityKits.RefinedUGUI
 {
-    public class RefinedToggle : Pressable
+    public class RefinedToggle : RefinedSelectable, IPointerClickHandler, ISubmitHandler
     {
         [SerializeField]
         private bool _isOn;
 
         [SerializeField]
-        private RefinedToggleGroup _group;
+        private RefinedToggleGroup? _group;
 
         private readonly ReactiveProperty<bool> _isOnState = new(false);
 
         public ReadOnlyReactiveProperty<bool> IsOn => _isOnState;
+
+        public RefinedToggleGroup? Group
+        {
+            get => _group;
+            set
+            {
+                if (_group == value)
+                    return;
+
+                if (_group != null)
+                {
+                    _group.Unregister(this);
+                }
+
+                _group = value;
+
+                if (_group != null)
+                {
+                    _group.Register(this);
+                }
+            }
+        }
 
         public void SetIsOn(bool value)
         {
@@ -41,60 +63,13 @@ namespace UnityKits.RefinedUGUI
             }
         }
 
-        public RefinedToggleGroup Group
-        {
-            get => _group;
-            set
-            {
-                if (_group == value)
-                    return;
-
-                if (_group != null)
-                {
-                    _group.Unregister(this);
-                }
-
-                _group = value;
-
-                if (_group != null)
-                {
-                    _group.Register(this);
-                }
-            }
-        }
-
-        protected virtual void OnIsOnChanged(bool isOn)
-        {
-            _isOnState.Value = isOn;
-        }
-
         internal void ApplyIsOn(bool isOn)
         {
             if (_isOn == isOn)
                 return;
 
             _isOn = isOn;
-            OnIsOnChanged(_isOn);
-        }
-
-        protected override void OnClicked(PointerEventData eventData)
-        {
-            base.OnClicked(eventData);
-
-            if (_group == null)
-            {
-                SetIsOn(!_isOn);
-                return;
-            }
-
-            if (_group.SelectedToggle.CurrentValue == this)
-            {
-                _group.ClearSelection();
-            }
-            else
-            {
-                _group.Select(this);
-            }
+            _isOnState.Value = _isOn;
         }
 
         protected override void Awake()
@@ -117,6 +92,40 @@ namespace UnityKits.RefinedUGUI
 
             _isOnState.Dispose();
             base.OnDestroy();
+        }
+
+        void IPointerClickHandler.OnPointerClick(PointerEventData eventData)
+        {
+            if (eventData != null && eventData.button != PointerEventData.InputButton.Left)
+                return;
+
+            Activate();
+        }
+
+        void ISubmitHandler.OnSubmit(BaseEventData eventData)
+        {
+            Activate();
+        }
+
+        private void Activate()
+        {
+            if (!AcceptsInput)
+                return;
+
+            if (_group == null)
+            {
+                SetIsOn(!_isOn);
+                return;
+            }
+
+            if (_group.SelectedToggle.CurrentValue == this)
+            {
+                _group.ClearSelection();
+            }
+            else
+            {
+                _group.Select(this);
+            }
         }
     }
 }

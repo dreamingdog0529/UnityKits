@@ -4,30 +4,28 @@ using UnityEngine.EventSystems;
 
 namespace UnityKits.RefinedUGUI
 {
-    public enum SliderDirection
+    public class RefinedSlider : RefinedSelectable, IDragHandler
     {
-        LeftToRight,
-        RightToLeft,
-        BottomToTop,
-        TopToBottom,
-    }
+        private const float DefaultMaxValue = 1f;
 
-    public class RefinedSlider : Pressable, IDragHandler
-    {
-        [SerializeField]
-        private RectTransform _fillRect;
+        private const float AxisStepFraction = 0.1f;
+
+        private const float WholeNumberStep = 1f;
 
         [SerializeField]
-        private RectTransform _handleRect;
+        private RectTransform? _fillRect;
 
         [SerializeField]
-        private SliderDirection _direction = SliderDirection.LeftToRight;
+        private RectTransform? _handleRect;
+
+        [SerializeField]
+        private AxisDirection _direction = AxisDirection.LeftToRight;
 
         [SerializeField]
         private float _minValue;
 
         [SerializeField]
-        private float _maxValue = 1f;
+        private float _maxValue = DefaultMaxValue;
 
         [SerializeField]
         private bool _wholeNumbers;
@@ -37,37 +35,20 @@ namespace UnityKits.RefinedUGUI
 
         private float _dragOffset;
 
+        private bool _isDragging;
+
         private readonly ReactiveProperty<float> _valueState = new(0f);
 
         public ReadOnlyReactiveProperty<float> Value => _valueState;
 
-        public RectTransform FillRect
+        public float NormalizedValue
         {
-            get => _fillRect;
-            set
+            get
             {
-                _fillRect = value;
-                UpdateVisuals();
-            }
-        }
+                if (_maxValue <= _minValue)
+                    return 0f;
 
-        public RectTransform HandleRect
-        {
-            get => _handleRect;
-            set
-            {
-                _handleRect = value;
-                UpdateVisuals();
-            }
-        }
-
-        public SliderDirection Direction
-        {
-            get => _direction;
-            set
-            {
-                _direction = value;
-                UpdateVisuals();
+                return Mathf.Clamp01((_value - _minValue) / (_maxValue - _minValue));
             }
         }
 
@@ -77,6 +58,11 @@ namespace UnityKits.RefinedUGUI
             set
             {
                 _minValue = value;
+                if (_maxValue < _minValue)
+                {
+                    _maxValue = _minValue;
+                }
+
                 ApplyValue(_value);
                 UpdateVisuals();
             }
@@ -88,6 +74,11 @@ namespace UnityKits.RefinedUGUI
             set
             {
                 _maxValue = value;
+                if (_minValue > _maxValue)
+                {
+                    _minValue = _maxValue;
+                }
+
                 ApplyValue(_value);
                 UpdateVisuals();
             }
@@ -104,39 +95,64 @@ namespace UnityKits.RefinedUGUI
             }
         }
 
-        public void SetValue(float value) => ApplyValue(value);
-
-        public float NormalizedValue
+        public RectTransform? FillRect
         {
-            get
+            get => _fillRect;
+            set
             {
-                if (_maxValue <= _minValue)
-                    return 0f;
-
-                return Mathf.Clamp01((_value - _minValue) / (_maxValue - _minValue));
+                _fillRect = value;
+                UpdateVisuals();
             }
         }
 
-        public void SetNormalizedValue(float value) => ApplyValue(_minValue + Mathf.Clamp01(value) * (_maxValue - _minValue));
-
-        protected virtual void OnValueChanged(float value)
+        public RectTransform? HandleRect
         {
-            _valueState.Value = value;
+            get => _handleRect;
+            set
+            {
+                _handleRect = value;
+                UpdateVisuals();
+            }
         }
+
+        public AxisDirection Direction
+        {
+            get => _direction;
+            set
+            {
+                _direction = value;
+                UpdateVisuals();
+            }
+        }
+
+        public void SetValue(float value) => ApplyValue(value);
+
+        public void SetNormalizedValue(float value) => ApplyValue(_minValue + Mathf.Clamp01(value) * (_maxValue - _minValue));
 
         protected override void Awake()
         {
             base.Awake();
+            NormalizeRange();
+            _value = ClampValue(_value);
             _valueState.Value = _value;
             UpdateVisuals();
         }
 
+#if UNITY_EDITOR
         protected override void OnValidate()
         {
             base.OnValidate();
+            NormalizeRange();
             _value = ClampValue(_value);
             _valueState.Value = _value;
             UpdateVisuals();
+        }
+#endif
+
+        protected override void OnDisable()
+        {
+            _isDragging = false;
+            base.OnDisable();
         }
 
         protected override void OnDestroy()
@@ -145,62 +161,82 @@ namespace UnityKits.RefinedUGUI
             base.OnDestroy();
         }
 
+        protected override void OnInteractionStateChanged(bool isInteractable)
+        {
+            if (!isInteractable)
+            {
+                _isDragging = false;
+            }
+
+            base.OnInteractionStateChanged(isInteractable);
+        }
+
+        protected override void OnInputBlockedChanged(bool isInputBlocked)
+        {
+            if (isInputBlocked)
+            {
+                _isDragging = false;
+            }
+
+            base.OnInputBlockedChanged(isInputBlocked);
+        }
+
         protected override void OnPointerDown(PointerEventData eventData)
         {
             base.OnPointerDown(eventData);
 
+            _isDragging = true;
             _dragOffset = 0f;
-            if (!TryGetLocalPoint(eventData, out var localPoint))
+            var container = AxisDragUtility.ResolveDragContainer(transform, _handleRect);
+            if (!AxisDragUtility.TryGetLocalPoint(container, eventData, out var localPoint))
                 return;
 
-            if (_handleRect != null)
+            if (_handleRect != null && container != null)
             {
-                var axis = Axis;
-                var handleCenter = GetHandleCenter(axis);
-                if (Mathf.Abs(localPoint[axis] - handleCenter) <= _handleRect.rect.size[axis] * 0.5f)
-                {
-                    _dragOffset = handleCenter - localPoint[axis];
-                }
+                var axis = AxisDragUtility.GetAxis(_direction);
+                var handleCenter = GetHandleCenter(container, axis);
+                _dragOffset = AxisDragUtility.CalculateHandleDragOffset(_handleRect, localPoint[axis], handleCenter, axis);
             }
 
-            SetValueFromLocalPoint(localPoint);
+            SetValueFromLocalPoint(container, localPoint);
+        }
+
+        protected override void OnPointerUp(PointerEventData eventData)
+        {
+            _isDragging = false;
+            base.OnPointerUp(eventData);
         }
 
         void IDragHandler.OnDrag(PointerEventData eventData)
         {
-            if (!AcceptsInput || !IsPressing)
+            if (!AcceptsInput || !_isDragging)
                 return;
 
-            if (TryGetLocalPoint(eventData, out var localPoint))
+            var container = AxisDragUtility.ResolveDragContainer(transform, _handleRect);
+            if (AxisDragUtility.TryGetLocalPoint(container, eventData, out var localPoint))
             {
-                SetValueFromLocalPoint(localPoint);
+                SetValueFromLocalPoint(container, localPoint);
             }
         }
 
         protected override void OnMove(AxisEventData eventData)
         {
-            var delta = GetAxisDelta(eventData.moveDir);
-            if (delta == 0f)
+            var sign = AxisDragUtility.GetMoveSign(_direction, eventData.moveDir);
+            if (sign == 0f)
             {
                 base.OnMove(eventData);
                 return;
             }
 
-            ApplyValue(_value + delta);
+            var step = _wholeNumbers ? WholeNumberStep : (_maxValue - _minValue) * AxisStepFraction;
+            ApplyValue(_value + sign * step);
         }
 
-        private int Axis => _direction is SliderDirection.LeftToRight or SliderDirection.RightToLeft ? 0 : 1;
-
-        private bool ReverseValue => _direction is SliderDirection.RightToLeft or SliderDirection.TopToBottom;
-
-        private RectTransform DragContainer
+        private void NormalizeRange()
         {
-            get
+            if (_maxValue < _minValue)
             {
-                if (_handleRect != null && _handleRect.parent is RectTransform handleParent)
-                    return handleParent;
-
-                return transform as RectTransform;
+                _maxValue = _minValue;
             }
         }
 
@@ -218,13 +254,14 @@ namespace UnityKits.RefinedUGUI
 
             _value = clamped;
             UpdateVisuals();
-            OnValueChanged(_value);
+            _valueState.Value = _value;
         }
 
         private void UpdateVisuals()
         {
-            var axis = Axis;
-            var visualValue = ReverseValue ? 1f - NormalizedValue : NormalizedValue;
+            var axis = AxisDragUtility.GetAxis(_direction);
+            var reversed = AxisDragUtility.IsReversed(_direction);
+            var visualValue = reversed ? 1f - NormalizedValue : NormalizedValue;
 
             if (_fillRect != null)
             {
@@ -233,8 +270,8 @@ namespace UnityKits.RefinedUGUI
                 var offsetMin = _fillRect.offsetMin;
                 var offsetMax = _fillRect.offsetMax;
 
-                anchorMin[axis] = ReverseValue ? visualValue : 0f;
-                anchorMax[axis] = ReverseValue ? 1f : visualValue;
+                anchorMin[axis] = reversed ? visualValue : 0f;
+                anchorMax[axis] = reversed ? 1f : visualValue;
                 offsetMin[axis] = 0f;
                 offsetMax[axis] = 0f;
 
@@ -257,69 +294,22 @@ namespace UnityKits.RefinedUGUI
             }
         }
 
-        private bool TryGetLocalPoint(PointerEventData eventData, out Vector2 localPoint)
+        private float GetHandleCenter(RectTransform container, int axis)
         {
-            localPoint = Vector2.zero;
-            var container = DragContainer;
-            if (container == null)
-                return false;
-
-            return RectTransformUtility.ScreenPointToLocalPointInRectangle(container, eventData.position, eventData.pressEventCamera, out localPoint);
-        }
-
-        private float GetHandleCenter(int axis)
-        {
-            var container = DragContainer;
-            var rect = container.rect;
-            var min = axis == 0 ? rect.xMin : rect.yMin;
-            var size = axis == 0 ? rect.width : rect.height;
-            var visualValue = ReverseValue ? 1f - NormalizedValue : NormalizedValue;
+            AxisDragUtility.GetAxisBounds(container.rect, axis, out var min, out var size);
+            var reversed = AxisDragUtility.IsReversed(_direction);
+            var visualValue = reversed ? 1f - NormalizedValue : NormalizedValue;
             return min + visualValue * size;
         }
 
-        private void SetValueFromLocalPoint(Vector2 localPoint)
+        private void SetValueFromLocalPoint(RectTransform? container, Vector2 localPoint)
         {
-            var container = DragContainer;
-            if (container == null)
+            var axis = AxisDragUtility.GetAxis(_direction);
+            if (!AxisDragUtility.TryGetFraction(container, axis, localPoint[axis], _dragOffset, out var fraction))
                 return;
 
-            var axis = Axis;
-            var rect = container.rect;
-            var size = axis == 0 ? rect.width : rect.height;
-            if (size <= 0f)
-                return;
-
-            var min = axis == 0 ? rect.xMin : rect.yMin;
-            var fraction = Mathf.Clamp01((localPoint[axis] + _dragOffset - min) / size);
-            SetNormalizedValue(ReverseValue ? 1f - fraction : fraction);
-        }
-
-        private float GetAxisDelta(MoveDirection direction)
-        {
-            var sign = 0f;
-            if (Axis == 0)
-            {
-                if (direction == MoveDirection.Right)
-                    sign = 1f;
-                else if (direction == MoveDirection.Left)
-                    sign = -1f;
-            }
-            else
-            {
-                if (direction == MoveDirection.Up)
-                    sign = 1f;
-                else if (direction == MoveDirection.Down)
-                    sign = -1f;
-            }
-
-            if (sign == 0f)
-                return 0f;
-
-            if (ReverseValue)
-                sign = -sign;
-
-            var step = _wholeNumbers ? 1f : (_maxValue - _minValue) * 0.1f;
-            return sign * step;
+            var reversed = AxisDragUtility.IsReversed(_direction);
+            SetNormalizedValue(reversed ? 1f - fraction : fraction);
         }
     }
 }

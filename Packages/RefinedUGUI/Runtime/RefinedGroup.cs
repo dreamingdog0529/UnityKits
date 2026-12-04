@@ -1,11 +1,17 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace UnityKits.RefinedUGUI
 {
+    [RequireComponent(typeof(CanvasGroup))]
     public class RefinedGroup : MonoBehaviour
     {
+        private const float NeutralAlpha = 1f;
+
+        private static readonly Stack<List<IGroupStateReceiver>> _receiverListPool = new();
+
         [SerializeField]
-        private float _alpha = 1f;
+        private float _alpha = NeutralAlpha;
 
         [SerializeField]
         private bool _interactable = true;
@@ -16,6 +22,8 @@ namespace UnityKits.RefinedUGUI
         [SerializeField]
         private bool _ignoreParentGroups;
 
+        private CanvasGroup? _canvasGroup;
+
         public float Alpha
         {
             get => Mathf.Clamp01(_alpha);
@@ -24,8 +32,9 @@ namespace UnityKits.RefinedUGUI
                 var clamped = Mathf.Clamp01(value);
                 if (Mathf.Approximately(Alpha, clamped))
                     return;
+
                 _alpha = clamped;
-                Propagate();
+                SyncAlphaToCanvasGroup();
             }
         }
 
@@ -36,8 +45,10 @@ namespace UnityKits.RefinedUGUI
             {
                 if (_interactable == value)
                     return;
+
                 _interactable = value;
-                Propagate();
+                SyncCanvasGroup();
+                NotifyReceiversInSubtree();
             }
         }
 
@@ -48,8 +59,10 @@ namespace UnityKits.RefinedUGUI
             {
                 if (_blocksRaycasts == value)
                     return;
+
                 _blocksRaycasts = value;
-                Propagate();
+                SyncCanvasGroup();
+                NotifyReceiversInSubtree();
             }
         }
 
@@ -60,88 +73,115 @@ namespace UnityKits.RefinedUGUI
             {
                 if (_ignoreParentGroups == value)
                     return;
+
                 _ignoreParentGroups = value;
-                Propagate();
+                SyncCanvasGroup();
+                NotifyReceiversInSubtree();
             }
+        }
+
+        protected virtual void Awake()
+        {
+            SyncCanvasGroup();
         }
 
         protected virtual void OnEnable()
         {
-            Propagate();
-            RefinedStructure.NotifyNearest(transform, false);
+            SyncCanvasGroup();
+            NotifyReceiversInSubtree();
         }
 
         protected virtual void OnDisable()
         {
-            Propagate();
-            RefinedStructure.NotifyNearest(transform, false);
+            SyncCanvasGroup();
+            NotifyReceiversInSubtree();
         }
 
         protected virtual void OnTransformParentChanged()
         {
-            Propagate();
-            RefinedStructure.NotifyNearest(transform, false);
-        }
-
-        protected virtual void OnDestroy()
-        {
-            RefinedStructure.NotifyNearest(transform, true);
-        }
-
-        internal void RefreshMembership()
-        {
-            Propagate();
+            NotifyReceiversInSubtree();
         }
 
         protected virtual void OnTransformChildrenChanged()
         {
-            ApplyAlphaToSubtree();
-            RefinedStructure.NotifyNearest(transform, false);
+            NotifyReceiversInSubtree();
         }
 
         protected virtual void OnValidate()
         {
-            Propagate();
+            _alpha = Mathf.Clamp01(_alpha);
+            SyncCanvasGroup();
+            NotifyReceiversInSubtree();
         }
 
-        private void Propagate()
+        private CanvasGroup? ResolveCanvasGroup()
         {
-            ApplyAlphaToSubtree();
-            NotifyInteractablesInSubtree();
+            if (_canvasGroup == null)
+            {
+                _canvasGroup = GetComponent<CanvasGroup>();
+            }
+
+            return _canvasGroup;
         }
 
-        private void ApplyAlphaToSubtree()
+        private void SyncAlphaToCanvasGroup()
         {
-            var prefix = GroupComposition.Compose(transform.parent).Alpha;
-            ApplyAlpha(transform, prefix);
+            var canvasGroup = ResolveCanvasGroup();
+            if (canvasGroup == null)
+                return;
+
+            canvasGroup.alpha = enabled ? Mathf.Clamp01(_alpha) : NeutralAlpha;
         }
 
-        private static void ApplyAlpha(Transform node, float alpha)
+        private void SyncCanvasGroup()
         {
-            var running = alpha;
+            var canvasGroup = ResolveCanvasGroup();
+            if (canvasGroup == null)
+                return;
 
-            if (node.TryGetComponent(out RefinedGroup group) && group.enabled)
+            if (enabled)
             {
-                running = group.IgnoreParentGroups ? group.Alpha : alpha * group.Alpha;
+                canvasGroup.alpha = Mathf.Clamp01(_alpha);
+                canvasGroup.interactable = _interactable;
+                canvasGroup.blocksRaycasts = _blocksRaycasts;
+                canvasGroup.ignoreParentGroups = _ignoreParentGroups;
             }
-
-            foreach (var renderer in node.GetComponents<CanvasRenderer>())
+            else
             {
-                renderer.SetAlpha(running);
-            }
-
-            for (var i = 0; i < node.childCount; i++)
-            {
-                ApplyAlpha(node.GetChild(i), running);
+                // Keep the paired CanvasGroup neutral while disabled so ancestor groups flow through unchanged.
+                canvasGroup.alpha = NeutralAlpha;
+                canvasGroup.interactable = true;
+                canvasGroup.blocksRaycasts = true;
+                canvasGroup.ignoreParentGroups = false;
             }
         }
 
-        private void NotifyInteractablesInSubtree()
+        private void NotifyReceiversInSubtree()
         {
-            foreach (var interactable in GetComponentsInChildren<Interactable>(true))
+            var receivers = RentReceiverList();
+            try
             {
-                interactable.RefreshHierarchyState();
+                GetComponentsInChildren(true, receivers);
+                for (var i = 0; i < receivers.Count; i++)
+                {
+                    receivers[i].RefreshHierarchyState();
+                }
             }
+            finally
+            {
+                ReturnReceiverList(receivers);
+            }
+        }
+
+        private static List<IGroupStateReceiver> RentReceiverList()
+        {
+            return _receiverListPool.Count > 0 ? _receiverListPool.Pop() : new List<IGroupStateReceiver>();
+        }
+
+        private static void ReturnReceiverList(List<IGroupStateReceiver> list)
+        {
+            list.Clear();
+            _receiverListPool.Push(list);
         }
     }
 }

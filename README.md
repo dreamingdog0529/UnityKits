@@ -85,9 +85,9 @@ LitMotion 向け拡張を担うパッケージ
 
 ### UnityKits.RefinedUGUI
 
-UIコンポーネントと画面のスコープを担うパッケージ
+uGUI の上に置く UI コンポーネント群と画面単位の DI スコープを担うパッケージ
 
-[RefinedUGUIのREADME](RefinedUGUI/README.md)
+[RefinedUGUIのREADME](Packages/RefinedUGUI/README.md)
 
 ### UnityKits.Foundation
 

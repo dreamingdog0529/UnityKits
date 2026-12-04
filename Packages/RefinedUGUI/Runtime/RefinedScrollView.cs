@@ -11,25 +11,26 @@ namespace UnityKits.RefinedUGUI
         Clamped,
     }
 
-    public class RefinedScrollView : Pressable, IBeginDragHandler, IDragHandler, IEndDragHandler, IScrollHandler
+    public class RefinedScrollView : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IScrollHandler, IGroupStateReceiver
     {
         private const float WheelScrollStep = 40f;
 
-        private const float AxisScrollStepFraction = 0.1f;
+        private const float DefaultDecelerationRate = 0.135f;
 
-        private const float RubberBandFactor = 0.55f;
+        private const float DefaultElasticity = 0.1f;
 
-        private const float VelocitySmoothingRate = 10f;
+        private const float DefaultScrollSensitivity = 1f;
 
-        private const float InertiaStopSpeed = 1f;
-
-        private const float ElasticSettleDistance = 0.1f;
+        private const float FullScrollbarSize = 1f;
 
         [SerializeField]
-        private RectTransform _viewport;
+        private bool _isInteractable = true;
 
         [SerializeField]
-        private RectTransform _content;
+        private RectTransform? _viewport;
+
+        [SerializeField]
+        private RectTransform? _content;
 
         [SerializeField]
         private bool _horizontal = true;
@@ -44,47 +45,63 @@ namespace UnityKits.RefinedUGUI
         private bool _inertia = true;
 
         [SerializeField]
-        private float _decelerationRate = 0.135f;
+        private float _decelerationRate = DefaultDecelerationRate;
 
         [SerializeField]
-        private float _elasticity = 0.1f;
+        private float _elasticity = DefaultElasticity;
 
         [SerializeField]
-        private float _scrollSensitivity = 1f;
+        private float _scrollSensitivity = DefaultScrollSensitivity;
 
         [SerializeField]
-        private RefinedScrollbar _horizontalScrollbar;
+        private RefinedScrollbar? _horizontalScrollbar;
 
         [SerializeField]
-        private RefinedScrollbar _verticalScrollbar;
+        private RefinedScrollbar? _verticalScrollbar;
 
-        private Vector2 _scrollOffset;
+        private GroupStateTracker _groupState = GroupStateTracker.Create();
 
-        private Vector2 _velocity;
+        private ScrollPhysics _physics;
 
         private Vector2 _homePosition;
-
-        private Vector2 _lastStepOffset;
 
         private Vector2 _lastContentSize;
 
         private Vector2 _lastViewSize;
 
-        private Vector2 _notifiedPosition;
+        private Vector2 _notifiedPosition = new(0f, 1f);
 
         private bool _isDragging;
 
-        private bool _endedByPointerUp;
+        private bool _isSyncingScrollbars;
+
+        private RefinedScrollView? _parentScrollView;
+
+        private bool _parentResolved;
 
         private readonly ReactiveProperty<Vector2> _normalizedPositionState = new(new Vector2(0f, 1f));
 
-        private IDisposable _horizontalScrollbarSubscription;
+        private IDisposable? _horizontalScrollbarSubscription;
 
-        private IDisposable _verticalScrollbarSubscription;
+        private IDisposable? _verticalScrollbarSubscription;
+
+        public bool IsInteractable
+        {
+            get => _isInteractable;
+            set => SetInteractable(value);
+        }
+
+        public ReadOnlyReactiveProperty<bool> IsInteractableInHierarchy => _groupState.IsInteractableInHierarchy;
+
+        public ReadOnlyReactiveProperty<bool> IsInputBlocked => _groupState.IsInputBlocked;
+
+        public bool AcceptsInput => isActiveAndEnabled && IsInteractableInHierarchy.CurrentValue && !IsInputBlocked.CurrentValue;
 
         public ReadOnlyReactiveProperty<Vector2> NormalizedPosition => _normalizedPositionState;
 
-        public RectTransform Viewport
+        public Vector2 Velocity => _physics.Velocity;
+
+        public RectTransform? Viewport
         {
             get => _viewport;
             set
@@ -94,7 +111,7 @@ namespace UnityKits.RefinedUGUI
             }
         }
 
-        public RectTransform Content
+        public RectTransform? Content
         {
             get => _content;
             set
@@ -122,7 +139,7 @@ namespace UnityKits.RefinedUGUI
 
                 if (!_horizontal)
                 {
-                    _scrollOffset.x = 0f;
+                    _physics.ResetAxis(0);
                 }
 
                 ApplyScroll();
@@ -141,7 +158,7 @@ namespace UnityKits.RefinedUGUI
 
                 if (!_vertical)
                 {
-                    _scrollOffset.y = 0f;
+                    _physics.ResetAxis(1);
                 }
 
                 ApplyScroll();
@@ -157,7 +174,7 @@ namespace UnityKits.RefinedUGUI
 
                 if (_movementType == ScrollMovementType.Clamped)
                 {
-                    _scrollOffset = ClampOffset(_scrollOffset);
+                    _physics.ClampOffset(MaxOffset);
                 }
 
                 ApplyScroll();
@@ -188,7 +205,7 @@ namespace UnityKits.RefinedUGUI
             set => _scrollSensitivity = value;
         }
 
-        public RefinedScrollbar HorizontalScrollbar
+        public RefinedScrollbar? HorizontalScrollbar
         {
             get => _horizontalScrollbar;
             set
@@ -196,12 +213,8 @@ namespace UnityKits.RefinedUGUI
                 if (_horizontalScrollbar == value)
                     return;
 
-                if (_horizontalScrollbar != null)
-                {
-                    _horizontalScrollbarSubscription?.Dispose();
-                    _horizontalScrollbarSubscription = null;
-                }
-
+                _horizontalScrollbarSubscription?.Dispose();
+                _horizontalScrollbarSubscription = null;
                 _horizontalScrollbar = value;
 
                 if (_horizontalScrollbar != null)
@@ -213,7 +226,7 @@ namespace UnityKits.RefinedUGUI
             }
         }
 
-        public RefinedScrollbar VerticalScrollbar
+        public RefinedScrollbar? VerticalScrollbar
         {
             get => _verticalScrollbar;
             set
@@ -221,12 +234,8 @@ namespace UnityKits.RefinedUGUI
                 if (_verticalScrollbar == value)
                     return;
 
-                if (_verticalScrollbar != null)
-                {
-                    _verticalScrollbarSubscription?.Dispose();
-                    _verticalScrollbarSubscription = null;
-                }
-
+                _verticalScrollbarSubscription?.Dispose();
+                _verticalScrollbarSubscription = null;
                 _verticalScrollbar = value;
 
                 if (_verticalScrollbar != null)
@@ -238,41 +247,21 @@ namespace UnityKits.RefinedUGUI
             }
         }
 
-        private Vector2 ComputedNormalizedPosition
+        public void SetNormalizedPosition(Vector2 value)
         {
-            get
-            {
-                var max = MaxOffset;
-                return new Vector2(max.x > 0f ? Mathf.Clamp01(_scrollOffset.x / max.x) : 0f, max.y > 0f ? 1f - Mathf.Clamp01(_scrollOffset.y / max.y) : 1f);
-            }
-            set
-            {
-                StopMovement();
-
-                var max = MaxOffset;
-                var clamped = new Vector2(Mathf.Clamp01(value.x), Mathf.Clamp01(value.y));
-                _scrollOffset = new Vector2(clamped.x * max.x, (1f - clamped.y) * max.y);
-                ApplyScroll();
-            }
+            _physics.SetNormalizedPosition(value, MaxOffset);
+            ApplyScroll();
         }
-
-        public void SetNormalizedPosition(Vector2 value) => ComputedNormalizedPosition = value;
-
-        public Vector2 Velocity => _velocity;
 
         public void StopMovement()
         {
-            _velocity = Vector2.zero;
+            _physics.StopMovement();
         }
 
-        protected virtual void OnScrollPositionChanged(Vector2 normalizedPosition)
+        protected virtual void Awake()
         {
-            _normalizedPositionState.Value = normalizedPosition;
-        }
-
-        protected override void Awake()
-        {
-            base.Awake();
+            RefreshHierarchyState();
+            ResolveParentScrollView();
 
             if (_content != null)
             {
@@ -289,63 +278,69 @@ namespace UnityKits.RefinedUGUI
                 _verticalScrollbarSubscription = _verticalScrollbar.Value.Skip(1).Subscribe(OnVerticalScrollbarValueChanged);
             }
 
-            _lastStepOffset = _scrollOffset;
             ApplyScroll();
         }
 
-        protected override void OnValidate()
+        protected virtual void OnEnable()
         {
-            base.OnValidate();
+            RefreshHierarchyState();
+        }
 
+        protected virtual void OnDisable()
+        {
+            CancelDrag();
+        }
+
+        protected virtual void OnTransformParentChanged()
+        {
+            RefreshHierarchyState();
+            ResolveParentScrollView();
+        }
+
+        protected virtual void OnValidate()
+        {
+            _groupState.ApplyLocalInteractable(_isInteractable);
             if (_movementType == ScrollMovementType.Clamped)
             {
-                _scrollOffset = ClampOffset(_scrollOffset);
+                _physics.ClampOffset(MaxOffset);
             }
 
             ApplyScroll();
         }
 
-        protected override void OnDestroy()
+        protected virtual void OnDestroy()
         {
             _horizontalScrollbarSubscription?.Dispose();
             _horizontalScrollbarSubscription = null;
             _verticalScrollbarSubscription?.Dispose();
             _verticalScrollbarSubscription = null;
             _normalizedPositionState.Dispose();
-            base.OnDestroy();
+            _groupState.Dispose();
         }
 
 #pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
         private void LateUpdate()
         {
-            if (_isDragging || _velocity != Vector2.zero || IsOutOfBounds() || _lastContentSize != ContentSize || _lastViewSize != ViewSize)
+            if (_isDragging || _physics.Velocity != Vector2.zero || _physics.IsOutOfBounds(MaxOffset) || _lastContentSize != ContentSize || _lastViewSize != ViewSize)
             {
                 StepMovement(Time.unscaledDeltaTime);
             }
         }
 #pragma warning restore UNT0021
 
-        protected override void OnPointerDown(PointerEventData eventData)
+        internal void RefreshHierarchyState()
         {
-            _endedByPointerUp = false;
-            base.OnPointerDown(eventData);
-        }
+            _groupState.Refresh(transform, _isInteractable, out var interactableChanged, out var inputBlockedChanged);
 
-        protected override void OnPointerUp(PointerEventData eventData)
-        {
-            _endedByPointerUp = true;
-            base.OnPointerUp(eventData);
-        }
-
-        protected override void OnReleased(PointerEventData eventData)
-        {
-            base.OnReleased(eventData);
-
-            if (_isDragging && !_endedByPointerUp)
+            if ((interactableChanged && !IsInteractableInHierarchy.CurrentValue) || (inputBlockedChanged && IsInputBlocked.CurrentValue))
             {
-                _isDragging = false;
-                _velocity = Vector2.zero;
+                CancelDrag();
             }
+        }
+
+        void IGroupStateReceiver.RefreshHierarchyState()
+        {
+            RefreshHierarchyState();
         }
 
         void IBeginDragHandler.OnBeginDrag(PointerEventData eventData)
@@ -354,8 +349,7 @@ namespace UnityKits.RefinedUGUI
                 return;
 
             _isDragging = true;
-            _velocity = Vector2.zero;
-            _lastStepOffset = _scrollOffset;
+            _physics.BeginDrag();
         }
 
         void IDragHandler.OnDrag(PointerEventData eventData)
@@ -375,13 +369,15 @@ namespace UnityKits.RefinedUGUI
 
         void IEndDragHandler.OnEndDrag(PointerEventData eventData)
         {
-            if (!_endedByPointerUp || !_inertia)
+            if (!_isDragging)
+                return;
+
+            if (!_inertia)
             {
-                _velocity = Vector2.zero;
+                _physics.StopMovement();
             }
 
             _isDragging = false;
-            _endedByPointerUp = false;
         }
 
         void IScrollHandler.OnScroll(PointerEventData eventData)
@@ -399,118 +395,10 @@ namespace UnityKits.RefinedUGUI
             }
         }
 
-        protected override void OnMove(AxisEventData eventData)
-        {
-            var axis = -1;
-            var sign = 0f;
-
-            switch (eventData.moveDir)
-            {
-                case MoveDirection.Left:
-                    axis = 0;
-                    sign = -1f;
-                    break;
-                case MoveDirection.Right:
-                    axis = 0;
-                    sign = 1f;
-                    break;
-                case MoveDirection.Up:
-                    axis = 1;
-                    sign = -1f;
-                    break;
-                case MoveDirection.Down:
-                    axis = 1;
-                    sign = 1f;
-                    break;
-            }
-
-            if (axis < 0 || !CanScroll(axis))
-            {
-                base.OnMove(eventData);
-                return;
-            }
-
-            StopMovement();
-
-            var delta = Vector2.zero;
-            delta[axis] = sign * AxisScrollStepFraction * MaxOffset[axis];
-            ConsumeOffsetDelta(delta);
-        }
-
         internal void StepMovement(float deltaTime)
         {
-            if (deltaTime <= 0f)
-                return;
-
-            if (_isDragging)
-            {
-                var instant = (_scrollOffset - _lastStepOffset) / deltaTime;
-                _velocity = Vector2.Lerp(_velocity, instant, Mathf.Clamp01(deltaTime * VelocitySmoothingRate));
-                _lastStepOffset = _scrollOffset;
-                return;
-            }
-
-            var max = MaxOffset;
-            var changed = false;
-
-            for (var axis = 0; axis < 2; axis++)
-            {
-                var offset = _scrollOffset[axis];
-                var bound = max[axis];
-
-                if (offset < 0f || offset > bound)
-                {
-                    if (_movementType == ScrollMovementType.Elastic)
-                    {
-                        var target = Mathf.Clamp(offset, 0f, bound);
-                        var velocity = _velocity[axis];
-                        var next = Mathf.SmoothDamp(offset, target, ref velocity, _elasticity, Mathf.Infinity, deltaTime);
-
-                        if (Mathf.Abs(next - target) <= ElasticSettleDistance && Mathf.Abs(velocity) <= InertiaStopSpeed)
-                        {
-                            next = target;
-                            velocity = 0f;
-                        }
-
-                        _velocity[axis] = velocity;
-                        _scrollOffset[axis] = next;
-                    }
-                    else
-                    {
-                        _scrollOffset[axis] = Mathf.Clamp(offset, 0f, bound);
-                        _velocity[axis] = 0f;
-                    }
-
-                    changed = true;
-                }
-                else if (_velocity[axis] != 0f)
-                {
-                    var next = offset + _velocity[axis] * deltaTime;
-                    var velocity = _velocity[axis] * Mathf.Pow(_decelerationRate, deltaTime);
-
-                    if (_movementType == ScrollMovementType.Clamped)
-                    {
-                        var clamped = Mathf.Clamp(next, 0f, bound);
-
-                        if (clamped != next)
-                        {
-                            next = clamped;
-                            velocity = 0f;
-                        }
-                    }
-
-                    if (Mathf.Abs(velocity) < InertiaStopSpeed)
-                    {
-                        velocity = 0f;
-                    }
-
-                    _velocity[axis] = velocity;
-                    _scrollOffset[axis] = next;
-                    changed = true;
-                }
-            }
-
-            if (changed || _lastContentSize != ContentSize || _lastViewSize != ViewSize)
+            var changed = _physics.Step(deltaTime, _isDragging, MaxOffset, _movementType, _decelerationRate, _elasticity);
+            if (changed || (!_isDragging && (_lastContentSize != ContentSize || _lastViewSize != ViewSize)))
             {
                 ApplyScroll();
             }
@@ -541,78 +429,76 @@ namespace UnityKits.RefinedUGUI
             }
         }
 
-        private bool CanScroll(int axis)
+        private void SetInteractable(bool interactable)
         {
-            return (axis == 0 ? _horizontal : _vertical) && MaxOffset[axis] > 0f;
+            if (_isInteractable == interactable)
+                return;
+
+            _isInteractable = interactable;
+            if (_groupState.ApplyLocalInteractable(_isInteractable) && !IsInteractableInHierarchy.CurrentValue)
+            {
+                CancelDrag();
+            }
         }
 
-        private bool IsOutOfBounds()
+        private void CancelDrag()
         {
-            var max = MaxOffset;
-            return _scrollOffset.x < 0f || _scrollOffset.x > max.x || _scrollOffset.y < 0f || _scrollOffset.y > max.y;
-        }
+            if (!_isDragging)
+                return;
 
-        private Vector2 ClampOffset(Vector2 offset)
-        {
-            var max = MaxOffset;
-            return new Vector2(Mathf.Clamp(offset.x, 0f, max.x), Mathf.Clamp(offset.y, 0f, max.y));
+            _isDragging = false;
+            _physics.StopMovement();
         }
 
         private Vector2 ConsumeOffsetDelta(Vector2 delta)
         {
             var max = MaxOffset;
-            var consumed = Vector2.zero;
+            var canScrollX = _horizontal && max.x > 0f;
+            var canScrollY = _vertical && max.y > 0f;
+            var remainder = _physics.ConsumeDelta(delta, max, canScrollX, canScrollY, _movementType, out var moved);
 
-            for (var axis = 0; axis < 2; axis++)
-            {
-                if (delta[axis] == 0f || !CanScroll(axis))
-                    continue;
-
-                var target = _scrollOffset[axis] + delta[axis];
-                var applied = _movementType == ScrollMovementType.Clamped ? Mathf.Clamp(target, 0f, max[axis]) : target;
-                consumed[axis] = applied - _scrollOffset[axis];
-                _scrollOffset[axis] = applied;
-            }
-
-            if (consumed != Vector2.zero)
+            if (moved)
             {
                 ApplyScroll();
             }
 
-            return delta - consumed;
+            return remainder;
         }
 
         private void ForwardToParent(Vector2 remainder)
         {
-            var parent = FindParentScrollView();
-
-            if (parent != null && parent.AcceptsInput)
+            if (!_parentResolved)
             {
-                parent.ConsumeForwardedDrag(remainder);
+                ResolveParentScrollView();
+            }
+
+            if (_parentScrollView != null && _parentScrollView.AcceptsInput)
+            {
+                _parentScrollView.ConsumeForwardedDrag(remainder);
             }
         }
 
-        private RefinedScrollView FindParentScrollView()
+        private void ResolveParentScrollView()
         {
-            var current = transform.parent;
+            _parentResolved = true;
+            _parentScrollView = null;
 
+            var current = transform.parent;
             while (current != null)
             {
                 if (current.TryGetComponent(out RefinedScrollView view))
                 {
-                    return view;
+                    _parentScrollView = view;
+                    return;
                 }
 
                 current = current.parent;
             }
-
-            return null;
         }
 
         private bool TryGetLocalDelta(PointerEventData eventData, out Vector2 localDelta)
         {
             localDelta = Vector2.zero;
-
             if (_viewport == null)
                 return false;
 
@@ -628,103 +514,75 @@ namespace UnityKits.RefinedUGUI
 
         private void ApplyScroll()
         {
+            var max = MaxOffset;
+            var view = ViewSize;
+            var content = ContentSize;
+
             if (_content != null)
             {
-                var display = DisplayOffset;
+                var display = _physics.GetDisplayOffset(max, view, _movementType);
                 _content.anchoredPosition = _homePosition + new Vector2(-display.x, display.y);
             }
 
-            SyncScrollbars();
-            NotifyIfChanged();
+            SyncScrollbars(max, content, view);
+            NotifyIfChanged(max);
 
-            _lastContentSize = ContentSize;
-            _lastViewSize = ViewSize;
+            _lastContentSize = content;
+            _lastViewSize = view;
         }
 
-        private Vector2 DisplayOffset
+        private void SyncScrollbars(Vector2 max, Vector2 content, Vector2 view)
         {
-            get
+            var normalized = _physics.GetNormalizedPosition(max);
+            _isSyncingScrollbars = true;
+            try
             {
-                var max = MaxOffset;
-                var view = ViewSize;
-                return new Vector2(DisplayAxis(0, max.x, view.x), DisplayAxis(1, max.y, view.y));
+                if (_horizontalScrollbar != null)
+                {
+                    var size = content.x > 0f ? Mathf.Clamp01(view.x / content.x) : FullScrollbarSize;
+                    _horizontalScrollbar.Sync(normalized.x, size);
+                }
+
+                if (_verticalScrollbar != null)
+                {
+                    var size = content.y > 0f ? Mathf.Clamp01(view.y / content.y) : FullScrollbarSize;
+                    _verticalScrollbar.Sync(normalized.y, size);
+                }
             }
-        }
-
-        private float DisplayAxis(int axis, float max, float viewSize)
-        {
-            var offset = _scrollOffset[axis];
-
-            if (_movementType != ScrollMovementType.Elastic)
+            finally
             {
-                return Mathf.Clamp(offset, 0f, max);
-            }
-
-            if (offset < 0f)
-            {
-                return RubberDelta(offset, viewSize);
-            }
-
-            if (offset > max)
-            {
-                return max + RubberDelta(offset - max, viewSize);
-            }
-
-            return offset;
-        }
-
-        private static float RubberDelta(float overStretching, float viewSize)
-        {
-            if (viewSize <= 0f)
-            {
-                return overStretching;
-            }
-
-            return (1f - 1f / (Mathf.Abs(overStretching) * RubberBandFactor / viewSize + 1f)) * viewSize * Mathf.Sign(overStretching);
-        }
-
-        private void SyncScrollbars()
-        {
-            var normalized = ComputedNormalizedPosition;
-            var content = ContentSize;
-            var view = ViewSize;
-
-            if (_horizontalScrollbar != null)
-            {
-                _horizontalScrollbar.SyncValue(normalized.x);
-                _horizontalScrollbar.Size = content.x > 0f ? Mathf.Clamp01(view.x / content.x) : 1f;
-            }
-
-            if (_verticalScrollbar != null)
-            {
-                _verticalScrollbar.SyncValue(normalized.y);
-                _verticalScrollbar.Size = content.y > 0f ? Mathf.Clamp01(view.y / content.y) : 1f;
+                _isSyncingScrollbars = false;
             }
         }
 
-        private void NotifyIfChanged()
+        private void NotifyIfChanged(Vector2 max)
         {
-            var normalized = ComputedNormalizedPosition;
-
+            var normalized = _physics.GetNormalizedPosition(max);
             if (normalized == _notifiedPosition)
                 return;
 
             _notifiedPosition = normalized;
-            OnScrollPositionChanged(normalized);
+            _normalizedPositionState.Value = normalized;
         }
 
         private void OnHorizontalScrollbarValueChanged(float value)
         {
-            var position = ComputedNormalizedPosition;
+            if (_isSyncingScrollbars)
+                return;
+
+            var position = _physics.GetNormalizedPosition(MaxOffset);
             position.x = value;
-            ComputedNormalizedPosition = position;
+            SetNormalizedPosition(position);
         }
 
         private void OnVerticalScrollbarValueChanged(float value)
         {
-            var position = ComputedNormalizedPosition;
+            if (_isSyncingScrollbars)
+                return;
+
+            var position = _physics.GetNormalizedPosition(MaxOffset);
             position.y = value;
-            ComputedNormalizedPosition = position;
+            SetNormalizedPosition(position);
         }
     }
 }

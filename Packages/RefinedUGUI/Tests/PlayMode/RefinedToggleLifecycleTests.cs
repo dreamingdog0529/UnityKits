@@ -17,7 +17,7 @@ namespace UnityKits.RefinedUGUI.Tests
             var toggleObject = new GameObject("Toggle");
             var toggle = toggleObject.AddComponent<RefinedToggle>();
             toggle.Group = group;
-            var selections = new List<RefinedToggle>();
+            var selections = new List<RefinedToggle?>();
             group.SelectedToggle.Skip(1).Subscribe(selections.Add);
 
             yield return null;
