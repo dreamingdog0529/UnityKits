@@ -1,11 +1,15 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine.InputSystem;
 
 namespace UnityKits.Input
 {
     internal static class InputBindingRules
     {
+        private const char GroupSeparator = ';';
+        private const char DevicePrefix = '<';
+        private const char DeviceSuffix = '>';
+        private const char PathSeparator = '/';
+
         public static InputBindingConflict? FindConflict(InputActionAsset asset, InputAction targetAction, int targetBindingIndex)
         {
             var targetBinding = targetAction.bindings[targetBindingIndex];
@@ -13,7 +17,7 @@ namespace UnityKits.Input
             if (string.IsNullOrEmpty(targetPath))
                 return null;
 
-            var targetGroups = SplitGroups(targetBinding.groups);
+            var targetGroups = targetBinding.groups.AsSpan();
 
             foreach (var action in asset)
             {
@@ -28,7 +32,7 @@ namespace UnityKits.Input
                         continue;
                     if (!string.Equals(binding.effectivePath, targetPath, StringComparison.OrdinalIgnoreCase))
                         continue;
-                    if (!GroupsOverlap(targetGroups, SplitGroups(binding.groups)))
+                    if (!GroupsOverlap(targetGroups, binding.groups.AsSpan()))
                         continue;
 
                     return new InputBindingConflict(action, i, targetPath);
@@ -40,103 +44,43 @@ namespace UnityKits.Input
 
         public static bool IsDeviceAllowed(InputActionAsset asset, InputBinding targetBinding, string? controlPath)
         {
-            var deviceName = GetDeviceName(controlPath);
-            if (deviceName == null)
+            if (!TryGetDeviceName(controlPath.AsSpan(), out var deviceName))
                 return false;
 
-            var allowedDevices = GetAllowedDeviceNames(asset, targetBinding);
-            return allowedDevices == null || allowedDevices.Contains(deviceName);
-        }
-
-        public static bool IsControlAllowed(InputActionAsset asset, InputBinding targetBinding, InputControl control)
-        {
-            var requirementPaths = GetRequirementPaths(asset, targetBinding);
-            if (requirementPaths == null)
+            var groups = targetBinding.groups.AsSpan();
+            if (!HasAnyGroup(groups))
                 return true;
 
-            foreach (var requirementPath in requirementPaths)
-            {
-                if (InputControlPath.MatchesPrefix(requirementPath, control))
-                    return true;
-            }
-
-            return false;
-        }
-
-        public static string ToBindingPath(InputControl control)
-        {
-            var path = control.path;
-            var separatorIndex = path.IndexOf('/', 1);
-            if (separatorIndex < 0)
-                return "<" + path.Substring(1) + ">";
-
-            return "<" + path.Substring(1, separatorIndex - 1) + ">" + path.Substring(separatorIndex);
-        }
-
-        public static string? GetDeviceName(string? controlPath)
-        {
-            if (string.IsNullOrEmpty(controlPath))
-                return null;
-            if (controlPath[0] != '<')
-                return null;
-
-            var end = controlPath.IndexOf('>');
-            return end > 1 ? controlPath.Substring(1, end - 1) : null;
-        }
-
-        public static IReadOnlyList<string> SplitGroups(string? groups)
-        {
-            if (string.IsNullOrEmpty(groups))
-                return Array.Empty<string>();
-
-            var parts = groups.Split(';');
-            var result = new List<string>(parts.Length);
-            foreach (var part in parts)
-            {
-                var trimmed = part.Trim();
-                if (trimmed.Length > 0)
-                    result.Add(trimmed);
-            }
-
-            return result;
-        }
-
-        private static HashSet<string>? GetAllowedDeviceNames(InputActionAsset asset, InputBinding targetBinding)
-        {
-            var groups = SplitGroups(targetBinding.groups);
-            if (groups.Count == 0)
-                return null;
-
-            HashSet<string>? allowed = null;
+            var hasAnyRequirement = false;
             foreach (var scheme in asset.controlSchemes)
             {
-                if (!ContainsGroup(groups, scheme.bindingGroup))
+                if (!ContainsGroup(groups, scheme.bindingGroup.AsSpan()))
                     continue;
 
                 foreach (var requirement in scheme.deviceRequirements)
                 {
-                    var name = GetDeviceName(requirement.controlPath);
-                    if (name == null)
+                    if (!TryGetDeviceName(requirement.controlPath.AsSpan(), out var allowedDevice))
                         continue;
 
-                    allowed ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    allowed.Add(name);
+                    hasAnyRequirement = true;
+                    if (allowedDevice.Equals(deviceName, StringComparison.OrdinalIgnoreCase))
+                        return true;
                 }
             }
 
-            return allowed;
+            return !hasAnyRequirement;
         }
 
-        private static List<string>? GetRequirementPaths(InputActionAsset asset, InputBinding targetBinding)
+        public static bool IsControlAllowed(InputActionAsset asset, InputBinding targetBinding, InputControl control)
         {
-            var groups = SplitGroups(targetBinding.groups);
-            if (groups.Count == 0)
-                return null;
+            var groups = targetBinding.groups.AsSpan();
+            if (!HasAnyGroup(groups))
+                return true;
 
-            List<string>? paths = null;
+            var hasAnyRequirement = false;
             foreach (var scheme in asset.controlSchemes)
             {
-                if (!ContainsGroup(groups, scheme.bindingGroup))
+                if (!ContainsGroup(groups, scheme.bindingGroup.AsSpan()))
                     continue;
 
                 foreach (var requirement in scheme.deviceRequirements)
@@ -144,33 +88,135 @@ namespace UnityKits.Input
                     if (string.IsNullOrEmpty(requirement.controlPath))
                         continue;
 
-                    paths ??= new List<string>();
-                    paths.Add(requirement.controlPath);
+                    hasAnyRequirement = true;
+                    if (InputControlPath.MatchesPrefix(requirement.controlPath, control))
+                        return true;
                 }
             }
 
-            return paths;
+            return !hasAnyRequirement;
         }
 
-        private static bool ContainsGroup(IReadOnlyList<string> groups, string group)
+        public static string ToBindingPath(InputControl control)
         {
-            for (var i = 0; i < groups.Count; i++)
+            var path = control.path;
+            if (string.IsNullOrEmpty(path))
+                return string.Empty;
+
+            var separatorIndex = path.IndexOf(PathSeparator, 1);
+            // ZString への依存をコアへ増やさず単一確保で済ませるため string.Create を直接使う
+            return string.Create(path.Length + 1, (path, separatorIndex), static (span, state) =>
             {
-                if (string.Equals(groups[i], group, StringComparison.OrdinalIgnoreCase))
+                span[0] = DevicePrefix;
+                if (state.separatorIndex < 0)
+                {
+                    state.path.AsSpan(1).CopyTo(span.Slice(1));
+                    span[span.Length - 1] = DeviceSuffix;
+                    return;
+                }
+
+                var deviceLength = state.separatorIndex - 1;
+                state.path.AsSpan(1, deviceLength).CopyTo(span.Slice(1));
+                span[1 + deviceLength] = DeviceSuffix;
+                state.path.AsSpan(state.separatorIndex).CopyTo(span.Slice(2 + deviceLength));
+            });
+        }
+
+        public static bool TryGetDeviceName(ReadOnlySpan<char> controlPath, out ReadOnlySpan<char> deviceName)
+        {
+            if (controlPath.IsEmpty || controlPath[0] != DevicePrefix)
+            {
+                deviceName = default;
+                return false;
+            }
+
+            var end = controlPath.IndexOf(DeviceSuffix);
+            if (end <= 1)
+            {
+                deviceName = default;
+                return false;
+            }
+
+            deviceName = controlPath.Slice(1, end - 1);
+            return true;
+        }
+
+        private static bool HasAnyGroup(ReadOnlySpan<char> groups)
+        {
+            var remaining = groups;
+            while (!remaining.IsEmpty)
+            {
+                var separatorIndex = remaining.IndexOf(GroupSeparator);
+                ReadOnlySpan<char> token;
+                if (separatorIndex < 0)
+                {
+                    token = remaining.Trim();
+                    remaining = default;
+                }
+                else
+                {
+                    token = remaining.Slice(0, separatorIndex).Trim();
+                    remaining = remaining.Slice(separatorIndex + 1);
+                }
+
+                if (!token.IsEmpty)
                     return true;
             }
 
             return false;
         }
 
-        private static bool GroupsOverlap(IReadOnlyList<string> first, IReadOnlyList<string> second)
+        private static bool ContainsGroup(ReadOnlySpan<char> groups, ReadOnlySpan<char> target)
         {
-            if (first.Count == 0 || second.Count == 0)
+            var trimmedTarget = target.Trim();
+            if (trimmedTarget.IsEmpty)
+                return false;
+
+            var remaining = groups;
+            while (!remaining.IsEmpty)
+            {
+                var separatorIndex = remaining.IndexOf(GroupSeparator);
+                ReadOnlySpan<char> token;
+                if (separatorIndex < 0)
+                {
+                    token = remaining.Trim();
+                    remaining = default;
+                }
+                else
+                {
+                    token = remaining.Slice(0, separatorIndex).Trim();
+                    remaining = remaining.Slice(separatorIndex + 1);
+                }
+
+                if (!token.IsEmpty && token.Equals(trimmedTarget, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static bool GroupsOverlap(ReadOnlySpan<char> first, ReadOnlySpan<char> second)
+        {
+            if (!HasAnyGroup(first) || !HasAnyGroup(second))
                 return true;
 
-            foreach (var group in first)
+            var remaining = first;
+            while (!remaining.IsEmpty)
             {
-                if (ContainsGroup(second, group))
+                var separatorIndex = remaining.IndexOf(GroupSeparator);
+                ReadOnlySpan<char> token;
+                if (separatorIndex < 0)
+                {
+                    token = remaining.Trim();
+                    remaining = default;
+                }
+                else
+                {
+                    token = remaining.Slice(0, separatorIndex).Trim();
+                    remaining = remaining.Slice(separatorIndex + 1);
+                }
+
+                if (!token.IsEmpty && ContainsGroup(second, token))
                     return true;
             }
 
