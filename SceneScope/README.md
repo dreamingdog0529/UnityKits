@@ -1,213 +1,163 @@
 # UnityKits.SceneScope
 
-シーン遷移を担うパッケージ
+シーン遷移とシーン内の画面遷移をスタックで扱う Unity パッケージ。バージョンは `0.15.0`。
 
 ## 概要
 
-Unity のシーン遷移をスタックで扱う小さなライブラリ。前の画面に戻る、ポーズ画面を上に重ねるといったことを、VContainer と Addressables の上で扱う。
-
-扱う遷移は2層ある。シーンそのものを積むシーン層と、1つのシーンの中で画面を積むスクリーン層で、概念はシーンとスクリーンの2つだけ。シーン層は単一のスタックで、スクリーン層はエンジンに依存しない純粋な .NET のアセンブリに分かれている。
+シーンそのものを積むシーン層と、1 つのシーン内で画面を積むスクリーン層の 2 層を、単一スタックと統合された戻る入力で扱う。状態変化の公開は R3 の `ReadOnlyReactiveProperty` に統一し、ログ出力は `Microsoft.Extensions.Logging` の `ILogger` で任意注入する。
 
 ## 入れ方
 
-UPM で入れる。
+UPM で導入する。
 
 ```json
 "com.dreamingdog0529.scenescope": "https://github.com/dreamingdog0529/UnityKits.git?path=/SceneScope/Unity"
 ```
 
-依存は UniTask、Addressables、VContainer。
+必須依存は R3、UniTask、VContainer。Addressables は必須ではない。
+
+### アセンブリ構成
+
+- `UnityKits.SceneScope` — シーン層とスクリーン層の全コア機能を提供するランタイムアセンブリ。名前空間は `UnityKits.SceneScope`
+- `UnityKits.SceneScope.Addressables` — `com.unity.addressables` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.SceneScope.Addressables`
 
 ## シーン層
 
-名前空間は UnityKits.SceneScope。
+名前空間は `UnityKits.SceneScope`。
 
 ### 主な型
 
-- ISceneNavigator — シーンスタックの受け口。深さや現在のシーン、遷移中かどうかもここから読む
-- 戻れるかどうかは深さで読む。深さが2以上なら戻れる。遷移の進み具合はシーン層だけが持ち、シーンの読み込みの進捗を TransitionProgressState で流す。スクリーン層は読み込みを伴わないため進み具合を持たず、遷移中かどうかは両層とも IsTransitioningState で読む
-- SceneNavigator — 唯一の実装。コンストラクタでルートの LifetimeScope を受け取る
-- SceneReference — シーンの参照の基底。BuiltinSceneReference はビルド設定のパス、AddressableSceneReference は Addressables の参照やアドレスで作る
-- SceneEntrypoint — シーンの入口の基底。入場と退場と状態の保存を担う
-- SceneLifetimeScope — シーン側の VContainer スコープの基底。エントリポイントを登録する版は SceneLifetimeScope<TEntrypoint>
-- SceneEnterContext — 入場時に渡る文脈。遷移の種類と、戻り遷移で復元される状態を持つ
-- SceneLoadException — シーンの読み込みに失敗したときの例外
+- `ISceneNavigator` — シーンスタックの操作と状態参照の契約。深さ、現在のシーン、履歴を同期プロパティで公開し、遷移中フラグ `IsTransitioning` とロード進捗 `TransitionProgress` を R3 の `ReadOnlyReactiveProperty` で公開する
+- `SceneNavigator` — `ISceneNavigator` の実装。ルートの `LifetimeScope` と任意の `ILogger<SceneNavigator>` を受け取る
+- `SceneReference` — シーン参照の基底。組み込みシーン向けの `BuiltinSceneReference` と `SceneReference.FromPath` を備え、Addressables 導入時は `UnityKits.SceneScope.Addressables.AddressableSceneReference` を利用できる
+- `SceneLoadHandle` — ロード済みシーンと対応するアンロード手順をまとめる構造体
+- `SceneEntrypoint` — シーンの入場・退場・戻る入力を担う基底。状態復元が必要なシーンは型付き基底 `SceneEntrypoint<TState>` を継承する
+- `SceneLifetimeScope` — シーン側の VContainer スコープ基底。エントリポイント登録用の `SceneLifetimeScope<TEntrypoint>` と、スクリーン層を明示接続する `RegisterScreens` / `AttachScreenNavigator` を備える
+- `SceneTransitionMode` — 遷移種別を表す列挙型
+- `SceneEnterContext` — 入場時の遷移文脈
+- `SceneExitContext` — 退場時の遷移文脈
+- `SceneLoadException` — シーンのロードまたはアンロード失敗時の例外
+- `BackInputResult` — 戻る入力を消費したかどうかを表す列挙型
 
-### 登録と初期シーン
+### 登録と遷移
 
-ルートの LifetimeScope で ISceneNavigator を単一で登録する。SceneNavigator はルートのスコープを引数に取る。
+ルートの `LifetimeScope` で `ISceneNavigator` を登録し、初期シーンへ `ResetToAsync` で遷移する。
 
 ```csharp
 builder.Register<ISceneNavigator, SceneNavigator>(Lifetime.Singleton)
     .WithParameter<LifetimeScope>(this);
 ```
 
-初期シーンはホストが決める。既に読み込まれているシーンへの入場を TryEnterLoadedSceneAsync で試し、駄目なら初期シーンへ ResetToAsync で入る形を取る。
+各シーンは `SceneLifetimeScope<TEntrypoint>` と `SceneEntrypoint` のサブクラスで構成する。戻る遷移で状態を復元したいシーンは `SceneEntrypoint<TState>` を継承し、`CaptureState` と型付き `EnterAsync` を実装する。
 
 ```csharp
-if (!await _sceneNavigator.TryEnterLoadedSceneAsync(cancellation))
-    await _sceneNavigator.ResetToAsync(initialScene, cancellation);
-```
-
-### シーンの入口と遷移
-
-各シーンには SceneLifetimeScope<TEntrypoint> のサブクラスを置き、エントリポイントで入場時の処理と状態の保存を書く。
-
-```csharp
-public sealed class TitleSceneEntrypoint : SceneEntrypoint
+public sealed class StageSelectState
 {
-    public override UniTask EnterAsync(SceneEnterContext context, CancellationToken cancellationToken)
+    public int SelectedIndex { get; init; }
+}
+
+public sealed class StageSelectEntrypoint : SceneEntrypoint<StageSelectState>
+{
+    private int _selectedIndex;
+
+    protected override UniTask EnterAsync(SceneEnterContext context, StageSelectState? restoredState, CancellationToken cancellationToken)
     {
-        // 入場時の処理
+        if (restoredState is not null)
+        {
+            _selectedIndex = restoredState.SelectedIndex;
+        }
+
         return UniTask.CompletedTask;
     }
 
-    public override object CaptureState() => null;
+    protected override StageSelectState CaptureState() => new() { SelectedIndex = _selectedIndex };
 }
 ```
 
-遷移は ISceneNavigator から行う。パラメータ付きの版は、パラメータを遷移先シーンのコンテナへ登録し、エントリポイントはコンテナから受け取る。
+遷移は `ISceneNavigator` から行う。引数付きオーバーロードは遷移先シーンのコンテナへ引数を登録し、戻る遷移時にも同じ引数を再適用する。
 
 ```csharp
-await navigator.PushAsync(new BuiltinSceneReference("Assets/Scenes/Gameplay.unity"));
-await navigator.PushAsync(new BuiltinSceneReference("Assets/Scenes/Gameplay.unity"), param);
-await navigator.PopAsync();
+await _scenes.ResetToAsync(SceneReference.FromPath("Assets/Scenes/Title.unity"), ct);
+await _scenes.PushAsync(SceneReference.FromPath("Assets/Scenes/StageSelect.unity"), args, ct);
+await _scenes.PopAsync(ct);
 ```
 
-Push は現在のシーンの状態を CaptureState で保存してから次のシーンへ移る。Pop は前のシーンを読み込み直し、保存した状態を RestoredState に入れて Mode が Back の入場として渡す。戻り遷移かどうかは SceneEnterContext.IsBackTransition で読める。Replace は状態を保存せずに現在のシーンと入れ替える。PopAsync は戻り先が無いと例外になり、戻れるかどうかを結果で受け取るなら TryPopAsync を使う。
+### 戻る入力とスクリーン接続
 
-エントリポイントの無いシーンも読み込める。その場合は入場や退場の呼び出しが来ないだけで、遷移自体は成立する。
+シーン内でスクリーン層を使う場合は、`SceneLifetimeScope.ConfigureScene` で `RegisterScreens` または `AttachScreenNavigator` を呼ぶ。これにより、そのシーンのコンテナへの登録と、戻る入力連携およびシーン退場時の自動破棄がまとめて配線される。
 
-### 戻る入力
+`SceneNavigator.HandleBackInputAsync` の処理順序は固定されている。
 
-戻る入力の入口は HandleBackInputAsync で、処理の順序は固定されている。
-
-1. 現在のシーンのスクリーンナビゲータが消費するか試す
-2. シーンのエントリポイントの HandleBackInputAsync が消費するか試す
+1. 現在シーンに明示接続された `IScreenNavigator` に委譲する
+2. 未接続または未消費のとき、現在シーンの `SceneEntrypoint.HandleBackInputAsync` に聞く
 3. どちらも消費しなければシーンを Pop する
 
-エントリポイントの戻る挙動は HandleBackInputAsync を上書きして変えられる。既定は GoBack で、Consumed を返すとシーンはそのまま残る。シーンが1つだけで誰も消費しない場合は false が返り、何も起きない。戻る入力そのものを発火させるのはホストの担当。
+シーンが退場するとき、接続された `ScreenNavigator` の `DisposeAsync` が自動で実行され、全画面の終了と待機中呼び出しの終了解決が行われる。
 
 ## スクリーン層
 
-名前空間は UnityKits.SceneScope.Navigation。表示側の受け口だけ Unity 側のアセンブリ UnityKits.SceneScope.Navigation.Unity にある。
-
-現時点でスクリーン層を使っている利用側の実例は無く、この節の例はパッケージのテストから取っている。
+名前空間は `UnityKits.SceneScope`。
 
 ### 主な型
 
-- ScreenRoute と ScreenRoute<TResult> — 画面そのものの識別子。画面は型で区別し、開くときに渡す値はサブクラスのインスタンスが持つ
-- ScreenDefinition — スクリーンの定義の基底。画面ルートの型と方針と生成方法を持つ
-- IScreenNavigator — スクリーンスタックの受け口。状態の読み取りと遷移の指示を担う
-- ScreenNavigator — 唯一の実装。コンストラクタで ScreenDefinition の列と ILogger を受け取る
-- IScreenLifecycleHandler — スクリーンの寿命に合わせた処理の受け口
-- IScreenStateCapture — 状態の保存を担う任意の受け口
-- IScreenBackInputHandler — スクリーンの戻る挙動を上書きする任意の受け口
-- IScreenPresentation — 表示と非表示と入力境界の受け口。GameObject の有効化で実装した GameObjectScreenPresentation が Unity 側に付いている
-- ScreenLifetimeScope — Unity 側でスクリーンを VContainer のスコープとして定義する基底。画面ルートの型で引く版は ScreenLifetimeScope<TRoute> と ScreenLifetimeScope<TRoute, TResult>
+- `IScreenNavigator` — スクリーンスタックの操作と状態参照の契約。遷移中フラグ `IsTransitioning` を R3 の `ReadOnlyReactiveProperty<bool>` で公開する
+- `ScreenNavigator` — `IScreenNavigator` と `IUniTaskAsyncDisposable` の実装。`ScreenRegistration` 列または `ScreenLifetimeScope` テンプレート列と、任意の `ILogger<ScreenNavigator>` を受け取る
+- `ScreenRoute` — 画面を型で識別し、起動引数を保持するデータ基底。結果を返す画面は `ScreenRoute<TResult>` を継承する
+- `Screen` — 画面のライフサイクルと下位画面方針を担う抽象基底。ルート型付きの `Screen<TRoute>` と結果付きの `Screen<TRoute, TResult>` を備える
+- `LowerScreenPolicy` — 上に画面を重ねたときの下位画面の扱い。既定は `KeepVisible` で、他に `Hide` と `Release` がある
+- `ScreenEnterContext` — `EnterAsync` に渡る入場文脈。履歴からの復帰判定と型安全な復元状態の取得を提供する
+- `ScreenResult<TResult>` — 結果付き呼び出しの戻り値。`HasValue`、`Value`、`TryGetValue`、`GetValueOrDefault` を備える
+- `ScreenRegistration` — 画面の登録記述子。`FromScope` と `FromFactory` で生成する
+- `ScreenLifetimeScope` — Unity 側で画面を VContainer スコープとして構成する基底。標準の登録は `ScreenLifetimeScope<TRoute, TScreen>` を使う
+- `IScreenPresentation` — 表示、非表示、入力遮断の契約。既定実装として `GameObjectScreenPresentation` を備える
 
-### 定義と遷移
+### 画面定義とライフサイクル
 
-画面の識別子は型そのものである。ChapterRoute という型が章画面を指し、どの章を開くかはインスタンスが持つ。
-
-```csharp
-public sealed class ChapterRoute : ScreenRoute
-{
-    public ChapterRoute(int chapter) => Chapter = chapter;
-
-    public int Chapter { get; }
-}
-```
-
-定義は ScreenDefinition のサブクラスとして書き、ScreenNavigator へ渡す。
+1 スタックエントリにつき 1 インスタンスを生成し、ライフサイクルは `EnterAsync`、`ActivateAsync`、`DeactivateAsync`、`ExitAsync` の 4 段階で進む。`ScreenLifetimeScope` 内でカスタムの `IScreenPresentation` を登録しない場合は、`GameObjectScreenPresentation` が自動適用される。
 
 ```csharp
-public sealed class ChapterScreenDefinition : ScreenDefinition
+public sealed class GameplaySceneScope : SceneLifetimeScope<GameplayEntrypoint>
 {
-    public override Type ScreenRouteType => typeof(ChapterRoute);
+    [SerializeField] private ScreenLifetimeScope[] _screenTemplates = default!;
 
-    protected override UniTask<CreatedScreen> CreateAsync(CancellationToken cancellationToken)
-        => UniTask.FromResult(CreatedScreen.Create(new ChapterScreenHandler()));
+    protected override void ConfigureScene(IContainerBuilder builder)
+    {
+        RegisterScreens(builder, _screenTemplates);
+    }
 }
 
-var navigator = new ScreenNavigator(new ScreenDefinition[] { new ChapterScreenDefinition() }, logger);
-await navigator.PushAsync(new ChapterRoute(1));
+public sealed class ConfirmRoute : ScreenRoute<bool>
+{
+    public string Message { get; init; } = string.Empty;
+}
+
+public sealed class ConfirmScreen : Screen<ConfirmRoute, bool>
+{
+    public override LowerScreenPolicy LowerScreenPolicy => LowerScreenPolicy.KeepVisible;
+
+    public override UniTask EnterAsync(ConfirmRoute route, ScreenEnterContext context, CancellationToken cancellationToken)
+    {
+        return UniTask.CompletedTask;
+    }
+}
+
+public sealed class ConfirmScreenScope : ScreenLifetimeScope<ConfirmRoute, ConfirmScreen> { }
 ```
 
-生成は CreatedScreen.Create で、寿命の処理を担うハンドラと任意で表示の受け口を渡して作る。同じ画面ルート型を2回登録すると例外になる。許可されていない入り方や、未登録の画面ルートへの遷移も例外になる。
+### 呼び出しと結果
 
-方針は ScreenDefinition の仮想プロパティで決める。Unity 側では ScreenLifetimeScope の同じ名前のプロパティが対応する。
-
-- AllowedOperations — その画面ルートで許可する入り方。既定は Push と Replace と Reset と Invoke の全て
-- LowerScreenPolicy — 上に画面が重なったとき、下の画面がどうなるか。既定は Preserve
-- InstancePolicy — 同じ画面を再び開いたとき、実体をどうするか。既定は Single
-
-LowerScreenPolicy は、重ねた側ではなく重ねられた下の画面の結果で読む。
-
-| LowerScreenPolicy | 重ねられたときの下の画面 | 上の画面が閉じて戻ったとき |
-|---|---|---|
-| Preserve | 表示したままになり、入力だけ塞がれる | Activate だけが来る |
-| HideAndRetain | 隠れるが、実体は残る | Activate だけが来る |
-| HideAndRelease | 隠れて、実体は捨てられる | 生成から作り直され、Prepare に保存済みの状態が渡る |
-
-InstancePolicy は、同じ画面ルートを複数の入口で開いたときの結果で読む。
-
-| InstancePolicy | 結果 |
-|---|---|
-| Single | 入口が違っても実体は1つを共有する。入口ごとに保存状態は別々に保たれる |
-| Multiple | 入口ごとに別の実体を持つ |
-
-2つの方針は独立に組み合わさる。下の画面の扱いは LowerScreenPolicy が決め、実体の共有は InstancePolicy が決める。
-
-寿命の順序は、最初の Push で Initialize、Prepare、表示、Activate の順。戻るときは上のスクリーンが Deactivate、状態の保存、非表示、Terminate の順に片付けられ、下のスクリーンが Activate に戻る。保持されている下のスクリーンには Initialize と Prepare は来ない。
-
-遷移の最中に寿命の処理の中から遷移を呼ぶと例外になる。寿命の処理の中から遷移したい場合は、EnqueuePush や EnqueuePop といった Enqueue 系の指示で実行を予約する。予約した遷移は現在の遷移が終わった直後に実行され、失敗しても呼び出し側へは返らず、ログへ記録される。
-
-### 結果を返すスクリーン
-
-ScreenRoute<TResult> のスクリーンは Push できず、InvokeAndResumeAfterReactivationAsync でだけ開く。
-
-呼び出し側:
+`ScreenRoute<TResult>` は `PushAsync`、`ReplaceAsync`、`ResetToAsync` では開けず、`CallAsync` で開く。`await` は呼ばれた画面が取り除かれ、呼び出し元画面が再アクティブ化した後に再開する。
 
 ```csharp
-// Confirm 表示中はこの画面は非アクティブになる。
-// await は Confirm が閉じた時点ではなく、この画面の Activate が済んだ後に再開する。
-ScreenCallResult<bool> outcome = await navigator.InvokeAndResumeAfterReactivationAsync(new ConfirmRoute());
-if (!outcome.HasResult)
-    return; // 結果なしで閉じられた。通常の分岐であり、例外ではない
-if (outcome.Result)
-    Apply();
+var confirmed = (await _screens.CallAsync(new ConfirmRoute { Message = "破棄しますか？" }, ct))
+    .GetValueOrDefault(false);
 ```
 
-画面側は、Activate で受け取った ScreenActivityContext<TResult> の Call を使う。
-
-```csharp
-protected override void OnOkClicked() => Call.Complete(true);
-protected override void OnCloseClicked() => Call.DismissWithoutResult();
-```
-
-結果なしは値で届く。DismissWithoutResult、戻る入力、Pop や Replace や Reset による除去、Shutdown のいずれで閉じても、HasResult が false の ScreenCallResult として完了し、経路による違いは無い。例外になるのは呼び出し側自身の CancellationToken が発火した場合だけで、その場合も呼ばれた画面は閉じられ、OperationCanceledException になる。
-
-### スクリーンの戻る入力
-
-スクリーンが IScreenBackInputHandler を実装していると、戻る入力でまずそのスクリーンに聞く。Consumed を返せばスタックはそのまま。GoBack を返すか、そもそも実装していなければ上のスクリーンを閉じる。下のスクリーンに聞くことは無い。スクリーンが1つだけの場合は false が返り、呼び出し側の処理に委ねられる。
+`Complete` を経ずに閉じた場合は例外にならず `HasValue` が `false` の結果が返る。呼び出し元の `CancellationToken` が発火した場合のみ、呼ばれた画面を閉じた上で `OperationCanceledException` を送出する。
 
 ## 振る舞い
 
-テストで固定している契約。
-
-- シーンの読み込みに失敗してもスタックは変わらず、次の遷移は続けて行える
-- シーン層の戻る入力の順序は、スクリーン、エントリポイント、Pop の順で固定されている。TryPopAsync はこの順序を経由せず、エントリポイントに聞かない
-- HideAndRelease で捨てたスクリーンに戻ると、生成から作り直され、Prepare に保存済みの状態が渡る
-- Single の実体共有では、入口ごとに保存状態は別々に保たれる
-- Reload は最上位のスクリーンを作り直し、Prepare には状態なしで理由 Reload が渡る
-- Reset と Shutdown は最上位から順に全て Terminate する。Shutdown で閉じられた結果待ちの呼び出しには、結果なしが値として届く
-- CreatedScreen の後片付けは、Terminate の後に呼ばれる
-
-## ホスト側の作業
-
-- ルートの LifetimeScope で ISceneNavigator を登録し、初期シーンを決める
-- シーンごとに SceneLifetimeScope<TEntrypoint> のサブクラスとエントリポイントを用意する
-- 戻る入力の発火元を用意し、HandleBackInputAsync につなぐ
-- スクリーン層を使う場合は、ScreenDefinition の列で ScreenNavigator を生成し、そのシーンのコンテナへ IScreenNavigator として登録する。戻る入力の連携は、この登録があるシーンでのみ働く
-- 画面ルート、ハンドラ、表示の受け口の実装は全てホストが書く
+- シーンのロードや退場が失敗してもスタックの不変条件を保ち、次の遷移を継続できる
+- `LowerScreenPolicy.Release` で解放された下位画面へ戻ると再生成され、`CaptureState` で退避した状態が `ScreenEnterContext` 経由で渡る
+- ライフサイクルコールバック内からの再入遷移は `InvalidOperationException` を送出する
+- 画面破棄時の後片付け処理は `ExitAsync` 完了後に実行される
