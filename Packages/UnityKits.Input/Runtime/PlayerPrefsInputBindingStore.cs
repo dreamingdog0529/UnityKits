@@ -14,23 +14,23 @@ namespace UnityKits.Input
 
         public PlayerPrefsInputBindingStore(string key)
         {
-            if (string.IsNullOrEmpty(key))
-                throw new ArgumentException("キーが空です。", nameof(key));
+            if (string.IsNullOrWhiteSpace(key))
+                throw new ArgumentException("キーが空または空白のみです。", nameof(key));
 
             _key = key;
         }
 
-        public string? Load()
+        public string? LoadOverridesJson()
         {
             return PlayerPrefs.HasKey(_key) ? PlayerPrefs.GetString(_key) : null;
         }
 
-        public void Save(string json)
+        public void SaveOverridesJson(string overridesJson)
         {
-            if (json == null)
-                throw new ArgumentNullException(nameof(json));
+            if (overridesJson is null)
+                throw new ArgumentNullException(nameof(overridesJson));
 
-            PlayerPrefs.SetString(_key, json);
+            PlayerPrefs.SetString(_key, overridesJson);
             PlayerPrefs.Save();
         }
 

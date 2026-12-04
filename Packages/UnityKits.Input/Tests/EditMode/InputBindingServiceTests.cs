@@ -1,15 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityKits.Input;
 
 namespace UnityKits.Input.Tests
 {
-    public sealed class InputConfigServiceTests
+    public sealed class InputBindingServiceTests
     {
         private const string JumpKeyboardPath = "<Keyboard>/space";
         private const string JumpGamepadPath = "<Gamepad>/buttonSouth";
@@ -28,11 +27,23 @@ namespace UnityKits.Input.Tests
         }
 
         [Test]
+        public void Constructor_WithoutLogger_DefaultsToNullLogger()
+        {
+            var master = new TestInputMaster();
+
+            Assert.DoesNotThrow(() =>
+            {
+                using var service = new InputBindingService(master.Asset, new FakeStore());
+                service.Load();
+            });
+        }
+
+        [Test]
         public void Load_WithoutSavedData_KeepsDefaultBindings()
         {
             var store = new FakeStore();
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
+            using var service = new InputBindingService(master.Asset, store);
 
             service.Load();
 
@@ -47,7 +58,7 @@ namespace UnityKits.Input.Tests
         {
             var store = new FakeStore();
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
+            using var service = new InputBindingService(master.Asset, store);
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
             jump.ApplyBindingOverride(index, UnusedKeyboardPath);
@@ -57,7 +68,7 @@ namespace UnityKits.Input.Tests
             Assert.That(store.Json, Is.Not.Null.And.Not.Empty);
 
             var loadedMaster = new TestInputMaster();
-            var loadedService = new InputConfigService(loadedMaster.Asset, store, NullLogger<InputConfigService>.Instance);
+            using var loadedService = new InputBindingService(loadedMaster.Asset, store);
             loadedService.Load();
 
             var loadedJump = loadedMaster.Player.Jump;
@@ -65,25 +76,35 @@ namespace UnityKits.Input.Tests
         }
 
         [Test]
-        public void ResetBinding_RestoresDefaultAndSaves()
+        public void Reset_RestoresDefaultAndSaves()
         {
             var store = new FakeStore();
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
+            using var service = new InputBindingService(master.Asset, store);
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
             jump.ApplyBindingOverride(index, UnusedKeyboardPath);
             service.Save();
 
-            service.ResetBinding(jump, index);
+            service.Reset(jump, index);
 
             Assert.That(jump.bindings[index].overridePath, Is.Null);
             Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
 
             var loadedMaster = new TestInputMaster();
-            var loadedService = new InputConfigService(loadedMaster.Asset, store, NullLogger<InputConfigService>.Instance);
+            using var loadedService = new InputBindingService(loadedMaster.Asset, store);
             loadedService.Load();
             Assert.That(loadedMaster.Player.Jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
+        }
+
+        [Test]
+        public void Reset_ActionFromAnotherAsset_ThrowsArgumentException()
+        {
+            var master = new TestInputMaster();
+            var otherMaster = new TestInputMaster();
+            using var service = new InputBindingService(master.Asset, new FakeStore());
+
+            Assert.Throws<ArgumentException>(() => service.Reset(otherMaster.Player.Jump, 0));
         }
 
         [Test]
@@ -91,7 +112,7 @@ namespace UnityKits.Input.Tests
         {
             var store = new FakeStore();
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
+            using var service = new InputBindingService(master.Asset, store);
             var jump = master.Player.Jump;
             var jumpIndex = FindBindingIndex(jump, JumpKeyboardPath);
             var interact = master.Player.Interact;
@@ -111,7 +132,7 @@ namespace UnityKits.Input.Tests
         public void FindConflict_DetectsPathUsedByOtherAction()
         {
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
+            using var service = new InputBindingService(master.Asset, new FakeStore());
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
             jump.ApplyBindingOverride(index, InteractKeyboardPath);
@@ -127,7 +148,7 @@ namespace UnityKits.Input.Tests
         public void FindConflict_ReturnsNullForUnusedPath()
         {
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
+            using var service = new InputBindingService(master.Asset, new FakeStore());
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
             jump.ApplyBindingOverride(index, UnusedKeyboardPath);
@@ -139,7 +160,7 @@ namespace UnityKits.Input.Tests
         public void FindConflict_IgnoresBindingInNonOverlappingGroup()
         {
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
+            using var service = new InputBindingService(master.Asset, new FakeStore());
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
 
@@ -152,7 +173,7 @@ namespace UnityKits.Input.Tests
         public void FindConflict_CompositePart_IsDetected()
         {
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
+            using var service = new InputBindingService(master.Asset, new FakeStore());
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
             jump.ApplyBindingOverride(index, "<Keyboard>/w");
@@ -167,7 +188,7 @@ namespace UnityKits.Input.Tests
         public void FindConflict_CompositeHeading_IsIgnored()
         {
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
+            using var service = new InputBindingService(master.Asset, new FakeStore());
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
             jump.ApplyBindingOverride(index, "Dpad");
@@ -184,12 +205,22 @@ namespace UnityKits.Input.Tests
             var actionB = map.AddAction("B", InputActionType.Button);
             map.AddBinding("<Keyboard>/space", actionA, groups: "");
             map.AddBinding("<Keyboard>/space", actionB, groups: "Gamepad");
-            var service = new InputConfigService(asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
+            using var service = new InputBindingService(asset, new FakeStore());
 
             var conflict = service.FindConflict(actionA, 0);
 
             Assert.That(conflict, Is.Not.Null);
             Assert.That(conflict!.Value.Action.name, Is.EqualTo("B"));
+        }
+
+        [Test]
+        public void FindConflict_ActionFromAnotherAsset_ThrowsArgumentException()
+        {
+            var master = new TestInputMaster();
+            var otherMaster = new TestInputMaster();
+            using var service = new InputBindingService(master.Asset, new FakeStore());
+
+            Assert.Throws<ArgumentException>(() => service.FindConflict(otherMaster.Player.Jump, 0));
         }
 
         [Test]
@@ -214,7 +245,7 @@ namespace UnityKits.Input.Tests
         public void RebindAsync_CompositeBinding_Throws()
         {
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
+            using var service = new InputBindingService(master.Asset, new FakeStore());
             var move = master.Player.Move;
             var compositeIndex = -1;
             for (var i = 0; i < move.bindings.Count; i++)
@@ -234,10 +265,74 @@ namespace UnityKits.Input.Tests
         public void RebindAsync_OutOfRangeIndex_Throws()
         {
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, new FakeStore(), NullLogger<InputConfigService>.Instance);
+            using var service = new InputBindingService(master.Asset, new FakeStore());
             var jump = master.Player.Jump;
 
             Assert.Throws<ArgumentOutOfRangeException>(() => service.RebindAsync(jump, jump.bindings.Count));
+        }
+
+        [Test]
+        public void RebindAsync_ActionFromAnotherAsset_ThrowsArgumentException()
+        {
+            var master = new TestInputMaster();
+            var otherMaster = new TestInputMaster();
+            using var service = new InputBindingService(master.Asset, new FakeStore());
+
+            Assert.Throws<ArgumentException>(() => service.RebindAsync(otherMaster.Player.Jump, 0));
+        }
+
+        [Test]
+        public void RebindAsync_NullOptions_ThrowsArgumentNullException()
+        {
+            var master = new TestInputMaster();
+            using var service = new InputBindingService(master.Asset, new FakeStore());
+
+            Assert.Throws<ArgumentNullException>(() => service.RebindAsync(master.Player.Jump, 0, null!));
+        }
+
+        [Test]
+        public void RebindAsync_PreCanceledToken_ThrowsOperationCanceledException()
+        {
+            var master = new TestInputMaster();
+            using var service = new InputBindingService(master.Asset, new FakeStore());
+            var jump = master.Player.Jump;
+            var index = FindBindingIndex(jump, JumpKeyboardPath);
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            var task = service.RebindAsync(jump, index, cts.Token);
+
+            var ex = Assert.Throws<OperationCanceledException>(() => task.GetAwaiter().GetResult());
+            Assert.That(ex!.CancellationToken, Is.EqualTo(cts.Token));
+        }
+
+        [Test]
+        public void RebindOptions_Defaults_HaveExpectedValues()
+        {
+            var options = RebindOptions.Default;
+
+            Assert.That(options.CancelControlPath, Is.EqualTo("<Keyboard>/escape"));
+            Assert.That(options.ExcludedControls, Is.SameAs(RebindOptions.DefaultExcludedControls));
+            Assert.That(options.ExcludedControls, Is.EqualTo(new[] { "<Pointer>/position", "<Pointer>/delta", "<Mouse>/scroll" }));
+            Assert.That(options.ConfigureOperation, Is.Null);
+        }
+
+        [Test]
+        public void RebindResult_PatternMatching_ExtractsCaseData()
+        {
+            var master = new TestInputMaster();
+            var conflict = new InputBindingConflict(master.Player.Interact, 0, InteractKeyboardPath);
+
+            RebindResult completed = new RebindResult.Completed(UnusedKeyboardPath);
+            RebindResult canceled = new RebindResult.Canceled();
+            RebindResult conflicted = new RebindResult.Conflicted(conflict);
+            RebindResult mismatch = new RebindResult.DeviceMismatch(JumpGamepadPath);
+
+            Assert.That(completed is RebindResult.Completed(var completedPath) ? completedPath : null, Is.EqualTo(UnusedKeyboardPath));
+            Assert.That(canceled is RebindResult.Canceled, Is.True);
+            Assert.That(conflicted is RebindResult.Conflicted(var extractedConflict) ? extractedConflict : default, Is.EqualTo(conflict));
+            Assert.That(mismatch is RebindResult.DeviceMismatch(var controlPath) ? controlPath : null, Is.EqualTo(JumpGamepadPath));
+            Assert.That(new RebindResult.Canceled(), Is.EqualTo(canceled));
         }
 
         [Test]
@@ -268,7 +363,7 @@ namespace UnityKits.Input.Tests
         {
             var store = new FakeStore();
             var master = new TestInputMaster();
-            var setupService = new InputConfigService(master.Asset, store, NullLogger<InputConfigService>.Instance);
+            using var setupService = new InputBindingService(master.Asset, store);
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
             jump.ApplyBindingOverride(index, UnusedKeyboardPath);
@@ -276,7 +371,7 @@ namespace UnityKits.Input.Tests
 
             var logger = new FakeLogger();
             var loadedMaster = new TestInputMaster();
-            var service = new InputConfigService(loadedMaster.Asset, store, logger);
+            using var service = new InputBindingService(loadedMaster.Asset, store, logger);
 
             service.Load();
 
@@ -287,14 +382,14 @@ namespace UnityKits.Input.Tests
         {
             public string? Json { get; private set; }
 
-            public string? Load() => Json;
+            public string? LoadOverridesJson() => Json;
 
-            public void Save(string json) => Json = json;
+            public void SaveOverridesJson(string overridesJson) => Json = overridesJson;
 
             public void Clear() => Json = null;
         }
 
-        private sealed class FakeLogger : ILogger<InputConfigService>
+        private sealed class FakeLogger : ILogger<InputBindingService>
         {
             public List<string> Messages { get; } = new();
 
