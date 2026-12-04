@@ -8,7 +8,7 @@
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.Foundation</PackageId>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Description>汎用プリミティブを提供する最下層パッケージ。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>

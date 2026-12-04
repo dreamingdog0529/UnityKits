@@ -1,12 +1,8 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/UnityKits.Foundation/UnityKits.Foundation.csproj" />
-    <Project Path="src/UnityKits.Foundation.Time/UnityKits.Foundation.Time.csproj" />
-    <Project Path="src/UnityKits.Foundation.Time.SourceGenerator/UnityKits.Foundation.Time.SourceGenerator.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/UnityKits.Foundation.Tests/UnityKits.Foundation.Tests.csproj" />
-    <Project Path="tests/UnityKits.Foundation.Time.Tests/UnityKits.Foundation.Time.Tests.csproj" />
-    <Project Path="tests/UnityKits.Foundation.Time.SourceGenerator.Tests/UnityKits.Foundation.Time.SourceGenerator.Tests.csproj" />
   </Folder>
 </Solution>

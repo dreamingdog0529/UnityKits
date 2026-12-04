@@ -2,36 +2,13 @@ using System;
 using NUnit.Framework;
 using UnityKits.Foundation.Progress;
 using UnityKits.Foundation.Threading;
-using UnityKits.Foundation.Time;
 
 namespace UnityKits.Foundation.Unity.SmokeTests
 {
-    [TimeChannels]
-    public partial class SmokeTimeChannels
-    {
-        public partial class GameplayChannel
-        {
-            public partial class HudChannel { }
-        }
-    }
-
     [TestFixture]
     public sealed class FoundationSmokeTests
     {
         private const float Tolerance = 0.0001f;
-
-        [Test]
-        public void SourceGenerator_GeneratesTimeChannelsAndTicksInUnity()
-        {
-            using var time = new Time<SmokeTimeChannels>();
-
-            time.Channels.Gameplay.SetScale(0.5f);
-            time.Tick(1f);
-
-            Assert.That(time.Channels.Gameplay.Hud.Path, Is.EqualTo("Gameplay.Hud"));
-            Assert.That(time.Channels.Gameplay.Hud.DeltaTime, Is.EqualTo(0.5f).Within(Tolerance));
-            Assert.That(time.Channels.Gameplay.Hud.ElapsedTime, Is.EqualTo(0.5d).Within(Tolerance));
-        }
 
         [Test]
         public void CompositeProgress_IsAccessibleAndReportsInUnity()
