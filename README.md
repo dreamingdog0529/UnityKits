@@ -29,11 +29,11 @@ UI操作のシミュレーションとリプレイを担うパッケージ
 
 [SceneScopeのREADME](SceneScope/README.md)
 
-### UnityKits.MasterSheet
+### MasterSerializer
 
 マスタデータの管理を担うパッケージ
 
-[MasterSheetのREADME](MasterSheet/README.md)
+[MasterSerializerのREADME](MasterSerializer/README.md)
 
 ### UnityKits.Debug
 
