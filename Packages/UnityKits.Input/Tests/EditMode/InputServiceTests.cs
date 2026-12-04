@@ -131,7 +131,7 @@ namespace UnityKits.Input.Tests
             Assert.That(defaultValue.Read(), Is.EqualTo(Vector2.zero));
 
             Assert.Throws<InvalidOperationException>(() => defaultButton.OnPerformed(() => { }));
-            Assert.Throws<InvalidOperationException>(() => defaultValue.OnPerformed(_ => { }));
+            Assert.Throws<InvalidOperationException>(() => defaultValue.OnPerformed((Action<Vector2>)(_ => { })));
         }
 
         [Test]
