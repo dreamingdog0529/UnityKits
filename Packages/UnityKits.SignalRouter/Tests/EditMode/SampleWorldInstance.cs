@@ -7,7 +7,7 @@ using UnityKits.SignalRouter.Sessions;
 using UnityKits.SignalRouter.Sessions.Recording;
 using UnityKits.SignalRouter.Unity;
 
-namespace UnityKits.SignalRouter.Adapter.Unity.Tests
+namespace UnityKits.SignalRouter.Unity.Tests
 {
     public sealed class SampleWorldInstance
     {

@@ -146,7 +146,7 @@ signalrouter replay
 
 ## Unity アダプタ
 
-名前空間は UnityKits.SignalRouter.Adapter.Unity。Unity 側のノード源と入力源と副作用の実行を基底クラスから作り、UnityAdapterHost.Create で実行時を組み立てて Start で始める。
+名前空間は UnityKits.SignalRouter.Unity。Unity 側のノード源と入力源と副作用の実行を基底クラスから作り、UnitySignalRouterHost で実行時を組み立てて Start で始める。
 
 ```csharp
 bootstrap.RegisterCapability(UiCapabilities.InvokeDescriptor());

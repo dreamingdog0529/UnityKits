@@ -2,7 +2,7 @@ using System.Text;
 using NUnit.Framework;
 using UnityKits.SignalRouter.Tck;
 
-namespace UnityKits.SignalRouter.Adapter.Unity.Tests
+namespace UnityKits.SignalRouter.Unity.Tests
 {
     public sealed class TckConformanceTests
     {

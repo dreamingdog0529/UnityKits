@@ -28,6 +28,6 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
-    "rootNamespace": "UnityKits.SignalRouter.Adapter.Unity.Tests",
+    "rootNamespace": "UnityKits.SignalRouter.Unity.Tests",
     "versionDefines": []
 }
