@@ -8,6 +8,66 @@ UI 操作を構造化コマンドとして扱うライブラリ。操作を記�
 
 世界の側は、操作対象をノードとして登録し、できる操作をケイパビリティとして宣言する。カーネルは投入された呼び出しを順に処理し、副作用の実行はアダプタ側に委ねる。記録は成果物として残り、再生は記録を別の環境で流して意味の比較で突き合わせる。同じ入力からは常に同じ結果が返ることが設計の中心にある。
 
+## 構成
+
+CLI はカーネルを持たず、HTTP ゲートウェイ越しに実行中のホストへ接続する。Unity 側の組み立ては `UnitySignalRouterHost` が担う。
+
+```mermaid
+flowchart LR
+    CLI["CLI (signalrouter)"] -->|HTTP| HttpHost["SignalRouterHttpHost"]
+    HttpHost --> Kernel["SignalRouterKernel"]
+    UnityHost["UnitySignalRouterHost"] --> Kernel
+    Kernel --> Executor["ISideEffectExecutor"]
+    Kernel --> Recorder["ISessionRecorder"]
+```
+
+```mermaid
+classDiagram
+    class SignalRouterKernel {
+        +Start(executor)
+        +Submit(request) OperationId
+        +Advance(budget) AdvanceReport
+        +Recording IRecordingController
+    }
+    class SignalRouterOptions
+    class IMonotonicClock
+    class ManualClock
+    class IDeterministicStateCodec
+    class DeterministicStateCodec
+    class ISessionRecorder
+    class INodeSource
+    class NodeSourceBase
+    class ISideEffectExecutor
+    class SideEffectExecutorBase
+    class ControlCatalog
+    class UnitySignalRouterHost
+    class UnityAdvanceHost
+    class SignalRouterHttpHost
+    class ISessionStore
+    class FileSessionStore
+    class InMemorySessionStore
+    class SessionReplayer
+    SignalRouterKernel --> SignalRouterOptions : 生成時
+    SignalRouterKernel --> IMonotonicClock
+    SignalRouterKernel --> IDeterministicStateCodec
+    SignalRouterKernel --> ISessionRecorder : 記録
+    IMonotonicClock <|.. ManualClock
+    IDeterministicStateCodec <|.. DeterministicStateCodec
+    INodeSource <|.. NodeSourceBase
+    NodeSourceBase <|-- ControlCatalog
+    ISideEffectExecutor <|.. SideEffectExecutorBase
+    ISideEffectExecutor <|.. ControlCatalog
+    UnitySignalRouterHost --> SignalRouterKernel : 組み立て
+    UnitySignalRouterHost o-- INodeSource : AddNodeSource
+    UnitySignalRouterHost --> UnityAdvanceHost
+    SignalRouterHttpHost --> SignalRouterKernel : 公開
+    ISessionStore <|.. FileSessionStore
+    ISessionStore <|.. InMemorySessionStore
+    SessionReplayer ..> ISessionStore : ReplayAsync
+```
+
+カーネルはノードとケイパビリティの登録を受け、投入された呼び出しを `Advance` で進める。副作用の実行はアダプタ側の `ISideEffectExecutor` へ委ねる。
+
 ## 入れ方
 
 コアは NuGet から参照する。バージョンは 0.4.0 で、ローカルのフィードから配布している。
