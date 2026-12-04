@@ -8,7 +8,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 | --- | --- | --- |
 | UnityKits.Movement | バックエンド非依存のキネマティック・キャラクターモーターを担うパッケージ | [README](Movement/README.md) |
 | UnityKits.SignalRouter | UI操作のシミュレーションとリプレイを担うパッケージ | [README](SignalRouter/README.md) |
-| UnityKits.PlayerData | プレイヤーのセーブデータを担うパッケージ | [README](PlayerData/README.md) |
+| UnityKits.SaveData | プレイヤーのセーブデータを担うパッケージ | [README](SaveData/README.md) |
 | UnityKits.SceneScope | シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ | [README](SceneScope/README.md) |
 | UnityKits.MasterSerializer | マスタデータの管理を担うパッケージ | [README](MasterSerializer/README.md) |
 | UnityKits.Debug | デバッグ情報の登録と取得を担うパッケージ | [README](Debug/README.md) |
