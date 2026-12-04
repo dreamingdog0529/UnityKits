@@ -1,16 +1,14 @@
 {
-    "name": "UnityKits.LitMotion.ReplacePrevious.Tests",
+    "name": "UnityKits.LitMotion.Tests.PlayMode",
     "rootNamespace": "UnityKits.LitMotion.Tests",
     "references": [
-        "UnityKits.LitMotion.ReplacePrevious",
+        "UnityKits.LitMotion",
         "LitMotion",
         "LitMotion.Extensions",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
-    "includePlatforms": [
-        "Editor"
-    ],
+    "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
     "overrideReferences": true,

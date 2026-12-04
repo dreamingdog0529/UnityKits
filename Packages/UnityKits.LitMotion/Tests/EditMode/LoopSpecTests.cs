@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using LitMotion;
 using NUnit.Framework;
-using UnityEngine;
 
 namespace UnityKits.LitMotion.Tests
 {
