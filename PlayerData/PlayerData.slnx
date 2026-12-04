@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/UnityKits.PlayerData/UnityKits.PlayerData.csproj" />
+    <Project Path="src/UnityKits.PlayerData.R3/UnityKits.PlayerData.R3.csproj" />
     <Project Path="src/UnityKits.PlayerData.SourceGenerator/UnityKits.PlayerData.SourceGenerator.csproj" />
   </Folder>
   <Folder Name="/tests/">

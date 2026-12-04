@@ -2,14 +2,11 @@ using System;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Threading;
-using R3;
 using UnityKits.PlayerData.Sessions;
 
 namespace UnityKits.PlayerData.Documents;
 
-[SuppressMessage("Design", "CA1001", Justification = "Changed の Subject はストア自体と同じ寿命で、ストアに破棄の契約を持たせない設計のため")]
 public sealed class BagStore<TKey, T> : IBag<TKey, T>
     where TKey : notnull
     where T : class
@@ -50,9 +47,7 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
 
     internal ConcurrentDictionary<TKey, T> SnapshotItems => _items;
 
-    private readonly Subject<BagChange<TKey, T>> _changed = new();
-
-    public Observable<BagChange<TKey, T>> Changed => _changed;
+    public event Action<BagChange<TKey, T>>? Changed;
 
     internal bool IsDirty
     {
@@ -263,7 +258,7 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
         if (pending is null)
             return;
         foreach (var change in pending)
-            _changed.OnNext(change);
+            Changed?.Invoke(change);
 
         pending.Clear();
         lock (_pendingGate)
@@ -339,7 +334,7 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
             return;
         }
 
-        _changed.OnNext(change);
+        Changed?.Invoke(change);
     }
 
     private sealed class KeyMissingSignal : Exception

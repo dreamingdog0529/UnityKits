@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using R3;
 
 namespace UnityKits.PlayerData.Documents;
 
@@ -41,5 +40,5 @@ public interface IBag<TKey, T> : IEnumerable<T>
 
     void Clear();
 
-    Observable<BagChange<TKey, T>> Changed { get; }
+    event Action<BagChange<TKey, T>>? Changed;
 }

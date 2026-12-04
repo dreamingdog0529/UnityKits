@@ -1,7 +1,6 @@
 using System;
 using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
-using R3;
 using UnityKits.PlayerData.Documents;
 using UnityKits.PlayerData.Sessions;
 
@@ -38,11 +37,11 @@ public class ZeroAllocationBenchmarks : IAsyncDisposable
     public void GlobalSetup()
     {
         _session = new BenchmarkSaveSession(new InMemorySaveBackend());
-        _session.DirtyChanged.Subscribe(static _ => { });
+        _session.DirtyChanged += static _ => { };
         _profile = _session.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
-        _profile.Changed.Subscribe(static _ => { });
+        _profile.Changed += static _ => { };
         _items = _session.AddCollection<string, InventoryItem>("items", i => i.ItemId);
-        _items.Changed.Subscribe(static _ => { });
+        _items.Changed += static _ => { };
 
         _profileA = new PlayerProfile(1, "Hero", 100);
         _profileB = new PlayerProfile(1, "Hero", 200);

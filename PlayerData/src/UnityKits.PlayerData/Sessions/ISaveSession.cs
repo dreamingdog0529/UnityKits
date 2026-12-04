@@ -1,7 +1,6 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using R3;
 using UnityKits.PlayerData.Validation;
 
 namespace UnityKits.PlayerData.Sessions;
@@ -36,9 +35,9 @@ public interface ISaveSession : IAsyncDisposable
 
     void AddValidator(Action<ISaveSession> validate);
 
-    Observable<Unit> Loaded { get; }
+    event Action? Loaded;
 
-    Observable<Unit> Committed { get; }
+    event Action? Committed;
 
-    Observable<bool> DirtyChanged { get; }
+    event Action<bool>? DirtyChanged;
 }

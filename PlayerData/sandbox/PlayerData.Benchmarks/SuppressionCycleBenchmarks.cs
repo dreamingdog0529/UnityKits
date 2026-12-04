@@ -1,7 +1,6 @@
 using System;
 using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
-using R3;
 using UnityKits.PlayerData.Documents;
 using UnityKits.PlayerData.Sessions;
 
@@ -32,9 +31,9 @@ public class SuppressionCycleBenchmarks : IAsyncDisposable
     public void GlobalSetup()
     {
         _session = new BenchmarkSaveSession(new NullSaveBackend());
-        _session.DirtyChanged.Subscribe(static _ => { });
+        _session.DirtyChanged += static _ => { };
         _items = _session.AddCollection<string, InventoryItem>("items", i => i.ItemId);
-        _items.Changed.Subscribe(static _ => { });
+        _items.Changed += static _ => { };
         _itemA = new InventoryItem("item0", 1);
         _itemB = new InventoryItem("item0", 2);
         _items.Upsert(_itemA);

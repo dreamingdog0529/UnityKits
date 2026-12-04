@@ -1,5 +1,4 @@
 using System;
-using R3;
 
 namespace UnityKits.PlayerData.Documents;
 
@@ -17,5 +16,5 @@ public interface IDoc<T>
 
     T Replace(T value);
 
-    Observable<DocChange<T>> Changed { get; }
+    event Action<DocChange<T>>? Changed;
 }

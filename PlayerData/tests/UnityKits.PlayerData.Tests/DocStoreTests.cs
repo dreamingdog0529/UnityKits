@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using MemoryPack;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using R3;
 using UnityKits.PlayerData.Documents;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Sessions;
@@ -54,7 +53,7 @@ public class DocStoreTests
     {
         var store = new DocStore<SamplePlayerData>(() => new SamplePlayerData(1, "New"));
         DocChange<SamplePlayerData>? observed = null;
-        store.Changed.Subscribe(value => observed = value);
+        store.Changed += value => observed = value;
 
         store.Update(current => current with { Level = 99 });
 
@@ -119,7 +118,7 @@ public class DocStoreTests
     {
         var store = new DocStore<SamplePlayerData>(() => new SamplePlayerData(1, "New"));
         DocChange<SamplePlayerData>? observed = null;
-        store.Changed.Subscribe(value => observed = value);
+        store.Changed += value => observed = value;
 
         store.Replace(new SamplePlayerData(3, "Replaced"));
 
@@ -141,7 +140,7 @@ public class DocStoreTests
             Assert.That(session.IsDirty, Is.False);
 
             var changes = 0;
-            doc.Changed.Subscribe(_ => changes++);
+            doc.Changed += _ => changes++;
             doc.Value.Level = 99;
 
             Assert.That(doc.Value.Level, Is.EqualTo(99), "the in-place mutation itself is visible through Value");
@@ -184,8 +183,8 @@ public class DocStoreTests
         var store = new DocStore<SamplePlayerData>(() => new SamplePlayerData(1, "New"));
         var a = 0;
         var b = 0;
-        store.Changed.Subscribe(_ => a++);
-        store.Changed.Subscribe(_ => b++);
+        store.Changed += _ => a++;
+        store.Changed += _ => b++;
 
         store.Update(p => p with { Level = 2 });
 

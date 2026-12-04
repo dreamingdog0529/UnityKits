@@ -7,7 +7,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MemoryPack;
-using R3;
 using UnityKits.PlayerData.Documents;
 using UnityKits.PlayerData.Migrations;
 using UnityKits.PlayerData.Persistence;
@@ -48,15 +47,11 @@ public abstract class SaveSession : ISaveSession
 
     public bool IsLoaded => _isLoaded;
 
-    private readonly Subject<Unit> _loaded = new();
-    private readonly Subject<Unit> _committed = new();
-    private readonly Subject<bool> _dirtyChanged = new();
+    public event Action? Loaded;
 
-    public Observable<Unit> Loaded => _loaded;
+    public event Action? Committed;
 
-    public Observable<Unit> Committed => _committed;
-
-    public Observable<bool> DirtyChanged => _dirtyChanged;
+    public event Action<bool>? DirtyChanged;
 
     protected IDoc<T> AddDocument<T>(string key, Func<T> initialValueFactory)
         where T : class
@@ -132,7 +127,7 @@ public abstract class SaveSession : ISaveSession
             foreach (var p in Volatile.Read(ref _participants))
                 p.MarkClean();
             _isLoaded = true;
-            _loaded.OnNext(Unit.Default);
+            Loaded?.Invoke();
             PublishDirty(force: true);
             return LoadResult.NotFound;
         }
@@ -185,7 +180,7 @@ public abstract class SaveSession : ISaveSession
         }
 
         _isLoaded = true;
-        _loaded.OnNext(Unit.Default);
+        Loaded?.Invoke();
         PublishDirty(force: true);
         return new LoadResult(Found: true, FormatVersion: bundle.FormatVersion);
     }
@@ -325,7 +320,7 @@ public abstract class SaveSession : ISaveSession
         allDocuments.Clear();
         Volatile.Write(ref _documentsScratch, allDocuments);
 
-        _committed.OnNext(Unit.Default);
+        Committed?.Invoke();
         PublishDirty(force: true);
     }
 
@@ -357,7 +352,7 @@ public abstract class SaveSession : ISaveSession
         if (!suppressed && !Volatile.Read(ref _lastDirtyNotified))
         {
             Volatile.Write(ref _lastDirtyNotified, true);
-            _dirtyChanged.OnNext(true);
+            DirtyChanged?.Invoke(true);
         }
         return suppressed;
     }
@@ -368,7 +363,7 @@ public abstract class SaveSession : ISaveSession
         if (!force && dirty == Volatile.Read(ref _lastDirtyNotified))
             return;
         Volatile.Write(ref _lastDirtyNotified, dirty);
-        _dirtyChanged.OnNext(dirty);
+        DirtyChanged?.Invoke(dirty);
     }
 
     private void EnsureKeyUnique(string key)

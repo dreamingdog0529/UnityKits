@@ -1,12 +1,9 @@
 using System;
-using System.Diagnostics.CodeAnalysis;
 using System.Threading;
-using R3;
 using UnityKits.PlayerData.Sessions;
 
 namespace UnityKits.PlayerData.Documents;
 
-[SuppressMessage("Design", "CA1001", Justification = "Changed の Subject はストア自体と同じ寿命で、ストアに破棄の契約を持たせない設計のため")]
 public sealed class DocStore<T> : IDoc<T>
     where T : class
 {
@@ -28,9 +25,7 @@ public sealed class DocStore<T> : IDoc<T>
 
     public T Value => Volatile.Read(ref _current)!;
 
-    private readonly Subject<DocChange<T>> _changed = new();
-
-    public Observable<DocChange<T>> Changed => _changed;
+    public event Action<DocChange<T>>? Changed;
 
     internal bool IsDirty
     {
@@ -108,7 +103,7 @@ public sealed class DocStore<T> : IDoc<T>
         if (pending is null)
             return;
         _pendingChange = null;
-        _changed.OnNext(pending.Value);
+        Changed?.Invoke(pending.Value);
     }
 
     private void RaiseChanged(DocChange<T> change, bool suppressed)
@@ -122,6 +117,6 @@ public sealed class DocStore<T> : IDoc<T>
             return;
         }
 
-        _changed.OnNext(change);
+        Changed?.Invoke(change);
     }
 }

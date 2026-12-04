@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.PlayerData.R3</AssemblyName>
+    <RootNamespace>UnityKits.PlayerData.R3</RootNamespace>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <PropertyGroup>
+    <PackageId>UnityKits.PlayerData.R3</PackageId>
+    <Version>0.8.0</Version>
+    <Description>UnityKits.PlayerData 向けの R3 購読アダプタです。</Description>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="R3" Version="1.3.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\UnityKits.PlayerData\UnityKits.PlayerData.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\Packages\UnityKits.PlayerData\Adapters\R3\PlayerDataCollectionObservable.cs" Link="PlayerDataCollectionObservable.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.PlayerData\Adapters\R3\PlayerDataCollectionR3Extensions.cs" Link="PlayerDataCollectionR3Extensions.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.PlayerData\Adapters\R3\PlayerDataSessionObservable.cs" Link="PlayerDataSessionObservable.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.PlayerData\Adapters\R3\PlayerDataSessionR3Extensions.cs" Link="PlayerDataSessionR3Extensions.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.PlayerData\Adapters\R3\PlayerDataStoreObservable.cs" Link="PlayerDataStoreObservable.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.PlayerData\Adapters\R3\PlayerDataStoreR3Extensions.cs" Link="PlayerDataStoreR3Extensions.cs" />
+  </ItemGroup>
+</Project>

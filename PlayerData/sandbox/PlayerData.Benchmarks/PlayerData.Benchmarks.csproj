@@ -19,5 +19,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\UnityKits.PlayerData\UnityKits.PlayerData.csproj" />
+    <ProjectReference Include="..\..\src\UnityKits.PlayerData.R3\UnityKits.PlayerData.R3.csproj" />
   </ItemGroup>
 </Project>

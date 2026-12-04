@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using MemoryPack;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using R3;
 using UnityKits.PlayerData.Documents;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Sessions;
@@ -152,7 +151,7 @@ public class BagStoreTests
         store.Upsert(new SampleItem("a", 1));
 
         var events = new List<PlayerDataChangeKind>();
-        store.Changed.Subscribe(change => events.Add(change.Kind));
+        store.Changed += change => events.Add(change.Kind);
 
         var enumeratedCount = 0;
         foreach (var _ in store)
@@ -236,7 +235,7 @@ public class BagStoreTests
     {
         var store = CreateStore();
         var events = new System.Collections.Generic.List<PlayerDataChangeKind>();
-        store.Changed.Subscribe(change => events.Add(change.Kind));
+        store.Changed += change => events.Add(change.Kind);
 
         store.Upsert(new SampleItem("sword", 1));
         store.Remove("sword");
@@ -299,7 +298,7 @@ public class BagStoreTests
     {
         var store = CreateStore();
         BagChange<string, SampleItem>? captured = null;
-        store.Changed.Subscribe(change => captured = change);
+        store.Changed += change => captured = change;
 
         store.Upsert(new SampleItem("sword", 1));
 
@@ -315,7 +314,7 @@ public class BagStoreTests
         store.Upsert(new SampleItem("sword", 1));
 
         BagChange<string, SampleItem>? captured = null;
-        store.Changed.Subscribe(change => captured = change);
+        store.Changed += change => captured = change;
         store.Upsert(new SampleItem("sword", 2));
 
         Assert.That(captured, Is.Not.Null);
@@ -330,7 +329,7 @@ public class BagStoreTests
         store.Upsert(new SampleItem("sword", 1));
 
         BagChange<string, SampleItem>? captured = null;
-        store.Changed.Subscribe(change => captured = change);
+        store.Changed += change => captured = change;
         var updated = store.Update("sword", existing => existing with { Count = existing.Count + 1 });
 
         Assert.That(updated.Count, Is.EqualTo(2));
@@ -349,14 +348,14 @@ public class BagStoreTests
         const int perThread = 5000;
         var violations = new System.Collections.Concurrent.ConcurrentBag<(int Previous, int Value)>();
         var eventCount = 0;
-        store.Changed.Subscribe(change =>
+        store.Changed += change =>
         {
             if (change.Kind != PlayerDataChangeKind.Upserted)
                 return;
             Interlocked.Increment(ref eventCount);
             if (change.Previous is null || change.Value is null || change.Value.Count != change.Previous.Count + 1)
                 violations.Add((change.Previous?.Count ?? -1, change.Value?.Count ?? -1));
-        });
+        };
 
         Parallel.For(0, threads, threadIndex =>
         {
@@ -379,11 +378,11 @@ public class BagStoreTests
         const int threads = 8;
         const int perThread = 2000;
         var seenPrevious = new System.Collections.Concurrent.ConcurrentBag<int>();
-        store.Changed.Subscribe(change =>
+        store.Changed += change =>
         {
             if (change.Kind == PlayerDataChangeKind.Upserted)
                 seenPrevious.Add(change.Previous?.Count ?? seedValue);
-        });
+        };
 
         Parallel.For(0, threads, threadIndex =>
         {
@@ -512,7 +511,7 @@ public class BagStoreTests
         var store = CreateStore();
         store.Upsert(new SampleItem("a", 1));
         BagChange<string, SampleItem>? captured = null;
-        store.Changed.Subscribe(change => captured = change);
+        store.Changed += change => captured = change;
 
         store.Clear();
 
@@ -526,7 +525,7 @@ public class BagStoreTests
     {
         var store = CreateStore();
         var raised = 0;
-        store.Changed.Subscribe(_ => raised++);
+        store.Changed += _ => raised++;
 
         store.Clear();
 
@@ -588,7 +587,7 @@ public class BagStoreTests
             Assert.That(session.IsDirty, Is.False);
 
             var changes = 0;
-            bag.Changed.Subscribe(_ => changes++);
+            bag.Changed += _ => changes++;
             Assert.That(bag.TryGetValue("sword", out var retrieved), Is.True);
             retrieved.Count = 99;
 
@@ -745,7 +744,7 @@ public class BagStoreTests
         var store = CreateStore();
         store.Upsert(new SampleItem("sword", 4));
         BagChange<string, SampleItem>? captured = null;
-        store.Changed.Subscribe(change => captured = change);
+        store.Changed += change => captured = change;
 
         store.Remove("sword");
 

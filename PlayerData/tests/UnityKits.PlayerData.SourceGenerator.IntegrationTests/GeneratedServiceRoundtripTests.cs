@@ -3,7 +3,6 @@ using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using R3;
 using Sample;
 using UnityKits.PlayerData;
 using UnityKits.PlayerData.Persistence;
@@ -83,7 +82,7 @@ public class GeneratedServiceRoundtripTests
     {
         var save = new GameSave(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
         var changes = 0;
-        save.Profile.Changed.Subscribe(_ => changes++);
+        save.Profile.Changed += _ => changes++;
 
         using (save.SuppressNotifications())
         {
@@ -125,7 +124,7 @@ public class GeneratedServiceRoundtripTests
     {
         var save = new GameSave(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
         var flags = new System.Collections.Generic.List<bool>();
-        save.DirtyChanged.Subscribe(flags.Add);
+        save.DirtyChanged += flags.Add;
 
         save.Profile.Update(_ => new PlayerProfile { Level = 2, Name = "Z" });
         Assert.That(flags, Is.EqualTo(_expected));

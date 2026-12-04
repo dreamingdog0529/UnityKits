@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using MemoryPack;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using R3;
 using UnityKits.PlayerData.Documents;
 using UnityKits.PlayerData.Migrations;
 using UnityKits.PlayerData.Persistence;
@@ -117,10 +116,10 @@ public class SaveSessionTests
         var reader = CreateSession(out var player2, out var items2);
         var playerChanges = 0;
         var itemChanges = 0;
-        player2.Changed.Subscribe(_ => playerChanges++);
-        items2.Changed.Subscribe(_ => itemChanges++);
+        player2.Changed += _ => playerChanges++;
+        items2.Changed += _ => itemChanges++;
         var loadedEvents = 0;
-        reader.Loaded.Subscribe(_ => loadedEvents++);
+        reader.Loaded += () => loadedEvents++;
 
         await reader.LoadAsync();
 
@@ -135,7 +134,7 @@ public class SaveSessionTests
     {
         var session = CreateSession(out var player, out _);
         var committed = 0;
-        session.Committed.Subscribe(_ => committed++);
+        session.Committed += () => committed++;
         player.Update(p => p with { Level = 2 });
         await session.CommitAsync();
         Assert.That(committed, Is.EqualTo(1));
@@ -146,7 +145,7 @@ public class SaveSessionTests
     {
         var session = CreateSession(out var player, out _);
         var flags = new System.Collections.Generic.List<bool>();
-        session.DirtyChanged.Subscribe(flags.Add);
+        session.DirtyChanged += flags.Add;
 
         player.Update(p => p with { Level = 2 });
         Assert.That(flags, Is.EqualTo(_expected));
@@ -285,9 +284,9 @@ public class SaveSessionTests
         var playerChanges = 0;
         var itemChanges = 0;
         var dirtyFlags = new System.Collections.Generic.List<bool>();
-        player.Changed.Subscribe(_ => playerChanges++);
-        items.Changed.Subscribe(_ => itemChanges++);
-        session.DirtyChanged.Subscribe(dirtyFlags.Add);
+        player.Changed += _ => playerChanges++;
+        items.Changed += _ => itemChanges++;
+        session.DirtyChanged += dirtyFlags.Add;
 
         using (session.SuppressNotifications())
         {
@@ -313,7 +312,7 @@ public class SaveSessionTests
         items.Upsert(new SampleItem("sword", 1));
 
         var changes = new List<BagChange<string, SampleItem>>();
-        items.Changed.Subscribe(change => changes.Add(change));
+        items.Changed += change => changes.Add(change);
 
         using (session.SuppressNotifications())
         {
@@ -336,7 +335,7 @@ public class SaveSessionTests
         var delivered = new List<int>();
         var flushStarted = new ManualResetEventSlim(false);
         var releaseFlush = new ManualResetEventSlim(false);
-        items.Changed.Subscribe(change =>
+        items.Changed += change =>
         {
             lock (delivered)
                 delivered.Add(change.Value?.Count ?? -1);
@@ -345,7 +344,7 @@ public class SaveSessionTests
                 flushStarted.Set();
                 releaseFlush.Wait(TimeSpan.FromSeconds(30));
             }
-        });
+        };
 
         var scope = session.SuppressNotifications();
         items.Upsert(new SampleItem("sword", 1));
@@ -378,7 +377,7 @@ public class SaveSessionTests
     {
         var session = CreateSession(out var player, out _);
         var playerChanges = 0;
-        player.Changed.Subscribe(_ => playerChanges++);
+        player.Changed += _ => playerChanges++;
 
         using (session.SuppressNotifications())
         {
@@ -401,7 +400,7 @@ public class SaveSessionTests
     {
         var session = CreateSession(out var player, out _);
         var playerChanges = 0;
-        player.Changed.Subscribe(_ => playerChanges++);
+        player.Changed += _ => playerChanges++;
 
         var scope = session.SuppressNotifications();
         player.Update(p => p with { Level = 2 });
