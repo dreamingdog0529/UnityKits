@@ -62,9 +62,9 @@ namespace UnityKits.Audio.Tests.EditMode
             Assert.That(baseline != identical, Is.False);
             Assert.That(baseline.GetHashCode(), Is.EqualTo(identical.GetHashCode()));
 
+            Assert.That(baseline.Equals(null), Is.False);
             Assert.That(baseline == null, Is.False);
             Assert.That(baseline != null, Is.True);
-            Assert.That(baseline.Equals(null), Is.False);
 
             Assert.That(baseline, Is.Not.EqualTo(new AudioDefinition(se, "bgm-a", AudioPlaybackMode.Exclusive, volume: 0.7f, loop: true, fadeIn: TimeSpan.FromSeconds(1), fadeOut: TimeSpan.FromSeconds(2))));
             Assert.That(baseline, Is.Not.EqualTo(new AudioDefinition(bgm, "bgm-b", AudioPlaybackMode.Exclusive, volume: 0.7f, loop: true, fadeIn: TimeSpan.FromSeconds(1), fadeOut: TimeSpan.FromSeconds(2))));
