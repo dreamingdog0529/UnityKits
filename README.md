@@ -6,17 +6,17 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 
 | パッケージ | 説明 | README |
 | --- | --- | --- |
-| Movement | バックエンド非依存のキネマティック・キャラクターモーターを担うパッケージ | [README](Movement/README.md) |
+| UnityKits.Movement | バックエンド非依存のキネマティック・キャラクターモーターを担うパッケージ | [README](Movement/README.md) |
 | UnityKits.SignalRouter | UI操作のシミュレーションとリプレイを担うパッケージ | [README](SignalRouter/README.md) |
 | UnityKits.PlayerData | プレイヤーのセーブデータを担うパッケージ | [README](PlayerData/README.md) |
 | UnityKits.SceneScope | シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ | [README](SceneScope/README.md) |
 | UnityKits.MasterSerializer | マスタデータの管理を担うパッケージ | [README](MasterSerializer/README.md) |
 | UnityKits.Debug | デバッグ情報の登録と取得を担うパッケージ | [README](Debug/README.md) |
 | UnityKits.LitMotionExtensions | LitMotion 向け拡張を担うパッケージ | [README](LitMotionExtensions/README.md) |
-| Logging | ログの出力側を担うパッケージ | [README](Logging/README.md) |
-| AssetLoading | アセット読み込みの基盤を担うパッケージ | [README](AssetLoading/README.md) |
-| Input | Unity Input System のアセット管理、マップ切替、ポーリング読み取り、イベント購読、リバインドを統合するパッケージ | [README](Input/README.md) |
-| Audio | 音源定義による再生とチャンネルの音量を担うパッケージ | [README](Audio/README.md) |
+| UnityKits.Logging | ログの出力側を担うパッケージ | [README](Logging/README.md) |
+| UnityKits.AssetLoading | アセット読み込みの基盤を担うパッケージ | [README](AssetLoading/README.md) |
+| UnityKits.Input | Unity Input System のアセット管理、マップ切替、ポーリング読み取り、イベント購読、リバインドを統合するパッケージ | [README](Input/README.md) |
+| UnityKits.Audio | 音源定義による再生とチャンネルの音量を担うパッケージ | [README](Audio/README.md) |
 | UnityKits.UI | uGUI の上に置く UI コンポーネント群と画面単位の DI スコープを担うパッケージ | [README](UI/README.md) |
 | UnityKits.Foundation | 汎用プリミティブを提供する最下層パッケージ | [README](Foundation/README.md) |
 | UnityKits.Time | 階層チャネルによる倍率・停止状態の伝播と時間進行を担うパッケージ | [README](Time/README.md) |
