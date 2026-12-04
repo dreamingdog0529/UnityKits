@@ -105,6 +105,7 @@ classDiagram
 状態の読み取りは `.CurrentValue`、変化の購読は R3 の `.Subscribe(...)` を使う。1 回だけの待機は R3 標準の `FirstAsync` をそのまま使う。`RefinedSelectable` と `RefinedButton` は破棄時に `Cancelled` と `Clicked` を完了させるため、破棄後も待機が残留しない。
 
 ```csharp
+// 購読は AddTo で自身の寿命に結び、破棄と一緒に解除される
 button.Clicked
     .Subscribe(_ => StartGame())
     .AddTo(this);
@@ -113,6 +114,7 @@ button.IsPressed
     .Subscribe(pressed => ApplyPressVisual(pressed))
     .AddTo(this);
 
+// 破棄時は Clicked が完了するため、この待機は残留しない
 await button.Clicked.FirstAsync(cancellationToken);
 ```
 
@@ -127,6 +129,7 @@ await button.Clicked.FirstAsync(cancellationToken);
 ホストは `RefinedScope` を継承し、`ConfigureScope` で自スコープの登録を書く。スコープは自身を `RefinedScope` として登録し、直下への子追加時に配下の未注入 `MonoBehaviour` へ注入する。深い階層へ動的に追加した場合は `InjectSubtree()` を呼ぶ。
 
 ```csharp
+// ConfigureScope には自スコープの登録だけを書く
 public sealed class SettingsScreenScope : RefinedScope
 {
     protected override void ConfigureScope(IContainerBuilder builder)
@@ -146,7 +149,11 @@ public sealed class SettingsScreenScope : RefinedScope
 
 ```csharp
 var catalog = new ControlCatalog(domains);
+
+// バインダとバインディングは破棄で登録解除されるため、using で寿命を揃える
 using var binder = new RefinedUiSignalBinder(catalog);
+
+// ID は SignalRouter 側から操作するときの宛先になる
 using var startBinding = binder.BindButton("ui.title.start", startButton);
 using var tabsBinding = binder.BindToggleGroup("ui.settings.tabs", tabGroup, new Dictionary<string, RefinedToggle>
 {
@@ -162,6 +169,7 @@ using var tabsBinding = binder.BindToggleGroup("ui.settings.tabs", tabGroup, new
 - `RefinedGroupScreenPresentation` — `IScreenPresentation` の実装。`RefinedGroup` を介して表示切替と入力遮断を行い、ポインタだけでなくゲームパッドやキーボードのフォーカス入力も確実に遮断する
 
 ```csharp
+// 非表示時に GameObject ごと無効化するかどうかは生成時に決める
 var presentation = new RefinedGroupScreenPresentation(screenRootGroup, deactivateOnHide: true);
 ```
 
