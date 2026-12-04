@@ -14,10 +14,10 @@
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\Packages\UnityKits.Foundation\Runtime\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Foundation\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Foundation\Runtime\Internal\Throw.cs" Link="Internal\Throw.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Foundation\Runtime\Progress\CompositeProgress.cs" Link="Progress\CompositeProgress.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Foundation\Runtime\Threading\ReusableCancellationTokenSource.cs" Link="Threading\ReusableCancellationTokenSource.cs" />
+    <Compile Include="..\..\Unity\Runtime\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="..\..\Unity\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
+    <Compile Include="..\..\Unity\Runtime\Internal\Throw.cs" Link="Internal\Throw.cs" />
+    <Compile Include="..\..\Unity\Runtime\Progress\CompositeProgress.cs" Link="Progress\CompositeProgress.cs" />
+    <Compile Include="..\..\Unity\Runtime\Threading\ReusableCancellationTokenSource.cs" Link="Threading\ReusableCancellationTokenSource.cs" />
   </ItemGroup>
 </Project>

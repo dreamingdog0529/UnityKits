@@ -15,11 +15,11 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Polyfills.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Time\Runtime\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Time\Runtime\ITimeChannelSet.cs" Link="ITimeChannelSet.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Time\Runtime\Time.cs" Link="Time.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Time\Runtime\TimeChannel.cs" Link="TimeChannel.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Time\Runtime\TimeChannelsAttribute.cs" Link="TimeChannelsAttribute.cs" />
+    <Compile Include="..\..\Unity\Runtime\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="..\..\Unity\Runtime\ITimeChannelSet.cs" Link="ITimeChannelSet.cs" />
+    <Compile Include="..\..\Unity\Runtime\Time.cs" Link="Time.cs" />
+    <Compile Include="..\..\Unity\Runtime\TimeChannel.cs" Link="TimeChannel.cs" />
+    <Compile Include="..\..\Unity\Runtime\TimeChannelsAttribute.cs" Link="TimeChannelsAttribute.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\UnityKits.Time.SourceGenerator\UnityKits.Time.SourceGenerator.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />

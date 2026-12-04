@@ -13,7 +13,7 @@
 ## 入れ方
 
 ```json
-"com.dreamingdog0529.time": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Time"
+"com.dreamingdog0529.time": "https://github.com/dreamingdog0529/UnityKits.git?path=/Time/Unity"
 ```
 
 必須の外部依存はない。R3・VContainer 向けアダプタは対象パッケージの存在に応じて自動で有効化される。詳細は [TimeのREADME](../../Time/README.md) を参照。

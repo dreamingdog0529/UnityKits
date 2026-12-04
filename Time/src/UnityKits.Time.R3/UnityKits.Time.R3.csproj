@@ -20,7 +20,7 @@
     <ProjectReference Include="..\UnityKits.Time\UnityKits.Time.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\Packages\UnityKits.Time\Runtime\R3\TimeChannelObservables.cs" Link="TimeChannelObservables.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Time\Runtime\R3\TimeR3Extensions.cs" Link="TimeR3Extensions.cs" />
+    <Compile Include="..\..\Unity\Runtime\R3\TimeChannelObservables.cs" Link="TimeChannelObservables.cs" />
+    <Compile Include="..\..\Unity\Runtime\R3\TimeR3Extensions.cs" Link="TimeR3Extensions.cs" />
   </ItemGroup>
 </Project>

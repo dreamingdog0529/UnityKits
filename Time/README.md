@@ -6,7 +6,7 @@
 
 ゲームプレイや UI、カットシーンなどの時間軸を階層チャネルとして定義し、親チャネルの倍率と停止状態を子孫へ変更時のみトップダウンに伝播する。`UnityEngine.Time.timeScale` には一切触れず、ホスト側から `Tick` または `StepFrame` を呼んで進行させる。
 
-ソースの正本は `Packages/UnityKits.Time/Runtime` に置き、.NET 側プロジェクトからリンク参照して Unity と .NET の双方で同一コードを共有する。バージョンは UPM・NuGet とも `0.1.0`。
+ソースの正本は `Time/Unity/Runtime` に置き、.NET 側プロジェクトからリンク参照して Unity と .NET の双方で同一コードを共有する。バージョンは UPM・NuGet とも `0.1.0`。
 
 ## 構成
 
@@ -21,7 +21,7 @@
 Unity 側は UPM で入れる。必須の外部依存はない。
 
 ```json
-"com.dreamingdog0529.time": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Time"
+"com.dreamingdog0529.time": "https://github.com/dreamingdog0529/UnityKits.git?path=/Time/Unity"
 ```
 
 .NET 側は NuGet で入れる。

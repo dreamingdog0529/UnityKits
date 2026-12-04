@@ -9,7 +9,7 @@
 ## 入れ方
 
 ```json
-"com.dreamingdog0529.foundation": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Foundation"
+"com.dreamingdog0529.foundation": "https://github.com/dreamingdog0529/UnityKits.git?path=/Foundation/Unity"
 ```
 
 外部依存はゼロ。詳細は [FoundationのREADME](../../Foundation/README.md) を参照。

@@ -13,7 +13,7 @@
 Unity 側は UPM で入れる。外部依存はゼロ。
 
 ```json
-"com.dreamingdog0529.foundation": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Foundation"
+"com.dreamingdog0529.foundation": "https://github.com/dreamingdog0529/UnityKits.git?path=/Foundation/Unity"
 ```
 
 .NET 側は NuGet で入れる。
