@@ -54,13 +54,13 @@ namespace UnityKits.RefinedUGUI.Tests
             var group = CreateGroup();
             var first = CreateGroupedToggle(group);
             var second = CreateGroupedToggle(group);
-            var selections = new List<RefinedToggle>();
+            var selections = new List<RefinedToggle?>();
             using var subscription = group.SelectedToggle.Subscribe(selections.Add);
 
             group.Select(first);
             group.Select(second);
 
-            Assert.AreEqual(new[] { null, first, second }, selections);
+            Assert.AreEqual(new RefinedToggle?[] { null, first, second }, selections);
         }
 
         private RefinedToggleGroup CreateGroup()

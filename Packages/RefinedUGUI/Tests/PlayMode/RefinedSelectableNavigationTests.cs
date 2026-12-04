@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -6,10 +7,10 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.RefinedUGUI.Tests
 {
-    public class PressableNavigationTests
+    public class RefinedSelectableNavigationTests
     {
-        private GameObject _eventSystemObject;
-        private readonly System.Collections.Generic.List<GameObject> _roots = new();
+        private GameObject _eventSystemObject = null!;
+        private readonly List<GameObject> _roots = new();
 
         [UnitySetUp]
         public IEnumerator SetUp()
@@ -35,24 +36,24 @@ namespace UnityKits.RefinedUGUI.Tests
         [UnityTest]
         public IEnumerator AutomaticMoveRight_SelectsNeighbourOnTheRight()
         {
-            var left = CreatePressable("Left", new Vector3(0f, 0f, 0f));
-            var right = CreatePressable("Right", new Vector3(2f, 0f, 0f));
+            var left = CreateSelectable("Left", new Vector3(0f, 0f, 0f));
+            var right = CreateSelectable("Right", new Vector3(2f, 0f, 0f));
             yield return null;
 
             Select(left);
             Move(left, MoveDirection.Right);
 
             AssertSelected(right);
-            Assert.IsFalse(left.IsFocused);
-            Assert.IsTrue(right.IsFocused);
+            Assert.IsFalse(left.IsFocused.CurrentValue);
+            Assert.IsTrue(right.IsFocused.CurrentValue);
         }
 
         [UnityTest]
         public IEnumerator AutomaticMoveUp_SelectsNeighbourAbove()
         {
-            var bottom = CreatePressable("Bottom", new Vector3(0f, 0f, 0f));
-            CreatePressable("Right", new Vector3(2f, 0f, 0f));
-            var top = CreatePressable("Top", new Vector3(0f, 2f, 0f));
+            var bottom = CreateSelectable("Bottom", new Vector3(0f, 0f, 0f));
+            CreateSelectable("Right", new Vector3(2f, 0f, 0f));
+            var top = CreateSelectable("Top", new Vector3(0f, 2f, 0f));
             yield return null;
 
             Select(bottom);
@@ -64,9 +65,9 @@ namespace UnityKits.RefinedUGUI.Tests
         [UnityTest]
         public IEnumerator AutomaticMove_SkipsNonInteractableCandidate()
         {
-            var left = CreatePressable("Left", new Vector3(0f, 0f, 0f));
-            var middle = CreatePressable("Middle", new Vector3(1f, 0f, 0f));
-            var right = CreatePressable("Right", new Vector3(2f, 0f, 0f));
+            var left = CreateSelectable("Left", new Vector3(0f, 0f, 0f));
+            var middle = CreateSelectable("Middle", new Vector3(1f, 0f, 0f));
+            var right = CreateSelectable("Right", new Vector3(2f, 0f, 0f));
             middle.IsInteractable = false;
             yield return null;
 
@@ -79,12 +80,28 @@ namespace UnityKits.RefinedUGUI.Tests
         [UnityTest]
         public IEnumerator AutomaticMove_SkipsInputBlockedCandidate()
         {
-            var left = CreatePressable("Left", new Vector3(0f, 0f, 0f));
+            var left = CreateSelectable("Left", new Vector3(0f, 0f, 0f));
             var group = CreateParentGroup();
-            var middle = CreatePressableUnder(group, "Middle", new Vector3(1f, 0f, 0f));
-            var right = CreatePressable("Right", new Vector3(2f, 0f, 0f));
+            var middle = CreateSelectableUnder(group.transform, "Middle", new Vector3(1f, 0f, 0f));
+            var right = CreateSelectable("Right", new Vector3(2f, 0f, 0f));
             group.BlocksRaycasts = false;
-            Assert.IsTrue(middle.IsInputBlockedInHierarchy.CurrentValue);
+            yield return null;
+            Assert.IsTrue(middle.IsInputBlocked.CurrentValue);
+
+            Select(left);
+            Move(left, MoveDirection.Right);
+
+            AssertSelected(right);
+        }
+
+        [UnityTest]
+        public IEnumerator AutomaticMove_StaysWithinRootCanvas()
+        {
+            var canvasA = CreateRootCanvas("CanvasA");
+            var canvasB = CreateRootCanvas("CanvasB");
+            var left = CreateSelectableUnder(canvasA.transform, "Left", new Vector3(0f, 0f, 0f));
+            var right = CreateSelectableUnder(canvasA.transform, "Right", new Vector3(2f, 0f, 0f));
+            CreateSelectableUnder(canvasB.transform, "OtherCanvas", new Vector3(1f, 0f, 0f));
             yield return null;
 
             Select(left);
@@ -96,24 +113,24 @@ namespace UnityKits.RefinedUGUI.Tests
         [UnityTest]
         public IEnumerator AutomaticMove_WithoutCandidate_KeepsSelection()
         {
-            var only = CreatePressable("Only", new Vector3(0f, 0f, 0f));
-            CreatePressable("LeftNeighbour", new Vector3(-2f, 0f, 0f));
+            var only = CreateSelectable("Only", new Vector3(0f, 0f, 0f));
+            CreateSelectable("LeftNeighbour", new Vector3(-2f, 0f, 0f));
             yield return null;
 
             Select(only);
             Move(only, MoveDirection.Right);
 
             AssertSelected(only);
-            Assert.IsTrue(only.IsFocused);
+            Assert.IsTrue(only.IsFocused.CurrentValue);
         }
 
         [UnityTest]
         public IEnumerator ExplicitMove_OverridesGeometry()
         {
-            var origin = CreatePressable("Origin", new Vector3(0f, 0f, 0f));
-            CreatePressable("GeometricRight", new Vector3(2f, 0f, 0f));
-            var above = CreatePressable("Above", new Vector3(0f, 2f, 0f));
-            origin.Navigation = new FocusNavigation(FocusNavigationMode.Explicit, right: above);
+            var origin = CreateSelectable("Origin", new Vector3(0f, 0f, 0f));
+            CreateSelectable("GeometricRight", new Vector3(2f, 0f, 0f));
+            var above = CreateSelectable("Above", new Vector3(0f, 2f, 0f));
+            origin.Navigation = FocusNavigation.Explicit(right: above);
             yield return null;
 
             Select(origin);
@@ -125,9 +142,9 @@ namespace UnityKits.RefinedUGUI.Tests
         [UnityTest]
         public IEnumerator ExplicitMove_UnassignedSlot_DoesNotMove()
         {
-            var origin = CreatePressable("Origin", new Vector3(0f, 0f, 0f));
-            CreatePressable("GeometricRight", new Vector3(2f, 0f, 0f));
-            origin.Navigation = new FocusNavigation(FocusNavigationMode.Explicit);
+            var origin = CreateSelectable("Origin", new Vector3(0f, 0f, 0f));
+            CreateSelectable("GeometricRight", new Vector3(2f, 0f, 0f));
+            origin.Navigation = FocusNavigation.Explicit();
             yield return null;
 
             Select(origin);
@@ -139,9 +156,9 @@ namespace UnityKits.RefinedUGUI.Tests
         [UnityTest]
         public IEnumerator ExplicitMove_TargetNotInteractable_DoesNotMove()
         {
-            var origin = CreatePressable("Origin", new Vector3(0f, 0f, 0f));
-            var target = CreatePressable("Target", new Vector3(2f, 0f, 0f));
-            origin.Navigation = new FocusNavigation(FocusNavigationMode.Explicit, right: target);
+            var origin = CreateSelectable("Origin", new Vector3(0f, 0f, 0f));
+            var target = CreateSelectable("Target", new Vector3(2f, 0f, 0f));
+            origin.Navigation = FocusNavigation.Explicit(right: target);
             target.IsInteractable = false;
             yield return null;
 
@@ -154,9 +171,9 @@ namespace UnityKits.RefinedUGUI.Tests
         [UnityTest]
         public IEnumerator NavigationNone_NeverMoves()
         {
-            var origin = CreatePressable("Origin", new Vector3(0f, 0f, 0f));
-            CreatePressable("Right", new Vector3(2f, 0f, 0f));
-            origin.Navigation = new FocusNavigation(FocusNavigationMode.None);
+            var origin = CreateSelectable("Origin", new Vector3(0f, 0f, 0f));
+            CreateSelectable("Right", new Vector3(2f, 0f, 0f));
+            origin.Navigation = FocusNavigation.None;
             yield return null;
 
             Select(origin);
@@ -168,51 +185,51 @@ namespace UnityKits.RefinedUGUI.Tests
         [UnityTest]
         public IEnumerator FocusedBecomingNonInteractable_ReleasesSelectionAndFocus()
         {
-            var button = CreatePressable("Button", new Vector3(0f, 0f, 0f));
+            var button = CreateSelectable("Button", new Vector3(0f, 0f, 0f));
             yield return null;
 
             Select(button);
-            Assert.IsTrue(button.IsFocused);
+            Assert.IsTrue(button.IsFocused.CurrentValue);
 
             button.IsInteractable = false;
 
             Assert.AreNotEqual(button.gameObject, EventSystem.current.currentSelectedGameObject);
-            Assert.IsFalse(button.IsFocused);
+            Assert.IsFalse(button.IsFocused.CurrentValue);
         }
 
         [UnityTest]
         public IEnumerator FocusedBecomingInputBlocked_ReleasesSelectionAndFocus()
         {
             var group = CreateParentGroup();
-            var button = CreatePressableUnder(group, "Button", new Vector3(0f, 0f, 0f));
+            var button = CreateSelectableUnder(group.transform, "Button", new Vector3(0f, 0f, 0f));
             yield return null;
 
             Select(button);
-            Assert.IsTrue(button.IsFocused);
+            Assert.IsTrue(button.IsFocused.CurrentValue);
 
             group.BlocksRaycasts = false;
 
             Assert.AreNotEqual(button.gameObject, EventSystem.current.currentSelectedGameObject);
-            Assert.IsFalse(button.IsFocused);
+            Assert.IsFalse(button.IsFocused.CurrentValue);
         }
 
         [UnityTest]
         public IEnumerator FocusedDisabled_ReleasesSelectionAndFocus()
         {
-            var button = CreatePressable("Button", new Vector3(0f, 0f, 0f));
+            var button = CreateSelectable("Button", new Vector3(0f, 0f, 0f));
             yield return null;
 
             Select(button);
-            Assert.IsTrue(button.IsFocused);
+            Assert.IsTrue(button.IsFocused.CurrentValue);
 
             button.enabled = false;
             yield return null;
 
             Assert.AreNotEqual(button.gameObject, EventSystem.current.currentSelectedGameObject);
-            Assert.IsFalse(button.IsFocused);
+            Assert.IsFalse(button.IsFocused.CurrentValue);
         }
 
-        private Pressable CreatePressable(string name, Vector3 position)
+        private RefinedSelectable CreateSelectable(string name, Vector3 position)
         {
             var gameObject = new GameObject(name);
             gameObject.transform.position = position;
@@ -227,28 +244,35 @@ namespace UnityKits.RefinedUGUI.Tests
             return gameObject.AddComponent<RefinedGroup>();
         }
 
-        private Pressable CreatePressableUnder(RefinedGroup group, string name, Vector3 position)
+        private Canvas CreateRootCanvas(string name)
+        {
+            var gameObject = new GameObject(name);
+            _roots.Add(gameObject);
+            return gameObject.AddComponent<Canvas>();
+        }
+
+        private RefinedSelectable CreateSelectableUnder(Transform parent, string name, Vector3 position)
         {
             var gameObject = new GameObject(name);
             gameObject.transform.position = position;
-            gameObject.transform.SetParent(group.transform, true);
+            gameObject.transform.SetParent(parent, true);
             return gameObject.AddComponent<RefinedButton>();
         }
 
-        private static void Select(Pressable pressable)
+        private static void Select(RefinedSelectable selectable)
         {
-            EventSystem.current.SetSelectedGameObject(pressable.gameObject);
+            selectable.Select();
         }
 
-        private static void Move(Pressable pressable, MoveDirection direction)
+        private static void Move(RefinedSelectable selectable, MoveDirection direction)
         {
             var eventData = new AxisEventData(EventSystem.current) { moveDir = direction };
-            ((IMoveHandler)pressable).OnMove(eventData);
+            ((IMoveHandler)selectable).OnMove(eventData);
         }
 
-        private static void AssertSelected(Pressable pressable)
+        private static void AssertSelected(RefinedSelectable selectable)
         {
-            Assert.AreEqual(pressable.gameObject, EventSystem.current.currentSelectedGameObject);
+            Assert.AreEqual(selectable.gameObject, EventSystem.current.currentSelectedGameObject);
         }
     }
 }

@@ -1,8 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using NUnit.Framework;
-using R3;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
@@ -15,7 +13,7 @@ namespace UnityKits.RefinedUGUI.Tests
     {
         private readonly List<GameObject> _roots = new();
 
-        private GameObject _eventSystemObject;
+        private GameObject _eventSystemObject = null!;
 
         [UnitySetUp]
         public IEnumerator SetUp()
@@ -39,76 +37,38 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [UnityTest]
-        public IEnumerator RuntimeAdd_InjectsRegistersAndNotifies()
+        public IEnumerator RuntimeAdd_DirectChild_InjectsAutomatically()
         {
             var scope = CreateRoot<TestScope>();
-            var structure = scope.gameObject.AddComponent<RefinedStructure>();
             yield return null;
 
-            var emissions = 0;
-            var subscription = structure.StructureChanged.Subscribe(_ =>
-            {
-                emissions++;
-            });
-
-            var added = CreateInactiveSubtree(scope.transform, out var target, out var button);
+            var added = CreateInactiveSubtree(scope.transform, out var target);
             added.SetActive(true);
 
             Assert.IsNotNull(target.Service);
-            Assert.IsTrue(structure.Members.Contains(button));
-            Assert.AreEqual(1, emissions);
-            subscription.Dispose();
+            Assert.AreEqual(1, target.ConstructCount);
         }
 
         [UnityTest]
-        public IEnumerator RuntimeAdd_DeepUnderIntermediate_InjectsAndRegisters()
+        public IEnumerator RuntimeAdd_DeepUnderIntermediate_InjectsViaInjectSubtree()
         {
             var scope = CreateRoot<TestScope>();
-            var structure = scope.gameObject.AddComponent<RefinedStructure>();
             var container = new GameObject("Container");
             container.transform.SetParent(scope.transform);
             yield return null;
 
-            var added = CreateInactiveSubtree(container.transform, out var target, out var button);
+            var added = CreateInactiveSubtree(container.transform, out var target);
             added.SetActive(true);
+            scope.InjectSubtree();
 
             Assert.IsNotNull(target.Service);
-            Assert.IsTrue(structure.Members.Contains(button));
-        }
-
-        [UnityTest]
-        public IEnumerator Removal_UnregistersAndNotifies()
-        {
-            var scope = CreateRoot<TestScope>();
-            var structure = scope.gameObject.AddComponent<RefinedStructure>();
-            yield return null;
-
-            var emissions = 0;
-            var subscription = structure.StructureChanged.Subscribe(_ =>
-            {
-                emissions++;
-            });
-
-            var added = CreateInactiveSubtree(scope.transform, out _, out var button);
-            added.SetActive(true);
-            yield return null;
-            Assert.IsTrue(structure.Members.Contains(button));
-
-            var emissionsBeforeRemoval = emissions;
-            Object.Destroy(added);
-            yield return null;
-            yield return null;
-
-            Assert.IsFalse(structure.Members.Contains(button));
-            Assert.Greater(emissions, emissionsBeforeRemoval);
-            subscription.Dispose();
+            Assert.AreEqual(1, target.ConstructCount);
         }
 
         [UnityTest]
         public IEnumerator GroupInsertedAboveMembers_RefreshesTheirHierarchyState()
         {
             var scope = CreateRoot<RefinedScope>();
-            var structure = scope.gameObject.AddComponent<RefinedStructure>();
             var holder = new GameObject("Holder");
             holder.transform.SetParent(scope.transform);
             var wrapper = new GameObject("Wrapper");
@@ -128,7 +88,6 @@ namespace UnityKits.RefinedUGUI.Tests
             yield return null;
 
             Assert.IsFalse(button.IsInteractableInHierarchy.CurrentValue);
-            Assert.IsTrue(structure.Members.Contains(group));
         }
 
         [UnityTest]
@@ -150,51 +109,45 @@ namespace UnityKits.RefinedUGUI.Tests
         public IEnumerator NestedScope_RuntimeAdd_InjectsFromNestedContainer()
         {
             var outer = CreateRoot<RefinedScope>();
-            var outerStructure = outer.gameObject.AddComponent<RefinedStructure>();
             var nestedObject = new GameObject("Nested");
             nestedObject.transform.SetParent(outer.transform);
             var nested = nestedObject.AddComponent<TestScope>();
-            var nestedStructure = nestedObject.AddComponent<RefinedStructure>();
             yield return null;
 
-            var added = CreateInactiveSubtree(nested.transform, out var target, out var button);
+            var added = CreateInactiveSubtree(nested.transform, out var target);
             added.SetActive(true);
 
             Assert.IsNotNull(target.Service);
-            Assert.IsTrue(nestedStructure.Members.Contains(button));
-            Assert.IsFalse(outerStructure.Members.Contains(button));
         }
 
         [UnityTest]
         public IEnumerator Navigation_StaysWithinScope()
         {
             var scopeA = CreateRoot<RefinedScope>();
-            scopeA.gameObject.AddComponent<RefinedStructure>();
-            var left = CreatePressable(scopeA.transform, "Left", new Vector3(0f, 0f, 0f));
-            var right = CreatePressable(scopeA.transform, "Right", new Vector3(2f, 0f, 0f));
+            var left = CreateSelectable(scopeA.transform, "Left", new Vector3(0f, 0f, 0f));
+            var right = CreateSelectable(scopeA.transform, "Right", new Vector3(2f, 0f, 0f));
             var scopeB = CreateRoot<RefinedScope>();
-            scopeB.gameObject.AddComponent<RefinedStructure>();
-            CreatePressable(scopeB.transform, "Other", new Vector3(1f, 0f, 0f));
+            CreateSelectable(scopeB.transform, "Other", new Vector3(1f, 0f, 0f));
             yield return null;
 
-            EventSystem.current.SetSelectedGameObject(left.gameObject);
+            left.Select();
             var eventData = new AxisEventData(EventSystem.current) { moveDir = MoveDirection.Right };
             ((IMoveHandler)left).OnMove(eventData);
 
             Assert.AreEqual(right.gameObject, EventSystem.current.currentSelectedGameObject);
         }
 
-        private GameObject CreateInactiveSubtree(Transform parent, out InjectTarget target, out RefinedButton button)
+        private static GameObject CreateInactiveSubtree(Transform parent, out InjectTarget target)
         {
             var added = new GameObject("Added");
             added.SetActive(false);
             target = added.AddComponent<InjectTarget>();
-            button = added.AddComponent<RefinedButton>();
+            added.AddComponent<RefinedButton>();
             added.transform.SetParent(parent);
             return added;
         }
 
-        private Pressable CreatePressable(Transform parent, string name, Vector3 position)
+        private static RefinedSelectable CreateSelectable(Transform parent, string name, Vector3 position)
         {
             var gameObject = new GameObject(name);
             gameObject.transform.position = position;
@@ -230,7 +183,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
         private sealed class InjectTarget : MonoBehaviour
         {
-            public TestService Service { get; private set; }
+            public TestService? Service { get; private set; }
 
             public int ConstructCount { get; private set; }
 

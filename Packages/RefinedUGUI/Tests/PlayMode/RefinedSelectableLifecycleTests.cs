@@ -8,19 +8,16 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.RefinedUGUI.Tests
 {
-    public class PressableLifecycleTests
+    public class RefinedSelectableLifecycleTests
     {
         [UnityTest]
-        public IEnumerator DisableMidPress_CancelsPressAndExit()
+        public IEnumerator DisableMidPress_CancelsPressAndHover()
         {
             var gameObject = new GameObject("Button");
             var button = gameObject.AddComponent<RefinedButton>();
             var events = new List<string>();
-            button.Pressed.Subscribe(_ => events.Add("Pressed"));
-            button.Released.Subscribe(_ => events.Add("Released"));
-            button.Clicked.Subscribe(_ => events.Add("Clicked"));
-            button.Entered.Subscribe(_ => events.Add("Entered"));
-            button.Exited.Subscribe(_ => events.Add("Exited"));
+            button.IsHovered.Skip(1).Subscribe(hovered => events.Add(hovered ? "Hover:True" : "Hover:False"));
+            button.IsPressed.Skip(1).Subscribe(pressed => events.Add(pressed ? "Press:True" : "Press:False"));
 
             yield return null;
 
@@ -31,21 +28,21 @@ namespace UnityKits.RefinedUGUI.Tests
             button.enabled = false;
             yield return null;
 
-            Assert.AreEqual(new[] { "Entered", "Pressed", "Released", "Exited" }, events);
-            Assert.IsFalse(button.IsPressing);
-            Assert.IsFalse(button.IsEntering);
+            Assert.AreEqual(new[] { "Hover:True", "Press:True", "Press:False", "Hover:False" }, events);
+            Assert.IsFalse(button.IsPressed.CurrentValue);
+            Assert.IsFalse(button.IsHovered.CurrentValue);
 
             button.enabled = true;
             yield return null;
 
             ((IPointerUpHandler)button).OnPointerUp(eventData);
-            Assert.AreEqual(new[] { "Entered", "Pressed", "Released", "Exited" }, events);
+            Assert.AreEqual(new[] { "Hover:True", "Press:True", "Press:False", "Hover:False" }, events);
 
             Object.Destroy(gameObject);
         }
 
         [UnityTest]
-        public IEnumerator BecomingNonInteractable_DeselectsItself()
+        public IEnumerator SelectAndBecomingNonInteractable_UpdatesEventSystemSelection()
         {
             var eventSystemObject = new GameObject("EventSystem");
             eventSystemObject.AddComponent<EventSystem>();
@@ -54,11 +51,13 @@ namespace UnityKits.RefinedUGUI.Tests
 
             yield return null;
 
-            EventSystem.current.SetSelectedGameObject(gameObject);
+            button.Select();
             Assert.AreEqual(gameObject, EventSystem.current.currentSelectedGameObject);
+            Assert.IsTrue(button.IsFocused.CurrentValue);
 
             button.IsInteractable = false;
             Assert.AreNotEqual(gameObject, EventSystem.current.currentSelectedGameObject);
+            Assert.IsFalse(button.IsFocused.CurrentValue);
 
             Object.Destroy(gameObject);
             Object.Destroy(eventSystemObject);

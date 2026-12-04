@@ -1,25 +1,28 @@
+#if REFINEDUGUI_SUPPORT_SIGNALROUTER
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using R3;
 using UnityEngine;
+using UnityKits.RefinedUGUI.SignalRouter;
 using UnityKits.SignalRouter.Adapter.Unity;
 using UnityKits.SignalRouter.Contracts;
 
 namespace UnityKits.RefinedUGUI.Tests
 {
-    public class SignalRouterBinderTests
+    public class RefinedUiSignalBinderTests
     {
         private readonly List<GameObject> _roots = new();
-        private ControlCatalog _catalog;
-        private UnityKits.RefinedUGUI.SignalRouter.SignalRouterBinder _binder;
+        private ControlCatalog _catalog = null!;
+        private RefinedUiSignalBinder _binder = null!;
 
         [SetUp]
         public void SetUp()
         {
             _catalog = new ControlCatalog(ImmutableArray.Create(new SecurityDomainId("test-domain")));
-            _binder = new UnityKits.RefinedUGUI.SignalRouter.SignalRouterBinder(_catalog);
+            _binder = new RefinedUiSignalBinder(_catalog);
         }
 
         [TearDown]
@@ -43,7 +46,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             var descriptor = Describe("ok-button");
             Assert.IsNotNull(descriptor);
-            Assert.AreEqual(ControlKind.Button, descriptor.Kind);
+            Assert.AreEqual(ControlKind.Button, descriptor!.Kind);
             Assert.AreEqual(ControlOperations.Invoke, descriptor.Operations);
             Assert.IsTrue(descriptor.Interactable);
         }
@@ -72,7 +75,7 @@ namespace UnityKits.RefinedUGUI.Tests
             button.Clicked.Subscribe(_ => clicks++);
             using var binding = _binder.BindButton("ok-button", button);
 
-            Assert.IsFalse(Describe("ok-button").Interactable);
+            Assert.IsFalse(Describe("ok-button")!.Interactable);
             Assert.IsTrue(_catalog.TryGet("ok-button", out var control));
             var invoked = control.TryInvoke(out _);
 
@@ -81,15 +84,27 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [Test]
+        public void ButtonControl_TryInvoke_WhenDestroyed_FailsWithoutThrowing()
+        {
+            var button = CreateButton();
+            using var binding = _binder.BindButton("ok-button", button);
+            UnityEngine.Object.DestroyImmediate(button.gameObject);
+            _roots.Clear();
+
+            Assert.IsTrue(_catalog.TryGet("ok-button", out var control));
+            Assert.IsFalse(control.TryInvoke(out _));
+        }
+
+        [Test]
         public void ButtonBecomingNonInteractable_RefreshesThePublishedDescriptor()
         {
             var button = CreateButton();
             using var binding = _binder.BindButton("ok-button", button);
-            Assert.IsTrue(Describe("ok-button").Interactable);
+            Assert.IsTrue(Describe("ok-button")!.Interactable);
 
             button.IsInteractable = false;
 
-            Assert.IsFalse(Describe("ok-button").Interactable);
+            Assert.IsFalse(Describe("ok-button")!.Interactable);
         }
 
         [Test]
@@ -97,11 +112,11 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var toggle = CreateToggle();
             using var binding = _binder.BindToggle("sound-toggle", toggle);
-            Assert.IsFalse(Describe("sound-toggle").Value.Value.AsBoolean);
+            Assert.IsFalse(Describe("sound-toggle")!.Value!.Value.AsBoolean);
 
             toggle.SetIsOn(true);
 
-            Assert.IsTrue(Describe("sound-toggle").Value.Value.AsBoolean);
+            Assert.IsTrue(Describe("sound-toggle")!.Value!.Value.AsBoolean);
         }
 
         [Test]
@@ -115,6 +130,20 @@ namespace UnityKits.RefinedUGUI.Tests
 
             Assert.IsTrue(applied, error);
             Assert.IsTrue(toggle.IsOn.CurrentValue);
+        }
+
+        [Test]
+        public void ToggleControl_TrySetValue_WhenNotInteractable_Fails()
+        {
+            var toggle = CreateToggle();
+            toggle.IsInteractable = false;
+            using var binding = _binder.BindToggle("sound-toggle", toggle);
+            Assert.IsTrue(_catalog.TryGet("sound-toggle", out var control));
+
+            var applied = control.TrySetValue(FieldValue.Of(true), out _);
+
+            Assert.IsFalse(applied);
+            Assert.IsFalse(toggle.IsOn.CurrentValue);
         }
 
         [Test]
@@ -149,37 +178,37 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [Test]
-        public void GroupControl_PublishesOptionsAndSelection()
+        public void GroupControl_WithExplicitOptions_PublishesOptionsAndSelectionWithoutPreBindingMembers()
         {
             var group = CreateGroup();
             var first = CreateGroupedToggle(group);
             var second = CreateGroupedToggle(group);
-            using var firstBinding = _binder.BindToggle("first", first);
-            using var secondBinding = _binder.BindToggle("second", second);
-            using var groupBinding = _binder.BindToggleGroup("tabs", group);
+            var options = new Dictionary<string, RefinedToggle> { { "audio", first }, { "controls", second } };
+
+            using var groupBinding = _binder.BindToggleGroup("tabs", group, options);
 
             var descriptor = Describe("tabs");
-            Assert.AreEqual(ControlKind.Select, descriptor.Kind);
-            Assert.AreEqual(new[] { "first", "second" }, ((SelectSpec)descriptor.Spec).Options);
+            Assert.IsNotNull(descriptor);
+            Assert.AreEqual(ControlKind.Select, descriptor!.Kind);
+            Assert.AreEqual(new[] { "audio", "controls" }, ((SelectSpec)descriptor.Spec).Options);
             Assert.IsFalse(descriptor.Value.HasValue);
 
             group.Select(second);
 
-            Assert.AreEqual("second", Describe("tabs").Value.Value.AsString);
+            Assert.AreEqual("controls", Describe("tabs")!.Value!.Value.AsString);
         }
 
         [Test]
-        public void GroupControl_TrySetValue_SelectsTheNamedMember()
+        public void GroupControl_TrySetValue_SelectsTheNamedOption()
         {
             var group = CreateGroup();
             var first = CreateGroupedToggle(group);
             var second = CreateGroupedToggle(group);
-            using var firstBinding = _binder.BindToggle("first", first);
-            using var secondBinding = _binder.BindToggle("second", second);
-            using var groupBinding = _binder.BindToggleGroup("tabs", group);
+            var options = new Dictionary<string, RefinedToggle> { { "audio", first }, { "controls", second } };
+            using var groupBinding = _binder.BindToggleGroup("tabs", group, options);
             Assert.IsTrue(_catalog.TryGet("tabs", out var control));
 
-            var applied = control.TrySetValue(FieldValue.Of("second"), out var error);
+            var applied = control.TrySetValue(FieldValue.Of("controls"), out var error);
 
             Assert.IsTrue(applied, error);
             Assert.AreSame(second, group.SelectedToggle.CurrentValue);
@@ -188,12 +217,12 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [Test]
-        public void GroupControl_TrySetValue_WithAnUnknownId_FailsAndKeepsTheSelection()
+        public void GroupControl_TrySetValue_WithAnUnknownOption_FailsAndKeepsTheSelection()
         {
             var group = CreateGroup();
             var first = CreateGroupedToggle(group);
-            using var firstBinding = _binder.BindToggle("first", first);
-            using var groupBinding = _binder.BindToggleGroup("tabs", group);
+            var options = new Dictionary<string, RefinedToggle> { { "audio", first } };
+            using var groupBinding = _binder.BindToggleGroup("tabs", group, options);
             group.Select(first);
             Assert.IsTrue(_catalog.TryGet("tabs", out var control));
 
@@ -204,27 +233,12 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [Test]
-        public void BindToggleGroup_WithoutAnyBoundMember_Throws()
+        public void BindToggleGroup_WithEmptyOptions_Throws()
         {
             var group = CreateGroup();
-            CreateGroupedToggle(group);
+            var options = new Dictionary<string, RefinedToggle>();
 
-            Assert.Throws<InvalidOperationException>(() => _binder.BindToggleGroup("tabs", group));
-        }
-
-        [Test]
-        public void BindingAToggleAfterTheGroup_RefreshesTheGroupOptions()
-        {
-            var group = CreateGroup();
-            var first = CreateGroupedToggle(group);
-            var second = CreateGroupedToggle(group);
-            using var firstBinding = _binder.BindToggle("first", first);
-            using var groupBinding = _binder.BindToggleGroup("tabs", group);
-            Assert.AreEqual(new[] { "first" }, ((SelectSpec)Describe("tabs").Spec).Options);
-
-            using var secondBinding = _binder.BindToggle("second", second);
-
-            Assert.AreEqual(new[] { "first", "second" }, ((SelectSpec)Describe("tabs").Spec).Options);
+            Assert.Throws<ArgumentException>(() => _binder.BindToggleGroup("tabs", group, options));
         }
 
         [Test]
@@ -236,10 +250,10 @@ namespace UnityKits.RefinedUGUI.Tests
 
             var descriptor = Describe("volume-slider");
             Assert.IsNotNull(descriptor);
-            Assert.AreEqual(ControlKind.Slider, descriptor.Kind);
+            Assert.AreEqual(ControlKind.Slider, descriptor!.Kind);
             Assert.AreEqual(ControlOperations.SetValue, descriptor.Operations);
             Assert.IsTrue(descriptor.Interactable);
-            Assert.AreEqual(0.0, descriptor.Value.Value.AsFloat);
+            Assert.AreEqual(0.0, descriptor.Value!.Value.AsFloat);
             var spec = (SliderSpec)descriptor.Spec;
             Assert.AreEqual(0.0, spec.Min);
             Assert.AreEqual(1.0, spec.Max);
@@ -251,23 +265,26 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var slider = CreateSlider();
             using var binding = _binder.BindSlider("volume-slider", slider);
-            Assert.AreEqual(0.0, Describe("volume-slider").Value.Value.AsFloat);
+            Assert.AreEqual(0.0, Describe("volume-slider")!.Value!.Value.AsFloat);
 
             slider.SetValue(0.5f);
 
-            Assert.AreEqual(0.5, Describe("volume-slider").Value.Value.AsFloat, 0.0001);
+            Assert.AreEqual(0.5, Describe("volume-slider")!.Value!.Value.AsFloat, 0.0001);
         }
 
         [Test]
-        public void SliderBecomingNonInteractable_RefreshesThePublishedDescriptor()
+        public void SliderBecomingNonInteractable_RefreshesThePublishedDescriptorAndRefusesSetValue()
         {
             var slider = CreateSlider();
             using var binding = _binder.BindSlider("volume-slider", slider);
-            Assert.IsTrue(Describe("volume-slider").Interactable);
+            Assert.IsTrue(Describe("volume-slider")!.Interactable);
 
             slider.IsInteractable = false;
 
-            Assert.IsFalse(Describe("volume-slider").Interactable);
+            Assert.IsFalse(Describe("volume-slider")!.Interactable);
+            Assert.IsTrue(_catalog.TryGet("volume-slider", out var control));
+            Assert.IsFalse(control.TrySetValue(FieldValue.Of(0.5), out _));
+            Assert.AreEqual(0f, slider.Value.CurrentValue);
         }
 
         [Test]
@@ -330,27 +347,14 @@ namespace UnityKits.RefinedUGUI.Tests
             slider.WholeNumbers = true;
             using var binding = _binder.BindSlider("volume-slider", slider);
 
-            var spec = (SliderSpec)Describe("volume-slider").Spec;
-            Assert.AreEqual(1.0, spec.Step.Value);
+            var spec = (SliderSpec)Describe("volume-slider")!.Spec;
+            Assert.AreEqual(1.0, spec.Step!.Value);
 
             Assert.IsTrue(_catalog.TryGet("volume-slider", out var control));
             var applied = control.TrySetValue(FieldValue.Of(0.6), out var error);
 
             Assert.IsTrue(applied, error);
             Assert.AreEqual(1f, slider.Value.CurrentValue);
-        }
-
-        [Test]
-        public void DisposingASliderBinding_UnregistersTheControl()
-        {
-            var slider = CreateSlider();
-            var binding = _binder.BindSlider("volume-slider", slider);
-            Assert.IsTrue(_catalog.TryGet("volume-slider", out _));
-
-            binding.Dispose();
-
-            Assert.IsFalse(_catalog.TryGet("volume-slider", out _));
-            Assert.IsNull(Describe("volume-slider"));
         }
 
         [Test]
@@ -363,13 +367,13 @@ namespace UnityKits.RefinedUGUI.Tests
             button.transform.SetParent(groupRoot.transform, false);
             using var binding = _binder.BindButton("ok-button", button);
 
-            Assert.IsTrue(Describe("ok-button").Interactable);
+            Assert.IsTrue(Describe("ok-button")!.Interactable);
 
             group.BlocksRaycasts = false;
-            Assert.IsFalse(Describe("ok-button").Interactable, "the cached descriptor follows a block flip without any interactable change");
+            Assert.IsFalse(Describe("ok-button")!.Interactable);
 
             group.BlocksRaycasts = true;
-            Assert.IsTrue(Describe("ok-button").Interactable);
+            Assert.IsTrue(Describe("ok-button")!.Interactable);
         }
 
         [Test]
@@ -399,7 +403,21 @@ namespace UnityKits.RefinedUGUI.Tests
             Assert.IsFalse(_catalog.TryGet("sound-toggle", out _));
         }
 
-        private ControlDescriptor Describe(string id)
+        [Test]
+        public void Logger_ReceivesWarningWhenOperationRefused()
+        {
+            var logger = new RecordingLogger();
+            using var binder = new RefinedUiSignalBinder(_catalog, logger);
+            var button = CreateButton();
+            button.IsInteractable = false;
+            using var binding = binder.BindButton("logged-button", button);
+
+            Assert.IsTrue(_catalog.TryGet("logged-button", out var control));
+            Assert.IsFalse(control.TryInvoke(out _));
+            Assert.AreEqual(1, logger.WarningCount);
+        }
+
+        private ControlDescriptor? Describe(string id)
         {
             foreach (var descriptor in _catalog.Controls)
             {
@@ -446,5 +464,31 @@ namespace UnityKits.RefinedUGUI.Tests
             toggle.Group = group;
             return toggle;
         }
+
+        private sealed class RecordingLogger : ILogger<RefinedUiSignalBinder>
+        {
+            public int WarningCount { get; private set; }
+
+            public IDisposable BeginScope<TState>(TState state)
+                where TState : notnull => NullScope.Instance;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (logLevel == LogLevel.Warning)
+                {
+                    WarningCount++;
+                }
+            }
+
+            private sealed class NullScope : IDisposable
+            {
+                public static readonly NullScope Instance = new();
+
+                public void Dispose() { }
+            }
+        }
     }
 }
+#endif

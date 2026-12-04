@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using R3;
@@ -10,10 +11,10 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.RefinedUGUI.Tests
 {
-    public class PressableFocusSurfaceTests
+    public class RefinedSelectableSurfaceTests
     {
-        private GameObject _gameObject;
-        private RefinedButton _button;
+        private GameObject _gameObject = null!;
+        private RefinedButton _button = null!;
 
         [SetUp]
         public void SetUp()
@@ -25,19 +26,22 @@ namespace UnityKits.RefinedUGUI.Tests
         [TearDown]
         public void TearDown()
         {
-            UnityEngine.Object.Destroy(_gameObject);
+            if (_gameObject != null)
+            {
+                UnityEngine.Object.Destroy(_gameObject);
+            }
         }
 
         [Test]
-        public void FocusChanged_EmitsOnSelectAndDeselect()
+        public void IsFocused_EmitsCurrentValueThenOnSelectAndDeselect()
         {
             var values = new List<bool>();
-            using var subscription = _button.FocusChanged.Subscribe(value => values.Add(value));
+            using var subscription = _button.IsFocused.Subscribe(values.Add);
 
             Select();
             Deselect();
 
-            Assert.AreEqual(new[] { true, false }, values);
+            Assert.AreEqual(new[] { false, true, false }, values);
         }
 
         [Test]
@@ -54,30 +58,12 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [UnityTest]
-        public IEnumerator WaitUntilFocusChangedAsync_CompletesOnSelect()
+        public IEnumerator CancelledFirstAsync_CompletesOnCancel()
         {
             return UniTask.ToCoroutine(async () =>
             {
                 var completed = false;
-                var task = _button.WaitUntilFocusChangedAsync().ContinueWith(() => completed = true);
-
-                await UniTask.Yield();
-                Assert.IsFalse(completed);
-
-                Select();
-
-                await task;
-                Assert.IsTrue(completed);
-            });
-        }
-
-        [UnityTest]
-        public IEnumerator WaitUntilCancelledAsync_CompletesOnCancel()
-        {
-            return UniTask.ToCoroutine(async () =>
-            {
-                var completed = false;
-                var task = _button.WaitUntilCancelledAsync().ContinueWith(() => completed = true);
+                var task = WaitCancelAsync();
 
                 await UniTask.Yield();
                 Assert.IsFalse(completed);
@@ -86,16 +72,22 @@ namespace UnityKits.RefinedUGUI.Tests
 
                 await task;
                 Assert.IsTrue(completed);
+
+                async UniTask WaitCancelAsync()
+                {
+                    await _button.Cancelled.FirstAsync();
+                    completed = true;
+                }
             });
         }
 
         [UnityTest]
-        public IEnumerator WaitUntilFocusChangedAsync_Canceled_ThrowsOperationCanceled()
+        public IEnumerator CancelledFirstAsync_Canceled_ThrowsOperationCanceled()
         {
             return UniTask.ToCoroutine(async () =>
             {
-                using var cts = new System.Threading.CancellationTokenSource();
-                var task = _button.WaitUntilFocusChangedAsync(cts.Token);
+                using var cts = new CancellationTokenSource();
+                var task = _button.Cancelled.FirstAsync(cts.Token).AsUniTask();
                 cts.Cancel();
 
                 try
@@ -104,6 +96,23 @@ namespace UnityKits.RefinedUGUI.Tests
                     Assert.Fail("Expected OperationCanceledException.");
                 }
                 catch (OperationCanceledException) { }
+            });
+        }
+
+        [UnityTest]
+        public IEnumerator CancelledFirstAsync_Destroyed_TerminatesWithoutHanging()
+        {
+            return UniTask.ToCoroutine(async () =>
+            {
+                var task = _button.Cancelled.FirstAsync().AsUniTask();
+                UnityEngine.Object.Destroy(_gameObject);
+
+                try
+                {
+                    await task;
+                    Assert.Fail("Expected InvalidOperationException when sequence completes with no elements.");
+                }
+                catch (InvalidOperationException) { }
             });
         }
 

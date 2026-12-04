@@ -52,7 +52,7 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var group = CreateGroup();
 
-            Assert.Throws<ArgumentNullException>(() => group.Select(null));
+            Assert.Throws<ArgumentNullException>(() => group.Select(null!));
         }
 
         [Test]
@@ -104,7 +104,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             Assert.IsNull(group.SelectedToggle.CurrentValue);
             Assert.IsFalse(toggle.IsOn.CurrentValue);
-            Assert.AreEqual(new[] { toggle, null }, selections);
+            Assert.AreEqual(new RefinedToggle?[] { toggle, null }, selections);
         }
 
         [Test]
@@ -119,7 +119,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             Assert.IsEmpty(group.Members);
             Assert.IsNull(group.SelectedToggle.CurrentValue);
-            Assert.AreEqual(new[] { toggle, null }, selections);
+            Assert.AreEqual(new RefinedToggle?[] { toggle, null }, selections);
             Assert.IsTrue(toggle.IsOn.CurrentValue);
         }
 
@@ -198,9 +198,9 @@ namespace UnityKits.RefinedUGUI.Tests
             return toggle;
         }
 
-        private static List<RefinedToggle> RecordSelections(RefinedToggleGroup group)
+        private static List<RefinedToggle?> RecordSelections(RefinedToggleGroup group)
         {
-            var selections = new List<RefinedToggle>();
+            var selections = new List<RefinedToggle?>();
             group.SelectedToggle.Skip(1).Subscribe(selections.Add);
             return selections;
         }

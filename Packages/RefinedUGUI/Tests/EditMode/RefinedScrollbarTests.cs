@@ -28,7 +28,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             Assert.AreEqual(0f, bar.Value.CurrentValue);
             Assert.AreEqual(0.2f, bar.Size);
-            Assert.AreEqual(SliderDirection.LeftToRight, bar.Direction);
+            Assert.AreEqual(AxisDirection.LeftToRight, bar.Direction);
             Assert.IsNull(bar.HandleRect);
         }
 
@@ -60,6 +60,21 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [Test]
+        public void Sync_UpdatesValueSizeAndHandleInSinglePass()
+        {
+            var bar = CreateScrollbar();
+            var handle = CreateHandle(bar);
+            bar.HandleRect = handle;
+
+            bar.Sync(0.5f, 0.25f);
+
+            Assert.AreEqual(0.5f, bar.Value.CurrentValue, 0.0001f);
+            Assert.AreEqual(0.25f, bar.Size, 0.0001f);
+            Assert.AreEqual(0.375f, handle.anchorMin.x, 0.0001f);
+            Assert.AreEqual(0.625f, handle.anchorMax.x, 0.0001f);
+        }
+
+        [Test]
         public void ValueChange_DrivesTheHandleSpan()
         {
             var bar = CreateScrollbar();
@@ -81,7 +96,7 @@ namespace UnityKits.RefinedUGUI.Tests
             var bar = CreateScrollbar();
             var handle = CreateHandle(bar);
             bar.HandleRect = handle;
-            bar.Direction = SliderDirection.RightToLeft;
+            bar.Direction = AxisDirection.RightToLeft;
             bar.Size = 0.25f;
 
             bar.SetValue(0.25f);
@@ -95,7 +110,7 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var bar = CreateScrollbar();
             var handle = CreateHandle(bar);
-            bar.Direction = SliderDirection.BottomToTop;
+            bar.Direction = AxisDirection.BottomToTop;
             bar.Size = 0.25f;
             bar.HandleRect = handle;
 
@@ -169,13 +184,13 @@ namespace UnityKits.RefinedUGUI.Tests
         public void Move_Vertical_UpIncreasesAndReversedDecreases()
         {
             var bar = CreateScrollbar();
-            bar.Direction = SliderDirection.BottomToTop;
+            bar.Direction = AxisDirection.BottomToTop;
             bar.SetValue(0.5f);
 
             Move(bar, MoveDirection.Up);
             Assert.AreEqual(0.6f, bar.Value.CurrentValue, 0.0001f);
 
-            bar.Direction = SliderDirection.TopToBottom;
+            bar.Direction = AxisDirection.TopToBottom;
             Move(bar, MoveDirection.Up);
             Assert.AreEqual(0.5f, bar.Value.CurrentValue, 0.0001f);
         }
@@ -203,7 +218,7 @@ namespace UnityKits.RefinedUGUI.Tests
             PointerDown(bar, 60f, 0f);
             Drag(bar, 100f, 0f);
 
-            Assert.IsFalse(bar.IsPressing);
+            Assert.IsFalse(bar.IsPressed.CurrentValue);
             Assert.AreEqual(0f, bar.Value.CurrentValue);
         }
 
@@ -225,7 +240,7 @@ namespace UnityKits.RefinedUGUI.Tests
             return CreateScrollbar(null);
         }
 
-        private RefinedScrollbar CreateScrollbar(Transform parent)
+        private RefinedScrollbar CreateScrollbar(Transform? parent)
         {
             var gameObject = new GameObject("Scrollbar", typeof(RectTransform));
 

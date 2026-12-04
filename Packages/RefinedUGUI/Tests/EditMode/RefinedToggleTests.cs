@@ -127,7 +127,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             Assert.IsFalse(toggle.IsOn.CurrentValue);
             Assert.IsNull(group.SelectedToggle.CurrentValue);
-            Assert.AreEqual(new[] { toggle, null }, selections);
+            Assert.AreEqual(new RefinedToggle?[] { toggle, null }, selections);
             Assert.AreEqual(new[] { true, false }, states);
         }
 
@@ -176,7 +176,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             Assert.IsFalse(toggle.IsOn.CurrentValue);
             Assert.IsNull(group.SelectedToggle.CurrentValue);
-            Assert.AreEqual(new[] { toggle, null }, selections);
+            Assert.AreEqual(new RefinedToggle?[] { toggle, null }, selections);
         }
 
         [Test]
@@ -192,7 +192,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
             Assert.IsEmpty(firstGroup.Members);
             Assert.IsNull(firstGroup.SelectedToggle.CurrentValue);
-            Assert.AreEqual(new[] { toggle, null }, firstSelections);
+            Assert.AreEqual(new RefinedToggle?[] { toggle, null }, firstSelections);
             Assert.AreEqual(new[] { toggle }, secondGroup.Members);
             Assert.AreSame(toggle, secondGroup.SelectedToggle.CurrentValue);
         }
@@ -327,7 +327,7 @@ namespace UnityKits.RefinedUGUI.Tests
             return gameObject.AddComponent<RefinedToggle>();
         }
 
-        private RefinedToggle CreateGroupedToggle(RefinedToggleGroup group, Transform parent = null)
+        private RefinedToggle CreateGroupedToggle(RefinedToggleGroup group, Transform? parent = null)
         {
             var gameObject = new GameObject("Toggle");
             if (parent == null)
@@ -351,18 +351,16 @@ namespace UnityKits.RefinedUGUI.Tests
             return states;
         }
 
-        private static List<RefinedToggle> RecordSelections(RefinedToggleGroup group)
+        private static List<RefinedToggle?> RecordSelections(RefinedToggleGroup group)
         {
-            var selections = new List<RefinedToggle>();
+            var selections = new List<RefinedToggle?>();
             group.SelectedToggle.Skip(1).Subscribe(selections.Add);
             return selections;
         }
 
         private static void Click(RefinedToggle toggle)
         {
-            ((IPointerEnterHandler)toggle).OnPointerEnter(new PointerEventData(null));
-            ((IPointerDownHandler)toggle).OnPointerDown(new PointerEventData(null));
-            ((IPointerUpHandler)toggle).OnPointerUp(new PointerEventData(null));
+            ((IPointerClickHandler)toggle).OnPointerClick(new PointerEventData(null));
         }
     }
 }

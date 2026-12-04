@@ -10,10 +10,10 @@ using UnityEngine.TestTools;
 
 namespace UnityKits.RefinedUGUI.Tests
 {
-    public class PressableSurfaceTests
+    public class RefinedButtonSurfaceTests
     {
-        private GameObject _gameObject;
-        private RefinedButton _button;
+        private GameObject _gameObject = null!;
+        private RefinedButton _button = null!;
 
         [SetUp]
         public void SetUp()
@@ -25,7 +25,10 @@ namespace UnityKits.RefinedUGUI.Tests
         [TearDown]
         public void TearDown()
         {
-            UnityEngine.Object.Destroy(_gameObject);
+            if (_gameObject != null)
+            {
+                UnityEngine.Object.Destroy(_gameObject);
+            }
         }
 
         [Test]
@@ -61,12 +64,12 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [UnityTest]
-        public IEnumerator WaitUntilClickAsync_Canceled_ThrowsOperationCanceled()
+        public IEnumerator ClickedFirstAsync_Canceled_ThrowsOperationCanceled()
         {
             return UniTask.ToCoroutine(async () =>
             {
                 using var cts = new CancellationTokenSource();
-                var task = _button.WaitUntilClickAsync(cts.Token);
+                var task = _button.Clicked.FirstAsync(cts.Token).AsUniTask();
                 cts.Cancel();
 
                 try
@@ -79,29 +82,29 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [UnityTest]
-        public IEnumerator WaitUntilClickAsync_Destroyed_ThrowsOperationCanceled()
+        public IEnumerator ClickedFirstAsync_Destroyed_TerminatesWithoutHanging()
         {
             return UniTask.ToCoroutine(async () =>
             {
-                var task = _button.WaitUntilClickAsync();
+                var task = _button.Clicked.FirstAsync().AsUniTask();
                 UnityEngine.Object.Destroy(_gameObject);
 
                 try
                 {
                     await task;
-                    Assert.Fail("Expected OperationCanceledException.");
+                    Assert.Fail("Expected InvalidOperationException when sequence completes with no elements.");
                 }
-                catch (OperationCanceledException) { }
+                catch (InvalidOperationException) { }
             });
         }
 
         [UnityTest]
-        public IEnumerator WaitUntilClickAsync_CompletesOnClick()
+        public IEnumerator ClickedFirstAsync_CompletesOnClick()
         {
             return UniTask.ToCoroutine(async () =>
             {
                 var completed = false;
-                var task = _button.WaitUntilClickAsync().ContinueWith(() => completed = true);
+                var task = WaitClickAsync();
 
                 await UniTask.Yield();
                 Assert.IsFalse(completed);
@@ -110,15 +113,18 @@ namespace UnityKits.RefinedUGUI.Tests
 
                 await task;
                 Assert.IsTrue(completed);
+
+                async UniTask WaitClickAsync()
+                {
+                    await _button.Clicked.FirstAsync();
+                    completed = true;
+                }
             });
         }
 
         private void Click()
         {
-            var eventData = new PointerEventData(null);
-            ((IPointerEnterHandler)_button).OnPointerEnter(eventData);
-            ((IPointerDownHandler)_button).OnPointerDown(eventData);
-            ((IPointerUpHandler)_button).OnPointerUp(eventData);
+            ((IPointerClickHandler)_button).OnPointerClick(new PointerEventData(null));
         }
     }
 }
