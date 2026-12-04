@@ -5,107 +5,26 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 
 ## パッケージ
 
-### Movement
-
-バックエンド非依存のキネマティック・キャラクターモーターを担うパッケージ
-
-[MovementのREADME](Movement/Unity/README.md)
-
-### UnityKits.SignalRouter
-
-UI操作のシミュレーションとリプレイを担うパッケージ
-
-[SignalRouterのREADME](SignalRouter/README.md)
-
-### UnityKits.PlayerData
-
-プレイヤーのセーブデータを担うパッケージ
-
-[PlayerDataのREADME](PlayerData/README.md)
-
-### UnityKits.SceneScope
-
-シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ
-
-[SceneScopeのREADME](SceneScope/Unity/README.md)
-
-### UnityKits.MasterSerializer
-
-マスタデータの管理を担うパッケージ
-
-[MasterSerializerのREADME](MasterSerializer/README.md)
-
-### UnityKits.Debug
-
-デバッグ情報の登録と取得を担うパッケージ
-
-[DebugのREADME](Debug/README.md)
-
-### UnityKits.Debug.UI
-
-デバッグ状態と操作要素をゲーム内のパネルに表示するパッケージ
-
-[DebugのREADME](Debug/README.md)
-
-### UnityKits.LitMotion
-
-LitMotion 向け拡張を担うパッケージ
-
-[UnityKits.LitMotionのREADME](LitMotion/Unity/README.md)
-
-### Logging
-
-ログの出力側を担うパッケージ
-
-[LoggingのREADME](Logging/README.md)
-
-### Logging.UI
-
-ログのゲーム内ビューアを担うパッケージ
-
-[LoggingのREADME](Logging/README.md)
-
-### Assets
-
-アセット読み込みの基盤を担うパッケージ
-
-[AssetsのREADME](Assets/README.md)
-
-### Input
-
-Unity Input System のアセット管理、マップ切替、ポーリング読み取り、イベント購読、リバインドを統合するパッケージ
-
-[InputのREADME](Input/README.md)
-
-### Audio
-
-音源定義による再生とチャンネルの音量を担うパッケージ
-
-[AudioのREADME](Audio/README.md)
-
-### UnityKits.RefinedUGUI
-
-uGUI の上に置く UI コンポーネント群と画面単位の DI スコープを担うパッケージ
-
-[RefinedUGUIのREADME](RefinedUGUI/Unity/README.md)
-
-### UnityKits.Foundation
-
-汎用プリミティブを提供する最下層パッケージ
-
-[FoundationのREADME](Foundation/README.md)
-
-### UnityKits.Time
-
-階層チャネルによる倍率・停止状態の伝播と時間進行を担うパッケージ
-
-[TimeのREADME](Time/README.md)
-
-### UnityKits.Graphics
-
-解像度・フルスクリーン・画質・VSync・フレームレートを管理するパッケージ
-
-[UnityKits.GraphicsのREADME](Graphics/Unity/README.md)
+| パッケージ | 説明 | README |
+| --- | --- | --- |
+| Movement | バックエンド非依存のキネマティック・キャラクターモーターを担うパッケージ | [README](Movement/Unity/README.md) |
+| UnityKits.SignalRouter | UI操作のシミュレーションとリプレイを担うパッケージ | [README](SignalRouter/README.md) |
+| UnityKits.PlayerData | プレイヤーのセーブデータを担うパッケージ | [README](PlayerData/README.md) |
+| UnityKits.PlayerData.Editor | PlayerDataのUnityエディタ連携パッケージ | [README](PlayerData/README.md) |
+| UnityKits.SceneScope | シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ | [README](SceneScope/Unity/README.md) |
+| UnityKits.MasterSerializer | マスタデータの管理を担うパッケージ | [README](MasterSerializer/README.md) |
+| UnityKits.Debug | デバッグ情報の登録と取得を担うパッケージ | [README](Debug/README.md) |
+| UnityKits.Debug.UI | デバッグ状態と操作要素をゲーム内のパネルに表示するパッケージ | [README](Debug/README.md) |
+| UnityKits.LitMotion | LitMotion 向け拡張を担うパッケージ | [README](LitMotion/Unity/README.md) |
+| Logging | ログの出力側を担うパッケージ | [README](Logging/README.md) |
+| Logging.UI | ログのゲーム内ビューアを担うパッケージ | [README](Logging/README.md) |
+| Assets | アセット読み込みの基盤を担うパッケージ | [README](Assets/README.md) |
+| Input | Unity Input System のアセット管理、マップ切替、ポーリング読み取り、イベント購読、リバインドを統合するパッケージ | [README](Input/README.md) |
+| Audio | 音源定義による再生とチャンネルの音量を担うパッケージ | [README](Audio/README.md) |
+| UnityKits.RefinedUGUI | uGUI の上に置く UI コンポーネント群と画面単位の DI スコープを担うパッケージ | [README](RefinedUGUI/Unity/README.md) |
+| UnityKits.Foundation | 汎用プリミティブを提供する最下層パッケージ | [README](Foundation/README.md) |
+| UnityKits.Time | 階層チャネルによる倍率・停止状態の伝播と時間進行を担うパッケージ | [README](Time/README.md) |
+| UnityKits.Graphics | 解像度・フルスクリーン・画質・VSync・フレームレートを管理するパッケージ | [README](Graphics/Unity/README.md) |
 
 ## 開発者向け
 
