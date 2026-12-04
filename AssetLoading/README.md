@@ -28,6 +28,32 @@ UPM で入れる。バージョンは `0.3.0`。
 - `LoadedAsset<T>` — バックエンドが返す読み込み結果と解放処理の組。解放処理はローダから1回だけ呼ばれる
 - `AddressablesAssetBackend` — Addressables を使う標準のバックエンド実装。既定の共有インスタンスとして `Default` を備える
 
+## 型の関係
+
+```mermaid
+classDiagram
+    class AssetLoader {
+        +LoadAsync~T~(address) AssetLease~T~
+    }
+    class AssetLease~T~ {
+        +Asset T
+        +IsValid bool
+    }
+    class IAssetBackend {
+        +LoadAsync~T~(address) LoadedAsset~T~
+    }
+    class LoadedAsset~T~
+    class AddressablesAssetBackend {
+        +Default AddressablesAssetBackend
+    }
+    AssetLoader --> IAssetBackend
+    AssetLoader ..> AssetLease~T~ : 共有して返す
+    IAssetBackend <|.. AddressablesAssetBackend
+    IAssetBackend ..> LoadedAsset~T~ : 読み込み結果
+```
+
+`AssetLoader` は `IAssetBackend` 越しに読み込み、同じアドレスと型の組み合わせを共有して `AssetLease<T>` を返す。
+
 ## 使い方
 
 ### リースで読み込む
