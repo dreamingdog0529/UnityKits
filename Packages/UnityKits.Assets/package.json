@@ -1,6 +1,6 @@
 {
   "name": "com.dreamingdog0529.assets",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "Assets for Unity",
   "description": "アセット読み込みの基盤を担うパッケージ",
   "unity": "6000.0",
