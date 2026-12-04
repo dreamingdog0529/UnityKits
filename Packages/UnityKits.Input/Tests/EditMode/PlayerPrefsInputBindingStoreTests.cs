@@ -1,6 +1,6 @@
+using System;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace UnityKits.Input.Tests
 {
@@ -23,33 +23,49 @@ namespace UnityKits.Input.Tests
         }
 
         [Test]
-        public void Load_WithoutSavedData_ReturnsNull()
+        public void Constructor_NullOrWhiteSpaceKey_ThrowsArgumentException()
         {
-            var store = new PlayerPrefsInputBindingStore(TestKey);
-
-            Assert.That(store.Load(), Is.Null);
+            Assert.Throws<ArgumentException>(() => new PlayerPrefsInputBindingStore(null!));
+            Assert.Throws<ArgumentException>(() => new PlayerPrefsInputBindingStore(""));
+            Assert.Throws<ArgumentException>(() => new PlayerPrefsInputBindingStore("   "));
         }
 
         [Test]
-        public void SaveAndLoad_RoundTripsJson()
+        public void LoadOverridesJson_WithoutSavedData_ReturnsNull()
         {
             var store = new PlayerPrefsInputBindingStore(TestKey);
 
-            store.Save("{\"bindings\":[]}");
+            Assert.That(store.LoadOverridesJson(), Is.Null);
+        }
 
-            Assert.That(store.Load(), Is.EqualTo("{\"bindings\":[]}"));
-            Assert.That(new PlayerPrefsInputBindingStore(TestKey).Load(), Is.EqualTo("{\"bindings\":[]}"));
+        [Test]
+        public void SaveOverridesJson_NullJson_ThrowsArgumentNullException()
+        {
+            var store = new PlayerPrefsInputBindingStore(TestKey);
+
+            Assert.Throws<ArgumentNullException>(() => store.SaveOverridesJson(null!));
+        }
+
+        [Test]
+        public void SaveOverridesJsonAndLoadOverridesJson_RoundTripsJson()
+        {
+            var store = new PlayerPrefsInputBindingStore(TestKey);
+
+            store.SaveOverridesJson("{\"bindings\":[]}");
+
+            Assert.That(store.LoadOverridesJson(), Is.EqualTo("{\"bindings\":[]}"));
+            Assert.That(new PlayerPrefsInputBindingStore(TestKey).LoadOverridesJson(), Is.EqualTo("{\"bindings\":[]}"));
         }
 
         [Test]
         public void Clear_RemovesSavedData()
         {
             var store = new PlayerPrefsInputBindingStore(TestKey);
-            store.Save("{}");
+            store.SaveOverridesJson("{}");
 
             store.Clear();
 
-            Assert.That(store.Load(), Is.Null);
+            Assert.That(store.LoadOverridesJson(), Is.Null);
             Assert.That(PlayerPrefs.HasKey(TestKey), Is.False);
         }
 
@@ -58,7 +74,7 @@ namespace UnityKits.Input.Tests
         {
             var store = new PlayerPrefsInputBindingStore(TestKey);
             var master = new TestInputMaster();
-            var service = new InputConfigService(master.Asset, store, Microsoft.Extensions.Logging.Abstractions.NullLogger<InputConfigService>.Instance);
+            using var service = new InputBindingService(master.Asset, store);
             var jump = master.Player.Jump;
             var index = -1;
             for (var i = 0; i < jump.bindings.Count; i++)
@@ -72,7 +88,7 @@ namespace UnityKits.Input.Tests
             service.Save();
 
             var loadedMaster = new TestInputMaster();
-            var loadedService = new InputConfigService(loadedMaster.Asset, new PlayerPrefsInputBindingStore(TestKey), Microsoft.Extensions.Logging.Abstractions.NullLogger<InputConfigService>.Instance);
+            using var loadedService = new InputBindingService(loadedMaster.Asset, new PlayerPrefsInputBindingStore(TestKey));
             loadedService.Load();
 
             Assert.That(loadedMaster.Player.Jump.bindings[index].effectivePath, Is.EqualTo("<Keyboard>/f"));
