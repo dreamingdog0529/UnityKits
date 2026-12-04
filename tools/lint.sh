@@ -72,7 +72,7 @@ for f in "${all_paths[@]}"; do
       mark MasterSerializer/MasterSerializer.sln
       mark Foundation/Foundation.slnx
       ;;
-    Packages/SignalRouter.Adapter.Unity/*)
+    Packages/UnityKits.SignalRouter/*)
       # Unity adapter changes still trigger a SignalRouter solution build
       mark SignalRouter/SignalRouter.slnx
       ;;
@@ -130,7 +130,7 @@ check_coverage() {
 }
 for f in "${cs_files[@]}"; do
   case "$f" in
-    Packages/SignalRouter.Adapter.Unity/*)
+    Packages/UnityKits.SignalRouter/*)
       # Unity side sources are not built by the .NET solutions
       ;;
     Packages/*) ;;

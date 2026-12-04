@@ -46,7 +46,7 @@
       }
     },
     "com.dreamingdog0529.debug": {
-      "version": "file:../../Packages/Debug.Unity",
+      "version": "file:../../Packages/UnityKits.Debug",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -54,7 +54,7 @@
       }
     },
     "com.dreamingdog0529.foundation": {
-      "version": "file:../../Packages/Foundation",
+      "version": "file:../../Packages/UnityKits.Foundation",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -87,7 +87,7 @@
       }
     },
     "com.dreamingdog0529.logging": {
-      "version": "file:../../Packages/Logging",
+      "version": "file:../../Packages/UnityKits.Logging",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -95,7 +95,7 @@
       }
     },
     "com.dreamingdog0529.masterserializer": {
-      "version": "file:../../Packages/MasterSerializer.Unity",
+      "version": "file:../../Packages/UnityKits.MasterSerializer",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -112,7 +112,7 @@
       }
     },
     "com.dreamingdog0529.playerdata": {
-      "version": "file:../../Packages/PlayerData.Unity",
+      "version": "file:../../Packages/UnityKits.PlayerData",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -120,7 +120,7 @@
       }
     },
     "com.dreamingdog0529.playerdata.editor": {
-      "version": "file:../../Packages/PlayerData.Unity.Editor",
+      "version": "file:../../Packages/UnityKits.PlayerData.Editor",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -129,7 +129,7 @@
       }
     },
     "com.dreamingdog0529.refinedugui": {
-      "version": "file:../../Packages/RefinedUGUI",
+      "version": "file:../../Packages/UnityKits.RefinedUGUI",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -140,7 +140,7 @@
       }
     },
     "com.dreamingdog0529.scenescope": {
-      "version": "file:../../Packages/SceneScope.Unity",
+      "version": "file:../../Packages/UnityKits.SceneScope",
       "depth": 0,
       "source": "local",
       "dependencies": {
@@ -150,7 +150,7 @@
       }
     },
     "com.dreamingdog0529.signalrouter.unity": {
-      "version": "file:../../Packages/SignalRouter.Adapter.Unity",
+      "version": "file:../../Packages/UnityKits.SignalRouter",
       "depth": 0,
       "source": "local",
       "dependencies": {}
