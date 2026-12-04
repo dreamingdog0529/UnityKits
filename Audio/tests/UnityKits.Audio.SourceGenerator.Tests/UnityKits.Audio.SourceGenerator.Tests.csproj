@@ -18,7 +18,7 @@
     <ProjectReference Include="..\..\src\UnityKits.Audio.SourceGenerator\UnityKits.Audio.SourceGenerator.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\AudioChannel.cs" Link="Audio\AudioChannel.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\AudioChannelAttributes.cs" Link="Audio\AudioChannelAttributes.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioChannel.cs" Link="Audio\AudioChannel.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioChannelAttributes.cs" Link="Audio\AudioChannelAttributes.cs" />
   </ItemGroup>
 </Project>

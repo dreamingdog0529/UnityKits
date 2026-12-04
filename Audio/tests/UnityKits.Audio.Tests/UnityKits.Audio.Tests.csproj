@@ -15,9 +15,9 @@
     <PackageReference Include="Microsoft.Bcl.TimeProvider" Version="8.0.0" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\AudioChannel.cs" Link="Audio\AudioChannel.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\AudioPlaybackMode.cs" Link="Audio\AudioPlaybackMode.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\AudioDefinition.cs" Link="Audio\AudioDefinition.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\AudioOptions.cs" Link="Audio\AudioOptions.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioChannel.cs" Link="Audio\AudioChannel.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioPlaybackMode.cs" Link="Audio\AudioPlaybackMode.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioDefinition.cs" Link="Audio\AudioDefinition.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioOptions.cs" Link="Audio\AudioOptions.cs" />
   </ItemGroup>
 </Project>

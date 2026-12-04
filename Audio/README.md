@@ -90,7 +90,7 @@ using var subscription = audio.Channels.General.Bgm.Lobby.Played.Subscribe(playe
 UPM で導入する。バージョンは `0.2.0`。
 
 ```json
-"com.dreamingdog0529.audio": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Audio"
+"com.dreamingdog0529.audio": "https://github.com/dreamingdog0529/UnityKits.git?path=/Audio/Unity"
 ```
 
 外部依存は R3、UniTask、`Microsoft.Extensions.Logging.Abstractions` のみ。チャネル生成用のソースジェネレータ DLL はパッケージ内に同梱されている。

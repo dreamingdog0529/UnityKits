@@ -14,17 +14,17 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.0" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\IInputBindingStore.cs" Link="Runtime\IInputBindingStore.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\InputBindingConflict.cs" Link="Runtime\InputBindingConflict.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\InputBindingRules.cs" Link="Runtime\InputBindingRules.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\InputBindings.cs" Link="Runtime\InputBindings.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\InputButton.cs" Link="Runtime\InputButton.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\InputService.cs" Link="Runtime\InputService.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\InputValue.cs" Link="Runtime\InputValue.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\MapState.cs" Link="Runtime\MapState.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\NoOpDisposable.cs" Link="Runtime\NoOpDisposable.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\PlayerPrefsInputBindingStore.cs" Link="Runtime\PlayerPrefsInputBindingStore.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\RebindOptions.cs" Link="Runtime\RebindOptions.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Input\Runtime\RebindResult.cs" Link="Runtime\RebindResult.cs" />
+    <Compile Include="..\..\Unity\Runtime\IInputBindingStore.cs" Link="Runtime\IInputBindingStore.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputBindingConflict.cs" Link="Runtime\InputBindingConflict.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputBindingRules.cs" Link="Runtime\InputBindingRules.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputBindings.cs" Link="Runtime\InputBindings.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputButton.cs" Link="Runtime\InputButton.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputService.cs" Link="Runtime\InputService.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputValue.cs" Link="Runtime\InputValue.cs" />
+    <Compile Include="..\..\Unity\Runtime\MapState.cs" Link="Runtime\MapState.cs" />
+    <Compile Include="..\..\Unity\Runtime\NoOpDisposable.cs" Link="Runtime\NoOpDisposable.cs" />
+    <Compile Include="..\..\Unity\Runtime\PlayerPrefsInputBindingStore.cs" Link="Runtime\PlayerPrefsInputBindingStore.cs" />
+    <Compile Include="..\..\Unity\Runtime\RebindOptions.cs" Link="Runtime\RebindOptions.cs" />
+    <Compile Include="..\..\Unity\Runtime\RebindResult.cs" Link="Runtime\RebindResult.cs" />
   </ItemGroup>
 </Project>

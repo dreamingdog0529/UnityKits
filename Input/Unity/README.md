@@ -10,7 +10,7 @@ Unity Input System のアセット管理、マップ切替、ポーリング読�
 ## 入れ方
 
 ```json
-"com.dreamingdog0529.input": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Input"
+"com.dreamingdog0529.input": "https://github.com/dreamingdog0529/UnityKits.git?path=/Input/Unity"
 ```
 
-必須依存は UniTask、Unity Input System、および `Microsoft.Extensions.Logging.Abstractions`。R3 アダプタは `com.cysharp.r3` の存在に応じて自動で有効化される。詳細は [InputのREADME](../../Input/README.md) を参照。
+必須依存は UniTask、Unity Input System、および `Microsoft.Extensions.Logging.Abstractions`。R3 アダプタは `com.cysharp.r3` の存在に応じて自動で有効化される。詳細は [InputのREADME](../README.md) を参照。

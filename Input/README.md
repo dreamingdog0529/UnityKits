@@ -18,7 +18,7 @@ Unity Input System のアセット管理、マップ切替、ポーリング読�
 UPM で入れる。
 
 ```json
-"com.dreamingdog0529.input": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Input"
+"com.dreamingdog0529.input": "https://github.com/dreamingdog0529/UnityKits.git?path=/Input/Unity"
 ```
 
 必須依存は UniTask、Unity Input System、`Microsoft.Extensions.Logging.Abstractions`。アセンブリ `UnityKits.Input` と `UnityKits.Input.R3` は自動参照が無効なので、利用側の asmdef から参照を追加する。ロガーは `ILogger<InputService>` をコンストラクタまたはファクトリで任意に注入でき、省略時は無出力になる。
