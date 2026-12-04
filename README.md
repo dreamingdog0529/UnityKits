@@ -91,9 +91,15 @@ uGUI の上に置く UI コンポーネント群と画面単位の DI スコー�
 
 ### UnityKits.Foundation
 
-汎用プリミティブと階層時間管理を提供する最下層パッケージ
+汎用プリミティブを提供する最下層パッケージ
 
 [FoundationのREADME](Foundation/README.md)
+
+### UnityKits.Time
+
+階層チャネルによる倍率・停止状態の伝播と時間進行を担うパッケージ
+
+[TimeのREADME](Time/README.md)
 
 ### UnityKits.Graphics
 
