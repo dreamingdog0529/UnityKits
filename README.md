@@ -73,7 +73,7 @@ LitMotion 向け拡張を担うパッケージ
 
 ### Input
 
-キーバインド変更の仕組みを担うパッケージ
+Unity Input System のアセット管理、マップ切替、ポーリング読み取り、イベント購読、リバインドを統合するパッケージ
 
 [InputのREADME](Input/README.md)
 

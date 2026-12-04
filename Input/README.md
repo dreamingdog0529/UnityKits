@@ -1,20 +1,17 @@
 # Input
 
-キーバインド変更の仕組みを担うパッケージ
+Unity Input System のアセット管理、マップ切替、ポーリング読み取り、イベント購読、リバインドを統合するパッケージ。
 
 ## 概要
 
-Unity の Input System に対して、キーバインドの変更を持続化する仕組み。保存済みのバインディング上書きを読み込んで `InputActionAsset` へ適用し、対話的リバインドで次の入力へ付け替え、結果を判別可能なレコード型で返す。
+`InputActionAsset` の所有と破棄、スコープスタックによるアクションマップ切替、ゼロアロケーションのポーリング読み取りハンドル、破棄安全なイベント購読、永続化付きインタラクティブリバインドを単一の `InputService` へまとめる。バージョンは `0.3.0`。
 
-保存先は `PlayerPrefs` への標準実装を同梱する。アクションの定義はホスト側に置き、アクション定義そのものはパッケージに含まれない。
+アクション定義そのものと自動生成 C# ラッパーはホスト側に置く。表示文字列生成は Unity 標準の `GetBindingDisplayString` に委ね、重複ラッパーは持たない。
 
-## できること
+## 構成
 
-- 保存済みのバインディング上書きを読み込んで `InputActionAsset` へ適用する
-- 次に入力されたキーやボタンへ付け替える対話的リバインド
-- キャンセル入力、除外コントロール、操作構成フックによるリバインド挙動の調整
-- 競合する入力と、コントロールスキームで使えないデバイスの入力を拒否し、元のバインディングを保つ
-- バインディング単位と全体の既定リセット、および競合の事前検出
+- `UnityKits.Input` — コアアセンブリ。`InputService` を中心に読み取りハンドル、マップスタック、イベント購読、バインディング管理を提供する
+- `UnityKits.Input.R3` — `com.cysharp.r3` 導入時に `versionDefines` と `defineConstraints` で自動有効化される任意アダプタアセンブリ
 
 ## 入れ方
 
@@ -24,38 +21,92 @@ UPM で入れる。
 "com.dreamingdog0529.input": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Input"
 ```
 
-依存は UniTask と Input System と `Microsoft.Extensions.Logging.Abstractions`。アセンブリ `UnityKits.Input` は自動参照が無効なので、使う側の asmdef から参照を足す。ロガーはコンストラクタで任意に注入でき、省略または `null` を渡した場合は無出力になる。
+必須依存は UniTask、Unity Input System、`Microsoft.Extensions.Logging.Abstractions`。アセンブリ `UnityKits.Input` と `UnityKits.Input.R3` は自動参照が無効なので、利用側の asmdef から参照を追加する。ロガーは `ILogger<InputService>` をコンストラクタまたはファクトリで任意に注入でき、省略時は無出力になる。
 
 ## 主な型
 
-名前空間は `UnityKits.Input`。
+コアの名前空間は `UnityKits.Input`。
 
-- `InputBindingService` — 読み込み、保存、対話的リバインド、競合検出、リセットを担う具象サービス。`IDisposable` を実装し、破棄時に待機中のリバインド操作と入力監視の購読を解放する
-- `IInputBindingStore` — 上書き JSON 文字列の永続化境界。`LoadOverridesJson`、`SaveOverridesJson`、`Clear` を定義する
-- `PlayerPrefsInputBindingStore` — `IInputBindingStore` の標準実装。`PlayerPrefs` へ保存し、書き込みと消去のたびに即座に `PlayerPrefs.Save` を呼ぶ。キーの既定は `DefaultKey` で、コンストラクタから任意のキーへ変更できる
-- `RebindOptions` — リバインド時の挙動を定めるレコード。キャンセル入力パス `CancelControlPath`、除外コントロール一覧 `ExcludedControls`、操作構成デリゲート `ConfigureOperation` を持ち、既定値として `Default` と `DefaultExcludedControls` を提供する
+- `InputService` — アセットのライフサイクル、マップ切替、ハンドル解決、購読管理、および `Bindings` を所有する中核サービス
+- `InputButton` — ボタン系アクションのポーリング読み取りとイベント購読を担う読み取り専用構造体ハンドル
+- `InputValue<T>` — 値系アクションの現在値読み取りとイベント購読を担う読み取り専用構造体ハンドル
+- `InputBindings` — `InputService.Bindings` から取得するバインディング永続化、リバインド、競合検出、リセットの操作面
+- `IInputBindingStore` — 上書き JSON 文字列の永続化境界
+- `PlayerPrefsInputBindingStore` — `PlayerPrefs` へ保存し即座に永続化する標準ストア実装
+- `RebindOptions` — キャンセル入力、除外コントロール、入力抑止の有無、操作構成フックを定める設定レコード
 - `RebindResult` — リバインド結果を表す閉じた抽象レコード階層。派生レコードとして `Completed`、`Canceled`、`Conflicted`、`DeviceMismatch` を持つ
-- `InputBindingConflict` — 競合先のアクション `Action`、位置 `BindingIndex`、パス `Path` を保持する読み取り専用レコード構造体
+- `InputBindingConflict` — 競合先のアクション、バインディング位置、パスを保持する読み取り専用レコード構造体
+
+R3 アダプタの名前空間は `UnityKits.Input.R3`。
+
+- `InputObservableExtensions` — `InputButton`、`InputValue<T>`、`InputService`、`InputBindings` を `Observable<T>` として購読する拡張メソッド群
 
 ## 使い方
 
-### 生成と読み込み
+### 生成と初期化
+
+既存の `InputActionAsset` を使う場合はコンストラクタを呼ぶ。既定では外部所有として破棄しない。Project 内の `.inputactions` テンプレートを複製して所有したい場合は `CreateFromTemplate` を使う。
 
 ```csharp
 using UnityKits.Input;
 
-using var bindings = new InputBindingService(asset, new PlayerPrefsInputBindingStore(), logger);
-bindings.Load();
+using var input = new InputService(
+    actions.asset,
+    new PlayerPrefsInputBindingStore(),
+    ownsAsset: false,
+    logger);
+
+input.Bindings.Load();
+input.SwitchMap(actions.Player);
 ```
 
-`Load` は保存先から上書き JSON を読み、空でなければアセットへ適用する。起動時は入力を有効化する前に `Load` を呼ぶ。`Save` はアセットの上書きを JSON 化して保存先へ渡す。リバインド完了時と `Reset` 時は自動で保存し、`ResetAll` 時は全ての上書きを外して保存先を消去する。
+コンストラクタでは I/O を行わず全マップ無効で開始する。起動時に `Bindings.Load` で上書きを適用してから `SwitchMap` で初期マップを有効化する。
 
-### 対話的リバインド
+### ポーリング読み取りとイベント購読
+
+ハンドルは初期化時に 1 回だけ解決してフィールドへ保持する。毎フレームの読み取りはヒープ確保なしで動作する。
+
+```csharp
+private InputValue<Vector2> _move;
+private InputButton _jump;
+
+public void Construct(InputService input, GameInput actions)
+{
+    _move = input.GetValue<Vector2>(actions.Player.Move);
+    _jump = input.GetButton(actions.Player.Jump);
+
+    _jump.OnPerformed(PerformJump, destroyCancellationToken);
+}
+
+private void Update()
+{
+    Vector2 move = _move.Read();
+    if (_jump.WasPressedThisFrame)
+    {
+        PerformJump();
+    }
+}
+```
+
+文字列による解決には `GetButton`、`TryGetButton`、`GetValue<T>`、`TryGetValue<T>`、`GetMap` が使える。`default` の未初期化ハンドルを読んでも例外は出さず既定値を返し、購読メソッドのみ `InvalidOperationException` を送出する。
+
+R3 を使う場合は `UnityKits.Input.R3` を参照して `OnStartedAsObservable`、`OnPerformedAsObservable`、`OnCanceledAsObservable`、`OnActiveMapsChangedAsObservable`、`OnBindingsChangedAsObservable` を呼ぶ。`InputService.Dispose` 時に購読者へ完了通知を送る。
+
+### マップ切替とスコープ管理
+
+- `SwitchMap` / `SwitchMaps` — ベース層の有効マップを排他的に切り替える。空の `ReadOnlySpan<InputActionMap>` でベース層を全無効化できる
+- `PushMap` / `PushMaps` — モーダルやポーズ画面向けの一時的な排他スコープを積む。戻り値の `IDisposable` を破棄すると直前の層へ復元し、順不同破棄にも対応する
+- `EnableOverlayMap` — 排他切替をまたいで常時有効に保つオーバーレイマップを登録する
+- `Suppress` — オーバーレイを含め全入力を一時抑止する。ネスト可能で、すべてのスコープが破棄されるまで無効を維持する
+
+切替前後で変化するマップのみ `Disable` と `Enable` を適用する。新規有効化されたマップでは、その更新ステップ中のエッジ読み取りを抑止して同一フレームの貫通を防ぐ。
+
+### 対話的リバインドとリセット
 
 ```csharp
 try
 {
-    var result = await bindings.RebindAsync(action, bindingIndex, destroyCancellationToken);
+    var result = await input.Bindings.RebindAsync(action, bindingIndex, destroyCancellationToken);
     switch (result)
     {
         case RebindResult.Completed(var path):
@@ -70,73 +121,13 @@ try
 }
 catch (OperationCanceledException)
 {
-    // 画面破棄など呼び出し側のキャンセル時は UI を触らず終える
 }
 ```
 
-リバインド中は対象アクションを一時無効化し、終了時に開始前の有効状態へ戻す。既定の `RebindOptions.Default` ではポインタ位置・移動量・マウスホイールを除外し、キャンセルキーへ `<Keyboard>/escape` を割り当てている。挙動を変える場合は `RebindOptions` を渡すオーバーロードを使う。
+既定の `RebindOptions.Default` では `SuppressInput` が `true` となっており、リバインド待機中は `InputService.Suppress` で全マップを抑止し、完了・キャンセル・例外のいずれでも直前のマップ状態へ復元する。`Bindings.Load` の適用時、リバインド完了時、`Reset`、`ResetAll` の各タイミングで `Bindings.Changed` が発火する。
 
-```csharp
-var options = new RebindOptions
-{
-    CancelControlPath = "<Gamepad>/start",
-    ExcludedControls = Array.Empty<string>(),
-    ConfigureOperation = op => op.WithMagnitudeHavingToBeGreaterThan(0.5f),
-};
+## ベンチマーク
 
-var result = await bindings.RebindAsync(action, bindingIndex, options, destroyCancellationToken);
+```bash
+dotnet run -c Release --project Input/benchmarks/UnityKits.Input.Benchmarks/UnityKits.Input.Benchmarks.csproj -- --filter "*"
 ```
-
-`CancelControlPath` に `null` を指定すると、入力によるキャンセルを無効化できる。`ConfigureOperation` は除外コントロールとキャンセル入力の適用後、完了・キャンセルコールバックの配線前に呼ばれる。
-
-結果の分岐は次の 4 種類になる。
-
-- `RebindResult.Completed` — 付け替えが適用され保存された。`Path` に新しいパスが入る
-- `RebindResult.Canceled` — プレイヤーがキャンセル入力を押して中断した。元のバインディングのままで保存されない
-- `RebindResult.Conflicted` — 他のバインディングと競合したため元のバインディングへ戻した。`Conflict` に競合先が入る
-- `RebindResult.DeviceMismatch` — 対象のコントロールスキームで使えないデバイスの入力だったため元のバインディングへ戻した。`ControlPath` に押されたコントロールのパスが入る
-
-呼び出し側が渡した `CancellationToken` がキャンセルされた場合、または待機中にサービスが `Dispose` された場合は `RebindResult.Canceled` を返さず、`OperationCanceledException` を送出しつつ操作と購読を解放する。
-
-同じパスへの付け替えは競合ではなく `Completed` になる。サービスのアセットに属さないアクションや複合バインディングの見出しを指定すると `ArgumentException`、範囲外の位置では `ArgumentOutOfRangeException`、リバインドの多重実行では `InvalidOperationException` を送出する。
-
-### リセット・競合確認・表示文字列
-
-```csharp
-bindings.Reset(action, bindingIndex);
-bindings.ResetAll();
-
-var conflict = bindings.FindConflict(action, bindingIndex);
-var label = action.GetBindingDisplayString(bindingIndex, InputBinding.DisplayStringOptions.DontUseShortDisplayNames);
-```
-
-表示文字列の生成は Unity Input System 標準の `GetBindingDisplayString` を直接呼び出す。`FindConflict` は対象の現在のパスが他のバインディングと競合しているかを事前に調べ、競合が無ければ `null` を返す。
-
-## 振る舞い
-
-テストで固定している契約。
-
-- 保存データが無い状態で `Load` しても、既定のバインディングは変わらない
-- `Reset` は上書きを外して保存まで行い、新しく作ったサービスが読み込むと既定に戻っている
-- `ResetAll` は全バインディングの上書きを外し、ストアの保存データも消去する
-- `DeviceMismatch` の判定は対象バインディングのグループに対応するコントロールスキームから決まる。グループが無いバインディングと、対応するスキームが無いグループではどのデバイス入力も許可される
-- 待機中のボタン入力監視でも `DeviceMismatch` を判定し、スキーム外のボタン入力が来た時点で `DeviceMismatch` として終える。`RebindOptions.CancelControlPath` に一致する入力だけはスキーム外であってもキャンセルとして扱い、`null` のときは除外しない
-- 競合の検出では複合バインディングの見出しを無視し、構成要素を検出する。グループが空のバインディングは全てのグループと重なるものとして扱う
-- リバインド終了後、対象アクションの有効状態は開始前の状態へ復元される
-- `CancellationToken` によるキャンセルと `Dispose` は `OperationCanceledException` を送出し、待機中の操作と入力監視を解放して次のリバインドを受け付けられる状態へ戻す
-
-## ホスト側の作業
-
-- アクション定義をアプリ側に用意する
-- 保存先は標準実装の `PlayerPrefsInputBindingStore` を使う。独自セーブデータへ統合する場合だけ `IInputBindingStore` を実装する
-- サービスを DI コンテナへ登録し、起動時に入力の有効化より前に `Load` を呼ぶ。コンテナ破棄時に `Dispose` されるようライフタイムを管理する
-
-```csharp
-builder.Register<IInputBindingStore, PlayerPrefsInputBindingStore>(Lifetime.Singleton);
-builder.Register(container => new InputBindingService(
-    asset,
-    container.Resolve<IInputBindingStore>(),
-    container.Resolve<ILoggerFactory>().CreateLogger<InputBindingService>()), Lifetime.Singleton);
-```
-
-- 設定画面の UI から `RebindAsync`、`FindConflict`、`Reset`、`ResetAll`、および Unity 標準の `GetBindingDisplayString` を呼ぶ配線はホストが担う
