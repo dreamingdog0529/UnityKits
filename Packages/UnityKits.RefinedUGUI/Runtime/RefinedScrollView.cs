@@ -323,7 +323,7 @@ namespace UnityKits.RefinedUGUI
         {
             if (_isDragging || _physics.Velocity != Vector2.zero || _physics.IsOutOfBounds(MaxOffset) || _lastContentSize != ContentSize || _lastViewSize != ViewSize)
             {
-                StepMovement(Time.unscaledDeltaTime);
+                StepMovement(UnityEngine.Time.unscaledDeltaTime);
             }
         }
 #pragma warning restore UNT0021

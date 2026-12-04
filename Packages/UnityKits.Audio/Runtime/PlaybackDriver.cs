@@ -15,7 +15,7 @@ namespace UnityKits.Audio
         private void Update()
         {
             // Uses unscaledDeltaTime instead of deltaTime so fades do not stall while gameplay is paused via Time.timeScale = 0.
-            _engine?.Tick(Time.unscaledDeltaTime);
+            _engine?.Tick(UnityEngine.Time.unscaledDeltaTime);
         }
 
         private void OnDestroy()

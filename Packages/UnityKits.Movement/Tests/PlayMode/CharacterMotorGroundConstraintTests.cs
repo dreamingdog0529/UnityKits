@@ -26,7 +26,7 @@ namespace UnityKits.Movement.Tests
             {
                 if (LinearVelocity != Vector3.zero)
                 {
-                    _body.MovePosition(_body.position + LinearVelocity * Time.fixedDeltaTime);
+                    _body.MovePosition(_body.position + LinearVelocity * UnityEngine.Time.fixedDeltaTime);
                 }
             }
         }

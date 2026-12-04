@@ -463,7 +463,7 @@ namespace UnityKits.Movement
 
         private void FixedUpdate()
         {
-            Step(Time.fixedDeltaTime);
+            Step(UnityEngine.Time.fixedDeltaTime);
         }
 
         internal void Step(float dt)
