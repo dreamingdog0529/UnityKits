@@ -18,7 +18,7 @@
 UPM で入れる。
 
 ```json
-"com.dreamingdog0529.logging": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/Logging"
+"com.dreamingdog0529.logging": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Logging"
 ```
 
 ファイル出力には NuGet の ZLogger などを使うため、導入先では NuGetForUnity で対象パッケージを入れておく前提。対象は ZLogger 2.6.2、Microsoft.Extensions.Logging 8.0.0、Microsoft.Extensions.DependencyInjection 8.0.0 など。Unity コンソールへの出力を足す場合は、ビルダーの構成で `AddZLoggerUnityDebug` を追加する。

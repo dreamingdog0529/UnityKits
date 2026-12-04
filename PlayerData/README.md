@@ -21,7 +21,7 @@ dotnet add package UnityKits.PlayerData.Core
 Unity では NuGetForUnity などで Core を先に入れてから、UPM パッケージを足す。
 
 ```json
-"com.dreamingdog0529.playerdata": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/PlayerData.Unity"
+"com.dreamingdog0529.playerdata": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.PlayerData"
 ```
 
 Unity 側のパッケージは Newtonsoft Json の UPM パッケージに依存する。導入実例の M4U と harasu では、Core のバージョンはリポジトリで 0.7.0 に統一されている。VContainer 向けの登録拡張は、VContainer のパッケージがあるプロジェクトでのみ有効になる。

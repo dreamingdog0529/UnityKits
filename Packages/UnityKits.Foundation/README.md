@@ -11,7 +11,7 @@
 ## 入れ方
 
 ```json
-"com.dreamingdog0529.foundation": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/Foundation"
+"com.dreamingdog0529.foundation": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Foundation"
 ```
 
 外部依存は `com.cysharp.r3` のみ。詳細は [FoundationのREADME](../../Foundation/README.md) を参照。
