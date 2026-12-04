@@ -109,6 +109,49 @@ UPM で導入する。バージョンは `0.2.0`。
 - `AudioClipLease` — 読み込んだ `AudioClip` と解放ハンドルを束ねる構造体
 - `AudioOptions` — プールサイズと `DontDestroyOnLoad` を構成するオプション型
 
+## 型の関係
+
+```mermaid
+classDiagram
+    class IAudio~TChannels~ {
+        +Channels TChannels
+        +PlayAsync(definition)
+    }
+    class Audio~TChannels~
+    class AudioChannel {
+        +SetVolume(value)
+        +SetMuted(muted)
+        +Stop()
+        +IsPlaying
+        +CurrentClip
+    }
+    class GeneratedChannels["生成されたチャネル階層"]
+    class AudioChannelsAttribute
+    class AudioDefinition
+    class AudioPlaybackMode {
+        <<enumeration>>
+        Exclusive
+        Overlapping
+    }
+    class IAudioClipLoader {
+        +LoadAsync(address) AudioClipLease
+    }
+    class AudioClipLease
+    class AudioOptions
+    IAudio~TChannels~ <|.. Audio~TChannels~
+    Audio~TChannels~ --> IAudioClipLoader
+    Audio~TChannels~ --> AudioOptions
+    Audio~TChannels~ --> AudioChannel : チャネル階層の所有
+    GeneratedChannels --|> AudioChannel : 各チャネルが継承
+    AudioChannelsAttribute ..> GeneratedChannels : ソースジェネレータが生成
+    AudioChannel --> AudioChannel : 親子
+    AudioDefinition --> AudioChannel : 再生先
+    AudioDefinition --> AudioPlaybackMode
+    IAudioClipLoader ..> AudioClipLease : 読み込み結果
+```
+
+入口の `Audio<TChannels>` がチャネル階層と再生用ホストを所有し、クリップの読み込みは `IAudioClipLoader` へ委譲する。
+
 ## 振る舞い
 
 テストで固定している契約。
