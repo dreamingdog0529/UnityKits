@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using R3;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -23,9 +22,7 @@ namespace UnityKits.Movement.Input
         [SerializeField]
         private bool _crouchToggle = true;
 
-        [SerializeField]
-        private List<MotorActionBinding> _extraActions = new List<MotorActionBinding>();
-
+        private readonly List<AbilityBinding> _abilityBindings = new List<AbilityBinding>();
         private bool _isActive;
 
         public CharacterMotor Motor
@@ -58,81 +55,27 @@ namespace UnityKits.Movement.Input
             set => _crouchToggle = value;
         }
 
-        public IReadOnlyList<MotorActionBinding> ExtraActions => _extraActions;
-
-        public MotorActionBinding FindExtraAction(string name)
+        public IDisposable BindAbility<TAbility>(InputActionReference action, Action<TAbility> started, Action<TAbility> canceled = null)
+            where TAbility : MovementAbility
         {
-            for (var i = 0; i < _extraActions.Count; i++)
-            {
-                if (string.Equals(_extraActions[i].Name, name, StringComparison.Ordinal))
-                {
-                    return _extraActions[i];
-                }
-            }
-
-            return null;
-        }
-
-        public MotorActionBinding AddExtraAction(string name, InputActionReference action)
-        {
-            if (string.IsNullOrEmpty(name))
-            {
-                throw new ArgumentException("追加アクションの名前が空である", nameof(name));
-            }
-
             if (action == null)
             {
                 throw new ArgumentNullException(nameof(action));
             }
 
-            if (FindExtraAction(name) != null)
+            if (started == null)
             {
-                throw new ArgumentException("同じ名前の追加アクションが既にある", nameof(name));
+                throw new ArgumentNullException(nameof(started));
             }
 
-            var binding = new MotorActionBinding(name, action);
-            _extraActions.Add(binding);
+            var binding = new AbilityBinding(this, action, _ => InvokeAbility(started), canceled != null ? _ => InvokeAbility(canceled) : null);
+            _abilityBindings.Add(binding);
             if (_isActive)
             {
                 binding.Wire();
             }
 
             return binding;
-        }
-
-        public bool RemoveExtraAction(string name)
-        {
-            var binding = FindExtraAction(name);
-            if (binding == null)
-            {
-                return false;
-            }
-
-            binding.Unwire();
-            return _extraActions.Remove(binding);
-        }
-
-        public IDisposable BindAbility<TAbility>(MotorActionBinding binding, Action<TAbility> pressed, Action<TAbility> released = null)
-            where TAbility : MovementAbility
-        {
-            if (binding == null)
-            {
-                throw new ArgumentNullException(nameof(binding));
-            }
-
-            if (pressed == null)
-            {
-                throw new ArgumentNullException(nameof(pressed));
-            }
-
-            var subscriptions = new CompositeDisposable();
-            binding.Pressed.Subscribe(_ => InvokeAbility(pressed)).AddTo(subscriptions);
-            if (released != null)
-            {
-                binding.Released.Subscribe(_ => InvokeAbility(released)).AddTo(subscriptions);
-            }
-
-            return subscriptions;
         }
 
         private void InvokeAbility<TAbility>(Action<TAbility> handler)
@@ -143,19 +86,23 @@ namespace UnityKits.Movement.Input
                 return;
             }
 
-            var ability = _motor.GetAbility<TAbility>();
-            if (ability != null && ability.IsEnabled)
+            if (_motor.TryGetAbility<TAbility>(out var ability) && ability.IsEnabled)
             {
                 handler(ability);
             }
         }
 
+        private void RemoveAbilityBinding(AbilityBinding binding)
+        {
+            _abilityBindings.Remove(binding);
+        }
+
         private void OnEnable()
         {
             _isActive = true;
-            for (var i = 0; i < _extraActions.Count; i++)
+            for (var i = 0; i < _abilityBindings.Count; i++)
             {
-                _extraActions[i].Wire();
+                _abilityBindings[i].Wire();
             }
 
             if (_moveAction != null)
@@ -181,9 +128,9 @@ namespace UnityKits.Movement.Input
         private void OnDisable()
         {
             _isActive = false;
-            for (var i = 0; i < _extraActions.Count; i++)
+            for (var i = 0; i < _abilityBindings.Count; i++)
             {
-                _extraActions[i].Unwire();
+                _abilityBindings[i].Unwire();
             }
 
             if (_moveAction != null)
@@ -204,6 +151,16 @@ namespace UnityKits.Movement.Input
                 _crouchAction.action.canceled -= OnCrouchCanceled;
                 _crouchAction.action.Disable();
             }
+        }
+
+        private void OnDestroy()
+        {
+            for (var i = _abilityBindings.Count - 1; i >= 0; i--)
+            {
+                _abilityBindings[i].Unwire();
+            }
+
+            _abilityBindings.Clear();
         }
 
         private void Update()
@@ -247,26 +204,13 @@ namespace UnityKits.Movement.Input
                 return;
             }
 
-            var crouch = _motor.GetAbility<CrouchAbility>();
-            if (crouch == null)
-            {
-                return;
-            }
-
             if (_crouchToggle)
             {
-                if (crouch.IsCrouched.CurrentValue)
-                {
-                    _motor.UnCrouch();
-                }
-                else
-                {
-                    _motor.Crouch();
-                }
+                _motor.SetCrouching(!_motor.IsCrouching);
             }
             else
             {
-                _motor.Crouch();
+                _motor.SetCrouching(true);
             }
         }
 
@@ -277,7 +221,80 @@ namespace UnityKits.Movement.Input
                 return;
             }
 
-            _motor.UnCrouch();
+            _motor.SetCrouching(false);
+        }
+
+        private sealed class AbilityBinding : IDisposable
+        {
+            private readonly MotorInput _owner;
+            private readonly InputActionReference _actionReference;
+            private readonly Action<InputAction.CallbackContext> _onStarted;
+            private readonly Action<InputAction.CallbackContext> _onCanceled;
+            private InputAction _wiredAction;
+            private bool _disposed;
+
+            public AbilityBinding(MotorInput owner, InputActionReference actionReference, Action<InputAction.CallbackContext> onStarted, Action<InputAction.CallbackContext> onCanceled)
+            {
+                _owner = owner;
+                _actionReference = actionReference;
+                _onStarted = onStarted;
+                _onCanceled = onCanceled;
+            }
+
+            public void Wire()
+            {
+                if (_disposed || _wiredAction != null || _actionReference == null)
+                {
+                    return;
+                }
+
+                var action = _actionReference.action;
+                if (action == null)
+                {
+                    return;
+                }
+
+                _wiredAction = action;
+                _wiredAction.started += _onStarted;
+                if (_onCanceled != null)
+                {
+                    _wiredAction.canceled += _onCanceled;
+                }
+
+                _wiredAction.Enable();
+            }
+
+            public void Unwire()
+            {
+                if (_wiredAction == null)
+                {
+                    return;
+                }
+
+                _wiredAction.started -= _onStarted;
+                if (_onCanceled != null)
+                {
+                    _wiredAction.canceled -= _onCanceled;
+                }
+
+                _wiredAction.Disable();
+                _wiredAction = null;
+            }
+
+            public void Dispose()
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
+                Unwire();
+                if (_owner != null)
+                {
+                    _owner.RemoveAbilityBinding(this);
+                }
+            }
         }
     }
 }

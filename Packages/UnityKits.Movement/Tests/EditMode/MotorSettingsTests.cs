@@ -31,15 +31,81 @@ namespace UnityKits.Movement.Tests
             Assert.That(settings.Locomotion.AirFriction, Is.EqualTo(0f).Within(0.0001f));
 
             Assert.That(settings.Jump, Is.Not.Null);
-            Assert.That(settings.Jump.JumpImpulse, Is.EqualTo(6.5f).Within(0.0001f));
+            Assert.That(settings.Jump.Impulse, Is.EqualTo(6.5f).Within(0.0001f));
             Assert.That(settings.Jump.MaxJumps, Is.EqualTo(2));
-            Assert.That(settings.Jump.JumpReleaseVelocityScale, Is.EqualTo(0.5f).Within(0.0001f));
+            Assert.That(settings.Jump.ReleaseVelocityScale, Is.EqualTo(0.5f).Within(0.0001f));
             Assert.That(settings.Jump.CoyoteTime, Is.EqualTo(0f).Within(0.0001f));
-            Assert.That(settings.Jump.JumpBufferTime, Is.EqualTo(0f).Within(0.0001f));
+            Assert.That(settings.Jump.BufferTime, Is.EqualTo(0f).Within(0.0001f));
 
             Assert.That(settings.Crouch, Is.Not.Null);
-            Assert.That(settings.Crouch.CrouchHeight, Is.EqualTo(1.25f).Within(0.0001f));
-            Assert.That(settings.Crouch.CrouchSpeed, Is.EqualTo(3f).Within(0.0001f));
+            Assert.That(settings.Crouch.Enabled, Is.True);
+            Assert.That(settings.Crouch.Height, Is.EqualTo(1.25f).Within(0.0001f));
+            Assert.That(settings.Crouch.MaxSpeed, Is.EqualTo(3f).Within(0.0001f));
+        }
+
+        [Test]
+        public void Setters_ClampInvalidValues()
+        {
+            var settings = new MotorSettings();
+
+            settings.Radius = 0f;
+            Assert.That(settings.Radius, Is.GreaterThan(0f));
+
+            settings.Radius = 1.5f;
+            Assert.That(settings.Height, Is.GreaterThanOrEqualTo(settings.Radius * 2f));
+
+            settings.Height = 0.1f;
+            Assert.That(settings.Height, Is.EqualTo(settings.Radius * 2f).Within(0.0001f));
+
+            settings.Mass = -5f;
+            Assert.That(settings.Mass, Is.GreaterThan(0f));
+
+            settings.SlopeLimitDegrees = 120f;
+            Assert.That(settings.SlopeLimitDegrees, Is.EqualTo(90f));
+            settings.SlopeLimitDegrees = -10f;
+            Assert.That(settings.SlopeLimitDegrees, Is.EqualTo(0f));
+
+            settings.Gravity = 5f;
+            Assert.That(settings.Gravity, Is.EqualTo(0f));
+
+            settings.MaxFallSpeed = -10f;
+            Assert.That(settings.MaxFallSpeed, Is.EqualTo(0f));
+
+            settings.Locomotion.AirControl = 2f;
+            Assert.That(settings.Locomotion.AirControl, Is.EqualTo(1f));
+            settings.Locomotion.MaxSpeed = float.NaN;
+            Assert.That(float.IsNaN(settings.Locomotion.MaxSpeed), Is.False);
+
+            settings.Jump.MaxJumps = -3;
+            Assert.That(settings.Jump.MaxJumps, Is.EqualTo(0));
+            settings.Jump.ReleaseVelocityScale = 3f;
+            Assert.That(settings.Jump.ReleaseVelocityScale, Is.EqualTo(1f));
+
+            settings.Crouch.Height = 0.1f;
+            settings.Validate();
+            Assert.That(settings.Crouch.Height, Is.EqualTo(settings.Radius * 2f).Within(0.0001f));
+        }
+
+        [Test]
+        public void SlopeLimitOverride_ClampsToZeroNinety()
+        {
+            var obj = new GameObject("SlopeOverrideTest");
+            try
+            {
+                var over = obj.AddComponent<SlopeLimitOverride>();
+                over.SlopeLimitDegrees = 120f;
+                Assert.That(over.SlopeLimitDegrees, Is.EqualTo(90f));
+
+                over.SlopeLimitDegrees = -15f;
+                Assert.That(over.SlopeLimitDegrees, Is.EqualTo(0f));
+
+                over.SlopeLimitDegrees = float.NaN;
+                Assert.That(over.SlopeLimitDegrees, Is.EqualTo(50f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(obj);
+            }
         }
     }
 }

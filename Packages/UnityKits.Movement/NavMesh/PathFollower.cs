@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace UnityKits.Movement.NavMesh
@@ -5,7 +6,7 @@ namespace UnityKits.Movement.NavMesh
     // 距離はすべて平面で測る。角はメッシュ表面の高さにありモーターの位置はカプセル中心で上にあるため、高さの差を距離に混ぜると到達判定がずれる
     internal sealed class PathFollower
     {
-        private Vector3[] _corners = new Vector3[0];
+        private Vector3[] _corners = Array.Empty<Vector3>();
         private int _index;
 
         public bool HasPath => _index < _corners.Length;
@@ -16,13 +17,13 @@ namespace UnityKits.Movement.NavMesh
 
         public void SetPath(Vector3[] corners)
         {
-            _corners = corners ?? new Vector3[0];
+            _corners = corners ?? Array.Empty<Vector3>();
             _index = 0;
         }
 
         public void Clear()
         {
-            _corners = new Vector3[0];
+            _corners = Array.Empty<Vector3>();
             _index = 0;
         }
 

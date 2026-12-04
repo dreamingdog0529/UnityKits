@@ -4,6 +4,7 @@ using Box3D.Hybrid;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityKits.Movement.Physics;
 using Box3DWorld = Box3D.Hybrid.Box3DWorld;
 
 namespace UnityKits.Movement.Box3D.Tests
@@ -15,6 +16,7 @@ namespace UnityKits.Movement.Box3D.Tests
         [TearDown]
         public void TearDown()
         {
+            MovementBackends.DefaultId = MovementBackends.PhysX;
             foreach (var obj in _created)
             {
                 Object.DestroyImmediate(obj);
@@ -37,11 +39,29 @@ namespace UnityKits.Movement.Box3D.Tests
         }
 
         [Test]
-        public void Selection_Box3DDeclared_UsesBox3DBackend()
+        public void Selection_Box3DDeclared_UsesBox3DBackendWithoutPhysXComponents()
         {
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
 
             Assert.That(motor.Backend, Is.TypeOf<Box3DMovementBackend>());
+            Assert.That(motor.GetComponent<Rigidbody>(), Is.Null);
+            Assert.That(motor.GetComponent<CapsuleCollider>(), Is.Null);
+        }
+
+        [Test]
+        public void Selection_UseAsDefault_UsesBox3DBackend()
+        {
+            _ = Box3DWorld.Instance;
+            Box3DBackend.UseAsDefault();
+            var obj = new GameObject("Motor");
+            _created.Add(obj);
+            obj.transform.position = new Vector3(0f, 1f, 0f);
+            var motor = obj.AddComponent<CharacterMotor>();
+
+            Assert.That(MovementBackends.DefaultId, Is.EqualTo(Box3DBackend.Id));
+            Assert.That(motor.Backend, Is.TypeOf<Box3DMovementBackend>());
+            Assert.That(obj.GetComponent<Rigidbody>(), Is.Null);
+            Assert.That(obj.GetComponent<CapsuleCollider>(), Is.Null);
         }
 
         [Test]
@@ -53,7 +73,7 @@ namespace UnityKits.Movement.Box3D.Tests
             obj.transform.position = new Vector3(0f, 1f, 0f);
             var motor = obj.AddComponent<CharacterMotor>();
 
-            Assert.That(motor.Settings.Backend, Is.EqualTo(MovementBackendKind.PhysX));
+            Assert.That(motor.BackendId, Is.EqualTo(string.Empty));
             Assert.That(motor.Backend, Is.TypeOf<PhysXMovementBackend>());
         }
 
@@ -64,12 +84,13 @@ namespace UnityKits.Movement.Box3D.Tests
             var backend = (Box3DMovementBackend)motor.Backend;
 
             var ids = new ShapeId[8];
-            var count = Box3DWorld.Instance.World.OverlapShape(motor.transform.position, new float3[] { float3.zero }, 0.1f, backend.CreateFilter(motor.Settings), ids);
+            var filter = new MovementQueryFilter(motor.Settings.CollisionLayers);
+            var count = Box3DWorld.Instance.World.OverlapShape(motor.transform.position, new float3[] { float3.zero }, 0.1f, backend.CreateFilter(filter), ids);
 
             var motorSurfaces = 0;
             for (var i = 0; i < count; i++)
             {
-                if (backend.ResolveSurface(ids[i]).OtherMotor == motor)
+                if (backend.ResolveSurface(ids[i]).Motor == motor)
                 {
                     motorSurfaces++;
                 }
@@ -80,7 +101,7 @@ namespace UnityKits.Movement.Box3D.Tests
         }
 
         [Test]
-        public void SurfaceResolution_PairedColliderAndSlopeOverride()
+        public void SurfaceResolution_PairedGameObjectAndSlopeOverride()
         {
             var motor = CreateMotor(new Vector3(0f, 5f, 0f));
             var backend = (Box3DMovementBackend)motor.Backend;
@@ -90,12 +111,13 @@ namespace UnityKits.Movement.Box3D.Tests
             over.SlopeLimitDegrees = 65f;
 
             var ids = new ShapeId[8];
-            var count = Box3DWorld.Instance.World.OverlapShape(new Vector3(0f, 0f, 0f), new float3[] { float3.zero }, 0.1f, backend.CreateFilter(motor.Settings), ids);
+            var filter = new MovementQueryFilter(motor.Settings.CollisionLayers);
+            var count = Box3DWorld.Instance.World.OverlapShape(new Vector3(0f, 0f, 0f), new float3[] { float3.zero }, 0.1f, backend.CreateFilter(filter), ids);
 
             Assert.That(count, Is.GreaterThanOrEqualTo(1));
             var surface = backend.ResolveSurface(ids[0]);
-            Assert.That(surface.Collider, Is.SameAs(box.GetComponent<BoxCollider>()));
-            Assert.That(surface.GetSlopeLimitDegrees(motor.Settings), Is.EqualTo(65f));
+            Assert.That(surface.GameObject, Is.SameAs(box));
+            Assert.That(surface.SlopeLimitOverrideDegrees, Is.EqualTo(65f));
         }
 
         [Test]
@@ -115,12 +137,13 @@ namespace UnityKits.Movement.Box3D.Tests
             over.SlopeLimitDegrees = 65f;
 
             var ids = new ShapeId[8];
-            var count = Box3DWorld.Instance.World.OverlapShape(new Vector3(0f, 0f, 0f), new float3[] { float3.zero }, 0.1f, backend.CreateFilter(motor.Settings), ids);
+            var filter = new MovementQueryFilter(motor.Settings.CollisionLayers);
+            var count = Box3DWorld.Instance.World.OverlapShape(new Vector3(0f, 0f, 0f), new float3[] { float3.zero }, 0.1f, backend.CreateFilter(filter), ids);
 
             Assert.That(count, Is.GreaterThanOrEqualTo(1));
             var surface = backend.ResolveSurface(ids[0]);
-            Assert.That(surface.Collider, Is.Null);
-            Assert.That(surface.GetSlopeLimitDegrees(motor.Settings), Is.EqualTo(65f));
+            Assert.That(surface.GameObject, Is.SameAs(obj));
+            Assert.That(surface.SlopeLimitOverrideDegrees, Is.EqualTo(65f));
         }
     }
 }

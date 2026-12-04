@@ -3,18 +3,23 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityKits.Movement.Physics;
 
 namespace UnityKits.Movement.Tests
 {
     public sealed class GroundProbeTests
     {
         private MotorSettings _settings;
+        private GroundProbe _probe;
+        private PhysXMovementBackend _backend;
         private readonly List<GameObject> _created = new List<GameObject>();
 
         [SetUp]
         public void SetUp()
         {
             _settings = new MotorSettings();
+            _probe = new GroundProbe();
+            _backend = new PhysXMovementBackend(default);
         }
 
         private GameObject CreateFloor(Vector3 position, Vector3 size, float zRotationDegrees = 0f)
@@ -30,6 +35,8 @@ namespace UnityKits.Movement.Tests
         [TearDown]
         public void TearDown()
         {
+            _backend?.Dispose();
+            _backend = null;
             foreach (var obj in _created)
             {
                 Object.Destroy(obj);
@@ -40,7 +47,7 @@ namespace UnityKits.Movement.Tests
 
         private GroundInfo ProbeAt(Vector3 capsuleCenter)
         {
-            return GroundProbe.Probe(capsuleCenter, _settings.Radius, _settings.Height, 0.3f, _settings);
+            return _probe.Probe(_backend, capsuleCenter, _settings.Radius, _settings.Height, 0.3f, _settings);
         }
 
         [UnityTest]
@@ -153,7 +160,7 @@ namespace UnityKits.Movement.Tests
             var info = ProbeAt(new Vector3(0f, 1f, 0f));
 
             Assert.That(info.Found, Is.True);
-            Assert.That(info.Collider, Is.SameAs(floor.GetComponent<BoxCollider>()));
+            Assert.That(info.GameObject, Is.SameAs(floor));
             Assert.That(info.Normal.y, Is.GreaterThan(0.99f));
             Assert.That(info.Point.y, Is.EqualTo(0f).Within(0.05f));
             Assert.That(info.IsWalkable, Is.True);
@@ -172,7 +179,7 @@ namespace UnityKits.Movement.Tests
             Assert.That(info.IsWalkable, Is.True);
             Assert.That(info.SlopeDegrees, Is.EqualTo(0f).Within(1f));
             Assert.That(info.Point.y, Is.EqualTo(0f).Within(0.05f));
-            Assert.That(info.Collider, Is.SameAs(floor.GetComponent<BoxCollider>()));
+            Assert.That(info.GameObject, Is.SameAs(floor));
         }
     }
 }

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using UnityEngine;
 
 namespace UnityKits.Movement
 {
@@ -10,6 +9,7 @@ namespace UnityKits.Movement
 
         private MovementAbility[] _snapshot = Array.Empty<MovementAbility>();
         private bool _snapshotDirty = true;
+        private int _version;
 
         public IReadOnlyList<MovementAbility> Abilities => _abilities;
 
@@ -24,6 +24,7 @@ namespace UnityKits.Movement
 
             _abilities.Add(ability);
             _snapshotDirty = true;
+            _version++;
             return true;
         }
 
@@ -35,6 +36,7 @@ namespace UnityKits.Movement
             }
 
             _snapshotDirty = true;
+            _version++;
             return true;
         }
 
@@ -46,9 +48,10 @@ namespace UnityKits.Movement
         public T Get<T>()
             where T : MovementAbility
         {
-            for (var i = 0; i < _abilities.Count; i++)
+            var abilities = Snapshot();
+            for (var i = 0; i < abilities.Length; i++)
             {
-                if (_abilities[i] is T match)
+                if (abilities[i] is T match)
                 {
                     return match;
                 }
@@ -62,7 +65,7 @@ namespace UnityKits.Movement
         {
             if (_snapshotDirty)
             {
-                _snapshot = _abilities.ToArray();
+                _snapshot = _abilities.Count == 0 ? Array.Empty<MovementAbility>() : _abilities.ToArray();
                 _snapshotDirty = false;
             }
 
@@ -71,56 +74,72 @@ namespace UnityKits.Movement
 
         public MovementAbility ResolveVelocityOwner()
         {
-            MovementAbility owner = null;
-            for (var i = 0; i < _abilities.Count; i++)
+            if (_abilities.Count == 0)
             {
-                var ability = _abilities[i];
-                if (!ability.IsEnabled || !ability.VelocityOwnership.ClaimsOwnership)
+                return null;
+            }
+
+            var abilities = Snapshot();
+            MovementAbility owner = null;
+            var ownerPriority = int.MinValue;
+            for (var i = 0; i < abilities.Length; i++)
+            {
+                var ability = abilities[i];
+                if (!ability.IsEnabled)
                 {
                     continue;
                 }
 
-                if (owner == null || ability.VelocityOwnership.Outranks(owner.VelocityOwnership))
+                var priority = ability.VelocityPriority;
+                if (!priority.HasValue)
+                {
+                    continue;
+                }
+
+                if (owner == null || priority.Value > ownerPriority)
                 {
                     owner = ability;
+                    ownerPriority = priority.Value;
                 }
             }
 
             return owner;
         }
 
-        public void InvokeStepStart(in AbilityFrame frame)
+        public void InvokeBeforeStep(in AbilityContext context)
         {
-            for (var i = 0; i < _abilities.Count; i++)
+            if (_abilities.Count == 0)
             {
-                var ability = _abilities[i];
-                if (ability.IsEnabled)
+                return;
+            }
+
+            var version = _version;
+            var snapshot = Snapshot();
+            for (var i = 0; i < snapshot.Length; i++)
+            {
+                var ability = snapshot[i];
+                if (ability.IsEnabled && (version == _version || Contains(ability)))
                 {
-                    ability.OnStepStart(in frame);
+                    ability.OnBeforeStep(in context);
                 }
             }
         }
 
-        public void AccumulateDisplacement(in AbilityFrame frame, ref Vector3 displacement)
+        public void InvokeAfterStep(in AbilityContext context)
         {
-            for (var i = 0; i < _abilities.Count; i++)
+            if (_abilities.Count == 0)
             {
-                var ability = _abilities[i];
-                if (ability.IsEnabled)
-                {
-                    ability.AccumulateDisplacement(in frame, ref displacement);
-                }
+                return;
             }
-        }
 
-        public void InvokeStepEnd(in AbilityFrame frame)
-        {
-            for (var i = 0; i < _abilities.Count; i++)
+            var version = _version;
+            var snapshot = Snapshot();
+            for (var i = 0; i < snapshot.Length; i++)
             {
-                var ability = _abilities[i];
-                if (ability.IsEnabled)
+                var ability = snapshot[i];
+                if (ability.IsEnabled && (version == _version || Contains(ability)))
                 {
-                    ability.OnStepEnd(in frame);
+                    ability.OnAfterStep(in context);
                 }
             }
         }
@@ -128,38 +147,38 @@ namespace UnityKits.Movement
         // テレポートの知らせは有効かどうかに関わらず全アビリティへ届ける。無効の間に残った予約を再有効化したときに発火させないため
         public void InvokeTeleported()
         {
+            if (_abilities.Count == 0)
+            {
+                return;
+            }
+
+            var version = _version;
             var snapshot = Snapshot();
             for (var i = 0; i < snapshot.Length; i++)
             {
                 var ability = snapshot[i];
-                if (Contains(ability))
+                if (version == _version || Contains(ability))
                 {
                     ability.OnTeleported();
                 }
             }
         }
 
-        public void InvokeImpulseDeparture()
+        public void NotifyGroundedChanged(bool isGrounded)
         {
+            if (_abilities.Count == 0)
+            {
+                return;
+            }
+
+            var version = _version;
             var snapshot = Snapshot();
             for (var i = 0; i < snapshot.Length; i++)
             {
                 var ability = snapshot[i];
-                if (Contains(ability) && ability.IsEnabled)
+                if (ability.IsEnabled && (version == _version || Contains(ability)))
                 {
-                    ability.OnImpulseDeparture();
-                }
-            }
-        }
-
-        public void NotifyGroundedChanged(bool grounded)
-        {
-            for (var i = 0; i < _abilities.Count; i++)
-            {
-                var ability = _abilities[i];
-                if (ability.IsEnabled)
-                {
-                    ability.OnGroundedChanged(grounded);
+                    ability.OnGroundedChanged(isGrounded);
                 }
             }
         }

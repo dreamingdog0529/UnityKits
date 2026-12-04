@@ -60,7 +60,7 @@ namespace UnityKits.Movement.Tests
             for (var i = 0; i < 200 && !landed; i++)
             {
                 yield return new WaitForFixedUpdate();
-                landed = motor.IsGrounded.CurrentValue;
+                landed = motor.IsGrounded;
             }
 
             yield return WaitSteps(20);
@@ -83,37 +83,29 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(10);
             subscription.Dispose();
 
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
             Assert.That(count, Is.EqualTo(0));
         }
 
         [UnityTest]
-        public IEnumerator WasGrounded_ReflectsPreviousStep()
+        public IEnumerator GroundedChanged_EmitsTransitions()
         {
             CreateBox(new Vector3(-2.5f, -0.5f, 0f), new Vector3(5f, 1f, 20f));
             var motor = CreateMotor(new Vector3(-1f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
+
+            var transitions = new List<bool>();
+            using var subscription = motor.GroundedChanged.Subscribe(v => transitions.Add(v));
 
             motor.Move(Vector2.right);
-            var sawFirstAirborne = false;
-            var sawSecondAirborne = false;
-            for (var i = 0; i < 100 && !sawSecondAirborne; i++)
+            for (var i = 0; i < 100 && motor.IsGrounded; i++)
             {
                 yield return new WaitForFixedUpdate();
-                if (!motor.IsGrounded.CurrentValue && !sawFirstAirborne)
-                {
-                    sawFirstAirborne = true;
-                    Assert.That(motor.WasGrounded.CurrentValue, Is.True);
-                }
-                else if (!motor.IsGrounded.CurrentValue)
-                {
-                    sawSecondAirborne = true;
-                    Assert.That(motor.WasGrounded.CurrentValue, Is.False);
-                }
             }
 
-            Assert.That(sawSecondAirborne, Is.True);
+            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(transitions, Is.EqualTo(new[] { false }));
         }
 
         [UnityTest]
@@ -134,14 +126,14 @@ namespace UnityKits.Movement.Tests
             var floor = CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 3f, 0f));
 
-            for (var i = 0; i < 200 && !motor.IsGrounded.CurrentValue; i++)
+            for (var i = 0; i < 200 && !motor.IsGrounded; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
-            Assert.That(motor.Ground.CurrentValue.Found, Is.True);
-            Assert.That(motor.Ground.CurrentValue.Collider, Is.EqualTo(floor.GetComponent<BoxCollider>()));
+            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.Ground.Found, Is.True);
+            Assert.That(motor.Ground.GameObject, Is.SameAs(floor));
         }
     }
 }

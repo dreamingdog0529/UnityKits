@@ -46,7 +46,7 @@ namespace UnityKits.Movement.Box3D.Tests
             var wasActive = obj.activeSelf;
             obj.SetActive(false);
             var motor = obj.AddComponent<CharacterMotor>();
-            motor.Settings.Backend = MovementBackendKind.Box3D;
+            motor.BackendId = Box3DBackend.Id;
             if (wasActive)
             {
                 obj.SetActive(true);
