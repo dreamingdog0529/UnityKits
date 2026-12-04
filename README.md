@@ -49,9 +49,9 @@ UI操作のシミュレーションとリプレイを担うパッケージ
 
 ### UnityKits.LitMotion
 
-LitMotionのトゥイーンへ前回の置き換えを加えるパッケージ
+LitMotion 向け拡張を担うパッケージ
 
-[UnityKits.LitMotionのREADME](Packages/LitMotion.ReplacePrevious/README.md)
+[UnityKits.LitMotionのREADME](Packages/UnityKits.LitMotion/README.md)
 
 ### Logging
 
