@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Sessions;
+using UnityKits.PlayerData.Unity;
 
 namespace UnityKits.PlayerData.Editor.Tests
 {

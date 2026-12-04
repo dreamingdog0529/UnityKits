@@ -7,6 +7,7 @@ using NUnit.Framework;
 using UnityEditor.UIElements;
 using UnityEngine.UIElements;
 using UnityKits.PlayerData.Persistence;
+using UnityKits.PlayerData.Unity;
 
 namespace UnityKits.PlayerData.Editor.Tests
 {
