@@ -29,6 +29,27 @@ dotnet add package UnityKits.Foundation
 - `UnityKits.Foundation.Progress.CompositeProgress` — 複数の子進捗を重み付き平均で 1 つの `IProgress<float>` へ合成する
 - `UnityKits.Foundation.Threading.ReusableCancellationTokenSource` — キャンセル後に世代を差し替えて再利用できる `CancellationTokenSource` ラッパー
 
+## 型の関係
+
+```mermaid
+classDiagram
+    class CompositeProgress {
+        +CurrentValue float
+        +CreateChild(weight) IProgress~float~
+    }
+    class ReusableCancellationTokenSource {
+        +Token CancellationToken
+        +CancelAndReset() CancellationToken
+    }
+    class IProgress~float~
+    class CancellationTokenSource
+    CompositeProgress --> IProgress~float~ : 合成先
+    CompositeProgress ..> IProgress~float~ : 子進捗
+    ReusableCancellationTokenSource ..> CancellationTokenSource : 世代の差し替え
+```
+
+`CompositeProgress` は合成先の `IProgress<float>` へ子の報告を重み付きで合成し、`ReusableCancellationTokenSource` は内部の `CancellationTokenSource` を世代として差し替える。
+
 ## 使い方
 
 ### CompositeProgress
