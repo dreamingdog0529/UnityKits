@@ -98,9 +98,9 @@ namespace UnityKits.PlayerData.Unity.Demo
 
         void Update()
         {
-            if (_autoMutate && Time.time >= _nextAutoMutateAt)
+            if (_autoMutate && UnityEngine.Time.time >= _nextAutoMutateAt)
             {
-                _nextAutoMutateAt = Time.time + 2f;
+                _nextAutoMutateAt = UnityEngine.Time.time + 2f;
                 _session?.DemoProfile.Update(p => p.WithLevel(p.Level + 1));
             }
         }
