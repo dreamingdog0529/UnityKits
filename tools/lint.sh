@@ -80,6 +80,9 @@ for f in "${all_paths[@]}"; do
     Packages/UnityKits.Time/*)
       mark Time/Time.slnx
       ;;
+    Packages/UnityKits.PlayerData/*)
+      mark PlayerData/PlayerData.slnx
+      ;;
     Packages/*) ;;
     SignalRouter/*) mark SignalRouter/SignalRouter.slnx ;;
     PlayerData/*) mark PlayerData/PlayerData.slnx ;;

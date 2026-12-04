@@ -1,4 +1,3 @@
-#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -6,7 +5,7 @@ using MemoryPack;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 
-namespace UnityKits.PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Editor
 {
     public static class MemoryPackJsonConverter
     {

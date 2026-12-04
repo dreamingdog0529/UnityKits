@@ -1,8 +1,7 @@
-#nullable enable
 using System;
 using System.Collections.Generic;
 
-namespace UnityKits.PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Editor
 {
     public enum SaveTreeNodeKind
     {

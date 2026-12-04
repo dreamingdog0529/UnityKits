@@ -6,7 +6,7 @@ using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 
-namespace UnityKits.PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Editor
 {
     // NuGetForUnity が復元したアナライザー DLL を Unity がマネージドプラグインとして扱い参照検証に失敗するため、この fixer がプラグインの参照検証を無効にする
     internal sealed class RoslynAnalyzerImportFixer : AssetPostprocessor

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace UnityKits.PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Editor
 {
     public static class ViewerStatusVisuals
     {

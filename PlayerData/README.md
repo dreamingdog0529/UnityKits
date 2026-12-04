@@ -13,24 +13,38 @@
 .NET では NuGet で入れる。
 
 ```bash
-dotnet add package UnityKits.PlayerData.Core
+dotnet add package UnityKits.PlayerData
 ```
 
-変更通知はコアの中で R3 の Observable に一本化されている。橋渡し用の別パッケージは無い。
+R3 の Observable として購読する場合は、追加で R3 アダプタパッケージを入れる。
 
-Unity では NuGetForUnity などで Core を先に入れてから、UPM パッケージを足す。
+```bash
+dotnet add package UnityKits.PlayerData.R3
+```
+
+コアの変更通知は標準の C# イベントで提供され、R3 への依存を持たない。
+
+Unity では NuGetForUnity などで `UnityKits.PlayerData` を先に入れてから、UPM パッケージを足す。
 
 ```json
 "com.dreamingdog0529.playerdata": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.PlayerData"
 ```
 
-Unity 側のパッケージは Newtonsoft Json の UPM パッケージに依存する。導入実例の M4U と harasu では、Core のバージョンはリポジトリで 0.7.0 に統一されている。VContainer 向けの登録拡張は、VContainer のパッケージがあるプロジェクトでのみ有効になる。
+Unity 側のパッケージは Newtonsoft Json の UPM パッケージに依存する。R3 向け拡張と VContainer 向け登録拡張はそれぞれ存在検知で有効化されるアダプタアセンブリとして同梱されており、対象パッケージを導入したプロジェクトでのみ有効になる。
 
-コアは NuGet から参照する。バージョンは 0.7.0 で、ローカルのフィードから配布している。
+コアは NuGet から参照する。バージョンは 0.8.0 で、ローカルのフィードから配布している。
 
-DLL の再発行は、.NET 側の語彙や公開 API を変える変更と常に対にする。同じ変更の中でバージョンを上げ、task publish-unity で UnityKits.PlayerData.Core の DLL をローカルフィードへ再発行し、新規の消費プロジェクトでコンパイルできることを確認する。語彙を変えた場合は、この文書の移行ノートへ旧名と新名の対応を同じ変更で追記する。
+DLL の再発行は、.NET 側の語彙や公開 API を変える変更と常に対にする。同じ変更の中でバージョンを上げ、task publish-unity で `UnityKits.PlayerData` と `UnityKits.PlayerData.R3` をローカルフィードへ再発行し、新規の消費プロジェクトでコンパイルできることを確認する。語彙を変えた場合は、この文書の移行ノートへ旧名と新名の対応を同じ変更で追記する。
 
 ## 移行ノート
+
+### 0.8.0
+
+命名規則統一と依存ポリシー整理に伴う破壊的変更を行った。移行期間中は旧 `UnityKits.PlayerData.Core` パッケージをローカルフィードに残置している。
+
+- NuGet パッケージ ID を `UnityKits.PlayerData.Core` から `UnityKits.PlayerData` へ変更し、R3 購読拡張を独立パッケージ `UnityKits.PlayerData.R3` および Unity 側アダプタアセンブリ `UnityKits.PlayerData.R3` へ分離した
+- コアから R3 依存を外し、`IDoc<T>.Changed`、`IBag<TKey, T>.Changed`、`ISaveSession.DirtyChanged`、`ISaveSession.Loaded`、`ISaveSession.Committed` を標準 C# イベントへ変更した。R3 で購読する場合は `AsObservable`、`AsChangeObservable`、`DirtyChangedAsObservable`、`LoadedAsObservable`、`CommittedAsObservable` を使用する
+- Unity 側アセンブリと名前空間を `UnityKits.PlayerData.Unity.Editor` から `UnityKits.PlayerData.Editor` へ、`UnityKits.PlayerData.Unity.VContainer` から `UnityKits.PlayerData.VContainer` へ改名した
 
 ### 0.7.0
 
@@ -47,8 +61,8 @@ DLL の再発行は、.NET 側の語彙や公開 API を変える変更と常に
 名前空間は UnityKits.PlayerData.Documents、UnityKits.PlayerData.Sessions、UnityKits.PlayerData.Persistence など、関心ごとに分かれている。
 
 - ISaveSession — セッションの公開表面。読み込み、コミット、検証、移行を担う。実装は宣言から生成されるセッションクラスで、基底の SaveSession は直接は作れない
-- IDoc<T> — 単一値のドキュメント。Value の読み取りと、Update と Replace による書き換えを行い、変更は Changed の Observable で流れる
-- IBag<TKey, T> — キー付きコレクションのドキュメント。Upsert や Remove などを行い、変更は Changed の Observable で流れる。一覧は IBag 自体の foreach で列挙でき、列挙は開始時点の値の写しを回すため列挙中の書き込みで壊れない
+- IDoc<T> — 単一値のドキュメント。Value の読み取りと、Update と Replace による書き換えを行い、変更は Changed イベントで通知する
+- IBag<TKey, T> — キー付きコレクションのドキュメント。Upsert や Remove などを行い、変更は Changed イベントで通知する。一覧は IBag 自体の foreach で列挙でき、列挙は開始時点の値の写しを回すため列挙中の書き込みで壊れない
 - DocChange と BagChange — 変更の通知。置き換え前の値と現在の値を持ち、BagChange はキーと変更の種別も持つ
 - ISaveBackend — 保存先の受け口。SaveBundle の読み書きだけを持つ
 - DirectorySaveBackend — フォルダへ保存する標準の実装。世代管理つき
@@ -57,11 +71,11 @@ DLL の再発行は、.NET 側の語彙や公開 API を変える変更と常に
 - ISaveMigration — 形式の版を上げる移行
 - ISaveValidator と IValidatable — コミット前の検証
 
-Unity 側の名前空間は UnityKits.PlayerData.Unity。
+Unity 側の名前空間は UnityKits.PlayerData.Unity と UnityKits.PlayerData.VContainer。
 
 - UnitySaveBackend — Application.persistentDataPath の下に保存先を作る ISaveBackend
 - PlayerDataAutoSave — 一定間隔とポーズ時と終了時にコミットする MonoBehaviour
-- RegisterPlayerDataSession — VContainer への登録拡張。保存先とセッションを登録し、起動時に読み込む入口まで用意する
+- RegisterPlayerDataSession — UnityKits.PlayerData.VContainer の VContainer 登録拡張。保存先とセッションを登録し、起動時に読み込む入口まで用意する
 
 ## 使い方
 

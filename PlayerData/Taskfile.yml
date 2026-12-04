@@ -34,10 +34,10 @@ tasks:
   build:
     desc: Build the project
     cmds:
-      # Integration tests consume the packed PlayerData.Core nupkg from the local
-      # feed (../.local-feed, see nuget.config), so pack Core before the solution.
+      # Integration tests consume the packed UnityKits.PlayerData nupkg from the local
+      # feed (../.local-feed, see nuget.config), so pack it before the solution.
       - mkdir -p ../.local-feed
-      - dotnet build src/PlayerData.Core/PlayerData.Core.csproj -c Release
+      - dotnet build src/UnityKits.PlayerData/UnityKits.PlayerData.csproj -c Release
       - dotnet build PlayerData.slnx -c Release
 
   test:
@@ -66,4 +66,5 @@ tasks:
     desc: Rebuild the Unity DLL set and republish it to the local feed
     cmds:
       - mkdir -p ../.local-feed
-      - dotnet pack ./src/PlayerData.Core/PlayerData.Core.csproj -c Release
+      - dotnet build ./src/UnityKits.PlayerData/UnityKits.PlayerData.csproj -c Release
+      - dotnet build ./src/UnityKits.PlayerData.R3/UnityKits.PlayerData.R3.csproj -c Release

@@ -1,4 +1,4 @@
-﻿namespace UnityKits.PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Editor
 {
     internal static class PlayerDataEditorMenu
     {

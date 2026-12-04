@@ -1,13 +1,14 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/PlayerData.Core/PlayerData.Core.csproj" />
-    <Project Path="src/PlayerData.SourceGenerator/PlayerData.SourceGenerator.csproj" />
+    <Project Path="src/UnityKits.PlayerData/UnityKits.PlayerData.csproj" />
+    <Project Path="src/UnityKits.PlayerData.R3/UnityKits.PlayerData.R3.csproj" />
+    <Project Path="src/UnityKits.PlayerData.SourceGenerator/UnityKits.PlayerData.SourceGenerator.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/PlayerData.Core.Tests/PlayerData.Core.Tests.csproj" />
-    <Project Path="tests/PlayerData.R3.Tests/PlayerData.R3.Tests.csproj" />
-    <Project Path="tests/PlayerData.SourceGenerator.IntegrationTests/PlayerData.SourceGenerator.IntegrationTests.csproj" />
-    <Project Path="tests/PlayerData.SourceGenerator.Tests/PlayerData.SourceGenerator.Tests.csproj" />
+    <Project Path="tests/UnityKits.PlayerData.Tests/UnityKits.PlayerData.Tests.csproj" />
+    <Project Path="tests/UnityKits.PlayerData.R3.Tests/UnityKits.PlayerData.R3.Tests.csproj" />
+    <Project Path="tests/UnityKits.PlayerData.SourceGenerator.IntegrationTests/UnityKits.PlayerData.SourceGenerator.IntegrationTests.csproj" />
+    <Project Path="tests/UnityKits.PlayerData.SourceGenerator.Tests/UnityKits.PlayerData.SourceGenerator.Tests.csproj" />
   </Folder>
   <Folder Name="/sandbox/">
     <Project Path="sandbox/PlayerData.Benchmarks/PlayerData.Benchmarks.csproj" />

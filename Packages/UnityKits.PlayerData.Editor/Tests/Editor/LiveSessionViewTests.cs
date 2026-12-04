@@ -6,13 +6,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using R3;
 using UnityKits.PlayerData.Documents;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Sessions;
 using UnityKits.PlayerData.Validation;
 
-namespace UnityKits.PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Editor.Tests
 {
     public sealed class LiveSessionViewTests
     {
@@ -84,7 +83,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
         public void ApplyJson_ValidJson_ReplacesValueAndFiresChanged()
         {
             DocChange<SampleStats>? observed = null;
-            _session.Stats.Changed.Subscribe(change => observed = change);
+            _session.Stats.Changed += change => observed = change;
 
             bool applied = _view.ApplyJson("Stats", "{ \"Hp\": 42 }", out string? error);
 
@@ -122,7 +121,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
         public void AddEntryJson_NewEntity_UpsertsAndFiresChanged()
         {
             BagChange<string, SampleItem>? observed = null;
-            _session.Items.Changed.Subscribe(change => observed = change);
+            _session.Items.Changed += change => observed = change;
 
             bool added = _view.AddEntryJson("Items", "{ \"ItemId\": \"potion\", \"Count\": 3 }", out string? error);
 
@@ -137,7 +136,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
         {
             _session.Items.Upsert(new SampleItem { ItemId = "potion", Count = 3 });
             BagChange<string, SampleItem>? observed = null;
-            _session.Items.Changed.Subscribe(change => observed = change);
+            _session.Items.Changed += change => observed = change;
 
             bool applied = _view.ApplyEntryJson("Items", "potion", "{ \"ItemId\": \"potion\", \"Count\": 5 }", out string? error);
 
@@ -166,7 +165,7 @@ namespace UnityKits.PlayerData.Unity.Editor.Tests
         {
             _session.Items.Upsert(new SampleItem { ItemId = "potion", Count = 3 });
             BagChange<string, SampleItem>? observed = null;
-            _session.Items.Changed.Subscribe(change => observed = change);
+            _session.Items.Changed += change => observed = change;
 
             bool removed = _view.RemoveEntry("Items", "potion");
 

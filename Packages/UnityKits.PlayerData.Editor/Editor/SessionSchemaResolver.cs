@@ -1,4 +1,3 @@
-#nullable enable
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -9,7 +8,7 @@ using UnityKits.PlayerData.Documents;
 using UnityKits.PlayerData.Schema;
 using UnityKits.PlayerData.Sessions;
 
-namespace UnityKits.PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Editor
 {
     public sealed class DocumentDescriptor
     {

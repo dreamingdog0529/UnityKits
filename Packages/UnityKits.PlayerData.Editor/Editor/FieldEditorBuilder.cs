@@ -1,4 +1,3 @@
-#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -11,7 +10,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using UnityKits.PlayerData.Schema;
 
-namespace UnityKits.PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Editor
 {
     public enum FieldEditorKind
     {

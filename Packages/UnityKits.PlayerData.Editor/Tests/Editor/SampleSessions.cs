@@ -1,7 +1,7 @@
 using MemoryPack;
 using UnityKits.PlayerData.Schema;
 
-namespace UnityKits.PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Editor.Tests
 {
     [MemoryPackable(GenerateType.VersionTolerant)]
     public partial class SampleItem

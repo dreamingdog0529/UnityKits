@@ -1,15 +1,13 @@
-#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
 using MemoryPack;
-using R3;
 using UnityKits.PlayerData.Documents;
 using UnityKits.PlayerData.Schema;
 using UnityKits.PlayerData.Sessions;
 
-namespace UnityKits.PlayerData.Unity.Editor
+namespace UnityKits.PlayerData.Editor
 {
     public sealed class LiveDocumentDescriptor
     {
@@ -35,7 +33,8 @@ namespace UnityKits.PlayerData.Unity.Editor
         private readonly ISaveSession _session;
         private readonly List<LiveDocumentDescriptor> _documents = new List<LiveDocumentDescriptor>();
         private readonly Dictionary<string, Handle> _handles = new Dictionary<string, Handle>(StringComparer.Ordinal);
-        private readonly CompositeDisposable _sessionSubscriptions = new CompositeDisposable();
+        private readonly Action _onSessionEvent;
+        private readonly Action<bool> _onDirtyChanged;
         private int _changeFlag;
         private bool _disposed;
 
@@ -73,9 +72,11 @@ namespace UnityKits.PlayerData.Unity.Editor
                 _handles.Add(property.Name, handle);
             }
 
-            _session.Loaded.Subscribe(_ => SetChangeFlag()).AddTo(_sessionSubscriptions);
-            _session.Committed.Subscribe(_ => SetChangeFlag()).AddTo(_sessionSubscriptions);
-            _session.DirtyChanged.Subscribe(_ => SetChangeFlag()).AddTo(_sessionSubscriptions);
+            _onSessionEvent = SetChangeFlag;
+            _onDirtyChanged = OnDirtyChanged;
+            _session.Loaded += _onSessionEvent;
+            _session.Committed += _onSessionEvent;
+            _session.DirtyChanged += _onDirtyChanged;
         }
 
         public IReadOnlyList<LiveDocumentDescriptor> Documents => _documents;
@@ -161,10 +162,14 @@ namespace UnityKits.PlayerData.Unity.Editor
                 return;
             _disposed = true;
 
-            _sessionSubscriptions.Dispose();
+            _session.Loaded -= _onSessionEvent;
+            _session.Committed -= _onSessionEvent;
+            _session.DirtyChanged -= _onDirtyChanged;
             foreach (KeyValuePair<string, Handle> pair in _handles)
                 pair.Value.Dispose();
         }
+
+        private void OnDirtyChanged(bool isDirty) => SetChangeFlag();
 
         private void SetChangeFlag() => Interlocked.Exchange(ref _changeFlag, 1);
 
@@ -214,13 +219,14 @@ namespace UnityKits.PlayerData.Unity.Editor
         {
             private readonly IDoc<T> _doc;
             private readonly Action _notify;
-            private readonly IDisposable _subscription;
+            private readonly Action<DocChange<T>> _onChanged;
 
             public SingleHandle(IDoc<T> doc, Action notify)
             {
                 _doc = doc;
                 _notify = notify;
-                _subscription = _doc.Changed.Subscribe(OnChanged);
+                _onChanged = OnChanged;
+                _doc.Changed += _onChanged;
             }
 
             public override string GetJson() => MemoryPackJsonConverter.ToJson(_doc.Value, typeof(T));
@@ -247,7 +253,7 @@ namespace UnityKits.PlayerData.Unity.Editor
                 _doc.Replace(value);
             }
 
-            public override void Dispose() => _subscription.Dispose();
+            public override void Dispose() => _doc.Changed -= _onChanged;
 
             private void OnChanged(DocChange<T> change) => _notify();
         }
@@ -258,13 +264,14 @@ namespace UnityKits.PlayerData.Unity.Editor
         {
             private readonly IBag<TKey, T> _bag;
             private readonly Action _notify;
-            private readonly IDisposable _subscription;
+            private readonly Action<BagChange<TKey, T>> _onChanged;
 
             public CollectionHandle(IBag<TKey, T> bag, Action notify)
             {
                 _bag = bag;
                 _notify = notify;
-                _subscription = _bag.Changed.Subscribe(OnChanged);
+                _onChanged = OnChanged;
+                _bag.Changed += _onChanged;
             }
 
             public override string GetJson() => MemoryPackJsonConverter.ToJson(CopySnapshot(), typeof(Dictionary<TKey, T>));
@@ -329,7 +336,7 @@ namespace UnityKits.PlayerData.Unity.Editor
 
             public override bool RemoveEntry(object key) => _bag.Remove((TKey)key);
 
-            public override void Dispose() => _subscription.Dispose();
+            public override void Dispose() => _bag.Changed -= _onChanged;
 
             private Dictionary<TKey, T> CopySnapshot()
             {

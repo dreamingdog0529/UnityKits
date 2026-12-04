@@ -7,7 +7,7 @@ using NUnit.Framework;
 using UnityKits.PlayerData.Documents;
 using UnityKits.PlayerData.Schema;
 
-namespace UnityKits.PlayerData.Unity.Editor.Tests
+namespace UnityKits.PlayerData.Editor.Tests
 {
     public sealed class SessionSchemaResolverTests
     {

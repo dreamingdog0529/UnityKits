@@ -1,5 +1,4 @@
 using System;
-using R3;
 using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
 using UnityKits.PlayerData.Documents;
@@ -32,13 +31,13 @@ public class SaveSessionMutationBenchmarks : IAsyncDisposable
     public void GlobalSetup()
     {
         _session = new BenchmarkSaveSession(new InMemorySaveBackend());
-        _session.DirtyChanged.Subscribe(static _ => { });
+        _session.DirtyChanged += static _ => { };
         _profile = _session.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
         _items = _session.AddCollection<string, InventoryItem>("items", i => i.ItemId);
         _items.Upsert(new InventoryItem("item0", 0));
 
         _suppressedSession = new BenchmarkSaveSession(new InMemorySaveBackend());
-        _suppressedSession.DirtyChanged.Subscribe(static _ => { });
+        _suppressedSession.DirtyChanged += static _ => { };
         _suppressedProfile = _suppressedSession.AddDocument("profile", () => new PlayerProfile(1, "Hero", 0));
         _suppressedItems = _suppressedSession.AddCollection<string, InventoryItem>("items", i => i.ItemId);
         _suppressedItems.Upsert(new InventoryItem("item0", 0));
