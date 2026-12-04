@@ -1,132 +1,161 @@
-# Movement
+# UnityKits.Movement
 
-キャラクター移動を担うパッケージ
+バックエンド非依存のキネマティック・キャラクターモーターを提供する Unity パッケージ。バージョンは `0.5.0`。
 
 ## 概要
 
-カプセル型キャラクターの移動を扱う。地面や坂、段差、動く床との接触を処理し、キネマティックな Rigidbody を FixedUpdate で駆動する。走りやジャンプといった挙動はアビリティとして差し替えられる。
-
-## できること
-
-- 地面・坂・段差・動く床に対応するカプセル移動
-- ジャンプ、屈み、外力と打ち上げ、テレポート
-- 挙動を差し替えるアビリティの合成
-- 追随カメラと、NavMesh 上の移動
+カプセル型キャラクターの物理移動を `FixedUpdate` で駆動する。歩行・ジャンプ・しゃがみ・坂制限・段差昇降・動く床への追従・外力と押し出しをコアモーターへ統合し、ダッシュや水泳などのゲーム固有の速度オーバーライドを `MovementAbility` で拡張する。物理バックエンド契約は `UnityKits.Movement.Physics` として公開しており、既定の PhysX に加えて Box3D や独自バックエンドへ差し替えられる。
 
 ## 入れ方
 
-UPM で入れる。
+UPM で導入する。
 
 ```json
 "com.dreamingdog0529.movement": "https://github.com/dreamingdog0529/UnityKits.git?path=/Movement/Unity"
 ```
 
-依存は R3 1.3.1 のみ。Input System がある環境では入力アダプタが、Box3D のパッケージがある環境では Box3D アダプタが、AI モジュールがある環境では NavMesh ドライバが、それぞれ自動で有効になる。NavMesh ドライバを使う場合はプロジェクトへ AI モジュールを入れる。モジュールが無い環境ではドライバだけが無効になり、本体のコンパイルには影響しない。
+必須依存は R3 `1.3.1` のみ。任意アダプタは対応パッケージが導入された環境で自動的に有効になる。
 
-## 主な型
+### アセンブリ構成
 
-名前空間は、移動の本体が UnityKits.Movement、入力が UnityKits.Movement.Input、カメラが UnityKits.Movement.Camera、NavMesh が UnityKits.Movement.NavMesh、Box3D が UnityKits.Movement.Box3D。
+- `UnityKits.Movement` — コアモーターと物理バックエンド契約を提供するランタイムアセンブリ。名前空間は `UnityKits.Movement` と `UnityKits.Movement.Physics`
+- `UnityKits.Movement.Box3D` — `com.suvitruf.box3d` 導入時に有効になる任意アダプタ。名前空間は `UnityKits.Movement.Box3D`
+- `UnityKits.Movement.Input` — `com.unity.inputsystem` 導入時に有効になる任意アダプタ。R3 依存なし。名前空間は `UnityKits.Movement.Input`
+- `UnityKits.Movement.NavMesh` — `com.unity.modules.ai` 有効時に有効になる任意アダプタ。名前空間は `UnityKits.Movement.NavMesh`
 
-- CharacterMotor — 移動の本体。Move、Jump、StopJumping、Crouch、UnCrouch、AddForce、AddImpulse、Launch、SetVelocity、Teleport、SetPosition、ApplyRootMotion、IgnoreCollision、PauseGroundConstraint を持ち、状態は IsGrounded、WasGrounded、Ground、Velocity の読み取り専用プロパティと Landed で公開する
-- MotorSettings — モーターの設定。コンポーネント上にインラインで持ち、ScriptableObject ではない。Locomotion、Jump、Crouch の入れ子設定を持つ
-- MovementAbility — 挙動の単位。VelocityOwnership で速度の所有を宣言し、ComputeVelocity で速度を返し、ステップ前後のフックを受ける
-- LocomotionAbility / JumpAbility / CrouchAbility — 組み込みのアビリティ。Awake で自動登録される
-- GroundInfo / LandingInfo — 地面と着地の情報
-- SlopeLimitOverride — 坂の制限の上書き
-- RootMotionDriver — ルートモーションの駆動
-- MotorInput — 入力の受け口。固定の受け口に加えて、名前付きの追加アクションを MotorActionBinding で足せる
-- MotorActionBinding — 追加アクション1件の受け口。押下と離反を R3 で公開する
-- FollowCamera / FollowCameraInput — 追随カメラと、その入力
-- NavMeshDriver — NavMesh 上の移動
+## コア API
 
-## 使い方
+名前空間は `UnityKits.Movement`。
 
-### 動かす
+### 主な型
 
-ホストは CharacterMotor を持ち、入力を Move へ渡す。ReferenceFrame にカメラを渡すと、入力はカメラ基準になる。
+- `CharacterMotor` — キャラクター移動の本体コンポーネント。状態参照は `IsGrounded`、`IsCrouching`、`RemainingJumps`、`Velocity`、`Position`、`Rotation`、`Ground` の同期プロパティで公開し、離散イベントは R3 の `GroundedChanged`、`CrouchingChanged`、`RemainingJumpsChanged`、`Landed` で公開する
+- `MotorSettings` — キャラクターの体格・重力・坂制限・段差・質量・衝突レイヤーと、入れ子設定 `LocomotionSettings`、`JumpSettings`、`CrouchSettings` を保持するシリアライズ設定クラス。全プロパティでクランプ検証を行う
+- `MovementAbility` — ダッシュや水泳などのゲーム固有の速度オーバーライドを担う抽象基底。`VelocityPriority` で優先度を宣言し、`ComputeVelocity` で速度を返す
+- `AbilityContext` — アビリティの各フックへ渡される読み取り専用ステップ文脈
+- `GroundInfo` — 接地判定の結果を保持する値型。接触対象はバックエンド非依存の `GameObject` として公開する
+- `LandingInfo` — 着地時の落下速度と接地情報を保持する値型
+- `SlopeLimitOverride` — GameObject 単位で歩行可能な坂角度の上限を上書きするコンポーネント
+- `RootMotionDriver` — `Animator` のルートモーションを `CharacterMotor.ApplyRootMotion` へ橋渡しするコンポーネント
+
+### 基本の使い方
+
+`CharacterMotor` へ移動入力や操作を渡す。`ReferenceFrame` を設定すると `Move` はその基準フレームに沿った平面入力になり、`MoveWorld` は `ReferenceFrame` を無視してワールド空間の方向へ動く。
 
 ```csharp
-public sealed class MovementPlayerMovement
+public sealed class PlayerMovement
 {
     private readonly CharacterMotor _motor;
 
-    public bool IsGrounded => _motor.IsGrounded.CurrentValue;
+    public bool IsGrounded => _motor.IsGrounded;
 
-    public MovementPlayerMovement(CharacterMotor motor, Camera camera)
+    public PlayerMovement(CharacterMotor motor, Camera camera)
     {
         _motor = motor;
-
         if (camera != null)
         {
             _motor.ReferenceFrame = camera.transform;
         }
     }
 
-    public void Move(float horizontal, float vertical) => _motor.Move(new Vector2(horizontal, vertical));
+    public void Move(Vector2 input) => _motor.Move(input);
 
     public void Jump() => _motor.Jump();
 
     public void StopJumping() => _motor.StopJumping();
+
+    public void SetCrouching(bool crouch) => _motor.SetCrouching(crouch);
 }
 ```
 
-設定はモーターが動き出す前に Settings へ書き込む。
+設定はインスペクタまたは起動前に `Settings` から調整する。ジャンプの無効化は `Settings.Jump.MaxJumps = 0`、しゃがみの無効化は `Settings.Crouch.Enabled = false` で行える。
+
+### アビリティによる拡張
+
+`MovementAbility` を継承し、`VelocityPriority` から非 `null` の整数を返すと速度所有権を主張できる。最も大きい優先度を持つ有効なアビリティが速度を決定し、同値の場合は先に登録されたアビリティが優先される。全アビリティが `null` を返す間はコア移動が実行される。
 
 ```csharp
-motor.Settings.Jump.MaxJumps = 1;
-```
-
-### アビリティを足す
-
-速度を所有するアビリティは、VelocityOwnership で所有を宣言して ComputeVelocity で速度を返す。
-
-```csharp
-private sealed class ConstantVelocityAbility : MovementAbility
+public sealed class DashAbility : MovementAbility
 {
-    private readonly int _priority;
-    private readonly Vector3 _velocity;
+    public float Speed = 14f;
+    public float Duration = 0.2f;
 
-    public ConstantVelocityAbility(int priority, Vector3 velocity)
+    private bool _isDashing;
+    private float _remainingTime;
+    private Vector3 _direction;
+
+    public override int? VelocityPriority => _isDashing ? 10 : null;
+
+    public void Trigger(Vector3 direction)
     {
-        _priority = priority;
-        _velocity = velocity;
+        _direction = direction.normalized;
+        _remainingTime = Duration;
+        _isDashing = true;
     }
 
-    public override VelocityOwnership VelocityOwnership => VelocityOwnership.Claim(_priority);
+    public override Vector3 ComputeVelocity(in AbilityContext context) => _direction * Speed;
 
-    public override AbilityVelocity ComputeVelocity(in AbilityStep step)
+    public override void OnTeleported() => _isDashing = false;
+
+    public override void OnAfterStep(in AbilityContext context)
     {
-        return new AbilityVelocity(_velocity, false);
+        if (!_isDashing)
+        {
+            return;
+        }
+
+        _remainingTime -= context.DeltaTime;
+        if (_remainingTime <= 0f)
+        {
+            _isDashing = false;
+        }
     }
 }
 ```
 
-登録と解除は AddAbility と RemoveAbility で行い、GetAbility<T> で取り出す。
+登録・解除・取得は `AddAbility`、`RemoveAbility`、`GetAbility<T>`、`TryGetAbility<T>` を使う。
 
-### 追加アクション
+## 物理バックエンド
 
-MotorInput の固定の受け口は Move と Jump と Crouch で、ゲーム固有のアクションは追加アクションとして足す。Inspector で MotorActionBinding に名前とアクションを入れるか、実行時に AddExtraAction で登録する。押下と離反は Pressed と Released で届く。
+バックエンド契約は `UnityKits.Movement.Physics` 名前空間で公開している。
+
+### 主な型
+
+- `MovementBackends` — 文字列 ID ベースのバックエンドファクトリレジストリ。`PhysX` が標準登録され、`DefaultId` の初期値になる
+- `IMovementBackend` — キャスト・オーバーラップ・プレゼンス同期を担う物理バックエンド契約
+- `IMovementSurface` — 接触面の GameObject・他モーター・坂制限上書き・プラットフォーム姿勢・動的剛体操作を表す契約
+- `MovementBackendContext` — バックエンド生成時に渡されるモーター情報と衝突無視判定の文脈
+- `MovementQueryFilter` — 物理クエリのレイヤーフィルタ
+- `MovementHit` — キャストヒット 1 件の位置・法線・距離・サーフェス
+
+### バックエンドの切り替え
+
+- PhysX を使う場合は追加設定不要
+- Box3D を使う場合は `com.suvitruf.box3d` を導入し、起動時に `Box3DBackend.UseAsDefault()` を呼ぶか、個別の `CharacterMotor.BackendId` へ `Box3DBackend.Id` を指定する。ファクトリ登録は起動時に自動で行われる
+- 独自バックエンドを使う場合は `MovementBackends.Register` で登録するか、`CharacterMotor.SetBackend` で直接注入する
+- 要求された `BackendId` が未登録の場合、`Awake` で `InvalidOperationException` を送出する
+
+## 任意アダプタ
+
+### MotorInput
+
+名前空間は `UnityKits.Movement.Input`。`MoveAction`、`JumpAction`、`CrouchAction` を `CharacterMotor` へ接続する。カスタムアビリティの入力は `BindAbility<TAbility>` で `InputActionReference` を直接バインドする。
 
 ```csharp
-var dash = motorInput.FindExtraAction("Dash");
-dash.Pressed.Subscribe(_ => dashAbility.TryDash());
+_dashBinding = _motorInput.BindAbility<DashAbility>(_dashAction, dash => dash.Trigger(transform.forward));
 ```
 
-アビリティへ届ける場合は BindAbility を使う。対象のアビリティが登録されていないか無効な間は届かない。
+### NavMeshDriver
 
-```csharp
-motorInput.BindAbility<DashAbility>(dash, ability => ability.TryDash());
-```
-
-## バックエンド
-
-物理の判定のバックエンドは MotorSettings の Backend で選ぶ。既定は PhysX。Box3D を選んだモーターは Box3D アダプタが判定を担い、ワールドは必要に応じて自動で用意される。Box3D を選んだのにアダプタのアセンブリが読み込まれていない環境では、例外で失敗する。
+名前空間は `UnityKits.Movement.NavMesh`。`SetDestination` と `Stop` で NavMesh 経路に沿って `CharacterMotor.MoveWorld` を駆動する。ナビゲーション状態は `IsNavigating` と R3 の `NavigatingChanged` で参照できる。
 
 ## 振る舞い
 
-- 坂の制限を超える斜面は登れない。段差は 0.45 まで乗り越え、それを超えると塞がれる
-- ジャンプの回数の既定は MaxJumps の 2。地面を離れた直後の猶予と、着地前の先行入力が効く
-- 動く床の上では、床の平行移動とヨー回転と、その地点の速度を引き継ぐ
-- Teleport は Landed を出さない。Landed は着地ごとに1回だけ流れる
-- 速度の所有は VelocityOwnership で宣言する。None は所有を主張せず、Claim は優先度付きで主張し、Fallback は最も低い優先度で主張する。所有者は、有効で主張しているアビリティの中で優先度が最も高いものに決まり、同点では先に登録された方が取る。Locomotion は Fallback で宣言するため、他に主張するアビリティが無ければ常に Locomotion が取り、Jump と StopJumping は Locomotion が所有している間だけ効く
-- 無効なアビリティはフックを呼ばれない
+- 段差は `StepOffset` の既定値 0.45 まで乗り越える
+- ジャンプ回数の既定は `MaxJumps` の 2 で、コヨーテタイムと着地前の先行入力バッファを設定できる
+- 定常の `FixedUpdate` ではヒープアロケーションを行わない。R3 のイベント用 `Subject` は初回アクセス時に遅延生成される
+- `SetCrouching(false)` を天井の下で呼んだ場合、頭上の空間が空いた瞬間に自動で立ち姿勢へ戻る
+- `AddForce` は `ForceMode` の全 4 モードに対応する
+- `SetVelocity` で上向き速度を与えると上昇離地として扱われ、水平方向の強制離地が必要な場合は `ForceUnground` を併用する
+- `Teleport` は速度・外力・ジャンプ予約・プラットフォーム追跡をクリアし、全アビリティへ `OnTeleported` を通知し、`Landed` を発火せずに地面を再プローブする
+- Box3D バックエンドを使用する場合、モーターの GameObject へ PhysX の `Rigidbody` や `CapsuleCollider` は付与されない
