@@ -9,10 +9,10 @@ using UnityEditor.AddressableAssets.Settings.GroupSchemas;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityKits.SceneScope;
-using UnityKits.SceneScope.TestFixtures;
+using UnityKits.Navigation;
+using UnityKits.Navigation.TestFixtures;
 
-namespace UnityKits.SceneScope.Sandbox
+namespace UnityKits.Navigation.Sandbox
 {
     public static class SceneNavigationTestSetup
     {
@@ -24,7 +24,7 @@ namespace UnityKits.SceneScope.Sandbox
 
         const string AddressableTestGroupName = "SceneNavigatorTests";
 
-        [MenuItem("UnityKits.SceneScope/Setup/Create PlayMode Test Scenes")]
+        [MenuItem("UnityKits.Navigation/Setup/Create PlayMode Test Scenes")]
         public static void CreateTestScenes()
         {
             ThrowIfExists(_testSceneAPath);
@@ -49,12 +49,12 @@ namespace UnityKits.SceneScope.Sandbox
             RegisterAddressableTestScene(TestSceneAddressablePath);
 
             AssetDatabase.SaveAssets();
-            UnityEngine.Debug.Log("[UnityKits.SceneScope] Created TestSceneA.unity / TestSceneB.unity / TestSceneAddressable.unity / Duplicate/TestSceneA.unity. " + "Added A/B to Build Settings, and registered the Addressable scene in group " + $"'{AddressableTestGroupName}' under address '{TestSceneNames.AddressableSceneAddress}'.");
+            UnityEngine.Debug.Log("[UnityKits.Navigation] Created TestSceneA.unity / TestSceneB.unity / TestSceneAddressable.unity / Duplicate/TestSceneA.unity. " + "Added A/B to Build Settings, and registered the Addressable scene in group " + $"'{AddressableTestGroupName}' under address '{TestSceneNames.AddressableSceneAddress}'.");
         }
 
         const string SampleScenePath = "Assets/Scenes/SampleScene.unity";
 
-        [MenuItem("UnityKits.SceneScope/Setup/Add Test Scope To Sample Scene")]
+        [MenuItem("UnityKits.Navigation/Setup/Add Test Scope To Sample Scene")]
         public static void SetupSampleScene()
         {
             var scene = EditorSceneManager.OpenScene(SampleScenePath, OpenSceneMode.Single);
@@ -62,7 +62,7 @@ namespace UnityKits.SceneScope.Sandbox
             {
                 if (root.GetComponentInChildren<TestLifetimeScope>(true) != null)
                 {
-                    UnityEngine.Debug.Log("[UnityKits.SceneScope] SampleScene already has a TestLifetimeScope; nothing to do.");
+                    UnityEngine.Debug.Log("[UnityKits.Navigation] SampleScene already has a TestLifetimeScope; nothing to do.");
                     return;
                 }
             }
@@ -76,7 +76,7 @@ namespace UnityKits.SceneScope.Sandbox
                 throw new InvalidOperationException("Failed to save the sample scene.");
             }
 
-            UnityEngine.Debug.Log("[UnityKits.SceneScope] Added a TestLifetimeScope to SampleScene.");
+            UnityEngine.Debug.Log("[UnityKits.Navigation] Added a TestLifetimeScope to SampleScene.");
         }
 
         static void CreateTestScene(string path)

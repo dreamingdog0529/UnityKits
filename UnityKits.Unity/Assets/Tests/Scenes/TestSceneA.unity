@@ -147,7 +147,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3fdf1a986e47f814e9c2cfcd20f5bae0, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: SceneScope.Unity.TestFixtures::SceneScope.TestLifetimeScope
+  m_EditorClassIdentifier: UnityKits.Navigation.Unity.TestFixtures::UnityKits.Navigation.TestLifetimeScope
   parentReference:
     TypeName: 
   autoRun: 1

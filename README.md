@@ -9,7 +9,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 | UnityKits.Movement | バックエンド非依存のキネマティック・キャラクターモーターを担うパッケージ | [README](Movement/README.md) |
 | UnityKits.SignalRouter | UI操作のシミュレーションとリプレイを担うパッケージ | [README](SignalRouter/README.md) |
 | UnityKits.SaveData | プレイヤーのセーブデータを担うパッケージ | [README](SaveData/README.md) |
-| UnityKits.SceneScope | シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ | [README](SceneScope/README.md) |
+| UnityKits.Navigation | シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ | [README](Navigation/README.md) |
 | UnityKits.MasterSerializer | マスタデータの管理を担うパッケージ | [README](MasterSerializer/README.md) |
 | UnityKits.Debug | デバッグ情報の登録と取得を担うパッケージ | [README](Debug/README.md) |
 | UnityKits.LitMotionExtensions | LitMotion 向け拡張を担うパッケージ | [README](LitMotionExtensions/README.md) |
@@ -38,7 +38,7 @@ Unity 側のテストと動作確認は、リポジトリ直下の `UnityKits.Un
 ライブラリを1つだけテストしたいときは、Test Runner でそのライブラリのテストアセンブリを選ぶか、コマンドラインで名前を指定する。
 
 ```bash
-Unity -batchmode -nographics -projectPath UnityKits.Unity -runTests -testPlatform EditMode -testFilter "UnityKits.SceneScope" -testResults test-results.xml
+Unity -batchmode -nographics -projectPath UnityKits.Unity -runTests -testPlatform EditMode -testFilter "UnityKits.Navigation" -testResults test-results.xml
 ```
 
 ### プレイヤービルドの確認
