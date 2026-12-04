@@ -8,7 +8,7 @@
     "com.dreamingdog0529.debug": "file:../../Packages/Debug.Unity",
     "com.dreamingdog0529.foundation": "file:../../Packages/Foundation",
     "com.dreamingdog0529.input": "file:../../Packages/UnityKits.Input",
-    "com.dreamingdog0529.litmotion-replace-previous": "file:../../Packages/LitMotion.ReplacePrevious",
+    "com.dreamingdog0529.litmotion": "file:../../Packages/UnityKits.LitMotion",
     "com.dreamingdog0529.logging": "file:../../Packages/Logging",
     "com.dreamingdog0529.mastersheet": "file:../../Packages/MasterSheet.Unity",
     "com.dreamingdog0529.movement": "file:../../Packages/UnityKits.Movement",
@@ -75,6 +75,6 @@
     "com.dreamingdog0529.input",
     "com.dreamingdog0529.mastersheet",
     "com.dreamingdog0529.refinedugui",
-    "com.dreamingdog0529.litmotion-replace-previous"
+    "com.dreamingdog0529.litmotion"
   ]
 }
