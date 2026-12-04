@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.Time.R3</AssemblyName>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <PropertyGroup>
+    <PackageId>UnityKits.Time.R3</PackageId>
+    <Version>0.1.0</Version>
+    <Description>UnityKits.Time 向けの R3 購読アダプタ。</Description>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="R3" Version="1.3.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\UnityKits.Time\UnityKits.Time.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\Packages\UnityKits.Time\Runtime\R3\TimeChannelObservables.cs" Link="TimeChannelObservables.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Time\Runtime\R3\TimeR3Extensions.cs" Link="TimeR3Extensions.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,41 @@
+{
+  "name": "UnityKits.Time.Unity.Tests.EditMode",
+  "rootNamespace": "UnityKits.Time.Unity.Tests.EditMode",
+  "references": [
+    "UnityKits.Time",
+    "UnityKits.Time.Unity",
+    "UnityKits.Time.R3",
+    "UnityKits.Time.VContainer",
+    "R3.Unity",
+    "VContainer",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "R3.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.cysharp.r3",
+      "expression": "",
+      "define": "UNITYKITS_TIME_R3"
+    },
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_TIME_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}
