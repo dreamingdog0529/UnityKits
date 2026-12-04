@@ -1,0 +1,27 @@
+{
+    "name": "UnityKits.MasterSerializer.Editor",
+    "rootNamespace": "UnityKits.MasterSerializer.Editor",
+    "references": [
+        "UnityKits.MasterSerializer.Unity",
+        "UniTask",
+        "Unity.Addressables",
+        "Unity.Addressables.Editor",
+        "Unity.ResourceManager"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "MasterMemory.dll",
+        "UnityKits.MasterSerializer.dll",
+        "UnityKits.MasterSerializer.Csv.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

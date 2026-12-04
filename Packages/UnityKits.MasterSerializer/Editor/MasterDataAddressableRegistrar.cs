@@ -4,7 +4,7 @@ using UnityEditor;
 using UnityEditor.AddressableAssets;
 using UnityEditor.AddressableAssets.Settings.GroupSchemas;
 
-namespace MasterSerializer.Unity.Editor
+namespace UnityKits.MasterSerializer.Editor
 {
     internal static class MasterDataAddressableRegistrar
     {

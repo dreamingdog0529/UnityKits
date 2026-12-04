@@ -7,7 +7,7 @@ using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
 
-namespace MasterSerializer.Unity.Editor
+namespace UnityKits.MasterSerializer.Editor
 {
     internal sealed class MasterDataImportWindow : EditorWindow
     {

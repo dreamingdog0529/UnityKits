@@ -1,3 +1,3 @@
 using System.Runtime.CompilerServices;
 
-[assembly: InternalsVisibleTo("MasterSerializer.Unity.Editor.GoogleSheets")]
+[assembly: InternalsVisibleTo("UnityKits.MasterSerializer.Editor.GoogleSheets")]

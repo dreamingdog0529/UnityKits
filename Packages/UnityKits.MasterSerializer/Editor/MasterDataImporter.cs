@@ -5,12 +5,12 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using MasterSerializer.Csv;
-using MasterSerializer.Schema;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using UnityKits.MasterSerializer.Csv;
+using UnityKits.MasterSerializer.Schema;
 
-namespace MasterSerializer.Unity.Editor
+namespace UnityKits.MasterSerializer.Editor
 {
     public sealed class MasterDataImporter
     {

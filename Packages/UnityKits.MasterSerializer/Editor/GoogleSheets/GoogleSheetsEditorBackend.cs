@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using MasterSerializer.GoogleSheets;
 using UnityEditor;
+using UnityKits.MasterSerializer.GoogleSheets;
 
-namespace MasterSerializer.Unity.Editor.GoogleSheets
+namespace UnityKits.MasterSerializer.Editor.GoogleSheets
 {
     internal sealed class GoogleSheetsEditorBackend : IGoogleSheetsEditorBackend
     {

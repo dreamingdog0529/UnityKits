@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.MasterSerializer.GoogleSheets</AssemblyName>
+    <RootNamespace>UnityKits.MasterSerializer.GoogleSheets</RootNamespace>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <PackageId>UnityKits.MasterSerializer.GoogleSheets</PackageId>
+    <Description>Google Sheets and Drive table store and workspace adapter for MasterSerializer.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="PolySharp" Version="1.16.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Google.Apis.Sheets.v4" Version="1.75.0.4178" />
+    <PackageReference Include="Google.Apis.Drive.v3" Version="1.75.0.4192" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\UnityKits.MasterSerializer\UnityKits.MasterSerializer.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="UnityKits.MasterSerializer.GoogleSheets.Tests" />
+  </ItemGroup>
+</Project>

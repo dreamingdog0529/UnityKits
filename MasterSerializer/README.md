@@ -1,4 +1,4 @@
-# MasterSerializer
+# UnityKits.MasterSerializer
 
 マスタデータの管理を担うパッケージ
 
@@ -16,17 +16,17 @@ dotnet run --project MasterSerializer/samples/CsvQuickstart
 
 ## 入れ方
 
-NuGet は `MasterSerializer.Core` が必須で、使うストアに合わせて `MasterSerializer.Csv` や `MasterSerializer.GoogleSheets` を足す。`MasterSerializer.SourceGenerator` は `MasterSerializer.Core` に同梱されるため、個別に入れる必要はない。Unity 連携は UPM で入れる。NuGet の DLL が先、UPM は後。
+NuGet は `UnityKits.MasterSerializer` が必須で、使うストアに合わせて `UnityKits.MasterSerializer.Csv` や `UnityKits.MasterSerializer.GoogleSheets` を足す。`UnityKits.MasterSerializer.SourceGenerator` は `UnityKits.MasterSerializer` に同梱されるため、個別に入れる必要はない。Unity 連携は UPM で入れる。NuGet の DLL が先、UPM は後。
 
 ```json
 "com.dreamingdog0529.masterserializer": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.MasterSerializer"
 ```
 
-全パッケージのバージョンは 0.2.0 に揃えている。
+全パッケージのバージョンは 0.3.0 に揃えている。
 
 ## スキーマ定義
 
-テーブルはホスト側のレコードとして定義する。付けるのは MasterMemory の MemoryTable と PrimaryKey で、型は partial で宣言する。MessagePackObject は生成側が partial 宣言で補うため、利用側では書かない。列の意味と検証は `MasterSerializer` 名前空間の属性で足す。
+テーブルはホスト側のレコードとして定義する。付けるのは MasterMemory の MemoryTable と PrimaryKey で、型は partial で宣言する。MessagePackObject は生成側が partial 宣言で補うため、利用側では書かない。列の意味と検証は `UnityKits.MasterSerializer` 名前空間の属性で足す。
 
 ```csharp
 [MemoryTable("item_master")]
@@ -58,11 +58,11 @@ public sealed partial record ItemMaster
 
 ## 主な型
 
-名前空間は `MasterSerializer` と `MasterSerializer.Schema` を中心に、ストアごとに分かれる。
+名前空間は `UnityKits.MasterSerializer` と `UnityKits.MasterSerializer.Schema` を中心に、ストアごとに分かれる。
 
 - `IMasterTableStore` — ストアの受け口。`SyncTemplateAsync` と `ReadTableAsync` を持つ
 - `CsvTableStore` — CSV のストア。テーブルごとに `<TableName>.csv` の 1 ファイルを持つ
-- `GoogleSheetsTableStore` / `GoogleSheetsWorkspace` — Google Sheets と Drive のストアとワークスペース。`MasterSerializer.GoogleSheets` が担う
+- `GoogleSheetsTableStore` / `GoogleSheetsWorkspace` — Google Sheets と Drive のストアとワークスペース。`UnityKits.MasterSerializer.GoogleSheets` が担う
 - `MasterTableDefinition<TRow>` — スキーマと型付き行パーサを束ねる記述子
 - `MasterRegistry` / `MasterRegistry<TBuilder>` / `MasterRegistryBuilder<TBuilder>` — 名前空間ごとの取り込み対象テーブルの登録
 - `MasterSyncPipeline` — テンプレート同期・検証・ビルドを担う同期処理。入口は `SyncTemplatesAsync`、`ValidateAsync`、`BuildAsync` で、結果は `MasterBuildResult`
@@ -108,7 +108,7 @@ var database = new MemoryDatabase(binary.ToArray(), internString: true, formatte
 
 ### CLI で扱う
 
-CLI は `masterserializer` コマンドとして `MasterSerializer.Cli` から提供する。入力は `master-schema.json` マニフェストを正とする。
+CLI は `masterserializer` コマンドとして `UnityKits.MasterSerializer.Cli` から提供する。入力は `master-schema.json` マニフェストを正とする。
 
 ```bash
 masterserializer csv sync --schema master-schema.json --dir ./masters --mode append-missing

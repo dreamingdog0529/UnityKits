@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace MasterSerializer.Unity.Editor
+namespace UnityKits.MasterSerializer.Editor
 {
     internal interface IGoogleSheetsEditorBackend
     {

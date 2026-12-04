@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <AssemblyName>MasterSerializer.Samples.CsvQuickstart</AssemblyName>
+    <AssemblyName>UnityKits.MasterSerializer.Samples.CsvQuickstart</AssemblyName>
     <OutputType>Exe</OutputType>
     <TargetFramework>net9.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
-    <RootNamespace>MasterSerializer.Samples.CsvQuickstart</RootNamespace>
+    <RootNamespace>UnityKits.MasterSerializer.Samples.CsvQuickstart</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MasterMemory" Version="3.0.4" />
@@ -15,9 +15,9 @@
     <PackageReference Include="MessagePack" Version="3.1.10" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\MasterSerializer.Core\MasterSerializer.Core.csproj" />
-    <ProjectReference Include="..\..\src\MasterSerializer.Csv\MasterSerializer.Csv.csproj" />
+    <ProjectReference Include="..\..\src\UnityKits.MasterSerializer\UnityKits.MasterSerializer.csproj" />
+    <ProjectReference Include="..\..\src\UnityKits.MasterSerializer.Csv\UnityKits.MasterSerializer.Csv.csproj" />
     <!-- ProjectReference does not transitively flow OutputItemType=Analyzer; wire generator explicitly. -->
-    <ProjectReference Include="..\..\src\MasterSerializer.SourceGenerator\MasterSerializer.SourceGenerator.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+    <ProjectReference Include="..\..\src\UnityKits.MasterSerializer.SourceGenerator\UnityKits.MasterSerializer.SourceGenerator.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
   </ItemGroup>
 </Project>

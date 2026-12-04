@@ -1,7 +1,7 @@
 using MasterMemory;
-using MasterSerializer;
+using UnityKits.MasterSerializer;
 
-namespace MasterSerializer.Samples.CsvQuickstart;
+namespace UnityKits.MasterSerializer.Samples.CsvQuickstart;
 
 [MemoryTable("item_master")]
 public sealed partial record ItemMaster

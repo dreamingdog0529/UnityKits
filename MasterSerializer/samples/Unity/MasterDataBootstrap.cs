@@ -1,8 +1,8 @@
 using Cysharp.Threading.Tasks;
 using MasterMemory;
-using MasterSerializer.Unity;
 using MessagePack.Resolvers;
 using UnityEngine;
+using UnityKits.MasterSerializer.Unity;
 
 namespace YourGame.Master;
 

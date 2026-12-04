@@ -69,7 +69,7 @@ for f in "${all_paths[@]}"; do
     .editorconfig | Directory.Build.props | Directory.Build.targets | .config/* | .csharpierrc)
       mark SignalRouter/SignalRouter.slnx
       mark PlayerData/PlayerData.slnx
-      mark MasterSerializer/MasterSerializer.sln
+      mark MasterSerializer/MasterSerializer.slnx
       mark Foundation/Foundation.slnx
       mark Time/Time.slnx
       ;;
@@ -83,10 +83,13 @@ for f in "${all_paths[@]}"; do
     Packages/UnityKits.PlayerData/*)
       mark PlayerData/PlayerData.slnx
       ;;
+    Packages/UnityKits.MasterSerializer/*)
+      mark MasterSerializer/MasterSerializer.slnx
+      ;;
     Packages/*) ;;
     SignalRouter/*) mark SignalRouter/SignalRouter.slnx ;;
     PlayerData/*) mark PlayerData/PlayerData.slnx ;;
-    MasterSerializer/*) mark MasterSerializer/MasterSerializer.sln ;;
+    MasterSerializer/*) mark MasterSerializer/MasterSerializer.slnx ;;
     Foundation/*) mark Foundation/Foundation.slnx ;;
     Time/*) mark Time/Time.slnx ;;
   esac
@@ -112,7 +115,7 @@ lib_of() {
   case "$1" in
     SignalRouter/*) echo "SignalRouter/SignalRouter.slnx" ;;
     PlayerData/*) echo "PlayerData/PlayerData.slnx" ;;
-    MasterSerializer/*) echo "MasterSerializer/MasterSerializer.sln" ;;
+    MasterSerializer/*) echo "MasterSerializer/MasterSerializer.slnx" ;;
     Foundation/*) echo "Foundation/Foundation.slnx" ;;
     Time/*) echo "Time/Time.slnx" ;;
   esac
