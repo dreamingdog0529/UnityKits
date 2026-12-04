@@ -1,0 +1,27 @@
+{
+    "name": "UnityKits.Input.R3",
+    "rootNamespace": "UnityKits.Input.R3",
+    "references": [
+        "UnityKits.Input",
+        "R3.Unity"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "R3.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITYKITS_INPUT_R3"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.cysharp.r3",
+            "expression": "",
+            "define": "UNITYKITS_INPUT_R3"
+        }
+    ],
+    "noEngineReferences": false
+}
