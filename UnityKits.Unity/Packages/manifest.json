@@ -3,7 +3,7 @@
     "com.annulusgames.lit-motion": "https://github.com/annulusgames/LitMotion.git?path=src/LitMotion/Assets/LitMotion#v2.0.2",
     "com.cysharp.r3": "https://github.com/Cysharp/R3.git?path=src/R3.Unity/Assets/R3.Unity",
     "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask",
-    "com.dreamingdog0529.assets": "file:../../Assets/Unity",
+    "com.dreamingdog0529.assetloading": "file:../../AssetLoading/Unity",
     "com.dreamingdog0529.audio": "file:../../Audio/Unity",
     "com.dreamingdog0529.debug": "file:../../Debug/Unity",
     "com.dreamingdog0529.foundation": "file:../../Foundation/Unity",
@@ -64,7 +64,7 @@
     "com.unity.modules.xr": "1.0.0"
   },
   "testables": [
-    "com.dreamingdog0529.assets",
+    "com.dreamingdog0529.assetloading",
     "com.dreamingdog0529.debug",
     "com.dreamingdog0529.foundation",
     "com.dreamingdog0529.graphics",

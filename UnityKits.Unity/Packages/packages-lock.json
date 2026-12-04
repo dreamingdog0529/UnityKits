@@ -27,8 +27,8 @@
       "dependencies": {},
       "hash": "a77a1b4a89824fb6df293099de3060daf2a432c1"
     },
-    "com.dreamingdog0529.assets": {
-      "version": "file:../../Assets/Unity",
+    "com.dreamingdog0529.assetloading": {
+      "version": "file:../../AssetLoading/Unity",
       "depth": 0,
       "source": "local",
       "dependencies": {
