@@ -267,7 +267,7 @@ public sealed class EvidenceMaterialSufficiencyTests
         var evidence = coordinator.Terminals[0];
         Assert.That(evidence.PendingContinuations.Length, Is.Zero, "never partially honored");
         Assert.That(evidence.Continuations.Length, Is.Zero, "admissions agree with commitments");
-        Assert.That(fixture.TraceKinds(), Has.Some.Contains("ContinuationCommitmentFailed"));
+        Assert.That(fixture.TraceKinds(), Has.Some.Contains("PendingContinuationFailed"));
         Assert.That(coordinator.Admissions, Has.Count.EqualTo(1), "no child was admitted");
     }
 }

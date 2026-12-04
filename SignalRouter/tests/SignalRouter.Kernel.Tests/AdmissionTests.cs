@@ -4,6 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter.Tests;
 
