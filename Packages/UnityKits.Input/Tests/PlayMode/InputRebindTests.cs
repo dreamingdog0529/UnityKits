@@ -15,25 +15,30 @@ namespace UnityKits.Input.Tests
         private static readonly TimeSpan RebindTimeout = TimeSpan.FromSeconds(10);
 
         [UnityTest]
-        public IEnumerator Rebind_PressingNewKey_CompletesAndAppliesOverride() =>
+        public IEnumerator Rebind_PressingNewKey_CompletesAppliesOverrideAndFiresChanged() =>
             UniTask.ToCoroutine(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
                 var master = new TestInputMaster();
                 var store = new FakeStore();
-                using var service = new InputBindingService(master.Asset, store);
+                using var service = new InputService(master.Asset, store);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
+                var changedCount = 0;
+                service.Bindings.Changed += () => changedCount++;
 
-                var task = service.RebindAsync(jump, index, CancellationToken.None);
+                var task = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
+                Assert.That(service.Bindings.IsRebinding, Is.True);
                 Press(keyboard.fKey);
 
                 var result = await task.Timeout(RebindTimeout);
+                Assert.That(service.Bindings.IsRebinding, Is.False);
                 Assert.That(result, Is.InstanceOf<RebindResult.Completed>());
                 var completed = (RebindResult.Completed)result;
                 Assert.That(completed.Path, Is.EqualTo("<Keyboard>/f"));
                 Assert.That(jump.bindings[index].effectivePath, Is.EqualTo("<Keyboard>/f"));
                 Assert.That(store.Content, Is.Not.Null.And.Not.Empty);
+                Assert.That(changedCount, Is.EqualTo(1));
             });
 
         [UnityTest]
@@ -43,16 +48,20 @@ namespace UnityKits.Input.Tests
                 var keyboard = InputSystem.AddDevice<Keyboard>();
                 var master = new TestInputMaster();
                 var store = new FakeStore();
-                using var service = new InputBindingService(master.Asset, store);
+                using var service = new InputService(master.Asset, store);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
+                var changedCount = 0;
+                service.Bindings.Changed += () => changedCount++;
 
-                var task = service.RebindAsync(jump, index, CancellationToken.None);
+                var task = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
                 Press(keyboard.escapeKey);
 
                 var result = await task.Timeout(RebindTimeout);
+                Assert.That(service.Bindings.IsRebinding, Is.False);
                 Assert.That(result, Is.InstanceOf<RebindResult.Canceled>());
                 Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
+                Assert.That(changedCount, Is.EqualTo(0));
             });
 
         [UnityTest]
@@ -62,12 +71,12 @@ namespace UnityKits.Input.Tests
                 var keyboard = InputSystem.AddDevice<Keyboard>();
                 var master = new TestInputMaster();
                 var store = new FakeStore();
-                using var service = new InputBindingService(master.Asset, store);
+                using var service = new InputService(master.Asset, store);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
 
-                var task = service.RebindAsync(jump, index, CancellationToken.None);
-                Assert.Throws<InvalidOperationException>(() => service.RebindAsync(jump, index, CancellationToken.None));
+                var task = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
+                Assert.Throws<InvalidOperationException>(() => service.Bindings.RebindAsync(jump, index, CancellationToken.None));
 
                 Press(keyboard.escapeKey);
                 var result = await task.Timeout(RebindTimeout);
@@ -81,11 +90,13 @@ namespace UnityKits.Input.Tests
                 var keyboard = InputSystem.AddDevice<Keyboard>();
                 var master = new TestInputMaster();
                 var store = new FakeStore();
-                using var service = new InputBindingService(master.Asset, store);
+                using var service = new InputService(master.Asset, store);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
+                var changedCount = 0;
+                service.Bindings.Changed += () => changedCount++;
 
-                var task = service.RebindAsync(jump, index, CancellationToken.None);
+                var task = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
                 Press(keyboard.eKey);
 
                 var result = await task.Timeout(RebindTimeout);
@@ -94,6 +105,7 @@ namespace UnityKits.Input.Tests
                 Assert.That(conflicted.Conflict.Action.name, Is.EqualTo("Interact"));
                 Assert.That(conflicted.Conflict.Path, Is.EqualTo("<Keyboard>/e"));
                 Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
+                Assert.That(changedCount, Is.EqualTo(0));
             });
 
         [UnityTest]
@@ -103,11 +115,13 @@ namespace UnityKits.Input.Tests
                 var gamepad = InputSystem.AddDevice<Gamepad>();
                 var master = new TestInputMaster();
                 var store = new FakeStore();
-                using var service = new InputBindingService(master.Asset, store);
+                using var service = new InputService(master.Asset, store);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
+                var changedCount = 0;
+                service.Bindings.Changed += () => changedCount++;
 
-                var task = service.RebindAsync(jump, index, CancellationToken.None);
+                var task = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
                 Press(gamepad.buttonNorth);
 
                 var result = await task.Timeout(RebindTimeout);
@@ -116,6 +130,7 @@ namespace UnityKits.Input.Tests
                 Assert.That(mismatch.ControlPath, Is.EqualTo("<Gamepad>/buttonNorth"));
                 Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
                 Assert.That(store.Content, Is.Null);
+                Assert.That(changedCount, Is.EqualTo(0));
             });
 
         [UnityTest]
@@ -126,11 +141,11 @@ namespace UnityKits.Input.Tests
                 InputSystem.AddDevice<Gamepad>();
                 var master = new TestInputMaster();
                 var store = new FakeStore();
-                using var service = new InputBindingService(master.Asset, store);
+                using var service = new InputService(master.Asset, store);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpGamepadPath);
 
-                var task = service.RebindAsync(jump, index, CancellationToken.None);
+                var task = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
                 Press(keyboard.fKey);
 
                 var result = await task.Timeout(RebindTimeout);
@@ -149,11 +164,11 @@ namespace UnityKits.Input.Tests
                 InputSystem.AddDevice<Gamepad>();
                 var master = new TestInputMaster();
                 var store = new FakeStore();
-                using var service = new InputBindingService(master.Asset, store);
+                using var service = new InputService(master.Asset, store);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpGamepadPath);
 
-                var task = service.RebindAsync(jump, index, CancellationToken.None);
+                var task = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
                 Press(keyboard.escapeKey);
 
                 var result = await task.Timeout(RebindTimeout);
@@ -162,19 +177,24 @@ namespace UnityKits.Input.Tests
             });
 
         [UnityTest]
-        public IEnumerator Rebind_WhenCancellationTokenCanceled_ThrowsOperationCanceledExceptionAndCleansUp() =>
+        public IEnumerator Rebind_WhenCancellationTokenCanceled_ThrowsOperationCanceledExceptionAndRestoresMaps() =>
             UniTask.ToCoroutine(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
                 var master = new TestInputMaster();
                 var store = new FakeStore();
-                using var service = new InputBindingService(master.Asset, store);
+                using var service = new InputService(master.Asset, store);
+                service.SwitchMap(master.Player);
+                using var overlay = service.EnableOverlayMap(master.Overlay);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
-                jump.Enable();
 
                 using var cts = new CancellationTokenSource();
-                var task = service.RebindAsync(jump, index, cts.Token);
+                var task = service.Bindings.RebindAsync(jump, index, cts.Token);
+                Assert.That(service.IsSuppressed, Is.True);
+                Assert.That(((InputActionMap)master.Player).enabled, Is.False);
+                Assert.That(((InputActionMap)master.Overlay).enabled, Is.False);
+
                 cts.Cancel();
 
                 OperationCanceledException? caught = null;
@@ -189,15 +209,119 @@ namespace UnityKits.Input.Tests
 
                 Assert.That(caught, Is.Not.Null);
                 Assert.That(caught!.CancellationToken, Is.EqualTo(cts.Token));
-                Assert.That(jump.enabled, Is.True);
+                Assert.That(service.Bindings.IsRebinding, Is.False);
+                Assert.That(service.IsSuppressed, Is.False);
+                Assert.That(((InputActionMap)master.Player).enabled, Is.True);
+                Assert.That(((InputActionMap)master.Overlay).enabled, Is.True);
                 Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
                 Assert.That(store.Content, Is.Null);
 
-                var followUpTask = service.RebindAsync(jump, index, CancellationToken.None);
+                var followUpTask = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
                 Press(keyboard.fKey);
 
                 var followUpResult = await followUpTask.Timeout(RebindTimeout);
                 Assert.That(followUpResult, Is.EqualTo(new RebindResult.Completed("<Keyboard>/f")));
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_SuppressInputDefault_SuppressesAllMapsAndRestoresOnCompletionAndCancel() =>
+            UniTask.ToCoroutine(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                var master = new TestInputMaster();
+                using var service = new InputService(master.Asset, new FakeStore());
+                service.SwitchMap(master.Player);
+                using var overlay = service.EnableOverlayMap(master.Overlay);
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpKeyboardPath);
+
+                var completeTask = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
+                Assert.That(service.IsSuppressed, Is.True);
+                Assert.That(((InputActionMap)master.Player).enabled, Is.False);
+                Assert.That(((InputActionMap)master.Overlay).enabled, Is.False);
+                Press(keyboard.fKey);
+
+                var completed = await completeTask.Timeout(RebindTimeout);
+                Assert.That(completed, Is.InstanceOf<RebindResult.Completed>());
+                Assert.That(service.IsSuppressed, Is.False);
+                Assert.That(((InputActionMap)master.Player).enabled, Is.True);
+                Assert.That(((InputActionMap)master.Overlay).enabled, Is.True);
+
+                Release(keyboard.fKey);
+
+                var cancelTask = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
+                Assert.That(service.IsSuppressed, Is.True);
+                Assert.That(((InputActionMap)master.Player).enabled, Is.False);
+                Assert.That(((InputActionMap)master.Overlay).enabled, Is.False);
+                Press(keyboard.escapeKey);
+
+                var canceled = await cancelTask.Timeout(RebindTimeout);
+                Assert.That(canceled, Is.InstanceOf<RebindResult.Canceled>());
+                Assert.That(service.IsSuppressed, Is.False);
+                Assert.That(((InputActionMap)master.Player).enabled, Is.True);
+                Assert.That(((InputActionMap)master.Overlay).enabled, Is.True);
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_SuppressInputDefault_RestoresPriorMapsWhenConfigureOperationThrows() =>
+            UniTask.ToCoroutine(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                var master = new TestInputMaster();
+                using var service = new InputService(master.Asset, new FakeStore());
+                service.SwitchMap(master.Player);
+                using var overlay = service.EnableOverlayMap(master.Overlay);
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpKeyboardPath);
+
+                var options = new RebindOptions { ConfigureOperation = _ => throw new InvalidOperationException("boom") };
+
+                InvalidOperationException? caught = null;
+                try
+                {
+                    await service.Bindings.RebindAsync(jump, index, options, CancellationToken.None);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    caught = ex;
+                }
+
+                Assert.That(caught, Is.Not.Null);
+                Assert.That(service.Bindings.IsRebinding, Is.False);
+                Assert.That(service.IsSuppressed, Is.False);
+                Assert.That(((InputActionMap)master.Player).enabled, Is.True);
+                Assert.That(((InputActionMap)master.Overlay).enabled, Is.True);
+
+                var followUpTask = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
+                Press(keyboard.fKey);
+
+                var result = await followUpTask.Timeout(RebindTimeout);
+                Assert.That(result, Is.EqualTo(new RebindResult.Completed("<Keyboard>/f")));
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_SuppressInputFalse_DisablesOnlyTargetActionAndKeepsOtherMapsEnabled() =>
+            UniTask.ToCoroutine(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                var master = new TestInputMaster();
+                using var service = new InputService(master.Asset, new FakeStore());
+                service.SwitchMap(master.Player);
+                using var overlay = service.EnableOverlayMap(master.Overlay);
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpKeyboardPath);
+                var options = new RebindOptions { SuppressInput = false };
+
+                var task = service.Bindings.RebindAsync(jump, index, options, CancellationToken.None);
+                Assert.That(service.IsSuppressed, Is.False);
+                Assert.That(jump.enabled, Is.False);
+                Assert.That(((InputActionMap)master.Overlay).enabled, Is.True);
+                Press(keyboard.fKey);
+
+                var result = await task.Timeout(RebindTimeout);
+                Assert.That(result, Is.InstanceOf<RebindResult.Completed>());
+                Assert.That(jump.enabled, Is.True);
+                Assert.That(((InputActionMap)master.Overlay).enabled, Is.True);
             });
 
         [UnityTest]
@@ -206,37 +330,17 @@ namespace UnityKits.Input.Tests
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
                 var master = new TestInputMaster();
-                using var service = new InputBindingService(master.Asset, new FakeStore());
+                using var service = new InputService(master.Asset, new FakeStore());
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
                 Assert.That(jump.enabled, Is.False);
 
-                var task = service.RebindAsync(jump, index, CancellationToken.None);
+                var task = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
                 Press(keyboard.fKey);
 
                 var result = await task.Timeout(RebindTimeout);
                 Assert.That(result, Is.InstanceOf<RebindResult.Completed>());
                 Assert.That(jump.enabled, Is.False);
-            });
-
-        [UnityTest]
-        public IEnumerator Rebind_RestoresOriginalEnabledState() =>
-            UniTask.ToCoroutine(async () =>
-            {
-                var keyboard = InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
-                using var service = new InputBindingService(master.Asset, new FakeStore());
-                var jump = master.Player.Jump;
-                var index = FindBindingIndex(jump, JumpKeyboardPath);
-                jump.Enable();
-
-                var task = service.RebindAsync(jump, index, CancellationToken.None);
-                Assert.That(jump.enabled, Is.False);
-                Press(keyboard.fKey);
-
-                var result = await task.Timeout(RebindTimeout);
-                Assert.That(result, Is.InstanceOf<RebindResult.Completed>());
-                Assert.That(jump.enabled, Is.True);
             });
 
         [UnityTest]
@@ -246,12 +350,12 @@ namespace UnityKits.Input.Tests
                 InputSystem.AddDevice<Keyboard>();
                 var gamepad = InputSystem.AddDevice<Gamepad>();
                 var master = new TestInputMaster();
-                using var service = new InputBindingService(master.Asset, new FakeStore());
+                using var service = new InputService(master.Asset, new FakeStore());
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
                 var options = new RebindOptions { CancelControlPath = "<Gamepad>/start" };
 
-                var task = service.RebindAsync(jump, index, options, CancellationToken.None);
+                var task = service.Bindings.RebindAsync(jump, index, options, CancellationToken.None);
                 Press(gamepad.startButton);
 
                 var result = await task.Timeout(RebindTimeout);
@@ -266,12 +370,12 @@ namespace UnityKits.Input.Tests
                 var keyboard = InputSystem.AddDevice<Keyboard>();
                 InputSystem.AddDevice<Gamepad>();
                 var master = new TestInputMaster();
-                using var service = new InputBindingService(master.Asset, new FakeStore());
+                using var service = new InputService(master.Asset, new FakeStore());
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpGamepadPath);
                 var options = new RebindOptions { CancelControlPath = null };
 
-                var task = service.RebindAsync(jump, index, options, CancellationToken.None);
+                var task = service.Bindings.RebindAsync(jump, index, options, CancellationToken.None);
                 Press(keyboard.escapeKey);
 
                 var result = await task.Timeout(RebindTimeout);
@@ -285,7 +389,7 @@ namespace UnityKits.Input.Tests
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
                 var master = new TestInputMaster();
-                using var service = new InputBindingService(master.Asset, new FakeStore());
+                using var service = new InputService(master.Asset, new FakeStore());
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
                 var configured = false;
@@ -298,7 +402,7 @@ namespace UnityKits.Input.Tests
                     },
                 };
 
-                var task = service.RebindAsync(jump, index, options, CancellationToken.None);
+                var task = service.Bindings.RebindAsync(jump, index, options, CancellationToken.None);
                 Assert.That(configured, Is.True);
                 Press(keyboard.fKey);
 
@@ -307,17 +411,17 @@ namespace UnityKits.Input.Tests
             });
 
         [UnityTest]
-        public IEnumerator Dispose_WhileRebinding_CancelsInFlightOperationAndRestoresActionState() =>
+        public IEnumerator Dispose_WhileRebinding_CancelsInFlightOperationAndDisablesMaps() =>
             UniTask.ToCoroutine(async () =>
             {
                 InputSystem.AddDevice<Keyboard>();
                 var master = new TestInputMaster();
-                var service = new InputBindingService(master.Asset, new FakeStore());
+                var service = new InputService(master.Asset, new FakeStore());
+                service.SwitchMap(master.Player);
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
-                jump.Enable();
 
-                var task = service.RebindAsync(jump, index, CancellationToken.None);
+                var task = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
                 service.Dispose();
 
                 OperationCanceledException? caught = null;
@@ -331,7 +435,8 @@ namespace UnityKits.Input.Tests
                 }
 
                 Assert.That(caught, Is.Not.Null);
-                Assert.That(jump.enabled, Is.True);
+                Assert.That(service.Bindings.IsRebinding, Is.False);
+                Assert.That(((InputActionMap)master.Player).enabled, Is.False);
             });
 
         private static int FindBindingIndex(InputAction action, string path)
