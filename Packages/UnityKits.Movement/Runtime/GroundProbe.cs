@@ -1,61 +1,86 @@
-using System.Collections.Generic;
+using System;
 using UnityEngine;
+using UnityKits.Movement.Physics;
 
 namespace UnityKits.Movement
 {
-    public readonly struct GroundInfo
+    public readonly struct GroundInfo : IEquatable<GroundInfo>
     {
-        public bool Found { get; }
-        public Vector3 Point { get; }
-        public Vector3 Normal { get; }
-        public Collider Collider { get; }
-        public float SlopeDegrees { get; }
-        public bool IsWalkable { get; }
+        public GroundInfo(bool found, Vector3 point, Vector3 normal, GameObject gameObject, float slopeDegrees, bool isWalkable)
+            : this(found, point, normal, gameObject, slopeDegrees, isWalkable, null) { }
 
-        internal IMotorSurface Surface { get; }
-
-        internal GroundInfo(bool found, Vector3 point, Vector3 normal, Collider collider, float slopeDegrees, bool isWalkable, IMotorSurface surface = null)
+        internal GroundInfo(bool found, Vector3 point, Vector3 normal, GameObject gameObject, float slopeDegrees, bool isWalkable, IMovementSurface surface)
         {
             Found = found;
             Point = point;
             Normal = normal;
-            Collider = collider;
+            GameObject = gameObject;
             SlopeDegrees = slopeDegrees;
             IsWalkable = isWalkable;
             Surface = surface;
         }
 
+        public bool Found { get; }
+
+        public Vector3 Point { get; }
+
+        public Vector3 Normal { get; }
+
+        public GameObject GameObject { get; }
+
+        public float SlopeDegrees { get; }
+
+        public bool IsWalkable { get; }
+
+        internal IMovementSurface Surface { get; }
+
         public static GroundInfo None => new GroundInfo(false, Vector3.zero, Vector3.up, null, 0f, false);
+
+        public bool Equals(GroundInfo other)
+        {
+            return Found == other.Found && Point.Equals(other.Point) && Normal.Equals(other.Normal) && GameObject == other.GameObject && SlopeDegrees.Equals(other.SlopeDegrees) && IsWalkable == other.IsWalkable;
+        }
+
+        public override bool Equals(object obj)
+        {
+            return obj is GroundInfo other && Equals(other);
+        }
+
+        public override int GetHashCode()
+        {
+            var objectHash = GameObject != null ? GameObject.GetHashCode() : 0;
+            return HashCode.Combine(Found, Point, Normal, objectHash, SlopeDegrees, IsWalkable);
+        }
+
+        public static bool operator ==(GroundInfo left, GroundInfo right)
+        {
+            return left.Equals(right);
+        }
+
+        public static bool operator !=(GroundInfo left, GroundInfo right)
+        {
+            return !left.Equals(right);
+        }
     }
 
-    internal static class GroundProbe
+    internal sealed class GroundProbe
     {
         internal const float ProbeDistance = 0.3f;
 
         private const float Lift = 0.05f;
-
         private const float RadiusShrink = 0.01f;
-
         private const float InitialOverlapDistance = 0.0001f;
-
         private const float AboveFeetBaseMargin = 0.02f;
-
         private const int HitBufferSize = 8;
 
-        private static readonly MotorHit[] _hits = new MotorHit[HitBufferSize];
+        private readonly MovementHit[] _hits = new MovementHit[HitBufferSize];
 
-        private static readonly IMovementBackend _defaultBackend = new PhysXMovementBackend(null, new HashSet<Collider>());
-
-        public static GroundInfo Probe(Vector3 capsuleCenter, float radius, float height, float probeDistance, MotorSettings settings)
+        public GroundInfo Probe(IMovementBackend backend, Vector3 capsuleCenter, float radius, float height, float probeDistance, MotorSettings settings)
         {
-            return Probe(_defaultBackend, capsuleCenter, radius, height, probeDistance, settings);
-        }
-
-        public static GroundInfo Probe(IMovementBackend backend, Vector3 capsuleCenter, float radius, float height, float probeDistance, MotorSettings settings)
-        {
+            var filter = new MovementQueryFilter(settings.CollisionLayers);
             var bottomCenter = capsuleCenter - Vector3.up * (height * 0.5f - radius);
             var origin = bottomCenter + Vector3.up * Lift;
-            var count = backend.CastSphere(origin, radius - RadiusShrink, Vector3.down, probeDistance + Lift, settings, _hits);
+            var count = backend.CastSphere(origin, radius - RadiusShrink, Vector3.down, probeDistance + Lift, filter, _hits);
 
             var feetY = capsuleCenter.y - height * 0.5f;
             var bestWalkable = -1;
@@ -73,7 +98,8 @@ namespace UnityKits.Movement
                 }
 
                 // 接地点が足元より大きく上にあるヒットは候補にしない。横の角や縁へのめり込み由来であるため
-                var tolerance = radius * (1f - candidate.Surface.GetSlopeLimitCos(settings)) + AboveFeetBaseMargin;
+                var slopeLimitCos = MotorMath.EffectiveSlopeLimitCos(candidate.Surface, settings);
+                var tolerance = radius * (1f - slopeLimitCos) + AboveFeetBaseMargin;
                 if (candidate.Point.y > feetY + tolerance)
                 {
                     continue;
@@ -85,7 +111,7 @@ namespace UnityKits.Movement
                     bestAny = i;
                 }
 
-                if (candidate.Surface.IsWithinSlopeLimit(candidate.Normal, settings) && candidate.Distance < bestWalkableDistance)
+                if (MotorMath.IsWithinSlopeLimit(candidate.Normal, slopeLimitCos) && candidate.Distance < bestWalkableDistance)
                 {
                     bestWalkableDistance = candidate.Distance;
                     bestWalkable = i;
@@ -103,49 +129,34 @@ namespace UnityKits.Movement
 
             // 角度の実値は報告用に選んだヒットについてだけ求める。歩行可否の判定は法線の y 成分で済ませる
             var slopeDegrees = Vector3.Angle(hit.Normal, Vector3.up);
-            var isWalkable = hit.Surface.IsWithinSlopeLimit(hit.Normal, settings);
+            var isWalkable = MotorMath.IsWithinSlopeLimit(hit.Surface, hit.Normal, settings);
             if (isWalkable)
             {
                 var axis = new Vector2(capsuleCenter.x, capsuleCenter.z);
                 var point = new Vector2(hit.Point.x, hit.Point.z);
                 if (Vector2.Distance(axis, point) > settings.PerchOffset)
                 {
-                    isWalkable = HasSupportBelow(backend, origin, settings);
+                    isWalkable = HasSupportBelow(backend, origin, settings, filter);
                 }
             }
 
-            return new GroundInfo(true, hit.Point, hit.Normal, hit.Surface.Collider, slopeDegrees, isWalkable, hit.Surface);
+            var hitGameObject = hit.Surface != null ? hit.Surface.GameObject : null;
+            return new GroundInfo(true, hit.Point, hit.Normal, hitGameObject, slopeDegrees, isWalkable, hit.Surface);
         }
 
-        private static bool HasSupportBelow(IMovementBackend backend, Vector3 origin, MotorSettings settings)
+        private bool HasSupportBelow(IMovementBackend backend, Vector3 origin, MotorSettings settings, MovementQueryFilter filter)
         {
-            if (!CastDown(backend, origin, settings.PerchOffset, settings.PerchAdditionalHeight + Lift, settings, out var hit))
+            if (!CastDown(backend, origin, settings.PerchOffset, settings.PerchAdditionalHeight + Lift, filter, out var hit))
             {
                 return false;
             }
 
-            return hit.Surface.IsWithinSlopeLimit(hit.Normal, settings);
+            return MotorMath.IsWithinSlopeLimit(hit.Surface, hit.Normal, settings);
         }
 
-        internal static float EffectiveLimit(Collider collider, MotorSettings settings)
+        private bool CastDown(IMovementBackend backend, Vector3 origin, float radius, float distance, MovementQueryFilter filter, out MovementHit closest)
         {
-            return EffectiveLimit(collider != null ? collider.gameObject : null, settings);
-        }
-
-        // 上書きは面の GameObject から読む。Box3D の面は対の Unity コライダーが無いことがあるため
-        internal static float EffectiveLimit(GameObject gameObject, MotorSettings settings)
-        {
-            if (gameObject != null && gameObject.TryGetComponent<SlopeLimitOverride>(out var over))
-            {
-                return over.SlopeLimitDegrees;
-            }
-
-            return settings.SlopeLimitDegrees;
-        }
-
-        private static bool CastDown(IMovementBackend backend, Vector3 origin, float radius, float distance, MotorSettings settings, out MotorHit closest)
-        {
-            var count = backend.CastSphere(origin, radius, Vector3.down, distance, settings, _hits);
+            var count = backend.CastSphere(origin, radius, Vector3.down, distance, filter, _hits);
 
             closest = default;
             var found = false;

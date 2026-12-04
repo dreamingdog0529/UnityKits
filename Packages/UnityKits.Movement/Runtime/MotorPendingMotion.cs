@@ -6,18 +6,16 @@ namespace UnityKits.Movement
     {
         private Vector3 _velocityOverride;
         private bool _hasVelocityOverride;
-        private bool _overrideSetsLeftByJump;
         private Vector3 _queuedPosition;
         private bool _hasQueuedPosition;
         private bool _queuedPositionIsTeleport;
         private float _queuedYaw;
         private bool _hasQueuedYaw;
 
-        public void SetVelocityOverride(Vector3 velocity, bool setsLeftByJump)
+        public void SetVelocityOverride(Vector3 velocity)
         {
             _velocityOverride = velocity;
             _hasVelocityOverride = true;
-            _overrideSetsLeftByJump = setsLeftByJump;
         }
 
         public void ClearVelocityOverride()
@@ -25,10 +23,9 @@ namespace UnityKits.Movement
             _hasVelocityOverride = false;
         }
 
-        public bool TryConsumeVelocityOverride(out Vector3 velocity, out bool setsLeftByJump)
+        public bool TryConsumeVelocityOverride(out Vector3 velocity)
         {
             velocity = _velocityOverride;
-            setsLeftByJump = _overrideSetsLeftByJump;
             if (!_hasVelocityOverride)
             {
                 return false;

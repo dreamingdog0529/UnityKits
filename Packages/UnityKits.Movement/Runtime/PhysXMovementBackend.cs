@@ -1,62 +1,142 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityPhysics = UnityEngine.Physics;
 
-namespace UnityKits.Movement
+namespace UnityKits.Movement.Physics
 {
     internal sealed class PhysXMovementBackend : IMovementBackend
     {
         private const int SmallBufferSize = 8;
-
-        private const float InitialOverlapDistance = 0.0001f;
         private const int LargeBufferSize = 16;
+        private const int OverlapBufferSize = 16;
+        private const int SurfacePruneThreshold = 64;
+        private const float InitialOverlapDistance = 0.0001f;
 
-        private readonly CapsuleCollider _self;
-        private readonly ISet<Collider> _ignoreSet;
+        private readonly MovementBackendContext _context;
         private readonly Dictionary<Collider, PhysXSurface> _surfaces = new Dictionary<Collider, PhysXSurface>();
+        private readonly List<Collider> _staleKeys = new List<Collider>();
         private readonly RaycastHit[] _rawSmall = new RaycastHit[SmallBufferSize];
         private readonly RaycastHit[] _rawLarge = new RaycastHit[LargeBufferSize];
-        private readonly Collider[] _rawOverlaps = new Collider[SmallBufferSize];
+        private readonly Collider[] _rawOverlaps = new Collider[OverlapBufferSize];
 
-        public PhysXMovementBackend(CapsuleCollider self, ISet<Collider> ignoreSet)
+        private Rigidbody _body;
+        private CapsuleCollider _capsule;
+
+        public PhysXMovementBackend(MovementBackendContext context)
         {
-            _self = self;
-            _ignoreSet = ignoreSet;
+            _context = context;
         }
 
-        public int CastCapsule(Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MotorSettings settings, MotorHit[] hits)
+        public void AttachPresence(Vector3 position, Quaternion rotation, float radius, float height)
+        {
+            var host = _context.GameObject;
+            if (host == null)
+            {
+                return;
+            }
+
+#pragma warning disable UNT0039 // Rigidbody と CapsuleCollider は、無ければ追加する get-or-add が設計のため RequireComponent は使わない
+            if (_body == null)
+            {
+                _body = host.GetComponent<Rigidbody>();
+                if (_body == null)
+                {
+                    _body = host.AddComponent<Rigidbody>();
+                }
+            }
+#pragma warning restore UNT0039
+            _body.isKinematic = true;
+            _body.useGravity = false;
+            _body.freezeRotation = true;
+            _body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            _body.interpolation = RigidbodyInterpolation.None;
+
+#pragma warning disable UNT0039 // Rigidbody と CapsuleCollider は、無ければ追加する get-or-add が設計のため RequireComponent は使わない
+            if (_capsule == null)
+            {
+                _capsule = host.GetComponent<CapsuleCollider>();
+                if (_capsule == null)
+                {
+                    _capsule = host.AddComponent<CapsuleCollider>();
+                }
+            }
+#pragma warning restore UNT0039
+            _capsule.radius = radius;
+            _capsule.height = height;
+            _capsule.center = Vector3.zero;
+            _capsule.enabled = true;
+        }
+
+        public void SyncPose(Vector3 position, Quaternion rotation, float height)
+        {
+            if (_capsule != null && _capsule.height != height)
+            {
+                _capsule.height = height;
+            }
+
+            if (_body != null)
+            {
+                _body.MovePosition(position);
+                _body.MoveRotation(rotation);
+            }
+        }
+
+        public void DetachPresence()
+        {
+            if (_capsule != null)
+            {
+                _capsule.enabled = false;
+            }
+
+            _surfaces.Clear();
+        }
+
+        public void Dispose()
+        {
+            DetachPresence();
+            _surfaces.Clear();
+        }
+
+        public int CastCapsule(Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
         {
             var written = 0;
 
             // 開始時点でめり込んでいる相手は分離方向を距離0のヒットとして先に置く。掃引だけでは法線が進行方向の逆向きになり、分離方向として信用できないため
-            if (hits.Length > 0 && TryComputePenetrationHit(top, bottom, radius, settings, out var penetrationHit))
+            if (hits.Length > 0 && TryComputePenetrationHit(top, bottom, radius, filter, out var penetrationHit))
             {
                 hits[written++] = penetrationHit;
             }
 
             var raw = RawFor(hits.Length);
-            var count = Physics.CapsuleCastNonAlloc(top, bottom, radius, direction, raw, distance, settings.CollisionLayers, QueryTriggerInteraction.Ignore);
+            var count = UnityPhysics.CapsuleCastNonAlloc(top, bottom, radius, direction, raw, distance, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
             return Convert(raw, count, hits, written, written > 0);
         }
 
         // 使うのは分離方向だけである。自己形状には実物のコライダーを使うため、計算はキャスト形状より一回り大きい形状での近似になる
-        private bool TryComputePenetrationHit(Vector3 top, Vector3 bottom, float radius, MotorSettings settings, out MotorHit hit)
+        private bool TryComputePenetrationHit(Vector3 top, Vector3 bottom, float radius, MovementQueryFilter filter, out MovementHit hit)
         {
             hit = default;
-            var overlapCount = Physics.OverlapCapsuleNonAlloc(top, bottom, radius, _rawOverlaps, settings.CollisionLayers, QueryTriggerInteraction.Ignore);
+            if (_capsule == null || !_capsule.enabled)
+            {
+                return false;
+            }
+
+            var overlapCount = UnityPhysics.OverlapCapsuleNonAlloc(top, bottom, radius, _rawOverlaps, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
             var center = (top + bottom) * 0.5f;
-            var selfRotation = _self.transform.rotation;
+            var selfRotation = _capsule.transform.rotation;
             Collider deepestCollider = null;
             var deepestDirection = Vector3.zero;
             var deepestDistance = 0f;
             for (var i = 0; i < overlapCount; i++)
             {
                 var other = _rawOverlaps[i];
-                if (other == _self || _ignoreSet.Contains(other))
+                if (IsIgnoredOrSelf(other))
                 {
                     continue;
                 }
 
-                if (!Physics.ComputePenetration(_self, center, selfRotation, other, other.transform.position, other.transform.rotation, out var separationDirection, out var separationDistance))
+                if (!UnityPhysics.ComputePenetration(_capsule, center, selfRotation, other, other.transform.position, other.transform.rotation, out var separationDirection, out var separationDistance))
                 {
                     continue;
                 }
@@ -74,32 +154,32 @@ namespace UnityKits.Movement
                 return false;
             }
 
-            hit = new MotorHit(deepestCollider.ClosestPoint(center), deepestDirection, 0f, ResolveSurface(deepestCollider));
+            hit = new MovementHit(deepestCollider.ClosestPoint(center), deepestDirection, 0f, ResolveSurface(deepestCollider));
             return true;
         }
 
-        public int CastSphere(Vector3 center, float radius, Vector3 direction, float distance, MotorSettings settings, MotorHit[] hits)
+        public int CastSphere(Vector3 center, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
         {
             var raw = RawFor(hits.Length);
-            var count = Physics.SphereCastNonAlloc(center, radius, direction, raw, distance, settings.CollisionLayers, QueryTriggerInteraction.Ignore);
+            var count = UnityPhysics.SphereCastNonAlloc(center, radius, direction, raw, distance, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
             return Convert(raw, count, hits, 0, false);
         }
 
-        public int CastRay(Vector3 origin, Vector3 direction, float distance, MotorSettings settings, MotorHit[] hits)
+        public int CastRay(Vector3 origin, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
         {
             var raw = RawFor(hits.Length);
-            var count = Physics.RaycastNonAlloc(new Ray(origin, direction), raw, distance, settings.CollisionLayers, QueryTriggerInteraction.Ignore);
+            var count = UnityPhysics.RaycastNonAlloc(new Ray(origin, direction), raw, distance, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
             return Convert(raw, count, hits, 0, false);
         }
 
-        public int OverlapCapsule(Vector3 top, Vector3 bottom, float radius, MotorSettings settings, IMotorSurface[] surfaces)
+        public int OverlapCapsule(Vector3 top, Vector3 bottom, float radius, MovementQueryFilter filter, Span<IMovementSurface> surfaces)
         {
-            var count = Physics.OverlapCapsuleNonAlloc(top, bottom, radius, _rawOverlaps, settings.CollisionLayers, QueryTriggerInteraction.Ignore);
+            var count = UnityPhysics.OverlapCapsuleNonAlloc(top, bottom, radius, _rawOverlaps, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
             var written = 0;
             for (var i = 0; i < count && written < surfaces.Length; i++)
             {
                 var collider = _rawOverlaps[i];
-                if (collider == _self || _ignoreSet.Contains(collider))
+                if (IsIgnoredOrSelf(collider))
                 {
                     continue;
                 }
@@ -110,24 +190,40 @@ namespace UnityKits.Movement
             return written;
         }
 
-        public void AttachPresence(Vector3 position, float radius, float capsuleHeight) { }
+        private bool IsIgnoredOrSelf(Collider collider)
+        {
+            if (collider == null || collider == _capsule)
+            {
+                return true;
+            }
 
-        public void UpdatePresence(Vector3 position, float capsuleHeight) { }
+            var target = collider.gameObject;
+            if (_context.GameObject != null && target == _context.GameObject)
+            {
+                return true;
+            }
 
-        public void DetachPresence() { }
+            if (_context.IsIgnored(target))
+            {
+                return true;
+            }
+
+            var attachedBody = collider.attachedRigidbody;
+            return attachedBody != null && _context.IsIgnored(attachedBody.gameObject);
+        }
 
         private RaycastHit[] RawFor(int destinationLength)
         {
             return destinationLength <= SmallBufferSize ? _rawSmall : _rawLarge;
         }
 
-        private int Convert(RaycastHit[] raw, int count, MotorHit[] hits, int offset, bool skipInitialOverlap)
+        private int Convert(RaycastHit[] raw, int count, Span<MovementHit> hits, int offset, bool skipInitialOverlap)
         {
             var written = offset;
             for (var i = 0; i < count && written < hits.Length; i++)
             {
                 var hit = raw[i];
-                if (hit.collider == _self || _ignoreSet.Contains(hit.collider))
+                if (IsIgnoredOrSelf(hit.collider))
                 {
                     continue;
                 }
@@ -138,7 +234,7 @@ namespace UnityKits.Movement
                     continue;
                 }
 
-                hits[written++] = new MotorHit(hit.point, hit.normal, hit.distance, ResolveSurface(hit.collider));
+                hits[written++] = new MovementHit(hit.point, hit.normal, hit.distance, ResolveSurface(hit.collider));
             }
 
             return written;
@@ -148,64 +244,75 @@ namespace UnityKits.Movement
         {
             if (!_surfaces.TryGetValue(collider, out var surface))
             {
+                if (_surfaces.Count >= SurfacePruneThreshold)
+                {
+                    PruneDestroyedSurfaces();
+                }
+
                 surface = new PhysXSurface(collider);
                 _surfaces.Add(collider, surface);
             }
 
             return surface;
         }
+
+        private void PruneDestroyedSurfaces()
+        {
+            _staleKeys.Clear();
+            foreach (var key in _surfaces.Keys)
+            {
+                if (key == null)
+                {
+                    _staleKeys.Add(key);
+                }
+            }
+
+            for (var i = 0; i < _staleKeys.Count; i++)
+            {
+                _surfaces.Remove(_staleKeys[i]);
+            }
+
+            _staleKeys.Clear();
+        }
     }
 
-    internal sealed class PhysXSurface : IMotorSurface
+    internal sealed class PhysXSurface : IMovementSurface
     {
         private readonly Collider _collider;
-        private SlopeThresholdCache _slopeThreshold;
-        private Rigidbody _platformBody;
-        private PhysXPlatformBody _platform;
+        private readonly GameObject _gameObject;
+        private readonly CharacterMotor _motor;
+        private readonly SlopeLimitOverride _slopeOverride;
 
         public PhysXSurface(Collider collider)
         {
             _collider = collider;
-        }
-
-        public Collider Collider => _collider;
-
-        // 解決結果は抱え込まず毎回解決する。モーターが後から付いた場合にも追随するため
-        public CharacterMotor OtherMotor => _collider != null ? _collider.GetComponent<CharacterMotor>() : null;
-
-        public float GetSlopeLimitDegrees(MotorSettings settings)
-        {
-            return GroundProbe.EffectiveLimit(_collider, settings);
-        }
-
-        public float GetSlopeLimitCos(MotorSettings settings)
-        {
-            return _slopeThreshold.Cos(GetSlopeLimitDegrees(settings));
-        }
-
-        public bool IsWithinSlopeLimit(Vector3 normal, MotorSettings settings)
-        {
-            return MotorMath.IsWithinSlopeLimit(normal, GetSlopeLimitCos(settings));
-        }
-
-        public IPlatformBody Platform
-        {
-            get
+            if (collider != null)
             {
-                var body = _collider != null ? _collider.attachedRigidbody : null;
-                if (body == null)
-                {
-                    return null;
-                }
-
-                if (_platform == null || _platformBody != body)
-                {
-                    _platformBody = body;
-                    _platform = new PhysXPlatformBody(body);
-                }
-
-                return _platform;
+                _gameObject = collider.gameObject;
+                _gameObject.TryGetComponent(out _motor);
+                _gameObject.TryGetComponent(out _slopeOverride);
             }
+        }
+
+        public GameObject GameObject => _gameObject;
+
+        public CharacterMotor Motor => _motor;
+
+        public float? SlopeLimitOverrideDegrees => _slopeOverride != null ? _slopeOverride.SlopeLimitDegrees : null;
+
+        public bool TryGetPlatformPose(out Vector3 position, out Quaternion rotation)
+        {
+            var body = _collider != null ? _collider.attachedRigidbody : null;
+            if (body == null)
+            {
+                position = default;
+                rotation = Quaternion.identity;
+                return false;
+            }
+
+            position = body.position;
+            rotation = body.rotation;
+            return true;
         }
 
         public bool HasDynamicBody
@@ -217,34 +324,37 @@ namespace UnityKits.Movement
             }
         }
 
-        public float BodyMass => _collider.attachedRigidbody.mass;
-
-        public Vector3 GetPointVelocity(Vector3 point)
+        public float BodyMass
         {
-            return _collider.attachedRigidbody.GetPointVelocity(point);
+            get
+            {
+                var body = _collider != null ? _collider.attachedRigidbody : null;
+                return body != null ? body.mass : 0f;
+            }
         }
 
-        public void ApplyImpulseAtPoint(Vector3 impulse, Vector3 point)
+        public Vector3 GetPointVelocity(Vector3 worldPoint)
         {
-            _collider.attachedRigidbody.AddForceAtPosition(impulse, point, ForceMode.Impulse);
+            var body = _collider != null ? _collider.attachedRigidbody : null;
+            return body != null ? body.GetPointVelocity(worldPoint) : Vector3.zero;
+        }
+
+        public void ApplyImpulseAtPoint(Vector3 impulse, Vector3 worldPoint)
+        {
+            var body = _collider != null ? _collider.attachedRigidbody : null;
+            if (body != null)
+            {
+                body.AddForceAtPosition(impulse, worldPoint, ForceMode.Impulse);
+            }
         }
 
         public void ApplyForce(Vector3 force)
         {
-            _collider.attachedRigidbody.AddForce(force, ForceMode.Force);
+            var body = _collider != null ? _collider.attachedRigidbody : null;
+            if (body != null)
+            {
+                body.AddForce(force, ForceMode.Force);
+            }
         }
-    }
-
-    internal sealed class PhysXPlatformBody : IPlatformBody
-    {
-        private readonly Rigidbody _body;
-
-        public PhysXPlatformBody(Rigidbody body)
-        {
-            _body = body;
-        }
-
-        public Vector3 Position => _body.position;
-        public Quaternion Rotation => _body.rotation;
     }
 }
