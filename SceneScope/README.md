@@ -39,6 +39,42 @@ UPM で導入する。
 - `SceneLoadException` — シーンのロードまたはアンロード失敗時の例外
 - `BackInputResult` — 戻る入力を消費したかどうかを表す列挙型
 
+### 型の関係
+
+```mermaid
+classDiagram
+    class ISceneNavigator {
+        +ResetToAsync(reference)
+        +PushAsync(reference)
+        +PopAsync()
+        +HandleBackInputAsync()
+    }
+    class SceneNavigator
+    class SceneReference {
+        +FromPath(path)$ SceneReference
+    }
+    class BuiltinSceneReference
+    class AddressableSceneReference
+    class SceneEntrypoint {
+        +HandleBackInputAsync() BackInputResult
+    }
+    class SceneEntrypoint~TState~
+    class SceneLifetimeScope~TEntrypoint~
+    class BackInputResult {
+        <<enumeration>>
+    }
+    ISceneNavigator <|.. SceneNavigator
+    SceneNavigator o-- SceneEntrypoint : スタック
+    SceneNavigator ..> SceneReference : 遷移先
+    SceneReference <|-- BuiltinSceneReference
+    SceneReference <|-- AddressableSceneReference
+    SceneEntrypoint <|-- SceneEntrypoint~TState~
+    SceneEntrypoint ..> BackInputResult
+    SceneLifetimeScope~TEntrypoint~ ..> SceneEntrypoint : エントリポイント
+```
+
+シーン層は `ISceneNavigator` の契約と `SceneNavigator` の実装を中心とし、遷移先は `SceneReference` の派生で表す。Addressables 用の派生は任意アダプタ側に置く。
+
 ### 登録と遷移
 
 ルートの `LifetimeScope` で `ISceneNavigator` を登録し、初期シーンへ `ResetToAsync` で遷移する。
@@ -92,6 +128,17 @@ await _scenes.PopAsync(ct);
 2. 未接続または未消費のとき、現在シーンの `SceneEntrypoint.HandleBackInputAsync` に聞く
 3. どちらも消費しなければシーンを Pop する
 
+戻る入力の処理順序は次の通り。
+
+```mermaid
+flowchart TD
+    A["戻る入力"] --> B{"接続された IScreenNavigator が消費"}
+    B -->|消費した| C["画面側で完結"]
+    B -->|未消費| D{"SceneEntrypoint が消費"}
+    D -->|消費した| E["シーン側で完結"]
+    D -->|未消費| F["シーンを Pop"]
+```
+
 シーンが退場するとき、接続された `ScreenNavigator` の `DisposeAsync` が自動で実行され、全画面の終了と待機中呼び出しの終了解決が行われる。
 
 ## スクリーン層
@@ -110,6 +157,50 @@ await _scenes.PopAsync(ct);
 - `ScreenRegistration` — 画面の登録記述子。`FromScope` と `FromFactory` で生成する
 - `ScreenLifetimeScope` — Unity 側で画面を VContainer スコープとして構成する基底。標準の登録は `ScreenLifetimeScope<TRoute, TScreen>` を使う
 - `IScreenPresentation` — 表示、非表示、入力遮断の契約。既定実装として `GameObjectScreenPresentation` を備える
+
+### 型の関係
+
+```mermaid
+classDiagram
+    class IScreenNavigator {
+        +PushAsync(route)
+        +CallAsync(route)
+        +ReplaceAsync(route)
+    }
+    class ScreenNavigator
+    class ScreenRoute
+    class ScreenRoute~TResult~
+    class Screen {
+        +LowerScreenPolicy LowerScreenPolicy
+        +EnterAsync(route, context)
+    }
+    class Screen~TRoute~
+    class Screen~TRoute, TResult~
+    class ScreenResult~TResult~
+    class ScreenRegistration
+    class ScreenLifetimeScope~TRoute, TScreen~
+    class IScreenPresentation
+    class GameObjectScreenPresentation
+    class LowerScreenPolicy {
+        <<enumeration>>
+        KeepVisible
+        Hide
+        Release
+    }
+    IScreenNavigator <|.. ScreenNavigator
+    ScreenNavigator o-- Screen : スタック
+    ScreenNavigator ..> ScreenRegistration : 生成元
+    ScreenRoute <|-- ScreenRoute~TResult~
+    Screen <|-- Screen~TRoute~
+    Screen~TRoute~ <|-- Screen~TRoute, TResult~
+    Screen ..> LowerScreenPolicy
+    IScreenNavigator ..> ScreenResult~TResult~ : CallAsync の結果
+    ScreenLifetimeScope~TRoute, TScreen~ ..> Screen : スコープ構成
+    IScreenPresentation <|.. GameObjectScreenPresentation
+    ScreenNavigator ..> IScreenPresentation : 表示の適用
+```
+
+スクリーン層は `IScreenNavigator` の契約と `ScreenNavigator` の実装を中心とし、画面は `ScreenRoute` と `Screen` の組で定義する。
 
 ### 画面定義とライフサイクル
 
