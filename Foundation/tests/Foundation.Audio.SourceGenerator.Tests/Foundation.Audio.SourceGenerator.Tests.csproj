@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
     <LangVersion>latest</LangVersion>
-    <Nullable>disable</Nullable>
+    <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <NoWarn>CA1000;CA2263;CA1510</NoWarn>
   </PropertyGroup>
@@ -18,11 +18,7 @@
     <ProjectReference Include="..\..\src\Foundation.Audio.SourceGenerator\Foundation.Audio.SourceGenerator.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\IAudioChannel.cs" Link="Audio\IAudioChannel.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\IAudioChannelState.cs" Link="Audio\IAudioChannelState.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\AudioChannelNode.cs" Link="Audio\AudioChannelNode.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\AudioChannel.cs" Link="Audio\AudioChannel.cs" />
     <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\AudioChannelAttributes.cs" Link="Audio\AudioChannelAttributes.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\AudioChannelState.cs" Link="Audio\AudioChannelState.cs" />
-    <Compile Include="..\..\..\Packages\UnityKits.Audio\Runtime\AudioChannelTree.cs" Link="Audio\AudioChannelTree.cs" />
   </ItemGroup>
 </Project>
