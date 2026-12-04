@@ -73,20 +73,20 @@ for f in "${all_paths[@]}"; do
       mark Foundation/Foundation.slnx
       mark Time/Time.slnx
       ;;
-    Packages/UnityKits.SignalRouter/*)
+    SignalRouter/Unity/*)
       # Unity adapter changes still trigger a SignalRouter solution build
       mark SignalRouter/SignalRouter.slnx
       ;;
-    Packages/UnityKits.Time/*)
+    Time/Unity/*)
       mark Time/Time.slnx
       ;;
-    Packages/UnityKits.PlayerData/*)
+    PlayerData/Unity/* | PlayerData/Unity.Editor/*)
       mark PlayerData/PlayerData.slnx
       ;;
-    Packages/UnityKits.MasterSerializer/*)
+    MasterSerializer/Unity/*)
       mark MasterSerializer/MasterSerializer.slnx
       ;;
-    Packages/*) ;;
+    */Unity/* | */Unity.Editor/*) ;;
     SignalRouter/*) mark SignalRouter/SignalRouter.slnx ;;
     PlayerData/*) mark PlayerData/PlayerData.slnx ;;
     MasterSerializer/*) mark MasterSerializer/MasterSerializer.slnx ;;
@@ -142,10 +142,9 @@ check_coverage() {
 }
 for f in "${cs_files[@]}"; do
   case "$f" in
-    Packages/UnityKits.SignalRouter/*)
+    */Unity/* | */Unity.Editor/*)
       # Unity side sources are not built by the .NET solutions
       ;;
-    Packages/*) ;;
     *) check_coverage "$f" "$(lib_of "$f")" ;;
   esac
 done

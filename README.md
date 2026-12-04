@@ -9,7 +9,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 
 バックエンド非依存のキネマティック・キャラクターモーターを担うパッケージ
 
-[MovementのREADME](Packages/UnityKits.Movement/README.md)
+[MovementのREADME](Movement/Unity/README.md)
 
 ### UnityKits.SignalRouter
 
@@ -27,7 +27,7 @@ UI操作のシミュレーションとリプレイを担うパッケージ
 
 シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ
 
-[SceneScopeのREADME](Packages/UnityKits.SceneScope/README.md)
+[SceneScopeのREADME](SceneScope/Unity/README.md)
 
 ### UnityKits.MasterSerializer
 
@@ -51,7 +51,7 @@ UI操作のシミュレーションとリプレイを担うパッケージ
 
 LitMotion 向け拡張を担うパッケージ
 
-[UnityKits.LitMotionのREADME](Packages/UnityKits.LitMotion/README.md)
+[UnityKits.LitMotionのREADME](LitMotion/Unity/README.md)
 
 ### Logging
 
@@ -87,7 +87,7 @@ Unity Input System のアセット管理、マップ切替、ポーリング読�
 
 uGUI の上に置く UI コンポーネント群と画面単位の DI スコープを担うパッケージ
 
-[RefinedUGUIのREADME](Packages/UnityKits.RefinedUGUI/README.md)
+[RefinedUGUIのREADME](RefinedUGUI/Unity/README.md)
 
 ### UnityKits.Foundation
 
@@ -105,7 +105,7 @@ uGUI の上に置く UI コンポーネント群と画面単位の DI スコー�
 
 解像度・フルスクリーン・画質・VSync・フレームレートを管理するパッケージ
 
-[UnityKits.GraphicsのREADME](Packages/UnityKits.Graphics/README.md)
+[UnityKits.GraphicsのREADME](Graphics/Unity/README.md)
 
 ## 開発者向け
 
