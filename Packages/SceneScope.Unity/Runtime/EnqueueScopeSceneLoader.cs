@@ -1,14 +1,13 @@
 using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
-using VContainer;
 using VContainer.Unity;
 
 namespace UnityKits.SceneScope
 {
     internal sealed class EnqueueScopeSceneLoader : ISceneLoader
     {
-        readonly LifetimeScope _root;
+        private readonly LifetimeScope _root;
 
         public EnqueueScopeSceneLoader(LifetimeScope root)
         {
@@ -20,7 +19,8 @@ namespace UnityKits.SceneScope
             using (LifetimeScope.EnqueueParent(_root))
             using (LifetimeScope.Enqueue(paramInstaller))
             {
-                return await scene.LoadAsync(CancellationToken.None, progress);
+                var handle = await scene.LoadAsync(progress, CancellationToken.None);
+                return new LoadedScene(handle);
             }
         }
     }

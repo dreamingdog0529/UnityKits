@@ -1,88 +1,57 @@
+using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
-using UnityKits.SceneScope.Navigation;
 
 namespace UnityKits.SceneScope.Tests.EditMode
 {
     public class SceneNavigatorBackCascadeTests
     {
-        static readonly SceneReference _sceneA = new BuiltinSceneReference("FakeA");
-        static readonly SceneReference _sceneB = new BuiltinSceneReference("FakeB");
+        private static readonly SceneReference _sceneA = SceneReference.FromPath("FakeA");
+        private static readonly SceneReference _sceneB = SceneReference.FromPath("FakeB");
 
-        FakeSceneLoader _loader;
-        FakeSceneEntrypoint _entryA;
-        FakeSceneEntrypoint _entryB;
-        SceneNavigator _navigator;
+        private FakeSceneLoader _loader = null!;
+        private FakeSceneEntrypoint _entryA = null!;
+        private FakeSceneEntrypoint _entryB = null!;
+        private SceneNavigator _navigator = null!;
 
-        sealed class ScreenRouteA : ScreenRoute { }
+        private sealed class ScreenRouteA : ScreenRoute { }
 
-        sealed class ScreenRouteB : ScreenRoute { }
+        private sealed class ScreenRouteB : ScreenRoute { }
 
-        sealed class ConfirmRoute : ScreenRoute<bool> { }
+        private sealed class ConfirmRoute : ScreenRoute<bool> { }
 
-        class PlainHandler<TRoute> : IScreenLifecycleHandler<TRoute>
+        private class PlainScreen<TRoute> : Screen<TRoute>
             where TRoute : ScreenRoute
         {
-            public UniTask InitializeAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
+            public int ExitCount { get; private set; }
 
-            public UniTask TerminateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
-
-            public UniTask PrepareAsync(TRoute route, ScreenPreparationContext context, CancellationToken cancellationToken) => UniTask.CompletedTask;
-
-            public UniTask ActivateAsync(TRoute route, ScreenActivityContext context, CancellationToken cancellationToken) => UniTask.CompletedTask;
-
-            public UniTask DeactivateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
+            public override UniTask ExitAsync(CancellationToken cancellationToken)
+            {
+                ExitCount++;
+                return UniTask.CompletedTask;
+            }
         }
 
-        sealed class BackInputHandler<TRoute> : PlainHandler<TRoute>, IScreenBackInputHandler
+        private sealed class BackInputScreen<TRoute> : PlainScreen<TRoute>
             where TRoute : ScreenRoute
         {
             public BackInputResult ResultToReturn { get; set; } = BackInputResult.GoBack;
 
             public int CallCount { get; private set; }
 
-            public UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken)
+            public override UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken)
             {
                 CallCount++;
                 return UniTask.FromResult(ResultToReturn);
             }
         }
 
-        sealed class ConfirmHandler : IScreenLifecycleHandler<ConfirmRoute, bool>
+        private sealed class ConfirmScreen : Screen<ConfirmRoute, bool> { }
+
+        private static ScreenNavigator CreateScreenNavigator(BackInputScreen<ScreenRouteB>? topScreen = null, PlainScreen<ScreenRouteA>? rootScreen = null)
         {
-            public UniTask InitializeAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
-
-            public UniTask TerminateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
-
-            public UniTask PrepareAsync(ConfirmRoute route, ScreenPreparationContext context, CancellationToken cancellationToken) => UniTask.CompletedTask;
-
-            public UniTask ActivateAsync(ConfirmRoute route, ScreenActivityContext<bool> context, CancellationToken cancellationToken) => UniTask.CompletedTask;
-
-            public UniTask DeactivateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
-        }
-
-        sealed class TestDefinition<TRoute> : ScreenDefinition
-            where TRoute : ScreenRoute
-        {
-            private readonly System.Func<CancellationToken, UniTask<CreatedScreen>> _factory;
-
-            public TestDefinition(RouteEntryOperations operations, System.Func<CancellationToken, UniTask<CreatedScreen>> factory)
-            {
-                AllowedOperations = operations;
-                _factory = factory;
-            }
-
-            public override System.Type ScreenRouteType => typeof(TRoute);
-
-            public override RouteEntryOperations AllowedOperations { get; }
-
-            protected override UniTask<CreatedScreen> CreateAsync(CancellationToken cancellationToken) => _factory(cancellationToken);
-        }
-
-        static UnityKits.SceneScope.Navigation.ScreenNavigator CreateScreenNavigator(BackInputHandler<ScreenRouteB> topHandler = null)
-        {
-            return new UnityKits.SceneScope.Navigation.ScreenNavigator(new ScreenDefinition[] { new TestDefinition<ScreenRouteA>(RouteEntryOperations.Push, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new PlainHandler<ScreenRouteA>()))), new TestDefinition<ScreenRouteB>(RouteEntryOperations.Push, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(topHandler ?? new BackInputHandler<ScreenRouteB>()))), new TestDefinition<ConfirmRoute>(RouteEntryOperations.Invoke, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(new ConfirmHandler()))) }, Microsoft.Extensions.Logging.Abstractions.NullLogger<UnityKits.SceneScope.Navigation.ScreenNavigator>.Instance);
+            return new ScreenNavigator(new[] { ScreenRegistration.FromFactory<ScreenRouteA>(_ => UniTask.FromResult<Screen<ScreenRouteA>>(rootScreen ?? new PlainScreen<ScreenRouteA>())), ScreenRegistration.FromFactory<ScreenRouteB>(_ => UniTask.FromResult<Screen<ScreenRouteB>>(topScreen ?? new BackInputScreen<ScreenRouteB>())), ScreenRegistration.FromFactory<ConfirmRoute>(_ => UniTask.FromResult<Screen<ConfirmRoute>>(new ConfirmScreen())) });
         }
 
         [SetUp]
@@ -95,13 +64,16 @@ namespace UnityKits.SceneScope.Tests.EditMode
             _navigator = new SceneNavigator(_loader);
         }
 
-        static void Run(UniTask task) => task.GetAwaiter().GetResult();
+        [TearDown]
+        public void TearDown() => _navigator.Dispose();
 
-        static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
+        private static void Run(UniTask task) => task.GetAwaiter().GetResult();
 
-        void EnterTwoScenes(UnityKits.SceneScope.Navigation.IScreenNavigator screensForB)
+        private static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
+
+        private void EnterTwoScenes(IScreenNavigator? screensForB)
         {
-            if (screensForB != null)
+            if (screensForB is not null)
                 _loader.RegisterScreenNavigator(_sceneB, screensForB);
             Run(_navigator.ResetToAsync(_sceneA));
             Run(_navigator.PushAsync(_sceneB));
@@ -110,18 +82,20 @@ namespace UnityKits.SceneScope.Tests.EditMode
         [Test]
         public void ScreenConsumes_SceneStaysUntouched()
         {
-            var topHandler = new BackInputHandler<ScreenRouteB> { ResultToReturn = BackInputResult.Consumed };
-            var screens = CreateScreenNavigator(topHandler);
+            var topScreen = new BackInputScreen<ScreenRouteB> { ResultToReturn = BackInputResult.Consumed };
+            var screens = CreateScreenNavigator(topScreen);
             Run(screens.PushAsync(new ScreenRouteA()));
             Run(screens.PushAsync(new ScreenRouteB()));
             EnterTwoScenes(screens);
 
             Assert.IsTrue(Run(_navigator.HandleBackInputAsync()));
 
-            Assert.AreEqual(1, topHandler.CallCount);
-            Assert.AreEqual(2, screens.Depth, "A consumed press must not pop a screen.");
-            Assert.AreEqual(2, _navigator.Depth, "A consumed press must not pop a scene.");
+            Assert.AreEqual(1, topScreen.CallCount);
+            Assert.AreEqual(2, screens.Depth);
+            Assert.AreEqual(2, _navigator.Depth);
             Assert.AreEqual(0, _entryB.ExitContexts.Count);
+
+            Run(screens.DisposeAsync());
         }
 
         [Test]
@@ -137,23 +111,27 @@ namespace UnityKits.SceneScope.Tests.EditMode
             Assert.AreEqual(1, screens.Depth);
             Assert.AreEqual(2, _navigator.Depth);
             Assert.AreEqual(0, _entryB.ExitContexts.Count);
+
+            Run(screens.DisposeAsync());
         }
 
         [Test]
-        public void InvokedScreenDismissed_SceneStaysUntouched()
+        public void CalledScreenDismissed_SceneStaysUntouched()
         {
             var screens = CreateScreenNavigator();
             Run(screens.PushAsync(new ScreenRouteA()));
-            var invoke = screens.InvokeAndResumeAfterReactivationAsync(new ConfirmRoute());
-            Assert.AreEqual(UniTaskStatus.Pending, invoke.Status);
+            var call = screens.CallAsync(new ConfirmRoute());
+            Assert.AreEqual(UniTaskStatus.Pending, call.Status);
             EnterTwoScenes(screens);
 
             Assert.IsTrue(Run(_navigator.HandleBackInputAsync()));
 
             Assert.AreEqual(1, screens.Depth);
-            Assert.AreEqual(UniTaskStatus.Succeeded, invoke.Status);
-            Assert.IsFalse(invoke.GetAwaiter().GetResult().HasResult);
+            Assert.AreEqual(UniTaskStatus.Succeeded, call.Status);
+            Assert.IsFalse(call.GetAwaiter().GetResult().HasValue);
             Assert.AreEqual(2, _navigator.Depth);
+
+            Run(screens.DisposeAsync());
         }
 
         [Test]
@@ -167,14 +145,17 @@ namespace UnityKits.SceneScope.Tests.EditMode
             Assert.IsTrue(Run(_navigator.HandleBackInputAsync()));
 
             Assert.AreEqual(1, screens.Depth);
-            Assert.AreEqual(2, _navigator.Depth, "The entrypoint consumed the press, so the scene stays.");
+            Assert.AreEqual(2, _navigator.Depth);
             Assert.AreEqual(0, _entryB.ExitContexts.Count);
+
+            Run(screens.DisposeAsync());
         }
 
         [Test]
-        public void NeitherConsumes_ScenePops()
+        public void NeitherConsumes_ScenePopsAndDisposesAttachedScreens()
         {
-            var screens = CreateScreenNavigator();
+            var rootScreen = new PlainScreen<ScreenRouteA>();
+            var screens = CreateScreenNavigator(rootScreen: rootScreen);
             Run(screens.PushAsync(new ScreenRouteA()));
             _entryB.BackInputToReturn = BackInputResult.GoBack;
             EnterTwoScenes(screens);
@@ -183,6 +164,26 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
             Assert.AreEqual(1, _navigator.Depth);
             Assert.AreEqual(_sceneA, _navigator.Current);
+            Assert.AreEqual(0, screens.Depth);
+            Assert.AreEqual(1, rootScreen.ExitCount);
+            Assert.Throws<ObjectDisposedException>(() => Run(screens.PushAsync(new ScreenRouteA())));
+        }
+
+        [Test]
+        public void SceneExit_AutomaticallyDisposesAttachedScreensAndDismissesPendingCalls()
+        {
+            var rootScreen = new PlainScreen<ScreenRouteA>();
+            var screens = CreateScreenNavigator(rootScreen: rootScreen);
+            Run(screens.PushAsync(new ScreenRouteA()));
+            var call = screens.CallAsync(new ConfirmRoute());
+            EnterTwoScenes(screens);
+
+            Run(_navigator.PopAsync());
+
+            Assert.AreEqual(UniTaskStatus.Succeeded, call.Status);
+            Assert.IsFalse(call.GetAwaiter().GetResult().HasValue);
+            Assert.AreEqual(0, screens.Depth);
+            Assert.AreEqual(1, rootScreen.ExitCount);
         }
 
         [Test]

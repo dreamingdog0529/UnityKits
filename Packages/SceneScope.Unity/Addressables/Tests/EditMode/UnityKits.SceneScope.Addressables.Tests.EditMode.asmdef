@@ -1,0 +1,33 @@
+{
+    "name": "UnityKits.SceneScope.Addressables.Tests.EditMode",
+    "rootNamespace": "UnityKits.SceneScope.Addressables.Tests.EditMode",
+    "references": [
+        "UnityKits.SceneScope",
+        "UnityKits.SceneScope.Addressables",
+        "Unity.Addressables",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "UNITYKITS_SCENESCOPE_ADDRESSABLES"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.addressables",
+            "expression": "",
+            "define": "UNITYKITS_SCENESCOPE_ADDRESSABLES"
+        }
+    ],
+    "noEngineReferences": false
+}

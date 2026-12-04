@@ -1,0 +1,28 @@
+{
+    "name": "UnityKits.SceneScope.Tests.PlayMode",
+    "rootNamespace": "UnityKits.SceneScope.Tests.PlayMode",
+    "references": [
+        "UnityKits.SceneScope",
+        "UnityKits.SceneScope.Unity.TestFixtures",
+        "VContainer",
+        "UniTask",
+        "R3.Unity",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "R3.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

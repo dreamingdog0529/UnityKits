@@ -1,21 +1,24 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
+using R3;
 using VContainer.Unity;
 
 namespace UnityKits.SceneScope.Tests.EditMode
 {
     public class SceneNavigatorTransitionTests
     {
-        static readonly SceneReference _sceneA = new BuiltinSceneReference("FakeA");
-        static readonly SceneReference _sceneB = new BuiltinSceneReference("FakeB");
-        static readonly SceneReference _sceneC = new BuiltinSceneReference("FakeC");
+        private static readonly SceneReference _sceneA = SceneReference.FromPath("FakeA");
+        private static readonly SceneReference _sceneB = SceneReference.FromPath("FakeB");
+        private static readonly SceneReference _sceneC = SceneReference.FromPath("FakeC");
 
-        FakeSceneLoader _loader;
-        FakeSceneEntrypoint _entryA;
-        FakeSceneEntrypoint _entryB;
-        SceneNavigator _navigator;
+        private FakeSceneLoader _loader = null!;
+        private FakeSceneEntrypoint _entryA = null!;
+        private FakeSceneEntrypoint _entryB = null!;
+        private SceneNavigator _navigator = null!;
 
         [SetUp]
         public void SetUp()
@@ -27,17 +30,18 @@ namespace UnityKits.SceneScope.Tests.EditMode
             _navigator = new SceneNavigator(_loader);
         }
 
-        static void Run(UniTask task) => task.GetAwaiter().GetResult();
+        [TearDown]
+        public void TearDown() => _navigator.Dispose();
 
-        static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
+        private static void Run(UniTask task) => task.GetAwaiter().GetResult();
+
+        private static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
 
         [Test]
         public void TransitionState_IdleByDefault()
         {
-            Assert.IsFalse(_navigator.IsTransitioningState.Value);
-            Assert.AreEqual(0f, _navigator.TransitionProgressState.Value);
-            Assert.IsFalse(_navigator.IsTransitioningState.Value);
-            Assert.AreEqual(0f, _navigator.TransitionProgressState.Value);
+            Assert.IsFalse(_navigator.IsTransitioning.CurrentValue);
+            Assert.AreEqual(0f, _navigator.TransitionProgress.CurrentValue);
         }
 
         [Test]
@@ -48,41 +52,32 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
             var push = _navigator.PushAsync(_sceneB);
 
-            Assert.IsTrue(_navigator.IsTransitioningState.Value);
-            Assert.IsTrue(_navigator.IsTransitioningState.Value);
-            Assert.AreEqual(0.5f, _navigator.TransitionProgressState.Value, "The fake reports 0.5 mid-load, and the navigator republishes it.");
+            Assert.IsTrue(_navigator.IsTransitioning.CurrentValue);
+            Assert.AreEqual(0.5f, _navigator.TransitionProgress.CurrentValue);
 
             _loader.CompleteDeferredLoad(_sceneB);
             Run(push);
 
-            Assert.IsFalse(_navigator.IsTransitioningState.Value);
-            Assert.AreEqual(1f, _navigator.TransitionProgressState.Value, "Progress is held at 1 after a successful transition.");
+            Assert.IsFalse(_navigator.IsTransitioning.CurrentValue);
+            Assert.AreEqual(1f, _navigator.TransitionProgress.CurrentValue);
             Assert.AreSame(_sceneB, _navigator.Current);
         }
 
         [Test]
-        public void TransitionState_StreamYieldsCurrentThenChanges()
+        public void TransitionState_ReactivePropertyPublishesCurrentThenChanges()
         {
-            using var cts = new CancellationTokenSource();
-            var enumerator = _navigator.IsTransitioningState.GetAsyncEnumerator(cts.Token);
+            var observed = new List<bool>();
+            using var subscription = _navigator.IsTransitioning.Subscribe(value => observed.Add(value));
 
-            Assert.IsTrue(Run(enumerator.MoveNextAsync()));
-            Assert.IsFalse(enumerator.Current, "The stream yields the current value first.");
+            Assert.AreEqual(new[] { false }, observed);
 
-            var moveToTrue = enumerator.MoveNextAsync();
             _loader.DeferLoad(_sceneA);
             var reset = _navigator.ResetToAsync(_sceneA);
-            Assert.IsTrue(Run(moveToTrue));
-            Assert.IsTrue(enumerator.Current);
+            Assert.AreEqual(new[] { false, true }, observed);
 
-            var moveToFalse = enumerator.MoveNextAsync();
             _loader.CompleteDeferredLoad(_sceneA);
             Run(reset);
-            Assert.IsTrue(Run(moveToFalse));
-            Assert.IsFalse(enumerator.Current);
-
-            cts.Cancel();
-            Run(enumerator.DisposeAsync());
+            Assert.AreEqual(new[] { false, true, false }, observed);
         }
 
         [Test]
@@ -93,8 +88,8 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
             Assert.Throws<SceneLoadException>(() => Run(_navigator.PushAsync(_sceneB)));
 
-            Assert.IsFalse(_navigator.IsTransitioningState.Value);
-            Assert.AreEqual(0f, _navigator.TransitionProgressState.Value);
+            Assert.IsFalse(_navigator.IsTransitioning.CurrentValue);
+            Assert.AreEqual(0f, _navigator.TransitionProgress.CurrentValue);
         }
 
         [Test]
@@ -132,13 +127,13 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
             Assert.AreEqual(1, _navigator.Depth);
             Assert.AreSame(_sceneB, _navigator.Current);
-            Assert.IsFalse(_navigator.Depth > 1);
+            Assert.AreEqual(new[] { _sceneB }, _navigator.History);
             Assert.NotNull(_loader.FindLoaded(_sceneB));
-            Assert.AreEqual(0, _entryB.ExitContexts.Count, "The surviving top entry is not exited.");
+            Assert.AreEqual(0, _entryB.ExitContexts.Count);
         }
 
         [Test]
-        public void Push_WhenCancelledDuringLoad_OrphanedLoadIsUnloadedAndGateReleased()
+        public void Push_WhenCanceledDuringLoad_OrphanedLoadIsUnloadedAndGateReleased()
         {
             Run(_navigator.ResetToAsync(_sceneA));
             _loader.DeferLoad(_sceneB);
@@ -148,12 +143,12 @@ namespace UnityKits.SceneScope.Tests.EditMode
             cts.Cancel();
 
             Assert.Throws<OperationCanceledException>(() => Run(push));
-            Assert.IsFalse(_navigator.IsTransitioningState.Value);
-            Assert.AreEqual(0f, _navigator.TransitionProgressState.Value);
+            Assert.IsFalse(_navigator.IsTransitioning.CurrentValue);
+            Assert.AreEqual(0f, _navigator.TransitionProgress.CurrentValue);
 
             _loader.CompleteDeferredLoad(_sceneB);
 
-            Assert.IsNull(_loader.FindLoaded(_sceneB), "The orphaned load must be unloaded by the navigator's cleanup.");
+            Assert.IsNull(_loader.FindLoaded(_sceneB));
             Assert.AreEqual(1, _navigator.Depth);
             Assert.AreSame(_sceneA, _navigator.Current);
 
@@ -162,22 +157,22 @@ namespace UnityKits.SceneScope.Tests.EditMode
         }
 
         [Test]
-        public void LoaderThatThrowsOperationCanceled_BreaksContract()
+        public void LoaderThatThrowsOperationCanceled_LeavesNavigatorIdle()
         {
-            var navigator = new SceneNavigator(new OperationCanceledLoader());
+            using var navigator = new SceneNavigator(new OperationCanceledLoader());
 
             Assert.Throws<OperationCanceledException>(() => Run(navigator.ResetToAsync(_sceneA)));
 
             Assert.AreEqual(0, navigator.Depth);
             Assert.IsNull(navigator.Current);
-            Assert.IsFalse(navigator.IsTransitioningState.Value);
-            Assert.AreEqual(0f, navigator.TransitionProgressState.Value);
+            Assert.IsFalse(navigator.IsTransitioning.CurrentValue);
+            Assert.AreEqual(0f, navigator.TransitionProgress.CurrentValue);
         }
 
         [Test]
         public void LoaderCancellation_LeavesGateUsableForLaterOperations()
         {
-            var navigator = new SceneNavigator(new FailOnceCanceledLoader(_loader));
+            using var navigator = new SceneNavigator(new FailOnceCanceledLoader(_loader));
 
             Assert.Throws<OperationCanceledException>(() => Run(navigator.ResetToAsync(_sceneA)));
 
@@ -189,9 +184,9 @@ namespace UnityKits.SceneScope.Tests.EditMode
         }
 
         [Test]
-        public void LoaderCancellation_WithUncancelledCallerToken_LeavesGateUsableForLaterOperations()
+        public void LoaderCancellation_WithUncanceledCallerToken_LeavesGateUsableForLaterOperations()
         {
-            var navigator = new SceneNavigator(new FailOnceCanceledLoader(_loader));
+            using var navigator = new SceneNavigator(new FailOnceCanceledLoader(_loader));
             using var caller = new CancellationTokenSource();
 
             Assert.Throws<OperationCanceledException>(() => Run(navigator.ResetToAsync(_sceneA, caller.Token)));
@@ -220,26 +215,37 @@ namespace UnityKits.SceneScope.Tests.EditMode
             Assert.AreEqual(1, _loader.LoadCounts[_sceneB]);
             var handle = _loader.FindLoaded(_sceneB);
             Assert.NotNull(handle);
-            Assert.IsFalse(handle.Unloaded);
+            Assert.IsFalse(handle!.Unloaded);
             var loadedCount = 0;
             foreach (var loaded in _loader.Loaded)
             {
-                if (loaded.Reference == _sceneB)
+                if (Equals(loaded.Reference, _sceneB))
                     loadedCount++;
             }
 
             Assert.AreEqual(1, loadedCount);
         }
 
-        sealed class OperationCanceledLoader : ISceneLoader
+        [Test]
+        public void Logger_ReceivesTransitionRecord()
         {
-            public UniTask<ILoadedScene> LoadAsync(SceneReference scene, IInstaller paramInstaller, IProgress<float> progress) => UniTask.FromException<ILoadedScene>(new OperationCanceledException("Loader cancelled the load (injected)."));
+            var logger = new ListLogger<SceneNavigator>();
+            using var navigator = new SceneNavigator(_loader, logger);
+
+            Run(navigator.ResetToAsync(_sceneA));
+
+            Assert.IsTrue(logger.Messages.Exists(message => message.Contains("Reset")));
         }
 
-        sealed class FailOnceCanceledLoader : ISceneLoader
+        private sealed class OperationCanceledLoader : ISceneLoader
         {
-            readonly ISceneLoader _inner;
-            bool _failed;
+            public UniTask<ILoadedScene> LoadAsync(SceneReference scene, IInstaller paramInstaller, IProgress<float> progress) => UniTask.FromException<ILoadedScene>(new OperationCanceledException("Loader canceled the load (injected)."));
+        }
+
+        private sealed class FailOnceCanceledLoader : ISceneLoader
+        {
+            private readonly ISceneLoader _inner;
+            private bool _failed;
 
             public FailOnceCanceledLoader(ISceneLoader inner) => _inner = inner;
 
@@ -248,10 +254,29 @@ namespace UnityKits.SceneScope.Tests.EditMode
                 if (!_failed)
                 {
                     _failed = true;
-                    return UniTask.FromException<ILoadedScene>(new OperationCanceledException("Loader cancelled the load (injected)."));
+                    return UniTask.FromException<ILoadedScene>(new OperationCanceledException("Loader canceled the load (injected)."));
                 }
 
                 return _inner.LoadAsync(scene, paramInstaller, progress);
+            }
+        }
+
+        private sealed class ListLogger<T> : ILogger<T>
+        {
+            public List<string> Messages { get; } = new();
+
+            public IDisposable BeginScope<TState>(TState state)
+                where TState : notnull => NullScope.Instance;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception));
+
+            private sealed class NullScope : IDisposable
+            {
+                public static readonly NullScope Instance = new();
+
+                public void Dispose() { }
             }
         }
     }

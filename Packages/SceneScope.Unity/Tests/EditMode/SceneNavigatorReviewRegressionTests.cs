@@ -7,15 +7,15 @@ namespace UnityKits.SceneScope.Tests.EditMode
 {
     public class SceneNavigatorReviewRegressionTests
     {
-        static readonly SceneReference _sceneA = new BuiltinSceneReference("FakeA");
-        static readonly SceneReference _sceneB = new BuiltinSceneReference("FakeB");
-        static readonly SceneReference _sceneC = new BuiltinSceneReference("FakeC");
+        private static readonly SceneReference _sceneA = SceneReference.FromPath("FakeA");
+        private static readonly SceneReference _sceneB = SceneReference.FromPath("FakeB");
+        private static readonly SceneReference _sceneC = SceneReference.FromPath("FakeC");
 
-        FakeSceneLoader _loader;
-        FakeSceneEntrypoint _entryA;
-        FakeSceneEntrypoint _entryB;
-        FakeSceneEntrypoint _entryC;
-        SceneNavigator _navigator;
+        private FakeSceneLoader _loader = null!;
+        private FakeSceneEntrypoint _entryA = null!;
+        private FakeSceneEntrypoint _entryB = null!;
+        private FakeSceneEntrypoint _entryC = null!;
+        private SceneNavigator _navigator = null!;
 
         [SetUp]
         public void SetUp()
@@ -28,16 +28,19 @@ namespace UnityKits.SceneScope.Tests.EditMode
             _navigator = new SceneNavigator(_loader);
         }
 
-        static void Run(UniTask task) => task.GetAwaiter().GetResult();
+        [TearDown]
+        public void TearDown() => _navigator.Dispose();
 
-        static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
+        private static void Run(UniTask task) => task.GetAwaiter().GetResult();
+
+        private static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
 
         [Test]
         public void Push_FromWithinEnterCallback_ThrowsInvalidOperationInsteadOfDeadlocking()
         {
             Run(_navigator.ResetToAsync(_sceneA));
 
-            Exception inner = null;
+            Exception? inner = null;
             _entryB.EnterHook = async () =>
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -53,7 +56,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
             Run(_navigator.PushAsync(_sceneB));
 
-            Assert.IsInstanceOf<InvalidOperationException>(inner, "A transition requested from inside a lifecycle callback must fail explicitly, not wait on the gate forever.");
+            Assert.IsInstanceOf<InvalidOperationException>(inner);
             Assert.AreSame(_sceneB, _navigator.Current);
             Assert.AreEqual(2, _navigator.Depth);
         }
@@ -63,7 +66,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
         {
             Run(_navigator.ResetToAsync(_sceneA));
 
-            Exception inner = null;
+            Exception? inner = null;
             _entryA.ExitHook = async () =>
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -98,11 +101,11 @@ namespace UnityKits.SceneScope.Tests.EditMode
             source.TrySetResult(BackInputResult.GoBack);
 
             Assert.IsTrue(Run(first));
-            Assert.IsTrue(Run(second), "The second call's target was already popped by the first call, so the press counts as handled.");
-            Assert.AreEqual(2, _navigator.Depth, "Two concurrent back inputs must not pop two entries.");
+            Assert.IsTrue(Run(second));
+            Assert.AreEqual(2, _navigator.Depth);
             Assert.AreSame(_sceneB, _navigator.Current);
             Assert.AreEqual(1, _entryC.ExitContexts.Count);
-            Assert.AreEqual(1, _entryB.ExitContexts.Count, "B was exited once when C was pushed over it; the back inputs must not exit it again.");
+            Assert.AreEqual(1, _entryB.ExitContexts.Count);
         }
 
         [Test]
@@ -114,11 +117,11 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
             Assert.Throws<InvalidOperationException>(() => Run(_navigator.PopAsync()));
 
-            Assert.IsFalse(_navigator.IsTransitioningState.Value);
+            Assert.IsFalse(_navigator.IsTransitioning.CurrentValue);
             Assert.AreEqual(2, _navigator.Depth);
             Assert.AreSame(_sceneB, _navigator.Current);
 
-            Assert.IsTrue(Run(_navigator.TryPopAsync()), "The gate must be free and the loaded target handle must be kept for a retry.");
+            Assert.IsTrue(Run(_navigator.TryPopAsync()));
             Assert.AreEqual(1, _navigator.Depth);
             Assert.AreSame(_sceneA, _navigator.Current);
         }
@@ -132,13 +135,13 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
             Assert.Throws<SceneLoadException>(() => Run(_navigator.PopAsync()));
 
-            Assert.NotNull(_loader.FindLoaded(_sceneB), "A scene whose unload failed must stay tracked.");
+            Assert.NotNull(_loader.FindLoaded(_sceneB));
             Assert.AreSame(_sceneA, _navigator.Current);
 
             _loader.ClearUnloadFailure(_sceneB);
             Run(_navigator.ResetToAsync(_sceneC));
 
-            Assert.IsNull(_loader.FindLoaded(_sceneB), "A later ResetTo retries the unload of the tracked scene.");
+            Assert.IsNull(_loader.FindLoaded(_sceneB));
         }
 
         [Test]
@@ -175,7 +178,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
             Run(_navigator.PushAsync(_sceneB));
 
             Assert.AreSame(_sceneB, _navigator.Current);
-            Assert.IsNull(_loader.FindLoaded(_sceneA), "The retry unloads the previous scene whose handle was kept.");
+            Assert.IsNull(_loader.FindLoaded(_sceneA));
         }
 
         [Test]
@@ -188,7 +191,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
             Assert.AreSame(_sceneB, _navigator.Current);
             Assert.AreEqual(2, _navigator.Depth);
-            Assert.IsFalse(_navigator.IsTransitioningState.Value);
+            Assert.IsFalse(_navigator.IsTransitioning.CurrentValue);
 
             Run(_navigator.PopAsync());
             Assert.AreSame(_sceneA, _navigator.Current);
@@ -205,7 +208,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
             Assert.AreSame(_sceneA, _navigator.Current);
             Assert.AreEqual(1, _navigator.Depth);
-            Assert.IsFalse(_navigator.IsTransitioningState.Value);
+            Assert.IsFalse(_navigator.IsTransitioning.CurrentValue);
         }
     }
 }

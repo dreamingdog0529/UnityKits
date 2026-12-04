@@ -1,13 +1,20 @@
+using System;
 using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using VContainer;
+using Object = UnityEngine.Object;
 
 namespace UnityKits.SceneScope.Tests.EditMode
 {
     public class SceneLifetimeScopeTests
     {
-        sealed class PlainScope : SceneLifetimeScope
+        private sealed class SampleRoute : ScreenRoute { }
+
+        private sealed class SampleScreen : Screen<SampleRoute> { }
+
+        private sealed class PlainScope : SceneLifetimeScope
         {
             public IObjectResolver BuildContainerForTest()
             {
@@ -17,7 +24,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
             }
         }
 
-        sealed class OrderRecordingScope : SceneLifetimeScope
+        private sealed class OrderRecordingScope : SceneLifetimeScope
         {
             public List<string> Calls { get; } = new();
 
@@ -30,6 +37,55 @@ namespace UnityKits.SceneScope.Tests.EditMode
                 var builder = new ContainerBuilder();
                 Configure(builder);
                 builder.Build();
+            }
+        }
+
+        private sealed class RegisteredScreensScope : SceneLifetimeScope
+        {
+            protected override void ConfigureScene(IContainerBuilder builder)
+            {
+                RegisterScreens(builder, new[] { ScreenRegistration.FromFactory<SampleRoute>(_ => UniTask.FromResult<Screen<SampleRoute>>(new SampleScreen())) });
+            }
+
+            public IObjectResolver BuildContainerForTest()
+            {
+                var builder = new ContainerBuilder();
+                Configure(builder);
+                return builder.Build();
+            }
+        }
+
+        private sealed class AttachedNavigatorScope : SceneLifetimeScope
+        {
+            public IScreenNavigator NavigatorToAttach { get; set; } = null!;
+
+            protected override void ConfigureScene(IContainerBuilder builder)
+            {
+                AttachScreenNavigator(builder, _ => NavigatorToAttach);
+            }
+
+            public IObjectResolver BuildContainerForTest()
+            {
+                var builder = new ContainerBuilder();
+                Configure(builder);
+                return builder.Build();
+            }
+        }
+
+        private sealed class UnattachedNavigatorScope : SceneLifetimeScope
+        {
+            public IScreenNavigator NavigatorInstance { get; set; } = null!;
+
+            protected override void ConfigureScene(IContainerBuilder builder)
+            {
+                builder.RegisterInstance(NavigatorInstance);
+            }
+
+            public IObjectResolver BuildContainerForTest()
+            {
+                var builder = new ContainerBuilder();
+                Configure(builder);
+                return builder.Build();
             }
         }
 
@@ -66,6 +122,75 @@ namespace UnityKits.SceneScope.Tests.EditMode
             }
             finally
             {
+                Object.DestroyImmediate(gameObject);
+            }
+        }
+
+        [Test]
+        public void RegisterScreens_RegistersAndAttachesScreenNavigator()
+        {
+            var gameObject = new GameObject("RegisteredScreensScope");
+            try
+            {
+                var scope = gameObject.AddComponent<RegisteredScreensScope>();
+                var resolver = scope.BuildContainerForTest();
+
+                var asInterface = resolver.Resolve<IScreenNavigator>();
+                var asSelf = resolver.Resolve<ScreenNavigator>();
+                var attached = resolver.ResolveOrDefault<AttachedScreenNavigator>();
+
+                Assert.AreSame(asInterface, asSelf);
+                Assert.NotNull(attached);
+                Assert.AreSame(asInterface, attached!.Navigator);
+
+                asSelf.DisposeAsync().GetAwaiter().GetResult();
+            }
+            finally
+            {
+                Object.DestroyImmediate(gameObject);
+            }
+        }
+
+        [Test]
+        public void AttachScreenNavigator_RegistersAndAttachesCustomNavigator()
+        {
+            var gameObject = new GameObject("AttachedNavigatorScope");
+            var custom = new ScreenNavigator(Array.Empty<ScreenRegistration>());
+            try
+            {
+                var scope = gameObject.AddComponent<AttachedNavigatorScope>();
+                scope.NavigatorToAttach = custom;
+                var resolver = scope.BuildContainerForTest();
+
+                Assert.AreSame(custom, resolver.Resolve<IScreenNavigator>());
+                var attached = resolver.ResolveOrDefault<AttachedScreenNavigator>();
+                Assert.NotNull(attached);
+                Assert.AreSame(custom, attached!.Navigator);
+            }
+            finally
+            {
+                custom.DisposeAsync().GetAwaiter().GetResult();
+                Object.DestroyImmediate(gameObject);
+            }
+        }
+
+        [Test]
+        public void RawContainerRegistration_DoesNotImplicitlyAttachScreenNavigator()
+        {
+            var gameObject = new GameObject("UnattachedNavigatorScope");
+            var custom = new ScreenNavigator(Array.Empty<ScreenRegistration>());
+            try
+            {
+                var scope = gameObject.AddComponent<UnattachedNavigatorScope>();
+                scope.NavigatorInstance = custom;
+                var resolver = scope.BuildContainerForTest();
+
+                Assert.AreSame(custom, resolver.Resolve<IScreenNavigator>());
+                Assert.IsNull(resolver.ResolveOrDefault<AttachedScreenNavigator>());
+            }
+            finally
+            {
+                custom.DisposeAsync().GetAwaiter().GetResult();
                 Object.DestroyImmediate(gameObject);
             }
         }

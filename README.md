@@ -25,9 +25,9 @@ UI操作のシミュレーションとリプレイを担うパッケージ
 
 ### UnityKits.SceneScope
 
-シーン遷移を担うパッケージ
+シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ
 
-[SceneScopeのREADME](SceneScope/README.md)
+[SceneScopeのREADME](Packages/SceneScope.Unity/README.md)
 
 ### MasterSerializer
 
