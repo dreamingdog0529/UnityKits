@@ -17,7 +17,7 @@
 Unity 側は UPM で入れる。外部依存は R3 のみ。
 
 ```json
-"com.dreamingdog0529.foundation": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/Foundation"
+"com.dreamingdog0529.foundation": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.Foundation"
 ```
 
 .NET 側は NuGet で入れる。

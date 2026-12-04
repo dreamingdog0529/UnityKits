@@ -1,6 +1,6 @@
 {
   "name": "com.dreamingdog0529.masterserializer",
-  "displayName": "MasterSerializer Unity",
+  "displayName": "UnityKits MasterSerializer",
   "version": "0.2.0",
   "unity": "6000.0",
   "description": "MasterSerializerのUnity連携パッケージ",

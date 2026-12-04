@@ -11,7 +11,7 @@ uGUI の操作モデルと R3 の購読規則に沿って UI コンポーネン�
 UPM で導入する。
 
 ```json
-"com.dreamingdog0529.refinedugui": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/RefinedUGUI"
+"com.dreamingdog0529.refinedugui": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/UnityKits.RefinedUGUI"
 ```
 
 必須依存は R3、VContainer、Unity uGUI。`UnityKits.SignalRouter`、`UnityKits.SceneScope`、`UniTask` は対応する任意アダプタを使う環境でのみ必要になる。

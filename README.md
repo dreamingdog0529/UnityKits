@@ -27,7 +27,7 @@ UI操作のシミュレーションとリプレイを担うパッケージ
 
 シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ
 
-[SceneScopeのREADME](Packages/SceneScope.Unity/README.md)
+[SceneScopeのREADME](Packages/UnityKits.SceneScope/README.md)
 
 ### MasterSerializer
 
@@ -87,7 +87,7 @@ LitMotion 向け拡張を担うパッケージ
 
 uGUI の上に置く UI コンポーネント群と画面単位の DI スコープを担うパッケージ
 
-[RefinedUGUIのREADME](Packages/RefinedUGUI/README.md)
+[RefinedUGUIのREADME](Packages/UnityKits.RefinedUGUI/README.md)
 
 ### UnityKits.Foundation
 

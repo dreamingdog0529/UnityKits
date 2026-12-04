@@ -17,11 +17,11 @@
     <PackageReference Include="R3" Version="1.3.1" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\Time.cs" Link="Time.cs" />
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\TimeChannel.cs" Link="TimeChannel.cs" />
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\TimeChannelAttributes.cs" Link="TimeChannelAttributes.cs" />
-    <Compile Include="..\..\..\Packages\Foundation\Runtime\Time\TimeChannelTree.cs" Link="TimeChannelTree.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Foundation\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Foundation\Runtime\Time\Time.cs" Link="Time.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Foundation\Runtime\Time\TimeChannel.cs" Link="TimeChannel.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Foundation\Runtime\Time\TimeChannelAttributes.cs" Link="TimeChannelAttributes.cs" />
+    <Compile Include="..\..\..\Packages\UnityKits.Foundation\Runtime\Time\TimeChannelTree.cs" Link="TimeChannelTree.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\UnityKits.Foundation.Time.SourceGenerator\UnityKits.Foundation.Time.SourceGenerator.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />

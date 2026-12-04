@@ -19,13 +19,7 @@ namespace UnityKits.SignalRouter.Http.Tests
             var expectedVersion = File.ReadAllText(versionFile).Trim();
             Assert.That(expectedVersion, Is.Not.Empty);
 
-            var assemblies = new[]
-            {
-                typeof(SignalRouterKernel).Assembly,
-                typeof(SessionReader).Assembly,
-                typeof(SignalRouterHttpHost).Assembly,
-                typeof(SignalRouterCli).Assembly,
-            };
+            var assemblies = new[] { typeof(SignalRouterKernel).Assembly, typeof(SessionReader).Assembly, typeof(SignalRouterHttpHost).Assembly, typeof(SignalRouterCli).Assembly };
 
             foreach (var assembly in assemblies)
             {
@@ -35,7 +29,7 @@ namespace UnityKits.SignalRouter.Http.Tests
                 Assert.That(semVer, Is.EqualTo(expectedVersion), "Assembly " + assembly.GetName().Name + " version diverged from VERSION.");
             }
 
-            var unityPackageJson = Path.Combine(repoRoot, "Packages", "SignalRouter.Adapter.Unity", "package.json");
+            var unityPackageJson = Path.Combine(repoRoot, "Packages", "UnityKits.SignalRouter", "package.json");
             Assert.That(File.Exists(unityPackageJson), Is.True, "Unity UPM package.json must exist.");
             using var document = JsonDocument.Parse(File.ReadAllText(unityPackageJson));
             var unityVersion = document.RootElement.GetProperty("version").GetString();
