@@ -77,6 +77,65 @@ Unity 側の名前空間は UnityKits.PlayerData.Unity と UnityKits.PlayerData.
 - PlayerDataAutoSave — 一定間隔とポーズ時と終了時にコミットする MonoBehaviour
 - RegisterPlayerDataSession — UnityKits.PlayerData.VContainer の VContainer 登録拡張。保存先とセッションを登録し、起動時に読み込む入口まで用意する
 
+## 型の関係
+
+```mermaid
+classDiagram
+    class ISaveSession {
+        +LoadAsync()
+        +CommitAsync()
+        +AddValidator(validator)
+    }
+    class SaveSession {
+        <<abstract>>
+    }
+    class GeneratedSession["生成されたセッションクラス"]
+    class IDoc~T~ {
+        +Value T
+        +Update(transform)
+        +Replace(value)
+    }
+    class IBag~TKey, T~ {
+        +Upsert(item)
+        +Remove(key)
+    }
+    class DocChange~T~
+    class BagChange~TKey, T~
+    class ISaveBackend {
+        +ReadAsync() SaveBundle
+        +WriteAsync(bundle)
+    }
+    class SaveBundle
+    class DirectorySaveBackend
+    class SlotSaveBackend
+    class CompressedSaveBackend
+    class EncryptedSaveBackend
+    class UnitySaveBackend
+    class ISaveMigration
+    class ISaveValidator
+    class PlayerDataAutoSave
+    ISaveSession <|.. SaveSession
+    SaveSession <|-- GeneratedSession
+    SaveSession --> ISaveBackend
+    SaveSession o-- IDoc~T~
+    SaveSession o-- IBag~TKey, T~
+    IDoc~T~ ..> DocChange~T~ : Changed
+    IBag~TKey, T~ ..> BagChange~TKey, T~ : Changed
+    ISaveBackend <|.. DirectorySaveBackend
+    ISaveBackend <|.. SlotSaveBackend
+    ISaveBackend <|.. CompressedSaveBackend
+    ISaveBackend <|.. EncryptedSaveBackend
+    ISaveBackend <|.. UnitySaveBackend
+    CompressedSaveBackend --> ISaveBackend : 内側
+    EncryptedSaveBackend --> ISaveBackend : 内側
+    ISaveBackend ..> SaveBundle : 読み書きの単位
+    SaveSession ..> ISaveMigration : 読み込み時に適用
+    SaveSession ..> ISaveValidator : コミット前に実行
+    PlayerDataAutoSave --> ISaveSession : Bind
+```
+
+セッションは `SaveSession` を基底として宣言から生成され、保存先は `ISaveBackend` の受け口越しに差し替える。装飾のバックエンドは内側のバックエンドを包む。
+
 ## 使い方
 
 ### セッションを宣言で生成する
