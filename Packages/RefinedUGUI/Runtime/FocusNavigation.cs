@@ -19,18 +19,24 @@ namespace UnityKits.RefinedUGUI
         private FocusNavigationMode _mode;
 
         [SerializeField]
-        private Pressable _up;
+        private RefinedSelectable? _up;
 
         [SerializeField]
-        private Pressable _down;
+        private RefinedSelectable? _down;
 
         [SerializeField]
-        private Pressable _left;
+        private RefinedSelectable? _left;
 
         [SerializeField]
-        private Pressable _right;
+        private RefinedSelectable? _right;
 
-        public FocusNavigation(FocusNavigationMode mode, Pressable up = null, Pressable down = null, Pressable left = null, Pressable right = null)
+        public static FocusNavigation Automatic => new(FocusNavigationMode.Automatic);
+
+        public static FocusNavigation None => new(FocusNavigationMode.None);
+
+        public static FocusNavigation Explicit(RefinedSelectable? up = null, RefinedSelectable? down = null, RefinedSelectable? left = null, RefinedSelectable? right = null) => new(FocusNavigationMode.Explicit, up, down, left, right);
+
+        public FocusNavigation(FocusNavigationMode mode, RefinedSelectable? up = null, RefinedSelectable? down = null, RefinedSelectable? left = null, RefinedSelectable? right = null)
         {
             _mode = mode;
             _up = up;
@@ -41,15 +47,15 @@ namespace UnityKits.RefinedUGUI
 
         public FocusNavigationMode Mode => _mode;
 
-        public Pressable Up => _up;
+        public RefinedSelectable? Up => _up;
 
-        public Pressable Down => _down;
+        public RefinedSelectable? Down => _down;
 
-        public Pressable Left => _left;
+        public RefinedSelectable? Left => _left;
 
-        public Pressable Right => _right;
+        public RefinedSelectable? Right => _right;
 
-        internal Pressable GetExplicit(MoveDirection direction)
+        internal RefinedSelectable? GetExplicit(MoveDirection direction)
         {
             return direction switch
             {
@@ -62,9 +68,62 @@ namespace UnityKits.RefinedUGUI
         }
     }
 
+    internal static class FocusNavigationRegistry
+    {
+        private const int UnregisteredIndex = -1;
+
+        private static readonly List<RefinedSelectable> _activeSelectables = new();
+
+        public static IReadOnlyList<RefinedSelectable> ActiveSelectables => _activeSelectables;
+
+        public static void Register(RefinedSelectable selectable)
+        {
+            if (selectable._registryIndex >= 0)
+                return;
+
+            selectable._registryIndex = _activeSelectables.Count;
+            _activeSelectables.Add(selectable);
+        }
+
+        public static void Unregister(RefinedSelectable selectable)
+        {
+            var index = selectable._registryIndex;
+            if (index < 0)
+                return;
+
+            var lastIndex = _activeSelectables.Count - 1;
+            if (index != lastIndex)
+            {
+                var last = _activeSelectables[lastIndex];
+                _activeSelectables[index] = last;
+                last._registryIndex = index;
+            }
+
+            _activeSelectables.RemoveAt(lastIndex);
+            selectable._registryIndex = UnregisteredIndex;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            for (var i = 0; i < _activeSelectables.Count; i++)
+            {
+                var selectable = _activeSelectables[i];
+                if (selectable != null)
+                {
+                    selectable._registryIndex = UnregisteredIndex;
+                }
+            }
+
+            _activeSelectables.Clear();
+        }
+    }
+
     internal static class FocusNavigationSearch
     {
-        public static Pressable FindAutomatic(IReadOnlyList<Pressable> candidates, Pressable current, MoveDirection direction)
+        private const float ZeroThreshold = 0f;
+
+        public static RefinedSelectable? FindAutomatic(IReadOnlyList<RefinedSelectable> candidates, RefinedSelectable current, MoveDirection direction)
         {
             var directionVector = direction switch
             {
@@ -78,27 +137,31 @@ namespace UnityKits.RefinedUGUI
             if (directionVector == Vector2.zero)
                 return null;
 
+            var originScope = RefinedScope.FindNearest(current.transform);
+            var originCanvas = originScope == null ? FindRootCanvas(current.transform) : null;
             var origin = GetCenter(current);
-            Pressable best = null;
+
+            RefinedSelectable? best = null;
             var bestScore = float.MaxValue;
 
-            foreach (var candidate in candidates)
+            for (var i = 0; i < candidates.Count; i++)
             {
+                var candidate = candidates[i];
                 if (candidate == null || candidate == current)
-                    continue;
-
-                if (!candidate.isActiveAndEnabled)
                     continue;
 
                 if (!candidate.AcceptsInput)
                     continue;
 
+                if (!MatchesBoundary(candidate, originScope, originCanvas))
+                    continue;
+
                 var offset = GetCenter(candidate) - origin;
-                if (offset.sqrMagnitude <= 0f)
+                if (offset.sqrMagnitude <= ZeroThreshold)
                     continue;
 
                 var dot = Vector2.Dot(offset.normalized, directionVector);
-                if (dot <= 0f)
+                if (dot <= ZeroThreshold)
                     continue;
 
                 var score = offset.sqrMagnitude / (dot * dot);
@@ -112,14 +175,40 @@ namespace UnityKits.RefinedUGUI
             return best;
         }
 
-        private static Vector2 GetCenter(Pressable pressable)
+        private static bool MatchesBoundary(RefinedSelectable candidate, RefinedScope? originScope, Canvas? originCanvas)
         {
-            if (pressable.transform is RectTransform rectTransform)
+            var candidateScope = RefinedScope.FindNearest(candidate.transform);
+            if (originScope != null || candidateScope != null)
+                return candidateScope == originScope;
+
+            return FindRootCanvas(candidate.transform) == originCanvas;
+        }
+
+        private static Canvas? FindRootCanvas(Transform transform)
+        {
+            Canvas? rootCanvas = null;
+            var current = transform;
+            while (current != null)
+            {
+                if (current.TryGetComponent(out Canvas canvas))
+                {
+                    rootCanvas = canvas;
+                }
+
+                current = current.parent;
+            }
+
+            return rootCanvas;
+        }
+
+        private static Vector2 GetCenter(RefinedSelectable selectable)
+        {
+            if (selectable.transform is RectTransform rectTransform)
             {
                 return rectTransform.TransformPoint(rectTransform.rect.center);
             }
 
-            return pressable.transform.position;
+            return selectable.transform.position;
         }
     }
 }

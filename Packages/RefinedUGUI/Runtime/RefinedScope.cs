@@ -7,6 +7,12 @@ namespace UnityKits.RefinedUGUI
 {
     public class RefinedScope : LifetimeScope
     {
+        private static readonly Stack<List<MonoBehaviour>> _behaviourListPool = new();
+
+        private static readonly Stack<List<GameObject>> _rootListPool = new();
+
+        private static readonly Stack<List<LifetimeScope>> _scopeListPool = new();
+
         private readonly HashSet<MonoBehaviour> _injectedComponents = new();
 
         private bool _destroyed;
@@ -19,7 +25,7 @@ namespace UnityKits.RefinedUGUI
 
         protected virtual void ConfigureScope(IContainerBuilder builder) { }
 
-        protected override LifetimeScope FindParent()
+        protected override LifetimeScope? FindParent()
         {
             var ancestor = transform.parent;
             while (ancestor != null)
@@ -30,13 +36,27 @@ namespace UnityKits.RefinedUGUI
                 ancestor = ancestor.parent;
             }
 
-            foreach (var root in gameObject.scene.GetRootGameObjects())
+            var roots = RentList(_rootListPool);
+            var scopes = RentList(_scopeListPool);
+            try
             {
-                foreach (var scope in root.GetComponentsInChildren<LifetimeScope>(true))
+                gameObject.scene.GetRootGameObjects(roots);
+                for (var i = 0; i < roots.Count; i++)
                 {
-                    if (scope != this && scope is not RefinedScope)
-                        return scope;
+                    scopes.Clear();
+                    roots[i].GetComponentsInChildren(true, scopes);
+                    for (var j = 0; j < scopes.Count; j++)
+                    {
+                        var scope = scopes[j];
+                        if (scope != this && scope is not RefinedScope)
+                            return scope;
+                    }
                 }
+            }
+            finally
+            {
+                ReturnList(_scopeListPool, scopes);
+                ReturnList(_rootListPool, roots);
             }
 
             return null;
@@ -63,7 +83,7 @@ namespace UnityKits.RefinedUGUI
             InjectSubtree(transform, true);
         }
 
-        internal static RefinedScope FindNearest(Transform transform)
+        internal static RefinedScope? FindNearest(Transform transform)
         {
             var current = transform;
             while (current != null)
@@ -89,18 +109,39 @@ namespace UnityKits.RefinedUGUI
             if (!isScopeRoot && node.TryGetComponent(out RefinedScope _))
                 return;
 
-            foreach (var behaviour in node.gameObject.GetComponents<MonoBehaviour>())
+            var behaviours = RentList(_behaviourListPool);
+            try
             {
-                if (behaviour != null && _injectedComponents.Add(behaviour))
+                node.gameObject.GetComponents(behaviours);
+                for (var i = 0; i < behaviours.Count; i++)
                 {
-                    Container.Inject(behaviour);
+                    var behaviour = behaviours[i];
+                    if (behaviour != null && _injectedComponents.Add(behaviour))
+                    {
+                        Container.Inject(behaviour);
+                    }
                 }
+            }
+            finally
+            {
+                ReturnList(_behaviourListPool, behaviours);
             }
 
             for (var i = 0; i < node.childCount; i++)
             {
                 InjectSubtree(node.GetChild(i), false);
             }
+        }
+
+        private static List<T> RentList<T>(Stack<List<T>> pool)
+        {
+            return pool.Count > 0 ? pool.Pop() : new List<T>();
+        }
+
+        private static void ReturnList<T>(Stack<List<T>> pool, List<T> list)
+        {
+            list.Clear();
+            pool.Push(list);
         }
     }
 }
