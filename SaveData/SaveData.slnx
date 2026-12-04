@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UnityKits.SaveData/UnityKits.SaveData.csproj" />
+    <Project Path="src/UnityKits.SaveData.R3/UnityKits.SaveData.R3.csproj" />
+    <Project Path="src/UnityKits.SaveData.SourceGenerator/UnityKits.SaveData.SourceGenerator.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UnityKits.SaveData.Tests/UnityKits.SaveData.Tests.csproj" />
+    <Project Path="tests/UnityKits.SaveData.R3.Tests/UnityKits.SaveData.R3.Tests.csproj" />
+    <Project Path="tests/UnityKits.SaveData.SourceGenerator.IntegrationTests/UnityKits.SaveData.SourceGenerator.IntegrationTests.csproj" />
+    <Project Path="tests/UnityKits.SaveData.SourceGenerator.Tests/UnityKits.SaveData.SourceGenerator.Tests.csproj" />
+  </Folder>
+  <Folder Name="/sandbox/">
+    <Project Path="sandbox/SaveData.Benchmarks/SaveData.Benchmarks.csproj" />
+  </Folder>
+</Solution>

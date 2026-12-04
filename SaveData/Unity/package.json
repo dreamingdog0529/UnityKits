@@ -1,0 +1,10 @@
+{
+  "name": "com.dreamingdog0529.savedata",
+  "version": "0.9.0",
+  "displayName": "UnityKits SaveData",
+  "description": "SaveDataのUnity連携パッケージ",
+  "unity": "6000.0",
+  "dependencies": {
+    "com.unity.nuget.newtonsoft-json": "3.2.1"
+  }
+}
