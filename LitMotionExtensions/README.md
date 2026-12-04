@@ -23,6 +23,26 @@ UPM で入れる。バージョンは `0.3.0`。
 - `MotionProperty` — 操作対象のプロパティを識別する値型。組み込みの標準プロパティと、一意な識別子を発行する `Create` を備える
 - `ReplacePreviousExtensions` — 開始済みの `MotionHandle` に対して前回のモーションを置き換える拡張メソッド `ReplacePrevious` を提供する静的クラス
 
+## 型の関係
+
+```mermaid
+classDiagram
+    class ReplacePreviousExtensions {
+        +ReplacePrevious(handle, target, property)$ MotionHandle
+    }
+    class MotionProperty {
+        +Position$ MotionProperty
+        +LocalScale$ MotionProperty
+        +Alpha$ MotionProperty
+        +Create(name)$ MotionProperty
+    }
+    class MotionHandle["MotionHandle (LitMotion)"]
+    ReplacePreviousExtensions ..> MotionHandle : 拡張対象
+    ReplacePreviousExtensions ..> MotionProperty : 置き換えの単位
+```
+
+`ReplacePreviousExtensions` が LitMotion の `MotionHandle` へ後置で働き、置き換えの単位は `MotionProperty` で識別する。
+
 ## 使い方
 
 ### 標準バインドと組み合わせて使う
