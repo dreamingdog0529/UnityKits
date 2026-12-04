@@ -1,7 +1,7 @@
 {
   "name": "com.dreamingdog0529.input",
   "version": "0.2.0",
-  "displayName": "Input for Unity",
+  "displayName": "UnityKits Input",
   "description": "キーバインド変更の仕組みを担うパッケージ",
   "unity": "6000.0",
   "dependencies": {

@@ -1,7 +1,7 @@
 {
   "name": "com.dreamingdog0529.graphics",
   "version": "0.2.0",
-  "displayName": "Graphics for Unity",
+  "displayName": "UnityKits Graphics",
   "description": "解像度・フルスクリーン・品質・VSync・フレームレートを管理するパッケージ",
   "unity": "6000.0",
   "author": {

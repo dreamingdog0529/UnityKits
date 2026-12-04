@@ -3,7 +3,7 @@
     "com.cysharp.r3": "1.3.1"
   },
   "description": "キャラクター移動を担うパッケージ",
-  "displayName": "Movement for Unity",
+  "displayName": "UnityKits Movement",
   "name": "com.dreamingdog0529.movement",
   "unity": "6000.0",
   "version": "0.5.0"
