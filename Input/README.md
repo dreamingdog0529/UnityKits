@@ -41,6 +41,54 @@ R3 アダプタの名前空間は `UnityKits.Input.R3`。
 
 - `InputObservableExtensions` — `InputButton`、`InputValue<T>`、`InputService`、`InputBindings` を `Observable<T>` として購読する拡張メソッド群
 
+## 型の関係
+
+```mermaid
+classDiagram
+    class InputService {
+        +Bindings InputBindings
+        +GetButton(action) InputButton
+        +GetValue~T~(action) InputValue~T~
+        +SwitchMap(map)
+        +PushMap(map) IDisposable
+    }
+    class InputButton
+    class InputValue~T~
+    class InputBindings {
+        +Load()
+        +RebindAsync(action, bindingIndex)
+        +ResetAll()
+    }
+    class IInputBindingStore
+    class PlayerPrefsInputBindingStore
+    class RebindOptions
+    class RebindResult {
+        <<abstract>>
+    }
+    class Completed
+    class Canceled
+    class Conflicted
+    class DeviceMismatch
+    class InputBindingConflict
+    class InputObservableExtensions
+    InputService *-- InputBindings
+    InputService ..> InputButton : ハンドル解決
+    InputService ..> InputValue~T~ : ハンドル解決
+    InputBindings --> IInputBindingStore
+    IInputBindingStore <|.. PlayerPrefsInputBindingStore
+    InputBindings ..> RebindOptions
+    InputBindings ..> RebindResult : RebindAsync の結果
+    RebindResult <|-- Completed
+    RebindResult <|-- Canceled
+    RebindResult <|-- Conflicted
+    RebindResult <|-- DeviceMismatch
+    Conflicted --> InputBindingConflict
+    InputObservableExtensions ..> InputService : R3 購読
+    InputObservableExtensions ..> InputBindings : R3 購読
+```
+
+`InputService` がアセットとマップ切替を所有し、読み取りは構造体ハンドルへ解決する。バインディングの永続化とリバインドは `InputBindings` が担う。
+
 ## 使い方
 
 ### 生成と初期化
