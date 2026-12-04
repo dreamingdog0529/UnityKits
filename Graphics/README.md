@@ -23,6 +23,25 @@ UPM で導入する。バージョンは `0.2.0`。
 - `IGraphicsService` — 現在の表示設定と候補一覧の参照、および設定変更の契約
 - `GraphicsService` — Unity の表示設定を読み取って適用する実装。使い終わったら `Dispose` で破棄する
 
+## 型の関係
+
+```mermaid
+classDiagram
+    class IGraphicsService {
+        +SetResolution(width, height)
+        +SetFullScreen(enabled)
+        +SetQualityLevel(index)
+        +SetVSyncEnabled(enabled)
+        +SetTargetFrameRate(frameRate)
+    }
+    class GraphicsService
+    class UnityDisplayApi["Unity 表示 API"]
+    IGraphicsService <|.. GraphicsService
+    GraphicsService ..> UnityDisplayApi : 即時適用
+```
+
+契約は `IGraphicsService` のみで、実装の `GraphicsService` が設定を Unity の表示 API へ即時適用する。
+
 ## 使い方
 
 ```csharp
