@@ -12,19 +12,19 @@ namespace UnityKits.RefinedUGUI
 
         private readonly List<RefinedToggle> _members = new();
 
-        private RefinedToggle _selectedToggle;
+        private RefinedToggle? _selectedToggle;
 
-        private readonly ReactiveProperty<RefinedToggle> _selectedToggleState = new(null);
+        private readonly ReactiveProperty<RefinedToggle?> _selectedToggleState = new(null);
 
-        public ReadOnlyReactiveProperty<RefinedToggle> SelectedToggle => _selectedToggleState;
+        public ReadOnlyReactiveProperty<RefinedToggle?> SelectedToggle => _selectedToggleState;
+
+        public IReadOnlyList<RefinedToggle> Members => _members;
 
         public bool AllowEmptySelection
         {
             get => _allowEmptySelection;
             set => _allowEmptySelection = value;
         }
-
-        public IReadOnlyList<RefinedToggle> Members => _members;
 
         public void Select(RefinedToggle toggle)
         {
@@ -42,6 +42,7 @@ namespace UnityKits.RefinedUGUI
             {
                 previous.ApplyIsOn(false);
             }
+
             toggle.ApplyIsOn(true);
             _selectedToggleState.Value = toggle;
         }
@@ -79,29 +80,15 @@ namespace UnityKits.RefinedUGUI
 
             if (_selectedToggle == toggle)
             {
+                // Drop selection to null during destruction cascade rather than firing side effects on another member.
                 _selectedToggle = null;
                 _selectedToggleState.Value = null;
             }
         }
 
 #pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
-        private void OnEnable()
-        {
-            RefinedStructure.NotifyNearest(transform, false);
-        }
-#pragma warning restore UNT0021
-
-#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
-        private void OnDisable()
-        {
-            RefinedStructure.NotifyNearest(transform, false);
-        }
-#pragma warning restore UNT0021
-
-#pragma warning disable UNT0021 // Unity メッセージは private でも呼ばれ、protected 化は継承面の公開 API を広げ、派生側の同名メッセージと衝突し得るため private のままにする
         private void OnDestroy()
         {
-            RefinedStructure.NotifyNearest(transform, true);
             _selectedToggleState.Dispose();
         }
 #pragma warning restore UNT0021

@@ -81,15 +81,15 @@ namespace UnityKits.Movement.Tests
         }
 
         [UnityTest]
-        public IEnumerator Pause_OnLedge_NoSnapFalls()
+        public IEnumerator DisabledConstraint_OnLedge_NoSnapFalls()
         {
             CreateBox(new Vector3(-2.5f, -0.5f, 0f), new Vector3(5f, 1f, 20f));
             CreateBox(new Vector3(5f, -0.9f, 0f), new Vector3(10f, 1f, 20f));
             var motor = CreateMotor(new Vector3(-2f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
-            motor.PauseGroundConstraint();
+            motor.GroundConstraintEnabled = false;
             motor.Move(Vector2.right);
             var minYAfterEdge = float.MaxValue;
             for (var i = 0; i < 200 && motor.transform.position.x < 2f; i++)
@@ -105,65 +105,65 @@ namespace UnityKits.Movement.Tests
             Assert.That(minYAfterEdge, Is.LessThan(0.75f));
 
             motor.Move(Vector2.zero);
-            motor.ResumeGroundConstraint();
+            motor.GroundConstraintEnabled = true;
             yield return WaitSteps(10);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(0.6f).Within(0.05f));
         }
 
         [UnityTest]
-        public IEnumerator Pause_OnFlatGround_ReportsUngrounded()
+        public IEnumerator DisabledConstraint_OnFlatGround_ReportsUngrounded()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
-            motor.PauseGroundConstraint();
+            motor.GroundConstraintEnabled = false;
             Assert.That(motor.GroundConstraintEnabled, Is.False);
             yield return new WaitForFixedUpdate();
-            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
+            Assert.That(motor.IsGrounded, Is.False);
 
             var y = motor.transform.position.y;
             yield return WaitSteps(10);
             Assert.That(motor.transform.position.y, Is.EqualTo(y).Within(0.02f));
 
-            motor.ResumeGroundConstraint();
+            motor.GroundConstraintEnabled = true;
             yield return WaitSteps(2);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
         }
 
         [UnityTest]
-        public IEnumerator ClearGround_DropsForOneStep()
+        public IEnumerator ForceUnground_DropsForOneStep()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
-            motor.ClearGround();
-            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
+            motor.ForceUnground();
+            Assert.That(motor.IsGrounded, Is.False);
 
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
         }
 
         [UnityTest]
-        public IEnumerator ClearGround_OnPlatform_NoInheritance()
+        public IEnumerator ForceUnground_OnPlatform_NoInheritance()
         {
             var platform = CreatePlatform(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
             var driver = platform.AddComponent<PlatformDriver>();
             driver.LinearVelocity = new Vector3(2f, 0f, 0f);
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
-            motor.ClearGround();
+            motor.ForceUnground();
 
             for (var i = 0; i < 20; i++)
             {
                 yield return new WaitForFixedUpdate();
-                var planar = new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z).magnitude;
+                var planar = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
                 Assert.That(planar, Is.LessThan(0.1f));
             }
         }

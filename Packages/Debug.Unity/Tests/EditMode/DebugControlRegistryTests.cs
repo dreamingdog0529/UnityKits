@@ -10,8 +10,8 @@ namespace UnityKits.Debug.Tests
         [Test]
         public void Register_ThenTryGet_ReturnsSameControl()
         {
-            var registry = new DebugRegistry<IDebugControl>();
-            var control = new DummyControl("test/button");
+            var registry = new DebugControlRegistry();
+            var control = new DebugButton("test/button", () => { });
 
             using var registration = registry.Register(control);
 
@@ -20,32 +20,50 @@ namespace UnityKits.Debug.Tests
         }
 
         [Test]
-        public void Register_DuplicateId_Throws()
+        public void Register_NullControl_ThrowsArgumentNullException()
         {
-            var registry = new DebugRegistry<IDebugControl>();
-            using var first = registry.Register(new DummyControl("test/button"));
+            var registry = new DebugControlRegistry();
 
-            Assert.Throws<InvalidOperationException>(() => registry.Register(new DummyControl("test/button")));
+            Assert.Throws<ArgumentNullException>(() => registry.Register(null!));
         }
 
         [Test]
-        public void DisposeRegistration_Unregisters()
+        public void Register_DuplicateId_ThrowsArgumentException()
         {
-            var registry = new DebugRegistry<IDebugControl>();
-            var registration = registry.Register(new DummyControl("test/button"));
+            var registry = new DebugControlRegistry();
+            using var first = registry.Register(new DebugButton("test/button", () => { }));
 
+            Assert.Throws<ArgumentException>(() => registry.Register(new DebugButton("test/button", () => { })));
+        }
+
+        [Test]
+        public void TryGet_NullId_ThrowsArgumentNullException()
+        {
+            var registry = new DebugControlRegistry();
+
+            Assert.Throws<ArgumentNullException>(() => registry.TryGet(null!, out _));
+        }
+
+        [Test]
+        public void DisposeRegistration_UnregistersAndIsIdempotent()
+        {
+            var registry = new DebugControlRegistry();
+            var registration = registry.Register(new DebugButton("test/button", () => { }));
+
+            registration.Dispose();
             registration.Dispose();
 
             Assert.That(registry.TryGet("test/button", out _), Is.False);
+            Assert.That(registry.Controls, Is.Empty);
         }
 
         [Test]
         public void DisposeRegistration_AfterReregister_KeepsNewControl()
         {
-            var registry = new DebugRegistry<IDebugControl>();
-            var stale = registry.Register(new DummyControl("test/button"));
+            var registry = new DebugControlRegistry();
+            var stale = registry.Register(new DebugButton("test/button", () => { }));
             stale.Dispose();
-            var current = new DummyControl("test/button");
+            var current = new DebugButton("test/button", () => { });
             using var registration = registry.Register(current);
 
             stale.Dispose();
@@ -55,501 +73,114 @@ namespace UnityKits.Debug.Tests
         }
 
         [Test]
-        public void Items_AreSortedById()
+        public void Controls_AreSortedByIdOrdinal_AndCachedUntilMutation()
         {
-            var registry = new DebugRegistry<IDebugControl>();
-            using var b = registry.Register(new DummyControl("test/b"));
-            using var a = registry.Register(new DummyControl("test/a"));
+            var registry = new DebugControlRegistry();
+            using var regB = registry.Register(new DebugButton("test/b", () => { }));
+            using var regA = registry.Register(new DebugButton("test/a", () => { }));
 
-            Assert.That(registry.Items[0].Id, Is.EqualTo("test/a"));
-            Assert.That(registry.Items[1].Id, Is.EqualTo("test/b"));
+            var firstRead = registry.Controls;
+            var secondRead = registry.Controls;
+
+            Assert.That(secondRead, Is.SameAs(firstRead));
+            Assert.That(firstRead.Count, Is.EqualTo(2));
+            Assert.That(firstRead[0].Id, Is.EqualTo("test/a"));
+            Assert.That(firstRead[1].Id, Is.EqualTo("test/b"));
+
+            using var regC = registry.Register(new DebugButton("test/0", () => { }));
+            var afterMutation = registry.Controls;
+
+            Assert.That(afterMutation, Is.Not.SameAs(firstRead));
+            Assert.That(afterMutation[0].Id, Is.EqualTo("test/0"));
+            Assert.That(afterMutation[1].Id, Is.EqualTo("test/a"));
+            Assert.That(afterMutation[2].Id, Is.EqualTo("test/b"));
         }
 
         [Test]
-        public void Snapshot_SliderDefinition_CarriesRangeAndStep()
+        public void Controls_UnregisterDuringEnumeration_DoesNotThrow()
         {
-            var control = new DummyControl("test/slider", new DebugControlSnapshot("test/slider", DebugControlKind.Slider, DebugControlOperations.SetValue, interactable: true, definition: new SliderDefinition(0, 1, 0.25)));
-
-            var descriptor = control.CaptureSnapshot();
-
-            var definition = descriptor.Definition as SliderDefinition;
-            Assert.That(definition, Is.Not.Null);
-            Assert.That(definition!.Min, Is.EqualTo(0d));
-            Assert.That(definition.Max, Is.EqualTo(1d));
-            Assert.That(definition.Step, Is.EqualTo(0.25d));
-        }
-
-        [Test]
-        public void Snapshot_WithoutDefinition_IsNull()
-        {
-            var descriptor = new DummyControl("test/button").CaptureSnapshot();
-
-            Assert.That(descriptor.Definition, Is.Null);
-            Assert.That(descriptor.ValueKinds, Is.Empty);
-            Assert.That(descriptor.Examples, Is.Empty);
-        }
-
-        [Test]
-        public void Definition_SliderSerializesAsNestedObjectWithTypeDiscriminator()
-        {
-            var definition = new DebugControlSnapshot("test/slider", DebugControlKind.Slider, DebugControlOperations.SetValue, interactable: true, definition: new SliderDefinition(0, 1, 0.25));
-
-            var json = JsonSerializer.Serialize(definition, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-
-            StringAssert.Contains("\"definition\":{\"type\":\"slider\"", json.Replace(" ", ""));
-            StringAssert.Contains("\"min\":0", json);
-            StringAssert.Contains("\"step\":0.25", json);
-        }
-
-        [Test]
-        public void Definition_SelectSerializesWithOptions()
-        {
-            var descriptor = new DebugControlSnapshot("test/select", DebugControlKind.Select, DebugControlOperations.SetValue, interactable: true, definition: new SelectDefinition(new[] { "a", "b" }));
-
-            var json = JsonSerializer.Serialize(descriptor, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-
-            StringAssert.Contains("\"type\":\"select\"", json);
-            StringAssert.Contains("\"options\":[\"a\",\"b\"]", json.Replace(" ", ""));
-        }
-
-        [Test]
-        public void SelectDefinition_NullOptions_Throws()
-        {
-            Assert.Throws<ArgumentNullException>(() => new SelectDefinition(null!));
-        }
-
-        [Test]
-        public void SliderDefinition_NonFiniteMinOrMax_Throws()
-        {
-            Assert.Catch<ArgumentException>(() => new SliderDefinition(double.NaN, 1));
-            Assert.Catch<ArgumentException>(() => new SliderDefinition(0, double.PositiveInfinity));
-            Assert.Catch<ArgumentException>(() => new SliderDefinition(double.NegativeInfinity, 1));
-        }
-
-        [Test]
-        public void SliderDefinition_MinGreaterThanMax_Throws()
-        {
-            Assert.Catch<ArgumentException>(() => new SliderDefinition(1, 0));
-        }
-
-        [Test]
-        public void SliderDefinition_NonPositiveOrNonFiniteStep_Throws()
-        {
-            Assert.Catch<ArgumentException>(() => new SliderDefinition(0, 1, 0));
-            Assert.Catch<ArgumentException>(() => new SliderDefinition(0, 1, -0.25));
-            Assert.Catch<ArgumentException>(() => new SliderDefinition(0, 1, double.NaN));
-            Assert.Catch<ArgumentException>(() => new SliderDefinition(0, 1, double.PositiveInfinity));
-        }
-
-        [Test]
-        public void SliderControl_InitialValueOutOfRange_Throws()
-        {
-            Assert.Catch<ArgumentException>(() => new TestSlider(new SliderDefinition(0, 1), 1.5));
-            Assert.Catch<ArgumentException>(() => new TestSlider(new SliderDefinition(0, 1), -0.1));
-        }
-
-        [Test]
-        public void SliderControl_NonFiniteInitialValue_Throws()
-        {
-            Assert.Catch<ArgumentException>(() => new TestSlider(new SliderDefinition(0, 1), double.NaN));
-            Assert.Catch<ArgumentException>(() => new TestSlider(new SliderDefinition(0, 1), double.PositiveInfinity));
-        }
-
-        [Test]
-        public void SelectDefinition_CopiesOptionsFromCaller()
-        {
-            var options = new List<string> { "a", "b" };
-            var definition = new SelectDefinition(options);
-
-            options.Add("c");
-            options[0] = "z";
-
-            Assert.That(definition.Options, Is.EqualTo(new[] { "a", "b" }));
-        }
-
-        [Test]
-        public void Snapshot_CopiesValueKindsAndExamplesFromCaller()
-        {
-            var kinds = new List<string> { "number" };
-            var examples = new List<JsonElement> { DebugControlValue.Of(1) };
-            var descriptor = new DebugControlSnapshot("test/slider", DebugControlKind.Slider, DebugControlOperations.SetValue, interactable: true, valueKinds: kinds, examples: examples);
-
-            kinds.Add("string");
-            examples.Add(DebugControlValue.Of(2));
-
-            Assert.That(descriptor.ValueKinds, Is.EqualTo(new[] { "number" }));
-            Assert.That(descriptor.Examples.Count, Is.EqualTo(1));
-        }
-
-        [Test]
-        public void Button_NotInteractable_InvokeFailsAndDoesNotRun()
-        {
-            var button = new TestButton(interactable: false);
-
-            var result = button.TryInvoke();
-
-            Assert.That(result.Success, Is.False);
-            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.NotInteractable));
-            Assert.That(button.InvokeCount, Is.EqualTo(0));
-        }
-
-        [Test]
-        public void Dialog_NotInteractable_CloseFailsAndDoesNotRun()
-        {
-            var dialog = new TestDialog(interactable: false);
-
-            var result = dialog.TryClose();
-
-            Assert.That(result.Success, Is.False);
-            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.NotInteractable));
-            Assert.That(dialog.CloseCount, Is.EqualTo(0));
-        }
-
-        [Test]
-        public void Slider_NotInteractable_SetValueFailsAndKeepsValue()
-        {
-            var slider = new TestSlider(new SliderDefinition(0, 1), interactable: false);
-
-            var result = slider.TrySetValue(Parse("0.3"));
-
-            Assert.That(result.Success, Is.False);
-            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.NotInteractable));
-            Assert.That(slider.Value, Is.EqualTo(0.5d));
-        }
-
-        [Test]
-        public void Toggle_NotInteractable_SetValueFailsAndKeepsValue()
-        {
-            var toggle = new TestToggle(interactable: false);
-
-            var result = toggle.TrySetValue(Parse("true"));
-
-            Assert.That(result.Success, Is.False);
-            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.NotInteractable));
-            Assert.That(toggle.Value, Is.False);
-        }
-
-        [Test]
-        public void Select_NotInteractable_SetValueFailsAndKeepsValue()
-        {
-            var select = new TestSelect(interactable: false);
-
-            var result = select.TrySetValue(Parse("\"b\""));
-
-            Assert.That(result.Success, Is.False);
-            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.NotInteractable));
-            Assert.That(select.Value, Is.EqualTo("a"));
-        }
-
-        [Test]
-        public void Input_NotInteractable_SetValueFailsAndKeepsValue()
-        {
-            var input = new TestInput(interactable: false);
-
-            var result = input.TrySetValue(Parse("\"hello\""));
-
-            Assert.That(result.Success, Is.False);
-            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.NotInteractable));
-            Assert.That(input.Value, Is.EqualTo(""));
-        }
-
-        [Test]
-        public void SliderValue_WithinRangeWithoutStep_PassesThrough()
-        {
-            var slider = new TestSlider(new SliderDefinition(0, 1));
-
-            var result = slider.TrySetValue(Parse("0.3"));
-
-            Assert.That(result.Success, Is.True);
-            Assert.That(slider.Value, Is.EqualTo(0.3d));
-        }
-
-        [Test]
-        public void SliderValue_SnapsToNearestStep()
-        {
-            var slider = new TestSlider(new SliderDefinition(0, 1, 0.25));
-
-            Assert.That(slider.TrySetValue(Parse("0.3")).Success, Is.True);
-
-            Assert.That(slider.Value, Is.EqualTo(0.25d));
-        }
-
-        [Test]
-        public void SliderValue_MidpointRoundsUp()
-        {
-            var slider = new TestSlider(new SliderDefinition(0, 1, 0.25));
-
-            Assert.That(slider.TrySetValue(Parse("0.375")).Success, Is.True);
-
-            Assert.That(slider.Value, Is.EqualTo(0.5d));
-        }
-
-        [Test]
-        public void SliderValue_SnapBeyondMax_ClampsToMax()
-        {
-            var slider = new TestSlider(new SliderDefinition(0, 0.9, 0.25));
-
-            Assert.That(slider.TrySetValue(Parse("0.9")).Success, Is.True);
-
-            Assert.That(slider.Value, Is.EqualTo(0.9d));
-        }
-
-        [Test]
-        public void SliderValue_OutOfRange_FailsWithInvalidValueCode()
-        {
-            var slider = new TestSlider(new SliderDefinition(0, 1, 0.25));
-
-            var result = slider.TrySetValue(Parse("1.5"));
-
-            Assert.That(result.Success, Is.False);
-            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.InvalidValue));
-            Assert.That(slider.Value, Is.EqualTo(0.5d));
-        }
-
-        [Test]
-        public void SliderValue_NotANumber_FailsWithInvalidValueCode()
-        {
-            var slider = new TestSlider(new SliderDefinition(0, 1, 0.25));
-
-            var result = slider.TrySetValue(Parse("\"loud\""));
-
-            Assert.That(result.Success, Is.False);
-            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.InvalidValue));
-        }
-
-        [Test]
-        public void Slider_CaptureSnapshot_ExposesDefinitionAndValueKinds()
-        {
-            var slider = new TestSlider(new SliderDefinition(0, 1, 0.25));
-
-            var descriptor = slider.CaptureSnapshot();
-
-            Assert.That(descriptor.Kind, Is.EqualTo(DebugControlKind.Slider));
-            Assert.That(descriptor.Definition, Is.SameAs(slider.SliderDefinition));
-            Assert.That(descriptor.ValueKinds, Is.EqualTo(new[] { "number" }));
-            Assert.That(descriptor.Examples.Count, Is.EqualTo(2));
-            Assert.That(descriptor.Examples[0].GetDouble(), Is.EqualTo(0d));
-            Assert.That(descriptor.Examples[1].GetDouble(), Is.EqualTo(1d));
-        }
-
-        [Test]
-        public void Snapshot_SerializesWithKindsDefinitionAndExamples()
-        {
-            var slider = new TestSlider(new SliderDefinition(0, 1, 0.25));
-
-            var json = JsonSerializer.Serialize(slider.CaptureSnapshot(), new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-
-            StringAssert.Contains("\"valueKinds\":[\"number\"]", json.Replace(" ", ""));
-            StringAssert.Contains("\"type\":\"slider\"", json);
-            StringAssert.Contains("\"examples\":[0,1]", json.Replace(" ", ""));
-        }
-
-        [Test]
-        public void Toggle_SetValue_AcceptsBoolAndRejectsOthers()
-        {
-            var toggle = new TestToggle();
-
-            Assert.That(toggle.TrySetValue(Parse("true")).Success, Is.True);
-            Assert.That(toggle.Value, Is.True);
-
-            var rejected = toggle.TrySetValue(Parse("\"yes\""));
-            Assert.That(rejected.Success, Is.False);
-            Assert.That(rejected.ErrorCode, Is.EqualTo(DebugControlResult.InvalidValue));
-            Assert.That(toggle.Value, Is.True);
-
-            Assert.That(toggle.CaptureSnapshot().ValueKinds, Is.EqualTo(new[] { "boolean" }));
-        }
-
-        [Test]
-        public void Select_SetValue_AcceptsOptionAndRejectsOthers()
-        {
-            var select = new TestSelect();
-
-            Assert.That(select.TrySetValue(Parse("\"b\"")).Success, Is.True);
-            Assert.That(select.Value, Is.EqualTo("b"));
-
-            var unknown = select.TrySetValue(Parse("\"c\""));
-            Assert.That(unknown.Success, Is.False);
-            Assert.That(unknown.ErrorCode, Is.EqualTo(DebugControlResult.InvalidValue));
-
-            var notString = select.TrySetValue(Parse("1"));
-            Assert.That(notString.Success, Is.False);
-            Assert.That(notString.ErrorCode, Is.EqualTo(DebugControlResult.InvalidValue));
-
-            var descriptor = select.CaptureSnapshot();
-            Assert.That(descriptor.Definition, Is.SameAs(select.SelectDefinition));
-            Assert.That(descriptor.Examples.Count, Is.EqualTo(2));
-        }
-
-        [Test]
-        public void Input_SetValue_AcceptsStringAndScalarLiterals()
-        {
-            var input = new TestInput();
-
-            Assert.That(input.TrySetValue(Parse("\"hello\"")).Success, Is.True);
-            Assert.That(input.Value, Is.EqualTo("hello"));
-
-            Assert.That(input.TrySetValue(Parse("123")).Success, Is.True);
-            Assert.That(input.Value, Is.EqualTo("123"));
-
-            var rejected = input.TrySetValue(Parse("{}"));
-            Assert.That(rejected.Success, Is.False);
-            Assert.That(rejected.ErrorCode, Is.EqualTo(DebugControlResult.InvalidValue));
-        }
-
-        [Test]
-        public void Button_Invoke_UsesOnInvoke_AndSetValueIsNotSupported()
-        {
-            var button = new TestButton();
-
-            Assert.That(button.TryInvoke().Success, Is.True);
-            Assert.That(button.InvokeCount, Is.EqualTo(1));
-
-            var setValue = button.TrySetValue(Parse("1"));
-            Assert.That(setValue.Success, Is.False);
-            Assert.That(setValue.ErrorCode, Is.EqualTo(DebugControlResult.OperationNotSupported));
-
-            Assert.That(button.CaptureSnapshot().ValueKinds, Is.Empty);
-        }
-
-        [Test]
-        public void Dialog_Close_UsesOnClose_AndInvokeIsNotSupported()
-        {
-            var dialog = new TestDialog();
-
-            Assert.That(dialog.TryClose().Success, Is.True);
-            Assert.That(dialog.CloseCount, Is.EqualTo(1));
-
-            var invoke = dialog.TryInvoke();
-            Assert.That(invoke.Success, Is.False);
-            Assert.That(invoke.ErrorCode, Is.EqualTo(DebugControlResult.OperationNotSupported));
-        }
-
-        [Test]
-        public void Base_UnsupportedOperations_ReturnStructuredError()
-        {
-            var control = new DummyControl("test/button");
-
-            var result = control.TryInvoke();
-
-            Assert.That(result.Success, Is.False);
-            Assert.That(result.ErrorCode, Is.EqualTo(DebugControlResult.OperationNotSupported));
-        }
-
-        private static JsonElement Parse(string json)
-        {
-            using var document = JsonDocument.Parse(json);
-            return document.RootElement.Clone();
-        }
-
-        private sealed class DummyControl : DebugControlBase
-        {
-            private readonly DebugControlSnapshot _descriptor;
-
-            public DummyControl(string id)
-                : this(id, null) { }
-
-            public DummyControl(string id, DebugControlSnapshot? descriptor)
-                : base(id)
+            var registry = new DebugControlRegistry();
+            IDisposable? registrationA = null;
+            registrationA = registry.Register(new DebugButton("a", () => registrationA?.Dispose()));
+            using var registrationB = registry.Register(new DebugButton("b", () => { }));
+
+            var visited = new List<string>();
+            foreach (var control in registry.Controls)
             {
-                _descriptor = descriptor ?? new DebugControlSnapshot(id, DebugControlKind.Button, DebugControlOperations.Invoke, interactable: true);
+                visited.Add(control.Id);
+                if (control is IDebugInvokable invokable)
+                    invokable.Invoke();
             }
 
-            public override DebugControlSnapshot CaptureSnapshot() => _descriptor;
+            Assert.That(visited, Is.EqualTo(new[] { "a", "b" }));
+            Assert.That(registry.Controls.Count, Is.EqualTo(1));
+            Assert.That(registry.Controls[0].Id, Is.EqualTo("b"));
         }
 
-        private sealed class TestSlider : SliderControlBase
+        [Test]
+        public void Invoke_AndSetValue_DispatchAndReportErrors()
         {
-            private readonly bool _interactable;
+            var invoked = 0;
+            var flag = false;
+            var registry = new DebugControlRegistry();
+            using var buttonReg = registry.Register(new DebugButton("btn", () => invoked++));
+            using var toggleReg = registry.Register(new DebugToggle("tgl", () => flag, v => flag = v));
 
-            public TestSlider(SliderDefinition definition, double initialValue = 0.5, bool interactable = true)
-                : base("test/slider", definition, initialValue)
-            {
-                _interactable = interactable;
-            }
+            Assert.That(registry.Invoke("btn").IsSuccess, Is.True);
+            Assert.That(invoked, Is.EqualTo(1));
 
-            protected override bool Interactable => _interactable;
+            Assert.That(registry.SetValue("tgl", JsonSerializer.SerializeToElement(true)).IsSuccess, Is.True);
+            Assert.That(flag, Is.True);
+
+            var missingInvoke = registry.Invoke("missing");
+            Assert.That(missingInvoke.IsSuccess, Is.False);
+            Assert.That(missingInvoke.Error, Is.EqualTo(DebugControlError.NotFound));
+
+            var missingSet = registry.SetValue("missing", JsonSerializer.SerializeToElement(1));
+            Assert.That(missingSet.IsSuccess, Is.False);
+            Assert.That(missingSet.Error, Is.EqualTo(DebugControlError.NotFound));
+
+            var unsupportedSet = registry.SetValue("btn", JsonSerializer.SerializeToElement(1));
+            Assert.That(unsupportedSet.IsSuccess, Is.False);
+            Assert.That(unsupportedSet.Error, Is.EqualTo(DebugControlError.OperationNotSupported));
+
+            var unsupportedInvoke = registry.Invoke("tgl");
+            Assert.That(unsupportedInvoke.IsSuccess, Is.False);
+            Assert.That(unsupportedInvoke.Error, Is.EqualTo(DebugControlError.OperationNotSupported));
         }
 
-        private sealed class TestToggle : ToggleControlBase
+        [Test]
+        public void Invoke_AndSetValue_NullId_ThrowsArgumentNullException()
         {
-            private readonly bool _interactable;
+            var registry = new DebugControlRegistry();
 
-            public TestToggle(bool interactable = true)
-                : base("test/toggle")
-            {
-                _interactable = interactable;
-            }
-
-            protected override bool Interactable => _interactable;
+            Assert.Throws<ArgumentNullException>(() => registry.Invoke(null!));
+            Assert.Throws<ArgumentNullException>(() => registry.SetValue(null!, JsonSerializer.SerializeToElement(true)));
         }
 
-        private sealed class TestSelect : SelectControlBase
+        [Test]
+        public void CaptureSnapshots_ReturnsSortedControlSnapshots()
         {
-            private readonly bool _interactable;
+            var value = 5.0;
+            var registry = new DebugControlRegistry();
+            using var sliderReg = registry.Register(new DebugSlider("volume", 0, 10, () => value, v => value = v, step: 0.5, label: "Volume"));
+            using var buttonReg = registry.Register(new DebugButton("attack", () => { }, label: "Attack"));
 
-            public TestSelect(bool interactable = true)
-                : base("test/select", new SelectDefinition(new[] { "a", "b" }), "a")
-            {
-                _interactable = interactable;
-            }
+            var snapshots = registry.CaptureSnapshots();
 
-            protected override bool Interactable => _interactable;
-        }
+            Assert.That(snapshots.Count, Is.EqualTo(2));
+            Assert.That(snapshots[0].Id, Is.EqualTo("attack"));
+            Assert.That(snapshots[0].Label, Is.EqualTo("Attack"));
+            Assert.That(snapshots[0].Kind, Is.EqualTo(DebugControlKind.Button));
+            Assert.That(snapshots[0].CanInvoke, Is.True);
+            Assert.That(snapshots[0].CanSetValue, Is.False);
 
-        private sealed class TestInput : InputControlBase
-        {
-            private readonly bool _interactable;
-
-            public TestInput(bool interactable = true)
-                : base("test/input")
-            {
-                _interactable = interactable;
-            }
-
-            protected override bool Interactable => _interactable;
-        }
-
-        private sealed class TestButton : ButtonControlBase
-        {
-            private readonly bool _interactable;
-
-            public TestButton(bool interactable = true)
-                : base("test/button")
-            {
-                _interactable = interactable;
-            }
-
-            protected override bool Interactable => _interactable;
-
-            public int InvokeCount { get; private set; }
-
-            protected override DebugControlResult OnInvoke()
-            {
-                InvokeCount++;
-                return DebugControlResult.Ok;
-            }
-        }
-
-        private sealed class TestDialog : DialogControlBase
-        {
-            private readonly bool _interactable;
-
-            public TestDialog(bool interactable = true)
-                : base("test/dialog")
-            {
-                _interactable = interactable;
-            }
-
-            protected override bool Interactable => _interactable;
-
-            public int CloseCount { get; private set; }
-
-            protected override DebugControlResult OnClose()
-            {
-                CloseCount++;
-                return DebugControlResult.Ok;
-            }
+            Assert.That(snapshots[1].Id, Is.EqualTo("volume"));
+            Assert.That(snapshots[1].Kind, Is.EqualTo(DebugControlKind.Slider));
+            Assert.That(snapshots[1].CanInvoke, Is.False);
+            Assert.That(snapshots[1].CanSetValue, Is.True);
+            Assert.That(snapshots[1].Value!.Value.GetDouble(), Is.EqualTo(5.0));
+            Assert.That(snapshots[1].Range, Is.EqualTo(new DebugRange(0, 10, 0.5)));
         }
     }
 }

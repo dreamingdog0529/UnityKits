@@ -1,0 +1,58 @@
+using System;
+using System.Linq;
+using NUnit.Framework;
+using UnityKits.Foundation.Progress;
+using UnityKits.Foundation.Threading;
+
+namespace UnityKits.Foundation.Tests
+{
+    [TestFixture]
+    public sealed class ThrowTests
+    {
+        [Test]
+        public void IfArgumentNullPassesForNonNull()
+        {
+            var value = "text";
+
+            Assert.DoesNotThrow(() => Throw.IfArgumentNull(value));
+        }
+
+        [Test]
+        public void IfArgumentNullThrowsWithCallerExpressionAsParamName()
+        {
+            string? myValue = null;
+
+            var ex = Assert.Throws<ArgumentNullException>(() => Throw.IfArgumentNull(myValue));
+
+            Assert.That(ex!.ParamName, Is.EqualTo("myValue"));
+        }
+
+        [Test]
+        public void IfArgumentOutOfRangeValidatesBoundsAndNaN()
+        {
+            Assert.DoesNotThrow(() => Throw.IfArgumentOutOfRange(0f, 0f, 1f));
+            Assert.DoesNotThrow(() => Throw.IfArgumentOutOfRange(1f, 0f, 1f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentOutOfRange(-0.1f, 0f, 1f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentOutOfRange(1.1f, 0f, 1f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentOutOfRange(float.NaN, 0f, 1f));
+        }
+
+        [Test]
+        public void IfArgumentNotPositiveFiniteValidatesInput()
+        {
+            Assert.DoesNotThrow(() => Throw.IfArgumentNotPositiveFinite(1f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentNotPositiveFinite(0f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentNotPositiveFinite(-1f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentNotPositiveFinite(float.NaN));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentNotPositiveFinite(float.PositiveInfinity));
+        }
+
+        [Test]
+        public void FoundationAssemblyExposesOnlyDesignPublicTypes()
+        {
+            var exportedTypes = typeof(CompositeProgress).Assembly.GetExportedTypes().OrderBy(t => t.FullName, StringComparer.Ordinal).ToArray();
+
+            Assert.That(exportedTypes, Is.EqualTo(new[] { typeof(CompositeProgress), typeof(ReusableCancellationTokenSource) }));
+        }
+    }
+}

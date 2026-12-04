@@ -5,6 +5,8 @@ using Box3D;
 using Box3D.Hybrid;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityKits.Movement.Physics;
+using UnityPhysics = UnityEngine.Physics;
 
 namespace UnityKits.Movement.Box3D
 {
@@ -13,21 +15,23 @@ namespace UnityKits.Movement.Box3D
         private const int HitBufferSize = 16;
         private const int OverlapBufferSize = 8;
         private const int PlaneBufferSize = 16;
+        private const int SurfacePruneThreshold = 64;
         private const int LayerCount = 32;
 
         // これより短い法線は方向として扱わない。開始時点で重なっている形状への掃引は、法線がゼロのヒットを返すことがあるため
         private const float MinNormalLengthSquared = 0.5f;
 
         private readonly World _world;
-        private readonly CharacterMotor _motor;
-        private readonly ISet<Collider> _ignoreSet;
-        private readonly Dictionary<ShapeId, IMotorSurface> _surfaces = new Dictionary<ShapeId, IMotorSurface>();
+        private readonly MovementBackendContext _context;
+        private readonly Transform _transform;
+        private readonly Dictionary<ShapeId, Box3DSurface> _surfaces = new Dictionary<ShapeId, Box3DSurface>();
+        private readonly List<ShapeId> _staleKeys = new List<ShapeId>();
 
         private readonly RayHit[] _rayHits = new RayHit[HitBufferSize];
         private readonly ShapeId[] _overlapIds = new ShapeId[OverlapBufferSize];
         private readonly CollisionPlane[] _planes = new CollisionPlane[PlaneBufferSize];
         private readonly MoverHit[] _moverHits = new MoverHit[PlaneBufferSize];
-        private readonly IMotorSurface[] _planeSurfaces = new IMotorSurface[PlaneBufferSize];
+        private readonly IMovementSurface[] _planeSurfaces = new IMovementSurface[PlaneBufferSize];
         private readonly float3[] _proxyPoints = new float3[2];
 
         private Body _presenceBody;
@@ -38,26 +42,31 @@ namespace UnityKits.Movement.Box3D
         private float _presenceHeight;
         private bool _presenceAttached;
 
-        public Box3DMovementBackend(World world, CharacterMotor motor, ISet<Collider> ignoreSet)
+        public Box3DMovementBackend(World world, MovementBackendContext context)
         {
             _world = world;
-            _motor = motor;
-            _ignoreSet = ignoreSet;
+            _context = context;
+            _transform = context.GameObject != null ? context.GameObject.transform : null;
         }
 
-        internal QueryFilter CreateFilter(MotorSettings settings)
+        internal QueryFilter CreateFilter(MovementQueryFilter filter)
         {
-            return new QueryFilter { CategoryBits = ulong.MaxValue, MaskBits = (ulong)settings.CollisionLayers.value };
+            return new QueryFilter { CategoryBits = ulong.MaxValue, MaskBits = (ulong)filter.CollisionLayers.value };
         }
 
-        internal IMotorSurface ResolveSurface(ShapeId shapeId)
+        internal IMovementSurface ResolveSurface(ShapeId shapeId)
         {
             if (_surfaces.TryGetValue(shapeId, out var cached))
             {
                 return cached;
             }
 
-            IMotorSurface surface;
+            if (_surfaces.Count >= SurfacePruneThreshold)
+            {
+                PruneDestroyedSurfaces();
+            }
+
+            Box3DSurface surface;
             var shape = new Shape { Id = shapeId };
             if (shape.IsValid && shape.UserData != IntPtr.Zero && GCHandle.FromIntPtr(shape.UserData).Target is CharacterMotor presenceMotor)
             {
@@ -80,37 +89,53 @@ namespace UnityKits.Movement.Box3D
             return surface;
         }
 
-        private bool IsDropped(ShapeId shapeId, IMotorSurface surface)
+        private bool IsDropped(ShapeId shapeId, IMovementSurface surface)
         {
             if (_presenceAttached && shapeId.Equals(_presenceShapeId))
             {
                 return true;
             }
 
-            if (surface is Box3DSurface boxSurface && boxSurface.ResolvedGameObject != null && boxSurface.ResolvedGameObject == _motor.gameObject)
+            var target = surface.GameObject;
+            if (target != null)
             {
-                return true;
+                if (_context.GameObject != null && target == _context.GameObject)
+                {
+                    return true;
+                }
+
+                if (_context.IsIgnored(target))
+                {
+                    return true;
+                }
             }
 
-            return surface.Collider != null && _ignoreSet.Contains(surface.Collider);
+            return false;
         }
 
-        public void AttachPresence(Vector3 position, float radius, float capsuleHeight)
+        public void AttachPresence(Vector3 position, Quaternion rotation, float radius, float height)
         {
+            if (_presenceAttached || !_world.IsValid || _context.GameObject == null)
+            {
+                return;
+            }
+
             var def = BodyDef.Default;
             def.Type = BodyType.Kinematic;
             def.Position = position;
+            def.Rotation = rotation;
             _presenceBody = _world.CreateBody(def);
 
+            var layer = _context.GameObject.layer;
             var shapeDef = ShapeDef.Default;
-            shapeDef.Filter.CategoryBits = 1UL << _motor.gameObject.layer;
-            shapeDef.Filter.MaskBits = LayerCollisionMask(_motor.gameObject.layer);
-            _presenceShape = _presenceBody.CreateCapsuleShape(shapeDef, PresenceCapsule(radius, capsuleHeight));
+            shapeDef.Filter.CategoryBits = 1UL << layer;
+            shapeDef.Filter.MaskBits = LayerCollisionMask(layer);
+            _presenceShape = _presenceBody.CreateCapsuleShape(shapeDef, PresenceCapsule(radius, height));
             _presenceShapeId = _presenceShape.Id;
             _presenceRadius = radius;
-            _presenceHeight = capsuleHeight;
+            _presenceHeight = height;
             _presenceAttached = true;
-            _presenceMotorHandle = GCHandle.Alloc(_motor);
+            _presenceMotorHandle = GCHandle.Alloc(_context.Motor);
             _presenceShape.UserData = GCHandle.ToIntPtr(_presenceMotorHandle);
         }
 
@@ -119,7 +144,7 @@ namespace UnityKits.Movement.Box3D
             ulong mask = 0;
             for (var other = 0; other < LayerCount; other++)
             {
-                if (!Physics.GetIgnoreLayerCollision(layer, other))
+                if (!UnityPhysics.GetIgnoreLayerCollision(layer, other))
                 {
                     mask |= 1UL << other;
                 }
@@ -128,35 +153,57 @@ namespace UnityKits.Movement.Box3D
             return mask;
         }
 
-        public void UpdatePresence(Vector3 position, float capsuleHeight)
+        public void SyncPose(Vector3 position, Quaternion rotation, float height)
         {
-            if (!_presenceAttached)
+            if (_transform != null)
+            {
+                _transform.SetPositionAndRotation(position, rotation);
+            }
+
+            if (!_presenceAttached || !_world.IsValid)
             {
                 return;
             }
 
-            _presenceBody.SetTransform(position, quaternion.identity);
-            if (capsuleHeight != _presenceHeight)
+            _presenceBody.SetTransform(position, rotation);
+            if (height != _presenceHeight)
             {
-                _presenceHeight = capsuleHeight;
-                _presenceShape.SetCapsule(PresenceCapsule(_presenceRadius, capsuleHeight));
+                _presenceHeight = height;
+                _presenceShape.SetCapsule(PresenceCapsule(_presenceRadius, height));
             }
         }
 
         public void DetachPresence()
         {
-            if (!_presenceAttached)
+            if (_presenceAttached)
             {
-                return;
+                _presenceAttached = false;
+                if (_world.IsValid)
+                {
+                    if (_presenceShape.IsValid)
+                    {
+                        _presenceShape.Destroy();
+                    }
+
+                    if (_presenceBody.IsValid)
+                    {
+                        _presenceBody.Destroy();
+                    }
+                }
+
+                if (_presenceMotorHandle.IsAllocated)
+                {
+                    _presenceMotorHandle.Free();
+                }
             }
 
-            _presenceAttached = false;
-            _presenceShape.Destroy();
-            _presenceBody.Destroy();
-            if (_presenceMotorHandle.IsAllocated)
-            {
-                _presenceMotorHandle.Free();
-            }
+            _surfaces.Clear();
+        }
+
+        public void Dispose()
+        {
+            DetachPresence();
+            _surfaces.Clear();
         }
 
         private static Capsule PresenceCapsule(float radius, float capsuleHeight)
@@ -170,10 +217,10 @@ namespace UnityKits.Movement.Box3D
             };
         }
 
-        public int CastCapsule(Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MotorSettings settings, MotorHit[] hits)
+        public int CastCapsule(Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
         {
             var center = (top + bottom) * 0.5f;
-            var filter = CreateFilter(settings);
+            var boxFilter = CreateFilter(filter);
             var written = 0;
 
             // 開始時点で重なっている相手は CollideMover の平面から合成して先頭に置く。掃引では距離0のヒットにならないため
@@ -183,7 +230,7 @@ namespace UnityKits.Movement.Box3D
                 Center2 = top - center,
                 Radius = radius,
             };
-            var planeCount = _world.CollideMover(center, moverCapsule, filter, _planes, _moverHits);
+            var planeCount = _world.CollideMover(center, moverCapsule, boxFilter, _planes, _moverHits);
             var active = 0;
             for (var i = 0; i < planeCount; i++)
             {
@@ -213,23 +260,23 @@ namespace UnityKits.Movement.Box3D
 
                 if (deepest >= 0)
                 {
-                    hits[0] = new MotorHit(_moverHits[deepest].Point, (Vector3)_planes[deepest].Plane.Normal, 0f, _planeSurfaces[deepest]);
+                    hits[0] = new MovementHit(_moverHits[deepest].Point, (Vector3)_planes[deepest].Plane.Normal, 0f, _planeSurfaces[deepest]);
                     written = 1;
                 }
             }
 
             _proxyPoints[0] = bottom - center;
             _proxyPoints[1] = top - center;
-            return CastShapeSweep(center, 2, radius, direction, distance, filter, hits, written);
+            return CastShapeSweep(center, 2, radius, direction, distance, boxFilter, hits, written);
         }
 
-        public int CastSphere(Vector3 center, float radius, Vector3 direction, float distance, MotorSettings settings, MotorHit[] hits)
+        public int CastSphere(Vector3 center, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
         {
             _proxyPoints[0] = float3.zero;
-            return CastShapeSweep(center, 1, radius, direction, distance, CreateFilter(settings), hits, 0);
+            return CastShapeSweep(center, 1, radius, direction, distance, CreateFilter(filter), hits, 0);
         }
 
-        private int CastShapeSweep(Vector3 origin, int proxyCount, float radius, Vector3 direction, float distance, QueryFilter filter, MotorHit[] hits, int written)
+        private int CastShapeSweep(Vector3 origin, int proxyCount, float radius, Vector3 direction, float distance, QueryFilter filter, Span<MovementHit> hits, int written)
         {
             var count = _world.CastShape(origin, new ReadOnlySpan<float3>(_proxyPoints, 0, proxyCount), radius, direction * distance, filter, _rayHits);
             for (var i = 0; i < count && written < hits.Length; i++)
@@ -245,15 +292,15 @@ namespace UnityKits.Movement.Box3D
                     continue;
                 }
 
-                hits[written++] = new MotorHit(_rayHits[i].Point, (Vector3)_rayHits[i].Normal, _rayHits[i].Fraction * distance, surface);
+                hits[written++] = new MovementHit(_rayHits[i].Point, (Vector3)_rayHits[i].Normal, _rayHits[i].Fraction * distance, surface);
             }
 
             return written;
         }
 
-        public int CastRay(Vector3 origin, Vector3 direction, float distance, MotorSettings settings, MotorHit[] hits)
+        public int CastRay(Vector3 origin, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
         {
-            var count = _world.CastRay(origin, direction * distance, CreateFilter(settings), _rayHits);
+            var count = _world.CastRay(origin, direction * distance, CreateFilter(filter), _rayHits);
             var written = 0;
             for (var i = 0; i < count && written < hits.Length; i++)
             {
@@ -268,18 +315,18 @@ namespace UnityKits.Movement.Box3D
                     continue;
                 }
 
-                hits[written++] = new MotorHit(_rayHits[i].Point, (Vector3)_rayHits[i].Normal, _rayHits[i].Fraction * distance, surface);
+                hits[written++] = new MovementHit(_rayHits[i].Point, (Vector3)_rayHits[i].Normal, _rayHits[i].Fraction * distance, surface);
             }
 
             return written;
         }
 
-        public int OverlapCapsule(Vector3 top, Vector3 bottom, float radius, MotorSettings settings, IMotorSurface[] surfaces)
+        public int OverlapCapsule(Vector3 top, Vector3 bottom, float radius, MovementQueryFilter filter, Span<IMovementSurface> surfaces)
         {
             var center = (top + bottom) * 0.5f;
             _proxyPoints[0] = bottom - center;
             _proxyPoints[1] = top - center;
-            var count = _world.OverlapShape(center, new ReadOnlySpan<float3>(_proxyPoints, 0, 2), radius, CreateFilter(settings), _overlapIds);
+            var count = _world.OverlapShape(center, new ReadOnlySpan<float3>(_proxyPoints, 0, 2), radius, CreateFilter(filter), _overlapIds);
             var written = 0;
             for (var i = 0; i < count && written < surfaces.Length; i++)
             {
@@ -293,6 +340,26 @@ namespace UnityKits.Movement.Box3D
             }
 
             return written;
+        }
+
+        private void PruneDestroyedSurfaces()
+        {
+            _staleKeys.Clear();
+            foreach (var key in _surfaces.Keys)
+            {
+                var shape = new Shape { Id = key };
+                if (!shape.IsValid)
+                {
+                    _staleKeys.Add(key);
+                }
+            }
+
+            for (var i = 0; i < _staleKeys.Count; i++)
+            {
+                _surfaces.Remove(_staleKeys[i]);
+            }
+
+            _staleKeys.Clear();
         }
     }
 }

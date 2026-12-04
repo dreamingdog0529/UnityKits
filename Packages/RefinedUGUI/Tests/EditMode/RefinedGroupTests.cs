@@ -20,192 +20,179 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [Test]
-        public void Defaults_AreNeutral()
+        public void Defaults_AreNeutralAndSyncedToCanvasGroup()
         {
             var group = CreateGroup();
+            var canvasGroup = group.GetComponent<CanvasGroup>();
 
+            Assert.IsNotNull(canvasGroup);
             Assert.AreEqual(1f, group.Alpha);
             Assert.IsTrue(group.Interactable);
             Assert.IsTrue(group.BlocksRaycasts);
             Assert.IsFalse(group.IgnoreParentGroups);
+            Assert.AreEqual(1f, canvasGroup.alpha);
+            Assert.IsTrue(canvasGroup.interactable);
+            Assert.IsTrue(canvasGroup.blocksRaycasts);
+            Assert.IsFalse(canvasGroup.ignoreParentGroups);
         }
 
         [Test]
-        public void Alpha_ClampsToUnitRange()
+        public void Alpha_ClampsToUnitRangeAndSyncsCanvasGroup()
         {
             var group = CreateGroup();
+            var canvasGroup = group.GetComponent<CanvasGroup>();
 
             group.Alpha = 1.5f;
             Assert.AreEqual(1f, group.Alpha);
+            Assert.AreEqual(1f, canvasGroup.alpha);
 
             group.Alpha = -0.5f;
             Assert.AreEqual(0f, group.Alpha);
+            Assert.AreEqual(0f, canvasGroup.alpha);
+
+            group.Alpha = 0.4f;
+            Assert.AreEqual(0.4f, group.Alpha, 0.0001f);
+            Assert.AreEqual(0.4f, canvasGroup.alpha, 0.0001f);
         }
 
         [Test]
-        public void RendererAlpha_IgnoreParentGroups_StopsAboveThatGroup()
-        {
-            var grandParent = CreateGroup();
-            var parent = CreateGroup(ignoreParentGroups: true, parent: grandParent.transform);
-            var child = CreateGroup(parent: parent.transform);
-            var renderer = CreateRenderer(child.transform);
-
-            grandParent.Alpha = 0.5f;
-            parent.Alpha = 0.5f;
-            child.Alpha = 0.5f;
-
-            Assert.AreEqual(0.25f, renderer.GetAlpha());
-        }
-
-        [Test]
-        public void RendererAlpha_DisabledGroup_DoesNotAffectSubtree()
-        {
-            var parent = CreateGroup();
-            var child = CreateGroup(parent: parent.transform);
-            var renderer = CreateRenderer(child.transform);
-
-            child.Alpha = 0.5f;
-            parent.enabled = false;
-            parent.Alpha = 0.5f;
-
-            Assert.AreEqual(0.5f, renderer.GetAlpha());
-        }
-
-        [Test]
-        public void RendererAlpha_DisabledIgnoreParentGroupsGroup_DoesNotStopAscent()
-        {
-            var grandParent = CreateGroup();
-            var parent = CreateGroup(ignoreParentGroups: true, parent: grandParent.transform);
-            var child = CreateGroup(parent: parent.transform);
-            var renderer = CreateRenderer(child.transform);
-
-            parent.Alpha = 0.2f;
-            parent.enabled = false;
-            grandParent.Alpha = 0.5f;
-
-            Assert.AreEqual(0.5f, renderer.GetAlpha());
-        }
-
-        [Test]
-        public void RendererAlpha_AppliesGroupAlphaToSubtree()
+        public void Properties_SyncDirectlyToCanvasGroup()
         {
             var group = CreateGroup();
-            var renderer = CreateRenderer(group.transform);
+            var canvasGroup = group.GetComponent<CanvasGroup>();
 
-            group.Alpha = 0.5f;
+            group.Interactable = false;
+            group.BlocksRaycasts = false;
+            group.IgnoreParentGroups = true;
 
-            Assert.AreEqual(0.5f, renderer.GetAlpha());
+            Assert.IsFalse(canvasGroup.interactable);
+            Assert.IsFalse(canvasGroup.blocksRaycasts);
+            Assert.IsTrue(canvasGroup.ignoreParentGroups);
         }
 
         [Test]
-        public void RendererAlpha_NestedGroups_Multiply()
+        public void ComposedAlpha_NestedGroups_Multiply()
         {
-            var outer = CreateGroup();
-            var inner = CreateGroup(parent: outer.transform);
-            var renderer = CreateRenderer(inner.transform);
+            var outer = CreateGroup(alpha: 0.5f);
+            var inner = CreateGroup(alpha: 0.5f, parent: outer.transform);
 
-            outer.Alpha = 0.5f;
-            inner.Alpha = 0.5f;
+            var composed = GroupComposition.Compose(inner.transform);
 
-            Assert.AreEqual(0.25f, renderer.GetAlpha());
+            Assert.AreEqual(0.25f, composed.Alpha, 0.0001f);
         }
 
         [Test]
-        public void RendererAlpha_IgnoreParentGroups_ResetsForSubtree()
+        public void ComposedAlpha_IgnoreParentGroups_StopsAboveThatGroup()
         {
-            var outer = CreateGroup();
-            var inner = CreateGroup(ignoreParentGroups: true, parent: outer.transform);
-            var renderer = CreateRenderer(inner.transform);
+            var grandParent = CreateGroup(alpha: 0.5f);
+            var parent = CreateGroup(alpha: 0.5f, ignoreParentGroups: true, parent: grandParent.transform);
+            var child = CreateGroup(alpha: 0.5f, parent: parent.transform);
 
-            inner.Alpha = 0.8f;
-            outer.Alpha = 0.2f;
+            var composed = GroupComposition.Compose(child.transform);
 
-            Assert.AreEqual(0.8f, renderer.GetAlpha());
+            Assert.AreEqual(0.25f, composed.Alpha, 0.0001f);
         }
 
         [Test]
-        public void RendererAlpha_AppliesToRendererOnGroupItself()
+        public void DisabledGroup_NeutralizesCanvasGroupAndDoesNotAffectComposition()
+        {
+            var parent = CreateGroup(alpha: 0.5f);
+            var child = CreateGroup(alpha: 0.5f, parent: parent.transform);
+            var parentCanvasGroup = parent.GetComponent<CanvasGroup>();
+
+            parent.enabled = false;
+            parent.InvokeOnDisable();
+
+            Assert.AreEqual(1f, parentCanvasGroup.alpha);
+            Assert.IsTrue(parentCanvasGroup.interactable);
+            Assert.IsTrue(parentCanvasGroup.blocksRaycasts);
+            Assert.IsFalse(parentCanvasGroup.ignoreParentGroups);
+            Assert.AreEqual(0.5f, GroupComposition.Compose(child.transform).Alpha, 0.0001f);
+
+            parent.enabled = true;
+            parent.InvokeOnEnable();
+
+            Assert.AreEqual(0.5f, parentCanvasGroup.alpha, 0.0001f);
+            Assert.AreEqual(0.25f, GroupComposition.Compose(child.transform).Alpha, 0.0001f);
+        }
+
+        [Test]
+        public void DisabledIgnoreParentGroupsGroup_DoesNotStopAscent()
+        {
+            var grandParent = CreateGroup(alpha: 0.5f);
+            var parent = CreateGroup(alpha: 0.2f, ignoreParentGroups: true, parent: grandParent.transform);
+            var child = CreateGroup(parent: parent.transform);
+
+            parent.enabled = false;
+            parent.InvokeOnDisable();
+
+            Assert.AreEqual(0.5f, GroupComposition.Compose(child.transform).Alpha, 0.0001f);
+        }
+
+        [Test]
+        public void ReparentedGroup_NotifiesDescendantsOfNewAncestorState()
+        {
+            var disabledAncestor = CreateGroup();
+            disabledAncestor.Interactable = false;
+            var enabledAncestor = CreateGroup();
+            var childGroup = CreateGroup();
+            var buttonObject = new GameObject("Button");
+            buttonObject.transform.SetParent(childGroup.transform, false);
+            var button = buttonObject.AddComponent<RefinedButton>();
+
+            childGroup.transform.SetParent(disabledAncestor.transform, false);
+            childGroup.InvokeOnTransformParentChanged();
+            Assert.IsFalse(button.IsInteractableInHierarchy.CurrentValue);
+
+            childGroup.transform.SetParent(enabledAncestor.transform, false);
+            childGroup.InvokeOnTransformParentChanged();
+            Assert.IsTrue(button.IsInteractableInHierarchy.CurrentValue);
+        }
+
+        [Test]
+        public void ChildAddedUnderGroup_OnTransformChildrenChanged_RefreshesDescendant()
         {
             var group = CreateGroup();
-            var renderer = group.gameObject.AddComponent<CanvasRenderer>();
-
-            group.Alpha = 0.3f;
-
-            Assert.AreEqual(0.3f, renderer.GetAlpha());
-        }
-
-        [Test]
-        public void RendererAlpha_DisabledGroup_LeavesSubtreeAtAncestorAlpha()
-        {
-            var outer = CreateGroup();
-            var inner = CreateGroup(parent: outer.transform);
-            var renderer = CreateRenderer(inner.transform);
-
-            inner.Alpha = 0.5f;
-            inner.enabled = false;
-            outer.Alpha = 0.4f;
-
-            Assert.AreEqual(0.4f, renderer.GetAlpha());
-        }
-
-        [Test]
-        public void RendererAlpha_ChildAddedLater_AppliedOnChildrenChanged()
-        {
-            var gameObject = CreateRoot("Group");
-            var group = gameObject.AddComponent<TestRefinedGroup>();
-            group.Alpha = 0.5f;
-            var renderer = CreateRenderer(group.transform);
+            group.Interactable = false;
+            var buttonObject = new GameObject("Button");
+            buttonObject.transform.SetParent(group.transform, false);
+            var button = buttonObject.AddComponent<RefinedButton>();
 
             group.InvokeOnTransformChildrenChanged();
 
-            Assert.AreEqual(0.5f, renderer.GetAlpha());
+            Assert.IsFalse(button.IsInteractableInHierarchy.CurrentValue);
         }
 
-        [Test]
-        public void ReparentedGroup_RecomposesAgainstNewAncestors()
+        private TestRefinedGroup CreateGroup(float alpha = 1f, bool ignoreParentGroups = false, Transform? parent = null)
         {
-            var first = CreateGroup(alpha: 0.5f);
-            var second = CreateGroup(alpha: 0.2f);
-            var gameObject = CreateRoot("Group");
-            var group = gameObject.AddComponent<TestRefinedGroup>();
-            var renderer = CreateRenderer(gameObject.transform);
-            gameObject.transform.SetParent(first.transform, false);
-            group.InvokeOnTransformParentChanged();
-            Assert.AreEqual(0.5f, renderer.GetAlpha());
-
-            gameObject.transform.SetParent(second.transform, false);
-            group.InvokeOnTransformParentChanged();
-
-            Assert.AreEqual(0.2f, renderer.GetAlpha());
-        }
-
-        private GameObject CreateRoot(string name)
-        {
-            var gameObject = new GameObject(name);
-            _roots.Add(gameObject);
-            return gameObject;
-        }
-
-        private RefinedGroup CreateGroup(float alpha = 1f, bool ignoreParentGroups = false, Transform parent = null)
-        {
-            var gameObject = parent == null ? CreateRoot("Group") : new GameObject("Group");
-            if (parent != null)
+            var gameObject = new GameObject("Group");
+            if (parent == null)
+            {
+                _roots.Add(gameObject);
+            }
+            else
+            {
                 gameObject.transform.SetParent(parent, false);
-            var group = gameObject.AddComponent<RefinedGroup>();
+            }
+
+            var group = gameObject.AddComponent<TestRefinedGroup>();
             group.Alpha = alpha;
             group.IgnoreParentGroups = ignoreParentGroups;
             return group;
         }
 
-        private CanvasRenderer CreateRenderer(Transform parent)
-        {
-            var gameObject = new GameObject("Renderer");
-            gameObject.transform.SetParent(parent, false);
-            return gameObject.AddComponent<CanvasRenderer>();
-        }
-
         private sealed class TestRefinedGroup : RefinedGroup
         {
+            public void InvokeOnEnable()
+            {
+                OnEnable();
+            }
+
+            public void InvokeOnDisable()
+            {
+                OnDisable();
+            }
+
             public void InvokeOnTransformParentChanged()
             {
                 OnTransformParentChanged();

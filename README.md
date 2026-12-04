@@ -7,9 +7,9 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 
 ### Movement
 
-キャラクター移動を担うパッケージ
+バックエンド非依存のキネマティック・キャラクターモーターを担うパッケージ
 
-[MovementのREADME](Movement/README.md)
+[MovementのREADME](Packages/UnityKits.Movement/README.md)
 
 ### UnityKits.SignalRouter
 
@@ -25,15 +25,15 @@ UI操作のシミュレーションとリプレイを担うパッケージ
 
 ### UnityKits.SceneScope
 
-シーン遷移を担うパッケージ
+シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ
 
-[SceneScopeのREADME](SceneScope/README.md)
+[SceneScopeのREADME](Packages/SceneScope.Unity/README.md)
 
-### UnityKits.MasterSheet
+### MasterSerializer
 
 マスタデータの管理を担うパッケージ
 
-[MasterSheetのREADME](MasterSheet/README.md)
+[MasterSerializerのREADME](MasterSerializer/README.md)
 
 ### UnityKits.Debug
 
@@ -49,9 +49,9 @@ UI操作のシミュレーションとリプレイを担うパッケージ
 
 ### UnityKits.LitMotion
 
-LitMotionのトゥイーンへ前回の置き換えを加えるパッケージ
+LitMotion 向け拡張を担うパッケージ
 
-[UnityKits.LitMotionのREADME](Packages/LitMotion.ReplacePrevious/README.md)
+[UnityKits.LitMotionのREADME](Packages/UnityKits.LitMotion/README.md)
 
 ### Logging
 
@@ -85,15 +85,21 @@ LitMotionのトゥイーンへ前回の置き換えを加えるパッケージ
 
 ### UnityKits.RefinedUGUI
 
-UIコンポーネントと画面のスコープを担うパッケージ
+uGUI の上に置く UI コンポーネント群と画面単位の DI スコープを担うパッケージ
 
-[RefinedUGUIのREADME](RefinedUGUI/README.md)
+[RefinedUGUIのREADME](Packages/RefinedUGUI/README.md)
 
 ### UnityKits.Foundation
 
-共通部品をまとめたパッケージ
+汎用プリミティブと階層時間管理を提供する最下層パッケージ
 
 [FoundationのREADME](Foundation/README.md)
+
+### UnityKits.Graphics
+
+解像度・フルスクリーン・画質・VSync・フレームレートを管理するパッケージ
+
+[UnityKits.GraphicsのREADME](Packages/UnityKits.Graphics/README.md)
 
 ## 開発者向け
 

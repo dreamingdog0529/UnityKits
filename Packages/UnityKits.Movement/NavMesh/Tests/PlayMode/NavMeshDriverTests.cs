@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
+using R3;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.TestTools;
@@ -64,24 +65,32 @@ namespace UnityKits.Movement.Tests
         }
 
         [UnityTest]
-        public IEnumerator Driver_ReachesDestination()
+        public IEnumerator Driver_ReachesDestination_AndEmitsNavigatingChanged()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             BuildNavMesh();
             var driver = CreateDriver(new Vector3(-5f, 1f, 0f), out var motor);
+            var refFrame = new GameObject("RotatedCamera");
+            _created.Add(refFrame);
+            refFrame.transform.rotation = Quaternion.Euler(0f, 110f, 0f);
+            motor.ReferenceFrame = refFrame.transform;
             yield return WaitSteps(3);
 
+            var events = new List<bool>();
+            using var sub = driver.NavigatingChanged.Subscribe(v => events.Add(v));
+
             Assert.That(driver.SetDestination(new Vector3(5f, 1f, 0f)), Is.True);
-            Assert.That(driver.IsNavigating.CurrentValue, Is.True);
+            Assert.That(driver.IsNavigating, Is.True);
 
             var steps = 0;
-            while (driver.IsNavigating.CurrentValue && steps < 600)
+            while (driver.IsNavigating && steps < 600)
             {
                 yield return new WaitForFixedUpdate();
                 steps++;
             }
 
-            Assert.That(driver.IsNavigating.CurrentValue, Is.False);
+            Assert.That(driver.IsNavigating, Is.False);
+            Assert.That(events, Is.EqualTo(new[] { true, false }));
             var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), new Vector2(5f, 0f));
             Assert.That(distance, Is.LessThan(0.5f));
         }
@@ -95,7 +104,7 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
 
             Assert.That(driver.SetDestination(new Vector3(100f, 0f, 100f)), Is.False);
-            Assert.That(driver.IsNavigating.CurrentValue, Is.False);
+            Assert.That(driver.IsNavigating, Is.False);
 
             yield return WaitSteps(20);
             var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), Vector2.zero);
@@ -112,14 +121,14 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(driver.SetDestination(new Vector3(5f, 1f, 0f)), Is.True);
             yield return WaitSteps(30);
-            var speedWhileNavigating = new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z).magnitude;
+            var speedWhileNavigating = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
             Assert.That(speedWhileNavigating, Is.GreaterThan(1f));
 
             Assert.That(driver.SetDestination(new Vector3(100f, 0f, 100f)), Is.False);
-            Assert.That(driver.IsNavigating.CurrentValue, Is.False);
+            Assert.That(driver.IsNavigating, Is.False);
 
             yield return WaitSteps(60);
-            var speedAfter = new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z).magnitude;
+            var speedAfter = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
             Assert.That(speedAfter, Is.LessThan(0.1f));
         }
 
@@ -137,14 +146,14 @@ namespace UnityKits.Movement.Tests
 
             var steps = 0;
             var minY = motor.transform.position.y;
-            while (driver.IsNavigating.CurrentValue && steps < 1500)
+            while (driver.IsNavigating && steps < 1500)
             {
                 yield return new WaitForFixedUpdate();
                 minY = Mathf.Min(minY, motor.transform.position.y);
                 steps++;
             }
 
-            Assert.That(driver.IsNavigating.CurrentValue, Is.False);
+            Assert.That(driver.IsNavigating, Is.False);
             Assert.That(minY, Is.GreaterThan(0f));
             var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), new Vector2(7f, 0f));
             Assert.That(distance, Is.LessThan(0.5f));
@@ -161,39 +170,39 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(driver.SetDestination(new Vector3(5f, 1f, 0f)), Is.True);
             yield return WaitSteps(10);
-            Assert.That(driver.IsNavigating.CurrentValue, Is.True);
+            Assert.That(driver.IsNavigating, Is.True);
 
             motor.Teleport(new Vector3(0f, 1f, 7f));
             yield return WaitSteps(10);
-            Assert.That(driver.IsNavigating.CurrentValue, Is.True);
+            Assert.That(driver.IsNavigating, Is.True);
 
             var steps = 0;
-            while (driver.IsNavigating.CurrentValue && steps < 900)
+            while (driver.IsNavigating && steps < 900)
             {
                 yield return new WaitForFixedUpdate();
                 steps++;
             }
 
-            Assert.That(driver.IsNavigating.CurrentValue, Is.False);
+            Assert.That(driver.IsNavigating, Is.False);
             var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), new Vector2(5f, 0f));
             Assert.That(distance, Is.LessThan(0.5f));
 
             Assert.That(driver.SetDestination(new Vector3(-5f, 1f, 0f)), Is.True);
             yield return WaitSteps(10);
-            Assert.That(driver.IsNavigating.CurrentValue, Is.True);
+            Assert.That(driver.IsNavigating, Is.True);
 
             motor.Teleport(new Vector3(25f, 1f, 0f));
             var stopSteps = 0;
-            while (driver.IsNavigating.CurrentValue && stopSteps < 60)
+            while (driver.IsNavigating && stopSteps < 60)
             {
                 yield return new WaitForFixedUpdate();
                 stopSteps++;
             }
 
-            Assert.That(driver.IsNavigating.CurrentValue, Is.False);
+            Assert.That(driver.IsNavigating, Is.False);
 
             yield return WaitSteps(60);
-            var speedAfter = new Vector2(motor.Velocity.CurrentValue.x, motor.Velocity.CurrentValue.z).magnitude;
+            var speedAfter = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
             Assert.That(speedAfter, Is.LessThan(0.1f));
         }
 
@@ -207,22 +216,22 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
 
             Assert.That(driver.SetDestination(new Vector3(11f, 1f, 0f)), Is.True);
-            Assert.That(driver.IsNavigating.CurrentValue, Is.True);
+            Assert.That(driver.IsNavigating, Is.True);
 
             var steps = 0;
-            while (driver.IsNavigating.CurrentValue && steps < 900)
+            while (driver.IsNavigating && steps < 900)
             {
                 yield return new WaitForFixedUpdate();
                 steps++;
             }
 
-            Assert.That(driver.IsNavigating.CurrentValue, Is.False);
+            Assert.That(driver.IsNavigating, Is.False);
             Assert.That(motor.transform.position.x, Is.GreaterThan(8.5f));
             var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), new Vector2(10f, 0f));
             Assert.That(distance, Is.LessThan(1.2f));
 
             Assert.That(driver.SetDestination(new Vector3(27f, 1f, 0f)), Is.False);
-            Assert.That(driver.IsNavigating.CurrentValue, Is.False);
+            Assert.That(driver.IsNavigating, Is.False);
         }
     }
 }

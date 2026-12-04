@@ -2,88 +2,46 @@ using UnityEngine;
 
 namespace UnityKits.Movement
 {
-    public readonly struct AbilityStep
+    public readonly struct AbilityContext
     {
-        public AbilityStep(float deltaTime, Vector3 desiredDirection, Vector3 currentVelocity, bool isGrounded, GroundInfo ground, MotorSettings settings, bool velocityOverrideActive, bool locomotionOwnedVelocity)
+        public AbilityContext(float deltaTime, Vector3 position, Vector3 velocity, Vector3 desiredDirection, bool isGrounded, GroundInfo ground, bool hasVelocityOverride, MovementAbility velocityOwner)
         {
             DeltaTime = deltaTime;
+            Position = position;
+            Velocity = velocity;
             DesiredDirection = desiredDirection;
-            CurrentVelocity = currentVelocity;
             IsGrounded = isGrounded;
             Ground = ground;
-            Settings = settings;
-            VelocityOverrideActive = velocityOverrideActive;
-            LocomotionOwnedVelocity = locomotionOwnedVelocity;
+            HasVelocityOverride = hasVelocityOverride;
+            VelocityOwner = velocityOwner;
         }
 
         public float DeltaTime { get; }
+
+        public Vector3 Position { get; }
+
+        public Vector3 Velocity { get; }
 
         public Vector3 DesiredDirection { get; }
 
-        public Vector3 CurrentVelocity { get; }
-
         public bool IsGrounded { get; }
 
         public GroundInfo Ground { get; }
 
-        public MotorSettings Settings { get; }
+        public bool HasVelocityOverride { get; }
 
-        public bool VelocityOverrideActive { get; }
-
-        public bool LocomotionOwnedVelocity { get; }
-    }
-
-    public readonly struct AbilityFrame
-    {
-        public AbilityFrame(float deltaTime, Vector3 currentVelocity, Vector3 currentPosition, bool isGrounded, GroundInfo ground, MotorSettings settings, bool velocityOverrideActive, bool locomotionOwnedVelocity)
-        {
-            DeltaTime = deltaTime;
-            CurrentVelocity = currentVelocity;
-            CurrentPosition = currentPosition;
-            IsGrounded = isGrounded;
-            Ground = ground;
-            Settings = settings;
-            VelocityOverrideActive = velocityOverrideActive;
-            LocomotionOwnedVelocity = locomotionOwnedVelocity;
-        }
-
-        public float DeltaTime { get; }
-
-        public Vector3 CurrentVelocity { get; }
-
-        public Vector3 CurrentPosition { get; }
-
-        public bool IsGrounded { get; }
-
-        public GroundInfo Ground { get; }
-
-        public MotorSettings Settings { get; }
-
-        public bool VelocityOverrideActive { get; }
-
-        public bool LocomotionOwnedVelocity { get; }
-    }
-
-    public readonly struct AbilityVelocity
-    {
-        public AbilityVelocity(Vector3 value, bool fromGroundStick)
-        {
-            Value = value;
-            FromGroundStick = fromGroundStick;
-        }
-
-        public Vector3 Value { get; }
-
-        public bool FromGroundStick { get; }
+        public MovementAbility VelocityOwner { get; }
     }
 
     public abstract class MovementAbility
     {
         private bool _isEnabled = true;
 
+        protected MovementAbility() { }
+
         public CharacterMotor Motor { get; internal set; }
 
-        // 無効の間は所有権の決定とフックと操作の振り分けから外れる。登録自体は残り、OnAttach と OnDetach は呼ばれない
+        // 無効の間は所有権の決定とフックから外れる。登録自体は残り、OnAttached と OnDetached は呼ばれない
         public bool IsEnabled
         {
             get => _isEnabled;
@@ -111,31 +69,27 @@ namespace UnityKits.Movement
             }
         }
 
-        public virtual void OnAttach() { }
+        public virtual int? VelocityPriority => null;
 
-        public virtual void OnDetach() { }
+        public virtual Vector3 ComputeVelocity(in AbilityContext context)
+        {
+            return context.Velocity;
+        }
+
+        public virtual void OnAttached() { }
+
+        public virtual void OnDetached() { }
 
         protected virtual void OnEnabled() { }
 
         protected virtual void OnDisabled() { }
 
-        public virtual VelocityOwnership VelocityOwnership => VelocityOwnership.None;
+        public virtual void OnBeforeStep(in AbilityContext context) { }
 
-        public virtual AbilityVelocity ComputeVelocity(in AbilityStep step)
-        {
-            return new AbilityVelocity(step.CurrentVelocity, false);
-        }
+        public virtual void OnAfterStep(in AbilityContext context) { }
 
-        public virtual void OnStepStart(in AbilityFrame frame) { }
-
-        public virtual void AccumulateDisplacement(in AbilityFrame frame, ref Vector3 displacement) { }
-
-        public virtual void OnGroundedChanged(bool grounded) { }
+        public virtual void OnGroundedChanged(bool isGrounded) { }
 
         public virtual void OnTeleported() { }
-
-        public virtual void OnImpulseDeparture() { }
-
-        public virtual void OnStepEnd(in AbilityFrame frame) { }
     }
 }

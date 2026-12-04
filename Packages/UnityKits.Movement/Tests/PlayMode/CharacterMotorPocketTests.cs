@@ -60,7 +60,7 @@ namespace UnityKits.Movement.Tests
         {
             motor.Move(Vector2.zero);
             yield return WaitSteps(40);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.transform.position.x, Is.EqualTo(11.79f).Within(0.05f));
             Assert.That(motor.transform.position.z, Is.EqualTo(1.05f).Within(0.05f));
         }
@@ -76,7 +76,7 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(150);
 
             Assert.That(motor.transform.position.z, Is.LessThan(-0.5f), "両脇の縁が段差以下なら、挟まっても横へ抜けられること");
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
         }
 
         [UnityTest]
@@ -90,7 +90,7 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(150);
 
             Assert.That(motor.transform.position.x, Is.GreaterThan(14f));
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
         }
 
         [UnityTest]
@@ -104,7 +104,7 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(150);
 
             Assert.That(motor.transform.position.z, Is.LessThan(-0.5f));
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
         }
 
         [UnityTest]
@@ -118,7 +118,7 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(150);
 
             Assert.That(motor.transform.position.z, Is.GreaterThan(2.6f), "南へ抜けられるなら、北へも同じく抜けられること");
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
         }
 
         [UnityTest]
@@ -132,7 +132,7 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(150);
 
             Assert.That(motor.transform.position.x, Is.LessThan(9.6f), "東の縁を越えられるなら、西の縁も越えられること");
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
         }
     }
 }

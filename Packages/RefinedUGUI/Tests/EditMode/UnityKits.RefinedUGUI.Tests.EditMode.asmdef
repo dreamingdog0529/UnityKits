@@ -13,8 +13,7 @@
     "overrideReferences": true,
     "precompiledReferences": [
         "nunit.framework.dll",
-        "R3.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll"
+        "R3.dll"
     ],
     "references": [
         "UnityKits.RefinedUGUI",

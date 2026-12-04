@@ -6,7 +6,17 @@ namespace UnityKits.Movement.Tests
 {
     public sealed class MotorAbilitySetTests
     {
-        private sealed class TestAbility : MovementAbility { }
+        private sealed class TestAbility : MovementAbility
+        {
+            private readonly int? _priority;
+
+            public TestAbility(int? priority = null)
+            {
+                _priority = priority;
+            }
+
+            public override int? VelocityPriority => _priority;
+        }
 
         [Test]
         public void Snapshot_WithoutMembershipChange_ReturnsSameArray()
@@ -64,6 +74,62 @@ namespace UnityKits.Movement.Tests
             var allocatedPerCall = (double)(Profiler.GetMonoUsedSizeLong() - beforeBytes) / iterations;
             Assert.That(retained.Count, Is.EqualTo(iterations));
             Assert.That(allocatedPerCall, Is.LessThan(5.0), $"allocated per call: {allocatedPerCall:F2} bytes");
+        }
+
+        [Test]
+        public void ResolveVelocityOwner_NullPriorities_ReturnsNull()
+        {
+            var set = new MotorAbilitySet();
+            set.Add(new TestAbility(null));
+            set.Add(new TestAbility(null));
+
+            Assert.That(set.ResolveVelocityOwner(), Is.Null);
+        }
+
+        [Test]
+        public void ResolveVelocityOwner_HigherPriorityWins()
+        {
+            var set = new MotorAbilitySet();
+            var low = new TestAbility(3);
+            var high = new TestAbility(10);
+            set.Add(low);
+            set.Add(high);
+
+            Assert.That(set.ResolveVelocityOwner(), Is.SameAs(high));
+        }
+
+        [Test]
+        public void ResolveVelocityOwner_EqualPriority_EarliestRegisteredWins()
+        {
+            var set = new MotorAbilitySet();
+            var first = new TestAbility(5);
+            var second = new TestAbility(5);
+            set.Add(first);
+            set.Add(second);
+
+            Assert.That(set.ResolveVelocityOwner(), Is.SameAs(first));
+        }
+
+        [Test]
+        public void ResolveVelocityOwner_MinValuePriority_StillClaimsOwnership()
+        {
+            var set = new MotorAbilitySet();
+            var min = new TestAbility(int.MinValue);
+            set.Add(min);
+
+            Assert.That(set.ResolveVelocityOwner(), Is.SameAs(min));
+        }
+
+        [Test]
+        public void ResolveVelocityOwner_SkipsDisabledAbility()
+        {
+            var set = new MotorAbilitySet();
+            var high = new TestAbility(10) { IsEnabled = false };
+            var low = new TestAbility(1);
+            set.Add(high);
+            set.Add(low);
+
+            Assert.That(set.ResolveVelocityOwner(), Is.SameAs(low));
         }
     }
 }

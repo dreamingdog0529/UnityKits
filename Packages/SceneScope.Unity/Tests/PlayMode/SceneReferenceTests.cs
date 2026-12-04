@@ -6,12 +6,14 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityKits.SceneScope.TestFixtures;
 
-namespace UnityKits.SceneScope.Tests
+namespace UnityKits.SceneScope.Tests.PlayMode
 {
     public class SceneReferenceTests
     {
+        private const int MaxWaitFrames = 600;
+
         [UnityTest]
-        public IEnumerator LoadAsync_WhenCancelled_NativeLoadContinuesInBackground() =>
+        public IEnumerator LoadAsync_WhenCanceled_NativeLoadContinuesInBackground() =>
             UniTask.ToCoroutine(async () =>
             {
                 var existing = SceneManager.GetSceneByPath(TestSceneNames.SceneBPath);
@@ -22,14 +24,14 @@ namespace UnityKits.SceneScope.Tests
 
                 var reference = new BuiltinSceneReference(TestSceneNames.SceneBPath);
                 using var cts = new CancellationTokenSource();
-                var loadTask = reference.LoadAsync(cts.Token, null);
+                var loadTask = reference.LoadAsync(null, cts.Token);
                 cts.Cancel();
 
                 var (isCanceled, _) = await loadTask.SuppressCancellationThrow();
-                Assert.IsTrue(isCanceled, "The caller observes cancellation even though the native load keeps running.");
+                Assert.IsTrue(isCanceled);
 
                 var loadedScene = default(Scene);
-                for (var i = 0; i < 600; i++)
+                for (var i = 0; i < MaxWaitFrames; i++)
                 {
                     loadedScene = SceneManager.GetSceneByPath(TestSceneNames.SceneBPath);
                     if (loadedScene.IsValid() && loadedScene.isLoaded)
@@ -37,7 +39,7 @@ namespace UnityKits.SceneScope.Tests
                     await UniTask.Yield();
                 }
 
-                Assert.IsTrue(loadedScene.IsValid() && loadedScene.isLoaded, "The native load finishes in the background, leaving the scene loaded without an owner.");
+                Assert.IsTrue(loadedScene.IsValid() && loadedScene.isLoaded);
 
                 await SceneManager.UnloadSceneAsync(loadedScene).ToUniTask();
             });

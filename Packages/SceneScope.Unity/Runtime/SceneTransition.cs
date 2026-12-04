@@ -17,13 +17,13 @@ namespace UnityKits.SceneScope
 
         public SceneTransitionMode Mode { get; }
 
-        public SceneReference From { get; }
+        public SceneReference? From { get; }
 
-        public bool IsBackTransition => Mode is SceneTransitionMode.Back;
+        public bool IsBackTransition => Mode == SceneTransitionMode.Back;
 
-        public object RestoredState { get; }
+        internal object? RestoredState { get; }
 
-        internal SceneEnterContext(SceneReference scene, SceneTransitionMode mode, SceneReference from, object restoredState)
+        internal SceneEnterContext(SceneReference scene, SceneTransitionMode mode, SceneReference? from, object? restoredState)
         {
             Scene = scene;
             Mode = mode;
@@ -38,9 +38,9 @@ namespace UnityKits.SceneScope
 
         public SceneTransitionMode Mode { get; }
 
-        public SceneReference To { get; }
+        public SceneReference? To { get; }
 
-        internal SceneExitContext(SceneReference scene, SceneTransitionMode mode, SceneReference to)
+        internal SceneExitContext(SceneReference scene, SceneTransitionMode mode, SceneReference? to)
         {
             Scene = scene;
             Mode = mode;

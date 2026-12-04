@@ -2,9 +2,9 @@ namespace UnityKits.Input
 {
     public interface IInputBindingStore
     {
-        string? Load();
+        string? LoadOverridesJson();
 
-        void Save(string json);
+        void SaveOverridesJson(string overridesJson);
 
         void Clear();
     }

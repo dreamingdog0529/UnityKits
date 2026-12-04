@@ -1,6 +1,6 @@
 {
   "name": "com.dreamingdog0529.refinedugui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "RefinedUGUI for Unity",
   "description": "UIコンポーネントと画面のスコープを担うパッケージ",
   "unity": "6000.0",

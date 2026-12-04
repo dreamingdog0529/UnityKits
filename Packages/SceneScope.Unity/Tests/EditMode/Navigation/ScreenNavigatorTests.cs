@@ -1,12 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
+using R3;
 
-namespace UnityKits.SceneScope.Navigation.Tests.EditMode
+namespace UnityKits.SceneScope.Tests.EditMode
 {
     public class ScreenNavigatorTests
     {
@@ -21,253 +20,287 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
 
         private void AssertEvents(params string[] expected) => Assert.AreEqual(expected, _log.Events.ToArray());
 
-        private Func<CancellationToken, UniTask<CreatedScreen>> Factory<TRoute>(IScreenLifecycleHandler<TRoute> handler, IScreenPresentation? presentation = null)
-            where TRoute : ScreenRoute => (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(handler, presentation));
+        private static ScreenRegistration Registration<TRoute>(Screen<TRoute> screen, IScreenPresentation? presentation = null, Action<Screen<TRoute>>? teardown = null)
+            where TRoute : ScreenRoute => ScreenRegistration.FromFactory<TRoute>(_ => UniTask.FromResult(screen), _ => presentation, teardown);
 
         [Test]
         public void Push_FirstScreen_RunsLifecycleInOrder()
         {
-            var handlerA = new FakeScreenHandler<RouteA>("A", _log);
+            var screenA = new FakeScreen<RouteA>("A", _log);
             var presentationA = new FakePresentation("A", _log);
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)) }, NullLogger<ScreenNavigator>.Instance);
+            var navigator = new ScreenNavigator(new[] { Registration(screenA, presentationA) });
             var route = new RouteA();
+            try
+            {
+                Run(navigator.PushAsync(route));
 
-            Run(navigator.PushAsync(route));
-
-            AssertEvents("A.Initialize", "A.Prepare", "A.Show", "A.Activate");
-            Assert.AreEqual(1, navigator.Depth);
-            Assert.AreSame(route, navigator.Current);
-            Assert.IsFalse(navigator.Depth > 1);
-            Assert.IsFalse(navigator.IsTransitioningState.Value);
+                AssertEvents("A.Enter", "A.Show", "A.Activate");
+                Assert.AreEqual(1, navigator.Depth);
+                Assert.AreSame(route, navigator.Current);
+                Assert.AreSame(route, screenA.BoundRoute);
+                Assert.AreSame(navigator, screenA.BoundNavigator);
+                Assert.IsFalse(navigator.IsTransitioning.CurrentValue);
+            }
+            finally
+            {
+                Run(navigator.DisposeAsync());
+            }
         }
 
         [Test]
-        public void Push_Preserve_KeepsLowerShownWithBoundary()
+        public void Push_KeepVisible_KeepsLowerShownWithInputBlocked()
         {
-            var handlerA = new FakeScreenHandler<RouteA>("A", _log);
+            var screenA = new FakeScreen<RouteA>("A", _log);
             var presentationA = new FakePresentation("A", _log);
-            var handlerB = new FakeScreenHandler<RouteB>("B", _log);
+            var screenB = new FakeScreen<RouteB>("B", _log, LowerScreenPolicy.KeepVisible);
             var presentationB = new FakePresentation("B", _log);
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB, presentationB)) }, NullLogger<ScreenNavigator>.Instance);
+            var navigator = new ScreenNavigator(new[] { Registration(screenA, presentationA), Registration(screenB, presentationB) });
+            try
+            {
+                Run(navigator.PushAsync(new RouteA()));
+                _log.Clear();
+                Run(navigator.PushAsync(new RouteB()));
 
-            Run(navigator.PushAsync(new RouteA()));
-            _log.Clear();
-            Run(navigator.PushAsync(new RouteB()));
-
-            AssertEvents("A.Deactivate", "A.Capture", "A.Boundary(True)", "B.Initialize", "B.Prepare", "B.Show", "B.Activate");
-            Assert.IsTrue(presentationA.Shown);
-            Assert.IsTrue(presentationA.Boundary);
-            Assert.AreEqual(2, navigator.Depth);
-            Assert.IsTrue(navigator.Depth > 1);
+                AssertEvents("A.Deactivate", "A.Capture", "A.InputBlocked(True)", "B.Enter", "B.Show", "B.Activate");
+                Assert.IsTrue(presentationA.Shown);
+                Assert.IsTrue(presentationA.InputBlocked);
+                Assert.AreEqual(2, navigator.Depth);
+            }
+            finally
+            {
+                Run(navigator.DisposeAsync());
+            }
         }
 
         [Test]
-        public void Back_RevealsRetainedScreen_WithoutPrepare()
+        public void Pop_RevealsRetainedScreen_WithoutReEntering()
         {
-            var handlerA = new FakeScreenHandler<RouteA>("A", _log);
+            var screenA = new FakeScreen<RouteA>("A", _log);
             var presentationA = new FakePresentation("A", _log);
-            var handlerB = new FakeScreenHandler<RouteB>("B", _log);
+            var screenB = new FakeScreen<RouteB>("B", _log, LowerScreenPolicy.KeepVisible);
             var presentationB = new FakePresentation("B", _log);
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB, presentationB)) }, NullLogger<ScreenNavigator>.Instance);
+            var navigator = new ScreenNavigator(new[] { Registration(screenA, presentationA), Registration(screenB, presentationB) });
+            try
+            {
+                Run(navigator.PushAsync(new RouteA()));
+                Run(navigator.PushAsync(new RouteB()));
+                _log.Clear();
+                Run(navigator.PopAsync());
 
-            Run(navigator.PushAsync(new RouteA()));
-            Run(navigator.PushAsync(new RouteB()));
-            _log.Clear();
-            Run(navigator.PopAsync());
-
-            AssertEvents("B.Deactivate", "B.Capture", "B.Hide", "B.Terminate", "A.Boundary(False)", "A.Activate");
-            Assert.AreEqual(1, handlerA.Preparations.Count);
-            Assert.AreEqual(1, handlerA.InitializeCount);
-            Assert.AreEqual(2, handlerA.Activations.Count);
-            Assert.AreEqual(1, navigator.Depth);
+                AssertEvents("B.Deactivate", "B.Hide", "B.Exit", "A.InputBlocked(False)", "A.Activate");
+                Assert.AreEqual(1, screenA.Entries.Count);
+                Assert.AreEqual(2, screenA.ActivateCount);
+                Assert.AreEqual(1, navigator.Depth);
+            }
+            finally
+            {
+                Run(navigator.DisposeAsync());
+            }
         }
 
         [Test]
-        public void Push_HideAndRetain_HidesLowerAndRetainsInstance()
+        public void Push_Hide_HidesLowerAndRetainsInstance()
         {
-            var handlerA = new FakeScreenHandler<RouteA>("A", _log);
+            var screenA = new FakeScreen<RouteA>("A", _log);
             var presentationA = new FakePresentation("A", _log);
-            var handlerB = new FakeScreenHandler<RouteB>("B", _log);
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB)) }, NullLogger<ScreenNavigator>.Instance);
+            var screenB = new FakeScreen<RouteB>("B", _log, LowerScreenPolicy.Hide);
+            var navigator = new ScreenNavigator(new[] { Registration(screenA, presentationA), Registration(screenB) });
+            try
+            {
+                Run(navigator.PushAsync(new RouteA()));
+                Run(navigator.PushAsync(new RouteB()));
 
-            Run(navigator.PushAsync(new RouteA()));
-            Run(navigator.PushAsync(new RouteB()));
+                Assert.IsFalse(presentationA.Shown);
+                Assert.AreEqual(0, screenA.ExitCount);
 
-            Assert.IsFalse(presentationA.Shown);
-            Assert.AreEqual(0, handlerA.TerminateCount);
+                _log.Clear();
+                Run(navigator.PopAsync());
 
-            _log.Clear();
-            Run(navigator.PopAsync());
-
-            AssertEvents("B.Deactivate", "B.Capture", "B.Terminate", "A.Show", "A.Activate");
-            Assert.AreEqual(1, handlerA.InitializeCount);
-            Assert.AreEqual(1, handlerA.Preparations.Count);
+                AssertEvents("B.Deactivate", "B.Exit", "A.Show", "A.Activate");
+                Assert.AreEqual(1, screenA.Entries.Count);
+            }
+            finally
+            {
+                Run(navigator.DisposeAsync());
+            }
         }
 
         [Test]
-        public void Back_HideAndRelease_ReconstructsWithSavedState()
+        public void Pop_Release_ReconstructsWithRestoredState()
         {
-            var poolA = new HandlerPool<RouteA>("A", _log, () => new FakePresentation("A", _log));
-            var handlerB = new FakeScreenHandler<RouteB>("B", _log);
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, poolA.CreateAsync), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRelease, Factory(handlerB)) }, NullLogger<ScreenNavigator>.Instance);
+            var poolA = new ScreenPool<RouteA>("A", _log, presentationFactory: () => new FakePresentation("A", _log));
+            var screenB = new FakeScreen<RouteB>("B", _log, LowerScreenPolicy.Release);
+            var navigator = new ScreenNavigator(new[] { poolA.CreateRegistration(), Registration(screenB) });
+            try
+            {
+                Run(navigator.PushAsync(new RouteA()));
+                poolA.Created[0].StateToCapture = "stateA";
+                _log.Clear();
+                Run(navigator.PushAsync(new RouteB()));
 
-            Run(navigator.PushAsync(new RouteA()));
-            poolA.Created[0].StateToCapture = "stateA";
-            _log.Clear();
-            Run(navigator.PushAsync(new RouteB()));
+                AssertEvents("A.Deactivate", "A.Capture", "A.Hide", "A.Exit", "B.Enter", "B.Activate");
 
-            AssertEvents("A.Deactivate", "A.Capture", "A.Hide", "A.Terminate", "B.Initialize", "B.Prepare", "B.Activate");
+                _log.Clear();
+                Run(navigator.PopAsync());
 
-            _log.Clear();
-            Run(navigator.PopAsync());
-
-            AssertEvents("B.Deactivate", "B.Capture", "B.Terminate", "A.Initialize", "A.Prepare", "A.Show", "A.Activate");
-            Assert.AreEqual(2, poolA.Created.Count);
-            Assert.AreEqual("stateA", poolA.Created[1].Preparations[0].SavedState);
-            Assert.AreEqual(ScreenPreparationReason.HistoryReturn, poolA.Created[1].Preparations[0].Reason);
+                AssertEvents("B.Deactivate", "B.Exit", "A.Enter", "A.Show", "A.Activate");
+                Assert.AreEqual(2, poolA.Created.Count);
+                Assert.AreEqual("stateA", poolA.Created[1].Entries[0].RestoredState);
+                Assert.IsTrue(poolA.Created[1].Entries[0].IsHistoryReturn);
+            }
+            finally
+            {
+                Run(navigator.DisposeAsync());
+            }
         }
 
         [Test]
-        public void SingleInstance_TwoEntriesShareInstanceAndKeepSeparateStates()
+        public void PushSameRouteTwice_EachEntryHasOwnInstance()
         {
-            var pool = new HandlerPool<ChapterRoute>("Chapter", _log);
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<ChapterRoute>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, pool.CreateAsync) }, NullLogger<ScreenNavigator>.Instance);
-            var chapter1 = new ChapterRoute(1);
-            var chapter2 = new ChapterRoute(2);
+            var pool = new ScreenPool<ChapterRoute>("Chapter", _log);
+            var navigator = new ScreenNavigator(new[] { pool.CreateRegistration() });
+            try
+            {
+                Run(navigator.PushAsync(new ChapterRoute(1)));
+                Run(navigator.PushAsync(new ChapterRoute(2)));
 
-            Run(navigator.PushAsync(chapter1));
-            var handler = pool.Created[0];
-            handler.StateToCapture = "s1";
-            _log.Clear();
-            Run(navigator.PushAsync(chapter2));
+                Assert.AreEqual(2, pool.Created.Count);
+                Assert.AreEqual(1, pool.Created[0].DeactivateCount);
+                Assert.AreEqual(1, pool.Created[1].ActivateCount);
+                Assert.AreEqual(1, pool.Created[0].BoundRoute.Chapter);
+                Assert.AreEqual(2, pool.Created[1].BoundRoute.Chapter);
 
-            AssertEvents("Chapter.Deactivate", "Chapter.Capture", "Chapter.Prepare", "Chapter.Activate");
-            Assert.AreEqual(1, pool.Created.Count);
-            Assert.AreEqual(2, handler.Preparations[1].ScreenRoute.Chapter);
+                Run(navigator.PopAsync());
 
-            handler.StateToCapture = "s2";
-            _log.Clear();
-            Run(navigator.PopAsync());
-
-            AssertEvents("Chapter.Deactivate", "Chapter.Capture", "Chapter.Prepare", "Chapter.Activate");
-            Assert.AreEqual(0, handler.TerminateCount);
-            Assert.AreEqual(1, handler.Preparations[2].ScreenRoute.Chapter);
-            Assert.AreEqual("s1", handler.Preparations[2].SavedState);
-            Assert.AreEqual(ScreenPreparationReason.HistoryReturn, handler.Preparations[2].Reason);
+                Assert.AreEqual(1, pool.Created[1].ExitCount);
+                Assert.AreEqual(1, pool.Created[0].Entries.Count);
+                Assert.AreEqual(2, pool.Created[0].ActivateCount);
+            }
+            finally
+            {
+                Run(navigator.DisposeAsync());
+            }
         }
 
         [Test]
-        public void MultipleInstance_EachEntryHasOwnInstance()
+        public void Replace_SwapsTopScreenAndReappliesLowerPolicy()
         {
-            var pool = new HandlerPool<ChapterRoute>("Chapter", _log);
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<ChapterRoute>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, ScreenInstancePolicy.Multiple, pool.CreateAsync) }, NullLogger<ScreenNavigator>.Instance);
-
-            Run(navigator.PushAsync(new ChapterRoute(1)));
-            Run(navigator.PushAsync(new ChapterRoute(2)));
-
-            Assert.AreEqual(2, pool.Created.Count);
-            Assert.AreEqual(1, pool.Created[0].DeactivateCount);
-            Assert.AreEqual(1, pool.Created[1].Activations.Count);
-
-            Run(navigator.PopAsync());
-
-            Assert.AreEqual(1, pool.Created[1].TerminateCount);
-            Assert.AreEqual(1, pool.Created[0].Preparations.Count);
-            Assert.AreEqual(2, pool.Created[0].Activations.Count);
-        }
-
-        [Test]
-        public void Replace_SwapsTopScreen()
-        {
-            var handlerA = new FakeScreenHandler<RouteA>("A", _log);
+            var screenA = new FakeScreen<RouteA>("A", _log);
             var presentationA = new FakePresentation("A", _log);
-            var handlerB = new FakeScreenHandler<RouteB>("B", _log);
+            var screenB = new FakeScreen<RouteB>("B", _log, LowerScreenPolicy.Hide);
             var presentationB = new FakePresentation("B", _log);
-            var handlerC = new FakeScreenHandler<RouteC>("C", _log);
+            var screenC = new FakeScreen<RouteC>("C", _log, LowerScreenPolicy.KeepVisible);
             var presentationC = new FakePresentation("C", _log);
             var routeA = new RouteA();
             var routeC = new RouteC();
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB, presentationB)), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Replace, LowerPresentationPolicy.Preserve, Factory(handlerC, presentationC)) }, NullLogger<ScreenNavigator>.Instance);
+            var navigator = new ScreenNavigator(new[] { Registration(screenA, presentationA), Registration(screenB, presentationB), Registration(screenC, presentationC) });
+            try
+            {
+                Run(navigator.PushAsync(routeA));
+                Run(navigator.PushAsync(new RouteB()));
+                _log.Clear();
+                Run(navigator.ReplaceAsync(routeC));
 
-            Run(navigator.PushAsync(routeA));
-            Run(navigator.PushAsync(new RouteB()));
-            _log.Clear();
-            Run(navigator.ReplaceAsync(routeC));
-
-            AssertEvents("B.Deactivate", "B.Capture", "B.Hide", "B.Terminate", "A.Show", "A.Boundary(True)", "C.Initialize", "C.Prepare", "C.Show", "C.Activate");
-            Assert.AreEqual(2, navigator.Depth);
-            Assert.AreEqual(new ScreenRoute[] { routeA, routeC }, navigator.History);
-            Assert.AreEqual(0, handlerA.TerminateCount);
+                AssertEvents("B.Deactivate", "B.Hide", "B.Exit", "A.Show", "A.InputBlocked(True)", "C.Enter", "C.Show", "C.Activate");
+                Assert.AreEqual(2, navigator.Depth);
+                Assert.AreEqual(new ScreenRoute[] { routeA, routeC }, navigator.History);
+                Assert.AreEqual(0, screenA.ExitCount);
+            }
+            finally
+            {
+                Run(navigator.DisposeAsync());
+            }
         }
 
         [Test]
-        public void Reset_TerminatesAllTopDown()
+        public void ResetTo_ExitsAllTopDown()
         {
-            var handlerA = new FakeScreenHandler<RouteA>("A", _log);
+            var screenA = new FakeScreen<RouteA>("A", _log);
             var presentationA = new FakePresentation("A", _log);
-            var handlerB = new FakeScreenHandler<RouteB>("B", _log);
+            var screenB = new FakeScreen<RouteB>("B", _log, LowerScreenPolicy.Hide);
             var presentationB = new FakePresentation("B", _log);
-            var handlerC = new FakeScreenHandler<RouteC>("C", _log);
+            var screenC = new FakeScreen<RouteC>("C", _log, LowerScreenPolicy.Hide);
             var presentationC = new FakePresentation("C", _log);
-            var handlerD = new FakeScreenHandler<RouteD>("D", _log);
+            var screenD = new FakeScreen<RouteD>("D", _log, LowerScreenPolicy.KeepVisible);
             var presentationD = new FakePresentation("D", _log);
             var routeD = new RouteD();
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB, presentationB)), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerC, presentationC)), FakeScreenDefinition.Create<RouteD>(RouteEntryOperations.Reset, LowerPresentationPolicy.Preserve, Factory(handlerD, presentationD)) }, NullLogger<ScreenNavigator>.Instance);
+            var navigator = new ScreenNavigator(new[] { Registration(screenA, presentationA), Registration(screenB, presentationB), Registration(screenC, presentationC), Registration(screenD, presentationD) });
+            try
+            {
+                Run(navigator.PushAsync(new RouteA()));
+                Run(navigator.PushAsync(new RouteB()));
+                Run(navigator.PushAsync(new RouteC()));
+                _log.Clear();
+                Run(navigator.ResetToAsync(routeD));
 
-            Run(navigator.PushAsync(new RouteA()));
-            Run(navigator.PushAsync(new RouteB()));
-            Run(navigator.PushAsync(new RouteC()));
-            _log.Clear();
-            Run(navigator.ResetToAsync(routeD));
-
-            AssertEvents("C.Deactivate", "C.Capture", "C.Hide", "C.Terminate", "B.Terminate", "A.Terminate", "D.Initialize", "D.Prepare", "D.Show", "D.Activate");
-            Assert.AreEqual(1, navigator.Depth);
-            Assert.AreSame(routeD, navigator.Current);
+                AssertEvents("C.Deactivate", "C.Hide", "C.Exit", "B.Exit", "A.Exit", "D.Enter", "D.Show", "D.Activate");
+                Assert.AreEqual(1, navigator.Depth);
+                Assert.AreSame(routeD, navigator.Current);
+            }
+            finally
+            {
+                Run(navigator.DisposeAsync());
+            }
         }
 
         [Test]
-        public void Reload_RecreatesTopInstance()
+        public void ClearHistory_DropsLowerEntriesAndKeepsTop()
         {
-            var pool = new HandlerPool<RouteA>("A", _log);
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, pool.CreateAsync) }, NullLogger<ScreenNavigator>.Instance);
+            var screenA = new FakeScreen<RouteA>("A", _log);
+            var presentationA = new FakePresentation("A", _log);
+            var screenB = new FakeScreen<RouteB>("B", _log, LowerScreenPolicy.KeepVisible);
+            var presentationB = new FakePresentation("B", _log);
+            var routeB = new RouteB();
+            var navigator = new ScreenNavigator(new[] { Registration(screenA, presentationA), Registration(screenB, presentationB) });
+            try
+            {
+                Run(navigator.PushAsync(new RouteA()));
+                Run(navigator.PushAsync(routeB));
+                _log.Clear();
+                Run(navigator.ClearHistoryAsync());
 
-            Run(navigator.PushAsync(new RouteA()));
-            _log.Clear();
-            Run(navigator.ReloadAsync());
-
-            AssertEvents("A.Deactivate", "A.Terminate", "A.Initialize", "A.Prepare", "A.Activate");
-            Assert.AreEqual(2, pool.Created.Count);
-            Assert.AreEqual(1, pool.Created[0].TerminateCount);
-            Assert.AreEqual(ScreenPreparationReason.Reload, pool.Created[1].Preparations[0].Reason);
-            Assert.IsNull(pool.Created[1].Preparations[0].SavedState);
-            Assert.AreEqual(1, navigator.Depth);
+                AssertEvents("A.Hide", "A.Exit");
+                Assert.AreEqual(1, navigator.Depth);
+                Assert.AreSame(routeB, navigator.Current);
+                Assert.AreEqual(0, screenB.DeactivateCount);
+            }
+            finally
+            {
+                Run(navigator.DisposeAsync());
+            }
         }
 
         [Test]
-        public void Back_SingleEntry_TryBackReturnsFalseAndBackThrows()
+        public void Pop_SingleEntry_TryPopReturnsFalseAndPopThrows()
         {
-            var handlerA = new FakeScreenHandler<RouteA>("A", _log);
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA)) }, NullLogger<ScreenNavigator>.Instance);
+            var screenA = new FakeScreen<RouteA>("A", _log);
+            var navigator = new ScreenNavigator(new[] { Registration(screenA) });
+            try
+            {
+                Run(navigator.PushAsync(new RouteA()));
 
-            Run(navigator.PushAsync(new RouteA()));
-
-            Assert.IsFalse(Run(navigator.TryPopAsync()));
-            Assert.Throws<InvalidOperationException>(() => Run(navigator.PopAsync()));
-            Assert.AreEqual(1, navigator.Depth);
+                Assert.IsFalse(Run(navigator.TryPopAsync()));
+                Assert.Throws<InvalidOperationException>(() => Run(navigator.PopAsync()));
+                Assert.AreEqual(1, navigator.Depth);
+            }
+            finally
+            {
+                Run(navigator.DisposeAsync());
+            }
         }
 
         [Test]
-        public void NavigationFromLifecycleCallback_Throws()
+        public void NavigationFromLifecycleCallback_ThrowsInvalidOperationException()
         {
-            var handlerA = new FakeScreenHandler<RouteA>("A", _log);
-            var handlerB = new FakeScreenHandler<RouteB>("B", _log);
-            var handlerC = new FakeScreenHandler<RouteC>("C", _log);
+            var screenA = new FakeScreen<RouteA>("A", _log);
+            var screenB = new FakeScreen<RouteB>("B", _log);
+            var screenC = new FakeScreen<RouteC>("C", _log);
             Exception? caught = null;
-            handlerB.OnActivate = context =>
+            screenB.OnActivate = nav =>
             {
                 try
                 {
-                    context.Navigation.PushAsync(new RouteC()).GetAwaiter().GetResult();
+                    nav.PushAsync(new RouteC()).GetAwaiter().GetResult();
                 }
                 catch (Exception exception)
                 {
@@ -276,178 +309,117 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
 
                 return UniTask.CompletedTask;
             };
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerC)) }, NullLogger<ScreenNavigator>.Instance);
-
-            Run(navigator.PushAsync(new RouteA()));
-            Run(navigator.PushAsync(new RouteB()));
-
-            Assert.IsInstanceOf<InvalidOperationException>(caught);
-            Assert.AreEqual(2, navigator.Depth);
-            Assert.AreEqual(0, handlerC.Activations.Count);
-        }
-
-        [Test]
-        public void EnqueuePush_FromLifecycleCallback_RunsAfterCurrentTransition()
-        {
-            var handlerB = new FakeScreenHandler<RouteB>("B", _log);
-            var handlerC = new FakeScreenHandler<RouteC>("C", _log);
-            var routeC = new RouteC();
-            handlerB.OnActivate = context =>
+            var navigator = new ScreenNavigator(new[] { Registration(screenA), Registration(screenB), Registration(screenC) });
+            try
             {
-                context.Navigation.EnqueuePush(routeC);
-                return UniTask.CompletedTask;
-            };
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerC)) }, NullLogger<ScreenNavigator>.Instance);
+                Run(navigator.PushAsync(new RouteA()));
+                Run(navigator.PushAsync(new RouteB()));
 
-            Run(navigator.PushAsync(new RouteB()));
-
-            AssertEvents("B.Initialize", "B.Prepare", "B.Activate", "B.Deactivate", "B.Capture", "C.Initialize", "C.Prepare", "C.Activate");
-            Assert.AreEqual(2, navigator.Depth);
-            Assert.AreSame(routeC, navigator.Current);
-        }
-
-        [Test]
-        public void EnqueueReplace_FromLifecycleCallback_RunsAfterCurrentTransition()
-        {
-            var handlerB = new FakeScreenHandler<RouteB>("B", _log);
-            var handlerC = new FakeScreenHandler<RouteC>("C", _log);
-            var routeC = new RouteC();
-            handlerB.OnActivate = context =>
+                Assert.IsInstanceOf<InvalidOperationException>(caught);
+                Assert.AreEqual(2, navigator.Depth);
+                Assert.AreEqual(0, screenC.ActivateCount);
+            }
+            finally
             {
-                context.Navigation.EnqueueReplace(routeC);
-                return UniTask.CompletedTask;
-            };
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Replace, LowerPresentationPolicy.Preserve, Factory(handlerC)) }, NullLogger<ScreenNavigator>.Instance);
-
-            Run(navigator.PushAsync(new RouteB()));
-
-            AssertEvents("B.Initialize", "B.Prepare", "B.Activate", "B.Deactivate", "B.Capture", "B.Terminate", "C.Initialize", "C.Prepare", "C.Activate");
-            Assert.AreEqual(1, navigator.Depth);
-            Assert.AreSame(routeC, navigator.Current);
+                Run(navigator.DisposeAsync());
+            }
         }
 
         [Test]
-        public void EnqueueResetTo_FromLifecycleCallback_RunsAfterCurrentTransition()
+        public void Push_WhenLifecycleCallbackThrows_AppliedStateRemainsAndTransitionEnds()
         {
-            var handlerB = new FakeScreenHandler<RouteB>("B", _log);
-            var handlerC = new FakeScreenHandler<RouteC>("C", _log);
-            var routeC = new RouteC();
-            handlerB.OnActivate = context =>
-            {
-                context.Navigation.EnqueueResetTo(routeC);
-                return UniTask.CompletedTask;
-            };
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)), FakeScreenDefinition.Create<RouteC>(RouteEntryOperations.Reset, LowerPresentationPolicy.Preserve, Factory(handlerC)) }, NullLogger<ScreenNavigator>.Instance);
-
-            Run(navigator.PushAsync(new RouteB()));
-
-            AssertEvents("B.Initialize", "B.Prepare", "B.Activate", "B.Deactivate", "B.Capture", "B.Terminate", "C.Initialize", "C.Prepare", "C.Activate");
-            Assert.AreEqual(1, navigator.Depth);
-            Assert.AreSame(routeC, navigator.Current);
-        }
-
-        [Test]
-        public void EnqueuePop_FromLifecycleCallback_RunsAfterCurrentTransition()
-        {
-            var handlerA = new FakeScreenHandler<RouteA>("A", _log);
-            var handlerB = new FakeScreenHandler<RouteB>("B", _log);
-            var routeA = new RouteA();
-            handlerB.OnActivate = context =>
-            {
-                context.Navigation.EnqueuePop();
-                return UniTask.CompletedTask;
-            };
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)) }, NullLogger<ScreenNavigator>.Instance);
-
-            Run(navigator.PushAsync(routeA));
-            _log.Clear();
-            Run(navigator.PushAsync(new RouteB()));
-
-            AssertEvents("A.Deactivate", "A.Capture", "B.Initialize", "B.Prepare", "B.Activate", "B.Deactivate", "B.Capture", "B.Terminate", "A.Activate");
-            Assert.AreEqual(1, navigator.Depth);
-            Assert.AreSame(routeA, navigator.Current);
-            Assert.AreEqual(2, handlerA.Activations.Count);
-        }
-
-        [Test]
-        public void Push_WhenLifecycleCallbackThrows_AppliedStateRemains()
-        {
-            var handlerA = new FakeScreenHandler<RouteA>("A", _log);
-            var handlerB = new FakeScreenHandler<RouteB>("B", _log);
+            var screenA = new FakeScreen<RouteA>("A", _log);
+            var screenB = new FakeScreen<RouteB>("B", _log);
             var routeB = new RouteB();
-            handlerB.OnActivate = context => throw new InvalidOperationException("activate failed (injected)");
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB)) }, NullLogger<ScreenNavigator>.Instance);
+            screenB.OnActivate = _ => throw new InvalidOperationException("activate failed (injected)");
+            var navigator = new ScreenNavigator(new[] { Registration(screenA), Registration(screenB) });
+            try
+            {
+                Run(navigator.PushAsync(new RouteA()));
 
-            Run(navigator.PushAsync(new RouteA()));
+                var exception = Assert.Throws<InvalidOperationException>(() => Run(navigator.PushAsync(routeB)));
 
-            var exception = Assert.Throws<InvalidOperationException>(() => Run(navigator.PushAsync(routeB)));
-
-            Assert.AreEqual("activate failed (injected)", exception.Message);
-            Assert.AreEqual(2, navigator.Depth);
-            Assert.AreSame(routeB, navigator.Current);
-            Assert.AreEqual(1, handlerB.Activations.Count);
-            Assert.IsFalse(navigator.IsTransitioningState.Value);
+                Assert.AreEqual("activate failed (injected)", exception!.Message);
+                Assert.AreEqual(2, navigator.Depth);
+                Assert.AreSame(routeB, navigator.Current);
+                Assert.AreEqual(1, screenB.ActivateCount);
+                Assert.IsFalse(navigator.IsTransitioning.CurrentValue);
+            }
+            finally
+            {
+                Run(navigator.DisposeAsync());
+            }
         }
 
         [Test]
-        public void Reload_PrepareReceivesNullSavedState()
+        public void IsTransitioning_ReactivePropertyPublishesChanges()
         {
-            var pool = new HandlerPool<RouteA>("A", _log);
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, pool.CreateAsync) }, NullLogger<ScreenNavigator>.Instance);
+            var screenA = new FakeScreen<RouteA>("A", _log);
+            var navigator = new ScreenNavigator(new[] { Registration(screenA) });
+            var observed = new List<bool>();
+            try
+            {
+                using var subscription = navigator.IsTransitioning.Subscribe(value => observed.Add(value));
+
+                Run(navigator.PushAsync(new RouteA()));
+
+                Assert.AreEqual(new[] { false, true, false }, observed);
+            }
+            finally
+            {
+                Run(navigator.DisposeAsync());
+            }
+        }
+
+        [Test]
+        public void DisposeAsync_RunsTeardownAfterExitCallback()
+        {
+            var screenA = new FakeScreen<RouteA>("A", _log);
+            var navigator = new ScreenNavigator(new[] { Registration(screenA, null, _ => _log.Add("Owned.Teardown")) });
 
             Run(navigator.PushAsync(new RouteA()));
-            pool.Created[0].StateToCapture = "stateA";
             _log.Clear();
-            Run(navigator.ReloadAsync());
+            Run(navigator.DisposeAsync());
 
-            AssertEvents("A.Deactivate", "A.Terminate", "A.Initialize", "A.Prepare", "A.Activate");
-            Assert.AreEqual(2, pool.Created.Count);
-            Assert.AreEqual(ScreenPreparationReason.Reload, pool.Created[1].Preparations[0].Reason);
-            Assert.IsNull(pool.Created[1].Preparations[0].SavedState);
+            AssertEvents("A.Deactivate", "A.Exit", "Owned.Teardown");
         }
 
         [Test]
-        public void Dispose_RunsTeardownAfterTerminationCallback()
+        public void DisposeAsync_ExitsEverythingTopDownAndRejectsFurtherOperations()
         {
-            var handlerA = new FakeScreenHandler<RouteA>("A", _log);
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(handlerA, null, () => _log.Add("Owned.Dispose")))) }, NullLogger<ScreenNavigator>.Instance);
-
-            Run(navigator.PushAsync(new RouteA()));
-            _log.Clear();
-            Run(navigator.ShutdownAsync());
-
-            AssertEvents("A.Deactivate", "A.Capture", "A.Terminate", "Owned.Dispose");
-        }
-
-        [Test]
-        public void Shutdown_TerminatesEverythingTopDown()
-        {
-            var handlerA = new FakeScreenHandler<RouteA>("A", _log);
+            var screenA = new FakeScreen<RouteA>("A", _log);
             var presentationA = new FakePresentation("A", _log);
-            var handlerB = new FakeScreenHandler<RouteB>("B", _log);
+            var screenB = new FakeScreen<RouteB>("B", _log, LowerScreenPolicy.Hide);
             var presentationB = new FakePresentation("B", _log);
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.HideAndRetain, Factory(handlerB, presentationB)) }, NullLogger<ScreenNavigator>.Instance);
+            var navigator = new ScreenNavigator(new[] { Registration(screenA, presentationA), Registration(screenB, presentationB) });
 
             Run(navigator.PushAsync(new RouteA()));
             Run(navigator.PushAsync(new RouteB()));
             _log.Clear();
-            Run(navigator.ShutdownAsync());
+            Run(navigator.DisposeAsync());
 
-            AssertEvents("B.Deactivate", "B.Capture", "B.Hide", "B.Terminate", "A.Terminate");
+            AssertEvents("B.Deactivate", "B.Hide", "B.Exit", "A.Exit");
             Assert.AreEqual(0, navigator.Depth);
             Assert.Throws<ObjectDisposedException>(() => Run(navigator.PushAsync(new RouteA())));
+            Assert.DoesNotThrow(() => Run(navigator.DisposeAsync()));
         }
 
         [Test]
         public void Logger_ReceivesTransitionRecord()
         {
             var logger = new ListLogger<ScreenNavigator>();
-            var handlerA = new FakeScreenHandler<RouteA>("A", _log);
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA)) }, logger);
+            var screenA = new FakeScreen<RouteA>("A", _log);
+            var navigator = new ScreenNavigator(new[] { Registration(screenA) }, logger);
+            try
+            {
+                Run(navigator.PushAsync(new RouteA()));
 
-            Run(navigator.PushAsync(new RouteA()));
-
-            Assert.IsTrue(logger.Messages.Exists(message => message.Contains("Push")));
+                Assert.IsTrue(logger.Messages.Exists(message => message.Contains("Push")));
+            }
+            finally
+            {
+                Run(navigator.DisposeAsync());
+            }
         }
 
         private sealed class ListLogger<T> : ILogger<T>

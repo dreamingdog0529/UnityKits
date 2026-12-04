@@ -1,6 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using R3;
 
@@ -9,123 +10,159 @@ namespace UnityKits.Debug.UI.Tests
     public sealed class DebugPanelModelTests
     {
         [Test]
-        public void Refresh_CapturesSectionsInProviderOrder()
+        public void Refresh_CapturesSectionsInOrdinalOrder()
         {
-            using var model = new DebugPanelModel(new IDebugSectionProvider[] { new StubProvider("player", new SampleState { Name = "hero", Hp = 3 }), new StubProvider("audio", new SampleState { Name = "bgm", Hp = 7 }) }, new DebugRegistry<IDebugControl>(), NullLogger<DebugPanelModel>.Instance);
+            using var model = new DebugPanelModel(new IDebugSection[] { new StubSection("player", new SampleState { Name = "hero", Hp = 3 }), new StubSection("audio", new SampleState { Name = "bgm", Hp = 7 }) });
 
-            model.Refresh();
+            var snapshot = model.Refresh();
 
-            Assert.That(model.Sections.Count, Is.EqualTo(2));
-            Assert.That(model.Sections[0].Name, Is.EqualTo("player"));
-            Assert.That(model.Sections[0].Text, Does.Contain("\"Name\": \"hero\""));
-            Assert.That(model.Sections[0].Text, Does.Contain("\"Hp\": 3"));
-            Assert.That(model.Sections[1].Name, Is.EqualTo("audio"));
+            Assert.That(model.Snapshot.CurrentValue, Is.SameAs(snapshot));
+            Assert.That(snapshot.Sections.Count, Is.EqualTo(2));
+            Assert.That(snapshot.Sections[0].Name, Is.EqualTo("audio"));
+            Assert.That(snapshot.Sections[1].Name, Is.EqualTo("player"));
+            Assert.That(snapshot.Sections[1].Data!.Value.GetProperty("Name").GetString(), Is.EqualTo("hero"));
+            Assert.That(snapshot.Sections[1].Data!.Value.GetProperty("Hp").GetInt32(), Is.EqualTo(3));
         }
 
         [Test]
-        public void Refresh_ThrowingProviderBecomesErrorSection()
+        public void Refresh_ThrowingSectionBecomesErrorSectionAndLogsError()
         {
-            using var model = new DebugPanelModel(new IDebugSectionProvider[] { new ThrowingProvider(), new StubProvider("ok", new SampleState { Name = "fine", Hp = 1 }) }, new DebugRegistry<IDebugControl>(), NullLogger<DebugPanelModel>.Instance);
+            var logger = new RecordingLogger();
+            var expected = new InvalidOperationException("capture failed");
+            using var model = new DebugPanelModel(new IDebugSection[] { new ThrowingSection("broken", expected), new StubSection("ok", new SampleState { Name = "fine", Hp = 1 }) }, logger: logger);
 
-            Assert.That(() => model.Refresh(), Throws.Nothing);
-            Assert.That(model.Sections.Count, Is.EqualTo(2));
-            Assert.That(model.Sections[0].Name, Is.EqualTo("broken"));
-            Assert.That(model.Sections[0].Text, Does.Contain("capture failed"));
-            Assert.That(model.Sections[1].Text, Does.Contain("\"Name\": \"fine\""));
+            var snapshot = model.Refresh();
+
+            Assert.That(snapshot.Sections.Count, Is.EqualTo(2));
+            Assert.That(snapshot.Sections[0].Name, Is.EqualTo("broken"));
+            Assert.That(snapshot.Sections[0].IsError, Is.True);
+            Assert.That(snapshot.Sections[0].Error, Is.EqualTo("capture failed"));
+            Assert.That(snapshot.Sections[1].Name, Is.EqualTo("ok"));
+            Assert.That(logger.Exceptions, Is.EqualTo(new[] { expected }));
         }
 
         [Test]
         public void Refresh_ListsControlsSortedByIdWithCurrentValues()
         {
-            var registry = new DebugRegistry<IDebugControl>();
-            using var sliderRegistration = registry.Register(new TestSlider("volume"));
-            using var buttonRegistration = registry.Register(new TestButton("attack"));
-            using var model = new DebugPanelModel(Array.Empty<IDebugSectionProvider>(), registry, NullLogger<DebugPanelModel>.Instance);
+            var volume = 5.0;
+            var registry = new DebugControlRegistry();
+            using var sliderRegistration = registry.Register(new DebugSlider("volume", 0, 10, () => volume, v => volume = v));
+            using var buttonRegistration = registry.Register(new DebugButton("attack", () => { }));
+            using var model = new DebugPanelModel(Array.Empty<IDebugSection>(), registry);
 
-            model.Refresh();
+            var snapshot = model.Refresh();
 
-            Assert.That(model.Controls.Count, Is.EqualTo(2));
-            Assert.That(model.Controls[0].Id, Is.EqualTo("attack"));
-            Assert.That(model.Controls[0].Kind, Is.EqualTo(DebugControlKind.Button));
-            Assert.That(model.Controls[1].Id, Is.EqualTo("volume"));
-            Assert.That(model.Controls[1].Kind, Is.EqualTo(DebugControlKind.Slider));
-            Assert.That(model.Controls[1].Value!.Value.GetDouble(), Is.EqualTo(5.0));
+            Assert.That(snapshot.Controls.Count, Is.EqualTo(2));
+            Assert.That(snapshot.Controls[0].Id, Is.EqualTo("attack"));
+            Assert.That(snapshot.Controls[0].Kind, Is.EqualTo(DebugControlKind.Button));
+            Assert.That(snapshot.Controls[1].Id, Is.EqualTo("volume"));
+            Assert.That(snapshot.Controls[1].Kind, Is.EqualTo(DebugControlKind.Slider));
+            Assert.That(snapshot.Controls[1].Value!.Value.GetDouble(), Is.EqualTo(5.0));
         }
 
         [Test]
         public void Refresh_RecapturesUpdatedStateAndControls()
         {
             var state = new SampleState { Name = "before", Hp = 1 };
-            var registry = new DebugRegistry<IDebugControl>();
-            using var model = new DebugPanelModel(new IDebugSectionProvider[] { new StubProvider("s", state) }, registry, NullLogger<DebugPanelModel>.Instance);
+            var flag = false;
+            var registry = new DebugControlRegistry();
+            using var model = new DebugPanelModel(new IDebugSection[] { new StubSection("s", state) }, registry);
 
             model.Refresh();
-            Assert.That(model.Sections[0].Text, Does.Contain("\"Name\": \"before\""));
-            Assert.That(model.Controls.Count, Is.EqualTo(0));
+            Assert.That(DebugPanelFormatter.FormatSection(model.Snapshot.CurrentValue.Sections[0]), Does.Contain("\"Name\": \"before\""));
+            Assert.That(model.Snapshot.CurrentValue.Controls.Count, Is.EqualTo(0));
 
             state.Name = "after";
-            using var registration = registry.Register(new TestToggle("god-mode"));
+            using var registration = registry.Register(new DebugToggle("god-mode", () => flag, v => flag = v));
             model.Refresh();
 
-            Assert.That(model.Sections[0].Text, Does.Contain("\"Name\": \"after\""));
-            Assert.That(model.Controls.Count, Is.EqualTo(1));
-            Assert.That(model.Controls[0].Id, Is.EqualTo("god-mode"));
+            Assert.That(DebugPanelFormatter.FormatSection(model.Snapshot.CurrentValue.Sections[0]), Does.Contain("\"Name\": \"after\""));
+            Assert.That(model.Snapshot.CurrentValue.Controls.Count, Is.EqualTo(1));
+            Assert.That(model.Snapshot.CurrentValue.Controls[0].Id, Is.EqualTo("god-mode"));
         }
 
         [Test]
-        public void Changed_FiresOnRefresh()
+        public void Snapshot_EmitsInitialAndOnEachRefresh()
         {
-            using var model = new DebugPanelModel(Array.Empty<IDebugSectionProvider>(), new DebugRegistry<IDebugControl>(), NullLogger<DebugPanelModel>.Instance);
+            using var model = new DebugPanelModel(Array.Empty<IDebugSection>());
 
-            var count = 0;
-            using var subscription = model.Changed.Subscribe(_ => count++);
+            var emissions = 0;
+            using var subscription = model.Snapshot.Subscribe(_ => emissions++);
+
+            Assert.That(emissions, Is.EqualTo(1));
 
             model.Refresh();
             model.Refresh();
 
-            Assert.That(count, Is.EqualTo(2));
+            Assert.That(emissions, Is.EqualTo(3));
         }
 
         [Test]
-        public void InvokeControl_DelegatesToControl()
+        public void Invoke_AndSetValue_DelegateToRegistryAndLogFailures()
         {
-            var button = new TestButton("attack");
-            var registry = new DebugRegistry<IDebugControl>();
-            using var registration = registry.Register(button);
-            using var model = new DebugPanelModel(Array.Empty<IDebugSectionProvider>(), registry, NullLogger<DebugPanelModel>.Instance);
+            var invocations = 0;
+            var volume = 5.0;
+            var logger = new RecordingLogger();
+            var expected = new InvalidOperationException("boom");
+            var registry = new DebugControlRegistry();
+            using var buttonReg = registry.Register(new DebugButton("attack", () => invocations++));
+            using var failingReg = registry.Register(new DebugButton("broken", () => throw expected));
+            using var sliderReg = registry.Register(new DebugSlider("volume", 0, 10, () => volume, v => volume = v));
+            using var model = new DebugPanelModel(Array.Empty<IDebugSection>(), registry, logger);
 
-            var result = model.InvokeControl("attack");
+            Assert.That(model.Invoke("attack").IsSuccess, Is.True);
+            Assert.That(invocations, Is.EqualTo(1));
 
-            Assert.That(result.Success, Is.True);
-            Assert.That(button.Invocations, Is.EqualTo(1));
+            var applied = model.SetValue("volume", JsonValue(7.5));
+            Assert.That(applied.IsSuccess, Is.True);
+            Assert.That(volume, Is.EqualTo(7.5));
+
+            var rejected = model.SetValue("volume", JsonValue(99.0));
+            Assert.That(rejected.IsSuccess, Is.False);
+            Assert.That(rejected.Error, Is.EqualTo(DebugControlError.InvalidValue));
+            Assert.That(volume, Is.EqualTo(7.5));
+
+            var failed = model.Invoke("broken");
+            Assert.That(failed.IsSuccess, Is.False);
+            Assert.That(failed.Error, Is.EqualTo(DebugControlError.OperationFailed));
+            Assert.That(logger.Exceptions, Is.EqualTo(new[] { expected }));
         }
 
         [Test]
-        public void SetControlValue_AppliesThroughControlAndRejectsOutOfRange()
+        public void Operations_WithoutControlsOrUnknownId_ReturnNotFound()
         {
-            var slider = new TestSlider("volume");
-            var registry = new DebugRegistry<IDebugControl>();
-            using var registration = registry.Register(slider);
-            using var model = new DebugPanelModel(Array.Empty<IDebugSectionProvider>(), registry, NullLogger<DebugPanelModel>.Instance);
+            using var withoutRegistry = new DebugPanelModel(Array.Empty<IDebugSection>());
+            Assert.That(withoutRegistry.Invoke("missing").Error, Is.EqualTo(DebugControlError.NotFound));
+            Assert.That(withoutRegistry.SetValue("missing", JsonValue(true)).Error, Is.EqualTo(DebugControlError.NotFound));
 
-            var applied = model.SetControlValue("volume", JsonValue(7.5));
-            Assert.That(applied.Success, Is.True);
-            Assert.That(slider.Applied, Is.EqualTo(7.5));
-
-            var rejected = model.SetControlValue("volume", JsonValue(99.0));
-            Assert.That(rejected.Success, Is.False);
-            Assert.That(rejected.ErrorCode, Is.EqualTo(DebugControlResult.InvalidValue));
-            Assert.That(slider.Applied, Is.EqualTo(7.5));
+            using var withRegistry = new DebugPanelModel(Array.Empty<IDebugSection>(), new DebugControlRegistry());
+            Assert.That(withRegistry.Invoke("missing").Error, Is.EqualTo(DebugControlError.NotFound));
+            Assert.That(withRegistry.SetValue("missing", JsonValue(true)).Error, Is.EqualTo(DebugControlError.NotFound));
         }
 
         [Test]
-        public void Operations_OnUnknownIdReturnFailure()
+        public void Formatter_PreservesJapaneseTextAndFormatsValues()
         {
-            using var model = new DebugPanelModel(Array.Empty<IDebugSectionProvider>(), new DebugRegistry<IDebugControl>(), NullLogger<DebugPanelModel>.Instance);
+            var snapshot = DebugSnapshot.Capture(new IDebugSection[] { new StubSection("jp", new SampleState { Name = "勇者", Hp = 10 }) });
+            var formatted = DebugPanelFormatter.FormatSection(snapshot.Sections[0]);
 
-            Assert.That(model.InvokeControl("missing").Success, Is.False);
-            Assert.That(model.SetControlValue("missing", JsonValue(true)).Success, Is.False);
-            Assert.That(model.CloseControl("missing").Success, Is.False);
+            Assert.That(formatted, Does.Contain("勇者"));
+            Assert.That(DebugPanelFormatter.FormatControlValue(JsonValue("hello")), Is.EqualTo("hello"));
+            Assert.That(DebugPanelFormatter.FormatControlValue(JsonValue(42)), Is.EqualTo("42"));
+            Assert.That(DebugPanelFormatter.FormatControlValue(null), Is.EqualTo(string.Empty));
+        }
+
+        [Test]
+        public void Dispose_IsIdempotent_AndBlocksSubsequentOperations()
+        {
+            var model = new DebugPanelModel(Array.Empty<IDebugSection>());
+
+            model.Dispose();
+            Assert.DoesNotThrow(() => model.Dispose());
+
+            Assert.Throws<ObjectDisposedException>(() => model.Refresh());
+            Assert.Throws<ObjectDisposedException>(() => model.Invoke("any"));
+            Assert.Throws<ObjectDisposedException>(() => model.SetValue("any", JsonValue(true)));
         }
 
         private static JsonElement JsonValue<T>(T value) => JsonSerializer.SerializeToElement(value);
@@ -137,56 +174,50 @@ namespace UnityKits.Debug.UI.Tests
             public int Hp { get; set; }
         }
 
-        private sealed class StubProvider : IDebugSectionProvider
+        private sealed class StubSection : IDebugSection
         {
             private readonly object _state;
 
-            public StubProvider(string sectionName, object state)
+            public StubSection(string name, object state)
             {
-                SectionName = sectionName;
+                Name = name;
                 _state = state;
             }
 
-            public string SectionName { get; }
+            public string Name { get; }
 
             public JsonElement CaptureSnapshot() => JsonSerializer.SerializeToElement(_state);
         }
 
-        private sealed class ThrowingProvider : IDebugSectionProvider
+        private sealed class ThrowingSection : IDebugSection
         {
-            public string SectionName => "broken";
+            private readonly Exception _exception;
 
-            public JsonElement CaptureSnapshot() => throw new InvalidOperationException("capture failed");
-        }
-
-        private sealed class TestButton : ButtonControlBase
-        {
-            public TestButton(string id)
-                : base(id) { }
-
-            public int Invocations { get; private set; }
-
-            protected override DebugControlResult OnInvoke()
+            public ThrowingSection(string name, Exception exception)
             {
-                Invocations++;
-                return DebugControlResult.Ok;
+                Name = name;
+                _exception = exception;
             }
+
+            public string Name { get; }
+
+            public JsonElement CaptureSnapshot() => throw _exception;
         }
 
-        private sealed class TestSlider : SliderControlBase
+        private sealed class RecordingLogger : ILogger<DebugPanelModel>
         {
-            public TestSlider(string id)
-                : base(id, new SliderDefinition(0, 10), 5) { }
+            public List<Exception?> Exceptions { get; } = new();
 
-            public double Applied { get; private set; }
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
 
-            protected override void OnValueApplied(double value) => Applied = value;
-        }
+            public bool IsEnabled(LogLevel logLevel) => true;
 
-        private sealed class TestToggle : ToggleControlBase
-        {
-            public TestToggle(string id)
-                : base(id) { }
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (logLevel >= LogLevel.Error)
+                    Exceptions.Add(exception);
+            }
         }
     }
 }

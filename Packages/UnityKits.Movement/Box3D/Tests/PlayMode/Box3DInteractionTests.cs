@@ -72,12 +72,12 @@ namespace UnityKits.Movement.Box3D.Tests
             platform.GetComponent<Box3DPlatformDriver>().Velocity = new Vector3(1f, 0f, 0f);
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return Box3DScene.WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
             yield return Box3DScene.WaitSteps(50);
 
             Assert.That(motor.transform.position.x, Is.EqualTo(1f).Within(0.2f));
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
         }
 
         [UnityTest]
@@ -87,14 +87,14 @@ namespace UnityKits.Movement.Box3D.Tests
             platform.GetComponent<Box3DPlatformDriver>().YawRateDegrees = 30f;
             var motor = CreateMotor(new Vector3(2f, 1f, 0f));
             yield return Box3DScene.WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
             yield return Box3DScene.WaitSteps(50);
 
             var position = motor.transform.position;
             Assert.That(position.x, Is.EqualTo(1.73f).Within(0.2f));
             Assert.That(position.z, Is.EqualTo(-1f).Within(0.2f));
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
             var yaw = motor.transform.eulerAngles.y;
             Assert.That(yaw, Is.EqualTo(30f).Within(6f));
@@ -107,15 +107,15 @@ namespace UnityKits.Movement.Box3D.Tests
             platform.GetComponent<Box3DPlatformDriver>().YawRateDegrees = 90f;
             var motor = CreateMotor(new Vector3(2f, 1f, 0f));
             yield return Box3DScene.WaitSteps(5);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
             motor.Jump();
             yield return Box3DScene.WaitSteps(3);
 
-            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
-            var planar = new Vector3(motor.Velocity.CurrentValue.x, 0f, motor.Velocity.CurrentValue.z);
+            Assert.That(motor.IsGrounded, Is.False);
+            var planar = new Vector3(motor.Velocity.x, 0f, motor.Velocity.z);
             Assert.That(planar.magnitude, Is.EqualTo(3.14f).Within(0.7f));
-            Assert.That(motor.Velocity.CurrentValue.z, Is.LessThan(-2f));
+            Assert.That(motor.Velocity.z, Is.LessThan(-2f));
         }
 
         [UnityTest]
@@ -192,7 +192,7 @@ namespace UnityKits.Movement.Box3D.Tests
 
             stander.gameObject.SetActive(true);
             yield return Box3DScene.WaitSteps(5);
-            Assert.That(stander.IsGrounded.CurrentValue, Is.True);
+            Assert.That(stander.IsGrounded, Is.True);
         }
 
         [UnityTest]
@@ -229,12 +229,12 @@ namespace UnityKits.Movement.Box3D.Tests
             var slab = CreateDynamicBox(new Vector3(0f, -0.5f, 0f), new Vector3(4f, 1f, 4f), 1f, 0f);
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return Box3DScene.WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
             yield return Box3DScene.WaitSteps(25);
 
             Assert.That(slab.transform.position.y, Is.LessThan(-1.1f));
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
         }
 
         [UnityTest]
@@ -243,12 +243,12 @@ namespace UnityKits.Movement.Box3D.Tests
             var floor = CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return Box3DScene.WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
-            motor.IgnoreCollision(floor.GetComponent<BoxCollider>());
+            motor.IgnoreCollision(floor);
             yield return Box3DScene.WaitSteps(30);
 
-            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
+            Assert.That(motor.IsGrounded, Is.False);
             Assert.That(motor.transform.position.y, Is.LessThan(0f));
         }
 
@@ -263,7 +263,7 @@ namespace UnityKits.Movement.Box3D.Tests
             yield return Box3DScene.WaitSteps(50);
             Assert.That(motor.transform.position.x, Is.LessThan(2.1f));
 
-            motor.IgnoreCollision(wall.GetComponent<BoxCollider>());
+            motor.IgnoreCollision(wall);
             yield return Box3DScene.WaitSteps(50);
             Assert.That(motor.transform.position.x, Is.GreaterThan(4f));
         }
@@ -275,10 +275,10 @@ namespace UnityKits.Movement.Box3D.Tests
             var a = CreateMotor(new Vector3(0f, 1f, 0f));
             var b = CreateMotor(new Vector3(2f, 1f, 0f));
             yield return Box3DScene.WaitSteps(3);
-            Assert.That(a.IsGrounded.CurrentValue, Is.True);
-            Assert.That(b.IsGrounded.CurrentValue, Is.True);
+            Assert.That(a.IsGrounded, Is.True);
+            Assert.That(b.IsGrounded, Is.True);
 
-            a.IgnoreCollision(b.GetComponent<CapsuleCollider>());
+            a.IgnoreCollision(b.gameObject);
             a.Move(Vector2.right);
             yield return Box3DScene.WaitSteps(50);
 
@@ -290,24 +290,23 @@ namespace UnityKits.Movement.Box3D.Tests
         public IEnumerator Box3D_Unignore_RestoresCollision()
         {
             var floor = CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
-            var floorCollider = floor.GetComponent<BoxCollider>();
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return Box3DScene.WaitSteps(3);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
-            motor.IgnoreCollision(floorCollider);
+            motor.IgnoreCollision(floor);
             yield return Box3DScene.WaitSteps(10);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
+            Assert.That(motor.IsGrounded, Is.False);
 
-            motor.IgnoreCollision(floorCollider, false);
+            motor.IgnoreCollision(floor, false);
             motor.Teleport(new Vector3(0f, 3f, 0f));
-            for (var i = 0; i < 200 && !motor.IsGrounded.CurrentValue; i++)
+            for (var i = 0; i < 200 && !motor.IsGrounded; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
             yield return Box3DScene.WaitSteps(20);
-            Assert.That(motor.IsGrounded.CurrentValue, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
             Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
         }
 
@@ -318,11 +317,9 @@ namespace UnityKits.Movement.Box3D.Tests
             _created.Add(floor);
             floor.transform.position = new Vector3(0f, -0.5f, 0f);
             floor.transform.localScale = new Vector3(20f, 1f, 20f);
-            var floorCollider = floor.AddComponent<BoxCollider>();
-            floorCollider.size = Vector3.one;
 
             var motor = CreateMotor(new Vector3(0f, 3f, 0f));
-            motor.IgnoreCollision(floorCollider);
+            motor.IgnoreCollision(floor);
 
             var body = floor.AddComponent<Box3DBody>();
             body.BodyType = Box3DBodyType.Static;
@@ -330,7 +327,7 @@ namespace UnityKits.Movement.Box3D.Tests
 
             yield return Box3DScene.WaitSteps(90);
 
-            Assert.That(motor.IsGrounded.CurrentValue, Is.False);
+            Assert.That(motor.IsGrounded, Is.False);
             Assert.That(motor.transform.position.y, Is.LessThan(0f));
         }
     }

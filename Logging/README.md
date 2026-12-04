@@ -4,14 +4,14 @@
 
 ## 概要
 
-ログの実装側。ZLogger によるファイルとコンソールへの出力、カテゴリ別のレベル切り替え、直近ログのリングバッファを担う。各ライブラリは Logging に依存せず、Microsoft.Extensions.Logging の `ILogger` / `ILoggerFactory` で直接ログを出す。ホストが `ILoggerFactory` を渡したときだけ出力され、渡さなければ Unity 側も .NET 側も無出力になる。
+ログの実装側。ZLogger によるファイルやコンソールへの出力、カテゴリ別の動的レベル切り替え、直近ログのリングバッファを担う。各ライブラリは Logging に依存せず、Microsoft.Extensions.Logging の `ILogger<T>` をコンストラクタ注入で受け取って直接ログを出す。ホストが `ILoggerFactory` を差し込んだときだけ出力され、何も差し込まなければ Unity 側も .NET 側も無出力になる。
 
 ## できること
 
-- ローリングファイルとコンソールへのログ出力
-- 全体の最小レベルと、カテゴリ接頭辞ごとの上書きによる絞り込み
-- 直近ログをリングバッファに保持し、後から読み返す
-- ログファイルの保持量を上限で管理する
+- MEL の `ILoggingBuilder` へローリングファイル出力・リングバッファ・動的レベルフィルタを追加する
+- 全体の最小レベルとカテゴリ接頭辞ごとの上書きを実行時に切り替える
+- 直近ログをリングバッファに保持し、購読とスナップショット取得で読み返す
+- ローリングファイルの合計容量を上限内に保つ
 
 ## 入れ方
 
@@ -21,89 +21,108 @@ UPM で入れる。
 "com.dreamingdog0529.logging": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/Logging"
 ```
 
-ファイル出力には NuGet の ZLogger などを使うため、導入先では NuGetForUnity で対象パッケージを入れておく前提。対象は ZLogger 2.6.2、Microsoft.Extensions.Logging 8.0.0、Microsoft.Extensions.DependencyInjection 8.0.0 など。Unity コンソールへの出力を足す場合は、Create の構成コールバックで AddZLoggerUnityDebug を渡す。
+ファイル出力には NuGet の ZLogger などを使うため、導入先では NuGetForUnity で対象パッケージを入れておく前提。対象は ZLogger 2.6.2、Microsoft.Extensions.Logging 8.0.0、Microsoft.Extensions.DependencyInjection 8.0.0 など。Unity コンソールへの出力を足す場合は、ビルダーの構成で `AddZLoggerUnityDebug` を追加する。
 
 ## 主な型
 
-名前空間は UnityKits.Logging。
+### UnityKits.Logging
 
-- UnityKitsLoggerFactory — ILoggerFactory の生成。CreateDefault と Create を持ち、出力先の組み立てを担う
-- RuntimeLogLevelFilter — レベルの管理。MinimumLevel をリアクティブに持ち、カテゴリ接頭辞ごとの上書きを適用する
-- LogBuffer — 直近ログのリングバッファ。容量の既定は DefaultCapacity の 512
-- LogBufferProvider — ログを LogBuffer へ流すプロバイダ
-- LogEntry — バッファに残る1件のログ
-- LogEntryDisplayFilter — レベルとカテゴリとキーワードで LogEntry を絞る
-- LogFileRetention — ログファイルの保持管理。合計の上限は MaxTotalBytes の 32MiB
+名前空間は `UnityKits.Logging`。
+
+- `UnityKitsLoggingBuilderExtensions` — MEL の `ILoggingBuilder` に対する拡張メソッド群。`AddRollingFile`、`AddLogBuffer`、`AddLogLevelFilter` を提供する
+- `RollingFileLoggerOptions` — ローリングファイル出力の設定。出力先ディレクトリ `LogDirectory` と保持容量上限 `MaxTotalBytes` を持ち、上限の既定は `DefaultMaxTotalBytes` の 32 MiB
+- `LogLevelFilter` — 実行時のレベルフィルタ。`MinimumLevel` とカテゴリ接頭辞ごとの上書きを管理し、変更時に `Changed` を流す
+- `LogBuffer` — 直近ログのリングバッファ。容量の既定は `DefaultCapacity` の 512。追加時に `Added`、消去時に `Cleared` を流し、`GetSnapshot` で読み取り専用スナップショットを返す
+- `LogEntry` — バッファに残る 1 件のログ。タイムスタンプ、レベル、カテゴリ、メッセージ、`Exception` を保持する
+
+### UnityKits.Logging.VContainer
+
+VContainer がある場合だけ有効になる任意アダプタで、名前空間は `UnityKits.Logging`。Logging 本体は VContainer に依存しない。
+
+- `LoggingOptions` — `RegisterLogging` へ渡す設定。初期最小レベル、バッファ容量、ローリングファイル設定、追加のビルダー構成を持つ
+- `LoggingVContainerExtensions` — `IContainerBuilder.RegisterLogging` を提供する拡張クラス
 
 ### MEL との対応
 
 土台は Microsoft.Extensions.Logging で、自前型は MEL に無い役割だけを担う。
 
-- UnityKitsLoggerFactory は MEL の LoggerFactory.Create の組み立て役で、名前の LoggerFactory がその対応を示す
-- LogBufferProvider は MEL の ILoggerProvider の実装で、名前の Provider がその対応を示す
-- RuntimeLogLevelFilter は MEL の LoggerFilterOptions とは別物である。LoggerFilterOptions は生成時に決まる静的な設定で、RuntimeLogLevelFilter は実行時に変更でき、現在値を R3 で購読でき、カテゴリ接頭辞は最も長く一致する上書きが勝つ。名前の Runtime がこの違いを示す
-- LogEntryDisplayFilter は出力側の絞り込みではなく、ビューアの表示側の絞り込みである。名前の Display が、MEL のフィルタとも RuntimeLogLevelFilter とも別系統であることを示す
-- LogBuffer と LogEntry と LogFileRetention は MEL に対応物が無い独自概念で、直近ログの保持とビューア表示のために残す
+- `UnityKitsLoggingBuilderExtensions` は MEL 標準の `LoggerFactory.Create` の中でプロバイダとフィルタを合成するための拡張である
+- `LogLevelFilter` は MEL の静的な `LoggerFilterOptions` とは異なり、実行時に全体・カテゴリ接頭辞ごとの最小レベルを変更でき、変更通知を R3 の `Observable<Unit>` で購読できる
+- `LogBuffer` と `LogEntry` は MEL に対応物が無い独自概念で、直近ログの保持とビューア表示のために用意している
 
 ## 使い方
 
 ### ファクトリを作る
 
-既定の構成でよければ CreateDefault を使う。出力先は Application.persistentDataPath 配下の Logs フォルダで、ファイル名は app-{date}_{seq}.log の形になる。
+ローリングファイル出力だけを使う場合は `LoggerFactory.Create` に `AddRollingFile` を渡す。`LogDirectory` を省略すると出力先は `Application.persistentDataPath` 配下の `Logs` フォルダになり、ファイル名は `app-{date}_{seq}.log` の形になる。
 
 ```csharp
-using var factory = UnityKitsLoggerFactory.CreateDefault(filter, buffer);
+using var factory = LoggerFactory.Create(builder => builder
+    .SetMinimumLevel(LogLevel.Trace)
+    .AddRollingFile());
 var logger = factory.CreateLogger<Program>();
 ```
 
-出力先を細かく組み立てる場合は Create に ILoggingBuilder の構成を渡す。
+動的フィルタ・リングバッファ・ローリングファイルを組み合わせる場合は次のように構成する。
 
 ```csharp
-using var factory = UnityKitsLoggerFactory.Create(builder =>
-{
-    builder.SetMinimumLevel(LogLevel.Trace);
-    builder.AddZLoggerInMemory(p => processor = p);
-});
+using var filter = new LogLevelFilter();
+using var buffer = new LogBuffer();
+using var factory = LoggerFactory.Create(builder => builder
+    .AddLogLevelFilter(filter)
+    .AddLogBuffer(buffer)
+    .AddRollingFile());
 ```
 
-ファイルは1MBを超えるか日付が変わると次のファイルへ移り、保持管理が古いファイルを間引く。
+ファイルは 1 MB を超えるか日付が変わると次のファイルへ移り、内部の保持管理が `MaxTotalBytes` を超えた古いファイルを間引く。
 
 ### レベルを切り替える
 
 ```csharp
-var filter = new RuntimeLogLevelFilter();
-filter.SetMinimumLevel(LogLevel.Warning);
-filter.SetCategoryMinimumLevel("Example.Audio", LogLevel.Error);
+using var filter = new LogLevelFilter();
+filter.MinimumLevel = LogLevel.Warning;
+filter.SetCategoryLevel("Example.Audio", LogLevel.Error);
+filter.RemoveCategoryLevel("Example.Audio");
+filter.ClearCategoryLevels();
 ```
 
-上書きは接頭辞が一致するカテゴリへ効き、複数が一致する場合は最も長い接頭辞の上書きが勝つ。null を渡すと上書きが外れる。切り替えは即座に反映され、MinimumLevel は購読して読める。
+上書きは接頭辞が一致するカテゴリへ効き、複数が一致する場合は最も長い接頭辞の上書きが勝つ。全体・カテゴリいずれの変更も即座に反映され、`Changed` で購読できる。
 
 ### ホストでの登録
 
-VContainer 向けの登録ヘルパー RegisterLogging を使う。ファクトリとフィルタとバッファは同じインスタンスを共有し、ビューアも同じインスタンスを受け取る。
+VContainer 向けの登録ヘルパー `RegisterLogging` を使う。
 
 ```csharp
 builder.RegisterLogging();
 ```
 
-1回の呼び出しで RuntimeLogLevelFilter と LogBuffer と ILoggerFactory が Singleton で入り、ILogger<T> はどのカテゴリでも ILoggerFactory から作られて注入できる。初期の最小レベルを変える場合は RegisterLogging(LogLevel.Warning) のように渡す。登録ヘルパーは VContainer がある場合だけ有効になる任意アダプタで、Logging 本体は VContainer に依存しない。
+1 回の呼び出しで `LogLevelFilter`、`LogBuffer`、`ILoggerFactory`、オープンジェネリックの `ILogger<>` が Singleton で登録される。ファクトリとビューアはコンテナから同じ `LogLevelFilter` と `LogBuffer` を解決して共有する。設定を変える場合はオプションデリゲートを渡す。
+
+```csharp
+builder.RegisterLogging(options =>
+{
+    options.MinimumLevel = LogLevel.Information;
+    options.BufferCapacity = 1024;
+    options.RollingFile.MaxTotalBytes = 64L * 1024 * 1024;
+});
+```
 
 ## 振る舞い
 
 - バッファが容量を超えると、最も古いエントリから落ちる
 - 保持管理は合計が上限を超えたときに古いファイルから消す。最新のファイルは消さない。消去で例外が出ても飲み込んで続ける
-- ファクトリを渡さない構成では無出力になる。これは設計上の形で、利用側が ILoggerFactory を差し込むかどうかで決まる
+- ファクトリを渡さない構成では無出力になる。出力の有無はホストが `ILoggerFactory` を差し込むかどうかで決まる
 
 ## Logging.UI
 
 リングバッファのログをゲーム内で見るためのビューア。Logging パッケージに含まれている。
 
-名前空間は UnityKits.Logging.UI。
+名前空間は `UnityKits.Logging.UI`。
 
-- LogViewerModel — ビューアのモデル。コンストラクタで LogBuffer と RuntimeLogLevelFilter を受け取る
-- LogViewerView — コードで組み立てるビュー。Canvas の並び順は 2000 で、隠れた状態で始まる
+- `LogViewerModel` — ビューアのモデル。コンストラクタで `LogBuffer` と `LogLevelFilter` を受け取り、`IDisposable` を実装する
+- `LogViewerView` — コードで組み立てるビュー。Canvas の並び順は 2000 で、隠れた状態で始まる
 
-モデルは MinimumLevel、CategoryFilter、Keyword を持ち、GetVisibleEntries で絞り込み済みのエントリを返す。GetCategories はバッファにあるカテゴリの一覧、Clear はバッファの消去。Changed は表示が変わるたびに流れる。最小レベルの変更は SetMinimumLevel で行い、ファクトリ側の RuntimeLogLevelFilter へそのまま届く。
+モデルは `MinimumLevel`、`CategoryFilter`、`Keyword` の各プロパティを持ち、`GetVisibleEntries` でフィルタ済みのエントリを返す。`GetCategories` はバッファにあるカテゴリの一覧、`Clear` はバッファの消去。`Changed` はログの追加・消去や各種フィルタ変更のたびに流れる。`MinimumLevel` への代入は共有の `LogLevelFilter.MinimumLevel` へそのまま届く。`LogViewerView` のレベル循環ボタンは `Trace` から `Critical` までを巡回し、全ログ出力が止まる `LogLevel.None` は選択肢に含めない。
 
 ```csharp
 _model = new LogViewerModel(_buffer, _levelFilter);
@@ -112,4 +131,4 @@ UnityEngine.Object.DontDestroyOnLoad(_root);
 _root.GetComponent<LogViewerView>().Initialize(_model);
 ```
 
-ファクトリとビューアで同じ LogBuffer と RuntimeLogLevelFilter を共有しないと、ビューアには何も流れてこない。表示の切り替えは Show、Hide、Toggle で行う。キーを押して切り替える配線はホスト側の選択になる。M4U では F9 で切り替えている。
+ホストの破棄時には `_model.Dispose()` を呼んで購読を解放する。表示の切り替えは `Show`、`Hide`、`Toggle` で行い、キー入力との配線はホスト側で決める。

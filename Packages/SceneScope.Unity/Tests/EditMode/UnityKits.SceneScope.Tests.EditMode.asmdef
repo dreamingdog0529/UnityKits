@@ -1,0 +1,29 @@
+{
+    "name": "UnityKits.SceneScope.Tests.EditMode",
+    "rootNamespace": "UnityKits.SceneScope.Tests.EditMode",
+    "references": [
+        "UnityKits.SceneScope",
+        "UniTask",
+        "VContainer",
+        "R3.Unity",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "R3.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

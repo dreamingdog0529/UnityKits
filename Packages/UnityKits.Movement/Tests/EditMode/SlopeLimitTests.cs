@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using UnityEngine;
+using UnityKits.Movement.Physics;
 
 namespace UnityKits.Movement.Tests
 {
@@ -74,19 +75,19 @@ namespace UnityKits.Movement.Tests
             var gameObject = new GameObject("SlopeLimitSurface");
             try
             {
-                gameObject.AddComponent<BoxCollider>();
+                var collider = gameObject.AddComponent<BoxCollider>();
                 var over = gameObject.AddComponent<SlopeLimitOverride>();
                 over.SlopeLimitDegrees = 50f;
-                var surface = new PhysXSurface(gameObject.GetComponent<BoxCollider>());
+                var surface = new PhysXSurface(collider);
                 var settings = new MotorSettings();
 
-                Assert.That(surface.GetSlopeLimitCos(settings), Is.EqualTo(Mathf.Cos(50f * Mathf.Deg2Rad)).Within(0.0001f));
-                Assert.That(surface.IsWithinSlopeLimit(NormalAt(50f), settings), Is.True);
-                Assert.That(surface.IsWithinSlopeLimit(NormalAt(51f), settings), Is.False);
+                Assert.That(MotorMath.EffectiveSlopeLimitCos(surface, settings), Is.EqualTo(Mathf.Cos(50f * Mathf.Deg2Rad)).Within(0.0001f));
+                Assert.That(MotorMath.IsWithinSlopeLimit(surface, NormalAt(50f), settings), Is.True);
+                Assert.That(MotorMath.IsWithinSlopeLimit(surface, NormalAt(51f), settings), Is.False);
 
                 over.SlopeLimitDegrees = 60f;
-                Assert.That(surface.GetSlopeLimitCos(settings), Is.EqualTo(Mathf.Cos(60f * Mathf.Deg2Rad)).Within(0.0001f));
-                Assert.That(surface.IsWithinSlopeLimit(NormalAt(55f), settings), Is.True);
+                Assert.That(MotorMath.EffectiveSlopeLimitCos(surface, settings), Is.EqualTo(Mathf.Cos(60f * Mathf.Deg2Rad)).Within(0.0001f));
+                Assert.That(MotorMath.IsWithinSlopeLimit(surface, NormalAt(55f), settings), Is.True);
             }
             finally
             {

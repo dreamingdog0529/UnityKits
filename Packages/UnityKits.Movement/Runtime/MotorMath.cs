@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityKits.Movement.Physics;
 
 namespace UnityKits.Movement
 {
@@ -47,6 +48,17 @@ namespace UnityKits.Movement
             return normal.y / length >= slopeLimitCos;
         }
 
+        public static float EffectiveSlopeLimitCos(IMovementSurface surface, MotorSettings settings)
+        {
+            var overrideDegrees = surface?.SlopeLimitOverrideDegrees;
+            return overrideDegrees.HasValue ? SlopeLimitCos(overrideDegrees.Value) : settings.SlopeLimitCos;
+        }
+
+        public static bool IsWithinSlopeLimit(IMovementSurface surface, Vector3 normal, MotorSettings settings)
+        {
+            return IsWithinSlopeLimit(normal, EffectiveSlopeLimitCos(surface, settings));
+        }
+
         public static float CutJumpRise(float verticalVelocity, float releaseScale)
         {
             return verticalVelocity > 0f ? verticalVelocity * releaseScale : verticalVelocity;
@@ -63,25 +75,6 @@ namespace UnityKits.Movement
 
             var direction = distance > MinDirectionDistance ? offset / distance : Vector3.up;
             return direction * (force * (1f - distance / radius) / mass);
-        }
-    }
-
-    internal struct SlopeThresholdCache
-    {
-        private float _degrees;
-        private float _cos;
-        private bool _hasValue;
-
-        public float Cos(float degrees)
-        {
-            if (!_hasValue || _degrees != degrees)
-            {
-                _degrees = degrees;
-                _cos = MotorMath.SlopeLimitCos(degrees);
-                _hasValue = true;
-            }
-
-            return _cos;
         }
     }
 }

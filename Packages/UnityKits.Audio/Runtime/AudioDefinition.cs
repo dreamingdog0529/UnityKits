@@ -2,21 +2,56 @@ using System;
 
 namespace UnityKits.Audio
 {
-    // 音源の定義。チャンネルと再生モデルと既定の再生設定を持ち、再生はこの定義を指定するだけで行う。チャンネルとの紐づけは定義の生成時に1回だけ作られ、後から変わらない
-    public sealed class AudioDefinition
+    // Implemented as a sealed class rather than a record so Unity's .NET Standard 2.1 target does not require an IsExternalInit polyfill.
+    public sealed class AudioDefinition : IEquatable<AudioDefinition>
     {
-        internal AudioDefinition(IAudioChannel channel, string address, AudioPlaybackMode mode, float volume, bool loop, TimeSpan? fadeIn, TimeSpan? fadeOut)
+        private const float MinVolume = 0f;
+        private const float MaxVolume = 1f;
+        private const float DefaultVolume = 1f;
+
+        public AudioDefinition(AudioChannel channel, string address, AudioPlaybackMode mode, float volume = DefaultVolume, bool loop = false, TimeSpan fadeIn = default, TimeSpan fadeOut = default)
         {
-            Channel = channel;
+            Channel = channel ?? throw new ArgumentNullException(nameof(channel));
+
+            if (address is null)
+            {
+                throw new ArgumentNullException(nameof(address));
+            }
+
+            if (string.IsNullOrWhiteSpace(address))
+            {
+                throw new ArgumentException("Address must not be empty or whitespace.", nameof(address));
+            }
+
+            if (mode != AudioPlaybackMode.Exclusive && mode != AudioPlaybackMode.Overlapping)
+            {
+                throw new ArgumentOutOfRangeException(nameof(mode), mode, "Playback mode must be a defined AudioPlaybackMode value.");
+            }
+
+            if (float.IsNaN(volume) || volume < MinVolume || volume > MaxVolume)
+            {
+                throw new ArgumentOutOfRangeException(nameof(volume), volume, "Volume must be within [0, 1].");
+            }
+
+            if (fadeIn < TimeSpan.Zero)
+            {
+                throw new ArgumentOutOfRangeException(nameof(fadeIn), fadeIn, "FadeIn must be greater than or equal to zero.");
+            }
+
+            if (fadeOut < TimeSpan.Zero)
+            {
+                throw new ArgumentOutOfRangeException(nameof(fadeOut), fadeOut, "FadeOut must be greater than or equal to zero.");
+            }
+
             Address = address;
             Mode = mode;
-            Volume = ValidateVolume(volume);
+            Volume = volume == MinVolume ? MinVolume : volume;
             Loop = loop;
-            FadeIn = ValidateFade(fadeIn, nameof(fadeIn));
-            FadeOut = ValidateFade(fadeOut, nameof(fadeOut));
+            FadeIn = fadeIn;
+            FadeOut = fadeOut;
         }
 
-        public IAudioChannel Channel { get; }
+        public AudioChannel Channel { get; }
 
         public string Address { get; }
 
@@ -26,38 +61,31 @@ namespace UnityKits.Audio
 
         public bool Loop { get; }
 
-        public TimeSpan? FadeIn { get; }
+        public TimeSpan FadeIn { get; }
 
-        public TimeSpan? FadeOut { get; }
+        public TimeSpan FadeOut { get; }
 
-        internal static float ValidateVolume(float volume)
+        public bool Equals(AudioDefinition? other)
         {
-            if (float.IsNaN(volume) || float.IsInfinity(volume))
+            if (ReferenceEquals(this, other))
             {
-                throw new ArgumentOutOfRangeException(nameof(volume), volume, "有限の値で指定してください");
+                return true;
             }
 
-            if (volume < 0f)
+            if (other is null)
             {
-                return 0f;
+                return false;
             }
 
-            if (volume > 1f)
-            {
-                return 1f;
-            }
-
-            return volume;
+            return ReferenceEquals(Channel, other.Channel) && string.Equals(Address, other.Address, StringComparison.Ordinal) && Mode == other.Mode && Volume.Equals(other.Volume) && Loop == other.Loop && FadeIn == other.FadeIn && FadeOut == other.FadeOut;
         }
 
-        private static TimeSpan? ValidateFade(TimeSpan? fade, string paramName)
-        {
-            if (fade.HasValue && fade.Value < TimeSpan.Zero)
-            {
-                throw new ArgumentOutOfRangeException(paramName, fade.Value, "0以上で指定してください");
-            }
+        public override bool Equals(object? obj) => obj is AudioDefinition other && Equals(other);
 
-            return fade;
-        }
+        public override int GetHashCode() => HashCode.Combine(Channel, StringComparer.Ordinal.GetHashCode(Address), Mode, Volume, Loop, FadeIn, FadeOut);
+
+        public static bool operator ==(AudioDefinition? left, AudioDefinition? right) => ReferenceEquals(left, right) || (left is not null && left.Equals(right));
+
+        public static bool operator !=(AudioDefinition? left, AudioDefinition? right) => !(left == right);
     }
 }

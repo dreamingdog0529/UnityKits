@@ -1,0 +1,16 @@
+{
+    "name": "UnityKits.LitMotion",
+    "rootNamespace": "UnityKits.LitMotion",
+    "references": [
+        "LitMotion"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

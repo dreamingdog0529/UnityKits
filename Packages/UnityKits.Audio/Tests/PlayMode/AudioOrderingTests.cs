@@ -1,201 +1,127 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
-using System.Threading;
 using Cysharp.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
-using UnityEngine;
 using UnityEngine.TestTools;
-using UnityKits.Assets;
 
 namespace UnityKits.Audio.Tests
 {
-    public class AudioOrderingTests
+    public sealed class AudioOrderingTests
     {
-        private ControllableAssetLoader _source = null!;
-        private AudioService _service = null!;
-        private AudioChannelNode _bgm = null!;
-        private AudioChannelNode _se = null!;
-        private AudioDefinitionRegistry _definitions = null!;
-        private GameObject _host = null!;
+        private ControllableAudioClipLoader _loader = null!;
+        private RecordingLogger<Audio<TestAudioChannels>> _logger = null!;
+        private Audio<TestAudioChannels> _audio = null!;
 
         [SetUp]
         public void SetUp()
         {
-            _source = new ControllableAssetLoader();
-            _service = AudioTestHost.Create(_source, out _host);
-            _bgm = AudioTestHost.CreateChannel();
-            _se = AudioTestHost.CreateChannel();
-            _definitions = new AudioDefinitionRegistry();
+            _loader = new ControllableAudioClipLoader();
+            _logger = new RecordingLogger<Audio<TestAudioChannels>>();
+            _audio = new Audio<TestAudioChannels>(_loader, new AudioOptions { DontDestroyOnLoad = false }, _logger);
         }
 
         [TearDown]
         public void TearDown()
         {
-            _service.Dispose();
-            UnityEngine.Object.Destroy(_host);
+            _audio.Dispose();
+        }
+
+        private AudioDefinition Exclusive(string address) => new(_audio.Channels.General.Bgm, address, AudioPlaybackMode.Exclusive, loop: true);
+
+        private AudioDefinition Overlapping(string address) => new(_audio.Channels.General.Se, address, AudioPlaybackMode.Overlapping);
+
+        [UnityTest]
+        public IEnumerator ConcurrentOverlappingLoad_SameAddress_CoalescesInFlightLoad()
+        {
+            _loader.PendOn("se-x");
+            var definition = Overlapping("se-x");
+
+            var first = _audio.PlayAsync(definition);
+            var second = _audio.PlayAsync(definition);
+
+            Assert.That(_loader.LoadCount, Is.EqualTo(1));
+
+            _loader.Complete("se-x");
+            yield return first.ToCoroutine();
+            yield return second.ToCoroutine();
+
+            Assert.That(_loader.LoadCount, Is.EqualTo(1));
+            Assert.That(_loader.ReleasedCount, Is.EqualTo(0));
+
+            yield return _audio.PlayAsync(definition).ToCoroutine();
+            Assert.That(_loader.LoadCount, Is.EqualTo(1));
+
+            _audio.Dispose();
+            Assert.That(_loader.ReleasedCount, Is.EqualTo(1));
         }
 
         [UnityTest]
-        public IEnumerator ConcurrentSeAcquire_SameAddress_KeepsOneLease()
+        public IEnumerator FailedSwitch_PreservesCurrentExclusiveAndLogsError()
         {
-            var source = new PerCallPendingSource();
-            var service = AudioTestHost.Create(source, out var host);
-            try
-            {
-                var pooled = _definitions.Define(_se, "se-x", AudioPlaybackMode.Pooled);
-                var first = service.PlayAsync(pooled);
-                var second = service.PlayAsync(pooled);
-                source.CompleteAll();
-                yield return first.ToCoroutine();
-                yield return second.ToCoroutine();
-
-                Assert.That(source.AcquireCount, Is.EqualTo(2));
-                Assert.That(source.ReleasedCount, Is.EqualTo(1));
-
-                yield return service.PlayAsync(pooled).ToCoroutine();
-                Assert.That(source.AcquireCount, Is.EqualTo(2));
-            }
-            finally
-            {
-                service.Dispose();
-                UnityEngine.Object.Destroy(host);
-            }
-            Assert.That(source.ReleasedCount, Is.EqualTo(2));
-        }
-
-        private AudioDefinition Stream(string address) => _definitions.Define(_bgm, address, AudioPlaybackMode.Stream, loop: true);
-
-        private sealed class PerCallPendingSource : IAssetLoader
-        {
-            private readonly List<UniTaskCompletionSource<IAssetLease<AudioClip>>> _pending = new List<UniTaskCompletionSource<IAssetLease<AudioClip>>>();
-
-            public int AcquireCount { get; private set; }
-            public int ReleasedCount { get; private set; }
-
-            public int LoadedCount => AcquireCount - ReleasedCount;
-
-            public UniTask<IAssetLease<T>> AcquireAsync<T>(string address, CancellationToken cancellation = default)
-                where T : UnityEngine.Object
-            {
-                if (typeof(T) != typeof(AudioClip))
-                    throw new NotSupportedException("PerCallPendingSource only provides AudioClip assets");
-                AcquireCount++;
-                var completion = new UniTaskCompletionSource<IAssetLease<AudioClip>>();
-                _pending.Add(completion);
-                return AwaitCompletion<T>(completion);
-            }
-
-            private static async UniTask<IAssetLease<T>> AwaitCompletion<T>(UniTaskCompletionSource<IAssetLease<AudioClip>> completion)
-                where T : UnityEngine.Object
-            {
-                var lease = await completion.Task;
-                return (IAssetLease<T>)(object)lease;
-            }
-
-            public void Dispose() { }
-
-            public void CompleteAll()
-            {
-                foreach (var completion in _pending)
-                    completion.TrySetResult(new Lease(this));
-                _pending.Clear();
-            }
-
-            private sealed class Lease : IAssetLease<AudioClip>
-            {
-                private readonly PerCallPendingSource _owner;
-                private AudioClip? _clip;
-
-                public Lease(PerCallPendingSource owner)
-                {
-                    _owner = owner;
-                    _clip = AudioTestTone.Create(440f, 0.5f, "se-x");
-                }
-
-                public AudioClip Asset
-                {
-                    get
-                    {
-                        if (_clip is not { } clip)
-                            throw new ObjectDisposedException(nameof(Lease));
-                        return clip;
-                    }
-                }
-
-                public void Dispose()
-                {
-                    if (_clip == null)
-                        return;
-                    _clip = null;
-                    _owner.ReleasedCount++;
-                }
-            }
-        }
-
-        [UnityTest]
-        public IEnumerator FailedSwitch_PreservesCurrentBgm()
-        {
-            yield return _service.PlayAsync(Stream("bgm-main")).ToCoroutine();
-            _source.FailOn("bgm-next");
+            yield return _audio.PlayAsync(Exclusive("bgm-main")).ToCoroutine();
+            _loader.FailOn("bgm-next");
 
             Exception? caught = null;
-            _service.PlayAsync(Stream("bgm-next")).Forget(error => caught = error);
+            _audio.PlayAsync(Exclusive("bgm-next")).Forget(error => caught = error);
             yield return null;
 
+            var bgm = _audio.Channels.General.Bgm;
             Assert.That(caught, Is.TypeOf<InvalidOperationException>());
-            var playback = _service.GetPlayback(_bgm);
-            Assert.That(playback.CurrentClip.CurrentValue, Is.Not.Null);
-            Assert.That(playback.CurrentClip.CurrentValue!.name, Is.EqualTo("bgm-main"));
-            Assert.That(playback.IsPlaying.CurrentValue, Is.True);
-            Assert.That(_source.ReleasedCount, Is.EqualTo(0));
+            Assert.That(bgm.CurrentClip.CurrentValue, Is.Not.Null);
+            Assert.That(bgm.CurrentClip.CurrentValue!.name, Is.EqualTo("bgm-main"));
+            Assert.That(bgm.IsPlaying.CurrentValue, Is.True);
+            Assert.That(_loader.ReleasedCount, Is.EqualTo(0));
+            Assert.That(_logger.CountAt(LogLevel.Error), Is.EqualTo(1));
         }
 
         [UnityTest]
         public IEnumerator StaleCompletion_DoesNotOverrideNewerSwitch()
         {
-            _source.PendOn("bgm-a");
-            var staleTask = _service.PlayAsync(Stream("bgm-a"));
-            yield return _service.PlayAsync(Stream("bgm-b")).ToCoroutine();
+            _loader.PendOn("bgm-a");
+            var staleTask = _audio.PlayAsync(Exclusive("bgm-a"));
+            yield return _audio.PlayAsync(Exclusive("bgm-b")).ToCoroutine();
 
-            _source.Complete("bgm-a");
+            _loader.Complete("bgm-a");
             yield return staleTask.ToCoroutine();
 
-            Assert.That(_service.GetPlayback(_bgm).CurrentClip.CurrentValue, Is.Not.Null);
-            Assert.That(_service.GetPlayback(_bgm).CurrentClip.CurrentValue!.name, Is.EqualTo("bgm-b"));
-            Assert.That(_source.ReleasedCount, Is.EqualTo(1));
+            var bgm = _audio.Channels.General.Bgm;
+            Assert.That(bgm.CurrentClip.CurrentValue, Is.Not.Null);
+            Assert.That(bgm.CurrentClip.CurrentValue!.name, Is.EqualTo("bgm-b"));
+            Assert.That(_loader.ReleasedCount, Is.EqualTo(1));
         }
 
         [UnityTest]
-        public IEnumerator Stop_PendingAcquire_DoesNotStartPlayback()
+        public IEnumerator Stop_PendingLoad_DoesNotStartPlayback()
         {
-            _source.PendOn("bgm-a");
-            var pendingTask = _service.PlayAsync(Stream("bgm-a"));
-            _service.Stop(_bgm);
+            _loader.PendOn("bgm-a");
+            var pendingTask = _audio.PlayAsync(Exclusive("bgm-a"));
+            _audio.Stop(_audio.Channels.General.Bgm);
 
-            _source.Complete("bgm-a");
+            _loader.Complete("bgm-a");
             yield return pendingTask.ToCoroutine();
 
-            Assert.That(_service.GetPlayback(_bgm).IsPlaying.CurrentValue, Is.False);
-            Assert.That(_service.GetPlayback(_bgm).CurrentClip.CurrentValue, Is.Null);
-            Assert.That(_source.ReleasedCount, Is.EqualTo(1));
+            var bgm = _audio.Channels.General.Bgm;
+            Assert.That(bgm.IsPlaying.CurrentValue, Is.False);
+            Assert.That(bgm.CurrentClip.CurrentValue, Is.Null);
+            Assert.That(_loader.ReleasedCount, Is.EqualTo(1));
         }
 
         [UnityTest]
-        public IEnumerator Dispose_DuringAcquire_ReleasesLateLease()
+        public IEnumerator Dispose_DuringLoad_ThrowsObjectDisposedAndReleasesLateLease()
         {
-            _source.PendOn("bgm-a");
-            var pendingTask = _service.PlayAsync(Stream("bgm-a"));
-            _service.Dispose();
+            _loader.PendOn("bgm-a");
+            var pendingTask = _audio.PlayAsync(Exclusive("bgm-a"));
+            _audio.Dispose();
 
             Exception? caught = null;
             pendingTask.Forget(error => caught = error);
-            _source.Complete("bgm-a");
+            _loader.Complete("bgm-a");
             yield return null;
             yield return null;
 
             Assert.That(caught, Is.TypeOf<ObjectDisposedException>());
-            Assert.That(_source.ReleasedCount, Is.EqualTo(1));
+            Assert.That(_loader.ReleasedCount, Is.EqualTo(1));
         }
     }
 }

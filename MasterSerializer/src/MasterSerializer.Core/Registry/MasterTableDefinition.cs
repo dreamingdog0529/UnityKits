@@ -1,0 +1,30 @@
+using System;
+using System.Collections.Generic;
+using MasterSerializer.Schema;
+
+namespace MasterSerializer;
+
+public sealed class MasterTableDefinition<TRow>
+{
+    public delegate bool RowParser(in TableRow row, out TRow value, ICollection<ValidationProblem> problems);
+
+    readonly RowParser _tryParseRow;
+
+    public MasterTableDefinition(MasterSchema schema, RowParser tryParseRow)
+    {
+        Schema = schema ?? throw new ArgumentNullException(nameof(schema));
+        _tryParseRow = tryParseRow ?? throw new ArgumentNullException(nameof(tryParseRow));
+    }
+
+    public MasterSchema Schema { get; }
+
+    public bool TryParseRow(in TableRow row, out TRow value, ICollection<ValidationProblem> problems)
+    {
+        if (problems == null)
+        {
+            throw new ArgumentNullException(nameof(problems));
+        }
+
+        return _tryParseRow(in row, out value, problems);
+    }
+}

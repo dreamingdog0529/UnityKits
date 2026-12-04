@@ -1,11 +1,8 @@
-using System;
 using System.Collections.Generic;
-using System.Threading;
 using Cysharp.Threading.Tasks;
-using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
-namespace UnityKits.SceneScope.Navigation.Tests.EditMode
+namespace UnityKits.SceneScope.Tests.EditMode
 {
     public class ScreenPresentationTests
     {
@@ -16,32 +13,38 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
 
         private static void Run(UniTask task) => task.GetAwaiter().GetResult();
 
-        private Func<CancellationToken, UniTask<CreatedScreen>> Factory<TRoute>(IScreenLifecycleHandler<TRoute> handler, IScreenPresentation? presentation = null)
-            where TRoute : ScreenRoute => (cancellationToken) => UniTask.FromResult(CreatedScreen.Create(handler, presentation));
+        private static ScreenRegistration Registration<TRoute>(Screen<TRoute> screen, IScreenPresentation? presentation = null)
+            where TRoute : ScreenRoute => ScreenRegistration.FromFactory<TRoute>(_ => UniTask.FromResult(screen), _ => presentation);
 
         [Test]
         public void Navigator_OnlyTogglesPresentationState()
         {
-            var handlerA = new FakeScreenHandler<RouteA>("A", _log);
+            var screenA = new FakeScreen<RouteA>("A", _log);
             var presentationA = new FakePresentation("A", _log);
-            var handlerB = new FakeScreenHandler<RouteB>("B", _log);
+            var screenB = new FakeScreen<RouteB>("B", _log, LowerScreenPolicy.KeepVisible);
             var presentationB = new FakePresentation("B", _log);
-            var navigator = new ScreenNavigator(new[] { FakeScreenDefinition.Create<RouteA>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerA, presentationA)), FakeScreenDefinition.Create<RouteB>(RouteEntryOperations.Push, LowerPresentationPolicy.Preserve, Factory(handlerB, presentationB)) }, NullLogger<ScreenNavigator>.Instance);
+            var navigator = new ScreenNavigator(new[] { Registration(screenA, presentationA), Registration(screenB, presentationB) });
+            try
+            {
+                Run(navigator.PushAsync(new RouteA()));
+                Run(navigator.PushAsync(new RouteB()));
 
-            Run(navigator.PushAsync(new RouteA()));
-            Run(navigator.PushAsync(new RouteB()));
+                Assert.AreEqual(new[] { "A.Show", "A.InputBlocked(True)" }, PresentationEventsFor("A"));
+                Assert.AreEqual(new[] { "B.Show" }, PresentationEventsFor("B"));
+                Assert.IsTrue(presentationA.Shown);
+                Assert.IsTrue(presentationA.InputBlocked);
 
-            Assert.AreEqual(new[] { "A.Show", "A.Boundary(True)" }, PresentationEventsFor("A"));
-            Assert.AreEqual(new[] { "B.Show" }, PresentationEventsFor("B"));
-            Assert.IsTrue(presentationA.Shown);
-            Assert.IsTrue(presentationA.Boundary);
+                Run(navigator.PopAsync());
 
-            Run(navigator.PopAsync());
-
-            Assert.AreEqual(new[] { "A.Show", "A.Boundary(True)", "A.Boundary(False)" }, PresentationEventsFor("A"));
-            Assert.AreEqual(new[] { "B.Show", "B.Hide" }, PresentationEventsFor("B"));
-            Assert.IsTrue(presentationA.Shown);
-            Assert.IsFalse(presentationA.Boundary);
+                Assert.AreEqual(new[] { "A.Show", "A.InputBlocked(True)", "A.InputBlocked(False)" }, PresentationEventsFor("A"));
+                Assert.AreEqual(new[] { "B.Show", "B.Hide" }, PresentationEventsFor("B"));
+                Assert.IsTrue(presentationA.Shown);
+                Assert.IsFalse(presentationA.InputBlocked);
+            }
+            finally
+            {
+                Run(navigator.DisposeAsync());
+            }
         }
 
         private string[] PresentationEventsFor(string name)
@@ -49,7 +52,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
             var events = new List<string>();
             foreach (var entry in _log.Events)
             {
-                if (entry.StartsWith($"{name}.Show") || entry.StartsWith($"{name}.Hide") || entry.StartsWith($"{name}.Boundary"))
+                if (entry.StartsWith($"{name}.Show") || entry.StartsWith($"{name}.Hide") || entry.StartsWith($"{name}.InputBlocked"))
                     events.Add(entry);
             }
 

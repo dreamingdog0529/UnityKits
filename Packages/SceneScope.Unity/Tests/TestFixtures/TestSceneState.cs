@@ -1,7 +1,7 @@
 namespace UnityKits.SceneScope.TestFixtures
 {
-    public struct TestSceneState
+    public sealed class TestSceneState
     {
-        public int Value;
+        public int Value { get; set; }
     }
 }

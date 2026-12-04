@@ -1,0 +1,394 @@
+using System;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEditor;
+using UnityEditorInternal;
+using UnityEngine;
+
+namespace MasterSerializer.Unity.Editor
+{
+    internal sealed class MasterDataImportWindow : EditorWindow
+    {
+        const string SettingsGuidConfigKey = "MasterSerializer.ImportWindow.SettingsGuid";
+        const string DialogTitle = "MasterSerializer";
+
+        [SerializeField]
+        MasterDataImportSettings? _settings;
+
+        global::UnityEditor.Editor? _settingsEditor;
+        CancellationTokenSource? _cts;
+        string? _runningOperation;
+        string? _progressMessage;
+        ValidationReport? _lastReport;
+        Vector2 _scrollPosition;
+
+        [MenuItem("Tools/MasterSerializer/Master Data Importer")]
+        static void Open() => GetWindow<MasterDataImportWindow>("Master Data Importer");
+
+        void OnEnable()
+        {
+            if (_settings == null)
+            {
+                _settings = LoadSavedOrFirstSettings();
+            }
+        }
+
+        void OnDisable()
+        {
+            if (_settingsEditor != null)
+            {
+                DestroyImmediate(_settingsEditor);
+                _settingsEditor = null;
+            }
+        }
+
+        static MasterDataImportSettings? LoadSavedOrFirstSettings()
+        {
+            var savedGuid = EditorUserSettings.GetConfigValue(SettingsGuidConfigKey);
+            if (!string.IsNullOrEmpty(savedGuid))
+            {
+                var saved = AssetDatabase.LoadAssetAtPath<MasterDataImportSettings>(AssetDatabase.GUIDToAssetPath(savedGuid));
+                if (saved != null)
+                {
+                    return saved;
+                }
+            }
+
+            var guids = AssetDatabase.FindAssets($"t:{nameof(MasterDataImportSettings)}");
+            return guids.Length > 0 ? AssetDatabase.LoadAssetAtPath<MasterDataImportSettings>(AssetDatabase.GUIDToAssetPath(guids[0])) : null;
+        }
+
+        void OnGUI()
+        {
+            _scrollPosition = EditorGUILayout.BeginScrollView(_scrollPosition);
+            try
+            {
+                DrawContents();
+            }
+            finally
+            {
+                EditorGUILayout.EndScrollView();
+            }
+        }
+
+        void DrawContents()
+        {
+            var newSettings = (MasterDataImportSettings?)EditorGUILayout.ObjectField("Settings", _settings, typeof(MasterDataImportSettings), false);
+            if (newSettings != _settings)
+            {
+                SetSettings(newSettings);
+            }
+
+            if (_settings == null)
+            {
+                EditorGUILayout.HelpBox("Assign a MasterDataImportSettings asset, or create a new one below.", MessageType.Info);
+                if (GUILayout.Button("Create Settings Asset..."))
+                {
+                    CreateSettingsAsset();
+                }
+
+                return;
+            }
+
+            if (_settingsEditor == null)
+            {
+                _settingsEditor = global::UnityEditor.Editor.CreateEditor(_settings);
+            }
+
+            _settingsEditor.OnInspectorGUI();
+            EditorGUILayout.Space();
+
+            using (new EditorGUI.DisabledScope(_cts != null))
+            {
+                if (GUILayout.Button(new GUIContent("Sync Templates", "Creates or evolves table templates in the configured store.")))
+                {
+                    RunSyncTemplates();
+                }
+
+                if (GUILayout.Button(new GUIContent("Validate", "Reads every table and lists validation problems without building.")))
+                {
+                    RunValidate();
+                }
+
+                if (GUILayout.Button(new GUIContent("Build & Register", "Reads every table, builds the MasterMemory binary, and registers it as an Addressable.")))
+                {
+                    RunBuild();
+                }
+
+                if (GUILayout.Button(new GUIContent("Export Schema Manifest", "Writes master-schema.json for headless CLI tooling.")))
+                {
+                    RunExportManifest();
+                }
+            }
+
+            DrawRunningStatus();
+            DrawReport();
+        }
+
+        void DrawRunningStatus()
+        {
+            if (_cts == null)
+            {
+                return;
+            }
+
+            EditorGUILayout.Space();
+            EditorGUILayout.HelpBox($"{_runningOperation} is running...\n{_progressMessage ?? "Starting..."}", MessageType.Info);
+            using (new EditorGUI.DisabledScope(_cts.IsCancellationRequested))
+            {
+                if (GUILayout.Button(_cts.IsCancellationRequested ? "Canceling..." : "Cancel"))
+                {
+                    _cts.Cancel();
+                }
+            }
+        }
+
+        void DrawReport()
+        {
+            if (_lastReport == null)
+            {
+                return;
+            }
+
+            EditorGUILayout.Space();
+
+            if (_lastReport.IsValid)
+            {
+                EditorGUILayout.HelpBox("No problems.", MessageType.Info);
+                return;
+            }
+
+            var isCsv = _settings != null && _settings.StoreKind == MasterStoreKind.Csv;
+            EditorGUILayout.LabelField($"{_lastReport.Problems.Count} problem(s) — click to open {(isCsv ? "in your external editor" : "the spreadsheet")}:", EditorStyles.boldLabel);
+            foreach (var problem in _lastReport.Problems)
+            {
+                if (GUILayout.Button(problem.ToString(), EditorStyles.linkLabel))
+                {
+                    OpenProblem(problem);
+                }
+            }
+        }
+
+        void SetSettings(MasterDataImportSettings? settings)
+        {
+            _settings = settings;
+            _lastReport = null;
+            if (_settingsEditor != null)
+            {
+                DestroyImmediate(_settingsEditor);
+                _settingsEditor = null;
+            }
+
+            var path = settings == null ? null : AssetDatabase.GetAssetPath(settings);
+            EditorUserSettings.SetConfigValue(SettingsGuidConfigKey, string.IsNullOrEmpty(path) ? string.Empty : AssetDatabase.AssetPathToGUID(path));
+        }
+
+        void CreateSettingsAsset()
+        {
+            var path = EditorUtility.SaveFilePanelInProject("Create Import Settings", "MasterDataImportSettings", "asset", "Choose where to save the new settings asset.");
+            if (string.IsNullOrEmpty(path))
+            {
+                return;
+            }
+
+            var asset = CreateInstance<MasterDataImportSettings>();
+            AssetDatabase.CreateAsset(asset, path);
+            AssetDatabase.SaveAssets();
+            SetSettings(asset);
+            EditorGUIUtility.PingObject(asset);
+        }
+
+        static void PingTargetAsset(MasterDataImportSettings settings)
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(settings.TargetAssetPath);
+            if (asset != null)
+            {
+                EditorGUIUtility.PingObject(asset);
+            }
+        }
+
+        void OpenProblem(ValidationProblem problem)
+        {
+            var settings = _settings;
+            if (settings == null)
+            {
+                return;
+            }
+
+            var importer = MasterDataImporter.CreateDefault(settings);
+            if (settings.StoreKind == MasterStoreKind.Csv)
+            {
+                if (!importer.TryFindSchema(problem.TableName, out _))
+                {
+                    Debug.LogWarning($"[{DialogTitle}] No schema found for table '{problem.TableName}'.");
+                    return;
+                }
+
+                var path = importer.GetCsvPath(problem.TableName);
+                InternalEditorUtility.OpenFileAtLineExternal(path, problem.RowNumber);
+                return;
+            }
+
+            foreach (var registry in importer.GetRegistries())
+            {
+                if (!registry.TryGetSchema(problem.TableName, out _))
+                {
+                    continue;
+                }
+
+                var entry = settings.Namespaces.FirstOrDefault(e => e.NamespaceName == registry.Namespace);
+                if (entry != null && !string.IsNullOrWhiteSpace(entry.SpreadsheetId))
+                {
+                    Application.OpenURL($"https://docs.google.com/spreadsheets/d/{entry.SpreadsheetId}");
+                    return;
+                }
+            }
+
+            Debug.LogWarning($"[{DialogTitle}] No spreadsheet found for table '{problem.TableName}'.");
+        }
+
+        IProgress<string> BeginRun(string operationName)
+        {
+            _cts = new CancellationTokenSource();
+            _runningOperation = operationName;
+            _progressMessage = null;
+            return new Progress<string>(message =>
+            {
+                _progressMessage = message;
+                Repaint();
+            });
+        }
+
+        void EndRun()
+        {
+            _cts!.Dispose();
+            _cts = null;
+            _runningOperation = null;
+            _progressMessage = null;
+            Repaint();
+        }
+
+        async void RunSyncTemplates()
+        {
+            var settings = _settings!;
+            var progress = BeginRun("Sync Templates");
+            try
+            {
+                var importer = MasterDataImporter.CreateDefault(settings);
+                var results = await importer.SyncTemplatesInternalAsync(TemplateSyncMode.AppendMissing, progress, _cts!.Token);
+                var sb = new StringBuilder();
+                foreach (var r in results)
+                {
+                    sb.AppendLine($"{r.TableName}: {r.Action} ({r.Location})");
+                }
+
+                var summary = sb.ToString().TrimEnd();
+                Debug.Log(summary);
+                EditorUtility.DisplayDialog(DialogTitle, $"Templates synced.\n\n{summary}", "OK");
+            }
+            catch (OperationCanceledException)
+            {
+                Debug.Log($"[{DialogTitle}] Sync Templates was canceled.");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                EditorUtility.DisplayDialog(DialogTitle, $"Sync Templates failed:\n{ex.Message}", "OK");
+            }
+            finally
+            {
+                EndRun();
+            }
+        }
+
+        async void RunValidate()
+        {
+            var settings = _settings!;
+            var progress = BeginRun("Validate");
+            try
+            {
+                var importer = MasterDataImporter.CreateDefault(settings);
+                _lastReport = await importer.ValidateInternalAsync(progress, _cts!.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                Debug.Log($"[{DialogTitle}] Validate was canceled.");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                EditorUtility.DisplayDialog(DialogTitle, $"Validate failed:\n{ex.Message}", "OK");
+            }
+            finally
+            {
+                EndRun();
+            }
+        }
+
+        async void RunBuild()
+        {
+            var settings = _settings!;
+            var progress = BeginRun("Build & Register");
+            try
+            {
+                var importer = MasterDataImporter.CreateDefault(settings);
+                var result = await importer.BuildInternalAsync(progress, _cts!.Token);
+                _lastReport = result.Report;
+                if (!result.IsSuccess)
+                {
+                    EditorUtility.DisplayDialog(DialogTitle, $"Build failed: {result.Report.Problems.Count} problem(s). See the list below.", "OK");
+                    return;
+                }
+
+                PingTargetAsset(settings);
+                EditorUtility.DisplayDialog(DialogTitle, "Build completed.", "OK");
+            }
+            catch (OperationCanceledException)
+            {
+                Debug.Log($"[{DialogTitle}] Build & Register was canceled.");
+            }
+            catch (MasterValidationException ex)
+            {
+                _lastReport = ex.Report;
+                EditorUtility.DisplayDialog(DialogTitle, $"Build failed: {ex.Report.Problems.Count} problem(s). See the list below.", "OK");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                EditorUtility.DisplayDialog(DialogTitle, $"Build failed:\n{ex.Message}", "OK");
+            }
+            finally
+            {
+                EndRun();
+            }
+        }
+
+        async void RunExportManifest()
+        {
+            var settings = _settings!;
+            var progress = BeginRun("Export Schema Manifest");
+            try
+            {
+                var importer = MasterDataImporter.CreateDefault(settings);
+                var path = await importer.ExportSchemaManifestAsync(cancellationToken: _cts!.Token);
+                progress.Report($"Exported {path}");
+                EditorUtility.DisplayDialog(DialogTitle, $"Schema manifest exported to:\n{path}", "OK");
+            }
+            catch (OperationCanceledException)
+            {
+                Debug.Log($"[{DialogTitle}] Export Schema Manifest was canceled.");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                EditorUtility.DisplayDialog(DialogTitle, $"Export Schema Manifest failed:\n{ex.Message}", "OK");
+            }
+            finally
+            {
+                EndRun();
+            }
+        }
+    }
+}

@@ -132,7 +132,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
         private sealed class InjectTarget : MonoBehaviour
         {
-            public TestService Service { get; private set; }
+            public TestService? Service { get; private set; }
 
             public int ConstructCount { get; private set; }
 

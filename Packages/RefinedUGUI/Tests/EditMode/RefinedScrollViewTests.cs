@@ -28,6 +28,10 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
 
+            Assert.IsTrue(view.IsInteractable);
+            Assert.IsTrue(view.IsInteractableInHierarchy.CurrentValue);
+            Assert.IsFalse(view.IsInputBlocked.CurrentValue);
+            Assert.IsTrue(view.AcceptsInput);
             Assert.IsTrue(view.Horizontal);
             Assert.IsTrue(view.Vertical);
             Assert.AreEqual(ScrollMovementType.Elastic, view.MovementType);
@@ -69,8 +73,7 @@ namespace UnityKits.RefinedUGUI.Tests
         public void Drag_Vertical_ContentFollowsThePointer()
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
-            PointerDown(view, 0f, 0f);
-            BeginDrag(view);
+            BeginDrag(view, 0f, 0f);
 
             Drag(view, 0f, 50f);
             Assert.AreEqual(50f, ContentOf(view).anchoredPosition.y, 0.0001f);
@@ -84,8 +87,7 @@ namespace UnityKits.RefinedUGUI.Tests
         public void Drag_Horizontal_ContentFollowsThePointer()
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(600f, 200f));
-            PointerDown(view, 0f, 0f);
-            BeginDrag(view);
+            BeginDrag(view, 0f, 0f);
 
             Drag(view, -50f, 0f);
             Assert.AreEqual(-50f, ContentOf(view).anchoredPosition.x, 0.0001f);
@@ -100,8 +102,7 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(600f, 600f));
             view.Horizontal = false;
-            PointerDown(view, 0f, 0f);
-            BeginDrag(view);
+            BeginDrag(view, 0f, 0f);
 
             Drag(view, -50f, 50f);
 
@@ -113,8 +114,7 @@ namespace UnityKits.RefinedUGUI.Tests
         public void Drag_WhenTheContentFits_DoesNotMove()
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 200f));
-            PointerDown(view, 0f, 0f);
-            BeginDrag(view);
+            BeginDrag(view, 0f, 0f);
 
             Drag(view, -50f, 50f);
 
@@ -126,7 +126,7 @@ namespace UnityKits.RefinedUGUI.Tests
         public void Drag_WithoutBeginDrag_DoesNotMove()
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
-            PointerDown(view, 0f, 0f);
+            _lastPointerPosition = Vector2.zero;
 
             Drag(view, 0f, 50f);
 
@@ -139,8 +139,7 @@ namespace UnityKits.RefinedUGUI.Tests
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
             view.MovementType = ScrollMovementType.Clamped;
             view.SetNormalizedPosition(new Vector2(0f, 0.05f));
-            PointerDown(view, 0f, 0f);
-            BeginDrag(view);
+            BeginDrag(view, 0f, 0f);
 
             Drag(view, 0f, 50f);
 
@@ -153,15 +152,13 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
             view.SetNormalizedPosition(new Vector2(0f, 0f));
-            PointerDown(view, 0f, 0f);
-            BeginDrag(view);
+            BeginDrag(view, 0f, 0f);
 
             Drag(view, 0f, 50f);
 
             Assert.AreEqual(424.18f, ContentOf(view).anchoredPosition.y, 0.5f);
             Assert.AreEqual(0f, view.NormalizedPosition.CurrentValue.y, 0.0001f);
 
-            PointerUp(view);
             EndDrag(view);
 
             var previous = ContentOf(view).anchoredPosition.y;
@@ -181,14 +178,12 @@ namespace UnityKits.RefinedUGUI.Tests
         public void Release_WithInertia_FlingsDecaysAndStops()
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
-            PointerDown(view, 0f, 0f);
-            BeginDrag(view);
+            BeginDrag(view, 0f, 0f);
             Drag(view, 0f, 30f);
             view.StepMovement(0.1f);
 
             Assert.AreEqual(300f, view.Velocity.y, 0.5f);
 
-            PointerUp(view);
             EndDrag(view);
             view.StepMovement(0.1f);
 
@@ -212,15 +207,30 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [Test]
+        public void Release_WithInertiaAndAttachedScrollbar_PreservesFlingVelocity()
+        {
+            var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
+            var bar = CreateScrollbar(new Vector2(20f, 200f));
+            view.VerticalScrollbar = bar.Component;
+
+            BeginDrag(view, 0f, 0f);
+            Drag(view, 0f, 30f);
+            view.StepMovement(0.1f);
+            EndDrag(view);
+            view.StepMovement(0.1f);
+
+            Assert.Greater(view.Velocity.y, 0f);
+            Assert.AreEqual(60f, ContentOf(view).anchoredPosition.y, 0.0001f);
+        }
+
+        [Test]
         public void Release_WithoutInertia_DoesNotFling()
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
             view.Inertia = false;
-            PointerDown(view, 0f, 0f);
-            BeginDrag(view);
+            BeginDrag(view, 0f, 0f);
             Drag(view, 0f, 30f);
             view.StepMovement(0.1f);
-            PointerUp(view);
             EndDrag(view);
 
             Assert.AreEqual(Vector2.zero, view.Velocity);
@@ -235,11 +245,9 @@ namespace UnityKits.RefinedUGUI.Tests
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
             view.MovementType = ScrollMovementType.Clamped;
             view.SetNormalizedPosition(new Vector2(0f, 0.05f));
-            PointerDown(view, 0f, 0f);
-            BeginDrag(view);
+            BeginDrag(view, 0f, 0f);
             Drag(view, 0f, 10f);
             view.StepMovement(0.1f);
-            PointerUp(view);
             EndDrag(view);
 
             view.StepMovement(0.1f);
@@ -254,11 +262,9 @@ namespace UnityKits.RefinedUGUI.Tests
         public void StopMovement_HaltsAnInertiaFling()
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
-            PointerDown(view, 0f, 0f);
-            BeginDrag(view);
+            BeginDrag(view, 0f, 0f);
             Drag(view, 0f, 30f);
             view.StepMovement(0.1f);
-            PointerUp(view);
             EndDrag(view);
             view.StepMovement(0.1f);
 
@@ -291,11 +297,9 @@ namespace UnityKits.RefinedUGUI.Tests
         public void Wheel_StopsInertia()
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
-            PointerDown(view, 0f, 0f);
-            BeginDrag(view);
+            BeginDrag(view, 0f, 0f);
             Drag(view, 0f, 30f);
             view.StepMovement(0.1f);
-            PointerUp(view);
             EndDrag(view);
 
             Scroll(view, 0f, -1f);
@@ -305,32 +309,15 @@ namespace UnityKits.RefinedUGUI.Tests
         }
 
         [Test]
-        public void Move_ScrollsAlongTheAxisAndFallsThroughAcrossIt()
-        {
-            var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
-
-            Move(view, MoveDirection.Down);
-            Assert.AreEqual(40f, ContentOf(view).anchoredPosition.y, 0.0001f);
-
-            Move(view, MoveDirection.Up);
-            Assert.AreEqual(0f, ContentOf(view).anchoredPosition.y, 0.0001f);
-
-            Move(view, MoveDirection.Left);
-            Move(view, MoveDirection.Right);
-            Assert.AreEqual(0f, ContentOf(view).anchoredPosition.x, 0.0001f);
-        }
-
-        [Test]
-        public void PointerDown_WhileNotInteractable_DoesNotScroll()
+        public void Drag_WhileNotInteractable_DoesNotScroll()
         {
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
             view.IsInteractable = false;
 
-            PointerDown(view, 0f, 0f);
-            BeginDrag(view);
+            BeginDrag(view, 0f, 0f);
             Drag(view, 0f, 50f);
 
-            Assert.IsFalse(view.IsPressing);
+            Assert.IsFalse(view.AcceptsInput);
             Assert.AreEqual(0f, ContentOf(view).anchoredPosition.y, 0.0001f);
         }
 
@@ -339,45 +326,20 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var group = CreateRefinedGroupParent();
             var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f), group.transform);
-            PointerDown(view, 0f, 0f);
-            BeginDrag(view);
+            BeginDrag(view, 0f, 0f);
             Drag(view, 0f, 30f);
             view.StepMovement(0.1f);
             Assert.AreEqual(30f, ContentOf(view).anchoredPosition.y, 0.0001f);
 
             group.BlocksRaycasts = false;
 
-            Assert.IsFalse(view.IsPressing);
+            Assert.IsTrue(view.IsInputBlocked.CurrentValue);
+            Assert.IsFalse(view.AcceptsInput);
             Assert.AreEqual(Vector2.zero, view.Velocity);
 
             Drag(view, 0f, 100f);
             Assert.AreEqual(30f, ContentOf(view).anchoredPosition.y, 0.0001f);
 
-            PointerUp(view);
-            EndDrag(view);
-            view.StepMovement(0.1f);
-            Assert.AreEqual(30f, ContentOf(view).anchoredPosition.y, 0.0001f);
-        }
-
-        [Test]
-        public void Drag_AfterThePointerExits_IsCancelledWithoutInertia()
-        {
-            var view = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
-            PointerEnter(view);
-            PointerDown(view, 0f, 0f);
-            BeginDrag(view);
-            Drag(view, 0f, 30f);
-            view.StepMovement(0.1f);
-            Assert.Greater(view.Velocity.y, 0f);
-
-            PointerExit(view);
-
-            Assert.AreEqual(Vector2.zero, view.Velocity);
-
-            Drag(view, 0f, 100f);
-            Assert.AreEqual(30f, ContentOf(view).anchoredPosition.y, 0.0001f);
-
-            PointerUp(view);
             EndDrag(view);
             view.StepMovement(0.1f);
             Assert.AreEqual(30f, ContentOf(view).anchoredPosition.y, 0.0001f);
@@ -388,8 +350,7 @@ namespace UnityKits.RefinedUGUI.Tests
         {
             var outer = CreateScrollView(new Vector2(200f, 200f), new Vector2(200f, 600f));
             var inner = CreateScrollView(new Vector2(200f, 200f), new Vector2(600f, 200f), ContentOf(outer).transform);
-            PointerDown(inner, 0f, 0f);
-            BeginDrag(inner);
+            BeginDrag(inner, 0f, 0f);
 
             Drag(inner, -50f, 0f);
             Assert.AreEqual(-50f, ContentOf(inner).anchoredPosition.x, 0.0001f);
@@ -407,8 +368,7 @@ namespace UnityKits.RefinedUGUI.Tests
             var inner = CreateScrollView(new Vector2(200f, 200f), new Vector2(600f, 200f), ContentOf(outer).transform);
             inner.MovementType = ScrollMovementType.Clamped;
             inner.SetNormalizedPosition(new Vector2(1f, 1f));
-            PointerDown(inner, 0f, 0f);
-            BeginDrag(inner);
+            BeginDrag(inner, 0f, 0f);
 
             Drag(inner, -50f, 0f);
 
@@ -422,8 +382,7 @@ namespace UnityKits.RefinedUGUI.Tests
             var outer = CreateScrollView(new Vector2(200f, 200f), new Vector2(600f, 600f));
             var inner = CreateScrollView(new Vector2(200f, 200f), new Vector2(600f, 200f), ContentOf(outer).transform);
             inner.SetNormalizedPosition(new Vector2(1f, 1f));
-            PointerDown(inner, 0f, 0f);
-            BeginDrag(inner);
+            BeginDrag(inner, 0f, 0f);
 
             Drag(inner, -50f, 0f);
 
@@ -465,12 +424,33 @@ namespace UnityKits.RefinedUGUI.Tests
             Assert.AreEqual(new[] { new Vector2(0f, 0.25f) }, positions);
         }
 
+        [Test]
+        public void ScrollPhysics_PureStepDeceleratesAndSettles()
+        {
+            var physics = new ScrollPhysics();
+            var max = new Vector2(0f, 400f);
+            physics.BeginDrag();
+            physics.ConsumeDelta(new Vector2(0f, 30f), max, false, true, ScrollMovementType.Elastic, out var moved);
+            Assert.IsTrue(moved);
+
+            physics.Step(0.1f, isDragging: true, max, ScrollMovementType.Elastic, 0.135f, 0.1f);
+            Assert.AreEqual(300f, physics.Velocity.y, 0.5f);
+
+            for (var i = 0; i < 100; i++)
+            {
+                physics.Step(0.1f, isDragging: false, max, ScrollMovementType.Elastic, 0.135f, 0.1f);
+            }
+
+            Assert.AreEqual(Vector2.zero, physics.Velocity);
+            Assert.Greater(physics.Offset.y, 150f);
+        }
+
         private RefinedScrollView CreateScrollView(Vector2 viewSize, Vector2 contentSize)
         {
             return CreateScrollView(viewSize, contentSize, null);
         }
 
-        private RefinedScrollView CreateScrollView(Vector2 viewSize, Vector2 contentSize, Transform parent)
+        private RefinedScrollView CreateScrollView(Vector2 viewSize, Vector2 contentSize, Transform? parent)
         {
             var viewportObject = new GameObject("Viewport", typeof(RectTransform));
 
@@ -510,7 +490,7 @@ namespace UnityKits.RefinedUGUI.Tests
             handle.sizeDelta = new Vector2(20f, 20f);
 
             var bar = trackObject.AddComponent<RefinedScrollbar>();
-            bar.Direction = SliderDirection.BottomToTop;
+            bar.Direction = AxisDirection.BottomToTop;
             bar.HandleRect = handle;
             return (bar, handle);
         }
@@ -524,7 +504,7 @@ namespace UnityKits.RefinedUGUI.Tests
 
         private static RectTransform ContentOf(RefinedScrollView view)
         {
-            return view.Content;
+            return view.Content!;
         }
 
         private static List<Vector2> RecordPositions(RefinedScrollView view)
@@ -541,24 +521,9 @@ namespace UnityKits.RefinedUGUI.Tests
             return values;
         }
 
-        private void PointerEnter(RefinedScrollView view)
-        {
-            ((IPointerEnterHandler)view).OnPointerEnter(new PointerEventData(null) { position = _lastPointerPosition });
-        }
-
-        private void PointerExit(RefinedScrollView view)
-        {
-            ((IPointerExitHandler)view).OnPointerExit(new PointerEventData(null) { position = _lastPointerPosition });
-        }
-
-        private void PointerDown(RefinedScrollView view, float x, float y)
+        private void BeginDrag(RefinedScrollView view, float x, float y)
         {
             _lastPointerPosition = new Vector2(x, y);
-            ((IPointerDownHandler)view).OnPointerDown(new PointerEventData(null) { position = _lastPointerPosition });
-        }
-
-        private void BeginDrag(RefinedScrollView view)
-        {
             ((IBeginDragHandler)view).OnBeginDrag(new PointerEventData(null) { position = _lastPointerPosition });
         }
 
@@ -570,11 +535,6 @@ namespace UnityKits.RefinedUGUI.Tests
             ((IDragHandler)view).OnDrag(new PointerEventData(null) { position = position, delta = delta });
         }
 
-        private void PointerUp(RefinedScrollView view)
-        {
-            ((IPointerUpHandler)view).OnPointerUp(new PointerEventData(null) { position = _lastPointerPosition });
-        }
-
         private void EndDrag(RefinedScrollView view)
         {
             ((IEndDragHandler)view).OnEndDrag(new PointerEventData(null) { position = _lastPointerPosition });
@@ -583,11 +543,6 @@ namespace UnityKits.RefinedUGUI.Tests
         private static void Scroll(RefinedScrollView view, float x, float y)
         {
             ((IScrollHandler)view).OnScroll(new PointerEventData(null) { scrollDelta = new Vector2(x, y) });
-        }
-
-        private static void Move(RefinedScrollView view, MoveDirection direction)
-        {
-            ((IMoveHandler)view).OnMove(new AxisEventData(null) { moveDir = direction });
         }
     }
 }

@@ -5,25 +5,25 @@ using VContainer.Unity;
 
 namespace UnityKits.SceneScope.TestFixtures
 {
-    public sealed class TestSceneEntrypoint : SceneEntrypoint
+    public sealed class TestSceneEntrypoint : SceneEntrypoint<TestSceneState>
     {
-        readonly LifetimeScope _scope;
+        private readonly LifetimeScope _scope;
 
         public TestSceneEntrypoint(LifetimeScope scope)
         {
-            this._scope = scope;
+            _scope = scope;
         }
 
-        string SceneName => _scope.gameObject.scene.name;
+        private string SceneName => _scope.gameObject.scene.name;
 
-        public override UniTask EnterAsync(SceneEnterContext context, CancellationToken cancellationToken)
+        protected override UniTask EnterAsync(SceneEnterContext context, TestSceneState? restoredState, CancellationToken cancellationToken)
         {
-            var param = _scope.Container?.ResolveOrDefault<TestParam>();
-            TestSceneLifecycleRecorder.RecordEnter(SceneName, context, param?.Value);
+            var param = _scope.Container is not null ? _scope.Container.ResolveOrDefault<TestParam>() : null;
+            TestSceneLifecycleRecorder.RecordEnter(SceneName, context, param?.Value, restoredState);
             return UniTask.CompletedTask;
         }
 
-        public override object CaptureState()
+        protected override TestSceneState CaptureState()
         {
             var state = new TestSceneState { Value = TestSceneLifecycleRecorder.NextCaptureValue };
             TestSceneLifecycleRecorder.RecordCapture(SceneName, state);
