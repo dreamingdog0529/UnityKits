@@ -14,6 +14,8 @@ namespace UnityKits.Input
 
         public IReadOnlyList<string> ExcludedControls { get; init; } = DefaultExcludedControls;
 
+        public bool SuppressInput { get; init; } = true;
+
         public Action<InputActionRebindingExtensions.RebindingOperation>? ConfigureOperation { get; init; }
     }
 }

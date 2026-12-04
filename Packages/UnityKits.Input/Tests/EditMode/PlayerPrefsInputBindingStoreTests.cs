@@ -75,7 +75,7 @@ namespace UnityKits.Input.Tests
         {
             var store = new PlayerPrefsInputBindingStore(TestKey);
             var master = new TestInputMaster();
-            using var service = new InputBindingService(master.Asset, store);
+            using var service = new InputService(master.Asset, store);
             var jump = master.Player.Jump;
             var index = -1;
             for (var i = 0; i < jump.bindings.Count; i++)
@@ -86,11 +86,11 @@ namespace UnityKits.Input.Tests
 
             Assert.That(index, Is.GreaterThanOrEqualTo(0));
             jump.ApplyBindingOverride(index, "<Keyboard>/f");
-            service.Save();
+            service.Bindings.Save();
 
             var loadedMaster = new TestInputMaster();
-            using var loadedService = new InputBindingService(loadedMaster.Asset, new PlayerPrefsInputBindingStore(TestKey));
-            loadedService.Load();
+            using var loadedService = new InputService(loadedMaster.Asset, new PlayerPrefsInputBindingStore(TestKey));
+            loadedService.Bindings.Load();
 
             Assert.That(loadedMaster.Player.Jump.bindings[index].effectivePath, Is.EqualTo("<Keyboard>/f"));
         }

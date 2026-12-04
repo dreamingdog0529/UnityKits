@@ -1,0 +1,36 @@
+{
+    "name": "UnityKits.Input.R3.Tests.PlayMode",
+    "rootNamespace": "UnityKits.Input.R3.Tests",
+    "references": [
+        "UnityKits.Input",
+        "UnityKits.Input.R3",
+        "R3.Unity",
+        "Unity.InputSystem",
+        "Unity.InputSystem.TestFramework",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "UnityKits.Input.Tests.Shared"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "R3.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "UNITYKITS_INPUT_R3"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.cysharp.r3",
+            "expression": "",
+            "define": "UNITYKITS_INPUT_R3"
+        }
+    ],
+    "noEngineReferences": false
+}

@@ -2,13 +2,12 @@ using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Utilities;
 
 namespace UnityKits.Input
 {
-    public sealed class InputBindingService : IDisposable
+    public sealed class InputBindings
     {
         private static readonly Action<ILogger, Exception?> _loadAppliedMessage = LoggerMessage.Define(LogLevel.Debug, new EventId(1, "LoadApplied"), "保存済みのバインディング上書きを適用しました");
         private static readonly Action<ILogger, string, int, string, Exception?> _rebindCompletedMessage = LoggerMessage.Define<string, int, string>(LogLevel.Information, new EventId(2, "RebindCompleted"), "バインディングを変更しました: {Action} [{BindingIndex}] -> {NewPath}");
@@ -16,38 +15,45 @@ namespace UnityKits.Input
         private static readonly Action<ILogger, string, int, string, Exception?> _rebindConflictMessage = LoggerMessage.Define<string, int, string>(LogLevel.Warning, new EventId(4, "RebindConflict"), "バインディングの競合のため付け替えを取り消しました: {Action} [{BindingIndex}] は {Path} と競合します");
         private static readonly Action<ILogger, string, int, string, Exception?> _rebindDeviceMismatchMessage = LoggerMessage.Define<string, int, string>(LogLevel.Warning, new EventId(5, "RebindDeviceMismatch"), "デバイスがコントロールスキームに合わないため付け替えを取り消しました: {Action} [{BindingIndex}] への {Path}");
 
+        private readonly InputService _service;
         private readonly InputActionAsset _asset;
         private readonly IInputBindingStore _store;
-        private readonly ILogger<InputBindingService> _logger;
+        private readonly ILogger<InputService> _logger;
         private InputActionRebindingExtensions.RebindingOperation? _currentOperation;
         private IDisposable? _pressSubscription;
         private Action? _disposeActiveOperation;
-        private bool _disposed;
 
-        public InputBindingService(InputActionAsset asset, IInputBindingStore store, ILogger<InputBindingService>? logger = null)
+        internal InputBindings(InputService service, InputActionAsset asset, IInputBindingStore store, ILogger<InputService> logger)
         {
-            if (asset == null)
-                throw new ArgumentNullException(nameof(asset));
-            if (store is null)
-                throw new ArgumentNullException(nameof(store));
-
+            _service = service;
             _asset = asset;
             _store = store;
-            _logger = logger ?? NullLogger<InputBindingService>.Instance;
+            _logger = logger;
         }
+
+        internal InputService Service => _service;
+
+        public bool IsRebinding => _currentOperation is not null;
+
+        public event Action? Changed;
 
         public void Load()
         {
+            _service.ThrowIfDisposed();
+
             var json = _store.LoadOverridesJson();
             if (string.IsNullOrEmpty(json))
                 return;
 
             _asset.LoadBindingOverridesFromJson(json);
             _loadAppliedMessage(_logger, null);
+            Changed?.Invoke();
         }
 
         public void Save()
         {
+            _service.ThrowIfDisposed();
+
             _store.SaveOverridesJson(_asset.SaveBindingOverridesAsJson());
         }
 
@@ -58,8 +64,7 @@ namespace UnityKits.Input
 
         public UniTask<RebindResult> RebindAsync(InputAction action, int bindingIndex, RebindOptions options, CancellationToken cancellationToken = default)
         {
-            if (_disposed)
-                throw new ObjectDisposedException(nameof(InputBindingService));
+            _service.ThrowIfDisposed();
             if (action is null)
                 throw new ArgumentNullException(nameof(action));
             if (options is null)
@@ -82,6 +87,7 @@ namespace UnityKits.Input
 
         public InputBindingConflict? FindConflict(InputAction action, int bindingIndex)
         {
+            _service.ThrowIfDisposed();
             if (action is null)
                 throw new ArgumentNullException(nameof(action));
 
@@ -93,6 +99,7 @@ namespace UnityKits.Input
 
         public void Reset(InputAction action, int bindingIndex)
         {
+            _service.ThrowIfDisposed();
             if (action is null)
                 throw new ArgumentNullException(nameof(action));
 
@@ -101,26 +108,27 @@ namespace UnityKits.Input
 
             action.RemoveBindingOverride(bindingIndex);
             Save();
+            Changed?.Invoke();
         }
 
         public void ResetAll()
         {
+            _service.ThrowIfDisposed();
+
             _asset.RemoveAllBindingOverrides();
             _store.Clear();
+            Changed?.Invoke();
         }
 
-        public void Dispose()
+        internal void DisposeInternal()
         {
-            if (_disposed)
-                return;
-
-            _disposed = true;
             _disposeActiveOperation?.Invoke();
             _pressSubscription?.Dispose();
             _pressSubscription = null;
             _currentOperation?.Dispose();
             _currentOperation = null;
             _disposeActiveOperation = null;
+            Changed = null;
         }
 
         private async UniTask<RebindResult> RebindCoreAsync(InputAction action, int bindingIndex, RebindOptions options, CancellationToken cancellationToken)
@@ -128,15 +136,30 @@ namespace UnityKits.Input
             var targetBinding = action.bindings[bindingIndex];
             var previousOverridePath = targetBinding.overridePath;
             var previousEffectivePath = targetBinding.effectivePath;
-            var wasEnabled = action.enabled;
+
+            IDisposable? suppressScope = null;
+            var wasActionEnabled = false;
+            if (options.SuppressInput)
+            {
+                suppressScope = _service.Suppress();
+                // InputService 管理外で直接有効化されたアクションが渡された場合もリバインド開始が失敗しないよう一時無効化する
+                if (action.enabled)
+                {
+                    wasActionEnabled = true;
+                    action.Disable();
+                }
+            }
+            else
+            {
+                wasActionEnabled = action.enabled;
+                action.Disable();
+            }
 
             var completion = new UniTaskCompletionSource<RebindResult>();
             string? mismatchPath = null;
             var canceledByToken = false;
             var canceledByDispose = false;
             var finished = false;
-
-            action.Disable();
 
             InputActionRebindingExtensions.RebindingOperation? operation = null;
             try
@@ -163,7 +186,7 @@ namespace UnityKits.Input
                     .OnCancel(op =>
                     {
                         finished = true;
-                        CompleteOperation(op, action, wasEnabled);
+                        CompleteOperation(op, action, suppressScope, wasActionEnabled);
 
                         if (canceledByToken)
                         {
@@ -192,11 +215,11 @@ namespace UnityKits.Input
                     {
                         finished = true;
                         var newPath = action.bindings[bindingIndex].effectivePath;
-                        CompleteOperation(op, action, wasEnabled);
 
                         if (string.IsNullOrEmpty(newPath))
                         {
                             RestoreOverride(action, bindingIndex, previousOverridePath);
+                            CompleteOperation(op, action, suppressScope, wasActionEnabled);
                             _rebindCanceledMessage(_logger, action.name, bindingIndex, null);
                             completion.TrySetResult(new RebindResult.Canceled());
                             return;
@@ -205,7 +228,9 @@ namespace UnityKits.Input
                         // 既存の重なりを競合と誤判定しないため、同じ入力への付け替えは競合検査へ進めない
                         if (string.Equals(newPath, previousEffectivePath, StringComparison.OrdinalIgnoreCase))
                         {
+                            CompleteOperation(op, action, suppressScope, wasActionEnabled);
                             Save();
+                            Changed?.Invoke();
                             _rebindCompletedMessage(_logger, action.name, bindingIndex, newPath, null);
                             completion.TrySetResult(new RebindResult.Completed(newPath));
                             return;
@@ -214,6 +239,7 @@ namespace UnityKits.Input
                         if (!InputBindingRules.IsDeviceAllowed(_asset, targetBinding, newPath))
                         {
                             RestoreOverride(action, bindingIndex, previousOverridePath);
+                            CompleteOperation(op, action, suppressScope, wasActionEnabled);
                             _rebindDeviceMismatchMessage(_logger, action.name, bindingIndex, newPath, null);
                             completion.TrySetResult(new RebindResult.DeviceMismatch(newPath));
                             return;
@@ -223,12 +249,15 @@ namespace UnityKits.Input
                         if (conflict is not null)
                         {
                             RestoreOverride(action, bindingIndex, previousOverridePath);
+                            CompleteOperation(op, action, suppressScope, wasActionEnabled);
                             _rebindConflictMessage(_logger, action.name, bindingIndex, conflict.Value.Path, null);
                             completion.TrySetResult(new RebindResult.Conflicted(conflict.Value));
                             return;
                         }
 
+                        CompleteOperation(op, action, suppressScope, wasActionEnabled);
                         Save();
+                        Changed?.Invoke();
                         _rebindCompletedMessage(_logger, action.name, bindingIndex, newPath, null);
                         completion.TrySetResult(new RebindResult.Completed(newPath));
                     });
@@ -262,34 +291,37 @@ namespace UnityKits.Input
                 if (!finished)
                 {
                     finished = true;
-                    if (operation is not null)
-                    {
-                        CompleteOperation(operation, action, wasEnabled);
-                    }
-                    else if (wasEnabled)
-                    {
-                        action.Enable();
-                    }
+                    CompleteOperation(operation, action, suppressScope, wasActionEnabled);
                 }
 
                 throw;
             }
 
-            using var registration = cancellationToken.Register(() =>
+            RebindResult result;
+            using (
+                cancellationToken.Register(() =>
+                {
+                    if (finished)
+                        return;
+
+                    canceledByToken = true;
+                    operation.Cancel();
+                })
+            )
             {
-                if (finished)
-                    return;
+                result = await completion.Task;
+            }
 
-                canceledByToken = true;
-                operation.Cancel();
-            });
-
-            return await completion.Task;
+            // InputSystem の onEvent / onAfterUpdate コールバック内で呼び出し元を同期再開すると、
+            // RebindingOperation の後処理完了前かつ InputManager.OnUpdate 実行中に後続のリバインドや
+            // イベント投入が走り再入不整合を起こすため、同一フレームの Update へ抜けてから結果を返す。
+            await UniTask.Yield(PlayerLoopTiming.Update);
+            return result;
         }
 
-        private void CompleteOperation(InputActionRebindingExtensions.RebindingOperation operation, InputAction action, bool wasEnabled)
+        private void CompleteOperation(InputActionRebindingExtensions.RebindingOperation? operation, InputAction action, IDisposable? suppressScope, bool wasActionEnabled)
         {
-            if (ReferenceEquals(_currentOperation, operation))
+            if (operation is not null && ReferenceEquals(_currentOperation, operation))
             {
                 _currentOperation = null;
                 _disposeActiveOperation = null;
@@ -298,9 +330,10 @@ namespace UnityKits.Input
             _pressSubscription?.Dispose();
             _pressSubscription = null;
 
-            operation.Dispose();
+            operation?.Dispose();
+            suppressScope?.Dispose();
 
-            if (wasEnabled)
+            if (wasActionEnabled && !_service.IsDisposed)
                 action.Enable();
         }
 
