@@ -12,7 +12,7 @@ using UnityKits.PlayerData.Documents;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Sessions;
 
-namespace UnityKits.PlayerData.Core.Tests;
+namespace UnityKits.PlayerData.Tests;
 
 public class BagStoreTests
 {
@@ -578,7 +578,7 @@ public class BagStoreTests
     [Test]
     public async Task MutatingRetrievedElementInPlace_DoesNotMarkDirty()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "UnityKits.PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "UnityKits.PlayerData.Tests_" + Guid.NewGuid().ToString("N"));
         try
         {
             var session = new TestSaveSession(new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance));

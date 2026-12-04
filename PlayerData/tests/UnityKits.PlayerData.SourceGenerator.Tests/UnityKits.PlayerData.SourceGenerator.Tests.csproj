@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>UnityKits.PlayerData.SourceGenerator.Tests</AssemblyName>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
@@ -15,7 +16,7 @@
     <PackageReference Include="MemoryPack" Version="1.21.4" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\PlayerData.SourceGenerator\PlayerData.SourceGenerator.csproj" />
-    <ProjectReference Include="..\..\src\PlayerData.Core\PlayerData.Core.csproj" />
+    <ProjectReference Include="..\..\src\UnityKits.PlayerData.SourceGenerator\UnityKits.PlayerData.SourceGenerator.csproj" />
+    <ProjectReference Include="..\..\src\UnityKits.PlayerData\UnityKits.PlayerData.csproj" />
   </ItemGroup>
 </Project>

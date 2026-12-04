@@ -5,7 +5,7 @@ using UnityKits.PlayerData.Migrations;
 using UnityKits.PlayerData.Persistence;
 using UnityKits.PlayerData.Sessions;
 
-namespace UnityKits.PlayerData.Core.Tests;
+namespace UnityKits.PlayerData.Tests;
 
 internal sealed class TestSaveSession : SaveSession
 {

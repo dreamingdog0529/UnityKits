@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityKits.PlayerData.Persistence;
 
-namespace UnityKits.PlayerData.Core.Tests;
+namespace UnityKits.PlayerData.Tests;
 
 public class SlotSaveBackendTests
 {
@@ -15,7 +15,7 @@ public class SlotSaveBackendTests
     [SetUp]
     public void SetUp()
     {
-        _directory = Path.Combine(Path.GetTempPath(), "UnityKits.PlayerData.Core.Tests_" + Guid.NewGuid().ToString("N"));
+        _directory = Path.Combine(Path.GetTempPath(), "UnityKits.PlayerData.Tests_" + Guid.NewGuid().ToString("N"));
     }
 
     [TearDown]
