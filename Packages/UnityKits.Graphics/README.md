@@ -38,5 +38,5 @@ graphics.SetTargetFrameRate(60);
 
 - `SetResolution` は幅・高さが 0 以下のとき `ArgumentOutOfRangeException` を送出する
 - `SetQualityLevel` は有効な画質インデックス範囲へクランプする
-- `SetTargetFrameRate` は `-1` 未満を `-1`（無制限）へ正規化する
+- `SetTargetFrameRate` は `-1` 未満を無制限の `-1` へ正規化する
 - `AvailableResolutions` と `QualityLevelNames` は書き換え不能な読み取り専用リストとして返す
