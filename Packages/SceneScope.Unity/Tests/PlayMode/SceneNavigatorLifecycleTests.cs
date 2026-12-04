@@ -1,4 +1,3 @@
-using System;
 using System.Collections;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -7,12 +6,12 @@ using UnityEngine.TestTools;
 using UnityKits.SceneScope.TestFixtures;
 using VContainer.Unity;
 
-namespace UnityKits.SceneScope.Tests
+namespace UnityKits.SceneScope.Tests.PlayMode
 {
     public class SceneNavigatorLifecycleTests
     {
-        LifetimeScope _root;
-        SceneNavigator _navigator;
+        private LifetimeScope _root = null!;
+        private SceneNavigator _navigator = null!;
 
         [UnitySetUp]
         public IEnumerator SetUp() =>
@@ -43,7 +42,7 @@ namespace UnityKits.SceneScope.Tests
                 await ForceUnloadIfLoadedAsync(TestSceneNames.AddressableScene);
             });
 
-        static async UniTask ForceUnloadIfLoadedAsync(string sceneName)
+        private static async UniTask ForceUnloadIfLoadedAsync(string sceneName)
         {
             var scene = SceneManager.GetSceneByName(sceneName);
             if (scene.IsValid() && scene.isLoaded)
@@ -52,9 +51,9 @@ namespace UnityKits.SceneScope.Tests
             }
         }
 
-        static string Ref(string scenePath) => new BuiltinSceneReference(scenePath).ToString();
+        private static string Ref(string scenePath) => SceneReference.FromPath(scenePath).ToString()!;
 
-        static TestSceneEvent? FindEvent(string sceneName, TestSceneEventKind kind)
+        private static TestSceneEvent? FindEvent(string sceneName, TestSceneEventKind kind)
         {
             foreach (var e in TestSceneLifecycleRecorder.Events)
             {
@@ -63,52 +62,40 @@ namespace UnityKits.SceneScope.Tests
                     return e;
                 }
             }
+
             return null;
         }
 
-        static void AssertEntered(string sceneName, SceneTransitionMode mode, string paramValue, int? restoredValue)
+        private static void AssertEntered(string sceneName, SceneTransitionMode mode, string? paramValue, int? restoredValue)
         {
             var e = FindEvent(sceneName, TestSceneEventKind.Entered);
-            Assert.IsTrue(e.HasValue, $"Expected an Entered event for scene '{sceneName}'.");
-            Assert.AreEqual(mode, e.Value.Mode, $"Unexpected enter mode for scene '{sceneName}'.");
-            Assert.AreEqual(paramValue, e.Value.ParamValue, $"Unexpected param for scene '{sceneName}'.");
-            Assert.AreEqual(restoredValue, e.Value.RestoredValue, $"Unexpected restored state for scene '{sceneName}'.");
+            Assert.IsTrue(e.HasValue);
+            Assert.AreEqual(mode, e!.Value.Mode);
+            Assert.AreEqual(paramValue, e.Value.ParamValue);
+            Assert.AreEqual(restoredValue, e.Value.RestoredValue);
         }
 
-        static void AssertExited(string sceneName, SceneTransitionMode mode, string toScenePath)
+        private static void AssertExited(string sceneName, SceneTransitionMode mode, string toScenePath)
         {
             var e = FindEvent(sceneName, TestSceneEventKind.Exited);
-            Assert.IsTrue(e.HasValue, $"Expected an Exited event for scene '{sceneName}'.");
-            Assert.AreEqual(mode, e.Value.Mode, $"Unexpected exit mode for scene '{sceneName}'.");
-            Assert.AreEqual(Ref(toScenePath), e.Value.ToScene, $"Unexpected exit destination for scene '{sceneName}'.");
-        }
-
-        static int CountStarted(string sceneName)
-        {
-            var count = 0;
-            foreach (var e in TestLifecycleRecorder.Events)
-            {
-                if (e.SceneName == sceneName && e.Kind == TestLifecycleEventKind.Started)
-                {
-                    count++;
-                }
-            }
-            return count;
+            Assert.IsTrue(e.HasValue);
+            Assert.AreEqual(mode, e!.Value.Mode);
+            Assert.AreEqual(Ref(toScenePath), e.Value.ToScene);
         }
 
         [UnityTest]
         public IEnumerator Push_CapturesOutgoingState_Pop_RestoresIt() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath), new TestParam("a-param"));
+                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath), new TestParam("a-param"));
                 TestSceneLifecycleRecorder.Clear();
                 TestSceneLifecycleRecorder.NextCaptureValue = 42;
 
-                await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
+                await _navigator.PushAsync(SceneReference.FromPath(TestSceneNames.SceneBPath));
 
                 var captured = FindEvent(TestSceneNames.SceneA, TestSceneEventKind.Captured);
-                Assert.IsTrue(captured.HasValue, "Expected scene A to capture its state on Push.");
-                Assert.AreEqual(42, captured.Value.CapturedValue);
+                Assert.IsTrue(captured.HasValue);
+                Assert.AreEqual(42, captured!.Value.CapturedValue);
                 AssertExited(TestSceneNames.SceneA, SceneTransitionMode.Push, TestSceneNames.SceneBPath);
                 AssertEntered(TestSceneNames.SceneB, SceneTransitionMode.Push, null, null);
 
@@ -123,16 +110,16 @@ namespace UnityKits.SceneScope.Tests
         public IEnumerator Replace_ExitsOutgoingWithoutCapturing() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath), new TestParam("a-param"));
+                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath), new TestParam("a-param"));
                 TestSceneLifecycleRecorder.Clear();
 
-                await _navigator.ReplaceAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
+                await _navigator.ReplaceAsync(SceneReference.FromPath(TestSceneNames.SceneBPath));
 
                 AssertExited(TestSceneNames.SceneA, SceneTransitionMode.Replace, TestSceneNames.SceneBPath);
-                Assert.IsFalse(FindEvent(TestSceneNames.SceneA, TestSceneEventKind.Captured).HasValue, "Replace must not capture the outgoing scene's state.");
+                Assert.IsFalse(FindEvent(TestSceneNames.SceneA, TestSceneEventKind.Captured).HasValue);
                 var entered = FindEvent(TestSceneNames.SceneB, TestSceneEventKind.Entered);
-                Assert.IsTrue(entered.HasValue, "Expected an Entered event for scene B.");
-                Assert.AreEqual(SceneTransitionMode.Replace, entered.Value.Mode);
+                Assert.IsTrue(entered.HasValue);
+                Assert.AreEqual(SceneTransitionMode.Replace, entered!.Value.Mode);
                 Assert.AreEqual(Ref(TestSceneNames.SceneAPath), entered.Value.FromScene);
             });
 
@@ -140,11 +127,11 @@ namespace UnityKits.SceneScope.Tests
         public IEnumerator ResetTo_ExitsLoadedScenes() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
-                await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
+                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(SceneReference.FromPath(TestSceneNames.SceneBPath));
                 TestSceneLifecycleRecorder.Clear();
 
-                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
 
                 AssertExited(TestSceneNames.SceneB, SceneTransitionMode.Reset, TestSceneNames.SceneAPath);
                 AssertEntered(TestSceneNames.SceneA, SceneTransitionMode.Reset, null, null);
@@ -155,8 +142,8 @@ namespace UnityKits.SceneScope.Tests
         public IEnumerator HandleBackInputAsync_ConsumedByFrontmostScene_DoesNotPop() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
-                await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
+                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(SceneReference.FromPath(TestSceneNames.SceneBPath));
                 TestSceneLifecycleRecorder.BackInputResultToReturn = BackInputResult.Consumed;
 
                 var handled = await _navigator.HandleBackInputAsync();
@@ -170,8 +157,8 @@ namespace UnityKits.SceneScope.Tests
         public IEnumerator HandleBackInputAsync_GoBack_Pops() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
-                await _navigator.PushAsync(new BuiltinSceneReference(TestSceneNames.SceneBPath));
+                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(SceneReference.FromPath(TestSceneNames.SceneBPath));
 
                 var handled = await _navigator.HandleBackInputAsync();
 
@@ -184,7 +171,7 @@ namespace UnityKits.SceneScope.Tests
         public IEnumerator HandleBackInputAsync_GoBackOnSingleScene_ReturnsFalse() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(new BuiltinSceneReference(TestSceneNames.SceneAPath));
+                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
 
                 var handled = await _navigator.HandleBackInputAsync();
 

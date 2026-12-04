@@ -9,27 +9,29 @@ namespace UnityKits.SceneScope.Tests.EditMode
     // パラメータは本番ローダーと同じく、インストーラーから組み立てたコンテナ経由で届ける
     internal sealed class FakeSceneLoader : ISceneLoader
     {
-        readonly Dictionary<SceneReference, SceneEntrypoint> _entrypoints = new();
-        readonly Dictionary<SceneReference, UnityKits.SceneScope.Navigation.IScreenNavigator> _screenNavigators = new();
-        readonly HashSet<SceneReference> _failOnLoad = new();
-        readonly HashSet<SceneReference> _failOnUnload = new();
-        readonly HashSet<SceneReference> _throwEntrypointOnNextLoad = new();
-        readonly HashSet<SceneReference> _deferredLoads = new();
-        readonly Dictionary<SceneReference, (UniTaskCompletionSource<ILoadedScene> Source, IInstaller ParamInstaller)> _pendingLoads = new();
-        readonly Dictionary<SceneReference, int> _loadCounts = new();
-        readonly List<FakeLoadedScene> _loaded = new();
+        private const float MidLoadProgress = 0.5f;
+
+        private readonly Dictionary<SceneReference, SceneEntrypoint?> _entrypoints = new();
+        private readonly Dictionary<SceneReference, IScreenNavigator?> _screenNavigators = new();
+        private readonly HashSet<SceneReference> _failOnLoad = new();
+        private readonly HashSet<SceneReference> _failOnUnload = new();
+        private readonly HashSet<SceneReference> _throwEntrypointOnNextLoad = new();
+        private readonly HashSet<SceneReference> _deferredLoads = new();
+        private readonly Dictionary<SceneReference, (UniTaskCompletionSource<ILoadedScene> Source, IInstaller ParamInstaller)> _pendingLoads = new();
+        private readonly Dictionary<SceneReference, int> _loadCounts = new();
+        private readonly List<FakeLoadedScene> _loaded = new();
 
         public IReadOnlyList<FakeLoadedScene> Loaded => _loaded;
 
         public IReadOnlyDictionary<SceneReference, int> LoadCounts => _loadCounts;
 
-        public FakeSceneLoader Register(SceneReference scene, SceneEntrypoint entrypoint = null)
+        public FakeSceneLoader Register(SceneReference scene, SceneEntrypoint? entrypoint = null)
         {
             _entrypoints[scene] = entrypoint;
             return this;
         }
 
-        public FakeSceneLoader RegisterScreenNavigator(SceneReference scene, UnityKits.SceneScope.Navigation.IScreenNavigator screenNavigator)
+        public FakeSceneLoader RegisterScreenNavigator(SceneReference scene, IScreenNavigator? screenNavigator)
         {
             _screenNavigators[scene] = screenNavigator;
             return this;
@@ -67,17 +69,19 @@ namespace UnityKits.SceneScope.Tests.EditMode
         {
             if (!_pendingLoads.TryGetValue(scene, out var pending))
                 throw new InvalidOperationException($"No deferred load is pending for {scene}.");
+
             _pendingLoads.Remove(scene);
             pending.Source.TrySetResult(CreateHandle(scene, pending.ParamInstaller));
         }
 
-        public FakeLoadedScene FindLoaded(SceneReference scene)
+        public FakeLoadedScene? FindLoaded(SceneReference scene)
         {
             foreach (var handle in _loaded)
             {
-                if (handle.Reference == scene)
+                if (Equals(handle.Reference, scene))
                     return handle;
             }
+
             return null;
         }
 
@@ -88,7 +92,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
                 return UniTask.FromException<ILoadedScene>(new SceneLoadException($"Load failed (injected): {scene}"));
             }
 
-            progress?.Report(0.5f);
+            progress?.Report(MidLoadProgress);
 
             if (_deferredLoads.Contains(scene))
             {
@@ -100,7 +104,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
             return UniTask.FromResult<ILoadedScene>(CreateHandle(scene, paramInstaller));
         }
 
-        FakeLoadedScene CreateHandle(SceneReference scene, IInstaller paramInstaller)
+        private FakeLoadedScene CreateHandle(SceneReference scene, IInstaller paramInstaller)
         {
             _loadCounts[scene] = _loadCounts.TryGetValue(scene, out var count) ? count + 1 : 1;
             var throwEntrypoint = _throwEntrypointOnNextLoad.Remove(scene);
@@ -116,12 +120,12 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
     internal sealed class FakeLoadedScene : ILoadedScene
     {
-        readonly FakeSceneLoader _owner;
-        readonly SceneEntrypoint _entrypoint;
-        readonly Exception _entrypointException;
-        bool _entrypointExceptionThrown;
+        private readonly FakeSceneLoader _owner;
+        private readonly SceneEntrypoint? _entrypoint;
+        private readonly Exception? _entrypointException;
+        private bool _entrypointExceptionThrown;
 
-        internal FakeLoadedScene(FakeSceneLoader owner, SceneReference reference, SceneEntrypoint entrypoint, Exception entrypointException = null)
+        internal FakeLoadedScene(FakeSceneLoader owner, SceneReference reference, SceneEntrypoint? entrypoint, Exception? entrypointException = null)
         {
             _owner = owner;
             Reference = reference;
@@ -131,11 +135,11 @@ namespace UnityKits.SceneScope.Tests.EditMode
 
         public SceneReference Reference { get; }
 
-        public UnityKits.SceneScope.Navigation.IScreenNavigator ScreenNavigator { get; internal set; }
+        public IScreenNavigator? ScreenNavigator { get; internal set; }
 
-        public IObjectResolver Container { get; internal set; }
+        public IObjectResolver Container { get; internal set; } = null!;
 
-        public SceneEntrypoint Entrypoint
+        public SceneEntrypoint? Entrypoint
         {
             get
             {
@@ -144,6 +148,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
                     _entrypointExceptionThrown = true;
                     throw _entrypointException;
                 }
+
                 return _entrypoint;
             }
         }

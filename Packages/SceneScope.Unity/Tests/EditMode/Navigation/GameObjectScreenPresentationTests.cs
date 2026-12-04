@@ -1,13 +1,20 @@
+using System;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
-using UnityKits.SceneScope.Navigation.Unity;
+using Object = UnityEngine.Object;
 
-namespace UnityKits.SceneScope.Navigation.Tests.EditMode
+namespace UnityKits.SceneScope.Tests.EditMode
 {
     public class GameObjectScreenPresentationTests
     {
         private static void Run(UniTask task) => task.GetAwaiter().GetResult();
+
+        [Test]
+        public void Constructor_NullRoot_ThrowsArgumentNullException()
+        {
+            Assert.Throws<ArgumentNullException>(() => new GameObjectScreenPresentation(null!));
+        }
 
         [Test]
         public void ShowAndHide_ToggleRootActiveState()
@@ -31,7 +38,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
         }
 
         [Test]
-        public void Boundary_TogglesBlockerActiveState()
+        public void SetInputBlocked_TogglesBlockerActiveState()
         {
             var root = new GameObject("Screen");
             var blocker = new GameObject("Blocker");
@@ -40,10 +47,10 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
                 blocker.SetActive(false);
                 var presentation = new GameObjectScreenPresentation(root, blocker);
 
-                presentation.SetInputBoundary(true);
+                presentation.SetInputBlocked(true);
                 Assert.IsTrue(blocker.activeSelf);
 
-                presentation.SetInputBoundary(false);
+                presentation.SetInputBlocked(false);
                 Assert.IsFalse(blocker.activeSelf);
             }
             finally

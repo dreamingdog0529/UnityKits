@@ -5,13 +5,13 @@ namespace UnityKits.SceneScope.Tests.EditMode
 {
     public class SceneNavigatorBackTests
     {
-        static readonly SceneReference _sceneA = new BuiltinSceneReference("FakeA");
-        static readonly SceneReference _sceneB = new BuiltinSceneReference("FakeB");
+        private static readonly SceneReference _sceneA = SceneReference.FromPath("FakeA");
+        private static readonly SceneReference _sceneB = SceneReference.FromPath("FakeB");
 
-        FakeSceneLoader _loader;
-        FakeSceneEntrypoint _entryA;
-        FakeSceneEntrypoint _entryB;
-        SceneNavigator _navigator;
+        private FakeSceneLoader _loader = null!;
+        private FakeSceneEntrypoint _entryA = null!;
+        private FakeSceneEntrypoint _entryB = null!;
+        private SceneNavigator _navigator = null!;
 
         [SetUp]
         public void SetUp()
@@ -23,9 +23,12 @@ namespace UnityKits.SceneScope.Tests.EditMode
             _navigator = new SceneNavigator(_loader);
         }
 
-        static void Run(UniTask task) => task.GetAwaiter().GetResult();
+        [TearDown]
+        public void TearDown() => _navigator.Dispose();
 
-        static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
+        private static void Run(UniTask task) => task.GetAwaiter().GetResult();
+
+        private static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
 
         [Test]
         public void TryPopAsync_PopsWhenPreviousSceneExists()

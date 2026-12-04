@@ -1,16 +1,12 @@
 using System.Collections;
-using System.Threading;
 using Cysharp.Threading.Tasks;
-using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityKits.SceneScope.Navigation;
-using UnityKits.SceneScope.Navigation.Unity;
 using VContainer;
 using VContainer.Unity;
 
-namespace UnityKits.SceneScope.Tests
+namespace UnityKits.SceneScope.Tests.PlayMode
 {
     public class ScreenScopeParentTests
     {
@@ -20,9 +16,9 @@ namespace UnityKits.SceneScope.Tests
 
         public sealed class ResultRoute : ScreenRoute { }
 
-        public sealed class ResultHandler : IScreenLifecycleHandler<ResultRoute>
+        public sealed class ResultScreen : Screen<ResultRoute>
         {
-            public ResultHandler(SceneService sceneService, RootService rootService, LifetimeScope ownScope)
+            public ResultScreen(SceneService sceneService, RootService rootService, LifetimeScope ownScope)
             {
                 SceneService = sceneService;
                 RootService = rootService;
@@ -30,26 +26,16 @@ namespace UnityKits.SceneScope.Tests
                 LastCreated = this;
             }
 
-            public static ResultHandler LastCreated { get; internal set; }
+            public static ResultScreen? LastCreated { get; internal set; }
 
             public SceneService SceneService { get; }
 
             public RootService RootService { get; }
 
             public LifetimeScope OwnScope { get; }
-
-            public UniTask InitializeAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
-
-            public UniTask TerminateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
-
-            public UniTask PrepareAsync(ResultRoute route, ScreenPreparationContext context, CancellationToken cancellationToken) => UniTask.CompletedTask;
-
-            public UniTask ActivateAsync(ResultRoute route, ScreenActivityContext context, CancellationToken cancellationToken) => UniTask.CompletedTask;
-
-            public UniTask DeactivateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
         }
 
-        sealed class TestRootScope : LifetimeScope
+        private sealed class TestRootScope : LifetimeScope
         {
             protected override void Configure(IContainerBuilder builder)
             {
@@ -57,35 +43,29 @@ namespace UnityKits.SceneScope.Tests
             }
         }
 
-        sealed class TestSceneScope : SceneLifetimeScope
+        private sealed class TestSceneScope : SceneLifetimeScope
         {
-            public ScreenDefinition ScreenDefinition { get; set; }
+            public ScreenLifetimeScope ScreenTemplate { get; set; } = null!;
 
             protected override void ConfigureScene(IContainerBuilder builder)
             {
                 builder.Register<SceneService>(Lifetime.Singleton);
-                builder.RegisterInstance<IScreenNavigator>(new ScreenNavigator(new[] { ScreenDefinition }, NullLogger<ScreenNavigator>.Instance));
+                RegisterScreens(builder, new[] { ScreenTemplate });
             }
         }
 
-        sealed class TestScreenScope : ScreenLifetimeScope<ResultRoute>
-        {
-            protected override void Configure(IContainerBuilder builder)
-            {
-                builder.Register<ResultHandler>(Lifetime.Scoped).As<IScreenLifecycleHandler<ResultRoute>>();
-            }
-        }
+        private sealed class TestScreenScope : ScreenLifetimeScope<ResultRoute, ResultScreen> { }
 
-        private GameObject _rootObject;
-        private GameObject _sceneObject;
-        private GameObject _templateObject;
-        private TestRootScope _rootScope;
-        private TestSceneScope _sceneScope;
+        private GameObject _rootObject = null!;
+        private GameObject _sceneObject = null!;
+        private GameObject _templateObject = null!;
+        private TestRootScope _rootScope = null!;
+        private TestSceneScope _sceneScope = null!;
 
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            ResultHandler.LastCreated = null;
+            ResultScreen.LastCreated = null;
 
             _rootObject = new GameObject("ScreenScopeParentTests.Root");
             _rootScope = _rootObject.AddComponent<TestRootScope>();
@@ -97,7 +77,7 @@ namespace UnityKits.SceneScope.Tests
             _sceneObject = new GameObject("ScreenScopeParentTests.Scene");
             _sceneObject.SetActive(false);
             _sceneScope = _sceneObject.AddComponent<TestSceneScope>();
-            _sceneScope.ScreenDefinition = template.Definition;
+            _sceneScope.ScreenTemplate = template;
             _sceneScope.parentReference.Object = _rootScope;
             _sceneObject.SetActive(true);
             yield return null;
@@ -107,11 +87,11 @@ namespace UnityKits.SceneScope.Tests
         public IEnumerator TearDown()
         {
             if (_templateObject != null)
-                UnityEngine.Object.Destroy(_templateObject);
+                Object.Destroy(_templateObject);
             if (_sceneObject != null)
-                UnityEngine.Object.Destroy(_sceneObject);
+                Object.Destroy(_sceneObject);
             if (_rootObject != null)
-                UnityEngine.Object.Destroy(_rootObject);
+                Object.Destroy(_rootObject);
             yield return null;
         }
 
@@ -119,17 +99,18 @@ namespace UnityKits.SceneScope.Tests
         public IEnumerator Push_ScreenInheritsSceneScopeAsParent() =>
             UniTask.ToCoroutine(async () =>
             {
-                var navigator = _sceneScope.Container.Resolve<IScreenNavigator>();
+                var navigator = _sceneScope.Container.Resolve<ScreenNavigator>();
 
                 await navigator.PushAsync(new ResultRoute());
 
-                var handler = ResultHandler.LastCreated;
-                Assert.IsNotNull(handler);
-                Assert.AreSame(_sceneScope, handler.OwnScope.Parent);
-                Assert.AreSame(_sceneScope.Container.Resolve<SceneService>(), handler.SceneService);
-                Assert.AreSame(_rootScope.Container.Resolve<RootService>(), handler.RootService);
+                var screen = ResultScreen.LastCreated;
+                Assert.IsNotNull(screen);
+                Assert.AreSame(_sceneScope, screen!.OwnScope.Parent);
+                Assert.AreSame(_sceneScope.Container.Resolve<SceneService>(), screen.SceneService);
+                Assert.AreSame(_rootScope.Container.Resolve<RootService>(), screen.RootService);
+                Assert.IsTrue(screen.OwnScope.gameObject.activeSelf);
 
-                await navigator.ShutdownAsync();
+                await navigator.DisposeAsync();
             });
     }
 }

@@ -1,23 +1,23 @@
 {
-    "name": "UnityKits.SceneScope.Unity.Tests",
-    "rootNamespace": "UnityKits.SceneScope.Tests",
+    "name": "UnityKits.SceneScope.Tests.EditMode",
+    "rootNamespace": "UnityKits.SceneScope.Tests.EditMode",
     "references": [
-        "Unity.Addressables",
-        "UnityKits.SceneScope.Unity",
-        "UnityKits.SceneScope.Unity.TestFixtures",
-        "VContainer",
+        "UnityKits.SceneScope",
         "UniTask",
+        "VContainer",
+        "R3.Unity",
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner",
-        "UnityKits.SceneScope.Navigation",
-        "UnityKits.SceneScope.Navigation.Unity"
+        "UnityEditor.TestRunner"
     ],
-    "includePlatforms": [],
+    "includePlatforms": [
+        "Editor"
+    ],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
         "nunit.framework.dll",
+        "R3.dll",
         "Microsoft.Extensions.Logging.Abstractions.dll"
     ],
     "autoReferenced": false,

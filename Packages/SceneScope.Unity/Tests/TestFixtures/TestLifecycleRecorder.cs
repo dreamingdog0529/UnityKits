@@ -12,9 +12,9 @@ namespace UnityKits.SceneScope.TestFixtures
     {
         public string SceneName { get; }
         public TestLifecycleEventKind Kind { get; }
-        public string ParamValue { get; }
+        public string? ParamValue { get; }
 
-        public TestLifecycleEvent(string sceneName, TestLifecycleEventKind kind, string paramValue)
+        public TestLifecycleEvent(string sceneName, TestLifecycleEventKind kind, string? paramValue)
         {
             SceneName = sceneName;
             Kind = kind;
@@ -25,11 +25,11 @@ namespace UnityKits.SceneScope.TestFixtures
     // 呼ばれるのはUnityのメインスレッドだけなので、ロックは要らない
     public static class TestLifecycleRecorder
     {
-        static readonly List<TestLifecycleEvent> _events = new();
+        private static readonly List<TestLifecycleEvent> _events = new();
 
         public static IReadOnlyList<TestLifecycleEvent> Events => _events;
 
-        public static void RecordStart(string sceneName, TestParam param) => _events.Add(new TestLifecycleEvent(sceneName, TestLifecycleEventKind.Started, param?.Value));
+        public static void RecordStart(string sceneName, TestParam? param) => _events.Add(new TestLifecycleEvent(sceneName, TestLifecycleEventKind.Started, param?.Value));
 
         public static void RecordDispose(string sceneName) => _events.Add(new TestLifecycleEvent(sceneName, TestLifecycleEventKind.Disposed, null));
 

@@ -6,70 +6,75 @@ namespace UnityKits.SceneScope.Tests.EditMode
 {
     public class SceneEntrypointTests
     {
-        struct TestState
+        private sealed class TestState
         {
-            public int Value;
+            public int Value { get; init; }
         }
 
-        sealed class FakeEntrypoint : SceneEntrypoint
+        private sealed class TypedEntrypoint : SceneEntrypoint<TestState>
         {
-            public SceneEnterContext Entered { get; private set; }
-            public TestState StateToCapture { get; set; }
+            public SceneEnterContext? Entered { get; private set; }
 
-            public override UniTask EnterAsync(SceneEnterContext context, CancellationToken cancellationToken)
+            public TestState? Restored { get; private set; }
+
+            public TestState? StateToCapture { get; set; }
+
+            protected override UniTask EnterAsync(SceneEnterContext context, TestState? restoredState, CancellationToken cancellationToken)
             {
                 Entered = context;
+                Restored = restoredState;
                 return UniTask.CompletedTask;
             }
 
-            public override object CaptureState() => StateToCapture;
+            protected override TestState? CaptureState() => StateToCapture;
         }
 
-        sealed class MinimalEntrypoint : SceneEntrypoint { }
+        private sealed class MinimalEntrypoint : SceneEntrypoint { }
 
-        static readonly SceneReference _sceneA = new BuiltinSceneReference("SceneA");
-        static readonly SceneReference _sceneB = new BuiltinSceneReference("SceneB");
+        private static readonly SceneReference _sceneA = SceneReference.FromPath("SceneA");
+        private static readonly SceneReference _sceneB = SceneReference.FromPath("SceneB");
 
         [Test]
-        public void EnterContext_CarriesSceneModeFromAndRestoredState()
+        public void EnterContext_CarriesSceneModeFromAndIsBackTransition()
         {
             var context = new SceneEnterContext(_sceneA, SceneTransitionMode.Back, _sceneB, new TestState { Value = 42 });
 
             Assert.AreEqual(_sceneA, context.Scene);
             Assert.AreEqual(SceneTransitionMode.Back, context.Mode);
             Assert.AreEqual(_sceneB, context.From);
-            Assert.AreEqual(42, ((TestState)context.RestoredState).Value);
             Assert.IsTrue(context.IsBackTransition);
         }
 
         [Test]
-        public void EnterContext_WithoutState_HasNoRestoredState()
+        public void EnterContext_PushMode_IsNotBackTransition()
         {
             var context = new SceneEnterContext(_sceneA, SceneTransitionMode.Push, null, null);
 
-            Assert.IsNull(context.RestoredState);
             Assert.IsFalse(context.IsBackTransition);
         }
 
         [Test]
-        public void EnterAsync_ReceivesTheContext()
+        public void TypedEntrypoint_ReceivesContextAndTypedRestoredState()
         {
-            var entrypoint = new FakeEntrypoint();
-            var context = new SceneEnterContext(_sceneA, SceneTransitionMode.Push, null, null);
+            var entrypoint = new TypedEntrypoint();
+            var state = new TestState { Value = 42 };
+            var context = new SceneEnterContext(_sceneA, SceneTransitionMode.Back, _sceneB, state);
 
             entrypoint.EnterAsync(context, CancellationToken.None).GetAwaiter().GetResult();
 
             Assert.AreSame(context, entrypoint.Entered);
+            Assert.AreSame(state, entrypoint.Restored);
         }
 
         [Test]
-        public void CaptureState_ReturnsTheBoxedState()
+        public void TypedEntrypoint_CaptureState_ReturnsTypedState()
         {
-            var entrypoint = new FakeEntrypoint { StateToCapture = new TestState { Value = 7 } };
+            var state = new TestState { Value = 7 };
+            SceneEntrypoint entrypoint = new TypedEntrypoint { StateToCapture = state };
 
-            var captured = (TestState)entrypoint.CaptureState();
+            var captured = entrypoint.CaptureStateInternal();
 
-            Assert.AreEqual(7, captured.Value);
+            Assert.AreSame(state, captured);
         }
 
         [Test]
@@ -77,7 +82,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
         {
             SceneEntrypoint entrypoint = new MinimalEntrypoint();
 
-            Assert.IsNull(entrypoint.CaptureState());
+            Assert.IsNull(entrypoint.CaptureStateInternal());
         }
 
         [Test]

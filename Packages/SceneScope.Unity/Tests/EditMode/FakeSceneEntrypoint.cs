@@ -5,42 +5,46 @@ using Cysharp.Threading.Tasks;
 
 namespace UnityKits.SceneScope.Tests.EditMode
 {
-    public struct FakeSceneState
+    public sealed class FakeSceneState
     {
-        public int Value;
+        public int Value { get; set; }
     }
 
-    public sealed class FakeSceneEntrypoint : SceneEntrypoint
+    public sealed class FakeSceneEntrypoint : SceneEntrypoint<FakeSceneState>
     {
         public List<SceneEnterContext> EnterContexts { get; } = new();
+
+        public List<FakeSceneState?> RestoredStates { get; } = new();
+
         public List<SceneExitContext> ExitContexts { get; } = new();
 
         public int CaptureCount { get; private set; }
 
-        public FakeSceneState StateToCapture { get; set; }
+        public FakeSceneState? StateToCapture { get; set; }
 
         public BackInputResult BackInputToReturn { get; set; } = BackInputResult.GoBack;
 
-        public Exception EnterException { get; set; }
+        public Exception? EnterException { get; set; }
 
-        public Exception ExitException { get; set; }
+        public Exception? ExitException { get; set; }
 
-        public Func<UniTask> EnterHook { get; set; }
+        public Func<UniTask>? EnterHook { get; set; }
 
-        public Func<UniTask> ExitHook { get; set; }
+        public Func<UniTask>? ExitHook { get; set; }
 
-        public Func<UniTask<BackInputResult>> BackInputHook { get; set; }
+        public Func<UniTask<BackInputResult>>? BackInputHook { get; set; }
 
-        public override async UniTask EnterAsync(SceneEnterContext context, CancellationToken cancellationToken)
+        protected override async UniTask EnterAsync(SceneEnterContext context, FakeSceneState? restoredState, CancellationToken cancellationToken)
         {
             EnterContexts.Add(context);
+            RestoredStates.Add(restoredState);
             if (EnterHook is not null)
                 await EnterHook();
             if (EnterException is not null)
                 throw EnterException;
         }
 
-        public override object CaptureState()
+        protected override FakeSceneState? CaptureState()
         {
             CaptureCount++;
             return StateToCapture;

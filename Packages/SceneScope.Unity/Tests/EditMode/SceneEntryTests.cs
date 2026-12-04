@@ -4,7 +4,7 @@ namespace UnityKits.SceneScope.Tests.EditMode
 {
     public class SceneEntryTests
     {
-        static readonly SceneReference _sceneA = new BuiltinSceneReference("FakeA");
+        private static readonly SceneReference _sceneA = SceneReference.FromPath("FakeA");
 
         [Test]
         public void Constructor_NullParamInstaller_BecomesNoOp()
@@ -12,12 +12,12 @@ namespace UnityKits.SceneScope.Tests.EditMode
             var entry = new SceneEntry(_sceneA, null);
 
             Assert.NotNull(entry.ParamInstaller);
-            Assert.DoesNotThrow(() => entry.ParamInstaller.Install(null));
+            Assert.DoesNotThrow(() => entry.ParamInstaller.Install(null!));
 
-            entry.ParamInstaller = null;
+            entry.ParamInstaller = null!;
 
             Assert.NotNull(entry.ParamInstaller);
-            Assert.DoesNotThrow(() => entry.ParamInstaller.Install(null));
+            Assert.DoesNotThrow(() => entry.ParamInstaller.Install(null!));
         }
     }
 }

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 
-namespace UnityKits.SceneScope.Navigation.Tests.EditMode
+namespace UnityKits.SceneScope.Tests.EditMode
 {
     internal sealed class EventLog
     {
@@ -44,7 +44,7 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
 
         public bool Shown { get; private set; }
 
-        public bool Boundary { get; private set; }
+        public bool InputBlocked { get; private set; }
 
         public UniTask ShowAsync(CancellationToken cancellationToken)
         {
@@ -60,225 +60,201 @@ namespace UnityKits.SceneScope.Navigation.Tests.EditMode
             return UniTask.CompletedTask;
         }
 
-        public void SetInputBoundary(bool isBlocked)
+        public void SetInputBlocked(bool isBlocked)
         {
-            if (Boundary == isBlocked)
+            if (InputBlocked == isBlocked)
                 return;
-            Boundary = isBlocked;
-            _log.Add($"{_name}.Boundary({isBlocked})");
+
+            InputBlocked = isBlocked;
+            _log.Add($"{_name}.InputBlocked({isBlocked})");
         }
     }
 
-    internal class FakeScreenHandler<TRoute> : IScreenLifecycleHandler<TRoute>, IScreenStateCapture
+    internal class FakeScreen<TRoute> : Screen<TRoute>
         where TRoute : ScreenRoute
     {
         private readonly EventLog _log;
+        private readonly LowerScreenPolicy _lowerPolicy;
 
-        public FakeScreenHandler(string name, EventLog log)
+        public FakeScreen(string name, EventLog log, LowerScreenPolicy lowerPolicy = LowerScreenPolicy.KeepVisible)
         {
             Name = name;
             _log = log;
+            _lowerPolicy = lowerPolicy;
         }
 
         public string Name { get; }
 
+        public override LowerScreenPolicy LowerScreenPolicy => _lowerPolicy;
+
         public object? StateToCapture { get; set; }
 
-        public List<(TRoute ScreenRoute, object? SavedState, ScreenPreparationReason Reason)> Preparations { get; } = new();
+        public List<(TRoute Route, bool IsHistoryReturn, object? RestoredState)> Entries { get; } = new();
 
-        public List<TRoute> Activations { get; } = new();
-
-        public int InitializeCount { get; private set; }
-
-        public int TerminateCount { get; private set; }
+        public int ActivateCount { get; private set; }
 
         public int DeactivateCount { get; private set; }
 
-        public Func<ScreenActivityContext, UniTask>? OnActivate { get; set; }
+        public int ExitCount { get; private set; }
 
-        public UniTask InitializeAsync(CancellationToken cancellationToken)
+        public Func<IScreenNavigator, UniTask>? OnActivate { get; set; }
+
+        public TRoute BoundRoute => Route;
+
+        public IScreenNavigator BoundNavigator => Navigator;
+
+        public override UniTask EnterAsync(TRoute route, ScreenEnterContext context, CancellationToken cancellationToken)
         {
-            InitializeCount++;
-            _log.Add($"{Name}.Initialize");
+            context.TryGetRestoredState<object>(out var restoredState);
+            Entries.Add((route, context.IsHistoryReturn, restoredState));
+            _log.Add($"{Name}.Enter");
             return UniTask.CompletedTask;
         }
 
-        public UniTask TerminateAsync(CancellationToken cancellationToken)
+        public override async UniTask ActivateAsync(CancellationToken cancellationToken)
         {
-            TerminateCount++;
-            _log.Add($"{Name}.Terminate");
-            return UniTask.CompletedTask;
-        }
-
-        public UniTask PrepareAsync(TRoute route, ScreenPreparationContext context, CancellationToken cancellationToken)
-        {
-            Preparations.Add((route, context.SavedState, context.Reason));
-            _log.Add($"{Name}.Prepare");
-            return UniTask.CompletedTask;
-        }
-
-        public async UniTask ActivateAsync(TRoute route, ScreenActivityContext context, CancellationToken cancellationToken)
-        {
-            Activations.Add(route);
+            ActivateCount++;
             _log.Add($"{Name}.Activate");
-            if (OnActivate != null)
-                await OnActivate(context);
+            if (OnActivate is not null)
+                await OnActivate(Navigator);
         }
 
-        public UniTask DeactivateAsync(CancellationToken cancellationToken)
+        public override UniTask DeactivateAsync(CancellationToken cancellationToken)
         {
             DeactivateCount++;
             _log.Add($"{Name}.Deactivate");
             return UniTask.CompletedTask;
         }
 
-        public object? CaptureState()
+        public override UniTask ExitAsync(CancellationToken cancellationToken)
+        {
+            ExitCount++;
+            _log.Add($"{Name}.Exit");
+            return UniTask.CompletedTask;
+        }
+
+        protected internal override object? CaptureState()
         {
             _log.Add($"{Name}.Capture");
             return StateToCapture;
         }
     }
 
-    internal sealed class FakeBackInputScreenHandler<TRoute> : FakeScreenHandler<TRoute>, IScreenBackInputHandler
+    internal sealed class FakeBackInputScreen<TRoute> : FakeScreen<TRoute>
         where TRoute : ScreenRoute
     {
-        public FakeBackInputScreenHandler(string name, EventLog log)
-            : base(name, log) { }
+        public FakeBackInputScreen(string name, EventLog log, LowerScreenPolicy lowerPolicy = LowerScreenPolicy.KeepVisible)
+            : base(name, log, lowerPolicy) { }
 
         public BackInputResult BackInputToReturn { get; set; } = BackInputResult.GoBack;
 
         public int BackInputCallCount { get; private set; }
 
-        public UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken)
+        public override UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken)
         {
             BackInputCallCount++;
             return UniTask.FromResult(BackInputToReturn);
         }
     }
 
-    internal sealed class FakeResultHandler<TRoute, TResult> : IScreenLifecycleHandler<TRoute, TResult>, IScreenStateCapture
+    internal sealed class FakeResultScreen<TRoute, TResult> : Screen<TRoute, TResult>
         where TRoute : ScreenRoute<TResult>
     {
         private readonly EventLog _log;
+        private readonly LowerScreenPolicy _lowerPolicy;
 
-        public FakeResultHandler(string name, EventLog log)
+        public FakeResultScreen(string name, EventLog log, LowerScreenPolicy lowerPolicy = LowerScreenPolicy.KeepVisible)
         {
             Name = name;
             _log = log;
+            _lowerPolicy = lowerPolicy;
         }
 
         public string Name { get; }
 
-        public List<TRoute> Activations { get; } = new();
+        public override LowerScreenPolicy LowerScreenPolicy => _lowerPolicy;
 
-        public int TerminateCount { get; private set; }
+        public List<TRoute> Entries { get; } = new();
+
+        public int ActivateCount { get; private set; }
 
         public int DeactivateCount { get; private set; }
 
-        public ScreenCall<TResult>? LastCall { get; private set; }
+        public int ExitCount { get; private set; }
 
-        public UniTask InitializeAsync(CancellationToken cancellationToken)
+        public Action<FakeResultScreen<TRoute, TResult>>? OnActivate { get; set; }
+
+        public bool IsCallCompleted => IsCompleted;
+
+        public void SubmitResult(TResult result) => Complete(result);
+
+        public void DismissCall() => Dismiss();
+
+        public override UniTask EnterAsync(TRoute route, ScreenEnterContext context, CancellationToken cancellationToken)
         {
-            _log.Add($"{Name}.Initialize");
+            Entries.Add(route);
+            _log.Add($"{Name}.Enter");
             return UniTask.CompletedTask;
         }
 
-        public UniTask TerminateAsync(CancellationToken cancellationToken)
+        public override UniTask ActivateAsync(CancellationToken cancellationToken)
         {
-            TerminateCount++;
-            _log.Add($"{Name}.Terminate");
-            return UniTask.CompletedTask;
-        }
-
-        public UniTask PrepareAsync(TRoute route, ScreenPreparationContext context, CancellationToken cancellationToken)
-        {
-            _log.Add($"{Name}.Prepare");
-            return UniTask.CompletedTask;
-        }
-
-        public UniTask ActivateAsync(TRoute route, ScreenActivityContext<TResult> context, CancellationToken cancellationToken)
-        {
-            Activations.Add(route);
-            LastCall = context.Call;
+            ActivateCount++;
             _log.Add($"{Name}.Activate");
+            OnActivate?.Invoke(this);
             return UniTask.CompletedTask;
         }
 
-        public UniTask DeactivateAsync(CancellationToken cancellationToken)
+        public override UniTask DeactivateAsync(CancellationToken cancellationToken)
         {
             DeactivateCount++;
             _log.Add($"{Name}.Deactivate");
             return UniTask.CompletedTask;
         }
 
-        public object? CaptureState()
+        public override UniTask ExitAsync(CancellationToken cancellationToken)
         {
-            _log.Add($"{Name}.Capture");
-            return null;
+            ExitCount++;
+            _log.Add($"{Name}.Exit");
+            return UniTask.CompletedTask;
         }
     }
 
-    internal sealed class HandlerPool<TRoute>
+    internal sealed class ScreenPool<TRoute>
         where TRoute : ScreenRoute
     {
         private readonly string _name;
         private readonly EventLog _log;
+        private readonly LowerScreenPolicy _lowerPolicy;
         private readonly Func<FakePresentation?> _presentationFactory;
 
-        public HandlerPool(string name, EventLog log, Func<FakePresentation?>? presentationFactory = null)
+        public ScreenPool(string name, EventLog log, LowerScreenPolicy lowerPolicy = LowerScreenPolicy.KeepVisible, Func<FakePresentation?>? presentationFactory = null)
         {
             _name = name;
             _log = log;
+            _lowerPolicy = lowerPolicy;
             _presentationFactory = presentationFactory ?? (() => null);
         }
 
-        public List<FakeScreenHandler<TRoute>> Created { get; } = new();
+        public List<FakeScreen<TRoute>> Created { get; } = new();
 
         public List<FakePresentation?> Presentations { get; } = new();
 
-        public UniTask<CreatedScreen> CreateAsync(CancellationToken cancellationToken)
-        {
-            var handler = new FakeScreenHandler<TRoute>(_name, _log);
-            Created.Add(handler);
-            var presentation = _presentationFactory();
-            Presentations.Add(presentation);
-            return UniTask.FromResult(CreatedScreen.Create(handler, presentation));
-        }
-    }
-
-    internal sealed class FakeScreenDefinition<TRoute> : ScreenDefinition
-        where TRoute : ScreenRoute
-    {
-        private readonly Func<CancellationToken, UniTask<CreatedScreen>> _factory;
-
-        public FakeScreenDefinition(RouteEntryOperations operations, LowerPresentationPolicy lowerPolicy, Func<CancellationToken, UniTask<CreatedScreen>> factory)
-            : this(operations, lowerPolicy, ScreenInstancePolicy.Single, factory) { }
-
-        public FakeScreenDefinition(RouteEntryOperations operations, LowerPresentationPolicy lowerPolicy, ScreenInstancePolicy instancePolicy, Func<CancellationToken, UniTask<CreatedScreen>> factory)
-        {
-            AllowedOperations = operations;
-            LowerScreenPolicy = lowerPolicy;
-            InstancePolicy = instancePolicy;
-            _factory = factory ?? throw new ArgumentNullException(nameof(factory));
-        }
-
-        public override Type ScreenRouteType => typeof(TRoute);
-
-        public override RouteEntryOperations AllowedOperations { get; }
-
-        public override LowerPresentationPolicy LowerScreenPolicy { get; }
-
-        public override ScreenInstancePolicy InstancePolicy { get; }
-
-        protected override UniTask<CreatedScreen> CreateAsync(CancellationToken cancellationToken) => _factory(cancellationToken);
-    }
-
-    internal static class FakeScreenDefinition
-    {
-        public static ScreenDefinition Create<TRoute>(RouteEntryOperations operations, LowerPresentationPolicy lowerPolicy, Func<CancellationToken, UniTask<CreatedScreen>> factory)
-            where TRoute : ScreenRoute => new FakeScreenDefinition<TRoute>(operations, lowerPolicy, factory);
-
-        public static ScreenDefinition Create<TRoute>(RouteEntryOperations operations, LowerPresentationPolicy lowerPolicy, ScreenInstancePolicy instancePolicy, Func<CancellationToken, UniTask<CreatedScreen>> factory)
-            where TRoute : ScreenRoute => new FakeScreenDefinition<TRoute>(operations, lowerPolicy, instancePolicy, factory);
+        public ScreenRegistration CreateRegistration(Action<Screen<TRoute>>? teardown = null) =>
+            ScreenRegistration.FromFactory<TRoute>(
+                _ =>
+                {
+                    var screen = new FakeScreen<TRoute>(_name, _log, _lowerPolicy);
+                    Created.Add(screen);
+                    return UniTask.FromResult<Screen<TRoute>>(screen);
+                },
+                _ =>
+                {
+                    var presentation = _presentationFactory();
+                    Presentations.Add(presentation);
+                    return presentation;
+                },
+                teardown
+            );
     }
 }
