@@ -1,181 +1,138 @@
 # UnityKits.Debug
 
-デバッグ情報の登録と取得を担うパッケージ
+デバッグ状態の収集と操作コントロールの登録を担うパッケージ
 
 ## 概要
 
-機能ごとのデバッグ状態、操作できる要素、エンティティを、同じ形で登録し取得するためのパッケージ。ホストはセクションの出し手と操作要素とエンティティを DI に登録し、取得側は登録済みのものをまとめて受け取る。
+機能ごとの状態セクションと実行中の操作コントロールを登録し、例外を隔離した JSON スナップショットとして一括取得するためのパッケージ。コアは Unity API に依存しない純粋な C# アセンブリであり、ヘッドレスなツールやテストからもそのまま利用できる。
 
-集約の形はパッケージに置かない。出し手の CaptureSnapshot は JsonElement を返し、並べてスナップショットにするのはホスト側の仕事になる。
-
-型名の語彙は2層に分ける。生成時に決まる制約は Definition、ある時点で取得した値の写しは Snapshot と呼び、実行中の対象そのものは Control と Entity と Section の出し手で表す。
+パッケージには同じスナップショットとコントロールをインゲームで表示・操作する軽量な uGUI パネル `UnityKits.Debug.UI` も含まれる。
 
 ## できること
 
-- 機能ごとのデバッグ状態を名前付きセクションとして出す
-- 実行中の対象を操作する要素を、種類ごとの形で登録する
-- エンティティを位置と状態の標準形で登録する
-- 登録済み要素の写しを JSON で受け渡す
+- 機能ごとの状態を名前付きセクションとして公開する
+- デリゲート渡しで5種の標準コントロールを登録し、ID 指定の JSON で操作する
+- セクション例外を隔離した統合スナップショットを取得する
+- インゲームのデバッグパネルでセクションの整形 JSON とコントロールを表示・操作する
 
 ## 入れ方
 
-UPM で入れる。
+UPM で入れる。バージョンは `0.3.0`。
 
 ```json
 "com.dreamingdog0529.debug": "https://github.com/dreamingdog0529/UnityKits.git?path=/Packages/Debug.Unity"
 ```
 
-System.Text.Json 8.0.5 と Microsoft.Extensions.Logging.Abstractions 8.0.0 を、プロジェクトを開く前に NuGetForUnity で復元しておく必要がある。
+プロジェクトを開く前に、NuGetForUnity で必要な NuGet パッケージを復元しておく必要がある。
+
+- `UnityKits.Debug`: `System.Text.Json` 8.0.5 以上
+- `UnityKits.Debug.UI`: `R3` 1.3.1 以上、`Microsoft.Extensions.Logging.Abstractions` 8.0.0 以上、`System.Text.Json` 8.0.5 以上
+
+UPM 側では `UnityKits.Debug.UI` が `com.unity.ugui` 2.0.0 以上を参照する。
 
 ## 主な型
 
-名前空間は UnityKits.Debug。
+名前空間およびアセンブリ名は `UnityKits.Debug`。
 
-- IDebugSectionProvider — セクションの出し手。SectionName と CaptureSnapshot を持ち、CaptureSnapshot は JsonElement を返す
-- IDebugControl — 操作要素の受け口。Id と CaptureSnapshot を持つ
-- DebugControlBase — 操作要素の基底。型付きの基底として ButtonControlBase、DialogControlBase、SliderControlBase、ToggleControlBase、SelectControlBase、InputControlBase がある
-- DebugControlSnapshot — 要素を取得した時点の写し。Id、種類、可能な操作、実行可否、ラベル、定義、現在の値、値の種類と例をまとめる
-- DebugControlDefinition — 要素の定義。SliderDefinition と SelectDefinition があり、JSON では "type" 識別子で区別する
-- DebugControlResult — 操作の結果。失敗時はエラーコードと理由をあわせて持つ
-- IDebugRegistry<T> / DebugRegistry<T> — 操作要素とエンティティ共通の登録先。登録すると解除用の IDisposable が返る
-- IDebugEntity — エンティティの受け口。Id と CaptureSnapshot を持つ
-- DebugEntitySnapshot — エンティティを取得した時点の写し。Id、種類、位置、状態を表す文字列を持つ
-- DebugEntitySnapshotList — レジストリ全体の取得結果。Capture で一括取得する
+- `IDebugSection` — 名前付き状態セクションの契約。`Name` と `CaptureSnapshot` を持つ
+- `DebugControl` — 操作コントロールの共通基底。`Id`、`Label`、`Kind`、`IsInteractable`、`CaptureSnapshot` を持つ
+- `IDebugInvokable` — 実行操作を提供する能力インターフェース
+- `IDebugValueControl` — JSON による値の取得と設定を提供する能力インターフェース
+- `DebugValueControl<T>` — 型安全な値コントロールの基底。検証と例外隔離を担う
+- `DebugButton` — デリゲートで実行処理を渡すボタンコントロール
+- `DebugToggle` — 真偽値を扱うトグルコントロール
+- `DebugSlider` — 範囲制約とステップ丸めを持つ数値スライダーコントロール
+- `DebugSelect` — 候補一覧から文字列を選ぶ選択コントロール
+- `DebugInput` — 文字列およびスカラー値を入力するコントロール
+- `DebugRange` — スライダーの下限・上限・ステップを表す値型
+- `DebugControlKind` — コントロール種別を表す列挙型。JSON では camelCase 文字列になる
+- `DebugControlError` — 操作失敗の種別を表す列挙型。JSON では camelCase 文字列になる
+- `DebugControlResult` — 操作結果を表す値型。失敗時のエラー種別、メッセージ、例外を保持する
+- `DebugControlSnapshot` — コントロールのある時点の写し
+- `DebugSectionSnapshot` — セクションのある時点の写し。取得失敗時はエラー情報と例外を保持する
+- `DebugSnapshot` — セクションとコントロールの統合スナップショット。`Capture` で一括取得する
+- `DebugControlRegistry` — コントロールの登録、検索、スナップショット取得、操作ディスパッチを担うレジストリ
 
 ## 使い方
 
 ### 状態を出す
 
-出し手は IDebugSectionProvider を実装し、セクション名と、JSON 化した状態を返す。
+`IDebugSection` を実装し、セクション名と `JsonSerializer.SerializeToElement` で変換した状態を返す。
+
+```csharp
+using System.Text.Json;
+using UnityKits.Debug;
+
+public sealed class SaveDebugSection : IDebugSection
+{
+    private readonly ISaveService _saveService;
+
+    public SaveDebugSection(ISaveService saveService)
+    {
+        _saveService = saveService;
+    }
+
+    public string Name => "save";
+
+    public JsonElement CaptureSnapshot() => JsonSerializer.SerializeToElement(_saveService.GetState());
+}
+```
+
+### コントロールを登録する
+
+標準コントロールはデリゲート渡しで生成して `DebugControlRegistry` へ登録し、返された `IDisposable` を寿命にあわせて破棄する。
 
 ```csharp
 using UnityKits.Debug;
 
-public sealed class LocaleDebugSectionProvider : IDebugSectionProvider
-{
-    private readonly ILocaleService _localeService;
+var registry = new DebugControlRegistry();
 
-    public LocaleDebugSectionProvider(ILocaleService localeService)
-    {
-        _localeService = localeService;
-    }
+using var closeButton = registry.Register(
+    new DebugButton("dialog.close", CloseCurrentDialog, label: "Close Dialog", isInteractable: () => IsDialogOpen));
 
-    public string SectionName => "locale";
-
-    public JsonElement CaptureSnapshot()
-    {
-        return JsonSerializer.SerializeToElement(new LocaleDebugSnapshot
-        {
-            Current = _localeService.CurrentLocaleCode.CurrentValue,
-        });
-    }
-}
+using var speedSlider = registry.Register(
+    new DebugSlider("player.speed", 0, 20, () => _speed, v => _speed = v, step: 0.5, label: "Speed"));
 ```
 
-### 操作要素を登録する
+独自の値型コントロールは `DebugValueControl<T>` を継承し、必要に応じて `GetValue`、`ApplyValue`、`TryReadValue`、`Validate` を上書きする。
 
-要素は種類に合った基底を継承し、Id を基底へ渡す。実行可否は Interactable、操作の本体は種類ごとのメソッドで上書きする。
-
-```csharp
-private sealed class DialogControl : DialogControlBase
-{
-    public DialogControl(DialogService service, PendingRequest pending)
-        : base($"dialog:{pending.Request.Id}")
-    {
-        _service = service;
-        _pending = pending;
-    }
-
-    protected override bool Interactable => _service.IsTopmost(_pending);
-
-    protected override DebugControlResult OnClose()
-    {
-        if (!_service.IsTopmost(_pending))
-        {
-            return DebugControlResult.Fail(
-                DebugControlResult.NotInteractable,
-                "最前面でないダイアログは閉じられない");
-        }
-
-        _pending.Close();
-        return DebugControlResult.Ok;
-    }
-}
-```
-
-登録はレジストリへ渡し、返ってきた IDisposable を対象の寿命にあわせて保持する。
+### スナップショット取得と操作ディスパッチ
 
 ```csharp
-pending.AddRegistration(_controlRegistry.Register(new DialogControl(this, pending)));
-```
-
-### エンティティを登録する
-
-エンティティは IDebugEntity を実装し、CaptureSnapshot でその時点の状態を返す。登録と解除はスコープの開始と破棄に結び付ける。
-
-```csharp
-public sealed class PlayerDebugEntityRegistration : IStartable, IDisposable
-{
-    private readonly IDebugRegistry<IDebugEntity> _registry;
-    private readonly CharacterMotor _motor;
-    private IDisposable? _registration;
-
-    public void Start()
-    {
-        _registration = _registry.Register(new PlayerDebugEntity(_motor.transform));
-    }
-
-    public void Dispose()
-    {
-        _registration?.Dispose();
-        _registration = null;
-    }
-}
+var snapshot = DebugSnapshot.Capture(sections, registry);
+var result = registry.Invoke("dialog.close");
+var setResult = registry.SetValue("player.speed", JsonSerializer.SerializeToElement(10.0));
 ```
 
 ## 振る舞い
 
-- 同じ Id の要素を重ねて登録すると例外になる
-- 登録解除は、解除した登録が指す要素だけを外す。古い登録を破棄しても、同じ Id で登録し直した新しい要素は外れない
-- レジストリが返す要素は Id 順に並ぶ
-- Interactable が偽の要素は実行されず、本体は呼ばれないまま失敗が返る
-- Slider の値はステップへ丸められる。中点はゼロから離れる方向へ寄る
-- Toggle が受け付けるのは JSON の真偽値だけ、Select が受け付けるのは候補に挙がった値だけになる
-- 要素が対応しない操作コードは失敗として返る
-
-## ホスト側の作業
-
-レジストリは受け手の有無によらず登録し、出し手の登録だけを開発時へ寄せる形が基本になる。次は M4U の登録例。
-
-```csharp
-builder.Register<IDebugRegistry<IDebugControl>, DebugRegistry<IDebugControl>>(Lifetime.Singleton);
-builder.Register<IDebugRegistry<IDebugEntity>, DebugRegistry<IDebugEntity>>(Lifetime.Singleton);
-
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
-builder.Register<IDebugSectionProvider, LocaleDebugSectionProvider>(Lifetime.Singleton);
-#endif
-```
+- 同じ `Id` のコントロールを重ねて登録すると `ArgumentException` になる
+- 登録解除は該当インスタンスのみを外し、同じ `Id` で再登録された新しいコントロールは外さない
+- `Controls` は `Id` の Ordinal 順に並び、変更時のみキャッシュを再構築する
+- `DebugSnapshot.Capture` はセクションを `Name` の Ordinal 順に並べ、例外を投げたセクションをエラーセクションとして隔離する
+- `IsInteractable` が偽のコントロールは本体を呼ばずに `NotInteractable` を返す
+- コントロールのコールバック内で例外が発生した場合は `OperationFailed` と例外参照を返す
+- `DebugSlider` の値はステップへ丸められ、中点はゼロから離れる方向へ寄る
 
 ## UnityKits.Debug.UI
 
-登録済みの状態と操作要素をゲーム内のパネルで表示・操作するためのビューア。本体パッケージに含まれている。
+登録済みの状態セクションとコントロールをゲーム内パネルで表示・操作する uGUI ビューア。名前空間およびアセンブリ名は `UnityKits.Debug.UI`。
 
-名前空間は UnityKits.Debug.UI。
+- `DebugPanelModel` — パネルのモデル。`ReadOnlyReactiveProperty<DebugSnapshot>` の `Snapshot` を公開し、`Refresh`、`Invoke`、`SetValue` を提供する
+- `DebugPanelView` — コード構築の uGUI ビュー。`DefaultSortingOrder` は 2001 で、`SortingOrder` の変更と `TMP_FontAsset` の任意指定に対応する
 
-- DebugPanelModel — パネルのモデル。コンストラクタで出し手の一覧と操作レジストリと ILogger を受け取る
-- DebugPanelSection — 名前と整形済みテキストを持つセクション
-- DebugPanelView — コードで組み立てる uGUI のビュー。Canvas の並び順は 2001 で、隠れた状態で始まる
-- DebugControlValueText — 要素の値を表示文字列へ整形する
-
-モデルは Sections と Controls を公開し、Refresh で取り直す。Changed は Refresh のたびに1回流れる。要素の操作は InvokeControl、値の設定は SetControlValue、閉じる操作は CloseControl で行い、結果は DebugControlResult で返る。
+`DebugPanelModel` の `controls` と `logger` は省略できる。`logger` を渡した場合、失敗セクションと `OperationFailed` の例外を `LogError` へ記録する。
 
 ```csharp
-_model = new DebugPanelModel(_providers, _controlRegistry, _loggerFactory.CreateLogger<DebugPanelModel>());
-_root = new GameObject("DebugPanel", typeof(DebugPanelView));
-UnityEngine.Object.DontDestroyOnLoad(_root);
-_root.GetComponent<DebugPanelView>().Initialize(_model);
+using UnityEngine;
+using UnityKits.Debug.UI;
+
+var model = new DebugPanelModel(sections, registry, logger);
+var root = new GameObject("DebugPanel", typeof(DebugPanelView));
+Object.DontDestroyOnLoad(root);
+
+var view = root.GetComponent<DebugPanelView>();
+view.Initialize(model);
 ```
 
-表示の切り替えは Show、Hide、Toggle で行い、IsVisible で状態を読む。キーを押して切り替える配線はホスト側の選択になる。M4U では F10 で切り替えている。
-
-振る舞いとして、例外を投げる出し手は例外メッセージを持つエラーセクションに劣化し、Refresh 自体は例外を投げない。セクションは出し手の登録順に並ぶ。登録されていない Id への操作は OperationFailed で失敗する。
+表示の切り替えは `Show`、`Hide`、`Toggle` で行い、`IsVisible` で状態を読む。ホットキーによる開閉の配線はホスト側で行う。

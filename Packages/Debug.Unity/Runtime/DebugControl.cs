@@ -1,80 +1,66 @@
 using System;
-using System.Collections.Generic;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace UnityKits.Debug
 {
+    [JsonConverter(typeof(CamelCaseEnumJsonConverter))]
     public enum DebugControlKind
     {
         Button,
-        Slider,
         Toggle,
-        Input,
+        Slider,
         Select,
-        Dialog,
+        Input,
         Custom,
     }
 
-    [Flags]
-    public enum DebugControlOperations
+    public interface IDebugInvokable
     {
-        None = 0,
-
-        Invoke = 1 << 0,
-
-        SetValue = 1 << 1,
-
-        Close = 1 << 2,
+        DebugControlResult Invoke();
     }
 
-    // 呼び出しはゲームのメインスレッドで行われる前提で、スレッドセーフ化はしない
-    public interface IDebugControl : IDebugItem
+    public interface IDebugValueControl
     {
-        DebugControlSnapshot CaptureSnapshot();
+        JsonElement CaptureValue();
 
-        DebugControlResult TryInvoke();
-
-        DebugControlResult TrySetValue(JsonElement value);
-
-        DebugControlResult TryClose();
+        DebugControlResult SetValue(JsonElement value);
     }
 
-    public abstract class DebugControlBase : IDebugControl
+    // 呼び出しはメインスレッドで行われる前提とし、ロックによる同期は行わない
+    public abstract class DebugControl
     {
-        protected DebugControlBase(string id)
+        private readonly Func<bool>? _isInteractable;
+
+        protected DebugControl(string id, DebugControlKind kind, string? label = null, Func<bool>? isInteractable = null)
         {
             if (id is null)
                 throw new ArgumentNullException(nameof(id));
+            if (string.IsNullOrWhiteSpace(id))
+                throw new ArgumentException("Control id must not be empty or whitespace.", nameof(id));
 
             Id = id;
+            Kind = kind;
+            Label = string.IsNullOrEmpty(label) ? id : label;
+            _isInteractable = isInteractable;
         }
 
         public string Id { get; }
 
-        public virtual DebugControlSnapshot CaptureSnapshot() => new(Id, Kind, Operations, Interactable, CaptureValue(), Label, Definition, ValueKinds, Examples);
+        public string Label { get; }
 
-        protected virtual DebugControlKind Kind => DebugControlKind.Custom;
+        public DebugControlKind Kind { get; }
 
-        protected virtual DebugControlOperations Operations => DebugControlOperations.None;
+        public virtual bool IsInteractable => _isInteractable is null || _isInteractable();
 
-        protected virtual bool Interactable => true;
+        public virtual DebugControlSnapshot CaptureSnapshot()
+        {
+            var canInvoke = this is IDebugInvokable;
+            var canSetValue = this is IDebugValueControl;
+            JsonElement? value = this is IDebugValueControl valueControl ? valueControl.CaptureValue() : null;
+            return new DebugControlSnapshot(Id, Label, Kind, IsInteractable, canInvoke, canSetValue, value);
+        }
 
-        protected DebugControlResult NotInteractableResult() => DebugControlResult.Fail(DebugControlResult.NotInteractable, $"Control '{Id}' is not interactable.");
-
-        protected virtual string? Label => null;
-
-        protected virtual DebugControlDefinition? Definition => null;
-
-        protected virtual IReadOnlyList<string> ValueKinds => Array.Empty<string>();
-
-        protected virtual IReadOnlyList<JsonElement> Examples => Array.Empty<JsonElement>();
-
-        protected virtual JsonElement? CaptureValue() => null;
-
-        public virtual DebugControlResult TryInvoke() => DebugControlResult.Fail(DebugControlResult.OperationNotSupported, $"Control '{Id}' does not support invoke.");
-
-        public virtual DebugControlResult TrySetValue(JsonElement value) => DebugControlResult.Fail(DebugControlResult.OperationNotSupported, $"Control '{Id}' does not support setValue.");
-
-        public virtual DebugControlResult TryClose() => DebugControlResult.Fail(DebugControlResult.OperationNotSupported, $"Control '{Id}' does not support close.");
+        internal DebugControlResult CreateNotInteractableResult() => DebugControlResult.Fail(DebugControlError.NotInteractable, $"Control '{Id}' is not interactable.");
     }
 }

@@ -1,39 +1,48 @@
 using System;
+using System.Text.Json.Serialization;
 
 namespace UnityKits.Debug
 {
+    [JsonConverter(typeof(CamelCaseEnumJsonConverter))]
+    public enum DebugControlError
+    {
+        None = 0,
+        NotFound,
+        NotInteractable,
+        OperationNotSupported,
+        InvalidValue,
+        OperationFailed,
+    }
+
     public readonly struct DebugControlResult
     {
-        public const string InvalidValue = "invalid_control_value";
-
-        public const string OperationNotSupported = "operation_not_supported";
-
-        public const string NotInteractable = "control_not_interactable";
-
-        public const string OperationFailed = "operation_failed";
-
-        private DebugControlResult(string? errorCode, string? errorMessage)
+        private DebugControlResult(DebugControlError error, string? errorMessage, Exception? exception)
         {
-            ErrorCode = errorCode;
+            Error = error;
             ErrorMessage = errorMessage;
+            Exception = exception;
         }
 
-        public bool Success => ErrorCode is null;
+        public DebugControlError Error { get; }
 
-        public string? ErrorCode { get; }
-
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ErrorMessage { get; }
 
-        public static DebugControlResult Ok => new(null, null);
+        [JsonIgnore]
+        public Exception? Exception { get; }
 
-        public static DebugControlResult Fail(string code, string message)
+        public bool IsSuccess => Error == DebugControlError.None;
+
+        public static DebugControlResult Ok => default;
+
+        public static DebugControlResult Fail(DebugControlError error, string? message = null, Exception? exception = null)
         {
-            if (code is null)
-                throw new ArgumentNullException(nameof(code));
-            if (message is null)
-                throw new ArgumentNullException(nameof(message));
+            if (error == DebugControlError.None || !Enum.IsDefined(typeof(DebugControlError), error))
+            {
+                throw new ArgumentOutOfRangeException(nameof(error), error, "Error must be a defined failure value.");
+            }
 
-            return new DebugControlResult(code, message);
+            return new DebugControlResult(error, message ?? exception?.Message, exception);
         }
     }
 }

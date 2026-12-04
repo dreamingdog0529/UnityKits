@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -8,73 +7,89 @@ using R3;
 
 namespace UnityKits.Debug.UI
 {
-    public sealed class DebugPanelSection
-    {
-        public DebugPanelSection(string name, string text)
-        {
-            Name = name ?? throw new ArgumentNullException(nameof(name));
-            Text = text ?? throw new ArgumentNullException(nameof(text));
-        }
-
-        public string Name { get; }
-
-        public string Text { get; }
-    }
-
     public sealed class DebugPanelModel : IDisposable
     {
-        // パネルは人が読む面のため、日本語を \uXXXX へエスケープせずそのまま出す
-        private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-
-        private readonly IReadOnlyList<IDebugSectionProvider> _providers;
-        private readonly IDebugRegistry<IDebugControl> _controlRegistry;
+        private readonly IReadOnlyList<IDebugSection> _sections;
+        private readonly DebugControlRegistry? _controls;
         private readonly ILogger<DebugPanelModel> _logger;
-        private readonly Subject<Unit> _changed = new();
+        private readonly ReactiveProperty<DebugSnapshot> _snapshot;
         private bool _disposed;
 
-        public DebugPanelModel(IEnumerable<IDebugSectionProvider> providers, IDebugRegistry<IDebugControl> controlRegistry, ILogger<DebugPanelModel> logger)
+        public DebugPanelModel(IEnumerable<IDebugSection> sections, DebugControlRegistry? controls = null, ILogger<DebugPanelModel>? logger = null)
         {
-            if (providers is null)
-                throw new ArgumentNullException(nameof(providers));
+            if (sections is null)
+                throw new ArgumentNullException(nameof(sections));
 
-            _providers = new List<IDebugSectionProvider>(providers);
-            _controlRegistry = controlRegistry ?? throw new ArgumentNullException(nameof(controlRegistry));
-            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-            Sections = Array.Empty<DebugPanelSection>();
-            Controls = Array.Empty<DebugControlSnapshot>();
-        }
-
-        public IReadOnlyList<DebugPanelSection> Sections { get; private set; }
-
-        public IReadOnlyList<DebugControlSnapshot> Controls { get; private set; }
-
-        public Observable<Unit> Changed => _changed;
-
-        public void Refresh()
-        {
-            var sections = new List<DebugPanelSection>(_providers.Count);
-            foreach (var provider in _providers)
+            var sectionList = new List<IDebugSection>();
+            foreach (var section in sections)
             {
-                sections.Add(CaptureSection(provider));
+                if (section is null)
+                    throw new ArgumentException("Sections must not contain null.", nameof(sections));
+
+                sectionList.Add(section);
             }
 
-            Sections = sections;
-
-            var controls = new List<DebugControlSnapshot>();
-            foreach (var control in _controlRegistry.Items)
-            {
-                controls.Add(control.CaptureSnapshot());
-            }
-
-            Controls = controls;
-            _changed.OnNext(Unit.Default);
+            _sections = sectionList;
+            _controls = controls;
+            _logger = logger ?? NullLogger<DebugPanelModel>.Instance;
+            _snapshot = new ReactiveProperty<DebugSnapshot>(DebugSnapshot.Capture(Array.Empty<IDebugSection>()));
         }
 
-        public DebugControlResult InvokeControl(string id) => Execute(id, static control => control.TryInvoke());
+        public ReadOnlyReactiveProperty<DebugSnapshot> Snapshot => _snapshot;
 
-        public DebugControlResult SetControlValue(string id, JsonElement value) => Execute(id, control => control.TrySetValue(value));
+        public DebugSnapshot Refresh()
+        {
+            ThrowIfDisposed();
 
-        public DebugControlResult CloseControl(string id) => Execute(id, static control => control.TryClose());
+            var snapshot = DebugSnapshot.Capture(_sections, _controls);
+            for (var i = 0; i < snapshot.Sections.Count; i++)
+            {
+                var section = snapshot.Sections[i];
+                if (section.IsError)
+                {
+                    _logger.LogError(section.Exception, "Failed to capture debug section '{SectionName}'.", section.Name);
+                }
+            }
+
+            _snapshot.Value = snapshot;
+            return snapshot;
+        }
+
+        public DebugControlResult Invoke(string id)
+        {
+            if (id is null)
+                throw new ArgumentNullException(nameof(id));
+            ThrowIfDisposed();
+
+            if (_controls is null)
+                return DebugControlResult.Fail(DebugControlError.NotFound, $"Control '{id}' is not registered.");
+
+            var result = _controls.Invoke(id);
+            if (result.Error == DebugControlError.OperationFailed)
+            {
+                _logger.LogError(result.Exception, "Failed to invoke debug control '{ControlId}'.", id);
+            }
+
+            return result;
+        }
+
+        public DebugControlResult SetValue(string id, JsonElement value)
+        {
+            if (id is null)
+                throw new ArgumentNullException(nameof(id));
+            ThrowIfDisposed();
+
+            if (_controls is null)
+                return DebugControlResult.Fail(DebugControlError.NotFound, $"Control '{id}' is not registered.");
+
+            var result = _controls.SetValue(id, value);
+            if (result.Error == DebugControlError.OperationFailed)
+            {
+                _logger.LogError(result.Exception, "Failed to set value for debug control '{ControlId}'.", id);
+            }
+
+            return result;
+        }
 
         public void Dispose()
         {
@@ -82,44 +97,13 @@ namespace UnityKits.Debug.UI
                 return;
 
             _disposed = true;
-            _changed.Dispose();
+            _snapshot.Dispose();
         }
 
-        private DebugPanelSection CaptureSection(IDebugSectionProvider provider)
+        private void ThrowIfDisposed()
         {
-            try
-            {
-                var state = provider.CaptureSnapshot();
-                var text = state.ValueKind == JsonValueKind.Undefined ? string.Empty : JsonSerializer.Serialize(state, SerializerOptions);
-                return new DebugPanelSection(provider.SectionName, text);
-            }
-            catch (Exception exception)
-            {
-                _logger.LogError(exception, "デバッグ状態の取得に失敗しました (セクション: {SectionName})", provider.SectionName);
-                var errorText = JsonSerializer.Serialize(new SectionError(exception.Message), SerializerOptions);
-                return new DebugPanelSection(provider.SectionName, errorText);
-            }
-        }
-
-        private DebugControlResult Execute(string id, Func<IDebugControl, DebugControlResult> operation)
-        {
-            if (id is null)
-                throw new ArgumentNullException(nameof(id));
-
-            if (!_controlRegistry.TryGet(id, out var control))
-                return DebugControlResult.Fail(DebugControlResult.OperationFailed, $"Control '{id}' is not registered.");
-
-            return operation(control);
-        }
-
-        private sealed class SectionError
-        {
-            public SectionError(string error)
-            {
-                Error = error;
-            }
-
-            public string Error { get; }
+            if (_disposed)
+                throw new ObjectDisposedException(nameof(DebugPanelModel));
         }
     }
 }
