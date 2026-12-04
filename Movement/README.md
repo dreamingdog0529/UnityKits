@@ -115,6 +115,57 @@ public sealed class DashAbility : MovementAbility
 
 登録・解除・取得は `AddAbility`、`RemoveAbility`、`GetAbility<T>`、`TryGetAbility<T>` を使う。
 
+## 型の関係
+
+```mermaid
+classDiagram
+    class CharacterMotor {
+        +Settings MotorSettings
+        +Velocity Vector3
+        +Move(input)
+        +Jump()
+        +AddAbility(ability)
+    }
+    class MotorSettings
+    class LocomotionSettings
+    class JumpSettings
+    class CrouchSettings
+    class MovementAbility {
+        +VelocityPriority int?
+        +ComputeVelocity(context) Vector3
+    }
+    class AbilityContext
+    class IMovementBackend
+    class IMovementSurface
+    class MovementHit
+    class MovementBackends {
+        +Register(id, factory)$
+        +Create(id, context)$ IMovementBackend
+    }
+    class Box3DBackend {
+        +UseAsDefault()$
+    }
+    class RootMotionDriver
+    class MotorInput
+    class NavMeshDriver
+    CharacterMotor *-- MotorSettings
+    MotorSettings *-- LocomotionSettings
+    MotorSettings *-- JumpSettings
+    MotorSettings *-- CrouchSettings
+    CharacterMotor o-- MovementAbility
+    MovementAbility ..> AbilityContext
+    CharacterMotor --> IMovementBackend
+    MovementBackends ..> IMovementBackend : 生成
+    Box3DBackend ..> MovementBackends : 既定登録
+    IMovementBackend ..> MovementHit : クエリ結果
+    IMovementBackend ..> IMovementSurface : 接触面
+    RootMotionDriver --> CharacterMotor
+    MotorInput --> CharacterMotor
+    NavMeshDriver --> CharacterMotor
+```
+
+`CharacterMotor` が移動の本体で、設定は `MotorSettings`、速度の上書きは `MovementAbility`、物理クエリは `IMovementBackend` へ分ける。
+
 ## 物理バックエンド
 
 バックエンド契約は `UnityKits.Movement.Physics` 名前空間で公開している。
