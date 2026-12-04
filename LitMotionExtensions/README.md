@@ -59,6 +59,7 @@ MotionHandle handle = LMotion
     .Create(transform.localScale, Vector3.one * 1.2f, 0.3f)
     .WithEase(Ease.OutQuad)
     .BindToLocalScale(transform)
+    // 同じ対象とプロパティで動いている前回モーションを、ここで同期的にキャンセルして置き換える
     .ReplacePrevious(transform, MotionProperty.LocalScale)
     .AddTo(transform);
 ```
@@ -79,6 +80,7 @@ MotionHandle handle = LMotion
 組み込み以外のプロパティを扱う場合は、`MotionProperty.Create` で識別子を発行して `static readonly` フィールドに保持する。同じ名前を指定しても呼び出しごとに別の識別子になるため、無関係な機能同士で衝突しない。
 
 ```csharp
+// Create の識別子は呼び出しごとに一意になるため、発行したものを保持して使い回す
 private static readonly MotionProperty Dissolve = MotionProperty.Create(nameof(Dissolve));
 
 MotionHandle handle = LMotion
