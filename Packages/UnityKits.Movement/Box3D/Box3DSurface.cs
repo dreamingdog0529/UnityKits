@@ -1,125 +1,109 @@
 using Box3D;
 using Box3D.Hybrid;
 using UnityEngine;
+using UnityKits.Movement.Physics;
 
 namespace UnityKits.Movement.Box3D
 {
-    internal sealed class Box3DSurface : IMotorSurface
+    internal sealed class Box3DSurface : IMovementSurface
     {
         public static readonly Box3DSurface Anonymous = new Box3DSurface();
 
         private readonly GameObject _gameObject;
-        private readonly Collider _collider;
-        private readonly CharacterMotor _otherMotor;
+        private readonly CharacterMotor _motor;
+        private readonly SlopeLimitOverride _slopeOverride;
         private readonly Box3DBody _bodyComponent;
         private readonly Body _body;
-        private IPlatformBody _platform;
-        private SlopeThresholdCache _slopeThreshold;
 
         private Box3DSurface() { }
 
         public Box3DSurface(CharacterMotor motor)
         {
-            _gameObject = motor.gameObject;
-            _collider = motor.Capsule;
-            _otherMotor = motor;
-            if (motor.Body != null)
+            _motor = motor;
+            if (motor != null)
             {
-                _platform = new PhysXPlatformBody(motor.Body);
+                _gameObject = motor.gameObject;
+                _gameObject.TryGetComponent(out _slopeOverride);
             }
         }
 
         public Box3DSurface(Box3DShape shape)
         {
-            _gameObject = shape.gameObject;
-            _collider = _gameObject.GetComponent<Collider>();
-            _bodyComponent = shape.AttachedBody;
-            if (_bodyComponent != null)
+            if (shape != null)
             {
-                _body = _bodyComponent.Body;
+                _gameObject = shape.gameObject;
+                _gameObject.TryGetComponent(out _motor);
+                _gameObject.TryGetComponent(out _slopeOverride);
+                _bodyComponent = shape.AttachedBody;
+                if (_bodyComponent != null)
+                {
+                    _body = _bodyComponent.Body;
+                }
             }
         }
 
         public Box3DSurface(Box3DBody body)
         {
-            _gameObject = body.gameObject;
-            _collider = _gameObject.GetComponent<Collider>();
-            _bodyComponent = body;
-            _body = body.Body;
-        }
-
-        public Collider Collider => _collider;
-
-        public GameObject ResolvedGameObject => _gameObject;
-
-        public CharacterMotor OtherMotor =>
-            _otherMotor != null ? _otherMotor
-            : _gameObject != null ? _gameObject.GetComponent<CharacterMotor>()
-            : null;
-
-        public float GetSlopeLimitDegrees(MotorSettings settings)
-        {
-            return GroundProbe.EffectiveLimit(_gameObject, settings);
-        }
-
-        public float GetSlopeLimitCos(MotorSettings settings)
-        {
-            return _slopeThreshold.Cos(GetSlopeLimitDegrees(settings));
-        }
-
-        public bool IsWithinSlopeLimit(Vector3 normal, MotorSettings settings)
-        {
-            return MotorMath.IsWithinSlopeLimit(normal, GetSlopeLimitCos(settings));
-        }
-
-        public IPlatformBody Platform
-        {
-            get
+            if (body != null)
             {
-                if (_platform != null)
-                {
-                    return _platform;
-                }
-
-                if (_bodyComponent != null && (_bodyComponent.BodyType == Box3DBodyType.Kinematic || _bodyComponent.BodyType == Box3DBodyType.Dynamic))
-                {
-                    _platform = new Box3DPlatformBody(_body);
-                }
-
-                return _platform;
+                _gameObject = body.gameObject;
+                _gameObject.TryGetComponent(out _motor);
+                _gameObject.TryGetComponent(out _slopeOverride);
+                _bodyComponent = body;
+                _body = body.Body;
             }
         }
 
-        public bool HasDynamicBody => _bodyComponent != null && _bodyComponent.BodyType == Box3DBodyType.Dynamic;
+        public GameObject GameObject => _gameObject;
 
-        public float BodyMass => _body.GetMass();
+        public CharacterMotor Motor => _motor;
 
-        public Vector3 GetPointVelocity(Vector3 point)
+        public float? SlopeLimitOverrideDegrees => _slopeOverride != null ? _slopeOverride.SlopeLimitDegrees : null;
+
+        public bool TryGetPlatformPose(out Vector3 position, out Quaternion rotation)
         {
-            return _body.GetWorldPointVelocity(point);
+            if (_bodyComponent != null && (_bodyComponent.BodyType == Box3DBodyType.Kinematic || _bodyComponent.BodyType == Box3DBodyType.Dynamic) && _body.IsValid)
+            {
+                position = _body.Position;
+                rotation = _body.Rotation;
+                return true;
+            }
+
+            if (_motor != null)
+            {
+                position = _motor.Position;
+                rotation = _motor.Rotation;
+                return true;
+            }
+
+            position = default;
+            rotation = Quaternion.identity;
+            return false;
         }
 
-        public void ApplyImpulseAtPoint(Vector3 impulse, Vector3 point)
+        public bool HasDynamicBody => _bodyComponent != null && _bodyComponent.BodyType == Box3DBodyType.Dynamic && _body.IsValid;
+
+        public float BodyMass => HasDynamicBody ? _body.GetMass() : 0f;
+
+        public Vector3 GetPointVelocity(Vector3 worldPoint)
         {
-            _body.ApplyLinearImpulse(impulse, point, true);
+            return _body.IsValid ? (Vector3)_body.GetWorldPointVelocity(worldPoint) : Vector3.zero;
+        }
+
+        public void ApplyImpulseAtPoint(Vector3 impulse, Vector3 worldPoint)
+        {
+            if (_body.IsValid)
+            {
+                _body.ApplyLinearImpulse(impulse, worldPoint, true);
+            }
         }
 
         public void ApplyForce(Vector3 force)
         {
-            _body.ApplyForceToCenter(force, false);
+            if (_body.IsValid)
+            {
+                _body.ApplyForceToCenter(force, false);
+            }
         }
-    }
-
-    internal sealed class Box3DPlatformBody : IPlatformBody
-    {
-        private readonly Body _body;
-
-        public Box3DPlatformBody(Body body)
-        {
-            _body = body;
-        }
-
-        public Vector3 Position => _body.Position;
-        public Quaternion Rotation => _body.Rotation;
     }
 }
