@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.MasterSerializer.Csv</AssemblyName>
+    <RootNamespace>UnityKits.MasterSerializer.Csv</RootNamespace>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <PackageId>UnityKits.MasterSerializer.Csv</PackageId>
+    <Description>CSV table store adapter for MasterSerializer: template sync, table read, and table write.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CsvHelper" Version="33.0.1" />
+    <PackageReference Include="PolySharp" Version="1.16.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\UnityKits.MasterSerializer\UnityKits.MasterSerializer.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="UnityKits.MasterSerializer.Csv.Tests" />
+  </ItemGroup>
+</Project>

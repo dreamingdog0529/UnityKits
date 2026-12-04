@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using MasterMemory;
-using MasterSerializer;
-using MasterSerializer.Unity.Editor;
 using MessagePack;
 using MessagePack.Resolvers;
+using UnityKits.MasterSerializer;
+using UnityKits.MasterSerializer.Editor;
 using YourGame.Master.Tables;
 
 namespace YourGame.Master.Editor;

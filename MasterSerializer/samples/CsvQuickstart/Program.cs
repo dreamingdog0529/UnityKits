@@ -1,9 +1,9 @@
 using MasterMemory;
-using MasterSerializer;
-using MasterSerializer.Csv;
-using MasterSerializer.Samples.CsvQuickstart;
-using MasterSerializer.Samples.CsvQuickstart.Tables;
 using MessagePack.Resolvers;
+using UnityKits.MasterSerializer;
+using UnityKits.MasterSerializer.Csv;
+using UnityKits.MasterSerializer.Samples.CsvQuickstart;
+using UnityKits.MasterSerializer.Samples.CsvQuickstart.Tables;
 
 var mastersDir = Path.Combine(AppContext.BaseDirectory, "masters");
 Directory.CreateDirectory(mastersDir);

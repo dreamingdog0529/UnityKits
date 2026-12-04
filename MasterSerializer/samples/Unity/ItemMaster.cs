@@ -1,5 +1,5 @@
 using MasterMemory;
-using MasterSerializer;
+using UnityKits.MasterSerializer;
 
 namespace YourGame.Master;
 
