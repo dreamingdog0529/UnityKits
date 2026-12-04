@@ -5,7 +5,6 @@ using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
 using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
 using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Tck
@@ -43,7 +42,23 @@ namespace UnityKits.SignalRouter.Tck
             }
 
             var suiteOptions = options ?? new TckOptions();
-            var checks = new List<TckCheckResult> { RunCheck(factory, "registration-runtime-receipts", "registration-identity", harness => CheckRegistrationReceipts(harness)), RunCheck(factory, "effect-exactly-once-completion", "effect-protocol", harness => CheckExactlyOnceCompletion(harness)), RunCheck(factory, "completion-within-declared-frames", "completion-profile", harness => CheckCompletionLatency(harness)), RunCheck(factory, "cooperative-cancellation", "effect-protocol", harness => CheckCooperativeCancellation(harness)), RunCheck(factory, "managed-input-classification", "input-classification", harness => CheckManagedClassification(harness)), RunCheck(factory, "observed-input-classification", "input-classification", harness => CheckObservedClassification(harness)), RunCheck(factory, "gating-blocks-foreign-human-intent", "gating", harness => CheckGating(harness)), RunCheck(factory, "pump-budget-enforced", "pump-contract", harness => CheckAdvanceBudget(harness)), RunCheck(factory, "sync-adoption-logical-bound", "sync-bound", harness => CheckSyncAdoption(harness)), RunCheck(factory, "contamination-trace-on-external-mutation", "contamination", harness => CheckContamination(harness, suiteOptions)), RunCheck(factory, "source-publication-atomicity", "source-publication", harness => CheckSourcePublication(harness)), RunCheck(factory, "predicate-obligation-repeatable", "predicate-obligation", harness => CheckPredicateObligations(harness)), RunCheck(factory, "replay-environment-isolation", "replay-isolation", harness => CheckReplayEnvironmentIsolation(harness, suiteOptions)), RunCheck(factory, "fixture-reset-contract", "fixture-reset", harness => CheckFixtureResetContract(harness, suiteOptions)) };
+            var checks = new List<TckCheckResult>
+            {
+                RunCheck(factory, "registration-runtime-receipts", "registration-identity", harness => CheckRegistrationReceipts(harness)),
+                RunCheck(factory, "effect-exactly-once-completion", "effect-protocol", harness => CheckExactlyOnceCompletion(harness)),
+                RunCheck(factory, "completion-within-declared-frames", "completion-profile", harness => CheckCompletionLatency(harness)),
+                RunCheck(factory, "cooperative-cancellation", "effect-protocol", harness => CheckCooperativeCancellation(harness)),
+                RunCheck(factory, "managed-input-classification", "input-classification", harness => CheckManagedClassification(harness)),
+                RunCheck(factory, "observed-input-classification", "input-classification", harness => CheckObservedClassification(harness)),
+                RunCheck(factory, "gating-blocks-foreign-human-intent", "gating", harness => CheckGating(harness)),
+                RunCheck(factory, "pump-budget-enforced", "pump-contract", harness => CheckAdvanceBudget(harness)),
+                RunCheck(factory, "sync-adoption-logical-bound", "sync-bound", harness => CheckSyncAdoption(harness)),
+                RunCheck(factory, "contamination-trace-on-external-mutation", "contamination", harness => CheckContamination(harness, suiteOptions)),
+                RunCheck(factory, "source-publication-atomicity", "source-publication", harness => CheckSourcePublication(harness)),
+                RunCheck(factory, "predicate-obligation-repeatable", "predicate-obligation", harness => CheckPredicateObligations(harness)),
+                RunCheck(factory, "replay-environment-isolation", "replay-isolation", harness => CheckReplayEnvironmentIsolation(harness, suiteOptions)),
+                RunCheck(factory, "fixture-reset-contract", "fixture-reset", harness => CheckFixtureResetContract(harness, suiteOptions)),
+            };
 
             return new TckReport(Version, ImmutableArray.CreateRange(checks));
         }
@@ -51,15 +66,15 @@ namespace UnityKits.SignalRouter.Tck
         private static void CheckRegistrationReceipts(ITckHarness harness)
         {
             var duplicate = new CollectingRegistrationObserver();
-            harness.Runtime.Registry.Register(new NodeRegistration(harness.VisibleTargetKey, NodeRole.Container, parent: null, ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, ExposurePolicy.Hidden), duplicate);
+            harness.Kernel.Registry.RegisterNode(new NodeRegistration(harness.VisibleTargetKey, NodeRole.Container, parent: null, ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, ExposurePolicy.Hidden), duplicate);
 
             var fresh = new CollectingRegistrationObserver();
-            harness.Runtime.Registry.Register(new NodeRegistration(new AuthorKey("tck-fresh-node"), NodeRole.Container, parent: null, ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, ExposurePolicy.Hidden), fresh);
+            harness.Kernel.Registry.RegisterNode(new NodeRegistration("tck-fresh-node", NodeRole.Container, parent: null, ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, ExposurePolicy.Hidden), fresh);
             harness.DriveFrames(1);
 
             Require(duplicate.Receipt != null, "the duplicate registration must be answered with a receipt");
-            Require(!duplicate.Receipt!.Succeeded, "re-registering an existing AuthorKey must fail in the receipt (semantic-model.md §3.2)");
-            Require(fresh.Receipt != null && fresh.Receipt.Succeeded && fresh.Receipt.Node.HasValue, "a fresh AuthorKey must register and answer its NodeRef");
+            Require(!duplicate.Receipt!.Succeeded, "re-registering an existing author key must fail in the receipt (semantic-model.md §3.2)");
+            Require(fresh.Receipt != null && fresh.Receipt.Succeeded && fresh.Receipt.Node.HasValue, "a fresh author key must register and answer its NodeId");
         }
 
         private static void CheckExactlyOnceCompletion(ITckHarness harness)
@@ -68,12 +83,12 @@ namespace UnityKits.SignalRouter.Tck
             harness.DriveFrames(DeclaredMaxFrames(harness, harness.MutatingCapability));
 
             Require(observer.Accepted.Count == 1 && observer.Rejected.Count == 0, "the submission must be accepted split-phase");
-            var answer = harness.Runtime.Queries.Query(new RequestId("tck-r1"), harness.AgentPrincipal);
+            var answer = harness.Kernel.GetOperation(new OperationId("tck-r1"), harness.AgentPrincipal);
             Require(answer.Equals(QueryAnswer.Terminal(InteractionOutcome.Succeeded)), "the mutating capability must reach Terminal(Succeeded); observed " + answer);
 
             foreach (var kind in TraceKinds(harness))
             {
-                Require(!kind.Contains("CompletionRejected") && !kind.Contains("FenceRejected"), "the kernel rejected an effect-protocol message — the adapter violated " + "exactly-once completion / at-most-one fence per adopted permit " + "(adapter-conformance.md §3); trace: " + kind);
+                Require(!kind.Contains("CompletionRejected") && !kind.Contains("FenceRejected"), "the kernel rejected an effect-protocol message — the adapter violated " + "exactly-once completion / at-most-one fence per accepted operation " + "(adapter-conformance.md §3); trace: " + kind);
             }
         }
 
@@ -92,18 +107,18 @@ namespace UnityKits.SignalRouter.Tck
         {
             Submit(harness, harness.SlowCapability, "tck-cancel");
             harness.DriveFrames(1);
-            harness.Runtime.Control.RequestCancel(new RequestId("tck-cancel"));
+            harness.Kernel.Cancel(new OperationId("tck-cancel"));
             harness.DriveFrames(DeclaredMaxFrames(harness, harness.SlowCapability) + 2);
 
-            var answer = harness.Runtime.Queries.Query(new RequestId("tck-cancel"), harness.AgentPrincipal);
-            Require(answer.Equals(QueryAnswer.Terminal(InteractionOutcome.Cancelled)), "a cooperative cancel of the adopted slow effect must reach Terminal(Cancelled); observed " + answer);
+            var answer = harness.Kernel.GetOperation(new OperationId("tck-cancel"), harness.AgentPrincipal);
+            Require(answer.Equals(QueryAnswer.Terminal(InteractionOutcome.Cancelled)), "a cooperative cancel of the accepted slow effect must reach Terminal(Cancelled); observed " + answer);
         }
 
         private static void CheckManagedClassification(ITckHarness harness)
         {
             RequireDeclaredClass(harness, InputClass.Managed);
             var observer = new CollectingSubmissionObserver();
-            harness.SimulateManagedInput(new RequestId("tck-managed"), observer, asHuman: false);
+            harness.SimulateManagedInput(new OperationId("tck-managed"), observer, asHuman: false);
             harness.DriveFrames(DeclaredMaxFrames(harness, harness.MutatingCapability) + 1);
 
             Require(observer.Accepted.Count == 1 && observer.Rejected.Count == 0, "a Managed input must be captured and normalized into an accepted submission " + "(adapter-conformance.md §6)");
@@ -123,19 +138,19 @@ namespace UnityKits.SignalRouter.Tck
 
         private static void CheckGating(ITckHarness harness)
         {
-            harness.Runtime.Control.AcquireExclusiveControl(harness.AgentDomain);
+            harness.Kernel.AcquireExclusiveControl(harness.AgentDomain);
             harness.DriveFrames(1);
 
             var blocked = new CollectingSubmissionObserver();
-            harness.SimulateManagedInput(new RequestId("tck-human-1"), blocked, asHuman: true);
+            harness.SimulateManagedInput(new OperationId("tck-human-1"), blocked, asHuman: true);
             harness.DriveFrames(1);
             Require(blocked.Rejected.Count == 1 && blocked.Accepted.Count == 0, "under exclusive control, foreign human intent must be rejected at admission " + "(kernel-execution.md §7)");
             Require(HasTrace(harness, "HumanIntentBlocked"), "the blocked human intent must be traced as HumanIntentBlocked");
 
-            harness.Runtime.Control.ReleaseExclusiveControl();
+            harness.Kernel.ReleaseExclusiveControl();
             harness.DriveFrames(1);
             var allowed = new CollectingSubmissionObserver();
-            harness.SimulateManagedInput(new RequestId("tck-human-2"), allowed, asHuman: true);
+            harness.SimulateManagedInput(new OperationId("tck-human-2"), allowed, asHuman: true);
             harness.DriveFrames(DeclaredMaxFrames(harness, harness.MutatingCapability) + 1);
             Require(allowed.Accepted.Count == 1, "after release, the same human intent must be admitted");
         }
@@ -147,7 +162,7 @@ namespace UnityKits.SignalRouter.Tck
                 Require(harness.PublishCount(i) == PublicationAnswer.Accepted, "queueing publications for the budget probe must be accepted");
             }
 
-            var report = harness.Runtime.Advance(new AdvanceBudget(maxTurns: 1, deadline: long.MaxValue, harness.LogicalNow, harness.Descriptor.FramePhases[0]));
+            var report = harness.Kernel.Advance(new AdvanceBudget(maxTurns: 1, deadline: long.MaxValue, harness.LogicalNow, harness.Descriptor.FramePhases[0]));
             Require(report.TurnsExecuted <= 1, "the pump must never exceed MaxTurns (kernel-execution.md §6); executed " + report.TurnsExecuted);
             Require(report.SourcePublicationQueueDepth == 0 || report.WorkRemaining, "the report must tell the truth: queued publications imply WorkRemaining");
         }
@@ -156,9 +171,9 @@ namespace UnityKits.SignalRouter.Tck
         {
             Submit(harness, harness.MutatingCapability, "tck-sync");
             harness.DriveFrames(DeclaredMaxFrames(harness, harness.MutatingCapability));
-            Require(HasTrace(harness, "EffectPermitted"), "the submission must reach effect dispatch (adapter-conformance.md §3)");
-            var answer = harness.Runtime.Queries.Query(new RequestId("tck-sync"), harness.AgentPrincipal);
-            Require(answer.Equals(QueryAnswer.Terminal(InteractionOutcome.Succeeded)), "Execute must return Adopted synchronously and the effect must succeed — " + "a throwing or deferring executor cannot produce this terminal; observed " + answer);
+            Require(HasTrace(harness, "SideEffectDispatched"), "the submission must reach effect dispatch (adapter-conformance.md §3)");
+            var answer = harness.Kernel.GetOperation(new OperationId("tck-sync"), harness.AgentPrincipal);
+            Require(answer.Equals(QueryAnswer.Terminal(InteractionOutcome.Succeeded)), "Execute must return synchronously and the effect must succeed — " + "a throwing or deferring executor cannot produce this terminal; observed " + answer);
         }
 
         private static void CheckContamination(ITckHarness harness, TckOptions options)
@@ -173,15 +188,16 @@ namespace UnityKits.SignalRouter.Tck
             DriveUntilIdle(harness, options);
 
             CloseRecording(harness, recording, options);
-            var reading = Sessions.ArtifactReader.Read(harness.ReadArtifact(recording), ReadLimits());
+            var reading = SessionReader.Read(harness.ReadSession(recording), ReadLimits());
             var contaminated = false;
-            for (var index = 0; index < reading.Cuts.Length; index++)
+            for (var index = 0; index < reading.Checkpoints.Length; index++)
             {
-                if (reading.Cuts[index] is EvidenceCut barrier && barrier.Kind == EvidenceCutKind.ExternalMutationBarrier)
+                if (reading.Checkpoints[index].Kind == CheckpointKind.ExternalMutationBarrier)
                 {
-                    for (var request = 0; request < barrier.ContaminatedRequests.Length; request++)
+                    var barrier = reading.Checkpoints[index];
+                    for (var request = 0; request < barrier.ContaminatedOperations.Length; request++)
                     {
-                        contaminated |= barrier.ContaminatedRequests[request].Equals(new RequestId("tck-window"));
+                        contaminated |= barrier.ContaminatedOperations[request].Equals(new OperationId("tck-window"));
                     }
                 }
             }
@@ -192,7 +208,7 @@ namespace UnityKits.SignalRouter.Tck
         private static void CheckSourcePublication(ITckHarness harness)
         {
             var first = new CollectingWaitObserver();
-            harness.Runtime.Control.ArmWait(harness.CountAtLeastOne, harness.DefinitionOf(harness.CountAtLeastOne), harness.AgentPrincipal, long.MaxValue, first);
+            harness.Kernel.ArmWait(harness.CountAtLeastOne.Id, harness.DefinitionOf(harness.CountAtLeastOne), harness.AgentPrincipal, long.MaxValue, first, harness.CountAtLeastOne.Version);
             harness.DriveFrames(1);
             Require(first.Resolutions.Count == 0, "nothing is published yet — the count>=1 wait must stay armed");
 
@@ -203,7 +219,7 @@ namespace UnityKits.SignalRouter.Tck
             harness.PublishUndeclaredField();
             harness.DriveFrames(1);
             var second = new CollectingWaitObserver();
-            harness.Runtime.Control.ArmWait(harness.CountAtLeastTwo, harness.DefinitionOf(harness.CountAtLeastTwo), harness.AgentPrincipal, long.MaxValue, second);
+            harness.Kernel.ArmWait(harness.CountAtLeastTwo.Id, harness.DefinitionOf(harness.CountAtLeastTwo), harness.AgentPrincipal, long.MaxValue, second, harness.CountAtLeastTwo.Version);
             harness.DriveFrames(1);
             Require(second.Resolutions.Count == 0, "the contract-violating publication must not have swapped any part of the document");
 
@@ -232,15 +248,16 @@ namespace UnityKits.SignalRouter.Tck
             RequireTerminal(harness, "tck-replayed", "the recorded interaction");
             CloseRecording(harness, recording, options);
 
-            var artifact = harness.ReadArtifact(recording);
-            var allowlist = BuildAllowlist(harness, artifact);
-            var scan = ReplayPreScan.Scan(artifact, ReadLimits(), allowlist, new ComparisonVocabulary(), secretResolver: null, new ReplayTrustOptions(ArtifactProvenance.Trusted));
-            Require(scan.Plan != null, "the recorded artifact must pass the trust boundary; refused: " + scan.Refusal?.Code);
-            Require(scan.Plan!.Stop == null, "a clean recording must plan no strict-replay stop");
+            var sessionData = harness.ReadSession(recording);
+            var replayOptions = BuildReplayOptions(harness, sessionData);
+            var replayer = new SessionReplayer(new DeterministicStateCodec());
+            var plan = replayer.Inspect(sessionData, replayOptions);
+            Require(plan.IsExecutable, "the recorded session must pass the trust boundary; refused: " + plan.Refusal?.Code);
+            Require(plan.Stop == null, "a clean recording must plan no strict-replay stop");
 
             var traceBefore = TraceKinds(harness);
-            var report = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary()).Execute(scan.Plan, allowlist, harness.ReplayEnvironments, secretResolver: null, harness.RedactionKey, ReplayMode.StrictSemantic);
-            Require(report.Outcome.Equals(ReplayComparisonOutcome.Equal), "the twin must replay the recording all-Equal (recording-replay.md §6); " + "answered " + report.Outcome + " detail=" + report.DetailCode);
+            var report = replayer.ExecuteAsync(plan, harness.ReplayEnvironments).GetAwaiter().GetResult();
+            Require(report.Status == ReplayStatus.Matched, "the twin must replay the recording Matched (recording-replay.md §6); " + "answered " + report.Status + " kind=" + report.Comparison?.Kind + " reason=" + report.Comparison?.IncomparableReason + " stop=" + report.StopKind + "@" + report.StoppedAt + " refusal=" + report.Refusal?.Code + " detail=" + report.DetailCode);
 
             var traceAfter = TraceKinds(harness);
             var untouched = traceAfter.Count == traceBefore.Count;
@@ -249,91 +266,101 @@ namespace UnityKits.SignalRouter.Tck
                 untouched = string.Equals(traceAfter[index], traceBefore[index], StringComparison.Ordinal);
             }
 
-            Require(untouched, "replay isolation: the twin shares no state with the live runtime — " + "the live trace must not move (recording-replay.md §6)");
+            Require(untouched, "replay isolation: the twin shares no state with the live kernel — " + "the live trace must not move (recording-replay.md §6)");
         }
 
         private static void CheckFixtureResetContract(ITckHarness harness, TckOptions options)
         {
             var recording = OpenRecording(harness, options);
             CloseRecording(harness, recording, options);
-            var reading = ArtifactReader.Read(harness.ReadArtifact(recording), ReadLimits());
-            EvidenceCut? opened = null;
-            for (var index = 0; index < reading.Cuts.Length; index++)
+            var reading = SessionReader.Read(harness.ReadSession(recording), ReadLimits());
+            EvidenceCheckpoint? opened = null;
+            for (var index = 0; index < reading.Checkpoints.Length; index++)
             {
-                opened ??= reading.Cuts[index] is EvidenceCut openedCandidate && openedCandidate.Kind == EvidenceCutKind.RecordingOpened ? openedCandidate : null;
+                opened ??= reading.Checkpoints[index].Kind == CheckpointKind.RecordingOpened ? reading.Checkpoints[index] : null;
             }
 
             Require(opened != null, "the closed recording must carry its E1");
 
-            using (var first = harness.ReplayEnvironments.Create(opened!, NoOpEvidenceCoordinator.Instance))
+            using (var first = harness.ReplayEnvironments.Create(opened!, NullSessionRecorder.Instance))
             {
                 RequireRecordedBase(harness, first, opened!, "the first twin");
                 DirtyTwin(harness, first, opened!);
             }
 
-            using (var second = harness.ReplayEnvironments.Create(opened!, NoOpEvidenceCoordinator.Instance))
+            using (var second = harness.ReplayEnvironments.Create(opened!, NullSessionRecorder.Instance))
             {
                 RequireRecordedBase(harness, second, opened!, "a fresh twin created after a dirtied one");
             }
         }
 
-        private static void RequireRecordedBase(ITckHarness harness, IReplayEnvironment environment, EvidenceCut opened, string whichTwin)
+        private static void RequireRecordedBase(ITckHarness harness, IReplayEnvironment environment, EvidenceCheckpoint opened, string whichTwin)
         {
-            Require(environment.Runtime.RecordObservation.TryMaterializeView(harness.RecordingProfile.RecordView, harness.RecordingProfile.Scope, null, out var baseView, out _), "the twin's record view must materialize");
-            Require(baseView!.Snapshot.ContentId.Equals(opened.BaseSnapshot), "the fixture must reproduce the recorded base ContentId, reset after " + "reset (verification.md §5.3); " + whichTwin);
+            Require(environment.Kernel.Recording.TryCaptureView(harness.RecordingProfile.RecordViewId, harness.RecordingProfile.RecordViewVersion, harness.RecordingProfile.Scope, null, out var baseView, out _), "the twin's record view must materialize");
+            Require(baseView!.Snapshot.ContentDigest.Equals(opened.BaseSnapshotDigest), "the fixture must reproduce the recorded base ContentDigest, reset after " + "reset (verification.md §5.3); " + whichTwin);
         }
 
-        private static void DirtyTwin(ITckHarness harness, IReplayEnvironment environment, EvidenceCut opened)
+        private static void DirtyTwin(ITckHarness harness, IReplayEnvironment environment, EvidenceCheckpoint opened)
         {
-            SubmitTo(environment.Runtime, harness, harness.MutatingCapability, "tck-fixture-dirty");
+            SubmitTo(environment.Kernel, harness, harness.MutatingCapability, "tck-fixture-dirty");
             for (var i = 0; i < DeclaredMaxFrames(harness, harness.MutatingCapability) + 2; i++)
             {
                 environment.Advance();
             }
 
-            Require(environment.Runtime.Queries.Query(new RequestId("tck-fixture-dirty"), harness.AgentPrincipal).Equals(QueryAnswer.Terminal(InteractionOutcome.Succeeded)), "the mutating capability must complete inside the twin");
-            Require(environment.Runtime.RecordObservation.TryMaterializeView(harness.RecordingProfile.RecordView, harness.RecordingProfile.Scope, null, out var dirtied, out _), "the dirtied twin's record view must materialize");
-            Require(!dirtied!.Snapshot.ContentId.Equals(opened.BaseSnapshot), "the mutating capability must move the twin off the recorded base — " + "otherwise reset cannot be distinguished from reuse; the recording " + "profile's view must cover the declared mutating capability's effect");
+            Require(environment.Kernel.GetOperation(new OperationId("tck-fixture-dirty"), harness.AgentPrincipal).Equals(QueryAnswer.Terminal(InteractionOutcome.Succeeded)), "the mutating capability must complete inside the twin");
+            Require(environment.Kernel.Recording.TryCaptureView(harness.RecordingProfile.RecordViewId, harness.RecordingProfile.RecordViewVersion, harness.RecordingProfile.Scope, null, out var dirtied, out _), "the dirtied twin's record view must materialize");
+            Require(!dirtied!.Snapshot.ContentDigest.Equals(opened.BaseSnapshotDigest), "the mutating capability must move the twin off the recorded base — " + "otherwise reset cannot be distinguished from reuse; the recording " + "profile's view must cover the declared mutating capability's effect");
         }
 
         private static OperationId OpenRecording(ITckHarness harness, TckOptions options)
         {
             var observer = new CollectingRecordingObserver();
             var profile = harness.RecordingProfile;
-            var recording = harness.Runtime.Recording.OpenRecording(new RecordingOpenRequest(profile.Reference, profile.RecordView, profile.Scope, profile.RedactionPolicy, ImmutableArray.CreateRange(new[] { harness.CountAtLeastOne, harness.CountAtLeastTwo })), observer);
+            var recording = harness.Kernel.Recording.Start(new RecordingOpenRequest(profile.ProfileId, profile.RecordViewId, profile.Scope, profile.RedactionPolicyId, ImmutableArray.CreateRange(new[] { harness.CountAtLeastOne, harness.CountAtLeastTwo }), profile.Version, profile.RecordViewVersion), observer);
             DriveUntilIdle(harness, options);
-            Require(observer.Opened, "the harness runtime must be recording-capable (ITckHarness contract); " + "refused: " + observer.RefusalCode);
+            Require(observer.Opened, "the harness kernel must be recording-capable (ITckHarness contract); " + "refused: " + observer.RefusalCode);
             return recording;
         }
 
         private static void CloseRecording(ITckHarness harness, OperationId recording, TckOptions options)
         {
             var observer = new CollectingRecordingObserver();
-            harness.Runtime.Recording.CloseRecording(recording, observer);
+            harness.Kernel.Recording.Stop(recording, observer);
             DriveUntilIdle(harness, options);
             Require(observer.Closed, "the recording must close; failed: " + observer.RefusalCode);
         }
 
-        private static ReplayAllowlist BuildAllowlist(ITckHarness harness, byte[] artifact)
+        private static ReplayOptions BuildReplayOptions(ITckHarness harness, byte[] sessionData)
         {
-            var reading = ArtifactReader.Read(artifact, ReadLimits());
-            EvidenceCut? opened = null;
-            for (var index = 0; index < reading.Cuts.Length; index++)
+            var reading = SessionReader.Read(sessionData, ReadLimits());
+            EvidenceCheckpoint? opened = null;
+            for (var index = 0; index < reading.Checkpoints.Length; index++)
             {
-                opened ??= reading.Cuts[index] is EvidenceCut openedCandidate && openedCandidate.Kind == EvidenceCutKind.RecordingOpened ? openedCandidate : null;
+                opened ??= reading.Checkpoints[index].Kind == CheckpointKind.RecordingOpened ? reading.Checkpoints[index] : null;
             }
 
-            Require(opened != null, "the artifact must carry its E1");
+            Require(opened != null, "the session must carry its E1");
             var predicates = new PredicateAllowlistEntry[opened!.RecordedPredicates.Length];
             for (var index = 0; index < opened.RecordedPredicates.Length; index++)
             {
                 predicates[index] = new PredicateAllowlistEntry(opened.RecordedPredicates[index], harness.DefinitionOf(opened.RecordedPredicates[index]));
             }
 
-            return new ReplayAllowlist(opened.CompletionBindings, opened.StateSourceContracts, ImmutableArray.CreateRange(predicates), harness.RecordingProfile);
+            return new ReplayOptions
+            {
+                ComparisonProfile = harness.RecordingProfile,
+                AllowedCompletionBindings = opened.CompletionBindings,
+                AllowedStateSources = opened.StateSourceContracts,
+                AllowedPredicates = predicates,
+                ReadLimits = ReadLimits(),
+                RedactionKey = harness.RedactionKey,
+                Provenance = SessionProvenance.Trusted,
+                Mode = ReplayMode.StrictSemantic,
+            };
         }
 
-        private static ArtifactReadLimits ReadLimits() => new ArtifactReadLimits(maxArtifactBytes: 8L * 1024 * 1024, maxRecordCount: 4096, maxRecordBytes: 1024 * 1024, maxBlobBytes: 1024 * 1024, maxStringLength: 64 * 1024);
+        private static SessionReadLimits ReadLimits() => new SessionReadLimits(maxSessionBytes: 8L * 1024 * 1024, maxRecordCount: 4096, maxRecordBytes: 1024 * 1024, maxBlobBytes: 1024 * 1024, maxStringLength: 64 * 1024);
 
         private sealed class CollectingRecordingObserver : IRecordingObserver
         {
@@ -347,7 +374,7 @@ namespace UnityKits.SignalRouter.Tck
 
             public void OnOpenRefused(OperationId recording, string reasonCode) => RefusalCode = reasonCode;
 
-            public void OnClosed(OperationId recording, RecordingCloseReason reason) => Closed = reason.IsFulld;
+            public void OnClosed(OperationId recording, RecordingCloseReason reason) => Closed = reason.IsCompleted;
 
             public void OnFailed(OperationId recording, string reasonCode) => RefusalCode = reasonCode;
         }
@@ -409,19 +436,19 @@ namespace UnityKits.SignalRouter.Tck
 
         private static string Describe(Exception exception) => exception.GetType().Name + ": " + exception.Message;
 
-        private static CollectingSubmissionObserver Submit(ITckHarness harness, CapabilityRef capability, string requestId)
+        private static CollectingSubmissionObserver Submit(ITckHarness harness, CapabilityId capability, string operationId)
         {
-            return SubmitTo(harness.Runtime, harness, capability, requestId);
+            return SubmitTo(harness.Kernel, harness, capability, operationId);
         }
 
-        private static CollectingSubmissionObserver SubmitTo(KernelRuntime runtime, ITckHarness harness, CapabilityRef capability, string requestId)
+        private static CollectingSubmissionObserver SubmitTo(SignalRouterKernel kernel, ITckHarness harness, CapabilityId capability, string operationId)
         {
             var observer = new CollectingSubmissionObserver();
-            runtime.Ingress.Submit(new IntentSubmission(new RequestId(requestId), capability, TargetReference.ForKey(harness.VisibleTargetKey), InvocationPayload.Empty, new IdentityEnvelope(harness.AgentPrincipal, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()), observer));
+            kernel.Submit(new InvocationRequest(capability, TargetReference.ForKey(harness.VisibleTargetKey), InvocationPayload.Empty, new InvocationContext(harness.AgentPrincipal, InvocationContext.DefaultOrigin, Provenance.Automation, Causality.Root()), new OperationId(operationId), observer));
             return observer;
         }
 
-        private static int DeclaredMaxFrames(ITckHarness harness, CapabilityRef capability)
+        private static int DeclaredMaxFrames(ITckHarness harness, CapabilityId capability)
         {
             CapabilityProfileSupport? row = null;
             foreach (var support in harness.Descriptor.Capabilities)
@@ -439,7 +466,7 @@ namespace UnityKits.SignalRouter.Tck
             {
                 foreach (var latency in harness.Descriptor.CompletionLatencies)
                 {
-                    if (latency.Profile.Equals(profile) && latency.MaxFrames > maxFrames)
+                    if (string.Equals(latency.Profile, profile, StringComparison.Ordinal) && latency.MaxFrames > maxFrames)
                     {
                         maxFrames = latency.MaxFrames;
                     }
@@ -450,9 +477,9 @@ namespace UnityKits.SignalRouter.Tck
             return maxFrames;
         }
 
-        private static void RequireTerminal(ITckHarness harness, string requestId, string boundDescription)
+        private static void RequireTerminal(ITckHarness harness, string operationId, string boundDescription)
         {
-            var answer = harness.Runtime.Queries.Query(new RequestId(requestId), harness.AgentPrincipal);
+            var answer = harness.Kernel.GetOperation(new OperationId(operationId), harness.AgentPrincipal);
             Require(answer.Equals(QueryAnswer.Terminal(InteractionOutcome.Succeeded)), "a Succeeded terminal with the bound profile's evidence must arrive within " + boundDescription + " (adapter-conformance.md §4); observed " + answer);
         }
 
@@ -474,7 +501,7 @@ namespace UnityKits.SignalRouter.Tck
             for (var i = 0; i < options.QuiescenceFrameBound; i++)
             {
                 harness.DriveFrames(1);
-                var report = harness.Runtime.Advance(new AdvanceBudget(maxTurns: 1, deadline: long.MaxValue, harness.LogicalNow, harness.Descriptor.FramePhases[0]));
+                var report = harness.Kernel.Advance(new AdvanceBudget(maxTurns: 1, deadline: long.MaxValue, harness.LogicalNow, harness.Descriptor.FramePhases[0]));
                 if (!report.WorkRemaining && !report.AwaitingAdapterCompletion)
                 {
                     return;
@@ -487,7 +514,7 @@ namespace UnityKits.SignalRouter.Tck
         private static ImmutableArray<PredicateEvaluationOutcome> EvaluateBatch(ITckHarness harness)
         {
             var observer = new CollectingAssertionObserver();
-            harness.Runtime.Control.EvaluateAssertions(new AssertionBatch(ImmutableArray.CreateRange(new[] { new PredicateAssertion(harness.CountAtLeastOne, harness.DefinitionOf(harness.CountAtLeastOne)), new PredicateAssertion(harness.CountAtLeastTwo, harness.DefinitionOf(harness.CountAtLeastTwo)) }), harness.AgentPrincipal, observer));
+            harness.Kernel.EvaluateAssertions(new AssertionBatch(ImmutableArray.CreateRange(new[] { new PredicateAssertion(harness.CountAtLeastOne, harness.DefinitionOf(harness.CountAtLeastOne)), new PredicateAssertion(harness.CountAtLeastTwo, harness.DefinitionOf(harness.CountAtLeastTwo)) }), harness.AgentPrincipal, observer));
             harness.DriveFrames(1);
             Require(observer.Results.HasValue && observer.Results.Value.Length == 2, "the assertion batch must answer every predicate in order");
             var outcomes = new List<PredicateEvaluationOutcome>(2);
@@ -502,7 +529,7 @@ namespace UnityKits.SignalRouter.Tck
         private static List<string> TraceKinds(ITckHarness harness)
         {
             var kinds = new List<string>();
-            foreach (var semanticEvent in harness.Runtime.Trace.Snapshot())
+            foreach (var semanticEvent in harness.Kernel.Diagnostics.Trace.Snapshot())
             {
                 kinds.Add(semanticEvent.Kind.Value + (semanticEvent.DetailCode == null ? "" : ":" + semanticEvent.DetailCode));
             }
@@ -539,13 +566,13 @@ namespace UnityKits.SignalRouter.Tck
 
         private sealed class CollectingSubmissionObserver : ISubmissionObserver
         {
-            internal List<RequestId> Accepted { get; } = new List<RequestId>();
+            internal List<OperationId> Accepted { get; } = new List<OperationId>();
 
             internal List<OutcomeReason> Rejected { get; } = new List<OutcomeReason>();
 
-            public void OnAccepted(RequestId request) => Accepted.Add(request);
+            public void OnAccepted(OperationId operationId) => Accepted.Add(operationId);
 
-            public void OnRejected(RequestId request, OutcomeReason reason) => Rejected.Add(reason);
+            public void OnRejected(OperationId operationId, OutcomeReason reason) => Rejected.Add(reason);
         }
 
         private sealed class CollectingRegistrationObserver : IRegistrationObserver

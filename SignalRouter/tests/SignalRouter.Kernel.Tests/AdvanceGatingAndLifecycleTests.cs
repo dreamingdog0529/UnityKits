@@ -2,16 +2,12 @@ using System.Linq;
 using NUnit.Framework;
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Tests;
 
 public sealed class AdvanceGatingAndLifecycleTests
 {
-    private static CompletionEvidence Applied() => new(KernelFixture._applied, CompletionEvidenceKind.Applied, default);
+    private static CompletionEvidence Applied() => new(KernelFixture.AppliedProfile, CompletionEvidenceKind.Applied);
 
     [Test]
     public void MaxTurnsIsHonoredAndTheReportIsTruthful()
@@ -38,7 +34,7 @@ public sealed class AdvanceGatingAndLifecycleTests
         fixture.Submit("r1");
 
         fixture.Clock._value = 500;
-        var report = fixture.Runtime.Advance(new AdvanceBudget(64, deadline: 500, new LogicalTime(fixture.LogicalNow), FramePhase.Update));
+        var report = fixture.Kernel.Advance(new AdvanceBudget(64, deadline: 500, new LogicalTime(fixture.LogicalNow), FramePhase.Update));
         Assert.That(report.TurnsExecuted, Is.Zero, "the deadline had already passed");
         Assert.That(report.WorkRemaining, Is.True);
     }
@@ -67,7 +63,7 @@ public sealed class AdvanceGatingAndLifecycleTests
     public void GatingRefusesForeignMutationsVisiblyAndNeverBlocksQueries()
     {
         var fixture = new KernelFixture();
-        fixture.Runtime.Control.AcquireExclusiveControl(KernelFixture._agentDomain);
+        fixture.Kernel.AcquireExclusiveControl(KernelFixture.AgentDomain);
         fixture.Advance();
 
         var human = fixture.Submit("h1", principal: KernelFixture._human, provenance: Provenance.HumanDirected);
@@ -80,7 +76,7 @@ public sealed class AdvanceGatingAndLifecycleTests
         Assert.That(owner.Accepted, Has.Count.EqualTo(1));
         Assert.That(fixture.Query("a1").Kind, Is.EqualTo(QueryAnswerKind.Pending));
 
-        fixture.Runtime.Control.ReleaseExclusiveControl();
+        fixture.Kernel.ReleaseExclusiveControl();
         fixture.Advance();
         fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
         fixture.AdvanceUntilIdle();
@@ -112,7 +108,7 @@ public sealed class AdvanceGatingAndLifecycleTests
         fixture.Advance(maxTurns: 1);
 
         Assert.That(fixture.Query("r1", KernelFixture._agent).Kind, Is.EqualTo(QueryAnswerKind.Pending));
-        Assert.That(fixture.Query("r1", KernelFixture._human).Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown), "an unauthorized RequestId answers exactly as an unknown id");
+        Assert.That(fixture.Query("r1", KernelFixture._human).Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown), "an unauthorized OperationId answers exactly as an unknown id");
     }
 
     [Test]
@@ -159,7 +155,7 @@ public sealed class AdvanceGatingAndLifecycleTests
             fixture.Advance();
         }
 
-        Assert.That(fixture.Runtime.Trace.TotalDropped, Is.GreaterThan(0));
+        Assert.That(fixture.Kernel.Diagnostics.Trace.TotalDropped, Is.GreaterThan(0));
         Assert.That(fixture.TraceKinds(), Has.Some.StartsWith("TraceGap"));
     }
 
@@ -169,12 +165,12 @@ public sealed class AdvanceGatingAndLifecycleTests
         var fixture = new KernelFixture();
         fixture.Submit("r1");
         var waitObserver = new RecordingWaitObserver();
-        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeoutAtLogicalTime: 1000, waitObserver);
+        fixture.Kernel.ArmWait(KernelFixture._labelExists.Id, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeoutAtLogicalTime: 1000, waitObserver);
         fixture.AdvanceUntilIdle();
-        var oldPermit = fixture.Executor.Requests.Single().Permit;
+        var oldOperation = fixture.Executor.Requests.Single().OperationId;
         var staleSink = fixture.Executor.Sink; // 切り離されたアダプターが、古い参照を持ち続けているケースです
 
-        fixture.Runtime.Control.TearDownIncarnation();
+        fixture.Kernel.TearDown();
         fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown));
@@ -182,9 +178,9 @@ public sealed class AdvanceGatingAndLifecycleTests
 
         var late = fixture.Submit("r2");
         fixture.Advance();
-        Assert.That(late.Rejected.Single().Reason, Is.EqualTo(OutcomeReason.IncarnationMismatch));
+        Assert.That(late.Rejected.Single().Reason, Is.EqualTo(OutcomeReason.InstanceMismatch));
 
-        staleSink.ReportCompletion(new SideEffectCompletion(oldPermit, SideEffectResolution.Succeeded(Applied())));
+        staleSink.ReportCompletion(new SideEffectCompletion(oldOperation, SideEffectResolution.Succeeded(Applied())));
         fixture.Advance();
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.OutcomeUnknown));
     }

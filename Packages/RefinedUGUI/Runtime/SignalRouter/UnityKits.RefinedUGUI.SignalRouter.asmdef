@@ -11,11 +11,11 @@
     "overrideReferences": true,
     "precompiledReferences": [
         "R3.dll",
-        "UnityKits.SignalRouter.Core.dll"
+        "UnityKits.SignalRouter.dll"
     ],
     "references": [
         "UnityKits.RefinedUGUI",
-        "UnityKits.SignalRouter.Adapter.Unity"
+        "UnityKits.SignalRouter.Unity"
     ],
     "rootNamespace": "UnityKits.RefinedUGUI.SignalRouter",
     "versionDefines": [

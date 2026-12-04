@@ -1,10 +1,5 @@
 using System;
-using UnityKits.SignalRouter;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Recording;
-using UnityKits.SignalRouter.Sessions.Replay;
+using System.Collections.Generic;
 
 namespace UnityKits.SignalRouter.Sessions.Comparison
 {
@@ -30,7 +25,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
 
     public static class ProfileResolver
     {
-        public static ProfileResolution Resolve(ReplayComparisonProfile recorded, ReplayComparisonProfile supported, ComparisonVocabulary vocabulary)
+        public static ProfileResolution Resolve(ReplayComparisonProfile recorded, ReplayComparisonProfile supported, IEnumerable<IProfileMigration>? migrations = null)
         {
             if (recorded == null)
             {
@@ -42,17 +37,12 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
                 throw new ArgumentNullException(nameof(supported));
             }
 
-            if (vocabulary == null)
-            {
-                throw new ArgumentNullException(nameof(vocabulary));
-            }
-
-            if (!recorded.Reference.Id.Equals(supported.Reference.Id))
+            if (!string.Equals(recorded.ProfileId, supported.ProfileId, StringComparison.Ordinal))
             {
                 return ProfileResolution.Incomparable(OutcomeReason.UnsupportedProfileVersion);
             }
 
-            if (recorded.Reference.Version.Equals(supported.Reference.Version))
+            if (string.Equals(recorded.Version, supported.Version, StringComparison.Ordinal))
             {
                 return ProfileResolution.Resolved(recorded);
             }
@@ -60,7 +50,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             var declared = false;
             for (var index = 0; index < supported.ProjectableFromVersions.Length; index++)
             {
-                if (supported.ProjectableFromVersions[index].Equals(recorded.Reference.Version))
+                if (string.Equals(supported.ProjectableFromVersions[index], recorded.Version, StringComparison.Ordinal))
                 {
                     declared = true;
                     break;
@@ -72,13 +62,26 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
                 return ProfileResolution.Incomparable(OutcomeReason.UnsupportedProfileVersion);
             }
 
-            if (!vocabulary.TryGetMigration(recorded.Reference, out var migration))
+            IProfileMigration? migration = null;
+            if (migrations != null)
+            {
+                foreach (var candidate in migrations)
+                {
+                    if (string.Equals(candidate.SourceProfileId, recorded.ProfileId, StringComparison.Ordinal) && string.Equals(candidate.SourceVersion, recorded.Version, StringComparison.Ordinal))
+                    {
+                        migration = candidate;
+                        break;
+                    }
+                }
+            }
+
+            if (migration == null)
             {
                 return ProfileResolution.Incomparable(OutcomeReason.MissingMigration);
             }
 
             var projected = migration.Project(recorded);
-            if (projected == null || !projected.Reference.Equals(supported.Reference))
+            if (projected == null || !string.Equals(projected.ProfileId, supported.ProfileId, StringComparison.Ordinal) || !string.Equals(projected.Version, supported.Version, StringComparison.Ordinal))
             {
                 return ProfileResolution.Incomparable(OutcomeReason.MissingMigration);
             }

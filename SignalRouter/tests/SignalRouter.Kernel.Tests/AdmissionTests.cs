@@ -1,12 +1,9 @@
+using System;
 using System.Collections.Immutable;
 using System.Linq;
 using NUnit.Framework;
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Tests;
 
@@ -20,7 +17,7 @@ public sealed class AdmissionTests
         Assert.That(observer.Accepted, Is.Empty, "acceptance happens at adoption, not enqueue");
 
         fixture.Advance(maxTurns: 1);
-        Assert.That(observer.Accepted, Is.EqualTo(new[] { new RequestId("r1") }));
+        Assert.That(observer.Accepted, Is.EqualTo(new[] { new OperationId("r1") }));
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.Pending));
     }
 
@@ -82,10 +79,10 @@ public sealed class AdmissionTests
 
         fixture.Submit("r1");
         fixture.AdvanceUntilIdle();
-        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture.AppliedProfile, CompletionEvidenceKind.Applied)));
         fixture.AdvanceUntilIdle();
-        var admittedEvent = fixture.Runtime.Trace.Snapshot().Single(e => e.Kind == EventKind.Admitted);
-        Assert.That(admittedEvent.Order, Is.EqualTo(new LogicalOrder(1)));
+        var admittedEvent = fixture.Kernel.Diagnostics.Trace.Snapshot().Single(e => e.Kind == EventKind.Admitted);
+        Assert.That(admittedEvent.LogicalOrder, Is.EqualTo(1L));
     }
 
     [Test]

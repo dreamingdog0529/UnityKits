@@ -11,7 +11,7 @@ public sealed class ReplayComparisonProfileTests
     private static readonly string[] _source2 = new[] { "value" };
     private static readonly string[] _source = new[] { "label" };
 
-    private static ReplayComparisonProfile Profile(ImmutableArray<ComparedNodeRule>? nodeRules = null, ImmutableArray<ItemKeyRule>? itemKeyRules = null, ImmutableArray<CollectionRule>? collectionRules = null, ImmutableArray<ExtensionPolicy>? extensions = null, ImmutableArray<ContractVersion>? projectable = null) => new(TestData.ComparisonProfile, TestData.RecordView, "root", new RedactionPolicyId("default-redaction"), ReplayComparisonProfile.MatchByAuthorKey, nodeRules ?? ImmutableArray<ComparedNodeRule>.Empty, ImmutableArray<ComparedSourceRule>.Empty, itemKeyRules ?? ImmutableArray<ItemKeyRule>.Empty, collectionRules ?? ImmutableArray<CollectionRule>.Empty, ImmutableArray<NormalizationRule>.Empty, requireCompleteForScope: true, extensions ?? ImmutableArray<ExtensionPolicy>.Empty, projectable ?? ImmutableArray<ContractVersion>.Empty);
+    private static ReplayComparisonProfile Profile(ImmutableArray<ComparedNodeRule>? nodeRules = null, ImmutableArray<ItemKeyRule>? itemKeyRules = null, ImmutableArray<CollectionRule>? collectionRules = null, ImmutableArray<ExtensionPolicy>? extensions = null, ImmutableArray<string>? projectable = null) => new(TestData.ComparisonProfileId, TestData.ComparisonProfileVersion, TestData.RecordViewId, TestData.RecordViewVersion, "root", "default-redaction", ReplayComparisonProfile.MatchByAuthorKey, nodeRules ?? ImmutableArray<ComparedNodeRule>.Empty, ImmutableArray<ComparedSourceRule>.Empty, itemKeyRules ?? ImmutableArray<ItemKeyRule>.Empty, collectionRules ?? ImmutableArray<CollectionRule>.Empty, ImmutableArray<NormalizationRule>.Empty, requireCompleteForScope: true, extensions ?? ImmutableArray<ExtensionPolicy>.Empty, projectable ?? ImmutableArray<string>.Empty);
 
     [Test]
     public void AMinimalProfileIsDefaultStrict()
@@ -45,14 +45,14 @@ public sealed class ReplayComparisonProfileTests
     [Test]
     public void ProjectableVersionsMustBeStrictlyOlderAscendingUnique()
     {
-        AssertEx.Throws<ArgumentException>(() => Profile(projectable: ImmutableArray.CreateRange(new[] { new ContractVersion(1, 0) })));
-        AssertEx.Throws<ArgumentException>(() => Profile(projectable: ImmutableArray.CreateRange(new[] { new ContractVersion(2, 0) })));
+        AssertEx.Throws<ArgumentException>(() => Profile(projectable: ImmutableArray.Create("1.0")));
+        AssertEx.Throws<ArgumentException>(() => Profile(projectable: ImmutableArray.Create("2.0")));
     }
 
     [Test]
     public void ComponentValidationFailsFast()
     {
-        AssertEx.Throws<ArgumentException>(() => _ = new ReplayComparisonProfile(default, TestData.RecordView, "root", new RedactionPolicyId("default-redaction"), ReplayComparisonProfile.MatchByAuthorKey, ImmutableArray<ComparedNodeRule>.Empty, ImmutableArray<ComparedSourceRule>.Empty, ImmutableArray<ItemKeyRule>.Empty, ImmutableArray<CollectionRule>.Empty, ImmutableArray<NormalizationRule>.Empty, true, ImmutableArray<ExtensionPolicy>.Empty, ImmutableArray<ContractVersion>.Empty));
+        AssertEx.Throws<ArgumentException>(() => _ = new ReplayComparisonProfile("", TestData.ComparisonProfileVersion, TestData.RecordViewId, TestData.RecordViewVersion, "root", "default-redaction", ReplayComparisonProfile.MatchByAuthorKey, ImmutableArray<ComparedNodeRule>.Empty, ImmutableArray<ComparedSourceRule>.Empty, ImmutableArray<ItemKeyRule>.Empty, ImmutableArray<CollectionRule>.Empty, ImmutableArray<NormalizationRule>.Empty, true, ImmutableArray<ExtensionPolicy>.Empty, ImmutableArray<string>.Empty));
         AssertEx.Throws<ArgumentOutOfRangeException>(() => _ = new CollectionRule("nodes/list/items", (CollectionComparison)7));
         Assert.That(NormalizationRule.Identity, Is.EqualTo("Identity"));
     }

@@ -93,7 +93,7 @@ fixture registers every list in **reverse canonical order** (nodes `[b, a]`,
 sources `[s2, s1]`, coverage `[sources/s2, nodes/b]`) so the vector pins the
 `string.CompareOrdinal` normalization, not the input order. Node `a`: role `r`,
 no parent, empty. Node `b`: role `r`, parent `a`, attribute `x`=Boolean true,
-capability `Cap@2.3` unavailable, visibleChildCount 1. Source `s1`
+capability `Cap@1.0` unavailable, visibleChildCount 1. Source `s1`
 (`s1@1.0`): field `m`=Null. Source `s2` (`s2@1.0`): omission `Stale`, redacted
 name `z`. Coverage: `nodes/b`→`Virtualized`, `sources/s2`→`Stale`.
 
@@ -107,7 +107,7 @@ name `z`. Coverage: `nodes/b`→`Virtualized`, `sources/s2`→`Stale`.
 | `01 61 01 72 00 00 00 00` | node `a`: role `r`, no parent, 0 attrs, 0 caps, child 0 |
 | `01 62 01 72 01 01 61` | node `b`: role `r`, parent present `a` |
 | `01 01 78 00 03 01` | 1 attribute: `x`, not redacted, Boolean true |
-| `01 03 43 61 70 02 03 00` | 1 capability: `Cap@2.3`, available false |
+| `01 03 43 61 70 01 00 00` | 1 capability: `Cap@1.0`, available false |
 | `01` | visibleChildCount 1 |
 | `02` | source count 2 |
 | `02 73 31 02 73 31 01 00` | source `s1`, contract `s1@1.0` |
@@ -122,7 +122,7 @@ name `z`. Coverage: `nodes/b`→`Virtualized`, `sources/s2`→`Stale`.
 Payload (120 bytes):
 
 ```text
-535243530101760100016404726F6F74020161017200000000016201720101610101780003010103436170020300010202733102733101000001016D0500027332027332010001055374616C650001017A0002076E6F6465732F620B5669727475616C697A65640A736F75726365732F7332055374616C65
+535243530101760100016404726F6F74020161017200000000016201720101610101780003010103436170010000010202733102733101000001016D0500027332027332010001055374616C650001017A0002076E6F6465732F620B5669727475616C697A65640A736F75726365732F7332055374616C65
 ```
 
 ## Vector 4 — UTF-16 ordinal order vs UTF-8 byte order
@@ -190,6 +190,6 @@ Recorded output:
 
 - Vector 1 (20 bytes): `a11521e8718da761ff84ca6ef5b9e8877e74f754733373cc8648a83aa878306b`
 - Vector 2 (170 bytes): `77ca21927ef0f1ddf361a9ceddc08e6aadf2a65ea82cd964a7d032280488455a`
-- Vector 3 (120 bytes): `c6e70db8360244147ea525b6934077b0e67a0437ba3e6a1b436a23ca19fa4216`
+- Vector 3 (120 bytes): `bd94de8cc15c9e8b777463776b67ece1348425366caf5e25b5aafb9aa5a2ea83`
 - Vector 4 (41 bytes): `821c9b7fb64aba35f87b61e84852ea7e1ed55d4913071d1f85b54fc94031171d`
 - Vector 5 (293 bytes): `0a9ab9d1d1efedcf44c38dd332fede13e1d3c45a426c11fa0bb6aa070ad25069`

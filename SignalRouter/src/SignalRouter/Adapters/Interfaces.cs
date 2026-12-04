@@ -1,7 +1,6 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter.Adapters
 {
@@ -9,27 +8,27 @@ namespace UnityKits.SignalRouter.Adapters
 
     public interface INodeSource
     {
-        void Attach(IBootstrapRegistry bootstrap, INodeRegistry registry);
+        void Attach(IRegistry registry);
 
         void Detach();
     }
 
-    public interface IIngressSource
+    public interface IInvocationSource
     {
-        void Attach(IIngressSink sink);
+        void Attach(SignalRouterKernel kernel);
 
         void Detach();
     }
 
-    public interface IExternalSideEffectExecutor
+    public interface ISideEffectExecutor
     {
         void Attach(ISideEffectCompletionSink sink);
 
         void Detach();
 
-        SideEffectAdoption Execute(SideEffectRequest request);
+        SideEffectResolution Execute(SideEffectRequest request);
 
-        void RequestCancel(SideEffectPermitToken permit);
+        void RequestCancel(OperationId operationId);
     }
 
     public interface IAdvanceHost
@@ -39,33 +38,22 @@ namespace UnityKits.SignalRouter.Adapters
         void Detach();
     }
 
-    public interface IBootstrapRegistry
-    {
-        NodeRef RegisterNode(NodeRegistration registration);
-
-        void RegisterCapability(CapabilityDescriptor descriptor);
-
-        void RegisterStateSource(StateSourceRegistration registration);
-
-        void RegisterViewContract(ViewContractDescriptor descriptor);
-    }
-
     public sealed class RegistrationReceipt
     {
-        private RegistrationReceipt(bool succeeded, NodeRef? node, string? failureCode)
+        private RegistrationReceipt(bool succeeded, NodeId? node, string? failureCode)
         {
             Succeeded = succeeded;
             Node = node;
             FailureCode = failureCode;
         }
 
-        public static RegistrationReceipt Success(NodeRef? node) => new RegistrationReceipt(true, node, null);
+        public static RegistrationReceipt Success(NodeId? node) => new RegistrationReceipt(true, node, null);
 
         public static RegistrationReceipt Failure(string failureCode) => new RegistrationReceipt(false, null, ContractGrammar.ValidateCode(failureCode, nameof(failureCode)));
 
         public bool Succeeded { get; }
 
-        public NodeRef? Node { get; }
+        public NodeId? Node { get; }
 
         public string? FailureCode { get; }
     }
@@ -75,35 +63,15 @@ namespace UnityKits.SignalRouter.Adapters
         void OnCompleted(RegistrationReceipt receipt);
     }
 
-    public interface INodeRegistry
-    {
-        void Register(NodeRegistration registration, IRegistrationObserver? observer);
-
-        void Unregister(NodeRef node, IRegistrationObserver? observer);
-
-        void UpdateAttributes(NodeRef node, ImmutableArray<NodeAttribute> updates, IRegistrationObserver? observer);
-
-        void SetCapabilityAvailability(NodeRef node, CapabilityRef capability, bool available, IRegistrationObserver? observer);
-    }
-
-    public interface IIngressSink
-    {
-        void Submit(IntentSubmission submission);
-
-        void ReportObservedExternal(ObservedExternalReport report);
-
-        PublicationAnswer PublishSourceDocument(SourcePublication publication);
-    }
-
     public interface ISideEffectCompletionSink
     {
-        void ReportFenceReached(SideEffectPermitToken permit);
+        void ReportFenceReached(OperationId operationId);
 
         void ReportCompletion(SideEffectCompletion completion);
     }
 
     public interface IAdvanceable
     {
-        AdvanceReport Advance(AdvanceBudget budget);
+        AdvanceReport Advance(AdvanceBudget budget = default);
     }
 }

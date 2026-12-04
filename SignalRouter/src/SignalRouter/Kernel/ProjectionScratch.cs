@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
@@ -12,11 +11,11 @@ namespace UnityKits.SignalRouter
         internal readonly List<NodeRecord> _included = new List<NodeRecord>();
         internal readonly HashSet<string> _includedKeys = new HashSet<string>(StringComparer.Ordinal);
         internal readonly Dictionary<string, int> _childCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-        internal readonly List<MaterializedNode> _nodes = new List<MaterializedNode>();
-        internal readonly List<MaterializedAttribute> _attributes = new List<MaterializedAttribute>();
-        internal readonly List<MaterializedCapability> _capabilities = new List<MaterializedCapability>();
+        internal readonly List<ObservedNode> _nodes = new List<ObservedNode>();
+        internal readonly List<ObservedAttribute> _attributes = new List<ObservedAttribute>();
+        internal readonly List<ObservedCapability> _capabilities = new List<ObservedCapability>();
         internal readonly List<StateSourceRegistration> _sourceCandidates = new List<StateSourceRegistration>();
-        internal readonly List<MaterializedSource> _sources = new List<MaterializedSource>();
+        internal readonly List<ObservedSource> _sources = new List<ObservedSource>();
         internal readonly List<NamedField> _fields = new List<NamedField>();
         internal readonly List<string> _redactedNames = new List<string>();
 
@@ -28,7 +27,7 @@ namespace UnityKits.SignalRouter
         {
             if (_inUse)
             {
-                throw new KernelFaultException("Nested materialization: the projection scratch has a single user.");
+                throw new KernelFaultException("Nested observation: the projection scratch has a single user.");
             }
 
             _inUse = true;

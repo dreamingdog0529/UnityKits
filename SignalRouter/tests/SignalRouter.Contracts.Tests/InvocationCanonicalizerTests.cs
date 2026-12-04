@@ -22,30 +22,30 @@ public sealed class InvocationCanonicalizerTests
         var first = Canonicalize(Payload(new NamedField("value", FieldValue.Of("x")), new NamedField("times", FieldValue.Of(2L))));
         var second = Canonicalize(Payload(new NamedField("times", FieldValue.Of(2L)), new NamedField("value", FieldValue.Of("x"))));
 
-        Assert.That(second.Fingerprint, Is.EqualTo(first.Fingerprint));
-        Assert.That(second.Arguments, Is.EqualTo(first.Arguments));
+        Assert.That(second.SemanticDigest, Is.EqualTo(first.SemanticDigest));
+        Assert.That(second.ArgumentDigest, Is.EqualTo(first.ArgumentDigest));
     }
 
     [Test]
-    public void PayloadDifferencesChangeTheFingerprint()
+    public void PayloadDifferencesChangeTheSemanticDigest()
     {
         var baseline = Canonicalize(Payload(new NamedField("value", FieldValue.Of("x"))));
         var differentValue = Canonicalize(Payload(new NamedField("value", FieldValue.Of("y"))));
         var extraField = Canonicalize(Payload(new NamedField("value", FieldValue.Of("x")), new NamedField("times", FieldValue.Of(1L))));
 
-        Assert.That(differentValue.Fingerprint, Is.Not.EqualTo(baseline.Fingerprint));
-        Assert.That(extraField.Fingerprint, Is.Not.EqualTo(baseline.Fingerprint));
+        Assert.That(differentValue.SemanticDigest, Is.Not.EqualTo(baseline.SemanticDigest));
+        Assert.That(extraField.SemanticDigest, Is.Not.EqualTo(baseline.SemanticDigest));
     }
 
     [Test]
-    public void TargetAndContractParticipateInTheFingerprint()
+    public void TargetAndContractParticipateInTheSemanticDigest()
     {
         var payload = Payload(new NamedField("value", FieldValue.Of("x")));
         var baseline = Canonicalize(payload);
         var otherTarget = InvocationCanonicalizer.Canonicalize(TestData.Capability, TestData.KeyedTarget("other"), payload, _schema, _keyA);
 
-        Assert.That(otherTarget.Fingerprint, Is.Not.EqualTo(baseline.Fingerprint));
-        Assert.That(otherTarget.Arguments, Is.EqualTo(baseline.Arguments), "the argument digest covers arguments only");
+        Assert.That(otherTarget.SemanticDigest, Is.Not.EqualTo(baseline.SemanticDigest));
+        Assert.That(otherTarget.ArgumentDigest, Is.EqualTo(baseline.ArgumentDigest), "the argument digest covers arguments only");
     }
 
     [Test]
@@ -55,8 +55,8 @@ public sealed class InvocationCanonicalizerTests
 
         var underKeyA = Canonicalize(payload, _keyA);
         var underKeyB = Canonicalize(payload, _keyB);
-        Assert.That(underKeyB.Arguments, Is.Not.EqualTo(underKeyA.Arguments));
-        Assert.That(Canonicalize(payload, _keyA).Arguments, Is.EqualTo(underKeyA.Arguments));
+        Assert.That(underKeyB.ArgumentDigest, Is.Not.EqualTo(underKeyA.ArgumentDigest));
+        Assert.That(Canonicalize(payload, _keyA).ArgumentDigest, Is.EqualTo(underKeyA.ArgumentDigest));
 
         AssertEx.Throws<ArgumentException>(() => InvocationCanonicalizer.Canonicalize(TestData.Capability, TestData.KeyedTarget("save"), payload, _schema, Array.Empty<byte>()));
     }
@@ -75,8 +75,8 @@ public sealed class InvocationCanonicalizerTests
         var forged = Canonicalize(Payload(new NamedField("value", FieldValue.Of("x\u001etimes\u001fi\u001f2"))));
         var genuine = Canonicalize(Payload(new NamedField("value", FieldValue.Of("x")), new NamedField("times", FieldValue.Of(2L))));
 
-        Assert.That(forged.Fingerprint, Is.Not.EqualTo(genuine.Fingerprint));
-        Assert.That(forged.Arguments, Is.Not.EqualTo(genuine.Arguments));
+        Assert.That(forged.SemanticDigest, Is.Not.EqualTo(genuine.SemanticDigest));
+        Assert.That(forged.ArgumentDigest, Is.Not.EqualTo(genuine.ArgumentDigest));
     }
 
     [Test]

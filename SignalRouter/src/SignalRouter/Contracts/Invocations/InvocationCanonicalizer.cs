@@ -4,32 +4,31 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
     public sealed class CanonicalInvocation
     {
-        public CanonicalInvocation(SemanticFingerprint fingerprint, ArgumentDigest arguments)
+        public CanonicalInvocation(Digest semanticDigest, Digest argumentDigest)
         {
-            if (fingerprint.IsDefault)
+            if (semanticDigest.IsDefault)
             {
-                throw new ArgumentException("Fingerprint must be non-default.", nameof(fingerprint));
+                throw new ArgumentException("Semantic digest must be non-default.", nameof(semanticDigest));
             }
 
-            if (arguments.IsDefault)
+            if (argumentDigest.IsDefault)
             {
-                throw new ArgumentException("Argument digest must be non-default.", nameof(arguments));
+                throw new ArgumentException("Argument digest must be non-default.", nameof(argumentDigest));
             }
 
-            Fingerprint = fingerprint;
-            Arguments = arguments;
+            SemanticDigest = semanticDigest;
+            ArgumentDigest = argumentDigest;
         }
 
-        public SemanticFingerprint Fingerprint { get; }
+        public Digest SemanticDigest { get; }
 
-        public ArgumentDigest Arguments { get; }
+        public Digest ArgumentDigest { get; }
     }
 
     public static class InvocationCanonicalizer
@@ -37,12 +36,14 @@ namespace UnityKits.SignalRouter
         private const char FieldSeparator = '\u001f';
         private const char RecordSeparator = '\u001e';
 
-        public static CanonicalInvocation Canonicalize(CapabilityRef contract, ResolvedTarget target, InvocationPayload payload, ArgumentSchema schema, byte[] redactionKey)
+        public static CanonicalInvocation Canonicalize(CapabilityId capability, ResolvedTarget target, InvocationPayload payload, ArgumentSchema schema, byte[] redactionKey, string version = ContractGrammar.DefaultVersion)
         {
-            if (contract.IsDefault)
+            if (capability.IsDefault)
             {
-                throw new ArgumentException("Contract must be non-default.", nameof(contract));
+                throw new ArgumentException("Capability must be non-default.", nameof(capability));
             }
+
+            var validatedVersion = ContractGrammar.ValidateVersion(version, nameof(version));
 
             if (target.IsDefault)
             {
@@ -67,38 +68,39 @@ namespace UnityKits.SignalRouter
             ValidatePayload(payload, schema);
 
             var argumentsSection = BuildArgumentsSection(payload, schema, redactionKey);
-            var argumentDigest = new ArgumentDigest(Sha256Hex(argumentsSection));
+            var argumentDigest = Sha256Digest(argumentsSection);
 
             var builder = new StringBuilder();
             builder.Append("capability").Append(FieldSeparator);
-            AppendFramed(builder, contract.Id.Value);
-            builder.Append(FieldSeparator).Append(contract.Version.Major.ToString(CultureInfo.InvariantCulture)).Append('.').Append(contract.Version.Minor.ToString(CultureInfo.InvariantCulture)).Append(RecordSeparator);
+            AppendFramed(builder, capability.Value);
+            builder.Append(FieldSeparator).Append(validatedVersion).Append(RecordSeparator);
             builder.Append("target").Append(FieldSeparator);
             if (target.HasAuthorKey)
             {
                 builder.Append("key").Append(FieldSeparator);
-                AppendFramed(builder, target.AuthorKey!.Value.Value);
+                AppendFramed(builder, target.AuthorKey!);
             }
             else
             {
                 builder.Append("node").Append(FieldSeparator);
-                AppendFramed(builder, target.Node.Incarnation.Value);
-                builder.Append('/').Append(target.Node.Value.ToString(CultureInfo.InvariantCulture));
+                AppendFramed(builder, target.Node.Value);
             }
 
             builder.Append(RecordSeparator);
-            builder.Append("arguments").Append(FieldSeparator).Append(argumentDigest.Value);
+            builder.Append("arguments").Append(FieldSeparator).Append(argumentDigest.ToHex());
 
-            var fingerprint = new SemanticFingerprint(Sha256Hex(builder.ToString()));
-            return new CanonicalInvocation(fingerprint, argumentDigest);
+            var semanticDigest = Sha256Digest(builder.ToString());
+            return new CanonicalInvocation(semanticDigest, argumentDigest);
         }
 
-        public static RecordedArguments Project(CapabilityRef contract, InvocationPayload payload, ArgumentSchema schema, byte[] redactionKey)
+        public static RecordedArguments Project(CapabilityId capability, InvocationPayload payload, ArgumentSchema schema, byte[] redactionKey, string version = ContractGrammar.DefaultVersion)
         {
-            if (contract.IsDefault)
+            if (capability.IsDefault)
             {
-                throw new ArgumentException("Contract must be non-default.", nameof(contract));
+                throw new ArgumentException("Capability must be non-default.", nameof(capability));
             }
+
+            var validatedVersion = ContractGrammar.ValidateVersion(version, nameof(version));
 
             if (payload == null)
             {
@@ -126,9 +128,9 @@ namespace UnityKits.SignalRouter
                 schema.TryGetField(name, out var declared);
                 if (declared.Sensitivity == Sensitivity.Sensitive && value.Kind != FieldValueKind.Null)
                 {
-                    var contractId = contract.Id.Value;
-                    var reference = new SecretReference(contractId.Length.ToString(CultureInfo.InvariantCulture) + ":" + contractId + "@" + contract.Version.Major.ToString(CultureInfo.InvariantCulture) + "." + contract.Version.Minor.ToString(CultureInfo.InvariantCulture) + "/" + name.Length.ToString(CultureInfo.InvariantCulture) + ":" + name);
-                    fields[index] = RecordedArgument.OfSecret(name, reference, new ArgumentDigest(HmacHex(redactionKey, CanonicalRendering(value))));
+                    var capabilityId = capability.Value;
+                    var reference = new SecretReference(capabilityId.Length.ToString(CultureInfo.InvariantCulture) + ":" + capabilityId + "@" + validatedVersion + "/" + name.Length.ToString(CultureInfo.InvariantCulture) + ":" + name);
+                    fields[index] = RecordedArgument.OfSecret(name, reference, HmacDigest(redactionKey, CanonicalRendering(value)));
                 }
                 else
                 {
@@ -139,7 +141,7 @@ namespace UnityKits.SignalRouter
             return new RecordedArguments(ImmutableArray.CreateRange(fields));
         }
 
-        public static ArgumentDigest DigestOf(RecordedArguments recorded)
+        public static Digest DigestOf(RecordedArguments recorded)
         {
             if (recorded == null)
             {
@@ -152,7 +154,7 @@ namespace UnityKits.SignalRouter
                 var field = recorded.Fields[index];
                 if (field.IsSecret)
                 {
-                    AppendSensitiveContribution(builder, field.Name, field.SecretValueDigest.Value);
+                    AppendSensitiveContribution(builder, field.Name, field.SecretValueDigest.ToHex());
                 }
                 else
                 {
@@ -160,10 +162,10 @@ namespace UnityKits.SignalRouter
                 }
             }
 
-            return new ArgumentDigest(Sha256Hex(builder.ToString()));
+            return Sha256Digest(builder.ToString());
         }
 
-        public static ArgumentDigest SensitiveValueDigest(byte[] redactionKey, FieldValue value)
+        public static Digest SensitiveValueDigest(byte[] redactionKey, FieldValue value)
         {
             if (redactionKey == null)
             {
@@ -175,7 +177,7 @@ namespace UnityKits.SignalRouter
                 throw new ArgumentException("A sensitive digest requires a non-default value.", nameof(value));
             }
 
-            return new ArgumentDigest(HmacHex(redactionKey, CanonicalRendering(value)));
+            return HmacDigest(redactionKey, CanonicalRendering(value));
         }
 
         // フィールド1つ分の正規の寄与はここだけが出す。射影とライブのダイジェストの通り道が離れてずれないため
@@ -259,7 +261,7 @@ namespace UnityKits.SignalRouter
                 schema.TryGetField(name, out var declared);
                 if (declared.Sensitivity == Sensitivity.Sensitive && value.Kind != FieldValueKind.Null)
                 {
-                    AppendSensitiveContribution(builder, name, HmacHex(redactionKey, CanonicalRendering(value)));
+                    AppendSensitiveContribution(builder, name, HmacDigest(redactionKey, CanonicalRendering(value)).ToHex());
                 }
                 else
                 {
@@ -292,33 +294,16 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        private static string Sha256Hex(string material)
+        private static Digest Sha256Digest(string material)
         {
-            using (var sha = SHA256.Create())
-            {
-                return ToHex(sha.ComputeHash(Encoding.UTF8.GetBytes(material)));
-            }
+            using var sha = SHA256.Create();
+            return Digest.From(sha.ComputeHash(Encoding.UTF8.GetBytes(material)));
         }
 
-        private static string HmacHex(byte[] key, string material)
+        private static Digest HmacDigest(byte[] key, string material)
         {
-            using (var hmac = new HMACSHA256(key))
-            {
-                return ToHex(hmac.ComputeHash(Encoding.UTF8.GetBytes(material)));
-            }
-        }
-
-        private static string ToHex(byte[] bytes)
-        {
-            const string hex = "0123456789abcdef";
-            var characters = new char[bytes.Length * 2];
-            for (var i = 0; i < bytes.Length; i++)
-            {
-                characters[i * 2] = hex[bytes[i] >> 4];
-                characters[(i * 2) + 1] = hex[bytes[i] & 0x0F];
-            }
-
-            return new string(characters);
+            using var hmac = new HMACSHA256(key);
+            return Digest.From(hmac.ComputeHash(Encoding.UTF8.GetBytes(material)));
         }
     }
 }

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
@@ -12,7 +11,7 @@ namespace UnityKits.SignalRouter
 
         public NodeRole(string value)
         {
-            this._value = ContractGrammar.ValidateCode(value, nameof(value));
+            _value = ContractGrammar.ValidateCode(value, nameof(value));
         }
 
         public static NodeRole Button => new NodeRole("button");
@@ -44,7 +43,7 @@ namespace UnityKits.SignalRouter
 
     public readonly struct NodeAttribute : IEquatable<NodeAttribute>
     {
-        public NodeAttribute(string name, FieldValue value, Sensitivity sensitivity)
+        public NodeAttribute(string name, FieldValue value, Sensitivity sensitivity = Sensitivity.Standard)
         {
             Name = ContractGrammar.ValidateIdentifier(name, nameof(name));
             if (value.IsDefault)
@@ -79,18 +78,18 @@ namespace UnityKits.SignalRouter
 
     public readonly struct CapabilityDeclaration : IEquatable<CapabilityDeclaration>
     {
-        public CapabilityDeclaration(CapabilityRef capability, bool initiallyAvailable)
+        public CapabilityDeclaration(CapabilityId capability, bool initiallyAvailable = true)
         {
             if (capability.IsDefault)
             {
-                throw new ArgumentException("Declaration requires a non-default capability reference.", nameof(capability));
+                throw new ArgumentException("Declaration requires a non-default capability.", nameof(capability));
             }
 
             Capability = capability;
             InitiallyAvailable = initiallyAvailable;
         }
 
-        public CapabilityRef Capability { get; }
+        public CapabilityId Capability { get; }
 
         public bool InitiallyAvailable { get; }
 
@@ -105,13 +104,95 @@ namespace UnityKits.SignalRouter
         public static bool operator !=(CapabilityDeclaration left, CapabilityDeclaration right) => !left.Equals(right);
     }
 
+    public sealed class NodeDescriptor
+    {
+        public NodeDescriptor(NodeId id, IEnumerable<CapabilityId> capabilities, NodeRole? role = null, NodeId? parent = null, IEnumerable<NodeAttribute>? attributes = null, ExposurePolicy? exposure = null)
+        {
+            if (id.IsDefault)
+            {
+                throw new ArgumentException("NodeDescriptor requires a non-default NodeId.", nameof(id));
+            }
+
+            if (capabilities == null)
+            {
+                throw new ArgumentNullException(nameof(capabilities));
+            }
+
+            if (parent.HasValue && parent.Value.IsDefault)
+            {
+                throw new ArgumentException("A present parent NodeId must be non-default.", nameof(parent));
+            }
+
+            var declarations = ImmutableArray.CreateBuilder<CapabilityDeclaration>();
+            var seen = new HashSet<CapabilityId>();
+            foreach (var capability in capabilities)
+            {
+                if (capability.IsDefault)
+                {
+                    throw new ArgumentException("Capabilities must be non-default.", nameof(capabilities));
+                }
+
+                if (!seen.Add(capability))
+                {
+                    throw new ArgumentException("Capabilities must be unique per node.", nameof(capabilities));
+                }
+
+                declarations.Add(new CapabilityDeclaration(capability, initiallyAvailable: true));
+            }
+
+            var attrBuilder = ImmutableArray.CreateBuilder<NodeAttribute>();
+            if (attributes != null)
+            {
+                var seenAttributes = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var attribute in attributes)
+                {
+                    if (!seenAttributes.Add(attribute.Name))
+                    {
+                        throw new ArgumentException("Attribute names must be unique.", nameof(attributes));
+                    }
+
+                    attrBuilder.Add(attribute);
+                }
+            }
+
+            Id = id;
+            Role = role ?? NodeRole.Button;
+            if (Role.IsDefault)
+            {
+                throw new ArgumentException("Role must be non-default.", nameof(role));
+            }
+
+            Parent = parent;
+            Attributes = attrBuilder.ToImmutable();
+            Capabilities = declarations.ToImmutable();
+            Exposure = exposure ?? ExposurePolicy.Default;
+        }
+
+        public NodeId Id { get; }
+
+        public NodeRole Role { get; }
+
+        public NodeId? Parent { get; }
+
+        public ImmutableArray<NodeAttribute> Attributes { get; }
+
+        public ImmutableArray<CapabilityDeclaration> Capabilities { get; }
+
+        public ExposurePolicy Exposure { get; }
+
+        internal NodeRegistration ToRegistration() => new NodeRegistration(Id.Value, Role, Parent?.Value, Attributes, Capabilities, Exposure, explicitNodeId: Id);
+    }
+
     public sealed class NodeRegistration
     {
-        public NodeRegistration(AuthorKey? authorKey, NodeRole role, AuthorKey? parent, ImmutableArray<NodeAttribute> attributes, ImmutableArray<CapabilityDeclaration> capabilities, ExposurePolicy exposure)
+        public NodeRegistration(string? authorKey, NodeRole role, string? parent, ImmutableArray<NodeAttribute> attributes, ImmutableArray<CapabilityDeclaration> capabilities, ExposurePolicy? exposure = null)
+            : this(authorKey, role, parent, attributes, capabilities, exposure, explicitNodeId: null) { }
+
+        internal NodeRegistration(string? authorKey, NodeRole role, string? parent, ImmutableArray<NodeAttribute> attributes, ImmutableArray<CapabilityDeclaration> capabilities, ExposurePolicy? exposure, NodeId? explicitNodeId)
         {
-            if (authorKey.HasValue && authorKey.Value.IsDefault)
+            if (authorKey != null)
             {
-                throw new ArgumentException("A present AuthorKey must be non-default.", nameof(authorKey));
+                ContractGrammar.ValidateIdentifier(authorKey, nameof(authorKey));
             }
 
             if (role.IsDefault)
@@ -119,9 +200,9 @@ namespace UnityKits.SignalRouter
                 throw new ArgumentException("Registration requires a non-default role.", nameof(role));
             }
 
-            if (parent.HasValue && parent.Value.IsDefault)
+            if (parent != null)
             {
-                throw new ArgumentException("A present parent key must be non-default.", nameof(parent));
+                ContractGrammar.ValidateIdentifier(parent, nameof(parent));
             }
 
             var attributeNames = new HashSet<string>(StringComparer.Ordinal);
@@ -133,10 +214,10 @@ namespace UnityKits.SignalRouter
                 }
             }
 
-            var capabilityRefs = new HashSet<CapabilityRef>();
+            var capabilityIds = new HashSet<CapabilityId>();
             foreach (var capability in capabilities)
             {
-                if (!capabilityRefs.Add(capability.Capability))
+                if (!capabilityIds.Add(capability.Capability))
                 {
                     throw new ArgumentException("Capabilities must be unique per node.", nameof(capabilities));
                 }
@@ -147,19 +228,22 @@ namespace UnityKits.SignalRouter
             Parent = parent;
             Attributes = attributes;
             Capabilities = capabilities;
-            Exposure = exposure ?? throw new ArgumentNullException(nameof(exposure));
+            Exposure = exposure ?? ExposurePolicy.Default;
+            ExplicitNodeId = explicitNodeId;
         }
 
-        public AuthorKey? AuthorKey { get; }
+        public string? AuthorKey { get; }
 
         public NodeRole Role { get; }
 
-        public AuthorKey? Parent { get; }
+        public string? Parent { get; }
 
         public ImmutableArray<NodeAttribute> Attributes { get; }
 
         public ImmutableArray<CapabilityDeclaration> Capabilities { get; }
 
         public ExposurePolicy Exposure { get; }
+
+        internal NodeId? ExplicitNodeId { get; }
     }
 }

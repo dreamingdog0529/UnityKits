@@ -1,6 +1,5 @@
 using System;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
+using System.Globalization;
 
 namespace UnityKits.SignalRouter
 {
@@ -9,6 +8,41 @@ namespace UnityKits.SignalRouter
         public const int MaxIdentifierLength = 1024;
 
         public const int MaxCodeLength = 128;
+
+        public const string DefaultVersion = "1.0";
+
+        public static bool IsValidIdentifier(string? value)
+        {
+            if (string.IsNullOrEmpty(value) || value!.Length > MaxIdentifierLength)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < value.Length; i++)
+            {
+                var c = value[i];
+                if (char.IsControl(c))
+                {
+                    return false;
+                }
+
+                if (char.IsHighSurrogate(c))
+                {
+                    if (i + 1 >= value.Length || !char.IsLowSurrogate(value[i + 1]))
+                    {
+                        return false;
+                    }
+
+                    i++;
+                }
+                else if (char.IsLowSurrogate(c))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
 
         public static string ValidateIdentifier(string value, string parameterName)
         {
@@ -93,6 +127,72 @@ namespace UnityKits.SignalRouter
             }
 
             return value;
+        }
+
+        public static string ValidateVersion(string value, string parameterName)
+        {
+            if (value == null)
+            {
+                throw new ArgumentNullException(parameterName);
+            }
+
+            if (!TryParseVersion(value, out var major, out var minor))
+            {
+                throw new ArgumentException("Version must have the form '<major>.<minor>' with non-negative integers.", parameterName);
+            }
+
+            return FormatVersion(major, minor);
+        }
+
+        public static bool TryParseVersion(string? value, out int major, out int minor)
+        {
+            major = 0;
+            minor = 0;
+            if (string.IsNullOrEmpty(value))
+            {
+                return false;
+            }
+
+            var dot = value!.IndexOf('.');
+            if (dot <= 0 || dot == value.Length - 1 || value.IndexOf('.', dot + 1) >= 0)
+            {
+                return false;
+            }
+
+            var left = value.Substring(0, dot);
+            var right = value.Substring(dot + 1);
+            if (!int.TryParse(left, NumberStyles.None, CultureInfo.InvariantCulture, out major) || !int.TryParse(right, NumberStyles.None, CultureInfo.InvariantCulture, out minor))
+            {
+                return false;
+            }
+
+            return major >= 0 && minor >= 0;
+        }
+
+        public static string FormatVersion(int major, int minor)
+        {
+            if (major < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(major), "Major version must be non-negative.");
+            }
+
+            if (minor < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(minor), "Minor version must be non-negative.");
+            }
+
+            return major.ToString(CultureInfo.InvariantCulture) + "." + minor.ToString(CultureInfo.InvariantCulture);
+        }
+
+        public static int CompareVersions(string left, string right)
+        {
+            if (TryParseVersion(left, out var leftMajor, out var leftMinor) && TryParseVersion(right, out var rightMajor, out var rightMinor))
+            {
+                var majorComparison = leftMajor.CompareTo(rightMajor);
+                return majorComparison != 0 ? majorComparison : leftMinor.CompareTo(rightMinor);
+            }
+
+            return string.CompareOrdinal(left, right);
         }
 
         internal static bool SequenceEquals<T>(System.Collections.Immutable.ImmutableArray<T> left, System.Collections.Immutable.ImmutableArray<T> right)

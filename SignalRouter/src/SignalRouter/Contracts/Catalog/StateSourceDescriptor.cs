@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
@@ -15,7 +14,7 @@ namespace UnityKits.SignalRouter
 
     public readonly struct SourceFieldSchema : IEquatable<SourceFieldSchema>
     {
-        public SourceFieldSchema(string name, FieldType type, Sensitivity sensitivity)
+        public SourceFieldSchema(string name, FieldType type, Sensitivity sensitivity = Sensitivity.Standard)
         {
             Name = ContractGrammar.ValidateIdentifier(name, nameof(name));
             Type = type;
@@ -45,12 +44,10 @@ namespace UnityKits.SignalRouter
 
     public sealed class StateSourceContractDescriptor
     {
-        public StateSourceContractDescriptor(StateSourceContractRef contract, ImmutableArray<SourceFieldSchema> fields, bool agentVisible, bool recordVisible, int maxDocumentBytes)
+        public StateSourceContractDescriptor(string contractId, ImmutableArray<SourceFieldSchema> fields, bool agentVisible = true, bool recordVisible = true, int maxDocumentBytes = 65536, string contractVersion = ContractGrammar.DefaultVersion)
         {
-            if (contract.IsDefault)
-            {
-                throw new ArgumentException("Descriptor requires a non-default contract reference.", nameof(contract));
-            }
+            ContractId = ContractGrammar.ValidateIdentifier(contractId, nameof(contractId));
+            ContractVersion = ContractGrammar.ValidateVersion(contractVersion, nameof(contractVersion));
 
             if (maxDocumentBytes < 1)
             {
@@ -66,14 +63,15 @@ namespace UnityKits.SignalRouter
                 }
             }
 
-            Contract = contract;
             Fields = fields;
             AgentVisible = agentVisible;
             RecordVisible = recordVisible;
             MaxDocumentBytes = maxDocumentBytes;
         }
 
-        public StateSourceContractRef Contract { get; }
+        public string ContractId { get; }
+
+        public string ContractVersion { get; }
 
         public ImmutableArray<SourceFieldSchema> Fields { get; }
 
@@ -86,12 +84,9 @@ namespace UnityKits.SignalRouter
 
     public sealed class StateSourceRegistration
     {
-        public StateSourceRegistration(StateSourceKey key, StateSourceContractDescriptor descriptor, StateSourceClass sourceClass, ISampledSourceReader? sampledReader = null, long? freshnessBoundLogicalTime = null)
+        public StateSourceRegistration(string key, StateSourceContractDescriptor descriptor, StateSourceClass sourceClass = StateSourceClass.RevisionBound, ISampledSourceReader? sampledReader = null, long? freshnessBoundLogicalTime = null)
         {
-            if (key.IsDefault)
-            {
-                throw new ArgumentException("Registration requires a non-default key.", nameof(key));
-            }
+            Key = ContractGrammar.ValidateIdentifier(key, nameof(key));
 
             if (sourceClass == StateSourceClass.Sampled)
             {
@@ -113,14 +108,13 @@ namespace UnityKits.SignalRouter
                 }
             }
 
-            Key = key;
             Descriptor = descriptor ?? throw new ArgumentNullException(nameof(descriptor));
             SourceClass = sourceClass;
             SampledReader = sampledReader;
             FreshnessBoundLogicalTime = freshnessBoundLogicalTime;
         }
 
-        public StateSourceKey Key { get; }
+        public string Key { get; }
 
         public StateSourceContractDescriptor Descriptor { get; }
 

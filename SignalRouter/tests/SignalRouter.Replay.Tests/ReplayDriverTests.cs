@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
@@ -17,22 +19,16 @@ public sealed class ReplayDriverTests
     {
         private long _logicalNow = 1;
 
-        internal TwinEnvironment(KernelRuntime runtime)
+        internal TwinEnvironment(SignalRouterKernel kernel)
         {
-            Runtime = runtime;
+            Kernel = kernel;
         }
 
-        public KernelRuntime Runtime { get; }
+        public SignalRouterKernel Kernel { get; }
 
-        public bool Advance()
-        {
-            return Runtime.Advance(new AdvanceBudget(1, long.MaxValue, new LogicalTime(_logicalNow++), FramePhase.Update)).WorkRemaining;
-        }
+        public bool Advance() => Kernel.Advance(new AdvanceBudget(1, long.MaxValue, new LogicalTime(_logicalNow++), FramePhase.Update)).WorkRemaining;
 
-        public void AdvanceAdmissionOnly()
-        {
-            Advance();
-        }
+        public void AdvanceAdmissionOnly() => Advance();
 
         public void Dispose() { }
     }
@@ -44,16 +40,16 @@ public sealed class ReplayDriverTests
 
         internal TwinFactory(long? publishCount, bool sensitiveArgument = false)
         {
-            this._publishCount = publishCount;
-            this._sensitiveArgument = sensitiveArgument;
+            _publishCount = publishCount;
+            _sensitiveArgument = sensitiveArgument;
         }
 
-        public IReplayEnvironment Create(EvidenceCut opened, IEvidenceCoordinator evidence)
+        public IReplayEnvironment Create(EvidenceCheckpoint opened, ISessionRecorder recorder)
         {
-            var runtime = ReplayArtifactWorld.BuildRuntime(evidence, _sensitiveArgument, "twin-incarnation-1");
-            var executor = new ReplayArtifactWorld.AutoCompletingExecutor { Runtime = runtime, PublishCountOnEffect = _publishCount };
-            runtime.Start(executor);
-            return new TwinEnvironment(runtime);
+            var kernel = ReplayArtifactWorld.BuildKernel(recorder, _sensitiveArgument, "twin-incarnation-1");
+            var executor = new ReplayArtifactWorld.AutoCompletingExecutor { Kernel = kernel, PublishCountOnEffect = _publishCount };
+            kernel.Start(executor);
+            return new TwinEnvironment(kernel);
         }
     }
 
@@ -63,33 +59,28 @@ public sealed class ReplayDriverTests
 
         internal FixedSecretResolver(string value)
         {
-            this._value = value;
+            _value = value;
         }
 
         public bool CanResolve(SecretReference reference) => true;
 
-        public bool TryResolve(SecretReference reference, ArgumentDigest expectedDigest, out FieldValue resolved)
+        public bool TryResolve(SecretReference reference, Digest expectedDigest, out FieldValue resolved)
         {
             resolved = FieldValue.Of(_value);
             return true;
         }
     }
 
-    private static ReplayAllowlist AllowlistFor(byte[] artifact)
+    private static SessionReplayer CreateReplayer() => new(new DeterministicStateCodec());
+
+    private static ReplayPlan Plan(byte[] session, ReplayMode mode = ReplayMode.StrictSemantic, ISecretReferenceResolver? secretResolver = null)
     {
-        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
-        var opened = (EvidenceCut)reading.Cuts[0];
-        return new ReplayAllowlist(opened.CompletionBindings, opened.StateSourceContracts, ImmutableArray.CreateRange(new[] { new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, ReplayArtifactWorld.CountIsFiveDefinition()) }), ReplayArtifactWorld.Profile());
+        var plan = CreateReplayer().Inspect(session, ReplayArtifactWorld.OptionsFor(session, secretResolver: secretResolver, mode: mode));
+        Assert.That(plan.IsExecutable, Is.True, plan.Refusal?.Code ?? plan.Incomparability?.ToString());
+        return plan;
     }
 
-    private static ReplayPlan Plan(byte[] artifact)
-    {
-        var result = ReplayPreScan.Scan(artifact, ReplayArtifactWorld._limits, AllowlistFor(artifact), new ComparisonVocabulary(), secretResolver: null, new ReplayTrustOptions(ArtifactProvenance.Trusted));
-        Assert.That(result.Plan, Is.Not.Null, result.Refusal?.Code);
-        return result.Plan!;
-    }
-
-    private static byte[] RichArtifact()
+    private static (ReplayArtifactWorld World, byte[] Bytes) RichSession()
     {
         var world = new ReplayArtifactWorld(autoPublishCount: 5);
         world.Open();
@@ -98,40 +89,55 @@ public sealed class ReplayDriverTests
         world.EvaluateAssertion();
         world.SubmitAuto("r-2");
         world.Close();
-        return world.Artifact();
+        return (world, world.SessionBytes());
     }
 
     [Test]
-    public void ARecordedSessionReplaysIntoTheTwinAllEqual()
+    public async Task ARecordedSessionReplaysIntoTheTwinAllEqual()
     {
-        var artifact = RichArtifact();
-        var plan = Plan(artifact);
+        var (_, session) = RichSession();
+        var plan = Plan(session);
         Assert.That(plan.Stop, Is.Null, "a clean recording plans no stop");
 
-        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
-        var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
+        var replayer = CreateReplayer();
+        var report = await replayer.ExecuteAsync(plan, new TwinFactory(publishCount: 5));
 
-        Assert.That(report.Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), report.DetailCode + ": " + Render(report.Diff));
-        Assert.That(report.StoppedAt, Is.Null, "the whole artifact compared Equal");
+        Assert.That(report.Status, Is.EqualTo(ReplayStatus.Matched), report.DetailCode + ": " + Render(report.Diff));
+        Assert.That(report.Comparison!.Kind, Is.EqualTo(ComparisonOutcomeKind.Equal));
+        Assert.That(report.StoppedAt, Is.Null, "the whole session compared Equal");
     }
 
     [Test]
-    public void AnInjectedDivergenceStopsAtTheFirstNonEqualComparisonWithATypedDiff()
+    public async Task ReplayAsyncReadsInspectsAndExecutesFromStore()
+    {
+        var (world, session) = RichSession();
+        var replayer = CreateReplayer();
+        var options = ReplayArtifactWorld.OptionsFor(session);
+
+        var report = await replayer.ReplayAsync(world.Store, world.SessionId, new TwinFactory(publishCount: 5), options);
+
+        Assert.That(report.Status, Is.EqualTo(ReplayStatus.Matched), report.DetailCode + ": " + Render(report.Diff));
+        Assert.That(report.Verification.IsVerified, Is.True);
+        Assert.That(report.Comparison!.Kind, Is.EqualTo(ComparisonOutcomeKind.Equal));
+    }
+
+    [Test]
+    public async Task AnInjectedDivergenceStopsAtTheFirstNonEqualComparisonWithATypedDiff()
     {
         var world = new ReplayArtifactWorld(autoPublishCount: 5);
         world.Open();
         world.SubmitAuto("r-pub");
         world.SubmitAuto("r-2");
         world.Close();
-        var artifact = world.Artifact();
-        var plan = Plan(artifact);
+        var session = world.SessionBytes();
+        var plan = Plan(session);
 
-        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
-        var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 7), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
+        var replayer = CreateReplayer();
+        var report = await replayer.ExecuteAsync(plan, new TwinFactory(publishCount: 7));
 
-        Assert.That(report.Outcome, Is.EqualTo(ReplayComparisonOutcome.Diverged), "at " + report.StoppedAt + " detail=" + report.DetailCode + " " + Render(report.Diff));
-        Assert.That(report.DetailCode, Is.EqualTo("AfterState"));
-        Assert.That(report.StoppedAt, Is.EqualTo(plan.Entries[0].Terminal!.Sequence), "stop-at-first: the earlier cuts compared Equal, nothing later ran");
+        Assert.That(report.Status, Is.EqualTo(ReplayStatus.Mismatched), "at " + report.StoppedAt + " detail=" + report.DetailCode + " " + Render(report.Diff));
+        Assert.That(report.Comparison!.Kind, Is.EqualTo(ComparisonOutcomeKind.Diverged));
+        Assert.That(report.StoppedAt, Is.EqualTo(plan.Entries[0].Terminal!.Sequence), "stop-at-first: the earlier checkpoints compared Equal, nothing later ran");
         var entry = report.Diff!.Entries[0];
         Assert.That(entry.Path, Is.EqualTo("sources/inventory/count"));
         Assert.That(entry.DetailCode, Is.EqualTo("ValueMismatch"));
@@ -140,79 +146,72 @@ public sealed class ReplayDriverTests
     }
 
     [Test]
-    public void ExactArtifactModeHoldsOnASameBuildTwin()
+    public async Task ExactSessionModeHoldsOnASameBuildTwin()
     {
-        var artifact = RichArtifact();
-        var plan = Plan(artifact);
-        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
-        var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.ExactArtifact);
+        var (_, session) = RichSession();
+        var plan = Plan(session, ReplayMode.ExactSession);
+        var replayer = CreateReplayer();
+        var report = await replayer.ExecuteAsync(plan, new TwinFactory(publishCount: 5));
 
-        Assert.That(report.Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), "same build, same effects: every canonical ContentId reproduces (§5.3)");
+        Assert.That(report.Status, Is.EqualTo(ReplayStatus.Matched), "same build, same effects: every canonical Digest reproduces");
+        Assert.That(report.Comparison!.Kind, Is.EqualTo(ComparisonOutcomeKind.Equal));
     }
 
     [Test]
-    public void ADriverExecutesExactlyOnce()
+    public async Task AReplayerIsStatelessAndReusableAcrossRuns()
     {
-        var artifact = RichArtifact();
-        var plan = Plan(artifact);
-        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
-        driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
+        var (_, session) = RichSession();
+        var plan = Plan(session);
+        var replayer = CreateReplayer();
 
-        // 直接try/catchで書く。このNUnitのバージョンでは、Assert.Throwsのラムダのオーバーロードが曖昧になってしまうため
-        try
-        {
-            driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
-            Assert.Fail("single-flight (recording-replay.md §6): the second execution must throw");
-        }
-        catch (InvalidOperationException) { }
+        var first = await replayer.ExecuteAsync(plan, new TwinFactory(publishCount: 5));
+        var second = await replayer.ExecuteAsync(plan, new TwinFactory(publishCount: 5));
+
+        Assert.That(first.Status, Is.EqualTo(ReplayStatus.Matched));
+        Assert.That(second.Status, Is.EqualTo(ReplayStatus.Matched));
     }
 
     [Test]
-    public void AResolvedSecretReplaysAndASubstitutedOneStopsBeforeTheEntry()
+    public async Task AResolvedSecretReplaysAndASubstitutedOneStopsBeforeTheEntry()
     {
         var world = new ReplayArtifactWorld(sensitiveArgument: true, autoPublishCount: null);
         world.Open();
         world.SubmitAndComplete("r-secret", new InvocationPayload(ImmutableArray.CreateRange(new[] { new NamedField("token", FieldValue.Of("hunter2")) })));
         world.Close();
-        var artifact = world.Artifact();
+        var session = world.SessionBytes();
 
-        ReplayPlan PlanWith(ISecretReferenceResolver resolver)
-        {
-            var result = ReplayPreScan.Scan(artifact, ReplayArtifactWorld._limits, AllowlistFor(artifact), new ComparisonVocabulary(), resolver, new ReplayTrustOptions(ArtifactProvenance.Trusted));
-            Assert.That(result.Plan, Is.Not.Null);
-            return result.Plan!;
-        }
+        var replayer = CreateReplayer();
+        var faithfulPlan = Plan(session, secretResolver: new FixedSecretResolver("hunter2"));
+        var faithful = await replayer.ExecuteAsync(faithfulPlan, new TwinFactory(publishCount: null, sensitiveArgument: true));
+        Assert.That(faithful.Status, Is.EqualTo(ReplayStatus.Matched), faithful.DetailCode + ": " + Render(faithful.Diff));
 
-        var faithful = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary()).Execute(PlanWith(new FixedSecretResolver("hunter2")), AllowlistFor(artifact), new TwinFactory(publishCount: null, sensitiveArgument: true), new FixedSecretResolver("hunter2"), new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
-        Assert.That(faithful.Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), faithful.DetailCode + ": " + Render(faithful.Diff));
-
-        var substituted = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary()).Execute(PlanWith(new FixedSecretResolver("hunter2")), AllowlistFor(artifact), new TwinFactory(publishCount: null, sensitiveArgument: true), new FixedSecretResolver("wrong"), new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
-        Assert.That(substituted.Outcome, Is.EqualTo(ReplayComparisonOutcome.Diverged));
-        Assert.That(substituted.DetailCode, Is.EqualTo("SecretDigestMismatch"), "the resolved value re-digests against the recorded keyed digest " + "BEFORE the entry executes — never a silent substitution (ADR 0015)");
-        Assert.That(substituted.StoppedAt, Is.EqualTo(ArtifactEntrySequence(artifact)), "stopped before the affected entry: nothing was submitted");
+        var substitutedPlan = Plan(session, secretResolver: new FixedSecretResolver("wrong"));
+        var substituted = await replayer.ExecuteAsync(substitutedPlan, new TwinFactory(publishCount: null, sensitiveArgument: true));
+        Assert.That(substituted.Status, Is.EqualTo(ReplayStatus.Mismatched));
+        Assert.That(substituted.Comparison!.Kind, Is.EqualTo(ComparisonOutcomeKind.Diverged));
+        Assert.That(substituted.Diff!.Entries[0].Actual, Is.EqualTo("SecretDigestMismatch"), "the resolved value re-digests against the recorded keyed digest BEFORE the entry executes");
+        Assert.That(substituted.StoppedAt, Is.EqualTo(substitutedPlan.Entries[0].Admission.Sequence), "stopped before the affected entry: nothing was submitted");
     }
 
-    private static EvidenceSequence ArtifactEntrySequence(byte[] artifact) => Plan(artifact).Entries[0].Admission.Sequence;
-
     [Test]
-    public void APreCancelledEntryReplaysWithTheSyntheticToken()
+    public async Task APreCancelledEntryReplaysWithTheSyntheticToken()
     {
         var world = new ReplayArtifactWorld(autoPublishCount: 5);
         world.Open();
         world.SubmitAndCancelBeforeEffect("r-cancel");
         world.Close();
-        var artifact = world.Artifact();
-        var plan = Plan(artifact);
+        var session = world.SessionBytes();
+        var plan = Plan(session);
         Assert.That(plan.Entries[0].Kind, Is.EqualTo(ReplayEntryKind.PreCancelled));
 
-        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
-        var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
+        var replayer = CreateReplayer();
+        var report = await replayer.ExecuteAsync(plan, new TwinFactory(publishCount: 5));
 
-        Assert.That(report.Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), report.DetailCode + ": " + Render(report.Diff) + " — a BeforeEffect cancellation replays deterministically (guarantees.md §5.7)");
+        Assert.That(report.Status, Is.EqualTo(ReplayStatus.Matched), report.DetailCode + ": " + Render(report.Diff));
     }
 
     [Test]
-    public void APlannedStopEndsTheRunWithItsVerdict()
+    public async Task APlannedStopEndsTheRunWithItsVerdict()
     {
         var world = new ReplayArtifactWorld(autoPublishCount: 5);
         world.Open();
@@ -220,119 +219,121 @@ public sealed class ReplayDriverTests
         world.ReportExternal("external-effect");
         world.SubmitAuto("r-2");
         world.Close();
-        var artifact = world.Artifact();
-        var plan = Plan(artifact);
+        var session = world.SessionBytes();
+        var plan = Plan(session);
         Assert.That(plan.Stop, Is.Not.Null);
 
-        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
-        var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
+        var replayer = CreateReplayer();
+        var report = await replayer.ExecuteAsync(plan, new TwinFactory(publishCount: 5));
 
+        Assert.That(report.Status, Is.EqualTo(ReplayStatus.Refused));
         Assert.That(report.StopKind, Is.EqualTo(ReplayStopKind.Contamination));
-        Assert.That(report.Outcome, Is.EqualTo(ReplayComparisonOutcome.Incomparable(OutcomeReason.Contamination)));
+        Assert.That(report.Comparison!.Kind, Is.EqualTo(ComparisonOutcomeKind.Incomparable));
+        Assert.That(report.Comparison.IncomparableReason, Is.EqualTo(OutcomeReason.Contamination));
         Assert.That(report.StoppedAt, Is.EqualTo(plan.Stop!.Position));
     }
 
     [Test]
-    public void UnreproducibleSatisfiedResolutionDegradesTheArtifact()
+    public async Task UnreproducibleSatisfiedResolutionDegradesTheSession()
     {
         var world = new ReplayArtifactWorld();
         world.Open();
         world.ArmWait();
         world.PublishCount(5);
         world.Close();
-        var artifact = world.Artifact();
-        var plan = Plan(artifact);
+        var session = world.SessionBytes();
+        var plan = Plan(session);
         Assert.That(plan.Stop, Is.Null, "the recording itself is clean — only the twin cannot reproduce the satisfaction");
 
-        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
-        var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: null), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
+        var replayer = CreateReplayer();
+        var report = await replayer.ExecuteAsync(plan, new TwinFactory(publishCount: null));
 
-        Assert.That(report.Outcome, Is.Not.EqualTo(ReplayComparisonOutcome.Equal), "a satisfaction the twin cannot reproduce degrades the run instead of passing as Equal or silently recording an unreplayable pair");
-        Assert.That(report.Outcome.Kind, Is.EqualTo(ReplayComparisonKind.Incomparable));
-        var resolved = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits).Cuts.Where(cut => cut.Kind == EvidenceCutKind.PredicateResolved).Single();
-        Assert.That(report.StoppedAt, Is.EqualTo(resolved.Sequence), "the run stops at the unreproducible E6b instead of silently recording an unreplayable pair");
+        Assert.That(report.Status, Is.EqualTo(ReplayStatus.Refused), "a satisfaction the twin cannot reproduce degrades the run instead of passing as Matched");
+        Assert.That(report.Comparison!.Kind, Is.EqualTo(ComparisonOutcomeKind.Incomparable));
+        var resolved = SessionReader.Read(session, ReplayArtifactWorld._limits).Checkpoints.Where(checkpoint => checkpoint.Kind == CheckpointKind.PredicateResolved).Single();
+        Assert.That(report.StoppedAt, Is.EqualTo(resolved.Sequence), "the run stops at the unreproducible E6b");
     }
 
     [Test]
-    public void SatisfiedResolutionIsReevaluatedNotByteCompared()
+    public async Task SatisfiedResolutionIsReevaluatedNotByteCompared()
     {
         var world = new ReplayArtifactWorld(autoPublishCount: 5);
         world.Open();
         world.SubmitAuto("r-pub");
         world.ArmWait();
         world.Close();
-        var artifact = world.Artifact();
-        var plan = Plan(artifact);
+        var session = world.SessionBytes();
+        var plan = Plan(session);
 
-        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
-        var report = driver.Execute(plan, AllowlistFor(artifact), new TwinFactory(publishCount: 5), secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
+        var replayer = CreateReplayer();
+        var report = await replayer.ExecuteAsync(plan, new TwinFactory(publishCount: 5));
 
-        Assert.That(report.Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), report.DetailCode + ": " + Render(report.Diff));
-        Assert.That(report.StoppedAt, Is.Null, "the twin's witness bytes differ (a different incarnation and revision) — only the re-evaluated truth of the predicate matters");
+        Assert.That(report.Status, Is.EqualTo(ReplayStatus.Matched), report.DetailCode + ": " + Render(report.Diff));
+        Assert.That(report.StoppedAt, Is.Null, "the twin's witness bytes differ (a different instance and revision) — only the re-evaluated truth of the predicate matters");
     }
 
     [Test]
-    public void IdleFrameReturnsFalseSoTheDriverGraceWindowCountsDown()
+    public void IdleFrameReturnsFalseSoTheReplayerGraceWindowCountsDown()
     {
-        var runtime = ReplayArtifactWorld.BuildRuntime(null, sensitiveArgument: false, "twin-idle");
-        runtime.Start(new ReplayArtifactWorld.AutoCompletingExecutor { Runtime = runtime });
-        var environment = new TwinEnvironment(runtime);
+        var kernel = ReplayArtifactWorld.BuildKernel(null, sensitiveArgument: false, "twin-idle");
+        kernel.Start(new ReplayArtifactWorld.AutoCompletingExecutor { Kernel = kernel });
+        var environment = new TwinEnvironment(kernel);
 
-        Assert.That(environment.Advance(), Is.False, "a frame that saw no remaining work returns false — the driver's grace window counts down on this instead of spinning to the step limit");
+        Assert.That(environment.Advance(), Is.False, "a frame that saw no remaining work returns false — the grace window counts down on this instead of spinning to the step limit");
 
-        runtime.Ingress.Submit(new IntentSubmission(new RequestId("r-1"), ReplayArtifactWorld._invoke, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty, new IdentityEnvelope(ReplayArtifactWorld._agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()), observer: null));
+        kernel.Submit(new InvocationRequest(ReplayArtifactWorld._invoke, TargetReference.ForKey("save"), InvocationPayload.Empty, new InvocationContext(ReplayArtifactWorld._agent, InvocationContext.DefaultOrigin, Provenance.Automation, Causality.Root()), new OperationId("r-1")));
         Assert.That(environment.Advance(), Is.True, "a frame with work reports it");
     }
 
-    private sealed class CountingExecutor : IExternalSideEffectExecutor
+    private sealed class CountingExecutor : ISideEffectExecutor
     {
         private ISideEffectCompletionSink? _sink;
 
-        internal System.Collections.Generic.List<SideEffectRequest> Requests { get; } = new();
+        internal List<SideEffectRequest> Requests { get; } = new();
 
         public void Attach(ISideEffectCompletionSink completionSink) => _sink = completionSink;
 
         public void Detach() => _sink = null;
 
-        public SideEffectAdoption Execute(SideEffectRequest request)
+        public SideEffectResolution Execute(SideEffectRequest request)
         {
             Requests.Add(request);
-            _sink!.ReportCompletion(new SideEffectCompletion(request.Permit, SideEffectResolution.Succeeded(new CompletionEvidence(ReplayArtifactWorld._applied, CompletionEvidenceKind.Applied, default)), continuations: null));
-            return SideEffectAdoption.Adopted;
+            _sink!.ReportCompletion(new SideEffectCompletion(request.OperationId, SideEffectResolution.Succeeded(new CompletionEvidence(ReplayArtifactWorld.AppliedProfile, CompletionEvidenceKind.Applied)), continuations: null));
+            return SideEffectResolution.Accepted();
         }
 
-        public void RequestCancel(SideEffectPermitToken permit) { }
+        public void RequestCancel(OperationId operationId) { }
     }
 
     private sealed class CountingTwinFactory : IReplayEnvironmentFactory
     {
         internal CountingExecutor Executor { get; } = new();
 
-        public IReplayEnvironment Create(EvidenceCut opened, IEvidenceCoordinator evidence)
+        public IReplayEnvironment Create(EvidenceCheckpoint opened, ISessionRecorder recorder)
         {
-            var runtime = ReplayArtifactWorld.BuildRuntime(evidence, sensitiveArgument: false, "twin-incarnation-1");
-            runtime.Start(Executor);
-            return new TwinEnvironment(runtime);
+            var kernel = ReplayArtifactWorld.BuildKernel(recorder, sensitiveArgument: false, "twin-incarnation-1");
+            kernel.Start(Executor);
+            return new TwinEnvironment(kernel);
         }
     }
 
     [Test]
-    public void ZeroEffectReplayIssuesNoPermitOnTheTwin()
+    public async Task ZeroEffectReplayDispatchesNoSideEffectOnTheTwin()
     {
         var world = new ReplayArtifactWorld(autoPublishCount: 5);
         world.Open();
         world.SubmitAndCancelBeforeEffect("r-cancel");
         world.Close();
-        var artifact = world.Artifact();
-        var plan = Plan(artifact);
+        var session = world.SessionBytes();
+        var plan = Plan(session);
         Assert.That(plan.Entries[0].Kind, Is.EqualTo(ReplayEntryKind.PreCancelled));
 
         var factory = new CountingTwinFactory();
-        var driver = new ReplayDriver(new DeterministicStateCodec(), new ComparisonVocabulary());
-        var report = driver.Execute(plan, AllowlistFor(artifact), factory, secretResolver: null, new byte[] { 9, 9, 9, 9 }, ReplayMode.StrictSemantic);
+        var replayer = CreateReplayer();
+        var report = await replayer.ExecuteAsync(plan, factory);
 
-        Assert.That(report.Outcome, Is.EqualTo(ReplayComparisonOutcome.Equal), report.DetailCode + ": " + Render(report.Diff));
-        Assert.That(factory.Executor.Requests, Is.Empty, "a zero-effect entry never reaches the twin's executor — no permit is issued for it");
+        Assert.That(report.Status, Is.EqualTo(ReplayStatus.Matched), report.DetailCode + ": " + Render(report.Diff));
+        Assert.That(factory.Executor.Requests, Is.Empty, "a zero-effect entry never reaches the twin's executor");
     }
 
     private static string Render(SemanticDiff? diff)

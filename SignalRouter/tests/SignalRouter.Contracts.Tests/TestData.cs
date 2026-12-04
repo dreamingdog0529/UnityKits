@@ -5,39 +5,41 @@ namespace UnityKits.SignalRouter.Tests;
 
 internal static class TestData
 {
-    internal static RuntimeIncarnationId Incarnation { get; } = new("incarnation-1");
+    internal const string InstanceId = "instance-1";
 
-    internal static ContentId Content(string seed) => new("sha256", 1, DigestValue.From(Encoding.UTF8.GetBytes(seed)));
+    internal const string CompletionProfile = "Applied";
 
-    internal static RequestId Request(string id) => new(id);
+    internal const string RecordViewId = "record-view";
+
+    internal const string RecordViewVersion = ContractGrammar.DefaultVersion;
+
+    internal const string ComparisonProfileId = "strict-semantic";
+
+    internal const string ComparisonProfileVersion = ContractGrammar.DefaultVersion;
+
+    internal static Digest Content(string seed) => Digest.Sha256(Encoding.UTF8.GetBytes(seed));
 
     internal static OperationId Operation(string id) => new(id);
 
-    internal static SemanticFingerprint Fingerprint(string seed) => new($"fp-{seed}");
+    internal static Digest SemanticDigest(string seed) => Digest.Sha256(Encoding.UTF8.GetBytes($"fp-{seed}"));
 
-    internal static ArgumentDigest Arguments(string seed) => new($"args-{seed}");
+    internal static Digest ArgumentsDigest(string seed) => Digest.Sha256(Encoding.UTF8.GetBytes($"args-{seed}"));
 
-    internal static CapabilityRef Capability { get; } = new(new CapabilityId("Invoke"), new ContractVersion(1, 0));
+    internal static CapabilityId Capability { get; } = new("Invoke");
 
-    internal static CompletionProfileRef CompletionProfile { get; } = new(new CompletionProfileId("Applied"), new ContractVersion(1, 0));
+    internal static RecordedPredicateDescriptor Predicate { get; } = new("std.exists");
 
-    internal static ViewContractRef RecordView { get; } = new(new ViewContractId("record-view"), new ContractVersion(1, 0));
+    internal static NodeId Node(string id) => new(id);
 
-    internal static ReplayComparisonProfileRef ComparisonProfile { get; } = new(new ReplayComparisonProfileId("strict-semantic"), new ContractVersion(1, 0));
+    internal static ResolvedTarget KeyedTarget(string key, string node = "node-1") => new(Node(node), key);
 
-    internal static RecordedPredicateRef Predicate { get; } = new(new RecordedPredicateId("std.exists"), new ContractVersion(1, 0));
+    internal static InvocationContext Context(Causality? causality = null) => new(new Principal(Principal.WellKnownKinds.AgentSession, "agent-1"), InvocationContext.DefaultOrigin, Provenance.Automation, causality ?? Causality.Root());
 
-    internal static NodeRef Node(ulong value) => new(Incarnation, value);
-
-    internal static ResolvedTarget KeyedTarget(string key, ulong node = 1) => new(Node(node), new AuthorKey(key));
-
-    internal static IdentityEnvelope Envelope(Causality? causality = null) => new(new Principal(Principal.WellKnownKinds.AgentSession, "agent-1"), IngressPath.InProcessApi, Provenance.Automation, causality ?? Causality.Root());
-
-    internal static CapabilityInvocation Invocation(string seed) => new(Capability, TargetReference.ForKey(new AuthorKey($"target-{seed}")), InvocationCanonicalizer.DigestOf(Recorded(seed)));
+    internal static CapabilityInvocation Invocation(string seed) => new(Capability, TargetReference.ForKey($"target-{seed}"), InvocationCanonicalizer.DigestOf(Recorded(seed)));
 
     internal static RecordedArguments Recorded(string seed) => new(ImmutableArray.CreateRange(new[] { RecordedArgument.OfValue("label", FieldValue.Of(seed)) }));
 
-    internal static CompletionEvidence Completion() => new(CompletionProfile, CompletionEvidenceKind.Applied, default);
+    internal static CompletionEvidence Completion() => new(CompletionProfile, CompletionEvidenceKind.Applied);
 
-    internal static CancellationEvidence Cancellation(CancellationPhase phase) => phase == CancellationPhase.BeforeEffect ? new CancellationEvidence(new LogicalOrder(1), new LogicalOrder(2), phase, "Honored", false, false) : new CancellationEvidence(new LogicalOrder(1), new LogicalOrder(2), phase, "Honored", true, true);
+    internal static CancellationEvidence Cancellation(CancellationPhase phase) => phase == CancellationPhase.BeforeEffect ? new CancellationEvidence(1, 2, phase, "Honored", false, false) : new CancellationEvidence(1, 2, phase, "Honored", true, true);
 }

@@ -1,6 +1,4 @@
 using System;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
@@ -11,6 +9,8 @@ namespace UnityKits.SignalRouter
             Kind = ContractGrammar.ValidateCode(kind, nameof(kind));
             Id = ContractGrammar.ValidateIdentifier(id, nameof(id));
         }
+
+        public static Principal Default { get; } = new Principal(WellKnownKinds.AgentSession, "default");
 
         public static class WellKnownKinds
         {

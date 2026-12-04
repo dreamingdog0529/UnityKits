@@ -1,42 +1,40 @@
 using System;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
     public readonly struct ResolvedTarget : IEquatable<ResolvedTarget>
     {
-        private readonly AuthorKey? _authorKey;
+        private readonly string? _authorKey;
 
-        public ResolvedTarget(NodeRef node, AuthorKey? authorKey)
+        public ResolvedTarget(NodeId node, string? authorKey)
         {
             if (node.IsDefault)
             {
-                throw new ArgumentException("ResolvedTarget requires a non-default NodeRef.", nameof(node));
+                throw new ArgumentException("ResolvedTarget requires a non-default NodeId.", nameof(node));
             }
 
-            if (authorKey.HasValue && authorKey.Value.IsDefault)
+            if (authorKey != null)
             {
-                throw new ArgumentException("A present AuthorKey must be non-default.", nameof(authorKey));
+                ContractGrammar.ValidateIdentifier(authorKey, nameof(authorKey));
             }
 
             Node = node;
-            this._authorKey = authorKey;
+            _authorKey = authorKey;
         }
 
-        public NodeRef Node { get; }
+        public NodeId Node { get; }
 
-        public AuthorKey? AuthorKey => _authorKey;
+        public string? AuthorKey => _authorKey;
 
-        public bool HasAuthorKey => _authorKey.HasValue;
+        public bool HasAuthorKey => _authorKey != null;
 
         public bool IsDefault => Node.IsDefault;
 
-        public bool Equals(ResolvedTarget other) => Node.Equals(other.Node) && Nullable.Equals(_authorKey, other._authorKey);
+        public bool Equals(ResolvedTarget other) => Node.Equals(other.Node) && string.Equals(_authorKey, other._authorKey, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is ResolvedTarget other && Equals(other);
 
-        public override int GetHashCode() => ContractGrammar.CombineHashes(Node.GetHashCode(), _authorKey?.GetHashCode() ?? 0);
+        public override int GetHashCode() => ContractGrammar.CombineHashes(Node.GetHashCode(), _authorKey == null ? 0 : StringComparer.Ordinal.GetHashCode(_authorKey));
 
         public override string ToString() =>
             IsDefault ? "(default)"

@@ -1,12 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter;
-using UnityKits.SignalRouter.Adapters;
+using System.Globalization;
 using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Recording;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Sessions.Comparison
 {
@@ -15,14 +11,26 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
         private const string StateMismatch = "StateMismatch";
         private const string ValueMismatch = "ValueMismatch";
 
-        private readonly ComparisonVocabulary _vocabulary;
+        private readonly Dictionary<string, IValueNormalizer> _normalizers;
 
-        public SemanticComparator(ComparisonVocabulary vocabulary)
+        public SemanticComparator(IEnumerable<IValueNormalizer>? normalizers = null)
         {
-            this._vocabulary = vocabulary ?? throw new ArgumentNullException(nameof(vocabulary));
+            _normalizers = new Dictionary<string, IValueNormalizer>(StringComparer.Ordinal) { [NormalizationRule.Identity] = IdentityNormalizer.Instance };
+            if (normalizers != null)
+            {
+                foreach (var normalizer in normalizers)
+                {
+                    if (normalizer == null)
+                    {
+                        throw new ArgumentException("Normalizer entries must not be null.", nameof(normalizers));
+                    }
+
+                    _normalizers[normalizer.Code] = normalizer;
+                }
+            }
         }
 
-        public ComparisonResult CompareState(ObservationMaterialization recorded, ObservationMaterialization actual, ReplayComparisonProfile profile)
+        public ComparisonResult CompareState(ObservationSnapshot recorded, ObservationSnapshot actual, ReplayComparisonProfile profile)
         {
             if (recorded == null)
             {
@@ -73,7 +81,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
                 }
             }
 
-            if (!BasisMatchesProfile(recorded.Basis, profile) || !BasisMatchesProfile(actual.Basis, profile) || !recorded.Basis.Domain.Equals(actual.Basis.Domain))
+            if (!BasisMatchesProfile(recorded.Basis, profile) || !BasisMatchesProfile(actual.Basis, profile) || !string.Equals(recorded.Basis.Domain, actual.Basis.Domain, StringComparison.Ordinal))
             {
                 return ComparisonResult.Incomparable(new OutcomeReason("ViewMismatch"));
             }
@@ -83,12 +91,12 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             {
                 if (profile.RequireCompleteForScope)
                 {
-                    return ComparisonResult.Incomparable(OutcomeReason.Incoverage);
+                    return ComparisonResult.Incomparable(OutcomeReason.Incomplete);
                 }
 
                 if (!recorded.Coverage.Equals(actual.Coverage))
                 {
-                    return ComparisonResult.Incomparable(OutcomeReason.Incoverage);
+                    return ComparisonResult.Incomparable(OutcomeReason.Incomplete);
                 }
 
                 mask = recorded.Coverage;
@@ -104,7 +112,10 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             return entries.Count == 0 ? ComparisonResult.Equal : ComparisonResult.Diverged(new SemanticDiff(ImmutableArray.CreateRange(entries)));
         }
 
-        private static bool BasisMatchesProfile(ObservationBasis basis, ReplayComparisonProfile profile) => basis.View.Equals(profile.RecordView) && string.Equals(basis.Scope, profile.Scope, StringComparison.Ordinal);
+        private static bool BasisMatchesProfile(ObservationBasis basis, ReplayComparisonProfile profile) =>
+            string.Equals(basis.ViewId, profile.RecordViewId, StringComparison.Ordinal)
+            && string.Equals(basis.ViewVersion, profile.RecordViewVersion, StringComparison.Ordinal)
+            && string.Equals(basis.Scope, profile.Scope, StringComparison.Ordinal);
 
         private static bool AnyMultiSegment(ImmutableArray<string> fields)
         {
@@ -121,7 +132,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
 
         private static bool Masked(CoverageMap? mask, string path) => mask != null && mask.TryGetReason(new FieldPath(path), out _);
 
-        private OutcomeReason? CompareNodes(ObservationMaterialization recorded, ObservationMaterialization actual, ReplayComparisonProfile profile, CoverageMap? mask, List<SemanticDiffEntry> entries)
+        private OutcomeReason? CompareNodes(ObservationSnapshot recorded, ObservationSnapshot actual, ReplayComparisonProfile profile, CoverageMap? mask, List<SemanticDiffEntry> entries)
         {
             var left = recorded.Nodes;
             var right = actual.Nodes;
@@ -132,21 +143,21 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
                 var order =
                     leftIndex >= left.Length ? 1
                     : rightIndex >= right.Length ? -1
-                    : string.CompareOrdinal(left[leftIndex].Key.Value, right[rightIndex].Key.Value);
+                    : string.CompareOrdinal(left[leftIndex].Key, right[rightIndex].Key);
                 if (order < 0)
                 {
-                    if (!Masked(mask, "nodes/" + left[leftIndex].Key.Value))
+                    if (!Masked(mask, "nodes/" + left[leftIndex].Key))
                     {
-                        entries.Add(new SemanticDiffEntry("nodes/" + left[leftIndex].Key.Value, "NodeMissing", "present", "absent"));
+                        entries.Add(new SemanticDiffEntry("nodes/" + left[leftIndex].Key, "NodeMissing", "present", "absent"));
                     }
 
                     leftIndex++;
                 }
                 else if (order > 0)
                 {
-                    if (!Masked(mask, "nodes/" + right[rightIndex].Key.Value))
+                    if (!Masked(mask, "nodes/" + right[rightIndex].Key))
                     {
-                        entries.Add(new SemanticDiffEntry("nodes/" + right[rightIndex].Key.Value, "NodeUnexpected", "absent", "present"));
+                        entries.Add(new SemanticDiffEntry("nodes/" + right[rightIndex].Key, "NodeUnexpected", "absent", "present"));
                     }
 
                     rightIndex++;
@@ -167,9 +178,9 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             return null;
         }
 
-        private OutcomeReason? CompareNode(MaterializedNode recorded, MaterializedNode actual, ReplayComparisonProfile profile, CoverageMap? mask, List<SemanticDiffEntry> entries)
+        private OutcomeReason? CompareNode(ObservedNode recorded, ObservedNode actual, ReplayComparisonProfile profile, CoverageMap? mask, List<SemanticDiffEntry> entries)
         {
-            var prefix = "nodes/" + recorded.Key.Value;
+            var prefix = "nodes/" + recorded.Key;
             if (Masked(mask, prefix))
             {
                 return null;
@@ -180,14 +191,14 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
                 entries.Add(new SemanticDiffEntry(prefix + "/role", ValueMismatch, recorded.Role.Value, actual.Role.Value));
             }
 
-            if (!Nullable.Equals(recorded.Parent, actual.Parent))
+            if (!string.Equals(recorded.Parent, actual.Parent, StringComparison.Ordinal))
             {
-                entries.Add(new SemanticDiffEntry(prefix + "/parent", ValueMismatch, recorded.Parent?.Value ?? "none", actual.Parent?.Value ?? "none"));
+                entries.Add(new SemanticDiffEntry(prefix + "/parent", ValueMismatch, recorded.Parent ?? "none", actual.Parent ?? "none"));
             }
 
             if (recorded.VisibleChildCount != actual.VisibleChildCount)
             {
-                entries.Add(new SemanticDiffEntry(prefix + "/children", "CountMismatch", recorded.VisibleChildCount.ToString(System.Globalization.CultureInfo.InvariantCulture), actual.VisibleChildCount.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                entries.Add(new SemanticDiffEntry(prefix + "/children", "CountMismatch", recorded.VisibleChildCount.ToString(CultureInfo.InvariantCulture), actual.VisibleChildCount.ToString(CultureInfo.InvariantCulture)));
             }
 
             var rule = FindNodeRule(profile, recorded.Role.Value);
@@ -214,7 +225,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             return null;
         }
 
-        private OutcomeReason? CompareAttributes(MaterializedNode recorded, MaterializedNode actual, ComparedNodeRule? rule, ReplayComparisonProfile profile, CoverageMap? mask, List<SemanticDiffEntry> entries, string prefix)
+        private OutcomeReason? CompareAttributes(ObservedNode recorded, ObservedNode actual, ComparedNodeRule? rule, ReplayComparisonProfile profile, CoverageMap? mask, List<SemanticDiffEntry> entries, string prefix)
         {
             var left = recorded.Attributes;
             var right = actual.Attributes;
@@ -226,8 +237,8 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
                     leftIndex >= left.Length ? 1
                     : rightIndex >= right.Length ? -1
                     : string.CompareOrdinal(left[leftIndex].Name, right[rightIndex].Name);
-                MaterializedAttribute? leftAttribute = null;
-                MaterializedAttribute? rightAttribute = null;
+                ObservedAttribute? leftAttribute = null;
+                ObservedAttribute? rightAttribute = null;
                 string name;
                 if (order <= 0)
                 {
@@ -290,7 +301,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             return false;
         }
 
-        private static void CompareCapabilities(MaterializedNode recorded, MaterializedNode actual, CoverageMap? mask, List<SemanticDiffEntry> entries, string prefix)
+        private static void CompareCapabilities(ObservedNode recorded, ObservedNode actual, CoverageMap? mask, List<SemanticDiffEntry> entries, string prefix)
         {
             var left = recorded.Capabilities;
             var right = actual.Capabilities;
@@ -298,113 +309,24 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             var rightIndex = 0;
             while (leftIndex < left.Length || rightIndex < right.Length)
             {
-                if (leftIndex >= left.Length)
-                {
-                    AddCapabilityPresence(entries, mask, prefix, right[rightIndex], missing: false);
-                    rightIndex++;
-                    continue;
-                }
-
-                if (rightIndex >= right.Length)
-                {
-                    AddCapabilityPresence(entries, mask, prefix, left[leftIndex], missing: true);
-                    leftIndex++;
-                    continue;
-                }
-
-                var idsEqual = string.Equals(left[leftIndex].Capability.Id.Value, right[rightIndex].Capability.Id.Value, StringComparison.Ordinal);
-                if (!idsEqual)
-                {
-                    if (MaterializedCapability.CompareCanonical(left[leftIndex], right[rightIndex]) < 0)
-                    {
-                        AddCapabilityPresence(entries, mask, prefix, left[leftIndex], missing: true);
-                        leftIndex++;
-                    }
-                    else
-                    {
-                        AddCapabilityPresence(entries, mask, prefix, right[rightIndex], missing: false);
-                        rightIndex++;
-                    }
-
-                    continue;
-                }
-
-                {
-                    var id = left[leftIndex].Capability.Id.Value;
-                    var leftEnd = RunEnd(left, leftIndex);
-                    var rightEnd = RunEnd(right, rightIndex);
-                    var path = prefix + "/capabilities/" + id;
-                    if (Masked(mask, path))
-                    {
-                        leftIndex = leftEnd;
-                        rightIndex = rightEnd;
-                        continue;
-                    }
-
-                    if (leftEnd - leftIndex == 1 && rightEnd - rightIndex == 1)
-                    {
-                        if (!left[leftIndex].Capability.Version.Equals(right[rightIndex].Capability.Version))
-                        {
-                            entries.Add(new SemanticDiffEntry(path + "/version", "VersionMismatch", left[leftIndex].Capability.Version.ToString(), right[rightIndex].Capability.Version.ToString()));
-                        }
-
-                        if (left[leftIndex].Available != right[rightIndex].Available)
-                        {
-                            entries.Add(new SemanticDiffEntry(path + "/available", "AvailabilityMismatch", left[leftIndex].Available ? "true" : "false", right[rightIndex].Available ? "true" : "false"));
-                        }
-                    }
-                    else
-                    {
-                        CompareCapabilityRuns(left, leftIndex, leftEnd, right, rightIndex, rightEnd, entries, path);
-                    }
-
-                    leftIndex = leftEnd;
-                    rightIndex = rightEnd;
-                }
-            }
-        }
-
-        private static void AddCapabilityPresence(List<SemanticDiffEntry> entries, CoverageMap? mask, string prefix, MaterializedCapability capability, bool missing)
-        {
-            var path = prefix + "/capabilities/" + capability.Capability.Id.Value;
-            if (!Masked(mask, path))
-            {
-                entries.Add(new SemanticDiffEntry(path, missing ? "CapabilityMissing" : "CapabilityUnexpected", missing ? "present" : "absent", missing ? "absent" : "present"));
-            }
-        }
-
-        private static int RunEnd(ImmutableArray<MaterializedCapability> capabilities, int start)
-        {
-            var end = start + 1;
-            while (end < capabilities.Length && string.Equals(capabilities[end].Capability.Id.Value, capabilities[start].Capability.Id.Value, StringComparison.Ordinal))
-            {
-                end++;
-            }
-
-            return end;
-        }
-
-        private static void CompareCapabilityRuns(ImmutableArray<MaterializedCapability> left, int leftIndex, int leftEnd, ImmutableArray<MaterializedCapability> right, int rightIndex, int rightEnd, List<SemanticDiffEntry> entries, string path)
-        {
-            while (leftIndex < leftEnd || rightIndex < rightEnd)
-            {
                 var order =
-                    leftIndex >= leftEnd ? 1
-                    : rightIndex >= rightEnd ? -1
-                    : MaterializedCapability.CompareCanonical(left[leftIndex], right[rightIndex]);
+                    leftIndex >= left.Length ? 1
+                    : rightIndex >= right.Length ? -1
+                    : ObservedCapability.CompareCanonical(left[leftIndex], right[rightIndex]);
                 if (order < 0)
                 {
-                    entries.Add(new SemanticDiffEntry(path + "/version", "CapabilityMissing", left[leftIndex].Capability.Version.ToString(), "absent"));
+                    AddCapabilityPresence(entries, mask, prefix, left[leftIndex], missing: true);
                     leftIndex++;
                 }
                 else if (order > 0)
                 {
-                    entries.Add(new SemanticDiffEntry(path + "/version", "CapabilityUnexpected", "absent", right[rightIndex].Capability.Version.ToString()));
+                    AddCapabilityPresence(entries, mask, prefix, right[rightIndex], missing: false);
                     rightIndex++;
                 }
                 else
                 {
-                    if (left[leftIndex].Available != right[rightIndex].Available)
+                    var path = prefix + "/capabilities/" + left[leftIndex].Capability.Value;
+                    if (!Masked(mask, path) && left[leftIndex].Available != right[rightIndex].Available)
                     {
                         entries.Add(new SemanticDiffEntry(path + "/available", "AvailabilityMismatch", left[leftIndex].Available ? "true" : "false", right[rightIndex].Available ? "true" : "false"));
                     }
@@ -415,7 +337,16 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             }
         }
 
-        private OutcomeReason? CompareSources(ObservationMaterialization recorded, ObservationMaterialization actual, ReplayComparisonProfile profile, CoverageMap? mask, List<SemanticDiffEntry> entries)
+        private static void AddCapabilityPresence(List<SemanticDiffEntry> entries, CoverageMap? mask, string prefix, ObservedCapability capability, bool missing)
+        {
+            var path = prefix + "/capabilities/" + capability.Capability.Value;
+            if (!Masked(mask, path))
+            {
+                entries.Add(new SemanticDiffEntry(path, missing ? "CapabilityMissing" : "CapabilityUnexpected", missing ? "present" : "absent", missing ? "absent" : "present"));
+            }
+        }
+
+        private OutcomeReason? CompareSources(ObservationSnapshot recorded, ObservationSnapshot actual, ReplayComparisonProfile profile, CoverageMap? mask, List<SemanticDiffEntry> entries)
         {
             if (profile.SourceRules.Length == 0)
             {
@@ -442,7 +373,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             return null;
         }
 
-        private OutcomeReason? MergeWalkSources(ImmutableArray<MaterializedSource> left, ImmutableArray<MaterializedSource> right, ComparedSourceRule? rule, ReplayComparisonProfile profile, CoverageMap? mask, List<SemanticDiffEntry> entries)
+        private OutcomeReason? MergeWalkSources(ImmutableArray<ObservedSource> left, ImmutableArray<ObservedSource> right, ComparedSourceRule? rule, ReplayComparisonProfile profile, CoverageMap? mask, List<SemanticDiffEntry> entries)
         {
             var leftIndex = 0;
             var rightIndex = 0;
@@ -451,21 +382,21 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
                 var order =
                     leftIndex >= left.Length ? 1
                     : rightIndex >= right.Length ? -1
-                    : string.CompareOrdinal(left[leftIndex].Key.Value, right[rightIndex].Key.Value);
+                    : string.CompareOrdinal(left[leftIndex].Key, right[rightIndex].Key);
                 if (order < 0)
                 {
-                    if (!Masked(mask, "sources/" + left[leftIndex].Key.Value))
+                    if (!Masked(mask, "sources/" + left[leftIndex].Key))
                     {
-                        entries.Add(new SemanticDiffEntry("sources/" + left[leftIndex].Key.Value, "SourceMissing", "present", "absent"));
+                        entries.Add(new SemanticDiffEntry("sources/" + left[leftIndex].Key, "SourceMissing", "present", "absent"));
                     }
 
                     leftIndex++;
                 }
                 else if (order > 0)
                 {
-                    if (!Masked(mask, "sources/" + right[rightIndex].Key.Value))
+                    if (!Masked(mask, "sources/" + right[rightIndex].Key))
                     {
-                        entries.Add(new SemanticDiffEntry("sources/" + right[rightIndex].Key.Value, "SourceUnexpected", "absent", "present"));
+                        entries.Add(new SemanticDiffEntry("sources/" + right[rightIndex].Key, "SourceUnexpected", "absent", "present"));
                     }
 
                     rightIndex++;
@@ -486,11 +417,11 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             return null;
         }
 
-        private static MaterializedSource? FindSource(ImmutableArray<MaterializedSource> sources, StateSourceKey key)
+        private static ObservedSource? FindSource(ImmutableArray<ObservedSource> sources, string key)
         {
             for (var index = 0; index < sources.Length; index++)
             {
-                if (sources[index].Key.Equals(key))
+                if (string.Equals(sources[index].Key, key, StringComparison.Ordinal))
                 {
                     return sources[index];
                 }
@@ -499,7 +430,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             return null;
         }
 
-        private OutcomeReason? CompareSourcePair(MaterializedSource? recorded, MaterializedSource? actual, ComparedSourceRule? rule, ReplayComparisonProfile profile, CoverageMap? mask, List<SemanticDiffEntry> entries)
+        private OutcomeReason? CompareSourcePair(ObservedSource? recorded, ObservedSource? actual, ComparedSourceRule? rule, ReplayComparisonProfile profile, CoverageMap? mask, List<SemanticDiffEntry> entries)
         {
             var incomparableOmission = (recorded == null ? null : IncomparableOmission(recorded.Omission)) ?? (actual == null ? null : IncomparableOmission(actual.Omission));
             if (incomparableOmission.HasValue)
@@ -507,7 +438,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
                 return incomparableOmission;
             }
 
-            var key = (recorded ?? actual)!.Key.Value;
+            var key = (recorded ?? actual)!.Key;
             var prefix = "sources/" + key;
             if (Masked(mask, prefix))
             {
@@ -532,9 +463,9 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
                 return null;
             }
 
-            if (!recorded.Contract.Equals(actual.Contract))
+            if (!string.Equals(recorded.ContractId, actual.ContractId, StringComparison.Ordinal) || !string.Equals(recorded.ContractVersion, actual.ContractVersion, StringComparison.Ordinal))
             {
-                entries.Add(new SemanticDiffEntry(prefix + "/contract", "ContractMismatch", RenderContract(recorded.Contract), RenderContract(actual.Contract)));
+                entries.Add(new SemanticDiffEntry(prefix + "/contract", "ContractMismatch", recorded.ContractId + "@" + recorded.ContractVersion, actual.ContractId + "@" + actual.ContractVersion));
             }
 
             return CompareSourceFields(recorded, actual, rule, profile, mask, entries, prefix);
@@ -550,9 +481,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             return omission.Value == CoverageReason.Stale ? OutcomeReason.Stale : OutcomeReason.UnsupportedContract;
         }
 
-        private static string RenderContract(StateSourceContractRef contract) => contract.Id.Value + "@" + contract.Version;
-
-        private OutcomeReason? CompareSourceFields(MaterializedSource recorded, MaterializedSource actual, ComparedSourceRule? rule, ReplayComparisonProfile profile, CoverageMap? mask, List<SemanticDiffEntry> entries, string prefix)
+        private OutcomeReason? CompareSourceFields(ObservedSource recorded, ObservedSource actual, ComparedSourceRule? rule, ReplayComparisonProfile profile, CoverageMap? mask, List<SemanticDiffEntry> entries, string prefix)
         {
             var names = new SortedSet<string>(StringComparer.Ordinal);
             CollectNames(recorded, names);
@@ -580,7 +509,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             return null;
         }
 
-        private static void CollectNames(MaterializedSource source, SortedSet<string> names)
+        private static void CollectNames(ObservedSource source, SortedSet<string> names)
         {
             for (var index = 0; index < source.Fields.Length; index++)
             {
@@ -593,7 +522,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             }
         }
 
-        private static FieldState SourceFieldState(MaterializedSource source, string name)
+        private static FieldState SourceFieldState(ObservedSource source, string name)
         {
             for (var index = 0; index < source.RedactedFieldNames.Length; index++)
             {
@@ -629,8 +558,8 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
 
             private FieldState(StateKind kind, FieldValue value)
             {
-                this._kind = kind;
-                this._value = value;
+                _kind = kind;
+                _value = value;
             }
 
             internal static FieldState Value(FieldValue value) => value.Kind == FieldValueKind.Null ? new FieldState(StateKind.Null, default) : new FieldState(StateKind.Value, value);
@@ -673,7 +602,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             var rule = FindNormalization(profile, path);
             if (rule != null)
             {
-                if (!_vocabulary.TryGetNormalizer(rule.NormalizerCode, out var normalizer))
+                if (!_normalizers.TryGetValue(rule.NormalizerCode, out var normalizer))
                 {
                     return new OutcomeReason("UnknownNormalizer");
                 }
@@ -701,6 +630,15 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
             }
 
             return null;
+        }
+
+        private sealed class IdentityNormalizer : IValueNormalizer
+        {
+            internal static IdentityNormalizer Instance { get; } = new IdentityNormalizer();
+
+            public string Code => NormalizationRule.Identity;
+
+            public FieldValue Normalize(FieldValue value) => value;
         }
     }
 }

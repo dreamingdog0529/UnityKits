@@ -1,42 +1,31 @@
 using System;
 using System.Collections.Generic;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
     internal readonly struct LeaseOwner : IEquatable<LeaseOwner>
     {
         private const byte OperationKind = 1;
-        private const byte RequestKind = 2;
-        private const byte TimelineKind = 3;
+        private const byte TimelineKind = 2;
 
         private readonly byte _kind;
         private readonly OperationId _operation;
-        private readonly RequestId _request;
 
-        private LeaseOwner(byte kind, OperationId operation, RequestId request)
+        private LeaseOwner(byte kind, OperationId operation)
         {
-            this._kind = kind;
-            this._operation = operation;
-            this._request = request;
+            _kind = kind;
+            _operation = operation;
         }
 
-        internal static LeaseOwner Of(OperationId operation) => new LeaseOwner(OperationKind, operation, default);
+        internal static LeaseOwner Of(OperationId operation) => new LeaseOwner(OperationKind, operation);
 
-        internal static LeaseOwner OfRequest(RequestId request) => new LeaseOwner(RequestKind, default, request);
+        internal static LeaseOwner Timeline => new LeaseOwner(TimelineKind, default);
 
-        internal static LeaseOwner Timeline => new LeaseOwner(TimelineKind, default, default);
-
-        public bool Equals(LeaseOwner other) => _kind == other._kind && _operation.Equals(other._operation) && _request.Equals(other._request);
+        public bool Equals(LeaseOwner other) => _kind == other._kind && _operation.Equals(other._operation);
 
         public override bool Equals(object? obj) => obj is LeaseOwner other && Equals(other);
 
-        public override int GetHashCode()
-        {
-            var hash = ContractGrammar.CombineHashes(_kind, _operation.GetHashCode());
-            return ContractGrammar.CombineHashes(hash, _request.GetHashCode());
-        }
+        public override int GetHashCode() => ContractGrammar.CombineHashes(_kind, _operation.GetHashCode());
     }
 
     internal enum PutAnswer
@@ -50,14 +39,14 @@ namespace UnityKits.SignalRouter
     {
         private sealed class Entry
         {
-            internal Entry(ObservationMaterialization blob, int bytes, long insertOrder)
+            internal Entry(ObservationSnapshot blob, int bytes, long insertOrder)
             {
                 Blob = blob;
                 Bytes = bytes;
                 InsertOrder = insertOrder;
             }
 
-            internal ObservationMaterialization Blob { get; }
+            internal ObservationSnapshot Blob { get; }
 
             internal int Bytes { get; }
 
@@ -68,21 +57,21 @@ namespace UnityKits.SignalRouter
 
         private readonly struct StoreKey : IEquatable<StoreKey>
         {
-            internal StoreKey(SecurityDomainId domain, ContentId id)
+            internal StoreKey(string domain, Digest digest)
             {
                 Domain = domain;
-                Id = id;
+                Digest = digest;
             }
 
-            internal SecurityDomainId Domain { get; }
+            internal string Domain { get; }
 
-            internal ContentId Id { get; }
+            internal Digest Digest { get; }
 
-            public bool Equals(StoreKey other) => Domain.Equals(other.Domain) && Id.Equals(other.Id);
+            public bool Equals(StoreKey other) => string.Equals(Domain, other.Domain, StringComparison.Ordinal) && Digest.Equals(other.Digest);
 
             public override bool Equals(object? obj) => obj is StoreKey other && Equals(other);
 
-            public override int GetHashCode() => ContractGrammar.CombineHashes(Domain.GetHashCode(), Id.GetHashCode());
+            public override int GetHashCode() => ContractGrammar.CombineHashes(StringComparer.Ordinal.GetHashCode(Domain), Digest.GetHashCode());
         }
 
         private readonly Dictionary<StoreKey, Entry> _entries = new Dictionary<StoreKey, Entry>();
@@ -97,22 +86,22 @@ namespace UnityKits.SignalRouter
 
         internal StateStore(int maxBlobBytes, long maxTotalBytes)
         {
-            this._maxBlobBytes = maxBlobBytes;
-            this._maxTotalBytes = maxTotalBytes;
+            _maxBlobBytes = maxBlobBytes;
+            _maxTotalBytes = maxTotalBytes;
         }
 
         internal long TotalBytes => _totalBytes;
 
         internal int Count => _entries.Count;
 
-        internal PutAnswer TryPut(SecurityDomainId domain, ContentId id, ObservationMaterialization blob, int exactBytes)
+        internal PutAnswer TryPut(string domain, Digest digest, ObservationSnapshot blob, int exactBytes)
         {
             if (exactBytes > _maxBlobBytes)
             {
                 return PutAnswer.OverBlobBound;
             }
 
-            var key = new StoreKey(domain, id);
+            var key = new StoreKey(domain, digest);
             if (_entries.ContainsKey(key))
             {
                 return PutAnswer.Retained;
@@ -132,9 +121,9 @@ namespace UnityKits.SignalRouter
             return PutAnswer.Retained;
         }
 
-        internal bool TryGet(SecurityDomainId domain, ContentId id, out ObservationMaterialization blob)
+        internal bool TryGet(string domain, Digest digest, out ObservationSnapshot blob)
         {
-            if (_entries.TryGetValue(new StoreKey(domain, id), out var entry))
+            if (_entries.TryGetValue(new StoreKey(domain, digest), out var entry))
             {
                 blob = entry.Blob;
                 return true;
@@ -144,13 +133,9 @@ namespace UnityKits.SignalRouter
             return false;
         }
 
-        internal bool Contains(SecurityDomainId domain, ContentId id) => _entries.ContainsKey(new StoreKey(domain, id));
-
-        internal bool IsPinned(SecurityDomainId domain, ContentId id) => _entries.TryGetValue(new StoreKey(domain, id), out var entry) && entry.Pins.Count > 0;
-
-        internal bool TryPin(SecurityDomainId domain, ContentId id, LeaseOwner owner)
+        internal bool TryPin(string domain, Digest digest, LeaseOwner owner)
         {
-            var key = new StoreKey(domain, id);
+            var key = new StoreKey(domain, digest);
             if (!_entries.TryGetValue(key, out var entry))
             {
                 return false;
@@ -158,23 +143,20 @@ namespace UnityKits.SignalRouter
 
             entry.Pins.TryGetValue(owner, out var count);
             entry.Pins[owner] = count + 1;
-            if (count == 0)
-            {
-                if (!_ownerLeases.TryGetValue(owner, out var keys))
-                {
-                    keys = new HashSet<StoreKey>();
-                    _ownerLeases.Add(owner, keys);
-                }
 
-                keys.Add(key);
+            if (!_ownerLeases.TryGetValue(owner, out var owned))
+            {
+                owned = new HashSet<StoreKey>();
+                _ownerLeases.Add(owner, owned);
             }
 
+            owned.Add(key);
             return true;
         }
 
-        internal void Release(SecurityDomainId domain, ContentId id, LeaseOwner owner)
+        internal void Release(string domain, Digest digest, LeaseOwner owner)
         {
-            var key = new StoreKey(domain, id);
+            var key = new StoreKey(domain, digest);
             if (!_entries.TryGetValue(key, out var entry) || !entry.Pins.TryGetValue(owner, out var count))
             {
                 return;
@@ -183,30 +165,16 @@ namespace UnityKits.SignalRouter
             if (count <= 1)
             {
                 entry.Pins.Remove(owner);
-                DropLease(owner, key);
+                RemoveOwnerKey(owner, key);
+                if (entry.Pins.Count == 0 && _totalBytes > _maxTotalBytes)
+                {
+                    EvictEntry(key, entry);
+                }
             }
             else
             {
                 entry.Pins[owner] = count - 1;
             }
-        }
-
-        internal void ReleaseOwner(LeaseOwner owner)
-        {
-            if (!_ownerLeases.TryGetValue(owner, out var keys))
-            {
-                return;
-            }
-
-            foreach (var key in keys)
-            {
-                if (_entries.TryGetValue(key, out var entry))
-                {
-                    entry.Pins.Remove(owner);
-                }
-            }
-
-            _ownerLeases.Remove(owner);
         }
 
         internal void Clear()
@@ -216,12 +184,29 @@ namespace UnityKits.SignalRouter
             _totalBytes = 0;
         }
 
-        private void DropLease(LeaseOwner owner, StoreKey key)
+        internal void ReleaseOwner(LeaseOwner owner)
         {
-            if (_ownerLeases.TryGetValue(owner, out var keys))
+            if (!_ownerLeases.TryGetValue(owner, out var owned))
             {
-                keys.Remove(key);
-                if (keys.Count == 0)
+                return;
+            }
+
+            _ownerLeases.Remove(owner);
+            foreach (var key in owned)
+            {
+                if (_entries.TryGetValue(key, out var entry))
+                {
+                    entry.Pins.Remove(owner);
+                }
+            }
+        }
+
+        private void RemoveOwnerKey(LeaseOwner owner, StoreKey key)
+        {
+            if (_ownerLeases.TryGetValue(owner, out var owned))
+            {
+                owned.Remove(key);
+                if (owned.Count == 0)
                 {
                     _ownerLeases.Remove(owner);
                 }
@@ -230,28 +215,32 @@ namespace UnityKits.SignalRouter
 
         private void EvictUnpinned(long bytesNeeded)
         {
-            var evictable = new List<KeyValuePair<StoreKey, Entry>>();
+            var candidates = new List<KeyValuePair<StoreKey, Entry>>();
             foreach (var pair in _entries)
             {
                 if (pair.Value.Pins.Count == 0)
                 {
-                    evictable.Add(pair);
+                    candidates.Add(pair);
                 }
             }
 
-            evictable.Sort((left, right) => left.Value.InsertOrder.CompareTo(right.Value.InsertOrder));
-            var freed = 0L;
-            foreach (var pair in evictable)
+            candidates.Sort((left, right) => left.Value.InsertOrder.CompareTo(right.Value.InsertOrder));
+            long freed = 0;
+            foreach (var candidate in candidates)
             {
+                EvictEntry(candidate.Key, candidate.Value);
+                freed += candidate.Value.Bytes;
                 if (freed >= bytesNeeded)
                 {
                     break;
                 }
-
-                _entries.Remove(pair.Key);
-                _totalBytes -= pair.Value.Bytes;
-                freed += pair.Value.Bytes;
             }
+        }
+
+        private void EvictEntry(StoreKey key, Entry entry)
+        {
+            _entries.Remove(key);
+            _totalBytes -= entry.Bytes;
         }
     }
 }

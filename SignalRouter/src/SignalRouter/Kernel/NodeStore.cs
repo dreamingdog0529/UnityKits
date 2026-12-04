@@ -1,97 +1,111 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
+using System.Globalization;
 
 namespace UnityKits.SignalRouter
 {
     internal sealed class NodeRecord
     {
-        internal NodeRecord(NodeRef reference, NodeRegistration registration)
+        internal NodeRecord(NodeId id, NodeRegistration registration)
         {
-            Reference = reference;
+            Id = id;
             Registration = registration;
             Attributes = new Dictionary<string, NodeAttribute>(StringComparer.Ordinal);
             foreach (var attribute in registration.Attributes)
             {
-                Attributes.Add(attribute.Name, attribute);
+                Attributes[attribute.Name] = attribute;
             }
 
-            Availability = new Dictionary<CapabilityRef, bool>();
-            foreach (var declaration in registration.Capabilities)
+            Availability = new Dictionary<CapabilityId, bool>();
+            foreach (var capability in registration.Capabilities)
             {
-                Availability.Add(declaration.Capability, declaration.InitiallyAvailable);
+                Availability[capability.Capability] = capability.InitiallyAvailable;
             }
         }
 
-        internal NodeRef Reference { get; }
+        internal NodeId Id { get; }
 
         internal NodeRegistration Registration { get; }
 
         internal Dictionary<string, NodeAttribute> Attributes { get; }
 
-        internal Dictionary<CapabilityRef, bool> Availability { get; }
+        internal Dictionary<CapabilityId, bool> Availability { get; }
 
         internal bool Unregistered { get; set; }
     }
 
     internal sealed class NodeStore
     {
-        private readonly Dictionary<ulong, NodeRecord> _byValue = new Dictionary<ulong, NodeRecord>();
-        private readonly Dictionary<AuthorKey, NodeRecord> _byAuthorKey = new Dictionary<AuthorKey, NodeRecord>();
-        private ulong _nextNodeValue = 1;
-        private ulong _revision;
+        private readonly Dictionary<NodeId, NodeRecord> _byId = new Dictionary<NodeId, NodeRecord>();
+        private readonly Dictionary<string, NodeRecord> _byAuthorKey = new Dictionary<string, NodeRecord>(StringComparer.Ordinal);
+        private long _nextNodeValue = 1;
+        private long _revision;
 
-        internal NodeStore(RuntimeIncarnationId incarnation)
+        internal NodeStore(string instanceId)
         {
-            if (incarnation.IsDefault)
-            {
-                throw new ArgumentException("A non-default incarnation is required.", nameof(incarnation));
-            }
-
-            Incarnation = incarnation;
+            InstanceId = ContractGrammar.ValidateIdentifier(instanceId, nameof(instanceId));
         }
 
-        internal RuntimeIncarnationId Incarnation { get; }
+        internal string InstanceId { get; }
 
-        internal SourceRevision Revision => new SourceRevision(_revision);
+        internal long Revision => _revision;
 
         internal void AdvanceRevision()
         {
             _revision++;
         }
 
-        internal NodeRef Register(NodeRegistration registration)
+        internal NodeId Register(NodeRegistration registration)
         {
             if (registration == null)
             {
                 throw new ArgumentNullException(nameof(registration));
             }
 
-            if (registration.AuthorKey.HasValue && _byAuthorKey.ContainsKey(registration.AuthorKey.Value))
+            if (registration.AuthorKey != null && _byAuthorKey.ContainsKey(registration.AuthorKey))
             {
-                throw new ArgumentException("Duplicate AuthorKey; uniqueness is enforced at registration (semantic-model.md 3.2).", nameof(registration));
+                throw new ArgumentException("Duplicate author key; uniqueness is enforced at registration.", nameof(registration));
             }
 
-            if (registration.Parent.HasValue && !_byAuthorKey.ContainsKey(registration.Parent.Value))
+            if (registration.Parent != null && !_byAuthorKey.ContainsKey(registration.Parent))
             {
-                throw new ArgumentException("Dangling parent reference; a parent must be registered first (semantic-model.md 1).", nameof(registration));
+                throw new ArgumentException("Dangling parent reference; a parent must be registered first.", nameof(registration));
             }
 
-            var reference = new NodeRef(Incarnation, _nextNodeValue++);
-            var record = new NodeRecord(reference, registration);
-            _byValue.Add(reference.Value, record);
-            if (registration.AuthorKey.HasValue)
+            NodeId id;
+            if (registration.ExplicitNodeId.HasValue)
             {
-                _byAuthorKey.Add(registration.AuthorKey.Value, record);
+                id = registration.ExplicitNodeId.Value;
+                if (_byId.ContainsKey(id))
+                {
+                    throw new ArgumentException("Duplicate NodeId; uniqueness is enforced at registration.", nameof(registration));
+                }
+            }
+            else if (registration.AuthorKey != null && !_byId.ContainsKey(new NodeId(registration.AuthorKey)))
+            {
+                id = new NodeId(registration.AuthorKey);
+            }
+            else
+            {
+                do
+                {
+                    id = new NodeId("node-" + (_nextNodeValue++).ToString(CultureInfo.InvariantCulture));
+                } while (_byId.ContainsKey(id));
+            }
+
+            var record = new NodeRecord(id, registration);
+            _byId.Add(id, record);
+            if (registration.AuthorKey != null)
+            {
+                _byAuthorKey.Add(registration.AuthorKey, record);
             }
 
             AdvanceRevision();
-            return reference;
+            return id;
         }
 
-        internal bool TryUnregister(NodeRef node)
+        internal bool TryUnregister(NodeId node)
         {
             if (!TryResolveLive(node, out var record))
             {
@@ -99,19 +113,19 @@ namespace UnityKits.SignalRouter
             }
 
             record.Unregistered = true;
-            _byValue.Remove(node.Value);
-            if (record.Registration.AuthorKey.HasValue)
+            _byId.Remove(node);
+            if (record.Registration.AuthorKey != null)
             {
-                _byAuthorKey.Remove(record.Registration.AuthorKey.Value);
+                _byAuthorKey.Remove(record.Registration.AuthorKey);
             }
 
             AdvanceRevision();
             return true;
         }
 
-        internal bool TryUpdateAttributes(NodeRef node, ImmutableArray<NodeAttribute> updates)
+        internal bool TryUpdateAttributes(NodeId node, ImmutableArray<NodeAttribute> updates)
         {
-            if (updates == null)
+            if (updates.IsDefault)
             {
                 throw new ArgumentNullException(nameof(updates));
             }
@@ -138,7 +152,7 @@ namespace UnityKits.SignalRouter
             return true;
         }
 
-        internal bool TrySetAvailability(NodeRef node, CapabilityRef capability, bool available)
+        internal bool TrySetAvailability(NodeId node, CapabilityId capability, bool available)
         {
             if (!TryResolveLive(node, out var record))
             {
@@ -160,9 +174,9 @@ namespace UnityKits.SignalRouter
             return true;
         }
 
-        internal bool TryResolveLive(NodeRef node, out NodeRecord record)
+        internal bool TryResolveLive(NodeId node, out NodeRecord record)
         {
-            if (!node.IsDefault && node.Incarnation.Equals(Incarnation) && _byValue.TryGetValue(node.Value, out record!))
+            if (!node.IsDefault && _byId.TryGetValue(node, out record!))
             {
                 return true;
             }
@@ -171,11 +185,11 @@ namespace UnityKits.SignalRouter
             return false;
         }
 
-        internal bool TryResolveByKey(AuthorKey key, out NodeRecord record)
+        internal bool TryResolveByKey(string key, out NodeRecord record)
         {
             return _byAuthorKey.TryGetValue(key, out record!);
         }
 
-        internal IEnumerable<NodeRecord> LiveRecords => _byValue.Values;
+        internal IEnumerable<NodeRecord> LiveRecords => _byId.Values;
     }
 }

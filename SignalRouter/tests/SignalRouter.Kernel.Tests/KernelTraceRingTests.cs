@@ -1,11 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityKits.SignalRouter;
-using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Tests;
 
@@ -15,9 +12,9 @@ public sealed class KernelTraceRingTests
     private static readonly string[] _expected3 = new[] { "TraceGap:Dropped1", "StateTransition:E3", "StateTransition:E4", "StateTransition:E5" };
     private static readonly string[] _expected2 = new[] { "TraceGap:Dropped2", "StateTransition:E2", "StateTransition:E3", "StateTransition:E4" };
     private static readonly string[] _expected = new[] { "StateTransition:E0", "StateTransition:E1", "StateTransition:E2", "StateTransition:E3", "StateTransition:E4" };
-    private static readonly RuntimeIncarnationId _incarnation = new("inc-1");
+    private const string InstanceId = "inc-1";
 
-    private static SemanticEvent Event(string code) => new(new EventKind("StateTransition"), _incarnation, EventCausation.None, detailCode: code);
+    private static SemanticEvent Event(string code) => new(new EventKind("StateTransition"), InstanceId, EventCausation.None, detailCode: code);
 
     private static List<string> Rendered(KernelTraceRing ring) => ring.Snapshot().Select(e => e.Kind.Value + ":" + (e.DetailCode ?? "-")).ToList();
 
@@ -98,7 +95,7 @@ public sealed class KernelTraceRingTests
     public void ACallerEmittedGapKindIsBookkeepingNotACountedLoss()
     {
         var ring = new KernelTraceRing(capacity: 4, byteCapacity: 1024 * 1024);
-        ring.Emit(new SemanticEvent(new EventKind("TraceGap"), _incarnation, EventCausation.None, detailCode: "Dropped9"));
+        ring.Emit(new SemanticEvent(new EventKind("TraceGap"), InstanceId, EventCausation.None, detailCode: "Dropped9"));
         for (var i = 0; i < 4; i++)
         {
             ring.Emit(Event("E" + i));

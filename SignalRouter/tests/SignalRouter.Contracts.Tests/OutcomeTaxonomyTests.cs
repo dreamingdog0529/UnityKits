@@ -30,7 +30,7 @@ public sealed class OutcomeTaxonomyTests
     [Test]
     public void ReplayComparisonOutcomesMatchTheSpecTable()
     {
-        Assert.That(Enum.GetNames<ReplayComparisonKind>(), Is.EqualTo(_expected2));
+        Assert.That(Enum.GetNames<ComparisonOutcomeKind>(), Is.EqualTo(_expected2));
     }
 
     [Test]
@@ -51,10 +51,11 @@ public sealed class OutcomeTaxonomyTests
     [Test]
     public void IncomparableRequiresAReasonAndIsDistinctFromDiverged()
     {
-        AssertEx.Throws<ArgumentException>(() => ReplayComparisonOutcome.Incomparable(default));
-        var incomparable = ReplayComparisonOutcome.Incomparable(OutcomeReason.CancellationTiming);
-        Assert.That(incomparable, Is.Not.EqualTo(ReplayComparisonOutcome.Diverged));
-        Assert.That(incomparable.Kind, Is.Not.EqualTo(ReplayComparisonKind.Diverged));
+        AssertEx.Throws<ArgumentException>(() => ComparisonResult.Incomparable(default));
+        var incomparable = ComparisonResult.Incomparable(OutcomeReason.CancellationTiming);
+        Assert.That(incomparable.IncomparableReason, Is.EqualTo(OutcomeReason.CancellationTiming));
+        Assert.That(incomparable.Kind, Is.EqualTo(ComparisonOutcomeKind.Incomparable));
+        Assert.That(incomparable.Kind, Is.Not.EqualTo(ComparisonOutcomeKind.Diverged));
     }
 
     [Test]

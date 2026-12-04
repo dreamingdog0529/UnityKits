@@ -4,8 +4,8 @@ using System.Collections.Immutable;
 using NUnit.Framework;
 using R3;
 using UnityEngine;
-using UnityKits.SignalRouter.Adapter.Unity;
-using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Unity;
 
 namespace UnityKits.RefinedUGUI.Tests
 {
@@ -18,7 +18,7 @@ namespace UnityKits.RefinedUGUI.Tests
         [SetUp]
         public void SetUp()
         {
-            _catalog = new ControlCatalog(ImmutableArray.Create(new SecurityDomainId("test-domain")));
+            _catalog = new ControlCatalog(new[] { "test-domain" });
             _binder = new UnityKits.RefinedUGUI.SignalRouter.SignalRouterBinder(_catalog);
         }
 

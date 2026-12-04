@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.Versioning;
 using NUnit.Framework;
@@ -8,7 +9,8 @@ namespace UnityKits.SignalRouter.Tests;
 public sealed class AssemblyContractTests
 {
     private static readonly string[] _expected = new[] { "Microsoft.Extensions.Logging.Abstractions", "System.Collections.Immutable", "netstandard" };
-    private static readonly System.Reflection.Assembly _contractsAssembly = typeof(KernelRuntime).Assembly;
+    private static readonly HashSet<string> _allowedMutableOptionTypes = new(StringComparer.Ordinal) { "SignalRouterOptions", "SecurityOptions", "RedactionOptions", "KernelLimits" };
+    private static readonly System.Reflection.Assembly _contractsAssembly = typeof(SignalRouterKernel).Assembly;
 
     [Test]
     public void AssemblyTargetsNetStandard21()
@@ -33,7 +35,7 @@ public sealed class AssemblyContractTests
     [Test]
     public void PublicSurfaceHasNoSetters()
     {
-        var setters = _contractsAssembly.GetExportedTypes().SelectMany(type => type.GetProperties()).Where(property => property.DeclaringType!.Assembly == _contractsAssembly && property.SetMethod != null && property.SetMethod.IsPublic).Select(property => $"{property.DeclaringType!.Name}.{property.Name}").ToArray();
+        var setters = _contractsAssembly.GetExportedTypes().Where(type => !_allowedMutableOptionTypes.Contains(type.Name)).SelectMany(type => type.GetProperties()).Where(property => property.DeclaringType!.Assembly == _contractsAssembly && property.SetMethod != null && property.SetMethod.IsPublic).Select(property => $"{property.DeclaringType!.Name}.{property.Name}").ToArray();
         Assert.That(setters, Is.Empty);
     }
 

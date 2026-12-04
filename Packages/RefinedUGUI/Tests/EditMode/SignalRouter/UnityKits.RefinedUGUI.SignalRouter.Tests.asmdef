@@ -14,12 +14,12 @@
     "precompiledReferences": [
         "nunit.framework.dll",
         "R3.dll",
-        "UnityKits.SignalRouter.Core.dll"
+        "UnityKits.SignalRouter.dll"
     ],
     "references": [
         "UnityKits.RefinedUGUI",
         "UnityKits.RefinedUGUI.SignalRouter",
-        "UnityKits.SignalRouter.Adapter.Unity",
+        "UnityKits.SignalRouter.Unity",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

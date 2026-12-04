@@ -1,133 +1,47 @@
 using System;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter.Adapters
 {
-    public readonly struct SideEffectPermitToken : IEquatable<SideEffectPermitToken>
-    {
-        public SideEffectPermitToken(RequestId request, RuntimeIncarnationId incarnation, ulong nonce)
-        {
-            if (request.IsDefault)
-            {
-                throw new ArgumentException("Permit requires a non-default RequestId.", nameof(request));
-            }
-
-            if (incarnation.IsDefault)
-            {
-                throw new ArgumentException("Permit requires a non-default incarnation.", nameof(incarnation));
-            }
-
-            Request = request;
-            Incarnation = incarnation;
-            Nonce = nonce;
-        }
-
-        public RequestId Request { get; }
-
-        public RuntimeIncarnationId Incarnation { get; }
-
-        public ulong Nonce { get; }
-
-        public bool IsDefault => Request.IsDefault;
-
-        public bool Equals(SideEffectPermitToken other) => Request.Equals(other.Request) && Incarnation.Equals(other.Incarnation) && Nonce == other.Nonce;
-
-        public override bool Equals(object? obj) => obj is SideEffectPermitToken other && Equals(other);
-
-        public override int GetHashCode()
-        {
-            var hash = Request.GetHashCode();
-            hash = (hash * 397) ^ Incarnation.GetHashCode();
-            return (hash * 397) ^ Nonce.GetHashCode();
-        }
-
-        public override string ToString() => IsDefault ? "(default)" : $"permit:{Request}#{Nonce}";
-
-        public static bool operator ==(SideEffectPermitToken left, SideEffectPermitToken right) => left.Equals(right);
-
-        public static bool operator !=(SideEffectPermitToken left, SideEffectPermitToken right) => !left.Equals(right);
-    }
-
     public sealed class SideEffectRequest
     {
-        public SideEffectRequest(CapabilityInvocation invocation, InvocationPayload payload, NodeRef target, SideEffectPermitToken permit, CompletionProfileRef profile)
+        public SideEffectRequest(OperationId operationId, CapabilityInvocation invocation, InvocationPayload payload, NodeId target, string profile, string profileVersion = ContractGrammar.DefaultVersion)
         {
+            if (operationId.IsDefault)
+            {
+                throw new ArgumentException("Effect request requires a non-default OperationId.", nameof(operationId));
+            }
+
             if (target.IsDefault)
             {
                 throw new ArgumentException("Effect request requires a non-default target.", nameof(target));
             }
 
-            if (permit.IsDefault)
-            {
-                throw new ArgumentException("Effect request requires a non-default permit.", nameof(permit));
-            }
-
-            if (profile.IsDefault)
-            {
-                throw new ArgumentException("Effect request requires a non-default profile.", nameof(profile));
-            }
-
+            OperationId = operationId;
             Invocation = invocation ?? throw new ArgumentNullException(nameof(invocation));
             Payload = payload ?? throw new ArgumentNullException(nameof(payload));
             Target = target;
-            Permit = permit;
-            Profile = profile;
+            Profile = ContractGrammar.ValidateIdentifier(profile, nameof(profile));
+            ProfileVersion = ContractGrammar.ValidateVersion(profileVersion, nameof(profileVersion));
         }
+
+        public OperationId OperationId { get; }
 
         public CapabilityInvocation Invocation { get; }
 
         public InvocationPayload Payload { get; }
 
-        public NodeRef Target { get; }
+        public NodeId Target { get; }
 
-        public SideEffectPermitToken Permit { get; }
+        public string Profile { get; }
 
-        public CompletionProfileRef Profile { get; }
-    }
-
-    public readonly struct SideEffectAdoption : IEquatable<SideEffectAdoption>
-    {
-        private readonly OutcomeReason _refusal;
-
-        private SideEffectAdoption(bool adopted, OutcomeReason refusal)
-        {
-            IsAdopted = adopted;
-            this._refusal = refusal;
-        }
-
-        public static SideEffectAdoption Adopted => new SideEffectAdoption(true, default);
-
-        public static SideEffectAdoption Refused(OutcomeReason code)
-        {
-            if (code.IsDefault)
-            {
-                throw new ArgumentException("A refusal requires a stable fault code.", nameof(code));
-            }
-
-            return new SideEffectAdoption(false, code);
-        }
-
-        public bool IsAdopted { get; }
-
-        public OutcomeReason RefusalCode => !IsAdopted && !_refusal.IsDefault ? _refusal : throw new InvalidOperationException("Only a refusal carries a fault code.");
-
-        public bool Equals(SideEffectAdoption other) => IsAdopted == other.IsAdopted && _refusal.Equals(other._refusal);
-
-        public override bool Equals(object? obj) => obj is SideEffectAdoption other && Equals(other);
-
-        public override int GetHashCode() => ((IsAdopted ? 1 : 0) * 397) ^ _refusal.GetHashCode();
-
-        public override string ToString() => IsAdopted ? "Adopted" : $"Refused({_refusal})";
-
-        public static bool operator ==(SideEffectAdoption left, SideEffectAdoption right) => left.Equals(right);
-
-        public static bool operator !=(SideEffectAdoption left, SideEffectAdoption right) => !left.Equals(right);
+        public string ProfileVersion { get; }
     }
 
     public enum SideEffectResolutionKind
     {
+        Accepted,
+        Rejected,
         Succeeded,
         Faulted,
         Cancelled,
@@ -135,6 +49,8 @@ namespace UnityKits.SignalRouter.Adapters
 
     public sealed class SideEffectResolution
     {
+        private static readonly SideEffectResolution _accepted = new SideEffectResolution(SideEffectResolutionKind.Accepted, null, default, default, null);
+
         private readonly CompletionEvidence? _evidence;
         private readonly OutcomeReason _faultCode;
         private readonly CancellationPhase _cancellationPhase;
@@ -143,21 +59,25 @@ namespace UnityKits.SignalRouter.Adapters
         private SideEffectResolution(SideEffectResolutionKind kind, CompletionEvidence? evidence, OutcomeReason faultCode, CancellationPhase cancellationPhase, string? cancellationDisposition)
         {
             Kind = kind;
-            this._evidence = evidence;
-            this._faultCode = faultCode;
-            this._cancellationPhase = cancellationPhase;
-            this._cancellationDisposition = cancellationDisposition;
+            _evidence = evidence;
+            _faultCode = faultCode;
+            _cancellationPhase = cancellationPhase;
+            _cancellationDisposition = cancellationDisposition;
         }
 
-        public static SideEffectResolution Succeeded(CompletionEvidence evidence)
+        public static SideEffectResolution Accepted() => _accepted;
+
+        public static SideEffectResolution Rejected(OutcomeReason code)
         {
-            if (evidence == null)
+            if (code.IsDefault)
             {
-                throw new ArgumentNullException(nameof(evidence));
+                throw new ArgumentException("A rejection requires a stable fault code.", nameof(code));
             }
 
-            return new SideEffectResolution(SideEffectResolutionKind.Succeeded, evidence, default, default, null);
+            return new SideEffectResolution(SideEffectResolutionKind.Rejected, null, code, default, null);
         }
+
+        public static SideEffectResolution Succeeded(CompletionEvidence? evidence = null) => new SideEffectResolution(SideEffectResolutionKind.Succeeded, evidence ?? CompletionEvidence.DefaultApplied, default, default, null);
 
         public static SideEffectResolution Faulted(OutcomeReason code)
         {
@@ -173,7 +93,7 @@ namespace UnityKits.SignalRouter.Adapters
         {
             if (phase == CancellationPhase.BeforeEffect)
             {
-                throw new ArgumentException("An adopted effect cannot cancel BeforeEffect; pre-permit cancellation never reaches the executor.", nameof(phase));
+                throw new ArgumentException("An accepted effect cannot cancel BeforeEffect; pre-dispatch cancellation never reaches the executor.", nameof(phase));
             }
 
             return new SideEffectResolution(SideEffectResolutionKind.Cancelled, null, default, phase, ContractGrammar.ValidateCode(disposition, nameof(disposition)));
@@ -183,16 +103,38 @@ namespace UnityKits.SignalRouter.Adapters
 
         public CompletionEvidence CompletionEvidence => Kind == SideEffectResolutionKind.Succeeded ? _evidence! : throw new InvalidOperationException("Only a success carries completion evidence.");
 
-        public OutcomeReason FaultCode => Kind == SideEffectResolutionKind.Faulted ? _faultCode : throw new InvalidOperationException("Only a fault carries a fault code.");
+        public OutcomeReason FaultCode => Kind == SideEffectResolutionKind.Faulted || Kind == SideEffectResolutionKind.Rejected ? _faultCode : throw new InvalidOperationException("Only a fault or rejection carries a fault code.");
 
         public CancellationPhase CancellationPhase => Kind == SideEffectResolutionKind.Cancelled ? _cancellationPhase : throw new InvalidOperationException("Only a cancellation carries a phase.");
 
         public string CancellationDisposition => Kind == SideEffectResolutionKind.Cancelled ? _cancellationDisposition! : throw new InvalidOperationException("Only a cancellation carries a disposition.");
     }
 
+    public readonly struct SideEffectResult
+    {
+        private readonly SideEffectResolution? _resolution;
+
+        private SideEffectResult(SideEffectResolution resolution)
+        {
+            _resolution = resolution;
+        }
+
+        public static SideEffectResult Completed(CompletionEvidence? evidence = null) => new SideEffectResult(SideEffectResolution.Succeeded(evidence ?? CompletionEvidence.DefaultApplied));
+
+        public static SideEffectResult Observed() => new SideEffectResult(SideEffectResolution.Succeeded(new CompletionEvidence(CapabilityDescriptor.DefaultCompletionProfile, CompletionEvidenceKind.AdapterAcknowledged)));
+
+        public static SideEffectResult Accepted() => new SideEffectResult(SideEffectResolution.Accepted());
+
+        public static SideEffectResult Rejected(OutcomeReason code) => new SideEffectResult(SideEffectResolution.Rejected(code));
+
+        public static SideEffectResult Failed(OutcomeReason code) => new SideEffectResult(SideEffectResolution.Faulted(code));
+
+        public SideEffectResolution ToResolution() => _resolution ?? SideEffectResolution.Succeeded(CompletionEvidence.DefaultApplied);
+    }
+
     public sealed class ContinuationRequest
     {
-        public ContinuationRequest(CapabilityRef capability, TargetReference target, InvocationPayload payload)
+        public ContinuationRequest(CapabilityId capability, TargetReference target, InvocationPayload? payload = null)
         {
             if (capability.IsDefault)
             {
@@ -206,10 +148,10 @@ namespace UnityKits.SignalRouter.Adapters
 
             Capability = capability;
             Target = target;
-            Payload = payload ?? throw new ArgumentNullException(nameof(payload));
+            Payload = payload ?? InvocationPayload.Empty;
         }
 
-        public CapabilityRef Capability { get; }
+        public CapabilityId Capability { get; }
 
         public TargetReference Target { get; }
 
@@ -218,19 +160,29 @@ namespace UnityKits.SignalRouter.Adapters
 
     public sealed class SideEffectCompletion
     {
-        public SideEffectCompletion(SideEffectPermitToken permit, SideEffectResolution resolution, ImmutableArray<ContinuationRequest>? continuations = null)
+        public SideEffectCompletion(OperationId operationId, SideEffectResolution resolution, ImmutableArray<ContinuationRequest>? continuations = null)
         {
-            if (permit.IsDefault)
+            if (operationId.IsDefault)
             {
-                throw new ArgumentException("Completion requires a non-default permit.", nameof(permit));
+                throw new ArgumentException("Completion requires a non-default OperationId.", nameof(operationId));
             }
 
-            Permit = permit;
-            Resolution = resolution ?? throw new ArgumentNullException(nameof(resolution));
+            if (resolution == null)
+            {
+                throw new ArgumentNullException(nameof(resolution));
+            }
+
+            if (resolution.Kind == SideEffectResolutionKind.Accepted || resolution.Kind == SideEffectResolutionKind.Rejected)
+            {
+                throw new ArgumentException("A completion requires a terminal resolution (Succeeded, Faulted, or Cancelled).", nameof(resolution));
+            }
+
+            OperationId = operationId;
+            Resolution = resolution;
             Continuations = continuations ?? ImmutableArray<ContinuationRequest>.Empty;
         }
 
-        public SideEffectPermitToken Permit { get; }
+        public OperationId OperationId { get; }
 
         public SideEffectResolution Resolution { get; }
 

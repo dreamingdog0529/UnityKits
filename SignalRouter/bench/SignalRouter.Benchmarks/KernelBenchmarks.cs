@@ -4,9 +4,6 @@ using BenchmarkDotNet.Attributes;
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Benchmarks;
 
@@ -91,23 +88,23 @@ public class CanonicalEncodeBenchmarks
 
     private readonly DeterministicStateCodec _codec = new();
 
-    private ObservationMaterialization _materialization = default!;
+    private ObservationSnapshot _snapshot = default!;
 
     [GlobalSetup]
     public void Setup()
     {
-        var nodes = new MaterializedNode[Nodes];
+        var nodes = new ObservedNode[Nodes];
         for (var i = 0; i < Nodes; i++)
         {
             var ordinal = i.ToString("D5", CultureInfo.InvariantCulture);
-            nodes[i] = new MaterializedNode(new AuthorKey("node-" + ordinal), NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new MaterializedAttribute("label", FieldValue.Of("Label " + ordinal), redacted: false), new MaterializedAttribute("value", FieldValue.Of((long)i), redacted: false) }), ImmutableArray.CreateRange(new[] { new MaterializedCapability(BenchWorld.Invoke, available: true) }), visibleChildCount: 0);
+            nodes[i] = new ObservedNode("node-" + ordinal, NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new ObservedAttribute("label", FieldValue.Of("Label " + ordinal), redacted: false), new ObservedAttribute("value", FieldValue.Of((long)i), redacted: false) }), ImmutableArray.CreateRange(new[] { new ObservedCapability(BenchWorld.Invoke, available: true) }), visibleChildCount: 0);
         }
 
-        _materialization = new ObservationMaterialization(new ObservationBasis(new RuntimeIncarnationId("bench-incarnation"), new SourceRevision(7), BenchWorld.AgentView, BenchWorld.AgentDomain, "root"), ImmutableArray.CreateRange(nodes), ImmutableArray.CreateRange(new[] { new MaterializedSource(new StateSourceKey("inventory"), new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(5L)) }), ImmutableArray<string>.Empty, omission: null) }), CoverageMap.Full);
+        _snapshot = new ObservationSnapshot(new ObservationBasis("bench-incarnation", 7, BenchWorld.AgentView, BenchWorld.AgentDomain, "root"), ImmutableArray.CreateRange(nodes), ImmutableArray.CreateRange(new[] { new ObservedSource("inventory", "inventory", ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(5L)) }), ImmutableArray<string>.Empty, omission: null) }), CoverageMap.Full);
     }
 
     [Benchmark]
-    public CanonicalStateResult Encode() => _codec.Encode(_materialization);
+    public CanonicalStateResult Encode() => _codec.Encode(_snapshot);
 }
 
 [MemoryDiagnoser]

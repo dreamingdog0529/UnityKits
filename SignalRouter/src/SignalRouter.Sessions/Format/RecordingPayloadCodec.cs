@@ -1,12 +1,8 @@
 using System;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter;
-using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Codec.Shared;
 using UnityKits.SignalRouter.Predicates;
 using UnityKits.SignalRouter.Sessions.Comparison;
-using UnityKits.SignalRouter.Sessions.Recording;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Sessions
 {
@@ -119,8 +115,9 @@ namespace UnityKits.SignalRouter.Sessions
             {
                 case TimelineRecordKinds.WaitPoll:
                     writer.WriteString(entry.Operation.Value);
-                    WriteContract(ref writer, entry.Predicate.Id.Value, entry.Predicate.Version);
-                    writer.WriteInt64(unchecked((long)entry.Revision.Value));
+                    writer.WriteString(entry.Predicate.Id);
+                    writer.WriteString(entry.Predicate.Version);
+                    writer.WriteInt64(entry.Revision);
                     break;
                 case TimelineRecordKinds.Gap:
                     writer.WriteInt64(entry.DroppedCount);
@@ -138,8 +135,8 @@ namespace UnityKits.SignalRouter.Sessions
                 case TimelineRecordKinds.WaitPoll:
                 {
                     var operation = new OperationId(reader.ReadString());
-                    var predicate = new RecordedPredicateRef(new RecordedPredicateId(reader.ReadString()), ReadVersion(reader));
-                    var revision = new SourceRevision(unchecked((ulong)reader.ReadInt64()));
+                    var predicate = new RecordedPredicateDescriptor(reader.ReadString(), reader.ReadString());
+                    var revision = reader.ReadInt64();
                     return TimelineRecord.WaitPoll(operation, predicate, revision);
                 }
 
@@ -151,36 +148,25 @@ namespace UnityKits.SignalRouter.Sessions
             }
         }
 
-        private static void WriteContract(ref PayloadWriter writer, string id, ContractVersion version)
+        internal static void WriteDigest(ref PayloadWriter writer, Digest digest)
         {
-            writer.WriteString(id);
-            writer.WriteVaruint(version.Major);
-            writer.WriteVaruint(version.Minor);
+            writer.WriteString(digest.Algorithm);
+            var bytes = digest.ToArray();
+            writer.WriteVaruint(bytes.Length);
+            writer.WriteBytes(bytes);
         }
 
-        private static ContractVersion ReadVersion(PayloadReader reader) => new ContractVersion(reader.ReadVaruint(), reader.ReadVaruint());
-
-        internal static void WriteContentId(ref PayloadWriter writer, ContentId id)
-        {
-            writer.WriteString(id.DigestAlgorithmId);
-            writer.WriteVaruint(id.CanonicalRepresentationVersion);
-            var digest = id.Digest.ToArray();
-            writer.WriteVaruint(digest.Length);
-            writer.WriteBytes(digest);
-        }
-
-        internal static ContentId ReadContentId(PayloadReader reader)
+        internal static Digest ReadDigest(PayloadReader reader)
         {
             var algorithm = reader.ReadString();
-            var version = reader.ReadVaruint();
             var length = reader.ReadCount(1);
-            var digest = new byte[length];
+            var bytes = new byte[length];
             for (var i = 0; i < length; i++)
             {
-                digest[i] = reader.ReadByte();
+                bytes[i] = reader.ReadByte();
             }
 
-            return new ContentId(algorithm, version, DigestValue.From(digest));
+            return Digest.From(bytes, algorithm);
         }
 
         private static void WriteFieldValue(ref PayloadWriter writer, FieldValue value)
@@ -238,7 +224,7 @@ namespace UnityKits.SignalRouter.Sessions
                 if (field.IsSecret)
                 {
                     writer.WriteString(field.Secret.Value);
-                    writer.WriteString(field.SecretValueDigest.Value);
+                    WriteDigest(ref writer, field.SecretValueDigest);
                 }
                 else
                 {
@@ -256,7 +242,7 @@ namespace UnityKits.SignalRouter.Sessions
                 var name = reader.ReadString();
                 if (reader.ReadBool())
                 {
-                    fields[i] = RecordedArgument.OfSecret(name, new SecretReference(reader.ReadString()), new ArgumentDigest(reader.ReadString()));
+                    fields[i] = RecordedArgument.OfSecret(name, new SecretReference(reader.ReadString()), ReadDigest(reader));
                 }
                 else
                 {
@@ -272,13 +258,12 @@ namespace UnityKits.SignalRouter.Sessions
             if (target.Kind == TargetReferenceKind.AuthorKey)
             {
                 writer.WriteString("key");
-                writer.WriteString(target.Key.Value);
+                writer.WriteString(target.Key);
             }
             else
             {
                 writer.WriteString("node");
-                writer.WriteString(target.Node.Incarnation.Value);
-                writer.WriteInt64(unchecked((long)target.Node.Value));
+                writer.WriteString(target.Node.Value);
             }
         }
 
@@ -288,30 +273,29 @@ namespace UnityKits.SignalRouter.Sessions
             var kind = reader.ReadString();
             return kind switch
             {
-                "key" => TargetReference.ForKey(new AuthorKey(reader.ReadString())),
-                "node" => TargetReference.ForNode(new NodeRef(new RuntimeIncarnationId(reader.ReadString()), unchecked((ulong)reader.ReadInt64()))),
+                "key" => TargetReference.ForKey(reader.ReadString()),
+                "node" => TargetReference.ForNode(new NodeId(reader.ReadString())),
                 _ => throw new CodecFormatException("UnknownValueTag", position, "Unknown target reference kind."),
             };
         }
 
         private static void WriteResolvedTarget(ref PayloadWriter writer, ResolvedTarget target)
         {
-            writer.WriteString(target.Node.Incarnation.Value);
-            writer.WriteInt64(unchecked((long)target.Node.Value));
-            writer.WriteOption(target.AuthorKey.HasValue);
-            if (target.AuthorKey.HasValue)
+            writer.WriteString(target.Node.Value);
+            writer.WriteOption(target.HasAuthorKey);
+            if (target.HasAuthorKey)
             {
-                writer.WriteString(target.AuthorKey.Value.Value);
+                writer.WriteString(target.AuthorKey!);
             }
         }
 
         private static ResolvedTarget ReadResolvedTarget(PayloadReader reader)
         {
-            var node = new NodeRef(new RuntimeIncarnationId(reader.ReadString()), unchecked((ulong)reader.ReadInt64()));
-            AuthorKey? key = null;
+            var node = new NodeId(reader.ReadString());
+            string? key = null;
             if (reader.ReadOption())
             {
-                key = new AuthorKey(reader.ReadString());
+                key = reader.ReadString();
             }
 
             return new ResolvedTarget(node, key);
@@ -327,9 +311,9 @@ namespace UnityKits.SignalRouter.Sessions
                 case CausalityKind.Continuation:
                     var link = causality.Continuation!.Value;
                     writer.WriteString("continuation");
-                    writer.WriteString(link.ParentRequestId.Value);
+                    writer.WriteString(link.ParentOperationId.Value);
                     writer.WriteVaruint(link.ContinuationOrdinal);
-                    writer.WriteString(link.Fingerprint.Value);
+                    WriteDigest(ref writer, link.SemanticDigest);
                     break;
                 default:
                     writer.WriteString("external");
@@ -352,7 +336,7 @@ namespace UnityKits.SignalRouter.Sessions
                 case "root":
                     return Causality.Root();
                 case "continuation":
-                    return Causality.OfContinuation(new ContinuationLink(new RequestId(reader.ReadString()), reader.ReadVaruint(), new SemanticFingerprint(reader.ReadString())));
+                    return Causality.OfContinuation(new ContinuationLink(new OperationId(reader.ReadString()), reader.ReadVaruint(), ReadDigest(reader)));
                 case "external":
                     return Causality.OfExternalTrigger(reader.ReadOption() ? reader.ReadString() : null);
                 default:
@@ -360,293 +344,310 @@ namespace UnityKits.SignalRouter.Sessions
             }
         }
 
-        private static void WriteEnvelope(ref PayloadWriter writer, IdentityEnvelope envelope)
+        private static void WriteContext(ref PayloadWriter writer, InvocationContext context)
         {
-            writer.WriteString(envelope.Principal.Kind);
-            writer.WriteString(envelope.Principal.Id);
-            writer.WriteString(envelope.Ingress.Value);
-            writer.WriteString(CodeOf(envelope.Provenance));
-            WriteCausality(ref writer, envelope.Causality);
+            writer.WriteString(context.Principal.Kind);
+            writer.WriteString(context.Principal.Id);
+            writer.WriteString(context.Origin);
+            writer.WriteString(CodeOf(context.Provenance));
+            WriteCausality(ref writer, context.Causality);
+            writer.WriteOption(context.CorrelationId != null);
+            if (context.CorrelationId != null)
+            {
+                writer.WriteString(context.CorrelationId);
+            }
         }
 
-        private static IdentityEnvelope ReadEnvelope(PayloadReader reader)
+        private static InvocationContext ReadContext(PayloadReader reader)
         {
             var principal = new Principal(reader.ReadString(), reader.ReadString());
-            var ingress = new IngressPath(reader.ReadString());
+            var origin = reader.ReadString();
             var provenancePosition = reader.Position;
             var provenance = ProvenanceOf(reader.ReadString(), provenancePosition);
-            return new IdentityEnvelope(principal, ingress, provenance, ReadCausality(reader));
+            var causality = ReadCausality(reader);
+            var correlationId = reader.ReadOption() ? reader.ReadString() : null;
+            return new InvocationContext(principal, origin, provenance, causality, correlationId);
         }
 
-        internal static void WriteCut(ref PayloadWriter writer, EvidenceCut cut)
+        internal static void WriteCheckpoint(ref PayloadWriter writer, EvidenceCheckpoint checkpoint)
         {
-            writer.WriteString(CutCodeOf(cut.Kind));
-            writer.WriteInt64(unchecked((long)cut.Sequence.Value));
-            switch (cut)
+            writer.WriteString(CheckpointCodeOf(checkpoint.Kind));
+            writer.WriteInt64(checkpoint.Sequence);
+            switch (checkpoint.Kind)
             {
-                case EvidenceCut opened when opened.Kind == EvidenceCutKind.RecordingOpened:
-                    WriteContract(ref writer, opened.Profile.Id.Value, opened.Profile.Version);
-                    WriteContract(ref writer, opened.RecordView.Id.Value, opened.RecordView.Version);
-                    writer.WriteString(opened.RedactionPolicy.Value);
-                    writer.WriteVaruint(opened.CompletionBindings.Length);
-                    for (var i = 0; i < opened.CompletionBindings.Length; i++)
+                case CheckpointKind.RecordingOpened:
+                    writer.WriteString(checkpoint.ProfileId);
+                    writer.WriteString(checkpoint.ProfileVersion);
+                    writer.WriteString(checkpoint.RecordViewId);
+                    writer.WriteString(checkpoint.RecordViewVersion);
+                    writer.WriteString(checkpoint.RedactionPolicyId);
+                    writer.WriteVaruint(checkpoint.CompletionBindings.Length);
+                    for (var i = 0; i < checkpoint.CompletionBindings.Length; i++)
                     {
-                        var binding = opened.CompletionBindings[i];
-                        WriteContract(ref writer, binding.Capability.Id.Value, binding.Capability.Version);
-                        WriteContract(ref writer, binding.Profile.Id.Value, binding.Profile.Version);
+                        var binding = checkpoint.CompletionBindings[i];
+                        writer.WriteString(binding.Capability.Value);
+                        writer.WriteString(binding.Profile);
+                        writer.WriteString(binding.ProfileVersion);
                     }
 
-                    writer.WriteVaruint(opened.StateSourceContracts.Length);
-                    for (var i = 0; i < opened.StateSourceContracts.Length; i++)
+                    writer.WriteVaruint(checkpoint.StateSourceContracts.Length);
+                    for (var i = 0; i < checkpoint.StateSourceContracts.Length; i++)
                     {
-                        var binding = opened.StateSourceContracts[i];
-                        writer.WriteString(binding.Key.Value);
-                        WriteContract(ref writer, binding.Contract.Id.Value, binding.Contract.Version);
+                        var binding = checkpoint.StateSourceContracts[i];
+                        writer.WriteString(binding.Key);
+                        writer.WriteString(binding.ContractId);
+                        writer.WriteString(binding.ContractVersion);
                     }
 
-                    writer.WriteVaruint(opened.RecordedPredicates.Length);
-                    for (var i = 0; i < opened.RecordedPredicates.Length; i++)
+                    writer.WriteVaruint(checkpoint.RecordedPredicates.Length);
+                    for (var i = 0; i < checkpoint.RecordedPredicates.Length; i++)
                     {
-                        WriteContract(ref writer, opened.RecordedPredicates[i].Id.Value, opened.RecordedPredicates[i].Version);
+                        writer.WriteString(checkpoint.RecordedPredicates[i].Id);
+                        writer.WriteString(checkpoint.RecordedPredicates[i].Version);
                     }
 
-                    writer.WriteString(opened.Incarnation.Value);
-                    WriteContentId(ref writer, opened.BaseSnapshot);
+                    writer.WriteString(checkpoint.InstanceId);
+                    WriteDigest(ref writer, checkpoint.BaseSnapshotDigest);
                     break;
 
-                case EvidenceCut admission when admission.Kind == EvidenceCutKind.AdmissionCut:
-                    writer.WriteString(admission.RequestId.Value);
-                    writer.WriteInt64(unchecked((long)admission.LogicalOrder.Value));
-                    writer.WriteString(admission.Fingerprint.Value);
-                    WriteContract(ref writer, admission.Invocation.Capability.Id.Value, admission.Invocation.Capability.Version);
-                    WriteTarget(ref writer, admission.Invocation.Target);
-                    writer.WriteString(admission.Invocation.Arguments.Value);
-                    WriteRecordedArguments(ref writer, admission.Arguments);
-                    WriteResolvedTarget(ref writer, admission.ResolvedTarget);
-                    WriteEnvelope(ref writer, admission.Envelope);
+                case CheckpointKind.Admitted:
+                    writer.WriteString(checkpoint.OperationId.Value);
+                    writer.WriteInt64(checkpoint.LogicalOrder);
+                    WriteDigest(ref writer, checkpoint.SemanticDigest);
+                    writer.WriteString(checkpoint.Invocation.Capability.Value);
+                    WriteTarget(ref writer, checkpoint.Invocation.Target);
+                    WriteDigest(ref writer, checkpoint.Invocation.ArgumentDigest);
+                    WriteRecordedArguments(ref writer, checkpoint.Arguments);
+                    WriteResolvedTarget(ref writer, checkpoint.ResolvedTarget);
+                    WriteContext(ref writer, checkpoint.Context);
                     break;
 
-                case EvidenceCut permit when permit.Kind == EvidenceCutKind.EffectPermit:
-                    writer.WriteString(permit.RequestId.Value);
-                    writer.WriteInt64(unchecked((long)permit.LogicalOrder.Value));
-                    writer.WriteInt64(unchecked((long)permit.Watermark.Value));
-                    WriteContentId(ref writer, permit.BeforeView);
-                    writer.WriteBool(permit.ReusedCheckpointBlob);
+                case CheckpointKind.SideEffectDispatched:
+                    writer.WriteString(checkpoint.OperationId.Value);
+                    writer.WriteInt64(checkpoint.LogicalOrder);
+                    writer.WriteInt64(checkpoint.Watermark);
+                    WriteDigest(ref writer, checkpoint.BeforeViewDigest);
+                    writer.WriteBool(checkpoint.ReusedCheckpointBlob);
                     break;
 
-                case EvidenceCut terminal when terminal.Kind == EvidenceCutKind.TerminalCut:
-                    writer.WriteString(terminal.RequestId.Value);
-                    writer.WriteInt64(unchecked((long)terminal.LogicalOrder.Value));
-                    writer.WriteString(CodeOf(terminal.Outcome));
-                    writer.WriteBool(terminal.EffectPermitted);
-                    WriteContentId(ref writer, terminal.AfterView);
-                    writer.WriteOption(terminal.RejectionReason.HasValue);
-                    if (terminal.RejectionReason.HasValue)
+                case CheckpointKind.Terminal:
+                    writer.WriteString(checkpoint.OperationId.Value);
+                    writer.WriteInt64(checkpoint.LogicalOrder);
+                    writer.WriteString(CodeOf(checkpoint.Outcome));
+                    writer.WriteBool(checkpoint.SideEffectDispatched);
+                    WriteDigest(ref writer, checkpoint.AfterViewDigest);
+                    writer.WriteOption(checkpoint.RejectionReason.HasValue);
+                    if (checkpoint.RejectionReason.HasValue)
                     {
-                        writer.WriteString(terminal.RejectionReason.Value.Value);
+                        writer.WriteString(checkpoint.RejectionReason.Value.Value);
                     }
 
-                    writer.WriteOption(terminal.FaultCode.HasValue);
-                    if (terminal.FaultCode.HasValue)
+                    writer.WriteOption(checkpoint.FaultCode.HasValue);
+                    if (checkpoint.FaultCode.HasValue)
                     {
-                        writer.WriteString(terminal.FaultCode.Value.Value);
+                        writer.WriteString(checkpoint.FaultCode.Value.Value);
                     }
 
-                    writer.WriteOption(terminal.CompletionEvidence != null);
-                    if (terminal.CompletionEvidence != null)
+                    writer.WriteOption(checkpoint.CompletionEvidence != null);
+                    if (checkpoint.CompletionEvidence != null)
                     {
-                        var completion = terminal.CompletionEvidence;
-                        WriteContract(ref writer, completion.Profile.Id.Value, completion.Profile.Version);
+                        var completion = checkpoint.CompletionEvidence;
+                        writer.WriteString(completion.Profile);
+                        writer.WriteString(completion.ProfileVersion);
                         writer.WriteString(completion.Kind.Value);
                         writer.WriteOption(!completion.PayloadDigest.IsDefault);
                         if (!completion.PayloadDigest.IsDefault)
                         {
-                            var digest = completion.PayloadDigest.ToArray();
-                            writer.WriteVaruint(digest.Length);
-                            writer.WriteBytes(digest);
+                            WriteDigest(ref writer, completion.PayloadDigest);
                         }
                     }
 
-                    writer.WriteOption(terminal.Postcondition.HasValue);
-                    if (terminal.Postcondition.HasValue)
+                    writer.WriteOption(checkpoint.Postcondition.HasValue);
+                    if (checkpoint.Postcondition.HasValue)
                     {
-                        writer.WriteString(CodeOf(terminal.Postcondition.Value));
+                        writer.WriteString(CodeOf(checkpoint.Postcondition.Value));
                     }
 
-                    writer.WriteOption(terminal.Cancellation != null);
-                    if (terminal.Cancellation != null)
+                    writer.WriteOption(checkpoint.Cancellation != null);
+                    if (checkpoint.Cancellation != null)
                     {
-                        var cancellation = terminal.Cancellation;
-                        writer.WriteInt64(unchecked((long)cancellation.RequestedOrder.Value));
-                        writer.WriteInt64(unchecked((long)cancellation.ObservedOrder.Value));
+                        var cancellation = checkpoint.Cancellation;
+                        writer.WriteInt64(cancellation.RequestedOrder);
+                        writer.WriteInt64(cancellation.ObservedOrder);
                         writer.WriteString(CodeOf(cancellation.Phase));
                         writer.WriteString(cancellation.Disposition);
-                        writer.WriteBool(cancellation.EffectPermitted);
-                        writer.WriteBool(cancellation.EffectStarted);
+                        writer.WriteBool(cancellation.SideEffectDispatched);
+                        writer.WriteBool(cancellation.SideEffectStarted);
                     }
 
-                    writer.WriteVaruint(terminal.Continuations.Length);
-                    for (var i = 0; i < terminal.Continuations.Length; i++)
+                    writer.WriteVaruint(checkpoint.Continuations.Length);
+                    for (var i = 0; i < checkpoint.Continuations.Length; i++)
                     {
-                        var commitment = terminal.Continuations[i];
-                        writer.WriteVaruint(commitment.Ordinal);
-                        writer.WriteString(commitment.Fingerprint.Value);
-                    }
-
-                    break;
-
-                case EvidenceCut barrier when barrier.Kind == EvidenceCutKind.ExternalMutationBarrier:
-                    writer.WriteInt64(unchecked((long)barrier.LastKnownCleanCut.Value));
-                    writer.WriteInt64(unchecked((long)barrier.FirstObservedCut.Value));
-                    writer.WriteInt64(unchecked((long)barrier.RevisionAtDetection.Value));
-                    writer.WriteString(barrier.SourceHint);
-                    writer.WriteVaruint(barrier.ContaminatedRequests.Length);
-                    for (var i = 0; i < barrier.ContaminatedRequests.Length; i++)
-                    {
-                        writer.WriteString(barrier.ContaminatedRequests[i].Value);
+                        var continuation = checkpoint.Continuations[i];
+                        writer.WriteVaruint(continuation.Ordinal);
+                        WriteDigest(ref writer, continuation.SemanticDigest);
                     }
 
                     break;
 
-                case EvidenceCut armed when armed.Kind == EvidenceCutKind.PredicateArmed:
-                    writer.WriteString(armed.OperationId.Value);
-                    WriteContract(ref writer, armed.Predicate.Id.Value, armed.Predicate.Version);
-                    writer.WriteString(armed.Operands.Value);
-                    writer.WriteString(armed.Fingerprint.Value);
-                    WriteContract(ref writer, armed.ViewScope.Id.Value, armed.ViewScope.Version);
-                    writer.WriteString(armed.ObservationScope);
-                    WriteCausality(ref writer, armed.Causality);
-                    writer.WriteInt64(unchecked((long)armed.ArmedSequence.Value));
-                    break;
-
-                case EvidenceCut resolved when resolved.Kind == EvidenceCutKind.PredicateResolved:
-                    writer.WriteString(resolved.OperationId.Value);
-                    writer.WriteString(CodeOf(resolved.Resolution));
-                    WriteContentId(ref writer, resolved.WitnessOrFinalObservation);
-                    writer.WriteInt64(unchecked((long)resolved.ResolvedSequence.Value));
-                    break;
-
-                case EvidenceCut closed when closed.Kind == EvidenceCutKind.RecordingClosed:
-                    writer.WriteBool(closed.Reason.IsFulld);
-                    if (!closed.Reason.IsFulld)
+                case CheckpointKind.ExternalMutationBarrier:
+                    writer.WriteInt64(checkpoint.LastKnownCleanCheckpoint);
+                    writer.WriteInt64(checkpoint.FirstObservedCheckpoint);
+                    writer.WriteInt64(checkpoint.RevisionAtDetection);
+                    writer.WriteString(checkpoint.SourceHint);
+                    writer.WriteVaruint(checkpoint.ContaminatedOperations.Length);
+                    for (var i = 0; i < checkpoint.ContaminatedOperations.Length; i++)
                     {
-                        writer.WriteString(closed.Reason.Reason.Value);
-                    }
-
-                    writer.WriteInt64(closed.DeclaredEventCount);
-                    WriteContentId(ref writer, closed.FinalCheckpoint);
-                    writer.WriteVaruint(closed.DeclaredReachableContentIds.Length);
-                    for (var i = 0; i < closed.DeclaredReachableContentIds.Length; i++)
-                    {
-                        WriteContentId(ref writer, closed.DeclaredReachableContentIds[i]);
+                        writer.WriteString(checkpoint.ContaminatedOperations[i].Value);
                     }
 
                     break;
 
-                case EvidenceCut assertion when assertion.Kind == EvidenceCutKind.AssertionEvaluated:
-                    writer.WriteString(assertion.Incarnation.Value);
-                    writer.WriteInt64(unchecked((long)assertion.Watermark.Value));
-                    WriteContract(ref writer, assertion.View.Id.Value, assertion.View.Version);
-                    writer.WriteVaruint(assertion.StateSourceTableVersion);
-                    writer.WriteString(assertion.Scope);
-                    writer.WriteString(assertion.Domain.Value);
-                    WriteContentId(ref writer, assertion.Snapshot);
-                    writer.WriteBool(assertion.CompleteForScope);
-                    WriteContract(ref writer, assertion.Predicate.Id.Value, assertion.Predicate.Version);
-                    writer.WriteString(assertion.Operands.Value);
-                    writer.WriteVaruint(assertion.Clauses.Length);
-                    for (var i = 0; i < assertion.Clauses.Length; i++)
+                case CheckpointKind.PredicateArmed:
+                    writer.WriteString(checkpoint.OperationId.Value);
+                    writer.WriteString(checkpoint.Predicate.Id);
+                    writer.WriteString(checkpoint.Predicate.Version);
+                    WriteDigest(ref writer, checkpoint.OperandsDigest);
+                    WriteDigest(ref writer, checkpoint.SemanticDigest);
+                    writer.WriteString(checkpoint.ViewScopeId);
+                    writer.WriteString(checkpoint.ViewScopeVersion);
+                    writer.WriteString(checkpoint.ObservationScope);
+                    WriteCausality(ref writer, checkpoint.Causality);
+                    writer.WriteInt64(checkpoint.ArmedSequence);
+                    break;
+
+                case CheckpointKind.PredicateResolved:
+                    writer.WriteString(checkpoint.OperationId.Value);
+                    writer.WriteString(CodeOf(checkpoint.Resolution));
+                    WriteDigest(ref writer, checkpoint.WitnessOrFinalObservation);
+                    writer.WriteInt64(checkpoint.ResolvedSequence);
+                    break;
+
+                case CheckpointKind.RecordingClosed:
+                    writer.WriteBool(checkpoint.Reason.IsCompleted);
+                    if (!checkpoint.Reason.IsCompleted)
                     {
-                        var clause = assertion.Clauses[i];
+                        writer.WriteString(checkpoint.Reason.Reason.Value);
+                    }
+
+                    writer.WriteInt64(checkpoint.DeclaredEventCount);
+                    WriteDigest(ref writer, checkpoint.FinalCheckpointDigest);
+                    writer.WriteVaruint(checkpoint.DeclaredReachableDigests.Length);
+                    for (var i = 0; i < checkpoint.DeclaredReachableDigests.Length; i++)
+                    {
+                        WriteDigest(ref writer, checkpoint.DeclaredReachableDigests[i]);
+                    }
+
+                    break;
+
+                case CheckpointKind.AssertionEvaluated:
+                    writer.WriteString(checkpoint.InstanceId);
+                    writer.WriteInt64(checkpoint.Watermark);
+                    writer.WriteString(checkpoint.ViewId);
+                    writer.WriteString(checkpoint.ViewVersion);
+                    writer.WriteVaruint(checkpoint.StateSourceTableVersion);
+                    writer.WriteString(checkpoint.Scope);
+                    writer.WriteString(checkpoint.Domain);
+                    WriteDigest(ref writer, checkpoint.SnapshotDigest);
+                    writer.WriteBool(checkpoint.CompleteForScope);
+                    writer.WriteString(checkpoint.Predicate.Id);
+                    writer.WriteString(checkpoint.Predicate.Version);
+                    WriteDigest(ref writer, checkpoint.OperandsDigest);
+                    writer.WriteVaruint(checkpoint.Clauses.Length);
+                    for (var i = 0; i < checkpoint.Clauses.Length; i++)
+                    {
+                        var clause = checkpoint.Clauses[i];
                         writer.WriteString(clause.ClauseId);
                         writer.WriteString(clause.Expected);
                         writer.WriteString(clause.Actual);
                     }
 
-                    if (assertion.PredicateOutcome.Kind == PredicateEvaluationKind.Unevaluable)
+                    if (checkpoint.PredicateOutcome.Kind == PredicateEvaluationKind.Unevaluable)
                     {
                         writer.WriteString("Unevaluable");
-                        writer.WriteString(assertion.PredicateOutcome.Reason.Value);
+                        writer.WriteString(checkpoint.PredicateOutcome.Reason.Value);
                     }
                     else
                     {
-                        writer.WriteString(assertion.PredicateOutcome.Kind == PredicateEvaluationKind.Satisfied ? "Satisfied" : "False");
+                        writer.WriteString(checkpoint.PredicateOutcome.Kind == PredicateEvaluationKind.Satisfied ? "Satisfied" : "False");
                     }
 
-                    writer.WriteVaruint(assertion.WitnessPaths.Length);
-                    for (var i = 0; i < assertion.WitnessPaths.Length; i++)
+                    writer.WriteVaruint(checkpoint.WitnessPaths.Length);
+                    for (var i = 0; i < checkpoint.WitnessPaths.Length; i++)
                     {
-                        writer.WriteString(assertion.WitnessPaths[i]);
+                        writer.WriteString(checkpoint.WitnessPaths[i]);
                     }
 
                     break;
 
                 default:
-                    throw new CodecFormatException("UnknownValueTag", -1, "Unencodable evidence cut kind.");
+                    throw new CodecFormatException("UnknownValueTag", -1, "Unencodable evidence checkpoint kind.");
             }
         }
 
-        internal static EvidenceCut ReadCut(PayloadReader reader)
+        internal static EvidenceCheckpoint ReadCheckpoint(PayloadReader reader)
         {
             var position = reader.Position;
             var kindCode = reader.ReadString();
-            var sequence = new EvidenceSequence(unchecked((ulong)reader.ReadInt64()));
+            var sequence = reader.ReadInt64();
             switch (kindCode)
             {
                 case "RecordingOpened":
                 {
-                    var profile = new ReplayComparisonProfileRef(new ReplayComparisonProfileId(reader.ReadString()), ReadVersion(reader));
-                    var view = new ViewContractRef(new ViewContractId(reader.ReadString()), ReadVersion(reader));
-                    var redaction = new RedactionPolicyId(reader.ReadString());
-                    var completionCount = reader.ReadCount(4);
+                    var profileId = reader.ReadString();
+                    var profileVersion = reader.ReadString();
+                    var recordViewId = reader.ReadString();
+                    var recordViewVersion = reader.ReadString();
+                    var redactionPolicyId = reader.ReadString();
+                    var completionCount = reader.ReadCount(3);
                     var completions = new CompletionBinding[completionCount];
                     for (var i = 0; i < completionCount; i++)
                     {
-                        completions[i] = new CompletionBinding(new CapabilityRef(new CapabilityId(reader.ReadString()), ReadVersion(reader)), new CompletionProfileRef(new CompletionProfileId(reader.ReadString()), ReadVersion(reader)));
+                        completions[i] = new CompletionBinding(new CapabilityId(reader.ReadString()), reader.ReadString(), reader.ReadString());
                     }
 
                     var sourceCount = reader.ReadCount(3);
                     var sources = new StateSourceBinding[sourceCount];
                     for (var i = 0; i < sourceCount; i++)
                     {
-                        sources[i] = new StateSourceBinding(new StateSourceKey(reader.ReadString()), new StateSourceContractRef(new StateSourceContractId(reader.ReadString()), ReadVersion(reader)));
+                        sources[i] = new StateSourceBinding(reader.ReadString(), reader.ReadString(), reader.ReadString());
                     }
 
-                    var predicateCount = reader.ReadCount(3);
-                    var predicates = new RecordedPredicateRef[predicateCount];
+                    var predicateCount = reader.ReadCount(2);
+                    var predicates = new RecordedPredicateDescriptor[predicateCount];
                     for (var i = 0; i < predicateCount; i++)
                     {
-                        predicates[i] = new RecordedPredicateRef(new RecordedPredicateId(reader.ReadString()), ReadVersion(reader));
+                        predicates[i] = new RecordedPredicateDescriptor(reader.ReadString(), reader.ReadString());
                     }
 
-                    return EvidenceCut.RecordingOpened(sequence, profile, view, redaction, ImmutableArray.CreateRange(completions), ImmutableArray.CreateRange(sources), ImmutableArray.CreateRange(predicates), new RuntimeIncarnationId(reader.ReadString()), ReadContentId(reader));
+                    return EvidenceCheckpoint.RecordingOpened(sequence, profileId, profileVersion, recordViewId, recordViewVersion, redactionPolicyId, ImmutableArray.CreateRange(completions), ImmutableArray.CreateRange(sources), ImmutableArray.CreateRange(predicates), reader.ReadString(), ReadDigest(reader));
                 }
 
-                case "AdmissionCut":
+                case "Admitted":
                 {
-                    var request = new RequestId(reader.ReadString());
-                    var order = new LogicalOrder(unchecked((ulong)reader.ReadInt64()));
-                    var fingerprint = new SemanticFingerprint(reader.ReadString());
-                    var contract = new CapabilityRef(new CapabilityId(reader.ReadString()), ReadVersion(reader));
+                    var operationId = new OperationId(reader.ReadString());
+                    var order = reader.ReadInt64();
+                    var semanticDigest = ReadDigest(reader);
+                    var capability = new CapabilityId(reader.ReadString());
                     var target = ReadTarget(reader);
-                    var digest = new ArgumentDigest(reader.ReadString());
+                    var argDigest = ReadDigest(reader);
                     var recorded = ReadRecordedArguments(reader);
                     var resolved = ReadResolvedTarget(reader);
-                    var envelope = ReadEnvelope(reader);
-                    return EvidenceCut.AdmissionCut(sequence, request, order, fingerprint, new CapabilityInvocation(contract, target, digest), recorded, resolved, envelope);
+                    var context = ReadContext(reader);
+                    return EvidenceCheckpoint.Admitted(sequence, operationId, order, semanticDigest, new CapabilityInvocation(capability, target, argDigest), recorded, resolved, context);
                 }
 
-                case "EffectPermit":
-                    return EvidenceCut.EffectPermit(sequence, new RequestId(reader.ReadString()), new LogicalOrder(unchecked((ulong)reader.ReadInt64())), new SourceRevision(unchecked((ulong)reader.ReadInt64())), ReadContentId(reader), reader.ReadBool());
+                case "SideEffectDispatched":
+                    return EvidenceCheckpoint.Dispatched(sequence, new OperationId(reader.ReadString()), reader.ReadInt64(), reader.ReadInt64(), ReadDigest(reader), reader.ReadBool());
 
-                case "TerminalCut":
+                case "Terminal":
                 {
-                    var request = new RequestId(reader.ReadString());
-                    var order = new LogicalOrder(unchecked((ulong)reader.ReadInt64()));
+                    var operationId = new OperationId(reader.ReadString());
+                    var order = reader.ReadInt64();
                     var outcomePosition = reader.Position;
                     var outcome = OutcomeOf(reader.ReadString(), outcomePosition);
-                    var effectPermitted = reader.ReadBool();
-                    var afterView = ReadContentId(reader);
+                    var sideEffectDispatched = reader.ReadBool();
+                    var afterView = ReadDigest(reader);
                     OutcomeReason? rejection = null;
                     if (reader.ReadOption())
                     {
@@ -662,22 +663,11 @@ namespace UnityKits.SignalRouter.Sessions
                     CompletionEvidence? completion = null;
                     if (reader.ReadOption())
                     {
-                        var profile = new CompletionProfileRef(new CompletionProfileId(reader.ReadString()), ReadVersion(reader));
+                        var profile = reader.ReadString();
+                        var profileVersion = reader.ReadString();
                         var kind = new CompletionEvidenceKind(reader.ReadString());
-                        var payloadDigest = default(DigestValue);
-                        if (reader.ReadOption())
-                        {
-                            var length = reader.ReadCount(1);
-                            var bytes = new byte[length];
-                            for (var i = 0; i < length; i++)
-                            {
-                                bytes[i] = reader.ReadByte();
-                            }
-
-                            payloadDigest = DigestValue.From(bytes);
-                        }
-
-                        completion = new CompletionEvidence(profile, kind, payloadDigest);
+                        var payloadDigest = reader.ReadOption() ? ReadDigest(reader) : default;
+                        completion = new CompletionEvidence(profile, kind, payloadDigest, profileVersion);
                     }
 
                     PostconditionResult? postcondition = null;
@@ -690,48 +680,48 @@ namespace UnityKits.SignalRouter.Sessions
                     CancellationEvidence? cancellation = null;
                     if (reader.ReadOption())
                     {
-                        var requested = new LogicalOrder(unchecked((ulong)reader.ReadInt64()));
-                        var observed = new LogicalOrder(unchecked((ulong)reader.ReadInt64()));
+                        var requested = reader.ReadInt64();
+                        var observed = reader.ReadInt64();
                         var phasePosition = reader.Position;
                         var phase = PhaseOf(reader.ReadString(), phasePosition);
                         cancellation = new CancellationEvidence(requested, observed, phase, reader.ReadString(), reader.ReadBool(), reader.ReadBool());
                     }
 
-                    var commitmentCount = reader.ReadCount(2);
-                    var commitments = new ContinuationCommitment[commitmentCount];
-                    for (var i = 0; i < commitmentCount; i++)
+                    var continuationCount = reader.ReadCount(2);
+                    var continuations = new PendingContinuation[continuationCount];
+                    for (var i = 0; i < continuationCount; i++)
                     {
-                        commitments[i] = new ContinuationCommitment(reader.ReadVaruint(), new SemanticFingerprint(reader.ReadString()));
+                        continuations[i] = new PendingContinuation(reader.ReadVaruint(), ReadDigest(reader));
                     }
 
-                    return EvidenceCut.TerminalCut(sequence, request, order, outcome, effectPermitted, afterView, rejection, fault, completion, postcondition, cancellation, ImmutableArray.CreateRange(commitments));
+                    return EvidenceCheckpoint.Terminal(sequence, operationId, order, outcome, sideEffectDispatched, afterView, rejection, fault, completion, postcondition, cancellation, ImmutableArray.CreateRange(continuations));
                 }
 
                 case "ExternalMutationBarrier":
                 {
-                    var lastClean = new EvidenceSequence(unchecked((ulong)reader.ReadInt64()));
-                    var firstObserved = new EvidenceSequence(unchecked((ulong)reader.ReadInt64()));
-                    var revision = new SourceRevision(unchecked((ulong)reader.ReadInt64()));
+                    var lastClean = reader.ReadInt64();
+                    var firstObserved = reader.ReadInt64();
+                    var revision = reader.ReadInt64();
                     var hint = reader.ReadString();
                     var count = reader.ReadCount(1);
-                    var requests = new RequestId[count];
+                    var operations = new OperationId[count];
                     for (var i = 0; i < count; i++)
                     {
-                        requests[i] = new RequestId(reader.ReadString());
+                        operations[i] = new OperationId(reader.ReadString());
                     }
 
-                    return EvidenceCut.ExternalMutationBarrier(sequence, lastClean, firstObserved, revision, hint, ImmutableArray.CreateRange(requests));
+                    return EvidenceCheckpoint.ExternalMutationBarrier(sequence, lastClean, firstObserved, revision, hint, ImmutableArray.CreateRange(operations));
                 }
 
                 case "PredicateArmed":
-                    return EvidenceCut.PredicateArmed(sequence, new OperationId(reader.ReadString()), new RecordedPredicateRef(new RecordedPredicateId(reader.ReadString()), ReadVersion(reader)), new ArgumentDigest(reader.ReadString()), new SemanticFingerprint(reader.ReadString()), new ViewContractRef(new ViewContractId(reader.ReadString()), ReadVersion(reader)), reader.ReadString(), ReadCausality(reader), new ViewSequence(unchecked((ulong)reader.ReadInt64())));
+                    return EvidenceCheckpoint.PredicateArmed(sequence, new OperationId(reader.ReadString()), new RecordedPredicateDescriptor(reader.ReadString(), reader.ReadString()), ReadDigest(reader), ReadDigest(reader), reader.ReadString(), reader.ReadString(), reader.ReadString(), ReadCausality(reader), reader.ReadInt64());
 
                 case "PredicateResolved":
                 {
                     var operation = new OperationId(reader.ReadString());
                     var resolutionPosition = reader.Position;
                     var resolution = ResolutionOf(reader.ReadString(), resolutionPosition);
-                    return EvidenceCut.PredicateResolved(sequence, operation, resolution, ReadContentId(reader), new ViewSequence(unchecked((ulong)reader.ReadInt64())));
+                    return EvidenceCheckpoint.PredicateResolved(sequence, operation, resolution, ReadDigest(reader), reader.ReadInt64());
                 }
 
                 case "RecordingClosed":
@@ -739,29 +729,30 @@ namespace UnityKits.SignalRouter.Sessions
                     var completed = reader.ReadBool();
                     var reason = completed ? RecordingCloseReason.Completed : RecordingCloseReason.Incomplete(new OutcomeReason(reader.ReadString()));
                     var declaredCount = reader.ReadInt64();
-                    var finalCheckpoint = ReadContentId(reader);
-                    var reachableCount = reader.ReadCount(3);
-                    var reachable = new ContentId[reachableCount];
+                    var finalCheckpoint = ReadDigest(reader);
+                    var reachableCount = reader.ReadCount(2);
+                    var reachable = new Digest[reachableCount];
                     for (var i = 0; i < reachableCount; i++)
                     {
-                        reachable[i] = ReadContentId(reader);
+                        reachable[i] = ReadDigest(reader);
                     }
 
-                    return EvidenceCut.RecordingClosed(sequence, reason, declaredCount, finalCheckpoint, ImmutableArray.CreateRange(reachable));
+                    return EvidenceCheckpoint.RecordingClosed(sequence, reason, declaredCount, finalCheckpoint, ImmutableArray.CreateRange(reachable));
                 }
 
                 case "AssertionEvaluated":
                 {
-                    var incarnation = new RuntimeIncarnationId(reader.ReadString());
-                    var watermark = new SourceRevision(unchecked((ulong)reader.ReadInt64()));
-                    var view = new ViewContractRef(new ViewContractId(reader.ReadString()), ReadVersion(reader));
+                    var instanceId = reader.ReadString();
+                    var watermark = reader.ReadInt64();
+                    var viewId = reader.ReadString();
+                    var viewVersion = reader.ReadString();
                     var tableVersion = reader.ReadVaruint();
                     var scope = reader.ReadString();
-                    var domain = new SecurityDomainId(reader.ReadString());
-                    var snapshot = ReadContentId(reader);
+                    var domain = reader.ReadString();
+                    var snapshot = ReadDigest(reader);
                     var complete = reader.ReadBool();
-                    var predicate = new RecordedPredicateRef(new RecordedPredicateId(reader.ReadString()), ReadVersion(reader));
-                    var operands = new ArgumentDigest(reader.ReadString());
+                    var predicate = new RecordedPredicateDescriptor(reader.ReadString(), reader.ReadString());
+                    var operands = ReadDigest(reader);
                     var clauseCount = reader.ReadCount(3);
                     var clauses = new ClauseEvaluation[clauseCount];
                     for (var i = 0; i < clauseCount; i++)
@@ -785,20 +776,22 @@ namespace UnityKits.SignalRouter.Sessions
                         witnesses[i] = reader.ReadString();
                     }
 
-                    return EvidenceCut.AssertionEvaluated(sequence, incarnation, watermark, view, tableVersion, scope, domain, snapshot, complete, predicate, operands, ImmutableArray.CreateRange(clauses), outcome, ImmutableArray.CreateRange(witnesses));
+                    return EvidenceCheckpoint.AssertionEvaluated(sequence, instanceId, watermark, viewId, viewVersion, tableVersion, scope, domain, snapshot, complete, predicate, operands, ImmutableArray.CreateRange(clauses), outcome, ImmutableArray.CreateRange(witnesses));
                 }
 
                 default:
-                    throw new CodecFormatException("UnknownValueTag", position, "Unknown evidence cut code.");
+                    throw new CodecFormatException("UnknownValueTag", position, "Unknown evidence checkpoint code.");
             }
         }
 
         internal static void WriteProfile(ref PayloadWriter writer, ReplayComparisonProfile profile)
         {
-            WriteContract(ref writer, profile.Reference.Id.Value, profile.Reference.Version);
-            WriteContract(ref writer, profile.RecordView.Id.Value, profile.RecordView.Version);
+            writer.WriteString(profile.ProfileId);
+            writer.WriteString(profile.Version);
+            writer.WriteString(profile.RecordViewId);
+            writer.WriteString(profile.RecordViewVersion);
             writer.WriteString(profile.Scope);
-            writer.WriteString(profile.RedactionPolicy.Value);
+            writer.WriteString(profile.RedactionPolicyId);
             writer.WriteString(profile.NodeMatching);
             writer.WriteVaruint(profile.NodeRules.Length);
             for (var i = 0; i < profile.NodeRules.Length; i++)
@@ -810,7 +803,7 @@ namespace UnityKits.SignalRouter.Sessions
             writer.WriteVaruint(profile.SourceRules.Length);
             for (var i = 0; i < profile.SourceRules.Length; i++)
             {
-                writer.WriteString(profile.SourceRules[i].Source.Value);
+                writer.WriteString(profile.SourceRules[i].Source);
                 WriteStrings(ref writer, profile.SourceRules[i].Fields);
             }
 
@@ -850,20 +843,17 @@ namespace UnityKits.SignalRouter.Sessions
                 writer.WriteBool(profile.ExtensionPolicies[i].Mandatory);
             }
 
-            writer.WriteVaruint(profile.ProjectableFromVersions.Length);
-            for (var i = 0; i < profile.ProjectableFromVersions.Length; i++)
-            {
-                writer.WriteVaruint(profile.ProjectableFromVersions[i].Major);
-                writer.WriteVaruint(profile.ProjectableFromVersions[i].Minor);
-            }
+            WriteStrings(ref writer, profile.ProjectableFromVersions);
         }
 
         internal static ReplayComparisonProfile ReadProfile(PayloadReader reader)
         {
-            var reference = new ReplayComparisonProfileRef(new ReplayComparisonProfileId(reader.ReadString()), ReadVersion(reader));
-            var view = new ViewContractRef(new ViewContractId(reader.ReadString()), ReadVersion(reader));
+            var profileId = reader.ReadString();
+            var version = reader.ReadString();
+            var recordViewId = reader.ReadString();
+            var recordViewVersion = reader.ReadString();
             var scope = reader.ReadString();
-            var redaction = new RedactionPolicyId(reader.ReadString());
+            var redactionPolicyId = reader.ReadString();
             var matching = reader.ReadString();
 
             var nodeCount = reader.ReadCount(2);
@@ -877,7 +867,7 @@ namespace UnityKits.SignalRouter.Sessions
             var sourceRules = new ComparedSourceRule[sourceCount];
             for (var i = 0; i < sourceCount; i++)
             {
-                sourceRules[i] = new ComparedSourceRule(new StateSourceKey(reader.ReadString()), ReadStrings(reader));
+                sourceRules[i] = new ComparedSourceRule(reader.ReadString(), ReadStrings(reader));
             }
 
             var itemKeyCount = reader.ReadCount(2);
@@ -918,14 +908,25 @@ namespace UnityKits.SignalRouter.Sessions
                 extensions[i] = new ExtensionPolicy(reader.ReadString(), reader.ReadBool());
             }
 
-            var versionCount = reader.ReadCount(2);
-            var versions = new ContractVersion[versionCount];
-            for (var i = 0; i < versionCount; i++)
-            {
-                versions[i] = ReadVersion(reader);
-            }
+            var versions = ReadStrings(reader);
 
-            return new ReplayComparisonProfile(reference, view, scope, redaction, matching, ImmutableArray.CreateRange(nodeRules), ImmutableArray.CreateRange(sourceRules), ImmutableArray.CreateRange(itemKeyRules), ImmutableArray.CreateRange(collectionRules), ImmutableArray.CreateRange(normalizationRules), requireComplete, ImmutableArray.CreateRange(extensions), ImmutableArray.CreateRange(versions));
+            return new ReplayComparisonProfile(
+                profileId,
+                version,
+                recordViewId,
+                recordViewVersion,
+                scope,
+                redactionPolicyId,
+                matching,
+                ImmutableArray.CreateRange(nodeRules),
+                ImmutableArray.CreateRange(sourceRules),
+                ImmutableArray.CreateRange(itemKeyRules),
+                ImmutableArray.CreateRange(collectionRules),
+                ImmutableArray.CreateRange(normalizationRules),
+                requireComplete,
+                ImmutableArray.CreateRange(extensions),
+                versions
+            );
         }
 
         private static void WriteStrings(ref PayloadWriter writer, ImmutableArray<string> values)
@@ -949,19 +950,19 @@ namespace UnityKits.SignalRouter.Sessions
             return ImmutableArray.CreateRange(values);
         }
 
-        private static string CutCodeOf(EvidenceCutKind kind) =>
+        private static string CheckpointCodeOf(CheckpointKind kind) =>
             kind switch
             {
-                EvidenceCutKind.RecordingOpened => "RecordingOpened",
-                EvidenceCutKind.AdmissionCut => "AdmissionCut",
-                EvidenceCutKind.EffectPermit => "EffectPermit",
-                EvidenceCutKind.TerminalCut => "TerminalCut",
-                EvidenceCutKind.ExternalMutationBarrier => "ExternalMutationBarrier",
-                EvidenceCutKind.PredicateArmed => "PredicateArmed",
-                EvidenceCutKind.PredicateResolved => "PredicateResolved",
-                EvidenceCutKind.RecordingClosed => "RecordingClosed",
-                EvidenceCutKind.AssertionEvaluated => "AssertionEvaluated",
-                _ => throw new CodecFormatException("UnknownValueTag", -1, "Unencodable evidence cut kind."),
+                CheckpointKind.RecordingOpened => "RecordingOpened",
+                CheckpointKind.Admitted => "Admitted",
+                CheckpointKind.SideEffectDispatched => "SideEffectDispatched",
+                CheckpointKind.Terminal => "Terminal",
+                CheckpointKind.ExternalMutationBarrier => "ExternalMutationBarrier",
+                CheckpointKind.PredicateArmed => "PredicateArmed",
+                CheckpointKind.PredicateResolved => "PredicateResolved",
+                CheckpointKind.RecordingClosed => "RecordingClosed",
+                CheckpointKind.AssertionEvaluated => "AssertionEvaluated",
+                _ => throw new CodecFormatException("UnknownValueTag", -1, "Unencodable evidence checkpoint kind."),
             };
     }
 }

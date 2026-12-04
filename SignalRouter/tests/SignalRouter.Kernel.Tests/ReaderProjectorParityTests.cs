@@ -3,17 +3,14 @@ using System.Linq;
 using NUnit.Framework;
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Tests;
 
 public sealed class ReaderProjectorParityTests
 {
-    private static PredicateAssertion Register(KernelFixture fixture, string id, PredicateExpression expression)
+    private static PredicateAssertion Register(string id, PredicateExpression expression)
     {
-        var contract = new RecordedPredicateRef(new RecordedPredicateId(id), new ContractVersion(1, 0));
+        var contract = new RecordedPredicateDescriptor(id);
         return new PredicateAssertion(contract, new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), expression) })));
     }
 
@@ -21,13 +18,13 @@ public sealed class ReaderProjectorParityTests
     public void TheItemTwoAnswerTableHoldsThroughTheProjector()
     {
         var fixture = new KernelFixture(start: false);
-        var labelIsSave = Register(fixture, "labelIsSave", new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Save")));
-        var missingAttribute = Register(fixture, "missingAttribute", new ExistsExpression(new FieldPath("nodes/save/attributes/tooltip")));
-        var hiddenNode = Register(fixture, "hiddenNode", new ExistsExpression(new FieldPath("nodes/secret/attributes/label")));
-        var unregisteredNode = Register(fixture, "unregisteredNode", new ExistsExpression(new FieldPath("nodes/never-registered/attributes/label")));
-        var secretSourceField = Register(fixture, "secretSourceField", new ComparisonExpression(new FieldPath("sources/inventory/secret"), ComparisonOperator.Eq, PredicateOperand.Of("hunter2")));
-        var unpublishedSource = Register(fixture, "unpublishedSource", new ComparisonExpression(new FieldPath("sources/inventory/count"), ComparisonOperator.Ge, PredicateOperand.Of(1L)));
-        fixture.Runtime.Start(fixture.Executor);
+        var labelIsSave = Register("labelIsSave", new ComparisonExpression(new FieldPath("nodes/save/attributes/label"), ComparisonOperator.Eq, PredicateOperand.Of("Save")));
+        var missingAttribute = Register("missingAttribute", new ExistsExpression(new FieldPath("nodes/save/attributes/tooltip")));
+        var hiddenNode = Register("hiddenNode", new ExistsExpression(new FieldPath("nodes/secret/attributes/label")));
+        var unregisteredNode = Register("unregisteredNode", new ExistsExpression(new FieldPath("nodes/never-registered/attributes/label")));
+        var secretSourceField = Register("secretSourceField", new ComparisonExpression(new FieldPath("sources/inventory/secret"), ComparisonOperator.Eq, PredicateOperand.Of("hunter2")));
+        var unpublishedSource = Register("unpublishedSource", new ComparisonExpression(new FieldPath("sources/inventory/count"), ComparisonOperator.Ge, PredicateOperand.Of(1L)));
+        fixture.Kernel.Start(fixture.Executor);
 
         var before = Evaluate(fixture, labelIsSave, missingAttribute, hiddenNode, unregisteredNode, secretSourceField, unpublishedSource);
         Assert.That(before[0], Is.EqualTo(PredicateEvaluationOutcome.Satisfied), "label == 'Save'");
@@ -47,7 +44,7 @@ public sealed class ReaderProjectorParityTests
     private static PredicateEvaluationOutcome[] Evaluate(KernelFixture fixture, params PredicateAssertion[] predicates)
     {
         var observer = new RecordingAssertionObserver();
-        fixture.Runtime.Control.EvaluateAssertions(new AssertionBatch(ImmutableArray.CreateRange(predicates), KernelFixture._agent, observer));
+        fixture.Kernel.EvaluateAssertions(new AssertionBatch(ImmutableArray.CreateRange(predicates), KernelFixture._agent, observer));
         fixture.AdvanceUntilIdle();
         return observer.Results!.Value.Select(result => result.Outcome).ToArray();
     }

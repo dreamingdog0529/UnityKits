@@ -1,28 +1,26 @@
 using System;
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
 using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.ReferenceAdapter
 {
     public sealed class ReferenceReplayEnvironmentFactory : IReplayEnvironmentFactory
     {
-        public IReplayEnvironment Create(EvidenceCut opened, IEvidenceCoordinator evidence)
+        public IReplayEnvironment Create(EvidenceCheckpoint opened, ISessionRecorder recorder)
         {
             if (opened == null)
             {
                 throw new ArgumentNullException(nameof(opened));
             }
 
-            if (evidence == null)
+            if (recorder == null)
             {
-                throw new ArgumentNullException(nameof(evidence));
+                throw new ArgumentNullException(nameof(recorder));
             }
 
-            return new ReferenceReplayEnvironment(ReferenceAdapterHost.Create(decorateExecutor: null, evidence));
+            return new ReferenceReplayEnvironment(ReferenceAdapterHost.Create(decorateExecutor: null, recorder));
         }
 
         private sealed class ReferenceReplayEnvironment : IReplayEnvironment
@@ -31,10 +29,10 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 
             internal ReferenceReplayEnvironment(ReferenceAdapterHost host)
             {
-                this._host = host;
+                _host = host;
             }
 
-            public KernelRuntime Runtime => _host.Runtime;
+            public SignalRouterKernel Kernel => _host.Kernel;
 
             public bool Advance()
             {
@@ -44,7 +42,7 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 
             public void AdvanceAdmissionOnly()
             {
-                _host.Runtime.Advance(new AdvanceBudget(1, long.MaxValue, _host.AdvanceHost.LogicalNow, FramePhase.Update));
+                _host.Kernel.Advance(new AdvanceBudget(1, long.MaxValue, _host.AdvanceHost.LogicalNow, FramePhase.Update));
             }
 
             public void Dispose() => _host.TearDown();

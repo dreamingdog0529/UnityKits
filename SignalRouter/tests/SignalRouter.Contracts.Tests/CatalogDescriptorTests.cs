@@ -7,12 +7,12 @@ namespace UnityKits.SignalRouter.Tests;
 public sealed class CatalogDescriptorTests
 {
     [Test]
-    public void NothingIsVisibleByDefault()
+    public void NothingIsVisibleWhenHidden()
     {
-        Assert.That(ExposurePolicy.Hidden.IsVisibleTo(new SecurityDomainId("agent")), Is.False);
-        var exposed = new ExposurePolicy(ImmutableArray.CreateRange(new[] { new SecurityDomainId("agent") }));
-        Assert.That(exposed.IsVisibleTo(new SecurityDomainId("agent")), Is.True);
-        Assert.That(exposed.IsVisibleTo(new SecurityDomainId("record")), Is.False);
+        Assert.That(ExposurePolicy.Hidden.IsVisibleTo("agent"), Is.False);
+        var exposed = new ExposurePolicy(ImmutableArray.Create("agent"));
+        Assert.That(exposed.IsVisibleTo("agent"), Is.True);
+        Assert.That(exposed.IsVisibleTo("record"), Is.False);
     }
 
     [Test]
@@ -41,15 +41,15 @@ public sealed class CatalogDescriptorTests
     [Test]
     public void SampledSourcesRequireAReaderAndFreshnessBound()
     {
-        var descriptor = new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("clock"), new ContractVersion(1, 0)), ImmutableArray<SourceFieldSchema>.Empty, agentVisible: false, recordVisible: false, maxDocumentBytes: 64);
+        var descriptor = new StateSourceContractDescriptor("clock", ImmutableArray<SourceFieldSchema>.Empty, agentVisible: false, recordVisible: false, maxDocumentBytes: 64);
         var reader = new FixedReader();
 
-        var sampled = new StateSourceRegistration(new StateSourceKey("clock"), descriptor, StateSourceClass.Sampled, sampledReader: reader, freshnessBoundLogicalTime: 100);
+        var sampled = new StateSourceRegistration("clock", descriptor, StateSourceClass.Sampled, sampledReader: reader, freshnessBoundLogicalTime: 100);
         Assert.That(sampled.SampledReader, Is.SameAs(reader));
 
-        AssertEx.Throws<ArgumentException>(() => _ = new StateSourceRegistration(new StateSourceKey("clock"), descriptor, StateSourceClass.Sampled));
-        AssertEx.Throws<ArgumentException>(() => _ = new StateSourceRegistration(new StateSourceKey("clock"), descriptor, StateSourceClass.Sampled, sampledReader: reader, freshnessBoundLogicalTime: 0));
-        AssertEx.Throws<ArgumentException>(() => _ = new StateSourceRegistration(new StateSourceKey("clock"), descriptor, StateSourceClass.RevisionBound, sampledReader: reader, freshnessBoundLogicalTime: 100));
+        AssertEx.Throws<ArgumentException>(() => _ = new StateSourceRegistration("clock", descriptor, StateSourceClass.Sampled));
+        AssertEx.Throws<ArgumentException>(() => _ = new StateSourceRegistration("clock", descriptor, StateSourceClass.Sampled, sampledReader: reader, freshnessBoundLogicalTime: 0));
+        AssertEx.Throws<ArgumentException>(() => _ = new StateSourceRegistration("clock", descriptor, StateSourceClass.RevisionBound, sampledReader: reader, freshnessBoundLogicalTime: 100));
     }
 
     private sealed class FixedReader : ISampledSourceReader
@@ -60,8 +60,8 @@ public sealed class CatalogDescriptorTests
     [Test]
     public void StateSourceDescriptorEnforcesUniqueFieldsAndPositiveCeiling()
     {
-        AssertEx.Throws<ArgumentException>(() => _ = new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard), new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 1024));
+        AssertEx.Throws<ArgumentException>(() => _ = new StateSourceContractDescriptor("inventory", ImmutableArray.CreateRange(new[] { new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard), new SourceFieldSchema("count", FieldType.Integer, Sensitivity.Standard) }), agentVisible: true, recordVisible: true, maxDocumentBytes: 1024));
 
-        AssertEx.Throws<ArgumentOutOfRangeException>(() => _ = new StateSourceContractDescriptor(new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ImmutableArray<SourceFieldSchema>.Empty, agentVisible: false, recordVisible: true, maxDocumentBytes: 0));
+        AssertEx.Throws<ArgumentOutOfRangeException>(() => _ = new StateSourceContractDescriptor("inventory", ImmutableArray<SourceFieldSchema>.Empty, agentVisible: false, recordVisible: true, maxDocumentBytes: 0));
     }
 }

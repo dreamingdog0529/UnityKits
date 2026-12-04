@@ -1,111 +1,29 @@
-using System;
 using System.Collections.Immutable;
 using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
-    public interface IWaitObserver
-    {
-        void OnResolved(OperationId operation, PredicateResolution resolution);
-    }
-
-    public interface IAssertionObserver
-    {
-        void OnEvaluated(ImmutableArray<PredicateEvaluationResult> results);
-    }
-
-    public sealed class PredicateAssertion
-    {
-        public PredicateAssertion(RecordedPredicateRef predicate, PredicateDefinition definition)
-        {
-            if (predicate.IsDefault)
-            {
-                throw new ArgumentException("A non-default predicate is required.", nameof(predicate));
-            }
-
-            Predicate = predicate;
-            Definition = definition ?? throw new ArgumentNullException(nameof(definition));
-        }
-
-        public RecordedPredicateRef Predicate { get; }
-
-        public PredicateDefinition Definition { get; }
-    }
-
-    public sealed class AssertionBatch
-    {
-        public AssertionBatch(ImmutableArray<PredicateAssertion> predicates, Principal principal, IAssertionObserver observer)
-            : this(predicates, principal, observer, diagnosticOnly: false) { }
-
-        public AssertionBatch(ImmutableArray<PredicateAssertion> predicates, Principal principal, IAssertionObserver observer, bool diagnosticOnly)
-        {
-            if (predicates == null)
-            {
-                throw new ArgumentNullException(nameof(predicates));
-            }
-
-            if (predicates.Length == 0)
-            {
-                throw new ArgumentException("A batch evaluates at least one predicate.", nameof(predicates));
-            }
-
-            Predicates = predicates;
-            Principal = principal ?? throw new ArgumentNullException(nameof(principal));
-            Observer = observer ?? throw new ArgumentNullException(nameof(observer));
-            DiagnosticOnly = diagnosticOnly;
-        }
-
-        public ImmutableArray<PredicateAssertion> Predicates { get; }
-
-        public Principal Principal { get; }
-
-        public IAssertionObserver Observer { get; }
-
-        public bool DiagnosticOnly { get; }
-    }
-
-    public interface IKernelControl
-    {
-        void RequestCancel(RequestId request);
-
-        OperationId ArmWait(RecordedPredicateRef predicate, PredicateDefinition definition, Principal principal, long timeoutAtLogicalTime, IWaitObserver observer);
-
-        void CancelWait(OperationId operation);
-
-        void EvaluateAssertions(AssertionBatch batch);
-
-        void AcquireExclusiveControl(SecurityDomainId holder);
-
-        void ReleaseExclusiveControl();
-
-        void TearDownIncarnation();
-
-        OperationId RequestSnapshot(ViewContractRef view, Principal principal, string scope, ISnapshotObserver observer);
-
-        void ReleaseSnapshot(OperationId operation);
-    }
-
     internal abstract class ControlMessage { }
 
     internal sealed class CancelMessage : ControlMessage
     {
-        internal CancelMessage(RequestId request)
+        internal CancelMessage(OperationId operationId)
         {
-            Request = request;
+            OperationId = operationId;
         }
 
-        internal RequestId Request { get; }
+        internal OperationId OperationId { get; }
     }
 
     internal sealed class FenceMessage : ControlMessage
     {
-        internal FenceMessage(SideEffectPermitToken permit)
+        internal FenceMessage(OperationId operationId)
         {
-            Permit = permit;
+            OperationId = operationId;
         }
 
-        internal SideEffectPermitToken Permit { get; }
+        internal OperationId OperationId { get; }
     }
 
     internal sealed class CompletionMessage : ControlMessage
@@ -138,7 +56,7 @@ namespace UnityKits.SignalRouter
             SetAvailability,
         }
 
-        internal RegistrationMessage(Operation kind, NodeRegistration? registration, NodeRef node, ImmutableArray<NodeAttribute>? updates, CapabilityRef capability, bool available, IRegistrationObserver? observer)
+        internal RegistrationMessage(Operation kind, NodeRegistration? registration, NodeId node, ImmutableArray<NodeAttribute>? updates, CapabilityId capability, bool available, IRegistrationObserver? observer)
         {
             Kind = kind;
             Registration = registration;
@@ -153,11 +71,11 @@ namespace UnityKits.SignalRouter
 
         internal NodeRegistration? Registration { get; }
 
-        internal NodeRef Node { get; }
+        internal NodeId Node { get; }
 
         internal ImmutableArray<NodeAttribute>? Updates { get; }
 
-        internal CapabilityRef Capability { get; }
+        internal CapabilityId Capability { get; }
 
         internal bool Available { get; }
 
@@ -166,7 +84,7 @@ namespace UnityKits.SignalRouter
 
     internal sealed class ArmWaitMessage : ControlMessage
     {
-        internal ArmWaitMessage(OperationId operation, RecordedPredicateRef predicate, PredicateDefinition definition, Principal principal, long timeoutAtLogicalTime, IWaitObserver observer)
+        internal ArmWaitMessage(OperationId operation, RecordedPredicateDescriptor predicate, PredicateDefinition definition, Principal principal, long timeoutAtLogicalTime, IWaitObserver observer)
         {
             Operation = operation;
             Predicate = predicate;
@@ -180,7 +98,7 @@ namespace UnityKits.SignalRouter
 
         internal PredicateDefinition Definition { get; }
 
-        internal RecordedPredicateRef Predicate { get; }
+        internal RecordedPredicateDescriptor Predicate { get; }
 
         internal Principal Principal { get; }
 
@@ -211,13 +129,13 @@ namespace UnityKits.SignalRouter
 
     internal sealed class GateMessage : ControlMessage
     {
-        internal GateMessage(SecurityDomainId holder, bool acquire)
+        internal GateMessage(string? holder, bool acquire)
         {
             Holder = holder;
             Acquire = acquire;
         }
 
-        internal SecurityDomainId Holder { get; }
+        internal string? Holder { get; }
 
         internal bool Acquire { get; }
     }
@@ -226,10 +144,11 @@ namespace UnityKits.SignalRouter
 
     internal sealed class SnapshotRequestMessage : ControlMessage
     {
-        internal SnapshotRequestMessage(OperationId operation, ViewContractRef view, Principal principal, string scope, ISnapshotObserver observer)
+        internal SnapshotRequestMessage(OperationId operation, string viewId, string viewVersion, Principal principal, string scope, ISnapshotObserver observer)
         {
             Operation = operation;
-            View = view;
+            ViewId = viewId;
+            ViewVersion = viewVersion;
             Principal = principal;
             Scope = scope;
             Observer = observer;
@@ -237,7 +156,9 @@ namespace UnityKits.SignalRouter
 
         internal OperationId Operation { get; }
 
-        internal ViewContractRef View { get; }
+        internal string ViewId { get; }
+
+        internal string ViewVersion { get; }
 
         internal Principal Principal { get; }
 
@@ -271,7 +192,7 @@ namespace UnityKits.SignalRouter
 
     internal sealed class OpenRecordingMessage : ControlMessage
     {
-        internal OpenRecordingMessage(OperationId operation, RecordingOpenRequest request, IRecordingObserver observer)
+        internal OpenRecordingMessage(OperationId operation, RecordingOpenRequest request, IRecordingObserver? observer)
         {
             Operation = operation;
             Request = request;
@@ -282,12 +203,12 @@ namespace UnityKits.SignalRouter
 
         internal RecordingOpenRequest Request { get; }
 
-        internal IRecordingObserver Observer { get; }
+        internal IRecordingObserver? Observer { get; }
     }
 
     internal sealed class CloseRecordingMessage : ControlMessage
     {
-        internal CloseRecordingMessage(OperationId operation, IRecordingObserver observer)
+        internal CloseRecordingMessage(OperationId operation, IRecordingObserver? observer)
         {
             Operation = operation;
             Observer = observer;
@@ -295,18 +216,21 @@ namespace UnityKits.SignalRouter
 
         internal OperationId Operation { get; }
 
-        internal IRecordingObserver Observer { get; }
+        internal IRecordingObserver? Observer { get; }
     }
 
     internal sealed class SubmissionMessage
     {
-        internal SubmissionMessage(IntentSubmission submission, bool humanPriority)
+        internal SubmissionMessage(InvocationRequest request, OperationId operationId, bool humanPriority)
         {
-            Submission = submission;
+            Request = request;
+            OperationId = operationId;
             HumanPriority = humanPriority;
         }
 
-        internal IntentSubmission Submission { get; }
+        internal InvocationRequest Request { get; }
+
+        internal OperationId OperationId { get; }
 
         internal bool HumanPriority { get; }
 

@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 using R3;
-using UnityKits.SignalRouter.Adapter.Unity;
+using UnityKits.SignalRouter.Unity;
 
 namespace UnityKits.RefinedUGUI.SignalRouter
 {

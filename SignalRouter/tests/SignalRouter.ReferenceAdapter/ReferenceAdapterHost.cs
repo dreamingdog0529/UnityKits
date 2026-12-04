@@ -1,66 +1,81 @@
 using System;
-using System.Collections.Immutable;
+using System.Collections.Generic;
+using System.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
 using UnityKits.SignalRouter.Sessions.Recording;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.ReferenceAdapter
 {
     public sealed class ReferenceAdapterHost
     {
-        private static int _incarnationCounter;
+        private static int _instanceCounter;
 
         private readonly ReferenceNodeSource _nodeSource;
         private bool _tornDown;
 
-        private ReferenceAdapterHost(KernelRuntime runtime, ReferenceNodeSource nodeSource, ReferenceIngress ingress, ReferenceAdvanceHost pumpHost, MemoryArtifactStore? artifactStore)
+        private ReferenceAdapterHost(SignalRouterKernel kernel, ReferenceNodeSource nodeSource, ReferenceInvocationSource invocationSource, ReferenceAdvanceHost pumpHost, InMemorySessionStore? sessionStore)
         {
-            Runtime = runtime;
-            this._nodeSource = nodeSource;
-            Ingress = ingress;
+            Kernel = kernel;
+            _nodeSource = nodeSource;
+            InvocationSource = invocationSource;
             AdvanceHost = pumpHost;
-            ArtifactStore = artifactStore;
+            SessionStore = sessionStore;
         }
 
-        public KernelRuntime Runtime { get; }
+        public SignalRouterKernel Kernel { get; }
 
-        public ReferenceIngress Ingress { get; }
+        public ReferenceInvocationSource InvocationSource { get; }
 
         public ReferenceAdvanceHost AdvanceHost { get; }
 
-        public MemoryArtifactStore? ArtifactStore { get; }
+        public InMemorySessionStore? SessionStore { get; }
 
-        public static ReferenceAdapterHost Create(Func<IExternalSideEffectExecutor, IExternalSideEffectExecutor>? decorateExecutor = null, IEvidenceCoordinator? evidence = null)
+        public static ReferenceAdapterHost Create(Func<ISideEffectExecutor, ISideEffectExecutor>? decorateExecutor = null, ISessionRecorder? recorder = null)
         {
             var clock = new FrameTickClock();
-            var options = new KernelOptions(clock, ReferenceWorld.RedactionKey, ImmutableArray.CreateRange(new[] { new PrincipalDomainBinding(Principal.WellKnownKinds.AgentSession, ReferenceWorld.AgentDomain), new PrincipalDomainBinding(Principal.WellKnownKinds.LocalUser, ReferenceWorld.HumanDomain) }), ReferenceWorld.RecordDomain, deterministicStateCodec: new DeterministicStateCodec());
-            MemoryArtifactStore? store = null;
-            if (evidence == null)
+            InMemorySessionStore? store = null;
+            if (recorder == null)
             {
-                store = new MemoryArtifactStore();
-                evidence = new DurableEvidenceCoordinator(store, new RecordingCoordinatorOptions(ReferenceWorld.RecordingProfile(), allowNonDurableStore: true));
+                store = new InMemorySessionStore();
+                recorder = new DurableSessionRecorder(store, new RecordingOptions(ReferenceWorld.RecordingProfile(), allowNonDurableStore: true));
             }
 
-            var incarnation = System.Threading.Interlocked.Increment(ref _incarnationCounter);
-            var runtime = new KernelRuntime(new RuntimeIncarnationId("reference-incarnation-" + incarnation), options, NullLogger<KernelRuntime>.Instance, evidence);
+            var instance = Interlocked.Increment(ref _instanceCounter);
+            var options = new SignalRouterOptions
+            {
+                Clock = clock,
+                InstanceId = "reference-instance-" + instance,
+                StateCodec = new DeterministicStateCodec(),
+                Recorder = recorder,
+                Security = new SecurityOptions(
+                    defaultRecordDomain: ReferenceWorld.RecordDomain,
+                    principalDomains: new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        [Principal.WellKnownKinds.AgentSession] = ReferenceWorld.AgentDomain,
+                        [Principal.WellKnownKinds.LocalUser] = ReferenceWorld.HumanDomain,
+                    },
+                    defaultPrincipalDomain: ReferenceWorld.AgentDomain),
+                Redaction = new RedactionOptions(ReferenceWorld.RedactionKey, ReferenceWorld.RedactionPolicy),
+                Logger = NullLogger<SignalRouterKernel>.Instance,
+            };
+
+            var kernel = new SignalRouterKernel(options);
 
             var nodeSource = new ReferenceNodeSource();
-            nodeSource.Attach(runtime.Bootstrap, runtime.Registry);
-            var ingress = new ReferenceIngress();
-            ingress.Attach(runtime.Ingress);
+            nodeSource.Attach(kernel.Registry);
+            var invocationSource = new ReferenceInvocationSource();
+            invocationSource.Attach(kernel);
 
-            var referenceExecutor = new ReferenceExternalSideEffectExecutor(runtime.Registry, nodeSource.TargetNode);
+            var referenceExecutor = new ReferenceExternalSideEffectExecutor(kernel.Registry, nodeSource.TargetNode);
             var executor = decorateExecutor == null ? referenceExecutor : decorateExecutor(referenceExecutor) ?? throw new InvalidOperationException("The executor decorator returned null.");
-            runtime.Start(executor);
+            kernel.Start(executor);
 
             var pumpHost = new ReferenceAdvanceHost(referenceExecutor, clock);
-            pumpHost.Attach(runtime);
-            return new ReferenceAdapterHost(runtime, nodeSource, ingress, pumpHost, store);
+            pumpHost.Attach(kernel);
+            return new ReferenceAdapterHost(kernel, nodeSource, invocationSource, pumpHost, store);
         }
 
         public void TearDown()
@@ -71,9 +86,9 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
             }
 
             _tornDown = true;
-            Runtime.Control.TearDownIncarnation();
+            Kernel.TearDown();
             AdvanceHost.DriveFrames(1);
-            Ingress.Detach();
+            InvocationSource.Detach();
             _nodeSource.Detach();
             AdvanceHost.Detach();
         }

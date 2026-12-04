@@ -1,6 +1,4 @@
 using System;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
@@ -10,7 +8,7 @@ namespace UnityKits.SignalRouter
 
         public CompletionEvidenceKind(string value)
         {
-            this._value = ContractGrammar.ValidateCode(value, nameof(value));
+            _value = ContractGrammar.ValidateCode(value, nameof(value));
         }
 
         public static CompletionEvidenceKind Applied => new CompletionEvidenceKind("Applied");
@@ -40,39 +38,40 @@ namespace UnityKits.SignalRouter
 
     public sealed class CompletionEvidence : IEquatable<CompletionEvidence>
     {
-        public CompletionEvidence(CompletionProfileRef profile, CompletionEvidenceKind kind, DigestValue payloadDigest)
+        public CompletionEvidence(string profile, CompletionEvidenceKind kind, Digest payloadDigest = default, string profileVersion = ContractGrammar.DefaultVersion)
         {
-            if (profile.IsDefault)
-            {
-                throw new ArgumentException("CompletionEvidence requires a non-default profile reference.", nameof(profile));
-            }
-
+            Profile = ContractGrammar.ValidateIdentifier(profile, nameof(profile));
+            ProfileVersion = ContractGrammar.ValidateVersion(profileVersion, nameof(profileVersion));
             if (kind.IsDefault)
             {
                 throw new ArgumentException("CompletionEvidence requires a non-default evidence kind.", nameof(kind));
             }
 
-            Profile = profile;
             Kind = kind;
             PayloadDigest = payloadDigest;
         }
 
-        public CompletionProfileRef Profile { get; }
+        public static CompletionEvidence DefaultApplied { get; } = new CompletionEvidence(CapabilityDescriptor.DefaultCompletionProfile, CompletionEvidenceKind.Applied);
+
+        public string Profile { get; }
+
+        public string ProfileVersion { get; }
 
         public CompletionEvidenceKind Kind { get; }
 
-        public DigestValue PayloadDigest { get; }
+        public Digest PayloadDigest { get; }
 
-        public bool Equals(CompletionEvidence? other) => other != null && Profile.Equals(other.Profile) && Kind.Equals(other.Kind) && PayloadDigest.Equals(other.PayloadDigest);
+        public bool Equals(CompletionEvidence? other) => other != null && string.Equals(Profile, other.Profile, StringComparison.Ordinal) && string.Equals(ProfileVersion, other.ProfileVersion, StringComparison.Ordinal) && Kind.Equals(other.Kind) && PayloadDigest.Equals(other.PayloadDigest);
 
         public override bool Equals(object? obj) => Equals(obj as CompletionEvidence);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes(Profile.GetHashCode(), Kind.GetHashCode());
+            var hash = ContractGrammar.CombineHashes(StringComparer.Ordinal.GetHashCode(Profile), StringComparer.Ordinal.GetHashCode(ProfileVersion));
+            hash = ContractGrammar.CombineHashes(hash, Kind.GetHashCode());
             return ContractGrammar.CombineHashes(hash, PayloadDigest.GetHashCode());
         }
 
-        public override string ToString() => $"{Kind} per {Profile}";
+        public override string ToString() => $"{Kind} per {Profile}@{ProfileVersion}";
     }
 }

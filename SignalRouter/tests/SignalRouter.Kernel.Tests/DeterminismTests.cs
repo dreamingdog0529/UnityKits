@@ -2,10 +2,6 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Tests;
 
@@ -19,7 +15,7 @@ public sealed class DeterminismTests
         var first = fixture.Submit("r1");
         var hidden = fixture.Submit("g1", targetKey: "secret");
         fixture.AdvanceUntilIdle();
-        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+        fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture.AppliedProfile, CompletionEvidenceKind.Applied)));
         fixture.PublishInventory(3);
         var second = fixture.Submit("r2");
         fixture.AdvanceUntilIdle();
@@ -35,7 +31,7 @@ public sealed class DeterminismTests
 
             foreach (var rejection in observer.Rejected)
             {
-                answers.Add("rejected:" + rejection.Request + ":" + rejection.Reason);
+                answers.Add("rejected:" + rejection.Operation + ":" + rejection.Reason);
             }
         }
 

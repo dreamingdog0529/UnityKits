@@ -5,9 +5,6 @@ using NUnit.Framework;
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
-using UnityKits.SignalRouter.Sessions.Replay;
 using UnityKits.SignalRouter.Tck;
 
 namespace UnityKits.SignalRouter.ReferenceAdapter.Tests;
@@ -32,10 +29,10 @@ public sealed class ReferenceAdapterConformanceTests
         Assert.That(report.Aggregate, Is.EqualTo(TckAggregate.Passed), "with the staged obligations live, a conformant adapter reaches Passed");
     }
 
-    private static CollectingObserver Submit(ReferenceAdapterHost host, CapabilityRef capability, string request)
+    private static CollectingObserver Submit(ReferenceAdapterHost host, CapabilityId capability, string operationId)
     {
         var observer = new CollectingObserver();
-        host.Runtime.Ingress.Submit(new IntentSubmission(new RequestId(request), capability, TargetReference.ForKey(ReferenceWorld.TargetKey), InvocationPayload.Empty, new IdentityEnvelope(ReferenceWorld.Agent, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()), observer));
+        host.Kernel.Submit(new InvocationRequest(capability, TargetReference.ForKey(ReferenceWorld.TargetKey), InvocationPayload.Empty, new InvocationContext(ReferenceWorld.Agent, InvocationContext.DefaultOrigin, Provenance.Automation, Causality.Root()), new OperationId(operationId), observer));
         return observer;
     }
 
@@ -45,9 +42,9 @@ public sealed class ReferenceAdapterConformanceTests
 
         internal OutcomeReason? LastRejection { get; private set; }
 
-        public void OnAccepted(RequestId request) => AcceptedCount++;
+        public void OnAccepted(OperationId operationId) => AcceptedCount++;
 
-        public void OnRejected(RequestId request, OutcomeReason reason) => LastRejection = reason;
+        public void OnRejected(OperationId operationId, OutcomeReason reason) => LastRejection = reason;
     }
 
     [Test]
@@ -59,7 +56,7 @@ public sealed class ReferenceAdapterConformanceTests
             var observer = Submit(host, ReferenceWorld.SetLabel, "fast-1");
             host.AdvanceHost.DriveFrames(1);
             Assert.That(observer.AcceptedCount, Is.EqualTo(1));
-            Assert.That(host.Runtime.Queries.Query(new RequestId("fast-1"), ReferenceWorld.Agent), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
+            Assert.That(host.Kernel.GetOperation(new OperationId("fast-1"), ReferenceWorld.Agent), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
         }
         finally
         {
@@ -75,13 +72,13 @@ public sealed class ReferenceAdapterConformanceTests
         {
             Submit(host, ReferenceWorld.SlowSetLabel, "slow-1");
             host.AdvanceHost.DriveFrames(1);
-            Assert.That(host.Runtime.Queries.Query(new RequestId("slow-1"), ReferenceWorld.Agent), Is.EqualTo(QueryAnswer.Pending), "the slow effect spans frames — no terminal after the adopting frame");
+            Assert.That(host.Kernel.GetOperation(new OperationId("slow-1"), ReferenceWorld.Agent), Is.EqualTo(QueryAnswer.Pending), "the slow effect spans frames — no terminal after the adopting frame");
 
             host.AdvanceHost.DriveFrames(ReferenceExternalSideEffectExecutor.SlowEffectFrames);
-            Assert.That(host.Runtime.Queries.Query(new RequestId("slow-1"), ReferenceWorld.Agent), Is.EqualTo(QueryAnswer.Pending), "FrameCommitted evidence is reported only after the fence phase, so the " + "terminal cannot commit in the maturing frame itself");
+            Assert.That(host.Kernel.GetOperation(new OperationId("slow-1"), ReferenceWorld.Agent), Is.EqualTo(QueryAnswer.Pending), "FrameCommitted evidence is reported only after the fence phase, so the " + "terminal cannot commit in the maturing frame itself");
 
             host.AdvanceHost.DriveFrames(1);
-            Assert.That(host.Runtime.Queries.Query(new RequestId("slow-1"), ReferenceWorld.Agent), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
+            Assert.That(host.Kernel.GetOperation(new OperationId("slow-1"), ReferenceWorld.Agent), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
         }
         finally
         {
@@ -97,11 +94,11 @@ public sealed class ReferenceAdapterConformanceTests
         {
             Submit(host, ReferenceWorld.SlowSetLabel, "slow-cancel");
             host.AdvanceHost.DriveFrames(1);
-            host.Runtime.Control.RequestCancel(new RequestId("slow-cancel"));
+            host.Kernel.Cancel(new OperationId("slow-cancel"));
             host.AdvanceHost.DriveFrames(ReferenceExternalSideEffectExecutor.SlowEffectFrames + 1);
 
-            Assert.That(host.Runtime.Queries.Query(new RequestId("slow-cancel"), ReferenceWorld.Agent), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Cancelled)));
-            var protocolRejections = host.Runtime.Trace.Snapshot().Count(semanticEvent => semanticEvent.DetailCode == "CompletionRejected");
+            Assert.That(host.Kernel.GetOperation(new OperationId("slow-cancel"), ReferenceWorld.Agent), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Cancelled)));
+            var protocolRejections = host.Kernel.Diagnostics.Trace.Snapshot().Count(semanticEvent => semanticEvent.DetailCode == "CompletionRejected");
             Assert.That(protocolRejections, Is.Zero, "the matured slow path must not race a second completion after the cancel");
         }
         finally
@@ -116,7 +113,7 @@ public sealed class ReferenceAdapterConformanceTests
         var host = ReferenceAdapterHost.Create();
         try
         {
-            var observer = Submit(host, new CapabilityRef(new CapabilityId("Undeclared"), new ContractVersion(1, 0)), "undeclared-1");
+            var observer = Submit(host, new CapabilityId("Undeclared"), "undeclared-1");
             host.AdvanceHost.DriveFrames(1);
             Assert.That(observer.LastRejection, Is.EqualTo(OutcomeReason.CapabilityUnavailable));
         }
@@ -139,7 +136,7 @@ public sealed class ReferenceAdapterConformanceTests
         var first = ReferenceAdapterHost.Create();
         var register = new RegistrationObserver();
         var visible = new ExposurePolicy(ImmutableArray.CreateRange(new[] { ReferenceWorld.AgentDomain, ReferenceWorld.HumanDomain }));
-        first.Runtime.Registry.Register(new NodeRegistration(new AuthorKey("retained"), NodeRole.Button, parent: null, ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, visible), register);
+        first.Kernel.Registry.RegisterNode(new NodeRegistration("retained", NodeRole.Button, parent: null, ImmutableArray<NodeAttribute>.Empty, ImmutableArray<CapabilityDeclaration>.Empty, visible), register);
         first.AdvanceHost.DriveFrames(1);
         Assert.That(register.Receipt!.Succeeded, Is.True);
         var retained = register.Receipt.Node!.Value;
@@ -148,15 +145,15 @@ public sealed class ReferenceAdapterConformanceTests
         var second = ReferenceAdapterHost.Create();
         try
         {
-            Assert.That(second.Runtime.Incarnation, Is.Not.EqualTo(retained.Incarnation), "each runtime incarnation gets a unique id");
+            Assert.That(second.Kernel.InstanceId, Is.Not.EqualTo(first.Kernel.InstanceId), "each kernel instance gets a unique id");
 
             var update = new RegistrationObserver();
-            second.Runtime.Registry.UpdateAttributes(retained, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Hijacked"), Sensitivity.Standard) }), update);
+            second.Kernel.Registry.UpdateAttributes(retained, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Hijacked"), Sensitivity.Standard) }), update);
             second.AdvanceHost.DriveFrames(1);
-            Assert.That(update.Receipt!.Succeeded, Is.False, "a NodeRef retained across teardown reads as stale in the later world — it never resolves into it");
+            Assert.That(update.Receipt!.Succeeded, Is.False, "a NodeId retained across teardown reads as stale in the later world — it never resolves into it");
 
             var unregister = new RegistrationObserver();
-            second.Runtime.Registry.Unregister(retained, unregister);
+            second.Kernel.Registry.UnregisterNode(retained, unregister);
             second.AdvanceHost.DriveFrames(1);
             Assert.That(unregister.Receipt!.Succeeded, Is.False);
         }

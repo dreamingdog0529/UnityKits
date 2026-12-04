@@ -8,7 +8,7 @@ namespace UnityKits.SignalRouter
 
         private RecordingCloseReason(bool completed, OutcomeReason reason)
         {
-            IsFulld = completed;
+            IsCompleted = completed;
             this._reason = reason;
         }
 
@@ -24,19 +24,19 @@ namespace UnityKits.SignalRouter
             return new RecordingCloseReason(false, reason);
         }
 
-        public bool IsDefault => !IsFulld && _reason.IsDefault;
+        public bool IsDefault => !IsCompleted && _reason.IsDefault;
 
-        public bool IsFulld { get; }
+        public bool IsCompleted { get; }
 
-        public OutcomeReason Reason => !IsFulld && !_reason.IsDefault ? _reason : throw new InvalidOperationException("Only an Incomplete close carries a reason.");
+        public OutcomeReason Reason => !IsCompleted && !_reason.IsDefault ? _reason : throw new InvalidOperationException("Only an Incomplete close carries a reason.");
 
-        public bool Equals(RecordingCloseReason other) => IsFulld == other.IsFulld && _reason.Equals(other._reason);
+        public bool Equals(RecordingCloseReason other) => IsCompleted == other.IsCompleted && _reason.Equals(other._reason);
 
         public override bool Equals(object? obj) => obj is RecordingCloseReason other && Equals(other);
 
-        public override int GetHashCode() => ContractGrammar.CombineHashes(IsFulld ? 1 : 0, _reason.GetHashCode());
+        public override int GetHashCode() => ContractGrammar.CombineHashes(IsCompleted ? 1 : 0, _reason.GetHashCode());
 
-        public override string ToString() => IsFulld ? "Completed" : $"Incomplete({_reason})";
+        public override string ToString() => IsCompleted ? "Completed" : $"Incomplete({_reason})";
 
         public static bool operator ==(RecordingCloseReason left, RecordingCloseReason right) => left.Equals(right);
 

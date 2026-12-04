@@ -19,25 +19,25 @@ internal static class AssertEx
 internal static class CodecFixtures
 {
     private static readonly string[] _source = new[] { "secret" };
-    internal static readonly RuntimeIncarnationId _incarnation = new("incarnation-1");
+    internal const string InstanceId = "instance-1";
 
-    internal static readonly SourceRevision _revision = new(7);
+    internal const long Revision = 7;
 
-    internal static ObservationBasis Basis(string view = "v", string domain = "d", string scope = "root", RuntimeIncarnationId? incarnation = null, SourceRevision? revision = null) => new(incarnation ?? _incarnation, revision ?? _revision, new ViewContractRef(new ViewContractId(view), new ContractVersion(1, 0)), new SecurityDomainId(domain), scope);
+    internal static ObservationBasis Basis(string view = "v", string domain = "d", string scope = "root", string? instanceId = null, long? revision = null) => new(instanceId ?? InstanceId, revision ?? Revision, view, domain, scope);
 
-    internal static ObservationMaterialization Minimal(string view = "v", string domain = "d", string scope = "root", RuntimeIncarnationId? incarnation = null, SourceRevision? revision = null) => new(Basis(view, domain, scope, incarnation, revision), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CoverageMap.Full);
+    internal static ObservationSnapshot Minimal(string view = "v", string domain = "d", string scope = "root", string? instanceId = null, long? revision = null) => new(Basis(view, domain, scope, instanceId, revision), ImmutableArray<ObservedNode>.Empty, ImmutableArray<ObservedSource>.Empty, CoverageMap.Full);
 
-    internal static ObservationMaterialization Representative(bool permuteInputOrder = false)
+    internal static ObservationSnapshot Representative(bool permuteInputOrder = false)
     {
-        var attributes = new[] { new MaterializedAttribute("label", FieldValue.Of("Save"), redacted: false), new MaterializedAttribute("secret", default, redacted: true) };
+        var attributes = new[] { new ObservedAttribute("label", FieldValue.Of("Save"), redacted: false), new ObservedAttribute("secret", default, redacted: true) };
         if (permuteInputOrder)
         {
             Array.Reverse(attributes);
         }
 
-        var node = new MaterializedNode(new AuthorKey("save"), NodeRole.Button, new AuthorKey("panel"), ImmutableArray.CreateRange(attributes), ImmutableArray.CreateRange(new[] { new MaterializedCapability(new CapabilityRef(new CapabilityId("Invoke"), new ContractVersion(1, 0)), available: true) }), visibleChildCount: 2);
-        var source = new MaterializedSource(new StateSourceKey("inventory"), new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(5L)) }), ImmutableArray.CreateRange(_source), omission: null);
-        return new ObservationMaterialization(Basis("agent-standard", "agent-domain"), ImmutableArray.CreateRange(new[] { node }), ImmutableArray.CreateRange(new[] { source }), CoverageMap.From(new[] { new CoverageEntry(new FieldPath("nodes/cut"), CoverageReason.BudgetTruncated) }, maxEntries: 2, rootTruncated: true));
+        var node = new ObservedNode("save", NodeRole.Button, "panel", ImmutableArray.CreateRange(attributes), ImmutableArray.CreateRange(new[] { new ObservedCapability(new CapabilityId("Invoke"), available: true) }), visibleChildCount: 2);
+        var source = new ObservedSource("inventory", "inventory", ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(5L)) }), ImmutableArray.CreateRange(_source), omission: null);
+        return new ObservationSnapshot(Basis("agent-standard", "agent-domain"), ImmutableArray.CreateRange(new[] { node }), ImmutableArray.CreateRange(new[] { source }), CoverageMap.From(new[] { new CoverageEntry(new FieldPath("nodes/cut"), CoverageReason.BudgetTruncated) }, maxEntries: 2, rootTruncated: true));
     }
 
     internal static byte[] FromHex(string hex)

@@ -1,16 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
     internal sealed class SourceSlotTable
     {
-        private readonly Dictionary<StateSourceKey, StateSourceRegistration> _registrations = new Dictionary<StateSourceKey, StateSourceRegistration>();
-
-        private readonly Dictionary<StateSourceKey, SourceDocument> _documents = new Dictionary<StateSourceKey, SourceDocument>();
+        private readonly Dictionary<string, StateSourceRegistration> _registrations = new Dictionary<string, StateSourceRegistration>(StringComparer.Ordinal);
+        private readonly Dictionary<string, SourceDocument> _documents = new Dictionary<string, SourceDocument>(StringComparer.Ordinal);
 
         internal void Register(StateSourceRegistration registration)
         {
@@ -21,15 +19,10 @@ namespace UnityKits.SignalRouter
 
             if (_registrations.ContainsKey(registration.Key))
             {
-                throw new ArgumentException("Duplicate state-source key; uniqueness is enforced at registration (semantic-model.md 8).", nameof(registration));
+                throw new ArgumentException("Duplicate state source key.", nameof(registration));
             }
 
             _registrations.Add(registration.Key, registration);
-        }
-
-        internal bool TryGetRegistration(StateSourceKey key, out StateSourceRegistration registration)
-        {
-            return _registrations.TryGetValue(key, out registration!);
         }
 
         internal ImmutableArray<StateSourceBinding> SnapshotBindings()
@@ -38,22 +31,26 @@ namespace UnityKits.SignalRouter
             var index = 0;
             foreach (var registration in _registrations.Values)
             {
-                bindings[index++] = new StateSourceBinding(registration.Key, registration.Descriptor.Contract);
+                bindings[index++] = new StateSourceBinding(registration.Key, registration.Descriptor.ContractId, registration.Descriptor.ContractVersion);
             }
 
-            Array.Sort(bindings, static (left, right) => string.CompareOrdinal(left.Key.Value, right.Key.Value));
+            Array.Sort(bindings, static (left, right) => string.CompareOrdinal(left.Key, right.Key));
             return ImmutableArray.CreateRange(bindings);
         }
 
-        internal bool TryAdopt(StateSourceKey key, SourceDocument document, int approximateBytes, NodeStore store)
+        internal bool TryAdoptPublication(string key, SourceDocument document, int approximateBytes, NodeStore store)
         {
-            if (!_registrations.TryGetValue(key, out var registration) || registration.SourceClass != StateSourceClass.RevisionBound)
+            if (!_registrations.TryGetValue(key, out var registration))
             {
                 return false;
             }
 
-            var descriptor = registration.Descriptor;
-            if (approximateBytes > descriptor.MaxDocumentBytes)
+            if (registration.SourceClass != StateSourceClass.RevisionBound)
+            {
+                return false;
+            }
+
+            if (approximateBytes > registration.Descriptor.MaxDocumentBytes)
             {
                 return false;
             }
@@ -62,7 +59,7 @@ namespace UnityKits.SignalRouter
             foreach (var field in document.Fields)
             {
                 SourceFieldSchema? declared = null;
-                foreach (var schema in descriptor.Fields)
+                foreach (var schema in registration.Descriptor.Fields)
                 {
                     if (string.Equals(schema.Name, field.Name, StringComparison.Ordinal))
                     {
@@ -109,7 +106,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        internal bool TryGetDocument(StateSourceKey key, out SourceDocument document)
+        internal bool TryGetDocument(string key, out SourceDocument document)
         {
             return _documents.TryGetValue(key, out document!);
         }

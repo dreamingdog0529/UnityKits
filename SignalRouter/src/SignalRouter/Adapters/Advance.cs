@@ -1,7 +1,5 @@
 using System;
 using System.Globalization;
-using UnityKits.SignalRouter;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter.Adapters
 {
@@ -11,7 +9,7 @@ namespace UnityKits.SignalRouter.Adapters
 
         public FramePhase(string value)
         {
-            this._value = ContractGrammar.ValidateCode(value, nameof(value));
+            _value = ContractGrammar.ValidateCode(value, nameof(value));
         }
 
         public static FramePhase Update => new FramePhase("Update");
@@ -72,24 +70,21 @@ namespace UnityKits.SignalRouter.Adapters
         long Now { get; }
     }
 
-    public readonly struct AdvanceBudget
+    public readonly record struct AdvanceBudget
     {
-        public AdvanceBudget(int maxTurns, long deadline, LogicalTime logicalNow, FramePhase framePhase)
+        public const int DefaultMaxTurns = 64;
+
+        public AdvanceBudget(int maxTurns = DefaultMaxTurns, long deadline = long.MaxValue, LogicalTime logicalNow = default, FramePhase framePhase = default)
         {
             if (maxTurns < 1)
             {
                 throw new ArgumentOutOfRangeException(nameof(maxTurns), "An advance processes at least one turn.");
             }
 
-            if (framePhase.IsDefault)
-            {
-                throw new ArgumentException("An advance requires a frame phase.", nameof(framePhase));
-            }
-
             MaxTurns = maxTurns;
             Deadline = deadline;
             LogicalNow = logicalNow;
-            FramePhase = framePhase;
+            FramePhase = framePhase.IsDefault ? FramePhase.Update : framePhase;
         }
 
         public int MaxTurns { get; }
@@ -99,6 +94,8 @@ namespace UnityKits.SignalRouter.Adapters
         public LogicalTime LogicalNow { get; }
 
         public FramePhase FramePhase { get; }
+
+        public bool IsDefault => MaxTurns == 0;
     }
 
     public readonly struct AdvanceReport

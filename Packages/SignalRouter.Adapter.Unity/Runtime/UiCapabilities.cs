@@ -1,22 +1,24 @@
 using System;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Predicates;
 
-namespace UnityKits.SignalRouter.Adapter.Unity
+namespace UnityKits.SignalRouter.Unity
 {
     public static class UiCapabilities
     {
-        public static readonly ContractVersion ContractVersion10 = new ContractVersion(1, 0);
+        public const string ContractVersion10 = ContractGrammar.DefaultVersion;
 
-        public static readonly CapabilityRef Invoke = new CapabilityRef(new CapabilityId("ui.invoke"), ContractVersion10);
+        public static readonly CapabilityId Invoke = new CapabilityId("ui.invoke");
 
-        public static readonly CapabilityRef SetValue = new CapabilityRef(new CapabilityId("ui.set-value"), ContractVersion10);
+        public static readonly CapabilityId SetValue = new CapabilityId("ui.set-value");
 
-        public static readonly CapabilityRef Close = new CapabilityRef(new CapabilityId("ui.close"), ContractVersion10);
+        public static readonly CapabilityId Close = new CapabilityId("ui.close");
 
-        public static readonly CompletionProfileRef AppliedProfile = new CompletionProfileRef(new CompletionProfileId("Applied"), ContractVersion10);
+        public const string AppliedProfile = "Applied";
 
-        public static readonly CompletionProfileRef FrameCommittedProfile = new CompletionProfileRef(new CompletionProfileId("FrameCommitted"), ContractVersion10);
+        public const string FrameCommittedProfile = "FrameCommitted";
+
+        public const string SetValueArgumentName = "value";
 
         public const string SetValueStringArgumentName = "value-string";
 
@@ -26,11 +28,27 @@ namespace UnityKits.SignalRouter.Adapter.Unity
 
         public const string SetValueBooleanArgumentName = "value-boolean";
 
-        public static CapabilityDescriptor InvokeDescriptor() => new CapabilityDescriptor(Invoke, ArgumentSchema.Empty, null, AppliedProfile, null);
+        public static CapabilityDescriptor InvokeDescriptor() => new CapabilityDescriptor(Invoke, ArgumentSchema.Empty, completionProfile: AppliedProfile, completionProfileVersion: ContractVersion10);
 
-        public static CapabilityDescriptor CloseDescriptor() => new CapabilityDescriptor(Close, ArgumentSchema.Empty, null, AppliedProfile, null);
+        public static CapabilityDescriptor CloseDescriptor() => new CapabilityDescriptor(Close, ArgumentSchema.Empty, completionProfile: AppliedProfile, completionProfileVersion: ContractVersion10);
 
-        public static CapabilityDescriptor SetValueDescriptor() => new CapabilityDescriptor(SetValue, new ArgumentSchema(ImmutableArray.CreateRange(new[] { new ArgumentField(SetValueStringArgumentName, FieldType.String, required: false, Sensitivity.Standard), new ArgumentField(SetValueIntegerArgumentName, FieldType.Integer, required: false, Sensitivity.Standard), new ArgumentField(SetValueFloatArgumentName, FieldType.Float, required: false, Sensitivity.Standard), new ArgumentField(SetValueBooleanArgumentName, FieldType.Boolean, required: false, Sensitivity.Standard) })), null, AppliedProfile, null);
+        public static CapabilityDescriptor SetValueDescriptor() =>
+            new CapabilityDescriptor(
+                SetValue,
+                new ArgumentSchema(
+                    ImmutableArray.CreateRange(
+                        new[]
+                        {
+                            new ArgumentField(SetValueStringArgumentName, FieldType.String, required: false, Sensitivity.Standard),
+                            new ArgumentField(SetValueIntegerArgumentName, FieldType.Integer, required: false, Sensitivity.Standard),
+                            new ArgumentField(SetValueFloatArgumentName, FieldType.Float, required: false, Sensitivity.Standard),
+                            new ArgumentField(SetValueBooleanArgumentName, FieldType.Boolean, required: false, Sensitivity.Standard),
+                        }
+                    )
+                ),
+                completionProfile: AppliedProfile,
+                completionProfileVersion: ContractVersion10
+            );
 
         public static InvocationPayload SetValuePayload(FieldValue value)
         {
@@ -61,7 +79,11 @@ namespace UnityKits.SignalRouter.Adapter.Unity
 
         public static bool TryGetSetValue(InvocationPayload payload, out FieldValue value)
         {
-            return payload.TryGetValue(SetValueStringArgumentName, out value) || payload.TryGetValue(SetValueIntegerArgumentName, out value) || payload.TryGetValue(SetValueFloatArgumentName, out value) || payload.TryGetValue(SetValueBooleanArgumentName, out value);
+            return payload.TryGetValue(SetValueStringArgumentName, out value)
+                || payload.TryGetValue(SetValueIntegerArgumentName, out value)
+                || payload.TryGetValue(SetValueFloatArgumentName, out value)
+                || payload.TryGetValue(SetValueBooleanArgumentName, out value)
+                || payload.TryGetValue(SetValueArgumentName, out value);
         }
     }
 }

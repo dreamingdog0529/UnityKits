@@ -23,7 +23,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
 
     public sealed class StaticReplayHazard : IEquatable<StaticReplayHazard>
     {
-        public StaticReplayHazard(StaticReplayHazardKind kind, EvidenceSequence position, RequestId? request = null, OperationId? operation = null, OutcomeReason? reason = null)
+        public StaticReplayHazard(StaticReplayHazardKind kind, long position, OperationId? request = null, OperationId? operation = null, OutcomeReason? reason = null)
         {
             if (reason.HasValue && reason.Value.IsDefault)
             {
@@ -39,9 +39,9 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
 
         public StaticReplayHazardKind Kind { get; }
 
-        public EvidenceSequence Position { get; }
+        public long Position { get; }
 
-        public RequestId? Request { get; }
+        public OperationId? Request { get; }
 
         public OperationId? Operation { get; }
 

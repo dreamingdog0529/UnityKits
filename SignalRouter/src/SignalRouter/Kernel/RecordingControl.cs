@@ -5,9 +5,36 @@ using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
+    public readonly struct RecordedPredicateDescriptor : IEquatable<RecordedPredicateDescriptor>
+    {
+        public RecordedPredicateDescriptor(string id, string version = ContractGrammar.DefaultVersion)
+        {
+            Id = ContractGrammar.ValidateIdentifier(id, nameof(id));
+            Version = ContractGrammar.ValidateVersion(version, nameof(version));
+        }
+
+        public bool IsDefault => Id == null;
+
+        public string Id { get; }
+
+        public string Version { get; }
+
+        public bool Equals(RecordedPredicateDescriptor other) => string.Equals(Id, other.Id, StringComparison.Ordinal) && string.Equals(Version, other.Version, StringComparison.Ordinal);
+
+        public override bool Equals(object? obj) => obj is RecordedPredicateDescriptor other && Equals(other);
+
+        public override int GetHashCode() => IsDefault ? 0 : ContractGrammar.CombineHashes(StringComparer.Ordinal.GetHashCode(Id), StringComparer.Ordinal.GetHashCode(Version));
+
+        public override string ToString() => IsDefault ? "(default)" : $"{Id}@{Version}";
+
+        public static bool operator ==(RecordedPredicateDescriptor left, RecordedPredicateDescriptor right) => left.Equals(right);
+
+        public static bool operator !=(RecordedPredicateDescriptor left, RecordedPredicateDescriptor right) => !left.Equals(right);
+    }
+
     public sealed class RecordingCatalog
     {
-        public RecordingCatalog(ImmutableArray<CompletionBinding> completionBindings, ImmutableArray<StateSourceBinding> stateSourceContracts, ImmutableArray<RecordedPredicateRef> recordedPredicates, int stateSourceTableVersion)
+        public RecordingCatalog(ImmutableArray<CompletionBinding> completionBindings, ImmutableArray<StateSourceBinding> stateSourceContracts, ImmutableArray<RecordedPredicateDescriptor> recordedPredicates, int stateSourceTableVersion)
         {
             CompletionBindings = completionBindings;
             StateSourceContracts = stateSourceContracts;
@@ -19,45 +46,51 @@ namespace UnityKits.SignalRouter
 
         public ImmutableArray<StateSourceBinding> StateSourceContracts { get; }
 
-        public ImmutableArray<RecordedPredicateRef> RecordedPredicates { get; }
+        public ImmutableArray<RecordedPredicateDescriptor> RecordedPredicates { get; }
 
         public int StateSourceTableVersion { get; }
     }
 
     public sealed class OpenEvidence
     {
-        public OpenEvidence(OperationId recording, ReplayComparisonProfileRef profile, ViewContractRef recordView, string scope, RedactionPolicyId redactionPolicy, RecordingCatalog catalog, RecordMaterialization baseSnapshot, RuntimeIncarnationId incarnation)
+        public OpenEvidence(OperationId recording, string profileId, string profileVersion, string recordViewId, string recordViewVersion, string scope, string redactionPolicyId, RecordingCatalog catalog, RecordedObservation baseSnapshot, string instanceId)
         {
             Recording = recording;
-            Profile = profile;
-            RecordView = recordView;
-            Scope = scope;
-            RedactionPolicy = redactionPolicy;
+            ProfileId = ContractGrammar.ValidateIdentifier(profileId, nameof(profileId));
+            ProfileVersion = ContractGrammar.ValidateVersion(profileVersion, nameof(profileVersion));
+            RecordViewId = ContractGrammar.ValidateIdentifier(recordViewId, nameof(recordViewId));
+            RecordViewVersion = ContractGrammar.ValidateVersion(recordViewVersion, nameof(recordViewVersion));
+            Scope = ContractGrammar.ValidateIdentifier(scope, nameof(scope));
+            RedactionPolicyId = ContractGrammar.ValidateIdentifier(redactionPolicyId, nameof(redactionPolicyId));
             Catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
             BaseSnapshot = baseSnapshot ?? throw new ArgumentNullException(nameof(baseSnapshot));
-            Incarnation = incarnation;
+            InstanceId = ContractGrammar.ValidateIdentifier(instanceId, nameof(instanceId));
         }
 
         public OperationId Recording { get; }
 
-        public ReplayComparisonProfileRef Profile { get; }
+        public string ProfileId { get; }
 
-        public ViewContractRef RecordView { get; }
+        public string ProfileVersion { get; }
+
+        public string RecordViewId { get; }
+
+        public string RecordViewVersion { get; }
 
         public string Scope { get; }
 
-        public RedactionPolicyId RedactionPolicy { get; }
+        public string RedactionPolicyId { get; }
 
         public RecordingCatalog Catalog { get; }
 
-        public RecordMaterialization BaseSnapshot { get; }
+        public RecordedObservation BaseSnapshot { get; }
 
-        public RuntimeIncarnationId Incarnation { get; }
+        public string InstanceId { get; }
     }
 
     public sealed class CloseEvidence
     {
-        public CloseEvidence(OperationId recording, RecordingCloseReason reason, RecordMaterialization finalSnapshot)
+        public CloseEvidence(OperationId recording, RecordingCloseReason reason, RecordedObservation finalSnapshot)
         {
             Recording = recording;
             Reason = reason;
@@ -68,7 +101,7 @@ namespace UnityKits.SignalRouter
 
         public RecordingCloseReason Reason { get; }
 
-        public RecordMaterialization FinalSnapshot { get; }
+        public RecordedObservation FinalSnapshot { get; }
     }
 
     public enum RecordingAdmissionPolicy
@@ -78,18 +111,23 @@ namespace UnityKits.SignalRouter
 
     public sealed class BarrierEvidence
     {
-        public BarrierEvidence(SourceRevision revisionAtDetection, string sourceHint, ImmutableArray<RequestId> contaminatedRequests)
+        public BarrierEvidence(long revisionAtDetection, string sourceHint, ImmutableArray<OperationId> contaminatedOperations)
         {
+            if (revisionAtDetection < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(revisionAtDetection), "Revision must be non-negative.");
+            }
+
             RevisionAtDetection = revisionAtDetection;
             SourceHint = ContractGrammar.ValidateIdentifier(sourceHint, nameof(sourceHint));
-            ContaminatedRequests = contaminatedRequests;
+            ContaminatedOperations = contaminatedOperations;
         }
 
-        public SourceRevision RevisionAtDetection { get; }
+        public long RevisionAtDetection { get; }
 
         public string SourceHint { get; }
 
-        public ImmutableArray<RequestId> ContaminatedRequests { get; }
+        public ImmutableArray<OperationId> ContaminatedOperations { get; }
     }
 
     public readonly struct BarrierAnswer
@@ -119,7 +157,7 @@ namespace UnityKits.SignalRouter
 
     public sealed class WaitPollEvidence
     {
-        public WaitPollEvidence(OperationId operation, RecordedPredicateRef predicate, SourceRevision revision)
+        public WaitPollEvidence(OperationId operation, RecordedPredicateDescriptor predicate, long revision)
         {
             if (operation.IsDefault)
             {
@@ -128,7 +166,7 @@ namespace UnityKits.SignalRouter
 
             if (predicate.IsDefault)
             {
-                throw new ArgumentException("A wait poll requires a non-default predicate reference.", nameof(predicate));
+                throw new ArgumentException("A wait poll requires a non-default predicate descriptor.", nameof(predicate));
             }
 
             Operation = operation;
@@ -138,131 +176,163 @@ namespace UnityKits.SignalRouter
 
         public OperationId Operation { get; }
 
-        public RecordedPredicateRef Predicate { get; }
+        public RecordedPredicateDescriptor Predicate { get; }
 
-        public SourceRevision Revision { get; }
+        public long Revision { get; }
     }
 
     public sealed class WaitArmedEvidence
     {
-        public WaitArmedEvidence(OperationId operation, RecordedPredicateRef predicate, ArgumentDigest operands, SemanticFingerprint fingerprint, Causality causality, ViewSequence armedSequence)
+        public WaitArmedEvidence(OperationId operation, RecordedPredicateDescriptor predicate, Digest operandsDigest, Digest semanticDigest, string recordViewId, string recordViewVersion, string observationScope, Causality causality, long armedViewSequence)
         {
-            if (operation.IsDefault)
-            {
-                throw new ArgumentException("E6 requires a non-default operation.", nameof(operation));
-            }
-
-            if (predicate.IsDefault)
-            {
-                throw new ArgumentException("E6 requires a non-default predicate reference.", nameof(predicate));
-            }
-
             Operation = operation;
             Predicate = predicate;
-            Operands = operands;
-            Fingerprint = fingerprint;
+            OperandsDigest = operandsDigest;
+            SemanticDigest = semanticDigest;
+            RecordViewId = ContractGrammar.ValidateIdentifier(recordViewId, nameof(recordViewId));
+            RecordViewVersion = ContractGrammar.ValidateVersion(recordViewVersion, nameof(recordViewVersion));
+            ObservationScope = ContractGrammar.ValidateIdentifier(observationScope, nameof(observationScope));
             Causality = causality ?? throw new ArgumentNullException(nameof(causality));
-            ArmedSequence = armedSequence;
+            ArmedViewSequence = armedViewSequence;
         }
 
         public OperationId Operation { get; }
 
-        public RecordedPredicateRef Predicate { get; }
+        public RecordedPredicateDescriptor Predicate { get; }
 
-        public ArgumentDigest Operands { get; }
+        public Digest OperandsDigest { get; }
 
-        public SemanticFingerprint Fingerprint { get; }
+        public Digest SemanticDigest { get; }
+
+        public string RecordViewId { get; }
+
+        public string RecordViewVersion { get; }
+
+        public string ObservationScope { get; }
 
         public Causality Causality { get; }
 
-        public ViewSequence ArmedSequence { get; }
+        public long ArmedViewSequence { get; }
     }
 
     public sealed class WaitResolvedEvidence
     {
-        public WaitResolvedEvidence(OperationId operation, PredicateResolution resolution, RecordMaterialization observation, ViewSequence resolvedSequence)
+        public WaitResolvedEvidence(OperationId operation, PredicateResolution outcome, RecordedObservation witnessOrFinal, long resolvedViewSequence)
         {
-            if (operation.IsDefault)
-            {
-                throw new ArgumentException("E6 requires a non-default operation.", nameof(operation));
-            }
-
             Operation = operation;
-            Resolution = resolution;
-            Observation = observation ?? throw new ArgumentNullException(nameof(observation));
-            ResolvedSequence = resolvedSequence;
+            Outcome = outcome;
+            WitnessOrFinal = witnessOrFinal ?? throw new ArgumentNullException(nameof(witnessOrFinal));
+            ResolvedViewSequence = resolvedViewSequence;
         }
 
         public OperationId Operation { get; }
 
-        public PredicateResolution Resolution { get; }
+        public PredicateResolution Outcome { get; }
 
-        public RecordMaterialization Observation { get; }
+        public RecordedObservation WitnessOrFinal { get; }
 
-        public ViewSequence ResolvedSequence { get; }
+        public long ResolvedViewSequence { get; }
     }
 
     public sealed class AssertionEvidence
     {
-        public AssertionEvidence(RecordedPredicateRef predicate, ArgumentDigest operands, SecurityDomainId domain, int stateSourceTableVersion, RecordMaterialization snapshot, ImmutableArray<ClauseEvaluation> clauses, PredicateEvaluationOutcome outcome)
+        public AssertionEvidence(string instanceId, long watermark, string viewId, string viewVersion, int stateSourceTableVersion, string scope, string domain, RecordedObservation snapshot, bool completeForScope, RecordedPredicateDescriptor predicate, Digest operandsDigest, ImmutableArray<ClauseEvaluation> clauses, PredicateEvaluationOutcome outcome, ImmutableArray<string> witnessPaths)
         {
-            if (predicate.IsDefault)
-            {
-                throw new ArgumentException("E8 requires a non-default predicate reference.", nameof(predicate));
-            }
-
-            if (domain.IsDefault)
-            {
-                throw new ArgumentException("E8 requires a non-default domain.", nameof(domain));
-            }
-
-            Predicate = predicate;
-            Operands = operands;
-            Domain = domain;
+            InstanceId = ContractGrammar.ValidateIdentifier(instanceId, nameof(instanceId));
+            Watermark = watermark;
+            ViewId = ContractGrammar.ValidateIdentifier(viewId, nameof(viewId));
+            ViewVersion = ContractGrammar.ValidateVersion(viewVersion, nameof(viewVersion));
             StateSourceTableVersion = stateSourceTableVersion;
+            Scope = ContractGrammar.ValidateIdentifier(scope, nameof(scope));
+            Domain = ContractGrammar.ValidateIdentifier(domain, nameof(domain));
             Snapshot = snapshot ?? throw new ArgumentNullException(nameof(snapshot));
+            CompleteForScope = completeForScope;
+            Predicate = predicate;
+            OperandsDigest = operandsDigest;
             Clauses = clauses;
             Outcome = outcome;
+            WitnessPaths = witnessPaths;
         }
 
-        public RecordedPredicateRef Predicate { get; }
+        public string InstanceId { get; }
 
-        public ArgumentDigest Operands { get; }
+        public long Watermark { get; }
 
-        public SecurityDomainId Domain { get; }
+        public string ViewId { get; }
+
+        public string ViewVersion { get; }
 
         public int StateSourceTableVersion { get; }
 
-        public RecordMaterialization Snapshot { get; }
+        public string Scope { get; }
+
+        public string Domain { get; }
+
+        public RecordedObservation Snapshot { get; }
+
+        public bool CompleteForScope { get; }
+
+        public RecordedPredicateDescriptor Predicate { get; }
+
+        public Digest OperandsDigest { get; }
 
         public ImmutableArray<ClauseEvaluation> Clauses { get; }
 
         public PredicateEvaluationOutcome Outcome { get; }
+
+        public ImmutableArray<string> WitnessPaths { get; }
     }
 
-    public interface IRecordingCoordinator : IEvidenceCoordinator
+    public sealed class PredicateAssertion
     {
-        void Bind(IRecordObservationServices services);
+        public PredicateAssertion(RecordedPredicateDescriptor predicate, PredicateDefinition definition)
+        {
+            if (predicate.IsDefault)
+            {
+                throw new ArgumentException("Assertion requires a non-default predicate descriptor.", nameof(predicate));
+            }
 
-        EvidenceReadiness PrepareOpenEvidence(OpenEvidence evidence);
+            Predicate = predicate;
+            Definition = definition ?? throw new ArgumentNullException(nameof(definition));
+        }
 
-        EvidenceReadiness CommitCloseEvidence(CloseEvidence evidence);
+        public RecordedPredicateDescriptor Predicate { get; }
 
-        BarrierAnswer CommitExternalMutation(BarrierEvidence evidence);
+        public PredicateDefinition Definition { get; }
+    }
 
-        EvidenceReadiness CommitWaitArmed(WaitArmedEvidence evidence);
+    public sealed class AssertionBatch
+    {
+        public AssertionBatch(ImmutableArray<PredicateAssertion> predicates, Principal principal, IAssertionObserver observer, bool diagnosticOnly = false)
+        {
+            if (predicates.IsDefault || predicates.Length == 0)
+            {
+                throw new ArgumentException("An assertion batch contains at least one predicate.", nameof(predicates));
+            }
 
-        EvidenceReadiness CommitWaitResolved(WaitResolvedEvidence evidence);
+            Predicates = predicates;
+            Principal = principal ?? throw new ArgumentNullException(nameof(principal));
+            Observer = observer ?? throw new ArgumentNullException(nameof(observer));
+            DiagnosticOnly = diagnosticOnly;
+        }
 
-        EvidenceReadiness CommitAssertionEvidence(AssertionEvidence evidence);
+        public ImmutableArray<PredicateAssertion> Predicates { get; }
 
-        void NotifyTeardown();
+        public Principal Principal { get; }
 
-        OutcomeReason? CloseRequested { get; }
+        public IAssertionObserver Observer { get; }
 
-        RecordingAdmissionPolicy AdmissionPolicy { get; }
+        public bool DiagnosticOnly { get; }
+    }
 
-        void OfferWaitPoll(WaitPollEvidence evidence);
+    public interface IAssertionObserver
+    {
+        void OnEvaluated(ImmutableArray<PredicateEvaluationResult> results);
+    }
+
+    public interface IWaitObserver
+    {
+        void OnResolved(OperationId operation, PredicateResolution resolution);
     }
 
     public interface IRecordingObserver
@@ -276,47 +346,34 @@ namespace UnityKits.SignalRouter
         void OnFailed(OperationId recording, string reasonCode);
     }
 
-    public interface IRecordingControl
-    {
-        OperationId OpenRecording(RecordingOpenRequest request, IRecordingObserver observer);
-
-        void CloseRecording(OperationId recording, IRecordingObserver observer);
-    }
-
     public sealed class RecordingOpenRequest
     {
-        public RecordingOpenRequest(ReplayComparisonProfileRef profile, ViewContractRef recordView, string scope, RedactionPolicyId redactionPolicy, ImmutableArray<RecordedPredicateRef> recordedPredicates = default)
+        public const string DefaultProfileId = "default";
+        public const string DefaultRecordViewId = "record-default";
+
+        public RecordingOpenRequest(string profileId, string recordViewId, string scope = ViewContractDescriptor.RootScope, string redactionPolicyId = RedactionOptions.DefaultPolicyId, ImmutableArray<RecordedPredicateDescriptor> recordedPredicates = default, string profileVersion = ContractGrammar.DefaultVersion, string recordViewVersion = ContractGrammar.DefaultVersion)
         {
-            if (profile.IsDefault)
-            {
-                throw new ArgumentException("An open requires a non-default profile reference.", nameof(profile));
-            }
-
-            if (recordView.IsDefault)
-            {
-                throw new ArgumentException("An open requires a non-default record view.", nameof(recordView));
-            }
-
-            if (redactionPolicy.IsDefault)
-            {
-                throw new ArgumentException("An open requires a non-default redaction policy.", nameof(redactionPolicy));
-            }
-
-            Profile = profile;
-            RecordView = recordView;
+            ProfileId = ContractGrammar.ValidateIdentifier(profileId, nameof(profileId));
+            ProfileVersion = ContractGrammar.ValidateVersion(profileVersion, nameof(profileVersion));
+            RecordViewId = ContractGrammar.ValidateIdentifier(recordViewId, nameof(recordViewId));
+            RecordViewVersion = ContractGrammar.ValidateVersion(recordViewVersion, nameof(recordViewVersion));
             Scope = ContractGrammar.ValidateIdentifier(scope, nameof(scope));
-            RedactionPolicy = redactionPolicy;
-            RecordedPredicates = recordedPredicates.IsDefault ? ImmutableArray<RecordedPredicateRef>.Empty : recordedPredicates;
+            RedactionPolicyId = ContractGrammar.ValidateIdentifier(redactionPolicyId, nameof(redactionPolicyId));
+            RecordedPredicates = recordedPredicates.IsDefault ? ImmutableArray<RecordedPredicateDescriptor>.Empty : recordedPredicates;
         }
 
-        public ReplayComparisonProfileRef Profile { get; }
+        public string ProfileId { get; }
 
-        public ViewContractRef RecordView { get; }
+        public string ProfileVersion { get; }
+
+        public string RecordViewId { get; }
+
+        public string RecordViewVersion { get; }
 
         public string Scope { get; }
 
-        public RedactionPolicyId RedactionPolicy { get; }
+        public string RedactionPolicyId { get; }
 
-        public ImmutableArray<RecordedPredicateRef> RecordedPredicates { get; }
+        public ImmutableArray<RecordedPredicateDescriptor> RecordedPredicates { get; }
     }
 }

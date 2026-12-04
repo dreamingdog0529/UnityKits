@@ -4,10 +4,6 @@ using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Tests
 {
@@ -19,7 +15,7 @@ namespace UnityKits.SignalRouter.Tests
             var fixture = new KernelFixture(codec: new ThrowingCodec());
             fixture.Submit("r1");
             fixture.AdvanceUntilIdle();
-            fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+            fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture.AppliedProfile, CompletionEvidenceKind.Applied)));
             fixture.AdvanceUntilIdle();
 
             Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
@@ -32,7 +28,7 @@ namespace UnityKits.SignalRouter.Tests
             var fixture = new KernelFixture(codec: new ThrowingCodec(), logger: logger);
             fixture.Submit("r1");
             fixture.AdvanceUntilIdle();
-            fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture._applied, CompletionEvidenceKind.Applied, default)));
+            fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(new CompletionEvidence(KernelFixture.AppliedProfile, CompletionEvidenceKind.Applied)));
             fixture.AdvanceUntilIdle();
 
             Assert.That(logger.Exceptions, Has.Some.TypeOf<InvalidOperationException>());
@@ -40,10 +36,10 @@ namespace UnityKits.SignalRouter.Tests
 
         private sealed class ThrowingCodec : IDeterministicStateCodec
         {
-            public CanonicalStateResult Encode(ObservationMaterialization materialization) => throw new InvalidOperationException("codec exploded");
+            public CanonicalStateResult Encode(ObservationSnapshot snapshot) => throw new InvalidOperationException("codec exploded");
         }
 
-        private sealed class CaptureLogger : ILogger<KernelRuntime>
+        private sealed class CaptureLogger : ILogger<SignalRouterKernel>
         {
             public readonly List<Exception> Exceptions = new List<Exception>();
 

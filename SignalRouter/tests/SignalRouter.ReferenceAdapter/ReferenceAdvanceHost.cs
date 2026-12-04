@@ -25,8 +25,8 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 
         public ReferenceAdvanceHost(ReferenceExternalSideEffectExecutor executor, FrameTickClock clock)
         {
-            this._executor = executor ?? throw new ArgumentNullException(nameof(executor));
-            this._clock = clock ?? throw new ArgumentNullException(nameof(clock));
+            _executor = executor ?? throw new ArgumentNullException(nameof(executor));
+            _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         }
 
         public LogicalTime LogicalNow => new LogicalTime(_logicalNow);

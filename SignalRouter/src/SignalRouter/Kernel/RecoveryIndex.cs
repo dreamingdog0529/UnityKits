@@ -1,8 +1,5 @@
-using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
@@ -10,32 +7,32 @@ namespace UnityKits.SignalRouter
     {
         internal sealed class PendingEntry
         {
-            internal PendingEntry(SemanticFingerprint fingerprint, Principal principal, LogicalOrder order)
+            internal PendingEntry(Digest semanticDigest, Principal principal, long logicalOrder)
             {
-                Fingerprint = fingerprint;
+                SemanticDigest = semanticDigest;
                 Principal = principal;
-                Order = order;
+                LogicalOrder = logicalOrder;
             }
 
-            internal SemanticFingerprint Fingerprint { get; }
+            internal Digest SemanticDigest { get; }
 
             internal Principal Principal { get; }
 
-            internal LogicalOrder Order { get; }
+            internal long LogicalOrder { get; }
         }
 
         internal sealed class TerminalEntry
         {
-            internal TerminalEntry(SemanticFingerprint fingerprint, Principal principal, InteractionOutcome outcome, OutcomeReason? rejectionReason, long expiresAtLogicalTime)
+            internal TerminalEntry(Digest semanticDigest, Principal principal, InteractionOutcome outcome, OutcomeReason? rejectionReason, long expiresAtLogicalTime)
             {
-                Fingerprint = fingerprint;
+                SemanticDigest = semanticDigest;
                 Principal = principal;
                 Outcome = outcome;
                 RejectionReason = rejectionReason;
                 ExpiresAtLogicalTime = expiresAtLogicalTime;
             }
 
-            internal SemanticFingerprint Fingerprint { get; }
+            internal Digest SemanticDigest { get; }
 
             internal Principal Principal { get; }
 
@@ -46,11 +43,11 @@ namespace UnityKits.SignalRouter
             internal long ExpiresAtLogicalTime { get; }
         }
 
-        private readonly Dictionary<RequestId, PendingEntry> _pending = new Dictionary<RequestId, PendingEntry>();
+        private readonly Dictionary<OperationId, PendingEntry> _pending = new Dictionary<OperationId, PendingEntry>();
 
-        private readonly Dictionary<RequestId, TerminalEntry> _terminals = new Dictionary<RequestId, TerminalEntry>();
+        private readonly Dictionary<OperationId, TerminalEntry> _terminals = new Dictionary<OperationId, TerminalEntry>();
 
-        private readonly DeadlineIndex<RequestId> _terminalDeadlines = new DeadlineIndex<RequestId>();
+        private readonly DeadlineIndex<OperationId> _terminalDeadlines = new DeadlineIndex<OperationId>();
 
         private readonly int _pendingCapacity;
         private readonly int _terminalCapacity;
@@ -58,59 +55,59 @@ namespace UnityKits.SignalRouter
 
         internal RecoveryIndex(int pendingCapacity, int terminalCapacity, long retentionLogicalTime)
         {
-            this._pendingCapacity = pendingCapacity;
-            this._terminalCapacity = terminalCapacity;
+            _pendingCapacity = pendingCapacity;
+            _terminalCapacity = terminalCapacity;
             _retention = retentionLogicalTime;
         }
 
         internal bool AtCapacity => _pending.Count >= _pendingCapacity || _terminals.Count >= _terminalCapacity;
 
-        internal IEnumerable<KeyValuePair<RequestId, PendingEntry>> Pendings => _pending;
+        internal IEnumerable<KeyValuePair<OperationId, PendingEntry>> Pendings => _pending;
 
-        internal IEnumerable<KeyValuePair<RequestId, TerminalEntry>> Terminals => _terminals;
+        internal IEnumerable<KeyValuePair<OperationId, TerminalEntry>> Terminals => _terminals;
 
-        internal bool TryGetPending(RequestId request, out PendingEntry entry) => _pending.TryGetValue(request, out entry!);
+        internal bool TryGetPending(OperationId operationId, out PendingEntry entry) => _pending.TryGetValue(operationId, out entry!);
 
-        internal bool TryGetTerminal(RequestId request, out TerminalEntry entry) => _terminals.TryGetValue(request, out entry!);
+        internal bool TryGetTerminal(OperationId operationId, out TerminalEntry entry) => _terminals.TryGetValue(operationId, out entry!);
 
-        internal void RegisterPending(RequestId request, SemanticFingerprint fingerprint, Principal principal, LogicalOrder order)
+        internal void RegisterPending(OperationId operationId, Digest semanticDigest, Principal principal, long logicalOrder)
         {
-            _pending.Add(request, new PendingEntry(fingerprint, principal, order));
+            _pending.Add(operationId, new PendingEntry(semanticDigest, principal, logicalOrder));
         }
 
-        internal void CommitTerminal(RequestId request, InteractionOutcome outcome, OutcomeReason? rejectionReason, long nowLogicalTime)
+        internal void CommitTerminal(OperationId operationId, InteractionOutcome outcome, OutcomeReason? rejectionReason, long nowLogicalTime)
         {
-            if (!_pending.TryGetValue(request, out var entry))
+            if (!_pending.TryGetValue(operationId, out var entry))
             {
                 throw new KernelFaultException("A terminal commit requires a pending entry.");
             }
 
-            _pending.Remove(request);
-            if (_terminals.ContainsKey(request))
+            _pending.Remove(operationId);
+            if (_terminals.ContainsKey(operationId))
             {
                 // 上書きが起きても古い期限を残さない。受理の重複判定があるので起きるはずはないが、防御として処理する
-                _terminalDeadlines.Remove(request);
+                _terminalDeadlines.Remove(operationId);
             }
 
-            _terminals[request] = new TerminalEntry(entry.Fingerprint, entry.Principal, outcome, rejectionReason, nowLogicalTime + _retention);
-            _terminalDeadlines.Add(request, nowLogicalTime + _retention);
+            _terminals[operationId] = new TerminalEntry(entry.SemanticDigest, entry.Principal, outcome, rejectionReason, nowLogicalTime + _retention);
+            _terminalDeadlines.Add(operationId, nowLogicalTime + _retention);
         }
 
         internal bool ExpireTerminals(long nowLogicalTime)
         {
             var any = false;
-            while (_terminalDeadlines.TryPopExpired(nowLogicalTime, out var request))
+            while (_terminalDeadlines.TryPopExpired(nowLogicalTime, out var operationId))
             {
-                _terminals.Remove(request);
+                _terminals.Remove(operationId);
                 any = true;
             }
 
             return any;
         }
 
-        internal ImmutableArray<RequestId> DrainPending()
+        internal ImmutableArray<OperationId> DrainPending()
         {
-            var stranded = new List<RequestId>(_pending.Keys);
+            var stranded = new List<OperationId>(_pending.Keys);
             _pending.Clear();
             return ImmutableArray.CreateRange(stranded);
         }

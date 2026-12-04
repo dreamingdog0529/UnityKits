@@ -3,7 +3,6 @@ using System.Collections.Immutable;
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
 using UnityKits.SignalRouter.Sessions.Comparison;
 using UnityKits.SignalRouter.Sessions.Replay;
 using UnityKits.SignalRouter.Tck;
@@ -12,11 +11,11 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 {
     public sealed class ReferenceTckHarnessFactory : ITckHarnessFactory
     {
-        private readonly Func<IExternalSideEffectExecutor, IExternalSideEffectExecutor>? _decorateExecutor;
+        private readonly Func<ISideEffectExecutor, ISideEffectExecutor>? _decorateExecutor;
 
-        public ReferenceTckHarnessFactory(Func<IExternalSideEffectExecutor, IExternalSideEffectExecutor>? decorateExecutor = null)
+        public ReferenceTckHarnessFactory(Func<ISideEffectExecutor, ISideEffectExecutor>? decorateExecutor = null)
         {
-            this._decorateExecutor = decorateExecutor;
+            _decorateExecutor = decorateExecutor;
         }
 
         public ITckHarness Create() => new ReferenceTckHarness(ReferenceAdapterHost.Create(_decorateExecutor));
@@ -28,10 +27,10 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 
         public ReferenceTckHarness(ReferenceAdapterHost host)
         {
-            this._host = host ?? throw new ArgumentNullException(nameof(host));
+            _host = host ?? throw new ArgumentNullException(nameof(host));
         }
 
-        public KernelRuntime Runtime => _host.Runtime;
+        public SignalRouterKernel Kernel => _host.Kernel;
 
         public AdapterDescriptor Descriptor => ReferenceWorld.Descriptor;
 
@@ -39,37 +38,37 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 
         public Principal HumanPrincipal => ReferenceWorld.Human;
 
-        public SecurityDomainId AgentDomain => ReferenceWorld.AgentDomain;
+        public string AgentDomain => ReferenceWorld.AgentDomain;
 
-        public AuthorKey VisibleTargetKey => ReferenceWorld.TargetKey;
+        public string VisibleTargetKey => ReferenceWorld.TargetKey;
 
-        public CapabilityRef MutatingCapability => ReferenceWorld.SetLabel;
+        public CapabilityId MutatingCapability => ReferenceWorld.SetLabel;
 
-        public CapabilityRef SlowCapability => ReferenceWorld.SlowSetLabel;
+        public CapabilityId SlowCapability => ReferenceWorld.SlowSetLabel;
 
-        public StateSourceKey RevisionBoundSource => ReferenceWorld.CounterSource;
+        public string RevisionBoundSource => ReferenceWorld.CounterSource;
 
-        public RecordedPredicateRef CountAtLeastOne => ReferenceWorld.CountAtLeastOne;
+        public RecordedPredicateDescriptor CountAtLeastOne => ReferenceWorld.CountAtLeastOne;
 
-        public RecordedPredicateRef CountAtLeastTwo => ReferenceWorld.CountAtLeastTwo;
+        public RecordedPredicateDescriptor CountAtLeastTwo => ReferenceWorld.CountAtLeastTwo;
 
         public LogicalTime LogicalNow => _host.AdvanceHost.LogicalNow;
 
-        public void SimulateManagedInput(RequestId request, ISubmissionObserver observer, bool asHuman)
+        public void SimulateManagedInput(OperationId operationId, ISubmissionObserver observer, bool asHuman)
         {
-            _host.Ingress.SimulateManagedClick(request, observer, asHuman ? ReferenceWorld.Human : ReferenceWorld.Agent, asHuman ? Provenance.HumanDirected : Provenance.Automation);
+            _host.InvocationSource.SimulateManagedClick(operationId, observer, asHuman ? ReferenceWorld.Human : ReferenceWorld.Agent, asHuman ? Provenance.HumanDirected : Provenance.Automation);
         }
 
-        public void SimulateExternalMutation() => _host.Ingress.SimulateExternalMutation();
+        public void SimulateExternalMutation() => _host.InvocationSource.SimulateExternalMutation();
 
         public PublicationAnswer PublishCount(long count)
         {
-            return _host.Ingress.Publish(new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(count)) })));
+            return _host.InvocationSource.Publish(new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(count)) })));
         }
 
         public PublicationAnswer PublishUndeclaredField()
         {
-            return _host.Ingress.Publish(new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("undeclared", FieldValue.Of(1L)) })));
+            return _host.InvocationSource.Publish(new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("undeclared", FieldValue.Of(1L)) })));
         }
 
         public int DriveFrames(int frames) => _host.AdvanceHost.DriveFrames(frames);
@@ -78,7 +77,7 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
 
         public byte[] RedactionKey => ReferenceWorld.RedactionKey;
 
-        public PredicateDefinition DefinitionOf(RecordedPredicateRef predicate)
+        public PredicateDefinition DefinitionOf(RecordedPredicateDescriptor predicate)
         {
             if (predicate.Equals(ReferenceWorld.CountAtLeastOne))
             {
@@ -93,7 +92,7 @@ namespace UnityKits.SignalRouter.ReferenceAdapter
             throw new ArgumentException("Not a registered reference predicate: " + predicate, nameof(predicate));
         }
 
-        public byte[] ReadArtifact(OperationId recording) => _host.ArtifactStore!.ReadAll(recording.Value, 8L * 1024 * 1024);
+        public byte[] ReadSession(OperationId recording) => _host.SessionStore!.ReadAll(recording.Value, 8L * 1024 * 1024);
 
         public IReplayEnvironmentFactory ReplayEnvironments { get; } = new ReferenceReplayEnvironmentFactory();
 

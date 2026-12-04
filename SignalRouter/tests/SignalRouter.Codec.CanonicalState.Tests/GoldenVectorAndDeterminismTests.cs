@@ -26,9 +26,9 @@ public sealed class GoldenVectorAndDeterminismTests
     {
         var result = _codec.Encode(CodecFixtures.Minimal());
         Assert.That(CodecFixtures.ToHex(result.CopyPayload()), Is.EqualTo(Vector1Hex));
-        Assert.That(CodecFixtures.ToHex(result.Id.Digest.ToArray()), Is.EqualTo(Vector1Sha256));
-        Assert.That(result.Id.DigestAlgorithmId, Is.EqualTo("sha256"));
-        Assert.That(result.Id.CanonicalRepresentationVersion, Is.EqualTo(1));
+        Assert.That(CodecFixtures.ToHex(result.ContentDigest.ToArray()), Is.EqualTo(Vector1Sha256));
+        Assert.That(result.ContentDigest.Algorithm, Is.EqualTo("sha256"));
+        Assert.That(DeterministicStateCodec.RepresentationVersion, Is.EqualTo(1));
         Assert.That(result.Length, Is.EqualTo(result.CopyPayload().Length));
     }
 
@@ -37,7 +37,7 @@ public sealed class GoldenVectorAndDeterminismTests
     {
         var result = _codec.Encode(CodecFixtures.Representative());
         Assert.That(CodecFixtures.ToHex(result.CopyPayload()), Is.EqualTo(Vector2Hex));
-        Assert.That(CodecFixtures.ToHex(result.Id.Digest.ToArray()), Is.EqualTo(Vector2Sha256));
+        Assert.That(CodecFixtures.ToHex(result.ContentDigest.ToArray()), Is.EqualTo(Vector2Sha256));
     }
 
     [Test]
@@ -49,39 +49,39 @@ public sealed class GoldenVectorAndDeterminismTests
 
         Assert.That(second.CopyPayload(), Is.EqualTo(first.CopyPayload()));
         Assert.That(permuted.CopyPayload(), Is.EqualTo(first.CopyPayload()), "constructor normalization makes input order irrelevant");
-        Assert.That(permuted.Id, Is.EqualTo(first.Id));
+        Assert.That(permuted.ContentDigest, Is.EqualTo(first.ContentDigest));
     }
 
     [Test]
-    public void TemporalLegsNeverInfluenceTheContentId()
+    public void TemporalLegsNeverInfluenceTheContentDigest()
     {
         var baseline = _codec.Encode(CodecFixtures.Minimal());
-        var laterRevision = _codec.Encode(CodecFixtures.Minimal(revision: new SourceRevision(999)));
-        var otherIncarnation = _codec.Encode(CodecFixtures.Minimal(incarnation: new RuntimeIncarnationId("incarnation-2")));
+        var laterRevision = _codec.Encode(CodecFixtures.Minimal(revision: 999));
+        var otherInstance = _codec.Encode(CodecFixtures.Minimal(instanceId: "instance-2"));
 
-        Assert.That(laterRevision.Id, Is.EqualTo(baseline.Id));
+        Assert.That(laterRevision.ContentDigest, Is.EqualTo(baseline.ContentDigest));
         Assert.That(laterRevision.CopyPayload(), Is.EqualTo(baseline.CopyPayload()));
-        Assert.That(otherIncarnation.Id, Is.EqualTo(baseline.Id));
+        Assert.That(otherInstance.ContentDigest, Is.EqualTo(baseline.ContentDigest));
     }
 
     [Test]
-    public void ProjectionIdentityLegsEachInfluenceTheContentId()
+    public void ProjectionIdentityLegsEachInfluenceTheContentDigest()
     {
-        var baseline = _codec.Encode(CodecFixtures.Minimal()).Id;
-        Assert.That(_codec.Encode(CodecFixtures.Minimal(view: "w")).Id, Is.Not.EqualTo(baseline));
-        Assert.That(_codec.Encode(CodecFixtures.Minimal(domain: "e")).Id, Is.Not.EqualTo(baseline));
-        Assert.That(_codec.Encode(CodecFixtures.Minimal(scope: "sub")).Id, Is.Not.EqualTo(baseline));
+        var baseline = _codec.Encode(CodecFixtures.Minimal()).ContentDigest;
+        Assert.That(_codec.Encode(CodecFixtures.Minimal(view: "w")).ContentDigest, Is.Not.EqualTo(baseline));
+        Assert.That(_codec.Encode(CodecFixtures.Minimal(domain: "e")).ContentDigest, Is.Not.EqualTo(baseline));
+        Assert.That(_codec.Encode(CodecFixtures.Minimal(scope: "sub")).ContentDigest, Is.Not.EqualTo(baseline));
     }
 
     [Test]
     public void DistinctValueStatesProduceDistinctPayloads()
     {
-        ObservationMaterialization WithAttribute(MaterializedAttribute[] attributes) => new(CodecFixtures.Basis(), ImmutableArray.CreateRange(new[] { new MaterializedNode(new AuthorKey("n"), NodeRole.Button, null, ImmutableArray.CreateRange(attributes), ImmutableArray<MaterializedCapability>.Empty, 0) }), ImmutableArray<MaterializedSource>.Empty, CoverageMap.Full);
+        ObservationSnapshot WithAttribute(ObservedAttribute[] attributes) => new(CodecFixtures.Basis(), ImmutableArray.CreateRange(new[] { new ObservedNode("n", NodeRole.Button, null, ImmutableArray.CreateRange(attributes), ImmutableArray<ObservedCapability>.Empty, 0) }), ImmutableArray<ObservedSource>.Empty, CoverageMap.Full);
 
-        var absent = _codec.Encode(WithAttribute(System.Array.Empty<MaterializedAttribute>()));
-        var nullValue = _codec.Encode(WithAttribute(new[] { new MaterializedAttribute("a", FieldValue.Null, redacted: false) }));
-        var redacted = _codec.Encode(WithAttribute(new[] { new MaterializedAttribute("a", default, redacted: true) }));
-        var emptyString = _codec.Encode(WithAttribute(new[] { new MaterializedAttribute("a", FieldValue.Of(""), redacted: false) }));
+        var absent = _codec.Encode(WithAttribute(System.Array.Empty<ObservedAttribute>()));
+        var nullValue = _codec.Encode(WithAttribute(new[] { new ObservedAttribute("a", FieldValue.Null, redacted: false) }));
+        var redacted = _codec.Encode(WithAttribute(new[] { new ObservedAttribute("a", default, redacted: true) }));
+        var emptyString = _codec.Encode(WithAttribute(new[] { new ObservedAttribute("a", FieldValue.Of(""), redacted: false) }));
 
         var payloads = new[] { absent, nullValue, redacted, emptyString }.Select(result => CodecFixtures.ToHex(result.CopyPayload())).ToArray();
         Assert.That(payloads.Distinct().Count(), Is.EqualTo(4), "absent, null, redacted, and empty-string are four distinct comparator inputs");
@@ -90,7 +90,7 @@ public sealed class GoldenVectorAndDeterminismTests
     [Test]
     public void LengthFramingSeparatesAdjacentText()
     {
-        ObservationMaterialization WithSourceField(string name, string value) => new(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray.CreateRange(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new NamedField(name, FieldValue.Of(value)) }), ImmutableArray<string>.Empty, omission: null) }), CoverageMap.Full);
+        ObservationSnapshot WithSourceField(string name, string value) => new(CodecFixtures.Basis(), ImmutableArray<ObservedNode>.Empty, ImmutableArray.CreateRange(new[] { new ObservedSource("s", "s", ImmutableArray.CreateRange(new[] { new NamedField(name, FieldValue.Of(value)) }), ImmutableArray<string>.Empty, omission: null) }), CoverageMap.Full);
 
         Assert.That(CodecFixtures.ToHex(_codec.Encode(WithSourceField("ab", "c")).CopyPayload()), Is.Not.EqualTo(CodecFixtures.ToHex(_codec.Encode(WithSourceField("a", "bc")).CopyPayload())), "framing keeps ('ab','c') and ('a','bc') apart by construction");
     }
@@ -98,20 +98,20 @@ public sealed class GoldenVectorAndDeterminismTests
     [Test]
     public void FloatBitPatternsAreFaithful()
     {
-        ObservationMaterialization WithFloat(double value) => new(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray.CreateRange(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new NamedField("f", FieldValue.Of(value)) }), ImmutableArray<string>.Empty, omission: null) }), CoverageMap.Full);
+        ObservationSnapshot WithFloat(double value) => new(CodecFixtures.Basis(), ImmutableArray<ObservedNode>.Empty, ImmutableArray.CreateRange(new[] { new ObservedSource("s", "s", ImmutableArray.CreateRange(new[] { new NamedField("f", FieldValue.Of(value)) }), ImmutableArray<string>.Empty, omission: null) }), CoverageMap.Full);
 
-        Assert.That(_codec.Encode(WithFloat(-0.0)).Id, Is.Not.EqualTo(_codec.Encode(WithFloat(0.0)).Id));
-        Assert.That(_codec.Encode(WithFloat(double.PositiveInfinity)).Id, Is.Not.EqualTo(_codec.Encode(WithFloat(double.NegativeInfinity)).Id));
+        Assert.That(_codec.Encode(WithFloat(-0.0)).ContentDigest, Is.Not.EqualTo(_codec.Encode(WithFloat(0.0)).ContentDigest));
+        Assert.That(_codec.Encode(WithFloat(double.PositiveInfinity)).ContentDigest, Is.Not.EqualTo(_codec.Encode(WithFloat(double.NegativeInfinity)).ContentDigest));
     }
 
     [Test]
     public void RootTruncationAndAvailabilityAreDistinct()
     {
         var complete = _codec.Encode(CodecFixtures.Minimal());
-        var truncated = _codec.Encode(new ObservationMaterialization(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CoverageMap.From(System.Array.Empty<CoverageEntry>(), maxEntries: 1, rootTruncated: true)));
-        Assert.That(truncated.Id, Is.Not.EqualTo(complete.Id));
+        var truncated = _codec.Encode(new ObservationSnapshot(CodecFixtures.Basis(), ImmutableArray<ObservedNode>.Empty, ImmutableArray<ObservedSource>.Empty, CoverageMap.From(System.Array.Empty<CoverageEntry>(), maxEntries: 1, rootTruncated: true)));
+        Assert.That(truncated.ContentDigest, Is.Not.EqualTo(complete.ContentDigest));
 
-        ObservationMaterialization WithAvailability(bool available) => new(CodecFixtures.Basis(), ImmutableArray.CreateRange(new[] { new MaterializedNode(new AuthorKey("n"), NodeRole.Button, null, ImmutableArray<MaterializedAttribute>.Empty, ImmutableArray.CreateRange(new[] { new MaterializedCapability(new CapabilityRef(new CapabilityId("Invoke"), new ContractVersion(1, 0)), available) }), 0) }), ImmutableArray<MaterializedSource>.Empty, CoverageMap.Full);
-        Assert.That(_codec.Encode(WithAvailability(true)).Id, Is.Not.EqualTo(_codec.Encode(WithAvailability(false)).Id));
+        ObservationSnapshot WithAvailability(bool available) => new(CodecFixtures.Basis(), ImmutableArray.CreateRange(new[] { new ObservedNode("n", NodeRole.Button, null, ImmutableArray<ObservedAttribute>.Empty, ImmutableArray.CreateRange(new[] { new ObservedCapability(new CapabilityId("Invoke"), available) }), 0) }), ImmutableArray<ObservedSource>.Empty, CoverageMap.Full);
+        Assert.That(_codec.Encode(WithAvailability(true)).ContentDigest, Is.Not.EqualTo(_codec.Encode(WithAvailability(false)).ContentDigest));
     }
 }

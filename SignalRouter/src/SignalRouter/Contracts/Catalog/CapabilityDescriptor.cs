@@ -1,37 +1,36 @@
 using System;
-using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
     public sealed class CapabilityDescriptor
     {
-        public CapabilityDescriptor(CapabilityRef capability, ArgumentSchema arguments, PredicateDefinition? precondition, CompletionProfileRef completionProfile, PredicateDefinition? postcondition = null)
+        public const string DefaultCompletionProfile = "Applied";
+
+        public CapabilityDescriptor(CapabilityId capability, ArgumentSchema? arguments = null, PredicateDefinition? precondition = null, string? completionProfile = null, PredicateDefinition? postcondition = null, string version = ContractGrammar.DefaultVersion)
         {
             if (capability.IsDefault)
             {
-                throw new ArgumentException("Descriptor requires a non-default capability reference.", nameof(capability));
-            }
-
-            if (completionProfile.IsDefault)
-            {
-                throw new ArgumentException("Descriptor requires a non-default completion profile.", nameof(completionProfile));
+                throw new ArgumentException("Descriptor requires a non-default capability.", nameof(capability));
             }
 
             Capability = capability;
-            Arguments = arguments ?? throw new ArgumentNullException(nameof(arguments));
+            Arguments = arguments ?? ArgumentSchema.Empty;
             Precondition = precondition;
-            CompletionProfile = completionProfile;
+            CompletionProfile = completionProfile == null ? DefaultCompletionProfile : ContractGrammar.ValidateIdentifier(completionProfile, nameof(completionProfile));
             Postcondition = postcondition;
+            Version = ContractGrammar.ValidateVersion(version, nameof(version));
         }
 
-        public CapabilityRef Capability { get; }
+        public CapabilityId Capability { get; }
+
+        public string Version { get; }
 
         public ArgumentSchema Arguments { get; }
 
         public PredicateDefinition? Precondition { get; }
 
-        public CompletionProfileRef CompletionProfile { get; }
+        public string CompletionProfile { get; }
 
         public PredicateDefinition? Postcondition { get; }
     }

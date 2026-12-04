@@ -1,14 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using UnityKits.SignalRouter.AdapterSdk;
-using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Adapters;
+using UnityKits.SignalRouter.Predicates;
 
-namespace UnityKits.SignalRouter.Adapter.Unity
+namespace UnityKits.SignalRouter.Unity
 {
     public enum ControlKind
     {
@@ -261,8 +260,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
     {
         public ControlDescriptor(string id, ControlKind kind, ControlOperations operations, bool interactable, FieldValue? value = null, string label = null, ControlSpec spec = null, ValueFormat valueFormat = null, string customRole = null, Sensitivity valueSensitivity = Sensitivity.Standard)
         {
-            Key = new AuthorKey(id);
-            Id = Key.Value;
+            Id = ContractGrammar.ValidateIdentifier(id, nameof(id));
             Kind = kind;
             Operations = operations;
             Interactable = interactable;
@@ -280,8 +278,6 @@ namespace UnityKits.SignalRouter.Adapter.Unity
         }
 
         public string Id { get; }
-
-        public AuthorKey Key { get; }
 
         public ControlKind Kind { get; }
 
@@ -326,7 +322,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
                 default:
                     if (spec != null)
                     {
-                        throw new ArgumentException("Kind " + kind + " carries no spec; the spec slot holds " + "kind-specific shape only.", nameof(spec));
+                        throw new ArgumentException("Kind " + kind + " carries no spec; the spec slot holds kind-specific shape only.", nameof(spec));
                     }
 
                     return null;
@@ -377,7 +373,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
     {
         protected ControlBase(string id)
         {
-            Id = new AuthorKey(id).Value;
+            Id = ContractGrammar.ValidateIdentifier(id, nameof(id));
         }
 
         public string Id { get; }
@@ -403,14 +399,13 @@ namespace UnityKits.SignalRouter.Adapter.Unity
         }
     }
 
-    [SuppressMessage("Performance", "CA1510", Justification = "ArgumentNullException.ThrowIfNull は Unity の .NET Standard 2.1 プロファイルに存在しないため、明示的な throw を使う。")]
-    public class ControlCatalog : UnityNodeSourceBase, IExternalSideEffectExecutor, IUnityEffectFrameHooks
+    public class ControlCatalog : NodeSourceBase, ISideEffectExecutor, IUnityEffectFrameHooks
     {
         private sealed class Entry
         {
             internal IControl _control;
             internal ControlDescriptor _descriptor;
-            internal NodeRef _node;
+            internal NodeId _node;
             internal bool _hasNode;
             internal bool _invokeAvailable;
             internal bool _setValueAvailable;
@@ -419,8 +414,9 @@ namespace UnityKits.SignalRouter.Adapter.Unity
 
         private sealed class PendingOp
         {
-            internal SideEffectPermitToken _permit;
-            internal CompletionProfileRef _profile;
+            internal OperationId _operationId;
+            internal string _profile;
+            internal string _profileVersion;
             internal Entry _entry;
             internal ControlOperations _operation;
             internal FieldValue _value;
@@ -433,8 +429,8 @@ namespace UnityKits.SignalRouter.Adapter.Unity
 
             internal RegistrationHandle(ControlCatalog catalog, Entry entry)
             {
-                this._catalog = catalog;
-                this._entry = entry;
+                _catalog = catalog;
+                _entry = entry;
             }
 
             public void Dispose()
@@ -451,8 +447,8 @@ namespace UnityKits.SignalRouter.Adapter.Unity
 
             internal NodeReceiptObserver(ControlCatalog catalog, Entry entry)
             {
-                this._catalog = catalog;
-                this._entry = entry;
+                _catalog = catalog;
+                _entry = entry;
             }
 
             public void OnCompleted(RegistrationReceipt receipt)
@@ -472,14 +468,22 @@ namespace UnityKits.SignalRouter.Adapter.Unity
         private readonly ExposurePolicy _exposure;
         private readonly List<Entry> _entries = new List<Entry>();
         private readonly Dictionary<string, Entry> _byId = new Dictionary<string, Entry>(StringComparer.Ordinal);
-        private readonly Dictionary<NodeRef, Entry> _byNode = new Dictionary<NodeRef, Entry>();
+        private readonly Dictionary<NodeId, Entry> _byNode = new Dictionary<NodeId, Entry>();
         private readonly List<PendingOp> _pending = new List<PendingOp>();
         private ISideEffectCompletionSink _sink;
         private bool _attached;
 
-        public ControlCatalog(ImmutableArray<SecurityDomainId> exposureDomains)
+        public ControlCatalog(IEnumerable<string> exposureDomains = null)
         {
-            _exposure = new ExposurePolicy(exposureDomains);
+            if (exposureDomains == null)
+            {
+                _exposure = ExposurePolicy.Default;
+            }
+            else
+            {
+                var domains = ImmutableArray.CreateRange(exposureDomains);
+                _exposure = domains.Length == 0 ? ExposurePolicy.Default : new ExposurePolicy(domains);
+            }
         }
 
         public IReadOnlyList<ControlDescriptor> Controls
@@ -533,7 +537,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
 
             if (_attached)
             {
-                Registry.Register(BuildRegistration(descriptor), new NodeReceiptObserver(this, entry));
+                Registry.RegisterNode(BuildRegistration(descriptor), new NodeReceiptObserver(this, entry));
             }
 
             return new RegistrationHandle(this, entry);
@@ -562,15 +566,15 @@ namespace UnityKits.SignalRouter.Adapter.Unity
             PublishAvailability(entry, descriptor, force: false);
         }
 
-        protected override void RegisterBootstrap(IBootstrapRegistry bootstrap)
+        protected override void OnAttached(IRegistry registry)
         {
-            bootstrap.RegisterCapability(UiCapabilities.InvokeDescriptor());
-            bootstrap.RegisterCapability(UiCapabilities.SetValueDescriptor());
-            bootstrap.RegisterCapability(UiCapabilities.CloseDescriptor());
+            RegisterCapabilityIfMissing(registry, UiCapabilities.InvokeDescriptor());
+            RegisterCapabilityIfMissing(registry, UiCapabilities.SetValueDescriptor());
+            RegisterCapabilityIfMissing(registry, UiCapabilities.CloseDescriptor());
 
             foreach (var entry in _entries)
             {
-                entry._node = bootstrap.RegisterNode(BuildRegistration(entry._descriptor));
+                entry._node = registry.RegisterNode(BuildRegistration(entry._descriptor));
                 entry._hasNode = true;
                 _byNode[entry._node] = entry;
                 entry._invokeAvailable = Available(entry._descriptor, ControlOperations.Invoke);
@@ -579,10 +583,10 @@ namespace UnityKits.SignalRouter.Adapter.Unity
             }
 
             _attached = true;
-            RegisterAdditionalBootstrap(bootstrap);
+            RegisterAdditional(registry);
         }
 
-        protected virtual void RegisterAdditionalBootstrap(IBootstrapRegistry bootstrap) { }
+        protected virtual void RegisterAdditional(IRegistry registry) { }
 
         public override void Detach()
         {
@@ -598,76 +602,78 @@ namespace UnityKits.SignalRouter.Adapter.Unity
             }
         }
 
-        [SuppressMessage("Naming", "CA1725", Justification = "引数名は具象クラスの公開 API の一部（名前付き引数と ArgumentNullException.ParamName）であり、互換を保つためインターフェース側の名前には合わせない。")]
         public void Attach(ISideEffectCompletionSink completionSink) => _sink = completionSink ?? throw new ArgumentNullException(nameof(completionSink));
 
-        public SideEffectAdoption Execute(SideEffectRequest request)
+        public SideEffectResolution Execute(SideEffectRequest request)
         {
             if (!_byNode.TryGetValue(request.Target, out var entry))
             {
-                return SideEffectAdoption.Refused(new OutcomeReason("UnknownControlTarget"));
+                return SideEffectResolution.Rejected(new OutcomeReason("UnknownControlTarget"));
             }
 
-            var contract = request.Invocation.Capability;
-            if (contract.Equals(UiCapabilities.Invoke))
+            var capability = request.Invocation.Capability;
+            if (capability.Equals(UiCapabilities.Invoke))
             {
                 _pending.Add(
                     new PendingOp
                     {
-                        _permit = request.Permit,
+                        _operationId = request.OperationId,
                         _profile = request.Profile,
+                        _profileVersion = request.ProfileVersion,
                         _entry = entry,
                         _operation = ControlOperations.Invoke,
                     }
                 );
-                return SideEffectAdoption.Adopted;
+                return SideEffectResolution.Accepted();
             }
 
-            if (contract.Equals(UiCapabilities.SetValue))
+            if (capability.Equals(UiCapabilities.SetValue))
             {
                 if (!UiCapabilities.TryGetSetValue(request.Payload, out var value))
                 {
-                    return SideEffectAdoption.Refused(new OutcomeReason("MissingValueArgument"));
+                    return SideEffectResolution.Rejected(new OutcomeReason("MissingValueArgument"));
                 }
 
                 _pending.Add(
                     new PendingOp
                     {
-                        _permit = request.Permit,
+                        _operationId = request.OperationId,
                         _profile = request.Profile,
+                        _profileVersion = request.ProfileVersion,
                         _entry = entry,
                         _operation = ControlOperations.SetValue,
                         _value = value,
                     }
                 );
-                return SideEffectAdoption.Adopted;
+                return SideEffectResolution.Accepted();
             }
 
-            if (contract.Equals(UiCapabilities.Close))
+            if (capability.Equals(UiCapabilities.Close))
             {
                 _pending.Add(
                     new PendingOp
                     {
-                        _permit = request.Permit,
+                        _operationId = request.OperationId,
                         _profile = request.Profile,
+                        _profileVersion = request.ProfileVersion,
                         _entry = entry,
                         _operation = ControlOperations.Close,
                     }
                 );
-                return SideEffectAdoption.Adopted;
+                return SideEffectResolution.Accepted();
             }
 
-            return SideEffectAdoption.Refused(new OutcomeReason("UnsupportedCapability"));
+            return SideEffectResolution.Rejected(new OutcomeReason("UnsupportedCapability"));
         }
 
-        public void RequestCancel(SideEffectPermitToken permit)
+        public void RequestCancel(OperationId operationId)
         {
             for (var i = 0; i < _pending.Count; i++)
             {
-                if (_pending[i]._permit.Equals(permit))
+                if (_pending[i]._operationId.Equals(operationId))
                 {
                     _pending.RemoveAt(i);
-                    ReportCancelled(permit);
+                    ReportCancelled(operationId);
                     return;
                 }
             }
@@ -690,6 +696,19 @@ namespace UnityKits.SignalRouter.Adapter.Unity
             }
         }
 
+        private static void RegisterCapabilityIfMissing(IRegistry registry, CapabilityDescriptor descriptor)
+        {
+            foreach (var existing in registry.Capabilities)
+            {
+                if (existing.Id.Equals(descriptor.Id))
+                {
+                    return;
+                }
+            }
+
+            registry.RegisterCapability(descriptor);
+        }
+
         private void Apply(PendingOp op)
         {
             var control = op._entry._control;
@@ -710,11 +729,11 @@ namespace UnityKits.SignalRouter.Adapter.Unity
 
             if (!ok)
             {
-                ReportFaulted(op._permit, new OutcomeReason("ControlOperationFailed"));
+                ReportFaulted(op._operationId, new OutcomeReason("ControlOperationFailed"));
                 return;
             }
 
-            ReportSucceeded(op._permit, op._profile);
+            ReportSucceeded(op._operationId, op._profile, op._profileVersion);
             Refresh(control);
         }
 
@@ -727,7 +746,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
                 _byNode.Remove(entry._node);
                 if (_attached)
                 {
-                    Registry.Unregister(entry._node, observer: null);
+                    Registry.UnregisterNode(entry._node, observer: null);
                 }
 
                 entry._hasNode = false;
@@ -788,7 +807,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
                 capabilities.Add(new CapabilityDeclaration(UiCapabilities.Close, Available(descriptor, ControlOperations.Close)));
             }
 
-            return new NodeRegistration(descriptor.Key, descriptor.Role, parent: null, BuildAttributes(descriptor), ImmutableArray.CreateRange(capabilities), _exposure);
+            return new NodeRegistration(descriptor.Id, descriptor.Role, parent: null, BuildAttributes(descriptor), ImmutableArray.CreateRange(capabilities), _exposure);
         }
 
         private static ImmutableArray<NodeAttribute> BuildAttributes(ControlDescriptor descriptor)
@@ -827,19 +846,19 @@ namespace UnityKits.SignalRouter.Adapter.Unity
             return ImmutableArray.CreateRange(attributes);
         }
 
-        private void ReportSucceeded(SideEffectPermitToken permit, CompletionProfileRef profile)
+        private void ReportSucceeded(OperationId operationId, string profile, string profileVersion)
         {
-            _sink.ReportCompletion(new SideEffectCompletion(permit, SideEffectResolution.Succeeded(new CompletionEvidence(profile, CompletionEvidenceKind.Applied, default))));
+            _sink.ReportCompletion(new SideEffectCompletion(operationId, SideEffectResolution.Succeeded(new CompletionEvidence(profile, CompletionEvidenceKind.Applied, default, profileVersion))));
         }
 
-        private void ReportFaulted(SideEffectPermitToken permit, OutcomeReason code)
+        private void ReportFaulted(OperationId operationId, OutcomeReason code)
         {
-            _sink.ReportCompletion(new SideEffectCompletion(permit, SideEffectResolution.Faulted(code)));
+            _sink.ReportCompletion(new SideEffectCompletion(operationId, SideEffectResolution.Faulted(code)));
         }
 
-        private void ReportCancelled(SideEffectPermitToken permit)
+        private void ReportCancelled(OperationId operationId)
         {
-            _sink.ReportCompletion(new SideEffectCompletion(permit, SideEffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored")));
+            _sink.ReportCompletion(new SideEffectCompletion(operationId, SideEffectResolution.Cancelled(CancellationPhase.DuringEffect, "Honored")));
         }
     }
 }

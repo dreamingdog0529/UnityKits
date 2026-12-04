@@ -1,19 +1,33 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using UnityKits.SignalRouter.Http;
 
-var cli = new Cli();
+var cli = new SignalRouterCli(Console.Out, Console.Error);
 return await cli.RunAsync(args);
 
-internal sealed class Cli
+internal sealed class SignalRouterCli
 {
-    private string _urlOption;
-    private string _tokenOption;
-    private string _connectionFileOption;
+    private const string InvokeCapability = "ui.invoke";
+    private const string SetValueCapability = "ui.set-value";
+    private const string CloseCapability = "ui.close";
+
+    private readonly TextWriter _stdout;
+    private readonly TextWriter _stderr;
+    private string? _urlOption;
+    private string? _tokenOption;
+    private string? _connectionFileOption;
+
+    internal SignalRouterCli(TextWriter stdout, TextWriter stderr)
+    {
+        _stdout = stdout;
+        _stderr = stderr;
+    }
 
     public async Task<int> RunAsync(string[] args)
     {
@@ -35,6 +49,7 @@ internal sealed class Cli
                 case "--token":
                     _tokenOption = value;
                     break;
+                case "--connection":
                 case "--connection-file":
                     _connectionFileOption = value;
                     break;
@@ -47,6 +62,11 @@ internal sealed class Cli
         if (rest.Length == 0)
         {
             return Usage("A command is required.");
+        }
+
+        if (!IsValidCommandSyntax(rest, out var syntaxError))
+        {
+            return Usage(syntaxError);
         }
 
         try
@@ -62,7 +82,43 @@ internal sealed class Cli
         }
         catch (HttpRequestException exception)
         {
-            return Error("Could not reach the gateway: " + exception.Message);
+            return Error("Could not reach the host: " + exception.Message);
+        }
+    }
+
+    private static bool IsValidCommandSyntax(string[] rest, out string error)
+    {
+        error = string.Empty;
+        switch (rest[0])
+        {
+            case "nodes" when rest.Length == 1:
+            case "node" when rest.Length == 2:
+            case "request" when rest.Length == 2:
+            case "invoke" when rest.Length == 2:
+            case "close" when rest.Length == 2:
+            case "set" when rest.Length == 3:
+            case "record" when rest.Length == 2 && (rest[1] == "start" || rest[1] == "stop"):
+                return true;
+            case "record" when rest.Length == 4 && rest[1] == "start" && rest[2] == "--scope":
+                return true;
+            case "replay":
+                for (var i = 1; i < rest.Length; i++)
+                {
+                    if (rest[i] == "--recording" && i + 1 < rest.Length)
+                    {
+                        i++;
+                    }
+                    else
+                    {
+                        error = "Unknown replay argument: " + rest[i];
+                        return false;
+                    }
+                }
+
+                return true;
+            default:
+                error = "Unknown or malformed command: " + string.Join(" ", rest);
+                return false;
         }
     }
 
@@ -70,49 +126,56 @@ internal sealed class Cli
     {
         switch (rest[0])
         {
-            case "nodes" when rest.Length == 1:
-                return await SendAsync(client, HttpMethod.Get, "/nodes", null);
-            case "node" when rest.Length == 2:
-                return await SendAsync(client, HttpMethod.Get, "/node?id=" + Uri.EscapeDataString(rest[1]), null);
-            case "request" when rest.Length == 2:
-                return await SendAsync(client, HttpMethod.Get, "/request?id=" + Uri.EscapeDataString(rest[1]), null);
-            case "invoke" when rest.Length == 2:
-                return await SendAsync(client, HttpMethod.Post, "/invoke", "{\"id\":" + Quote(rest[1]) + "}");
-            case "close" when rest.Length == 2:
-                return await SendAsync(client, HttpMethod.Post, "/close", "{\"id\":" + Quote(rest[1]) + "}");
-            case "set" when rest.Length == 3:
-                return await SendAsync(client, HttpMethod.Post, "/set", "{\"id\":" + Quote(rest[1]) + ",\"value\":" + ValueLiteral(rest[2]) + "}");
-            case "record" when rest.Length == 2 && rest[1] == "start":
-                return await SendAsync(client, HttpMethod.Post, "/record/start", "{}");
-            case "record" when rest.Length == 2 && rest[1] == "stop":
-                return await SendAsync(client, HttpMethod.Post, "/record/stop", "{}");
+            case "nodes":
+                return await SendAsync(client, HttpMethod.Get, SignalRouterHttpRoutes.Nodes, null);
+            case "node":
+                return await SendAsync(client, HttpMethod.Get, SignalRouterHttpRoutes.NodeById(rest[1]), null);
+            case "request":
+                return await SendAsync(client, HttpMethod.Get, SignalRouterHttpRoutes.OperationById(rest[1]), null);
+            case "invoke":
+                return await SendJsonAsync(client, HttpMethod.Post, SignalRouterHttpRoutes.Invocations, new InvocationRequestDto { NodeId = rest[1], CapabilityId = InvokeCapability });
+            case "close":
+                return await SendJsonAsync(client, HttpMethod.Post, SignalRouterHttpRoutes.Invocations, new InvocationRequestDto { NodeId = rest[1], CapabilityId = CloseCapability });
+            case "set":
+                return await SendJsonAsync(
+                    client,
+                    HttpMethod.Post,
+                    SignalRouterHttpRoutes.Invocations,
+                    new InvocationRequestDto
+                    {
+                        NodeId = rest[1],
+                        CapabilityId = SetValueCapability,
+                        Arguments = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["value"] = ParseValueElement(rest[2]) },
+                    }
+                );
+            case "record" when rest[1] == "start":
+                var scope = rest.Length == 4 ? rest[3] : null;
+                return await SendJsonAsync(client, HttpMethod.Post, SignalRouterHttpRoutes.RecordingStart, new RecordingStartRequestDto { Scope = scope });
+            case "record" when rest[1] == "stop":
+                return await SendAsync(client, HttpMethod.Post, SignalRouterHttpRoutes.RecordingStop, "{}");
             case "replay":
-                return await ReplayAsync(client, rest);
+                string? recording = null;
+                for (var i = 1; i < rest.Length; i++)
+                {
+                    if (rest[i] == "--recording" && i + 1 < rest.Length)
+                    {
+                        recording = rest[++i];
+                    }
+                }
+
+                return await SendJsonAsync(client, HttpMethod.Post, SignalRouterHttpRoutes.Replay, new ReplayRequestDto { Recording = recording });
             default:
                 return Usage("Unknown or malformed command: " + string.Join(" ", rest));
         }
     }
 
-    private async Task<int> ReplayAsync(HttpClient client, string[] rest)
+    private Task<int> SendJsonAsync<T>(HttpClient client, HttpMethod method, string path, T payload)
     {
-        string recording = null;
-        for (var i = 1; i < rest.Length; i++)
-        {
-            if (rest[i] == "--recording" && i + 1 < rest.Length)
-            {
-                recording = rest[++i];
-            }
-            else
-            {
-                return Usage("Unknown replay argument: " + rest[i]);
-            }
-        }
-
-        var body = recording == null ? "{}" : "{\"recording\":" + Quote(recording) + "}";
-        return await SendAsync(client, HttpMethod.Post, "/replay", body);
+        var json = JsonSerializer.Serialize(payload, SignalRouterWireJson.Options);
+        return SendAsync(client, method, path, json);
     }
 
-    private static async Task<int> SendAsync(HttpClient client, HttpMethod method, string path, string json)
+    private async Task<int> SendAsync(HttpClient client, HttpMethod method, string path, string? json)
     {
         using var request = new HttpRequestMessage(method, path);
         if (json != null)
@@ -124,11 +187,11 @@ internal sealed class Cli
         var body = await response.Content.ReadAsStringAsync();
         if (response.IsSuccessStatusCode)
         {
-            Console.WriteLine(body);
+            _stdout.WriteLine(body);
             return 0;
         }
 
-        Console.Error.WriteLine(body.Length > 0 ? body : "{\"error\":\"HTTP " + (int)response.StatusCode + "\"}");
+        _stderr.WriteLine(body.Length > 0 ? body : JsonSerializer.Serialize(new ErrorResponseDto { Code = "HttpError", Error = "HTTP " + (int)response.StatusCode }, SignalRouterWireJson.Options));
         return 1;
     }
 
@@ -136,69 +199,66 @@ internal sealed class Cli
     {
         var url = _urlOption ?? Environment.GetEnvironmentVariable("SIGNALROUTER_URL");
         var token = _tokenOption ?? Environment.GetEnvironmentVariable("SIGNALROUTER_TOKEN");
-        if (url != null && token != null)
+        if (!string.IsNullOrWhiteSpace(url) && !string.IsNullOrWhiteSpace(token))
         {
             return (url, token);
         }
 
-        var path = _connectionFileOption ?? Environment.GetEnvironmentVariable("SIGNALROUTER_CONNECTION_FILE") ?? "./signalrouter.json";
+        var path = _connectionFileOption ?? Environment.GetEnvironmentVariable("SIGNALROUTER_CONNECTION_FILE") ?? "./" + HttpHostOptions.DefaultConnectionFilePath;
         if (!File.Exists(path))
         {
-            throw new CliException("No connection file at " + path + ". Start a gateway host first, or pass --url and --token.");
+            throw new CliException("No connection file at " + path + ". Start an HTTP host first, or pass --url and --token.");
         }
 
-        using var document = JsonDocument.Parse(File.ReadAllText(path));
-        var root = document.RootElement;
-        if (token == null && root.TryGetProperty("token", out var tokenElement))
+        ConnectionFileData data;
+        try
         {
-            token = tokenElement.GetString();
+            data = ConnectionFile.Read(path);
+        }
+        catch (Exception exception) when (exception is IOException || exception is JsonException || exception is InvalidDataException)
+        {
+            throw new CliException("Failed to read connection file at " + path + ": " + exception.Message);
         }
 
-        if (url == null)
+        if (data.ProcessId > 0 && !ConnectionFile.IsProcessAlive(data.ProcessId))
         {
-            if (root.TryGetProperty("url", out var urlElement))
-            {
-                url = urlElement.GetString();
-            }
-            else if (root.TryGetProperty("port", out var portElement))
-            {
-                url = "http://127.0.0.1:" + portElement.GetInt32();
-            }
+            throw new CliException("The connection file at " + path + " refers to a stopped process (PID " + data.ProcessId + ").");
         }
 
-        if (url == null || token == null)
+        url ??= data.Url;
+        token ??= data.Token;
+        if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(token))
         {
-            throw new CliException("The connection file at " + path + " lacks a url/port or a token.");
+            throw new CliException("The connection file at " + path + " lacks a url or token.");
         }
 
         return (url, token);
     }
 
-    private static string ValueLiteral(string text)
+    private static JsonElement ParseValueElement(string text)
     {
         try
         {
             using var document = JsonDocument.Parse(text);
-            return text;
+            return document.RootElement.Clone();
         }
         catch (JsonException)
         {
-            return Quote(text);
+            using var document = JsonDocument.Parse(JsonSerializer.Serialize(text));
+            return document.RootElement.Clone();
         }
     }
 
-    private static string Quote(string value) => JsonSerializer.Serialize(value);
-
-    private static int Usage(string message)
+    private int Usage(string message)
     {
-        Console.Error.WriteLine("{\"error\":" + Quote(message) + "}");
-        Console.Error.WriteLine("Usage: signalrouter [--url <url>] [--token <token>] [--connection-file <path>] " + "<nodes | node <id> | invoke <id> | set <id> <value> | close <id> | request <id> | " + "record start | record stop | replay [--recording <id>]>");
+        _stderr.WriteLine(JsonSerializer.Serialize(new ErrorResponseDto { Code = "Usage", Error = message }, SignalRouterWireJson.Options));
+        _stderr.WriteLine("Usage: signalrouter [--url <url>] [--token <token>] [--connection-file <path>] <nodes | node <id> | invoke <id> | set <id> <value> | close <id> | request <id> | record start [--scope <scope>] | record stop | replay [--recording <id>]>");
         return 2;
     }
 
-    private static int Error(string message)
+    private int Error(string message)
     {
-        Console.Error.WriteLine("{\"error\":" + Quote(message) + "}");
+        _stderr.WriteLine(JsonSerializer.Serialize(new ErrorResponseDto { Code = "Error", Error = message }, SignalRouterWireJson.Options));
         return 1;
     }
 

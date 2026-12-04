@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
-using UnityKits.SignalRouter.AdapterSdk;
-using UnityKits.SignalRouter.Codec.CanonicalState;
-using UnityKits.SignalRouter.Codec.Recording;
-using UnityKits.SignalRouter.Contracts;
+using UnityEngine;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Sessions;
 
-namespace UnityKits.SignalRouter.Adapter.Unity
+namespace UnityKits.SignalRouter.Unity
 {
     public sealed class ManifestEntry
     {
@@ -27,18 +25,21 @@ namespace UnityKits.SignalRouter.Adapter.Unity
         public FieldValue Value { get; }
     }
 
-    [SuppressMessage("Performance", "CA1510", Justification = "ArgumentNullException.ThrowIfNull は Unity の .NET Standard 2.1 プロファイルに存在しないため、明示的な throw を使う。")]
     public static class EnvironmentManifest
     {
-        public static readonly StateSourceKey SourceKey = new StateSourceKey("environment-manifest");
+        public const string SourceKey = "environment-manifest";
 
-        public static readonly StateSourceContractRef Contract = new StateSourceContractRef(new StateSourceContractId("environment-manifest"), new ContractVersion(1, 0));
+        public const string ContractId = "environment-manifest";
 
-        public static void RegisterSource(IBootstrapRegistry bootstrap, IReadOnlyList<ManifestEntry> entries)
+        public const string ContractVersion = ContractGrammar.DefaultVersion;
+
+        private const int MaxManifestDocumentBytes = 8192;
+
+        public static void RegisterSource(IRegistry registry, IReadOnlyList<ManifestEntry> entries)
         {
-            if (bootstrap == null)
+            if (registry == null)
             {
-                throw new ArgumentNullException(nameof(bootstrap));
+                throw new ArgumentNullException(nameof(registry));
             }
 
             if (entries == null)
@@ -58,7 +59,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
                 fields.Add(new SourceFieldSchema(entry.Name, FieldTypeOf(entry.Value), Sensitivity.Standard));
             }
 
-            bootstrap.RegisterStateSource(new StateSourceRegistration(SourceKey, new StateSourceContractDescriptor(Contract, ImmutableArray.CreateRange(fields), agentVisible: false, recordVisible: true, maxDocumentBytes: 8192), StateSourceClass.RevisionBound));
+            registry.RegisterStateSource(new StateSourceRegistration(SourceKey, new StateSourceContractDescriptor(ContractId, ImmutableArray.CreateRange(fields), agentVisible: false, recordVisible: true, maxDocumentBytes: MaxManifestDocumentBytes, version: ContractVersion), StateSourceClass.RevisionBound));
         }
 
         public static SourceDocument BuildDocument(IReadOnlyList<ManifestEntry> entries)
@@ -77,14 +78,14 @@ namespace UnityKits.SignalRouter.Adapter.Unity
             return new SourceDocument(ImmutableArray.CreateRange(fields));
         }
 
-        public static PublicationAnswer Publish(IIngressSink sink, IReadOnlyList<ManifestEntry> entries)
+        public static PublicationAnswer Publish(SignalRouterKernel kernel, IReadOnlyList<ManifestEntry> entries)
         {
-            if (sink == null)
+            if (kernel == null)
             {
-                throw new ArgumentNullException(nameof(sink));
+                throw new ArgumentNullException(nameof(kernel));
             }
 
-            return sink.PublishSourceDocument(new SourcePublication(SourceKey, BuildDocument(entries), EventCausation.None));
+            return kernel.PublishSourceDocument(new SourcePublication(SourceKey, BuildDocument(entries), EventCausation.None));
         }
 
         private static FieldType FieldTypeOf(FieldValue value)
@@ -139,7 +140,6 @@ namespace UnityKits.SignalRouter.Adapter.Unity
         public IReadOnlyList<ManifestMismatch> Mismatches { get; }
     }
 
-    [SuppressMessage("Performance", "CA1510", Justification = "ArgumentNullException.ThrowIfNull は Unity の .NET Standard 2.1 プロファイルに存在しないため、明示的な throw を使う。")]
     public static class EnvironmentManifestGate
     {
         public const string MismatchCode = "EnvironmentManifestMismatch";
@@ -148,11 +148,20 @@ namespace UnityKits.SignalRouter.Adapter.Unity
 
         public const string UnreadableCode = "EnvironmentManifestUnreadable";
 
-        public static ManifestGateResult Check(byte[] artifact, IReadOnlyList<ManifestEntry> current, ArtifactReadLimits limits)
+        public static bool IsDevelopmentAllowed()
         {
-            if (artifact == null)
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            return true;
+#else
+            return Application.isEditor || Debug.isDebugBuild;
+#endif
+        }
+
+        public static ManifestGateResult Check(byte[] session, IReadOnlyList<ManifestEntry> current, SessionReadLimits limits = null)
+        {
+            if (session == null)
             {
-                throw new ArgumentNullException(nameof(artifact));
+                throw new ArgumentNullException(nameof(session));
             }
 
             if (current == null)
@@ -160,23 +169,18 @@ namespace UnityKits.SignalRouter.Adapter.Unity
                 throw new ArgumentNullException(nameof(current));
             }
 
-            if (limits == null)
-            {
-                throw new ArgumentNullException(nameof(limits));
-            }
-
-            var reading = ArtifactReader.Read(artifact, limits);
+            var reading = SessionReader.Read(session, limits ?? SessionReadLimits.Default);
             if (reading.IntegrityFailure)
             {
                 return ManifestGateResult.Fail(UnreadableCode, null);
             }
 
-            EvidenceCut opened = null;
-            for (var i = 0; i < reading.Cuts.Length; i++)
+            EvidenceCheckpoint opened = null;
+            for (var i = 0; i < reading.Checkpoints.Length; i++)
             {
-                if (reading.Cuts[i] is EvidenceCut candidate && candidate.Kind == EvidenceCutKind.RecordingOpened)
+                if (reading.Checkpoints[i].Kind == CheckpointKind.RecordingOpened)
                 {
-                    opened = candidate;
+                    opened = reading.Checkpoints[i];
                     break;
                 }
             }
@@ -187,22 +191,22 @@ namespace UnityKits.SignalRouter.Adapter.Unity
             }
 
             Dictionary<string, FieldValue> recorded = null;
-            if (reading.TryGetBlob(opened.BaseSnapshot, out var payload))
+            if (reading.TryGetBlob(opened.BaseSnapshotDigest, out var payload))
             {
-                ObservationMaterialization materialization;
+                ObservationSnapshot snapshot;
                 try
                 {
-                    materialization = new DeterministicStateCodec().Decode(payload, opened.Incarnation, new SourceRevision(0));
+                    snapshot = DeterministicStateCodec.Default.Decode(payload, opened.InstanceId, 0);
                 }
                 catch (CanonicalStateFormatException)
                 {
                     return ManifestGateResult.Fail(UnreadableCode, null);
                 }
 
-                for (var i = 0; i < materialization.Sources.Length; i++)
+                for (var i = 0; i < snapshot.Sources.Length; i++)
                 {
-                    var source = materialization.Sources[i];
-                    if (!source.Key.Equals(EnvironmentManifest.SourceKey))
+                    var source = snapshot.Sources[i];
+                    if (!string.Equals(source.Key, EnvironmentManifest.SourceKey, StringComparison.Ordinal))
                     {
                         continue;
                     }

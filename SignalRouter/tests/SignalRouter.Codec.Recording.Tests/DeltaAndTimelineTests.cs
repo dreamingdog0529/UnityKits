@@ -3,21 +3,15 @@ using System.Linq;
 using System.Security.Cryptography;
 using NUnit.Framework;
 using UnityKits.SignalRouter;
-using UnityKits.SignalRouter.Predicates;
 using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Sessions.Tests;
 
 public sealed class DeltaAndTimelineTests
 {
-    private static readonly RecordedPredicateRef _probe = new(new RecordedPredicateId("probe"), new ContractVersion(1, 0));
+    private static readonly RecordedPredicateDescriptor _probe = new("probe", ContractGrammar.DefaultVersion);
 
-    private static ContentId IdOf(byte[] payload)
-    {
-        return new ContentId("sha256", 1, DigestValue.From(SHA256.HashData(payload)));
-    }
+    private static Digest DigestOf(byte[] payload) => Digest.Sha256(payload);
 
     private static byte[] Payload(int length, byte fill)
     {
@@ -30,14 +24,14 @@ public sealed class DeltaAndTimelineTests
         return bytes;
     }
 
-    private static ArtifactWriter Open(MemoryArtifactStore store, string id)
+    private static SessionWriter Open(InMemorySessionStore store, string id)
     {
-        var writer = new ArtifactWriter(store.Create(id));
-        writer.WriteHeader(id, ArtifactRoundTripTests._incarnation);
+        var writer = new SessionWriter(store.Create(id));
+        writer.WriteHeader(id, ArtifactRoundTripTests.InstanceId);
         return writer;
     }
 
-    private static ArtifactReadResult Read(MemoryArtifactStore store, string id) => ArtifactReader.Read(store.ReadAll(id, ArtifactRoundTripTests._limits.MaxArtifactBytes), ArtifactRoundTripTests._limits);
+    private static SessionReadResult Read(InMemorySessionStore store, string id) => SessionReader.Read(store.ReadAll(id, ArtifactRoundTripTests._limits.MaxSessionBytes), ArtifactRoundTripTests._limits);
 
     [Test]
     public void ASimilarBlobDeltaEncodesAndReconstructsExactly()
@@ -47,18 +41,18 @@ public sealed class DeltaAndTimelineTests
         result[150] = 0x42;
         result[151] = 0x43;
 
-        var store = new MemoryArtifactStore();
+        var store = new InMemorySessionStore();
         using (var writer = Open(store, "delta"))
         {
-            Assert.That(writer.AppendBlob(IdOf(baseBytes), baseBytes), Is.EqualTo(WriteAnswer.Committed));
-            Assert.That(writer.AppendBlobOrDelta(IdOf(result), result, IdOf(baseBytes), baseBytes, long.MaxValue, out var wroteDelta), Is.EqualTo(WriteAnswer.Committed));
+            Assert.That(writer.AppendBlob(DigestOf(baseBytes), baseBytes), Is.EqualTo(WriteAnswer.Committed));
+            Assert.That(writer.AppendBlobOrDelta(DigestOf(result), result, DigestOf(baseBytes), baseBytes, long.MaxValue, out var wroteDelta), Is.EqualTo(WriteAnswer.Committed));
             Assert.That(wroteDelta, Is.True, "a two-byte change must delta-encode");
         }
 
         var read = Read(store, "delta");
         Assert.That(read.IntegrityFailure, Is.False, read.IntegrityDetail);
         Assert.That(read.DeltaBlobCount, Is.EqualTo(1));
-        Assert.That(read.TryGetBlob(IdOf(result), out var reconstructed), Is.True);
+        Assert.That(read.TryGetBlob(DigestOf(result), out var reconstructed), Is.True);
         Assert.That(reconstructed, Is.EqualTo(result));
     }
 
@@ -68,17 +62,17 @@ public sealed class DeltaAndTimelineTests
         var baseBytes = Payload(300, 0x41);
         var result = Payload(300, 0x42);
 
-        var store = new MemoryArtifactStore();
+        var store = new InMemorySessionStore();
         using (var writer = Open(store, "full"))
         {
-            writer.AppendBlob(IdOf(baseBytes), baseBytes);
-            Assert.That(writer.AppendBlobOrDelta(IdOf(result), result, IdOf(baseBytes), baseBytes, long.MaxValue, out var wroteDelta), Is.EqualTo(WriteAnswer.Committed));
+            writer.AppendBlob(DigestOf(baseBytes), baseBytes);
+            Assert.That(writer.AppendBlobOrDelta(DigestOf(result), result, DigestOf(baseBytes), baseBytes, long.MaxValue, out var wroteDelta), Is.EqualTo(WriteAnswer.Committed));
             Assert.That(wroteDelta, Is.False, "a delta larger than the full record is never written");
         }
 
         var read = Read(store, "full");
         Assert.That(read.DeltaBlobCount, Is.Zero);
-        Assert.That(read.TryGetBlob(IdOf(result), out var reconstructed), Is.True);
+        Assert.That(read.TryGetBlob(DigestOf(result), out var reconstructed), Is.True);
         Assert.That(reconstructed, Is.EqualTo(result));
     }
 
@@ -88,13 +82,13 @@ public sealed class DeltaAndTimelineTests
         var baseBytes = Payload(300, 0x41);
         var result = Payload(300, 0x41);
         result[10] = 0x42;
-        var lyingId = IdOf(Payload(300, 0x77));
+        var lyingId = DigestOf(Payload(300, 0x77));
 
-        var store = new MemoryArtifactStore();
+        var store = new InMemorySessionStore();
         using (var writer = Open(store, "lying"))
         {
-            writer.AppendBlob(IdOf(baseBytes), baseBytes);
-            writer.AppendBlobOrDelta(lyingId, result, IdOf(baseBytes), baseBytes, long.MaxValue, out _);
+            writer.AppendBlob(DigestOf(baseBytes), baseBytes);
+            writer.AppendBlobOrDelta(lyingId, result, DigestOf(baseBytes), baseBytes, long.MaxValue, out _);
         }
 
         var read = Read(store, "lying");
@@ -105,16 +99,16 @@ public sealed class DeltaAndTimelineTests
     [Test]
     public void AChainBeyondTheDepthBoundIsStructural()
     {
-        var store = new MemoryArtifactStore();
+        var store = new InMemorySessionStore();
         var previous = Payload(200, 0x41);
         using (var writer = Open(store, "chain"))
         {
-            writer.AppendBlob(IdOf(previous), previous);
+            writer.AppendBlob(DigestOf(previous), previous);
             for (var i = 1; i <= RecordingSchema.MaxDeltaChainDepth + 1; i++)
             {
                 var next = (byte[])previous.Clone();
                 next[i % next.Length] ^= 0xFF;
-                Assert.That(writer.AppendBlobOrDelta(IdOf(next), next, IdOf(previous), previous, long.MaxValue, out var wroteDelta), Is.EqualTo(WriteAnswer.Committed));
+                Assert.That(writer.AppendBlobOrDelta(DigestOf(next), next, DigestOf(previous), previous, long.MaxValue, out var wroteDelta), Is.EqualTo(WriteAnswer.Committed));
                 Assert.That(wroteDelta, Is.True);
                 previous = next;
             }
@@ -123,41 +117,41 @@ public sealed class DeltaAndTimelineTests
         var read = Read(store, "chain");
         Assert.That(read.IntegrityFailure, Is.True, "the reader enforces the chain-depth bound");
         Assert.That(read.DeltaBlobCount, Is.EqualTo(RecordingSchema.MaxDeltaChainDepth));
-        Assert.That(read.TryGetBlob(IdOf(previous), out _), Is.False, "the record beyond the bound never becomes a blob");
+        Assert.That(read.TryGetBlob(DigestOf(previous), out _), Is.False, "the record beyond the bound never becomes a blob");
     }
 
     [Test]
-    public void TheDeltaBaseMustAlreadyBeInTheArtifact()
+    public void TheDeltaBaseMustAlreadyBeInTheSession()
     {
-        var store = new MemoryArtifactStore();
+        var store = new InMemorySessionStore();
         using var writer = Open(store, "nobase");
         var baseBytes = Payload(100, 0x41);
         try
         {
-            writer.AppendBlobOrDelta(IdOf(Payload(100, 0x42)), Payload(100, 0x42), IdOf(baseBytes), baseBytes, long.MaxValue, out _);
+            writer.AppendBlobOrDelta(DigestOf(Payload(100, 0x42)), Payload(100, 0x42), DigestOf(baseBytes), baseBytes, long.MaxValue, out _);
             Assert.Fail("Expected an InvalidOperationException.");
         }
         catch (InvalidOperationException) { }
     }
 
     [Test]
-    public void TimelineRecordsRoundTripAndNeverBecomeCuts()
+    public void TimelineRecordsRoundTripAndNeverBecomeCheckpoints()
     {
-        var store = new MemoryArtifactStore();
+        var store = new InMemorySessionStore();
         using (var writer = Open(store, "timeline"))
         {
-            Assert.That(writer.AppendTimeline(TimelineRecord.WaitPoll(new OperationId("wait-1"), _probe, new SourceRevision(7)), long.MaxValue), Is.EqualTo(WriteAnswer.Committed));
+            Assert.That(writer.AppendTimeline(TimelineRecord.WaitPoll(new OperationId("wait-1"), _probe, 7), long.MaxValue), Is.EqualTo(WriteAnswer.Committed));
             Assert.That(writer.AppendTimeline(TimelineRecord.Gap(3), long.MaxValue), Is.EqualTo(WriteAnswer.Committed));
         }
 
         var read = Read(store, "timeline");
         Assert.That(read.IntegrityFailure, Is.False, read.IntegrityDetail);
-        Assert.That(read.Cuts.Length, Is.Zero, "timeline records are never evidence");
+        Assert.That(read.Checkpoints.Length, Is.Zero, "timeline records are never evidence");
         Assert.That(read.Timeline.Length, Is.EqualTo(2));
         Assert.That(read.Timeline[0].Kind, Is.EqualTo(TimelineRecordKinds.WaitPoll));
         Assert.That(read.Timeline[0].Operation, Is.EqualTo(new OperationId("wait-1")));
         Assert.That(read.Timeline[0].Predicate, Is.EqualTo(_probe));
-        Assert.That(read.Timeline[0].Revision, Is.EqualTo(new SourceRevision(7)));
+        Assert.That(read.Timeline[0].Revision, Is.EqualTo(7));
         Assert.That(read.Timeline[1].Kind, Is.EqualTo(TimelineRecordKinds.Gap));
         Assert.That(read.Timeline[1].DroppedCount, Is.EqualTo(3));
     }
@@ -165,13 +159,13 @@ public sealed class DeltaAndTimelineTests
     [Test]
     public void AnUnknownTimelineKindIsSkippedNotRefused()
     {
-        var store = new MemoryArtifactStore();
+        var store = new InMemorySessionStore();
         using (var writer = Open(store, "unknown"))
         {
             writer.AppendTimeline(TimelineRecord.Gap(1), long.MaxValue);
         }
 
-        var clean = store.ReadAll("unknown", ArtifactRoundTripTests._limits.MaxArtifactBytes);
+        var clean = store.ReadAll("unknown", ArtifactRoundTripTests._limits.MaxSessionBytes);
         var kindString = System.Text.Encoding.ASCII.GetBytes("MysteryKind");
         var payload = new byte[1 + kindString.Length + 3];
         payload[0] = (byte)kindString.Length;
@@ -191,7 +185,7 @@ public sealed class DeltaAndTimelineTests
         framed[6 + payload.Length] = RecordingSchema.CommitByte;
 
         var extended = clean.Concat(framed).ToArray();
-        var read = ArtifactReader.Read(extended, ArtifactRoundTripTests._limits);
+        var read = SessionReader.Read(extended, ArtifactRoundTripTests._limits);
         Assert.That(read.IntegrityFailure, Is.False, read.IntegrityDetail);
         Assert.That(read.TruncatedTail, Is.False);
         Assert.That(read.Timeline.Length, Is.EqualTo(1), "only the known kind decodes");
@@ -201,17 +195,17 @@ public sealed class DeltaAndTimelineTests
     [Test]
     public void TheAggregateDecodedBudgetStopsDeltaAmplification()
     {
-        var limits = new ArtifactReadLimits(maxArtifactBytes: 1024 * 1024, maxRecordCount: 128, maxRecordBytes: 64 * 1024, maxBlobBytes: 1024, maxStringLength: 1024, maxTotalBlobBytes: 128);
-        var store = new MemoryArtifactStore();
+        var limits = new SessionReadLimits(maxSessionBytes: 1024 * 1024, maxRecordCount: 128, maxRecordBytes: 64 * 1024, maxBlobBytes: 1024, maxStringLength: 1024, maxTotalBlobBytes: 128);
+        var store = new InMemorySessionStore();
         var previous = Payload(64, 0x41);
         using (var writer = Open(store, "amplify"))
         {
-            writer.AppendBlob(IdOf(previous), previous);
+            writer.AppendBlob(DigestOf(previous), previous);
             for (var i = 1; i <= 2; i++)
             {
                 var next = (byte[])previous.Clone();
                 next[8 * i] ^= 0xFF;
-                writer.AppendBlobOrDelta(IdOf(next), next, IdOf(previous), previous, long.MaxValue, out var wroteDelta);
+                writer.AppendBlobOrDelta(DigestOf(next), next, DigestOf(previous), previous, long.MaxValue, out var wroteDelta);
                 Assert.That(wroteDelta, Is.True);
                 previous = next;
             }
@@ -219,10 +213,10 @@ public sealed class DeltaAndTimelineTests
 
         try
         {
-            ArtifactReader.Read(store.ReadAll("amplify", limits.MaxArtifactBytes), limits);
-            Assert.Fail("Expected a RecordingFormatException.");
+            SessionReader.Read(store.ReadAll("amplify", limits.MaxSessionBytes), limits);
+            Assert.Fail("Expected a SessionFormatException.");
         }
-        catch (RecordingFormatException exception)
+        catch (SessionFormatException exception)
         {
             Assert.That(exception.Code, Is.EqualTo("OverBudget"));
         }
@@ -235,20 +229,20 @@ public sealed class DeltaAndTimelineTests
         var result = Payload(100, 0x41);
         result[50] = 0xEE;
 
-        var store = new MemoryArtifactStore();
+        var store = new InMemorySessionStore();
         long headerAndBase;
         using (var writer = Open(store, "layout"))
         {
-            writer.AppendBlob(IdOf(baseBytes), baseBytes);
+            writer.AppendBlob(DigestOf(baseBytes), baseBytes);
             headerAndBase = writer.WrittenBytes;
-            writer.AppendBlobOrDelta(IdOf(result), result, IdOf(baseBytes), baseBytes, long.MaxValue, out var wroteDelta);
+            writer.AppendBlobOrDelta(DigestOf(result), result, DigestOf(baseBytes), baseBytes, long.MaxValue, out var wroteDelta);
             Assert.That(wroteDelta, Is.True);
         }
 
-        var bytes = store.ReadAll("layout", ArtifactRoundTripTests._limits.MaxArtifactBytes);
+        var bytes = store.ReadAll("layout", ArtifactRoundTripTests._limits.MaxSessionBytes);
         var actual = bytes.Skip((int)headerAndBase).ToArray();
 
-        var payload = EncodedContentId(result).Concat(EncodedContentId(baseBytes)).Concat(new byte[] { 0x64, 0x32, 0x31, 0x01, 0xEE }).ToArray();
+        var payload = EncodedDigest(result).Concat(EncodedDigest(baseBytes)).Concat(new byte[] { 0x64, 0x32, 0x31, 0x01, 0xEE }).ToArray();
         var expected = Frame((byte)RecordKind.DeltaBlob, payload);
         Assert.That(actual, Is.EqualTo(expected));
     }
@@ -256,7 +250,7 @@ public sealed class DeltaAndTimelineTests
     [Test]
     public void TheGapRecordLayoutMatchesTheIndependentDerivation()
     {
-        var store = new MemoryArtifactStore();
+        var store = new InMemorySessionStore();
         long headerLength;
         using (var writer = Open(store, "gaplayout"))
         {
@@ -264,7 +258,7 @@ public sealed class DeltaAndTimelineTests
             writer.AppendTimeline(TimelineRecord.Gap(3), long.MaxValue);
         }
 
-        var bytes = store.ReadAll("gaplayout", ArtifactRoundTripTests._limits.MaxArtifactBytes);
+        var bytes = store.ReadAll("gaplayout", ArtifactRoundTripTests._limits.MaxSessionBytes);
         var actual = bytes.Skip((int)headerLength).ToArray();
 
         var kind = System.Text.Encoding.ASCII.GetBytes("TimelineGap");
@@ -275,12 +269,12 @@ public sealed class DeltaAndTimelineTests
         Assert.That(actual, Is.EqualTo(Frame((byte)RecordKind.Timeline, payload)));
     }
 
-    private static byte[] EncodedContentId(byte[] payload)
+    private static byte[] EncodedDigest(byte[] payload)
     {
         var digest = SHA256.HashData(payload);
         return new byte[] { 0x06 }
             .Concat(System.Text.Encoding.ASCII.GetBytes("sha256"))
-            .Concat(new byte[] { 0x01, 0x20 })
+            .Concat(new byte[] { 0x20 })
             .Concat(digest)
             .ToArray();
     }

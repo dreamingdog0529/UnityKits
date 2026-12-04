@@ -33,37 +33,34 @@ public sealed class ContractsHardeningTests
     public void ADefaultNamedFieldIsDetectableAndRejectedBySources()
     {
         Assert.That(default(NamedField).IsDefault, Is.True);
-        var contract = new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0));
         AssertEx.Throws<ArgumentException>(() =>
         {
-            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray.CreateRange(new[] { default(NamedField) }), ImmutableArray<string>.Empty, omission: null);
+            _ = new ObservedSource("inventory", "inventory", ImmutableArray.CreateRange(new[] { default(NamedField) }), ImmutableArray<string>.Empty, omission: null);
         });
     }
 
     [Test]
     public void APresentFieldCanNeverAlsoBeRedacted()
     {
-        var contract = new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0));
         AssertEx.Throws<ArgumentException>(() =>
         {
-            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(1L)) }), ImmutableArray.CreateRange(_source), omission: null);
+            _ = new ObservedSource("inventory", "inventory", ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(1L)) }), ImmutableArray.CreateRange(_source), omission: null);
         });
 
-        var omitted = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray<NamedField>.Empty, ImmutableArray.CreateRange(_source2), CoverageReason.SourceUnavailable);
+        var omitted = new ObservedSource("inventory", "inventory", ImmutableArray<NamedField>.Empty, ImmutableArray.CreateRange(_source2), CoverageReason.SourceUnavailable);
         Assert.That(omitted.RedactedFieldNames.Length, Is.EqualTo(1));
     }
 
     [Test]
     public void RedactedFieldNamesFollowTheIdentifierGrammar()
     {
-        var contract = new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0));
         AssertEx.Throws<ArgumentException>(() =>
         {
-            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray<NamedField>.Empty, ImmutableArray.CreateRange(_source3), omission: null);
+            _ = new ObservedSource("inventory", "inventory", ImmutableArray<NamedField>.Empty, ImmutableArray.CreateRange(_source3), omission: null);
         });
         AssertEx.Throws<ArgumentException>(() =>
         {
-            _ = new MaterializedSource(new StateSourceKey("inventory"), contract, ImmutableArray<NamedField>.Empty, ImmutableArray.CreateRange(new[] { "bad" + LoneHighSurrogate }), omission: null);
+            _ = new ObservedSource("inventory", "inventory", ImmutableArray<NamedField>.Empty, ImmutableArray.CreateRange(new[] { "bad" + LoneHighSurrogate }), omission: null);
         });
     }
 

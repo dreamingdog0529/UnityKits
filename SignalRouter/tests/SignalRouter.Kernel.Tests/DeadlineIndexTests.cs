@@ -1,10 +1,6 @@
 using System.Linq;
 using NUnit.Framework;
 using UnityKits.SignalRouter;
-using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Tests;
 
@@ -16,7 +12,7 @@ public sealed class DeadlineIndexTests
         observer = new RecordingWaitObserver();
         foreach (var timeout in timeouts)
         {
-            fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeout, observer);
+            fixture.Kernel.ArmWait(KernelFixture._labelExists.Id, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeout, observer);
         }
 
         fixture.AdvanceUntilIdle();
@@ -32,7 +28,7 @@ public sealed class DeadlineIndexTests
         var operations = new OperationId[timeouts.Length];
         for (var i = 0; i < timeouts.Length; i++)
         {
-            operations[i] = fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeouts[i], observer);
+            operations[i] = fixture.Kernel.ArmWait(KernelFixture._labelExists.Id, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeouts[i], observer);
         }
 
         fixture.AdvanceUntilIdle();
@@ -76,7 +72,7 @@ public sealed class DeadlineIndexTests
     {
         var fixture = new KernelFixture();
         var observer = new RecordingWaitObserver();
-        fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeoutAtLogicalTime: 50, observer);
+        fixture.Kernel.ArmWait(KernelFixture._labelExists.Id, KernelFixture.LabelExistsDefinition, KernelFixture._agent, timeoutAtLogicalTime: 50, observer);
 
         fixture.Advance();
 
@@ -95,13 +91,13 @@ public sealed class DeadlineIndexTests
         var operations = new OperationId[256];
         for (var i = 0; i < 256; i++)
         {
-            operations[i] = fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, long.MaxValue, observer);
+            operations[i] = fixture.Kernel.ArmWait(KernelFixture._labelExists.Id, KernelFixture.LabelExistsDefinition, KernelFixture._agent, long.MaxValue, observer);
         }
 
         fixture.AdvanceUntilIdle();
         foreach (var operation in operations)
         {
-            fixture.Runtime.Control.CancelWait(operation);
+            fixture.Kernel.CancelWait(operation);
         }
 
         fixture.AdvanceUntilIdle();
@@ -110,7 +106,7 @@ public sealed class DeadlineIndexTests
         var second = new RecordingWaitObserver();
         for (var i = 0; i < 256; i++)
         {
-            fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, 500 + i, second);
+            fixture.Kernel.ArmWait(KernelFixture._labelExists.Id, KernelFixture.LabelExistsDefinition, KernelFixture._agent, 500 + i, second);
         }
 
         fixture.AdvanceUntilIdle();
@@ -130,13 +126,13 @@ public sealed class DeadlineIndexTests
         var operations = new OperationId[16];
         for (var i = 0; i < 16; i++)
         {
-            operations[i] = fixture.Runtime.Control.ArmWait(KernelFixture._labelExists, KernelFixture.LabelExistsDefinition, KernelFixture._agent, 400 - 10 * i, observer);
+            operations[i] = fixture.Kernel.ArmWait(KernelFixture._labelExists.Id, KernelFixture.LabelExistsDefinition, KernelFixture._agent, 400 - 10 * i, observer);
         }
 
         fixture.AdvanceUntilIdle();
         for (var i = 0; i < 16; i += 2)
         {
-            fixture.Runtime.Control.CancelWait(operations[i]);
+            fixture.Kernel.CancelWait(operations[i]);
         }
 
         fixture.AdvanceUntilIdle();

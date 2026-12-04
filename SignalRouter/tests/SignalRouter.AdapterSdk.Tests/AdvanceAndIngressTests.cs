@@ -9,12 +9,14 @@ namespace UnityKits.SignalRouter.Adapters.Tests;
 public sealed class AdvanceAndIngressTests
 {
     [Test]
-    public void AdvanceBudgetRequiresTurnsAndAPhase()
+    public void AdvanceBudgetRequiresTurnsAndDefaultsPhase()
     {
         var budget = new AdvanceBudget(8, deadline: 1000, new LogicalTime(50), FramePhase.Update);
         Assert.That(budget.MaxTurns, Is.EqualTo(8));
         AssertEx.Throws<ArgumentOutOfRangeException>(() => _ = new AdvanceBudget(0, 1000, new LogicalTime(50), FramePhase.Update));
-        AssertEx.Throws<ArgumentException>(() => _ = new AdvanceBudget(8, 1000, new LogicalTime(50), default));
+
+        var defaulted = new AdvanceBudget(8, 1000, new LogicalTime(50), default);
+        Assert.That(defaulted.FramePhase, Is.EqualTo(FramePhase.Update));
     }
 
     [Test]
@@ -35,11 +37,13 @@ public sealed class AdvanceAndIngressTests
     }
 
     [Test]
-    public void SubmissionsCarryPayloadAndEnvelope()
+    public void InvocationRequestsCarryPayloadAndContext()
     {
-        var submission = new IntentSubmission(SdkTestData.Request("r1"), SdkTestData.Capability, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty, SdkTestData.Envelope, observer: null);
-        Assert.That(submission.Observer, Is.Null);
-        AssertEx.Throws<ArgumentException>(() => _ = new IntentSubmission(default, SdkTestData.Capability, TargetReference.ForKey(new AuthorKey("save")), InvocationPayload.Empty, SdkTestData.Envelope, null));
+        var request = new InvocationRequest(SdkTestData.Capability, TargetReference.ForKey("save"), InvocationPayload.Empty, SdkTestData.Context, SdkTestData.Operation("op-1"), observer: null);
+        Assert.That(request.Observer, Is.Null);
+        Assert.That(request.OperationId, Is.EqualTo(SdkTestData.Operation("op-1")));
+        AssertEx.Throws<ArgumentException>(() => _ = new InvocationRequest(default, TargetReference.ForKey("save"), InvocationPayload.Empty, SdkTestData.Context, SdkTestData.Operation("op-1"), null));
+        AssertEx.Throws<ArgumentException>(() => _ = new InvocationRequest(SdkTestData.Capability, TargetReference.ForKey("save"), InvocationPayload.Empty, SdkTestData.Context, default(OperationId), null));
     }
 
     [Test]
@@ -47,14 +51,14 @@ public sealed class AdvanceAndIngressTests
     {
         AssertEx.Throws<ArgumentException>(() => _ = new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(1L)), new NamedField("count", FieldValue.Of(2L)) })));
 
-        var publication = new SourcePublication(new StateSourceKey("inventory"), new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(1L)) })), EventCausation.OfRequest(SdkTestData.Request("r1")));
-        Assert.That(publication.Causation.Kind, Is.EqualTo(EventCausationKind.Request));
+        var publication = new SourcePublication("inventory", new SourceDocument(ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(1L)) })), EventCausation.OfOperation(SdkTestData.Operation("op-1")));
+        Assert.That(publication.Causation.Kind, Is.EqualTo(EventCausationKind.Operation));
     }
 
     [Test]
     public void ObservedExternalReportsRequireASourceHint()
     {
-        var report = new ObservedExternalReport("native-toggle", SdkTestData.Node(4), null);
+        var report = new ObservedExternalReport("native-toggle", SdkTestData.Node("node-4"), null);
         Assert.That(report.AuthorKey, Is.Null);
         AssertEx.Throws<ArgumentNullException>(() => _ = new ObservedExternalReport(null!, null, null));
     }
@@ -62,7 +66,7 @@ public sealed class AdvanceAndIngressTests
     [Test]
     public void RegistrationReceiptsCarryStableCodesOnly()
     {
-        var success = RegistrationReceipt.Success(SdkTestData.Node(1));
+        var success = RegistrationReceipt.Success(SdkTestData.Node("node-1"));
         Assert.That(success.Succeeded, Is.True);
         Assert.That(success.FailureCode, Is.Null);
 

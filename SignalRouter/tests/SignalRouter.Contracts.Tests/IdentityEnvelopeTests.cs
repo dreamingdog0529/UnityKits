@@ -10,22 +10,22 @@ public sealed class IdentityEnvelopeTests
     [Test]
     public void ContinuationCausalityCarriesAllThreeBindingComponents()
     {
-        var link = new ContinuationLink(TestData.Request("parent"), 0, TestData.Fingerprint("child"));
+        var link = new ContinuationLink(TestData.Operation("parent"), 0, TestData.SemanticDigest("child"));
         var causality = Causality.OfContinuation(link);
 
         Assert.That(causality.Kind, Is.EqualTo(CausalityKind.Continuation));
         Assert.That(causality.Continuation, Is.EqualTo(link));
-        Assert.That(causality.Continuation!.Value.ParentRequestId, Is.EqualTo(TestData.Request("parent")));
+        Assert.That(causality.Continuation!.Value.ParentOperationId, Is.EqualTo(TestData.Operation("parent")));
         Assert.That(causality.Continuation!.Value.ContinuationOrdinal, Is.EqualTo(0));
-        Assert.That(causality.Continuation!.Value.Fingerprint, Is.EqualTo(TestData.Fingerprint("child")));
+        Assert.That(causality.Continuation!.Value.SemanticDigest, Is.EqualTo(TestData.SemanticDigest("child")));
     }
 
     [Test]
     public void ContinuationLinkRejectsMissingComponents()
     {
-        AssertEx.Throws<ArgumentException>(() => _ = new ContinuationLink(default, 0, TestData.Fingerprint("child")));
-        AssertEx.Throws<ArgumentOutOfRangeException>(() => _ = new ContinuationLink(TestData.Request("parent"), -1, TestData.Fingerprint("child")));
-        AssertEx.Throws<ArgumentException>(() => _ = new ContinuationLink(TestData.Request("parent"), 0, default));
+        AssertEx.Throws<ArgumentException>(() => _ = new ContinuationLink(default, 0, TestData.SemanticDigest("child")));
+        AssertEx.Throws<ArgumentOutOfRangeException>(() => _ = new ContinuationLink(TestData.Operation("parent"), -1, TestData.SemanticDigest("child")));
+        AssertEx.Throws<ArgumentException>(() => _ = new ContinuationLink(TestData.Operation("parent"), 0, default));
         AssertEx.Throws<ArgumentException>(() => Causality.OfContinuation(default));
     }
 
@@ -38,22 +38,28 @@ public sealed class IdentityEnvelopeTests
     }
 
     [Test]
-    public void EnvelopeCarriesFourOrthogonalFields()
+    public void InvocationContextCarriesOrthogonalFields()
     {
-        var envelope = new IdentityEnvelope(new Principal(Principal.WellKnownKinds.LocalUser, "user-1"), IngressPath.PhysicalInput, Provenance.HumanDirected, Causality.Root());
+        var context = new InvocationContext(new Principal(Principal.WellKnownKinds.LocalUser, "user-1"), "physical-input", Provenance.HumanDirected, Causality.Root(), "corr-1");
 
-        Assert.That(envelope.Principal.Kind, Is.EqualTo("LocalUser"));
-        Assert.That(envelope.Ingress, Is.EqualTo(IngressPath.PhysicalInput));
-        Assert.That(envelope.Provenance, Is.EqualTo(Provenance.HumanDirected));
-        Assert.That(envelope.Causality.Kind, Is.EqualTo(CausalityKind.Root));
+        Assert.That(context.Principal.Kind, Is.EqualTo("LocalUser"));
+        Assert.That(context.Origin, Is.EqualTo("physical-input"));
+        Assert.That(context.Provenance, Is.EqualTo(Provenance.HumanDirected));
+        Assert.That(context.Causality.Kind, Is.EqualTo(CausalityKind.Root));
+        Assert.That(context.CorrelationId, Is.EqualTo("corr-1"));
     }
 
     [Test]
-    public void EnvelopeRejectsMissingFields()
+    public void InvocationContextDefaultsAndValidatesIdentifiers()
     {
-        AssertEx.Throws<ArgumentNullException>(() => _ = new IdentityEnvelope(null!, IngressPath.InProcessApi, Provenance.Automation, Causality.Root()));
-        AssertEx.Throws<ArgumentException>(() => _ = new IdentityEnvelope(new Principal("AgentSession", "a"), default, Provenance.Automation, Causality.Root()));
-        AssertEx.Throws<ArgumentNullException>(() => _ = new IdentityEnvelope(new Principal("AgentSession", "a"), IngressPath.InProcessApi, Provenance.Automation, null!));
+        var context = InvocationContext.Default;
+        Assert.That(context.Principal, Is.EqualTo(Principal.Default));
+        Assert.That(context.Origin, Is.EqualTo(InvocationContext.DefaultOrigin));
+        Assert.That(context.Causality, Is.EqualTo(Causality.Root()));
+        Assert.That(context.CorrelationId, Is.Null);
+
+        AssertEx.Throws<ArgumentException>(() => _ = new InvocationContext(origin: ""));
+        AssertEx.Throws<ArgumentException>(() => _ = new InvocationContext(correlationId: "bad\ncorr"));
     }
 
     [Test]

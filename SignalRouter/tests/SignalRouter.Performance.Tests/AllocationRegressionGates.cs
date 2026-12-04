@@ -40,7 +40,7 @@ public sealed class AllocationRegressionGates
     public void TraceRingEmitAtCapacityAllocatesZero()
     {
         var ring = new UnityKits.SignalRouter.KernelTraceRing(capacity: 8192, byteCapacity: 4 * 1024 * 1024);
-        var semanticEvent = new UnityKits.SignalRouter.SemanticEvent(new UnityKits.SignalRouter.EventKind("StateTransition"), new UnityKits.SignalRouter.RuntimeIncarnationId("gate-incarnation"), UnityKits.SignalRouter.EventCausation.None, detailCode: "GateProbe");
+        var semanticEvent = new UnityKits.SignalRouter.SemanticEvent(new UnityKits.SignalRouter.EventKind("StateTransition"), "gate-incarnation", UnityKits.SignalRouter.EventCausation.None, detailCode: "GateProbe");
         for (var i = 0; i < 8300; i++)
         {
             ring.Emit(semanticEvent);
@@ -55,16 +55,16 @@ public sealed class AllocationRegressionGates
     [Test]
     public void AggregateConstructionFromSortedInputAllocatesOnlyTheObject()
     {
-        var attributes = System.Collections.Immutable.ImmutableArray.CreateRange(new[] { new UnityKits.SignalRouter.MaterializedAttribute("label", UnityKits.SignalRouter.Predicates.FieldValue.Of("x"), redacted: false), new UnityKits.SignalRouter.MaterializedAttribute("value", UnityKits.SignalRouter.Predicates.FieldValue.Of(1L), redacted: false) });
-        var capabilities = System.Collections.Immutable.ImmutableArray.CreateRange(new[] { new UnityKits.SignalRouter.MaterializedCapability(new UnityKits.SignalRouter.CapabilityRef(new UnityKits.SignalRouter.CapabilityId("Invoke"), new UnityKits.SignalRouter.ContractVersion(1, 0)), available: true) });
-        var key = new UnityKits.SignalRouter.AuthorKey("n");
+        var attributes = System.Collections.Immutable.ImmutableArray.CreateRange(new[] { new UnityKits.SignalRouter.ObservedAttribute("label", UnityKits.SignalRouter.Predicates.FieldValue.Of("x"), redacted: false), new UnityKits.SignalRouter.ObservedAttribute("value", UnityKits.SignalRouter.Predicates.FieldValue.Of(1L), redacted: false) });
+        var capabilities = System.Collections.Immutable.ImmutableArray.CreateRange(new[] { new UnityKits.SignalRouter.ObservedCapability(new UnityKits.SignalRouter.CapabilityId("Invoke"), available: true) });
+        var key = "n";
         var role = UnityKits.SignalRouter.NodeRole.Button;
         object? sink = null;
 
-        var bytes = AllocationMeter.BytesPerOperation(() => sink = new UnityKits.SignalRouter.MaterializedNode(key, role, null, attributes, capabilities, 0));
+        var bytes = AllocationMeter.BytesPerOperation(() => sink = new UnityKits.SignalRouter.ObservedNode(key, role, null, attributes, capabilities, 0));
 
         TestContext.Out.WriteLine($"[allocation-gate] sorted-input node construction: {bytes} B/op (sink: {sink != null})");
-        Assert.That(bytes, Is.EqualTo(72), "one MaterializedNode instance; the input arrays are kept, never re-copied");
+        Assert.That(bytes, Is.EqualTo(64), "one ObservedNode instance; the input arrays are kept, never re-copied");
     }
 
     [Test]
@@ -73,7 +73,7 @@ public sealed class AllocationRegressionGates
         var world = BenchWorld.Create(nodeCount: 512, withCodec: true);
         world.VerifySnapshotSucceeds(expectedNodes: 512);
         var observer = new CollectingSnapshotObserver();
-        world.Runtime.Control.RequestSnapshot(BenchWorld.AgentView, BenchWorld.Agent, "root", observer);
+        world.Kernel.RequestSnapshot(BenchWorld.AgentView, BenchWorld.Agent, "root", observer);
         world.AdvanceUntilIdle();
         var lookup = observer._last!.Lookup;
         var present = new UnityKits.SignalRouter.Predicates.FieldPath("nodes/node-00300/attributes/label");
@@ -81,7 +81,7 @@ public sealed class AllocationRegressionGates
         var sourceField = new UnityKits.SignalRouter.Predicates.FieldPath("sources/inventory/count");
         var children = new UnityKits.SignalRouter.Predicates.FieldPath("nodes/node-00300/children");
 
-        var incompleteLookup = new UnityKits.SignalRouter.MaterializationLookup(new UnityKits.SignalRouter.ObservationMaterialization(new UnityKits.SignalRouter.ObservationBasis(new UnityKits.SignalRouter.RuntimeIncarnationId("gate-incarnation"), new UnityKits.SignalRouter.SourceRevision(1), BenchWorld.AgentView, BenchWorld.AgentDomain, "root"), System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.MaterializedNode>.Empty, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.MaterializedSource>.Empty, UnityKits.SignalRouter.CoverageMap.From(new[] { new UnityKits.SignalRouter.CoverageEntry(new UnityKits.SignalRouter.Predicates.FieldPath("nodes/virtual"), UnityKits.SignalRouter.Predicates.CoverageReason.Virtualized), new UnityKits.SignalRouter.CoverageEntry(new UnityKits.SignalRouter.Predicates.FieldPath("nodes/virtual/attributes/label"), UnityKits.SignalRouter.Predicates.CoverageReason.Redacted), new UnityKits.SignalRouter.CoverageEntry(new UnityKits.SignalRouter.Predicates.FieldPath("sources/gone"), UnityKits.SignalRouter.Predicates.CoverageReason.SourceUnavailable) }, maxEntries: 8)));
+        var incompleteLookup = new UnityKits.SignalRouter.ObservationSnapshotLookup(new UnityKits.SignalRouter.ObservationSnapshot(new UnityKits.SignalRouter.ObservationBasis("gate-incarnation", 1, BenchWorld.AgentView, BenchWorld.AgentDomain, "root"), System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.ObservedNode>.Empty, System.Collections.Immutable.ImmutableArray<UnityKits.SignalRouter.ObservedSource>.Empty, UnityKits.SignalRouter.CoverageMap.From(new[] { new UnityKits.SignalRouter.CoverageEntry(new UnityKits.SignalRouter.Predicates.FieldPath("nodes/virtual"), UnityKits.SignalRouter.Predicates.CoverageReason.Virtualized), new UnityKits.SignalRouter.CoverageEntry(new UnityKits.SignalRouter.Predicates.FieldPath("nodes/virtual/attributes/label"), UnityKits.SignalRouter.Predicates.CoverageReason.Redacted), new UnityKits.SignalRouter.CoverageEntry(new UnityKits.SignalRouter.Predicates.FieldPath("sources/gone"), UnityKits.SignalRouter.Predicates.CoverageReason.SourceUnavailable) }, maxEntries: 8)));
         var underRegion = new UnityKits.SignalRouter.Predicates.FieldPath("nodes/virtual/attributes/value");
         var noRegion = new UnityKits.SignalRouter.Predicates.FieldPath("nodes/other/attributes/value");
 

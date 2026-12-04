@@ -11,7 +11,7 @@ namespace UnityKits.SignalRouter.Predicates
         private const char FieldSeparator = '\u001f';
         private const char RecordSeparator = '\u001e';
 
-        public static ArgumentDigest DigestOf(PredicateDefinition definition)
+        public static Digest DigestOf(PredicateDefinition definition)
         {
             if (definition == null)
             {
@@ -28,14 +28,14 @@ namespace UnityKits.SignalRouter.Predicates
                 builder.Append(RecordSeparator);
             }
 
-            return new ArgumentDigest(Sha256Hex(builder.ToString()));
+            return Sha256Digest(builder.ToString());
         }
 
-        public static SemanticFingerprint FingerprintOf(RecordedPredicateRef predicate, ArgumentDigest operands)
+        public static Digest SemanticDigestOf(RecordedPredicateDescriptor predicate, Digest operands)
         {
             if (predicate.IsDefault)
             {
-                throw new ArgumentException("A non-default predicate reference is required.", nameof(predicate));
+                throw new ArgumentException("A non-default predicate descriptor is required.", nameof(predicate));
             }
 
             if (operands.IsDefault)
@@ -45,9 +45,9 @@ namespace UnityKits.SignalRouter.Predicates
 
             var builder = new StringBuilder();
             builder.Append("predicate").Append(FieldSeparator);
-            AppendFramed(builder, predicate.Id.Value);
-            builder.Append(FieldSeparator).Append(predicate.Version.Major.ToString(CultureInfo.InvariantCulture)).Append('.').Append(predicate.Version.Minor.ToString(CultureInfo.InvariantCulture)).Append(RecordSeparator).Append("operands").Append(FieldSeparator).Append(operands.Value);
-            return new SemanticFingerprint(Sha256Hex(builder.ToString()));
+            AppendFramed(builder, predicate.Id);
+            builder.Append(FieldSeparator).Append(predicate.Version).Append(RecordSeparator).Append("operands").Append(FieldSeparator).Append(operands.ToHex());
+            return Sha256Digest(builder.ToString());
         }
 
         private static void AppendExpression(StringBuilder builder, PredicateExpression expression)
@@ -142,19 +142,10 @@ namespace UnityKits.SignalRouter.Predicates
             builder.Append(text.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(text);
         }
 
-        private static string Sha256Hex(string material)
+        private static Digest Sha256Digest(string material)
         {
             using var sha = SHA256.Create();
-            var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(material));
-            const string hex = "0123456789abcdef";
-            var characters = new char[hash.Length * 2];
-            for (var i = 0; i < hash.Length; i++)
-            {
-                characters[i * 2] = hex[hash[i] >> 4];
-                characters[(i * 2) + 1] = hex[hash[i] & 0x0F];
-            }
-
-            return new string(characters);
+            return Digest.From(sha.ComputeHash(Encoding.UTF8.GetBytes(material)));
         }
     }
 }

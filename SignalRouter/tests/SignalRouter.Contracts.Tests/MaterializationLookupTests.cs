@@ -6,14 +6,12 @@ namespace UnityKits.SignalRouter.Tests;
 public sealed class MaterializationLookupTests
 {
     private static readonly string[] _source = new[] { "secretField" };
-    private static readonly ViewContractRef _view = new(new ViewContractId("agent-standard"), new ContractVersion(1, 0));
-
-    private static MaterializationLookup Build(CoverageMap? coverage = null, CoverageReason? sourceOmission = null)
+    private static ObservationSnapshotLookup Build(CoverageMap? coverage = null, CoverageReason? sourceOmission = null)
     {
-        var basis = new ObservationBasis(new RuntimeIncarnationId("incarnation-1"), new SourceRevision(3), _view, new SecurityDomainId("agent-domain"), "root");
-        var node = new MaterializedNode(new AuthorKey("save"), NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new MaterializedAttribute("label", FieldValue.Of("Save"), redacted: false), new MaterializedAttribute("nullable", FieldValue.Null, redacted: false), new MaterializedAttribute("secret", default, redacted: true) }), ImmutableArray<MaterializedCapability>.Empty, visibleChildCount: 2);
-        var source = new MaterializedSource(new StateSourceKey("inventory"), new StateSourceContractRef(new StateSourceContractId("inventory"), new ContractVersion(1, 0)), sourceOmission.HasValue ? ImmutableArray<NamedField>.Empty : ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(5L)) }), ImmutableArray.CreateRange(_source), sourceOmission);
-        return new MaterializationLookup(new ObservationMaterialization(basis, ImmutableArray.CreateRange(new[] { node }), ImmutableArray.CreateRange(new[] { source }), coverage ?? CoverageMap.Full));
+        var basis = new ObservationBasis("instance-1", 3, "agent-standard", "agent-domain", "root");
+        var node = new ObservedNode("save", NodeRole.Button, parent: null, ImmutableArray.CreateRange(new[] { new ObservedAttribute("label", FieldValue.Of("Save"), redacted: false), new ObservedAttribute("nullable", FieldValue.Null, redacted: false), new ObservedAttribute("secret", default, redacted: true) }), ImmutableArray<ObservedCapability>.Empty, visibleChildCount: 2);
+        var source = new ObservedSource("inventory", "inventory", sourceOmission.HasValue ? ImmutableArray<NamedField>.Empty : ImmutableArray.CreateRange(new[] { new NamedField("count", FieldValue.Of(5L)) }), ImmutableArray.CreateRange(_source), sourceOmission);
+        return new ObservationSnapshotLookup(new ObservationSnapshot(basis, ImmutableArray.CreateRange(new[] { node }), ImmutableArray.CreateRange(new[] { source }), coverage ?? CoverageMap.Full));
     }
 
     [Test]
@@ -69,7 +67,7 @@ public sealed class MaterializationLookupTests
     public void TheMirrorToUnevaluableStaysSingleSourced()
     {
         Assert.That(FieldLookup.Incomplete(CoverageReason.BudgetTruncated).ToUnevaluable(), Is.EqualTo(CoverageReasons.ToUnevaluable(CoverageReason.BudgetTruncated)));
-        Assert.That(FieldLookup.Incomplete(CoverageReason.Virtualized).ToUnevaluable(), Is.EqualTo(OutcomeReason.Incoverage));
+        Assert.That(FieldLookup.Incomplete(CoverageReason.Virtualized).ToUnevaluable(), Is.EqualTo(OutcomeReason.Incomplete));
         Assert.That(FieldLookup.Incomplete(CoverageReason.Stale).ToUnevaluable(), Is.EqualTo(OutcomeReason.Stale));
     }
 }

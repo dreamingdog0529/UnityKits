@@ -23,7 +23,7 @@ public sealed class RecordedArgumentsTests
 
         var recorded = Project(payload);
 
-        Assert.That(InvocationCanonicalizer.DigestOf(recorded), Is.EqualTo(canonical.Arguments), "the recorded form is identity-equivalent to the live payload");
+        Assert.That(InvocationCanonicalizer.DigestOf(recorded), Is.EqualTo(canonical.ArgumentDigest), "the recorded form is identity-equivalent to the live payload");
     }
 
     [Test]
@@ -35,7 +35,7 @@ public sealed class RecordedArgumentsTests
         Assert.That(token.Name, Is.EqualTo("token"), "'token' sorts before 'value'");
         Assert.That(token.IsSecret, Is.True);
         Assert.That(token.Secret.Value, Is.EqualTo("6:Invoke@1.0/5:token"), "the reference id is contract-scoped with length-framed components (injective)");
-        Assert.That(token.SecretValueDigest.Value, Does.Not.Contain("hunter2"));
+        Assert.That(token.SecretValueDigest.ToHex(), Does.Not.Contain("hunter2"));
         Assert.That(token.ToString(), Does.Not.Contain("hunter2"));
         AssertEx.Throws<InvalidOperationException>(() => _ = token.Value);
     }
@@ -50,7 +50,7 @@ public sealed class RecordedArgumentsTests
         Assert.That(token.Name, Is.EqualTo("token"));
         Assert.That(token.IsSecret, Is.False);
         Assert.That(token.Value.Kind, Is.EqualTo(FieldValueKind.Null));
-        Assert.That(InvocationCanonicalizer.DigestOf(recorded), Is.EqualTo(InvocationCanonicalizer.Canonicalize(TestData.Capability, TestData.KeyedTarget("save"), payload, _schema, _key).Arguments));
+        Assert.That(InvocationCanonicalizer.DigestOf(recorded), Is.EqualTo(InvocationCanonicalizer.Canonicalize(TestData.Capability, TestData.KeyedTarget("save"), payload, _schema, _key).ArgumentDigest));
     }
 
     [Test]
@@ -87,32 +87,32 @@ public sealed class RecordedArgumentsTests
         AssertEx.Throws<InvalidOperationException>(() => _ = value.Secret);
         AssertEx.Throws<InvalidOperationException>(() => _ = value.SecretValueDigest);
 
-        var secret = RecordedArgument.OfSecret("t", new SecretReference("cap@1.0/t"), new ArgumentDigest("ab12"));
+        var secret = RecordedArgument.OfSecret("t", new SecretReference("cap@1.0/t"), Digest.FromHex("ab12"));
         AssertEx.Throws<InvalidOperationException>(() => _ = secret.Value);
-        AssertEx.Throws<ArgumentException>(() => RecordedArgument.OfSecret("t", default, new ArgumentDigest("ab12")));
+        AssertEx.Throws<ArgumentException>(() => RecordedArgument.OfSecret("t", default, Digest.FromHex("ab12")));
         AssertEx.Throws<ArgumentException>(() => RecordedArgument.OfSecret("t", new SecretReference("cap@1.0/t"), default));
         AssertEx.Throws<ArgumentException>(() => RecordedArgument.OfValue("t", default));
     }
 
     [Test]
-    public void TheAdmissionCutCarriesTheRecordedForm()
+    public void TheAdmissionCheckpointCarriesTheRecordedForm()
     {
-        var cut = EvidenceCut.AdmissionCut(new EvidenceSequence(1), TestData.Request("r-1"), new LogicalOrder(1), TestData.Fingerprint("r-1"), TestData.Invocation("r-1"), TestData.Recorded("r-1"), TestData.KeyedTarget("key-r-1"), TestData.Envelope(null));
+        var checkpoint = EvidenceCheckpoint.Admitted(1, TestData.Operation("r-1"), 1, TestData.SemanticDigest("r-1"), TestData.Invocation("r-1"), TestData.Recorded("r-1"), TestData.KeyedTarget("key-r-1"), TestData.Context(null));
 
-        Assert.That(cut.Arguments, Is.EqualTo(TestData.Recorded("r-1")));
+        Assert.That(checkpoint.Arguments, Is.EqualTo(TestData.Recorded("r-1")));
 
-        Action nullArguments = () => _ = EvidenceCut.AdmissionCut(new EvidenceSequence(1), TestData.Request("r-1"), new LogicalOrder(1), TestData.Fingerprint("r-1"), TestData.Invocation("r-1"), null!, TestData.KeyedTarget("key-r-1"), TestData.Envelope(null));
+        Action nullArguments = () => _ = EvidenceCheckpoint.Admitted(1, TestData.Operation("r-1"), 1, TestData.SemanticDigest("r-1"), TestData.Invocation("r-1"), null!, TestData.KeyedTarget("key-r-1"), TestData.Context(null));
         AssertEx.Throws<ArgumentNullException>(nullArguments);
     }
 
     [Test]
-    public void ThePredicateArmedCutCarriesTheObservationScope()
+    public void ThePredicateArmedCheckpointCarriesTheObservationScope()
     {
-        var cut = EvidenceCut.PredicateArmed(new EvidenceSequence(1), TestData.Operation("w-1"), TestData.Predicate, TestData.Arguments("w-1"), TestData.Fingerprint("w-1"), TestData.RecordView, "root", Causality.Root(), new ViewSequence(1));
+        var checkpoint = EvidenceCheckpoint.PredicateArmed(1, TestData.Operation("w-1"), TestData.Predicate, TestData.ArgumentsDigest("w-1"), TestData.SemanticDigest("w-1"), TestData.RecordViewId, TestData.RecordViewVersion, "root", Causality.Root(), 1);
 
-        Assert.That(cut.ObservationScope, Is.EqualTo("root"));
+        Assert.That(checkpoint.ObservationScope, Is.EqualTo("root"));
 
-        Action emptyScope = () => _ = EvidenceCut.PredicateArmed(new EvidenceSequence(1), TestData.Operation("w-1"), TestData.Predicate, TestData.Arguments("w-1"), TestData.Fingerprint("w-1"), TestData.RecordView, string.Empty, Causality.Root(), new ViewSequence(1));
+        Action emptyScope = () => _ = EvidenceCheckpoint.PredicateArmed(1, TestData.Operation("w-1"), TestData.Predicate, TestData.ArgumentsDigest("w-1"), TestData.SemanticDigest("w-1"), TestData.RecordViewId, TestData.RecordViewVersion, string.Empty, Causality.Root(), 1);
         AssertEx.Throws<ArgumentException>(emptyScope);
     }
 }

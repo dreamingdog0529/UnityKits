@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Security.Cryptography;
-using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Codec.Shared;
 using UnityKits.SignalRouter.Predicates;
 
@@ -11,41 +10,46 @@ namespace UnityKits.SignalRouter
 {
     public sealed class DeterministicStateCodec : IDeterministicStateCodec
     {
-        public const string AlgorithmId = "sha256";
+        public const string AlgorithmId = Digest.Sha256Algorithm;
 
         public const int RepresentationVersion = 1;
 
-        public CanonicalStateResult Encode(ObservationMaterialization materialization)
+        private const int MinNodeBytes = 8;
+        private const int MinAttributeBytes = 3;
+        private const int MinCapabilityBytes = 5;
+        private const int MinSourceBytes = 9;
+        private const int MinFieldBytes = 3;
+        private const int MinNameBytes = 2;
+        private const int MinCoverageEntryBytes = 4;
+
+        public static DeterministicStateCodec Default { get; } = new DeterministicStateCodec();
+
+        public CanonicalStateResult Encode(ObservationSnapshot snapshot)
         {
-            if (materialization == null)
+            if (snapshot == null)
             {
-                throw new ArgumentNullException(nameof(materialization));
+                throw new ArgumentNullException(nameof(snapshot));
             }
 
-            var payload = EncodePayload(materialization);
-            using (var sha = SHA256.Create())
-            {
-                return new CanonicalStateResult(new ContentId(AlgorithmId, RepresentationVersion, DigestValue.From(sha.ComputeHash(payload))), payload);
-            }
+            var payload = EncodePayload(snapshot);
+            using var sha = SHA256.Create();
+            return new CanonicalStateResult(Digest.From(sha.ComputeHash(payload), AlgorithmId), payload);
         }
 
-        public ObservationMaterialization Decode(byte[] canonicalPayload, RuntimeIncarnationId incarnation, SourceRevision revision)
+        public ObservationSnapshot Decode(byte[] canonicalPayload, string instanceId, long revision)
         {
             if (canonicalPayload == null)
             {
                 throw new ArgumentNullException(nameof(canonicalPayload));
             }
 
-            if (incarnation.IsDefault)
-            {
-                throw new ArgumentException("Decode requires the authoritative incarnation from the referencing tuple.", nameof(incarnation));
-            }
+            ContractGrammar.ValidateIdentifier(instanceId, nameof(instanceId));
 
-            ObservationMaterialization materialization;
+            ObservationSnapshot snapshot;
             try
             {
                 var reader = new PayloadReader(canonicalPayload);
-                materialization = DecodePayload(reader, incarnation, revision);
+                snapshot = DecodePayload(reader, instanceId, revision);
                 reader.ExpectEnd();
             }
             catch (CodecFormatException exception)
@@ -56,7 +60,7 @@ namespace UnityKits.SignalRouter
             var writer = PayloadWriter.Rent();
             try
             {
-                WritePayload(ref writer, materialization);
+                WritePayload(ref writer, snapshot);
                 if (!writer.WrittenSpan.SequenceEqual(canonicalPayload))
                 {
                     throw new CanonicalStateFormatException("NonCanonical", -1, "The payload is not in canonical form.");
@@ -67,33 +71,31 @@ namespace UnityKits.SignalRouter
                 writer.Dispose();
             }
 
-            return materialization;
+            return snapshot;
         }
 
-        public static bool Verify(ContentId id, byte[] canonicalPayload)
+        public static bool Verify(Digest contentDigest, byte[] canonicalPayload)
         {
             if (canonicalPayload == null)
             {
                 throw new ArgumentNullException(nameof(canonicalPayload));
             }
 
-            if (id.IsDefault || !string.Equals(id.DigestAlgorithmId, AlgorithmId, StringComparison.Ordinal) || id.CanonicalRepresentationVersion != RepresentationVersion)
+            if (contentDigest.IsDefault || !string.Equals(contentDigest.Algorithm, AlgorithmId, StringComparison.Ordinal))
             {
                 return false;
             }
 
-            using (var sha = SHA256.Create())
-            {
-                return DigestValue.From(sha.ComputeHash(canonicalPayload)).Equals(id.Digest);
-            }
+            using var sha = SHA256.Create();
+            return Digest.From(sha.ComputeHash(canonicalPayload), AlgorithmId).Equals(contentDigest);
         }
 
-        private static byte[] EncodePayload(ObservationMaterialization materialization)
+        private static byte[] EncodePayload(ObservationSnapshot snapshot)
         {
             var writer = PayloadWriter.Rent();
             try
             {
-                WritePayload(ref writer, materialization);
+                WritePayload(ref writer, snapshot);
                 return writer.ToArray();
             }
             finally
@@ -102,24 +104,25 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        private static void WritePayload(ref PayloadWriter writer, ObservationMaterialization materialization)
+        private static void WritePayload(ref PayloadWriter writer, ObservationSnapshot snapshot)
         {
             writer.WriteMagic(0x53, 0x52, 0x43, 0x53);
             writer.WriteVaruint(RepresentationVersion);
 
-            WriteContract(ref writer, materialization.Basis.View.Id.Value, materialization.Basis.View.Version);
-            writer.WriteString(materialization.Basis.Domain.Value);
-            writer.WriteString(materialization.Basis.Scope);
+            WriteVersionedId(ref writer, snapshot.Basis.ViewId, snapshot.Basis.ViewVersion);
+            writer.WriteString(snapshot.Basis.Domain);
+            writer.WriteString(snapshot.Basis.Scope);
 
-            writer.WriteVaruint(materialization.Nodes.Length);
-            foreach (var node in materialization.Nodes)
+            writer.WriteVaruint(snapshot.Nodes.Length);
+            for (var i = 0; i < snapshot.Nodes.Length; i++)
             {
-                writer.WriteString(node.Key.Value);
+                var node = snapshot.Nodes[i];
+                writer.WriteString(node.Key);
                 writer.WriteString(node.Role.Value);
-                if (node.Parent.HasValue)
+                if (node.Parent != null)
                 {
                     writer.WriteRaw(0x01);
-                    writer.WriteString(node.Parent.Value.Value);
+                    writer.WriteString(node.Parent);
                 }
                 else
                 {
@@ -127,8 +130,9 @@ namespace UnityKits.SignalRouter
                 }
 
                 writer.WriteVaruint(node.Attributes.Length);
-                foreach (var attribute in node.Attributes)
+                for (var a = 0; a < node.Attributes.Length; a++)
                 {
+                    var attribute = node.Attributes[a];
                     writer.WriteString(attribute.Name);
                     if (attribute.Redacted)
                     {
@@ -142,20 +146,22 @@ namespace UnityKits.SignalRouter
                 }
 
                 writer.WriteVaruint(node.Capabilities.Length);
-                foreach (var capability in node.Capabilities)
+                for (var c = 0; c < node.Capabilities.Length; c++)
                 {
-                    WriteContract(ref writer, capability.Capability.Id.Value, capability.Capability.Version);
+                    var capability = node.Capabilities[c];
+                    WriteVersionedId(ref writer, capability.Capability.Value, ContractGrammar.DefaultVersion);
                     writer.WriteBool(capability.Available);
                 }
 
                 writer.WriteVaruint(node.VisibleChildCount);
             }
 
-            writer.WriteVaruint(materialization.Sources.Length);
-            foreach (var source in materialization.Sources)
+            writer.WriteVaruint(snapshot.Sources.Length);
+            for (var i = 0; i < snapshot.Sources.Length; i++)
             {
-                writer.WriteString(source.Key.Value);
-                WriteContract(ref writer, source.Contract.Id.Value, source.Contract.Version);
+                var source = snapshot.Sources[i];
+                writer.WriteString(source.Key);
+                WriteVersionedId(ref writer, source.ContractId, source.ContractVersion);
                 if (source.Omission.HasValue)
                 {
                     writer.WriteRaw(0x01);
@@ -167,33 +173,41 @@ namespace UnityKits.SignalRouter
                 }
 
                 writer.WriteVaruint(source.Fields.Length);
-                foreach (var field in source.Fields)
+                for (var f = 0; f < source.Fields.Length; f++)
                 {
+                    var field = source.Fields[f];
                     writer.WriteString(field.Name);
                     WriteValue(ref writer, field.Value);
                 }
 
                 writer.WriteVaruint(source.RedactedFieldNames.Length);
-                foreach (var name in source.RedactedFieldNames)
+                for (var r = 0; r < source.RedactedFieldNames.Length; r++)
                 {
-                    writer.WriteString(name);
+                    writer.WriteString(source.RedactedFieldNames[r]);
                 }
             }
 
-            writer.WriteBool(materialization.Coverage.RootTruncated);
-            writer.WriteVaruint(materialization.Coverage.Entries.Length);
-            foreach (var entry in materialization.Coverage.Entries)
+            writer.WriteBool(snapshot.Coverage.RootTruncated);
+            writer.WriteVaruint(snapshot.Coverage.Entries.Length);
+            for (var i = 0; i < snapshot.Coverage.Entries.Length; i++)
             {
+                var entry = snapshot.Coverage.Entries[i];
                 writer.WriteString(entry.Region.Value);
                 writer.WriteString(CoverageReasonCodes.ToCode(entry.Reason));
             }
         }
 
-        private static void WriteContract(ref PayloadWriter writer, string id, ContractVersion version)
+        private static void WriteVersionedId(ref PayloadWriter writer, string id, string version)
         {
+            if (!ContractGrammar.TryParseVersion(version, out var major, out var minor))
+            {
+                major = 1;
+                minor = 0;
+            }
+
             writer.WriteString(id);
-            writer.WriteVaruint(version.Major);
-            writer.WriteVaruint(version.Minor);
+            writer.WriteVaruint(major);
+            writer.WriteVaruint(minor);
         }
 
         private static void WriteValue(ref PayloadWriter writer, FieldValue value)
@@ -222,15 +236,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        private const int MinNodeBytes = 8;
-        private const int MinAttributeBytes = 3;
-        private const int MinCapabilityBytes = 5;
-        private const int MinSourceBytes = 9;
-        private const int MinFieldBytes = 3;
-        private const int MinNameBytes = 2;
-        private const int MinCoverageEntryBytes = 4;
-
-        private static ObservationMaterialization DecodePayload(PayloadReader reader, RuntimeIncarnationId incarnation, SourceRevision revision)
+        private static ObservationSnapshot DecodePayload(PayloadReader reader, string instanceId, long revision)
         {
             var magicStart = reader.Position;
             if (reader.ReadByte() != 0x53 || reader.ReadByte() != 0x52 || reader.ReadByte() != 0x43 || reader.ReadByte() != 0x53)
@@ -247,19 +253,22 @@ namespace UnityKits.SignalRouter
 
             try
             {
-                var view = ReadViewContract(reader);
-                var domain = new SecurityDomainId(reader.ReadString());
+                var viewId = reader.ReadString();
+                var viewMajor = reader.ReadVaruint();
+                var viewMinor = reader.ReadVaruint();
+                var viewVersion = ContractGrammar.FormatVersion(viewMajor, viewMinor);
+                var domain = reader.ReadString();
                 var scope = reader.ReadString();
 
                 var nodeCount = reader.ReadCount(MinNodeBytes);
-                var nodes = new List<MaterializedNode>(nodeCount);
+                var nodes = new List<ObservedNode>(nodeCount);
                 for (var i = 0; i < nodeCount; i++)
                 {
                     nodes.Add(ReadNode(reader));
                 }
 
                 var sourceCount = reader.ReadCount(MinSourceBytes);
-                var sources = new List<MaterializedSource>(sourceCount);
+                var sources = new List<ObservedSource>(sourceCount);
                 for (var i = 0; i < sourceCount; i++)
                 {
                     sources.Add(ReadSource(reader));
@@ -283,8 +292,8 @@ namespace UnityKits.SignalRouter
 
                 var coverage = CoverageMap.From(entries, Math.Max(1, checked(entries.Count + (rootTruncated ? 1 : 0))), rootTruncated);
 
-                var basis = new ObservationBasis(incarnation, revision, view, domain, scope);
-                return new ObservationMaterialization(basis, ImmutableArray.CreateRange(nodes), ImmutableArray.CreateRange(sources), coverage);
+                var basis = new ObservationBasis(instanceId, revision, viewId, domain, scope, viewVersion);
+                return new ObservationSnapshot(basis, ImmutableArray.CreateRange(nodes), ImmutableArray.CreateRange(sources), coverage);
             }
             catch (ArgumentException exception)
             {
@@ -292,54 +301,47 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        private static ViewContractRef ReadViewContract(PayloadReader reader)
+        private static ObservedNode ReadNode(PayloadReader reader)
         {
-            var id = reader.ReadString();
-            var major = reader.ReadVaruint();
-            var minor = reader.ReadVaruint();
-            return new ViewContractRef(new ViewContractId(id), new ContractVersion(major, minor));
-        }
-
-        private static MaterializedNode ReadNode(PayloadReader reader)
-        {
-            var key = new AuthorKey(reader.ReadString());
+            var key = reader.ReadString();
             var role = new NodeRole(reader.ReadString());
-            AuthorKey? parent = null;
+            string? parent = null;
             if (reader.ReadOption())
             {
-                parent = new AuthorKey(reader.ReadString());
+                parent = reader.ReadString();
             }
 
             var attributeCount = reader.ReadCount(MinAttributeBytes);
-            var attributes = new List<MaterializedAttribute>(attributeCount);
+            var attributes = new List<ObservedAttribute>(attributeCount);
             for (var i = 0; i < attributeCount; i++)
             {
                 var name = reader.ReadString();
                 var redacted = reader.ReadOption();
-                attributes.Add(redacted ? new MaterializedAttribute(name, default, redacted: true) : new MaterializedAttribute(name, ReadValue(reader), redacted: false));
+                attributes.Add(redacted ? new ObservedAttribute(name, default, redacted: true) : new ObservedAttribute(name, ReadValue(reader), redacted: false));
             }
 
             var capabilityCount = reader.ReadCount(MinCapabilityBytes);
-            var capabilities = new List<MaterializedCapability>(capabilityCount);
+            var capabilities = new List<ObservedCapability>(capabilityCount);
             for (var i = 0; i < capabilityCount; i++)
             {
                 var id = reader.ReadString();
-                var major = reader.ReadVaruint();
-                var minor = reader.ReadVaruint();
+                _ = reader.ReadVaruint();
+                _ = reader.ReadVaruint();
                 var available = reader.ReadBool();
-                capabilities.Add(new MaterializedCapability(new CapabilityRef(new CapabilityId(id), new ContractVersion(major, minor)), available));
+                capabilities.Add(new ObservedCapability(new CapabilityId(id), available));
             }
 
             var childCount = reader.ReadVaruint();
-            return new MaterializedNode(key, role, parent, ImmutableArray.CreateRange(attributes), ImmutableArray.CreateRange(capabilities), childCount);
+            return new ObservedNode(key, role, parent, ImmutableArray.CreateRange(attributes), ImmutableArray.CreateRange(capabilities), childCount);
         }
 
-        private static MaterializedSource ReadSource(PayloadReader reader)
+        private static ObservedSource ReadSource(PayloadReader reader)
         {
-            var key = new StateSourceKey(reader.ReadString());
+            var key = reader.ReadString();
             var id = reader.ReadString();
             var major = reader.ReadVaruint();
             var minor = reader.ReadVaruint();
+            var contractVersion = ContractGrammar.FormatVersion(major, minor);
             CoverageReason? omission = null;
             if (reader.ReadOption())
             {
@@ -368,7 +370,7 @@ namespace UnityKits.SignalRouter
                 redactedNames.Add(reader.ReadString());
             }
 
-            return new MaterializedSource(key, new StateSourceContractRef(new StateSourceContractId(id), new ContractVersion(major, minor)), ImmutableArray.CreateRange(fields), ImmutableArray.CreateRange(redactedNames), omission);
+            return new ObservedSource(key, id, ImmutableArray.CreateRange(fields), ImmutableArray.CreateRange(redactedNames), omission, contractVersion);
         }
 
         private static FieldValue ReadValue(PayloadReader reader)

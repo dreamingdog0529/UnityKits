@@ -17,7 +17,7 @@ public sealed class MalformedInputTests
 
     private static byte[] Golden() => _codec.Encode(CodecFixtures.Representative()).CopyPayload();
 
-    private static CanonicalStateFormatException DecodeFails(byte[] payload) => AssertEx.Throws<CanonicalStateFormatException>(() => _codec.Decode(payload, CodecFixtures._incarnation, CodecFixtures._revision));
+    private static CanonicalStateFormatException DecodeFails(byte[] payload) => AssertEx.Throws<CanonicalStateFormatException>(() => _codec.Decode(payload, CodecFixtures.InstanceId, CodecFixtures.Revision));
 
     [Test]
     public void EveryStrictPrefixIsTruncated()
@@ -72,15 +72,15 @@ public sealed class MalformedInputTests
     {
         foreach (var length in new[] { 127, 128 })
         {
-            var materialization = new ObservationMaterialization(CodecFixtures.Basis(scope: new string('x', length)), ImmutableArray<MaterializedNode>.Empty, ImmutableArray<MaterializedSource>.Empty, CoverageMap.Full);
-            var decoded = _codec.Decode(_codec.Encode(materialization).CopyPayload(), CodecFixtures._incarnation, CodecFixtures._revision);
+            var snapshot = new ObservationSnapshot(CodecFixtures.Basis(scope: new string('x', length)), ImmutableArray<ObservedNode>.Empty, ImmutableArray<ObservedSource>.Empty, CoverageMap.Full);
+            var decoded = _codec.Decode(_codec.Encode(snapshot).CopyPayload(), CodecFixtures.InstanceId, CodecFixtures.Revision);
             Assert.That(decoded.Basis.Scope.Length, Is.EqualTo(length));
         }
 
         foreach (var length in new[] { 16383, 16384 })
         {
-            var materialization = new ObservationMaterialization(CodecFixtures.Basis(), ImmutableArray<MaterializedNode>.Empty, ImmutableArray.CreateRange(new[] { new MaterializedSource(new StateSourceKey("s"), new StateSourceContractRef(new StateSourceContractId("s"), new ContractVersion(1, 0)), ImmutableArray.CreateRange(new[] { new NamedField("v", FieldValue.Of(new string('x', length))) }), ImmutableArray<string>.Empty, omission: null) }), CoverageMap.Full);
-            var decoded = _codec.Decode(_codec.Encode(materialization).CopyPayload(), CodecFixtures._incarnation, CodecFixtures._revision);
+            var snapshot = new ObservationSnapshot(CodecFixtures.Basis(), ImmutableArray<ObservedNode>.Empty, ImmutableArray.CreateRange(new[] { new ObservedSource("s", "s", ImmutableArray.CreateRange(new[] { new NamedField("v", FieldValue.Of(new string('x', length))) }), ImmutableArray<string>.Empty, omission: null) }), CoverageMap.Full);
+            var decoded = _codec.Decode(_codec.Encode(snapshot).CopyPayload(), CodecFixtures.InstanceId, CodecFixtures.Revision);
             Assert.That(decoded.Sources[0].Fields[0].Value.AsString.Length, Is.EqualTo(length));
         }
     }
@@ -131,7 +131,7 @@ public sealed class MalformedInputTests
             mutated[offset] = 0xF6;
             try
             {
-                var decoded = _codec.Decode(mutated, CodecFixtures._incarnation, CodecFixtures._revision);
+                var decoded = _codec.Decode(mutated, CodecFixtures.InstanceId, CodecFixtures.Revision);
                 Assert.That(_codec.Encode(decoded).CopyPayload(), Is.EqualTo(mutated), $"offset {offset}: a successful decode must mean the mutation is itself canonical");
             }
             catch (CanonicalStateFormatException exception)

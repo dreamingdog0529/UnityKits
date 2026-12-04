@@ -4,15 +4,12 @@ using NUnit.Framework;
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Tests;
 
 public sealed class InteractionMachineTests
 {
-    private static CompletionEvidence Applied() => new(KernelFixture._applied, CompletionEvidenceKind.Applied, default);
+    private static CompletionEvidence Applied() => new(KernelFixture.AppliedProfile, CompletionEvidenceKind.Applied);
 
     [Test]
     public void AHappyPathTerminatesSucceeded()
@@ -32,12 +29,12 @@ public sealed class InteractionMachineTests
     public void ValidatingRejectsAnUnavailableCapability()
     {
         var fixture = new KernelFixture(start: false);
-        fixture.Runtime.Start(fixture.Executor);
+        fixture.Kernel.Start(fixture.Executor);
         var observer = fixture.Submit("r1");
         fixture.Advance(maxTurns: 1); // 受け付けだけを行います
 
         var receipt = new RecordingRegistrationObserver();
-        fixture.Runtime.Registry.SetCapabilityAvailability(fixture.SaveNode, KernelFixture._invoke, available: false, receipt);
+        fixture.Kernel.Registry.SetCapabilityAvailability(fixture.SaveNode, KernelFixture._invoke, available: false, receipt);
         fixture.AdvanceUntilIdle();
 
         Assert.That(receipt.Receipt!.Succeeded, Is.True);
@@ -105,7 +102,7 @@ public sealed class InteractionMachineTests
         Assert.That(failing.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Faulted)));
 
         var satisfied = new KernelFixture(invokePostcondition: postcondition);
-        satisfied.Executor.OnExecute = _ => satisfied.Runtime.Registry.UpdateAttributes(satisfied.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
+        satisfied.Executor.OnExecute = _ => satisfied.Kernel.Registry.UpdateAttributes(satisfied.SaveNode, ImmutableArray.CreateRange(new[] { new NodeAttribute("label", FieldValue.Of("Saved"), Sensitivity.Standard) }), observer: null);
         satisfied.Submit("r1");
         satisfied.AdvanceUntilIdle();
         satisfied.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
@@ -122,19 +119,19 @@ public sealed class InteractionMachineTests
         fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Executor.Requests, Has.Count.EqualTo(1), "the lane is held");
-        Assert.That(fixture.Executor.Requests[0].Permit.Request, Is.EqualTo(new RequestId("r1")));
+        Assert.That(fixture.Executor.Requests[0].OperationId, Is.EqualTo(new OperationId("r1")));
 
         fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
         fixture.AdvanceUntilIdle();
         Assert.That(fixture.Executor.Requests, Has.Count.EqualTo(2));
-        Assert.That(fixture.Executor.Requests[1].Permit.Request, Is.EqualTo(new RequestId("r2")));
+        Assert.That(fixture.Executor.Requests[1].OperationId, Is.EqualTo(new OperationId("r2")));
     }
 
     [Test]
     public void EvidenceCoordinationGatesThePermit()
     {
         var coordinator = new ScriptedCoordinator { PermitAnswer = EvidenceReadiness.Pending };
-        var fixture = new KernelFixture(coordinator: coordinator);
+        var fixture = new KernelFixture(recorder: coordinator);
         fixture.Submit("r1");
         var report = fixture.Advance();
         Assert.That(fixture.Executor.Requests, Is.Empty, "no permit while evidence is pending");
@@ -145,7 +142,7 @@ public sealed class InteractionMachineTests
         Assert.That(fixture.Executor.Requests, Has.Count.EqualTo(1));
 
         var faulting = new ScriptedCoordinator { PermitAnswer = EvidenceReadiness.Fault };
-        var faulted = new KernelFixture(coordinator: faulting);
+        var faulted = new KernelFixture(recorder: faulting);
         faulted.Submit("r1");
         faulted.AdvanceUntilIdle();
         Assert.That(faulted.Executor.Requests, Is.Empty);
@@ -153,7 +150,7 @@ public sealed class InteractionMachineTests
     }
 }
 
-internal sealed class ScriptedCoordinator : IEvidenceCoordinator
+internal sealed class ScriptedCoordinator : ISessionRecorder
 {
     internal EvidenceReadiness AdmissionAnswer { get; set; } = EvidenceReadiness.Ready;
 
@@ -165,7 +162,7 @@ internal sealed class ScriptedCoordinator : IEvidenceCoordinator
 
     internal System.Collections.Generic.List<TerminalEvidence> Terminals { get; } = new();
 
-    public EvidenceReadiness PrepareAdmissionEvidence(AdmissionEvidence evidence)
+    public EvidenceReadiness PrepareAdmission(AdmissionEvidence evidence)
     {
         if (AdmissionAnswer == EvidenceReadiness.Ready)
         {
@@ -175,9 +172,9 @@ internal sealed class ScriptedCoordinator : IEvidenceCoordinator
         return AdmissionAnswer;
     }
 
-    public EvidenceReadiness PrepareEffectPermit(PermitEvidence evidence) => PermitAnswer;
+    public EvidenceReadiness PrepareDispatch(DispatchEvidence evidence) => PermitAnswer;
 
-    public EvidenceReadiness CommitTerminalEvidence(TerminalEvidence evidence)
+    public EvidenceReadiness CommitTerminal(TerminalEvidence evidence)
     {
         if (TerminalAnswer == EvidenceReadiness.Ready)
         {

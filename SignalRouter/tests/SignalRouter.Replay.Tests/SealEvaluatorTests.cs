@@ -1,71 +1,77 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using NUnit.Framework;
 using UnityKits.SignalRouter;
-using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
 using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
 using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Sessions.Replay.Tests;
 
 public sealed class SealEvaluatorTests
 {
-    private static ReplayAllowlist AllowlistFor(byte[] artifact)
+    private static readonly long[] _missingAssertion = new long[] { 9999 };
+
+    private sealed class ResolvingSecretResolver : ISecretReferenceResolver
     {
-        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
-        var opened = (EvidenceCut)reading.Cuts[0];
-        return new ReplayAllowlist(opened.CompletionBindings, opened.StateSourceContracts, ImmutableArray.CreateRange(new[] { new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, ReplayArtifactWorld.CountIsFiveDefinition()) }), ReplayArtifactWorld.Profile());
+        public bool CanResolve(SecretReference reference) => true;
+
+        public bool TryResolve(SecretReference reference, Digest expectedDigest, out FieldValue value)
+        {
+            value = FieldValue.Of("hunter2");
+            return true;
+        }
     }
 
-    private static ImmutableArray<EvidenceSequence> E8Sequences(byte[] artifact)
+    private static SessionReplayer CreateReplayer() => new(new DeterministicStateCodec());
+
+    private static ImmutableArray<long> AssertionSequences(byte[] session)
     {
-        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
-        var sequences = new System.Collections.Generic.List<EvidenceSequence>();
-        foreach (var cut in reading.Cuts)
+        var reading = SessionReader.Read(session, ReplayArtifactWorld._limits);
+        var sequences = new List<long>();
+        foreach (var checkpoint in reading.Checkpoints)
         {
-            if (cut.Kind == EvidenceCutKind.AssertionEvaluated)
+            if (checkpoint.Kind == CheckpointKind.AssertionEvaluated)
             {
-                sequences.Add(cut.Sequence);
+                sequences.Add(checkpoint.Sequence);
             }
         }
 
         return ImmutableArray.CreateRange(sequences);
     }
 
-    private static SealEvaluation Evaluate(byte[] artifact, ImmutableArray<EvidenceSequence>? required = null)
-    {
-        return SealEvaluator.Evaluate(artifact, ReplayArtifactWorld._limits, AllowlistFor(artifact), new ComparisonVocabulary(), new ReplayTrustOptions(ArtifactProvenance.Trusted), required ?? ImmutableArray<EvidenceSequence>.Empty);
-    }
+    private static ReplayPlan Inspect(byte[] session, IReadOnlyList<long>? required = null, ISecretReferenceResolver? secretResolver = null) =>
+        CreateReplayer().Inspect(session, ReplayArtifactWorld.OptionsFor(session, secretResolver: secretResolver, requiredAssertions: required));
 
     [Test]
-    public void ACleanRecordingWithItsRequiredAssertionSeals()
+    public void ACleanRecordingWithItsRequiredAssertionVerifies()
     {
         var world = new ReplayArtifactWorld(autoPublishCount: 5);
         world.Open();
         world.SubmitAuto("r-pub");
-        world.EvaluateAssertion(); // count == 5 なので、Satisfied の E8 です
+        world.EvaluateAssertion();
         world.Close();
 
-        var artifact = world.Artifact();
-        var evaluation = Evaluate(artifact, E8Sequences(artifact));
-        Assert.That(evaluation.IsSealable, Is.True, evaluation.FailedCondition);
+        var session = world.SessionBytes();
+        var plan = Inspect(session, AssertionSequences(session));
+        Assert.That(plan.Verification.IsVerified, Is.True, plan.Verification.FailureCode);
     }
 
     [Test]
-    public void ATornArtifactFailsTheCompletedCondition()
+    public void ATornSessionFailsTheCompletedCondition()
     {
         var world = new ReplayArtifactWorld(autoPublishCount: 5);
         world.Open();
         world.SubmitAuto("r-pub");
         world.Close();
-        var artifact = world.Artifact();
-        var torn = new byte[artifact.Length - 3];
-        System.Array.Copy(artifact, torn, torn.Length);
+        var session = world.SessionBytes();
+        var torn = new byte[session.Length - 3];
+        Array.Copy(session, torn, torn.Length);
 
-        var evaluation = Evaluate(torn);
-        Assert.That(evaluation.IsSealable, Is.False);
-        Assert.That(evaluation.FailedCondition, Is.EqualTo(SealConditions.NotCompleted));
+        var plan = CreateReplayer().Inspect(torn, ReplayArtifactWorld.OptionsFor(session));
+        Assert.That(plan.Verification.IsVerified, Is.False);
+        Assert.That(plan.Verification.FailureCode, Is.EqualTo("NotCompleted"));
     }
 
     [Test]
@@ -78,9 +84,9 @@ public sealed class SealEvaluatorTests
         world.SubmitAuto("r-2");
         world.Close();
 
-        var evaluation = Evaluate(world.Artifact());
-        Assert.That(evaluation.IsSealable, Is.False);
-        Assert.That(evaluation.FailedCondition, Is.EqualTo(SealConditions.StrictIneligible), "a case known in advance to be unreplayable is not a test (verification.md §5.2)");
+        var plan = Inspect(world.SessionBytes());
+        Assert.That(plan.Verification.IsVerified, Is.False);
+        Assert.That(plan.Verification.FailureCode, Is.EqualTo("StrictIneligible"));
     }
 
     [Test]
@@ -89,11 +95,11 @@ public sealed class SealEvaluatorTests
         var world = new ReplayArtifactWorld(autoPublishCount: 5);
         world.Open();
         world.SubmitAuto("r-pub");
-        world.Close(); // E8 がまったくないケースです
+        world.Close();
 
-        var evaluation = Evaluate(world.Artifact(), ImmutableArray.CreateRange(new[] { new EvidenceSequence(9999) }));
-        Assert.That(evaluation.IsSealable, Is.False);
-        Assert.That(evaluation.FailedCondition, Is.EqualTo(SealConditions.RequiredAssertionNotSatisfied));
+        var plan = Inspect(world.SessionBytes(), _missingAssertion);
+        Assert.That(plan.Verification.IsVerified, Is.False);
+        Assert.That(plan.Verification.FailureCode, Is.EqualTo("RequiredAssertionNotSatisfied"));
     }
 
     [Test]
@@ -101,33 +107,33 @@ public sealed class SealEvaluatorTests
     {
         var world = new ReplayArtifactWorld(autoPublishCount: 3);
         world.Open();
-        world.SubmitAuto("r-pub"); // count が 3 になります
-        world.EvaluateAssertion(); // count == 5 なので、False の E8 です
+        world.SubmitAuto("r-pub");
+        world.EvaluateAssertion();
         world.Close();
 
-        var artifact = world.Artifact();
-        var evaluation = Evaluate(artifact, E8Sequences(artifact));
-        Assert.That(evaluation.IsSealable, Is.False);
-        Assert.That(evaluation.FailedCondition, Is.EqualTo(SealConditions.RequiredAssertionNotSatisfied), "a required assertion must have evaluated Satisfied (§5.2)");
+        var session = world.SessionBytes();
+        var plan = Inspect(session, AssertionSequences(session));
+        Assert.That(plan.Verification.IsVerified, Is.False);
+        Assert.That(plan.Verification.FailureCode, Is.EqualTo("RequiredAssertionNotSatisfied"));
     }
 
     [Test]
-    public void ANonRequiredFalseAssertionDoesNotBlockTheSeal()
+    public void ANonRequiredFalseAssertionDoesNotBlockVerification()
     {
         var world = new ReplayArtifactWorld(autoPublishCount: 5);
         world.Open();
-        world.SubmitAuto("r-pub"); // count が 5 になります
-        world.EvaluateAssertion(); // count == 5 なので、Satisfied の E8 です
-        world.SubmitAuto("r-pub-2"); // count が 10 になります
-        world.EvaluateAssertion(); // count == 5 なので False の E8 ですが、必須ではありません
+        world.SubmitAuto("r-pub");
+        world.EvaluateAssertion();
+        world.PublishCount(10);
+        world.EvaluateAssertion();
         world.Close();
 
-        var artifact = world.Artifact();
-        var e8s = E8Sequences(artifact);
+        var session = world.SessionBytes();
+        var e8s = AssertionSequences(session);
         Assert.That(e8s.Length, Is.EqualTo(2));
 
-        var evaluation = Evaluate(artifact, ImmutableArray.CreateRange(new[] { e8s[0] }));
-        Assert.That(evaluation.IsSealable, Is.True, evaluation.FailedCondition);
+        var plan = Inspect(session, new[] { e8s[0] });
+        Assert.That(plan.Verification.IsVerified, Is.True, plan.Verification.FailureCode);
     }
 
     [Test]
@@ -138,36 +144,55 @@ public sealed class SealEvaluatorTests
         world.PublishCount(5);
         world.EvaluateAssertion();
         world.Close();
-        var artifact = world.Artifact();
+        var session = world.SessionBytes();
 
-        var reading = ArtifactReader.Read(artifact, ReplayArtifactWorld._limits);
-        var opened = (EvidenceCut)reading.Cuts[0];
-        var drifted = new ReplayAllowlist(opened.CompletionBindings, opened.StateSourceContracts, ImmutableArray.CreateRange(new[] { new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, new PredicateDefinition(ImmutableArray.CreateRange(new[] { new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("sources/inventory/count"), ComparisonOperator.Eq, PredicateOperand.Of(6L))) }))) }), ReplayArtifactWorld.Profile());
+        var reading = SessionReader.Read(session, ReplayArtifactWorld._limits);
+        var opened = reading.Checkpoints[0];
+        var drifted = new ReplayOptions
+        {
+            ComparisonProfile = ReplayArtifactWorld.Profile(),
+            AllowedCompletionBindings = opened.CompletionBindings,
+            AllowedStateSources = opened.StateSourceContracts,
+            AllowedPredicates = ImmutableArray.Create(new PredicateAllowlistEntry(ReplayArtifactWorld._countIsFive, new PredicateDefinition(ImmutableArray.Create(new PredicateClause(new ClauseId("c0"), new ComparisonExpression(new FieldPath("sources/inventory/count"), ComparisonOperator.Eq, PredicateOperand.Of(6L))))))),
+            ReadLimits = ReplayArtifactWorld._limits,
+        };
 
-        var evaluation = SealEvaluator.Evaluate(artifact, ReplayArtifactWorld._limits, drifted, new ComparisonVocabulary(), new ReplayTrustOptions(ArtifactProvenance.Trusted), ImmutableArray<EvidenceSequence>.Empty);
-        Assert.That(evaluation.FailedCondition, Is.EqualTo(SealConditions.ContractPreflight));
+        var plan = CreateReplayer().Inspect(session, drifted);
+        Assert.That(plan.Verification.IsVerified, Is.False);
+        Assert.That(plan.Verification.FailureCode, Is.EqualTo("ContractPreflight"));
     }
 
     [Test]
-    public void AnUntrustedArtifactIsRefusedNotSealed()
+    public void AnUntrustedSessionIsRefusedNotVerified()
     {
         var world = new ReplayArtifactWorld(autoPublishCount: 5);
         world.Open();
         world.Close();
-        var evaluation = SealEvaluator.Evaluate(world.Artifact(), ReplayArtifactWorld._limits, AllowlistFor(world.Artifact()), new ComparisonVocabulary(), new ReplayTrustOptions(ArtifactProvenance.Untrusted), ImmutableArray<EvidenceSequence>.Empty);
-        Assert.That(evaluation.FailedCondition, Is.EqualTo(SealConditions.ArtifactRefused));
+        var session = world.SessionBytes();
+
+        var plan = CreateReplayer().Inspect(session, ReplayArtifactWorld.OptionsFor(session, provenance: SessionProvenance.Untrusted));
+        Assert.That(plan.Verification.IsVerified, Is.False);
+        Assert.That(plan.Verification.FailureCode, Is.EqualTo(ReplayRefusalCodes.UntrustedProvenance));
+        Assert.That(plan.Refusal!.Code, Is.EqualTo(ReplayRefusalCodes.UntrustedProvenance));
     }
 
     [Test]
-    public void ASecretBearingRecordingStillSeals()
+    public void ASecretBearingRecordingVerifiesWhenSecretsAreResolvable()
     {
         var world = new ReplayArtifactWorld(sensitiveArgument: true);
         world.Open();
-        world.SubmitAndComplete("r-secret", new InvocationPayload(ImmutableArray.CreateRange(new[] { new NamedField("token", FieldValue.Of("hunter2")) })));
+        world.SubmitAndComplete("r-secret", new InvocationPayload(ImmutableArray.Create(new NamedField("token", FieldValue.Of("hunter2")))));
         world.Close();
+        var session = world.SessionBytes();
 
-        var evaluation = Evaluate(world.Artifact());
-        Assert.That(evaluation.IsSealable, Is.True, evaluation.FailedCondition);
+        var unresolvable = Inspect(session);
+        Assert.That(unresolvable.RequiredSecrets.Count, Is.EqualTo(1));
+        Assert.That(unresolvable.Verification.IsVerified, Is.False);
+        Assert.That(unresolvable.Verification.FailureCode, Is.EqualTo("StrictIneligible"));
+
+        var resolvable = Inspect(session, secretResolver: new ResolvingSecretResolver());
+        Assert.That(resolvable.RequiredSecrets.Count, Is.EqualTo(1));
+        Assert.That(resolvable.Verification.IsVerified, Is.True, resolvable.Verification.FailureCode);
     }
 
     [Test]
@@ -176,15 +201,15 @@ public sealed class SealEvaluatorTests
         var world = new ReplayArtifactWorld();
         world.Open();
         world.SubmitWithoutCompleting("r-cancel");
-        world.Runtime.Control.RequestCancel(new RequestId("r-cancel"));
+        world.Kernel.Cancel(new OperationId("r-cancel"));
         world.CompleteCancelled();
         world.Close();
-        var artifact = world.Artifact();
+        var session = world.SessionBytes();
 
-        var scan = ReplayPreScan.Scan(artifact, ReplayArtifactWorld._limits, AllowlistFor(artifact), new ComparisonVocabulary(), null, new ReplayTrustOptions(ArtifactProvenance.Trusted));
-        Assert.That(scan.Plan!.Stop!.Kind, Is.EqualTo(ReplayStopKind.CancellationTiming));
-        Assert.That(scan.Plan.Stop.Incomparability, Is.EqualTo((OutcomeReason?)OutcomeReason.CancellationTiming));
-
-        Assert.That(Evaluate(artifact).FailedCondition, Is.EqualTo(SealConditions.StrictIneligible));
+        var plan = Inspect(session);
+        Assert.That(plan.Stop!.Kind, Is.EqualTo(ReplayStopKind.CancellationTiming));
+        Assert.That(plan.Stop.DetailCode, Is.EqualTo(OutcomeReason.CancellationTiming.Value));
+        Assert.That(plan.Verification.IsVerified, Is.False);
+        Assert.That(plan.Verification.FailureCode, Is.EqualTo("StrictIneligible"));
     }
 }

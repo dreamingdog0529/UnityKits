@@ -1,6 +1,4 @@
 using System;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
@@ -12,12 +10,12 @@ namespace UnityKits.SignalRouter
 
     public sealed class ViewContractDescriptor
     {
-        public ViewContractDescriptor(ViewContractRef contract, ViewFamily family, string scope, int maxNodes, int maxFieldBytes, bool includeKeylessNodes)
+        public const string RootScope = "root";
+
+        public ViewContractDescriptor(string viewId, ViewFamily family, string scope, int maxNodes, int maxFieldBytes, bool includeKeylessNodes, string version = ContractGrammar.DefaultVersion)
         {
-            if (contract.IsDefault)
-            {
-                throw new ArgumentException("A view contract descriptor requires a non-default contract.", nameof(contract));
-            }
+            ViewId = ContractGrammar.ValidateIdentifier(viewId, nameof(viewId));
+            Version = ContractGrammar.ValidateVersion(version, nameof(version));
 
             if (maxNodes < 1)
             {
@@ -31,10 +29,9 @@ namespace UnityKits.SignalRouter
 
             if (family == ViewFamily.Record && includeKeylessNodes)
             {
-                throw new ArgumentException("A Record-family view MUST exclude keyless nodes (semantic-model.md 3.2).", nameof(includeKeylessNodes));
+                throw new ArgumentException("A Record-family view MUST exclude keyless nodes.", nameof(includeKeylessNodes));
             }
 
-            Contract = contract;
             Family = family;
             Scope = ContractGrammar.ValidateIdentifier(scope, nameof(scope));
             MaxNodes = maxNodes;
@@ -42,7 +39,9 @@ namespace UnityKits.SignalRouter
             IncludeKeylessNodes = includeKeylessNodes;
         }
 
-        public ViewContractRef Contract { get; }
+        public string ViewId { get; }
+
+        public string Version { get; }
 
         public ViewFamily Family { get; }
 
@@ -53,7 +52,5 @@ namespace UnityKits.SignalRouter
         public int MaxFieldBytes { get; }
 
         public bool IncludeKeylessNodes { get; }
-
-        public const string RootScope = "root";
     }
 }

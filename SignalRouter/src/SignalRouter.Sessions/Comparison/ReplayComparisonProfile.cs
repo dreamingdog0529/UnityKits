@@ -1,11 +1,6 @@
 using System;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter;
-using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Recording;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Sessions.Comparison
 {
@@ -83,27 +78,22 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
 
     public sealed class ComparedSourceRule : IEquatable<ComparedSourceRule>
     {
-        public ComparedSourceRule(StateSourceKey source, ImmutableArray<string> fields)
+        public ComparedSourceRule(string source, ImmutableArray<string> fields)
         {
-            if (source.IsDefault)
-            {
-                throw new ArgumentException("A compared source rule requires a non-default source key.", nameof(source));
-            }
-
+            Source = ContractGrammar.ValidateIdentifier(source, nameof(source));
             ComparedNodeRule.ValidateSortedUniquePaths(fields, nameof(fields));
-            Source = source;
             Fields = fields;
         }
 
-        public StateSourceKey Source { get; }
+        public string Source { get; }
 
         public ImmutableArray<string> Fields { get; }
 
-        public bool Equals(ComparedSourceRule? other) => other != null && Source.Equals(other.Source) && ComparedNodeRule.SequenceEquals(Fields, other.Fields);
+        public bool Equals(ComparedSourceRule? other) => other != null && string.Equals(Source, other.Source, StringComparison.Ordinal) && ComparedNodeRule.SequenceEquals(Fields, other.Fields);
 
         public override bool Equals(object? obj) => Equals(obj as ComparedSourceRule);
 
-        public override int GetHashCode() => ContractGrammar.CombineHashes(Source.GetHashCode(), ComparedNodeRule.SequenceHash(Fields));
+        public override int GetHashCode() => ContractGrammar.CombineHashes(StringComparer.Ordinal.GetHashCode(Source), ComparedNodeRule.SequenceHash(Fields));
     }
 
     public sealed class ItemKeyRule : IEquatable<ItemKeyRule>
@@ -197,39 +187,75 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
     {
         public const string MatchByAuthorKey = "AuthorKey";
 
-        public ReplayComparisonProfile(ReplayComparisonProfileRef reference, ViewContractRef recordView, string scope, RedactionPolicyId redactionPolicy, string nodeMatching, ImmutableArray<ComparedNodeRule> nodeRules, ImmutableArray<ComparedSourceRule> sourceRules, ImmutableArray<ItemKeyRule> itemKeyRules, ImmutableArray<CollectionRule> collectionRules, ImmutableArray<NormalizationRule> normalizationRules, bool requireCompleteForScope, ImmutableArray<ExtensionPolicy> extensionPolicies, ImmutableArray<ContractVersion> projectableFromVersions)
+        public static ReplayComparisonProfile Default { get; } =
+            new ReplayComparisonProfile(
+                RecordingOpenRequest.DefaultProfileId,
+                ContractGrammar.DefaultVersion,
+                RecordingOpenRequest.DefaultRecordViewId,
+                ContractGrammar.DefaultVersion,
+                ViewContractDescriptor.RootScope,
+                RedactionOptions.DefaultPolicyId,
+                MatchByAuthorKey,
+                ImmutableArray<ComparedNodeRule>.Empty,
+                ImmutableArray<ComparedSourceRule>.Empty,
+                ImmutableArray<ItemKeyRule>.Empty,
+                ImmutableArray<CollectionRule>.Empty,
+                ImmutableArray<NormalizationRule>.Empty,
+                requireCompleteForScope: false,
+                ImmutableArray<ExtensionPolicy>.Empty,
+                ImmutableArray<string>.Empty
+            );
+
+        public ReplayComparisonProfile(
+            string profileId,
+            string version,
+            string recordViewId,
+            string recordViewVersion,
+            string scope,
+            string redactionPolicyId,
+            string nodeMatching,
+            ImmutableArray<ComparedNodeRule> nodeRules,
+            ImmutableArray<ComparedSourceRule> sourceRules,
+            ImmutableArray<ItemKeyRule> itemKeyRules,
+            ImmutableArray<CollectionRule> collectionRules,
+            ImmutableArray<NormalizationRule> normalizationRules,
+            bool requireCompleteForScope,
+            ImmutableArray<ExtensionPolicy> extensionPolicies,
+            ImmutableArray<string> projectableFromVersions
+        )
         {
-            if (reference.IsDefault)
-            {
-                throw new ArgumentException("A profile requires a non-default reference.", nameof(reference));
-            }
-
-            if (recordView.IsDefault)
-            {
-                throw new ArgumentException("A profile requires a non-default record view.", nameof(recordView));
-            }
-
-            if (redactionPolicy.IsDefault)
-            {
-                throw new ArgumentException("A profile requires a non-default redaction policy.", nameof(redactionPolicy));
-            }
-
-            Reference = reference;
-            RecordView = recordView;
+            ProfileId = ContractGrammar.ValidateIdentifier(profileId, nameof(profileId));
+            Version = ContractGrammar.ValidateVersion(version, nameof(version));
+            RecordViewId = ContractGrammar.ValidateIdentifier(recordViewId, nameof(recordViewId));
+            RecordViewVersion = ContractGrammar.ValidateVersion(recordViewVersion, nameof(recordViewVersion));
             Scope = ContractGrammar.ValidateIdentifier(scope, nameof(scope));
-            RedactionPolicy = redactionPolicy;
+            RedactionPolicyId = ContractGrammar.ValidateIdentifier(redactionPolicyId, nameof(redactionPolicyId));
             NodeMatching = ContractGrammar.ValidateCode(nodeMatching, nameof(nodeMatching));
-            NodeRules = ValidateRuleOrder(nodeRules, nameof(nodeRules));
-            SourceRules = ValidateSourceOrder(sourceRules, nameof(sourceRules));
-            ItemKeyRules = ValidateItemKeyOrder(itemKeyRules, nameof(itemKeyRules));
-            CollectionRules = ValidateCollectionOrder(collectionRules, nameof(collectionRules));
-            NormalizationRules = ValidateNormalizationOrder(normalizationRules, nameof(normalizationRules));
+            NodeRules = ValidateRuleOrder(nodeRules.IsDefault ? ImmutableArray<ComparedNodeRule>.Empty : nodeRules, nameof(nodeRules));
+            SourceRules = ValidateSourceOrder(sourceRules.IsDefault ? ImmutableArray<ComparedSourceRule>.Empty : sourceRules, nameof(sourceRules));
+            ItemKeyRules = ValidateItemKeyOrder(itemKeyRules.IsDefault ? ImmutableArray<ItemKeyRule>.Empty : itemKeyRules, nameof(itemKeyRules));
+            CollectionRules = ValidateCollectionOrder(collectionRules.IsDefault ? ImmutableArray<CollectionRule>.Empty : collectionRules, nameof(collectionRules));
+            NormalizationRules = ValidateNormalizationOrder(normalizationRules.IsDefault ? ImmutableArray<NormalizationRule>.Empty : normalizationRules, nameof(normalizationRules));
             RequireCompleteForScope = requireCompleteForScope;
-            ExtensionPolicies = ValidateExtensionOrder(extensionPolicies, nameof(extensionPolicies));
-            for (var index = 0; index < projectableFromVersions.Length; index++)
+            ExtensionPolicies = ValidateExtensionOrder(extensionPolicies.IsDefault ? ImmutableArray<ExtensionPolicy>.Empty : extensionPolicies, nameof(extensionPolicies));
+
+            var normalizedVersions = projectableFromVersions.IsDefault ? ImmutableArray<string>.Empty : projectableFromVersions;
+            if (!ContractGrammar.TryParseVersion(Version, out var selfMajor, out var selfMinor))
             {
-                var version = projectableFromVersions[index];
-                var isOlder = version.Major < reference.Version.Major || (version.Major == reference.Version.Major && version.Minor < reference.Version.Minor);
+                throw new ArgumentException("Invalid profile version.", nameof(version));
+            }
+
+            var prevMajor = -1;
+            var prevMinor = -1;
+            for (var index = 0; index < normalizedVersions.Length; index++)
+            {
+                var candidate = ContractGrammar.ValidateVersion(normalizedVersions[index], nameof(projectableFromVersions));
+                if (!ContractGrammar.TryParseVersion(candidate, out var major, out var minor))
+                {
+                    throw new ArgumentException("Invalid projectable version.", nameof(projectableFromVersions));
+                }
+
+                var isOlder = major < selfMajor || (major == selfMajor && minor < selfMinor);
                 if (!isOlder)
                 {
                     throw new ArgumentException("Projectable versions must be strictly older than the profile's own version.", nameof(projectableFromVersions));
@@ -237,25 +263,31 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
 
                 if (index > 0)
                 {
-                    var previous = projectableFromVersions[index - 1];
-                    var ascending = previous.Major < version.Major || (previous.Major == version.Major && previous.Minor < version.Minor);
+                    var ascending = prevMajor < major || (prevMajor == major && prevMinor < minor);
                     if (!ascending)
                     {
                         throw new ArgumentException("Projectable versions must be ascending and unique.", nameof(projectableFromVersions));
                     }
                 }
+
+                prevMajor = major;
+                prevMinor = minor;
             }
 
-            ProjectableFromVersions = projectableFromVersions;
+            ProjectableFromVersions = normalizedVersions;
         }
 
-        public ReplayComparisonProfileRef Reference { get; }
+        public string ProfileId { get; }
 
-        public ViewContractRef RecordView { get; }
+        public string Version { get; }
+
+        public string RecordViewId { get; }
+
+        public string RecordViewVersion { get; }
 
         public string Scope { get; }
 
-        public RedactionPolicyId RedactionPolicy { get; }
+        public string RedactionPolicyId { get; }
 
         public string NodeMatching { get; }
 
@@ -273,7 +305,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
 
         public ImmutableArray<ExtensionPolicy> ExtensionPolicies { get; }
 
-        public ImmutableArray<ContractVersion> ProjectableFromVersions { get; }
+        public ImmutableArray<string> ProjectableFromVersions { get; }
 
         private static ImmutableArray<ComparedNodeRule> ValidateRuleOrder(ImmutableArray<ComparedNodeRule> rules, string parameterName)
         {
@@ -292,7 +324,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
         {
             for (var index = 1; index < rules.Length; index++)
             {
-                if (string.CompareOrdinal(rules[index - 1].Source.Value, rules[index].Source.Value) >= 0)
+                if (string.CompareOrdinal(rules[index - 1].Source, rules[index].Source) >= 0)
                 {
                     throw new ArgumentException("Source rules must be ordinal-sorted by key and unique.", parameterName);
                 }

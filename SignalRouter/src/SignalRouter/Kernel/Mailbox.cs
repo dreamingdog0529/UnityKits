@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
@@ -13,13 +12,13 @@ namespace UnityKits.SignalRouter
         private readonly Queue<SourcePublicationMessage> _publications = new Queue<SourcePublicationMessage>();
         private readonly Queue<SubmissionMessage> _humanSubmissions = new Queue<SubmissionMessage>();
         private readonly Queue<SubmissionMessage> _submissions = new Queue<SubmissionMessage>();
-        private readonly Dictionary<StateSourceKey, int> _pendingPerSource = new Dictionary<StateSourceKey, int>();
-        private readonly KernelOptions _options;
+        private readonly Dictionary<string, int> _pendingPerSource = new Dictionary<string, int>(StringComparer.Ordinal);
+        private readonly ResolvedKernelConfiguration _options;
         private int _publicationBytes;
 
-        internal Mailbox(KernelOptions options)
+        internal Mailbox(ResolvedKernelConfiguration options)
         {
-            this._options = options;
+            _options = options;
         }
 
         internal void EnqueueControl(ControlMessage message)
@@ -48,20 +47,20 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        internal Adapters.PublicationAnswer EnqueuePublication(SourcePublicationMessage message)
+        internal PublicationAnswer EnqueuePublication(SourcePublicationMessage message)
         {
             lock (_gate)
             {
                 _pendingPerSource.TryGetValue(message.Publication.Source, out var perSource);
                 if (_publications.Count >= _options.Limits.SourcePublicationCapacity || _publicationBytes + message.ApproximateBytes > _options.Limits.SourcePublicationAggregateBytes || perSource >= _options.Limits.SourcePublicationPendingPerSource)
                 {
-                    return Adapters.PublicationAnswer.Refused;
+                    return PublicationAnswer.Refused;
                 }
 
                 _publications.Enqueue(message);
                 _publicationBytes += message.ApproximateBytes;
                 _pendingPerSource[message.Publication.Source] = perSource + 1;
-                return Adapters.PublicationAnswer.Accepted;
+                return PublicationAnswer.Accepted;
             }
         }
 

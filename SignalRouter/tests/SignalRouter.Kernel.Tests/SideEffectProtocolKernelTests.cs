@@ -1,17 +1,14 @@
+using System;
 using System.Linq;
 using NUnit.Framework;
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Tests;
 
 public sealed class EffectProtocolKernelTests
 {
-    private static CompletionEvidence Applied() => new(KernelFixture._applied, CompletionEvidenceKind.Applied, default);
+    private static CompletionEvidence Applied() => new(KernelFixture.AppliedProfile, CompletionEvidenceKind.Applied);
 
     [Test]
     public void AnExplicitFencePrecedingCompletionIsAccepted()
@@ -22,7 +19,7 @@ public sealed class EffectProtocolKernelTests
 
         fixture.Executor.FenceLast();
         fixture.Advance();
-        Assert.That(fixture.TraceKinds(), Has.Some.StartsWith("EffectFenceReached"));
+        Assert.That(fixture.TraceKinds(), Has.Some.StartsWith("SideEffectFenceReached"));
 
         fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
         fixture.AdvanceUntilIdle();
@@ -35,27 +32,27 @@ public sealed class EffectProtocolKernelTests
         var fixture = new KernelFixture();
         fixture.Submit("r1");
         fixture.AdvanceUntilIdle();
-        var permit = fixture.Executor.Requests.Single().Permit;
+        var operationId = fixture.Executor.Requests.Single().OperationId;
 
         fixture.Executor.CompleteLast(SideEffectResolution.Succeeded(Applied()));
         fixture.AdvanceUntilIdle();
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)));
 
-        fixture.Executor.Sink.ReportCompletion(new SideEffectCompletion(permit, SideEffectResolution.Faulted(new OutcomeReason("Late"))));
+        fixture.Executor.Sink.ReportCompletion(new SideEffectCompletion(operationId, SideEffectResolution.Faulted(new OutcomeReason("Late"))));
         fixture.AdvanceUntilIdle();
         Assert.That(fixture.Query("r1"), Is.EqualTo(QueryAnswer.Terminal(InteractionOutcome.Succeeded)), "the late duplicate never alters interaction state");
         Assert.That(fixture.TraceKinds(), Has.Some.Contains("CompletionRejected"));
     }
 
     [Test]
-    public void UnknownTokensAreRejectedAndTraced()
+    public void UnknownOperationsAreRejectedAndTraced()
     {
         var fixture = new KernelFixture();
         fixture.Submit("r1");
         fixture.AdvanceUntilIdle();
 
-        var forged = new SideEffectPermitToken(new RequestId("r1"), fixture.Runtime.Incarnation, nonce: 999);
-        fixture.Executor.Sink.ReportCompletion(new SideEffectCompletion(forged, SideEffectResolution.Succeeded(Applied())));
+        var unknown = new OperationId("unknown-operation");
+        fixture.Executor.Sink.ReportCompletion(new SideEffectCompletion(unknown, SideEffectResolution.Succeeded(Applied())));
         fixture.AdvanceUntilIdle();
 
         Assert.That(fixture.Query("r1").Kind, Is.EqualTo(QueryAnswerKind.Pending));
@@ -72,7 +69,7 @@ public sealed class EffectProtocolKernelTests
         fixture.Executor.FenceLast();
         fixture.Executor.FenceLast();
         fixture.Advance();
-        Assert.That(fixture.TraceKinds().Count(kind => kind.StartsWith("EffectFenceReached", StringComparison.Ordinal)), Is.EqualTo(1));
+        Assert.That(fixture.TraceKinds().Count(kind => kind.StartsWith("SideEffectFenceReached", StringComparison.Ordinal)), Is.EqualTo(1));
         Assert.That(fixture.TraceKinds(), Has.Some.Contains("FenceRejected"));
     }
 }

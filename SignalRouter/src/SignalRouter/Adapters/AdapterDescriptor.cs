@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter.Adapters
 {
@@ -37,26 +35,22 @@ namespace UnityKits.SignalRouter.Adapters
 
     public sealed class CapabilityProfileSupport
     {
-        public CapabilityProfileSupport(CapabilityRef capability, ImmutableArray<CompletionProfileRef> profiles)
+        public CapabilityProfileSupport(CapabilityId capability, ImmutableArray<string> profiles)
         {
             if (capability.IsDefault)
             {
                 throw new ArgumentException("Support row requires a non-default capability.", nameof(capability));
             }
 
-            if (profiles == null)
-            {
-                throw new ArgumentNullException(nameof(profiles));
-            }
-
-            if (profiles.Length == 0)
+            if (profiles.IsDefault || profiles.Length == 0)
             {
                 throw new ArgumentException("A supported capability declares at least one profile.", nameof(profiles));
             }
 
-            var seen = new HashSet<CompletionProfileRef>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var profile in profiles)
             {
+                ContractGrammar.ValidateIdentifier(profile, nameof(profiles));
                 if (!seen.Add(profile))
                 {
                     throw new ArgumentException("Profiles must be unique per capability.", nameof(profiles));
@@ -67,38 +61,34 @@ namespace UnityKits.SignalRouter.Adapters
             Profiles = profiles;
         }
 
-        public CapabilityRef Capability { get; }
+        public CapabilityId Capability { get; }
 
-        public ImmutableArray<CompletionProfileRef> Profiles { get; }
+        public ImmutableArray<string> Profiles { get; }
     }
 
     public readonly struct CompletionLatencyBound : IEquatable<CompletionLatencyBound>
     {
-        public CompletionLatencyBound(CompletionProfileRef profile, int maxFrames)
+        public CompletionLatencyBound(string profile, int maxFrames)
         {
-            if (profile.IsDefault)
-            {
-                throw new ArgumentException("Bound requires a non-default profile.", nameof(profile));
-            }
+            Profile = ContractGrammar.ValidateIdentifier(profile, nameof(profile));
 
             if (maxFrames < 1)
             {
                 throw new ArgumentOutOfRangeException(nameof(maxFrames), "MaxFrames is at least one.");
             }
 
-            Profile = profile;
             MaxFrames = maxFrames;
         }
 
-        public CompletionProfileRef Profile { get; }
+        public string Profile { get; }
 
         public int MaxFrames { get; }
 
-        public bool Equals(CompletionLatencyBound other) => Profile.Equals(other.Profile) && MaxFrames == other.MaxFrames;
+        public bool Equals(CompletionLatencyBound other) => string.Equals(Profile, other.Profile, StringComparison.Ordinal) && MaxFrames == other.MaxFrames;
 
         public override bool Equals(object? obj) => obj is CompletionLatencyBound other && Equals(other);
 
-        public override int GetHashCode() => ContractGrammar.CombineHashes(Profile.GetHashCode(), MaxFrames);
+        public override int GetHashCode() => ContractGrammar.CombineHashes(StringComparer.Ordinal.GetHashCode(Profile), MaxFrames);
 
         public static bool operator ==(CompletionLatencyBound left, CompletionLatencyBound right) => left.Equals(right);
 
@@ -107,17 +97,12 @@ namespace UnityKits.SignalRouter.Adapters
 
     public sealed class AdapterDescriptor
     {
-        public AdapterDescriptor(string adapterId, ContractVersion version, ImmutableArray<FramePhase> framePhases, FramePhase fencePhase, ImmutableArray<CapabilityProfileSupport> capabilities, int syncExecutionBoundMilliseconds, ImmutableArray<CompletionLatencyBound> completionLatencies, ImmutableArray<InputClassification> inputClassifications)
+        public AdapterDescriptor(string adapterId, string version, ImmutableArray<FramePhase> framePhases, FramePhase fencePhase, ImmutableArray<CapabilityProfileSupport> capabilities, int syncExecutionBoundMilliseconds, ImmutableArray<CompletionLatencyBound> completionLatencies, ImmutableArray<InputClassification> inputClassifications)
         {
             AdapterId = ContractGrammar.ValidateIdentifier(adapterId, nameof(adapterId));
-            Version = version;
+            Version = ContractGrammar.ValidateVersion(version, nameof(version));
 
-            if (framePhases == null)
-            {
-                throw new ArgumentNullException(nameof(framePhases));
-            }
-
-            if (framePhases.Length == 0)
+            if (framePhases.IsDefault || framePhases.Length == 0)
             {
                 throw new ArgumentException("An adapter declares at least one frame phase.", nameof(framePhases));
             }
@@ -136,15 +121,15 @@ namespace UnityKits.SignalRouter.Adapters
                 throw new ArgumentException("The fence phase must be one of the declared frame phases.", nameof(fencePhase));
             }
 
-            if (capabilities == null)
+            if (capabilities.IsDefault)
             {
                 throw new ArgumentNullException(nameof(capabilities));
             }
 
-            var capabilityRefs = new HashSet<CapabilityRef>();
+            var capabilityIds = new HashSet<CapabilityId>();
             foreach (var support in capabilities)
             {
-                if (!capabilityRefs.Add(support.Capability))
+                if (!capabilityIds.Add(support.Capability))
                 {
                     throw new ArgumentException("Capability support rows must be unique.", nameof(capabilities));
                 }
@@ -155,12 +140,12 @@ namespace UnityKits.SignalRouter.Adapters
                 throw new ArgumentOutOfRangeException(nameof(syncExecutionBoundMilliseconds), "The sync bound is at least one millisecond.");
             }
 
-            if (completionLatencies == null)
+            if (completionLatencies.IsDefault)
             {
                 throw new ArgumentNullException(nameof(completionLatencies));
             }
 
-            var latencyProfiles = new HashSet<CompletionProfileRef>();
+            var latencyProfiles = new HashSet<string>(StringComparer.Ordinal);
             foreach (var latency in completionLatencies)
             {
                 if (!latencyProfiles.Add(latency.Profile))
@@ -169,7 +154,7 @@ namespace UnityKits.SignalRouter.Adapters
                 }
             }
 
-            var supportedProfiles = new HashSet<CompletionProfileRef>();
+            var supportedProfiles = new HashSet<string>(StringComparer.Ordinal);
             foreach (var support in capabilities)
             {
                 foreach (var profile in support.Profiles)
@@ -194,7 +179,7 @@ namespace UnityKits.SignalRouter.Adapters
                 }
             }
 
-            if (inputClassifications == null)
+            if (inputClassifications.IsDefault)
             {
                 throw new ArgumentNullException(nameof(inputClassifications));
             }
@@ -218,7 +203,7 @@ namespace UnityKits.SignalRouter.Adapters
 
         public string AdapterId { get; }
 
-        public ContractVersion Version { get; }
+        public string Version { get; }
 
         public ImmutableArray<FramePhase> FramePhases { get; }
 

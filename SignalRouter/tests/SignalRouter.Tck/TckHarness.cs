@@ -1,7 +1,6 @@
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
 using UnityKits.SignalRouter.Sessions.Comparison;
 using UnityKits.SignalRouter.Sessions.Replay;
 
@@ -14,7 +13,7 @@ namespace UnityKits.SignalRouter.Tck
 
     public interface ITckHarness
     {
-        KernelRuntime Runtime { get; }
+        SignalRouterKernel Kernel { get; }
 
         AdapterDescriptor Descriptor { get; }
 
@@ -22,23 +21,23 @@ namespace UnityKits.SignalRouter.Tck
 
         Principal HumanPrincipal { get; }
 
-        SecurityDomainId AgentDomain { get; }
+        string AgentDomain { get; }
 
-        AuthorKey VisibleTargetKey { get; }
+        string VisibleTargetKey { get; }
 
-        CapabilityRef MutatingCapability { get; }
+        CapabilityId MutatingCapability { get; }
 
-        CapabilityRef SlowCapability { get; }
+        CapabilityId SlowCapability { get; }
 
-        StateSourceKey RevisionBoundSource { get; }
+        string RevisionBoundSource { get; }
 
-        RecordedPredicateRef CountAtLeastOne { get; }
+        RecordedPredicateDescriptor CountAtLeastOne { get; }
 
-        RecordedPredicateRef CountAtLeastTwo { get; }
+        RecordedPredicateDescriptor CountAtLeastTwo { get; }
 
         LogicalTime LogicalNow { get; }
 
-        void SimulateManagedInput(RequestId request, ISubmissionObserver observer, bool asHuman);
+        void SimulateManagedInput(OperationId operationId, ISubmissionObserver observer, bool asHuman);
 
         void SimulateExternalMutation();
 
@@ -52,9 +51,9 @@ namespace UnityKits.SignalRouter.Tck
 
         byte[] RedactionKey { get; }
 
-        PredicateDefinition DefinitionOf(RecordedPredicateRef predicate);
+        PredicateDefinition DefinitionOf(RecordedPredicateDescriptor predicate);
 
-        byte[] ReadArtifact(OperationId recording);
+        byte[] ReadSession(OperationId recording);
 
         IReplayEnvironmentFactory ReplayEnvironments { get; }
 

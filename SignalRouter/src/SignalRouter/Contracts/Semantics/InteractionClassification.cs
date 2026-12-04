@@ -1,6 +1,4 @@
 using System;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
@@ -12,19 +10,19 @@ namespace UnityKits.SignalRouter
 
         AdmittedOnly,
 
-        PermittedWithoutTerminal,
+        DispatchedWithoutTerminal,
     }
 
     public sealed class InteractionClassification : IEquatable<InteractionClassification>
     {
-        public InteractionClassification(RequestId requestId, InteractionShape shape, InteractionOutcome readerOutcome, bool evidenceIncomplete, bool contaminated, bool strictReplayStopsBeforeEffect)
+        public InteractionClassification(OperationId operationId, InteractionShape shape, InteractionOutcome readerOutcome, bool evidenceIncomplete, bool contaminated, bool strictReplayStopsBeforeEffect)
         {
-            if (requestId.IsDefault)
+            if (operationId.IsDefault)
             {
-                throw new ArgumentException("Classification requires a non-default RequestId.", nameof(requestId));
+                throw new ArgumentException("Classification requires a non-default OperationId.", nameof(operationId));
             }
 
-            RequestId = requestId;
+            OperationId = operationId;
             Shape = shape;
             ReaderOutcome = readerOutcome;
             EvidenceIncomplete = evidenceIncomplete;
@@ -32,7 +30,7 @@ namespace UnityKits.SignalRouter
             StrictReplayStopsBeforeEffect = strictReplayStopsBeforeEffect;
         }
 
-        public RequestId RequestId { get; }
+        public OperationId OperationId { get; }
 
         public InteractionShape Shape { get; }
 
@@ -44,19 +42,19 @@ namespace UnityKits.SignalRouter
 
         public bool StrictReplayStopsBeforeEffect { get; }
 
-        public bool Equals(InteractionClassification? other) => other != null && RequestId.Equals(other.RequestId) && Shape == other.Shape && ReaderOutcome == other.ReaderOutcome && EvidenceIncomplete == other.EvidenceIncomplete && Contaminated == other.Contaminated && StrictReplayStopsBeforeEffect == other.StrictReplayStopsBeforeEffect;
+        public bool Equals(InteractionClassification? other) => other != null && OperationId.Equals(other.OperationId) && Shape == other.Shape && ReaderOutcome == other.ReaderOutcome && EvidenceIncomplete == other.EvidenceIncomplete && Contaminated == other.Contaminated && StrictReplayStopsBeforeEffect == other.StrictReplayStopsBeforeEffect;
 
         public override bool Equals(object? obj) => Equals(obj as InteractionClassification);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes(RequestId.GetHashCode(), (int)Shape);
+            var hash = ContractGrammar.CombineHashes(OperationId.GetHashCode(), (int)Shape);
             hash = ContractGrammar.CombineHashes(hash, (int)ReaderOutcome);
             hash = ContractGrammar.CombineHashes(hash, EvidenceIncomplete ? 1 : 0);
             hash = ContractGrammar.CombineHashes(hash, Contaminated ? 1 : 0);
             return ContractGrammar.CombineHashes(hash, StrictReplayStopsBeforeEffect ? 1 : 0);
         }
 
-        public override string ToString() => $"{RequestId}: {Shape} -> {ReaderOutcome}";
+        public override string ToString() => $"{OperationId}: {Shape} -> {ReaderOutcome}";
     }
 }

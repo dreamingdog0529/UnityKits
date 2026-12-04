@@ -10,7 +10,7 @@ public sealed class AdapterDescriptorTests
 {
     private static ImmutableArray<FramePhase> Phases => ImmutableArray.CreateRange(new[] { FramePhase.Update, FramePhase.LateUpdate });
 
-    private static AdapterDescriptor Build(FramePhase? fence = null, int syncBound = 5, ImmutableArray<CompletionLatencyBound>? latencies = null) => new("reference-adapter", new ContractVersion(1, 0), Phases, fence ?? FramePhase.LateUpdate, ImmutableArray.CreateRange(new[] { new CapabilityProfileSupport(SdkTestData.Capability, ImmutableArray.CreateRange(new[] { SdkTestData.Applied })) }), syncBound, latencies ?? ImmutableArray.CreateRange(new[] { new CompletionLatencyBound(SdkTestData.Applied, 1) }), ImmutableArray.CreateRange(new[] { new InputClassification("synthetic-click", InputClass.Managed), new InputClassification("external-world-mutation", InputClass.Observed) }));
+    private static AdapterDescriptor Build(FramePhase? fence = null, int syncBound = 5, ImmutableArray<CompletionLatencyBound>? latencies = null) => new("reference-adapter", "1.0", Phases, fence ?? FramePhase.LateUpdate, ImmutableArray.CreateRange(new[] { new CapabilityProfileSupport(SdkTestData.Capability, ImmutableArray.CreateRange(new[] { SdkTestData.Applied })) }), syncBound, latencies ?? ImmutableArray.CreateRange(new[] { new CompletionLatencyBound(SdkTestData.Applied, 1) }), ImmutableArray.CreateRange(new[] { new InputClassification("synthetic-click", InputClass.Managed), new InputClassification("external-world-mutation", InputClass.Observed) }));
 
     [Test]
     public void AValidDescriptorConstructs()

@@ -1,16 +1,14 @@
 using System;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
     public readonly struct ContinuationLink : IEquatable<ContinuationLink>
     {
-        public ContinuationLink(RequestId parentRequestId, int continuationOrdinal, SemanticFingerprint fingerprint)
+        public ContinuationLink(OperationId parentOperationId, int continuationOrdinal, Digest semanticDigest)
         {
-            if (parentRequestId.IsDefault)
+            if (parentOperationId.IsDefault)
             {
-                throw new ArgumentException("ContinuationLink requires a non-default parent RequestId.", nameof(parentRequestId));
+                throw new ArgumentException("ContinuationLink requires a non-default parent OperationId.", nameof(parentOperationId));
             }
 
             if (continuationOrdinal < 0)
@@ -18,35 +16,35 @@ namespace UnityKits.SignalRouter
                 throw new ArgumentOutOfRangeException(nameof(continuationOrdinal), "Continuation ordinal must not be negative.");
             }
 
-            if (fingerprint.IsDefault)
+            if (semanticDigest.IsDefault)
             {
-                throw new ArgumentException("ContinuationLink requires a non-default fingerprint.", nameof(fingerprint));
+                throw new ArgumentException("ContinuationLink requires a non-default semantic digest.", nameof(semanticDigest));
             }
 
-            ParentRequestId = parentRequestId;
+            ParentOperationId = parentOperationId;
             ContinuationOrdinal = continuationOrdinal;
-            Fingerprint = fingerprint;
+            SemanticDigest = semanticDigest;
         }
 
-        public RequestId ParentRequestId { get; }
+        public OperationId ParentOperationId { get; }
 
         public int ContinuationOrdinal { get; }
 
-        public SemanticFingerprint Fingerprint { get; }
+        public Digest SemanticDigest { get; }
 
-        public bool IsDefault => ParentRequestId.IsDefault;
+        public bool IsDefault => ParentOperationId.IsDefault;
 
-        public bool Equals(ContinuationLink other) => ParentRequestId.Equals(other.ParentRequestId) && ContinuationOrdinal == other.ContinuationOrdinal && Fingerprint.Equals(other.Fingerprint);
+        public bool Equals(ContinuationLink other) => ParentOperationId.Equals(other.ParentOperationId) && ContinuationOrdinal == other.ContinuationOrdinal && SemanticDigest.Equals(other.SemanticDigest);
 
         public override bool Equals(object? obj) => obj is ContinuationLink other && Equals(other);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes(ParentRequestId.GetHashCode(), ContinuationOrdinal);
-            return ContractGrammar.CombineHashes(hash, Fingerprint.GetHashCode());
+            var hash = ContractGrammar.CombineHashes(ParentOperationId.GetHashCode(), ContinuationOrdinal);
+            return ContractGrammar.CombineHashes(hash, SemanticDigest.GetHashCode());
         }
 
-        public override string ToString() => IsDefault ? "(default)" : $"{ParentRequestId}#{ContinuationOrdinal}";
+        public override string ToString() => IsDefault ? "(default)" : $"{ParentOperationId}#{ContinuationOrdinal}";
 
         public static bool operator ==(ContinuationLink left, ContinuationLink right) => left.Equals(right);
 

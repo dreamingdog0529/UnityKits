@@ -7,25 +7,23 @@ namespace UnityKits.SignalRouter.Adapters.Tests;
 
 internal static class SdkTestData
 {
-    internal static RuntimeIncarnationId Incarnation { get; } = new("incarnation-1");
+    internal const string InstanceId = "instance-1";
 
-    internal static RequestId Request(string id) => new(id);
+    internal const string Applied = "Applied";
 
-    internal static NodeRef Node(ulong value) => new(Incarnation, value);
+    internal const string FrameCommitted = "FrameCommitted";
 
-    internal static CapabilityRef Capability { get; } = new(new CapabilityId("Invoke"), new ContractVersion(1, 0));
+    internal static OperationId Operation(string id) => new(id);
 
-    internal static CompletionProfileRef Applied { get; } = new(new CompletionProfileId("Applied"), new ContractVersion(1, 0));
+    internal static NodeId Node(string id) => new(id);
 
-    internal static CompletionProfileRef FrameCommitted { get; } = new(new CompletionProfileId("FrameCommitted"), new ContractVersion(1, 0));
+    internal static CapabilityId Capability { get; } = new("Invoke");
 
-    internal static CapabilityInvocation Invocation { get; } = new(Capability, TargetReference.ForKey(new AuthorKey("save")), new ArgumentDigest("args-1"));
+    internal static CapabilityInvocation Invocation { get; } = new(Capability, TargetReference.ForKey("save"), Digest.Sha256(new byte[] { 1, 2, 3 }));
 
-    internal static IdentityEnvelope Envelope { get; } = new(new Principal(Principal.WellKnownKinds.AgentSession, "agent-1"), IngressPath.InProcessApi, Provenance.Automation, Causality.Root());
+    internal static InvocationContext Context { get; } = new(new Principal(Principal.WellKnownKinds.AgentSession, "agent-1"), InvocationContext.DefaultOrigin, Provenance.Automation, Causality.Root());
 
-    internal static SideEffectPermitToken Permit(string request = "r1", ulong nonce = 1) => new(Request(request), Incarnation, nonce);
-
-    internal static CompletionEvidence Completion { get; } = new(Applied, CompletionEvidenceKind.Applied, default);
+    internal static CompletionEvidence Completion { get; } = new(Applied, CompletionEvidenceKind.Applied);
 }
 
 internal static class AssertEx

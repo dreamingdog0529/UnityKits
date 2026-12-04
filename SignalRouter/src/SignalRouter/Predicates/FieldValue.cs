@@ -58,6 +58,14 @@ namespace UnityKits.SignalRouter.Predicates
             return new FieldValue(FieldValueKind.Float, null, 0, false, value);
         }
 
+        public static FieldValue FromString(string value) => Of(value);
+
+        public static FieldValue FromInt64(long value) => Of(value);
+
+        public static FieldValue FromBoolean(bool value) => Of(value);
+
+        public static FieldValue FromDouble(double value) => Of(value);
+
         public string AsString => Kind == FieldValueKind.String ? _stringValue! : throw new InvalidOperationException("Not a string value.");
 
         public long AsInteger => Kind == FieldValueKind.Integer ? _integerValue : throw new InvalidOperationException("Not an integer value.");

@@ -1,31 +1,44 @@
 using System;
-using System.Diagnostics.CodeAnalysis;
-using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Adapters;
 
-namespace UnityKits.SignalRouter.Adapter.Unity
+namespace UnityKits.SignalRouter.Unity
 {
     public sealed class UnityAdvanceHost : IAdvanceHost
     {
-        private const int TurnsPerPhase = 64;
+        public const int DefaultMaxTurnsPerPhase = 64;
+        private const int DefaultMaxAdvanceMilliseconds = 4;
+        public static readonly TimeSpan DefaultMaxAdvanceDuration = TimeSpan.FromMilliseconds(DefaultMaxAdvanceMilliseconds);
 
         private readonly IMonotonicClock _clock;
         private readonly IUnityEffectFrameHooks _hooks;
-        private readonly int _pumpDeadlineMilliseconds;
+        private readonly int _maxTurnsPerPhase;
+        private readonly TimeSpan _maxAdvanceDuration;
         private IAdvanceable _kernel;
         private long _logicalNow;
         private bool _frameOpen;
 
-        public UnityAdvanceHost(IMonotonicClock clock, IUnityEffectFrameHooks hooks = null, int pumpDeadlineMilliseconds = 4)
+        public UnityAdvanceHost(IMonotonicClock clock, IUnityEffectFrameHooks hooks = null, TimeSpan? maxAdvanceDuration = null, int maxTurnsPerPhase = DefaultMaxTurnsPerPhase)
         {
-            this._clock = clock ?? throw new ArgumentNullException(nameof(clock));
-            this._hooks = hooks;
-            if (pumpDeadlineMilliseconds < 1)
+            _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+            _hooks = hooks;
+            var duration = maxAdvanceDuration ?? DefaultMaxAdvanceDuration;
+            if (duration <= TimeSpan.Zero)
             {
-                throw new ArgumentOutOfRangeException(nameof(pumpDeadlineMilliseconds), "The pump deadline is at least one millisecond.");
+                throw new ArgumentOutOfRangeException(nameof(maxAdvanceDuration), "The advance duration budget must be positive.");
             }
 
-            this._pumpDeadlineMilliseconds = pumpDeadlineMilliseconds;
+            if (maxTurnsPerPhase < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(maxTurnsPerPhase), "MaxTurnsPerPhase must be at least one.");
+            }
+
+            _maxAdvanceDuration = duration;
+            _maxTurnsPerPhase = maxTurnsPerPhase;
         }
+
+        public TimeSpan MaxAdvanceDuration => _maxAdvanceDuration;
+
+        public int MaxTurnsPerPhase => _maxTurnsPerPhase;
 
         public LogicalTime LogicalNow => new LogicalTime(_logicalNow);
 
@@ -33,8 +46,7 @@ namespace UnityKits.SignalRouter.Adapter.Unity
 
         public bool FrameOpen => _frameOpen;
 
-        [SuppressMessage("Naming", "CA1725", Justification = "引数名は具象クラスの公開 API の一部（名前付き引数と ArgumentNullException.ParamName）であり、互換を保つためインターフェース側の名前には合わせない。")]
-        public void Attach(IAdvanceable pumpable) => _kernel = pumpable ?? throw new ArgumentNullException(nameof(pumpable));
+        public void Attach(IAdvanceable advanceable) => _kernel = advanceable ?? throw new ArgumentNullException(nameof(advanceable));
 
         public void Detach() => _kernel = null;
 
@@ -75,9 +87,9 @@ namespace UnityKits.SignalRouter.Adapter.Unity
 
         private void AdvancePhase(FramePhase phase)
         {
-            var pumpable = _kernel ?? throw new InvalidOperationException("The pump host is not attached.");
-            var deadline = _clock.Now + UnityMonotonicClock.MillisecondsToTicks(_pumpDeadlineMilliseconds);
-            var report = pumpable.Advance(new AdvanceBudget(TurnsPerPhase, deadline, new LogicalTime(_logicalNow), phase));
+            var advanceable = _kernel ?? throw new InvalidOperationException("The advance host is not attached.");
+            var deadline = _clock.Now + UnityMonotonicClock.TimeSpanToTicks(_maxAdvanceDuration);
+            var report = advanceable.Advance(new AdvanceBudget(_maxTurnsPerPhase, deadline, new LogicalTime(_logicalNow), phase));
             LastFrameHadWork |= report.WorkRemaining || report.AwaitingAdapterCompletion;
 
             if (_hooks != null)

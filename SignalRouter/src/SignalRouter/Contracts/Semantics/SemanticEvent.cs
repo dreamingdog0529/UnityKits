@@ -1,38 +1,36 @@
 using System;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
     public enum EventCausationKind
     {
         None,
-        Request,
+        Operation,
         External,
     }
 
     public readonly struct EventCausation : IEquatable<EventCausation>
     {
-        private readonly RequestId _request;
+        private readonly OperationId _operation;
         private readonly string? _externalHint;
 
-        private EventCausation(EventCausationKind kind, RequestId request, string? externalHint)
+        private EventCausation(EventCausationKind kind, OperationId operation, string? externalHint)
         {
             Kind = kind;
-            this._request = request;
-            this._externalHint = externalHint;
+            _operation = operation;
+            _externalHint = externalHint;
         }
 
         public static EventCausation None => new EventCausation(EventCausationKind.None, default, null);
 
-        public static EventCausation OfRequest(RequestId request)
+        public static EventCausation OfOperation(OperationId operation)
         {
-            if (request.IsDefault)
+            if (operation.IsDefault)
             {
-                throw new ArgumentException("Causation requires a non-default RequestId.", nameof(request));
+                throw new ArgumentException("Causation requires a non-default OperationId.", nameof(operation));
             }
 
-            return new EventCausation(EventCausationKind.Request, request, null);
+            return new EventCausation(EventCausationKind.Operation, operation, null);
         }
 
         public static EventCausation OfExternal(string hint)
@@ -42,17 +40,17 @@ namespace UnityKits.SignalRouter
 
         public EventCausationKind Kind { get; }
 
-        public RequestId Request => Kind == EventCausationKind.Request ? _request : throw new InvalidOperationException("Only request causation carries a RequestId.");
+        public OperationId Operation => Kind == EventCausationKind.Operation ? _operation : throw new InvalidOperationException("Only operation causation carries an OperationId.");
 
         public string ExternalHint => Kind == EventCausationKind.External ? _externalHint! : throw new InvalidOperationException("Only external causation carries a hint.");
 
-        public bool Equals(EventCausation other) => Kind == other.Kind && _request.Equals(other._request) && string.Equals(_externalHint, other._externalHint, StringComparison.Ordinal);
+        public bool Equals(EventCausation other) => Kind == other.Kind && _operation.Equals(other._operation) && string.Equals(_externalHint, other._externalHint, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is EventCausation other && Equals(other);
 
         public override int GetHashCode()
         {
-            var hash = ContractGrammar.CombineHashes((int)Kind, _request.GetHashCode());
+            var hash = ContractGrammar.CombineHashes((int)Kind, _operation.GetHashCode());
             return ContractGrammar.CombineHashes(hash, _externalHint == null ? 0 : StringComparer.Ordinal.GetHashCode(_externalHint));
         }
 
@@ -60,8 +58,8 @@ namespace UnityKits.SignalRouter
         {
             switch (Kind)
             {
-                case EventCausationKind.Request:
-                    return $"request:{_request}";
+                case EventCausationKind.Operation:
+                    return $"operation:{_operation}";
                 case EventCausationKind.External:
                     return $"external:{_externalHint}";
                 default:
@@ -80,14 +78,14 @@ namespace UnityKits.SignalRouter
 
         public EventKind(string value)
         {
-            this._value = ContractGrammar.ValidateCode(value, nameof(value));
+            _value = ContractGrammar.ValidateCode(value, nameof(value));
         }
 
         // 予約された種別は一度だけ検証してキャッシュする。新しいインスタンスを作るプロパティにすると、アクセスのたびにコード文法の走査をやり直すため
         private static readonly EventKind _admittedKind = new EventKind("Admitted");
         private static readonly EventKind _stateTransitionKind = new EventKind("StateTransition");
-        private static readonly EventKind _effectPermittedKind = new EventKind("EffectPermitted");
-        private static readonly EventKind _effectFenceReachedKind = new EventKind("EffectFenceReached");
+        private static readonly EventKind _sideEffectDispatchedKind = new EventKind("SideEffectDispatched");
+        private static readonly EventKind _sideEffectFenceReachedKind = new EventKind("SideEffectFenceReached");
         private static readonly EventKind _terminalCommittedKind = new EventKind("TerminalCommitted");
         private static readonly EventKind _sourcePublicationAdoptedKind = new EventKind("SourcePublicationAdopted");
         private static readonly EventKind _predicateArmedKind = new EventKind("PredicateArmed");
@@ -95,16 +93,16 @@ namespace UnityKits.SignalRouter
         private static readonly EventKind _assertionEvaluatedKind = new EventKind("AssertionEvaluated");
         private static readonly EventKind _humanIntentBlockedKind = new EventKind("HumanIntentBlocked");
         private static readonly EventKind _contaminationObservedKind = new EventKind("ContaminationObserved");
-        private static readonly EventKind _incarnationLifecycleKind = new EventKind("IncarnationLifecycle");
+        private static readonly EventKind _instanceLifecycleKind = new EventKind("InstanceLifecycle");
         private static readonly EventKind _traceGapKind = new EventKind("TraceGap");
 
         public static EventKind Admitted => _admittedKind;
 
         public static EventKind StateTransition => _stateTransitionKind;
 
-        public static EventKind EffectPermitted => _effectPermittedKind;
+        public static EventKind SideEffectDispatched => _sideEffectDispatchedKind;
 
-        public static EventKind EffectFenceReached => _effectFenceReachedKind;
+        public static EventKind SideEffectFenceReached => _sideEffectFenceReachedKind;
 
         public static EventKind TerminalCommitted => _terminalCommittedKind;
 
@@ -120,7 +118,7 @@ namespace UnityKits.SignalRouter
 
         public static EventKind ContaminationObserved => _contaminationObservedKind;
 
-        public static EventKind IncarnationLifecycle => _incarnationLifecycleKind;
+        public static EventKind InstanceLifecycle => _instanceLifecycleKind;
 
         public static EventKind TraceGap => _traceGapKind;
 
@@ -143,22 +141,14 @@ namespace UnityKits.SignalRouter
 
     public sealed class SemanticEvent
     {
-        public SemanticEvent(EventKind kind, RuntimeIncarnationId incarnation, EventCausation causation, RequestId? request = null, OperationId? operation = null, LogicalOrder? order = null, SourceRevision? revision = null, string? detailCode = null)
+        public SemanticEvent(EventKind kind, string instanceId, EventCausation causation, OperationId? operation = null, long? logicalOrder = null, long? revision = null, string? detailCode = null)
         {
             if (kind.IsDefault)
             {
                 throw new ArgumentException("Event requires a non-default kind.", nameof(kind));
             }
 
-            if (incarnation.IsDefault)
-            {
-                throw new ArgumentException("Event requires a non-default incarnation.", nameof(incarnation));
-            }
-
-            if (request.HasValue && request.Value.IsDefault)
-            {
-                throw new ArgumentException("A present RequestId must be non-default.", nameof(request));
-            }
+            InstanceId = ContractGrammar.ValidateIdentifier(instanceId, nameof(instanceId));
 
             if (operation.HasValue && operation.Value.IsDefault)
             {
@@ -171,28 +161,24 @@ namespace UnityKits.SignalRouter
             }
 
             Kind = kind;
-            Incarnation = incarnation;
             Causation = causation;
-            Request = request;
             Operation = operation;
-            Order = order;
+            LogicalOrder = logicalOrder;
             Revision = revision;
             DetailCode = detailCode;
         }
 
         public EventKind Kind { get; }
 
-        public RuntimeIncarnationId Incarnation { get; }
+        public string InstanceId { get; }
 
         public EventCausation Causation { get; }
 
-        public RequestId? Request { get; }
-
         public OperationId? Operation { get; }
 
-        public LogicalOrder? Order { get; }
+        public long? LogicalOrder { get; }
 
-        public SourceRevision? Revision { get; }
+        public long? Revision { get; }
 
         public string? DetailCode { get; }
 

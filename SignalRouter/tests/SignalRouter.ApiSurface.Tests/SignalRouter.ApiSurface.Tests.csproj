@@ -20,5 +20,6 @@
     -->
     <ProjectReference Include="../../src/SignalRouter/SignalRouter.csproj" />
     <ProjectReference Include="../../src/SignalRouter.Sessions/SignalRouter.Sessions.csproj" />
+    <ProjectReference Include="../../src/SignalRouter.Http/SignalRouter.Http.csproj" />
   </ItemGroup>
 </Project>

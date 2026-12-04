@@ -1,10 +1,4 @@
 using System;
-using UnityKits.SignalRouter;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions.Comparison;
-using UnityKits.SignalRouter.Sessions.Recording;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Sessions
 {
@@ -17,7 +11,7 @@ namespace UnityKits.SignalRouter.Sessions
 
     public sealed class TimelineRecord
     {
-        private TimelineRecord(string kind, OperationId operation, RecordedPredicateRef predicate, SourceRevision revision, long droppedCount)
+        private TimelineRecord(string kind, OperationId operation, RecordedPredicateDescriptor predicate, long revision, long droppedCount)
         {
             Kind = kind;
             Operation = operation;
@@ -30,13 +24,13 @@ namespace UnityKits.SignalRouter.Sessions
 
         public OperationId Operation { get; }
 
-        public RecordedPredicateRef Predicate { get; }
+        public RecordedPredicateDescriptor Predicate { get; }
 
-        public SourceRevision Revision { get; }
+        public long Revision { get; }
 
         public long DroppedCount { get; }
 
-        public static TimelineRecord WaitPoll(OperationId operation, RecordedPredicateRef predicate, SourceRevision revision)
+        public static TimelineRecord WaitPoll(OperationId operation, RecordedPredicateDescriptor predicate, long revision)
         {
             if (operation.IsDefault)
             {
@@ -45,7 +39,7 @@ namespace UnityKits.SignalRouter.Sessions
 
             if (predicate.IsDefault)
             {
-                throw new ArgumentException("A wait poll requires a non-default predicate reference.", nameof(predicate));
+                throw new ArgumentException("A wait poll requires a non-default predicate descriptor.", nameof(predicate));
             }
 
             return new TimelineRecord(TimelineRecordKinds.WaitPoll, operation, predicate, revision, droppedCount: 0);
@@ -58,7 +52,7 @@ namespace UnityKits.SignalRouter.Sessions
                 throw new ArgumentOutOfRangeException(nameof(droppedCount), "A gap marks at least one dropped event.");
             }
 
-            return new TimelineRecord(TimelineRecordKinds.Gap, default, default, default, droppedCount);
+            return new TimelineRecord(TimelineRecordKinds.Gap, default, default, 0, droppedCount);
         }
     }
 }

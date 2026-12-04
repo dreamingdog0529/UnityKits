@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
@@ -10,14 +9,14 @@ namespace UnityKits.SignalRouter
         private readonly string? _name;
         private readonly FieldValue _value;
         private readonly SecretReference _secret;
-        private readonly ArgumentDigest _secretDigest;
+        private readonly Digest _secretDigest;
 
-        private RecordedArgument(string name, FieldValue value, SecretReference secret, ArgumentDigest secretDigest)
+        private RecordedArgument(string name, FieldValue value, SecretReference secret, Digest secretDigest)
         {
-            this._name = name;
-            this._value = value;
-            this._secret = secret;
-            this._secretDigest = secretDigest;
+            _name = name;
+            _value = value;
+            _secret = secret;
+            _secretDigest = secretDigest;
         }
 
         public static RecordedArgument OfValue(string name, FieldValue value)
@@ -31,7 +30,7 @@ namespace UnityKits.SignalRouter
             return new RecordedArgument(name, value, default, default);
         }
 
-        public static RecordedArgument OfSecret(string name, SecretReference reference, ArgumentDigest valueDigest)
+        public static RecordedArgument OfSecret(string name, SecretReference reference, Digest valueDigest)
         {
             ContractGrammar.ValidateIdentifier(name, nameof(name));
             if (reference.IsDefault)
@@ -57,7 +56,7 @@ namespace UnityKits.SignalRouter
 
         public SecretReference Secret => IsSecret ? _secret : throw new InvalidOperationException("Only a secret argument carries a reference.");
 
-        public ArgumentDigest SecretValueDigest => IsSecret ? _secretDigest : throw new InvalidOperationException("Only a secret argument carries a value digest.");
+        public Digest SecretValueDigest => IsSecret ? _secretDigest : throw new InvalidOperationException("Only a secret argument carries a value digest.");
 
         public bool Equals(RecordedArgument other) => string.Equals(_name, other._name, StringComparison.Ordinal) && _value.Equals(other._value) && _secret.Equals(other._secret) && _secretDigest.Equals(other._secretDigest);
 

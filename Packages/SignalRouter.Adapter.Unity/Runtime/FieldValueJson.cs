@@ -3,9 +3,9 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
-using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Predicates;
 
-namespace UnityKits.SignalRouter.Adapter.Unity
+namespace UnityKits.SignalRouter.Unity
 {
     public static class FieldValueJson
     {

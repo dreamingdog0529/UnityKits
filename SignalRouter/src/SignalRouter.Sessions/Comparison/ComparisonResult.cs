@@ -1,29 +1,43 @@
 using System;
-using UnityKits.SignalRouter;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Recording;
-using UnityKits.SignalRouter.Sessions.Replay;
 
 namespace UnityKits.SignalRouter.Sessions.Comparison
 {
+    public enum ComparisonOutcomeKind
+    {
+        Equal,
+        Diverged,
+        Incomparable,
+    }
+
     public sealed class ComparisonResult
     {
-        private ComparisonResult(ReplayComparisonOutcome outcome, SemanticDiff? diff)
+        private ComparisonResult(ComparisonOutcomeKind kind, SemanticDiff? diff, OutcomeReason? incomparableReason)
         {
-            Outcome = outcome;
+            Kind = kind;
             Diff = diff;
+            IncomparableReason = incomparableReason;
         }
 
-        public ReplayComparisonOutcome Outcome { get; }
+        public ComparisonOutcomeKind Kind { get; }
+
+        public bool IsEqual => Kind == ComparisonOutcomeKind.Equal;
 
         public SemanticDiff? Diff { get; }
 
-        public static ComparisonResult Equal { get; } = new ComparisonResult(ReplayComparisonOutcome.Equal, null);
+        public OutcomeReason? IncomparableReason { get; }
 
-        public static ComparisonResult Diverged(SemanticDiff diff) => new ComparisonResult(ReplayComparisonOutcome.Diverged, diff ?? throw new ArgumentNullException(nameof(diff)));
+        public static ComparisonResult Equal { get; } = new ComparisonResult(ComparisonOutcomeKind.Equal, null, null);
 
-        public static ComparisonResult Incomparable(OutcomeReason reason) => new ComparisonResult(ReplayComparisonOutcome.Incomparable(reason), null);
+        public static ComparisonResult Diverged(SemanticDiff diff) => new ComparisonResult(ComparisonOutcomeKind.Diverged, diff ?? throw new ArgumentNullException(nameof(diff)), null);
+
+        public static ComparisonResult Incomparable(OutcomeReason reason)
+        {
+            if (reason.IsDefault)
+            {
+                throw new ArgumentException("An incomparable comparison outcome requires a reason.", nameof(reason));
+            }
+
+            return new ComparisonResult(ComparisonOutcomeKind.Incomparable, null, reason);
+        }
     }
 }

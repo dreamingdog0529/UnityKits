@@ -1,6 +1,4 @@
 using System;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
@@ -8,11 +6,11 @@ namespace UnityKits.SignalRouter
     {
         private readonly byte[] _payload;
 
-        public CanonicalStateResult(ContentId id, byte[] canonicalPayload)
+        public CanonicalStateResult(Digest contentDigest, byte[] canonicalPayload)
         {
-            if (id.IsDefault)
+            if (contentDigest.IsDefault)
             {
-                throw new ArgumentException("A canonical-state result requires a non-default ContentId.", nameof(id));
+                throw new ArgumentException("A canonical-state result requires a non-default content digest.", nameof(contentDigest));
             }
 
             if (canonicalPayload == null)
@@ -25,12 +23,12 @@ namespace UnityKits.SignalRouter
                 throw new ArgumentException("A canonical payload is never empty.", nameof(canonicalPayload));
             }
 
-            Id = id;
+            ContentDigest = contentDigest;
             _payload = new byte[canonicalPayload.Length];
             Array.Copy(canonicalPayload, _payload, canonicalPayload.Length);
         }
 
-        public ContentId Id { get; }
+        public Digest ContentDigest { get; }
 
         public int Length => _payload.Length;
 
@@ -44,6 +42,6 @@ namespace UnityKits.SignalRouter
 
     public interface IDeterministicStateCodec
     {
-        CanonicalStateResult Encode(ObservationMaterialization materialization);
+        CanonicalStateResult Encode(ObservationSnapshot snapshot);
     }
 }

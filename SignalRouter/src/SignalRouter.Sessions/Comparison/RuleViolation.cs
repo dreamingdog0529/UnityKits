@@ -23,7 +23,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
 
     public sealed class RuleViolation : IEquatable<RuleViolation>
     {
-        public RuleViolation(ShapeRule rule, string description, RequestId? request = null, OperationId? operation = null)
+        public RuleViolation(ShapeRule rule, string description, OperationId? request = null, OperationId? operation = null)
         {
             Rule = rule;
             Description = ContractGrammar.ValidateIdentifier(description, nameof(description));
@@ -35,7 +35,7 @@ namespace UnityKits.SignalRouter.Sessions.Comparison
 
         public string Description { get; }
 
-        public RequestId? Request { get; }
+        public OperationId? Request { get; }
 
         public OperationId? Operation { get; }
 

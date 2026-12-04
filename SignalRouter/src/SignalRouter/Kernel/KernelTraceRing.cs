@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
@@ -11,14 +9,13 @@ namespace UnityKits.SignalRouter
     {
         private readonly struct TraceEntry
         {
-            internal TraceEntry(EventKind kind, RuntimeIncarnationId incarnation, EventCausation causation, RequestId? request, OperationId? operation, LogicalOrder? order, SourceRevision? revision, string? detailCode, int gapDroppedCount, int estimatedBytes)
+            internal TraceEntry(EventKind kind, string instanceId, EventCausation causation, OperationId? operation, long? logicalOrder, long? revision, string? detailCode, int gapDroppedCount, int estimatedBytes)
             {
                 Kind = kind;
-                Incarnation = incarnation;
+                InstanceId = instanceId;
                 Causation = causation;
-                Request = request;
                 Operation = operation;
-                Order = order;
+                LogicalOrder = logicalOrder;
                 Revision = revision;
                 DetailCode = detailCode;
                 GapDroppedCount = gapDroppedCount;
@@ -27,17 +24,15 @@ namespace UnityKits.SignalRouter
 
             internal EventKind Kind { get; }
 
-            internal RuntimeIncarnationId Incarnation { get; }
+            internal string InstanceId { get; }
 
             internal EventCausation Causation { get; }
 
-            internal RequestId? Request { get; }
-
             internal OperationId? Operation { get; }
 
-            internal LogicalOrder? Order { get; }
+            internal long? LogicalOrder { get; }
 
-            internal SourceRevision? Revision { get; }
+            internal long? Revision { get; }
 
             internal string? DetailCode { get; }
 
@@ -46,14 +41,14 @@ namespace UnityKits.SignalRouter
             internal int EstimatedBytes { get; }
         }
 
-        private const int GapReservedBytes = 96;
+        private const int GapReservedBytes = 128;
 
         private static readonly EventKind _traceGapKind = EventKind.TraceGap;
 
         private readonly object _gate = new object();
-        private readonly TraceEntry[] _slots;
         private readonly int _capacity;
         private readonly int _byteCapacity;
+        private readonly TraceEntry[] _slots;
         private int _head;
         private int _count;
         private int _approximateBytes;
@@ -63,16 +58,16 @@ namespace UnityKits.SignalRouter
         {
             if (capacity < 2)
             {
-                throw new ArgumentOutOfRangeException(nameof(capacity), "The ring holds at least an event and a gap marker.");
+                throw new ArgumentOutOfRangeException(nameof(capacity), "A trace ring requires room for at least a gap marker and one event.");
             }
 
-            if (byteCapacity < 1)
+            if (byteCapacity < GapReservedBytes * 2)
             {
-                throw new ArgumentOutOfRangeException(nameof(byteCapacity));
+                throw new ArgumentOutOfRangeException(nameof(byteCapacity), "Byte capacity must leave room for a gap marker and an event.");
             }
 
-            this._capacity = capacity;
-            this._byteCapacity = byteCapacity;
+            _capacity = capacity;
+            _byteCapacity = byteCapacity;
             _slots = new TraceEntry[capacity];
         }
 
@@ -94,27 +89,24 @@ namespace UnityKits.SignalRouter
                 throw new ArgumentNullException(nameof(semanticEvent));
             }
 
-            Emit(semanticEvent.Kind, semanticEvent.Incarnation, semanticEvent.Causation, semanticEvent.Request, semanticEvent.Operation, semanticEvent.Order, semanticEvent.Revision, semanticEvent.DetailCode);
+            Emit(semanticEvent.Kind, semanticEvent.InstanceId, semanticEvent.Causation, semanticEvent.Operation, semanticEvent.LogicalOrder, semanticEvent.Revision, semanticEvent.DetailCode);
         }
 
-        internal void Emit(EventKind kind, RuntimeIncarnationId incarnation, EventCausation causation, RequestId? request = null, OperationId? operation = null, LogicalOrder? order = null, SourceRevision? revision = null, string? detailCode = null)
+        internal void Emit(EventKind kind, string instanceId, EventCausation causation, OperationId? operation = null, long? logicalOrder = null, long? revision = null, string? detailCode = null)
         {
             if (kind.IsDefault)
             {
                 throw new ArgumentException("Event requires a non-default kind.", nameof(kind));
             }
 
-            if (incarnation.IsDefault)
-            {
-                throw new ArgumentException("Event requires a non-default incarnation.", nameof(incarnation));
-            }
+            ContractGrammar.ValidateIdentifier(instanceId, nameof(instanceId));
 
             if (detailCode != null)
             {
                 ContractGrammar.ValidateCode(detailCode, nameof(detailCode));
             }
 
-            var estimated = EstimateBytes(kind, incarnation, detailCode?.Length ?? 0);
+            var estimated = EstimateBytes(kind, instanceId, detailCode?.Length ?? 0);
             lock (_gate)
             {
                 var virtualCount = _count + 1;
@@ -147,7 +139,7 @@ namespace UnityKits.SignalRouter
                 if (droppedNow > 0)
                 {
                     _totalDropped += droppedNow;
-                    var gap = new TraceEntry(EventKind.TraceGap, incarnation, EventCausation.None, request: null, operation: null, order: null, revision: null, detailCode: null, gapDroppedCount: droppedNow, EstimateBytes(EventKind.TraceGap, incarnation, GapDetailLength(droppedNow)));
+                    var gap = new TraceEntry(EventKind.TraceGap, instanceId, EventCausation.None, operation: null, logicalOrder: null, revision: null, detailCode: null, gapDroppedCount: droppedNow, EstimateBytes(EventKind.TraceGap, instanceId, GapDetailLength(droppedNow)));
 
                     _head = (_head - 1 + _capacity) % _capacity;
                     _slots[_head] = gap;
@@ -155,7 +147,7 @@ namespace UnityKits.SignalRouter
                     _approximateBytes += gap.EstimatedBytes;
                 }
 
-                _slots[(_head + _count) % _capacity] = new TraceEntry(kind, incarnation, causation, request, operation, order, revision, detailCode, gapDroppedCount: 0, estimated);
+                _slots[(_head + _count) % _capacity] = new TraceEntry(kind, instanceId, causation, operation, logicalOrder, revision, detailCode, gapDroppedCount: 0, estimated);
                 _count++;
                 _approximateBytes += estimated;
             }
@@ -169,18 +161,18 @@ namespace UnityKits.SignalRouter
                 for (var i = 0; i < _count; i++)
                 {
                     ref var entry = ref _slots[(_head + i) % _capacity];
-                    events.Add(entry.GapDroppedCount > 0 ? new SemanticEvent(entry.Kind, entry.Incarnation, entry.Causation, detailCode: "Dropped" + entry.GapDroppedCount.ToString(CultureInfo.InvariantCulture)) : new SemanticEvent(entry.Kind, entry.Incarnation, entry.Causation, entry.Request, entry.Operation, entry.Order, entry.Revision, entry.DetailCode));
+                    events.Add(entry.GapDroppedCount > 0 ? new SemanticEvent(entry.Kind, entry.InstanceId, entry.Causation, detailCode: "Dropped" + entry.GapDroppedCount.ToString(CultureInfo.InvariantCulture)) : new SemanticEvent(entry.Kind, entry.InstanceId, entry.Causation, entry.Operation, entry.LogicalOrder, entry.Revision, entry.DetailCode));
                 }
 
                 return ImmutableArray.CreateRange(events);
             }
         }
 
-        private static int EstimateBytes(EventKind kind, RuntimeIncarnationId incarnation, int detailLength)
+        private static int EstimateBytes(EventKind kind, string instanceId, int detailLength)
         {
             var bytes = 64;
             bytes += kind.Value.Length * 2;
-            bytes += incarnation.Value.Length * 2;
+            bytes += instanceId.Length * 2;
             bytes += detailLength * 2;
             return bytes;
         }

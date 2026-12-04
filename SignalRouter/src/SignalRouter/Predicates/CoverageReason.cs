@@ -36,7 +36,7 @@ namespace UnityKits.SignalRouter.Predicates
                 case CoverageReason.UnsupportedContract:
                     return OutcomeReason.UnsupportedContract;
                 default:
-                    return OutcomeReason.Incoverage;
+                    return OutcomeReason.Incomplete;
             }
         }
     }

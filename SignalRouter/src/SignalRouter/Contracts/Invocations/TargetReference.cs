@@ -1,27 +1,25 @@
 using System;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
     public enum TargetReferenceKind
     {
-        NodeRef,
+        NodeId,
 
         AuthorKey,
     }
 
     public readonly struct TargetReference : IEquatable<TargetReference>
     {
-        private readonly NodeRef _node;
-        private readonly AuthorKey _key;
+        private readonly NodeId _node;
+        private readonly string? _key;
         private readonly bool _initialized;
 
-        private TargetReference(TargetReferenceKind kind, NodeRef node, AuthorKey key)
+        private TargetReference(TargetReferenceKind kind, NodeId node, string? key)
         {
             Kind = kind;
-            this._node = node;
-            this._key = key;
+            _node = node;
+            _key = key;
             _initialized = true;
         }
 
@@ -29,38 +27,33 @@ namespace UnityKits.SignalRouter
 
         public bool IsDefault => !_initialized;
 
-        public static TargetReference ForNode(NodeRef node)
+        public static TargetReference ForNode(NodeId node)
         {
             if (node.IsDefault)
             {
-                throw new ArgumentException("Target reference requires a non-default NodeRef.", nameof(node));
+                throw new ArgumentException("Target reference requires a non-default NodeId.", nameof(node));
             }
 
-            return new TargetReference(TargetReferenceKind.NodeRef, node, default);
+            return new TargetReference(TargetReferenceKind.NodeId, node, null);
         }
 
-        public static TargetReference ForKey(AuthorKey key)
+        public static TargetReference ForKey(string key)
         {
-            if (key.IsDefault)
-            {
-                throw new ArgumentException("Target reference requires a non-default AuthorKey.", nameof(key));
-            }
-
-            return new TargetReference(TargetReferenceKind.AuthorKey, default, key);
+            return new TargetReference(TargetReferenceKind.AuthorKey, default, ContractGrammar.ValidateIdentifier(key, nameof(key)));
         }
 
-        public NodeRef Node => _initialized && Kind == TargetReferenceKind.NodeRef ? _node : throw new InvalidOperationException("This target reference does not carry a NodeRef.");
+        public NodeId Node => _initialized && Kind == TargetReferenceKind.NodeId ? _node : throw new InvalidOperationException("This target reference does not carry a NodeId.");
 
-        public AuthorKey Key => _initialized && Kind == TargetReferenceKind.AuthorKey ? _key : throw new InvalidOperationException("This target reference does not carry an AuthorKey.");
+        public string Key => _initialized && Kind == TargetReferenceKind.AuthorKey ? _key! : throw new InvalidOperationException("This target reference does not carry an author key.");
 
-        public bool Equals(TargetReference other) => _initialized == other._initialized && Kind == other.Kind && _node.Equals(other._node) && _key.Equals(other._key);
+        public bool Equals(TargetReference other) => _initialized == other._initialized && Kind == other.Kind && _node.Equals(other._node) && string.Equals(_key, other._key, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is TargetReference other && Equals(other);
 
         public override int GetHashCode()
         {
             var hash = ContractGrammar.CombineHashes((int)Kind, _node.GetHashCode());
-            return ContractGrammar.CombineHashes(hash, _key.GetHashCode());
+            return ContractGrammar.CombineHashes(hash, _key == null ? 0 : StringComparer.Ordinal.GetHashCode(_key));
         }
 
         public override string ToString()
@@ -70,7 +63,7 @@ namespace UnityKits.SignalRouter
                 return "(default)";
             }
 
-            return Kind == TargetReferenceKind.NodeRef ? $"node:{_node}" : $"key:{_key}";
+            return Kind == TargetReferenceKind.NodeId ? $"node:{_node}" : $"key:{_key}";
         }
 
         public static bool operator ==(TargetReference left, TargetReference right) => left.Equals(right);

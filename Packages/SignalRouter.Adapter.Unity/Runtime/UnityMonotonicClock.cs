@@ -1,7 +1,8 @@
+using System;
 using System.Diagnostics;
-using UnityKits.SignalRouter.AdapterSdk;
+using UnityKits.SignalRouter.Adapters;
 
-namespace UnityKits.SignalRouter.Adapter.Unity
+namespace UnityKits.SignalRouter.Unity
 {
     public sealed class UnityMonotonicClock : IMonotonicClock
     {
@@ -10,6 +11,11 @@ namespace UnityKits.SignalRouter.Adapter.Unity
         public static long MillisecondsToTicks(int milliseconds)
         {
             return (long)(Stopwatch.Frequency * (milliseconds / 1000.0));
+        }
+
+        public static long TimeSpanToTicks(TimeSpan duration)
+        {
+            return (long)(Stopwatch.Frequency * duration.TotalSeconds);
         }
     }
 }

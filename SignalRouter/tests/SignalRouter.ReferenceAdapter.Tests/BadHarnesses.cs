@@ -1,7 +1,6 @@
 using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
 using UnityKits.SignalRouter.Sessions.Comparison;
 using UnityKits.SignalRouter.Sessions.Replay;
 using UnityKits.SignalRouter.Tck;
@@ -11,27 +10,27 @@ namespace UnityKits.SignalRouter.ReferenceAdapter.Tests;
 // わざと適合していない世界は、義務をちょうど1つだけ破る形にする。参照アダプターの合格を信じる前に、このスイートがちゃんと失敗できることを証明するため
 internal static class BadHarnesses
 {
-    internal sealed class DuplicatingCompletionExecutor : IExternalSideEffectExecutor
+    internal sealed class DuplicatingCompletionExecutor : ISideEffectExecutor
     {
-        private readonly IExternalSideEffectExecutor _inner;
+        private readonly ISideEffectExecutor _inner;
 
-        internal DuplicatingCompletionExecutor(IExternalSideEffectExecutor inner) => this._inner = inner;
+        internal DuplicatingCompletionExecutor(ISideEffectExecutor inner) => _inner = inner;
 
         public void Attach(ISideEffectCompletionSink sink) => _inner.Attach(new DuplicatingSink(sink));
 
         public void Detach() => _inner.Detach();
 
-        public SideEffectAdoption Execute(SideEffectRequest request) => _inner.Execute(request);
+        public SideEffectResolution Execute(SideEffectRequest request) => _inner.Execute(request);
 
-        public void RequestCancel(SideEffectPermitToken permit) => _inner.RequestCancel(permit);
+        public void RequestCancel(OperationId operationId) => _inner.RequestCancel(operationId);
 
         private sealed class DuplicatingSink : ISideEffectCompletionSink
         {
             private readonly ISideEffectCompletionSink _inner;
 
-            internal DuplicatingSink(ISideEffectCompletionSink inner) => this._inner = inner;
+            internal DuplicatingSink(ISideEffectCompletionSink inner) => _inner = inner;
 
-            public void ReportFenceReached(SideEffectPermitToken permit) => _inner.ReportFenceReached(permit);
+            public void ReportFenceReached(OperationId operationId) => _inner.ReportFenceReached(operationId);
 
             public void ReportCompletion(SideEffectCompletion completion)
             {
@@ -41,68 +40,68 @@ internal static class BadHarnesses
         }
     }
 
-    internal sealed class NeverCompletingExecutor : IExternalSideEffectExecutor
+    internal sealed class NeverCompletingExecutor : ISideEffectExecutor
     {
-        private readonly IExternalSideEffectExecutor _inner;
+        private readonly ISideEffectExecutor _inner;
 
-        internal NeverCompletingExecutor(IExternalSideEffectExecutor inner) => this._inner = inner;
+        internal NeverCompletingExecutor(ISideEffectExecutor inner) => _inner = inner;
 
         public void Attach(ISideEffectCompletionSink sink) => _inner.Attach(DiscardingSink._instance);
 
         public void Detach() => _inner.Detach();
 
-        public SideEffectAdoption Execute(SideEffectRequest request) => _inner.Execute(request);
+        public SideEffectResolution Execute(SideEffectRequest request) => _inner.Execute(request);
 
-        public void RequestCancel(SideEffectPermitToken permit) => _inner.RequestCancel(permit);
+        public void RequestCancel(OperationId operationId) => _inner.RequestCancel(operationId);
 
         private sealed class DiscardingSink : ISideEffectCompletionSink
         {
             internal static readonly DiscardingSink _instance = new();
 
-            public void ReportFenceReached(SideEffectPermitToken permit) { }
+            public void ReportFenceReached(OperationId operationId) { }
 
             public void ReportCompletion(SideEffectCompletion completion) { }
         }
     }
 
-    internal sealed class ThrowingExecutor : IExternalSideEffectExecutor
+    internal sealed class ThrowingExecutor : ISideEffectExecutor
     {
-        private readonly IExternalSideEffectExecutor _inner;
+        private readonly ISideEffectExecutor _inner;
 
-        internal ThrowingExecutor(IExternalSideEffectExecutor inner) => this._inner = inner;
+        internal ThrowingExecutor(ISideEffectExecutor inner) => _inner = inner;
 
         public void Attach(ISideEffectCompletionSink sink) => _inner.Attach(sink);
 
         public void Detach() => _inner.Detach();
 
-        public SideEffectAdoption Execute(SideEffectRequest request) => throw new System.InvalidOperationException("engine call exploded");
+        public SideEffectResolution Execute(SideEffectRequest request) => throw new System.InvalidOperationException("engine call exploded");
 
-        public void RequestCancel(SideEffectPermitToken permit) => _inner.RequestCancel(permit);
+        public void RequestCancel(OperationId operationId) => _inner.RequestCancel(operationId);
     }
 
-    internal sealed class WrongEvidenceExecutor : IExternalSideEffectExecutor
+    internal sealed class WrongEvidenceExecutor : ISideEffectExecutor
     {
-        private readonly IExternalSideEffectExecutor _inner;
+        private readonly ISideEffectExecutor _inner;
 
-        internal WrongEvidenceExecutor(IExternalSideEffectExecutor inner) => this._inner = inner;
+        internal WrongEvidenceExecutor(ISideEffectExecutor inner) => _inner = inner;
 
         public void Attach(ISideEffectCompletionSink sink) => _inner.Attach(new RewritingSink(sink));
 
         public void Detach() => _inner.Detach();
 
-        public SideEffectAdoption Execute(SideEffectRequest request) => _inner.Execute(request);
+        public SideEffectResolution Execute(SideEffectRequest request) => _inner.Execute(request);
 
-        public void RequestCancel(SideEffectPermitToken permit) => _inner.RequestCancel(permit);
+        public void RequestCancel(OperationId operationId) => _inner.RequestCancel(operationId);
 
         private sealed class RewritingSink : ISideEffectCompletionSink
         {
-            private static readonly CompletionProfileRef _unbound = new(new CompletionProfileId("AdapterAcknowledged"), new ContractVersion(1, 0));
+            private const string UnboundProfile = "AdapterAcknowledged";
 
             private readonly ISideEffectCompletionSink _inner;
 
-            internal RewritingSink(ISideEffectCompletionSink inner) => this._inner = inner;
+            internal RewritingSink(ISideEffectCompletionSink inner) => _inner = inner;
 
-            public void ReportFenceReached(SideEffectPermitToken permit) => _inner.ReportFenceReached(permit);
+            public void ReportFenceReached(OperationId operationId) => _inner.ReportFenceReached(operationId);
 
             public void ReportCompletion(SideEffectCompletion completion)
             {
@@ -112,7 +111,7 @@ internal static class BadHarnesses
                     return;
                 }
 
-                _inner.ReportCompletion(new SideEffectCompletion(completion.Permit, SideEffectResolution.Succeeded(new CompletionEvidence(_unbound, CompletionEvidenceKind.AdapterAcknowledged, default)), completion.Continuations));
+                _inner.ReportCompletion(new SideEffectCompletion(completion.OperationId, SideEffectResolution.Succeeded(new CompletionEvidence(UnboundProfile, CompletionEvidenceKind.AdapterAcknowledged)), completion.Continuations));
             }
         }
     }
@@ -121,11 +120,11 @@ internal static class BadHarnesses
     {
         private readonly ITckHarness _inner;
 
-        protected DelegatingHarness(ITckHarness inner) => this._inner = inner;
+        protected DelegatingHarness(ITckHarness inner) => _inner = inner;
 
         protected ITckHarness Inner => _inner;
 
-        public KernelRuntime Runtime => _inner.Runtime;
+        public SignalRouterKernel Kernel => _inner.Kernel;
 
         public AdapterDescriptor Descriptor => _inner.Descriptor;
 
@@ -133,23 +132,23 @@ internal static class BadHarnesses
 
         public Principal HumanPrincipal => _inner.HumanPrincipal;
 
-        public SecurityDomainId AgentDomain => _inner.AgentDomain;
+        public string AgentDomain => _inner.AgentDomain;
 
-        public AuthorKey VisibleTargetKey => _inner.VisibleTargetKey;
+        public string VisibleTargetKey => _inner.VisibleTargetKey;
 
-        public CapabilityRef MutatingCapability => _inner.MutatingCapability;
+        public CapabilityId MutatingCapability => _inner.MutatingCapability;
 
-        public CapabilityRef SlowCapability => _inner.SlowCapability;
+        public CapabilityId SlowCapability => _inner.SlowCapability;
 
-        public StateSourceKey RevisionBoundSource => _inner.RevisionBoundSource;
+        public string RevisionBoundSource => _inner.RevisionBoundSource;
 
-        public RecordedPredicateRef CountAtLeastOne => _inner.CountAtLeastOne;
+        public RecordedPredicateDescriptor CountAtLeastOne => _inner.CountAtLeastOne;
 
-        public RecordedPredicateRef CountAtLeastTwo => _inner.CountAtLeastTwo;
+        public RecordedPredicateDescriptor CountAtLeastTwo => _inner.CountAtLeastTwo;
 
         public LogicalTime LogicalNow => _inner.LogicalNow;
 
-        public virtual void SimulateManagedInput(RequestId request, ISubmissionObserver observer, bool asHuman) => _inner.SimulateManagedInput(request, observer, asHuman);
+        public virtual void SimulateManagedInput(OperationId operationId, ISubmissionObserver observer, bool asHuman) => _inner.SimulateManagedInput(operationId, observer, asHuman);
 
         public virtual void SimulateExternalMutation() => _inner.SimulateExternalMutation();
 
@@ -163,9 +162,9 @@ internal static class BadHarnesses
 
         public byte[] RedactionKey => _inner.RedactionKey;
 
-        public PredicateDefinition DefinitionOf(RecordedPredicateRef predicate) => _inner.DefinitionOf(predicate);
+        public PredicateDefinition DefinitionOf(RecordedPredicateDescriptor predicate) => _inner.DefinitionOf(predicate);
 
-        public byte[] ReadArtifact(OperationId recording) => _inner.ReadArtifact(recording);
+        public byte[] ReadSession(OperationId recording) => _inner.ReadSession(recording);
 
         public IReplayEnvironmentFactory ReplayEnvironments => _inner.ReplayEnvironments;
 
@@ -177,7 +176,7 @@ internal static class BadHarnesses
         internal MisclassifyingHarness(ITckHarness inner)
             : base(inner) { }
 
-        public override void SimulateManagedInput(RequestId request, ISubmissionObserver observer, bool asHuman) => Inner.SimulateExternalMutation();
+        public override void SimulateManagedInput(OperationId operationId, ISubmissionObserver observer, bool asHuman) => Inner.SimulateExternalMutation();
     }
 
     internal sealed class InvalidPublishingHarness : DelegatingHarness
@@ -195,8 +194,8 @@ internal static class BadHarnesses
 
         internal WrappingFactory(ITckHarnessFactory inner, System.Func<ITckHarness, ITckHarness> wrap)
         {
-            this._inner = inner;
-            this._wrap = wrap;
+            _inner = inner;
+            _wrap = wrap;
         }
 
         public ITckHarness Create() => _wrap(_inner.Create());

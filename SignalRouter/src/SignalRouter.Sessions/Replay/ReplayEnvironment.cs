@@ -1,16 +1,12 @@
 using System;
-using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Sessions;
-using UnityKits.SignalRouter.Sessions.Comparison;
-using UnityKits.SignalRouter.Sessions.Recording;
 
 namespace UnityKits.SignalRouter.Sessions.Replay
 {
     public interface IReplayEnvironment : IDisposable
     {
-        KernelRuntime Runtime { get; }
+        SignalRouterKernel Kernel { get; }
 
         bool Advance();
 
@@ -19,13 +15,13 @@ namespace UnityKits.SignalRouter.Sessions.Replay
 
     public interface IReplayEnvironmentFactory
     {
-        IReplayEnvironment Create(EvidenceCut opened, IEvidenceCoordinator evidence);
+        IReplayEnvironment Create(EvidenceCheckpoint opened, ISessionRecorder recorder);
     }
 
     public interface ISecretReferenceResolver
     {
         bool CanResolve(SecretReference reference);
 
-        bool TryResolve(SecretReference reference, ArgumentDigest expectedDigest, out FieldValue value);
+        bool TryResolve(SecretReference reference, Digest expectedDigest, out FieldValue value);
     }
 }

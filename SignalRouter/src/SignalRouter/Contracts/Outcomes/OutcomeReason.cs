@@ -13,7 +13,7 @@ namespace UnityKits.SignalRouter
             this._value = ContractGrammar.ValidateCode(value, nameof(value));
         }
 
-        public static OutcomeReason RequestIdConflict => new OutcomeReason("RequestIdConflict");
+        public static OutcomeReason OperationIdConflict => new OutcomeReason("OperationIdConflict");
 
         public static OutcomeReason CapacityExhausted => new OutcomeReason("CapacityExhausted");
 
@@ -25,7 +25,7 @@ namespace UnityKits.SignalRouter
 
         public static OutcomeReason PreconditionFailed => new OutcomeReason("PreconditionFailed");
 
-        public static OutcomeReason IncarnationMismatch => new OutcomeReason("IncarnationMismatch");
+        public static OutcomeReason InstanceMismatch => new OutcomeReason("InstanceMismatch");
 
         public static OutcomeReason UnkeyedTarget => new OutcomeReason("UnkeyedTarget");
 
@@ -37,13 +37,13 @@ namespace UnityKits.SignalRouter
 
         public static OutcomeReason ContractChanged => new OutcomeReason("ContractChanged");
 
-        public static OutcomeReason IncarnationChanged => new OutcomeReason("IncarnationChanged");
+        public static OutcomeReason InstanceChanged => new OutcomeReason("InstanceChanged");
 
         public static OutcomeReason Redacted => new OutcomeReason("Redacted");
 
         public static OutcomeReason OutOfScope => new OutcomeReason("OutOfScope");
 
-        public static OutcomeReason Incoverage => new OutcomeReason("Incoverage");
+        public static OutcomeReason Incomplete => new OutcomeReason("Incomplete");
 
         public static OutcomeReason UnsupportedContract => new OutcomeReason("UnsupportedContract");
 
@@ -73,7 +73,7 @@ namespace UnityKits.SignalRouter
 
         public string Value => _value ?? throw new InvalidOperationException("A default OutcomeReason carries no value.");
 
-        public bool IsCanonical => Equals(RequestIdConflict) || Equals(CapacityExhausted) || Equals(ReentrantDispatch) || Equals(TargetNotFound) || Equals(CapabilityUnavailable) || Equals(PreconditionFailed) || Equals(IncarnationMismatch) || Equals(UnkeyedTarget) || Equals(SizeLimit) || Equals(ExternalMutation) || Equals(SinkFault) || Equals(ContractChanged) || Equals(IncarnationChanged) || Equals(Redacted) || Equals(OutOfScope) || Equals(Incoverage) || Equals(UnsupportedContract) || Equals(SourceUnavailable) || Equals(Stale) || Equals(UnsupportedProfileVersion) || Equals(UnknownMandatoryExtension) || Equals(MissingMigration) || Equals(Contamination) || Equals(CancellationTiming) || Equals(TemporalPredicate) || Equals(PredicateFault) || Equals(CompletionPostconditionNotSatisfied) || Equals(EvidenceUnavailable);
+        public bool IsCanonical => Equals(OperationIdConflict) || Equals(CapacityExhausted) || Equals(ReentrantDispatch) || Equals(TargetNotFound) || Equals(CapabilityUnavailable) || Equals(PreconditionFailed) || Equals(InstanceMismatch) || Equals(UnkeyedTarget) || Equals(SizeLimit) || Equals(ExternalMutation) || Equals(SinkFault) || Equals(ContractChanged) || Equals(InstanceChanged) || Equals(Redacted) || Equals(OutOfScope) || Equals(Incomplete) || Equals(UnsupportedContract) || Equals(SourceUnavailable) || Equals(Stale) || Equals(UnsupportedProfileVersion) || Equals(UnknownMandatoryExtension) || Equals(MissingMigration) || Equals(Contamination) || Equals(CancellationTiming) || Equals(TemporalPredicate) || Equals(PredicateFault) || Equals(CompletionPostconditionNotSatisfied) || Equals(EvidenceUnavailable);
 
         public bool Equals(OutcomeReason other) => string.Equals(_value, other._value, StringComparison.Ordinal);
 

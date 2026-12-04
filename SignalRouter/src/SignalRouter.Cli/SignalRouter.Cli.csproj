@@ -1,12 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <AssemblyName>UnityKits.SignalRouter.Cli</AssemblyName>
+    <PackageId>UnityKits.SignalRouter.Cli</PackageId>
+    <RootNamespace>UnityKits.SignalRouter.Cli</RootNamespace>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>signalrouter</ToolCommandName>
-    <Description>Command line companion for a running UnityKits.SignalRouter gateway: list nodes, invoke, set, close, record, and replay.</Description>
-    <Nullable>disable</Nullable>
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <Description>Command line companion for a running UnityKits.SignalRouter HTTP host: list nodes, invoke, set, close, record, and replay.</Description>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SignalRouter.Http/SignalRouter.Http.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="UnityKits.SignalRouter.Http.Tests" />
+  </ItemGroup>
 </Project>

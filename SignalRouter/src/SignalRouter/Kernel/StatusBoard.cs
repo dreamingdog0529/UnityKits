@@ -1,17 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using UnityKits.SignalRouter.Adapters;
-using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
 {
-    public interface IKernelQueries
-    {
-        QueryAnswer Query(RequestId request, Principal principal);
-    }
-
-    internal sealed class StatusBoard : IKernelQueries
+    internal sealed class StatusBoard
     {
         internal sealed class Entry
         {
@@ -26,22 +19,22 @@ namespace UnityKits.SignalRouter
             internal QueryAnswer Answer { get; }
         }
 
-        private Dictionary<RequestId, Entry> _snapshot = new Dictionary<RequestId, Entry>();
+        private Dictionary<OperationId, Entry> _snapshot = new Dictionary<OperationId, Entry>();
 
-        public QueryAnswer Query(RequestId request, Principal principal)
+        internal QueryAnswer Query(OperationId operationId, Principal? principal)
         {
-            if (request.IsDefault)
+            if (operationId.IsDefault)
             {
-                throw new ArgumentException("Query requires a non-default RequestId.", nameof(request));
-            }
-
-            if (principal == null)
-            {
-                throw new ArgumentNullException(nameof(principal));
+                throw new ArgumentException("Query requires a non-default OperationId.", nameof(operationId));
             }
 
             var current = Volatile.Read(ref _snapshot);
-            if (!current.TryGetValue(request, out var entry) || !entry.Principal.Equals(principal))
+            if (!current.TryGetValue(operationId, out var entry))
+            {
+                return QueryAnswer.OutcomeUnknown;
+            }
+
+            if (principal != null && !entry.Principal.Equals(principal))
             {
                 return QueryAnswer.OutcomeUnknown;
             }
@@ -49,9 +42,9 @@ namespace UnityKits.SignalRouter
             return entry.Answer;
         }
 
-        internal void Publish(IEnumerable<KeyValuePair<RequestId, Entry>> entries)
+        internal void Publish(IEnumerable<KeyValuePair<OperationId, Entry>> entries)
         {
-            var next = new Dictionary<RequestId, Entry>();
+            var next = new Dictionary<OperationId, Entry>();
             foreach (var pair in entries)
             {
                 next[pair.Key] = pair.Value;

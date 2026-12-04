@@ -1,8 +1,8 @@
 #if REFINEDUGUI_SUPPORT_SIGNALROUTER
 using System;
 using System.Collections.Generic;
-using UnityKits.SignalRouter.Adapter.Unity;
-using UnityKits.SignalRouter.Contracts;
+using UnityKits.SignalRouter.Predicates;
+using UnityKits.SignalRouter.Unity;
 
 namespace UnityKits.RefinedUGUI.SignalRouter
 {

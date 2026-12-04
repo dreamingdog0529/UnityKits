@@ -9,7 +9,7 @@ internal sealed class FakeObservationLookup : IObservationLookup
 
     internal FakeObservationLookup()
     {
-        Basis = new ObservationBasis(TestData.Incarnation, new SourceRevision(7), TestData.RecordView, new SecurityDomainId("record"), "root");
+        Basis = new ObservationBasis(TestData.InstanceId, 7, TestData.RecordViewId, "record", "root", TestData.RecordViewVersion);
     }
 
     public ObservationBasis Basis { get; }

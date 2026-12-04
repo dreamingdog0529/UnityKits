@@ -8,13 +8,13 @@ public sealed class StaticReplayHazardTests
     [Test]
     public void ContaminatedEffectStopsBeforeTheEffectNotAtE5Position()
     {
-        var fixture = new EvidenceFixture().Open().Admit("r1").Permit("r1").Terminal("r1", InteractionOutcome.Succeeded);
-        var e5Position = fixture.LastSequence.Value + 1;
+        var fixture = new EvidenceFixture().Open().Admit("r1").Dispatch("r1").Terminal("r1", InteractionOutcome.Succeeded);
+        var e5Position = fixture.LastSequence + 1;
         var facts = fixture.Barrier(2, e5Position, "r1").Build();
 
         var hazard = EvidenceRules.ScanStaticReplayHazards(facts).Single(h => h.Kind == StaticReplayHazardKind.ContaminatedEffect);
-        Assert.That(hazard.Position, Is.EqualTo(fixture.SequenceOfPermit("r1")));
-        Assert.That(hazard.Position.Value, Is.LessThan(e5Position));
+        Assert.That(hazard.Position, Is.EqualTo(fixture.SequenceOfDispatch("r1")));
+        Assert.That(hazard.Position, Is.LessThan(e5Position));
         Assert.That(hazard.Reason, Is.EqualTo(OutcomeReason.Contamination));
 
         var classification = EvidenceRules.ClassifyInteractions(facts)[0];
@@ -43,7 +43,7 @@ public sealed class StaticReplayHazardTests
     [Test]
     public void DuringEffectCancellationIsACancellationTimingHazard()
     {
-        var facts = new EvidenceFixture().Open().Admit("r1").Permit("r1").Terminal("r1", InteractionOutcome.Cancelled, cancellationPhase: CancellationPhase.DuringEffect).Build();
+        var facts = new EvidenceFixture().Open().Admit("r1").Dispatch("r1").Terminal("r1", InteractionOutcome.Cancelled, cancellationPhase: CancellationPhase.DuringEffect).Build();
 
         var hazard = EvidenceRules.ScanStaticReplayHazards(facts).Single();
         Assert.That(hazard.Kind, Is.EqualTo(StaticReplayHazardKind.DuringEffectCancellation));
@@ -61,10 +61,10 @@ public sealed class StaticReplayHazardTests
     [Test]
     public void AfterEffectSplitsOnItsTerminal()
     {
-        var lateCancelIgnored = new EvidenceFixture().Open().Admit("r1").Permit("r1").Terminal("r1", InteractionOutcome.Succeeded, cancellationPhase: CancellationPhase.AfterEffect).Build();
+        var lateCancelIgnored = new EvidenceFixture().Open().Admit("r1").Dispatch("r1").Terminal("r1", InteractionOutcome.Succeeded, cancellationPhase: CancellationPhase.AfterEffect).Build();
         Assert.That(EvidenceRules.ScanStaticReplayHazards(lateCancelIgnored), Is.Empty);
 
-        var cancelledAfterEffect = new EvidenceFixture().Open().Admit("r1").Permit("r1").Terminal("r1", InteractionOutcome.Cancelled, cancellationPhase: CancellationPhase.AfterEffect).Build();
+        var cancelledAfterEffect = new EvidenceFixture().Open().Admit("r1").Dispatch("r1").Terminal("r1", InteractionOutcome.Cancelled, cancellationPhase: CancellationPhase.AfterEffect).Build();
         var hazard = EvidenceRules.ScanStaticReplayHazards(cancelledAfterEffect).Single();
         Assert.That(hazard.Kind, Is.EqualTo(StaticReplayHazardKind.CancelledAfterEffectTerminal));
         Assert.That(hazard.Reason, Is.EqualTo(OutcomeReason.CancellationTiming));
@@ -73,11 +73,11 @@ public sealed class StaticReplayHazardTests
     [Test]
     public void HazardsAreOrderedByStreamPosition()
     {
-        var facts = new EvidenceFixture().Open().Admit("r1").Permit("r1").Arm("op1").Resolve("op1", PredicateResolution.TimedOut).Build();
+        var facts = new EvidenceFixture().Open().Admit("r1").Dispatch("r1").Arm("op1").Resolve("op1", PredicateResolution.TimedOut).Build();
 
         var hazards = EvidenceRules.ScanStaticReplayHazards(facts);
         Assert.That(hazards.Length, Is.EqualTo(2));
-        Assert.That(hazards[0].Position.Value, Is.LessThan(hazards[1].Position.Value));
+        Assert.That(hazards[0].Position, Is.LessThan(hazards[1].Position));
         Assert.That(hazards[0].Kind, Is.EqualTo(StaticReplayHazardKind.OutcomeUnknownShape));
     }
 }

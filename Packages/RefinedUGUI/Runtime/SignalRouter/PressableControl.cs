@@ -1,5 +1,5 @@
 #if REFINEDUGUI_SUPPORT_SIGNALROUTER
-using UnityKits.SignalRouter.Adapter.Unity;
+using UnityKits.SignalRouter.Unity;
 
 namespace UnityKits.RefinedUGUI.SignalRouter
 {

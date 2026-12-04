@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using UnityKits.SignalRouter.Adapters;
 using UnityKits.SignalRouter.Predicates;
 
 namespace UnityKits.SignalRouter
@@ -21,14 +20,14 @@ namespace UnityKits.SignalRouter
 
     internal sealed class ProjectionResult
     {
-        internal ProjectionResult(ObservationMaterialization materialization, bool truncated, int approximateBytes)
+        internal ProjectionResult(ObservationSnapshot snapshot, bool truncated, int approximateBytes)
         {
-            Materialization = materialization;
+            Snapshot = snapshot;
             Truncated = truncated;
             ApproximateBytes = approximateBytes;
         }
 
-        internal ObservationMaterialization Materialization { get; }
+        internal ObservationSnapshot Snapshot { get; }
 
         internal bool Truncated { get; }
 
@@ -38,13 +37,17 @@ namespace UnityKits.SignalRouter
     internal static class ObservationProjector
     {
         // 比較はキャッシュする。集約側が正規の順序を検証するので、並べ直さず正規の順序で出力でき、構築はコピーなしで済むため
-        private static readonly Comparison<MaterializedAttribute> _attributeOrder = static (left, right) => string.CompareOrdinal(left.Name, right.Name);
+        private static readonly Comparison<ObservedAttribute> _attributeOrder = static (left, right) => string.CompareOrdinal(left.Name, right.Name);
 
-        private static readonly Comparison<MaterializedCapability> _capabilityOrder = MaterializedCapability.CompareCanonical;
+        private static readonly Comparison<ObservedCapability> _capabilityOrder = ObservedCapability.CompareCanonical;
 
         private static readonly Comparison<NamedField> _fieldOrder = static (left, right) => string.CompareOrdinal(left.Name, right.Name);
 
-        internal static ProjectionResult Materialize(NodeStore store, SourceSlotTable sourceTable, ViewContractDescriptor descriptor, SecurityDomainId domain, long logicalNow, ObservationBudget budget, int maxFieldBytes, int maxCoverageEntries, ProjectionScratch scratch)
+        private static readonly Comparison<NodeRecord> _nodeRecordOrder = static (left, right) => string.CompareOrdinal(left.Registration.AuthorKey, right.Registration.AuthorKey);
+
+        private static readonly Comparison<StateSourceRegistration> _sourceRegistrationOrder = static (left, right) => string.CompareOrdinal(left.Key, right.Key);
+
+        internal static ProjectionResult Project(NodeStore store, SourceSlotTable sourceTable, ViewContractDescriptor descriptor, string domain, long logicalNow, ObservationBudget budget, int maxFieldBytes, int maxCoverageEntries, ProjectionScratch scratch)
         {
             var effectiveFieldBytes = Math.Min(maxFieldBytes, descriptor.MaxFieldBytes);
             var maxNodes = Math.Min(budget.MaxNodes, descriptor.MaxNodes);
@@ -58,7 +61,7 @@ namespace UnityKits.SignalRouter
                 var candidates = scratch._candidates;
                 foreach (var record in store.LiveRecords)
                 {
-                    if (!record.Registration.AuthorKey.HasValue)
+                    if (record.Registration.AuthorKey == null)
                     {
                         continue;
                     }
@@ -76,7 +79,7 @@ namespace UnityKits.SignalRouter
                     candidates.Add(record);
                 }
 
-                candidates.Sort((left, right) => string.CompareOrdinal(left.Registration.AuthorKey!.Value.Value, right.Registration.AuthorKey!.Value.Value));
+                candidates.Sort(_nodeRecordOrder);
 
                 var included = scratch._included;
                 var includedKeys = scratch._includedKeys;
@@ -91,23 +94,23 @@ namespace UnityKits.SignalRouter
 
                     bytesUsed += cost;
                     included.Add(record);
-                    includedKeys.Add(record.Registration.AuthorKey!.Value.Value);
+                    includedKeys.Add(record.Registration.AuthorKey!);
                 }
 
                 var childCounts = scratch._childCounts;
                 foreach (var record in store.LiveRecords)
                 {
-                    if (!record.Registration.Parent.HasValue || !record.Registration.Exposure.IsVisibleTo(domain) || !IsInScope(store, record, descriptor.Scope))
+                    if (record.Registration.Parent == null || !record.Registration.Exposure.IsVisibleTo(domain) || !IsInScope(store, record, descriptor.Scope))
                     {
                         continue;
                     }
 
-                    if (!record.Registration.AuthorKey.HasValue && !descriptor.IncludeKeylessNodes)
+                    if (record.Registration.AuthorKey == null && !descriptor.IncludeKeylessNodes)
                     {
                         continue;
                     }
 
-                    var parentKey = record.Registration.Parent.Value.Value;
+                    var parentKey = record.Registration.Parent;
                     childCounts.TryGetValue(parentKey, out var count);
                     childCounts[parentKey] = count + 1;
                 }
@@ -115,24 +118,24 @@ namespace UnityKits.SignalRouter
                 var nodes = scratch._nodes;
                 foreach (var record in included)
                 {
-                    var key = record.Registration.AuthorKey!.Value;
+                    var key = record.Registration.AuthorKey!;
                     var attributes = scratch._attributes;
                     attributes.Clear();
                     foreach (var attribute in record.Attributes.Values)
                     {
                         if (attribute.Sensitivity == Sensitivity.Sensitive)
                         {
-                            attributes.Add(new MaterializedAttribute(attribute.Name, default, redacted: true));
+                            attributes.Add(new ObservedAttribute(attribute.Name, default, redacted: true));
                             continue;
                         }
 
                         if (ValueUnits(attribute.Value) > effectiveFieldBytes)
                         {
-                            coverage.Add(new CoverageEntry(new FieldPath("nodes/" + key.Value + "/attributes/" + attribute.Name), CoverageReason.BudgetTruncated));
+                            coverage.Add(new CoverageEntry(new FieldPath("nodes/" + key + "/attributes/" + attribute.Name), CoverageReason.BudgetTruncated));
                             continue;
                         }
 
-                        attributes.Add(new MaterializedAttribute(attribute.Name, attribute.Value, redacted: false));
+                        attributes.Add(new ObservedAttribute(attribute.Name, attribute.Value, redacted: false));
                     }
 
                     attributes.Sort(_attributeOrder);
@@ -141,26 +144,26 @@ namespace UnityKits.SignalRouter
                     capabilities.Clear();
                     foreach (var availability in record.Availability)
                     {
-                        capabilities.Add(new MaterializedCapability(availability.Key, availability.Value));
+                        capabilities.Add(new ObservedCapability(availability.Key, availability.Value));
                     }
 
                     capabilities.Sort(_capabilityOrder);
 
-                    AuthorKey? parent = null;
-                    if (record.Registration.Parent.HasValue)
+                    string? parent = null;
+                    if (record.Registration.Parent != null)
                     {
-                        if (includedKeys.Contains(record.Registration.Parent.Value.Value))
+                        if (includedKeys.Contains(record.Registration.Parent))
                         {
-                            parent = record.Registration.Parent.Value;
+                            parent = record.Registration.Parent;
                         }
                         else
                         {
-                            coverage.Add(new CoverageEntry(new FieldPath("nodes/" + key.Value + "/parent"), CoverageReason.OutOfScope));
+                            coverage.Add(new CoverageEntry(new FieldPath("nodes/" + key + "/parent"), CoverageReason.OutOfScope));
                         }
                     }
 
-                    childCounts.TryGetValue(key.Value, out var childCount);
-                    nodes.Add(new MaterializedNode(key, record.Registration.Role, parent, ImmutableArray.CreateRange(attributes), ImmutableArray.CreateRange(capabilities), childCount));
+                    childCounts.TryGetValue(key, out var childCount);
+                    nodes.Add(new ObservedNode(key, record.Registration.Role, parent, ImmutableArray.CreateRange(attributes), ImmutableArray.CreateRange(capabilities), childCount));
                 }
 
                 var sourceCandidates = scratch._sourceCandidates;
@@ -173,12 +176,12 @@ namespace UnityKits.SignalRouter
                     }
                 }
 
-                sourceCandidates.Sort((left, right) => string.CompareOrdinal(left.Key.Value, right.Key.Value));
+                sourceCandidates.Sort(_sourceRegistrationOrder);
 
                 var sources = scratch._sources;
                 foreach (var registration in sourceCandidates)
                 {
-                    var materialized = MaterializeSource(sourceTable, registration, logicalNow, effectiveFieldBytes, coverage, scratch, out var cost);
+                    var observed = ProjectSource(sourceTable, registration, logicalNow, effectiveFieldBytes, coverage, scratch, out var cost);
                     if (bytesUsed + cost > budget.MaxBytes)
                     {
                         truncated = true;
@@ -186,17 +189,17 @@ namespace UnityKits.SignalRouter
                     }
 
                     bytesUsed += cost;
-                    if (materialized.Omission.HasValue)
+                    if (observed.Omission.HasValue)
                     {
-                        coverage.Add(new CoverageEntry(new FieldPath("sources/" + registration.Key.Value), materialized.Omission.Value));
+                        coverage.Add(new CoverageEntry(new FieldPath("sources/" + registration.Key), observed.Omission.Value));
                     }
 
-                    sources.Add(materialized);
+                    sources.Add(observed);
                 }
 
-                var basis = new ObservationBasis(store.Incarnation, store.Revision, descriptor.Contract, domain, descriptor.Scope);
-                var materialization = new ObservationMaterialization(basis, ImmutableArray.CreateRange(nodes), ImmutableArray.CreateRange(sources), CoverageMap.From(coverage, maxCoverageEntries, rootTruncated: truncated));
-                return new ProjectionResult(materialization, truncated, bytesUsed);
+                var basis = new ObservationBasis(store.InstanceId, store.Revision, descriptor.ViewId, domain, descriptor.Scope, descriptor.Version);
+                var snapshot = new ObservationSnapshot(basis, ImmutableArray.CreateRange(nodes), ImmutableArray.CreateRange(sources), CoverageMap.From(coverage, maxCoverageEntries, rootTruncated: truncated));
+                return new ProjectionResult(snapshot, truncated, bytesUsed);
             }
             finally
             {
@@ -204,7 +207,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        private static MaterializedSource MaterializeSource(SourceSlotTable sourceTable, StateSourceRegistration registration, long logicalNow, int maxFieldUnits, List<CoverageEntry> coverage, ProjectionScratch scratch, out int approximateBytes)
+        private static ObservedSource ProjectSource(SourceSlotTable sourceTable, StateSourceRegistration registration, long logicalNow, int maxFieldUnits, List<CoverageEntry> coverage, ProjectionScratch scratch, out int approximateBytes)
         {
             var descriptor = registration.Descriptor;
             var redactedNames = scratch._redactedNames;
@@ -275,7 +278,7 @@ namespace UnityKits.SignalRouter
 
                     if (ValueUnits(field.Value) > maxFieldUnits)
                     {
-                        coverage.Add(new CoverageEntry(new FieldPath("sources/" + registration.Key.Value + "/" + field.Name), CoverageReason.BudgetTruncated));
+                        coverage.Add(new CoverageEntry(new FieldPath("sources/" + registration.Key + "/" + field.Name), CoverageReason.BudgetTruncated));
                         continue;
                     }
 
@@ -286,7 +289,7 @@ namespace UnityKits.SignalRouter
 
             fields.Sort(_fieldOrder);
             redactedNames.Sort(StringComparer.Ordinal);
-            return new MaterializedSource(registration.Key, descriptor.Contract, ImmutableArray.CreateRange(fields), ImmutableArray.CreateRange(redactedNames), omission);
+            return new ObservedSource(registration.Key, descriptor.ContractId, ImmutableArray.CreateRange(fields), ImmutableArray.CreateRange(redactedNames), omission, descriptor.ContractVersion);
         }
 
         private static bool ConformsToContract(StateSourceContractDescriptor descriptor, SourceDocument document)
@@ -347,12 +350,12 @@ namespace UnityKits.SignalRouter
             var current = record;
             while (true)
             {
-                if (current.Registration.AuthorKey.HasValue && string.Equals(current.Registration.AuthorKey.Value.Value, scope, StringComparison.Ordinal))
+                if (current.Registration.AuthorKey != null && string.Equals(current.Registration.AuthorKey, scope, StringComparison.Ordinal))
                 {
                     return true;
                 }
 
-                if (!current.Registration.Parent.HasValue || !store.TryResolveByKey(current.Registration.Parent.Value, out current!))
+                if (current.Registration.Parent == null || !store.TryResolveByKey(current.Registration.Parent, out current!))
                 {
                     return false;
                 }
@@ -361,7 +364,7 @@ namespace UnityKits.SignalRouter
 
         private static int NodeCost(NodeRecord record, int maxFieldBytes)
         {
-            var cost = 64 + 2 * record.Registration.AuthorKey!.Value.Value.Length;
+            var cost = 64 + 2 * record.Registration.AuthorKey!.Length;
             foreach (var attribute in record.Attributes.Values)
             {
                 var units = attribute.Sensitivity == Sensitivity.Sensitive ? 0 : Math.Min(ValueUnits(attribute.Value), maxFieldBytes);
