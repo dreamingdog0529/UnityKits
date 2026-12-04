@@ -4,10 +4,13 @@ using System.Collections.ObjectModel;
 using R3;
 using UnityEngine;
 
-namespace UnityKits.Foundation.Graphics
+namespace UnityKits.Graphics
 {
     public sealed class GraphicsService : IGraphicsService, IDisposable
     {
+        private const int MinQualityLevel = 0;
+        private const int UnlimitedFrameRate = -1;
+
         private readonly IGraphicsApplier _applier;
         private readonly ReadOnlyCollection<Resolution> _availableResolutions;
         private readonly ReadOnlyCollection<string> _qualityLevelNames;
@@ -23,14 +26,16 @@ namespace UnityKits.Foundation.Graphics
         public GraphicsService()
             : this(new UnityGraphicsApplier()) { }
 
-        public GraphicsService(IGraphicsApplier applier)
+        internal GraphicsService(IGraphicsApplier applier)
             : this(applier, new UnityGraphicsDisplaySource()) { }
 
-        public GraphicsService(IGraphicsApplier applier, IGraphicsDisplaySource displaySource)
+        internal GraphicsService(IGraphicsApplier applier, IGraphicsDisplaySource displaySource)
         {
             _applier = applier ?? throw new ArgumentNullException(nameof(applier));
             if (displaySource == null)
+            {
                 throw new ArgumentNullException(nameof(displaySource));
+            }
 
             // 利用者がキャストで書き換えられないよう、コピーを読み取り専用ラッパーで返す
             _availableResolutions = new ReadOnlyCollection<Resolution>(new List<Resolution>(displaySource.AvailableResolutions));
@@ -45,21 +50,33 @@ namespace UnityKits.Foundation.Graphics
         }
 
         public IReadOnlyList<Resolution> AvailableResolutions => _availableResolutions;
+
         public IReadOnlyList<string> QualityLevelNames => _qualityLevelNames;
+
         public ReadOnlyReactiveProperty<int> ResolutionWidth => _resolutionWidth;
+
         public ReadOnlyReactiveProperty<int> ResolutionHeight => _resolutionHeight;
+
         public ReadOnlyReactiveProperty<bool> IsFullScreen => _isFullScreen;
+
         public ReadOnlyReactiveProperty<int> QualityLevel => _qualityLevel;
+
         public ReadOnlyReactiveProperty<bool> VSyncEnabled => _vSyncEnabled;
+
         public ReadOnlyReactiveProperty<int> TargetFrameRate => _targetFrameRate;
 
         public void SetResolution(int width, int height)
         {
             ThrowIfDisposed();
             if (width <= 0)
-                throw new ArgumentOutOfRangeException(nameof(width), width, "Resolution width must be positive");
+            {
+                throw new ArgumentOutOfRangeException(nameof(width), width, "Resolution width must be positive.");
+            }
+
             if (height <= 0)
-                throw new ArgumentOutOfRangeException(nameof(height), height, "Resolution height must be positive");
+            {
+                throw new ArgumentOutOfRangeException(nameof(height), height, "Resolution height must be positive.");
+            }
 
             _resolutionWidth.Value = width;
             _resolutionHeight.Value = height;
@@ -76,7 +93,7 @@ namespace UnityKits.Foundation.Graphics
         public void SetQualityLevel(int qualityLevel)
         {
             ThrowIfDisposed();
-            var clamped = Mathf.Clamp(qualityLevel, 0, _qualityLevelNames.Count - 1);
+            var clamped = Mathf.Clamp(qualityLevel, MinQualityLevel, _qualityLevelNames.Count - 1);
             _qualityLevel.Value = clamped;
             _applier.ApplyQualityLevel(clamped);
         }
@@ -91,7 +108,7 @@ namespace UnityKits.Foundation.Graphics
         public void SetTargetFrameRate(int targetFrameRate)
         {
             ThrowIfDisposed();
-            var normalized = Mathf.Max(targetFrameRate, -1);
+            var normalized = Mathf.Max(targetFrameRate, UnlimitedFrameRate);
             _targetFrameRate.Value = normalized;
             _applier.ApplyTargetFrameRate(normalized);
         }
@@ -99,7 +116,10 @@ namespace UnityKits.Foundation.Graphics
         public void Dispose()
         {
             if (_disposed)
+            {
                 return;
+            }
+
             _disposed = true;
 
             _resolutionWidth.Dispose();
@@ -113,7 +133,9 @@ namespace UnityKits.Foundation.Graphics
         private void ThrowIfDisposed()
         {
             if (_disposed)
+            {
                 throw new ObjectDisposedException(nameof(GraphicsService));
+            }
         }
     }
 }

@@ -1,8 +1,8 @@
 {
-    "name": "UnityKits.Foundation.Graphics.Tests",
-    "rootNamespace": "UnityKits.Foundation.Graphics.Tests",
+    "name": "UnityKits.Graphics.Tests",
+    "rootNamespace": "UnityKits.Graphics.Tests",
     "references": [
-        "UnityKits.Foundation.Graphics",
+        "UnityKits.Graphics",
         "R3.Unity",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
@@ -15,8 +15,7 @@
     "overrideReferences": true,
     "precompiledReferences": [
         "nunit.framework.dll",
-        "R3.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll"
+        "R3.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [

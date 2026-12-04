@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace UnityKits.Foundation.Graphics
+namespace UnityKits.Graphics
 {
     internal sealed class UnityGraphicsDisplaySource : IGraphicsDisplaySource
     {

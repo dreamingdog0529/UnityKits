@@ -1,6 +1,6 @@
-namespace UnityKits.Foundation.Graphics
+namespace UnityKits.Graphics
 {
-    public interface IGraphicsApplier
+    internal interface IGraphicsApplier
     {
         void ApplyResolution(int width, int height, bool isFullScreen);
 

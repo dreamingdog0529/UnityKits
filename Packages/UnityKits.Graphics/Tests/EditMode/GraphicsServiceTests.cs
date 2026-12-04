@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
-using UnityKits.Foundation.Graphics;
+using UnityKits.Graphics;
 
-namespace UnityKits.Foundation.Graphics.Tests
+namespace UnityKits.Graphics.Tests
 {
     public sealed class GraphicsServiceTests
     {

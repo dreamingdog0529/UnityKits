@@ -1,9 +1,12 @@
 using UnityEngine;
 
-namespace UnityKits.Foundation.Graphics
+namespace UnityKits.Graphics
 {
     internal sealed class UnityGraphicsApplier : IGraphicsApplier
     {
+        private const int VSyncEnabledCount = 1;
+        private const int VSyncDisabledCount = 0;
+
         public void ApplyResolution(int width, int height, bool isFullScreen)
         {
             Screen.SetResolution(width, height, isFullScreen ? FullScreenMode.ExclusiveFullScreen : FullScreenMode.Windowed);
@@ -16,7 +19,7 @@ namespace UnityKits.Foundation.Graphics
 
         public void ApplyVSync(bool enabled)
         {
-            QualitySettings.vSyncCount = enabled ? 1 : 0;
+            QualitySettings.vSyncCount = enabled ? VSyncEnabledCount : VSyncDisabledCount;
         }
 
         public void ApplyTargetFrameRate(int targetFrameRate)

@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace UnityKits.Foundation.Graphics
+namespace UnityKits.Graphics
 {
-    public interface IGraphicsDisplaySource
+    internal interface IGraphicsDisplaySource
     {
         int CurrentWidth { get; }
 

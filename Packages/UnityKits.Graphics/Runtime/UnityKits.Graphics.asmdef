@@ -1,6 +1,6 @@
 {
-    "name": "UnityKits.Foundation.Graphics",
-    "rootNamespace": "UnityKits.Foundation.Graphics",
+    "name": "UnityKits.Graphics",
+    "rootNamespace": "UnityKits.Graphics",
     "references": [
         "R3.Unity"
     ],
@@ -9,8 +9,7 @@
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "R3.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll"
+        "R3.dll"
     ],
     "autoReferenced": true,
     "defineConstraints": [],

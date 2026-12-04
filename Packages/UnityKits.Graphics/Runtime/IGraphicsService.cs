@@ -2,9 +2,8 @@ using System.Collections.Generic;
 using R3;
 using UnityEngine;
 
-namespace UnityKits.Foundation.Graphics
+namespace UnityKits.Graphics
 {
-    /// <summary>永続化は呼び出し側（設定データ）が担い、このサービスは保持と適用だけを行う</summary>
     public interface IGraphicsService
     {
         IReadOnlyList<Resolution> AvailableResolutions { get; }
