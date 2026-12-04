@@ -77,9 +77,11 @@ using UnityKits.Time;
 
 namespace MyGame;
 
+// 階層の形はこの定義だけに書き、継承や親子配線はソースジェネレータへ任せる
 [TimeChannels]
 public sealed partial class GameTimeChannels
 {
+    // 入れ子にしたクラスが、そのまま子チャネルになる
     public sealed partial class GameplayChannel
     {
         public sealed partial class HudChannel { }
@@ -93,11 +95,19 @@ public sealed partial class GameTimeChannels
 ### 基本操作
 
 ```csharp
+// 階層全体の実体は1つ作り、ホスト側が保持して使い回す
 var time = new Time<GameTimeChannels>();
+
+// 親の倍率は子孫へ伝わるため、この指定は Hud と World にも効く
 time.Channels.Gameplay.Scale = 0.5f;
+
+// 実効倍率の変化はイベントでも受け取れる
 time.Channels.Gameplay.Hud.EffectiveScaleChanged += scale => { };
 
+// 進行はホスト側が駆動する。UnityEngine.Time.timeScale には触れない
 time.Tick(1f / 60f);
+
+// DeltaTime は実効倍率を反映した、そのチャネル専用の経過時間
 var hudDelta = time.Channels.Gameplay.Hud.DeltaTime;
 ```
 
