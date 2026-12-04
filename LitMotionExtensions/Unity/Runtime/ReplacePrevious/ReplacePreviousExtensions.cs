@@ -1,7 +1,7 @@
 using System;
 using LitMotion;
 
-namespace UnityKits.LitMotion
+namespace UnityKits.LitMotionExtensions
 {
     /// <summary>
     /// 開始済みの <see cref="MotionHandle"/> に対して前回モーションの置き換えを提供する拡張メソッド群。

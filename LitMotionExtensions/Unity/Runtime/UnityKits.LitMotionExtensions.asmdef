@@ -1,6 +1,6 @@
 {
-    "name": "UnityKits.LitMotion",
-    "rootNamespace": "UnityKits.LitMotion",
+    "name": "UnityKits.LitMotionExtensions",
+    "rootNamespace": "UnityKits.LitMotionExtensions",
     "references": [
         "LitMotion"
     ],

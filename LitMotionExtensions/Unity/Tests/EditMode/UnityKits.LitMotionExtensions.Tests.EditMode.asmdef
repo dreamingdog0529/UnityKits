@@ -1,8 +1,8 @@
 {
-    "name": "UnityKits.LitMotion.Tests.EditMode",
-    "rootNamespace": "UnityKits.LitMotion.Tests",
+    "name": "UnityKits.LitMotionExtensions.Tests.EditMode",
+    "rootNamespace": "UnityKits.LitMotionExtensions.Tests",
     "references": [
-        "UnityKits.LitMotion",
+        "UnityKits.LitMotionExtensions",
         "LitMotion",
         "LitMotion.Extensions",
         "UnityEngine.TestRunner",

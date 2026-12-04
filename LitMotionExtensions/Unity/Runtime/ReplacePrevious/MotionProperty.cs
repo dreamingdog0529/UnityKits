@@ -2,7 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Threading;
 
-namespace UnityKits.LitMotion
+namespace UnityKits.LitMotionExtensions
 {
     /// <summary>
     /// モーションが操作する対象プロパティを表す値型の識別子。

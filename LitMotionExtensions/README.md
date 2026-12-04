@@ -1,4 +1,4 @@
-# UnityKits.LitMotion
+# UnityKits.LitMotionExtensions
 
 LitMotion 向け拡張を担うパッケージ
 
@@ -8,17 +8,17 @@ LitMotion 向け拡張を担うパッケージ
 
 ## 入れ方
 
-UPM で入れる。バージョンは `0.2.0`。
+UPM で入れる。バージョンは `0.3.0`。
 
 ```json
-"com.dreamingdog0529.litmotion": "https://github.com/dreamingdog0529/UnityKits.git?path=/LitMotion/Unity"
+"com.dreamingdog0529.litmotionextensions": "https://github.com/dreamingdog0529/UnityKits.git?path=/LitMotionExtensions/Unity"
 ```
 
-ランタイムのアセンブリ名は `UnityKits.LitMotion` で、依存アセンブリは `LitMotion` のみ。`BindToPosition` や `BindToLocalScale` などの標準バインドを使う場合は利用側で `LitMotion.Extensions` を参照する。
+ランタイムのアセンブリ名は `UnityKits.LitMotionExtensions` で、依存アセンブリは `LitMotion` のみ。`BindToPosition` や `BindToLocalScale` などの標準バインドを使う場合は利用側で `LitMotion.Extensions` を参照する。
 
 ## 公開型
 
-名前空間は `UnityKits.LitMotion`。公開型は次の 2 型のみ。
+名前空間は `UnityKits.LitMotionExtensions`。公開型は次の 2 型のみ。
 
 - `MotionProperty` — 操作対象のプロパティを識別する値型。組み込みの標準プロパティと、一意な識別子を発行する `Create` を備える
 - `ReplacePreviousExtensions` — 開始済みの `MotionHandle` に対して前回のモーションを置き換える拡張メソッド `ReplacePrevious` を提供する静的クラス
@@ -33,7 +33,7 @@ LitMotion 標準の `Bind*` や `RunWithoutBinding` で開始した `MotionHandl
 using LitMotion;
 using LitMotion.Extensions;
 using UnityEngine;
-using UnityKits.LitMotion;
+using UnityKits.LitMotionExtensions;
 
 MotionHandle handle = LMotion
     .Create(transform.localScale, Vector3.one * 1.2f, 0.3f)

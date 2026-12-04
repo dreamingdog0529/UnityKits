@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using LitMotion;
 using NUnit.Framework;
 
-namespace UnityKits.LitMotion.Tests
+namespace UnityKits.LitMotionExtensions.Tests
 {
     public class LoopSpecTests
     {

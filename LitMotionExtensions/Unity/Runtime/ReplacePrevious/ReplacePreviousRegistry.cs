@@ -8,7 +8,7 @@ using TargetId = UnityEngine.EntityId;
 using TargetId = System.Int32;
 #endif
 
-namespace UnityKits.LitMotion
+namespace UnityKits.LitMotionExtensions
 {
     internal static class ReplacePreviousRegistry
     {

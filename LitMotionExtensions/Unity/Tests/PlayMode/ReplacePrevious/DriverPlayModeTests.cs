@@ -5,7 +5,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-namespace UnityKits.LitMotion.Tests
+namespace UnityKits.LitMotionExtensions.Tests
 {
     public class DriverPlayModeTests
     {

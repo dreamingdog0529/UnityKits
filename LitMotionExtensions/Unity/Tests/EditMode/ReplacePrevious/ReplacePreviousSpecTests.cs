@@ -5,7 +5,7 @@ using LitMotion.Extensions;
 using NUnit.Framework;
 using UnityEngine;
 
-namespace UnityKits.LitMotion.Tests
+namespace UnityKits.LitMotionExtensions.Tests
 {
     public class ReplacePreviousSpecTests
     {
