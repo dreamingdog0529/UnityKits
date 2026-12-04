@@ -109,20 +109,20 @@
         "com.cysharp.r3": "1.3.1"
       }
     },
-    "com.dreamingdog0529.playerdata": {
-      "version": "file:../../PlayerData/Unity",
+    "com.dreamingdog0529.savedata": {
+      "version": "file:../../SaveData/Unity",
       "depth": 0,
       "source": "local",
       "dependencies": {
         "com.unity.nuget.newtonsoft-json": "3.2.1"
       }
     },
-    "com.dreamingdog0529.playerdata.editor": {
-      "version": "file:../../PlayerData/Unity.Editor",
+    "com.dreamingdog0529.savedata.editor": {
+      "version": "file:../../SaveData/Unity.Editor",
       "depth": 0,
       "source": "local",
       "dependencies": {
-        "com.dreamingdog0529.playerdata": "0.8.0",
+        "com.dreamingdog0529.savedata": "0.9.0",
         "com.unity.nuget.newtonsoft-json": "3.2.1"
       }
     },

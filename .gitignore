@@ -25,7 +25,7 @@ UnityKits.Unity/Build/
 .local-feed/
 *.nupkg
 *.snupkg
-PlayerData/nupkgs/
+SaveData/nupkgs/
 
 # Test run artifacts
 **/test-results*.xml
@@ -69,6 +69,6 @@ SignalRouter/target/
 SignalRouter/[Dd]ebug/
 SignalRouter/[Rr]elease/
 
-# PlayerData work directories
-PlayerData/plans/
-PlayerData/spike/
+# SaveData work directories
+SaveData/plans/
+SaveData/spike/

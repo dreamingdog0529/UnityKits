@@ -1,0 +1,43 @@
+# .NET build artifacts
+bin/
+obj/
+
+# NuGet local feed output
+.local-feed/
+
+# BenchmarkDotNet run output
+BenchmarkDotNet.Artifacts/
+
+# Claude Code planning docs (not part of the codebase)
+plans/
+
+# ST-1 feasibility spike (throwaway; removed at the start of ST-5)
+spike/
+
+# Local tool caches (lefthook / Task)
+.lefthook/
+.task/
+
+# NuGet packages produced during release packing
+nupkgs/
+
+# IDE
+.vs/
+.idea/
+.vscode/
+
+# NuGetForUnity restored packages (binaries are local-only; restore via
+# `nugetforunity restore src/SaveData.Unity` — packages.config/NuGet.config are committed)
+src/SaveData.Unity/Assets/Packages/
+src/SaveData.Unity/Assets/Packages.meta
+
+# Unity generated (src/SaveData.Unity is a Unity project)
+src/SaveData.Unity/Library/
+src/SaveData.Unity/Temp/
+src/SaveData.Unity/Logs/
+src/SaveData.Unity/UserSettings/
+src/SaveData.Unity/Build/
+src/SaveData.Unity/*.sln
+src/SaveData.Unity/*.slnx
+src/SaveData.Unity/*.csproj
+src/SaveData.Unity/Assets/AssetStoreTools*

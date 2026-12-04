@@ -4,13 +4,13 @@ using MemoryPack;
 using Microsoft.Extensions.Logging.Abstractions;
 using R3;
 using UnityEngine;
-using UnityKits.PlayerData;
-using UnityKits.PlayerData.Documents;
-using UnityKits.PlayerData.Persistence;
-using UnityKits.PlayerData.Schema;
-using UnityKits.PlayerData.Unity;
+using UnityKits.SaveData;
+using UnityKits.SaveData.Documents;
+using UnityKits.SaveData.Persistence;
+using UnityKits.SaveData.Schema;
+using UnityKits.SaveData.Unity;
 
-namespace UnityKits.PlayerData.Unity.Demo
+namespace UnityKits.SaveData.Unity.Demo
 {
     public enum DemoRank
     {

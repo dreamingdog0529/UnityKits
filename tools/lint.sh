@@ -68,7 +68,7 @@ for f in "${all_paths[@]}"; do
   case "$f" in
     .editorconfig | Directory.Build.props | Directory.Build.targets | .config/* | .csharpierrc)
       mark SignalRouter/SignalRouter.slnx
-      mark PlayerData/PlayerData.slnx
+      mark SaveData/SaveData.slnx
       mark MasterSerializer/MasterSerializer.slnx
       mark Foundation/Foundation.slnx
       mark Time/Time.slnx
@@ -80,15 +80,15 @@ for f in "${all_paths[@]}"; do
     Time/Unity/*)
       mark Time/Time.slnx
       ;;
-    PlayerData/Unity/* | PlayerData/Unity.Editor/*)
-      mark PlayerData/PlayerData.slnx
+    SaveData/Unity/* | SaveData/Unity.Editor/*)
+      mark SaveData/SaveData.slnx
       ;;
     MasterSerializer/Unity/*)
       mark MasterSerializer/MasterSerializer.slnx
       ;;
     */Unity/* | */Unity.Editor/*) ;;
     SignalRouter/*) mark SignalRouter/SignalRouter.slnx ;;
-    PlayerData/*) mark PlayerData/PlayerData.slnx ;;
+    SaveData/*) mark SaveData/SaveData.slnx ;;
     MasterSerializer/*) mark MasterSerializer/MasterSerializer.slnx ;;
     Foundation/*) mark Foundation/Foundation.slnx ;;
     Time/*) mark Time/Time.slnx ;;
@@ -114,7 +114,7 @@ sln_projects() {
 lib_of() {
   case "$1" in
     SignalRouter/*) echo "SignalRouter/SignalRouter.slnx" ;;
-    PlayerData/*) echo "PlayerData/PlayerData.slnx" ;;
+    SaveData/*) echo "SaveData/SaveData.slnx" ;;
     MasterSerializer/*) echo "MasterSerializer/MasterSerializer.slnx" ;;
     Foundation/*) echo "Foundation/Foundation.slnx" ;;
     Time/*) echo "Time/Time.slnx" ;;

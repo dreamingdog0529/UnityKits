@@ -1,0 +1,36 @@
+{
+    "name": "UnityKits.SaveData.VContainer",
+    "rootNamespace": "UnityKits.SaveData.VContainer",
+    "references": [
+        "UnityKits.SaveData.Unity",
+        "VContainer",
+        "UniTask"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "UnityKits.SaveData.dll",
+        "MemoryPack.Core.dll",
+        "System.Collections.Immutable.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_SAVEDATA_VCONTAINER"
+    ],
+    "versionDefines": [
+        {
+            "name": "jp.hadashikick.vcontainer",
+            "expression": "",
+            "define": "UNITYKITS_SAVEDATA_VCONTAINER"
+        },
+        {
+            "name": "com.cysharp.unitask",
+            "expression": "",
+            "define": "VCONTAINER_UNITASK_INTEGRATION"
+        }
+    ],
+    "noEngineReferences": false
+}

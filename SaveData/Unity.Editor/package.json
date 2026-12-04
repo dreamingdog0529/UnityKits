@@ -1,0 +1,11 @@
+{
+  "name": "com.dreamingdog0529.savedata.editor",
+  "version": "0.9.0",
+  "displayName": "UnityKits SaveData Editor",
+  "description": "SaveDataのUnityエディタ連携パッケージ",
+  "unity": "6000.0",
+  "dependencies": {
+    "com.dreamingdog0529.savedata": "0.9.0",
+    "com.unity.nuget.newtonsoft-json": "3.2.1"
+  }
+}
