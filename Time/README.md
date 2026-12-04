@@ -16,6 +16,41 @@
 - `UnityKits.Time.VContainer` — VContainer 登録向けの `TimeVContainerExtensions` を提供する。Unity では `jp.hadashikick.vcontainer` 導入時に自動有効化される
 - `UnityKits.Time.SourceGenerator` — `[TimeChannels]` を処理する Roslyn 増分ソースジェネレータ。UPM の `Analyzers` と `UnityKits.Time` NuGet パッケージへ同梱される
 
+## 型の関係
+
+```mermaid
+classDiagram
+    class Time~TChannels~ {
+        +Channels TChannels
+        +Tick(deltaTime)
+        +PauseAll()
+        +ResumeAll()
+    }
+    class ITimeChannelSet
+    class TimeChannel {
+        +Parent TimeChannel
+        +Children IReadOnlyList~TimeChannel~
+        +Scale float
+        +DeltaTime float
+        +Pause()
+        +Resume()
+    }
+    class TimeChannelsAttribute
+    class GeneratedChannels["生成されたチャネル階層"]
+    class TimeUnityExtensions
+    class TimeR3Extensions
+    class TimeVContainerExtensions
+    Time~TChannels~ --> ITimeChannelSet : Channels の型条件
+    GeneratedChannels --|> TimeChannel : 各チャネルが継承
+    TimeChannelsAttribute ..> GeneratedChannels : ソースジェネレータが生成
+    TimeChannel --> TimeChannel : 親子
+    TimeUnityExtensions ..> Time~TChannels~ : PlayerLoop 接続
+    TimeR3Extensions ..> TimeChannel : 購読
+    TimeVContainerExtensions ..> Time~TChannels~ : 登録
+```
+
+`Time<TChannels>` がチャネル階層のルートを所有し、各チャネルは `TimeChannel` を継承する。階層の定義は `[TimeChannels]` とソースジェネレータが担う。
+
 ## 入れ方
 
 Unity 側は UPM で入れる。必須の外部依存はない。
