@@ -42,6 +42,64 @@ UPM で導入する。
 - `AxisDirection` — スライダーとスクロールバーで共有する軸方向の列挙型
 - `ScrollMovementType` — スクロール端の挙動を表す列挙型
 
+### 型の関係
+
+```mermaid
+classDiagram
+    class RefinedSelectable {
+        +IsInteractable
+        +Cancelled
+        +Navigation
+        +Select()
+    }
+    class RefinedButton {
+        +Clicked
+        +PerformClick()
+    }
+    class RefinedSlider {
+        +Value
+        +SetValue()
+    }
+    class RefinedScrollbar {
+        +Value
+        +Size
+        +SetValue()
+    }
+    class RefinedToggle {
+        +IsOn
+        +Group
+        +SetIsOn()
+    }
+    class RefinedToggleGroup {
+        +SelectedToggle
+        +Members
+        +Select()
+        +ClearSelection()
+    }
+    class RefinedScrollView {
+        +NormalizedPosition
+        +HorizontalScrollbar
+        +VerticalScrollbar
+        +SetNormalizedPosition()
+    }
+    class RefinedGroup {
+        +Alpha
+        +Interactable
+        +BlocksRaycasts
+    }
+    RefinedSelectable <|-- RefinedButton
+    RefinedSelectable <|-- RefinedSlider
+    RefinedSelectable <|-- RefinedScrollbar
+    RefinedSelectable <|-- RefinedToggle
+    RefinedToggle --> RefinedToggleGroup : Group
+    RefinedToggleGroup o-- RefinedToggle : メンバー
+    RefinedScrollView --> RefinedScrollbar : 同期
+    RefinedGroup ..> RefinedSelectable : 階層状態の合成
+    RefinedGroup ..> RefinedScrollView : 階層状態の合成
+```
+
+操作系コンポーネントは `RefinedSelectable` を基底とし、状態は R3 の読み取り専用プロパティで公開する。
+
 ### 購読と待機
 
 状態の読み取りは `.CurrentValue`、変化の購読は R3 の `.Subscribe(...)` を使う。1 回だけの待機は R3 標準の `FirstAsync` をそのまま使う。`RefinedSelectable` と `RefinedButton` は破棄時に `Cancelled` と `Clicked` を完了させるため、破棄後も待機が残留しない。
@@ -106,6 +164,29 @@ using var tabsBinding = binder.BindToggleGroup("ui.settings.tabs", tabGroup, new
 ```csharp
 var presentation = new RefinedGroupScreenPresentation(screenRootGroup, deactivateOnHide: true);
 ```
+
+### アダプタの型の関係
+
+```mermaid
+classDiagram
+    class RefinedUiSignalBinder {
+        +BindButton(id, button)
+        +BindToggleGroup(id, group, toggles)
+    }
+    class ControlCatalog["ControlCatalog (SignalRouter)"]
+    class RefinedButton
+    class RefinedToggleGroup
+    class RefinedGroupScreenPresentation
+    class IScreenPresentation["IScreenPresentation (SceneScope)"]
+    class RefinedGroup
+    RefinedUiSignalBinder --> ControlCatalog : 登録と同期
+    RefinedUiSignalBinder ..> RefinedButton : 対象
+    RefinedUiSignalBinder ..> RefinedToggleGroup : 対象
+    IScreenPresentation <|.. RefinedGroupScreenPresentation
+    RefinedGroupScreenPresentation --> RefinedGroup : 表示切替
+```
+
+アダプタはコアへ依存せず、相手パッケージの型へ橋渡しする。
 
 ## UnityKits.Foundation からの移行
 
