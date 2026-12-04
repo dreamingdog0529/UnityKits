@@ -4,73 +4,105 @@ using System.Reflection;
 
 namespace UnityKits.Foundation.Time
 {
-    // 定義の入れ子をたどり、各チャンネルへ親とパスを結び付ける
     internal static class TimeChannelTree
     {
-        public static IReadOnlyList<TimeChannelNode> Bind(object root, Action<TimeChannelNode> bindNode)
+        public static (TimeChannel[] AllChannels, TimeChannel[] RootChannels, Dictionary<string, TimeChannel> ByPath) Build(object root)
         {
-            if (root == null)
+            var entries = new List<ChannelEntry>();
+            var visited = new HashSet<TimeChannel>();
+            var byPath = new Dictionary<string, TimeChannel>(StringComparer.OrdinalIgnoreCase);
+            var rootChildren = new List<TimeChannel>();
+
+            CollectChildren(root, parent: null, parentPath: null, entries, visited, byPath, rootChildren);
+
+            var allChannels = new TimeChannel[entries.Count];
+            for (var i = 0; i < entries.Count; i++)
             {
-                throw new ArgumentNullException(nameof(root));
+                var entry = entries[i];
+                var children = entry.Children.Count == 0 ? Array.Empty<TimeChannel>() : entry.Children.ToArray();
+                entry.Channel.Attach(entry.Name, entry.Path, entry.Parent, children, initialGlobalPaused: false);
+                allChannels[i] = entry.Channel;
             }
 
-            if (bindNode == null)
-            {
-                throw new ArgumentNullException(nameof(bindNode));
-            }
-
-            var channels = new List<TimeChannelNode>();
-            BindChildren(root, null, null, bindNode, channels);
-            return channels;
+            var roots = rootChildren.Count == 0 ? Array.Empty<TimeChannel>() : rootChildren.ToArray();
+            return (allChannels, roots, byPath);
         }
 
-        // 逆引きはドット区切りの完全パスで引く。入れ子では葉の名前が重なり得るため、葉の名前だけでは引けない
-        public static bool TryFind(IReadOnlyList<TimeChannelNode> channels, string path, out TimeChannelNode channel)
+        private static void CollectChildren(object owner, TimeChannel? parent, string? parentPath, List<ChannelEntry> entries, HashSet<TimeChannel> visited, Dictionary<string, TimeChannel> byPath, List<TimeChannel> directChildren)
         {
-            foreach (var candidate in channels)
-            {
-                if (string.Equals(candidate.Path, path, StringComparison.OrdinalIgnoreCase))
-                {
-                    channel = candidate;
-                    return true;
-                }
-            }
+            var ownerType = owner.GetType();
+            var properties = ownerType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
 
-            channel = null;
-            return false;
-        }
-
-        private static void BindChildren(object owner, TimeChannelNode parent, string parentPath, Action<TimeChannelNode> bindNode, List<TimeChannelNode> channels)
-        {
-            foreach (var property in owner.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            for (var i = 0; i < properties.Length; i++)
             {
-                if (property.GetMethod == null || property.GetIndexParameters().Length > 0)
+                var property = properties[i];
+
+                // TimeChannel 自身が公開する Parent などのプロパティは子チャネルではないため除外する。
+                if (property.DeclaringType == typeof(TimeChannel))
                 {
                     continue;
                 }
 
-                if (!typeof(TimeChannelNode).IsAssignableFrom(property.PropertyType))
+                if (property.GetMethod is null || property.GetIndexParameters().Length > 0)
                 {
                     continue;
                 }
 
-                var node = (TimeChannelNode)property.GetValue(owner);
-                if (node == null)
+                if (!typeof(TimeChannel).IsAssignableFrom(property.PropertyType))
                 {
-                    throw new InvalidOperationException($"チャンネルのプロパティ '{property.Name}' が null です");
+                    continue;
                 }
 
-                if (node.IsBound)
+                var channel = (TimeChannel?)property.GetValue(owner);
+                if (channel is null)
                 {
-                    throw new InvalidOperationException($"チャンネル '{node.Path}' は既に結び付いています。同じインスタンスを複数の場所へ置けません");
+                    throw new InvalidOperationException($"Channel property '{ownerType.FullName}.{property.Name}' returned null.");
                 }
 
-                var path = parentPath == null ? property.Name : parentPath + "." + property.Name;
-                node.BindIdentity(property.Name, path, parent);
-                bindNode(node);
-                channels.Add(node);
-                BindChildren(node, node, path, bindNode, channels);
+                if (channel.IsAttached || !visited.Add(channel))
+                {
+                    throw new InvalidOperationException($"Channel '{property.Name}' on '{ownerType.FullName}' is already attached to a tree.");
+                }
+
+                var path = parentPath is null ? property.Name : parentPath + "." + property.Name;
+                if (byPath.ContainsKey(path))
+                {
+                    throw new InvalidOperationException($"Duplicate channel path '{path}' on '{ownerType.FullName}'.");
+                }
+
+                byPath.Add(path, channel);
+                directChildren.Add(channel);
+
+                var childList = new List<TimeChannel>();
+                entries.Add(new ChannelEntry(channel, property.Name, path, parent, childList));
+
+                if (channel.GetType() != typeof(TimeChannel))
+                {
+                    CollectChildren(channel, channel, path, entries, visited, byPath, childList);
+                }
             }
+        }
+
+        private readonly struct ChannelEntry
+        {
+            public ChannelEntry(TimeChannel channel, string name, string path, TimeChannel? parent, List<TimeChannel> children)
+            {
+                Channel = channel;
+                Name = name;
+                Path = path;
+                Parent = parent;
+                Children = children;
+            }
+
+            public TimeChannel Channel { get; }
+
+            public string Name { get; }
+
+            public string Path { get; }
+
+            public TimeChannel? Parent { get; }
+
+            public List<TimeChannel> Children { get; }
         }
     }
 }

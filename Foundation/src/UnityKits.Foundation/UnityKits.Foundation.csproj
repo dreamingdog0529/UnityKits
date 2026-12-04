@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.Foundation</AssemblyName>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <PropertyGroup>
+    <PackageId>UnityKits.Foundation</PackageId>
+    <Version>0.2.0</Version>
+    <Description>汎用プリミティブを提供する最下層パッケージ。</Description>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\Packages\Foundation\Runtime\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="..\..\..\Packages\Foundation\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
+    <Compile Include="..\..\..\Packages\Foundation\Runtime\Internal\Throw.cs" Link="Internal\Throw.cs" />
+    <Compile Include="..\..\..\Packages\Foundation\Runtime\Progress\CompositeProgress.cs" Link="Progress\CompositeProgress.cs" />
+    <Compile Include="..\..\..\Packages\Foundation\Runtime\Threading\ReusableCancellationTokenSource.cs" Link="Threading\ReusableCancellationTokenSource.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,230 @@
+using System;
+using System.Threading;
+using NUnit.Framework;
+using UnityKits.Foundation.Threading;
+
+namespace UnityKits.Foundation.Tests
+{
+    [TestFixture]
+    public sealed class ReusableCancellationTokenSourceTests
+    {
+        [Test]
+        public void TokenIsNotCanceledInitially()
+        {
+            using var source = new ReusableCancellationTokenSource();
+
+            Assert.That(source.IsCancellationRequested, Is.False);
+            Assert.That(source.Token.IsCancellationRequested, Is.False);
+        }
+
+        [Test]
+        public void CancelCancelsTheCurrentToken()
+        {
+            using var source = new ReusableCancellationTokenSource();
+            var token = source.Token;
+
+            source.Cancel();
+
+            Assert.That(source.IsCancellationRequested, Is.True);
+            Assert.That(token.IsCancellationRequested, Is.True);
+        }
+
+        [Test]
+        public void ResetAfterCancelHandsOutFreshTokenAndOldTokenRemainsCanceled()
+        {
+            using var source = new ReusableCancellationTokenSource();
+            var oldToken = source.Token;
+            source.Cancel();
+
+            source.Reset();
+            var newToken = source.Token;
+
+            Assert.That(source.IsCancellationRequested, Is.False);
+            Assert.That(newToken.IsCancellationRequested, Is.False);
+            Assert.That(newToken, Is.Not.EqualTo(oldToken));
+            Assert.That(oldToken.IsCancellationRequested, Is.True);
+            Assert.Throws<OperationCanceledException>(() => oldToken.ThrowIfCancellationRequested());
+        }
+
+        [Test]
+        public void ResetWithoutCancelKeepsTheSameToken()
+        {
+            using var source = new ReusableCancellationTokenSource();
+            var token = source.Token;
+
+            source.Reset();
+
+            Assert.That(source.Token, Is.EqualTo(token));
+            Assert.That(source.Token.IsCancellationRequested, Is.False);
+        }
+
+        [Test]
+        public void CancelAndResetAtomicallyCancelsOldTokenAndReturnsFreshToken()
+        {
+            using var source = new ReusableCancellationTokenSource();
+            var oldToken = source.Token;
+            var callbackSawFreshToken = false;
+
+            using var registration = oldToken.Register(() =>
+            {
+                callbackSawFreshToken = !source.IsCancellationRequested && source.Token != oldToken;
+            });
+
+            var nextToken = source.CancelAndReset();
+
+            Assert.That(oldToken.IsCancellationRequested, Is.True);
+            Assert.Throws<OperationCanceledException>(() => oldToken.ThrowIfCancellationRequested());
+            Assert.That(nextToken.IsCancellationRequested, Is.False);
+            Assert.That(nextToken, Is.EqualTo(source.Token));
+            Assert.That(nextToken, Is.Not.EqualTo(oldToken));
+            Assert.That(callbackSawFreshToken, Is.True);
+        }
+
+        [Test]
+        public void CancelAfterTimeSpanCancelsTheCurrentGeneration()
+        {
+            using var source = new ReusableCancellationTokenSource();
+
+            source.CancelAfter(TimeSpan.FromMilliseconds(20));
+
+            var canceled = SpinWait.SpinUntil(() => source.IsCancellationRequested, TimeSpan.FromSeconds(5));
+            Assert.That(canceled, Is.True);
+        }
+
+        [Test]
+        public void CancelAfterMillisecondsCancelsTheCurrentGeneration()
+        {
+            using var source = new ReusableCancellationTokenSource();
+
+            source.CancelAfter(20);
+
+            var canceled = SpinWait.SpinUntil(() => source.IsCancellationRequested, TimeSpan.FromSeconds(5));
+            Assert.That(canceled, Is.True);
+        }
+
+        [Test]
+        public void CancelAfterDoesNotLeakIntoNextGeneration()
+        {
+            using var source = new ReusableCancellationTokenSource();
+            source.CancelAfter(TimeSpan.FromMilliseconds(20));
+            Assert.That(SpinWait.SpinUntil(() => source.IsCancellationRequested, TimeSpan.FromSeconds(5)), Is.True);
+
+            source.Reset();
+            Thread.Sleep(100);
+
+            Assert.That(source.IsCancellationRequested, Is.False);
+        }
+
+        [Test]
+        public void PendingCancelAfterTimerDoesNotLeakAfterCancelAndReset()
+        {
+            using var source = new ReusableCancellationTokenSource();
+            source.CancelAfter(100);
+
+            var nextToken = source.CancelAndReset();
+            Thread.Sleep(250);
+
+            Assert.That(nextToken.IsCancellationRequested, Is.False);
+            Assert.That(source.IsCancellationRequested, Is.False);
+        }
+
+        [Test]
+        public void CancelCallbackCanUseSourceWithoutDeadlock()
+        {
+            using var source = new ReusableCancellationTokenSource();
+            using var workerDone = new ManualResetEventSlim(false);
+            var callbackObservedWorkerDone = false;
+
+            using var registration = source.Token.Register(() =>
+            {
+                var worker = new Thread(() =>
+                {
+                    _ = source.Token;
+                    _ = source.IsCancellationRequested;
+                    workerDone.Set();
+                });
+                worker.Start();
+                workerDone.Wait(TimeSpan.FromSeconds(5));
+                callbackObservedWorkerDone = workerDone.IsSet;
+            });
+
+            var canceller = new Thread(() => source.Cancel());
+            canceller.Start();
+
+            Assert.That(canceller.Join(TimeSpan.FromSeconds(15)), Is.True);
+            Assert.That(callbackObservedWorkerDone, Is.True);
+        }
+
+        [Test]
+        public void ResetReleasesPreviousGenerationForGarbageCollection()
+        {
+            using var source = new ReusableCancellationTokenSource();
+            WeakReference CreateAndRetire()
+            {
+                var sentinel = new object();
+                source.Token.Register(() => GC.KeepAlive(sentinel));
+                source.CancelAndReset();
+                return new WeakReference(sentinel);
+            }
+
+            var weak = CreateAndRetire();
+            for (var i = 0; i < 5 && weak.IsAlive; i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            }
+
+            Assert.That(weak.IsAlive, Is.False);
+        }
+
+        [Test]
+        public void DisposeDoesNotCancelCurrentToken()
+        {
+            var source = new ReusableCancellationTokenSource();
+            var token = source.Token;
+
+            source.Dispose();
+
+            Assert.That(token.IsCancellationRequested, Is.False);
+        }
+
+        [Test]
+        public void UseAfterDisposeThrows()
+        {
+            var source = new ReusableCancellationTokenSource();
+            source.Dispose();
+
+            Assert.Throws<ObjectDisposedException>(() => _ = source.Token);
+            Assert.Throws<ObjectDisposedException>(() => source.Cancel());
+            Assert.Throws<ObjectDisposedException>(() => source.CancelAfter(TimeSpan.FromMilliseconds(10)));
+            Assert.Throws<ObjectDisposedException>(() => source.CancelAfter(10));
+            Assert.Throws<ObjectDisposedException>(() => source.Reset());
+            Assert.Throws<ObjectDisposedException>(() => source.CancelAndReset());
+            Assert.Throws<ObjectDisposedException>(() => _ = source.IsCancellationRequested);
+        }
+
+        [Test]
+        public void DoubleDisposeIsSafe()
+        {
+            var source = new ReusableCancellationTokenSource();
+
+            source.Dispose();
+            Assert.DoesNotThrow(() => source.Dispose());
+        }
+
+        [Test]
+        public void RepeatedCancelAndResetCyclesWorkReliably()
+        {
+            using var source = new ReusableCancellationTokenSource();
+
+            for (var i = 0; i < 5; i++)
+            {
+                source.Cancel();
+                Assert.That(source.IsCancellationRequested, Is.True);
+                source.Reset();
+                Assert.That(source.IsCancellationRequested, Is.False);
+            }
+        }
+    }
+}
