@@ -2,15 +2,21 @@ using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Firebase;
-using UnityEngine;
+using Microsoft.Extensions.Logging;
 
 namespace UnityKits.Firebase.Core
 {
     public sealed class FirebaseCoreInitializer : IFirebaseCoreInitializer
     {
         private readonly object _gate = new();
+        private readonly ILogger<FirebaseCoreInitializer>? _logger;
         private bool _initialized;
         private UniTaskCompletionSource<bool>? _inFlight;
+
+        public FirebaseCoreInitializer(ILogger<FirebaseCoreInitializer>? logger = null)
+        {
+            _logger = logger;
+        }
 
         public UniTask<bool> EnsureInitializedAsync(CancellationToken cancellationToken = default)
         {
@@ -53,7 +59,7 @@ namespace UnityKits.Firebase.Core
             tcs.TrySetResult(succeeded);
         }
 
-        private static async UniTask<bool> InitializeCoreAsync()
+        private async UniTask<bool> InitializeCoreAsync()
         {
             DependencyStatus dependencyStatus;
             try
@@ -62,13 +68,13 @@ namespace UnityKits.Firebase.Core
             }
             catch (Exception exception)
             {
-                Debug.LogError($"Failed to check Firebase dependencies: {exception}");
+                _logger?.LogError(exception, "Failed to check Firebase dependencies");
                 return false;
             }
 
             if (dependencyStatus != DependencyStatus.Available)
             {
-                Debug.LogError($"Could not resolve all Firebase dependencies: {dependencyStatus}");
+                _logger?.LogError("Could not resolve all Firebase dependencies: {DependencyStatus}", dependencyStatus);
                 return false;
             }
 
