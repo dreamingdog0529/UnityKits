@@ -141,7 +141,7 @@ namespace UnityKits.Movement.Tests
             CreateFloor(new Vector3(-5f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
             yield return new WaitForFixedUpdate();
 
-            _settings.PerchOffset = 0.2f;
+            _settings.Grounding.PerchOffset = 0.2f;
             var info = ProbeAt(new Vector3(0.3f, 1f, 0f));
 
             Assert.That(info.Found, Is.True);

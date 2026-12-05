@@ -88,7 +88,7 @@ namespace UnityKits.Movement
                         if (steppedTravel >= horizontalLength - DistanceEpsilon)
                         {
                             var ahead = stepped + direction * settings.Radius;
-                            var support = _groundProbe.Probe(physics, ahead, settings.Radius, capsuleHeight, settings.StepOffset, settings);
+                            var support = _groundProbe.Probe(physics, ahead, settings.Radius, capsuleHeight, settings.Step.MaxStepHeight, settings);
                             if (support.Found && support.IsWalkable)
                             {
                                 accepted = true;
@@ -183,9 +183,9 @@ namespace UnityKits.Movement
             liftedPosition = position;
             var direction = horizontal.normalized;
             var feetY = position.y - capsuleHeight * 0.5f;
-            var probeOrigin = new Vector3(position.x + direction.x * (settings.Radius + StepProbeMargin), feetY + settings.StepOffset + StepProbeMargin, position.z + direction.z * (settings.Radius + StepProbeMargin));
+            var probeOrigin = new Vector3(position.x + direction.x * (settings.Radius + StepProbeMargin), feetY + settings.Step.MaxStepHeight + StepProbeMargin, position.z + direction.z * (settings.Radius + StepProbeMargin));
 
-            var rayCount = physics.CastRay(probeOrigin, Vector3.down, settings.StepOffset + StepProbeMargin * 2f, filter, _buffer);
+            var rayCount = physics.CastRay(probeOrigin, Vector3.down, settings.Step.MaxStepHeight + StepProbeMargin * 2f, filter, _buffer);
             var hit = default(MovementHit);
             var found = false;
             var bestDistance = float.MaxValue;
@@ -206,7 +206,7 @@ namespace UnityKits.Movement
             }
 
             var stepHeight = hit.Point.y - feetY;
-            if (stepHeight <= StepTolerance || stepHeight > settings.StepOffset + StepTolerance)
+            if (stepHeight <= StepTolerance || stepHeight > settings.Step.MaxStepHeight + StepTolerance)
             {
                 return false;
             }
@@ -240,7 +240,7 @@ namespace UnityKits.Movement
             {
                 var hit = slideHits[i];
                 var height = hit.Point.y - feetY;
-                if (height <= StepTolerance || height > settings.StepOffset + StepTolerance)
+                if (height <= StepTolerance || height > settings.Step.MaxStepHeight + StepTolerance)
                 {
                     continue;
                 }
@@ -277,8 +277,8 @@ namespace UnityKits.Movement
             }
 
             inward.Normalize();
-            var probeOrigin = new Vector3(bestHit.Point.x + inward.x * StepProbeMargin, feetY + settings.StepOffset + StepProbeMargin, bestHit.Point.z + inward.z * StepProbeMargin);
-            var rayCount = physics.CastRay(probeOrigin, Vector3.down, settings.StepOffset + StepProbeMargin * 2f, filter, _buffer);
+            var probeOrigin = new Vector3(bestHit.Point.x + inward.x * StepProbeMargin, feetY + settings.Step.MaxStepHeight + StepProbeMargin, bestHit.Point.z + inward.z * StepProbeMargin);
+            var rayCount = physics.CastRay(probeOrigin, Vector3.down, settings.Step.MaxStepHeight + StepProbeMargin * 2f, filter, _buffer);
             var topHit = default(MovementHit);
             var topDistance = float.MaxValue;
             var topFound = false;
@@ -325,7 +325,7 @@ namespace UnityKits.Movement
         {
             var halfSegment = capsuleHeight * 0.5f - settings.Radius;
             var origin = position - Vector3.up * halfSegment;
-            var count = physics.CastSphere(origin, settings.Radius - SkinWidth, Vector3.down, settings.StepOffset, filter, _buffer);
+            var count = physics.CastSphere(origin, settings.Radius - SkinWidth, Vector3.down, settings.Grounding.SnapDistance, filter, _buffer);
 
             var feetY = position.y - capsuleHeight * 0.5f;
             var bestDistance = float.MaxValue;

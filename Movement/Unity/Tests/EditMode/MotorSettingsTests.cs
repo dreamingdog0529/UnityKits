@@ -16,11 +16,9 @@ namespace UnityKits.Movement.Tests
             Assert.That(settings.MaxFallSpeed, Is.EqualTo(40f).Within(0.0001f));
             Assert.That(settings.RotationRateDegrees, Is.EqualTo(540f).Within(0.0001f));
             Assert.That(settings.SlopeLimitDegrees, Is.EqualTo(50f).Within(0.0001f));
-            Assert.That(settings.StepOffset, Is.EqualTo(0.45f).Within(0.0001f));
-            Assert.That(settings.PerchOffset, Is.EqualTo(0.5f).Within(0.0001f));
-            Assert.That(settings.PerchAdditionalHeight, Is.EqualTo(0.4f).Within(0.0001f));
             Assert.That(settings.Mass, Is.EqualTo(1f).Within(0.0001f));
             Assert.That(settings.CollisionLayers.value, Is.EqualTo(1));
+            Assert.That(settings.Interpolation, Is.EqualTo(RigidbodyInterpolation.None));
 
             Assert.That(settings.Locomotion, Is.Not.Null);
             Assert.That(settings.Locomotion.MaxSpeed, Is.EqualTo(5f).Within(0.0001f));
@@ -41,6 +39,24 @@ namespace UnityKits.Movement.Tests
             Assert.That(settings.Crouch.Enabled, Is.True);
             Assert.That(settings.Crouch.Height, Is.EqualTo(1.25f).Within(0.0001f));
             Assert.That(settings.Crouch.MaxSpeed, Is.EqualTo(3f).Within(0.0001f));
+
+            Assert.That(settings.Grounding, Is.Not.Null);
+            Assert.That(settings.Grounding.SnapDistance, Is.EqualTo(0.45f).Within(0.0001f));
+            Assert.That(settings.Grounding.PerchOffset, Is.EqualTo(0.5f).Within(0.0001f));
+            Assert.That(settings.Grounding.PerchAdditionalHeight, Is.EqualTo(0.4f).Within(0.0001f));
+            Assert.That(settings.Grounding.MaxDownwardSlopeChangeDegrees, Is.EqualTo(50f).Within(0.0001f));
+            Assert.That(settings.Grounding.CancelGroundingWhenMovingOffLedge, Is.True);
+            Assert.That(settings.Grounding.UseFlatBaseForGroundCheck, Is.False);
+
+            Assert.That(settings.Step, Is.Not.Null);
+            Assert.That(settings.Step.MaxStepHeight, Is.EqualTo(0.45f).Within(0.0001f));
+            Assert.That(settings.Step.ExtraStepCheckDistance, Is.EqualTo(0.15f).Within(0.0001f));
+            Assert.That(settings.Step.StepGroundingRadiusScale, Is.EqualTo(0.75f).Within(0.0001f));
+
+            Assert.That(settings.Platform, Is.Not.Null);
+            Assert.That(settings.Platform.FollowMovement, Is.True);
+            Assert.That(settings.Platform.FollowRotation, Is.True);
+            Assert.That(settings.Platform.InheritVelocityOnLeave, Is.True);
         }
 
         [Test]
@@ -80,6 +96,26 @@ namespace UnityKits.Movement.Tests
             Assert.That(settings.Jump.MaxJumps, Is.EqualTo(0));
             settings.Jump.ReleaseVelocityScale = 3f;
             Assert.That(settings.Jump.ReleaseVelocityScale, Is.EqualTo(1f));
+
+            settings.Grounding.SnapDistance = -1f;
+            Assert.That(settings.Grounding.SnapDistance, Is.EqualTo(0f));
+            settings.Grounding.PerchOffset = float.NaN;
+            Assert.That(settings.Grounding.PerchOffset, Is.EqualTo(0.5f).Within(0.0001f));
+            settings.Grounding.PerchAdditionalHeight = -2f;
+            Assert.That(settings.Grounding.PerchAdditionalHeight, Is.EqualTo(0f));
+            settings.Grounding.MaxDownwardSlopeChangeDegrees = 120f;
+            Assert.That(settings.Grounding.MaxDownwardSlopeChangeDegrees, Is.EqualTo(90f));
+            settings.Grounding.MaxDownwardSlopeChangeDegrees = -5f;
+            Assert.That(settings.Grounding.MaxDownwardSlopeChangeDegrees, Is.EqualTo(0f));
+
+            settings.Step.MaxStepHeight = -1f;
+            Assert.That(settings.Step.MaxStepHeight, Is.EqualTo(0f));
+            settings.Step.ExtraStepCheckDistance = -0.5f;
+            Assert.That(settings.Step.ExtraStepCheckDistance, Is.EqualTo(0f));
+            settings.Step.StepGroundingRadiusScale = 0f;
+            Assert.That(settings.Step.StepGroundingRadiusScale, Is.EqualTo(0.1f).Within(0.0001f));
+            settings.Step.StepGroundingRadiusScale = 2f;
+            Assert.That(settings.Step.StepGroundingRadiusScale, Is.EqualTo(1f).Within(0.0001f));
 
             settings.Crouch.Height = 0.1f;
             settings.Validate();

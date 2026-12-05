@@ -237,6 +237,196 @@ namespace UnityKits.Movement
     }
 
     [Serializable]
+    public sealed class GroundingSettings
+    {
+        private const float MinSlopeDegrees = 0f;
+        private const float MaxSlopeDegrees = 90f;
+        private const float DefaultSnapDistance = 0.45f;
+        private const float DefaultPerchOffset = 0.5f;
+        private const float DefaultPerchAdditionalHeight = 0.4f;
+        private const float DefaultMaxDownwardSlopeChangeDegrees = 50f;
+
+        [SerializeField]
+        private float _snapDistance = DefaultSnapDistance;
+
+        [SerializeField]
+        private float _perchOffset = DefaultPerchOffset;
+
+        [SerializeField]
+        private float _perchAdditionalHeight = DefaultPerchAdditionalHeight;
+
+        [SerializeField]
+        private float _maxDownwardSlopeChangeDegrees = DefaultMaxDownwardSlopeChangeDegrees;
+
+        [SerializeField]
+        private bool _cancelGroundingWhenMovingOffLedge = true;
+
+        [SerializeField]
+        private bool _useFlatBaseForGroundCheck;
+
+        public float SnapDistance
+        {
+            get => _snapDistance;
+            set => _snapDistance = SanitizeMin(value, 0f, DefaultSnapDistance);
+        }
+
+        public float PerchOffset
+        {
+            get => _perchOffset;
+            set => _perchOffset = SanitizeMin(value, 0f, DefaultPerchOffset);
+        }
+
+        public float PerchAdditionalHeight
+        {
+            get => _perchAdditionalHeight;
+            set => _perchAdditionalHeight = SanitizeMin(value, 0f, DefaultPerchAdditionalHeight);
+        }
+
+        public float MaxDownwardSlopeChangeDegrees
+        {
+            get => _maxDownwardSlopeChangeDegrees;
+            set => _maxDownwardSlopeChangeDegrees = SanitizeRange(value, MinSlopeDegrees, MaxSlopeDegrees, DefaultMaxDownwardSlopeChangeDegrees);
+        }
+
+        public bool CancelGroundingWhenMovingOffLedge
+        {
+            get => _cancelGroundingWhenMovingOffLedge;
+            set => _cancelGroundingWhenMovingOffLedge = value;
+        }
+
+        public bool UseFlatBaseForGroundCheck
+        {
+            get => _useFlatBaseForGroundCheck;
+            set => _useFlatBaseForGroundCheck = value;
+        }
+
+        internal void Validate()
+        {
+            SnapDistance = _snapDistance;
+            PerchOffset = _perchOffset;
+            PerchAdditionalHeight = _perchAdditionalHeight;
+            MaxDownwardSlopeChangeDegrees = _maxDownwardSlopeChangeDegrees;
+        }
+
+        private static float SanitizeMin(float value, float min, float fallback)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value))
+            {
+                return Mathf.Max(min, fallback);
+            }
+
+            return Mathf.Max(min, value);
+        }
+
+        private static float SanitizeRange(float value, float min, float max, float fallback)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value))
+            {
+                return Mathf.Clamp(fallback, min, max);
+            }
+
+            return Mathf.Clamp(value, min, max);
+        }
+    }
+
+    [Serializable]
+    public sealed class StepSettings
+    {
+        private const float MinRadiusScale = 0.1f;
+        private const float MaxRadiusScale = 1f;
+        private const float DefaultMaxStepHeight = 0.45f;
+        private const float DefaultExtraStepCheckDistance = 0.15f;
+        private const float DefaultStepGroundingRadiusScale = 0.75f;
+
+        [SerializeField]
+        private float _maxStepHeight = DefaultMaxStepHeight;
+
+        [SerializeField]
+        private float _extraStepCheckDistance = DefaultExtraStepCheckDistance;
+
+        [SerializeField]
+        private float _stepGroundingRadiusScale = DefaultStepGroundingRadiusScale;
+
+        public float MaxStepHeight
+        {
+            get => _maxStepHeight;
+            set => _maxStepHeight = SanitizeMin(value, 0f, DefaultMaxStepHeight);
+        }
+
+        public float ExtraStepCheckDistance
+        {
+            get => _extraStepCheckDistance;
+            set => _extraStepCheckDistance = SanitizeMin(value, 0f, DefaultExtraStepCheckDistance);
+        }
+
+        public float StepGroundingRadiusScale
+        {
+            get => _stepGroundingRadiusScale;
+            set => _stepGroundingRadiusScale = SanitizeRange(value, MinRadiusScale, MaxRadiusScale, DefaultStepGroundingRadiusScale);
+        }
+
+        internal void Validate()
+        {
+            MaxStepHeight = _maxStepHeight;
+            ExtraStepCheckDistance = _extraStepCheckDistance;
+            StepGroundingRadiusScale = _stepGroundingRadiusScale;
+        }
+
+        private static float SanitizeMin(float value, float min, float fallback)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value))
+            {
+                return Mathf.Max(min, fallback);
+            }
+
+            return Mathf.Max(min, value);
+        }
+
+        private static float SanitizeRange(float value, float min, float max, float fallback)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value))
+            {
+                return Mathf.Clamp(fallback, min, max);
+            }
+
+            return Mathf.Clamp(value, min, max);
+        }
+    }
+
+    [Serializable]
+    public sealed class PlatformSettings
+    {
+        [SerializeField]
+        private bool _followMovement = true;
+
+        [SerializeField]
+        private bool _followRotation = true;
+
+        [SerializeField]
+        private bool _inheritVelocityOnLeave = true;
+
+        public bool FollowMovement
+        {
+            get => _followMovement;
+            set => _followMovement = value;
+        }
+
+        public bool FollowRotation
+        {
+            get => _followRotation;
+            set => _followRotation = value;
+        }
+
+        public bool InheritVelocityOnLeave
+        {
+            get => _inheritVelocityOnLeave;
+            set => _inheritVelocityOnLeave = value;
+        }
+
+        internal void Validate() { }
+    }
+
+    [Serializable]
     public sealed class MotorSettings
     {
         private const float MinRadius = 0.01f;
@@ -249,11 +439,9 @@ namespace UnityKits.Movement
         private const float DefaultMaxFallSpeed = 40f;
         private const float DefaultRotationRateDegrees = 540f;
         private const float DefaultSlopeLimitDegrees = 50f;
-        private const float DefaultStepOffset = 0.45f;
-        private const float DefaultPerchOffset = 0.5f;
-        private const float DefaultPerchAdditionalHeight = 0.4f;
         private const float DefaultMass = 1f;
         private const int DefaultCollisionLayerMask = 1;
+        private const RigidbodyInterpolation DefaultInterpolation = RigidbodyInterpolation.None;
 
         [SerializeField]
         private float _radius = DefaultRadius;
@@ -274,19 +462,13 @@ namespace UnityKits.Movement
         private float _slopeLimitDegrees = DefaultSlopeLimitDegrees;
 
         [SerializeField]
-        private float _stepOffset = DefaultStepOffset;
-
-        [SerializeField]
-        private float _perchOffset = DefaultPerchOffset;
-
-        [SerializeField]
-        private float _perchAdditionalHeight = DefaultPerchAdditionalHeight;
-
-        [SerializeField]
         private float _mass = DefaultMass;
 
         [SerializeField]
         private LayerMask _collisionLayers = new LayerMask { value = DefaultCollisionLayerMask };
+
+        [SerializeField]
+        private RigidbodyInterpolation _interpolation = DefaultInterpolation;
 
         [SerializeField]
         private LocomotionSettings _locomotion = new LocomotionSettings();
@@ -296,6 +478,15 @@ namespace UnityKits.Movement
 
         [SerializeField]
         private CrouchSettings _crouch = new CrouchSettings();
+
+        [SerializeField]
+        private GroundingSettings _grounding = new GroundingSettings();
+
+        [SerializeField]
+        private StepSettings _step = new StepSettings();
+
+        [SerializeField]
+        private PlatformSettings _platform = new PlatformSettings();
 
         private float _slopeLimitCos;
         private float _cachedSlopeDegrees = float.NaN;
@@ -352,24 +543,6 @@ namespace UnityKits.Movement
             }
         }
 
-        public float StepOffset
-        {
-            get => _stepOffset;
-            set => _stepOffset = SanitizeMin(value, 0f, DefaultStepOffset);
-        }
-
-        public float PerchOffset
-        {
-            get => _perchOffset;
-            set => _perchOffset = SanitizeMin(value, 0f, DefaultPerchOffset);
-        }
-
-        public float PerchAdditionalHeight
-        {
-            get => _perchAdditionalHeight;
-            set => _perchAdditionalHeight = SanitizeMin(value, 0f, DefaultPerchAdditionalHeight);
-        }
-
         public float Mass
         {
             get => _mass;
@@ -382,11 +555,23 @@ namespace UnityKits.Movement
             set => _collisionLayers = value;
         }
 
+        public RigidbodyInterpolation Interpolation
+        {
+            get => _interpolation;
+            set => _interpolation = value;
+        }
+
         public LocomotionSettings Locomotion => _locomotion ??= new LocomotionSettings();
 
         public JumpSettings Jump => _jump ??= new JumpSettings();
 
         public CrouchSettings Crouch => _crouch ??= new CrouchSettings();
+
+        public GroundingSettings Grounding => _grounding ??= new GroundingSettings();
+
+        public StepSettings Step => _step ??= new StepSettings();
+
+        public PlatformSettings Platform => _platform ??= new PlatformSettings();
 
         internal float SlopeLimitCos
         {
@@ -409,13 +594,13 @@ namespace UnityKits.Movement
             MaxFallSpeed = _maxFallSpeed;
             RotationRateDegrees = _rotationRateDegrees;
             SlopeLimitDegrees = _slopeLimitDegrees;
-            StepOffset = _stepOffset;
-            PerchOffset = _perchOffset;
-            PerchAdditionalHeight = _perchAdditionalHeight;
             Mass = _mass;
             Locomotion.Validate();
             Jump.Validate();
             Crouch.Validate(_radius * 2f, _height);
+            Grounding.Validate();
+            Step.Validate();
+            Platform.Validate();
         }
 
         private void UpdateSlopeCache()

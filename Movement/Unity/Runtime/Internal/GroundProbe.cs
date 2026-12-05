@@ -73,7 +73,7 @@ namespace UnityKits.Movement
             {
                 var axis = new Vector2(capsuleCenter.x, capsuleCenter.z);
                 var point = new Vector2(hit.Point.x, hit.Point.z);
-                if (Vector2.Distance(axis, point) > settings.PerchOffset)
+                if (Vector2.Distance(axis, point) > settings.Grounding.PerchOffset)
                 {
                     isWalkable = HasSupportBelow(physics, origin, settings, filter);
                 }
@@ -85,7 +85,7 @@ namespace UnityKits.Movement
 
         private bool HasSupportBelow(MovementPhysics physics, Vector3 origin, MotorSettings settings, MovementQueryFilter filter)
         {
-            if (!CastDown(physics, origin, settings.PerchOffset, settings.PerchAdditionalHeight + Lift, filter, out var hit))
+            if (!CastDown(physics, origin, settings.Grounding.PerchOffset, settings.Grounding.PerchAdditionalHeight + Lift, filter, out var hit))
             {
                 return false;
             }
