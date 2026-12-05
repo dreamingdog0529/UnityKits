@@ -20,7 +20,7 @@ namespace UnityKits.Movement
         private readonly GroundProbe _groundProbe = new GroundProbe();
         private readonly MovementSolver _solver;
         private readonly List<MovementHit> _hits = new List<MovementHit>(HitListInitialCapacity);
-        private readonly IMovementSurface[] _overlapBuffer = new IMovementSurface[OverlapBufferSize];
+        private readonly MovementSurface[] _overlapBuffer = new MovementSurface[OverlapBufferSize];
         private readonly PlatformTracker _platform = new PlatformTracker();
         private readonly MotorGrounding _grounding = new MotorGrounding();
         private readonly MotorForces _forces = new MotorForces();
@@ -46,7 +46,9 @@ namespace UnityKits.Movement
         private float _rootMotionYaw;
         private bool _rootMotionHasYaw;
 
-        private IMovementBackend _backend;
+        private readonly MovementPhysics _physics;
+        private Rigidbody _body;
+        private CapsuleCollider _capsule;
         private bool _presenceAttached;
         private bool _initialized;
 
@@ -57,6 +59,7 @@ namespace UnityKits.Movement
 
         public CharacterMotor()
         {
+            _physics = new MovementPhysics(this);
             _solver = new MovementSolver(_groundProbe);
         }
 
@@ -94,17 +97,7 @@ namespace UnityKits.Movement
 
         public IReadOnlyList<MovementAbility> Abilities => _abilitySet.Abilities;
 
-        internal IMovementBackend Backend => _backend ??= new PhysXMovementBackend(this);
-
-        internal void SetBackend(IMovementBackend backend)
-        {
-            if (backend == null)
-            {
-                throw new ArgumentNullException(nameof(backend));
-            }
-
-            ReplaceBackend(backend);
-        }
+        internal CapsuleCollider PresenceCapsule => _capsule;
 
         public void Move(Vector2 input)
         {
@@ -258,7 +251,7 @@ namespace UnityKits.Movement
 
             var currentPosition = Position;
             var currentHeight = _initialized ? _currentHeight : _settings.Height;
-            var info = _groundProbe.Probe(Backend, currentPosition, _settings.Radius, currentHeight, maxDistance, _settings);
+            var info = _groundProbe.Probe(_physics, currentPosition, _settings.Radius, currentHeight, maxDistance, _settings);
             if (!info.Found)
             {
                 height = 0f;
@@ -337,11 +330,6 @@ namespace UnityKits.Movement
             _jump.Reset(_settings.Jump.MaxJumps);
             _initialized = true;
 
-            if (_backend == null)
-            {
-                _backend = new PhysXMovementBackend(this);
-            }
-
             AttachPresence();
         }
 
@@ -367,8 +355,6 @@ namespace UnityKits.Movement
         private void OnDestroy()
         {
             DetachPresence();
-            _backend?.Dispose();
-            _backend = null;
 
             if (_abilitySet.Count > 0)
             {
@@ -385,31 +371,50 @@ namespace UnityKits.Movement
             _landed?.Dispose();
         }
 
-        private void ReplaceBackend(IMovementBackend newBackend)
-        {
-            if (ReferenceEquals(_backend, newBackend))
-            {
-                return;
-            }
-
-            DetachPresence();
-            _backend?.Dispose();
-            _backend = newBackend;
-
-            if (_initialized && isActiveAndEnabled)
-            {
-                AttachPresence();
-            }
-        }
-
         private void AttachPresence()
         {
-            if (_presenceAttached || _backend == null)
+            if (_presenceAttached)
             {
                 return;
             }
 
-            _backend.AttachPresence(_currentPosition, Quaternion.Euler(0f, _yaw, 0f), _settings.Radius, _currentHeight);
+            var host = gameObject;
+            if (host == null)
+            {
+                return;
+            }
+
+#pragma warning disable UNT0039 // Rigidbody と CapsuleCollider は、無ければ追加する get-or-add が設計のため RequireComponent は使わない
+            if (_body == null)
+            {
+                _body = host.GetComponent<Rigidbody>();
+                if (_body == null)
+                {
+                    _body = host.AddComponent<Rigidbody>();
+                }
+            }
+#pragma warning restore UNT0039
+            _body.isKinematic = true;
+            _body.useGravity = false;
+            _body.freezeRotation = true;
+            _body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            _body.interpolation = RigidbodyInterpolation.None;
+
+#pragma warning disable UNT0039 // Rigidbody と CapsuleCollider は、無ければ追加する get-or-add が設計のため RequireComponent は使わない
+            if (_capsule == null)
+            {
+                _capsule = host.GetComponent<CapsuleCollider>();
+                if (_capsule == null)
+                {
+                    _capsule = host.AddComponent<CapsuleCollider>();
+                }
+            }
+#pragma warning restore UNT0039
+            _capsule.radius = _settings.Radius;
+            _capsule.height = _currentHeight;
+            _capsule.center = Vector3.zero;
+            _capsule.enabled = true;
+
             _presenceAttached = true;
         }
 
@@ -421,9 +426,25 @@ namespace UnityKits.Movement
             }
 
             _presenceAttached = false;
-            if (_backend != null)
+            if (_capsule != null)
             {
-                _backend.DetachPresence();
+                _capsule.enabled = false;
+            }
+
+            _physics.ClearSurfaces();
+        }
+
+        private void SyncPose(Vector3 position, Quaternion rotation, float height)
+        {
+            if (_capsule != null && _capsule.height != height)
+            {
+                _capsule.height = height;
+            }
+
+            if (_body != null)
+            {
+                _body.MovePosition(position);
+                _body.MoveRotation(rotation);
             }
         }
 
@@ -431,12 +452,12 @@ namespace UnityKits.Movement
         {
             _currentPosition.y += (height - _currentHeight) * 0.5f;
             _currentHeight = height;
-            Backend.SyncPose(_currentPosition, Quaternion.Euler(0f, _yaw, 0f), _currentHeight);
+            SyncPose(_currentPosition, Quaternion.Euler(0f, _yaw, 0f), _currentHeight);
         }
 
         private GroundInfo ProbeGround(float probeDistance)
         {
-            return _groundProbe.Probe(Backend, _currentPosition, _settings.Radius, _currentHeight, probeDistance, _settings);
+            return _groundProbe.Probe(_physics, _currentPosition, _settings.Radius, _currentHeight, probeDistance, _settings);
         }
 
         private void FixedUpdate()
@@ -468,7 +489,7 @@ namespace UnityKits.Movement
             if (_pendingMotion.TryConsumePosition(out var queuedPosition, out var isTeleport))
             {
                 _currentPosition = queuedPosition;
-                Backend.SyncPose(_currentPosition, Quaternion.Euler(0f, _yaw, 0f), _currentHeight);
+                SyncPose(_currentPosition, Quaternion.Euler(0f, _yaw, 0f), _currentHeight);
                 _platform.Clear();
                 _platformVelocity = Vector3.zero;
                 _grounding.Reset();
@@ -500,7 +521,7 @@ namespace UnityKits.Movement
                 if (carryDelta.sqrMagnitude > 0f)
                 {
                     _hits.Clear();
-                    _currentPosition = _solver.SlideMove(Backend, _currentPosition, carryDelta, _currentHeight, _settings, _hits, false, false);
+                    _currentPosition = _solver.SlideMove(_physics, _currentPosition, carryDelta, _currentHeight, _settings, _hits, false, false);
                 }
 
                 _yaw += platformYawDelta;
@@ -576,7 +597,7 @@ namespace UnityKits.Movement
             displacement += _rootMotionDelta;
             _rootMotionDelta = Vector3.zero;
 
-            _currentPosition = _solver.SlideMove(Backend, _currentPosition, displacement, _currentHeight, _settings, _hits, _isGrounded, _isGrounded && GroundConstraintEnabled);
+            _currentPosition = _solver.SlideMove(_physics, _currentPosition, displacement, _currentHeight, _settings, _hits, _isGrounded, _isGrounded && GroundConstraintEnabled);
 
             // 押しは衝突コールバックではなくヒットから駆動する。解像は皮膚の手前で止まるため
             var currentPlanar = new Vector3(stepVelocity.x, 0f, stepVelocity.z);
@@ -695,7 +716,7 @@ namespace UnityKits.Movement
                 }
             }
 
-            Backend.SyncPose(_currentPosition, Quaternion.Euler(0f, _yaw, 0f), _currentHeight);
+            SyncPose(_currentPosition, Quaternion.Euler(0f, _yaw, 0f), _currentHeight);
         }
 
         private void UpdateCrouchStep()
@@ -718,7 +739,7 @@ namespace UnityKits.Movement
             var center = _currentPosition + Vector3.up * ((_settings.Height - _currentHeight) * 0.5f);
             var halfSegment = _settings.Height * 0.5f - _settings.Radius;
             var filter = new MovementQueryFilter(_settings.CollisionLayers);
-            var overlaps = Backend.OverlapCapsule(center + Vector3.up * halfSegment, center - Vector3.up * halfSegment, _settings.Radius - OverlapShrink, filter, _overlapBuffer);
+            var overlaps = _physics.OverlapCapsule(center + Vector3.up * halfSegment, center - Vector3.up * halfSegment, _settings.Radius - OverlapShrink, filter, _overlapBuffer);
             return overlaps == 0;
         }
 

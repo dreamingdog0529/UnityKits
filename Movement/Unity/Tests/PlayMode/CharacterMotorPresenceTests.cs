@@ -1,10 +1,8 @@
-using System;
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityKits.Movement.Physics;
 
 namespace UnityKits.Movement.Tests
 {
@@ -12,36 +10,6 @@ namespace UnityKits.Movement.Tests
     {
         private readonly List<GameObject> _created = new List<GameObject>();
         private readonly List<string> _closestPointWarnings = new List<string>();
-
-        private sealed class FlakyBackend : IMovementBackend
-        {
-            public bool FailAttach = true;
-            public int AttachCount;
-            public int DetachCount;
-
-            public int CastCapsule(Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits) => 0;
-
-            public int CastSphere(Vector3 center, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits) => 0;
-
-            public int CastRay(Vector3 origin, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits) => 0;
-
-            public int OverlapCapsule(Vector3 top, Vector3 bottom, float radius, MovementQueryFilter filter, Span<IMovementSurface> surfaces) => 0;
-
-            public void AttachPresence(Vector3 position, Quaternion rotation, float radius, float height)
-            {
-                AttachCount++;
-                if (FailAttach)
-                {
-                    throw new InvalidOperationException("Attach failed in test backend.");
-                }
-            }
-
-            public void SyncPose(Vector3 position, Quaternion rotation, float height) { }
-
-            public void DetachPresence() => DetachCount++;
-
-            public void Dispose() { }
-        }
 
         [TearDown]
         public void TearDown()
@@ -65,25 +33,40 @@ namespace UnityKits.Movement.Tests
         }
 
         [UnityTest]
-        public IEnumerator AttachPresence_WhenBackendAttachThrows_DetachIsSkippedAndRetryAttaches()
+        public IEnumerator Presence_DisableDetachesAndReenableReattaches()
         {
+            var floor = new GameObject("Floor");
+            _created.Add(floor);
+            floor.transform.position = new Vector3(0f, -0.5f, 0f);
+            floor.AddComponent<BoxCollider>().size = new Vector3(20f, 1f, 20f);
+
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
-            yield return null;
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
 
-            var backend = new FlakyBackend();
-            Assert.Throws<InvalidOperationException>(() => motor.SetBackend(backend));
-            Assert.That(backend.AttachCount, Is.EqualTo(1));
-            Assert.That(backend.DetachCount, Is.EqualTo(0), "生成に失敗した presence へ DetachPresence を呼んではいけない");
+            var capsule = motor.GetComponent<CapsuleCollider>();
+            Assert.That(capsule, Is.Not.Null);
+            Assert.That(capsule.enabled, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
 
-            backend.FailAttach = false;
             motor.gameObject.SetActive(false);
+            Assert.That(capsule.enabled, Is.False, "無効化で presence が外れること");
+
             motor.gameObject.SetActive(true);
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            Assert.That(capsule.enabled, Is.True, "再有効化で presence が付き直すこと");
+            Assert.That(motor.IsGrounded, Is.True);
+        }
 
-            Assert.That(backend.DetachCount, Is.EqualTo(0), "付いていない presence へ DetachPresence を呼んではいけない");
-            Assert.That(backend.AttachCount, Is.EqualTo(2), "失敗した付着は次回の有効化でやり直されること");
+        [Test]
+        public void Destroy_NeverEnabledMotor_DoesNotThrow()
+        {
+            var obj = new GameObject("NeverEnabledMotor");
+            obj.SetActive(false);
+            obj.AddComponent<CharacterMotor>();
 
-            UnityEngine.Object.DestroyImmediate(motor.gameObject);
-            Assert.That(backend.DetachCount, Is.EqualTo(1), "付いた presence は破棄時に外されること");
+            Assert.DoesNotThrow(() => UnityEngine.Object.DestroyImmediate(obj));
         }
 
         [UnityTest]

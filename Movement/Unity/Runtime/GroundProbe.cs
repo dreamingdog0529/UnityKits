@@ -9,7 +9,7 @@ namespace UnityKits.Movement
         public GroundInfo(bool found, Vector3 point, Vector3 normal, GameObject gameObject, float slopeDegrees, bool isWalkable)
             : this(found, point, normal, gameObject, slopeDegrees, isWalkable, null) { }
 
-        internal GroundInfo(bool found, Vector3 point, Vector3 normal, GameObject gameObject, float slopeDegrees, bool isWalkable, IMovementSurface surface)
+        internal GroundInfo(bool found, Vector3 point, Vector3 normal, GameObject gameObject, float slopeDegrees, bool isWalkable, MovementSurface surface)
         {
             Found = found;
             Point = point;
@@ -32,7 +32,7 @@ namespace UnityKits.Movement
 
         public bool IsWalkable { get; }
 
-        internal IMovementSurface Surface { get; }
+        internal MovementSurface Surface { get; }
 
         public static GroundInfo None => new GroundInfo(false, Vector3.zero, Vector3.up, null, 0f, false);
 
@@ -75,12 +75,12 @@ namespace UnityKits.Movement
 
         private readonly MovementHit[] _hits = new MovementHit[HitBufferSize];
 
-        public GroundInfo Probe(IMovementBackend backend, Vector3 capsuleCenter, float radius, float height, float probeDistance, MotorSettings settings)
+        public GroundInfo Probe(MovementPhysics physics, Vector3 capsuleCenter, float radius, float height, float probeDistance, MotorSettings settings)
         {
             var filter = new MovementQueryFilter(settings.CollisionLayers);
             var bottomCenter = capsuleCenter - Vector3.up * (height * 0.5f - radius);
             var origin = bottomCenter + Vector3.up * Lift;
-            var count = backend.CastSphere(origin, radius - RadiusShrink, Vector3.down, probeDistance + Lift, filter, _hits);
+            var count = physics.CastSphere(origin, radius - RadiusShrink, Vector3.down, probeDistance + Lift, filter, _hits);
 
             var feetY = capsuleCenter.y - height * 0.5f;
             var bestWalkable = -1;
@@ -136,7 +136,7 @@ namespace UnityKits.Movement
                 var point = new Vector2(hit.Point.x, hit.Point.z);
                 if (Vector2.Distance(axis, point) > settings.PerchOffset)
                 {
-                    isWalkable = HasSupportBelow(backend, origin, settings, filter);
+                    isWalkable = HasSupportBelow(physics, origin, settings, filter);
                 }
             }
 
@@ -144,9 +144,9 @@ namespace UnityKits.Movement
             return new GroundInfo(true, hit.Point, hit.Normal, hitGameObject, slopeDegrees, isWalkable, hit.Surface);
         }
 
-        private bool HasSupportBelow(IMovementBackend backend, Vector3 origin, MotorSettings settings, MovementQueryFilter filter)
+        private bool HasSupportBelow(MovementPhysics physics, Vector3 origin, MotorSettings settings, MovementQueryFilter filter)
         {
-            if (!CastDown(backend, origin, settings.PerchOffset, settings.PerchAdditionalHeight + Lift, filter, out var hit))
+            if (!CastDown(physics, origin, settings.PerchOffset, settings.PerchAdditionalHeight + Lift, filter, out var hit))
             {
                 return false;
             }
@@ -154,9 +154,9 @@ namespace UnityKits.Movement
             return MotorMath.IsWithinSlopeLimit(hit.Surface, hit.Normal, settings);
         }
 
-        private bool CastDown(IMovementBackend backend, Vector3 origin, float radius, float distance, MovementQueryFilter filter, out MovementHit closest)
+        private bool CastDown(MovementPhysics physics, Vector3 origin, float radius, float distance, MovementQueryFilter filter, out MovementHit closest)
         {
-            var count = backend.CastSphere(origin, radius, Vector3.down, distance, filter, _hits);
+            var count = physics.CastSphere(origin, radius, Vector3.down, distance, filter, _hits);
 
             closest = default;
             var found = false;

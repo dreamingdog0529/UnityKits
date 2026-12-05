@@ -48,13 +48,13 @@ namespace UnityKits.Movement
             return normal.y / length >= slopeLimitCos;
         }
 
-        public static float EffectiveSlopeLimitCos(IMovementSurface surface, MotorSettings settings)
+        public static float EffectiveSlopeLimitCos(MovementSurface surface, MotorSettings settings)
         {
             var overrideDegrees = surface?.SlopeLimitOverrideDegrees;
             return overrideDegrees.HasValue ? SlopeLimitCos(overrideDegrees.Value) : settings.SlopeLimitCos;
         }
 
-        public static bool IsWithinSlopeLimit(IMovementSurface surface, Vector3 normal, MotorSettings settings)
+        public static bool IsWithinSlopeLimit(MovementSurface surface, Vector3 normal, MotorSettings settings)
         {
             return IsWithinSlopeLimit(normal, EffectiveSlopeLimitCos(surface, settings));
         }

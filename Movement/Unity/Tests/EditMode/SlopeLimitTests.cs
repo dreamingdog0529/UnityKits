@@ -78,7 +78,7 @@ namespace UnityKits.Movement.Tests
                 var collider = gameObject.AddComponent<BoxCollider>();
                 var over = gameObject.AddComponent<SlopeLimitOverride>();
                 over.SlopeLimitDegrees = 50f;
-                var surface = new PhysXSurface(collider);
+                var surface = new MovementSurface(collider);
                 var settings = new MotorSettings();
 
                 Assert.That(MotorMath.EffectiveSlopeLimitCos(surface, settings), Is.EqualTo(Mathf.Cos(50f * Mathf.Deg2Rad)).Within(0.0001f));

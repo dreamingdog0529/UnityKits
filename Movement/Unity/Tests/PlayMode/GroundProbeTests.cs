@@ -11,7 +11,7 @@ namespace UnityKits.Movement.Tests
     {
         private MotorSettings _settings;
         private GroundProbe _probe;
-        private PhysXMovementBackend _backend;
+        private MovementPhysics _physics;
         private readonly List<GameObject> _created = new List<GameObject>();
 
         [SetUp]
@@ -19,7 +19,7 @@ namespace UnityKits.Movement.Tests
         {
             _settings = new MotorSettings();
             _probe = new GroundProbe();
-            _backend = new PhysXMovementBackend(default);
+            _physics = new MovementPhysics(null);
         }
 
         private GameObject CreateFloor(Vector3 position, Vector3 size, float zRotationDegrees = 0f)
@@ -35,8 +35,6 @@ namespace UnityKits.Movement.Tests
         [TearDown]
         public void TearDown()
         {
-            _backend?.Dispose();
-            _backend = null;
             foreach (var obj in _created)
             {
                 Object.Destroy(obj);
@@ -47,7 +45,7 @@ namespace UnityKits.Movement.Tests
 
         private GroundInfo ProbeAt(Vector3 capsuleCenter)
         {
-            return _probe.Probe(_backend, capsuleCenter, _settings.Radius, _settings.Height, 0.3f, _settings);
+            return _probe.Probe(_physics, capsuleCenter, _settings.Radius, _settings.Height, 0.3f, _settings);
         }
 
         [UnityTest]
@@ -152,7 +150,7 @@ namespace UnityKits.Movement.Tests
         }
 
         [UnityTest]
-        public IEnumerator DefaultProbe_ResolvesPhysXSurface()
+        public IEnumerator DefaultProbe_ResolvesSurface()
         {
             var floor = CreateFloor(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
             yield return new WaitForFixedUpdate();
