@@ -1,0 +1,3 @@
+<linker>
+  <assembly fullname="UnityKits.Movement.Box3D" preserve="all" />
+</linker>
