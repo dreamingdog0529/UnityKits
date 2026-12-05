@@ -14,7 +14,7 @@ namespace UnityKits.Firebase.Core.VContainer
 #if UNITYKITS_FIREBASECORE_APP
             builder.Register(resolver => new FirebaseCoreInitializer(resolver.ResolveOrDefault<ILogger<FirebaseCoreInitializer>>()), Lifetime.Singleton).As<IFirebaseCoreInitializer>();
 #else
-            builder.Register<NullFirebaseCoreInitializer>(Lifetime.Singleton).As<IFirebaseCoreInitializer>();
+            builder.RegisterInstance<IFirebaseCoreInitializer>(NullFirebaseCoreInitializer.Instance);
 #endif
         }
 
@@ -23,7 +23,7 @@ namespace UnityKits.Firebase.Core.VContainer
             if (builder == null)
                 throw new ArgumentNullException(nameof(builder));
 
-            builder.Register<NullFirebaseCoreInitializer>(Lifetime.Singleton).As<IFirebaseCoreInitializer>();
+            builder.RegisterInstance<IFirebaseCoreInitializer>(NullFirebaseCoreInitializer.Instance);
         }
     }
 }
