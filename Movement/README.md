@@ -4,7 +4,7 @@ PhysX で駆動するキネマティック・キャラクターモーターを�
 
 ## 概要
 
-カプセル型キャラクターの物理移動を `FixedUpdate` で駆動する。歩行・ジャンプ・しゃがみ・坂制限・段差昇降・動く床への追従・外力と押し出しをコアモーターへ統合し、ダッシュや水泳などのゲーム固有の速度オーバーライドを `MovementAbility` で拡張する。物理は PhysX 前提で、モーター内部のバックエンドがキャスト・オーバーラップ・プレゼンス同期を担う。
+カプセル型キャラクターの物理移動を `FixedUpdate` で駆動する。歩行・ジャンプ・しゃがみ・坂制限・段差昇降・動く床への追従・外力と押し出しをコアモーターへ統合し、ダッシュや水泳などのゲーム固有の速度オーバーライドを `MovementAbility` で拡張する。物理は PhysX 前提で、モーターがキャスト・オーバーラップ・プレゼンス同期を直接担う。
 
 ## 入れ方
 
@@ -156,7 +156,7 @@ classDiagram
     NavMeshDriver --> CharacterMotor
 ```
 
-`CharacterMotor` が移動の本体で、設定は `MotorSettings`、速度の上書きは `MovementAbility`、物理クエリは内部の PhysX バックエンドへ分ける。
+`CharacterMotor` が移動の本体で、設定は `MotorSettings`、速度の上書きは `MovementAbility`、物理クエリは内部の PhysX 呼び出しへ分ける。
 
 ## 物理
 

@@ -6,7 +6,7 @@ namespace UnityKits.Movement
     // 台の姿勢はサーフェスの位置と回転だけから取る。スクリプトで動かすキネマティックな剛体は linearVelocity が 0 のままであるため、そちらからは台の動きが分からない
     internal sealed class PlatformTracker
     {
-        private IMovementSurface _surface;
+        private MovementSurface _surface;
         private Vector3 _position;
         private Quaternion _rotation;
 
@@ -14,7 +14,7 @@ namespace UnityKits.Movement
 
         public Vector3 PointVelocity { get; private set; }
 
-        public bool Track(IMovementSurface surface)
+        public bool Track(MovementSurface surface)
         {
             if (surface == null || !surface.TryGetPlatformPose(out var position, out var rotation))
             {
