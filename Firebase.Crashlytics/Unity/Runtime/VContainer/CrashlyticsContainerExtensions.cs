@@ -6,7 +6,7 @@ namespace UnityKits.Firebase.Crashlytics.VContainer
 {
     public static class CrashlyticsContainerExtensions
     {
-        public static void RegisterFirebaseCrashlytics(this IContainerBuilder builder, Action<CrashlyticsOptions> configure = null)
+        public static void RegisterFirebaseCrashlytics(this IContainerBuilder builder, Action<CrashlyticsOptions>? configure = null)
         {
             if (builder == null)
                 throw new ArgumentNullException(nameof(builder));
