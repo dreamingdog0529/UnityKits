@@ -61,6 +61,12 @@
         "com.cysharp.unitask": "2.5.11"
       }
     },
+    "com.dreamingdog0529.firebasecrashlytics": {
+      "version": "file:../../Firebase.Crashlytics/Unity",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {}
+    },
     "com.dreamingdog0529.foundation": {
       "version": "file:../../Foundation/Unity",
       "depth": 0,
