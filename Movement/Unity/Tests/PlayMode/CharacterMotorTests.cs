@@ -4,37 +4,12 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityKits.Movement.Physics;
 
 namespace UnityKits.Movement.Tests
 {
     public sealed class CharacterMotorTests
     {
         private readonly List<GameObject> _created = new List<GameObject>();
-
-        private sealed class RecordingBackend : IMovementBackend
-        {
-            public int AttachCount;
-            public int SyncCount;
-            public int DetachCount;
-            public int DisposeCount;
-
-            public int CastCapsule(Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits) => 0;
-
-            public int CastSphere(Vector3 center, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits) => 0;
-
-            public int CastRay(Vector3 origin, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits) => 0;
-
-            public int OverlapCapsule(Vector3 top, Vector3 bottom, float radius, MovementQueryFilter filter, Span<IMovementSurface> surfaces) => 0;
-
-            public void AttachPresence(Vector3 position, Quaternion rotation, float radius, float height) => AttachCount++;
-
-            public void SyncPose(Vector3 position, Quaternion rotation, float height) => SyncCount++;
-
-            public void DetachPresence() => DetachCount++;
-
-            public void Dispose() => DisposeCount++;
-        }
 
         [TearDown]
         public void TearDown()
@@ -140,27 +115,30 @@ namespace UnityKits.Movement.Tests
         }
 
         [UnityTest]
-        public IEnumerator Motor_SetBackend_InjectsCustomBackendWithoutPhysXComponents()
+        public IEnumerator Motor_Presence_AttachesPhysXComponentsAndDetachOnDisable()
         {
-            var obj = new GameObject("CustomBackendMotor");
-            _created.Add(obj);
-            obj.SetActive(false);
-            var motor = obj.AddComponent<CharacterMotor>();
-            var backend = new RecordingBackend();
-            motor.SetBackend(backend);
-            obj.SetActive(true);
+            CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
+            var motor = CreateMotor(new Vector3(0f, 1f, 0f));
+            motor.Move(Vector2.up);
 
-            yield return WaitSteps(3);
+            yield return WaitSteps(30);
 
-            Assert.That(obj.GetComponent<Rigidbody>(), Is.Null);
-            Assert.That(obj.GetComponent<CapsuleCollider>(), Is.Null);
-            Assert.That(backend.AttachCount, Is.EqualTo(1));
-            Assert.That(backend.SyncCount, Is.GreaterThanOrEqualTo(3));
+            var body = motor.GetComponent<Rigidbody>();
+            var capsule = motor.GetComponent<CapsuleCollider>();
+            Assert.That(body, Is.Not.Null);
+            Assert.That(body.isKinematic, Is.True);
+            Assert.That(capsule, Is.Not.Null);
+            Assert.That(capsule.enabled, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.transform.position.z, Is.GreaterThan(0.5f), "姿勢の同期で Transform がモーターについてくること");
 
-            UnityEngine.Object.Destroy(obj);
-            yield return null;
-            Assert.That(backend.DetachCount, Is.EqualTo(1));
-            Assert.That(backend.DisposeCount, Is.EqualTo(1));
+            motor.gameObject.SetActive(false);
+            Assert.That(capsule.enabled, Is.False, "無効化で presence が外れること");
+
+            motor.gameObject.SetActive(true);
+            yield return WaitSteps(5);
+            Assert.That(capsule.enabled, Is.True, "再有効化で presence が付き直すこと");
+            Assert.That(motor.IsGrounded, Is.True);
         }
 
         [UnityTest]
