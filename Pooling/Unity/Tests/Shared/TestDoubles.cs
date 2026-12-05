@@ -18,12 +18,16 @@ namespace UnityKits.Pooling.Tests
 
         public bool InjectedBeforeFirstEnable { get; private set; }
 
+        public bool InjectedBeforeAwake { get; private set; }
+
         [Inject]
         public PoolProbeService? Service { get; set; }
 
         private void Awake()
         {
             AwakeCount++;
+            if (AwakeCount == 1)
+                InjectedBeforeAwake = Service != null;
         }
 
         private void OnEnable()

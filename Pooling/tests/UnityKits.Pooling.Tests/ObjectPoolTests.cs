@@ -12,6 +12,7 @@ namespace UnityKits.Pooling.Tests
         private static readonly string[] _createAndRentTwiceCalls = { "Create:1", "OnRent:1", "OnReturn:1", "OnRent:1" };
         private static readonly string[] _returnedCalls = { "Create:1", "OnRent:1", "OnReturn:1" };
         private static readonly string[] _destroyedCalls = { "Create:1", "OnRent:1", "OnReturn:1", "OnDestroy:1" };
+        private static readonly string[] _rentFailureCalls = { "Create:1", "OnRent:1", "OnDestroy:1" };
         private static readonly Type[] _exportedTypes = { typeof(IPooledObjectPolicy<>), typeof(ObjectPool<>), typeof(PooledHandle<>) };
 
         private sealed class Item
@@ -32,6 +33,12 @@ namespace UnityKits.Pooling.Tests
 
             public bool Disposed { get; private set; }
 
+            public bool ThrowOnRent { get; set; }
+
+            public bool ThrowOnReturn { get; set; }
+
+            public bool ThrowOnDestroy { get; set; }
+
             public Item Create()
             {
                 var item = new Item(++_nextId);
@@ -42,16 +49,22 @@ namespace UnityKits.Pooling.Tests
             public void OnRent(Item item)
             {
                 Calls.Add($"OnRent:{item.Id}");
+                if (ThrowOnRent)
+                    throw new InvalidOperationException("OnRent failed (injected).");
             }
 
             public void OnReturn(Item item)
             {
                 Calls.Add($"OnReturn:{item.Id}");
+                if (ThrowOnReturn)
+                    throw new InvalidOperationException("OnReturn failed (injected).");
             }
 
             public void OnDestroy(Item item)
             {
                 Calls.Add($"OnDestroy:{item.Id}");
+                if (ThrowOnDestroy)
+                    throw new InvalidOperationException("OnDestroy failed (injected).");
             }
 
             public void Dispose()
@@ -240,6 +253,61 @@ namespace UnityKits.Pooling.Tests
 
             Assert.That(policy.Calls, Is.EqualTo(_destroyedCalls));
             Assert.That(pool.CountActive, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void Rent_WhenOnRentThrows_CallsOnDestroyAndRethrows()
+        {
+            var policy = new RecordingPolicy { ThrowOnRent = true };
+            using var pool = new ObjectPool<Item>(policy);
+
+            Assert.Throws<InvalidOperationException>(() => pool.Rent());
+            Assert.That(policy.Calls, Is.EqualTo(_rentFailureCalls));
+            Assert.That(pool.CountActive, Is.EqualTo(0));
+            Assert.That(pool.CountInactive, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void Rent_WhenOnRentThrowsForPrewarmedItem_CallsOnDestroyAndRethrows()
+        {
+            var policy = new RecordingPolicy();
+            using var pool = new ObjectPool<Item>(policy);
+            pool.Prewarm(1);
+            policy.ThrowOnRent = true;
+
+            Assert.Throws<InvalidOperationException>(() => pool.Rent());
+            Assert.That(policy.Calls, Is.EqualTo(_rentFailureCalls));
+            Assert.That(pool.CountActive, Is.EqualTo(0));
+            Assert.That(pool.CountInactive, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void Return_WhenOnReturnThrows_CallsOnDestroyAndRethrows()
+        {
+            var policy = new RecordingPolicy();
+            using var pool = new ObjectPool<Item>(policy);
+
+            var handle = pool.Rent();
+            policy.ThrowOnReturn = true;
+
+            Assert.Throws<InvalidOperationException>(() => handle.Dispose());
+            Assert.That(policy.Calls, Is.EqualTo(_destroyedCalls));
+            Assert.That(pool.CountActive, Is.EqualTo(0));
+            Assert.That(pool.CountInactive, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void Dispose_WhenOnDestroyThrows_StillDisposesPolicy()
+        {
+            var policy = new RecordingPolicy();
+            var pool = new ObjectPool<Item>(policy);
+
+            var handle = pool.Rent();
+            handle.Dispose();
+            policy.ThrowOnDestroy = true;
+
+            Assert.Throws<InvalidOperationException>(() => pool.Dispose());
+            Assert.That(policy.Disposed, Is.True);
         }
     }
 }

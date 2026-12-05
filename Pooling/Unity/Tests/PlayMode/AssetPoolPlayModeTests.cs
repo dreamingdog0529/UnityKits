@@ -1,8 +1,11 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using ILogger = Microsoft.Extensions.Logging.ILogger;
 using UnityKits.AssetLoading;
 using UnityKits.Pooling.AssetLoading;
 
@@ -30,16 +33,17 @@ namespace UnityKits.Pooling.Tests
         public IEnumerator Dispose_WithOutstandingRental_LogsWarningAndDestroysInstanceOnReturn()
         {
             var created = new List<PoolProbe>();
-            var pool = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new TrackingPolicy(prefab, created)).GetAwaiter().GetResult();
+            var logger = new RecordingLogger();
+            var pool = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new TrackingPolicy(prefab, created), logger: logger).GetAwaiter().GetResult();
 
             var handle = pool.Rent();
             var instance = handle.Value;
 
             Assert.That(created, Is.EqualTo(new[] { instance }));
 
-            LogAssert.Expect(LogType.Warning, "AssetPool<PoolProbe> was disposed with 1 instance(s) still rented out. They are destroyed when returned.");
             pool.Dispose();
 
+            Assert.That(logger.Warnings, Is.EqualTo(new[] { "AssetPool<PoolProbe> was disposed with 1 instance(s) still rented out. They are destroyed when returned." }));
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
             Assert.That(instance == null, Is.False);
 
@@ -47,6 +51,22 @@ namespace UnityKits.Pooling.Tests
             yield return null;
 
             Assert.That(instance == null, Is.True);
+        }
+
+        private sealed class RecordingLogger : ILogger
+        {
+            public List<string> Warnings { get; } = new();
+
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (logLevel == LogLevel.Warning)
+                    Warnings.Add(formatter(state, exception));
+            }
         }
 
         private sealed class TrackingPolicy : IPooledObjectPolicy<PoolProbe>

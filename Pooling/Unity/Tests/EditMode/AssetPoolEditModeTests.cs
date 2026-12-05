@@ -36,6 +36,28 @@ namespace UnityKits.Pooling.Tests
         }
 
         [Test]
+        public void CreateAsync_NegativeMaxCapacity_ThrowsSynchronouslyWithoutLoading()
+        {
+            var factoryCalls = 0;
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab =>
+            {
+                factoryCalls++;
+                return new RecordingProbePolicy(prefab, _backend.Events);
+            }, maxCapacity: -1));
+            Assert.That(factoryCalls, Is.EqualTo(0));
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void CreateAsync_EmptyOrWhitespaceAddress_ThrowsSynchronously()
+        {
+            Assert.Throws<ArgumentException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, "", prefab => new RecordingProbePolicy(prefab, _backend.Events)));
+            Assert.Throws<ArgumentException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, " ", prefab => new RecordingProbePolicy(prefab, _backend.Events)));
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+        }
+
+        [Test]
         public void CreateAsync_RentReturnsInstanceCreatedFromLoadedPrefab()
         {
             var pool = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events)).GetAwaiter().GetResult();
