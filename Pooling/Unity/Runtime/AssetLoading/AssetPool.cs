@@ -78,8 +78,14 @@ namespace UnityKits.Pooling.AssetLoading
             if (_pool.CountActive > 0)
                 _logger?.LogWarning("AssetPool<{TypeName}> was disposed with {CountActive} instance(s) still rented out. They are destroyed when returned.", typeof(T).Name, _pool.CountActive);
 
-            _pool.Dispose();
-            _lease.Dispose();
+            try
+            {
+                _pool.Dispose();
+            }
+            finally
+            {
+                _lease.Dispose();
+            }
         }
 
         private static async UniTask<AssetPool<T>> CreateAsyncCore(AssetLoader assetLoader, string address, Func<T, IPooledObjectPolicy<T>> policyFactory, int maxCapacity, int prewarmCount, ILogger? logger, CancellationToken cancellationToken)
