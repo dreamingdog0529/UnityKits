@@ -154,8 +154,23 @@ namespace UnityKits.Movement.Physics
                 return false;
             }
 
-            hit = new MovementHit(deepestCollider.ClosestPoint(center), deepestDirection, 0f, ResolveSurface(deepestCollider));
+            hit = new MovementHit(ClosestPointOn(deepestCollider, center), deepestDirection, 0f, ResolveSurface(deepestCollider));
             return true;
+        }
+
+        private static Vector3 ClosestPointOn(Collider collider, Vector3 position)
+        {
+            switch (collider)
+            {
+                case BoxCollider _:
+                case SphereCollider _:
+                case CapsuleCollider _:
+                    return collider.ClosestPoint(position);
+                case MeshCollider mesh when mesh.convex:
+                    return collider.ClosestPoint(position);
+                default:
+                    return collider.bounds.ClosestPoint(position);
+            }
         }
 
         public int CastSphere(Vector3 center, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
