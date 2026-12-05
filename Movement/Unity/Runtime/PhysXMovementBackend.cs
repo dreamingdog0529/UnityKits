@@ -13,7 +13,7 @@ namespace UnityKits.Movement.Physics
         private const int SurfacePruneThreshold = 64;
         private const float InitialOverlapDistance = 0.0001f;
 
-        private readonly MovementBackendContext _context;
+        private readonly CharacterMotor _motor;
         private readonly Dictionary<Collider, PhysXSurface> _surfaces = new Dictionary<Collider, PhysXSurface>();
         private readonly List<Collider> _staleKeys = new List<Collider>();
         private readonly RaycastHit[] _rawSmall = new RaycastHit[SmallBufferSize];
@@ -23,14 +23,14 @@ namespace UnityKits.Movement.Physics
         private Rigidbody _body;
         private CapsuleCollider _capsule;
 
-        public PhysXMovementBackend(MovementBackendContext context)
+        public PhysXMovementBackend(CharacterMotor motor)
         {
-            _context = context;
+            _motor = motor;
         }
 
         public void AttachPresence(Vector3 position, Quaternion rotation, float radius, float height)
         {
-            var host = _context.GameObject;
+            var host = _motor.gameObject;
             if (host == null)
             {
                 return;
@@ -213,18 +213,18 @@ namespace UnityKits.Movement.Physics
             }
 
             var target = collider.gameObject;
-            if (_context.GameObject != null && target == _context.GameObject)
+            if (target == _motor.gameObject)
             {
                 return true;
             }
 
-            if (_context.IsIgnored(target))
+            if (_motor.IsIgnoringCollision(target))
             {
                 return true;
             }
 
             var attachedBody = collider.attachedRigidbody;
-            return attachedBody != null && _context.IsIgnored(attachedBody.gameObject);
+            return attachedBody != null && _motor.IsIgnoringCollision(attachedBody.gameObject);
         }
 
         private RaycastHit[] RawFor(int destinationLength)
