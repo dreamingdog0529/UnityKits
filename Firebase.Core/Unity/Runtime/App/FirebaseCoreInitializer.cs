@@ -9,21 +9,51 @@ namespace UnityKits.Firebase.Core
     public sealed class FirebaseCoreInitializer : IFirebaseCoreInitializer
     {
         private readonly object _gate = new();
-        private UniTask<bool>? _initialization;
+        private bool _initialized;
+        private UniTaskCompletionSource<bool>? _inFlight;
 
         public UniTask<bool> EnsureInitializedAsync(CancellationToken cancellationToken = default)
         {
-            UniTask<bool> initialization;
+            UniTaskCompletionSource<bool> inFlight;
+            bool startNew = false;
+
             lock (_gate)
             {
-                _initialization ??= InitializeAsync();
-                initialization = _initialization.Value;
+                if (_initialized)
+                    return UniTask.FromResult(true);
+
+                if (_inFlight == null)
+                {
+                    _inFlight = new UniTaskCompletionSource<bool>();
+                    startNew = true;
+                }
+
+                inFlight = _inFlight;
             }
 
-            return initialization.AttachExternalCancellation(cancellationToken);
+            if (startNew)
+                RunInitializationAsync(inFlight).Forget();
+
+            return inFlight.Task.AttachExternalCancellation(cancellationToken);
         }
 
-        private static async UniTask<bool> InitializeAsync()
+        private async UniTaskVoid RunInitializationAsync(UniTaskCompletionSource<bool> tcs)
+        {
+            var succeeded = await InitializeCoreAsync();
+
+            lock (_gate)
+            {
+                if (succeeded)
+                    _initialized = true;
+
+                if (ReferenceEquals(_inFlight, tcs))
+                    _inFlight = null;
+            }
+
+            tcs.TrySetResult(succeeded);
+        }
+
+        private static async UniTask<bool> InitializeCoreAsync()
         {
             DependencyStatus dependencyStatus;
             try
