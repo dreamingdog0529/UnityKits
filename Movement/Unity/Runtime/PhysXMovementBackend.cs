@@ -30,7 +30,7 @@ namespace UnityKits.Movement.Physics
 
         public void AttachPresence(Vector3 position, Quaternion rotation, float radius, float height)
         {
-            var host = _motor.gameObject;
+            var host = _motor != null ? _motor.gameObject : null;
             if (host == null)
             {
                 return;
@@ -210,6 +210,11 @@ namespace UnityKits.Movement.Physics
             if (collider == null || collider == _capsule)
             {
                 return true;
+            }
+
+            if (_motor == null)
+            {
+                return false;
             }
 
             var target = collider.gameObject;
