@@ -1,7 +1,7 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
-using R3;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -37,7 +37,7 @@ namespace UnityKits.Movement.Tests
         {
             foreach (var obj in _created)
             {
-                Object.Destroy(obj);
+                UnityEngine.Object.Destroy(obj);
             }
 
             _created.Clear();
@@ -271,12 +271,13 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 3f, 0f));
             var count = 0;
-            var subscription = motor.Landed.Subscribe(_ => count++);
+            Action<LandingInfo> onLanded = _ => count++;
+            motor.Landed += onLanded;
 
             motor.Teleport(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(20);
 
-            subscription.Dispose();
+            motor.Landed -= onLanded;
             Assert.That(motor.IsGrounded, Is.True);
             Assert.That(count, Is.EqualTo(0));
         }
@@ -321,7 +322,7 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(15);
             var planarSpeed = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
             Assert.That(planarSpeed, Is.LessThan(0.3f));
-            Assert.That(motor.Velocity.y, Is.LessThan(-1f));
+            Assert.That(motor.Velocity.y, Is.EqualTo(0f).Within(0.1f));
             Assert.That(motor.IsGrounded, Is.True);
 
             motor.SetVelocity(new Vector3(0f, 8f, 0f));
@@ -332,6 +333,101 @@ namespace UnityKits.Movement.Tests
             motor.Jump();
             yield return new WaitForFixedUpdate();
             Assert.That(motor.Velocity.y, Is.GreaterThan(6f));
+        }
+
+        [UnityTest]
+        public IEnumerator Teleport_NearDynamicBodies_DoesNotImpartMomentum()
+        {
+            CreateBox(new Vector3(10f, -0.5f, 0f), new Vector3(40f, 1f, 20f));
+            var motor = CreateMotor(new Vector3(0f, 1f, 0f));
+
+            var positions = new[] { new Vector3(5f, 0.5f, 0f), new Vector3(10f, 0.5f, 1.4f), new Vector3(10f, 1.5f, 1.4f), new Vector3(10f, 0.5f, -1.4f) };
+            var bodies = new Rigidbody[positions.Length];
+            for (var i = 0; i < positions.Length; i++)
+            {
+                var cube = CreateBox(positions[i], Vector3.one);
+                var rb = cube.AddComponent<Rigidbody>();
+                rb.mass = 1f;
+                bodies[i] = rb;
+            }
+
+            yield return WaitSteps(20);
+            var initialPositions = new Vector3[bodies.Length];
+            for (var i = 0; i < bodies.Length; i++)
+            {
+                initialPositions[i] = bodies[i].position;
+            }
+
+            motor.Teleport(new Vector3(20f, 1f, 0f));
+            yield return WaitSteps(5);
+
+            Assert.That(motor.Position.x, Is.EqualTo(20f).Within(0.1f));
+            Assert.That(motor.IsGrounded, Is.True);
+            for (var i = 0; i < bodies.Length; i++)
+            {
+                Assert.That(bodies[i].linearVelocity.magnitude, Is.LessThan(0.05f), $"Dynamic body {i} gained velocity during teleport.");
+                Assert.That(Vector3.Distance(bodies[i].position, initialPositions[i]), Is.LessThan(0.05f), $"Dynamic body {i} moved during teleport.");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SetPosition_NearDynamicBodies_DoesNotImpartMomentum()
+        {
+            CreateBox(new Vector3(10f, -0.5f, 0f), new Vector3(40f, 1f, 20f));
+            var motor = CreateMotor(new Vector3(0f, 1f, 0f));
+
+            var positions = new[] { new Vector3(5f, 0.5f, 0f), new Vector3(10f, 0.5f, 1.4f), new Vector3(10f, 0.5f, -1.4f) };
+            var bodies = new Rigidbody[positions.Length];
+            for (var i = 0; i < positions.Length; i++)
+            {
+                var cube = CreateBox(positions[i], Vector3.one);
+                var rb = cube.AddComponent<Rigidbody>();
+                rb.mass = 1f;
+                bodies[i] = rb;
+            }
+
+            yield return WaitSteps(20);
+            var initialPositions = new Vector3[bodies.Length];
+            for (var i = 0; i < bodies.Length; i++)
+            {
+                initialPositions[i] = bodies[i].position;
+            }
+
+            motor.SetVelocity(new Vector3(3f, 0f, 0f));
+            motor.SetPosition(new Vector3(20f, 1f, 0f));
+            yield return new WaitForFixedUpdate();
+
+            Assert.That(motor.Velocity.x, Is.EqualTo(3f).Within(0.2f));
+            yield return WaitSteps(4);
+
+            for (var i = 0; i < bodies.Length; i++)
+            {
+                Assert.That(bodies[i].linearVelocity.magnitude, Is.LessThan(0.05f), $"Dynamic body {i} gained velocity during SetPosition.");
+                Assert.That(Vector3.Distance(bodies[i].position, initialPositions[i]), Is.LessThan(0.05f), $"Dynamic body {i} moved during SetPosition.");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Teleport_WithInterpolateEnabled_DoesNotLeaveInterpolationGhost()
+        {
+            CreateBox(new Vector3(10f, -0.5f, 0f), new Vector3(40f, 1f, 20f));
+            var motor = CreateConfiguredMotor(new Vector3(0f, 1f, 0f), settings =>
+            {
+                settings.Interpolation = RigidbodyInterpolation.Interpolate;
+            });
+            yield return WaitSteps(3);
+
+            var body = motor.GetComponent<Rigidbody>();
+            Assert.That(body.interpolation, Is.EqualTo(RigidbodyInterpolation.Interpolate));
+
+            motor.Teleport(new Vector3(20f, 1f, 0f));
+            yield return new WaitForFixedUpdate();
+
+            yield return null;
+            Assert.That(motor.transform.position.x, Is.EqualTo(20f).Within(0.05f));
+
+            yield return new WaitForFixedUpdate();
+            Assert.That(body.interpolation, Is.EqualTo(RigidbodyInterpolation.Interpolate));
         }
     }
 }

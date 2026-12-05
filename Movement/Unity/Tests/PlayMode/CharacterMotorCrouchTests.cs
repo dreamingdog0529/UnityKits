@@ -1,7 +1,7 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
-using R3;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -16,7 +16,7 @@ namespace UnityKits.Movement.Tests
         {
             foreach (var obj in _created)
             {
-                Object.Destroy(obj);
+                UnityEngine.Object.Destroy(obj);
             }
 
             _created.Clear();
@@ -62,13 +62,15 @@ namespace UnityKits.Movement.Tests
             Assert.That(motor.IsGrounded, Is.True);
 
             var events = new List<bool>();
-            using var sub = motor.CrouchingChanged.Subscribe(v => events.Add(v));
+            Action<bool> onCrouch = v => events.Add(v);
+            motor.CrouchingChanged += onCrouch;
 
             var capsule = motor.GetComponent<CapsuleCollider>();
             var feetBefore = motor.transform.position.y - capsule.height / 2f;
 
             motor.SetCrouching(true);
             yield return new WaitForFixedUpdate();
+            motor.CrouchingChanged -= onCrouch;
 
             Assert.That(motor.IsCrouching, Is.True);
             Assert.That(events, Is.EqualTo(new[] { true }));

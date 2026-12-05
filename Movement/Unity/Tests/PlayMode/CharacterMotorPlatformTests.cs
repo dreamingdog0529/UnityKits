@@ -233,5 +233,39 @@ namespace UnityKits.Movement.Tests
             Assert.That(planar.magnitude, Is.EqualTo(expected.magnitude).Within(0.6f));
             Assert.That(planar.magnitude, Is.GreaterThan(4f));
         }
+
+        [UnityTest]
+        public IEnumerator Platform_FollowRotationFalse_DoesNotRotateCharacter()
+        {
+            var platform = CreatePlatform(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
+            var driver = platform.AddComponent<PlatformDriver>();
+            driver.YawRateDegrees = 90f;
+            var motor = CreateMotor(new Vector3(2f, 1f, 0f));
+            motor.Settings.Platform.FollowRotation = false;
+            yield return WaitSteps(3);
+            var initialYaw = motor.Rotation.eulerAngles.y;
+
+            yield return WaitSteps(25);
+
+            Assert.That(Mathf.DeltaAngle(initialYaw, motor.Rotation.eulerAngles.y), Is.EqualTo(0f).Within(1f));
+        }
+
+        [UnityTest]
+        public IEnumerator Platform_InheritVelocityOnLeaveFalse_DoesNotInheritSpeed()
+        {
+            var platform = CreatePlatform(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
+            var driver = platform.AddComponent<PlatformDriver>();
+            driver.LinearVelocity = new Vector3(4f, 0f, 0f);
+            var motor = CreateMotor(new Vector3(0f, 1f, 0f));
+            motor.Settings.Platform.InheritVelocityOnLeave = false;
+            yield return WaitSteps(5);
+            Assert.That(motor.IsGrounded, Is.True);
+
+            motor.Jump();
+            yield return WaitSteps(5);
+
+            Assert.That(motor.IsGrounded, Is.False);
+            Assert.That(Mathf.Abs(motor.Velocity.x), Is.LessThan(0.5f));
+        }
     }
 }

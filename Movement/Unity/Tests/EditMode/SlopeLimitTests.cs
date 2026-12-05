@@ -1,6 +1,5 @@
 using NUnit.Framework;
 using UnityEngine;
-using UnityKits.Movement.Physics;
 
 namespace UnityKits.Movement.Tests
 {

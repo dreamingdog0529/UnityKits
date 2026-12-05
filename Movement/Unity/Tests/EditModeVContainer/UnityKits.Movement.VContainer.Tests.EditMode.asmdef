@@ -1,0 +1,34 @@
+{
+    "name": "UnityKits.Movement.VContainer.Tests.EditMode",
+    "rootNamespace": "UnityKits.Movement.VContainer.Tests",
+    "references": [
+        "UnityKits.Movement",
+        "UnityKits.Movement.VContainer",
+        "VContainer",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "UNITYKITS_MOVEMENT_VCONTAINER"
+    ],
+    "versionDefines": [
+        {
+            "name": "jp.hadashikick.vcontainer",
+            "expression": "",
+            "define": "UNITYKITS_MOVEMENT_VCONTAINER"
+        }
+    ],
+    "noEngineReferences": false
+}

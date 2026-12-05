@@ -1,0 +1,232 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityPhysics = UnityEngine.Physics;
+
+namespace UnityKits.Movement
+{
+    internal sealed class MovementPhysics
+    {
+        private const int SmallBufferSize = 8;
+        private const int LargeBufferSize = 16;
+        private const int OverlapBufferSize = 16;
+        private const int SurfacePruneThreshold = 64;
+        private const float InitialOverlapDistance = 0.0001f;
+
+        private readonly CharacterMotor _motor;
+        private readonly Dictionary<Collider, MovementSurface> _surfaces = new Dictionary<Collider, MovementSurface>();
+        private readonly List<Collider> _staleKeys = new List<Collider>();
+        private readonly RaycastHit[] _rawSmall = new RaycastHit[SmallBufferSize];
+        private readonly RaycastHit[] _rawLarge = new RaycastHit[LargeBufferSize];
+        private readonly Collider[] _rawOverlaps = new Collider[OverlapBufferSize];
+
+        public MovementPhysics(CharacterMotor motor)
+        {
+            _motor = motor;
+        }
+
+        public void ClearSurfaces()
+        {
+            _surfaces.Clear();
+        }
+
+        public int CastCapsule(Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
+        {
+            var written = 0;
+
+            // 開始時点でめり込んでいる相手は分離方向を距離0のヒットとして先に置く。掃引だけでは法線が進行方向の逆向きになり、分離方向として信用できないため
+            if (hits.Length > 0 && TryComputePenetrationHit(top, bottom, radius, filter, out var penetrationHit))
+            {
+                hits[written++] = penetrationHit;
+            }
+
+            var raw = RawFor(hits.Length);
+            var count = UnityPhysics.CapsuleCastNonAlloc(top, bottom, radius, direction, raw, distance, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
+            return Convert(raw, count, hits, written, written > 0);
+        }
+
+        // 使うのは分離方向だけである。自己形状には実物のコライダーを使うため、計算はキャスト形状より一回り大きい形状での近似になる
+        private bool TryComputePenetrationHit(Vector3 top, Vector3 bottom, float radius, MovementQueryFilter filter, out MovementHit hit)
+        {
+            hit = default;
+            var selfCapsule = _motor != null ? _motor.PresenceCapsule : null;
+            if (selfCapsule == null || !selfCapsule.enabled)
+            {
+                return false;
+            }
+
+            var overlapCount = UnityPhysics.OverlapCapsuleNonAlloc(top, bottom, radius, _rawOverlaps, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
+            var center = (top + bottom) * 0.5f;
+            var selfRotation = selfCapsule.transform.rotation;
+            Collider deepestCollider = null;
+            var deepestDirection = Vector3.zero;
+            var deepestDistance = 0f;
+            for (var i = 0; i < overlapCount; i++)
+            {
+                var other = _rawOverlaps[i];
+                if (IsIgnoredOrSelf(other))
+                {
+                    continue;
+                }
+
+                if (!UnityPhysics.ComputePenetration(selfCapsule, center, selfRotation, other, other.transform.position, other.transform.rotation, out var separationDirection, out var separationDistance))
+                {
+                    continue;
+                }
+
+                if (separationDistance > deepestDistance)
+                {
+                    deepestDistance = separationDistance;
+                    deepestCollider = other;
+                    deepestDirection = separationDirection;
+                }
+            }
+
+            if (deepestCollider == null)
+            {
+                return false;
+            }
+
+            hit = new MovementHit(ClosestPointOn(deepestCollider, center), deepestDirection, 0f, ResolveSurface(deepestCollider));
+            return true;
+        }
+
+        private static Vector3 ClosestPointOn(Collider collider, Vector3 position)
+        {
+            switch (collider)
+            {
+                case BoxCollider _:
+                case SphereCollider _:
+                case CapsuleCollider _:
+                    return collider.ClosestPoint(position);
+                case MeshCollider mesh when mesh.convex:
+                    return collider.ClosestPoint(position);
+                default:
+                    return collider.bounds.ClosestPoint(position);
+            }
+        }
+
+        public int CastSphere(Vector3 center, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
+        {
+            var raw = RawFor(hits.Length);
+            var count = UnityPhysics.SphereCastNonAlloc(center, radius, direction, raw, distance, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
+            return Convert(raw, count, hits, 0, false);
+        }
+
+        public int CastRay(Vector3 origin, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
+        {
+            var raw = RawFor(hits.Length);
+            var count = UnityPhysics.RaycastNonAlloc(new Ray(origin, direction), raw, distance, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
+            return Convert(raw, count, hits, 0, false);
+        }
+
+        public int OverlapCapsule(Vector3 top, Vector3 bottom, float radius, MovementQueryFilter filter, Span<MovementSurface> surfaces)
+        {
+            var count = UnityPhysics.OverlapCapsuleNonAlloc(top, bottom, radius, _rawOverlaps, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
+            var written = 0;
+            for (var i = 0; i < count && written < surfaces.Length; i++)
+            {
+                var collider = _rawOverlaps[i];
+                if (IsIgnoredOrSelf(collider))
+                {
+                    continue;
+                }
+
+                surfaces[written++] = ResolveSurface(collider);
+            }
+
+            return written;
+        }
+
+        private bool IsIgnoredOrSelf(Collider collider)
+        {
+            var selfCapsule = _motor != null ? _motor.PresenceCapsule : null;
+            if (collider == null || collider == selfCapsule)
+            {
+                return true;
+            }
+
+            if (_motor == null)
+            {
+                return false;
+            }
+
+            var target = collider.gameObject;
+            if (target == _motor.gameObject)
+            {
+                return true;
+            }
+
+            if (_motor.IsIgnoringCollision(target))
+            {
+                return true;
+            }
+
+            var attachedBody = collider.attachedRigidbody;
+            return attachedBody != null && _motor.IsIgnoringCollision(attachedBody.gameObject);
+        }
+
+        private RaycastHit[] RawFor(int destinationLength)
+        {
+            return destinationLength <= SmallBufferSize ? _rawSmall : _rawLarge;
+        }
+
+        private int Convert(RaycastHit[] raw, int count, Span<MovementHit> hits, int offset, bool skipInitialOverlap)
+        {
+            var written = offset;
+            for (var i = 0; i < count && written < hits.Length; i++)
+            {
+                var hit = raw[i];
+                if (IsIgnoredOrSelf(hit.collider))
+                {
+                    continue;
+                }
+
+                // めり込みの合成ヒットがある場合、掃引側の距離0ヒットは法線が信用できないため捨てる
+                if (skipInitialOverlap && hit.distance <= InitialOverlapDistance)
+                {
+                    continue;
+                }
+
+                hits[written++] = new MovementHit(hit.point, hit.normal, hit.distance, ResolveSurface(hit.collider));
+            }
+
+            return written;
+        }
+
+        private MovementSurface ResolveSurface(Collider collider)
+        {
+            if (!_surfaces.TryGetValue(collider, out var surface))
+            {
+                if (_surfaces.Count >= SurfacePruneThreshold)
+                {
+                    PruneDestroyedSurfaces();
+                }
+
+                surface = new MovementSurface(collider);
+                _surfaces.Add(collider, surface);
+            }
+
+            return surface;
+        }
+
+        private void PruneDestroyedSurfaces()
+        {
+            _staleKeys.Clear();
+            foreach (var key in _surfaces.Keys)
+            {
+                if (key == null)
+                {
+                    _staleKeys.Add(key);
+                }
+            }
+
+            for (var i = 0; i < _staleKeys.Count; i++)
+            {
+                _surfaces.Remove(_staleKeys[i]);
+            }
+
+            _staleKeys.Clear();
+        }
+    }
+}

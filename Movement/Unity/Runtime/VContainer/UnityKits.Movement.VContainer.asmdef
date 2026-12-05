@@ -1,0 +1,27 @@
+{
+    "name": "UnityKits.Movement.VContainer",
+    "rootNamespace": "UnityKits.Movement.VContainer",
+    "references": [
+        "UnityKits.Movement",
+        "VContainer"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_MOVEMENT_VCONTAINER"
+    ],
+    "versionDefines": [
+        {
+            "name": "jp.hadashikick.vcontainer",
+            "expression": "",
+            "define": "UNITYKITS_MOVEMENT_VCONTAINER"
+        }
+    ],
+    "noEngineReferences": false
+}

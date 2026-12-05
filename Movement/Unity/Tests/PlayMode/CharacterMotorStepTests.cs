@@ -264,69 +264,86 @@ namespace UnityKits.Movement.Tests
         }
 
         [UnityTest]
-        public IEnumerator GroundGrace_SmallFallSpeedKeepsGrounded_LargeFallSpeedDoesNot()
+        public IEnumerator Grounding_FloorRemoved_BecomesUngroundedImmediately()
         {
-            var walkerFloor = CreateBox(new Vector3(-2.5f, -0.5f, 0f), new Vector3(5f, 1f, 4f));
-            var walker = CreateMotor(new Vector3(-1f, 1f, 0f));
+            var floor = CreateBox(new Vector3(-2.5f, -0.5f, 0f), new Vector3(5f, 1f, 4f));
+            var motor = CreateMotor(new Vector3(-1f, 1f, 0f));
             yield return WaitSteps(3);
-            Assert.That(walker.IsGrounded, Is.True);
-            Assert.That(walker.Ground.Found, Is.True);
+            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.Ground.Found, Is.True);
 
-            Object.Destroy(walkerFloor);
-            var graceRun = 0;
-            var maxGraceRun = 0;
-            var sawUngrounded = false;
-            for (var i = 0; i < 60 && !sawUngrounded; i++)
+            Object.Destroy(floor);
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+
+            Assert.That(motor.Ground.Found, Is.False);
+            Assert.That(motor.IsGrounded, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator StepUp_StaysGroundedWithoutFlicker()
+        {
+            CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
+            CreateBox(new Vector3(3.5f, 0.175f, 0f), new Vector3(5f, 0.35f, 4f));
+            var motor = CreateMotor(new Vector3(0f, 1f, 0f));
+            yield return WaitSteps(3);
+            Assert.That(motor.IsGrounded, Is.True);
+
+            var ungroundedCount = 0;
+            motor.GroundedChanged += grounded =>
+            {
+                if (!grounded)
+                {
+                    ungroundedCount++;
+                }
+            };
+
+            motor.Move(Vector2.right);
+            yield return WaitSteps(60);
+
+            Assert.That(motor.transform.position.x, Is.GreaterThan(2f));
+            Assert.That(motor.transform.position.y, Is.EqualTo(1.35f).Within(0.06f));
+            Assert.That(ungroundedCount, Is.EqualTo(0));
+        }
+
+        [UnityTest]
+        public IEnumerator SnapDown_ExceedingMaxDownwardSlopeChange_CancelsSnap()
+        {
+            CreateBox(new Vector3(-2.5f, -0.5f, 0f), new Vector3(5f, 1f, 10f));
+            var slope = CreateBox(new Vector3(2.4f, -2.35f, 0f), new Vector3(6f, 1f, 10f));
+            slope.transform.rotation = Quaternion.Euler(0f, 0f, -35f);
+
+            var motor = CreateMotor(new Vector3(-1f, 1f, 0f));
+            motor.Settings.Grounding.MaxDownwardSlopeChangeDegrees = 10f;
+            yield return WaitSteps(3);
+            Assert.That(motor.IsGrounded, Is.True);
+
+            motor.Move(Vector2.right);
+            var leftGround = false;
+            for (var i = 0; i < 60; i++)
             {
                 yield return new WaitForFixedUpdate();
-                if (walker.IsGrounded && !walker.Ground.Found)
+                if (!motor.IsGrounded)
                 {
-                    graceRun++;
-                    if (graceRun > maxGraceRun)
-                    {
-                        maxGraceRun = graceRun;
-                    }
-                }
-                else
-                {
-                    graceRun = 0;
-                }
-
-                if (!walker.IsGrounded)
-                {
-                    sawUngrounded = true;
+                    leftGround = true;
+                    break;
                 }
             }
 
-            Assert.That(maxGraceRun, Is.InRange(1, 2));
-            Assert.That(sawUngrounded, Is.True);
+            Assert.That(leftGround, Is.True);
+        }
 
-            var diverFloor = CreateBox(new Vector3(10f, -0.5f, 0f), new Vector3(5f, 1f, 4f));
-            var diver = CreateMotor(new Vector3(9f, 1f, 0f));
-            yield return WaitSteps(3);
-            Assert.That(diver.IsGrounded, Is.True);
-            Assert.That(diver.Ground.Found, Is.True);
+        [UnityTest]
+        public IEnumerator FlatBaseGroundCheck_StandsOnLedgeWithoutSlidingOff()
+        {
+            CreateBox(new Vector3(-5f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
+            var motor = CreateMotor(new Vector3(0.25f, 1f, 0f));
+            motor.Settings.Grounding.PerchOffset = 0.1f;
+            motor.Settings.Grounding.UseFlatBaseForGroundCheck = true;
+            yield return WaitSteps(20);
 
-            diver.SetVelocity(new Vector3(0f, -6f, 0f));
-            Object.Destroy(diverFloor);
-            var supportLost = false;
-            var groundedWhenSupportLost = true;
-            for (var i = 0; i < 30 && !supportLost; i++)
-            {
-                yield return new WaitForFixedUpdate();
-                if (!diver.Ground.Found)
-                {
-                    supportLost = true;
-                    groundedWhenSupportLost = diver.IsGrounded;
-                }
-                else
-                {
-                    diver.SetVelocity(new Vector3(0f, -6f, 0f));
-                }
-            }
-
-            Assert.That(supportLost, Is.True);
-            Assert.That(groundedWhenSupportLost, Is.False);
+            Assert.That(motor.IsGrounded, Is.True);
+            Assert.That(motor.transform.position.y, Is.EqualTo(1f).Within(0.1f));
         }
     }
 }
