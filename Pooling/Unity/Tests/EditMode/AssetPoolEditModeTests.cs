@@ -31,7 +31,7 @@ namespace UnityKits.Pooling.Tests
         {
             Assert.Throws<ArgumentNullException>(() => _ = AssetPool<PoolProbe>.CreateAsync(null!, "address", prefab => new RecordingProbePolicy(prefab, _backend.Events)));
             Assert.Throws<ArgumentNullException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, null!, prefab => new RecordingProbePolicy(prefab, _backend.Events)));
-            Assert.Throws<ArgumentNullException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, "address", null!));
+            Assert.Throws<ArgumentNullException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, "address", (Func<PoolProbe, IPooledObjectPolicy<PoolProbe>>)null!));
             Assert.Throws<ArgumentOutOfRangeException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, "address", prefab => new RecordingProbePolicy(prefab, _backend.Events), prewarmCount: -1));
         }
 
