@@ -1,7 +1,7 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
-using R3;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -16,7 +16,7 @@ namespace UnityKits.Movement.Tests
         {
             foreach (var obj in _created)
             {
-                Object.Destroy(obj);
+                UnityEngine.Object.Destroy(obj);
             }
 
             _created.Clear();
@@ -54,7 +54,8 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 4f, 0f));
             var landings = new List<LandingInfo>();
-            var subscription = motor.Landed.Subscribe(info => landings.Add(info));
+            Action<LandingInfo> onLanded = info => landings.Add(info);
+            motor.Landed += onLanded;
 
             var landed = false;
             for (var i = 0; i < 200 && !landed; i++)
@@ -64,7 +65,7 @@ namespace UnityKits.Movement.Tests
             }
 
             yield return WaitSteps(20);
-            subscription.Dispose();
+            motor.Landed -= onLanded;
 
             Assert.That(landed, Is.True);
             Assert.That(landings.Count, Is.EqualTo(1));
@@ -78,10 +79,11 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             var count = 0;
-            var subscription = motor.Landed.Subscribe(_ => count++);
+            Action<LandingInfo> onLanded = _ => count++;
+            motor.Landed += onLanded;
 
             yield return WaitSteps(10);
-            subscription.Dispose();
+            motor.Landed -= onLanded;
 
             Assert.That(motor.IsGrounded, Is.True);
             Assert.That(count, Is.EqualTo(0));
@@ -96,13 +98,16 @@ namespace UnityKits.Movement.Tests
             Assert.That(motor.IsGrounded, Is.True);
 
             var transitions = new List<bool>();
-            using var subscription = motor.GroundedChanged.Subscribe(v => transitions.Add(v));
+            Action<bool> onGrounded = v => transitions.Add(v);
+            motor.GroundedChanged += onGrounded;
 
             motor.Move(Vector2.right);
             for (var i = 0; i < 100 && motor.IsGrounded; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
+
+            motor.GroundedChanged -= onGrounded;
 
             Assert.That(motor.IsGrounded, Is.False);
             Assert.That(transitions, Is.EqualTo(new[] { false }));

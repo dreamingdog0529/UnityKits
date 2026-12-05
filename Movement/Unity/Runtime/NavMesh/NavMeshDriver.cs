@@ -1,4 +1,4 @@
-using R3;
+using System;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -27,7 +27,6 @@ namespace UnityKits.Movement.NavMesh
         private NavMeshPath _path;
         private Vector3 _destination;
         private bool _isNavigating;
-        private Subject<bool> _navigatingChanged;
 
         public CharacterMotor Motor
         {
@@ -55,7 +54,7 @@ namespace UnityKits.Movement.NavMesh
 
         public bool IsNavigating => _isNavigating;
 
-        public Observable<bool> NavigatingChanged => _navigatingChanged ??= new Subject<bool>();
+        public event Action<bool> NavigatingChanged;
 
         public float RemainingDistance => _isNavigating && _motor != null ? _follower.RemainingDistance(_motor.Position) : 0f;
 
@@ -70,11 +69,6 @@ namespace UnityKits.Movement.NavMesh
         {
             // NavMeshPath は MonoBehaviour のコンストラクタやフィールド初期化では作れないため、そこでは作らない
             _path = new NavMeshPath();
-        }
-
-        private void OnDestroy()
-        {
-            _navigatingChanged?.Dispose();
         }
 
         public bool SetDestination(Vector3 target)
@@ -190,7 +184,7 @@ namespace UnityKits.Movement.NavMesh
             }
 
             _isNavigating = value;
-            _navigatingChanged?.OnNext(value);
+            NavigatingChanged?.Invoke(value);
         }
 
         private static float SanitizeNonNegative(float value, float fallback)

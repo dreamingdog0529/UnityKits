@@ -1,0 +1,41 @@
+{
+    "name": "UnityKits.Movement.NavMesh.R3.Tests.EditMode",
+    "rootNamespace": "UnityKits.Movement.NavMesh.R3.Tests",
+    "references": [
+        "UnityKits.Movement",
+        "UnityKits.Movement.NavMesh",
+        "UnityKits.Movement.NavMesh.R3",
+        "R3.Unity",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "R3.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "UNITYKITS_MOVEMENT_NAVMESH",
+        "UNITYKITS_MOVEMENT_R3"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.modules.ai",
+            "expression": "1.0.0",
+            "define": "UNITYKITS_MOVEMENT_NAVMESH"
+        },
+        {
+            "name": "com.cysharp.r3",
+            "expression": "",
+            "define": "UNITYKITS_MOVEMENT_R3"
+        }
+    ],
+    "noEngineReferences": false
+}

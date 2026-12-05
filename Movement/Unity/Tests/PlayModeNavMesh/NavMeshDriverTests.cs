@@ -1,7 +1,7 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
-using R3;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.TestTools;
@@ -19,7 +19,7 @@ namespace UnityKits.Movement.Tests
             UnityEngine.AI.NavMesh.RemoveAllNavMeshData();
             foreach (var obj in _created)
             {
-                Object.Destroy(obj);
+                UnityEngine.Object.Destroy(obj);
             }
 
             _created.Clear();
@@ -77,7 +77,8 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
 
             var events = new List<bool>();
-            using var sub = driver.NavigatingChanged.Subscribe(v => events.Add(v));
+            Action<bool> onNavigating = v => events.Add(v);
+            driver.NavigatingChanged += onNavigating;
 
             Assert.That(driver.SetDestination(new Vector3(5f, 1f, 0f)), Is.True);
             Assert.That(driver.IsNavigating, Is.True);
@@ -88,6 +89,8 @@ namespace UnityKits.Movement.Tests
                 yield return new WaitForFixedUpdate();
                 steps++;
             }
+
+            driver.NavigatingChanged -= onNavigating;
 
             Assert.That(driver.IsNavigating, Is.False);
             Assert.That(events, Is.EqualTo(new[] { true, false }));

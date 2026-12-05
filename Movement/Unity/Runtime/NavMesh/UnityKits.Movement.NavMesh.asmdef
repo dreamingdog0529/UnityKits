@@ -2,16 +2,13 @@
     "name": "UnityKits.Movement.NavMesh",
     "rootNamespace": "UnityKits.Movement.NavMesh",
     "references": [
-        "UnityKits.Movement",
-        "R3.Unity"
+        "UnityKits.Movement"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
-    "overrideReferences": true,
-    "precompiledReferences": [
-        "R3.dll"
-    ],
+    "overrideReferences": false,
+    "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [
         "UNITYKITS_MOVEMENT_NAVMESH"

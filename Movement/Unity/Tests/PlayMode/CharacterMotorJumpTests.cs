@@ -1,7 +1,7 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
-using R3;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -16,7 +16,7 @@ namespace UnityKits.Movement.Tests
         {
             foreach (var obj in _created)
             {
-                Object.Destroy(obj);
+                UnityEngine.Object.Destroy(obj);
             }
 
             _created.Clear();
@@ -77,7 +77,8 @@ namespace UnityKits.Movement.Tests
             Assert.That(motor.IsGrounded, Is.True);
 
             var remainingEvents = new List<int>();
-            using var sub = motor.RemainingJumpsChanged.Subscribe(v => remainingEvents.Add(v));
+            Action<int> onJumps = v => remainingEvents.Add(v);
+            motor.RemainingJumpsChanged += onJumps;
 
             motor.Jump();
 
@@ -99,6 +100,8 @@ namespace UnityKits.Movement.Tests
 
                 landed = leftGround && motor.IsGrounded;
             }
+
+            motor.RemainingJumpsChanged -= onJumps;
 
             Assert.That(leftGround, Is.True);
             Assert.That(rose, Is.True);

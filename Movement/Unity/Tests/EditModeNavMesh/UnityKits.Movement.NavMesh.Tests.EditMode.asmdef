@@ -4,7 +4,6 @@
     "references": [
         "UnityKits.Movement",
         "UnityKits.Movement.NavMesh",
-        "R3.Unity",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
@@ -15,8 +14,7 @@
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "nunit.framework.dll",
-        "R3.dll"
+        "nunit.framework.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [

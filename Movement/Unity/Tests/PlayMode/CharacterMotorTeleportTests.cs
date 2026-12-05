@@ -1,7 +1,7 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
-using R3;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -37,7 +37,7 @@ namespace UnityKits.Movement.Tests
         {
             foreach (var obj in _created)
             {
-                Object.Destroy(obj);
+                UnityEngine.Object.Destroy(obj);
             }
 
             _created.Clear();
@@ -271,12 +271,13 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 3f, 0f));
             var count = 0;
-            var subscription = motor.Landed.Subscribe(_ => count++);
+            Action<LandingInfo> onLanded = _ => count++;
+            motor.Landed += onLanded;
 
             motor.Teleport(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(20);
 
-            subscription.Dispose();
+            motor.Landed -= onLanded;
             Assert.That(motor.IsGrounded, Is.True);
             Assert.That(count, Is.EqualTo(0));
         }

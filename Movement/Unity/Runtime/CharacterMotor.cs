@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using R3;
 using UnityEngine;
 
 namespace UnityKits.Movement
@@ -51,11 +50,6 @@ namespace UnityKits.Movement
         private bool _presenceAttached;
         private bool _initialized;
 
-        private Subject<bool> _groundedChanged;
-        private Subject<bool> _crouchingChanged;
-        private Subject<int> _remainingJumpsChanged;
-        private Subject<LandingInfo> _landed;
-
         public CharacterMotor()
         {
             _physics = new MovementPhysics(this);
@@ -86,13 +80,13 @@ namespace UnityKits.Movement
 
         public GroundInfo Ground => _ground;
 
-        public Observable<bool> GroundedChanged => _groundedChanged ??= new Subject<bool>();
+        public event Action<bool> GroundedChanged;
 
-        public Observable<bool> CrouchingChanged => _crouchingChanged ??= new Subject<bool>();
+        public event Action<bool> CrouchingChanged;
 
-        public Observable<int> RemainingJumpsChanged => _remainingJumpsChanged ??= new Subject<int>();
+        public event Action<int> RemainingJumpsChanged;
 
-        public Observable<LandingInfo> Landed => _landed ??= new Subject<LandingInfo>();
+        public event Action<LandingInfo> Landed;
 
         public IReadOnlyList<MovementAbility> Abilities => _abilitySet.Abilities;
 
@@ -120,7 +114,7 @@ namespace UnityKits.Movement
 
             if (_jump.PressJump(_settings.Jump))
             {
-                _remainingJumpsChanged?.OnNext(_jump.RemainingJumps);
+                RemainingJumpsChanged?.Invoke(_jump.RemainingJumps);
             }
         }
 
@@ -363,11 +357,6 @@ namespace UnityKits.Movement
                     RemoveAbility(snapshot[i]);
                 }
             }
-
-            _groundedChanged?.Dispose();
-            _crouchingChanged?.Dispose();
-            _remainingJumpsChanged?.Dispose();
-            _landed?.Dispose();
         }
 
         private void AttachPresence()
@@ -671,7 +660,7 @@ namespace UnityKits.Movement
             // 着地の通知はここでだけ出す。SetGrounded の中では出さないため、開始時の接地やテレポートでの接地は通知されない
             if (!wasGroundedBeforeProbe && grounded && _impactVelocityY < 0f)
             {
-                _landed?.OnNext(new LandingInfo(-_impactVelocityY, _ground));
+                Landed?.Invoke(new LandingInfo(-_impactVelocityY, _ground));
             }
 
             if (!grounded || _ground.Surface == null || !_platform.Track(_ground.Surface))
@@ -690,7 +679,7 @@ namespace UnityKits.Movement
 
             if (coreOwned && _jump.TickAfterStep(dt, _isGrounded, _settings.Jump))
             {
-                _remainingJumpsChanged?.OnNext(_jump.RemainingJumps);
+                RemainingJumpsChanged?.Invoke(_jump.RemainingJumps);
             }
 
             if (_abilitySet.Count > 0)
@@ -724,12 +713,12 @@ namespace UnityKits.Movement
             {
                 var crouchHeight = Mathf.Clamp(_settings.Crouch.Height, _settings.Radius * 2f, _settings.Height);
                 ApplyCapsuleHeight(crouchHeight);
-                _crouchingChanged?.OnNext(true);
+                CrouchingChanged?.Invoke(true);
             }
             else if (_crouch.ShouldCheckHeadroom(_settings.Crouch) && _crouch.TryExitCrouch(HasStandingHeadroom()))
             {
                 ApplyCapsuleHeight(_settings.Height);
-                _crouchingChanged?.OnNext(false);
+                CrouchingChanged?.Invoke(false);
             }
         }
 
@@ -809,10 +798,10 @@ namespace UnityKits.Movement
 
             if (_jump.OnGroundedChanged(value, _settings.Jump))
             {
-                _remainingJumpsChanged?.OnNext(_jump.RemainingJumps);
+                RemainingJumpsChanged?.Invoke(_jump.RemainingJumps);
             }
 
-            _groundedChanged?.OnNext(value);
+            GroundedChanged?.Invoke(value);
             if (_abilitySet.Count > 0)
             {
                 _abilitySet.NotifyGroundedChanged(value);
