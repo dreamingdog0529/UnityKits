@@ -20,10 +20,15 @@ namespace UnityKits.Firebase.Crashlytics
         {
             get
             {
+                ICrashReporter? current;
+                bool fallback;
                 lock (_gate)
                 {
-                    return _current != null ? _current.CollectionEnabled : _collectionEnabled;
+                    current = _isSwitching ? null : _current;
+                    fallback = _collectionEnabled;
                 }
+
+                return current != null ? current.CollectionEnabled : fallback;
             }
             set
             {
@@ -44,10 +49,15 @@ namespace UnityKits.Firebase.Crashlytics
         {
             get
             {
+                ICrashReporter? current;
+                bool fallback;
                 lock (_gate)
                 {
-                    return _current != null ? _current.ReportUncaughtExceptionsAsFatal : _reportUncaughtExceptionsAsFatal;
+                    current = _isSwitching ? null : _current;
+                    fallback = _reportUncaughtExceptionsAsFatal;
                 }
+
+                return current != null ? current.ReportUncaughtExceptionsAsFatal : fallback;
             }
             set
             {
