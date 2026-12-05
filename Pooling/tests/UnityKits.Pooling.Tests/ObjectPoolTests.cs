@@ -12,6 +12,7 @@ namespace UnityKits.Pooling.Tests
         private static readonly string[] _createAndRentTwiceCalls = { "Create:1", "OnRent:1", "OnReturn:1", "OnRent:1" };
         private static readonly string[] _returnedCalls = { "Create:1", "OnRent:1", "OnReturn:1" };
         private static readonly string[] _destroyedCalls = { "Create:1", "OnRent:1", "OnReturn:1", "OnDestroy:1" };
+        private static readonly Type[] _exportedTypes = { typeof(IPooledObjectPolicy<>), typeof(ObjectPool<>), typeof(PooledHandle<>) };
 
         private sealed class Item
         {
@@ -59,6 +60,25 @@ namespace UnityKits.Pooling.Tests
             }
         }
 
+        private sealed class NullCreatePolicy : IPooledObjectPolicy<Item>
+        {
+            public Item Create() => null!;
+
+            public void OnRent(Item item) { }
+
+            public void OnReturn(Item item) { }
+
+            public void OnDestroy(Item item) { }
+        }
+
+        [Test]
+        public void PublicSurface_ExportsOnlyTheThreeCoreTypes()
+        {
+            var exported = typeof(ObjectPool<>).Assembly.GetExportedTypes();
+
+            Assert.That(exported, Is.EquivalentTo(_exportedTypes));
+        }
+
         [Test]
         public void Constructor_NullPolicy_ThrowsArgumentNullException()
         {
@@ -85,6 +105,16 @@ namespace UnityKits.Pooling.Tests
             Assert.That(handle.IsValid, Is.True);
             Assert.That(handle.Value.Id, Is.EqualTo(1));
             Assert.That(pool.CountActive, Is.EqualTo(1));
+            Assert.That(pool.CountInactive, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void Rent_WhenCreateReturnsNull_ThrowsInvalidOperationExceptionAndDoesNotCountActive()
+        {
+            using var pool = new ObjectPool<Item>(new NullCreatePolicy());
+
+            Assert.Throws<InvalidOperationException>(() => pool.Rent());
+            Assert.That(pool.CountActive, Is.EqualTo(0));
             Assert.That(pool.CountInactive, Is.EqualTo(0));
         }
 
@@ -155,52 +185,6 @@ namespace UnityKits.Pooling.Tests
         }
 
         [Test]
-        public void Handle_AfterReturn_ValueThrowsAndTryGetValueFails()
-        {
-            var policy = new RecordingPolicy();
-            using var pool = new ObjectPool<Item>(policy);
-
-            var handle = pool.Rent();
-            handle.Dispose();
-
-            Assert.That(handle.IsValid, Is.False);
-            Assert.Throws<ObjectDisposedException>(() => _ = handle.Value);
-            Assert.That(handle.TryGetValue(out var value), Is.False);
-            Assert.That(value, Is.Null);
-        }
-
-        [Test]
-        public void DefaultHandle_IsInvalidAndDisposeIsNoOp()
-        {
-            var handle = default(PooledHandle<Item>);
-
-            Assert.That(handle.IsValid, Is.False);
-            Assert.Throws<ObjectDisposedException>(() => _ = handle.Value);
-            Assert.That(handle.TryGetValue(out _), Is.False);
-            Assert.DoesNotThrow(() => handle.Dispose());
-        }
-
-        [Test]
-        public void StaleHandle_AfterSlotIsRentedAgain_DoesNotReturnTheNewRental()
-        {
-            var policy = new RecordingPolicy();
-            using var pool = new ObjectPool<Item>(policy);
-
-            var stale = pool.Rent();
-            stale.Dispose();
-
-            var current = pool.Rent();
-            stale.Dispose();
-
-            Assert.That(current.IsValid, Is.True);
-            Assert.That(pool.CountActive, Is.EqualTo(1));
-            Assert.That(pool.CountInactive, Is.EqualTo(0));
-
-            current.Dispose();
-            Assert.That(pool.CountInactive, Is.EqualTo(1));
-        }
-
-        [Test]
         public void Clear_DestroysInactiveInstancesAndPoolStaysUsable()
         {
             var policy = new RecordingPolicy();
@@ -233,7 +217,7 @@ namespace UnityKits.Pooling.Tests
         }
 
         [Test]
-        public void RentAndPrewarm_AfterDispose_ThrowObjectDisposedException()
+        public void RentPrewarmAndClear_AfterDispose_ThrowObjectDisposedException()
         {
             var policy = new RecordingPolicy();
             var pool = new ObjectPool<Item>(policy);
@@ -241,6 +225,7 @@ namespace UnityKits.Pooling.Tests
 
             Assert.Throws<ObjectDisposedException>(() => pool.Rent());
             Assert.Throws<ObjectDisposedException>(() => pool.Prewarm(1));
+            Assert.Throws<ObjectDisposedException>(() => pool.Clear());
         }
 
         [Test]
@@ -255,18 +240,6 @@ namespace UnityKits.Pooling.Tests
 
             Assert.That(policy.Calls, Is.EqualTo(_destroyedCalls));
             Assert.That(pool.CountActive, Is.EqualTo(0));
-        }
-
-        [Test]
-        public void Generation_WrapsAroundSkippingZero()
-        {
-            var policy = new RecordingPolicy();
-            using var pool = new ObjectPool<Item>(policy);
-            var slot = new PoolSlot<Item>(pool, new Item(1), uint.MaxValue);
-
-            slot.AdvanceGeneration();
-
-            Assert.That(slot.Generation, Is.EqualTo(PoolSlot<Item>.InitialGeneration));
         }
     }
 }

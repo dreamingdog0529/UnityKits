@@ -16,7 +16,7 @@ namespace UnityKits.Pooling.Tests
         [SetUp]
         public void SetUp()
         {
-            _backend = new FakeComponentAssetBackend();
+            _backend = new FakeComponentAssetBackend { ComponentToAttach = typeof(PoolProbe) };
             _loader = new AssetLoader(_backend);
         }
 
@@ -59,6 +59,18 @@ namespace UnityKits.Pooling.Tests
             {
                 Assert.That(pool.CountInactive, Is.EqualTo(2));
             }
+        }
+
+        [Test]
+        public void CreateAsync_ComponentMissing_ReleasesLeaseAndThrows()
+        {
+            _backend.ComponentToAttach = null;
+
+            var task = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events));
+
+            Assert.Throws<InvalidOperationException>(() => task.GetAwaiter().GetResult());
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+            Assert.That(_backend.ReleaseCount, Is.EqualTo(1));
         }
 
         [Test]

@@ -9,11 +9,11 @@ namespace UnityKits.Pooling.AssetLoading
     public sealed class AssetPool<T> : IDisposable
         where T : Component
     {
-        private readonly AssetLease<T> _lease;
+        private readonly AssetLease<GameObject> _lease;
         private readonly ObjectPool<T> _pool;
         private bool _disposed;
 
-        private AssetPool(AssetLease<T> lease, ObjectPool<T> pool)
+        private AssetPool(AssetLease<GameObject> lease, ObjectPool<T> pool)
         {
             _lease = lease;
             _pool = pool;
@@ -70,12 +70,15 @@ namespace UnityKits.Pooling.AssetLoading
 
         private static async UniTask<AssetPool<T>> CreateAsyncCore(AssetLoader assetLoader, string address, Func<T, IPooledObjectPolicy<T>> policyFactory, int maxCapacity, int prewarmCount, CancellationToken cancellationToken)
         {
-            var lease = await assetLoader.LoadAsync<T>(address, cancellationToken);
+            var lease = await assetLoader.LoadAsync<GameObject>(address, cancellationToken);
 
             ObjectPool<T>? pool = null;
             try
             {
-                var policy = policyFactory(lease.Asset);
+                if (!lease.Asset.TryGetComponent<T>(out var prefab))
+                    throw new InvalidOperationException($"The asset at '{address}' does not have a {typeof(T).Name} component.");
+
+                var policy = policyFactory(prefab);
                 if (policy == null)
                     throw new InvalidOperationException("The policy factory returned null.");
 

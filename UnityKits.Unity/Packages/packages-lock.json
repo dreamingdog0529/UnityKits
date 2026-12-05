@@ -136,6 +136,12 @@
         "jp.hadashikick.vcontainer": "1.19.0"
       }
     },
+    "com.dreamingdog0529.pooling": {
+      "version": "file:../../Pooling/Unity",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {}
+    },
     "com.dreamingdog0529.savedata": {
       "version": "file:../../SaveData/Unity",
       "depth": 0,

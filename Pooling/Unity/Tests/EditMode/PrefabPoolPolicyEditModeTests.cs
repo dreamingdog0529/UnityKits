@@ -48,23 +48,25 @@ namespace UnityKits.Pooling.Tests
         [Test]
         public void Create_ReturnsInstanceUnderInactiveParent()
         {
-            using var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
+            var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
 
             var instance = policy.Create();
+            var root = instance.transform.parent;
 
             Assert.That(instance, Is.Not.SameAs(_prefab));
-            Assert.That(instance.transform.parent, Is.Not.Null);
-            Assert.That(instance.transform.parent.gameObject.activeSelf, Is.False);
+            Assert.That(root, Is.Not.Null);
+            Assert.That(root.gameObject.activeSelf, Is.False);
             Assert.That(instance.gameObject.activeInHierarchy, Is.False);
 
-            policy.OnDestroy(instance);
+            UnityEngine.Object.DestroyImmediate(instance.gameObject);
+            UnityEngine.Object.DestroyImmediate(root.gameObject);
         }
 
         [Test]
         public void RentAndReturn_MoveInstanceBetweenParentsAndToggleActive()
         {
-            using var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
-            using var pool = new ObjectPool<PoolProbe>(policy);
+            var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
+            var pool = new ObjectPool<PoolProbe>(policy);
 
             var handle = pool.Rent();
             var instance = handle.Value;
@@ -76,6 +78,10 @@ namespace UnityKits.Pooling.Tests
 
             Assert.That(instance.transform.parent, Is.Not.Null);
             Assert.That(instance.gameObject.activeSelf, Is.False);
+
+            var root = instance.transform.parent;
+            UnityEngine.Object.DestroyImmediate(instance.gameObject);
+            UnityEngine.Object.DestroyImmediate(root.gameObject);
         }
     }
 }

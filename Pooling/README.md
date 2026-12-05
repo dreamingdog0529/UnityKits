@@ -34,7 +34,7 @@ UPM で入れる。バージョンは `0.1.0`。
 
 名前空間 `UnityKits.Pooling.AssetLoading`。
 
-- `AssetPool<T>` — AssetLoading で読み込んだプレハブからプールを作る。破棄時はプールの破棄を先に行い、その後にアセットのリースを解放する
+- `AssetPool<T>` — AssetLoading で読み込んだプレハブからプールを作る。破棄時はプールの破棄を先に行い、その後にアセットのリースを解放する。破棄する前に、貸出中のハンドルはすべて返却しておくこと。貸出中が残ったまま破棄すると警告を出し、残りは返却された時点で破棄される
 
 名前空間 `UnityKits.Pooling.VContainer`。
 

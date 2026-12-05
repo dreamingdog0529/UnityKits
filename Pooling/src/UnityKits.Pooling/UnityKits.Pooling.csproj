@@ -14,10 +14,11 @@
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\Unity\Runtime\Core\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
-    <Compile Include="..\..\Unity\Runtime\Core\IPooledObjectPolicy.cs" Link="IPooledObjectPolicy.cs" />
-    <Compile Include="..\..\Unity\Runtime\Core\ObjectPool.cs" Link="ObjectPool.cs" />
-    <Compile Include="..\..\Unity\Runtime\Core\PooledHandle.cs" Link="PooledHandle.cs" />
-    <Compile Include="..\..\Unity\Runtime\Core\Internal\PoolSlot.cs" Link="Internal\PoolSlot.cs" />
+    <Compile Include="Polyfills.cs" />
+    <Compile Include="..\..\Unity\Runtime\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="..\..\Unity\Runtime\IPooledObjectPolicy.cs" Link="IPooledObjectPolicy.cs" />
+    <Compile Include="..\..\Unity\Runtime\ObjectPool.cs" Link="ObjectPool.cs" />
+    <Compile Include="..\..\Unity\Runtime\PooledHandle.cs" Link="PooledHandle.cs" />
+    <Compile Include="..\..\Unity\Runtime\Internal\PoolSlot.cs" Link="Internal\PoolSlot.cs" />
   </ItemGroup>
 </Project>

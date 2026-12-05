@@ -17,7 +17,7 @@ namespace UnityKits.Pooling
 
         internal ObjectPool<T> Owner { get; }
 
-        internal T Item { get; }
+        internal T Item { get; set; }
 
         internal uint Generation { get; private set; }
 

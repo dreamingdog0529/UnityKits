@@ -1,0 +1,76 @@
+using System;
+using NUnit.Framework;
+
+namespace UnityKits.Pooling.Tests
+{
+    public sealed class PooledHandleTests
+    {
+        private sealed class Item { }
+
+        private sealed class SimplePolicy : IPooledObjectPolicy<Item>
+        {
+            public Item Create() => new();
+
+            public void OnRent(Item item) { }
+
+            public void OnReturn(Item item) { }
+
+            public void OnDestroy(Item item) { }
+        }
+
+        [Test]
+        public void Handle_AfterReturn_ValueThrowsAndTryGetValueFails()
+        {
+            using var pool = new ObjectPool<Item>(new SimplePolicy());
+
+            var handle = pool.Rent();
+            handle.Dispose();
+
+            Assert.That(handle.IsValid, Is.False);
+            Assert.Throws<ObjectDisposedException>(() => _ = handle.Value);
+            Assert.That(handle.TryGetValue(out var value), Is.False);
+            Assert.That(value, Is.Null);
+        }
+
+        [Test]
+        public void DefaultHandle_IsInvalidAndDisposeIsNoOp()
+        {
+            var handle = default(PooledHandle<Item>);
+
+            Assert.That(handle.IsValid, Is.False);
+            Assert.Throws<ObjectDisposedException>(() => _ = handle.Value);
+            Assert.That(handle.TryGetValue(out _), Is.False);
+            Assert.DoesNotThrow(() => handle.Dispose());
+        }
+
+        [Test]
+        public void StaleHandle_AfterSlotIsRentedAgain_DoesNotReturnTheNewRental()
+        {
+            using var pool = new ObjectPool<Item>(new SimplePolicy());
+
+            var stale = pool.Rent();
+            stale.Dispose();
+
+            var current = pool.Rent();
+            stale.Dispose();
+
+            Assert.That(current.IsValid, Is.True);
+            Assert.That(pool.CountActive, Is.EqualTo(1));
+            Assert.That(pool.CountInactive, Is.EqualTo(0));
+
+            current.Dispose();
+            Assert.That(pool.CountInactive, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Generation_WrapsAroundSkippingZero()
+        {
+            using var pool = new ObjectPool<Item>(new SimplePolicy());
+            var slot = new PoolSlot<Item>(pool, new Item(), uint.MaxValue);
+
+            slot.AdvanceGeneration();
+
+            Assert.That(slot.Generation, Is.EqualTo(PoolSlot<Item>.InitialGeneration));
+        }
+    }
+}

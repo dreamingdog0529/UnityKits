@@ -49,6 +49,8 @@ namespace UnityKits.Pooling.Tests
 
         public int ReleaseCount { get; private set; }
 
+        public Type? ComponentToAttach { get; set; }
+
         public void FailOnLoad(string address)
         {
             _failOnLoad.Add(address);
@@ -77,9 +79,18 @@ namespace UnityKits.Pooling.Tests
                 }));
         }
 
-        private static T CreateAsset<T>(string address)
+        private T CreateAsset<T>(string address)
             where T : UnityEngine.Object
         {
+            if (typeof(T) == typeof(GameObject))
+            {
+                var gameObject = new GameObject(address);
+                if (ComponentToAttach != null)
+                    gameObject.AddComponent(ComponentToAttach);
+
+                return (T)(object)gameObject;
+            }
+
             if (typeof(Component).IsAssignableFrom(typeof(T)))
             {
                 var gameObject = new GameObject(address);

@@ -61,8 +61,8 @@ namespace UnityKits.Pooling
 
         public void Clear()
         {
-            while (_inactive.Count > 0)
-                _policy.OnDestroy(_inactive.Pop().Item);
+            ThrowIfDisposed();
+            ClearCore();
         }
 
         public void Dispose()
@@ -71,7 +71,7 @@ namespace UnityKits.Pooling
                 return;
 
             _disposed = true;
-            Clear();
+            ClearCore();
 
             if (_policy is IDisposable disposablePolicy)
                 disposablePolicy.Dispose();
@@ -93,6 +93,17 @@ namespace UnityKits.Pooling
             else
             {
                 _policy.OnDestroy(slot.Item);
+                slot.Item = null!;
+            }
+        }
+
+        private void ClearCore()
+        {
+            while (_inactive.Count > 0)
+            {
+                var slot = _inactive.Pop();
+                _policy.OnDestroy(slot.Item);
+                slot.Item = null!;
             }
         }
 

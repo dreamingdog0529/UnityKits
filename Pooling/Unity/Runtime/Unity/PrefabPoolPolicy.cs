@@ -42,6 +42,7 @@ namespace UnityKits.Pooling.Unity
             if (instance == null)
                 throw new InvalidOperationException("InstantiatePrefab returned null.");
 
+            instance.gameObject.SetActive(false);
             return instance;
         }
 
@@ -60,7 +61,7 @@ namespace UnityKits.Pooling.Unity
         public virtual void OnDestroy(T item)
         {
             if (item != null)
-                UnityEngine.Object.Destroy(item.gameObject);
+                DestroyGameObject(item.gameObject);
         }
 
         public void Dispose()
@@ -71,12 +72,24 @@ namespace UnityKits.Pooling.Unity
             _disposed = true;
 
             if (_ownsInactiveParent && _inactiveParent != null)
-                UnityEngine.Object.Destroy(_inactiveParent.gameObject);
+                DestroyGameObject(_inactiveParent.gameObject);
         }
 
         protected virtual T InstantiatePrefab(T prefab, Transform parent)
         {
             return UnityEngine.Object.Instantiate(prefab, parent);
+        }
+
+        private static void DestroyGameObject(GameObject gameObject)
+        {
+            if (Application.isPlaying)
+            {
+                UnityEngine.Object.Destroy(gameObject);
+            }
+            else
+            {
+                UnityEngine.Object.DestroyImmediate(gameObject);
+            }
         }
     }
 }
