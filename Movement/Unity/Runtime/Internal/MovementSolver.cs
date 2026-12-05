@@ -31,10 +31,10 @@ namespace UnityKits.Movement
 
         public Vector3 SlideMove(MovementPhysics physics, Vector3 position, Vector3 displacement, float capsuleHeight, MotorSettings settings, List<MovementHit> hits, bool allowStepUp, bool allowSnapDown)
         {
-            return SlideMove(physics, position, displacement, capsuleHeight, settings, hits, allowStepUp, allowSnapDown, out _, out _);
+            return SlideMove(physics, position, displacement, capsuleHeight, settings, hits, allowStepUp, allowSnapDown, GroundInfo.None, out _, out _);
         }
 
-        public Vector3 SlideMove(MovementPhysics physics, Vector3 position, Vector3 displacement, float capsuleHeight, MotorSettings settings, List<MovementHit> hits, bool allowStepUp, bool allowSnapDown, out bool steppedUp, out bool snappedDown)
+        public Vector3 SlideMove(MovementPhysics physics, Vector3 position, Vector3 displacement, float capsuleHeight, MotorSettings settings, List<MovementHit> hits, bool allowStepUp, bool allowSnapDown, GroundInfo previousGround, out bool steppedUp, out bool snappedDown)
         {
             steppedUp = false;
             snappedDown = false;
@@ -116,7 +116,7 @@ namespace UnityKits.Movement
                 if (allowSnapDown && displacement.y <= 0f)
                 {
                     var beforeSnap = result;
-                    result = SnapDown(physics, result, capsuleHeight, settings, filter);
+                    result = SnapDown(physics, result, capsuleHeight, settings, filter, previousGround);
                     snappedDown = result != beforeSnap;
                 }
             }
@@ -332,14 +332,22 @@ namespace UnityKits.Movement
             return true;
         }
 
-        private Vector3 SnapDown(MovementPhysics physics, Vector3 position, float capsuleHeight, MotorSettings settings, MovementQueryFilter filter)
+        private Vector3 SnapDown(MovementPhysics physics, Vector3 position, float capsuleHeight, MotorSettings settings, MovementQueryFilter filter, GroundInfo previousGround)
         {
+            var snapDistance = settings.Grounding.SnapDistance;
+            if (snapDistance <= SkinWidth)
+            {
+                return position;
+            }
+
             var halfSegment = capsuleHeight * 0.5f - settings.Radius;
             var origin = position - Vector3.up * halfSegment;
-            var count = physics.CastSphere(origin, settings.Radius - SkinWidth, Vector3.down, settings.Grounding.SnapDistance, filter, _buffer);
+            var count = physics.CastSphere(origin, settings.Radius - SkinWidth, Vector3.down, snapDistance, filter, _buffer);
 
             var feetY = position.y - capsuleHeight * 0.5f;
             var bestDistance = float.MaxValue;
+            var bestHit = default(MovementHit);
+            var found = false;
             for (var i = 0; i < count; i++)
             {
                 var hit = _buffer[i];
@@ -359,11 +367,28 @@ namespace UnityKits.Movement
                 }
 
                 bestDistance = hit.Distance;
+                bestHit = hit;
+                found = true;
             }
 
-            if (bestDistance >= float.MaxValue || bestDistance <= SkinWidth)
+            if (!found || bestDistance <= SkinWidth)
             {
                 return position;
+            }
+
+            if (previousGround.Found && Vector3.Angle(previousGround.Normal, bestHit.Normal) > settings.Grounding.MaxDownwardSlopeChangeDegrees)
+            {
+                return position;
+            }
+
+            if (settings.Grounding.CancelGroundingWhenMovingOffLedge)
+            {
+                var axis = new Vector2(position.x, position.z);
+                var point = new Vector2(bestHit.Point.x, bestHit.Point.z);
+                if (Vector2.Distance(axis, point) > settings.Grounding.PerchOffset)
+                {
+                    return position;
+                }
             }
 
             // スキン分の隙間は残す。床にめり込ませると次の移動キャストが壊れるため

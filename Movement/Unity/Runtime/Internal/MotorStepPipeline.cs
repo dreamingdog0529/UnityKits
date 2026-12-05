@@ -161,7 +161,7 @@ namespace UnityKits.Movement
             var displacement = state.Velocity * dt + state.RootMotionDelta;
             state.RootMotionDelta = Vector3.zero;
 
-            state.Position = motor.Solver.SlideMove(motor.Physics, state.Position, displacement, state.CurrentHeight, motor.Settings, motor.Hits, state.IsGrounded, state.IsGrounded && motor.GroundConstraintEnabled, out var steppedUp, out var snappedDown);
+            state.Position = motor.Solver.SlideMove(motor.Physics, state.Position, displacement, state.CurrentHeight, motor.Settings, motor.Hits, state.IsGrounded, state.IsGrounded && motor.GroundConstraintEnabled, state.Ground, out var steppedUp, out var snappedDown);
             state.SteppedUpThisStep = steppedUp;
             state.SnappedDownThisStep = snappedDown;
         }
@@ -223,8 +223,29 @@ namespace UnityKits.Movement
         {
             var state = motor.State;
             var wasGroundedBeforeProbe = state.IsGrounded;
-            state.Ground = motor.ProbeGround(GroundProbe.ProbeDistance);
+            var probeDistance = state.IsGrounded && motor.GroundConstraintEnabled && !state.JumpAscending ? Mathf.Max(GroundProbe.ProbeDistance, motor.Settings.Grounding.SnapDistance) : GroundProbe.ProbeDistance;
+            state.Ground = motor.ProbeGround(probeDistance);
             var grounded = state.Ground.Found && state.Ground.IsWalkable;
+            if (!grounded && state.SteppedUpThisStep)
+            {
+                var stepGround = motor.GroundProbeInstance.ProbeAfterStep(motor.Physics, state.Position, motor.Settings.Radius, state.CurrentHeight, motor.Settings);
+                if (stepGround.Found && stepGround.IsWalkable)
+                {
+                    state.Ground = stepGround;
+                    grounded = true;
+                }
+            }
+
+            if (grounded && motor.GroundProbeInstance.IsMovingOffLedge(motor.Physics, state.Position, state.CurrentHeight, state.Ground, state.Velocity, motor.Settings))
+            {
+                grounded = false;
+            }
+
+            if (grounded && !state.SnappedDownThisStep && state.WasGrounded && state.PreviousGround.Found && Vector3.Angle(state.PreviousGround.Normal, state.Ground.Normal) > motor.Settings.Grounding.MaxDownwardSlopeChangeDegrees && state.Ground.Point.y < state.Position.y - state.CurrentHeight * 0.5f - 0.05f)
+            {
+                grounded = false;
+            }
+
             if (state.JumpAscending && state.Velocity.y > 0f)
             {
                 grounded = false;
