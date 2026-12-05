@@ -6,9 +6,17 @@ namespace UnityKits.Firebase.Crashlytics
     {
         public static NullCrashReporter Instance { get; } = new();
 
-        public bool CollectionEnabled { get; set; } = true;
+        public bool CollectionEnabled
+        {
+            get => false;
+            set { }
+        }
 
-        public bool ReportUncaughtExceptionsAsFatal { get; set; }
+        public bool ReportUncaughtExceptionsAsFatal
+        {
+            get => false;
+            set { }
+        }
 
         public void Log(string message)
         {

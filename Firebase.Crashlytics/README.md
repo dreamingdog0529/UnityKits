@@ -111,7 +111,7 @@ builder.RegisterFirebaseCrashlytics(options =>
 
 ### ZLogger から転送する場合
 
-業務コードが `ILogger<T>` で出したログは、`CrashlyticsLogProcessor` を ZLogger へ登録すると Warning 以上と例外が自動で届く。スクリプトの Define に `UNITYKITS_FIREBASECRASHLYTICS_ZLOGGER` を追加したときだけ読み込まれる任意のアダプタで、ZLogger と Microsoft.Extensions.Logging.Abstractions がプロジェクトに必要になる。
+業務コードが `ILogger<T>` で出したログは、`CrashlyticsLogProcessor` を ZLogger へ登録すると Warning 以上と例外が自動で届く。ZLogger は UPM パッケージではなく NuGetForUnity で導入する DLL のため、他のアダプタと違って自動では有効化されない。使う場合は、NuGetForUnity で ZLogger と Microsoft.Extensions.Logging.Abstractions を導入したうえで、Scripting Define Symbols に `UNITYKITS_FIREBASECRASHLYTICS_ZLOGGER` を追加する。
 
 ```csharp
 using Microsoft.Extensions.Logging;
@@ -177,7 +177,7 @@ FirebaseCrashlytics.InitializeAsync(NullFirebaseCoreInitializer.Instance, report
 - 初期化前の `Log`、`RecordException`、`SetCustomKey`、`SetUserId` は、引数を検証してからバッファに溜まる。上限は 1,024 件で、超えた分は古いものから捨てる。設定の代入は切り替え先へ引き継ぐ
 - 初期化に成功すると、バッファの内容が順番どおり `FirebaseCrashlyticsReporter` へ流れ、`ReportUncaughtExceptionsAsFatal` は有効になる
 - 初期化に失敗すると、送り先は `NullCrashReporter` になり、バッファは破棄される。以後の呼び出しは何もしない
-- `DebugCrashReporter` は `UnityLogForwarder` と組み合わせないこと。コンソールへ出した内容を転送が拾い、ループになる
+- `UnityLogForwarder` は転送中のログを拾い直さないため、`DebugCrashReporter` と組み合わせてもループにはならない。ただし `DebugCrashReporter` がコンソールへ出した内容は転送されない
 
 ## 0.2.0 からの移行
 

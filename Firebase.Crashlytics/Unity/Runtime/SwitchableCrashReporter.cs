@@ -9,7 +9,8 @@ namespace UnityKits.Firebase.Crashlytics
 
         private readonly object _gate = new();
         private readonly Queue<Action<ICrashReporter>> _bufferedCalls = new();
-        private ICrashReporter _current;
+        private ICrashReporter? _current;
+        private bool _isSwitching;
         private bool _collectionEnabled = true;
         private bool _collectionEnabledAssigned;
         private bool _reportUncaughtExceptionsAsFatal;
@@ -26,12 +27,12 @@ namespace UnityKits.Firebase.Crashlytics
             }
             set
             {
-                ICrashReporter current;
+                ICrashReporter? current;
                 lock (_gate)
                 {
                     _collectionEnabled = value;
                     _collectionEnabledAssigned = true;
-                    current = _current;
+                    current = _isSwitching ? null : _current;
                 }
 
                 if (current != null)
@@ -50,12 +51,12 @@ namespace UnityKits.Firebase.Crashlytics
             }
             set
             {
-                ICrashReporter current;
+                ICrashReporter? current;
                 lock (_gate)
                 {
                     _reportUncaughtExceptionsAsFatal = value;
                     _reportUncaughtExceptionsAsFatalAssigned = true;
-                    current = _current;
+                    current = _isSwitching ? null : _current;
                 }
 
                 if (current != null)
@@ -73,24 +74,53 @@ namespace UnityKits.Firebase.Crashlytics
             bool applyReportUncaughtExceptionsAsFatal;
             bool reportUncaughtExceptionsAsFatal;
             Action<ICrashReporter>[] bufferedCalls;
+
             lock (_gate)
             {
+                _isSwitching = true;
                 applyCollectionEnabled = _collectionEnabledAssigned;
                 collectionEnabled = _collectionEnabled;
                 applyReportUncaughtExceptionsAsFatal = _reportUncaughtExceptionsAsFatalAssigned;
                 reportUncaughtExceptionsAsFatal = _reportUncaughtExceptionsAsFatal;
-                _current = reporter;
                 bufferedCalls = _bufferedCalls.ToArray();
                 _bufferedCalls.Clear();
             }
 
-            if (applyCollectionEnabled)
-                reporter.CollectionEnabled = collectionEnabled;
-            if (applyReportUncaughtExceptionsAsFatal)
-                reporter.ReportUncaughtExceptionsAsFatal = reportUncaughtExceptionsAsFatal;
+            try
+            {
+                if (applyCollectionEnabled)
+                    reporter.CollectionEnabled = collectionEnabled;
+                if (applyReportUncaughtExceptionsAsFatal)
+                    reporter.ReportUncaughtExceptionsAsFatal = reportUncaughtExceptionsAsFatal;
 
-            foreach (var bufferedCall in bufferedCalls)
-                bufferedCall(reporter);
+                while (true)
+                {
+                    foreach (var bufferedCall in bufferedCalls)
+                        bufferedCall(reporter);
+
+                    lock (_gate)
+                    {
+                        if (_bufferedCalls.Count == 0)
+                        {
+                            _current = reporter;
+                            _isSwitching = false;
+                            return;
+                        }
+
+                        bufferedCalls = _bufferedCalls.ToArray();
+                        _bufferedCalls.Clear();
+                    }
+                }
+            }
+            catch
+            {
+                lock (_gate)
+                {
+                    _isSwitching = false;
+                }
+
+                throw;
+            }
         }
 
         public void Log(string message)
@@ -126,10 +156,10 @@ namespace UnityKits.Firebase.Crashlytics
 
         private void Dispatch(Action<ICrashReporter> call)
         {
-            ICrashReporter current;
+            ICrashReporter? current;
             lock (_gate)
             {
-                current = _current;
+                current = _isSwitching ? null : _current;
                 if (current == null)
                 {
                     if (_bufferedCalls.Count == BufferedCallCapacity)

@@ -29,25 +29,15 @@ namespace UnityKits.Firebase.Crashlytics.Tests
         }
 
         [Test]
-        public void CollectionEnabled_DefaultsToTrue_AndRoundTrips()
+        public void Settings_RemainFalse()
         {
-            var reporter = new NullCrashReporter();
+            var reporter = NullCrashReporter.Instance;
 
-            Assert.That(reporter.CollectionEnabled, Is.True);
-
-            reporter.CollectionEnabled = false;
-            Assert.That(reporter.CollectionEnabled, Is.False);
-        }
-
-        [Test]
-        public void ReportUncaughtExceptionsAsFatal_RoundTrips()
-        {
-            var reporter = new NullCrashReporter();
-
-            Assert.That(reporter.ReportUncaughtExceptionsAsFatal, Is.False);
-
+            reporter.CollectionEnabled = true;
             reporter.ReportUncaughtExceptionsAsFatal = true;
-            Assert.That(reporter.ReportUncaughtExceptionsAsFatal, Is.True);
+
+            Assert.That(reporter.CollectionEnabled, Is.False);
+            Assert.That(reporter.ReportUncaughtExceptionsAsFatal, Is.False);
         }
 
         [Test]
