@@ -434,8 +434,8 @@ namespace UnityKits.Movement
                 return;
             }
 
-            _presenceAttached = true;
             _backend.AttachPresence(_currentPosition, Quaternion.Euler(0f, _yaw, 0f), _settings.Radius, _currentHeight);
+            _presenceAttached = true;
         }
 
         private void DetachPresence()
@@ -446,7 +446,10 @@ namespace UnityKits.Movement
             }
 
             _presenceAttached = false;
-            _backend?.DetachPresence();
+            if (_backend != null)
+            {
+                _backend.DetachPresence();
+            }
         }
 
         private void ApplyCapsuleHeight(float height)
