@@ -5,6 +5,7 @@
     "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask",
     "com.dreamingdog0529.assetloading": "file:../../AssetLoading/Unity",
     "com.dreamingdog0529.audio": "file:../../Audio/Unity",
+    "com.dreamingdog0529.crashlytics": "file:../../Crashlytics/Unity",
     "com.dreamingdog0529.debug": "file:../../Debug/Unity",
     "com.dreamingdog0529.foundation": "file:../../Foundation/Unity",
     "com.dreamingdog0529.graphics": "file:../../Graphics/Unity",
@@ -65,6 +66,7 @@
   },
   "testables": [
     "com.dreamingdog0529.assetloading",
+    "com.dreamingdog0529.crashlytics",
     "com.dreamingdog0529.debug",
     "com.dreamingdog0529.foundation",
     "com.dreamingdog0529.graphics",
