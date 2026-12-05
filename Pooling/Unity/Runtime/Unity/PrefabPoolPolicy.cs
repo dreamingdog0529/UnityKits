@@ -55,7 +55,8 @@ namespace UnityKits.Pooling.Unity
         public virtual void OnReturn(T item)
         {
             item.gameObject.SetActive(false);
-            item.transform.SetParent(_inactiveParent, false);
+            if (!_disposed && _inactiveParent != null)
+                item.transform.SetParent(_inactiveParent, false);
         }
 
         public virtual void OnDestroy(T item)
