@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Microsoft.Extensions.Logging;
 using UnityEngine;
 
 namespace UnityKits.Movement
@@ -31,6 +32,7 @@ namespace UnityKits.Movement
         private readonly ContactTracker _contacts = new ContactTracker();
 
         private readonly MovementPhysics _physics;
+        private ILogger<CharacterMotor> _logger;
         private Rigidbody _body;
         private CapsuleCollider _capsule;
         private bool _presenceAttached;
@@ -86,6 +88,8 @@ namespace UnityKits.Movement
 
         internal CapsuleCollider PresenceCapsule => _capsule;
 
+        internal ILogger<CharacterMotor> Logger => _logger;
+
         internal MotorRuntimeState State => _state;
 
         internal MovementPhysics Physics => _physics;
@@ -109,6 +113,11 @@ namespace UnityKits.Movement
         internal CrouchController Crouch => _crouch;
 
         internal MotorAbilitySet AbilitySet => _abilitySet;
+
+        public void Construct(ILogger<CharacterMotor> logger)
+        {
+            _logger = logger;
+        }
 
         public void Move(Vector2 input)
         {
