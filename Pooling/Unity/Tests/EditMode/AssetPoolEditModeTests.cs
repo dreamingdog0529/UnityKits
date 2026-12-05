@@ -161,17 +161,30 @@ namespace UnityKits.Pooling.Tests
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
         }
 
+        [Test]
+        public void Dispose_OnDestroyThrows_StillReleasesLease()
+        {
+            var pool = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events, throwOnDestroy: true), prewarmCount: 1).GetAwaiter().GetResult();
+
+            Assert.Throws<InvalidOperationException>(() => pool.Dispose());
+            Assert.That(_backend.Events, Is.EqualTo(new[] { "OnDestroy", "Release" }));
+            Assert.That(_backend.ReleaseCount, Is.EqualTo(1));
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+        }
+
         private sealed class RecordingProbePolicy : IPooledObjectPolicy<PoolProbe>, IDisposable
         {
             private readonly PoolProbe _prefab;
             private readonly List<string> _events;
             private readonly bool _throwOnCreate;
+            private readonly bool _throwOnDestroy;
 
-            public RecordingProbePolicy(PoolProbe prefab, List<string> events, bool throwOnCreate = false)
+            public RecordingProbePolicy(PoolProbe prefab, List<string> events, bool throwOnCreate = false, bool throwOnDestroy = false)
             {
                 _prefab = prefab;
                 _events = events;
                 _throwOnCreate = throwOnCreate;
+                _throwOnDestroy = throwOnDestroy;
             }
 
             public PoolProbe Create()
@@ -191,6 +204,8 @@ namespace UnityKits.Pooling.Tests
                 _events.Add("OnDestroy");
                 if (item != null)
                     UnityEngine.Object.DestroyImmediate(item.gameObject);
+                if (_throwOnDestroy)
+                    throw new InvalidOperationException("destroy failed (injected)");
             }
 
             public void Dispose() { }
