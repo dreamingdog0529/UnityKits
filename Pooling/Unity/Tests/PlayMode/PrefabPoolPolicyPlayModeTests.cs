@@ -1,0 +1,111 @@
+using System.Collections;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityKits.Pooling.Unity;
+using UnityKits.Pooling.VContainer;
+using VContainer;
+
+namespace UnityKits.Pooling.Tests
+{
+    public sealed class PrefabPoolPolicyPlayModeTests
+    {
+        private GameObject _prefabObject = null!;
+        private PoolProbe _prefab = null!;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _prefabObject = new GameObject("ProbePrefab");
+            _prefab = _prefabObject.AddComponent<PoolProbe>();
+            _prefabObject.SetActive(false);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (_prefabObject != null)
+                UnityEngine.Object.Destroy(_prefabObject);
+        }
+
+        [UnityTest]
+        public IEnumerator Rent_FirstTime_FiresAwakeThenOnEnable()
+        {
+            using var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
+            using var pool = new ObjectPool<PoolProbe>(policy);
+
+            var handle = pool.Rent();
+            var instance = handle.Value;
+            yield return null;
+
+            Assert.That(instance.AwakeCount, Is.EqualTo(1));
+            Assert.That(instance.OnEnableCount, Is.EqualTo(1));
+
+            handle.Dispose();
+            yield return null;
+
+            Assert.That(instance.OnDisableCount, Is.EqualTo(1));
+
+            var second = pool.Rent();
+            yield return null;
+
+            Assert.That(second.Value, Is.SameAs(instance));
+            Assert.That(instance.AwakeCount, Is.EqualTo(1));
+            Assert.That(instance.OnEnableCount, Is.EqualTo(2));
+
+            second.Dispose();
+        }
+
+        [UnityTest]
+        public IEnumerator Rent_WithVContainerPolicy_InjectsBeforeFirstOnEnable()
+        {
+            var builder = new ContainerBuilder();
+            builder.Register<PoolProbeService>(Lifetime.Singleton);
+            using var container = builder.Build();
+
+            using var policy = new VContainerPrefabPoolPolicy<PoolProbe>(container, _prefab);
+            using var pool = new ObjectPool<PoolProbe>(policy);
+
+            var handle = pool.Rent();
+            var instance = handle.Value;
+            yield return null;
+
+            Assert.That(instance.Service, Is.Not.Null);
+            Assert.That(instance.InjectedBeforeFirstEnable, Is.True);
+
+            handle.Dispose();
+        }
+
+        [UnityTest]
+        public IEnumerator PoolDispose_DestroysInactiveInstances()
+        {
+            var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
+            var pool = new ObjectPool<PoolProbe>(policy);
+
+            var handle = pool.Rent();
+            var instance = handle.Value;
+            handle.Dispose();
+
+            pool.Dispose();
+            yield return null;
+
+            Assert.That(instance == null, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator PolicyDispose_DestroysAutoCreatedInactiveRoot()
+        {
+            var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
+
+            var instance = policy.Create();
+            var root = instance.transform.parent;
+            Assert.That(root, Is.Not.Null);
+
+            policy.OnDestroy(instance);
+            policy.Dispose();
+            yield return null;
+
+            Assert.That(root == null, Is.True);
+        }
+    }
+}

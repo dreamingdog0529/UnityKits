@@ -1,0 +1,144 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using NUnit.Framework;
+using UnityEngine;
+using UnityKits.AssetLoading;
+using UnityKits.Pooling.AssetLoading;
+
+namespace UnityKits.Pooling.Tests
+{
+    public sealed class AssetPoolEditModeTests
+    {
+        private FakeComponentAssetBackend _backend = null!;
+        private AssetLoader _loader = null!;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _backend = new FakeComponentAssetBackend();
+            _loader = new AssetLoader(_backend);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            _loader.Dispose();
+        }
+
+        [Test]
+        public void CreateAsync_NullArguments_ThrowSynchronously()
+        {
+            Assert.Throws<ArgumentNullException>(() => _ = AssetPool<PoolProbe>.CreateAsync(null!, "address", prefab => new RecordingProbePolicy(prefab, _backend.Events)));
+            Assert.Throws<ArgumentNullException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, null!, prefab => new RecordingProbePolicy(prefab, _backend.Events)));
+            Assert.Throws<ArgumentNullException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, "address", null!));
+            Assert.Throws<ArgumentOutOfRangeException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, "address", prefab => new RecordingProbePolicy(prefab, _backend.Events), prewarmCount: -1));
+        }
+
+        [Test]
+        public void CreateAsync_RentReturnsInstanceCreatedFromLoadedPrefab()
+        {
+            var pool = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events)).GetAwaiter().GetResult();
+            using (pool)
+            {
+                using var handle = pool.Rent();
+
+                Assert.That(handle.Value, Is.Not.Null);
+                Assert.That(pool.CountActive, Is.EqualTo(1));
+                Assert.That(_loader.LoadedCount, Is.EqualTo(1));
+            }
+
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void CreateAsync_PrewarmCreatesInstances()
+        {
+            var pool = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events), prewarmCount: 2).GetAwaiter().GetResult();
+            using (pool)
+            {
+                Assert.That(pool.CountInactive, Is.EqualTo(2));
+            }
+        }
+
+        [Test]
+        public void CreateAsync_PolicyFactoryThrows_ReleasesLeaseAndRethrows()
+        {
+            var task = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", _ => throw new InvalidOperationException("factory failed"));
+
+            Assert.Throws<InvalidOperationException>(() => task.GetAwaiter().GetResult());
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+            Assert.That(_backend.ReleaseCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void CreateAsync_PrewarmThrows_ReleasesLeaseAndRethrows()
+        {
+            var task = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events, throwOnCreate: true), prewarmCount: 1);
+
+            Assert.Throws<InvalidOperationException>(() => task.GetAwaiter().GetResult());
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+            Assert.That(_backend.ReleaseCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void CreateAsync_CanceledToken_ThrowsOperationCanceledException()
+        {
+            using var source = new CancellationTokenSource();
+            source.Cancel();
+
+            var task = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events), cancellationToken: source.Token);
+
+            Assert.Throws<OperationCanceledException>(() => task.GetAwaiter().GetResult());
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void Dispose_DestroysPooledInstancesBeforeReleasingLease()
+        {
+            var pool = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events)).GetAwaiter().GetResult();
+
+            var handle = pool.Rent();
+            handle.Dispose();
+            pool.Dispose();
+
+            Assert.That(_backend.Events, Is.EqualTo(new[] { "OnDestroy", "Release" }));
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+        }
+
+        private sealed class RecordingProbePolicy : IPooledObjectPolicy<PoolProbe>, IDisposable
+        {
+            private readonly PoolProbe _prefab;
+            private readonly List<string> _events;
+            private readonly bool _throwOnCreate;
+
+            public RecordingProbePolicy(PoolProbe prefab, List<string> events, bool throwOnCreate = false)
+            {
+                _prefab = prefab;
+                _events = events;
+                _throwOnCreate = throwOnCreate;
+            }
+
+            public PoolProbe Create()
+            {
+                if (_throwOnCreate)
+                    throw new InvalidOperationException("create failed (injected)");
+
+                return UnityEngine.Object.Instantiate(_prefab);
+            }
+
+            public void OnRent(PoolProbe item) { }
+
+            public void OnReturn(PoolProbe item) { }
+
+            public void OnDestroy(PoolProbe item)
+            {
+                _events.Add("OnDestroy");
+                if (item != null)
+                    UnityEngine.Object.DestroyImmediate(item.gameObject);
+            }
+
+            public void Dispose() { }
+        }
+    }
+}

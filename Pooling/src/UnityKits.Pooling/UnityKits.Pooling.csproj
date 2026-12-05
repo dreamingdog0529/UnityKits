@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.Pooling</AssemblyName>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <PropertyGroup>
+    <PackageId>UnityKits.Pooling</PackageId>
+    <Version>0.1.0</Version>
+    <Description>世代番号付きハンドルで二重返却を防ぐオブジェクトプール。</Description>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Unity\Runtime\Core\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="..\..\Unity\Runtime\Core\IPooledObjectPolicy.cs" Link="IPooledObjectPolicy.cs" />
+    <Compile Include="..\..\Unity\Runtime\Core\ObjectPool.cs" Link="ObjectPool.cs" />
+    <Compile Include="..\..\Unity\Runtime\Core\PooledHandle.cs" Link="PooledHandle.cs" />
+    <Compile Include="..\..\Unity\Runtime\Core\Internal\PoolSlot.cs" Link="Internal\PoolSlot.cs" />
+  </ItemGroup>
+</Project>

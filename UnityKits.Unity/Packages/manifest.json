@@ -63,7 +63,8 @@
     "com.unity.modules.vehicles": "1.0.0",
     "com.unity.modules.video": "1.0.0",
     "com.unity.modules.wind": "1.0.0",
-    "com.unity.modules.xr": "1.0.0"
+    "com.unity.modules.xr": "1.0.0",
+    "com.dreamingdog0529.pooling": "file:../../Pooling/Unity"
   },
   "testables": [
     "com.dreamingdog0529.assetloading",
@@ -83,6 +84,7 @@
     "com.dreamingdog0529.masterserializer",
     "com.dreamingdog0529.ui",
     "com.dreamingdog0529.litmotionextensions",
-    "com.dreamingdog0529.time"
+    "com.dreamingdog0529.time",
+    "com.dreamingdog0529.pooling"
   ]
 }

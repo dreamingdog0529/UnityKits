@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UnityKits.Pooling/UnityKits.Pooling.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UnityKits.Pooling.Tests/UnityKits.Pooling.Tests.csproj" />
+  </Folder>
+</Solution>

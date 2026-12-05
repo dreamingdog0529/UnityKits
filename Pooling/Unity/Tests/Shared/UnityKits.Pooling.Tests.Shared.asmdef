@@ -1,0 +1,1 @@
+{"allowUnsafeCode":false,"autoReferenced":false,"defineConstraints":["UNITY_INCLUDE_TESTS"],"excludePlatforms":[],"includePlatforms":[],"name":"UnityKits.Pooling.Tests.Shared","noEngineReferences":false,"overrideReferences":false,"precompiledReferences":[],"references":["UnityKits.AssetLoading","UniTask","VContainer"],"rootNamespace":"UnityKits.Pooling.Tests","versionDefines":[]}

@@ -1,0 +1,1 @@
+{"author":{"name":"dreamingdog0529","url":"https://github.com/dreamingdog0529"},"dependencies":{},"description":"世代番号付きハンドルで二重返却を防ぐオブジェクトプールを担うパッケージ","displayName":"UnityKits Pooling","keywords":["pool","object-pool","prefab"],"license":"MIT","name":"com.dreamingdog0529.pooling","unity":"6000.0","version":"0.1.0"}

@@ -1,0 +1,81 @@
+using System;
+using NUnit.Framework;
+using UnityEngine;
+using UnityKits.Pooling.Unity;
+
+namespace UnityKits.Pooling.Tests
+{
+    public sealed class PrefabPoolPolicyEditModeTests
+    {
+        private GameObject _prefabObject = null!;
+        private PoolProbe _prefab = null!;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _prefabObject = new GameObject("ProbePrefab");
+            _prefab = _prefabObject.AddComponent<PoolProbe>();
+            _prefabObject.SetActive(false);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (_prefabObject != null)
+                UnityEngine.Object.DestroyImmediate(_prefabObject);
+        }
+
+        [Test]
+        public void Constructor_NullPrefab_ThrowsArgumentNullException()
+        {
+            Assert.Throws<ArgumentNullException>(() => _ = new PrefabPoolPolicy<PoolProbe>(null!));
+        }
+
+        [Test]
+        public void Constructor_ActiveInactiveParent_ThrowsArgumentException()
+        {
+            var activeParent = new GameObject("ActiveParent");
+            try
+            {
+                Assert.Throws<ArgumentException>(() => _ = new PrefabPoolPolicy<PoolProbe>(_prefab, inactiveParent: activeParent.transform));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(activeParent);
+            }
+        }
+
+        [Test]
+        public void Create_ReturnsInstanceUnderInactiveParent()
+        {
+            using var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
+
+            var instance = policy.Create();
+
+            Assert.That(instance, Is.Not.SameAs(_prefab));
+            Assert.That(instance.transform.parent, Is.Not.Null);
+            Assert.That(instance.transform.parent.gameObject.activeSelf, Is.False);
+            Assert.That(instance.gameObject.activeInHierarchy, Is.False);
+
+            policy.OnDestroy(instance);
+        }
+
+        [Test]
+        public void RentAndReturn_MoveInstanceBetweenParentsAndToggleActive()
+        {
+            using var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
+            using var pool = new ObjectPool<PoolProbe>(policy);
+
+            var handle = pool.Rent();
+            var instance = handle.Value;
+
+            Assert.That(instance.transform.parent, Is.Null);
+            Assert.That(instance.gameObject.activeSelf, Is.True);
+
+            handle.Dispose();
+
+            Assert.That(instance.transform.parent, Is.Not.Null);
+            Assert.That(instance.gameObject.activeSelf, Is.False);
+        }
+    }
+}
