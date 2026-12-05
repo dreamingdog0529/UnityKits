@@ -5,6 +5,9 @@ namespace UnityKits.Firebase.Crashlytics
 {
     public sealed class UnityLogForwarder : IDisposable
     {
+        [ThreadStatic]
+        private static bool _isForwarding;
+
         private readonly ICrashReporter _reporter;
         private bool _disposed;
 
@@ -25,6 +28,11 @@ namespace UnityKits.Firebase.Crashlytics
 
         private void OnLogMessageReceived(string condition, string stackTrace, LogType type)
         {
+            // 転送先がログを出す実装だと、転送が自分自身を拾い続けて止まらなくなるため、転送中の呼び出しは拾わない
+            if (_isForwarding)
+                return;
+
+            _isForwarding = true;
             try
             {
                 _reporter.Log(condition);
@@ -34,6 +42,10 @@ namespace UnityKits.Firebase.Crashlytics
             catch (Exception)
             {
                 // 転送の失敗でアプリを止めない。ここでログを出すと再帰するため握り潰す
+            }
+            finally
+            {
+                _isForwarding = false;
             }
         }
     }
