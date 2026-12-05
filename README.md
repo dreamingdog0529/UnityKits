@@ -25,6 +25,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 | UnityKits.Time | 階層チャネルによる倍率・停止状態の伝播と時間進行を担うパッケージ | [README](Time/README.md) |
 | UnityKits.Graphics | 解像度・フルスクリーン・画質・VSync・フレームレートを管理するパッケージ | [README](Graphics/README.md) |
 | UnityKits.Pooling | 世代番号付きハンドルで二重返却を防ぐオブジェクトプールを担うパッケージ | [README](Pooling/README.md) |
+| UnityKits.Lifecycle | アプリのポーズ・フォーカス・終了状態を扱うパッケージ | [README](Lifecycle/README.md) |
 
 ## 開発者向け
 

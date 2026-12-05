@@ -12,6 +12,7 @@
     "com.dreamingdog0529.graphics": "file:../../Graphics/Unity",
     "com.dreamingdog0529.input": "file:../../Input/Unity",
     "com.dreamingdog0529.litmotionextensions": "file:../../LitMotionExtensions/Unity",
+    "com.dreamingdog0529.lifecycle": "file:../../Lifecycle/Unity",
     "com.dreamingdog0529.logging": "file:../../Logging/Unity",
     "com.dreamingdog0529.masterserializer": "file:../../MasterSerializer/Unity",
     "com.dreamingdog0529.movement": "file:../../Movement/Unity",
@@ -85,6 +86,7 @@
     "com.dreamingdog0529.ui",
     "com.dreamingdog0529.litmotionextensions",
     "com.dreamingdog0529.time",
-    "com.dreamingdog0529.pooling"
+    "com.dreamingdog0529.pooling",
+    "com.dreamingdog0529.lifecycle"
   ]
 }

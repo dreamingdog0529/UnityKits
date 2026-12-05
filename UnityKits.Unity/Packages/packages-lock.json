@@ -93,6 +93,12 @@
         "com.unity.inputsystem": "1.19.0"
       }
     },
+    "com.dreamingdog0529.lifecycle": {
+      "version": "file:../../Lifecycle/Unity",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {}
+    },
     "com.dreamingdog0529.litmotionextensions": {
       "version": "file:../../LitMotionExtensions/Unity",
       "depth": 0,
