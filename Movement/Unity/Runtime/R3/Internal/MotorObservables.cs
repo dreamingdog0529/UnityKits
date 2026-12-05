@@ -197,4 +197,47 @@ namespace UnityKits.Movement.R3
             }
         }
     }
+
+    internal sealed class MotorContactsObservable : Observable<MotorContact>
+    {
+        private readonly CharacterMotor _motor;
+
+        public MotorContactsObservable(CharacterMotor motor)
+        {
+            _motor = motor;
+        }
+
+        protected override IDisposable SubscribeCore(Observer<MotorContact> observer)
+        {
+            return new Subscription(_motor, observer);
+        }
+
+        private sealed class Subscription : IDisposable
+        {
+            private CharacterMotor _motor;
+            private Action<MotorContact> _handler;
+
+            public Subscription(CharacterMotor motor, Observer<MotorContact> observer)
+            {
+                _motor = motor;
+                _handler = observer.OnNext;
+                motor.ContactChanged += _handler;
+            }
+
+            public void Dispose()
+            {
+                var handler = Interlocked.Exchange(ref _handler, null);
+                if (handler == null)
+                {
+                    return;
+                }
+
+                var motor = Interlocked.Exchange(ref _motor, null);
+                if (motor != null)
+                {
+                    motor.ContactChanged -= handler;
+                }
+            }
+        }
+    }
 }

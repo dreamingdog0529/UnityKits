@@ -28,6 +28,7 @@ namespace UnityKits.Movement
         private readonly CrouchController _crouch = new CrouchController();
         private readonly HashSet<GameObject> _ignoredObjects = new HashSet<GameObject>();
         private readonly MotorAbilitySet _abilitySet = new MotorAbilitySet();
+        private readonly ContactTracker _contacts = new ContactTracker();
 
         private readonly MovementPhysics _physics;
         private Rigidbody _body;
@@ -78,6 +79,8 @@ namespace UnityKits.Movement
         public event Action<int> RemainingJumpsChanged;
 
         public event Action<LandingInfo> Landed;
+
+        public event Action<MotorContact> ContactChanged;
 
         public IReadOnlyList<MovementAbility> Abilities => _abilitySet.Abilities;
 
@@ -187,6 +190,7 @@ namespace UnityKits.Movement
         {
             _jump.CancelPending();
             _forces.Clear();
+            _contacts.Clear();
             _pendingMotion.ClearVelocityOverride();
             _abilitySet.InvokeTeleported();
             _pendingMotion.QueuePosition(position, true);
@@ -349,6 +353,7 @@ namespace UnityKits.Movement
 
         private void OnDisable()
         {
+            _contacts.Clear();
             DetachPresence();
         }
 
@@ -642,6 +647,9 @@ namespace UnityKits.Movement
             RemainingJumpsChanged?.Invoke(_jump.RemainingJumps);
         }
 
-        internal void UpdateStatefulHits() { }
+        internal void UpdateStatefulHits()
+        {
+            _contacts.Update(_hits, ContactChanged);
+        }
     }
 }

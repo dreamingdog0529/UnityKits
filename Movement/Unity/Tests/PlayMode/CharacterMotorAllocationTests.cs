@@ -99,5 +99,29 @@ namespace UnityKits.Movement.Tests
             Assert.That(ability.AfterCount - afterStepCount, Is.EqualTo(iterations));
             Assert.That(allocatedPerStep, Is.LessThan(1.0), $"allocated per step: {allocatedPerStep:F4} bytes");
         }
+
+        [UnityTest]
+        public IEnumerator SteadyStateStep_WithContactSubscriber_DoesNotAllocate()
+        {
+            var motor = CreateMotorOnFloor();
+            var contactCount = 0;
+            Action<MotorContact> handler = _ => contactCount++;
+            motor.ContactChanged += handler;
+            motor.Move(Vector2.up);
+            yield return WaitSteps(20);
+            Assert.That(motor.IsGrounded, Is.True);
+
+            const int iterations = 2000;
+            GC.Collect();
+            var beforeBytes = Profiler.GetMonoUsedSizeLong();
+            for (var i = 0; i < iterations; i++)
+            {
+                motor.Step(0.02f);
+            }
+
+            motor.ContactChanged -= handler;
+            var allocatedPerStep = (double)(Profiler.GetMonoUsedSizeLong() - beforeBytes) / iterations;
+            Assert.That(allocatedPerStep, Is.LessThan(1.0), $"allocated per step: {allocatedPerStep:F4} bytes");
+        }
     }
 }

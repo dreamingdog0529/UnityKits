@@ -39,6 +39,7 @@ namespace UnityKits.Movement.R3.Tests
             Assert.Throws<ArgumentNullException>(() => motor.ObserveIsCrouching());
             Assert.Throws<ArgumentNullException>(() => motor.ObserveRemainingJumps());
             Assert.Throws<ArgumentNullException>(() => motor.ObserveLanded());
+            Assert.Throws<ArgumentNullException>(() => motor.ObserveContacts());
         }
 
         [Test]

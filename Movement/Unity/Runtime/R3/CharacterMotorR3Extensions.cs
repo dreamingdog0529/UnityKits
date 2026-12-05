@@ -44,5 +44,15 @@ namespace UnityKits.Movement.R3
 
             return new MotorLandedObservable(motor);
         }
+
+        public static Observable<MotorContact> ObserveContacts(this CharacterMotor motor)
+        {
+            if (motor == null)
+            {
+                throw new ArgumentNullException(nameof(motor));
+            }
+
+            return new MotorContactsObservable(motor);
+        }
     }
 }
