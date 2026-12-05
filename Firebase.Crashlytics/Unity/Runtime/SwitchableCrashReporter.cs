@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+
+namespace UnityKits.Firebase.Crashlytics
+{
+    public sealed class SwitchableCrashReporter : ICrashReporter
+    {
+        private const int BufferedCallCapacity = 1024;
+
+        private readonly object _gate = new();
+        private readonly Queue<Action<ICrashReporter>> _bufferedCalls = new();
+        private ICrashReporter _current;
+        private bool _collectionEnabled = true;
+        private bool _collectionEnabledAssigned;
+        private bool _reportUncaughtExceptionsAsFatal;
+        private bool _reportUncaughtExceptionsAsFatalAssigned;
+
+        public bool CollectionEnabled
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _current != null ? _current.CollectionEnabled : _collectionEnabled;
+                }
+            }
+            set
+            {
+                ICrashReporter current;
+                lock (_gate)
+                {
+                    _collectionEnabled = value;
+                    _collectionEnabledAssigned = true;
+                    current = _current;
+                }
+
+                if (current != null)
+                    current.CollectionEnabled = value;
+            }
+        }
+
+        public bool ReportUncaughtExceptionsAsFatal
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _current != null ? _current.ReportUncaughtExceptionsAsFatal : _reportUncaughtExceptionsAsFatal;
+                }
+            }
+            set
+            {
+                ICrashReporter current;
+                lock (_gate)
+                {
+                    _reportUncaughtExceptionsAsFatal = value;
+                    _reportUncaughtExceptionsAsFatalAssigned = true;
+                    current = _current;
+                }
+
+                if (current != null)
+                    current.ReportUncaughtExceptionsAsFatal = value;
+            }
+        }
+
+        public void SwitchTo(ICrashReporter reporter)
+        {
+            if (reporter == null)
+                throw new ArgumentNullException(nameof(reporter));
+
+            bool applyCollectionEnabled;
+            bool collectionEnabled;
+            bool applyReportUncaughtExceptionsAsFatal;
+            bool reportUncaughtExceptionsAsFatal;
+            Action<ICrashReporter>[] bufferedCalls;
+            lock (_gate)
+            {
+                applyCollectionEnabled = _collectionEnabledAssigned;
+                collectionEnabled = _collectionEnabled;
+                applyReportUncaughtExceptionsAsFatal = _reportUncaughtExceptionsAsFatalAssigned;
+                reportUncaughtExceptionsAsFatal = _reportUncaughtExceptionsAsFatal;
+                _current = reporter;
+                bufferedCalls = _bufferedCalls.ToArray();
+                _bufferedCalls.Clear();
+            }
+
+            if (applyCollectionEnabled)
+                reporter.CollectionEnabled = collectionEnabled;
+            if (applyReportUncaughtExceptionsAsFatal)
+                reporter.ReportUncaughtExceptionsAsFatal = reportUncaughtExceptionsAsFatal;
+
+            foreach (var bufferedCall in bufferedCalls)
+                bufferedCall(reporter);
+        }
+
+        public void Log(string message)
+        {
+            if (message == null)
+                throw new ArgumentNullException(nameof(message));
+
+            Dispatch(reporter => reporter.Log(message));
+        }
+
+        public void RecordException(Exception exception)
+        {
+            if (exception == null)
+                throw new ArgumentNullException(nameof(exception));
+
+            Dispatch(reporter => reporter.RecordException(exception));
+        }
+
+        public void SetCustomKey(string key, string value)
+        {
+            if (key == null)
+                throw new ArgumentNullException(nameof(key));
+            if (value == null)
+                throw new ArgumentNullException(nameof(value));
+
+            Dispatch(reporter => reporter.SetCustomKey(key, value));
+        }
+
+        public void SetUserId(string? userId)
+        {
+            Dispatch(reporter => reporter.SetUserId(userId));
+        }
+
+        private void Dispatch(Action<ICrashReporter> call)
+        {
+            ICrashReporter current;
+            lock (_gate)
+            {
+                current = _current;
+                if (current == null)
+                {
+                    if (_bufferedCalls.Count == BufferedCallCapacity)
+                        _bufferedCalls.Dequeue();
+                    _bufferedCalls.Enqueue(call);
+                }
+            }
+
+            if (current != null)
+                call(current);
+        }
+    }
+}
