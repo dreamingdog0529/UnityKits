@@ -25,6 +25,7 @@ namespace UnityKits.Firebase.Core.Tests
             Assert.Throws<ArgumentNullException>(() => builder.RegisterNullFirebaseCore());
         }
 
+#if !UNITYKITS_FIREBASECORE_APP
         [Test]
         public async Task RegisterFirebaseCore_WithoutSdk_ResolvesNullInitializer()
         {
@@ -37,6 +38,19 @@ namespace UnityKits.Firebase.Core.Tests
             Assert.That(initializer, Is.TypeOf<NullFirebaseCoreInitializer>());
             Assert.That(await initializer.EnsureInitializedAsync().AsTask(), Is.False);
         }
+#endif
+
+#if UNITYKITS_FIREBASECORE_APP
+        [Test]
+        public void RegisterFirebaseCore_WithSdk_ResolvesFirebaseCoreInitializer()
+        {
+            var builder = new ContainerBuilder();
+            builder.RegisterFirebaseCore();
+            using var container = builder.Build();
+
+            Assert.That(container.Resolve<IFirebaseCoreInitializer>(), Is.TypeOf<FirebaseCoreInitializer>());
+        }
+#endif
 
         [Test]
         public async Task RegisterNullFirebaseCore_ResolvesNullInitializer()
