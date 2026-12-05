@@ -1,32 +1,27 @@
 using System;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
+using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace UnityKits.Firebase.Crashlytics.Tests
 {
     public sealed class DebugCrashReporterTests
     {
-        [SetUp]
-        public void SetUp()
-        {
-            LogAssert.ignoreFailingMessages = true;
-        }
-
-        [TearDown]
-        public void TearDown()
-        {
-            LogAssert.ignoreFailingMessages = false;
-        }
-
         [Test]
         public void Calls_DoNotThrow()
         {
             var reporter = new DebugCrashReporter();
 
+            LogAssert.Expect(LogType.Log, "message");
             Assert.DoesNotThrow(() => reporter.Log("message"));
+            LogAssert.Expect(LogType.Exception, new Regex("InvalidOperationException"));
             Assert.DoesNotThrow(() => reporter.RecordException(new InvalidOperationException("test")));
+            LogAssert.Expect(LogType.Log, "Crashlytics custom key: key = value");
             Assert.DoesNotThrow(() => reporter.SetCustomKey("key", "value"));
+            LogAssert.Expect(LogType.Log, "Crashlytics user id: user-1");
             Assert.DoesNotThrow(() => reporter.SetUserId("user-1"));
+            LogAssert.Expect(LogType.Log, "Crashlytics user id: ");
             Assert.DoesNotThrow(() => reporter.SetUserId(null));
         }
 

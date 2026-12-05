@@ -34,6 +34,10 @@ Firebase 向けのアダプタ側に置く型。
 - `FirebaseCrashlyticsReporter` — Crashlytics の SDK を直接呼ぶ実装
 - `FirebaseCrashlytics` — 初期化の入口。`UnityKits.Firebase.Core` の初期化を待ち、成否で送り先を切り替えて結果を `UniTask<bool>` で返す
 
+ZLogger 向けのアダプタ側に置く型。
+
+- `CrashlyticsLogProcessor` — ZLogger の `IAsyncLogProcessor` 実装。Warning 以上のログと例外を `ICrashReporter` へ自動で転送する
+
 VContainer 向けのアダプタ側に置く型。
 
 - `CrashlyticsContainerExtensions` — `RegisterFirebaseCrashlytics` が登録をまとめる拡張メソッド
@@ -104,6 +108,32 @@ builder.RegisterFirebaseCrashlytics(options =>
     options.LogToConsoleWhenDisabled = false;
 });
 ```
+
+### ZLogger から転送する場合
+
+業務コードが `ILogger<T>` で出したログは、`CrashlyticsLogProcessor` を ZLogger へ登録すると Warning 以上と例外が自動で届く。スクリプトの Define に `UNITYKITS_FIREBASECRASHLYTICS_ZLOGGER` を追加したときだけ読み込まれる任意のアダプタで、ZLogger と Microsoft.Extensions.Logging.Abstractions がプロジェクトに必要になる。
+
+```csharp
+using Microsoft.Extensions.Logging;
+using UnityKits.Firebase.Crashlytics;
+using UnityKits.Firebase.Crashlytics.ZLogger;
+using ZLogger;
+
+public static class LoggingSetup
+{
+    public static ILoggerFactory CreateLoggerFactory(ICrashReporter reporter)
+    {
+        // Processor が Warning 以上と例外を ICrashReporter へ転送する
+        return LoggerFactory.Create(builder =>
+        {
+            builder.SetMinimumLevel(LogLevel.Information);
+            builder.AddZLoggerLogProcessor(new CrashlyticsLogProcessor(reporter));
+        });
+    }
+}
+```
+
+`UnityLogForwarder` との棲み分けは、Unity のログは `UnityLogForwarder`、ILogger のログは `CrashlyticsLogProcessor` が担う形にする。ZLogger の出力先に Unity のコンソールを選ぶと、同じ内容が両方の経路で届いて二重送信になるため、その場合は `UnityLogForwarder` を使わない。
 
 ### 手で組み立てる場合
 
