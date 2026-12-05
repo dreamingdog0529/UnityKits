@@ -13,6 +13,11 @@ namespace UnityKits.Lifecycle.Unity
 
         private void OnApplicationPause(bool pauseStatus)
         {
+            RelayApplicationPause(pauseStatus);
+        }
+
+        internal void RelayApplicationPause(bool pauseStatus)
+        {
             if (_lifecycle is not null)
             {
                 _lifecycle.SetPaused(pauseStatus);

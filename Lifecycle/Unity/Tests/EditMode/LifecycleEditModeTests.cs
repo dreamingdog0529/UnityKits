@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using R3;
 using UnityEngine;
 using UnityKits.Lifecycle.R3;
 using UnityKits.Lifecycle.Unity;
@@ -11,7 +12,13 @@ namespace UnityKits.Lifecycle.Tests
     [TestFixture]
     public sealed class LifecycleEditModeTests
     {
-        private static readonly bool[] _expectedPauseReplay = [false, true];
+        private static readonly bool[] _expectedPauseReplay = { false, true };
+
+        private static AppLifecycleBehaviour FindBehaviour()
+        {
+            var behaviours = Resources.FindObjectsOfTypeAll<AppLifecycleBehaviour>();
+            return behaviours.Length > 0 ? behaviours[0] : null;
+        }
 
         [Test]
         public void Bridge_SyncsFocusFromApplicationAtConstruction()
@@ -29,7 +36,7 @@ namespace UnityKits.Lifecycle.Tests
             var lifecycle = new AppLifecycle();
             using var bridge = new UnityAppLifecycleBridge(lifecycle);
 
-            var behaviour = Object.FindAnyObjectByType<AppLifecycleBehaviour>(FindObjectsInactive.Include);
+            var behaviour = FindBehaviour();
 
             Assert.That(behaviour, Is.Not.Null);
             Assert.That(behaviour.gameObject.name, Is.EqualTo("UnityKits_AppLifecycleBridge"));
@@ -41,12 +48,12 @@ namespace UnityKits.Lifecycle.Tests
         {
             var lifecycle = new AppLifecycle();
             using var bridge = new UnityAppLifecycleBridge(lifecycle);
-            var behaviour = Object.FindAnyObjectByType<AppLifecycleBehaviour>(FindObjectsInactive.Include);
+            var behaviour = FindBehaviour();
 
-            behaviour.gameObject.SendMessage("OnApplicationPause", true);
+            behaviour.RelayApplicationPause(true);
             Assert.That(lifecycle.IsPaused, Is.True);
 
-            behaviour.gameObject.SendMessage("OnApplicationPause", false);
+            behaviour.RelayApplicationPause(false);
             Assert.That(lifecycle.IsPaused, Is.False);
         }
 
@@ -58,7 +65,7 @@ namespace UnityKits.Lifecycle.Tests
 
             bridge.Dispose();
 
-            Assert.That(Object.FindAnyObjectByType<AppLifecycleBehaviour>(FindObjectsInactive.Include), Is.Null);
+            Assert.That(FindBehaviour(), Is.Null);
             Assert.That(() => bridge.Dispose(), Throws.Nothing);
         }
 
@@ -95,14 +102,14 @@ namespace UnityKits.Lifecycle.Tests
 
                 Assert.That(first, Is.TypeOf<AppLifecycle>());
                 Assert.That(second, Is.SameAs(first));
-                Assert.That(Object.FindAnyObjectByType<AppLifecycleBehaviour>(FindObjectsInactive.Include), Is.Not.Null);
+                Assert.That(FindBehaviour(), Is.Not.Null);
             }
             finally
             {
                 resolver.Dispose();
             }
 
-            Assert.That(Object.FindAnyObjectByType<AppLifecycleBehaviour>(FindObjectsInactive.Include), Is.Null);
+            Assert.That(FindBehaviour(), Is.Null);
         }
     }
 }

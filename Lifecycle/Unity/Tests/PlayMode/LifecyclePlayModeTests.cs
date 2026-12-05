@@ -9,6 +9,12 @@ namespace UnityKits.Lifecycle.Tests
     [TestFixture]
     public sealed class LifecyclePlayModeTests
     {
+        private static AppLifecycleBehaviour FindBehaviour()
+        {
+            var behaviours = Resources.FindObjectsOfTypeAll<AppLifecycleBehaviour>();
+            return behaviours.Length > 0 ? behaviours[0] : null;
+        }
+
         [UnityTest]
         public IEnumerator Bridge_SyncsFocusFromApplication()
         {
@@ -25,7 +31,7 @@ namespace UnityKits.Lifecycle.Tests
         {
             var lifecycle = new AppLifecycle();
             using var bridge = new UnityAppLifecycleBridge(lifecycle);
-            var behaviour = Object.FindAnyObjectByType<AppLifecycleBehaviour>(FindObjectsInactive.Include);
+            var behaviour = FindBehaviour();
 
             yield return null;
 
@@ -48,7 +54,7 @@ namespace UnityKits.Lifecycle.Tests
 
             yield return null;
 
-            Assert.That(Object.FindAnyObjectByType<AppLifecycleBehaviour>(FindObjectsInactive.Include), Is.Null);
+            Assert.That(FindBehaviour(), Is.Null);
         }
     }
 }
