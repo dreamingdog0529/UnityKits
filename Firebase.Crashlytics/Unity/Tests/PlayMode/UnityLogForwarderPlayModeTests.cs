@@ -4,7 +4,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-namespace UnityKits.Crashlytics.Tests
+namespace UnityKits.Firebase.Crashlytics.Tests
 {
     public sealed class UnityLogForwarderPlayModeTests
     {

@@ -4,7 +4,7 @@ using Cysharp.Threading.Tasks;
 using Firebase;
 using UnityEngine;
 
-namespace UnityKits.Crashlytics.Firebase
+namespace UnityKits.Firebase.Crashlytics.Firebase
 {
     public static class FirebaseCrashlytics
     {

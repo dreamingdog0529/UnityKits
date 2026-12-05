@@ -1,7 +1,7 @@
 using System;
 using CrashlyticsSdk = Firebase.Crashlytics.Crashlytics;
 
-namespace UnityKits.Crashlytics.Firebase
+namespace UnityKits.Firebase.Crashlytics.Firebase
 {
     public sealed class FirebaseCrashlyticsReporter : ICrashReporter
     {

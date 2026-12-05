@@ -1,1 +1,0 @@
-{"allowUnsafeCode":false,"autoReferenced":false,"defineConstraints":["UNITY_INCLUDE_TESTS"],"excludePlatforms":[],"includePlatforms":[],"name":"UnityKits.Crashlytics.Tests.Shared","noEngineReferences":false,"overrideReferences":false,"precompiledReferences":[],"references":["UnityKits.Crashlytics"],"rootNamespace":"UnityKits.Crashlytics.Tests","versionDefines":[]}

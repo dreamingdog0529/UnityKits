@@ -3,7 +3,7 @@ using System.Threading;
 using NUnit.Framework;
 using UnityEngine;
 
-namespace UnityKits.Crashlytics.Tests
+namespace UnityKits.Firebase.Crashlytics.Tests
 {
     public sealed class UnityLogForwarderEditModeTests
     {

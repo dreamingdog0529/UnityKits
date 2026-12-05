@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace UnityKits.Crashlytics.Tests
+namespace UnityKits.Firebase.Crashlytics.Tests
 {
     public sealed class FakeCrashReporter : ICrashReporter
     {

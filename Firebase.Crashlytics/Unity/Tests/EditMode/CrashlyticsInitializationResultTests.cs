@@ -1,7 +1,7 @@
 using System;
 using NUnit.Framework;
 
-namespace UnityKits.Crashlytics.Tests
+namespace UnityKits.Firebase.Crashlytics.Tests
 {
     public sealed class CrashlyticsInitializationResultTests
     {

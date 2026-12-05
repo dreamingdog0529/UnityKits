@@ -1,6 +1,6 @@
 using System;
 
-namespace UnityKits.Crashlytics
+namespace UnityKits.Firebase.Crashlytics
 {
     public sealed class NullCrashReporter : ICrashReporter
     {

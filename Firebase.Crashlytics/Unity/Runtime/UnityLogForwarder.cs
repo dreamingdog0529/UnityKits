@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace UnityKits.Crashlytics
+namespace UnityKits.Firebase.Crashlytics
 {
     public sealed class UnityLogForwarder : IDisposable
     {
