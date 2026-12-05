@@ -50,6 +50,25 @@ namespace UnityKits.Firebase.Core.Tests
 
             Assert.That(container.Resolve<IFirebaseCoreInitializer>(), Is.TypeOf<FirebaseCoreInitializer>());
         }
+
+        [Test]
+        public void RegisterFirebaseCore_WithOptions_ResolvesFirebaseCoreInitializer()
+        {
+            var builder = new ContainerBuilder();
+            builder.RegisterFirebaseCore(new global::Firebase.AppOptions());
+            using var container = builder.Build();
+
+            Assert.That(container.Resolve<IFirebaseCoreInitializer>(), Is.TypeOf<FirebaseCoreInitializer>());
+        }
+
+        [Test]
+        public void RegisterFirebaseCore_WithNullOptions_Throws()
+        {
+            IContainerBuilder builder = new ContainerBuilder();
+            global::Firebase.AppOptions options = null!;
+
+            Assert.Throws<ArgumentNullException>(() => builder.RegisterFirebaseCore(options));
+        }
 #endif
 
         [Test]

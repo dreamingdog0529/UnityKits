@@ -18,6 +18,18 @@ namespace UnityKits.Firebase.Core.VContainer
 #endif
         }
 
+#if UNITYKITS_FIREBASECORE_APP
+        public static void RegisterFirebaseCore(this IContainerBuilder builder, global::Firebase.AppOptions options)
+        {
+            if (builder == null)
+                throw new ArgumentNullException(nameof(builder));
+            if (options == null)
+                throw new ArgumentNullException(nameof(options));
+
+            builder.Register(resolver => new FirebaseCoreInitializer(resolver.ResolveOrDefault<ILogger<FirebaseCoreInitializer>>(), options), Lifetime.Singleton).As<IFirebaseCoreInitializer>();
+        }
+#endif
+
         public static void RegisterNullFirebaseCore(this IContainerBuilder builder)
         {
             if (builder == null)
