@@ -1,10 +1,21 @@
 {
+  "name": "com.dreamingdog0529.movement",
+  "version": "0.7.0",
+  "displayName": "UnityKits Movement",
+  "description": "キャラクター移動を担うパッケージ",
+  "unity": "6000.0",
+  "author": {
+    "name": "dreamingdog0529",
+    "url": "https://github.com/dreamingdog0529"
+  },
+  "license": "MIT",
+  "keywords": [
+    "movement",
+    "character-controller",
+    "kinematic",
+    "physics"
+  ],
   "dependencies": {
     "com.cysharp.r3": "1.3.1"
-  },
-  "description": "キャラクター移動を担うパッケージ",
-  "displayName": "UnityKits Movement",
-  "name": "com.dreamingdog0529.movement",
-  "unity": "6000.0",
-  "version": "0.6.0"
+  }
 }

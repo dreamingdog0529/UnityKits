@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using R3;
 using UnityEngine;
-using UnityKits.Movement.Physics;
 
 namespace UnityKits.Movement
 {

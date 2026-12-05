@@ -1,0 +1,32 @@
+{
+    "name": "UnityKits.Movement.NavMesh.Tests.PlayMode",
+    "rootNamespace": "UnityKits.Movement.NavMesh.Tests",
+    "references": [
+        "UnityKits.Movement",
+        "UnityKits.Movement.NavMesh",
+        "R3.Unity",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "R3.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "UNITYKITS_MOVEMENT_NAVMESH"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.modules.ai",
+            "expression": "1.0.0",
+            "define": "UNITYKITS_MOVEMENT_NAVMESH"
+        }
+    ],
+    "noEngineReferences": false
+}

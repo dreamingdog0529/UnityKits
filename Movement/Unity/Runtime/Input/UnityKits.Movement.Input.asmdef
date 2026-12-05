@@ -1,0 +1,25 @@
+{
+    "allowUnsafeCode": false,
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_MOVEMENT_INPUT"
+    ],
+    "excludePlatforms": [],
+    "includePlatforms": [],
+    "name": "UnityKits.Movement.Input",
+    "noEngineReferences": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "references": [
+        "UnityKits.Movement",
+        "Unity.InputSystem"
+    ],
+    "rootNamespace": "UnityKits.Movement.Input",
+    "versionDefines": [
+        {
+            "define": "UNITYKITS_MOVEMENT_INPUT",
+            "expression": "1.0.0",
+            "name": "com.unity.inputsystem"
+        }
+    ]
+}
