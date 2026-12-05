@@ -4,11 +4,13 @@ namespace UnityKits.Movement
 {
     public readonly struct AbilityContext
     {
-        public AbilityContext(float deltaTime, Vector3 position, Vector3 velocity, Vector3 desiredDirection, bool isGrounded, GroundInfo ground, bool hasVelocityOverride, MovementAbility velocityOwner)
+        public AbilityContext(float deltaTime, Vector3 position, Vector3 velocity, Vector3 kinematicVelocity, Vector3 dynamicVelocity, Vector3 desiredDirection, bool isGrounded, GroundInfo ground, bool hasVelocityOverride, MovementAbility velocityOwner)
         {
             DeltaTime = deltaTime;
             Position = position;
             Velocity = velocity;
+            KinematicVelocity = kinematicVelocity;
+            DynamicVelocity = dynamicVelocity;
             DesiredDirection = desiredDirection;
             IsGrounded = isGrounded;
             Ground = ground;
@@ -21,6 +23,10 @@ namespace UnityKits.Movement
         public Vector3 Position { get; }
 
         public Vector3 Velocity { get; }
+
+        public Vector3 KinematicVelocity { get; }
+
+        public Vector3 DynamicVelocity { get; }
 
         public Vector3 DesiredDirection { get; }
 

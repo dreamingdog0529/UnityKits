@@ -31,6 +31,13 @@ namespace UnityKits.Movement
 
         public Vector3 SlideMove(MovementPhysics physics, Vector3 position, Vector3 displacement, float capsuleHeight, MotorSettings settings, List<MovementHit> hits, bool allowStepUp, bool allowSnapDown)
         {
+            return SlideMove(physics, position, displacement, capsuleHeight, settings, hits, allowStepUp, allowSnapDown, out _, out _);
+        }
+
+        public Vector3 SlideMove(MovementPhysics physics, Vector3 position, Vector3 displacement, float capsuleHeight, MotorSettings settings, List<MovementHit> hits, bool allowStepUp, bool allowSnapDown, out bool steppedUp, out bool snappedDown)
+        {
+            steppedUp = false;
+            snappedDown = false;
             var filter = new MovementQueryFilter(settings.CollisionLayers);
             var hitStart = hits.Count;
             var result = SlideCore(physics, position, displacement, capsuleHeight, settings, filter, hits);
@@ -66,6 +73,7 @@ namespace UnityKits.Movement
                             {
                                 accepted = true;
                                 stepAccepted = true;
+                                steppedUp = true;
                                 result = stepped;
                                 // 段差を越えたら通常スライド側の接触は無かったことにする。壁ヒットが残ると速度が消えて空中で失速してしまうため
                                 hits.Clear();
@@ -92,6 +100,7 @@ namespace UnityKits.Movement
                             if (support.Found && support.IsWalkable)
                             {
                                 accepted = true;
+                                steppedUp = true;
                                 result = stepped;
                                 hits.Clear();
                             }
@@ -106,7 +115,9 @@ namespace UnityKits.Movement
 
                 if (allowSnapDown && displacement.y <= 0f)
                 {
+                    var beforeSnap = result;
                     result = SnapDown(physics, result, capsuleHeight, settings, filter);
+                    snappedDown = result != beforeSnap;
                 }
             }
 
