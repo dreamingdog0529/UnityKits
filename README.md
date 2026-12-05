@@ -12,6 +12,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 | UnityKits.Navigation | シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ | [README](Navigation/README.md) |
 | UnityKits.MasterSerializer | マスタデータの管理を担うパッケージ | [README](MasterSerializer/README.md) |
 | UnityKits.Debug | デバッグ情報の登録と取得を担うパッケージ | [README](Debug/README.md) |
+| UnityKits.Crashlytics | Firebase Crashlytics の取り扱いを担うパッケージ | [README](Crashlytics/README.md) |
 | UnityKits.LitMotionExtensions | LitMotion 向け拡張を担うパッケージ | [README](LitMotionExtensions/README.md) |
 | UnityKits.Logging | ログの出力側を担うパッケージ | [README](Logging/README.md) |
 | UnityKits.AssetLoading | アセット読み込みの基盤を担うパッケージ | [README](AssetLoading/README.md) |

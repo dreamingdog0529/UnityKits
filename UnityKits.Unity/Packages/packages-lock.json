@@ -45,6 +45,12 @@
         "com.cysharp.unitask": "2.5.11"
       }
     },
+    "com.dreamingdog0529.crashlytics": {
+      "version": "file:../../Crashlytics/Unity",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {}
+    },
     "com.dreamingdog0529.debug": {
       "version": "file:../../Debug/Unity",
       "depth": 0,
