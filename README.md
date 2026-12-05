@@ -14,6 +14,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 | UnityKits.MasterSerializer | マスタデータの管理を担うパッケージ | [README](MasterSerializer/README.md) |
 | UnityKits.Debug | デバッグ情報の登録と取得を担うパッケージ | [README](Debug/README.md) |
 | UnityKits.Crashlytics | Firebase Crashlytics の取り扱いを担うパッケージ | [README](Crashlytics/README.md) |
+| UnityKits.Firebase.Core | Firebase の初期化を担う共通基盤パッケージ | [README](Firebase.Core/README.md) |
 | UnityKits.LitMotionExtensions | LitMotion 向け拡張を担うパッケージ | [README](LitMotionExtensions/README.md) |
 | UnityKits.Logging | ログの出力側を担うパッケージ | [README](Logging/README.md) |
 | UnityKits.AssetLoading | アセット読み込みの基盤を担うパッケージ | [README](AssetLoading/README.md) |
