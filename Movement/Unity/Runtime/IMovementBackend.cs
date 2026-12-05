@@ -3,25 +3,7 @@ using UnityEngine;
 
 namespace UnityKits.Movement.Physics
 {
-    public readonly struct MovementBackendContext
-    {
-        public MovementBackendContext(CharacterMotor motor)
-        {
-            Motor = motor;
-            GameObject = motor != null ? motor.gameObject : null;
-        }
-
-        public CharacterMotor Motor { get; }
-
-        public GameObject GameObject { get; }
-
-        public bool IsIgnored(GameObject target)
-        {
-            return Motor != null && Motor.IsIgnoringCollision(target);
-        }
-    }
-
-    public readonly struct MovementQueryFilter
+    internal readonly struct MovementQueryFilter
     {
         public MovementQueryFilter(LayerMask collisionLayers)
         {
@@ -31,7 +13,7 @@ namespace UnityKits.Movement.Physics
         public LayerMask CollisionLayers { get; }
     }
 
-    public readonly struct MovementHit
+    internal readonly struct MovementHit
     {
         public MovementHit(Vector3 point, Vector3 normal, float distance, IMovementSurface surface)
         {
@@ -50,7 +32,7 @@ namespace UnityKits.Movement.Physics
         public IMovementSurface Surface { get; }
     }
 
-    public interface IMovementSurface
+    internal interface IMovementSurface
     {
         GameObject GameObject { get; }
 
@@ -71,7 +53,7 @@ namespace UnityKits.Movement.Physics
         void ApplyForce(Vector3 force);
     }
 
-    public interface IMovementBackend : IDisposable
+    internal interface IMovementBackend : IDisposable
     {
         int CastCapsule(Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits);
 

@@ -17,9 +17,6 @@ namespace UnityKits.Movement
         [SerializeField]
         private MotorSettings _settings = new MotorSettings();
 
-        [SerializeField]
-        private string _backendId = string.Empty;
-
         private readonly GroundProbe _groundProbe = new GroundProbe();
         private readonly MovementSolver _solver;
         private readonly List<MovementHit> _hits = new List<MovementHit>(HitListInitialCapacity);
@@ -50,7 +47,6 @@ namespace UnityKits.Movement
         private bool _rootMotionHasYaw;
 
         private IMovementBackend _backend;
-        private bool _hasCustomBackend;
         private bool _presenceAttached;
         private bool _initialized;
 
@@ -65,26 +61,6 @@ namespace UnityKits.Movement
         }
 
         public MotorSettings Settings => _settings;
-
-        public string BackendId
-        {
-            get => _backendId;
-            set
-            {
-                var normalized = value ?? string.Empty;
-                if (string.Equals(_backendId, normalized, StringComparison.Ordinal) && !_hasCustomBackend)
-                {
-                    return;
-                }
-
-                _backendId = normalized;
-                _hasCustomBackend = false;
-                if (_initialized)
-                {
-                    ReplaceBackend(MovementBackends.Create(_backendId, new MovementBackendContext(this)));
-                }
-            }
-        }
 
         public Transform ReferenceFrame { get; set; }
 
@@ -118,16 +94,15 @@ namespace UnityKits.Movement
 
         public IReadOnlyList<MovementAbility> Abilities => _abilitySet.Abilities;
 
-        internal IMovementBackend Backend => _backend ??= MovementBackends.Create(_backendId, new MovementBackendContext(this));
+        internal IMovementBackend Backend => _backend ??= new PhysXMovementBackend(this);
 
-        public void SetBackend(IMovementBackend backend)
+        internal void SetBackend(IMovementBackend backend)
         {
             if (backend == null)
             {
                 throw new ArgumentNullException(nameof(backend));
             }
 
-            _hasCustomBackend = true;
             ReplaceBackend(backend);
         }
 
@@ -364,7 +339,7 @@ namespace UnityKits.Movement
 
             if (_backend == null)
             {
-                _backend = MovementBackends.Create(_backendId, new MovementBackendContext(this));
+                _backend = new PhysXMovementBackend(this);
             }
 
             AttachPresence();

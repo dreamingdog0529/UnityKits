@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using Firebase;
 using Microsoft.Extensions.Logging;
@@ -8,14 +9,19 @@ namespace UnityKits.Firebase.Core
 {
     public sealed class FirebaseCoreInitializer : IFirebaseCoreInitializer
     {
+        private const int DependencyCheckMaxAttempts = 10;
+        private const int DependencyCheckRetryDelayMilliseconds = 500;
+
         private readonly object _gate = new();
         private readonly ILogger<FirebaseCoreInitializer>? _logger;
+        private readonly AppOptions? _options;
         private bool _initialized;
         private UniTaskCompletionSource<bool>? _inFlight;
 
-        public FirebaseCoreInitializer(ILogger<FirebaseCoreInitializer>? logger = null)
+        public FirebaseCoreInitializer(ILogger<FirebaseCoreInitializer>? logger = null, AppOptions? options = null)
         {
             _logger = logger;
+            _options = options;
         }
 
         public UniTask<bool> EnsureInitializedAsync(CancellationToken cancellationToken = default)
@@ -45,7 +51,15 @@ namespace UnityKits.Firebase.Core
 
         private async UniTaskVoid RunInitializationAsync(UniTaskCompletionSource<bool> tcs)
         {
-            var succeeded = await InitializeCoreAsync();
+            var succeeded = false;
+            try
+            {
+                succeeded = await InitializeCoreAsync();
+            }
+            catch (Exception exception)
+            {
+                _logger?.LogError(exception, "Failed to initialize Firebase");
+            }
 
             lock (_gate)
             {
@@ -64,7 +78,7 @@ namespace UnityKits.Firebase.Core
             DependencyStatus dependencyStatus;
             try
             {
-                dependencyStatus = await FirebaseApp.CheckAndFixDependenciesAsync().AsUniTask();
+                dependencyStatus = await CheckDependenciesAsync();
             }
             catch (Exception exception)
             {
@@ -78,8 +92,34 @@ namespace UnityKits.Firebase.Core
                 return false;
             }
 
-            _ = FirebaseApp.DefaultInstance;
-            return true;
+            FirebaseApp app;
+            try
+            {
+                app = _options != null ? FirebaseApp.Create(_options) : FirebaseApp.DefaultInstance;
+            }
+            catch (Exception exception)
+            {
+                _logger?.LogError(exception, "Failed to create the Firebase app");
+                return false;
+            }
+
+            return app != null;
+        }
+
+        private static async UniTask<DependencyStatus> CheckDependenciesAsync()
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return await FirebaseApp.CheckAndFixDependenciesAsync().AsUniTask();
+                }
+                catch (InvalidOperationException) when (attempt < DependencyCheckMaxAttempts)
+                {
+                    // UniTask.Delay はプレイヤーループが止まると進まないため、背面起動でも待てる Task.Delay を使う
+                    await Task.Delay(DependencyCheckRetryDelayMilliseconds);
+                }
+            }
         }
     }
 }
