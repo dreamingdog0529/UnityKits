@@ -16,7 +16,7 @@ namespace UnityKits.Pooling.Tests
         [SetUp]
         public void SetUp()
         {
-            _backend = new FakeComponentAssetBackend();
+            _backend = new FakeComponentAssetBackend { ComponentToAttach = typeof(PoolProbe) };
             _loader = new AssetLoader(_backend);
         }
 

@@ -62,6 +62,27 @@ namespace UnityKits.Pooling.Tests
         }
 
         [Test]
+        public void CreateAsync_SimpleForm_UsesDefaultPrefabPolicy()
+        {
+            var pool = AssetPool<PoolProbe>.CreateAsync(_loader, "probe").GetAwaiter().GetResult();
+            using (pool)
+            {
+                var handle = pool.Rent();
+                var instance = handle.Value;
+
+                Assert.That(instance.transform.parent, Is.Null);
+                Assert.That(instance.gameObject.activeSelf, Is.True);
+
+                handle.Dispose();
+
+                Assert.That(instance.transform.parent, Is.Not.Null);
+                Assert.That(instance.transform.parent.gameObject.activeSelf, Is.False);
+            }
+
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+        }
+
+        [Test]
         public void CreateAsync_ComponentMissing_ReleasesLeaseAndThrows()
         {
             _backend.ComponentToAttach = null;

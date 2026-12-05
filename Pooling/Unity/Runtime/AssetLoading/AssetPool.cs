@@ -3,6 +3,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityKits.AssetLoading;
+using UnityKits.Pooling.Unity;
 
 namespace UnityKits.Pooling.AssetLoading
 {
@@ -24,6 +25,11 @@ namespace UnityKits.Pooling.AssetLoading
         public int CountActive => _pool.CountActive;
 
         public int MaxCapacity => _pool.MaxCapacity;
+
+        public static UniTask<AssetPool<T>> CreateAsync(AssetLoader assetLoader, string address, Transform? activeParent = null, Transform? inactiveParent = null, int maxCapacity = ObjectPool<T>.DefaultMaxCapacity, int prewarmCount = 0, CancellationToken cancellationToken = default)
+        {
+            return CreateAsync(assetLoader, address, prefab => new PrefabPoolPolicy<T>(prefab, activeParent, inactiveParent), maxCapacity, prewarmCount, cancellationToken);
+        }
 
         public static UniTask<AssetPool<T>> CreateAsync(AssetLoader assetLoader, string address, Func<T, IPooledObjectPolicy<T>> policyFactory, int maxCapacity = ObjectPool<T>.DefaultMaxCapacity, int prewarmCount = 0, CancellationToken cancellationToken = default)
         {

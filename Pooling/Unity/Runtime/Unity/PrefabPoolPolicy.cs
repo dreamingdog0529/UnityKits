@@ -29,7 +29,7 @@ namespace UnityKits.Pooling.Unity
             }
             else
             {
-                var root = new GameObject($"[Pool] {prefab.name}");
+                var root = new GameObject($"Pool_{prefab.name}");
                 root.SetActive(false);
                 _inactiveParent = root.transform;
                 _ownsInactiveParent = true;

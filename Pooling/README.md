@@ -114,15 +114,25 @@ handle.Value.PlaySpawnEffect();
 ### アセット読み込みと組み合わせる
 
 ```csharp
-// プレハブを読み込み、ポリシーを組み立ててからプールを作る
+// プレハブを読み込んでプールを作る。生成には既定の PrefabPoolPolicy が使われる
 var pool = await AssetPool<EnemyView>.CreateAsync(
     assetLoader,
     "Prefabs/Enemy",
-    prefab => new PrefabPoolPolicy<EnemyView>(prefab),
     prewarmCount: 8);
 
 // 破棄すると、プール内の実体を壊してからアセットを解放する
 pool.Dispose();
+```
+
+生成の手続きを差し替えたい場合は、ポリシーのファクトリを渡す形もある。
+
+```csharp
+// 読み込んだプレハブからポリシーを組み立てて渡す
+var pool = await AssetPool<EnemyView>.CreateAsync(
+    assetLoader,
+    "Prefabs/Enemy",
+    prefab => new VContainerPrefabPoolPolicy<EnemyView>(resolver, prefab),
+    prewarmCount: 8);
 ```
 
 ### VContainer で注入しながら生成する
