@@ -14,7 +14,7 @@ namespace UnityKits.Lifecycle.VContainer
                 throw new ArgumentNullException(nameof(builder));
             }
 
-            builder.Register<AppLifecycle>(Lifetime.Singleton).AsSelf().As<IAppLifecycle>();
+            builder.Register(_ => new AppLifecycle(), Lifetime.Singleton).AsSelf().As<IAppLifecycle>();
             builder.Register(resolver => new UnityAppLifecycleBridge(resolver.Resolve<AppLifecycle>()), Lifetime.Singleton);
             builder.RegisterBuildCallback(resolver => resolver.Resolve<UnityAppLifecycleBridge>());
         }
