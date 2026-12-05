@@ -71,6 +71,7 @@ namespace UnityKits.Pooling.Tests
             yield return null;
 
             Assert.That(instance.Service, Is.Not.Null);
+            Assert.That(instance.InjectedBeforeAwake, Is.True);
             Assert.That(instance.InjectedBeforeFirstEnable, Is.True);
 
             handle.Dispose();

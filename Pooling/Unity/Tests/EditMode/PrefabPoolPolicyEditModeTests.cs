@@ -83,5 +83,46 @@ namespace UnityKits.Pooling.Tests
             UnityEngine.Object.DestroyImmediate(instance.gameObject);
             UnityEngine.Object.DestroyImmediate(root.gameObject);
         }
+
+        [Test]
+        public void Return_AfterPoolDisposed_DoesNotThrowAndDestroysInstance()
+        {
+            var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
+            var pool = new ObjectPool<PoolProbe>(policy);
+
+            var handle = pool.Rent();
+            var instance = handle.Value;
+            pool.Dispose();
+
+            Assert.DoesNotThrow(() => handle.Dispose());
+            Assert.That(instance == null, Is.True);
+        }
+
+        [Test]
+        public void Return_AfterPolicyDisposed_DoesNotReparentToDestroyedInactiveParent()
+        {
+            var activeRoot = new GameObject("ActiveRoot");
+            try
+            {
+                var policy = new PrefabPoolPolicy<PoolProbe>(_prefab, activeParent: activeRoot.transform);
+                var pool = new ObjectPool<PoolProbe>(policy);
+
+                var handle = pool.Rent();
+                var instance = handle.Value;
+                Assert.That(instance.transform.parent, Is.SameAs(activeRoot.transform));
+
+                policy.Dispose();
+                handle.Dispose();
+
+                Assert.That(instance.transform.parent, Is.SameAs(activeRoot.transform));
+                Assert.That(instance.gameObject.activeSelf, Is.False);
+
+                UnityEngine.Object.DestroyImmediate(instance.gameObject);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(activeRoot);
+            }
+        }
     }
 }
