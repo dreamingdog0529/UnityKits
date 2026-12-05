@@ -1,37 +1,30 @@
 using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
-using Firebase;
-using UnityEngine;
+using UnityKits.Firebase.Core;
 
 namespace UnityKits.Firebase.Crashlytics.Firebase
 {
     public static class FirebaseCrashlytics
     {
-        public static async UniTask<CrashlyticsInitializationResult> InitializeAsync(CancellationToken cancellationToken = default)
+        public static async UniTask<bool> InitializeAsync(IFirebaseCoreInitializer coreInitializer, SwitchableCrashReporter reporter, CancellationToken cancellationToken = default)
         {
-            DependencyStatus dependencyStatus;
-            try
-            {
-                dependencyStatus = await FirebaseApp.CheckAndFixDependenciesAsync().AsUniTask().AttachExternalCancellation(cancellationToken);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                Debug.LogError($"Failed to check Firebase dependencies: {exception}");
-                return new CrashlyticsInitializationResult(false, NullCrashReporter.Instance);
-            }
+            if (coreInitializer == null)
+                throw new ArgumentNullException(nameof(coreInitializer));
+            if (reporter == null)
+                throw new ArgumentNullException(nameof(reporter));
 
-            if (dependencyStatus != DependencyStatus.Available)
+            var initialized = await coreInitializer.EnsureInitializedAsync(cancellationToken);
+            if (!initialized)
             {
-                Debug.LogError($"Could not resolve all Firebase dependencies: {dependencyStatus}");
-                return new CrashlyticsInitializationResult(false, NullCrashReporter.Instance);
+                reporter.SwitchTo(NullCrashReporter.Instance);
+                return false;
             }
 
-            _ = FirebaseApp.DefaultInstance;
-
-            var reporter = new FirebaseCrashlyticsReporter();
-            reporter.ReportUncaughtExceptionsAsFatal = true;
-            return new CrashlyticsInitializationResult(true, reporter);
+            var firebaseReporter = new FirebaseCrashlyticsReporter();
+            firebaseReporter.ReportUncaughtExceptionsAsFatal = true;
+            reporter.SwitchTo(firebaseReporter);
+            return true;
         }
     }
 }

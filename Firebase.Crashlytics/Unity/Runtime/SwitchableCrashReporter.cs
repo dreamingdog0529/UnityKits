@@ -1,34 +1,65 @@
 using System;
+using System.Collections.Generic;
 
 namespace UnityKits.Firebase.Crashlytics
 {
     public sealed class SwitchableCrashReporter : ICrashReporter
     {
-        private volatile ICrashReporter _current = NullCrashReporter.Instance;
-        private bool _collectionEnabled;
+        private const int BufferedCallCapacity = 1024;
+
+        private readonly object _gate = new();
+        private readonly Queue<Action<ICrashReporter>> _bufferedCalls = new();
+        private ICrashReporter _current;
+        private bool _collectionEnabled = true;
         private bool _collectionEnabledAssigned;
         private bool _reportUncaughtExceptionsAsFatal;
         private bool _reportUncaughtExceptionsAsFatalAssigned;
 
         public bool CollectionEnabled
         {
-            get => _current.CollectionEnabled;
+            get
+            {
+                lock (_gate)
+                {
+                    return _current != null ? _current.CollectionEnabled : _collectionEnabled;
+                }
+            }
             set
             {
-                _collectionEnabled = value;
-                _collectionEnabledAssigned = true;
-                _current.CollectionEnabled = value;
+                ICrashReporter current;
+                lock (_gate)
+                {
+                    _collectionEnabled = value;
+                    _collectionEnabledAssigned = true;
+                    current = _current;
+                }
+
+                if (current != null)
+                    current.CollectionEnabled = value;
             }
         }
 
         public bool ReportUncaughtExceptionsAsFatal
         {
-            get => _current.ReportUncaughtExceptionsAsFatal;
+            get
+            {
+                lock (_gate)
+                {
+                    return _current != null ? _current.ReportUncaughtExceptionsAsFatal : _reportUncaughtExceptionsAsFatal;
+                }
+            }
             set
             {
-                _reportUncaughtExceptionsAsFatal = value;
-                _reportUncaughtExceptionsAsFatalAssigned = true;
-                _current.ReportUncaughtExceptionsAsFatal = value;
+                ICrashReporter current;
+                lock (_gate)
+                {
+                    _reportUncaughtExceptionsAsFatal = value;
+                    _reportUncaughtExceptionsAsFatalAssigned = true;
+                    current = _current;
+                }
+
+                if (current != null)
+                    current.ReportUncaughtExceptionsAsFatal = value;
             }
         }
 
@@ -37,32 +68,78 @@ namespace UnityKits.Firebase.Crashlytics
             if (reporter == null)
                 throw new ArgumentNullException(nameof(reporter));
 
-            if (_collectionEnabledAssigned)
-                reporter.CollectionEnabled = _collectionEnabled;
-            if (_reportUncaughtExceptionsAsFatalAssigned)
-                reporter.ReportUncaughtExceptionsAsFatal = _reportUncaughtExceptionsAsFatal;
+            bool applyCollectionEnabled;
+            bool collectionEnabled;
+            bool applyReportUncaughtExceptionsAsFatal;
+            bool reportUncaughtExceptionsAsFatal;
+            Action<ICrashReporter>[] bufferedCalls;
+            lock (_gate)
+            {
+                applyCollectionEnabled = _collectionEnabledAssigned;
+                collectionEnabled = _collectionEnabled;
+                applyReportUncaughtExceptionsAsFatal = _reportUncaughtExceptionsAsFatalAssigned;
+                reportUncaughtExceptionsAsFatal = _reportUncaughtExceptionsAsFatal;
+                _current = reporter;
+                bufferedCalls = _bufferedCalls.ToArray();
+                _bufferedCalls.Clear();
+            }
 
-            _current = reporter;
+            if (applyCollectionEnabled)
+                reporter.CollectionEnabled = collectionEnabled;
+            if (applyReportUncaughtExceptionsAsFatal)
+                reporter.ReportUncaughtExceptionsAsFatal = reportUncaughtExceptionsAsFatal;
+
+            foreach (var bufferedCall in bufferedCalls)
+                bufferedCall(reporter);
         }
 
         public void Log(string message)
         {
-            _current.Log(message);
+            if (message == null)
+                throw new ArgumentNullException(nameof(message));
+
+            Dispatch(reporter => reporter.Log(message));
         }
 
         public void RecordException(Exception exception)
         {
-            _current.RecordException(exception);
+            if (exception == null)
+                throw new ArgumentNullException(nameof(exception));
+
+            Dispatch(reporter => reporter.RecordException(exception));
         }
 
         public void SetCustomKey(string key, string value)
         {
-            _current.SetCustomKey(key, value);
+            if (key == null)
+                throw new ArgumentNullException(nameof(key));
+            if (value == null)
+                throw new ArgumentNullException(nameof(value));
+
+            Dispatch(reporter => reporter.SetCustomKey(key, value));
         }
 
         public void SetUserId(string? userId)
         {
-            _current.SetUserId(userId);
+            Dispatch(reporter => reporter.SetUserId(userId));
+        }
+
+        private void Dispatch(Action<ICrashReporter> call)
+        {
+            ICrashReporter current;
+            lock (_gate)
+            {
+                current = _current;
+                if (current == null)
+                {
+                    if (_bufferedCalls.Count == BufferedCallCapacity)
+                        _bufferedCalls.Dequeue();
+                    _bufferedCalls.Enqueue(call);
+                }
+            }
+
+            if (current != null)
+                call(current);
         }
     }
 }

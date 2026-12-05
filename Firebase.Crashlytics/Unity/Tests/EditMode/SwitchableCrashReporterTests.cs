@@ -6,14 +6,62 @@ namespace UnityKits.Firebase.Crashlytics.Tests
     public sealed class SwitchableCrashReporterTests
     {
         [Test]
-        public void BeforeSwitch_CallsGoToNullReporter()
+        public void BeforeSwitch_CallsAreBufferedAndValidated()
         {
             var reporter = new SwitchableCrashReporter();
 
             Assert.DoesNotThrow(() => reporter.Log("message"));
             Assert.Throws<ArgumentNullException>(() => reporter.Log(null!));
+            Assert.Throws<ArgumentNullException>(() => reporter.RecordException(null!));
+            Assert.Throws<ArgumentNullException>(() => reporter.SetCustomKey(null!, "value"));
+            Assert.Throws<ArgumentNullException>(() => reporter.SetCustomKey("key", null!));
             Assert.That(reporter.CollectionEnabled, Is.True);
             Assert.That(reporter.ReportUncaughtExceptionsAsFatal, Is.False);
+        }
+
+        [Test]
+        public void BufferedCalls_FlushInOrderOnSwitch()
+        {
+            var reporter = new SwitchableCrashReporter();
+            reporter.Log("first");
+            reporter.SetUserId("user-1");
+            reporter.SetCustomKey("key", "value");
+            reporter.RecordException(new InvalidOperationException("test"));
+            reporter.Log("last");
+            var fake = new FakeCrashReporter();
+
+            reporter.SwitchTo(fake);
+
+            Assert.That(fake.CallOrder, Is.EqualTo(new[] { "Log:first", "SetUserId:user-1", "SetCustomKey:key=value", "RecordException:InvalidOperationException", "Log:last" }));
+        }
+
+        [Test]
+        public void BufferedCalls_AreDiscardedWhenSwitchedToNull()
+        {
+            var reporter = new SwitchableCrashReporter();
+            reporter.Log("message");
+            reporter.RecordException(new InvalidOperationException("test"));
+
+            reporter.SwitchTo(NullCrashReporter.Instance);
+
+            var fake = new FakeCrashReporter();
+            reporter.SwitchTo(fake);
+            Assert.That(fake.CallOrder, Is.Empty);
+        }
+
+        [Test]
+        public void BufferedCalls_WhenCapacityIsExceeded_DropOldest()
+        {
+            var reporter = new SwitchableCrashReporter();
+            for (var i = 0; i <= 1024; i++)
+                reporter.Log(i.ToString());
+            var fake = new FakeCrashReporter();
+
+            reporter.SwitchTo(fake);
+
+            Assert.That(fake.Logs.Count, Is.EqualTo(1024));
+            Assert.That(fake.Logs[0], Is.EqualTo("1"));
+            Assert.That(fake.Logs[1023], Is.EqualTo("1024"));
         }
 
         [Test]
