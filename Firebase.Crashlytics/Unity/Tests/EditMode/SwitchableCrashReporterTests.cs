@@ -168,6 +168,38 @@ namespace UnityKits.Firebase.Crashlytics.Tests
             Assert.That(blocking.Received, Is.EqualTo(new[] { "old-1", "old-2", "new" }));
         }
 
+        [Test]
+        public void SettingsAssignedDuringSwitch_AreAppliedToSwitchedReporter()
+        {
+            var reporter = new SwitchableCrashReporter();
+            reporter.Log("old");
+            var blocking = new BlockingFirstLogReporter();
+            Exception? switchError = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    reporter.SwitchTo(blocking);
+                }
+                catch (Exception exception)
+                {
+                    switchError = exception;
+                }
+            });
+
+            thread.Start();
+            Assert.That(blocking.FirstLogEntered.Wait(TimeSpan.FromSeconds(10)), Is.True, "切り替え時のフラッシュが始まっていない");
+
+            reporter.CollectionEnabled = false;
+            reporter.ReportUncaughtExceptionsAsFatal = true;
+
+            blocking.ReleaseFirstLog.Set();
+            Assert.That(thread.Join(TimeSpan.FromSeconds(10)), Is.True, "切り替えが終わっていない");
+            Assert.That(switchError, Is.Null);
+            Assert.That(blocking.CollectionEnabled, Is.False);
+            Assert.That(blocking.ReportUncaughtExceptionsAsFatal, Is.True);
+        }
+
         private sealed class BlockingFirstLogReporter : ICrashReporter
         {
             private readonly List<string> _received = new();

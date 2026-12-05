@@ -98,17 +98,36 @@ namespace UnityKits.Firebase.Crashlytics
                     foreach (var bufferedCall in bufferedCalls)
                         bufferedCall(reporter);
 
+                    bool settingsChanged;
                     lock (_gate)
                     {
-                        if (_bufferedCalls.Count == 0)
+                        settingsChanged = _collectionEnabledAssigned != applyCollectionEnabled || _collectionEnabled != collectionEnabled || _reportUncaughtExceptionsAsFatalAssigned != applyReportUncaughtExceptionsAsFatal || _reportUncaughtExceptionsAsFatal != reportUncaughtExceptionsAsFatal;
+
+                        if (!settingsChanged && _bufferedCalls.Count == 0)
                         {
                             _current = reporter;
                             _isSwitching = false;
                             return;
                         }
 
+                        if (settingsChanged)
+                        {
+                            applyCollectionEnabled = _collectionEnabledAssigned;
+                            collectionEnabled = _collectionEnabled;
+                            applyReportUncaughtExceptionsAsFatal = _reportUncaughtExceptionsAsFatalAssigned;
+                            reportUncaughtExceptionsAsFatal = _reportUncaughtExceptionsAsFatal;
+                        }
+
                         bufferedCalls = _bufferedCalls.ToArray();
                         _bufferedCalls.Clear();
+                    }
+
+                    if (settingsChanged)
+                    {
+                        if (applyCollectionEnabled)
+                            reporter.CollectionEnabled = collectionEnabled;
+                        if (applyReportUncaughtExceptionsAsFatal)
+                            reporter.ReportUncaughtExceptionsAsFatal = reportUncaughtExceptionsAsFatal;
                     }
                 }
             }
