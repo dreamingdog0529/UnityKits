@@ -42,7 +42,17 @@ namespace UnityKits.Pooling
                 slot = new PoolSlot<T>(this, CreateItem());
             }
 
-            _policy.OnRent(slot.Item);
+            try
+            {
+                _policy.OnRent(slot.Item);
+            }
+            catch
+            {
+                _policy.OnDestroy(slot.Item);
+                slot.Item = null!;
+                throw;
+            }
+
             _countActive++;
             return new PooledHandle<T>(slot, slot.Generation);
         }
@@ -71,10 +81,15 @@ namespace UnityKits.Pooling
                 return;
 
             _disposed = true;
-            ClearCore();
-
-            if (_policy is IDisposable disposablePolicy)
-                disposablePolicy.Dispose();
+            try
+            {
+                ClearCore();
+            }
+            finally
+            {
+                if (_policy is IDisposable disposablePolicy)
+                    disposablePolicy.Dispose();
+            }
         }
 
         internal void Return(PoolSlot<T> slot, uint generation)
@@ -84,7 +99,17 @@ namespace UnityKits.Pooling
 
             slot.AdvanceGeneration();
             _countActive--;
-            _policy.OnReturn(slot.Item);
+
+            try
+            {
+                _policy.OnReturn(slot.Item);
+            }
+            catch
+            {
+                _policy.OnDestroy(slot.Item);
+                slot.Item = null!;
+                throw;
+            }
 
             if (!_disposed && _inactive.Count < MaxCapacity)
             {
