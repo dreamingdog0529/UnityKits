@@ -142,7 +142,7 @@ public static class LoggingSetup
 ```csharp
 using System.Threading;
 using Cysharp.Threading.Tasks;
-using UnityKits.Firebase.Core.App;
+using UnityKits.Firebase.Core;
 using UnityKits.Firebase.Crashlytics;
 using UnityKits.Firebase.Crashlytics.Firebase;
 
@@ -154,9 +154,8 @@ public static class CrashReporting
         SwitchableCrashReporter reporter = new SwitchableCrashReporter();
         ICrashReporter crashReporter = reporter;
 
-        // Unity のログもレポートへ流す
+        // Unity のログもレポートへ流す。購読は生成時に始まり、Dispose で止まる
         UnityLogForwarder forwarder = new UnityLogForwarder(crashReporter);
-        forwarder.Start();
 
         // 初期化は裏で走らせる。失敗しても例外は出ず、アプリの起動は止まらない
         FirebaseCrashlytics.InitializeAsync(new FirebaseCoreInitializer(), reporter, CancellationToken.None).Forget();

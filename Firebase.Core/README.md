@@ -16,7 +16,7 @@ UPM で入れる。バージョンは `0.1.0`。
 "com.dreamingdog0529.firebasecore": "https://github.com/dreamingdog0529/UnityKits.git?path=/Firebase.Core/Unity"
 ```
 
-本体は UniTask に依存する。アセンブリ `UnityKits.Firebase.Core` は自動参照が無効なので、使う側の asmdef から参照を足す。実初期化を行うアダプタ `UnityKits.Firebase.Core.App` は `com.google.firebase.app` がある場合にだけ有効になり、自動参照される。VContainer 向けの登録拡張は任意アダプタで、VContainer と Firebase App の両方がある場合にだけ有効になる。
+本体は UniTask に依存する。アセンブリ `UnityKits.Firebase.Core` は自動参照が無効なので、使う側の asmdef から参照を足す。実初期化を行うアダプタ `UnityKits.Firebase.Core.App` は `com.google.firebase.app` がある場合にだけ有効になり、自動参照される。VContainer 向けの登録拡張は任意アダプタで、VContainer がある場合にだけ有効になる。
 
 ## 主な型
 
