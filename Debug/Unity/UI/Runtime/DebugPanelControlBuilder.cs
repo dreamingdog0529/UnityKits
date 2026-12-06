@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
-using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace UnityKits.Debug.UI
 {
     internal sealed class DebugPanelControlBuilder
     {
+        private const string HiddenClassName = "unitykits-debug-panel__hidden";
+
         private readonly DebugPanelUiFactory _uiFactory;
         private readonly DebugPanelModel _model;
         private readonly VisualElement _controlList;
@@ -36,88 +37,83 @@ namespace UnityKits.Debug.UI
 
         private void BuildControlRow(DebugControlSnapshot snapshot)
         {
-            var row = new VisualElement { name = "Control_" + snapshot.Id };
-            row.AddToClassList("unitykits-debug-panel__control-row");
-            row.style.flexDirection = FlexDirection.Row;
-            row.style.alignItems = Align.Center;
-            row.style.minHeight = DebugPanelUiFactory.ControlRowPreferredHeight;
-            row.style.marginBottom = 8f;
-            _controlList.Add(row);
-
-            var nameLabel = _uiFactory.CreateLabel("Name", snapshot.Label, DebugPanelUiFactory.BodyFontSize, FontStyle.Normal, TextAnchor.MiddleLeft);
-            nameLabel.style.flexGrow = 1f;
-            nameLabel.style.marginRight = DebugPanelUiFactory.ControlRowSpacing;
-            row.Add(nameLabel);
-
             switch (snapshot.Kind)
             {
                 case DebugControlKind.Button when snapshot.CanInvoke:
-                    BuildButton(row, snapshot);
+                    BuildButtonRow(snapshot);
                     break;
                 case DebugControlKind.Toggle when snapshot.CanSetValue:
-                    BuildToggle(row, snapshot);
+                    BuildToggleRow(snapshot);
                     break;
                 case DebugControlKind.Slider when snapshot.CanSetValue && snapshot.Range is { } range:
-                    BuildSlider(row, snapshot, range);
+                    BuildSliderRow(snapshot, range);
                     break;
                 case DebugControlKind.Select when snapshot.CanSetValue && snapshot.Options is { Count: > 0 } options:
-                    BuildSelect(row, snapshot, options);
+                    BuildSelectRow(snapshot, options);
                     break;
                 case DebugControlKind.Input when snapshot.CanSetValue:
-                    BuildInput(row, snapshot);
+                    BuildInputRow(snapshot);
                     break;
                 default:
-                    BuildCustom(row, snapshot);
+                    BuildCustomRow(snapshot);
                     break;
             }
         }
 
-        private void BuildButton(VisualElement parent, DebugControlSnapshot snapshot)
+        private VisualElement InstantiateRow(VisualTreeAsset template, DebugControlSnapshot snapshot)
         {
-            var button = _uiFactory.CreateButton("実行", () => _applyResult(_model.Invoke(snapshot.Id), true));
-            button.SetEnabled(snapshot.IsInteractable);
-            parent.Add(button);
+            var row = DebugPanelUiFactory.CloneInto(template, _controlList);
+            row.name = "Control_" + snapshot.Id;
+            var nameLabel = row.Q<Label>("Name") ?? throw new InvalidOperationException($"Missing required Label 'Name' in '{template.name}'.");
+            nameLabel.text = snapshot.Label;
+            return row;
         }
 
-        private void BuildToggle(VisualElement parent, DebugControlSnapshot snapshot)
+        private void BuildButtonRow(DebugControlSnapshot snapshot)
         {
-            var toggle = new Toggle { name = "Toggle" };
-            toggle.AddToClassList("unitykits-debug-panel__toggle");
-            toggle.style.width = DebugPanelUiFactory.TogglePreferredWidth;
-            toggle.style.height = DebugPanelUiFactory.WidgetPreferredHeight;
+            var row = InstantiateRow(_uiFactory.ButtonRowTemplate, snapshot);
+            var button = row.Q<Button>("Button_実行") ?? throw new InvalidOperationException("Missing required Button 'Button_実行' in button row template.");
+            button.clicked += () => _applyResult(_model.Invoke(snapshot.Id), true);
+            button.SetEnabled(snapshot.IsInteractable);
+        }
+
+        private void BuildToggleRow(DebugControlSnapshot snapshot)
+        {
+            var row = InstantiateRow(_uiFactory.ToggleRowTemplate, snapshot);
+            var toggle = row.Q<Toggle>("Toggle") ?? throw new InvalidOperationException("Missing required Toggle 'Toggle' in toggle row template.");
             toggle.SetValueWithoutNotify(snapshot.Value is { ValueKind: JsonValueKind.True });
             toggle.SetEnabled(snapshot.IsInteractable);
             toggle.RegisterValueChangedCallback(evt => _applyResult(_model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement(evt.newValue)), true));
-            parent.Add(toggle);
         }
 
-        private void BuildSlider(VisualElement parent, DebugControlSnapshot snapshot, DebugRange range)
+        private void BuildSliderRow(DebugControlSnapshot snapshot, DebugRange range)
         {
-            var slider = new Slider((float)range.Min, (float)range.Max) { name = "Slider" };
-            slider.AddToClassList("unitykits-debug-panel__slider");
-            slider.style.flexGrow = 1f;
-            slider.style.height = DebugPanelUiFactory.WidgetPreferredHeight;
-            slider.style.marginRight = DebugPanelUiFactory.ControlRowSpacing;
+            var row = InstantiateRow(_uiFactory.SliderRowTemplate, snapshot);
+            var slider = row.Q<Slider>("Slider") ?? throw new InvalidOperationException("Missing required Slider 'Slider' in slider row template.");
+            var valueLabel = row.Q<Label>("Value") ?? throw new InvalidOperationException("Missing required Label 'Value' in slider row template.");
+
+            slider.lowValue = (float)range.Min;
+            slider.highValue = (float)range.Max;
             slider.SetValueWithoutNotify((float)CurrentNumber(snapshot, range.Min));
             slider.SetEnabled(snapshot.IsInteractable);
-            parent.Add(slider);
-
-            var valueLabel = _uiFactory.CreateLabel("Value", DebugPanelFormatter.FormatControlValue(snapshot.Value), DebugPanelUiFactory.BodyFontSize, FontStyle.Normal, TextAnchor.MiddleCenter);
-            valueLabel.style.width = DebugPanelUiFactory.SliderValuePreferredWidth;
-            parent.Add(valueLabel);
+            valueLabel.text = DebugPanelFormatter.FormatControlValue(snapshot.Value);
 
             // ドラッグ中に行を作り直すと操作が途切れるため、スライダーだけは再描画せず値ラベルだけを追従させる
             slider.RegisterValueChangedCallback(evt =>
             {
                 _applyResult(_model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement((double)evt.newValue)), false);
-                valueLabel.text = evt.newValue.ToString(CultureInfo.InvariantCulture);
+                valueLabel.text = evt.newValue.ToString("0.##", CultureInfo.InvariantCulture);
             });
         }
 
-        private void BuildSelect(VisualElement parent, DebugControlSnapshot snapshot, IReadOnlyList<string> options)
+        private void BuildSelectRow(DebugControlSnapshot snapshot, IReadOnlyList<string> options)
         {
+            var row = InstantiateRow(_uiFactory.SelectRowTemplate, snapshot);
+            var button = row.Q<Button>("SelectButton") ?? throw new InvalidOperationException("Missing required Button 'SelectButton' in select row template.");
             var current = DebugPanelFormatter.FormatControlValue(snapshot.Value);
-            var button = _uiFactory.CreateButton(current, () =>
+            button.name = "Button_" + current;
+            button.text = current;
+            button.clicked += () =>
             {
                 var index = -1;
                 for (var i = 0; i < options.Count; i++)
@@ -131,36 +127,52 @@ namespace UnityKits.Debug.UI
 
                 var next = options[(index + 1) % options.Count];
                 _applyResult(_model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement(next)), true);
-            });
+            };
             button.SetEnabled(snapshot.IsInteractable);
-            parent.Add(button);
         }
 
-        private void BuildInput(VisualElement parent, DebugControlSnapshot snapshot)
+        private void BuildInputRow(DebugControlSnapshot snapshot)
         {
-            var input = _uiFactory.CreateTextField(DebugPanelFormatter.FormatControlValue(snapshot.Value), snapshot.IsInteractable);
+            var row = InstantiateRow(_uiFactory.InputRowTemplate, snapshot);
+            var input = row.Q<TextField>("Input") ?? throw new InvalidOperationException("Missing required TextField 'Input' in input row template.");
+            input.SetValueWithoutNotify(DebugPanelFormatter.FormatControlValue(snapshot.Value));
+            input.SetEnabled(snapshot.IsInteractable);
             input.RegisterValueChangedCallback(evt => _applyResult(_model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement(evt.newValue)), true));
-            parent.Add(input);
         }
 
-        private void BuildCustom(VisualElement parent, DebugControlSnapshot snapshot)
+        private void BuildCustomRow(DebugControlSnapshot snapshot)
         {
+            var row = InstantiateRow(_uiFactory.CustomRowTemplate, snapshot);
+            var input = row.Q<TextField>("Input") ?? throw new InvalidOperationException("Missing required TextField 'Input' in custom row template.");
+            var valueLabel = row.Q<Label>("Value") ?? throw new InvalidOperationException("Missing required Label 'Value' in custom row template.");
+            var button = row.Q<Button>("Button_実行") ?? throw new InvalidOperationException("Missing required Button 'Button_実行' in custom row template.");
+
             if (snapshot.CanSetValue)
             {
-                var input = _uiFactory.CreateTextField(DebugPanelFormatter.FormatRawJson(snapshot.Value), snapshot.IsInteractable);
-                input.style.marginRight = DebugPanelUiFactory.ControlRowSpacing;
+                input.SetValueWithoutNotify(DebugPanelFormatter.FormatRawJson(snapshot.Value));
+                input.SetEnabled(snapshot.IsInteractable);
                 input.RegisterValueChangedCallback(evt => ApplyCustomJson(snapshot.Id, evt.newValue));
-                parent.Add(input);
+                valueLabel.AddToClassList(HiddenClassName);
             }
             else if (snapshot.Value is not null)
             {
-                var valueLabel = _uiFactory.CreateLabel("Value", DebugPanelFormatter.FormatControlValue(snapshot.Value), DebugPanelUiFactory.BodyFontSize, FontStyle.Normal, TextAnchor.MiddleRight);
-                parent.Add(valueLabel);
+                input.AddToClassList(HiddenClassName);
+                valueLabel.text = DebugPanelFormatter.FormatControlValue(snapshot.Value);
+            }
+            else
+            {
+                input.AddToClassList(HiddenClassName);
+                valueLabel.AddToClassList(HiddenClassName);
             }
 
             if (snapshot.CanInvoke)
             {
-                BuildButton(parent, snapshot);
+                button.clicked += () => _applyResult(_model.Invoke(snapshot.Id), true);
+                button.SetEnabled(snapshot.IsInteractable);
+            }
+            else
+            {
+                button.AddToClassList(HiddenClassName);
             }
         }
 

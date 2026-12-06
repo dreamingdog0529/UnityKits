@@ -12,6 +12,10 @@ namespace UnityKits.Debug.UI
         internal const string RefreshButtonName = "Button_更新";
         internal const string CloseButtonName = "Button_閉じる";
 
+        private const string CompactClassName = "unitykits-debug-panel--compact";
+        private const string HiddenClassName = "unitykits-debug-panel__hidden";
+        private const float CompactWidthThreshold = 1200f;
+
         private readonly DebugPanelModel _model;
         private readonly VisualElement _panel;
         private readonly Label _statusLabel;
@@ -28,6 +32,7 @@ namespace UnityKits.Debug.UI
             _sectionRenderer = sectionRenderer;
             _controlBuilder = controlBuilder;
 
+            _panel.RegisterCallback<GeometryChangedEvent>(OnPanelGeometryChanged);
             _model.Snapshot.Subscribe(OnSnapshotChanged).AddTo(ref _disposables);
         }
 
@@ -54,81 +59,19 @@ namespace UnityKits.Debug.UI
             container.style.flexGrow = 1f;
             container.style.width = Length.Percent(100f);
             container.style.height = Length.Percent(100f);
-            uiFactory.ApplyRootFont(container);
+            uiFactory.ApplyRootStyle(container);
 
-            var panel = new VisualElement { name = PanelName };
-            panel.AddToClassList("unitykits-debug-panel");
-            panel.style.position = Position.Absolute;
-            panel.style.left = Length.Percent(2f);
-            panel.style.right = Length.Percent(2f);
-            panel.style.top = Length.Percent(3f);
-            panel.style.bottom = Length.Percent(3f);
-            panel.style.paddingLeft = DebugPanelUiFactory.PanelPaddingHorizontal;
-            panel.style.paddingRight = DebugPanelUiFactory.PanelPaddingHorizontal;
-            panel.style.paddingTop = DebugPanelUiFactory.PanelPaddingVertical;
-            panel.style.paddingBottom = DebugPanelUiFactory.PanelPaddingVertical;
-            panel.style.flexDirection = FlexDirection.Column;
-            panel.style.backgroundColor = DebugPanelUiFactory.PanelBackgroundColor;
-            container.Add(panel);
+            var panel = DebugPanelUiFactory.CloneInto(uiFactory.PanelTemplate, container);
+            var refreshButton = panel.Q<Button>(RefreshButtonName) ?? throw new InvalidOperationException($"Missing required button '{RefreshButtonName}' in DebugPanel UXML.");
+            var closeButton = panel.Q<Button>(CloseButtonName) ?? throw new InvalidOperationException($"Missing required button '{CloseButtonName}' in DebugPanel UXML.");
+            var sectionScroll = panel.Q<ScrollView>("SectionScroll") ?? throw new InvalidOperationException("Missing required ScrollView 'SectionScroll' in DebugPanel UXML.");
+            var controlScroll = panel.Q<ScrollView>("ControlScroll") ?? throw new InvalidOperationException("Missing required ScrollView 'ControlScroll' in DebugPanel UXML.");
+            var sectionText = panel.Q<Label>("SectionText") ?? throw new InvalidOperationException("Missing required Label 'SectionText' in DebugPanel UXML.");
+            var statusLabel = panel.Q<Label>("Status") ?? throw new InvalidOperationException("Missing required Label 'Status' in DebugPanel UXML.");
 
-            var header = new VisualElement { name = HeaderName };
-            header.AddToClassList("unitykits-debug-panel__header");
-            header.style.flexDirection = FlexDirection.Row;
-            header.style.alignItems = Align.Center;
-            header.style.marginBottom = DebugPanelUiFactory.PanelSpacing;
-            panel.Add(header);
-
-            var title = uiFactory.CreateLabel("Title", "デバッグパネル", DebugPanelUiFactory.HeaderFontSize, FontStyle.Bold, TextAnchor.MiddleLeft);
-            title.style.marginRight = DebugPanelUiFactory.PanelSpacing;
-            header.Add(title);
-
-            var refreshButton = uiFactory.CreateButton("更新", () => model.Refresh(), name: RefreshButtonName);
-            refreshButton.style.marginRight = DebugPanelUiFactory.PanelSpacing;
-            header.Add(refreshButton);
-
-            var closeButton = uiFactory.CreateButton("閉じる", onClose, name: CloseButtonName);
-            header.Add(closeButton);
-
-            var body = new VisualElement { name = "Body" };
-            body.AddToClassList("unitykits-debug-panel__body");
-            body.style.flexDirection = FlexDirection.Row;
-            body.style.flexGrow = 1f;
-            body.style.flexShrink = 1f;
-            panel.Add(body);
-
-            var sectionScroll = uiFactory.CreateScrollView("SectionScroll");
-            sectionScroll.style.width = DebugPanelUiFactory.SectionListPreferredWidth;
-            sectionScroll.style.flexShrink = 0f;
-            sectionScroll.style.marginRight = DebugPanelUiFactory.PanelSpacing;
-            body.Add(sectionScroll);
-
-            var right = new VisualElement { name = "Right" };
-            right.AddToClassList("unitykits-debug-panel__right");
-            right.style.flexDirection = FlexDirection.Column;
-            right.style.flexGrow = 1f;
-            right.style.flexShrink = 1f;
-            body.Add(right);
-
-            var controlScroll = uiFactory.CreateScrollView("ControlScroll");
-            controlScroll.style.flexGrow = 1f;
-            controlScroll.style.flexShrink = 1f;
-            controlScroll.style.marginBottom = DebugPanelUiFactory.PanelSpacing;
-            right.Add(controlScroll);
-
-            var textScroll = uiFactory.CreateScrollView("TextScroll");
-            textScroll.style.flexGrow = 1f;
-            textScroll.style.flexShrink = 1f;
-            textScroll.style.marginBottom = DebugPanelUiFactory.PanelSpacing;
-            right.Add(textScroll);
-
-            var sectionText = uiFactory.CreateLabel("SectionText", string.Empty, DebugPanelUiFactory.BodyFontSize, FontStyle.Normal, TextAnchor.UpperLeft);
-            textScroll.Add(sectionText);
-
-            var statusLabel = uiFactory.CreateLabel("Status", string.Empty, DebugPanelUiFactory.BodyFontSize, FontStyle.Normal, TextAnchor.MiddleLeft);
-            statusLabel.style.color = DebugPanelUiFactory.ErrorTextColor;
-            statusLabel.style.minHeight = DebugPanelUiFactory.StatusPreferredHeight;
-            statusLabel.style.flexShrink = 0f;
-            right.Add(statusLabel);
+            refreshButton.clicked += () => model.Refresh();
+            closeButton.clicked += onClose;
+            statusLabel.AddToClassList(HiddenClassName);
 
             DebugPanelVisualTree? tree = null;
             var sectionRenderer = new DebugPanelSectionRenderer(uiFactory, sectionScroll.contentContainer, sectionText);
@@ -153,7 +96,17 @@ namespace UnityKits.Debug.UI
                 return;
 
             _disposed = true;
+            _panel.UnregisterCallback<GeometryChangedEvent>(OnPanelGeometryChanged);
             _disposables.Dispose();
+        }
+
+        private void OnPanelGeometryChanged(GeometryChangedEvent evt)
+        {
+            if (_disposed)
+                return;
+
+            var isCompact = evt.newRect.width < CompactWidthThreshold || evt.newRect.width < evt.newRect.height;
+            _panel.EnableInClassList(CompactClassName, isCompact);
         }
 
         private void OnSnapshotChanged(DebugSnapshot snapshot)
@@ -170,7 +123,9 @@ namespace UnityKits.Debug.UI
             if (_disposed)
                 return;
 
-            _statusLabel.text = result.IsSuccess ? string.Empty : result.ErrorMessage ?? result.Error.ToString();
+            var message = result.IsSuccess ? string.Empty : result.ErrorMessage ?? result.Error.ToString();
+            _statusLabel.text = message;
+            _statusLabel.EnableInClassList(HiddenClassName, string.IsNullOrEmpty(message));
             if (refreshAfter)
                 _model.Refresh();
         }

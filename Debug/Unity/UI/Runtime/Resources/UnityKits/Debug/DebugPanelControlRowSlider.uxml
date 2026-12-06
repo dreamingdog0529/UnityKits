@@ -1,0 +1,9 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:VisualElement name="ControlRow" class="unitykits-debug-panel__control-row">
+        <ui:Label name="Name" text="" class="unitykits-debug-panel__label unitykits-debug-panel__control-name" picking-mode="Ignore" />
+        <ui:VisualElement name="ControlWidget" class="unitykits-debug-panel__control-widget unitykits-debug-panel__control-widget--slider">
+            <ui:Slider name="Slider" class="unitykits-debug-panel__slider" />
+            <ui:Label name="Value" text="" class="unitykits-debug-panel__label unitykits-debug-panel__slider-value" picking-mode="Ignore" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
