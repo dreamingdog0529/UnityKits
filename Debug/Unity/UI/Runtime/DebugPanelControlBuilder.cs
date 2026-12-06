@@ -2,9 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
-using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine.UIElements;
 
 namespace UnityKits.Debug.UI
 {
@@ -12,10 +11,10 @@ namespace UnityKits.Debug.UI
     {
         private readonly DebugPanelUiFactory _uiFactory;
         private readonly DebugPanelModel _model;
-        private readonly Transform _controlList;
+        private readonly VisualElement _controlList;
         private readonly Action<DebugControlResult, bool> _applyResult;
 
-        public DebugPanelControlBuilder(DebugPanelUiFactory uiFactory, DebugPanelModel model, Transform controlList, Action<DebugControlResult, bool> applyResult)
+        public DebugPanelControlBuilder(DebugPanelUiFactory uiFactory, DebugPanelModel model, VisualElement controlList, Action<DebugControlResult, bool> applyResult)
         {
             _uiFactory = uiFactory;
             _model = model;
@@ -23,11 +22,11 @@ namespace UnityKits.Debug.UI
             _applyResult = applyResult;
         }
 
-        public int DisplayedCount => _controlList != null ? _controlList.childCount : 0;
+        public int DisplayedCount => _controlList.childCount;
 
         public void Render(IReadOnlyList<DebugControlSnapshot> controls)
         {
-            DebugPanelUiFactory.ClearChildren(_controlList);
+            _controlList.Clear();
 
             for (var i = 0; i < controls.Count; i++)
             {
@@ -37,132 +36,88 @@ namespace UnityKits.Debug.UI
 
         private void BuildControlRow(DebugControlSnapshot snapshot)
         {
-            var row = _uiFactory.CreateUiObject("Control_" + snapshot.Id, _controlList);
-            var layout = row.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing = DebugPanelUiFactory.ControlRowSpacing;
-            layout.childAlignment = TextAnchor.MiddleLeft;
-            layout.childControlWidth = true;
-            layout.childForceExpandWidth = false;
-            layout.childControlHeight = true;
-            layout.childForceExpandHeight = false;
-            var rowLayout = row.AddComponent<LayoutElement>();
-            rowLayout.preferredHeight = DebugPanelUiFactory.ControlRowPreferredHeight;
+            var row = new VisualElement { name = "Control_" + snapshot.Id };
+            row.AddToClassList("unitykits-debug-panel__control-row");
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            row.style.minHeight = DebugPanelUiFactory.ControlRowPreferredHeight;
+            row.style.marginBottom = 8f;
+            _controlList.Add(row);
 
-            var nameText = _uiFactory.CreateText("Name", row.transform, DebugPanelUiFactory.BodyFontSize, FontStyles.Normal);
-            nameText.text = snapshot.Label;
-            nameText.alignment = TextAlignmentOptions.Left;
-            var nameLayout = nameText.gameObject.AddComponent<LayoutElement>();
-            nameLayout.flexibleWidth = DebugPanelUiFactory.FlexibleWeight;
+            var nameLabel = _uiFactory.CreateLabel("Name", snapshot.Label, DebugPanelUiFactory.BodyFontSize, FontStyle.Normal, TextAnchor.MiddleLeft);
+            nameLabel.style.flexGrow = 1f;
+            nameLabel.style.marginRight = DebugPanelUiFactory.ControlRowSpacing;
+            row.Add(nameLabel);
 
             switch (snapshot.Kind)
             {
                 case DebugControlKind.Button when snapshot.CanInvoke:
-                    BuildButton(row.transform, snapshot);
+                    BuildButton(row, snapshot);
                     break;
                 case DebugControlKind.Toggle when snapshot.CanSetValue:
-                    BuildToggle(row.transform, snapshot);
+                    BuildToggle(row, snapshot);
                     break;
                 case DebugControlKind.Slider when snapshot.CanSetValue && snapshot.Range is { } range:
-                    BuildSlider(row.transform, snapshot, range);
+                    BuildSlider(row, snapshot, range);
                     break;
                 case DebugControlKind.Select when snapshot.CanSetValue && snapshot.Options is { Count: > 0 } options:
-                    BuildSelect(row.transform, snapshot, options);
+                    BuildSelect(row, snapshot, options);
                     break;
                 case DebugControlKind.Input when snapshot.CanSetValue:
-                    BuildInput(row.transform, snapshot);
+                    BuildInput(row, snapshot);
                     break;
                 default:
-                    BuildCustom(row.transform, snapshot);
+                    BuildCustom(row, snapshot);
                     break;
             }
         }
 
-        private void BuildButton(Transform parent, DebugControlSnapshot snapshot)
+        private void BuildButton(VisualElement parent, DebugControlSnapshot snapshot)
         {
-            var (button, _) = _uiFactory.CreateButton(parent, "実行", () => _applyResult(_model.Invoke(snapshot.Id), true));
-            button.interactable = snapshot.IsInteractable;
+            var button = _uiFactory.CreateButton("実行", () => _applyResult(_model.Invoke(snapshot.Id), true));
+            button.SetEnabled(snapshot.IsInteractable);
+            parent.Add(button);
         }
 
-        private void BuildToggle(Transform parent, DebugControlSnapshot snapshot)
+        private void BuildToggle(VisualElement parent, DebugControlSnapshot snapshot)
         {
-            var gameObject = _uiFactory.CreateUiObject("Toggle", parent);
-            var image = gameObject.AddComponent<Image>();
-            image.color = DebugPanelUiFactory.ButtonBackgroundColor;
-            var toggle = gameObject.AddComponent<Toggle>();
-            toggle.targetGraphic = image;
-
-            var checkmarkObject = _uiFactory.CreateUiObject("Checkmark", gameObject.transform);
-            var checkmark = checkmarkObject.AddComponent<Image>();
-            checkmark.color = DebugPanelUiFactory.ToggleCheckmarkColor;
-            DebugPanelUiFactory.Stretch(checkmarkObject.GetComponent<RectTransform>());
-            toggle.graphic = checkmark;
-
-            var layout = gameObject.AddComponent<LayoutElement>();
-            layout.preferredWidth = DebugPanelUiFactory.TogglePreferredWidth;
-            layout.preferredHeight = DebugPanelUiFactory.WidgetPreferredHeight;
-
-            toggle.SetIsOnWithoutNotify(snapshot.Value is { ValueKind: JsonValueKind.True });
-            toggle.interactable = snapshot.IsInteractable;
-            toggle.onValueChanged.AddListener(isOn => _applyResult(_model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement(isOn)), true));
+            var toggle = new Toggle { name = "Toggle" };
+            toggle.AddToClassList("unitykits-debug-panel__toggle");
+            toggle.style.width = DebugPanelUiFactory.TogglePreferredWidth;
+            toggle.style.height = DebugPanelUiFactory.WidgetPreferredHeight;
+            toggle.SetValueWithoutNotify(snapshot.Value is { ValueKind: JsonValueKind.True });
+            toggle.SetEnabled(snapshot.IsInteractable);
+            toggle.RegisterValueChangedCallback(evt => _applyResult(_model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement(evt.newValue)), true));
+            parent.Add(toggle);
         }
 
-        private void BuildSlider(Transform parent, DebugControlSnapshot snapshot, DebugRange range)
+        private void BuildSlider(VisualElement parent, DebugControlSnapshot snapshot, DebugRange range)
         {
-            var gameObject = _uiFactory.CreateUiObject("Slider", parent);
-            var layout = gameObject.AddComponent<LayoutElement>();
-            layout.flexibleWidth = DebugPanelUiFactory.FlexibleWeight;
-            layout.preferredHeight = DebugPanelUiFactory.WidgetPreferredHeight;
-
-            var background = _uiFactory.CreateUiObject("Background", gameObject.transform);
-            background.AddComponent<Image>().color = DebugPanelUiFactory.ButtonBackgroundColor;
-            var backgroundRect = background.GetComponent<RectTransform>();
-            backgroundRect.anchorMin = new Vector2(0f, DebugPanelUiFactory.SliderBackgroundAnchorMinY);
-            backgroundRect.anchorMax = new Vector2(1f, DebugPanelUiFactory.SliderBackgroundAnchorMaxY);
-            backgroundRect.offsetMin = Vector2.zero;
-            backgroundRect.offsetMax = Vector2.zero;
-
-            var fillArea = _uiFactory.CreateUiObject("Fill Area", gameObject.transform);
-            DebugPanelUiFactory.Stretch(fillArea.GetComponent<RectTransform>());
-            var fill = _uiFactory.CreateUiObject("Fill", fillArea.transform);
-            fill.AddComponent<Image>().color = DebugPanelUiFactory.SliderFillColor;
-            var fillRect = fill.GetComponent<RectTransform>();
-            DebugPanelUiFactory.Stretch(fillRect);
-
-            var handleArea = _uiFactory.CreateUiObject("Handle Slide Area", gameObject.transform);
-            DebugPanelUiFactory.Stretch(handleArea.GetComponent<RectTransform>());
-            var handle = _uiFactory.CreateUiObject("Handle", handleArea.transform);
-            handle.AddComponent<Image>().color = Color.white;
-            var handleRect = handle.GetComponent<RectTransform>();
-            handleRect.anchorMin = new Vector2(0f, 0f);
-            handleRect.anchorMax = new Vector2(0f, 1f);
-            handleRect.pivot = new Vector2(DebugPanelUiFactory.CenterPivot, DebugPanelUiFactory.CenterPivot);
-            handleRect.sizeDelta = new Vector2(DebugPanelUiFactory.SliderHandleWidth, 0f);
-
-            var slider = gameObject.AddComponent<Slider>();
-            slider.fillRect = fillRect;
-            slider.handleRect = handleRect;
-            slider.minValue = (float)range.Min;
-            slider.maxValue = (float)range.Max;
+            var slider = new Slider((float)range.Min, (float)range.Max) { name = "Slider" };
+            slider.AddToClassList("unitykits-debug-panel__slider");
+            slider.style.flexGrow = 1f;
+            slider.style.height = DebugPanelUiFactory.WidgetPreferredHeight;
+            slider.style.marginRight = DebugPanelUiFactory.ControlRowSpacing;
             slider.SetValueWithoutNotify((float)CurrentNumber(snapshot, range.Min));
-            slider.interactable = snapshot.IsInteractable;
+            slider.SetEnabled(snapshot.IsInteractable);
+            parent.Add(slider);
 
-            var valueLabel = _uiFactory.CreateText("Value", parent, DebugPanelUiFactory.BodyFontSize, FontStyles.Normal);
-            valueLabel.text = DebugPanelFormatter.FormatControlValue(snapshot.Value);
-            var valueLayout = valueLabel.gameObject.AddComponent<LayoutElement>();
-            valueLayout.preferredWidth = DebugPanelUiFactory.SliderValuePreferredWidth;
+            var valueLabel = _uiFactory.CreateLabel("Value", DebugPanelFormatter.FormatControlValue(snapshot.Value), DebugPanelUiFactory.BodyFontSize, FontStyle.Normal, TextAnchor.MiddleCenter);
+            valueLabel.style.width = DebugPanelUiFactory.SliderValuePreferredWidth;
+            parent.Add(valueLabel);
 
             // ドラッグ中に行を作り直すと操作が途切れるため、スライダーだけは再描画せず値ラベルだけを追従させる
-            slider.onValueChanged.AddListener(value =>
+            slider.RegisterValueChangedCallback(evt =>
             {
-                _applyResult(_model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement((double)value)), false);
-                valueLabel.text = value.ToString(CultureInfo.InvariantCulture);
+                _applyResult(_model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement((double)evt.newValue)), false);
+                valueLabel.text = evt.newValue.ToString(CultureInfo.InvariantCulture);
             });
         }
 
-        private void BuildSelect(Transform parent, DebugControlSnapshot snapshot, IReadOnlyList<string> options)
+        private void BuildSelect(VisualElement parent, DebugControlSnapshot snapshot, IReadOnlyList<string> options)
         {
             var current = DebugPanelFormatter.FormatControlValue(snapshot.Value);
-            var (button, _) = _uiFactory.CreateButton(parent, current, () =>
+            var button = _uiFactory.CreateButton(current, () =>
             {
                 var index = -1;
                 for (var i = 0; i < options.Count; i++)
@@ -177,25 +132,30 @@ namespace UnityKits.Debug.UI
                 var next = options[(index + 1) % options.Count];
                 _applyResult(_model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement(next)), true);
             });
-            button.interactable = snapshot.IsInteractable;
+            button.SetEnabled(snapshot.IsInteractable);
+            parent.Add(button);
         }
 
-        private void BuildInput(Transform parent, DebugControlSnapshot snapshot)
+        private void BuildInput(VisualElement parent, DebugControlSnapshot snapshot)
         {
-            var input = CreateInputField(parent, DebugPanelFormatter.FormatControlValue(snapshot.Value), snapshot.IsInteractable);
-            input.onEndEdit.AddListener(value => _applyResult(_model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement(value)), true));
+            var input = _uiFactory.CreateTextField(DebugPanelFormatter.FormatControlValue(snapshot.Value), snapshot.IsInteractable);
+            input.RegisterValueChangedCallback(evt => _applyResult(_model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement(evt.newValue)), true));
+            parent.Add(input);
         }
 
-        private void BuildCustom(Transform parent, DebugControlSnapshot snapshot)
+        private void BuildCustom(VisualElement parent, DebugControlSnapshot snapshot)
         {
             if (snapshot.CanSetValue)
             {
-                var input = CreateInputField(parent, DebugPanelFormatter.FormatRawJson(snapshot.Value), snapshot.IsInteractable);
-                input.onEndEdit.AddListener(text => ApplyCustomJson(snapshot.Id, text));
+                var input = _uiFactory.CreateTextField(DebugPanelFormatter.FormatRawJson(snapshot.Value), snapshot.IsInteractable);
+                input.style.marginRight = DebugPanelUiFactory.ControlRowSpacing;
+                input.RegisterValueChangedCallback(evt => ApplyCustomJson(snapshot.Id, evt.newValue));
+                parent.Add(input);
             }
             else if (snapshot.Value is not null)
             {
-                BuildValueDisplay(parent, snapshot);
+                var valueLabel = _uiFactory.CreateLabel("Value", DebugPanelFormatter.FormatControlValue(snapshot.Value), DebugPanelUiFactory.BodyFontSize, FontStyle.Normal, TextAnchor.MiddleRight);
+                parent.Add(valueLabel);
             }
 
             if (snapshot.CanInvoke)
@@ -219,41 +179,6 @@ namespace UnityKits.Debug.UI
             }
 
             _applyResult(_model.SetValue(id, parsed), true);
-        }
-
-        private TMP_InputField CreateInputField(Transform parent, string initialText, bool isInteractable)
-        {
-            var gameObject = _uiFactory.CreateUiObject("Input", parent);
-            var image = gameObject.AddComponent<Image>();
-            image.color = DebugPanelUiFactory.InputBackgroundColor;
-            var layout = gameObject.AddComponent<LayoutElement>();
-            layout.flexibleWidth = DebugPanelUiFactory.FlexibleWeight;
-            layout.preferredHeight = DebugPanelUiFactory.WidgetPreferredHeight;
-
-            var textArea = _uiFactory.CreateUiObject("Text Area", gameObject.transform);
-            textArea.AddComponent<RectMask2D>();
-            var textAreaRect = textArea.GetComponent<RectTransform>();
-            DebugPanelUiFactory.Stretch(textAreaRect);
-
-            var text = _uiFactory.CreateText("Text", textArea.transform, DebugPanelUiFactory.BodyFontSize, FontStyles.Normal);
-            text.alignment = TextAlignmentOptions.Left;
-            text.raycastTarget = true;
-            DebugPanelUiFactory.Stretch(text.rectTransform);
-
-            var input = gameObject.AddComponent<TMP_InputField>();
-            input.targetGraphic = image;
-            input.textViewport = textAreaRect;
-            input.textComponent = text;
-            input.text = initialText;
-            input.interactable = isInteractable;
-            return input;
-        }
-
-        private void BuildValueDisplay(Transform parent, DebugControlSnapshot snapshot)
-        {
-            var valueText = _uiFactory.CreateText("Value", parent, DebugPanelUiFactory.BodyFontSize, FontStyles.Normal);
-            valueText.text = DebugPanelFormatter.FormatControlValue(snapshot.Value);
-            valueText.alignment = TextAlignmentOptions.Right;
         }
 
         private static double CurrentNumber(DebugControlSnapshot snapshot, double fallback)

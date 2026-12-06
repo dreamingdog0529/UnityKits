@@ -1,40 +1,39 @@
 using System;
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace UnityKits.Debug.UI
 {
     internal sealed class DebugPanelSectionRenderer
     {
         private readonly DebugPanelUiFactory _uiFactory;
-        private readonly Transform _sectionList;
-        private readonly TextMeshProUGUI _sectionText;
+        private readonly VisualElement _sectionList;
+        private readonly Label _sectionText;
         private IReadOnlyList<DebugSectionSnapshot> _sections = Array.Empty<DebugSectionSnapshot>();
         private string? _selectedSectionName;
 
-        public DebugPanelSectionRenderer(DebugPanelUiFactory uiFactory, Transform sectionList, TextMeshProUGUI sectionText)
+        public DebugPanelSectionRenderer(DebugPanelUiFactory uiFactory, VisualElement sectionList, Label sectionText)
         {
             _uiFactory = uiFactory;
             _sectionList = sectionList;
             _sectionText = sectionText;
         }
 
-        public string DisplayedText => _sectionText != null ? _sectionText.text : string.Empty;
+        public string DisplayedText => _sectionText.text ?? string.Empty;
 
-        public Color DisplayedTextColor => _sectionText != null ? _sectionText.color : DebugPanelUiFactory.DefaultTextColor;
+        public Color DisplayedTextColor => _sectionText.style.color.value;
 
         public void Render(IReadOnlyList<DebugSectionSnapshot> sections)
         {
             _sections = sections;
-            DebugPanelUiFactory.ClearChildren(_sectionList);
+            _sectionList.Clear();
 
             for (var i = 0; i < sections.Count; i++)
             {
                 var section = sections[i];
                 var buttonColor = section.IsError ? DebugPanelUiFactory.ErrorButtonBackgroundColor : DebugPanelUiFactory.ButtonBackgroundColor;
-                _uiFactory.CreateButton(
-                    _sectionList,
+                var button = _uiFactory.CreateButton(
                     section.Name,
                     () =>
                     {
@@ -43,6 +42,9 @@ namespace UnityKits.Debug.UI
                     },
                     buttonColor
                 );
+                button.style.flexGrow = 0f;
+                button.style.marginBottom = 8f;
+                _sectionList.Add(button);
             }
 
             UpdateSelectedText();
@@ -54,14 +56,14 @@ namespace UnityKits.Debug.UI
             {
                 _selectedSectionName = null;
                 _sectionText.text = string.Empty;
-                _sectionText.color = DebugPanelUiFactory.DefaultTextColor;
+                _sectionText.style.color = DebugPanelUiFactory.DefaultTextColor;
                 return;
             }
 
             var selected = FindSelectedSection();
             _selectedSectionName = selected.Name;
             _sectionText.text = DebugPanelFormatter.FormatSection(selected);
-            _sectionText.color = selected.IsError ? DebugPanelUiFactory.ErrorTextColor : DebugPanelUiFactory.DefaultTextColor;
+            _sectionText.style.color = selected.IsError ? DebugPanelUiFactory.ErrorTextColor : DebugPanelUiFactory.DefaultTextColor;
         }
 
         private DebugSectionSnapshot FindSelectedSection()

@@ -2,9 +2,7 @@
   "name": "UnityKits.Debug.UI",
   "rootNamespace": "UnityKits.Debug.UI",
   "references": [
-    "UnityKits.Debug",
-    "Unity.TextMeshPro",
-    "UnityEngine.UI"
+    "UnityKits.Debug"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
