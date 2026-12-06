@@ -72,6 +72,10 @@ for f in "${all_paths[@]}"; do
       mark MasterSerializer/MasterSerializer.slnx
       mark Foundation/Foundation.slnx
       mark Time/Time.slnx
+      mark Audio/Audio.slnx
+      mark Lifecycle/Lifecycle.slnx
+      mark Pooling/Pooling.slnx
+      mark Debug/Debug.slnx
       ;;
     SignalRouter/Unity/*)
       # Unity adapter changes still trigger a SignalRouter solution build
@@ -79,6 +83,18 @@ for f in "${all_paths[@]}"; do
       ;;
     Time/Unity/*)
       mark Time/Time.slnx
+      ;;
+    Audio/Unity/*)
+      mark Audio/Audio.slnx
+      ;;
+    Lifecycle/Unity/*)
+      mark Lifecycle/Lifecycle.slnx
+      ;;
+    Pooling/Unity/*)
+      mark Pooling/Pooling.slnx
+      ;;
+    Debug/Unity/*)
+      mark Debug/Debug.slnx
       ;;
     SaveData/Unity/* | SaveData/Unity.Editor/*)
       mark SaveData/SaveData.slnx
@@ -92,6 +108,10 @@ for f in "${all_paths[@]}"; do
     MasterSerializer/*) mark MasterSerializer/MasterSerializer.slnx ;;
     Foundation/*) mark Foundation/Foundation.slnx ;;
     Time/*) mark Time/Time.slnx ;;
+    Audio/*) mark Audio/Audio.slnx ;;
+    Lifecycle/*) mark Lifecycle/Lifecycle.slnx ;;
+    Pooling/*) mark Pooling/Pooling.slnx ;;
+    Debug/*) mark Debug/Debug.slnx ;;
   esac
 done
 
@@ -118,6 +138,10 @@ lib_of() {
     MasterSerializer/*) echo "MasterSerializer/MasterSerializer.slnx" ;;
     Foundation/*) echo "Foundation/Foundation.slnx" ;;
     Time/*) echo "Time/Time.slnx" ;;
+    Audio/*) echo "Audio/Audio.slnx" ;;
+    Lifecycle/*) echo "Lifecycle/Lifecycle.slnx" ;;
+    Pooling/*) echo "Pooling/Pooling.slnx" ;;
+    Debug/*) echo "Debug/Debug.slnx" ;;
   esac
 }
 coverage_fail=""
