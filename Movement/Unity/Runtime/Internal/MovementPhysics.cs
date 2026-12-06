@@ -1,15 +1,13 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityPhysics = UnityEngine.Physics;
+using UnityKits.Movement.PhysXBridge;
 
 namespace UnityKits.Movement
 {
     internal sealed class MovementPhysics
     {
-        private const int SmallBufferSize = 8;
-        private const int LargeBufferSize = 16;
-        private const int OverlapBufferSize = 16;
+        private const int BufferSize = 16;
         private const int SurfacePruneThreshold = 64;
         private const int MaxDepenetrationIterations = 4;
         private const float InitialOverlapDistance = 0.0001f;
@@ -20,11 +18,11 @@ namespace UnityKits.Movement
         private const float MinHorizontalNormalSq = 0.0001f;
 
         private readonly CharacterMotor _motor;
-        private readonly Dictionary<Collider, MovementSurface> _surfaces = new Dictionary<Collider, MovementSurface>();
-        private readonly List<Collider> _staleKeys = new List<Collider>();
-        private readonly RaycastHit[] _rawSmall = new RaycastHit[SmallBufferSize];
-        private readonly RaycastHit[] _rawLarge = new RaycastHit[LargeBufferSize];
-        private readonly Collider[] _rawOverlaps = new Collider[OverlapBufferSize];
+        private readonly Dictionary<Collider, MovementSurface> _surfaces = new Dictionary<Collider, MovementSurface>(32);
+        private readonly List<Collider> _staleKeys = new List<Collider>(16);
+        private readonly MirroredHit[] _rawHits = new MirroredHit[BufferSize];
+        private readonly MirroredHit[] _rawOverlaps = new MirroredHit[BufferSize];
+        private readonly MirroredHit[] _rawRays = new MirroredHit[8];
 
         public MovementPhysics(CharacterMotor motor)
         {
@@ -45,51 +43,42 @@ namespace UnityKits.Movement
                 return false;
             }
 
-            var halfSegment = Mathf.Max(0f, capsuleHeight * 0.5f - radius);
-            var selfRotation = selfCapsule.transform.rotation;
             var current = position;
             var resolved = false;
+            var mask = filter.CollisionLayers.value;
 
             for (var iteration = 0; iteration < MaxDepenetrationIterations; iteration++)
             {
-                var top = current + Vector3.up * halfSegment;
-                var bottom = current - Vector3.up * halfSegment;
-                var overlapCount = UnityPhysics.OverlapCapsuleNonAlloc(top, bottom, radius, _rawOverlaps, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
-                if (overlapCount <= 0)
+                var count = PhysXMirrorQuery.OverlapCapsuleDistance(current, radius, capsuleHeight, mask, _rawOverlaps);
+                if (count <= 0)
                 {
                     break;
                 }
 
                 var deepestDirection = Vector3.zero;
                 var deepestDistance = 0f;
-                for (var i = 0; i < overlapCount; i++)
+                for (var i = 0; i < count; i++)
                 {
-                    var other = _rawOverlaps[i];
-                    if (IsIgnoredOrSelf(other))
+                    var hit = _rawOverlaps[i];
+                    if (IsIgnoredOrSelf(hit.Collider))
                     {
                         continue;
                     }
 
-                    if (!UnityPhysics.ComputePenetration(selfCapsule, current, selfRotation, other, other.transform.position, other.transform.rotation, out var separationDirection, out var separationDistance))
+                    if (hit.Distance > deepestDistance)
                     {
-                        continue;
-                    }
-
-                    if (separationDistance > deepestDistance)
-                    {
-                        deepestDistance = separationDistance;
-                        deepestDirection = separationDirection;
+                        deepestDistance = hit.Distance;
+                        deepestDirection = hit.Normal;
                     }
                 }
 
-                // キャスト形状は SkinWidth 分だけ小さいため、SkinWidth 以内の接触は正常な密着として押し戻さない（壁への継続接触が Enter/Exit に割れるのを防ぐ）
                 var excess = deepestDistance - MovementSolver.SkinWidth;
-                if (excess <= 0f)
+                if (excess <= 0f || deepestDirection.sqrMagnitude < 1e-6f)
                 {
                     break;
                 }
 
-                current += deepestDirection * (excess + PenetrationOffset);
+                current += deepestDirection.normalized * (excess + PenetrationOffset);
                 resolved = true;
             }
 
@@ -99,13 +88,13 @@ namespace UnityKits.Movement
 
         public int CastCapsule(Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
         {
-            var raw = RawFor(hits.Length);
-            var count = UnityPhysics.CapsuleCastNonAlloc(top, bottom, radius, direction, raw, distance, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
+            var mask = filter.CollisionLayers.value;
+            var count = PhysXMirrorQuery.CastCapsule(top, bottom, radius, direction, distance, mask, _rawHits);
 
             var hasInitialOverlap = false;
             for (var i = 0; i < count; i++)
             {
-                if (raw[i].distance <= InitialOverlapDistance && !IsIgnoredOrSelf(raw[i].collider))
+                if (_rawHits[i].Distance <= InitialOverlapDistance && !IsIgnoredOrSelf(_rawHits[i].Collider))
                 {
                     hasInitialOverlap = true;
                     break;
@@ -113,82 +102,85 @@ namespace UnityKits.Movement
             }
 
             var written = 0;
-
-            // 掃引で距離0の初期めり込みが発生した場合のみ、ComputePenetration から信頼できる分離方向を合成する
-            if (hasInitialOverlap && hits.Length > 0 && TryComputePenetrationHit(top, bottom, radius, filter, out var penetrationHit))
+            if (hasInitialOverlap && hits.Length > 0 && TryComputePenetrationHit((top + bottom) * 0.5f, radius, Vector3.Distance(top, bottom) + radius * 2f, mask, out var penetrationHit))
             {
                 hits[written++] = penetrationHit;
             }
 
-            return Convert(raw, count, hits, written, written > 0);
+            var skipInitial = written > 0;
+            for (var i = 0; i < count && written < hits.Length; i++)
+            {
+                var raw = _rawHits[i];
+                if (IsIgnoredOrSelf(raw.Collider))
+                {
+                    continue;
+                }
+
+                if (skipInitial && raw.Distance <= InitialOverlapDistance)
+                {
+                    continue;
+                }
+
+                hits[written++] = new MovementHit(raw.Point, raw.Normal, raw.Distance, ResolveSurface(raw.Collider));
+            }
+
+            return written;
         }
 
-        // 使うのは分離方向だけである。自己形状には実物のコライダーを使うため、計算はキャスト形状より一回り大きい形状での近似になる
-        private bool TryComputePenetrationHit(Vector3 top, Vector3 bottom, float radius, MovementQueryFilter filter, out MovementHit hit)
+        private bool TryComputePenetrationHit(Vector3 center, float radius, float height, int mask, out MovementHit hit)
         {
             hit = default;
-            var selfCapsule = _motor != null ? _motor.PresenceCapsule : null;
-            if (selfCapsule == null || !selfCapsule.enabled)
-            {
-                return false;
-            }
+            var fullRadius = _motor != null ? _motor.Settings.Radius : radius + MovementSolver.SkinWidth;
+            var fullHeight = _motor != null ? _motor.State.CurrentHeight : height;
+            var count = PhysXMirrorQuery.OverlapCapsuleDistance(center, fullRadius, fullHeight, mask, _rawOverlaps);
 
-            var overlapCount = UnityPhysics.OverlapCapsuleNonAlloc(top, bottom, radius, _rawOverlaps, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
-            var center = (top + bottom) * 0.5f;
-            var selfRotation = selfCapsule.transform.rotation;
-            Collider deepestCollider = null;
-            var deepestDirection = Vector3.zero;
-            var deepestDistance = 0f;
-            for (var i = 0; i < overlapCount; i++)
+            Collider deepestCol = null;
+            var deepestDist = 0f;
+            var deepestNormal = Vector3.zero;
+            var deepestPoint = center;
+
+            for (var i = 0; i < count; i++)
             {
-                var other = _rawOverlaps[i];
-                if (IsIgnoredOrSelf(other))
+                var d = _rawOverlaps[i];
+                if (IsIgnoredOrSelf(d.Collider))
                 {
                     continue;
                 }
 
-                if (!UnityPhysics.ComputePenetration(selfCapsule, center, selfRotation, other, other.transform.position, other.transform.rotation, out var separationDirection, out var separationDistance))
+                if (d.Distance > deepestDist)
                 {
-                    continue;
-                }
-
-                if (separationDistance > deepestDistance)
-                {
-                    deepestDistance = separationDistance;
-                    deepestCollider = other;
-                    deepestDirection = separationDirection;
+                    deepestDist = d.Distance;
+                    deepestCol = d.Collider;
+                    deepestNormal = d.Normal;
+                    deepestPoint = d.Point;
                 }
             }
 
-            if (deepestCollider == null)
+            if (deepestCol == null)
             {
                 return false;
             }
 
-            hit = new MovementHit(ClosestPointOn(deepestCollider, center), deepestDirection, 0f, ResolveSurface(deepestCollider));
+            hit = new MovementHit(deepestPoint, deepestNormal, 0f, ResolveSurface(deepestCol));
             return true;
-        }
-
-        private static Vector3 ClosestPointOn(Collider collider, Vector3 position)
-        {
-            switch (collider)
-            {
-                case BoxCollider _:
-                case SphereCollider _:
-                case CapsuleCollider _:
-                    return collider.ClosestPoint(position);
-                case MeshCollider mesh when mesh.convex:
-                    return collider.ClosestPoint(position);
-                default:
-                    return collider.bounds.ClosestPoint(position);
-            }
         }
 
         public int CastSphere(Vector3 center, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
         {
-            var raw = RawFor(hits.Length);
-            var count = UnityPhysics.SphereCastNonAlloc(center, radius, direction, raw, distance, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
-            return Convert(raw, count, hits, 0, false);
+            var count = PhysXMirrorQuery.CastSphere(center, radius, direction, distance, filter.CollisionLayers.value, _rawHits);
+            var written = 0;
+            for (var i = 0; i < count && written < hits.Length; i++)
+            {
+                var raw = _rawHits[i];
+                if (IsIgnoredOrSelf(raw.Collider))
+                {
+                    continue;
+                }
+
+                hits[written++] = new MovementHit(raw.Point, raw.Normal, raw.Distance, ResolveSurface(raw.Collider));
+            }
+
+            return written;
         }
 
         public Vector3 ResolveSurfaceNormal(MovementHit hit, MovementQueryFilter filter)
@@ -199,32 +191,32 @@ namespace UnityKits.Movement
                 return hit.Normal;
             }
 
-            // エッジ接触で球面法線が傾いた場合、ヒット点からわずかに内側へずらした下向きショートレイで実天面の法線を取得する
             var inward = -horizontal.normalized;
             var origin = new Vector3(hit.Point.x + inward.x * EdgeNormalInwardOffset, hit.Point.y + EdgeNormalRayLift, hit.Point.z + inward.z * EdgeNormalInwardOffset);
-            var count = UnityPhysics.RaycastNonAlloc(new Ray(origin, Vector3.down), _rawSmall, EdgeNormalRayDistance, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
+            var count = PhysXMirrorQuery.CastRay(origin, Vector3.down, EdgeNormalRayDistance, filter.CollisionLayers.value, _rawRays);
 
             var hitObject = hit.Surface != null ? hit.Surface.GameObject : null;
             var bestDistance = float.MaxValue;
             var bestNormal = hit.Normal;
             var found = false;
+
             for (var i = 0; i < count; i++)
             {
-                var candidate = _rawSmall[i];
-                if (IsIgnoredOrSelf(candidate.collider))
+                var candidate = _rawRays[i];
+                if (IsIgnoredOrSelf(candidate.Collider))
                 {
                     continue;
                 }
 
-                if (hitObject != null && candidate.collider.gameObject != hitObject)
+                if (hitObject != null && candidate.Collider.gameObject != hitObject)
                 {
                     continue;
                 }
 
-                if (candidate.distance < bestDistance && candidate.normal.y > bestNormal.y)
+                if (candidate.Distance < bestDistance && candidate.Normal.y > bestNormal.y)
                 {
-                    bestDistance = candidate.distance;
-                    bestNormal = candidate.normal;
+                    bestDistance = candidate.Distance;
+                    bestNormal = candidate.Normal;
                     found = true;
                 }
             }
@@ -234,24 +226,37 @@ namespace UnityKits.Movement
 
         public int CastRay(Vector3 origin, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
         {
-            var raw = RawFor(hits.Length);
-            var count = UnityPhysics.RaycastNonAlloc(new Ray(origin, direction), raw, distance, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
-            return Convert(raw, count, hits, 0, false);
-        }
-
-        public int OverlapCapsule(Vector3 top, Vector3 bottom, float radius, MovementQueryFilter filter, Span<MovementSurface> surfaces)
-        {
-            var count = UnityPhysics.OverlapCapsuleNonAlloc(top, bottom, radius, _rawOverlaps, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
+            var count = PhysXMirrorQuery.CastRay(origin, direction, distance, filter.CollisionLayers.value, _rawHits);
             var written = 0;
-            for (var i = 0; i < count && written < surfaces.Length; i++)
+            for (var i = 0; i < count && written < hits.Length; i++)
             {
-                var collider = _rawOverlaps[i];
-                if (IsIgnoredOrSelf(collider))
+                var raw = _rawHits[i];
+                if (IsIgnoredOrSelf(raw.Collider))
                 {
                     continue;
                 }
 
-                surfaces[written++] = ResolveSurface(collider);
+                hits[written++] = new MovementHit(raw.Point, raw.Normal, raw.Distance, ResolveSurface(raw.Collider));
+            }
+
+            return written;
+        }
+
+        public int OverlapCapsule(Vector3 top, Vector3 bottom, float radius, MovementQueryFilter filter, Span<MovementSurface> surfaces)
+        {
+            var center = (top + bottom) * 0.5f;
+            var height = Vector3.Distance(top, bottom) + radius * 2f;
+            var count = PhysXMirrorQuery.OverlapCapsuleDistance(center, radius, height, filter.CollisionLayers.value, _rawOverlaps);
+            var written = 0;
+            for (var i = 0; i < count && written < surfaces.Length; i++)
+            {
+                var col = _rawOverlaps[i].Collider;
+                if (IsIgnoredOrSelf(col))
+                {
+                    continue;
+                }
+
+                surfaces[written++] = ResolveSurface(col);
             }
 
             return written;
@@ -289,34 +294,6 @@ namespace UnityKits.Movement
 
             var otherMotor = ResolveSurface(collider).Motor;
             return otherMotor != null && otherMotor.IsIgnoringCollision(_motor.gameObject);
-        }
-
-        private RaycastHit[] RawFor(int destinationLength)
-        {
-            return destinationLength <= SmallBufferSize ? _rawSmall : _rawLarge;
-        }
-
-        private int Convert(RaycastHit[] raw, int count, Span<MovementHit> hits, int offset, bool skipInitialOverlap)
-        {
-            var written = offset;
-            for (var i = 0; i < count && written < hits.Length; i++)
-            {
-                var hit = raw[i];
-                if (IsIgnoredOrSelf(hit.collider))
-                {
-                    continue;
-                }
-
-                // めり込みの合成ヒットがある場合、掃引側の距離0ヒットは法線が信用できないため捨てる
-                if (skipInitialOverlap && hit.distance <= InitialOverlapDistance)
-                {
-                    continue;
-                }
-
-                hits[written++] = new MovementHit(hit.point, hit.normal, hit.distance, ResolveSurface(hit.collider));
-            }
-
-            return written;
         }
 
         private MovementSurface ResolveSurface(Collider collider)
