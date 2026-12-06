@@ -1,0 +1,3 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:Button name="SectionButton" text="" class="unitykits-debug-panel__button unitykits-debug-panel__section-item" />
+</ui:UXML>

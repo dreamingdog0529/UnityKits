@@ -141,6 +141,30 @@ namespace UnityKits.Debug.UI.Tests
             Assert.That(custom.Value, Is.EqualTo(42));
         }
 
+        [Test]
+        public void BuildInto_AttachesBundledStyleSheet_AndHighlightsSelectedSection()
+        {
+            var registry = new DebugControlRegistry();
+            using var model = new DebugPanelModel(new IDebugSection[] { new StubSection("alpha", new SampleState { Message = "A" }), new StubSection("beta", new SampleState { Message = "B" }) }, registry);
+
+            using var tree = DebugPanelVisualTree.BuildInto(_root!, model, static () => { });
+            tree.SetVisible(true);
+
+            Assert.That(_root!.styleSheets.count, Is.GreaterThanOrEqualTo(1));
+
+            var alphaButton = _root.Q<Button>("Button_alpha");
+            var betaButton = _root.Q<Button>("Button_beta");
+            Assert.That(alphaButton, Is.Not.Null);
+            Assert.That(betaButton, Is.Not.Null);
+            Assert.That(alphaButton!.ClassListContains("unitykits-debug-panel__section-item--selected"), Is.True);
+            Assert.That(betaButton!.ClassListContains("unitykits-debug-panel__section-item--selected"), Is.False);
+
+            SendSubmit(betaButton);
+            Assert.That(alphaButton.ClassListContains("unitykits-debug-panel__section-item--selected"), Is.False);
+            Assert.That(betaButton.ClassListContains("unitykits-debug-panel__section-item--selected"), Is.True);
+            Assert.That(tree.DisplayedSectionText, Does.Contain("B"));
+        }
+
         private static void SendSubmit(Button button)
         {
             using var evt = NavigationSubmitEvent.GetPooled();

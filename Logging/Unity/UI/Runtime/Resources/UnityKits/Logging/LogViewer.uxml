@@ -1,0 +1,24 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:VisualElement name="Panel" class="unitykits-log-viewer">
+        <ui:VisualElement name="Sheet" class="unitykits-log-viewer__sheet">
+            <ui:VisualElement name="Header" class="unitykits-log-viewer__header">
+                <ui:VisualElement name="HeaderTitleGroup" class="unitykits-log-viewer__header-title-group">
+                    <ui:VisualElement name="AccentBar" class="unitykits-log-viewer__accent-bar" />
+                    <ui:Label name="Title" text="ログビューア" class="unitykits-log-viewer__title" />
+                </ui:VisualElement>
+                <ui:VisualElement name="HeaderActions" class="unitykits-log-viewer__header-actions">
+                    <ui:Button name="Button_レベル" text="レベル" class="unitykits-log-viewer__button unitykits-log-viewer__filter-button" />
+                    <ui:Button name="Button_カテゴリ" text="カテゴリ" class="unitykits-log-viewer__button unitykits-log-viewer__filter-button" />
+                    <ui:Button name="Button_クリア" text="クリア" class="unitykits-log-viewer__button" />
+                    <ui:Button name="Button_閉じる" text="閉じる" class="unitykits-log-viewer__button unitykits-log-viewer__close-button" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="ListCard" class="unitykits-log-viewer__list-card">
+                <ui:ScrollView name="Scroll" mode="Vertical" class="unitykits-log-viewer__scroll">
+                    <ui:VisualElement name="Body" class="unitykits-log-viewer__body" />
+                </ui:ScrollView>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

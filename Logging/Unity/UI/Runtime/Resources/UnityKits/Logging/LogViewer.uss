@@ -1,0 +1,423 @@
+/* UnityKits Log Viewer — パッケージ同梱スタイル（テーマなし PanelSettings で自己完結） */
+
+.unitykits-log-viewer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    padding: 24px 28px;
+    background-color: rgba(8, 10, 15, 0.72);
+    align-items: center;
+    justify-content: center;
+}
+
+.unitykits-log-viewer__sheet {
+    width: 100%;
+    max-width: 1520px;
+    height: 100%;
+    flex-direction: column;
+    background-color: rgba(22, 26, 35, 0.98);
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+/* ---- Header ---- */
+
+.unitykits-log-viewer__header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 14px 20px;
+    background-color: rgb(28, 33, 44);
+    border-top-left-radius: 13px;
+    border-top-right-radius: 13px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+}
+
+.unitykits-log-viewer__header-title-group {
+    flex-direction: row;
+    align-items: center;
+    margin-right: 16px;
+    flex-shrink: 0;
+}
+
+.unitykits-log-viewer__accent-bar {
+    width: 4px;
+    height: 24px;
+    border-radius: 2px;
+    background-color: rgb(52, 120, 246);
+    margin-right: 12px;
+    flex-shrink: 0;
+}
+
+.unitykits-log-viewer__title {
+    font-size: 24px;
+    -unity-font-style: bold;
+    color: rgb(244, 247, 252);
+    -unity-text-align: middle-left;
+    white-space: nowrap;
+}
+
+.unitykits-log-viewer__header-actions {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    flex-grow: 1;
+    justify-content: flex-end;
+}
+
+.unitykits-log-viewer__button {
+    height: 38px;
+    padding: 0 16px;
+    margin-left: 8px;
+    margin-top: 3px;
+    margin-bottom: 3px;
+    font-size: 17px;
+    -unity-font-style: bold;
+    color: rgb(242, 245, 250);
+    background-color: rgb(46, 54, 70);
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.09);
+    -unity-text-align: middle-center;
+}
+
+.unitykits-log-viewer__button:hover {
+    background-color: rgb(58, 69, 90);
+    border-color: rgba(255, 255, 255, 0.18);
+}
+
+.unitykits-log-viewer__button:active {
+    background-color: rgb(40, 48, 64);
+}
+
+.unitykits-log-viewer__filter-button {
+    background-color: rgba(52, 120, 246, 0.22);
+    border-color: rgba(52, 120, 246, 0.4);
+    color: rgb(218, 232, 255);
+}
+
+.unitykits-log-viewer__filter-button:hover {
+    background-color: rgba(52, 120, 246, 0.34);
+}
+
+.unitykits-log-viewer__close-button {
+    background-color: rgb(58, 65, 80);
+}
+
+.unitykits-log-viewer__close-button:hover {
+    background-color: rgb(185, 58, 68);
+    border-color: rgba(255, 160, 168, 0.35);
+}
+
+/* ---- List Card & Scroll ---- */
+
+.unitykits-log-viewer__list-card {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    margin: 14px 20px 18px 20px;
+    background-color: rgb(18, 21, 29);
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.07);
+}
+
+.unitykits-log-viewer__scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    padding: 10px 12px;
+}
+
+.unitykits-log-viewer__scroll .unity-scroll-view__content-and-vertical-scroll-container {
+    flex-direction: row;
+    flex-grow: 1;
+}
+
+.unitykits-log-viewer__scroll .unity-scroll-view__content-viewport {
+    flex-grow: 1;
+    overflow: hidden;
+}
+
+.unitykits-log-viewer__scroll .unity-scroll-view__content-container {
+    flex-direction: column;
+}
+
+.unitykits-log-viewer__scroll .unity-scroller--horizontal {
+    display: none;
+}
+
+.unitykits-log-viewer__scroll .unity-scroller--vertical {
+    width: 8px;
+    margin-left: 6px;
+    flex-direction: column;
+}
+
+.unitykits-log-viewer__scroll .unity-scroller__low-button,
+.unitykits-log-viewer__scroll .unity-scroller__high-button {
+    display: none;
+}
+
+.unitykits-log-viewer__scroll .unity-scroller__slider {
+    flex-grow: 1;
+    margin: 0;
+    padding: 0;
+}
+
+.unitykits-log-viewer__scroll .unity-scroller__slider .unity-base-slider__tracker {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-radius: 4px;
+    border-width: 0;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
+.unitykits-log-viewer__scroll .unity-scroller__slider .unity-base-slider__dragger {
+    background-color: rgba(160, 174, 198, 0.35);
+    border-radius: 4px;
+    border-width: 0;
+    left: 0;
+    right: 0;
+    width: 8px;
+}
+
+.unitykits-log-viewer__scroll .unity-scroller__slider .unity-base-slider__dragger:hover {
+    background-color: rgba(160, 174, 198, 0.55);
+}
+
+.unitykits-log-viewer__body {
+    flex-direction: column;
+    flex-grow: 1;
+}
+
+/* ---- Log Rows ---- */
+
+.unitykits-log-viewer__row {
+    flex-direction: column;
+    padding: 8px 12px;
+    margin-bottom: 5px;
+    border-radius: 7px;
+    background-color: rgb(28, 33, 44);
+    border-left-width: 3px;
+    border-left-color: rgb(88, 102, 126);
+    flex-shrink: 0;
+}
+
+.unitykits-log-viewer__row-main {
+    flex-direction: row;
+    align-items: flex-start;
+}
+
+.unitykits-log-viewer__timestamp {
+    font-size: 16px;
+    color: rgb(138, 150, 172);
+    width: 90px;
+    flex-shrink: 0;
+    margin-right: 8px;
+    -unity-text-align: upper-left;
+    white-space: nowrap;
+}
+
+.unitykits-log-viewer__level {
+    font-size: 15px;
+    -unity-font-style: bold;
+    width: 78px;
+    flex-shrink: 0;
+    margin-right: 10px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background-color: rgba(148, 163, 184, 0.16);
+    color: rgb(206, 216, 232);
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+.unitykits-log-viewer__category {
+    font-size: 16px;
+    -unity-font-style: bold;
+    color: rgb(156, 182, 224);
+    width: 148px;
+    flex-shrink: 0;
+    margin-right: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    -unity-text-align: upper-left;
+}
+
+.unitykits-log-viewer__message {
+    font-size: 17px;
+    color: rgb(236, 240, 247);
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    white-space: normal;
+    -unity-text-align: upper-left;
+}
+
+.unitykits-log-viewer__exception {
+    font-size: 15px;
+    color: rgb(255, 186, 182);
+    background-color: rgba(140, 28, 34, 0.34);
+    border-radius: 5px;
+    padding: 6px 10px;
+    margin-top: 6px;
+    margin-left: 10px;
+    white-space: normal;
+    -unity-text-align: upper-left;
+}
+
+.unitykits-log-viewer__hidden {
+    display: none;
+}
+
+/* ---- Severity Variants ---- */
+
+.unitykits-log-viewer__row--trace {
+    background-color: rgba(28, 33, 44, 0.65);
+    border-left-color: rgb(92, 102, 120);
+}
+
+.unitykits-log-viewer__row--trace .unitykits-log-viewer__level {
+    background-color: rgba(120, 132, 152, 0.18);
+    color: rgb(154, 166, 184);
+}
+
+.unitykits-log-viewer__row--trace .unitykits-log-viewer__message {
+    color: rgb(168, 178, 194);
+}
+
+.unitykits-log-viewer__row--debug {
+    background-color: rgba(30, 36, 48, 0.8);
+    border-left-color: rgb(104, 132, 174);
+}
+
+.unitykits-log-viewer__row--debug .unitykits-log-viewer__level {
+    background-color: rgba(104, 146, 214, 0.2);
+    color: rgb(162, 194, 244);
+}
+
+.unitykits-log-viewer__row--debug .unitykits-log-viewer__message {
+    color: rgb(206, 216, 232);
+}
+
+.unitykits-log-viewer__row--info {
+    border-left-color: rgb(52, 120, 246);
+}
+
+.unitykits-log-viewer__row--info .unitykits-log-viewer__level {
+    background-color: rgba(52, 120, 246, 0.22);
+    color: rgb(154, 198, 255);
+}
+
+/* 警告（黄色系） */
+.unitykits-log-viewer__row--warning {
+    background-color: rgba(168, 122, 20, 0.22);
+    border-left-color: rgb(245, 192, 66);
+}
+
+.unitykits-log-viewer__row--warning .unitykits-log-viewer__level {
+    background-color: rgba(245, 192, 66, 0.28);
+    color: rgb(255, 224, 122);
+}
+
+.unitykits-log-viewer__row--warning .unitykits-log-viewer__category {
+    color: rgb(248, 212, 128);
+}
+
+.unitykits-log-viewer__row--warning .unitykits-log-viewer__message {
+    color: rgb(255, 242, 204);
+}
+
+/* エラー・例外含む（赤系） */
+.unitykits-log-viewer__row--error {
+    background-color: rgba(182, 44, 52, 0.26);
+    border-left-color: rgb(244, 88, 96);
+}
+
+.unitykits-log-viewer__row--error .unitykits-log-viewer__level {
+    background-color: rgba(244, 88, 96, 0.3);
+    color: rgb(255, 176, 180);
+}
+
+.unitykits-log-viewer__row--error .unitykits-log-viewer__category {
+    color: rgb(255, 168, 174);
+}
+
+.unitykits-log-viewer__row--error .unitykits-log-viewer__message {
+    color: rgb(255, 224, 226);
+}
+
+/* 致命的（赤系・強強調） */
+.unitykits-log-viewer__row--critical {
+    background-color: rgba(200, 36, 48, 0.36);
+    border-left-color: rgb(255, 72, 86);
+}
+
+.unitykits-log-viewer__row--critical .unitykits-log-viewer__level {
+    background-color: rgb(216, 46, 58);
+    color: rgb(255, 255, 255);
+}
+
+/* ---- Compact (縦画面向けレスポンシブ) ---- */
+
+.unitykits-log-viewer--compact {
+    padding: 16px 14px;
+}
+
+.unitykits-log-viewer--compact .unitykits-log-viewer__header {
+    padding: 12px 14px;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.unitykits-log-viewer--compact .unitykits-log-viewer__header-title-group {
+    margin-right: 0;
+    margin-bottom: 10px;
+}
+
+.unitykits-log-viewer--compact .unitykits-log-viewer__title {
+    font-size: 21px;
+}
+
+.unitykits-log-viewer--compact .unitykits-log-viewer__header-actions {
+    justify-content: flex-start;
+}
+
+.unitykits-log-viewer--compact .unitykits-log-viewer__button {
+    margin-left: 0;
+    margin-right: 8px;
+    height: 36px;
+    padding: 0 12px;
+    font-size: 16px;
+}
+
+.unitykits-log-viewer--compact .unitykits-log-viewer__list-card {
+    margin: 12px 14px 14px 14px;
+}
+
+.unitykits-log-viewer--compact .unitykits-log-viewer__row-main {
+    flex-wrap: wrap;
+}
+
+.unitykits-log-viewer--compact .unitykits-log-viewer__category {
+    width: auto;
+    max-width: 100%;
+    margin-right: 10px;
+}
+
+.unitykits-log-viewer--compact .unitykits-log-viewer__message {
+    width: 100%;
+    min-width: 100%;
+    flex-basis: 100%;
+    flex-shrink: 0;
+    margin-top: 5px;
+}

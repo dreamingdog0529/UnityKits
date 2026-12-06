@@ -4,6 +4,7 @@ using UnityEngine.UIElements;
 
 namespace UnityKits.Debug.UI
 {
+    [RequireComponent(typeof(UIDocument))]
     public sealed class DebugPanelView : MonoBehaviour
     {
         // ログビューアより手前に置き、両方を開いても操作側が触れるようにする

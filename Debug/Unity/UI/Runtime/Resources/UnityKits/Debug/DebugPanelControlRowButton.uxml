@@ -1,0 +1,8 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:VisualElement name="ControlRow" class="unitykits-debug-panel__control-row">
+        <ui:Label name="Name" text="" class="unitykits-debug-panel__label unitykits-debug-panel__control-name" picking-mode="Ignore" />
+        <ui:VisualElement name="ControlWidget" class="unitykits-debug-panel__control-widget">
+            <ui:Button name="Button_実行" text="実行" class="unitykits-debug-panel__button unitykits-debug-panel__action-button" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

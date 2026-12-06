@@ -10,36 +10,20 @@ namespace UnityKits.Debug.UI
         internal const int ReferenceResolutionHeight = 1080;
         internal const float MatchWidthOrHeight = 0.5f;
 
-        internal const float PanelPaddingHorizontal = 20f;
-        internal const float PanelPaddingVertical = 16f;
-        internal const float PanelSpacing = 12f;
+        private const string ResourceRoot = "UnityKits/Debug/";
+        private const string StyleSheetPath = ResourceRoot + "DebugPanel";
+        private const string PanelTemplatePath = ResourceRoot + "DebugPanel";
+        private const string SectionItemTemplatePath = ResourceRoot + "DebugPanelSectionItem";
+        private const string ButtonRowTemplatePath = ResourceRoot + "DebugPanelControlRowButton";
+        private const string ToggleRowTemplatePath = ResourceRoot + "DebugPanelControlRowToggle";
+        private const string SliderRowTemplatePath = ResourceRoot + "DebugPanelControlRowSlider";
+        private const string SelectRowTemplatePath = ResourceRoot + "DebugPanelControlRowSelect";
+        private const string InputRowTemplatePath = ResourceRoot + "DebugPanelControlRowInput";
+        private const string CustomRowTemplatePath = ResourceRoot + "DebugPanelControlRowCustom";
 
-        internal const float HeaderFontSize = 26f;
-        internal const float ButtonFontSize = 22f;
-        internal const float BodyFontSize = 20f;
+        internal static Color DefaultTextColor { get; } = new(224f / 255f, 232f / 255f, 244f / 255f, 1f);
 
-        internal const float SectionListPreferredWidth = 360f;
-        internal const float StatusPreferredHeight = 32f;
-        internal const float ControlRowPreferredHeight = 52f;
-        internal const float ControlRowSpacing = 10f;
-        internal const float WidgetPreferredHeight = 44f;
-        internal const float TogglePreferredWidth = 52f;
-        internal const float SliderValuePreferredWidth = 110f;
-        internal const float ScrollContentPadding = 8f;
-
-        internal static Color PanelBackgroundColor { get; } = new(0.08f, 0.08f, 0.1f, 0.97f);
-
-        internal static Color ButtonBackgroundColor { get; } = new(0.22f, 0.22f, 0.26f, 1f);
-
-        internal static Color ErrorButtonBackgroundColor { get; } = new(0.45f, 0.18f, 0.18f, 1f);
-
-        internal static Color InputBackgroundColor { get; } = new(0.15f, 0.15f, 0.18f, 1f);
-
-        internal static Color ViewportBackgroundColor { get; } = new(0f, 0f, 0f, 0.35f);
-
-        internal static Color DefaultTextColor { get; } = Color.white;
-
-        internal static Color ErrorTextColor { get; } = new(1f, 0.55f, 0.45f, 1f);
+        internal static Color ErrorTextColor { get; } = new(255f / 255f, 140f / 255f, 115f / 255f, 1f);
 
         private readonly FontDefinition? _fontDefinition;
 
@@ -48,66 +32,52 @@ namespace UnityKits.Debug.UI
             _fontDefinition = fontDefinition;
         }
 
-        public void ApplyRootFont(VisualElement element)
+        public StyleSheet DefaultStyleSheet { get; } = LoadRequired<StyleSheet>(StyleSheetPath);
+
+        public VisualTreeAsset PanelTemplate { get; } = LoadRequired<VisualTreeAsset>(PanelTemplatePath);
+
+        public VisualTreeAsset SectionItemTemplate { get; } = LoadRequired<VisualTreeAsset>(SectionItemTemplatePath);
+
+        public VisualTreeAsset ButtonRowTemplate { get; } = LoadRequired<VisualTreeAsset>(ButtonRowTemplatePath);
+
+        public VisualTreeAsset ToggleRowTemplate { get; } = LoadRequired<VisualTreeAsset>(ToggleRowTemplatePath);
+
+        public VisualTreeAsset SliderRowTemplate { get; } = LoadRequired<VisualTreeAsset>(SliderRowTemplatePath);
+
+        public VisualTreeAsset SelectRowTemplate { get; } = LoadRequired<VisualTreeAsset>(SelectRowTemplatePath);
+
+        public VisualTreeAsset InputRowTemplate { get; } = LoadRequired<VisualTreeAsset>(InputRowTemplatePath);
+
+        public VisualTreeAsset CustomRowTemplate { get; } = LoadRequired<VisualTreeAsset>(CustomRowTemplatePath);
+
+        public void ApplyRootStyle(VisualElement container)
         {
+            if (!container.styleSheets.Contains(DefaultStyleSheet))
+                container.styleSheets.Insert(0, DefaultStyleSheet);
+
             if (_fontDefinition is { } font)
-                element.style.unityFontDefinition = font;
+                container.style.unityFontDefinition = font;
         }
 
-        public Label CreateLabel(string name, string text, float fontSize, FontStyle fontStyle, TextAnchor alignment)
+        public static VisualElement CloneInto(VisualTreeAsset template, VisualElement parent)
         {
-            var label = new Label(text) { name = name };
-            label.AddToClassList("unitykits-debug-panel__label");
-            label.style.fontSize = fontSize;
-            label.style.unityFontStyleAndWeight = fontStyle;
-            label.style.color = DefaultTextColor;
-            label.style.unityTextAlign = alignment;
-            label.style.whiteSpace = WhiteSpace.Normal;
-            label.pickingMode = PickingMode.Ignore;
-            return label;
+            var container = template.Instantiate();
+            if (container.childCount == 0)
+                throw new InvalidOperationException($"UXML template '{template.name}' did not produce any root element.");
+
+            var root = container[0];
+            parent.Add(root);
+            return root;
         }
 
-        public Button CreateButton(string text, Action onClick, Color? backgroundColor = null, string? name = null)
+        private static T LoadRequired<T>(string resourcePath)
+            where T : UnityEngine.Object
         {
-            var button = new Button(onClick) { name = name ?? "Button_" + text, text = text };
-            button.AddToClassList("unitykits-debug-panel__button");
-            button.style.height = WidgetPreferredHeight;
-            button.style.flexGrow = 1f;
-            button.style.fontSize = ButtonFontSize;
-            button.style.color = DefaultTextColor;
-            button.style.backgroundColor = backgroundColor ?? ButtonBackgroundColor;
-            button.style.borderTopWidth = 0f;
-            button.style.borderBottomWidth = 0f;
-            button.style.borderLeftWidth = 0f;
-            button.style.borderRightWidth = 0f;
-            button.style.unityTextAlign = TextAnchor.MiddleCenter;
-            return button;
-        }
+            var asset = Resources.Load<T>(resourcePath);
+            if (asset == null)
+                throw new InvalidOperationException($"Required Debug.UI asset could not be loaded from Resources: '{resourcePath}' ({typeof(T).Name}).");
 
-        public ScrollView CreateScrollView(string name)
-        {
-            var scrollView = new ScrollView(ScrollViewMode.Vertical) { name = name };
-            scrollView.AddToClassList("unitykits-debug-panel__scroll");
-            scrollView.style.backgroundColor = ViewportBackgroundColor;
-            scrollView.style.paddingLeft = ScrollContentPadding;
-            scrollView.style.paddingRight = ScrollContentPadding;
-            scrollView.style.paddingTop = ScrollContentPadding;
-            scrollView.style.paddingBottom = ScrollContentPadding;
-            return scrollView;
-        }
-
-        public TextField CreateTextField(string initialText, bool isInteractable)
-        {
-            var field = new TextField { name = "Input", isDelayed = true };
-            field.AddToClassList("unitykits-debug-panel__input");
-            field.SetValueWithoutNotify(initialText);
-            field.SetEnabled(isInteractable);
-            field.style.flexGrow = 1f;
-            field.style.height = WidgetPreferredHeight;
-            field.style.fontSize = BodyFontSize;
-            field.style.color = DefaultTextColor;
-            field.style.backgroundColor = InputBackgroundColor;
-            return field;
+            return asset;
         }
     }
 }

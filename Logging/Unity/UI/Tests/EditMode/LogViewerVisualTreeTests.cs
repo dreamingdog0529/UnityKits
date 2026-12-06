@@ -143,6 +143,50 @@ namespace UnityKits.Logging.UI.Tests
             Assert.That(closed, Is.True);
         }
 
+        [Test]
+        public void BuildInto_FormatsLevelTagsToFixedFourCharacterBrackets_AndAssignsSeverityClasses()
+        {
+            using var buffer = new LogBuffer();
+            using var filter = new LogLevelFilter(LogLevel.Trace);
+            using var model = new LogViewerModel(buffer, filter);
+
+            var now = DateTimeOffset.Now;
+            buffer.Add(new LogEntry(now, LogLevel.Trace, "App.Core", "trace msg"));
+            buffer.Add(new LogEntry(now, LogLevel.Debug, "App.Core", "debug msg"));
+            buffer.Add(new LogEntry(now, LogLevel.Information, "App.Core", "info msg"));
+            buffer.Add(new LogEntry(now, LogLevel.Warning, "App.Core", "warn msg"));
+            buffer.Add(new LogEntry(now, LogLevel.Error, "App.Core", "error msg"));
+            buffer.Add(new LogEntry(now, LogLevel.Critical, "App.Core", "critical msg"));
+            buffer.Add(new LogEntry(now, LogLevel.Information, "App.Core", "info with exception", new InvalidOperationException("ex")));
+
+            var root = _root!;
+            using var tree = LogViewerVisualTree.BuildInto(root, model, static () => { });
+            tree.SetVisible(true);
+
+            var body = root.Q<VisualElement>(LogViewerVisualTree.BodyContainerName);
+            Assert.That(body, Is.Not.Null);
+            Assert.That(body!.childCount, Is.EqualTo(7));
+
+            var expectedTags = new[] { "[TRCE]", "[DBUG]", "[INFO]", "[WARN]", "[FAIL]", "[CRIT]", "[INFO]" };
+            for (var i = 0; i < expectedTags.Length; i++)
+            {
+                var levelLabel = body[i].Q<Label>("Level");
+                Assert.That(levelLabel, Is.Not.Null);
+                Assert.That(levelLabel!.text, Is.EqualTo(expectedTags[i]));
+                Assert.That(levelLabel.text.Length, Is.EqualTo(6));
+            }
+
+            Assert.That(body[0].ClassListContains(LogViewerVisualTree.TraceRowClassName), Is.True);
+            Assert.That(body[1].ClassListContains(LogViewerVisualTree.DebugRowClassName), Is.True);
+            Assert.That(body[2].ClassListContains(LogViewerVisualTree.InfoRowClassName), Is.True);
+            Assert.That(body[3].ClassListContains(LogViewerVisualTree.WarningRowClassName), Is.True);
+            Assert.That(body[4].ClassListContains(LogViewerVisualTree.ErrorRowClassName), Is.True);
+            Assert.That(body[5].ClassListContains(LogViewerVisualTree.ErrorRowClassName), Is.True);
+            Assert.That(body[5].ClassListContains(LogViewerVisualTree.CriticalRowClassName), Is.True);
+            Assert.That(body[6].ClassListContains(LogViewerVisualTree.ErrorRowClassName), Is.True);
+            Assert.That(body[6].Q<Label>("Exception")?.text, Does.Contain("InvalidOperationException"));
+        }
+
         private static void SendSubmit(Button button)
         {
             using var evt = NavigationSubmitEvent.GetPooled();

@@ -1,0 +1,39 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:VisualElement name="Panel" class="unitykits-debug-panel">
+        <ui:VisualElement name="Sheet" class="unitykits-debug-panel__sheet">
+            <ui:VisualElement name="Header" class="unitykits-debug-panel__header">
+                <ui:VisualElement name="HeaderTitleGroup" class="unitykits-debug-panel__header-title-group">
+                    <ui:VisualElement name="AccentBar" class="unitykits-debug-panel__accent-bar" />
+                    <ui:Label name="Title" text="デバッグパネル" class="unitykits-debug-panel__title" />
+                </ui:VisualElement>
+                <ui:VisualElement name="HeaderActions" class="unitykits-debug-panel__header-actions">
+                    <ui:Button name="Button_更新" text="更新" class="unitykits-debug-panel__button unitykits-debug-panel__header-button" />
+                    <ui:Button name="Button_閉じる" text="閉じる" class="unitykits-debug-panel__button unitykits-debug-panel__header-button unitykits-debug-panel__close-button" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="Body" class="unitykits-debug-panel__body">
+                <ui:VisualElement name="SectionPane" class="unitykits-debug-panel__section-pane unitykits-debug-panel__card">
+                    <ui:Label name="SectionHeader" text="セクション" class="unitykits-debug-panel__card-header" />
+                    <ui:ScrollView name="SectionScroll" mode="Vertical" class="unitykits-debug-panel__scroll unitykits-debug-panel__section-scroll" />
+                </ui:VisualElement>
+
+                <ui:VisualElement name="Right" class="unitykits-debug-panel__right">
+                    <ui:VisualElement name="ControlsCard" class="unitykits-debug-panel__controls-card unitykits-debug-panel__card">
+                        <ui:Label name="ControlsHeader" text="コントロール" class="unitykits-debug-panel__card-header" />
+                        <ui:ScrollView name="ControlScroll" mode="Vertical" class="unitykits-debug-panel__scroll unitykits-debug-panel__control-scroll" />
+                    </ui:VisualElement>
+
+                    <ui:VisualElement name="SnapshotCard" class="unitykits-debug-panel__snapshot-card unitykits-debug-panel__card">
+                        <ui:Label name="SnapshotHeader" text="スナップショット" class="unitykits-debug-panel__card-header" />
+                        <ui:ScrollView name="TextScroll" mode="Vertical" class="unitykits-debug-panel__scroll unitykits-debug-panel__text-scroll">
+                            <ui:Label name="SectionText" text="" class="unitykits-debug-panel__label unitykits-debug-panel__section-text" picking-mode="Ignore" />
+                        </ui:ScrollView>
+                    </ui:VisualElement>
+
+                    <ui:Label name="Status" text="" class="unitykits-debug-panel__label unitykits-debug-panel__status" picking-mode="Ignore" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

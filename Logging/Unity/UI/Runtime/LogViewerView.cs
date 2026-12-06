@@ -4,6 +4,7 @@ using UnityEngine.UIElements;
 
 namespace UnityKits.Logging.UI
 {
+    [RequireComponent(typeof(UIDocument))]
     public sealed class LogViewerView : MonoBehaviour
     {
         public const int DefaultSortingOrder = 2000;

@@ -118,8 +118,8 @@ namespace UnityKits.Logging.UI.Tests
 
             model.CategoryFilter = "Example";
             model.Keyword = "abc";
-            model.CategoryFilter = null;
-            model.Keyword = null;
+            model.CategoryFilter = null!;
+            model.Keyword = null!;
 
             Assert.That(model.CategoryFilter, Is.EqualTo(string.Empty));
             Assert.That(model.Keyword, Is.EqualTo(string.Empty));
