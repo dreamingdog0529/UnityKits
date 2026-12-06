@@ -3,6 +3,10 @@
     "rootNamespace": "UnityKits.Movement.Tests",
     "references": [
         "UnityKits.Movement",
+        "UnityKits.Movement.Core",
+        "Unity.Collections",
+        "Unity.Entities",
+        "Unity.Mathematics",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

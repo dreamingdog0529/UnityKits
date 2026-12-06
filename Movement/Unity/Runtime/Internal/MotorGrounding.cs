@@ -1,3 +1,5 @@
+using UnityKits.Movement.Core;
+
 namespace UnityKits.Movement
 {
     internal sealed class MotorGrounding
@@ -8,7 +10,7 @@ namespace UnityKits.Movement
 
         public bool Decide(bool probeGrounded, bool wasGrounded, bool jumpAscending, float velocityY)
         {
-            return probeGrounded;
+            return MotorMathBurst.DecideGrounding(probeGrounded, wasGrounded, jumpAscending, velocityY);
         }
     }
 }

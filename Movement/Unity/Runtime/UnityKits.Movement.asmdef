@@ -1,7 +1,11 @@
 {
     "name": "UnityKits.Movement",
     "rootNamespace": "UnityKits.Movement",
-    "references": [],
+    "references": [
+        "UnityKits.Movement.Core",
+        "UnityKits.Movement.PhysXBridge",
+        "Unity.Mathematics"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

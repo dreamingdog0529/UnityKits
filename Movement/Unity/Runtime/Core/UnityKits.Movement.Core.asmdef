@@ -1,0 +1,23 @@
+{
+    "name": "UnityKits.Movement.Core",
+    "rootNamespace": "UnityKits.Movement.Core",
+    "references": [
+        "Unity.Burst",
+        "Unity.CharacterController",
+        "Unity.Collections",
+        "Unity.Entities",
+        "Unity.Entities.Hybrid",
+        "Unity.Mathematics",
+        "Unity.Physics",
+        "Unity.Transforms"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

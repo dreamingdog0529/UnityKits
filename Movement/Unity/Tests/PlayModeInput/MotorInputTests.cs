@@ -15,9 +15,7 @@ namespace UnityKits.Movement.Input.Tests
         private CharacterMotor _motor;
         private InputActionAsset _asset;
         private KeyboardState _keyboardState;
-        private double _nextEventStamp;
         private InputAction _crouchAction;
-        private InputAction _dashAction;
         private InputActionReference _dashActionRef;
         private MotorInput _input;
 
@@ -26,14 +24,16 @@ namespace UnityKits.Movement.Input.Tests
             base.Setup();
             _keyboard = InputSystem.AddDevice<Keyboard>();
             _keyboardState = new KeyboardState();
+            currentTime = 0.0;
         }
 
-        // InputTestFixture の Press は使わない。このバッチ実行環境ではイベントが届かないことがあるため、キーの状態イベントを直接積む。時刻は単調増加に保つ。直前のイベント以下の時刻だと順序が逆転したとみなされて捨てられるため
+        // InputTestFixture の仮想時刻（currentTime）を単調増加させてイベントを積む。
+        // Time.realtimeSinceStartup を直接渡すと、起動直後や長時間の他テスト実行後に InputTestRuntime.currentTime より未来の時刻になり配送が遅延・欠落するため使わない。
         private void SetKey(Key key, bool pressed)
         {
             _keyboardState.Set(key, pressed);
-            _nextEventStamp = System.Math.Max(_nextEventStamp + 0.01, UnityEngine.Time.realtimeSinceStartup);
-            InputSystem.QueueStateEvent(_keyboard, _keyboardState, _nextEventStamp);
+            currentTime += 0.02;
+            InputSystem.QueueStateEvent(_keyboard, _keyboardState);
             InputSystem.Update();
         }
 
@@ -69,8 +69,8 @@ namespace UnityKits.Movement.Input.Tests
             var jump = map.AddAction("jump", InputActionType.Button, "<Keyboard>/space");
             var crouch = map.AddAction("crouch", InputActionType.Button, "<Keyboard>/c");
             _crouchAction = crouch;
-            _dashAction = map.AddAction("dash", InputActionType.Button, "<Keyboard>/g");
-            _dashActionRef = InputActionReference.Create(_dashAction);
+            var dash = map.AddAction("dash", InputActionType.Button, "<Keyboard>/g");
+            _dashActionRef = InputActionReference.Create(dash);
 
             var obj = new GameObject("Motor");
             _created.Add(obj);
@@ -187,33 +187,18 @@ namespace UnityKits.Movement.Input.Tests
             Assert.That(_motor.AddAbility(ability), Is.True);
             using (_input.BindAbility<RecordingAbility>(_dashActionRef, a => a.RecordPress(), a => a.RecordRelease()))
             {
-                for (var attempt = 0; attempt < 5 && ability.PressCount == 0; attempt++)
-                {
-                    SetKey(Key.G, true);
-                    yield return WaitUntil(() => ability.PressCount > 0, 2f);
-                    if (ability.PressCount == 0)
-                    {
-                        SetKey(Key.G, false);
-                        yield return WaitUntil(() => !_dashAction.IsPressed(), 2f);
-                    }
-                }
+                SetKey(Key.G, true);
+                yield return WaitUntil(() => ability.PressCount > 0, 2f);
+                Assert.That(ability.PressCount, Is.EqualTo(1));
 
-                for (var attempt = 0; attempt < 5 && ability.ReleaseCount == 0; attempt++)
-                {
-                    var pressBefore = ability.PressCount;
-                    SetKey(Key.G, false);
-                    yield return WaitUntil(() => ability.ReleaseCount > 0, 2f);
-                    if (ability.ReleaseCount == 0)
-                    {
-                        SetKey(Key.G, true);
-                        yield return WaitUntil(() => ability.PressCount > pressBefore, 2f);
-                    }
-                }
+                SetKey(Key.G, false);
+                yield return WaitUntil(() => ability.ReleaseCount > 0, 2f);
+                Assert.That(ability.ReleaseCount, Is.EqualTo(1));
             }
 
             var countAfterDispose = ability.PressCount;
-            Assert.That(countAfterDispose, Is.GreaterThan(0));
-            Assert.That(ability.ReleaseCount, Is.GreaterThan(0));
+            Assert.That(countAfterDispose, Is.EqualTo(1));
+            Assert.That(ability.ReleaseCount, Is.EqualTo(1));
 
             SetKey(Key.G, true);
             yield return null;

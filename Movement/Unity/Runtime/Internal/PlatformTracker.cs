@@ -1,4 +1,6 @@
+using Unity.Mathematics;
 using UnityEngine;
+using UnityKits.Movement.Core;
 
 namespace UnityKits.Movement
 {
@@ -51,29 +53,18 @@ namespace UnityKits.Movement
 
         internal static Vector3 ComputeCarry(Vector3 characterPosition, Vector3 previousPlatformPosition, Quaternion previousPlatformRotation, Vector3 currentPlatformPosition, Quaternion currentPlatformRotation, float dt, PlatformSettings settings, out float yawDeltaDegrees, out Vector3 pointVelocity)
         {
-            var localAnchor = Quaternion.Inverse(previousPlatformRotation) * (characterPosition - previousPlatformPosition);
-            var targetPosition = currentPlatformPosition + currentPlatformRotation * localAnchor;
-
-            var rotationDelta = currentPlatformRotation * Quaternion.Inverse(previousPlatformRotation);
-            var linearDelta = currentPlatformPosition - previousPlatformPosition;
-            rotationDelta.ToAngleAxis(out var angleDegrees, out var axis);
-            var angularVelocity = dt > 0f ? axis * (angleDegrees * Mathf.Deg2Rad / dt) : Vector3.zero;
-            pointVelocity = dt > 0f ? linearDelta / dt + Vector3.Cross(angularVelocity, targetPosition - currentPlatformPosition) : Vector3.zero;
-
             var followMovement = settings == null || settings.FollowMovement;
             var followRotation = settings == null || settings.FollowRotation;
 
-            if (followRotation)
-            {
-                var forward = rotationDelta * Vector3.forward;
-                yawDeltaDegrees = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
-            }
-            else
-            {
-                yawDeltaDegrees = 0f;
-            }
+            float3 charPos = characterPosition;
+            float3 prevPos = previousPlatformPosition;
+            quaternion prevRot = previousPlatformRotation;
+            float3 curPos = currentPlatformPosition;
+            quaternion curRot = currentPlatformRotation;
 
-            return followMovement ? targetPosition : characterPosition;
+            MotorMathBurst.ComputePlatformCarry(in charPos, in prevPos, in prevRot, in curPos, in curRot, dt, followMovement, followRotation, out var carried, out yawDeltaDegrees, out var vel);
+            pointVelocity = vel;
+            return carried;
         }
     }
 }
