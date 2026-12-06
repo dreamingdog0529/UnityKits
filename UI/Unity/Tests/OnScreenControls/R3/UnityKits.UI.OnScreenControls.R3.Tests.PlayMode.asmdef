@@ -1,0 +1,38 @@
+{
+    "name": "UnityKits.UI.OnScreenControls.R3.Tests.PlayMode",
+    "rootNamespace": "UnityKits.UI.OnScreenControls.R3.Tests",
+    "references": [
+        "UnityKits.UI.OnScreenControls",
+        "UnityKits.UI.OnScreenControls.R3",
+        "R3.Unity",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "R3.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "UNITYKITS_UI_ONSCREENCONTROLS",
+        "UNITYKITS_UI_ONSCREENCONTROLS_R3"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "",
+            "define": "UNITYKITS_UI_ONSCREENCONTROLS"
+        },
+        {
+            "name": "com.cysharp.r3",
+            "expression": "",
+            "define": "UNITYKITS_UI_ONSCREENCONTROLS_R3"
+        }
+    ],
+    "noEngineReferences": false
+}
