@@ -7,7 +7,7 @@ namespace UnityKits.Movement
     {
         public const float SkinWidth = 0.01f;
 
-        private const int MaxIterations = 3;
+        private const int MaxIterations = 5;
         private const int HitBufferSize = 16;
         private const int OverlapBufferSize = 8;
         private const float DistanceEpsilon = 0.001f;
@@ -39,8 +39,9 @@ namespace UnityKits.Movement
             steppedUp = false;
             snappedDown = false;
             var filter = new MovementQueryFilter(settings.CollisionLayers);
+            var startPosition = physics.TryResolvePenetration(position, settings.Radius, capsuleHeight, filter, out var depenetrated) ? depenetrated : position;
             var hitStart = hits.Count;
-            var result = SlideCore(physics, position, displacement, capsuleHeight, settings, filter, hits);
+            var result = SlideCore(physics, startPosition, displacement, capsuleHeight, settings, filter, hits);
 
             if (allowStepUp || allowSnapDown)
             {
@@ -49,16 +50,16 @@ namespace UnityKits.Movement
                 if (allowStepUp && horizontalLength > 0f)
                 {
                     var direction = horizontal / horizontalLength;
-                    var travelled = Vector3.Dot(new Vector3(result.x - position.x, 0f, result.z - position.z), direction);
+                    var travelled = Vector3.Dot(new Vector3(result.x - startPosition.x, 0f, result.z - startPosition.z), direction);
                     var supported = false;
                     if (travelled < horizontalLength - DistanceEpsilon)
                     {
-                        var supportNow = _groundProbe.Probe(physics, position, settings.Radius, capsuleHeight, SupportProbeDistance, settings);
-                        supported = supportNow.Found && supportNow.IsWalkable && position.y - capsuleHeight * 0.5f - supportNow.Point.y <= SupportSurfaceGap;
+                        var supportNow = _groundProbe.Probe(physics, startPosition, settings.Radius, capsuleHeight, SupportProbeDistance, settings);
+                        supported = supportNow.Found && supportNow.IsWalkable && startPosition.y - capsuleHeight * 0.5f - supportNow.Point.y <= SupportSurfaceGap;
                     }
 
                     var stepAccepted = false;
-                    if (supported && TryStepUp(physics, position, horizontal, capsuleHeight, settings, filter, out var liftedPosition))
+                    if (supported && TryStepUp(physics, startPosition, horizontal, capsuleHeight, settings, filter, out var liftedPosition))
                     {
                         // 持ち上げた高さでは水平だけを滑らせる。下向きに滑らせるとカプセルの底が天面より下がり、角に引っかかってしまうため
                         var hitCountBeforeStep = hits.Count;
@@ -87,7 +88,7 @@ namespace UnityKits.Movement
                         }
                     }
 
-                    if (supported && !stepAccepted && TryStepOverBlockingHit(physics, position, horizontal, capsuleHeight, settings, filter, hits, hitStart, out var overPosition))
+                    if (supported && !stepAccepted && TryStepOverBlockingHit(physics, startPosition, horizontal, capsuleHeight, settings, filter, hits, hitStart, out var overPosition))
                     {
                         var hitCountBeforeStep = hits.Count;
                         var stepped = SlideCore(physics, overPosition, horizontal, capsuleHeight, settings, filter, hits);
@@ -128,9 +129,12 @@ namespace UnityKits.Movement
         {
             var halfSegment = capsuleHeight * 0.5f - settings.Radius;
             var castRadius = settings.Radius - SkinWidth;
+            var initialDisplacement = displacement;
             var remaining = displacement;
             var current = position;
             var pushedOut = false;
+            var hasPrevPlane = false;
+            var prevPlaneNormal = Vector3.zero;
 
             for (var iteration = 0; iteration < MaxIterations; iteration++)
             {
@@ -152,9 +156,17 @@ namespace UnityKits.Movement
 
                 if (hit.Distance <= InitialOverlapDistance && !pushedOut)
                 {
-                    // 開始時点でめり込んでいる場合は押し出しとして扱い、速度の投影には使わない。押し出しは1回の移動で1回までに限る。角の上では押し出しと落下が釣り合って固まってしまうため
+                    // 事前デペネトレーション後も掃引途中で初期めり込みが出た場合の安全弁。1回の移動で1回までに限る
                     pushedOut = true;
-                    current += hit.Normal * SkinWidth;
+                    if (physics.TryResolvePenetration(current, settings.Radius, capsuleHeight, filter, out var resolved))
+                    {
+                        current = resolved;
+                    }
+                    else
+                    {
+                        current += hit.Normal * SkinWidth;
+                    }
+
                     continue;
                 }
 
@@ -183,7 +195,32 @@ namespace UnityKits.Movement
                     planeNormal = hit.Normal;
                 }
 
-                remaining = Vector3.ProjectOnPlane(leftover, planeNormal);
+                var projected = Vector3.ProjectOnPlane(leftover, planeNormal);
+                if (hasPrevPlane && Vector3.Dot(projected, prevPlaneNormal) < 0f)
+                {
+                    // 二面連続接触で前の面へ押し戻される場合は、二面の交線に沿ってスライドする
+                    var crease = Vector3.Cross(prevPlaneNormal, planeNormal);
+                    if (crease.sqrMagnitude > MinNormalLengthSquared)
+                    {
+                        crease.Normalize();
+                        projected = crease * Vector3.Dot(leftover, crease);
+                    }
+                    else
+                    {
+                        projected = Vector3.zero;
+                    }
+                }
+
+                // 元の変位と逆向きになるスライドは振動・後退の原因になるため打ち切る
+                if (Vector3.Dot(projected, initialDisplacement) <= 0f)
+                {
+                    remaining = Vector3.zero;
+                    break;
+                }
+
+                prevPlaneNormal = planeNormal;
+                hasPrevPlane = true;
+                remaining = projected;
             }
 
             return current;

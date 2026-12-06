@@ -11,7 +11,9 @@ namespace UnityKits.Movement
         private const int LargeBufferSize = 16;
         private const int OverlapBufferSize = 16;
         private const int SurfacePruneThreshold = 64;
+        private const int MaxDepenetrationIterations = 4;
         private const float InitialOverlapDistance = 0.0001f;
+        private const float PenetrationOffset = 0.00125f;
 
         private readonly CharacterMotor _motor;
         private readonly Dictionary<Collider, MovementSurface> _surfaces = new Dictionary<Collider, MovementSurface>();
@@ -30,18 +32,88 @@ namespace UnityKits.Movement
             _surfaces.Clear();
         }
 
+        public bool TryResolvePenetration(Vector3 position, float radius, float capsuleHeight, MovementQueryFilter filter, out Vector3 resolvedPosition)
+        {
+            resolvedPosition = position;
+            var selfCapsule = _motor != null ? _motor.PresenceCapsule : null;
+            if (selfCapsule == null || !selfCapsule.enabled)
+            {
+                return false;
+            }
+
+            var halfSegment = Mathf.Max(0f, capsuleHeight * 0.5f - radius);
+            var selfRotation = selfCapsule.transform.rotation;
+            var current = position;
+            var resolved = false;
+
+            for (var iteration = 0; iteration < MaxDepenetrationIterations; iteration++)
+            {
+                var top = current + Vector3.up * halfSegment;
+                var bottom = current - Vector3.up * halfSegment;
+                var overlapCount = UnityPhysics.OverlapCapsuleNonAlloc(top, bottom, radius, _rawOverlaps, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
+                if (overlapCount <= 0)
+                {
+                    break;
+                }
+
+                var deepestDirection = Vector3.zero;
+                var deepestDistance = 0f;
+                for (var i = 0; i < overlapCount; i++)
+                {
+                    var other = _rawOverlaps[i];
+                    if (IsIgnoredOrSelf(other))
+                    {
+                        continue;
+                    }
+
+                    if (!UnityPhysics.ComputePenetration(selfCapsule, current, selfRotation, other, other.transform.position, other.transform.rotation, out var separationDirection, out var separationDistance))
+                    {
+                        continue;
+                    }
+
+                    if (separationDistance > deepestDistance)
+                    {
+                        deepestDistance = separationDistance;
+                        deepestDirection = separationDirection;
+                    }
+                }
+
+                if (deepestDistance <= 0f)
+                {
+                    break;
+                }
+
+                current += deepestDirection * (deepestDistance + PenetrationOffset);
+                resolved = true;
+            }
+
+            resolvedPosition = current;
+            return resolved;
+        }
+
         public int CastCapsule(Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
         {
+            var raw = RawFor(hits.Length);
+            var count = UnityPhysics.CapsuleCastNonAlloc(top, bottom, radius, direction, raw, distance, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
+
+            var hasInitialOverlap = false;
+            for (var i = 0; i < count; i++)
+            {
+                if (raw[i].distance <= InitialOverlapDistance && !IsIgnoredOrSelf(raw[i].collider))
+                {
+                    hasInitialOverlap = true;
+                    break;
+                }
+            }
+
             var written = 0;
 
-            // 開始時点でめり込んでいる相手は分離方向を距離0のヒットとして先に置く。掃引だけでは法線が進行方向の逆向きになり、分離方向として信用できないため
-            if (hits.Length > 0 && TryComputePenetrationHit(top, bottom, radius, filter, out var penetrationHit))
+            // 掃引で距離0の初期めり込みが発生した場合のみ、ComputePenetration から信頼できる分離方向を合成する
+            if (hasInitialOverlap && hits.Length > 0 && TryComputePenetrationHit(top, bottom, radius, filter, out var penetrationHit))
             {
                 hits[written++] = penetrationHit;
             }
 
-            var raw = RawFor(hits.Length);
-            var count = UnityPhysics.CapsuleCastNonAlloc(top, bottom, radius, direction, raw, distance, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
             return Convert(raw, count, hits, written, written > 0);
         }
 
