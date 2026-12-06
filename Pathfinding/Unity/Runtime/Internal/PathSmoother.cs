@@ -46,6 +46,22 @@ namespace UnityKits.Pathfinding.Internal
             }
         }
 
+        private static float ComputeSegmentMaxAreaCost(in VoxelVolumeReadOnly volume, in NativeList<int3> rawVoxels, int fromIndex, int toIndex, in AgentProfile profile)
+        {
+            var maxCost = 0f;
+            for (var i = fromIndex; i <= toIndex; i++)
+            {
+                var c = volume.GetCell(rawVoxels[i]);
+                var m = profile.GetAreaCostMultiplier(c.AreaId);
+                if (m > maxCost)
+                {
+                    maxCost = m;
+                }
+            }
+
+            return maxCost;
+        }
+
         private static void SmoothAir(in VoxelVolumeReadOnly volume, in NativeList<int3> rawVoxels, in AgentProfile profile, ref NativeList<PathWaypoint> output)
         {
             var simplified = new NativeList<int3>(rawVoxels.Length, Allocator.Temp);
@@ -59,7 +75,8 @@ namespace UnityKits.Pathfinding.Internal
                     var furthest = anchor + 1;
                     for (var test = rawVoxels.Length - 1; test > anchor + 1; test--)
                     {
-                        if (HasLineOfSightAir(in volume, rawVoxels[anchor], rawVoxels[test], in profile))
+                        var maxSegCost = ComputeSegmentMaxAreaCost(in volume, in rawVoxels, anchor, test, in profile);
+                        if (HasLineOfSightAir(in volume, rawVoxels[anchor], rawVoxels[test], in profile, maxSegCost))
                         {
                             furthest = test;
                             break;
@@ -108,6 +125,8 @@ namespace UnityKits.Pathfinding.Internal
                     continue;
                 }
 
+                var maxCornerCost = math.max(profile.GetAreaCostMultiplier(volume.GetCell(controlVoxels[i - 1]).AreaId), math.max(profile.GetAreaCostMultiplier(volume.GetCell(controlVoxels[i]).AreaId), profile.GetAreaCostMultiplier(volume.GetCell(controlVoxels[i + 1]).AreaId)));
+
                 var trim = math.min(profile.TurnRadius, math.min(lenIn, lenOut) * 0.4f);
                 var a = pCurr - (vIn / lenIn) * trim;
                 var b = pCurr + (vOut / lenOut) * trim;
@@ -121,7 +140,7 @@ namespace UnityKits.Pathfinding.Internal
                     var pt = omt * omt * a + 2f * omt * t * pCurr + t * t * b;
                     var vCoord = volume.WorldToVoxel(pt);
                     var c = volume.GetCell(vCoord);
-                    if (!TraversalRules.IsAirPassable(in c, in profile, volume.VoxelSize))
+                    if (!TraversalRules.IsAirPassable(in c, in profile, volume.VoxelSize) || profile.GetAreaCostMultiplier(c.AreaId) > maxCornerCost + 1e-4f)
                     {
                         allClear = false;
                         break;
@@ -161,7 +180,8 @@ namespace UnityKits.Pathfinding.Internal
                 var furthest = anchor + 1;
                 for (var test = rawVoxels.Length - 1; test > anchor + 1; test--)
                 {
-                    if (HasLineOfSightGround(in volume, rawVoxels[anchor], rawVoxels[test], in profile))
+                    var maxSegCost = ComputeSegmentMaxAreaCost(in volume, in rawVoxels, anchor, test, in profile);
+                    if (HasLineOfSightGround(in volume, rawVoxels[anchor], rawVoxels[test], in profile, maxSegCost))
                     {
                         furthest = test;
                         break;
@@ -175,7 +195,6 @@ namespace UnityKits.Pathfinding.Internal
 
         private static void SmoothSurface(in VoxelVolumeReadOnly volume, in NativeList<int3> rawVoxels, in AgentProfile profile, ref NativeList<PathWaypoint> output)
         {
-            // Preserve corner anchors wherever the surface normal changes significantly.
             const float samePlaneDot = 0.96f;
             var segStart = 0;
             AddWaypoint(in volume, rawVoxels[0], LocomotionMode.Surface, ref output);
@@ -185,7 +204,6 @@ namespace UnityKits.Pathfinding.Internal
                 var startCell = volume.GetCell(rawVoxels[segStart]);
                 var startNormal = TraversalRules.GetSurfaceNormal(in startCell, LocomotionMode.Surface);
 
-                // Find maximal contiguous segment with matching surface normal
                 var segEnd = segStart + 1;
                 while (segEnd < rawVoxels.Length - 1)
                 {
@@ -199,14 +217,14 @@ namespace UnityKits.Pathfinding.Internal
                     segEnd++;
                 }
 
-                // String pull within [segStart .. segEnd]
                 var anchor = segStart;
                 while (anchor < segEnd)
                 {
                     var furthest = anchor + 1;
                     for (var test = segEnd; test > anchor + 1; test--)
                     {
-                        if (HasLineOfSightSurface(in volume, rawVoxels[anchor], rawVoxels[test], startNormal, samePlaneDot, in profile))
+                        var maxSegCost = ComputeSegmentMaxAreaCost(in volume, in rawVoxels, anchor, test, in profile);
+                        if (HasLineOfSightSurface(in volume, rawVoxels[anchor], rawVoxels[test], startNormal, samePlaneDot, in profile, maxSegCost))
                         {
                             furthest = test;
                             break;
@@ -227,8 +245,7 @@ namespace UnityKits.Pathfinding.Internal
             output.Add(new PathWaypoint(volume.VoxelCenterToWorld(coord), TraversalRules.GetSurfaceNormal(in cell, mode), cell.AreaId));
         }
 
-        // 3D DDA (Amanatides-Woo) line-of-sight check for Air
-        public static bool HasLineOfSightAir(in VoxelVolumeReadOnly volume, int3 start, int3 end, in AgentProfile profile)
+        public static bool HasLineOfSightAir(in VoxelVolumeReadOnly volume, int3 start, int3 end, in AgentProfile profile, float maxAllowedAreaCost = float.MaxValue)
         {
             var current = start;
             var delta = end - start;
@@ -242,7 +259,7 @@ namespace UnityKits.Pathfinding.Internal
             for (var i = 0; i < maxSteps; i++)
             {
                 var cell = volume.GetCell(current);
-                if (!TraversalRules.IsAirPassable(in cell, in profile, volume.VoxelSize))
+                if (!TraversalRules.IsAirPassable(in cell, in profile, volume.VoxelSize) || profile.GetAreaCostMultiplier(cell.AreaId) > maxAllowedAreaCost + 1e-4f)
                 {
                     return false;
                 }
@@ -272,8 +289,7 @@ namespace UnityKits.Pathfinding.Internal
             return false;
         }
 
-        // 2.5D Surface-Constrained String Pulling for Ground (prevents cutting across cliffs/holes)
-        private static bool HasLineOfSightGround(in VoxelVolumeReadOnly volume, int3 start, int3 end, in AgentProfile profile)
+        private static bool HasLineOfSightGround(in VoxelVolumeReadOnly volume, int3 start, int3 end, in AgentProfile profile, float maxAllowedAreaCost)
         {
             var maxStep = TraversalRules.ComputeMaxStepVoxels(in profile, volume.VoxelSize);
             var maxDrop = TraversalRules.ComputeMaxDropVoxels(in profile, volume.VoxelSize);
@@ -301,7 +317,7 @@ namespace UnityKits.Pathfinding.Internal
                 {
                     var c = new int3(x, expectedY + dy, z);
                     var cell = volume.GetCell(c);
-                    if (profile.AllowsArea(cell.AreaId) && TraversalRules.IsGroundPassable(in volume, c, in cell, in profile))
+                    if (profile.AllowsArea(cell.AreaId) && profile.GetAreaCostMultiplier(cell.AreaId) <= maxAllowedAreaCost + 1e-4f && TraversalRules.IsGroundPassable(in volume, c, in cell, in profile))
                     {
                         bestY = c.y;
                         foundY = true;
@@ -315,7 +331,7 @@ namespace UnityKits.Pathfinding.Internal
                     {
                         var c = new int3(x, expectedY - dy, z);
                         var cell = volume.GetCell(c);
-                        if (profile.AllowsArea(cell.AreaId) && TraversalRules.IsGroundPassable(in volume, c, in cell, in profile))
+                        if (profile.AllowsArea(cell.AreaId) && profile.GetAreaCostMultiplier(cell.AreaId) <= maxAllowedAreaCost + 1e-4f && TraversalRules.IsGroundPassable(in volume, c, in cell, in profile))
                         {
                             bestY = c.y;
                             foundY = true;
@@ -341,7 +357,7 @@ namespace UnityKits.Pathfinding.Internal
             return true;
         }
 
-        private static bool HasLineOfSightSurface(in VoxelVolumeReadOnly volume, int3 start, int3 end, float3 planeNormal, float samePlaneDot, in AgentProfile profile)
+        private static bool HasLineOfSightSurface(in VoxelVolumeReadOnly volume, int3 start, int3 end, float3 planeNormal, float samePlaneDot, in AgentProfile profile, float maxAllowedAreaCost)
         {
             var delta = end - start;
             var steps = math.max(math.abs(delta.x), math.max(math.abs(delta.y), math.abs(delta.z)));
@@ -355,7 +371,7 @@ namespace UnityKits.Pathfinding.Internal
                 var t = i / (float)steps;
                 var c = new int3((int)math.round(math.lerp(start.x, end.x, t)), (int)math.round(math.lerp(start.y, end.y, t)), (int)math.round(math.lerp(start.z, end.z, t)));
                 var cell = volume.GetCell(c);
-                if (!TraversalRules.IsSurfacePassable(in cell) || !profile.AllowsArea(cell.AreaId))
+                if (!TraversalRules.IsSurfacePassable(in cell) || !profile.AllowsArea(cell.AreaId) || profile.GetAreaCostMultiplier(cell.AreaId) > maxAllowedAreaCost + 1e-4f)
                 {
                     return false;
                 }

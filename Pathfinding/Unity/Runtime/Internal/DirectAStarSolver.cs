@@ -51,7 +51,8 @@ namespace UnityKits.Pathfinding.Internal
 
             var startKey = VoxelGridCoord.PackKey(startVoxel);
             var goalKey = VoxelGridCoord.PackKey(goalVoxel);
-            var startH = Heuristic(startVoxel, goalVoxel, volume.VoxelSize);
+            var hScale = volume.VoxelSize * profile.MinAreaCostMultiplier;
+            var startH = Heuristic(startVoxel, goalVoxel, hScale);
 
             records.Add(
                 startKey,
@@ -101,7 +102,7 @@ namespace UnityKits.Pathfinding.Internal
                 }
 
                 var currentCoord = VoxelGridCoord.UnpackKey(currentKey);
-                var currentH = Heuristic(currentCoord, goalVoxel, volume.VoxelSize);
+                var currentH = Heuristic(currentCoord, goalVoxel, hScale);
                 if (currentH < bestH)
                 {
                     bestH = currentH;
@@ -144,7 +145,7 @@ namespace UnityKits.Pathfinding.Internal
                             continue;
                         }
 
-                        RelaxNeighbor(current + delta, currentKey, currentG + stepCost, goal, volume.VoxelSize, ref openHeap, ref records);
+                        RelaxNeighbor(current + delta, currentKey, currentG + stepCost, goal, volume.VoxelSize * profile.MinAreaCostMultiplier, ref openHeap, ref records);
                     }
                 }
             }
@@ -170,7 +171,7 @@ namespace UnityKits.Pathfinding.Internal
                             continue;
                         }
 
-                        RelaxNeighbor(current + delta, currentKey, currentG + stepCost, goal, volume.VoxelSize, ref openHeap, ref records);
+                        RelaxNeighbor(current + delta, currentKey, currentG + stepCost, goal, volume.VoxelSize * profile.MinAreaCostMultiplier, ref openHeap, ref records);
                     }
                 }
             }
@@ -192,7 +193,7 @@ namespace UnityKits.Pathfinding.Internal
                         continue;
                     }
 
-                    RelaxNeighbor(nextCoord, currentKey, currentG + stepCost, goal, volume.VoxelSize, ref openHeap, ref records);
+                    RelaxNeighbor(nextCoord, currentKey, currentG + stepCost, goal, volume.VoxelSize * profile.MinAreaCostMultiplier, ref openHeap, ref records);
                 }
             }
         }

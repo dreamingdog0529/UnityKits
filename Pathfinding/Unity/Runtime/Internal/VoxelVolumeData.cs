@@ -776,6 +776,22 @@ namespace UnityKits.Pathfinding.Internal
             }
         }
 
+        public void BumpChunkVersionOnly(int3 chunkCoord)
+        {
+            if (!_chunkMap.TryGetValue(chunkCoord, out var slot))
+            {
+                return;
+            }
+
+            slot.Version++;
+            if (slot.Version == 0u)
+            {
+                slot.Version = 1u;
+            }
+
+            _chunkMap[chunkCoord] = slot;
+        }
+
         public void Dispose()
         {
             if (_disposed)

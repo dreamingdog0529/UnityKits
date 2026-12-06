@@ -81,7 +81,8 @@ namespace UnityKits.Pathfinding.Internal
 
             var startKey = VoxelGridCoord.PackKey(startVoxel);
             var goalKey = VoxelGridCoord.PackKey(goalVoxel);
-            var startH = math.length((float3)(goalVoxel - startVoxel)) * volume.VoxelSize;
+            var hScale = volume.VoxelSize * profile.MinAreaCostMultiplier;
+            var startH = math.length((float3)(goalVoxel - startVoxel)) * hScale;
 
             records.Add(
                 startKey,
@@ -143,7 +144,7 @@ namespace UnityKits.Pathfinding.Internal
                                         continue;
                                     }
 
-                                    Relax(next, currentKey, currentRecord.GScore + cost, goalVoxel, volume.VoxelSize, ref openHeap, ref records);
+                                    Relax(next, currentKey, currentRecord.GScore + cost, goalVoxel, hScale, ref openHeap, ref records);
                                 }
                             }
                         }
@@ -171,7 +172,7 @@ namespace UnityKits.Pathfinding.Internal
                                         continue;
                                     }
 
-                                    Relax(next, currentKey, currentRecord.GScore + cost, goalVoxel, volume.VoxelSize, ref openHeap, ref records);
+                                    Relax(next, currentKey, currentRecord.GScore + cost, goalVoxel, hScale, ref openHeap, ref records);
                                 }
                             }
                         }
@@ -194,7 +195,7 @@ namespace UnityKits.Pathfinding.Internal
                                     continue;
                                 }
 
-                                Relax(next, currentKey, currentRecord.GScore + cost, goalVoxel, volume.VoxelSize, ref openHeap, ref records);
+                                Relax(next, currentKey, currentRecord.GScore + cost, goalVoxel, hScale, ref openHeap, ref records);
                             }
                         }
 

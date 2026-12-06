@@ -1,8 +1,16 @@
-using Unity.Collections;
+using System;
 using UnityEngine;
 
 namespace UnityKits.Pathfinding
 {
+    [Serializable]
+    public struct AgentAreaCostOverride
+    {
+        public byte AreaId;
+        public bool Allowed;
+        public float CostMultiplier;
+    }
+
     [CreateAssetMenu(fileName = "AgentProfile", menuName = "UnityKits/Pathfinding/Agent Profile")]
     public sealed class AgentProfileAsset : ScriptableObject
     {
@@ -20,6 +28,12 @@ namespace UnityKits.Pathfinding
 
         [SerializeField]
         private uint _areaMask = AgentProfile.AllAreasMask;
+
+        [SerializeField]
+        private NavigationAreaTableAsset _areaTable;
+
+        [SerializeField]
+        private AgentAreaCostOverride[] _areaOverrides = Array.Empty<AgentAreaCostOverride>();
 
         [SerializeField]
         private float _maxSlopeAngleDegrees = 45f;
@@ -45,7 +59,38 @@ namespace UnityKits.Pathfinding
         [SerializeField]
         private float _turnRadius = 0.5f;
 
-        public AgentProfile ToProfile() => new(_mode, _smoothing, _radius, _height, _areaMask, default(FixedList32Bytes<byte>), _maxSlopeAngleDegrees, _maxStepHeight, _maxDropHeight, _maxSurfaceAngleDeltaDegrees, _wallCostMultiplier, _preferredWallClearance, _verticalCostMultiplier, _turnRadius);
+        public NavigationAreaTableAsset AreaTable
+        {
+            get => _areaTable;
+            set => _areaTable = value;
+        }
+
+        public AgentProfile ToProfile()
+        {
+            var mask = _areaMask;
+            var costs = _areaTable != null ? _areaTable.ToDefaultCostTable() : default;
+
+            if (_areaOverrides != null)
+            {
+                for (var i = 0; i < _areaOverrides.Length; i++)
+                {
+                    var ov = _areaOverrides[i];
+                    if (ov.AreaId >= AreaCostTable.AreaCount)
+                    {
+                        continue;
+                    }
+
+                    var bit = 1u << ov.AreaId;
+                    mask = ov.Allowed ? (mask | bit) : (mask & ~bit);
+                    if (ov.CostMultiplier > 0f)
+                    {
+                        costs.SetMultiplier(ov.AreaId, ov.CostMultiplier);
+                    }
+                }
+            }
+
+            return new(_mode, _smoothing, _radius, _height, mask, costs, _maxSlopeAngleDegrees, _maxStepHeight, _maxDropHeight, _maxSurfaceAngleDeltaDegrees, _wallCostMultiplier, _preferredWallClearance, _verticalCostMultiplier, _turnRadius);
+        }
 
         private void OnValidate()
         {

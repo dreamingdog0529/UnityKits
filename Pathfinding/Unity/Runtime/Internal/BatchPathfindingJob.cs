@@ -102,7 +102,8 @@ namespace UnityKits.Pathfinding.Internal
 
             var startKey = VoxelGridCoord.PackKey(startVoxel);
             var goalKey = VoxelGridCoord.PackKey(goalVoxel);
-            var startH = math.length((float3)(goalVoxel - startVoxel)) * volume.VoxelSize;
+            var hScale = volume.VoxelSize * profile.MinAreaCostMultiplier;
+            var startH = math.length((float3)(goalVoxel - startVoxel)) * hScale;
 
             scratch.Records.Add(
                 startKey,
@@ -152,7 +153,7 @@ namespace UnityKits.Pathfinding.Internal
                 }
 
                 var currentCoord = VoxelGridCoord.UnpackKey(currentKey);
-                var currentH = math.length((float3)(goalVoxel - currentCoord)) * volume.VoxelSize;
+                var currentH = math.length((float3)(goalVoxel - currentCoord)) * hScale;
                 if (currentH < bestH)
                 {
                     bestH = currentH;
@@ -195,7 +196,7 @@ namespace UnityKits.Pathfinding.Internal
                             continue;
                         }
 
-                        Relax(current + delta, currentKey, currentG + stepCost, goal, volume.VoxelSize, ref scratch);
+                        Relax(current + delta, currentKey, currentG + stepCost, goal, volume.VoxelSize * profile.MinAreaCostMultiplier, ref scratch);
                     }
                 }
             }
@@ -221,7 +222,7 @@ namespace UnityKits.Pathfinding.Internal
                             continue;
                         }
 
-                        Relax(current + delta, currentKey, currentG + stepCost, goal, volume.VoxelSize, ref scratch);
+                        Relax(current + delta, currentKey, currentG + stepCost, goal, volume.VoxelSize * profile.MinAreaCostMultiplier, ref scratch);
                     }
                 }
             }
@@ -243,7 +244,7 @@ namespace UnityKits.Pathfinding.Internal
                         continue;
                     }
 
-                    Relax(nextCoord, currentKey, currentG + stepCost, goal, volume.VoxelSize, ref scratch);
+                    Relax(nextCoord, currentKey, currentG + stepCost, goal, volume.VoxelSize * profile.MinAreaCostMultiplier, ref scratch);
                 }
             }
         }
@@ -342,7 +343,8 @@ namespace UnityKits.Pathfinding.Internal
                     var furthest = anchor + 1;
                     for (var test = scratch.RawPath.Length - 1; test > anchor + 1; test--)
                     {
-                        if (PathSmoother.HasLineOfSightAir(in volume, scratch.RawPath[anchor], scratch.RawPath[test], in profile))
+                        var maxSegCost = ComputeSegmentMaxCost(in volume, in scratch.RawPath, anchor, test, in profile);
+                        if (PathSmoother.HasLineOfSightAir(in volume, scratch.RawPath[anchor], scratch.RawPath[test], in profile, maxSegCost))
                         {
                             furthest = test;
                             break;
@@ -361,7 +363,7 @@ namespace UnityKits.Pathfinding.Internal
                 return;
             }
 
-            // Ground / Surface: preserve anchors and emit waypoints without temporary allocator usage
+            // Ground / Surface: preserve anchors, normal transitions, and area transitions without temporary allocator usage
             var prev = scratch.RawPath[0];
             AddWaypoint(in volume, prev, profile.Mode, ref scratch.OutWaypoints);
             for (var i = 1; i < scratch.RawPath.Length - 1; i++)
@@ -375,7 +377,7 @@ namespace UnityKits.Pathfinding.Internal
                 var n1 = TraversalRules.GetSurfaceNormal(in prevCell, profile.Mode);
                 var n2 = TraversalRules.GetSurfaceNormal(in currCell, profile.Mode);
 
-                if (!math.all(d1 == d2) || math.dot(n1, n2) < 0.96f)
+                if (!math.all(d1 == d2) || math.dot(n1, n2) < 0.96f || prevCell.AreaId != currCell.AreaId)
                 {
                     AddWaypoint(in volume, curr, profile.Mode, ref scratch.OutWaypoints);
                     prev = curr;
@@ -383,6 +385,23 @@ namespace UnityKits.Pathfinding.Internal
             }
 
             AddWaypoint(in volume, scratch.RawPath[scratch.RawPath.Length - 1], profile.Mode, ref scratch.OutWaypoints);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float ComputeSegmentMaxCost(in VoxelVolumeReadOnly volume, in UnsafeList<int3> rawPath, int fromIdx, int toIdx, in AgentProfile profile)
+        {
+            var maxCost = 0f;
+            for (var i = fromIdx; i <= toIdx; i++)
+            {
+                var c = volume.GetCell(rawPath[i]);
+                var m = profile.GetAreaCostMultiplier(c.AreaId);
+                if (m > maxCost)
+                {
+                    maxCost = m;
+                }
+            }
+
+            return maxCost;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
