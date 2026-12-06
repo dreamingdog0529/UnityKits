@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace UnityKits.UI.OnScreenControls
+namespace UnityKits.Input.OnScreenControls
 {
     public sealed class OnScreenStickState
     {

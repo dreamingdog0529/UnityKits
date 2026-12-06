@@ -1,6 +1,6 @@
 {
-    "name": "UnityKits.UI.OnScreenControls",
-    "rootNamespace": "UnityKits.UI.OnScreenControls",
+    "name": "UnityKits.Input.OnScreenControls",
+    "rootNamespace": "UnityKits.Input.OnScreenControls",
     "references": [
         "Unity.InputSystem"
     ],
@@ -11,13 +11,13 @@
     "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [
-        "UNITYKITS_UI_ONSCREENCONTROLS"
+        "UNITYKITS_INPUT_ONSCREENCONTROLS"
     ],
     "versionDefines": [
         {
             "name": "com.unity.inputsystem",
             "expression": "",
-            "define": "UNITYKITS_UI_ONSCREENCONTROLS"
+            "define": "UNITYKITS_INPUT_ONSCREENCONTROLS"
         }
     ],
     "noEngineReferences": false

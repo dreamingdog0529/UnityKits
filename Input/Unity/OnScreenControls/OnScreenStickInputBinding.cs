@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-namespace UnityKits.UI.OnScreenControls
+namespace UnityKits.Input.OnScreenControls
 {
     public sealed class OnScreenStickInputBinding : IDisposable
     {

@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace UnityKits.UI.OnScreenControls
+namespace UnityKits.Input.OnScreenControls
 {
     [UxmlElement]
     public sealed partial class OnScreenStickElement : VisualElement

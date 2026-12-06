@@ -1,8 +1,8 @@
 {
-    "name": "UnityKits.UI.OnScreenControls.Tests.EditMode",
-    "rootNamespace": "UnityKits.UI.OnScreenControls.Tests",
+    "name": "UnityKits.Input.OnScreenControls.Tests.EditMode",
+    "rootNamespace": "UnityKits.Input.OnScreenControls.Tests",
     "references": [
-        "UnityKits.UI.OnScreenControls",
+        "UnityKits.Input.OnScreenControls",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
@@ -18,13 +18,13 @@
     "autoReferenced": false,
     "defineConstraints": [
         "UNITY_INCLUDE_TESTS",
-        "UNITYKITS_UI_ONSCREENCONTROLS"
+        "UNITYKITS_INPUT_ONSCREENCONTROLS"
     ],
     "versionDefines": [
         {
             "name": "com.unity.inputsystem",
             "expression": "",
-            "define": "UNITYKITS_UI_ONSCREENCONTROLS"
+            "define": "UNITYKITS_INPUT_ONSCREENCONTROLS"
         }
     ],
     "noEngineReferences": false

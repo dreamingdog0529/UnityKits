@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
-namespace UnityKits.UI.OnScreenControls.Tests
+namespace UnityKits.Input.OnScreenControls.Tests
 {
     public sealed class OnScreenStickElementPlayModeTests
     {

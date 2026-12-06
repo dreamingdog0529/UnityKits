@@ -8,9 +8,9 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
-using UnityKits.UI.OnScreenControls.R3;
+using UnityKits.Input.OnScreenControls.R3;
 
-namespace UnityKits.UI.OnScreenControls.Tests
+namespace UnityKits.Input.OnScreenControls.Tests
 {
     public sealed class OnScreenStickInputBindingTests : InputTestFixture
     {

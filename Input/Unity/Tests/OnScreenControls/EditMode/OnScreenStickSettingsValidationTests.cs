@@ -1,7 +1,7 @@
 using System.Reflection;
 using NUnit.Framework;
 
-namespace UnityKits.UI.OnScreenControls.Tests
+namespace UnityKits.Input.OnScreenControls.Tests
 {
     public sealed class OnScreenStickSettingsValidationTests
     {

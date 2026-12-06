@@ -1,9 +1,9 @@
 {
-    "name": "UnityKits.UI.OnScreenControls.Tests.PlayMode",
-    "rootNamespace": "UnityKits.UI.OnScreenControls.Tests",
+    "name": "UnityKits.Input.OnScreenControls.Tests.PlayMode",
+    "rootNamespace": "UnityKits.Input.OnScreenControls.Tests",
     "references": [
-        "UnityKits.UI.OnScreenControls",
-        "UnityKits.UI.OnScreenControls.R3",
+        "UnityKits.Input.OnScreenControls",
+        "UnityKits.Input.OnScreenControls.R3",
         "R3.Unity",
         "Unity.InputSystem",
         "Unity.InputSystem.TestFramework",
@@ -21,13 +21,13 @@
     "autoReferenced": false,
     "defineConstraints": [
         "UNITY_INCLUDE_TESTS",
-        "UNITYKITS_UI_ONSCREENCONTROLS"
+        "UNITYKITS_INPUT_ONSCREENCONTROLS"
     ],
     "versionDefines": [
         {
             "name": "com.unity.inputsystem",
             "expression": "",
-            "define": "UNITYKITS_UI_ONSCREENCONTROLS"
+            "define": "UNITYKITS_INPUT_ONSCREENCONTROLS"
         }
     ],
     "noEngineReferences": false

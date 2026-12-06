@@ -3,7 +3,7 @@ using System.Threading;
 using R3;
 using UnityEngine;
 
-namespace UnityKits.UI.OnScreenControls.R3
+namespace UnityKits.Input.OnScreenControls.R3
 {
     public static class OnScreenStickR3Extensions
     {

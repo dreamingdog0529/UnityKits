@@ -1,7 +1,7 @@
 using NUnit.Framework;
 using UnityEngine;
 
-namespace UnityKits.UI.OnScreenControls.Tests
+namespace UnityKits.Input.OnScreenControls.Tests
 {
     public sealed class OnScreenStickStateTests
     {

@@ -1,4 +1,4 @@
-namespace UnityKits.UI.OnScreenControls
+namespace UnityKits.Input.OnScreenControls
 {
     public static class OnScreenStickInputSystemExtensions
     {

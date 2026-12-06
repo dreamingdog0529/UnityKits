@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace UnityKits.UI.OnScreenControls
+namespace UnityKits.Input.OnScreenControls
 {
     [Serializable]
     public sealed class OnScreenStickSettings

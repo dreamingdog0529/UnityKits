@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
-namespace UnityKits.UI.OnScreenControls.R3.Tests
+namespace UnityKits.Input.OnScreenControls.R3.Tests
 {
     public sealed class OnScreenStickR3ExtensionsTests
     {
