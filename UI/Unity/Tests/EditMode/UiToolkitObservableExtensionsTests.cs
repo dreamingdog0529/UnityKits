@@ -4,6 +4,7 @@ using NUnit.Framework;
 using R3;
 using UnityEngine;
 using UnityEngine.UIElements;
+using UnityKits.UI.R3;
 
 namespace UnityKits.UI.Tests
 {
@@ -64,22 +65,22 @@ namespace UnityKits.UI.Tests
         }
 
         [Test]
-        public void ClickedAsObservable_BlockedByUiGroup_DoesNotFire()
+        public void ClickedAsObservable_BlockedByUiInputBlocker_DoesNotFire()
         {
             var container = new VisualElement();
             var button = new Button();
             container.Add(button);
             _root!.Add(container);
 
-            using var group = new UiGroup(container);
+            using var blocker = new UiInputBlocker(container);
             var count = 0;
             using var sub = button.ClickedAsObservable().Subscribe(_ => count++);
 
-            group.IsInputBlocked = true;
+            blocker.IsBlocked = true;
             SendSubmit(button);
             Assert.That(count, Is.EqualTo(0));
 
-            group.IsInputBlocked = false;
+            blocker.IsBlocked = false;
             SendSubmit(button);
             Assert.That(count, Is.EqualTo(1));
         }
@@ -111,7 +112,7 @@ namespace UnityKits.UI.Tests
             container.Add(element);
             _root!.Add(container);
 
-            using var group = new UiGroup(container);
+            using var blocker = new UiInputBlocker(container);
             var count = 0;
             var completed = false;
             using var sub = element.CancelledAsObservable().Subscribe(_ => count++, _ => completed = true);
@@ -119,7 +120,7 @@ namespace UnityKits.UI.Tests
             SendCancel(element);
             Assert.That(count, Is.EqualTo(1));
 
-            group.IsInputBlocked = true;
+            blocker.IsBlocked = true;
             SendCancel(element);
             Assert.That(count, Is.EqualTo(1));
 
@@ -135,7 +136,9 @@ namespace UnityKits.UI.Tests
 
             var hoverStates = new List<bool>();
             var hoverCompleted = false;
-            using var hoverSub = element.HoverStateAsObservable().Subscribe(v => hoverStates.Add(v), _ => hoverCompleted = true);
+            using var hoverSub = element
+                .HoverStateAsObservable()
+                .Subscribe(v => hoverStates.Add(v), _ => hoverCompleted = true);
 
             using (var enter = PointerEnterEvent.GetPooled())
             {

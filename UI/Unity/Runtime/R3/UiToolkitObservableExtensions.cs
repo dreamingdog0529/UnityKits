@@ -1,8 +1,9 @@
+#if UNITYKITS_UI_R3
 using System;
 using R3;
 using UnityEngine.UIElements;
 
-namespace UnityKits.UI
+namespace UnityKits.UI.R3
 {
     public static class UiToolkitObservableExtensions
     {
@@ -39,7 +40,10 @@ namespace UnityKits.UI
             });
         }
 
-        public static Observable<T> OnValueChangedAsObservable<T>(this INotifyValueChanged<T> control, bool completeOnDetach = true)
+        public static Observable<T> OnValueChangedAsObservable<T>(
+            this INotifyValueChanged<T> control,
+            bool completeOnDetach = true
+        )
         {
             if (control is null)
                 throw new ArgumentNullException(nameof(control));
@@ -140,7 +144,10 @@ namespace UnityKits.UI
             });
         }
 
-        public static Observable<bool> PointerPressedAsObservable(this VisualElement element, bool completeOnDetach = true)
+        public static Observable<bool> PointerPressedAsObservable(
+            this VisualElement element,
+            bool completeOnDetach = true
+        )
         {
             if (element is null)
                 throw new ArgumentNullException(nameof(element));
@@ -220,3 +227,4 @@ namespace UnityKits.UI
         }
     }
 }
+#endif

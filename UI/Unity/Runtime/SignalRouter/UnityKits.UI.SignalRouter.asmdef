@@ -10,7 +10,6 @@
     "noEngineReferences": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "R3.dll",
         "Microsoft.Extensions.Logging.Abstractions.dll",
         "UnityKits.SignalRouter.dll"
     ],

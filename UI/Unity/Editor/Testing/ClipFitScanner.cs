@@ -15,7 +15,13 @@ namespace UnityKits.UI.Testing
             ScanRecursive(root, root, null, options, violations);
         }
 
-        private static void ScanRecursive(VisualElement current, VisualElement root, VisualElement? activeClipper, UiLayoutScanOptions options, List<UiLayoutViolation> violations)
+        private static void ScanRecursive(
+            VisualElement current,
+            VisualElement root,
+            VisualElement? activeClipper,
+            UiLayoutScanOptions options,
+            List<UiLayoutViolation> violations
+        )
         {
             if (!UiLayoutScanHelpers.IsVisible(current))
                 return;
@@ -23,7 +29,11 @@ namespace UnityKits.UI.Testing
             if (UiLayoutScanHelpers.IsIgnored(current, ScannerName))
                 return;
 
-            if (activeClipper != null && current != root && !UiLayoutScanHelpers.IsInsideBuiltInControlInternal(current, root))
+            if (
+                activeClipper != null
+                && current != root
+                && !UiLayoutScanHelpers.IsInsideBuiltInControlInternal(current, root)
+            )
             {
                 InspectAgainstClipper(current, activeClipper, root, options, violations);
             }
@@ -37,7 +47,13 @@ namespace UnityKits.UI.Testing
                 ScanRecursive(current.hierarchy[i], root, nextClipper, options, violations);
         }
 
-        private static void InspectAgainstClipper(VisualElement element, VisualElement clipper, VisualElement root, UiLayoutScanOptions options, List<UiLayoutViolation> violations)
+        private static void InspectAgainstClipper(
+            VisualElement element,
+            VisualElement clipper,
+            VisualElement root,
+            UiLayoutScanOptions options,
+            List<UiLayoutViolation> violations
+        )
         {
             Rect bounds = element.worldBound;
             Rect clipBounds = clipper.worldBound;
@@ -64,8 +80,17 @@ namespace UnityKits.UI.Testing
                 return;
 
             string clipperPath = UiLayoutScanHelpers.BuildElementPath(clipper, root);
-            string detail = $"親クリップ境界 {clipperPath} ({clipBounds.xMin:F1},{clipBounds.yMin:F1}..{clipBounds.xMax:F1},{clipBounds.yMax:F1}) から要素 ({bounds.xMin:F1},{bounds.yMin:F1}..{bounds.xMax:F1},{bounds.yMax:F1}) がはみ出して見切れている";
-            violations.Add(new UiLayoutViolation(ScannerName, UiLayoutScanHelpers.BuildElementPath(element, root), detail, bounds, clipBounds));
+            string detail =
+                $"親クリップ境界 {clipperPath} ({clipBounds.xMin:F1},{clipBounds.yMin:F1}..{clipBounds.xMax:F1},{clipBounds.yMax:F1}) から要素 ({bounds.xMin:F1},{bounds.yMin:F1}..{bounds.xMax:F1},{bounds.yMax:F1}) がはみ出して見切れている";
+            violations.Add(
+                new UiLayoutViolation(
+                    ScannerName,
+                    UiLayoutScanHelpers.BuildElementPath(element, root),
+                    detail,
+                    bounds,
+                    clipBounds
+                )
+            );
         }
     }
 }

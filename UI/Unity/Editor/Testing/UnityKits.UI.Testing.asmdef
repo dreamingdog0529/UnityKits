@@ -1,9 +1,7 @@
 {
     "name": "UnityKits.UI.Testing",
     "rootNamespace": "UnityKits.UI.Testing",
-    "references": [
-        "UnityKits.UI"
-    ],
+    "references": [],
     "includePlatforms": [
         "Editor"
     ],

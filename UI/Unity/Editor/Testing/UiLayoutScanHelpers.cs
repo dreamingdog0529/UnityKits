@@ -26,7 +26,13 @@ namespace UnityKits.UI.Testing
         private static readonly CustomStyleProperty<string> IgnoreProperty = new(IgnorePropertyName);
         private static readonly CustomStyleProperty<string> BleedProperty = new(BleedPropertyName);
         private static readonly CustomStyleProperty<string> ScrollAxesProperty = new(ScrollAxesPropertyName);
-        private static readonly MethodInfo? ShouldClipMethod = typeof(VisualElement).GetMethod("ShouldClip", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+        private static readonly MethodInfo? ShouldClipMethod = typeof(VisualElement).GetMethod(
+            "ShouldClip",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+            null,
+            Type.EmptyTypes,
+            null
+        );
 
         public static bool IsClippingContainer(VisualElement element)
         {
@@ -36,7 +42,11 @@ namespace UnityKits.UI.Testing
             if (element is ScrollView || element.name == "unity-content-viewport")
                 return true;
 
-            if (element.panel != null && ShouldClipMethod != null && ShouldClipMethod.Invoke(element, null) is bool clips)
+            if (
+                element.panel != null
+                && ShouldClipMethod != null
+                && ShouldClipMethod.Invoke(element, null) is bool clips
+            )
                 return clips;
 
             return false;
@@ -62,7 +72,14 @@ namespace UnityKits.UI.Testing
 
         public static bool IsFiniteRect(Rect rect)
         {
-            return !float.IsNaN(rect.x) && !float.IsNaN(rect.y) && !float.IsNaN(rect.width) && !float.IsNaN(rect.height) && !float.IsInfinity(rect.x) && !float.IsInfinity(rect.y) && !float.IsInfinity(rect.width) && !float.IsInfinity(rect.height);
+            return !float.IsNaN(rect.x)
+                && !float.IsNaN(rect.y)
+                && !float.IsNaN(rect.width)
+                && !float.IsNaN(rect.height)
+                && !float.IsInfinity(rect.x)
+                && !float.IsInfinity(rect.y)
+                && !float.IsInfinity(rect.width)
+                && !float.IsInfinity(rect.height);
         }
 
         public static bool IsIgnored(VisualElement element, string scannerName)
@@ -74,7 +91,12 @@ namespace UnityKits.UI.Testing
             for (int i = 0; i < tokens.Length; i++)
             {
                 string token = tokens[i].Trim();
-                if (string.Equals(token, "all", StringComparison.OrdinalIgnoreCase) || string.Equals(token, "*", StringComparison.OrdinalIgnoreCase) || string.Equals(token, "true", StringComparison.OrdinalIgnoreCase) || string.Equals(token, scannerName, StringComparison.OrdinalIgnoreCase))
+                if (
+                    string.Equals(token, "all", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(token, "*", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(token, "true", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(token, scannerName, StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     return true;
                 }
@@ -121,7 +143,9 @@ namespace UnityKits.UI.Testing
         {
             ScrollAxisFlags axes = ScrollAxisFlags.None;
 
-            if (container.customStyle.TryGetValue(ScrollAxesProperty, out string raw) && !string.IsNullOrWhiteSpace(raw))
+            if (
+                container.customStyle.TryGetValue(ScrollAxesProperty, out string raw) && !string.IsNullOrWhiteSpace(raw)
+            )
             {
                 string trimmed = raw.Trim();
                 if (string.Equals(trimmed, "both", StringComparison.OrdinalIgnoreCase))
@@ -185,7 +209,15 @@ namespace UnityKits.UI.Testing
 
         public static bool IsLeafBuiltInControl(VisualElement element)
         {
-            return element is Slider || element is SliderInt || element is MinMaxSlider || element is Scroller || element is Toggle || element is RadioButton || element is TextInputBaseField<string> || element is PopupField<string> || element is DropdownField;
+            return element is Slider
+                || element is SliderInt
+                || element is MinMaxSlider
+                || element is Scroller
+                || element is Toggle
+                || element is RadioButton
+                || element is TextInputBaseField<string>
+                || element is PopupField<string>
+                || element is DropdownField;
         }
 
         public static T? FindAncestor<T>(VisualElement element)

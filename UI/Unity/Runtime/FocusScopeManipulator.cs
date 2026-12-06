@@ -111,8 +111,12 @@ namespace UnityKits.UI
 
             var delta = direction switch
             {
-                NavigationMoveEvent.Direction.Next or NavigationMoveEvent.Direction.Down or NavigationMoveEvent.Direction.Right => 1,
-                NavigationMoveEvent.Direction.Previous or NavigationMoveEvent.Direction.Up or NavigationMoveEvent.Direction.Left => -1,
+                NavigationMoveEvent.Direction.Next
+                or NavigationMoveEvent.Direction.Down
+                or NavigationMoveEvent.Direction.Right => 1,
+                NavigationMoveEvent.Direction.Previous
+                or NavigationMoveEvent.Direction.Up
+                or NavigationMoveEvent.Direction.Left => -1,
                 _ => 0,
             };
 

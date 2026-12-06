@@ -15,12 +15,20 @@
     ],
     "references": [
         "UnityKits.UI",
+        "UnityKits.UI.R3",
+        "UnityKits.UI.Navigation",
+        "UnityKits.Navigation",
         "R3.Unity",
         "UniTask",
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner",
-        "VContainer"
+        "UnityEditor.TestRunner"
     ],
     "rootNamespace": "UnityKits.UI.Tests",
-    "versionDefines": []
+    "versionDefines": [
+        {
+            "define": "UNITYKITS_UI_NAVIGATION",
+            "expression": "",
+            "name": "com.dreamingdog0529.navigation"
+        }
+    ]
 }

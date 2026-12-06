@@ -5,6 +5,7 @@ using R3;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
+using UnityKits.UI.R3;
 
 namespace UnityKits.UI.Tests
 {
@@ -17,10 +18,15 @@ namespace UnityKits.UI.Tests
             var host = new GameObject("UiToolkitRuntimeIntegrationHost");
             try
             {
-                var document = host.AddComponent<UIDocument>();
-                document.panelSettings = settings;
+                var panelRenderer = host.AddComponent<PanelRenderer>();
+                panelRenderer.panelSettings = settings;
+                VisualElement? root = null;
+                using var reload = panelRenderer.BindReload(r => root = r);
+                yield return null;
+
+                Assert.That(root, Is.Not.Null);
                 var button = new Button { focusable = true };
-                document.rootVisualElement.Add(button);
+                root!.Add(button);
                 yield return null;
 
                 var waitTask = button.ClickedAsObservable().FirstAsync();
@@ -41,28 +47,32 @@ namespace UnityKits.UI.Tests
         }
 
         [UnityTest]
-        public IEnumerator UiGroupAndFocusScope_WorkTogetherOnLivePanel()
+        public IEnumerator UiInputBlockerAndFocusScope_WorkTogetherOnLivePanel()
         {
             var settings = ScriptableObject.CreateInstance<PanelSettings>();
             var host = new GameObject("UiToolkitFocusIntegrationHost");
             try
             {
-                var document = host.AddComponent<UIDocument>();
-                document.panelSettings = settings;
+                var panelRenderer = host.AddComponent<PanelRenderer>();
+                panelRenderer.panelSettings = settings;
+                VisualElement? root = null;
+                using var reload = panelRenderer.BindReload(r => root = r);
+                yield return null;
 
+                Assert.That(root, Is.Not.Null);
                 var panel = new VisualElement();
                 var first = new Button { name = "first", focusable = true };
                 var second = new Button { name = "second", focusable = true };
                 panel.Add(first);
                 panel.Add(second);
                 panel.AddManipulator(new FocusScopeManipulator(wrapAround: true));
-                document.rootVisualElement.Add(panel);
+                root!.Add(panel);
 
-                using var group = new UiGroup(panel);
+                using var blocker = new UiInputBlocker(panel);
                 yield return null;
 
                 first.Focus();
-                Assert.That(document.rootVisualElement.focusController?.focusedElement, Is.EqualTo(first));
+                Assert.That(root.focusController?.focusedElement, Is.EqualTo(first));
 
                 using (var move = NavigationMoveEvent.GetPooled(NavigationMoveEvent.Direction.Down))
                 {
@@ -70,10 +80,10 @@ namespace UnityKits.UI.Tests
                     first.SendEvent(move);
                 }
 
-                Assert.That(document.rootVisualElement.focusController?.focusedElement, Is.EqualTo(second));
+                Assert.That(root.focusController?.focusedElement, Is.EqualTo(second));
 
-                group.IsInputBlocked = true;
-                Assert.That(document.rootVisualElement.focusController?.focusedElement, Is.Not.EqualTo(second));
+                blocker.IsBlocked = true;
+                Assert.That(root.focusController?.focusedElement, Is.Not.EqualTo(second));
                 Assert.That(second.AcceptsInput(), Is.False);
             }
             finally
