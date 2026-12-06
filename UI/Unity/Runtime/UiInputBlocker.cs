@@ -1,18 +1,17 @@
 using System;
-using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace UnityKits.UI
 {
-    public sealed class UiGroup : IDisposable
+    public sealed class UiInputBlocker : IDisposable
     {
         private readonly VisualElement _root;
         private PickingMode _savedPickingMode;
         private bool _hasSavedPickingMode;
-        private bool _isInputBlocked;
+        private bool _isBlocked;
         private bool _disposed;
 
-        public UiGroup(VisualElement root)
+        public UiInputBlocker(VisualElement root)
         {
             _root = root ?? throw new ArgumentNullException(nameof(root));
             RegisterBlockerCallbacks();
@@ -20,39 +19,18 @@ namespace UnityKits.UI
 
         public VisualElement Root => _root;
 
-        public float Alpha
+        public bool IsBlocked
         {
-            get
-            {
-                var opacity = _root.style.opacity;
-                if (opacity.keyword == StyleKeyword.Undefined)
-                    return _root.panel is not null ? _root.resolvedStyle.opacity : 1f;
-
-                return opacity.value;
-            }
-            set => _root.style.opacity = Mathf.Clamp01(value);
-        }
-
-        public bool Interactable
-        {
-            get => _root.enabledSelf;
+            get => _isBlocked;
             set
             {
-                _root.SetEnabled(value);
-                if (!value)
-                    _root.BlurDescendantFocus();
-            }
-        }
+                if (_disposed && value)
+                    throw new ObjectDisposedException(nameof(UiInputBlocker));
 
-        public bool IsInputBlocked
-        {
-            get => _isInputBlocked;
-            set
-            {
-                if (_isInputBlocked == value)
+                if (_isBlocked == value)
                     return;
 
-                _isInputBlocked = value;
+                _isBlocked = value;
                 if (value)
                 {
                     if (!_hasSavedPickingMode)
@@ -85,7 +63,7 @@ namespace UnityKits.UI
                 return;
 
             _disposed = true;
-            IsInputBlocked = false;
+            IsBlocked = false;
             UnregisterBlockerCallbacks();
         }
 
@@ -117,7 +95,7 @@ namespace UnityKits.UI
 
         private void OnBlockedEvent(EventBase evt)
         {
-            if (!_isInputBlocked)
+            if (!_isBlocked)
                 return;
 
             evt.StopImmediatePropagation();

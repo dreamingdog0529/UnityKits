@@ -9,7 +9,8 @@ namespace UnityKits.UI.Tests
 {
     public sealed class UiLayoutScannerTests
     {
-        private const string FixtureStyleSheetPath = "Packages/com.dreamingdog0529.ui/Tests/EditMode/UiLayoutScannerTestFixtures.uss";
+        private const string FixtureStyleSheetPath =
+            "Packages/com.dreamingdog0529.ui/Tests/EditMode/UiLayoutScannerTestFixtures.uss";
 
         private static StyleSheet LoadFixtureStyleSheet()
         {
@@ -33,7 +34,10 @@ namespace UnityKits.UI.Tests
             header.style.marginBottom = 12;
             harness.Root.Add(header);
 
-            var body = new Label("通常の説明テキストです。幅に余裕があり、重なりもはみ出しもありません。") { name = "Body" };
+            var body = new Label("通常の説明テキストです。幅に余裕があり、重なりもはみ出しもありません。")
+            {
+                name = "Body",
+            };
             body.style.fontSize = 16;
             body.style.whiteSpace = WhiteSpace.Normal;
             harness.Root.Add(body);
@@ -50,7 +54,10 @@ namespace UnityKits.UI.Tests
             using var harness = new UiLayoutTestHarness(new Vector2Int(1920, 1080));
             harness.Root.styleSheets.Add(LoadFixtureStyleSheet());
 
-            var cramped = new Label("非常に長いテキストが狭い固定幅の箱からはみ出すケースの検証") { name = "CrampedLabel" };
+            var cramped = new Label("非常に長いテキストが狭い固定幅の箱からはみ出すケースの検証")
+            {
+                name = "CrampedLabel",
+            };
             cramped.style.width = 40;
             cramped.style.height = 24;
             cramped.style.fontSize = 18;
@@ -60,11 +67,23 @@ namespace UnityKits.UI.Tests
             harness.ApplyDefaultFontToSubtree();
             var violations = harness.Scan();
 
-            Assert.That(violations.Any(v => v.ScannerName == TextFitScanner.ScannerName && v.ElementPath.Contains("CrampedLabel")), Is.True, "はみ出したテキストが TextFitScanner で検出されるべき");
+            Assert.That(
+                violations.Any(v =>
+                    v.ScannerName == TextFitScanner.ScannerName && v.ElementPath.Contains("CrampedLabel")
+                ),
+                Is.True,
+                "はみ出したテキストが TextFitScanner で検出されるべき"
+            );
 
             cramped.AddToClassList("scan-test-ignore-text");
             var afterIgnore = harness.Scan();
-            Assert.That(afterIgnore.Any(v => v.ScannerName == TextFitScanner.ScannerName && v.ElementPath.Contains("CrampedLabel")), Is.False, "--uk-scan-ignore: text で除外されるべき");
+            Assert.That(
+                afterIgnore.Any(v =>
+                    v.ScannerName == TextFitScanner.ScannerName && v.ElementPath.Contains("CrampedLabel")
+                ),
+                Is.False,
+                "--uk-scan-ignore: text で除外されるべき"
+            );
         }
 
         [Test]
@@ -86,22 +105,45 @@ namespace UnityKits.UI.Tests
             container.Add(child);
 
             var violations = harness.Scan();
-            Assert.That(violations.Any(v => v.ScannerName == ClipFitScanner.ScannerName && v.ElementPath.Contains("OversizedChild")), Is.True, "overflow: hidden から 20px はみ出した子要素が ClipFitScanner で検出されるべき");
+            Assert.That(
+                violations.Any(v =>
+                    v.ScannerName == ClipFitScanner.ScannerName && v.ElementPath.Contains("OversizedChild")
+                ),
+                Is.True,
+                "overflow: hidden から 20px はみ出した子要素が ClipFitScanner で検出されるべき"
+            );
 
             child.AddToClassList("scan-test-bleed-24");
             var afterBleed = harness.Scan();
-            Assert.That(afterBleed.Any(v => v.ScannerName == ClipFitScanner.ScannerName && v.ElementPath.Contains("OversizedChild")), Is.False, "--uk-scan-bleed: 24px の範囲内なら違反にならないべき");
+            Assert.That(
+                afterBleed.Any(v =>
+                    v.ScannerName == ClipFitScanner.ScannerName && v.ElementPath.Contains("OversizedChild")
+                ),
+                Is.False,
+                "--uk-scan-bleed: 24px の範囲内なら違反にならないべき"
+            );
 
             // 縦スクロール宣言されたコンテナでは縦方向のはみ出しのみ許容される
             child.RemoveFromClassList("scan-test-bleed-24");
             child.style.width = 180;
             child.style.height = 240;
             var verticalClip = harness.Scan();
-            Assert.That(verticalClip.Any(v => v.ScannerName == ClipFitScanner.ScannerName && v.ElementPath.Contains("OversizedChild")), Is.True);
+            Assert.That(
+                verticalClip.Any(v =>
+                    v.ScannerName == ClipFitScanner.ScannerName && v.ElementPath.Contains("OversizedChild")
+                ),
+                Is.True
+            );
 
             container.AddToClassList("scan-test-scroll-vertical");
             var afterScrollAxes = harness.Scan();
-            Assert.That(afterScrollAxes.Any(v => v.ScannerName == ClipFitScanner.ScannerName && v.ElementPath.Contains("OversizedChild")), Is.False, "--uk-scan-scroll-axes: vertical で縦方向クリップは許容されるべき");
+            Assert.That(
+                afterScrollAxes.Any(v =>
+                    v.ScannerName == ClipFitScanner.ScannerName && v.ElementPath.Contains("OversizedChild")
+                ),
+                Is.False,
+                "--uk-scan-scroll-axes: vertical で縦方向クリップは許容されるべき"
+            );
         }
 
         [Test]
@@ -125,8 +167,20 @@ namespace UnityKits.UI.Tests
             harness.ApplyDefaultFontToSubtree();
             var violations = harness.Scan();
 
-            Assert.That(violations.Any(v => v.ScannerName == LayoutFitScanner.ScannerName && v.ElementPath.Contains("OffscreenBox")), Is.True, "画面外要素が LayoutFitScanner で検出されるべき");
-            Assert.That(violations.Any(v => v.ScannerName == LayoutFitScanner.ScannerName && v.ElementPath.Contains("CollapsedButton")), Is.True, "幅 0 に潰れたボタンが LayoutFitScanner で検出されるべき");
+            Assert.That(
+                violations.Any(v =>
+                    v.ScannerName == LayoutFitScanner.ScannerName && v.ElementPath.Contains("OffscreenBox")
+                ),
+                Is.True,
+                "画面外要素が LayoutFitScanner で検出されるべき"
+            );
+            Assert.That(
+                violations.Any(v =>
+                    v.ScannerName == LayoutFitScanner.ScannerName && v.ElementPath.Contains("CollapsedButton")
+                ),
+                Is.True,
+                "幅 0 に潰れたボタンが LayoutFitScanner で検出されるべき"
+            );
         }
 
         [Test]
@@ -157,11 +211,22 @@ namespace UnityKits.UI.Tests
             container.Add(second);
 
             var violations = harness.Scan();
-            Assert.That(violations.Any(v => v.ScannerName == OverlapScanner.ScannerName && (v.ElementPath.Contains("BoxA") || v.ElementPath.Contains("BoxB"))), Is.True, "重なった兄弟要素が OverlapScanner で検出されるべき");
+            Assert.That(
+                violations.Any(v =>
+                    v.ScannerName == OverlapScanner.ScannerName
+                    && (v.ElementPath.Contains("BoxA") || v.ElementPath.Contains("BoxB"))
+                ),
+                Is.True,
+                "重なった兄弟要素が OverlapScanner で検出されるべき"
+            );
 
             second.AddToClassList("scan-test-ignore-overlap");
             var afterIgnore = harness.Scan();
-            Assert.That(afterIgnore.Any(v => v.ScannerName == OverlapScanner.ScannerName), Is.False, "--uk-scan-ignore: overlap で除外されるべき");
+            Assert.That(
+                afterIgnore.Any(v => v.ScannerName == OverlapScanner.ScannerName),
+                Is.False,
+                "--uk-scan-ignore: overlap で除外されるべき"
+            );
         }
     }
 }

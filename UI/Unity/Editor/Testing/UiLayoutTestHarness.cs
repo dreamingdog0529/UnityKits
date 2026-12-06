@@ -8,11 +8,33 @@ namespace UnityKits.UI.Testing
 {
     public sealed class UiLayoutTestHarness : IDisposable
     {
-        public static readonly Vector2Int[] StandardResolutions = { new Vector2Int(1920, 1080), new Vector2Int(1280, 720), new Vector2Int(1080, 1920), new Vector2Int(2560, 1080) };
+        public static readonly Vector2Int[] StandardResolutions =
+        {
+            new Vector2Int(1920, 1080),
+            new Vector2Int(1280, 720),
+            new Vector2Int(1080, 1920),
+            new Vector2Int(2560, 1080),
+        };
 
         private static readonly MethodInfo? ValidateLayoutMethod = ResolvePanelMethod("ValidateLayout");
         private static readonly MethodInfo? UpdateForRepaintMethod = ResolvePanelMethod("UpdateForRepaint");
         private static readonly MethodInfo? ApplyStylesMethod = ResolvePanelMethod("ApplyStyles");
+#if UNITY_6000_5_OR_NEWER
+        private static readonly MethodInfo? PreUpdatePanelRenderersMethod = typeof(PanelRenderer).GetMethod(
+            "PreUpdatePanelRenderers",
+            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
+            null,
+            Type.EmptyTypes,
+            null
+        );
+        private static readonly MethodInfo? RecreateUiMethod = typeof(PanelRenderer).GetMethod(
+            "RecreateUI",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+            null,
+            Type.EmptyTypes,
+            null
+        );
+#endif
 
         private static FontDefinition? _cachedOsFont;
         private static bool _osFontResolved;
@@ -22,7 +44,12 @@ namespace UnityKits.UI.Testing
         private RenderTexture? _renderTexture;
         private bool _disposed;
 
-        public UiLayoutTestHarness(Vector2Int resolution, Vector2Int? referenceResolution = null, float match = 0.5f, ThemeStyleSheet? themeStyleSheet = null)
+        public UiLayoutTestHarness(
+            Vector2Int resolution,
+            Vector2Int? referenceResolution = null,
+            float match = 0.5f,
+            ThemeStyleSheet? themeStyleSheet = null
+        )
         {
             Resolution = resolution;
             Vector2Int refRes = referenceResolution ?? new Vector2Int(1920, 1080);
@@ -37,14 +64,40 @@ namespace UnityKits.UI.Testing
                 _panelSettings.themeStyleSheet = themeStyleSheet;
 
             _host = new GameObject($"UiLayoutTestHarness_{resolution.x}x{resolution.y}");
+#if UNITY_6000_5_OR_NEWER
+            PanelRenderer = _host.AddComponent<PanelRenderer>();
+            PanelRenderer.panelSettings = _panelSettings;
+            VisualElement? resolvedRoot = null;
+            void OnReload(PanelRenderer _, VisualElement root, int __) => resolvedRoot = root;
+            PanelRenderer.RegisterUIReloadCallback(OnReload);
+            if (resolvedRoot == null)
+                PreUpdatePanelRenderersMethod?.Invoke(null, null);
+            if (resolvedRoot == null)
+                RecreateUiMethod?.Invoke(PanelRenderer, null);
+            PanelRenderer.UnregisterUIReloadCallback(OnReload);
+            if (resolvedRoot == null)
+            {
+                UnityEngine.Object.DestroyImmediate(PanelRenderer);
+                PanelRenderer = null;
+                var document = _host.AddComponent<UIDocument>();
+                document.panelSettings = _panelSettings;
+                resolvedRoot = document.rootVisualElement;
+            }
+            Root = resolvedRoot ?? throw new InvalidOperationException("Panel visual tree did not initialize.");
+#else
             Document = _host.AddComponent<UIDocument>();
             Document.panelSettings = _panelSettings;
             Root = Document.rootVisualElement;
+#endif
         }
 
         public Vector2Int Resolution { get; }
 
+#if UNITY_6000_5_OR_NEWER
+        public PanelRenderer? PanelRenderer { get; }
+#else
         public UIDocument Document { get; }
+#endif
 
         public VisualElement Root { get; }
 
@@ -56,7 +109,10 @@ namespace UnityKits.UI.Testing
                 return _cachedOsFont;
 
             _osFontResolved = true;
-            Font? font = Font.CreateDynamicFontFromOSFont(new[] { "IPAGothic", "VL Gothic", "DejaVu Sans", "Liberation Sans", "Arial" }, 16);
+            Font? font = Font.CreateDynamicFontFromOSFont(
+                new[] { "IPAGothic", "VL Gothic", "DejaVu Sans", "Liberation Sans", "Arial" },
+                16
+            );
             if (font != null)
                 _cachedOsFont = FontDefinition.FromFont(font);
             return _cachedOsFont;
@@ -126,7 +182,10 @@ namespace UnityKits.UI.Testing
 
         private static void ApplyFontRecursive(VisualElement element, FontDefinition font)
         {
-            if (element is TextElement textElement && textElement.style.unityFontDefinition.keyword == StyleKeyword.Null)
+            if (
+                element is TextElement textElement
+                && textElement.style.unityFontDefinition.keyword == StyleKeyword.Null
+            )
                 textElement.style.unityFontDefinition = font;
 
             int count = element.hierarchy.childCount;
@@ -136,8 +195,16 @@ namespace UnityKits.UI.Testing
 
         private static MethodInfo? ResolvePanelMethod(string methodName)
         {
-            Type? basePanelType = typeof(VisualElement).Assembly.GetType("UnityEngine.UIElements.BaseVisualElementPanel");
-            return basePanelType?.GetMethod(methodName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+            Type? basePanelType = typeof(VisualElement).Assembly.GetType(
+                "UnityEngine.UIElements.BaseVisualElementPanel"
+            );
+            return basePanelType?.GetMethod(
+                methodName,
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                null,
+                Type.EmptyTypes,
+                null
+            );
         }
     }
 }

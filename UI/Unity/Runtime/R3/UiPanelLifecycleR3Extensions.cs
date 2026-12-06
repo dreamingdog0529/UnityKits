@@ -1,10 +1,11 @@
+#if UNITYKITS_UI_R3
 using System;
 using R3;
 using UnityEngine.UIElements;
 
-namespace UnityKits.UI
+namespace UnityKits.UI.R3
 {
-    public static class UiPanelLifecycleExtensions
+    public static class UiPanelLifecycleR3Extensions
     {
         public static IDisposable BindToPanel(this IDisposable disposable, VisualElement element)
         {
@@ -34,53 +35,6 @@ namespace UnityKits.UI
             return Disposable.Create(DisposeCore);
         }
 
-        public static IDisposable BindWhileAttached(this VisualElement element, Func<IDisposable> subscribe)
-        {
-            if (element is null)
-                throw new ArgumentNullException(nameof(element));
-            if (subscribe is null)
-                throw new ArgumentNullException(nameof(subscribe));
-
-            IDisposable? active = null;
-            var disposed = false;
-
-            void ReleaseActive()
-            {
-                active?.Dispose();
-                active = null;
-            }
-
-            void Attach()
-            {
-                if (disposed)
-                    return;
-
-                ReleaseActive();
-                active = subscribe();
-            }
-
-            void OnAttached(AttachToPanelEvent _) => Attach();
-
-            void OnDetached(DetachFromPanelEvent _) => ReleaseActive();
-
-            element.RegisterCallback<AttachToPanelEvent>(OnAttached);
-            element.RegisterCallback<DetachFromPanelEvent>(OnDetached);
-
-            if (element.panel is not null)
-                Attach();
-
-            return Disposable.Create(() =>
-            {
-                if (disposed)
-                    return;
-
-                disposed = true;
-                element.UnregisterCallback<AttachToPanelEvent>(OnAttached);
-                element.UnregisterCallback<DetachFromPanelEvent>(OnDetached);
-                ReleaseActive();
-            });
-        }
-
         public static IDisposable BindWhileAttached(this VisualElement element, Action<CompositeDisposable> subscribe)
         {
             if (element is null)
@@ -88,7 +42,7 @@ namespace UnityKits.UI
             if (subscribe is null)
                 throw new ArgumentNullException(nameof(subscribe));
 
-            return element.BindWhileAttached(() =>
+            return element.BindAttach(() =>
             {
                 var disposables = new CompositeDisposable();
                 try
@@ -105,9 +59,10 @@ namespace UnityKits.UI
             });
         }
 
+#if UNITY_6000_5_OR_NEWER
         public static IDisposable BindWhileResolved<T>(
             this VisualElementReference<T> reference,
-            Func<T, IDisposable> subscribe
+            Action<T, CompositeDisposable> subscribe
         )
             where T : VisualElement
         {
@@ -116,7 +71,7 @@ namespace UnityKits.UI
             if (subscribe is null)
                 throw new ArgumentNullException(nameof(subscribe));
 
-            IDisposable? active = null;
+            CompositeDisposable? active = null;
             var disposed = false;
 
             void ReleaseActive()
@@ -131,46 +86,10 @@ namespace UnityKits.UI
                     return;
 
                 ReleaseActive();
-                active = subscribe(resolvedElement);
-            }
-
-            void OnUnloaded(T _)
-            {
-                ReleaseActive();
-            }
-
-            reference.RegisterReferenceResolvedCallback(OnResolved);
-            reference.RegisterReferenceUnloadedCallback(OnUnloaded);
-
-            return Disposable.Create(() =>
-            {
-                if (disposed)
-                    return;
-
-                disposed = true;
-                reference.UnregisterReferenceResolvedCallback(OnResolved);
-                reference.UnregisterReferenceUnloadedCallback(OnUnloaded);
-                ReleaseActive();
-            });
-        }
-
-        public static IDisposable BindWhileResolved<T>(
-            this VisualElementReference<T> reference,
-            Action<T, CompositeDisposable> subscribe
-        )
-            where T : VisualElement
-        {
-            if (reference is null)
-                throw new ArgumentNullException(nameof(reference));
-            if (subscribe is null)
-                throw new ArgumentNullException(nameof(subscribe));
-
-            return reference.BindWhileResolved(element =>
-            {
                 var disposables = new CompositeDisposable();
                 try
                 {
-                    subscribe(element, disposables);
+                    subscribe(resolvedElement, disposables);
                 }
                 catch
                 {
@@ -178,39 +97,10 @@ namespace UnityKits.UI
                     throw;
                 }
 
-                return disposables;
-            });
-        }
-
-        public static IDisposable BindWhileResolved(
-            this VisualElementReference reference,
-            Func<VisualElement, IDisposable> subscribe
-        )
-        {
-            if (reference is null)
-                throw new ArgumentNullException(nameof(reference));
-            if (subscribe is null)
-                throw new ArgumentNullException(nameof(subscribe));
-
-            IDisposable? active = null;
-            var disposed = false;
-
-            void ReleaseActive()
-            {
-                active?.Dispose();
-                active = null;
+                active = disposables;
             }
 
-            void OnResolved(VisualElement resolvedElement)
-            {
-                if (disposed || resolvedElement is null)
-                    return;
-
-                ReleaseActive();
-                active = subscribe(resolvedElement);
-            }
-
-            void OnUnloaded(VisualElement _)
+            void OnUnloaded(T _)
             {
                 ReleaseActive();
             }
@@ -240,12 +130,25 @@ namespace UnityKits.UI
             if (subscribe is null)
                 throw new ArgumentNullException(nameof(subscribe));
 
-            return reference.BindWhileResolved(element =>
+            CompositeDisposable? active = null;
+            var disposed = false;
+
+            void ReleaseActive()
             {
+                active?.Dispose();
+                active = null;
+            }
+
+            void OnResolved(VisualElement resolvedElement)
+            {
+                if (disposed || resolvedElement is null)
+                    return;
+
+                ReleaseActive();
                 var disposables = new CompositeDisposable();
                 try
                 {
-                    subscribe(element, disposables);
+                    subscribe(resolvedElement, disposables);
                 }
                 catch
                 {
@@ -253,8 +156,29 @@ namespace UnityKits.UI
                     throw;
                 }
 
-                return disposables;
+                active = disposables;
+            }
+
+            void OnUnloaded(VisualElement _)
+            {
+                ReleaseActive();
+            }
+
+            reference.RegisterReferenceResolvedCallback(OnResolved);
+            reference.RegisterReferenceUnloadedCallback(OnUnloaded);
+
+            return Disposable.Create(() =>
+            {
+                if (disposed)
+                    return;
+
+                disposed = true;
+                reference.UnregisterReferenceResolvedCallback(OnResolved);
+                reference.UnregisterReferenceUnloadedCallback(OnUnloaded);
+                ReleaseActive();
             });
         }
+#endif
     }
 }
+#endif

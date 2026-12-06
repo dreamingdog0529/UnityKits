@@ -877,38 +877,48 @@ namespace UnityKits
         private sealed class UiShowcaseCaptureJob : CaptureJob
         {
             private GameObject _host;
-            private UIDocument _document;
-            private UnityKits.UI.UiGroup _group;
+            private PanelRenderer _panelRenderer;
+            private VisualElement _root;
+            private IDisposable _reloadBinding;
+            private UnityKits.UI.UiInputBlocker _inputBlocker;
 
             public UiShowcaseCaptureJob(Vector2Int resolution, FontDefinition fontDefinition)
                 : base("UiShowcase", resolution, fontDefinition) { }
 
             protected override bool UseDefaultTheme => true;
 
-            protected override VisualElement ScanRoot => _document != null ? _document.rootVisualElement : null;
+            protected override VisualElement ScanRoot => _root;
 
             protected override void SetupPanel(PanelSettings settings)
             {
                 _host = new GameObject("UiCapture.UiShowcase");
-                _document = _host.AddComponent<UIDocument>();
-                _document.panelSettings = settings;
+                _panelRenderer = _host.AddComponent<PanelRenderer>();
+                _panelRenderer.panelSettings = settings;
+                _reloadBinding = UnityKits.UI.UiPanelLifecycle.BindReload(_panelRenderer, BuildShowcase);
+            }
 
-                VisualElement root = _document.rootVisualElement;
+            private void BuildShowcase(VisualElement root)
+            {
+                _inputBlocker?.Dispose();
+                _inputBlocker = null;
+                _root = root;
+                root.Clear();
                 root.style.flexGrow = 1;
                 root.style.paddingLeft = 24;
                 root.style.paddingRight = 24;
                 root.style.paddingTop = 24;
                 root.style.paddingBottom = 24;
 
-                var title = new Label("UnityKits.UI サンプル");
+                var title = new Label("UnityKits.UI 0.5.0 サンプル");
                 title.style.fontSize = 28;
                 title.style.marginBottom = 16;
                 root.Add(title);
 
                 var controls = new VisualElement();
                 controls.style.flexDirection = FlexDirection.Column;
+                controls.AddManipulator(new UnityKits.UI.FocusScopeManipulator(wrapAround: true));
                 root.Add(controls);
-                _group = new UnityKits.UI.UiGroup(controls);
+                _inputBlocker = new UnityKits.UI.UiInputBlocker(controls);
 
                 controls.Add(new Button(() => { }) { text = "ボタン" });
                 controls.Add(new Toggle("トグル") { value = true });
@@ -920,6 +930,14 @@ namespace UnityKits
                 var radio = new RadioButtonGroup("ラジオ", new List<string> { "案 A", "案 B", "案 C" });
                 radio.value = 1;
                 controls.Add(radio);
+                var toggleGroup = new ToggleButtonGroup("切替グループ");
+                toggleGroup.Add(new Button { text = "タブ 1" });
+                toggleGroup.Add(new Button { text = "タブ 2" });
+                toggleGroup.Add(new Button { text = "タブ 3" });
+                var groupState = new ToggleButtonGroupState(0UL, 3);
+                groupState[1] = true;
+                toggleGroup.value = groupState;
+                controls.Add(toggleGroup);
                 foreach (VisualElement child in controls.Children())
                     child.style.marginBottom = 12;
 
@@ -945,14 +963,17 @@ namespace UnityKits
 
             public override void Teardown()
             {
-                _group?.Dispose();
-                _group = null;
+                _reloadBinding?.Dispose();
+                _reloadBinding = null;
+                _inputBlocker?.Dispose();
+                _inputBlocker = null;
                 if (_host != null)
                 {
                     UnityEngine.Object.Destroy(_host);
                     _host = null;
                 }
-                _document = null;
+                _panelRenderer = null;
+                _root = null;
                 base.Teardown();
             }
         }

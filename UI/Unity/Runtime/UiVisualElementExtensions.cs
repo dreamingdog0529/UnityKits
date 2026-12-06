@@ -5,7 +5,7 @@ namespace UnityKits.UI
 {
     public static class UiVisualElementExtensions
     {
-        internal const string InputBlockedClassName = "unitykits-ui-input-blocked";
+        public const string InputBlockedClassName = "uk-input-blocked";
 
         public static bool IsInputBlockedInHierarchy(this VisualElement element)
         {
@@ -53,7 +53,10 @@ namespace UnityKits.UI
             var current = element;
             while (current is not null)
             {
-                if (current.style.display == DisplayStyle.None || (current.panel is not null && current.resolvedStyle.display == DisplayStyle.None))
+                if (
+                    current.style.display == DisplayStyle.None
+                    || (current.panel is not null && current.resolvedStyle.display == DisplayStyle.None)
+                )
                     return true;
 
                 current = current.parent;

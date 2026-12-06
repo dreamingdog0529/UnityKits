@@ -12,7 +12,14 @@ namespace UnityKits.UI.SignalRouter
     {
         private const double WholeNumberStep = 1.0;
 
-        private static readonly Action<ILogger, string, string, Exception?> _logOperationRefused = LoggerMessage.Define<string, string>(LogLevel.Warning, new EventId(1, nameof(UiToolkitSignalBinder)), "Control '{ControlId}' refused operation: {Reason}");
+        private static readonly Action<ILogger, string, string, Exception?> _logOperationRefused = LoggerMessage.Define<
+            string,
+            string
+        >(
+            LogLevel.Warning,
+            new EventId(1, nameof(UiToolkitSignalBinder)),
+            "Control '{ControlId}' refused operation: {Reason}"
+        );
 
         private readonly SignalHost _host;
         private readonly ILogger<UiToolkitSignalBinder> _logger;
@@ -61,7 +68,12 @@ namespace UnityKits.UI.SignalRouter
             return Register(new SliderIntNode(id, target, label, _logger));
         }
 
-        public IDisposable BindRadioButtonGroup(string id, RadioButtonGroup target, IReadOnlyList<string> optionIds, string? label = null)
+        public IDisposable BindRadioButtonGroup(
+            string id,
+            RadioButtonGroup target,
+            IReadOnlyList<string> optionIds,
+            string? label = null
+        )
         {
             ThrowIfDisposed();
             if (target is null)
@@ -82,30 +94,21 @@ namespace UnityKits.UI.SignalRouter
             return Register(new DropdownNode(id, target, label, _logger));
         }
 
-        public IDisposable BindToggleGroup(string id, ToggleGroupController target, IReadOnlyDictionary<string, Toggle> options, string? label = null)
+        public IDisposable BindToggleButtonGroup(
+            string id,
+            ToggleButtonGroup target,
+            IReadOnlyList<string> optionIds,
+            string? label = null
+        )
         {
             ThrowIfDisposed();
             if (target is null)
                 throw new ArgumentNullException(nameof(target));
-            if (options is null)
-                throw new ArgumentNullException(nameof(options));
-            if (options.Count == 0)
-                throw new ArgumentException("A toggle group binding requires at least one option.", nameof(options));
+            if (optionIds is null)
+                throw new ArgumentNullException(nameof(optionIds));
 
-            var optionIds = new List<string>(options.Count);
-            var optionsById = new Dictionary<string, Toggle>(options.Count, StringComparer.Ordinal);
-            foreach (var pair in options)
-            {
-                if (string.IsNullOrEmpty(pair.Key))
-                    throw new ArgumentException("Option ids must be non-empty.", nameof(options));
-                if (pair.Value is null)
-                    throw new ArgumentException("Option targets must not be null.", nameof(options));
-
-                optionIds.Add(pair.Key);
-                optionsById.Add(pair.Key, pair.Value);
-            }
-
-            return Register(new ToggleGroupNode(id, target, new SignalOptions(optionIds), optionsById, label, _logger));
+            var options = new SignalOptions(optionIds);
+            return Register(new ToggleButtonGroupNode(id, target, options, label, _logger));
         }
 
         public void Dispose()
@@ -177,7 +180,8 @@ namespace UnityKits.UI.SignalRouter
                 _logger = logger;
             }
 
-            public override SignalNodeSnapshot CaptureSnapshot() => new(Id, SignalNodeKind.Button, _target.AcceptsInput(), _actions, label: _label);
+            public override SignalNodeSnapshot CaptureSnapshot() =>
+                new(Id, SignalNodeKind.Button, _target.AcceptsInput(), _actions, label: _label);
 
             protected override SignalResult OnInvoke()
             {
@@ -210,7 +214,15 @@ namespace UnityKits.UI.SignalRouter
                 _logger = logger;
             }
 
-            public override SignalNodeSnapshot CaptureSnapshot() => new(Id, SignalNodeKind.Toggle, _target.AcceptsInput(), _actions, SignalValue.From(_target.value), _label);
+            public override SignalNodeSnapshot CaptureSnapshot() =>
+                new(
+                    Id,
+                    SignalNodeKind.Toggle,
+                    _target.AcceptsInput(),
+                    _actions,
+                    SignalValue.From(_target.value),
+                    _label
+                );
 
             protected override SignalResult OnSetValue(SignalValue value)
             {
@@ -231,7 +243,7 @@ namespace UnityKits.UI.SignalRouter
                 _target.value = requested;
                 if (_target.value != requested)
                 {
-                    var reason = "Control '" + Id + "' did not take the value: the selection group refused the change.";
+                    var reason = "Control '" + Id + "' did not take the value.";
                     _logOperationRefused(_logger, Id, reason, null);
                     return SignalResult.Rejected("ValueRefused", reason);
                 }
@@ -255,7 +267,16 @@ namespace UnityKits.UI.SignalRouter
                 _logger = logger;
             }
 
-            public override SignalNodeSnapshot CaptureSnapshot() => new(Id, SignalNodeKind.Slider, _target.AcceptsInput(), _actions, SignalValue.From((double)_target.value), _label, range: CreateRange());
+            public override SignalNodeSnapshot CaptureSnapshot() =>
+                new(
+                    Id,
+                    SignalNodeKind.Slider,
+                    _target.AcceptsInput(),
+                    _actions,
+                    SignalValue.From((double)_target.value),
+                    _label,
+                    range: CreateRange()
+                );
 
             protected override SignalResult OnSetValue(SignalValue value)
             {
@@ -302,7 +323,16 @@ namespace UnityKits.UI.SignalRouter
                 _logger = logger;
             }
 
-            public override SignalNodeSnapshot CaptureSnapshot() => new(Id, SignalNodeKind.Slider, _target.AcceptsInput(), _actions, SignalValue.From((double)_target.value), _label, range: CreateRange());
+            public override SignalNodeSnapshot CaptureSnapshot() =>
+                new(
+                    Id,
+                    SignalNodeKind.Slider,
+                    _target.AcceptsInput(),
+                    _actions,
+                    SignalValue.From((double)_target.value),
+                    _label,
+                    range: CreateRange()
+                );
 
             protected override SignalResult OnSetValue(SignalValue value)
             {
@@ -342,7 +372,13 @@ namespace UnityKits.UI.SignalRouter
             private readonly string? _label;
             private readonly ILogger<UiToolkitSignalBinder> _logger;
 
-            internal RadioButtonGroupNode(string id, RadioButtonGroup target, SignalOptions options, string? label, ILogger<UiToolkitSignalBinder> logger)
+            internal RadioButtonGroupNode(
+                string id,
+                RadioButtonGroup target,
+                SignalOptions options,
+                string? label,
+                ILogger<UiToolkitSignalBinder> logger
+            )
                 : base(id)
             {
                 _target = target;
@@ -353,8 +389,19 @@ namespace UnityKits.UI.SignalRouter
 
             public override SignalNodeSnapshot CaptureSnapshot()
             {
-                var current = _target.value >= 0 && _target.value < _options.Items.Count ? SignalValue.From(_options.Items[_target.value]) : SignalValue.Null;
-                return new(Id, SignalNodeKind.Select, _target.AcceptsInput(), _actions, current, _label, options: _options);
+                var current =
+                    _target.value >= 0 && _target.value < _options.Items.Count
+                        ? SignalValue.From(_options.Items[_target.value])
+                        : SignalValue.Null;
+                return new(
+                    Id,
+                    SignalNodeKind.Select,
+                    _target.AcceptsInput(),
+                    _actions,
+                    current,
+                    _label,
+                    options: _options
+                );
             }
 
             protected override SignalResult OnSetValue(SignalValue value)
@@ -405,7 +452,15 @@ namespace UnityKits.UI.SignalRouter
                 var choices = _target.choices;
                 SignalOptions? options = choices is not null && choices.Count > 0 ? new SignalOptions(choices) : null;
                 var current = string.IsNullOrEmpty(_target.value) ? SignalValue.Null : SignalValue.From(_target.value);
-                return new(Id, SignalNodeKind.Select, _target.AcceptsInput(), _actions, current, _label, options: options);
+                return new(
+                    Id,
+                    SignalNodeKind.Select,
+                    _target.AcceptsInput(),
+                    _actions,
+                    current,
+                    _label,
+                    options: options
+                );
             }
 
             protected override SignalResult OnSetValue(SignalValue value)
@@ -437,100 +492,87 @@ namespace UnityKits.UI.SignalRouter
             }
         }
 
-        private sealed class ToggleGroupNode : SignalNodeBase
+        private sealed class ToggleButtonGroupNode : SignalNodeBase
         {
             private static readonly string[] _actions = { SignalActions.SetValue };
-            private readonly ToggleGroupController _target;
+            private readonly ToggleButtonGroup _target;
             private readonly SignalOptions _options;
-            private readonly IReadOnlyDictionary<string, Toggle> _optionsById;
             private readonly string? _label;
             private readonly ILogger<UiToolkitSignalBinder> _logger;
 
-            internal ToggleGroupNode(string id, ToggleGroupController target, SignalOptions options, IReadOnlyDictionary<string, Toggle> optionsById, string? label, ILogger<UiToolkitSignalBinder> logger)
+            internal ToggleButtonGroupNode(
+                string id,
+                ToggleButtonGroup target,
+                SignalOptions options,
+                string? label,
+                ILogger<UiToolkitSignalBinder> logger
+            )
                 : base(id)
             {
                 _target = target;
                 _options = options;
-                _optionsById = optionsById;
                 _label = label;
                 _logger = logger;
             }
 
             public override SignalNodeSnapshot CaptureSnapshot()
             {
-                var interactable = HasAnyInteractableMember();
-                var value = SignalValue.Null;
-                var selected = _target.SelectedToggle.CurrentValue;
-                if (selected is not null)
+                var state = _target.value;
+                var current = SignalValue.Null;
+                if (state.length > 0)
                 {
-                    for (var i = 0; i < _options.Items.Count; i++)
-                    {
-                        var optionId = _options.Items[i];
-                        if (_optionsById[optionId] == selected)
-                        {
-                            value = SignalValue.From(optionId);
-                            break;
-                        }
-                    }
+                    Span<int> buffer = stackalloc int[state.length];
+                    var active = state.GetActiveOptions(buffer);
+                    if (active.Length > 0 && active[0] >= 0 && active[0] < _options.Items.Count)
+                        current = SignalValue.From(_options.Items[active[0]]);
                 }
 
-                return new(Id, SignalNodeKind.Select, interactable, _actions, value, _label, options: _options);
+                return new(
+                    Id,
+                    SignalNodeKind.Select,
+                    _target.AcceptsInput(),
+                    _actions,
+                    current,
+                    _label,
+                    options: _options
+                );
             }
 
             protected override SignalResult OnSetValue(SignalValue value)
             {
-                if (!value.TryGetString(out var optionId))
-                {
-                    var reason = "Control '" + Id + "' requires a string option id.";
-                    _logOperationRefused(_logger, Id, reason, null);
-                    return SignalResult.Rejected("InvalidValue", reason);
-                }
-
-                if (!_optionsById.TryGetValue(optionId, out var toggle))
-                {
-                    var reason = "Control '" + Id + "' has no option with id '" + optionId + "'.";
-                    _logOperationRefused(_logger, Id, reason, null);
-                    return SignalResult.Rejected("InvalidValue", reason);
-                }
-
-                if (!ContainsMember(_target.Members, toggle))
-                {
-                    var reason = "Control '" + Id + "' option '" + optionId + "' is not an active member of the group.";
-                    _logOperationRefused(_logger, Id, reason, null);
-                    return SignalResult.Rejected("InvalidValue", reason);
-                }
-
-                if (!toggle.AcceptsInput())
+                if (!_target.AcceptsInput())
                 {
                     var reason = "Control '" + Id + "' is not interactable.";
                     _logOperationRefused(_logger, Id, reason, null);
                     return SignalResult.Rejected("NotInteractable", reason);
                 }
 
-                _target.Select(toggle);
-                return SignalResult.Succeeded();
-            }
-
-            private bool HasAnyInteractableMember()
-            {
-                for (var i = 0; i < _target.Members.Count; i++)
+                if (!_options.TryValidate(value, out var optionId, out var error))
                 {
-                    if (_target.Members[i].AcceptsInput())
-                        return true;
+                    _logOperationRefused(_logger, Id, error, null);
+                    return SignalResult.Rejected("InvalidValue", error);
                 }
 
-                return false;
-            }
-
-            private static bool ContainsMember(IReadOnlyList<Toggle> members, Toggle target)
-            {
-                for (var i = 0; i < members.Count; i++)
+                for (var i = 0; i < _options.Items.Count; i++)
                 {
-                    if (members[i] == target)
-                        return true;
+                    if (string.Equals(_options.Items[i], optionId, StringComparison.Ordinal))
+                    {
+                        var length = Math.Max(_target.value.length, _options.Items.Count);
+                        var nextState = new ToggleButtonGroupState(0UL, length);
+                        nextState[i] = true;
+                        _target.value = nextState;
+                        if (i >= _target.value.length || !_target.value[i])
+                        {
+                            var reason = "Control '" + Id + "' did not take the value.";
+                            _logOperationRefused(_logger, Id, reason, null);
+                            return SignalResult.Rejected("ValueRefused", reason);
+                        }
+
+                        return SignalResult.Succeeded();
+                    }
                 }
 
-                return false;
+                return SignalResult.Rejected("InvalidValue", "Unknown option: " + optionId);
             }
         }
     }

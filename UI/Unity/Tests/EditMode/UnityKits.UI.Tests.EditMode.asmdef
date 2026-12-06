@@ -17,11 +17,11 @@
     ],
     "references": [
         "UnityKits.UI",
+        "UnityKits.UI.R3",
         "UnityKits.UI.Testing",
         "R3.Unity",
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner",
-        "VContainer"
+        "UnityEditor.TestRunner"
     ],
     "rootNamespace": "UnityKits.UI.Tests",
     "versionDefines": []

@@ -5,7 +5,7 @@ using UnityEngine.UIElements;
 
 namespace UnityKits.UI.Tests
 {
-    public sealed class UiGroupTests
+    public sealed class UiInputBlockerTests
     {
         private GameObject? _host;
         private PanelSettings? _panelSettings;
@@ -15,7 +15,7 @@ namespace UnityKits.UI.Tests
         public void SetUp()
         {
             _panelSettings = ScriptableObject.CreateInstance<PanelSettings>();
-            _host = new GameObject("UiGroupTestsHost");
+            _host = new GameObject("UiInputBlockerTestsHost");
             var document = _host.AddComponent<UIDocument>();
             document.panelSettings = _panelSettings;
             _root = document.rootVisualElement;
@@ -42,50 +42,11 @@ namespace UnityKits.UI.Tests
         [Test]
         public void Constructor_NullRoot_ThrowsArgumentNullException()
         {
-            Assert.Throws<ArgumentNullException>(() => new UiGroup(null!));
+            Assert.Throws<ArgumentNullException>(() => new UiInputBlocker(null!));
         }
 
         [Test]
-        public void Alpha_ClampsToZeroOneRange()
-        {
-            var container = new VisualElement();
-            _root!.Add(container);
-            using var group = new UiGroup(container);
-
-            group.Alpha = -0.5f;
-            Assert.That(group.Alpha, Is.EqualTo(0f));
-
-            group.Alpha = 1.5f;
-            Assert.That(group.Alpha, Is.EqualTo(1f));
-
-            group.Alpha = 0.4f;
-            Assert.That(group.Alpha, Is.EqualTo(0.4f).Within(0.001f));
-        }
-
-        [Test]
-        public void Interactable_PropagatesToDescendants_AndBlursFocus()
-        {
-            var container = new VisualElement();
-            var button = new Button { focusable = true };
-            container.Add(button);
-            _root!.Add(container);
-
-            using var group = new UiGroup(container);
-            button.Focus();
-            Assert.That(_root.focusController?.focusedElement, Is.EqualTo(button));
-
-            group.Interactable = false;
-            Assert.That(button.enabledInHierarchy, Is.False);
-            Assert.That(button.AcceptsInput(), Is.False);
-            Assert.That(_root.focusController?.focusedElement, Is.Not.EqualTo(button));
-
-            group.Interactable = true;
-            Assert.That(button.enabledInHierarchy, Is.True);
-            Assert.That(button.AcceptsInput(), Is.True);
-        }
-
-        [Test]
-        public void IsInputBlocked_SavesAndRestoresPickingMode_AndBlocksEvents()
+        public void IsBlocked_SavesAndRestoresPickingMode_AddsSemanticClass_AndBlocksEvents()
         {
             var container = new VisualElement { pickingMode = PickingMode.Position };
             var button = new Button { focusable = true };
@@ -95,14 +56,17 @@ namespace UnityKits.UI.Tests
             var clicked = 0;
             button.clicked += () => clicked++;
 
-            using var group = new UiGroup(container);
+            using var blocker = new UiInputBlocker(container);
             button.Focus();
             Assert.That(_root.focusController?.focusedElement, Is.EqualTo(button));
 
-            group.IsInputBlocked = true;
+            blocker.IsBlocked = true;
             Assert.That(container.pickingMode, Is.EqualTo(PickingMode.Ignore));
+            Assert.That(container.ClassListContains(UiVisualElementExtensions.InputBlockedClassName), Is.True);
+            Assert.That(UiVisualElementExtensions.InputBlockedClassName, Is.EqualTo("uk-input-blocked"));
             Assert.That(button.IsInputBlockedInHierarchy(), Is.True);
             Assert.That(button.AcceptsInput(), Is.False);
+            Assert.That(blocker.AcceptsInput, Is.False);
             Assert.That(_root.focusController?.focusedElement, Is.Not.EqualTo(button));
 
             using (var evt = NavigationSubmitEvent.GetPooled())
@@ -113,10 +77,12 @@ namespace UnityKits.UI.Tests
 
             Assert.That(clicked, Is.EqualTo(0));
 
-            group.IsInputBlocked = false;
+            blocker.IsBlocked = false;
             Assert.That(container.pickingMode, Is.EqualTo(PickingMode.Position));
+            Assert.That(container.ClassListContains(UiVisualElementExtensions.InputBlockedClassName), Is.False);
             Assert.That(button.IsInputBlockedInHierarchy(), Is.False);
             Assert.That(button.AcceptsInput(), Is.True);
+            Assert.That(blocker.AcceptsInput, Is.True);
 
             using (var evt = NavigationSubmitEvent.GetPooled())
             {
@@ -128,18 +94,19 @@ namespace UnityKits.UI.Tests
         }
 
         [Test]
-        public void Dispose_RestoresInputBlockedState()
+        public void Dispose_RestoresInputBlockedState_AndThrowsIfReblocked()
         {
             var container = new VisualElement { pickingMode = PickingMode.Position };
             _root!.Add(container);
 
-            var group = new UiGroup(container);
-            group.IsInputBlocked = true;
+            var blocker = new UiInputBlocker(container);
+            blocker.IsBlocked = true;
             Assert.That(container.IsInputBlockedInHierarchy(), Is.True);
 
-            group.Dispose();
+            blocker.Dispose();
             Assert.That(container.IsInputBlockedInHierarchy(), Is.False);
             Assert.That(container.pickingMode, Is.EqualTo(PickingMode.Position));
+            Assert.Throws<ObjectDisposedException>(() => blocker.IsBlocked = true);
         }
     }
 }

@@ -55,7 +55,7 @@ namespace UnityKits.UI.Tests
             var clicked = 0;
             button.clicked += () => clicked++;
 
-            using var group = new UiGroup(container);
+            using var blocker = new UiInputBlocker(container);
             using var router = new SignalHost(new SignalHostOptions { ImmediateExecution = true });
             var logger = new RecordingLogger<UiToolkitSignalBinder>();
             using var binder = new UiToolkitSignalBinder(router, logger);
@@ -68,7 +68,7 @@ namespace UnityKits.UI.Tests
             Assert.That(ok.IsSuccess, Is.True);
             Assert.That(clicked, Is.EqualTo(1));
 
-            group.IsInputBlocked = true;
+            blocker.IsBlocked = true;
             Assert.That(router.TryGetNode("ui.ok", out var blockedNode), Is.True);
             Assert.That(blockedNode!.IsEnabled, Is.False);
 
@@ -79,34 +79,30 @@ namespace UnityKits.UI.Tests
         }
 
         [Test]
-        public void BindToggle_SetsValueAndRefusesWrongTypeOrGroupRejection()
+        public void BindToggle_SetsValueAndRefusesWrongTypeOrBlocked()
         {
-            var a = new Toggle();
-            var b = new Toggle();
-            _root!.Add(a);
-            _root.Add(b);
+            var container = new VisualElement();
+            var toggle = new Toggle();
+            container.Add(toggle);
+            _root!.Add(container);
 
-            using var group = new ToggleGroupController(allowEmptySelection: false);
-            group.Add(a);
-            group.Add(b);
-            group.Select(a);
-
+            using var blocker = new UiInputBlocker(container);
             using var router = new SignalHost(new SignalHostOptions { ImmediateExecution = true });
             using var binder = new UiToolkitSignalBinder(router);
-            using var reg = binder.BindToggle("ui.toggle.a", a);
+            using var reg = binder.BindToggle("ui.toggle.a", toggle);
 
             var wrongType = router.SetValueAsync("ui.toggle.a", SignalValue.From("invalid")).GetAwaiter().GetResult();
             Assert.That(wrongType.Status, Is.EqualTo(SignalStatus.Rejected));
             Assert.That(wrongType.ErrorMessage, Does.Contain("boolean"));
 
+            var ok = router.SetValueAsync("ui.toggle.a", SignalValue.From(true)).GetAwaiter().GetResult();
+            Assert.That(ok.IsSuccess, Is.True);
+            Assert.That(toggle.value, Is.True);
+
+            blocker.IsBlocked = true;
             var refused = router.SetValueAsync("ui.toggle.a", SignalValue.From(false)).GetAwaiter().GetResult();
             Assert.That(refused.Status, Is.EqualTo(SignalStatus.Rejected));
-            Assert.That(refused.ErrorMessage, Does.Contain("refused"));
-
-            group.AllowEmptySelection = true;
-            var ok = router.SetValueAsync("ui.toggle.a", SignalValue.From(false)).GetAwaiter().GetResult();
-            Assert.That(ok.IsSuccess, Is.True);
-            Assert.That(a.value, Is.False);
+            Assert.That(refused.ErrorMessage, Does.Contain("not interactable"));
         }
 
         [Test]
@@ -122,48 +118,73 @@ namespace UnityKits.UI.Tests
             using var sliderReg = binder.BindSlider("ui.volume", slider);
             using var intReg = binder.BindSliderInt("ui.level", sliderInt);
 
-            Assert.That(router.SetValueAsync("ui.volume", SignalValue.From(6.5)).GetAwaiter().GetResult().IsSuccess, Is.True);
+            Assert.That(
+                router.SetValueAsync("ui.volume", SignalValue.From(6.5)).GetAwaiter().GetResult().IsSuccess,
+                Is.True
+            );
             Assert.That(slider.value, Is.EqualTo(6.5f).Within(0.001f));
-            Assert.That(router.SetValueAsync("ui.volume", SignalValue.From(99.0)).GetAwaiter().GetResult().IsSuccess, Is.False);
+            Assert.That(
+                router.SetValueAsync("ui.volume", SignalValue.From(99.0)).GetAwaiter().GetResult().IsSuccess,
+                Is.False
+            );
 
-            Assert.That(router.SetValueAsync("ui.level", SignalValue.From(3.0)).GetAwaiter().GetResult().IsSuccess, Is.True);
+            Assert.That(
+                router.SetValueAsync("ui.level", SignalValue.From(3.0)).GetAwaiter().GetResult().IsSuccess,
+                Is.True
+            );
             Assert.That(sliderInt.value, Is.EqualTo(3));
-            Assert.That(router.SetValueAsync("ui.level", SignalValue.From(2.6)).GetAwaiter().GetResult().IsSuccess, Is.True);
+            Assert.That(
+                router.SetValueAsync("ui.level", SignalValue.From(2.6)).GetAwaiter().GetResult().IsSuccess,
+                Is.True
+            );
             Assert.That(sliderInt.value, Is.EqualTo(3));
-            Assert.That(router.SetValueAsync("ui.level", SignalValue.From(99.0)).GetAwaiter().GetResult().IsSuccess, Is.False);
+            Assert.That(
+                router.SetValueAsync("ui.level", SignalValue.From(99.0)).GetAwaiter().GetResult().IsSuccess,
+                Is.False
+            );
         }
 
         [Test]
-        public void BindRadioButtonGroupDropdownAndToggleGroup_SelectsOptions()
+        public void BindRadioButtonGroupDropdownAndToggleButtonGroup_SelectsOptions()
         {
             var radio = new RadioButtonGroup("Mode", new List<string> { "Easy", "Hard" });
             var dropdown = new DropdownField("Lang", new List<string> { "ja", "en" }, 0);
-            var toggleA = new Toggle();
-            var toggleB = new Toggle();
+            var toggleButtonGroup = new ToggleButtonGroup("Tab");
+            toggleButtonGroup.Add(new Button { text = "A" });
+            toggleButtonGroup.Add(new Button { text = "B" });
             _root!.Add(radio);
             _root.Add(dropdown);
-            _root.Add(toggleA);
-            _root.Add(toggleB);
-
-            using var toggleGroup = new ToggleGroupController();
-            toggleGroup.Add(toggleA);
-            toggleGroup.Add(toggleB);
+            _root.Add(toggleButtonGroup);
 
             using var router = new SignalHost(new SignalHostOptions { ImmediateExecution = true });
             using var binder = new UiToolkitSignalBinder(router);
             using var r1 = binder.BindRadioButtonGroup("ui.mode", radio, new[] { "easy", "hard" });
             using var r2 = binder.BindDropdown("ui.lang", dropdown);
-            using var r3 = binder.BindToggleGroup("ui.tab", toggleGroup, new Dictionary<string, Toggle> { ["a"] = toggleA, ["b"] = toggleB });
+            using var r3 = binder.BindToggleButtonGroup("ui.tab", toggleButtonGroup, new[] { "a", "b" });
 
-            Assert.That(router.SetValueAsync("ui.mode", SignalValue.From("hard")).GetAwaiter().GetResult().IsSuccess, Is.True);
+            Assert.That(
+                router.SetValueAsync("ui.mode", SignalValue.From("hard")).GetAwaiter().GetResult().IsSuccess,
+                Is.True
+            );
             Assert.That(radio.value, Is.EqualTo(1));
-            Assert.That(router.SetValueAsync("ui.mode", SignalValue.From("unknown")).GetAwaiter().GetResult().IsSuccess, Is.False);
+            Assert.That(
+                router.SetValueAsync("ui.mode", SignalValue.From("unknown")).GetAwaiter().GetResult().IsSuccess,
+                Is.False
+            );
 
-            Assert.That(router.SetValueAsync("ui.lang", SignalValue.From("en")).GetAwaiter().GetResult().IsSuccess, Is.True);
+            Assert.That(
+                router.SetValueAsync("ui.lang", SignalValue.From("en")).GetAwaiter().GetResult().IsSuccess,
+                Is.True
+            );
             Assert.That(dropdown.value, Is.EqualTo("en"));
 
-            Assert.That(router.SetValueAsync("ui.tab", SignalValue.From("b")).GetAwaiter().GetResult().IsSuccess, Is.True);
-            Assert.That(toggleGroup.SelectedToggle.CurrentValue, Is.SameAs(toggleB));
+            Assert.That(
+                router.SetValueAsync("ui.tab", SignalValue.From("b")).GetAwaiter().GetResult().IsSuccess,
+                Is.True
+            );
+            Assert.That(toggleButtonGroup.value[1], Is.True);
+            Assert.That(router.TryGetNode("ui.tab", out var tabNode), Is.True);
+            Assert.That(tabNode!.Value, Is.EqualTo(SignalValue.From("b")));
         }
 
         [Test]
@@ -191,7 +212,13 @@ namespace UnityKits.UI.Tests
 
             public bool IsEnabled(LogLevel logLevel) => true;
 
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter
+            )
             {
                 if (logLevel == LogLevel.Warning)
                     WarningCount++;

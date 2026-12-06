@@ -15,7 +15,12 @@ namespace UnityKits.UI.Testing
             ScanRecursive(root, root, options, violations);
         }
 
-        private static void ScanRecursive(VisualElement container, VisualElement root, UiLayoutScanOptions options, List<UiLayoutViolation> violations)
+        private static void ScanRecursive(
+            VisualElement container,
+            VisualElement root,
+            UiLayoutScanOptions options,
+            List<UiLayoutViolation> violations
+        )
         {
             if (!UiLayoutScanHelpers.IsVisible(container))
                 return;
@@ -24,7 +29,10 @@ namespace UnityKits.UI.Testing
                 return;
 
             // 標準コントロール内部（Slider の dragger と tracker 等）の兄弟重なりは除外する
-            if (!UiLayoutScanHelpers.IsLeafBuiltInControl(container) && !UiLayoutScanHelpers.IsInsideBuiltInControlInternal(container, root))
+            if (
+                !UiLayoutScanHelpers.IsLeafBuiltInControl(container)
+                && !UiLayoutScanHelpers.IsInsideBuiltInControlInternal(container, root)
+            )
             {
                 InspectSiblingOverlaps(container, root, options, violations);
             }
@@ -34,7 +42,12 @@ namespace UnityKits.UI.Testing
                 ScanRecursive(container.hierarchy[i], root, options, violations);
         }
 
-        private static void InspectSiblingOverlaps(VisualElement container, VisualElement root, UiLayoutScanOptions options, List<UiLayoutViolation> violations)
+        private static void InspectSiblingOverlaps(
+            VisualElement container,
+            VisualElement root,
+            UiLayoutScanOptions options,
+            List<UiLayoutViolation> violations
+        )
         {
             int childCount = container.hierarchy.childCount;
             if (childCount < 2)

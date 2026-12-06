@@ -4,7 +4,13 @@ namespace UnityKits.UI.Testing
 {
     public readonly struct UiLayoutViolation
     {
-        public UiLayoutViolation(string scannerName, string elementPath, string message, Rect actualBounds, Rect referenceBounds)
+        public UiLayoutViolation(
+            string scannerName,
+            string elementPath,
+            string message,
+            Rect actualBounds,
+            Rect referenceBounds
+        )
         {
             ScannerName = scannerName;
             ElementPath = elementPath;

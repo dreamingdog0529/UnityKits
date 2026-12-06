@@ -32,10 +32,17 @@ namespace UnityKits.UI.Testing
             return violations;
         }
 
-        public static string FormatReport(string targetName, int width, int height, IReadOnlyList<UiLayoutViolation> violations)
+        public static string FormatReport(
+            string targetName,
+            int width,
+            int height,
+            IReadOnlyList<UiLayoutViolation> violations
+        )
         {
             var sb = new StringBuilder();
-            sb.Append($"レイアウト崩れ検査で {violations.Count} 件の違反を検出した: target={targetName} resolution={width}x{height}");
+            sb.Append(
+                $"レイアウト崩れ検査で {violations.Count} 件の違反を検出した: target={targetName} resolution={width}x{height}"
+            );
             for (int i = 0; i < violations.Count; i++)
             {
                 sb.AppendLine();

@@ -19,7 +19,13 @@ namespace UnityKits.UI.Testing
             ScanRecursive(root, root, viewport, options, violations);
         }
 
-        private static void ScanRecursive(VisualElement current, VisualElement root, Rect viewport, UiLayoutScanOptions options, List<UiLayoutViolation> violations)
+        private static void ScanRecursive(
+            VisualElement current,
+            VisualElement root,
+            Rect viewport,
+            UiLayoutScanOptions options,
+            List<UiLayoutViolation> violations
+        )
         {
             if (!UiLayoutScanHelpers.IsVisible(current))
                 return;
@@ -35,21 +41,49 @@ namespace UnityKits.UI.Testing
                 ScanRecursive(current.hierarchy[i], root, viewport, options, violations);
         }
 
-        private static void InspectElement(VisualElement element, VisualElement root, Rect viewport, UiLayoutScanOptions options, List<UiLayoutViolation> violations)
+        private static void InspectElement(
+            VisualElement element,
+            VisualElement root,
+            Rect viewport,
+            UiLayoutScanOptions options,
+            List<UiLayoutViolation> violations
+        )
         {
             Rect bounds = element.worldBound;
             if (!UiLayoutScanHelpers.IsFiniteRect(bounds))
             {
-                violations.Add(new UiLayoutViolation(ScannerName, UiLayoutScanHelpers.BuildElementPath(element, root), "要素のレイアウト矩形に NaN または Infinity が含まれている", bounds, viewport));
+                violations.Add(
+                    new UiLayoutViolation(
+                        ScannerName,
+                        UiLayoutScanHelpers.BuildElementPath(element, root),
+                        "要素のレイアウト矩形に NaN または Infinity が含まれている",
+                        bounds,
+                        viewport
+                    )
+                );
                 return;
             }
 
             Rect contentRect = element.contentRect;
-            bool collapsed = bounds.width <= 0f || bounds.height <= 0f || (UiLayoutScanHelpers.IsFiniteRect(contentRect) && (contentRect.width <= 0f || contentRect.height <= 0f));
+            bool collapsed =
+                bounds.width <= 0f
+                || bounds.height <= 0f
+                || (
+                    UiLayoutScanHelpers.IsFiniteRect(contentRect)
+                    && (contentRect.width <= 0f || contentRect.height <= 0f)
+                );
 
             if (IsExpectedNonZeroLeaf(element) && collapsed)
             {
-                violations.Add(new UiLayoutViolation(ScannerName, UiLayoutScanHelpers.BuildElementPath(element, root), $"表示中の要素のサイズが 0 に潰れている (world={bounds.width:F1}x{bounds.height:F1}, content={contentRect.width:F1}x{contentRect.height:F1})", bounds, viewport));
+                violations.Add(
+                    new UiLayoutViolation(
+                        ScannerName,
+                        UiLayoutScanHelpers.BuildElementPath(element, root),
+                        $"表示中の要素のサイズが 0 に潰れている (world={bounds.width:F1}x{bounds.height:F1}, content={contentRect.width:F1}x{contentRect.height:F1})",
+                        bounds,
+                        viewport
+                    )
+                );
                 return;
             }
 
@@ -71,8 +105,17 @@ namespace UnityKits.UI.Testing
             if (!outLeft && !outRight && !outTop && !outBottom)
                 return;
 
-            string detail = $"要素 ({bounds.xMin:F1},{bounds.yMin:F1}..{bounds.xMax:F1},{bounds.yMax:F1}) が画面境界 ({viewport.xMin:F1},{viewport.yMin:F1}..{viewport.xMax:F1},{viewport.yMax:F1}) の外へはみ出している";
-            violations.Add(new UiLayoutViolation(ScannerName, UiLayoutScanHelpers.BuildElementPath(element, root), detail, bounds, viewport));
+            string detail =
+                $"要素 ({bounds.xMin:F1},{bounds.yMin:F1}..{bounds.xMax:F1},{bounds.yMax:F1}) が画面境界 ({viewport.xMin:F1},{viewport.yMin:F1}..{viewport.xMax:F1},{viewport.yMax:F1}) の外へはみ出している";
+            violations.Add(
+                new UiLayoutViolation(
+                    ScannerName,
+                    UiLayoutScanHelpers.BuildElementPath(element, root),
+                    detail,
+                    bounds,
+                    viewport
+                )
+            );
         }
 
         private static bool IsExpectedNonZeroLeaf(VisualElement element)

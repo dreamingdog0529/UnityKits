@@ -15,7 +15,12 @@ namespace UnityKits.UI.Testing
             ScanRecursive(root, root, options, violations);
         }
 
-        private static void ScanRecursive(VisualElement current, VisualElement root, UiLayoutScanOptions options, List<UiLayoutViolation> violations)
+        private static void ScanRecursive(
+            VisualElement current,
+            VisualElement root,
+            UiLayoutScanOptions options,
+            List<UiLayoutViolation> violations
+        )
         {
             if (!UiLayoutScanHelpers.IsVisible(current))
                 return;
@@ -40,7 +45,11 @@ namespace UnityKits.UI.Testing
                 return false;
 
             // 入力欄内部のテキストは横スクロール前提のため検査対象外とする
-            if (UiLayoutScanHelpers.FindAncestor<TextInputBaseField<string>>(textElement) != null && textElement.parent != null && textElement.parent.name == "unity-text-input")
+            if (
+                UiLayoutScanHelpers.FindAncestor<TextInputBaseField<string>>(textElement) != null
+                && textElement.parent != null
+                && textElement.parent.name == "unity-text-input"
+            )
                 return false;
 
             // 省略記号（ellipsis）が明示されている場合は意図的な切り詰めとみなす
@@ -50,7 +59,12 @@ namespace UnityKits.UI.Testing
             return true;
         }
 
-        private static void InspectTextElement(TextElement textElement, VisualElement root, UiLayoutScanOptions options, List<UiLayoutViolation> violations)
+        private static void InspectTextElement(
+            TextElement textElement,
+            VisualElement root,
+            UiLayoutScanOptions options,
+            List<UiLayoutViolation> violations
+        )
         {
             Rect contentRect = textElement.contentRect;
             if (!UiLayoutScanHelpers.IsFiniteRect(contentRect))
@@ -62,7 +76,22 @@ namespace UnityKits.UI.Testing
                 return;
 
             WhiteSpace whiteSpace = textElement.resolvedStyle.whiteSpace;
-            Vector2 measured = whiteSpace == WhiteSpace.NoWrap ? textElement.MeasureTextSize(textElement.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined) : textElement.MeasureTextSize(textElement.text, availableWidth, VisualElement.MeasureMode.AtMost, 0f, VisualElement.MeasureMode.Undefined);
+            Vector2 measured =
+                whiteSpace == WhiteSpace.NoWrap
+                    ? textElement.MeasureTextSize(
+                        textElement.text,
+                        0f,
+                        VisualElement.MeasureMode.Undefined,
+                        0f,
+                        VisualElement.MeasureMode.Undefined
+                    )
+                    : textElement.MeasureTextSize(
+                        textElement.text,
+                        availableWidth,
+                        VisualElement.MeasureMode.AtMost,
+                        0f,
+                        VisualElement.MeasureMode.Undefined
+                    );
 
             if (measured.x <= 0f && measured.y <= 0f)
                 return;
@@ -74,9 +103,19 @@ namespace UnityKits.UI.Testing
             if (!overflowX && !overflowY)
                 return;
 
-            string snippet = textElement.text.Length > 32 ? textElement.text.Substring(0, 32) + "..." : textElement.text;
-            string detail = $"テキスト \"{snippet}\" の必要サイズ ({measured.x:F1}x{measured.y:F1}) が描画領域 ({availableWidth:F1}x{availableHeight:F1}) を超過している";
-            violations.Add(new UiLayoutViolation(ScannerName, UiLayoutScanHelpers.BuildElementPath(textElement, root), detail, new Rect(textElement.worldBound.x, textElement.worldBound.y, measured.x, measured.y), textElement.worldBound));
+            string snippet =
+                textElement.text.Length > 32 ? textElement.text.Substring(0, 32) + "..." : textElement.text;
+            string detail =
+                $"テキスト \"{snippet}\" の必要サイズ ({measured.x:F1}x{measured.y:F1}) が描画領域 ({availableWidth:F1}x{availableHeight:F1}) を超過している";
+            violations.Add(
+                new UiLayoutViolation(
+                    ScannerName,
+                    UiLayoutScanHelpers.BuildElementPath(textElement, root),
+                    detail,
+                    new Rect(textElement.worldBound.x, textElement.worldBound.y, measured.x, measured.y),
+                    textElement.worldBound
+                )
+            );
         }
     }
 }
