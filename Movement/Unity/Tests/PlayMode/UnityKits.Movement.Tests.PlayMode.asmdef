@@ -3,6 +3,7 @@
     "rootNamespace": "UnityKits.Movement.Tests",
     "references": [
         "UnityKits.Movement",
+        "UnityKits.Movement.PhysXBridge",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
