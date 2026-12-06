@@ -1,0 +1,767 @@
+using System;
+using System.Collections.Generic;
+using Microsoft.Extensions.Logging;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityKits.Pathfinding.Internal;
+
+namespace UnityKits.Pathfinding
+{
+    public sealed class PathfindingWorld : IDisposable
+    {
+        private struct RequestSlot
+        {
+            public uint Generation;
+            public PathStatus Status;
+            public int WaypointCount;
+            public bool InUse;
+            public bool Cancelled;
+            public int TouchedChunkCount;
+        }
+
+        private struct TouchedChunkRecord
+        {
+            public int3 ChunkCoord;
+            public uint Version;
+        }
+
+        private struct ObstacleSlot
+        {
+            public uint Generation;
+            public bool InUse;
+            public ObstacleDescriptor Descriptor;
+            public Bounds LastBounds;
+        }
+
+        private const int MaxTouchedChunksPerPath = 32;
+        private const int InitialRequestSlotCapacity = 256;
+        private const int InitialObstacleCapacity = 64;
+
+        private readonly VoxelVolumeData _volume;
+        private readonly PathfindingSettings _settings;
+        private readonly PathfindingScratchPool _scratchPool;
+        private readonly HpaPortalGraph _portalGraph;
+        private bool _portalGraphBuilt;
+
+        private ILogger<PathfindingWorld> _logger;
+        private RequestSlot[] _requestSlots;
+        private PathWaypoint[] _resultWaypoints;
+        private TouchedChunkRecord[] _touchedChunks;
+        private readonly Queue<int> _freeRequestSlots;
+        private readonly Queue<PendingQuery> _pendingQueue;
+
+        private NativeList<PendingQuery> _activeBatchQueries;
+        private NativeArray<PathWaypoint> _batchWaypointBuffer;
+        private NativeArray<BatchQueryResult> _batchResults;
+        private JobHandle _activeBatchHandle;
+        private bool _hasActiveBatch;
+
+        private ObstacleSlot[] _obstacleSlots;
+        private readonly Queue<int> _freeObstacleSlots;
+        private readonly Queue<int3> _dirtyChunkQueue;
+        private readonly HashSet<int3> _dirtyChunkSet;
+        private readonly List<int3> _dirtyScratchList;
+        private readonly List<int> _activeCompletedSlots;
+
+        private uint _nextGeneration = 1u;
+        private bool _disposed;
+
+        internal VoxelVolumeData Volume => _volume;
+        internal PathfindingSettings Settings => _settings;
+
+        public uint WorldVersion => _volume.WorldVersion;
+        public int PendingRequestCount => _pendingQueue.Count + (_hasActiveBatch ? _activeBatchQueries.Length : 0);
+        public int ActiveChunkCount => _volume.TotalChunkCount;
+        public int AllocatedDynamicChunkCount => _volume.AllocatedDynamicChunkCount;
+        public int DirtyChunkCount => _dirtyChunkQueue.Count;
+
+        public event Action<PathCompletedEventArgs> PathCompleted;
+        public event Action<PathInvalidatedEventArgs> PathInvalidated;
+        public event Action<uint> VolumeUpdated;
+
+        public PathfindingWorld(NavigationVolumeAsset asset, PathfindingSettings settings = null)
+            : this(asset != null ? asset.CreateRuntimeVolume() : new VoxelVolumeData(0.5f, float3.zero, int3.zero, int3.zero), settings) { }
+
+        public PathfindingWorld(Bounds worldBounds, float voxelSize, PathfindingSettings settings = null)
+            : this(CreateEmptyVolume(worldBounds, voxelSize), settings) { }
+
+        internal PathfindingWorld(VoxelVolumeData volume, PathfindingSettings settings = null)
+        {
+            _volume = volume ?? throw new ArgumentNullException(nameof(volume));
+            _settings = settings ?? new PathfindingSettings();
+            _settings.Validate();
+
+            _scratchPool = new PathfindingScratchPool();
+            _portalGraph = new HpaPortalGraph();
+            _requestSlots = new RequestSlot[InitialRequestSlotCapacity];
+            _resultWaypoints = new PathWaypoint[InitialRequestSlotCapacity * _settings.MaxWaypointsPerPath];
+            _touchedChunks = new TouchedChunkRecord[InitialRequestSlotCapacity * MaxTouchedChunksPerPath];
+            _freeRequestSlots = new Queue<int>(InitialRequestSlotCapacity);
+            for (var i = 0; i < InitialRequestSlotCapacity; i++)
+            {
+                _freeRequestSlots.Enqueue(i);
+            }
+
+            _pendingQueue = new Queue<PendingQuery>(InitialRequestSlotCapacity);
+            _activeBatchQueries = new NativeList<PendingQuery>(_settings.MaxQueriesPerFrame, Allocator.Persistent);
+            _batchWaypointBuffer = new NativeArray<PathWaypoint>(_settings.MaxQueriesPerFrame * _settings.MaxWaypointsPerPath, Allocator.Persistent);
+            _batchResults = new NativeArray<BatchQueryResult>(_settings.MaxQueriesPerFrame, Allocator.Persistent);
+
+            _obstacleSlots = new ObstacleSlot[InitialObstacleCapacity];
+            _freeObstacleSlots = new Queue<int>(InitialObstacleCapacity);
+            for (var i = 0; i < InitialObstacleCapacity; i++)
+            {
+                _freeObstacleSlots.Enqueue(i);
+            }
+
+            _dirtyChunkQueue = new Queue<int3>(64);
+            _dirtyChunkSet = new HashSet<int3>();
+            _dirtyScratchList = new List<int3>(64);
+            _activeCompletedSlots = new List<int>(InitialRequestSlotCapacity);
+        }
+
+        public void Construct(ILogger<PathfindingWorld> logger) => _logger = logger;
+
+        public PathRequestHandle RequestPath(float3 start, float3 goal, in AgentProfile profile)
+        {
+            ThrowIfDisposed();
+            var slotIndex = AllocateRequestSlot();
+            var gen = NextGeneration();
+            _requestSlots[slotIndex] = new RequestSlot
+            {
+                Generation = gen,
+                Status = PathStatus.Pending,
+                WaypointCount = 0,
+                InUse = true,
+                Cancelled = false,
+                TouchedChunkCount = 0,
+            };
+
+            _pendingQueue.Enqueue(
+                new PendingQuery
+                {
+                    SlotIndex = slotIndex,
+                    Generation = gen,
+                    Start = start,
+                    Goal = goal,
+                    Profile = profile,
+                }
+            );
+
+            return new PathRequestHandle(slotIndex, gen);
+        }
+
+        public bool CancelRequest(PathRequestHandle handle)
+        {
+            ThrowIfDisposed();
+            if (!IsValidRequest(handle))
+            {
+                return false;
+            }
+
+            ref var slot = ref _requestSlots[handle._index];
+            slot.Cancelled = true;
+            slot.Status = PathStatus.Cancelled;
+            slot.InUse = false;
+            slot.WaypointCount = 0;
+            slot.TouchedChunkCount = 0;
+            _freeRequestSlots.Enqueue(handle._index);
+            return true;
+        }
+
+        public bool TryGetResult(PathRequestHandle handle, out PathResultView result)
+        {
+            ThrowIfDisposed();
+            if (!IsValidRequest(handle))
+            {
+                result = default;
+                return false;
+            }
+
+            ref var slot = ref _requestSlots[handle._index];
+            if (slot.Status == PathStatus.Pending)
+            {
+                result = default;
+                return false;
+            }
+
+            var start = handle._index * _settings.MaxWaypointsPerPath;
+            var span = new ReadOnlySpan<PathWaypoint>(_resultWaypoints, start, slot.WaypointCount);
+            result = new PathResultView(slot.Status, span);
+            return true;
+        }
+
+        public void ReleaseHandle(PathRequestHandle handle)
+        {
+            if (_disposed || !IsValidRequest(handle))
+            {
+                return;
+            }
+
+            ref var slot = ref _requestSlots[handle._index];
+            slot.InUse = false;
+            slot.Cancelled = true;
+            slot.WaypointCount = 0;
+            slot.TouchedChunkCount = 0;
+            _freeRequestSlots.Enqueue(handle._index);
+        }
+
+        public unsafe PathStatus FindPathImmediate(float3 start, float3 goal, in AgentProfile profile, List<PathWaypoint> destination)
+        {
+            ThrowIfDisposed();
+            if (destination == null)
+            {
+                throw new ArgumentNullException(nameof(destination));
+            }
+
+            CompleteActiveBatchIfNeeded();
+            destination.Clear();
+
+            var ro = _volume.AsReadOnly();
+            var startChunk = VoxelGridCoord.VoxelToChunk(ro.WorldToVoxel(start));
+            var goalChunk = VoxelGridCoord.VoxelToChunk(ro.WorldToVoxel(goal));
+            var chunkDist = math.cmax(math.abs(goalChunk - startChunk));
+
+            if (_settings.UseHpaStar && chunkDist > _settings.HpaChunkDistanceThreshold)
+            {
+                EnsurePortalGraphBuilt();
+                return HpaAStarSolver.SolveWithChannel(in ro, _portalGraph, start, goal, in profile, _settings.MaxNodeExpansions, destination, out _);
+            }
+
+            var scratchPtr = (ThreadScratchSlot*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafePtr(_scratchPool.Slots);
+            ref var scratch = ref *scratchPtr;
+
+            var status = BatchPathfindingJob.SolveWithScratch(in ro, start, goal, in profile, _settings.MaxNodeExpansions, ref scratch, out _);
+
+            var count = math.min(scratch.OutWaypoints.Length, _settings.MaxWaypointsPerPath);
+            for (var i = 0; i < count; i++)
+            {
+                destination.Add(scratch.OutWaypoints[i]);
+            }
+
+            return status;
+        }
+
+        public FlowField CreateFlowField(float3 goal, in AgentProfile profile, int maxRangeVoxels = 24)
+        {
+            ThrowIfDisposed();
+            CompleteActiveBatchIfNeeded();
+            var ro = _volume.AsReadOnly();
+            return new FlowField(in ro, goal, in profile, maxRangeVoxels);
+        }
+
+        public ObstacleHandle AddObstacle(in ObstacleDescriptor descriptor)
+        {
+            ThrowIfDisposed();
+            var idx = AllocateObstacleSlot();
+            var gen = NextGeneration();
+            var bounds = descriptor.ComputeWorldBounds();
+            _obstacleSlots[idx] = new ObstacleSlot
+            {
+                Generation = gen,
+                InUse = true,
+                Descriptor = descriptor,
+                LastBounds = bounds,
+            };
+            EnqueueDirtyBounds(bounds);
+            return new ObstacleHandle(idx, gen);
+        }
+
+        public void UpdateObstacle(ObstacleHandle handle, in ObstacleDescriptor descriptor)
+        {
+            ThrowIfDisposed();
+            if (!IsValidObstacle(handle))
+            {
+                return;
+            }
+
+            ref var slot = ref _obstacleSlots[handle._index];
+            var prevBounds = slot.LastBounds;
+            var nextBounds = descriptor.ComputeWorldBounds();
+            slot.Descriptor = descriptor;
+            slot.LastBounds = nextBounds;
+            EnqueueDirtyBounds(prevBounds);
+            EnqueueDirtyBounds(nextBounds);
+        }
+
+        public void RemoveObstacle(ObstacleHandle handle)
+        {
+            ThrowIfDisposed();
+            if (!IsValidObstacle(handle))
+            {
+                return;
+            }
+
+            ref var slot = ref _obstacleSlots[handle._index];
+            var prevBounds = slot.LastBounds;
+            slot.InUse = false;
+            _freeObstacleSlots.Enqueue(handle._index);
+            EnqueueDirtyBounds(prevBounds);
+        }
+
+        public void MarkRegionDirty(Bounds worldBounds)
+        {
+            ThrowIfDisposed();
+            EnqueueDirtyBounds(worldBounds);
+        }
+
+        public void Tick()
+        {
+            ThrowIfDisposed();
+
+            // 1. Collect previous frame's async batch
+            if (_hasActiveBatch)
+            {
+                _activeBatchHandle.Complete();
+                _hasActiveBatch = false;
+                CollectCompletedBatch();
+            }
+
+            // 2. Process dirty chunks within frame budget
+            if (_dirtyChunkQueue.Count > 0)
+            {
+                ProcessDirtyChunksWithinBudget();
+            }
+
+            // 3. Dispatch next async batch
+            DispatchNextBatch();
+        }
+
+        private void CompleteActiveBatchIfNeeded()
+        {
+            if (_hasActiveBatch)
+            {
+                _activeBatchHandle.Complete();
+                _hasActiveBatch = false;
+                CollectCompletedBatch();
+            }
+        }
+
+        private void CollectCompletedBatch()
+        {
+            var count = _activeBatchQueries.Length;
+            var stride = _settings.MaxWaypointsPerPath;
+            var ro = _volume.AsReadOnly();
+
+            for (var i = 0; i < count; i++)
+            {
+                var res = _batchResults[i];
+                if (res.SlotIndex < 0 || res.SlotIndex >= _requestSlots.Length)
+                {
+                    continue;
+                }
+
+                ref var slot = ref _requestSlots[res.SlotIndex];
+                if (!slot.InUse || slot.Cancelled || slot.Generation != res.Generation)
+                {
+                    continue;
+                }
+
+                slot.Status = res.Status;
+                slot.WaypointCount = res.WaypointCount;
+
+                var dstBase = res.SlotIndex * stride;
+                var srcBase = i * stride;
+                for (var w = 0; w < res.WaypointCount; w++)
+                {
+                    _resultWaypoints[dstBase + w] = _batchWaypointBuffer[srcBase + w];
+                }
+
+                RecordTouchedChunks(res.SlotIndex, dstBase, res.WaypointCount, in ro);
+                if (!_activeCompletedSlots.Contains(res.SlotIndex))
+                {
+                    _activeCompletedSlots.Add(res.SlotIndex);
+                }
+
+                PathCompleted?.Invoke(new PathCompletedEventArgs(new PathRequestHandle(res.SlotIndex, res.Generation), res.Status, res.WaypointCount));
+            }
+
+            _activeBatchQueries.Clear();
+        }
+
+        private void RecordTouchedChunks(int slotIndex, int waypointBase, int waypointCount, in VoxelVolumeReadOnly ro)
+        {
+            var recBase = slotIndex * MaxTouchedChunksPerPath;
+            var recCount = 0;
+
+            for (var w = 0; w < waypointCount && recCount < MaxTouchedChunksPerPath; w++)
+            {
+                var voxel = ro.WorldToVoxel(_resultWaypoints[waypointBase + w].Position);
+                var chunk = VoxelGridCoord.VoxelToChunk(voxel);
+
+                var exists = false;
+                for (var k = 0; k < recCount; k++)
+                {
+                    if (math.all(_touchedChunks[recBase + k].ChunkCoord == chunk))
+                    {
+                        exists = true;
+                        break;
+                    }
+                }
+
+                if (!exists)
+                {
+                    _touchedChunks[recBase + recCount] = new TouchedChunkRecord { ChunkCoord = chunk, Version = ro.GetChunkVersion(chunk) };
+                    recCount++;
+                }
+            }
+
+            _requestSlots[slotIndex].TouchedChunkCount = recCount;
+        }
+
+        private void DispatchNextBatch()
+        {
+            _activeBatchQueries.Clear();
+            var limit = _settings.MaxQueriesPerFrame;
+
+            while (_pendingQueue.Count > 0 && _activeBatchQueries.Length < limit)
+            {
+                var q = _pendingQueue.Dequeue();
+                if (q.SlotIndex < 0 || q.SlotIndex >= _requestSlots.Length || !_requestSlots[q.SlotIndex].InUse || _requestSlots[q.SlotIndex].Cancelled || _requestSlots[q.SlotIndex].Generation != q.Generation)
+                {
+                    continue;
+                }
+
+                _activeBatchQueries.Add(q);
+            }
+
+            if (_activeBatchQueries.Length == 0)
+            {
+                return;
+            }
+
+            var job = new BatchPathfindingJob
+            {
+                Volume = _volume.AsReadOnly(),
+                Queries = _activeBatchQueries.AsArray(),
+                MaxNodeExpansions = _settings.MaxNodeExpansions,
+                MaxWaypointsPerPath = _settings.MaxWaypointsPerPath,
+                ScratchSlots = _scratchPool.Slots,
+                WaypointBuffer = _batchWaypointBuffer,
+                Results = _batchResults,
+            };
+
+            _activeBatchHandle = job.Schedule(_activeBatchQueries, 1);
+            _hasActiveBatch = true;
+        }
+
+        private void EnqueueDirtyBounds(Bounds bounds)
+        {
+            var margin = _volume.VoxelSize * 2f;
+            var minPos = (float3)bounds.min - new float3(margin);
+            var maxPos = (float3)bounds.max + new float3(margin);
+
+            var minChunk = VoxelGridCoord.VoxelToChunk(VoxelGridCoord.WorldToVoxel(minPos, _volume.Origin, _volume.InvVoxelSize));
+            var maxChunk = VoxelGridCoord.VoxelToChunk(VoxelGridCoord.WorldToVoxel(maxPos, _volume.Origin, _volume.InvVoxelSize));
+
+            minChunk = math.max(minChunk, _volume.MinChunk);
+            maxChunk = math.min(maxChunk, _volume.MaxChunk);
+
+            for (var cz = minChunk.z; cz <= maxChunk.z; cz++)
+            {
+                for (var cy = minChunk.y; cy <= maxChunk.y; cy++)
+                {
+                    for (var cx = minChunk.x; cx <= maxChunk.x; cx++)
+                    {
+                        var c = new int3(cx, cy, cz);
+                        if (_dirtyChunkSet.Add(c))
+                        {
+                            _dirtyChunkQueue.Enqueue(c);
+                        }
+                    }
+                }
+            }
+        }
+
+        private void ProcessDirtyChunksWithinBudget()
+        {
+            _dirtyScratchList.Clear();
+            var budget = _settings.MaxDirtyChunksPerFrame;
+
+            while (_dirtyChunkQueue.Count > 0 && _dirtyScratchList.Count < budget)
+            {
+                var c = _dirtyChunkQueue.Dequeue();
+                _dirtyChunkSet.Remove(c);
+                _dirtyScratchList.Add(c);
+            }
+
+            if (_dirtyScratchList.Count == 0)
+            {
+                return;
+            }
+
+            // Pass A: Restore Dynamic Layer from Static Layer and rasterize overlapping obstacles
+            for (var i = 0; i < _dirtyScratchList.Count; i++)
+            {
+                var chunkCoord = _dirtyScratchList[i];
+                _volume.RestoreDynamicChunkFromStatic(chunkCoord);
+                RasterizeObstaclesIntoChunk(chunkCoord);
+            }
+
+            // Pass B: Local SurfaceMask & Clearance rebuild + ChunkVersion bump
+            var nativeChunks = new NativeArray<int3>(_dirtyScratchList.Count, Allocator.Temp);
+            try
+            {
+                for (var i = 0; i < _dirtyScratchList.Count; i++)
+                {
+                    nativeChunks[i] = _dirtyScratchList[i];
+                }
+
+                _volume.RebuildDerivedFieldsForChunks(nativeChunks, syncToStatic: false);
+            }
+            finally
+            {
+                nativeChunks.Dispose();
+            }
+
+            // Pass C: Local HPA* portal rebuild for dirty chunks + 6-neighbors
+            if (_portalGraphBuilt)
+            {
+                _portalGraph.RebuildLocalChunks(_volume, _dirtyScratchList);
+            }
+
+            // Pass D: Version increment & selective PathInvalidated notification
+            _volume.IncrementWorldVersion();
+            VolumeUpdated?.Invoke(_volume.WorldVersion);
+
+            // Selective PathInvalidated notification: only paths whose touched chunk version changed
+            NotifyInvalidatedPaths();
+        }
+
+        private void RasterizeObstaclesIntoChunk(int3 chunkCoord)
+        {
+            var chunkMinWorld = _volume.Origin + (float3)(chunkCoord * VoxelGridCoord.ChunkSize) * _volume.VoxelSize;
+            var chunkSizeWorld = new float3(VoxelGridCoord.ChunkSize * _volume.VoxelSize);
+            var chunkBounds = new Bounds(chunkMinWorld + chunkSizeWorld * 0.5f, chunkSizeWorld);
+
+            var hasOverlap = false;
+            for (var i = 0; i < _obstacleSlots.Length; i++)
+            {
+                if (_obstacleSlots[i].InUse && _obstacleSlots[i].LastBounds.Intersects(chunkBounds))
+                {
+                    hasOverlap = true;
+                    break;
+                }
+            }
+
+            if (!hasOverlap)
+            {
+                return;
+            }
+
+            var dynIdx = _volume.EnsureDynamicAllocated(chunkCoord);
+            var dynBase = dynIdx * VoxelGridCoord.VoxelsPerChunk;
+            var vOrigin = chunkCoord * VoxelGridCoord.ChunkSize;
+
+            for (var oi = 0; oi < _obstacleSlots.Length; oi++)
+            {
+                if (!_obstacleSlots[oi].InUse || !_obstacleSlots[oi].LastBounds.Intersects(chunkBounds))
+                {
+                    continue;
+                }
+
+                var desc = _obstacleSlots[oi].Descriptor;
+                var oBounds = _obstacleSlots[oi].LastBounds;
+                var minV = math.max(vOrigin, VoxelGridCoord.WorldToVoxel(oBounds.min, _volume.Origin, _volume.InvVoxelSize));
+                var maxV = math.min(vOrigin + new int3(VoxelGridCoord.ChunkSize - 1), VoxelGridCoord.WorldToVoxel(oBounds.max, _volume.Origin, _volume.InvVoxelSize));
+
+                for (var z = minV.z; z <= maxV.z; z++)
+                {
+                    for (var y = minV.y; y <= maxV.y; y++)
+                    {
+                        for (var x = minV.x; x <= maxV.x; x++)
+                        {
+                            var v = new int3(x, y, z);
+                            var center = VoxelGridCoord.VoxelCenterToWorld(v, _volume.Origin, _volume.VoxelSize);
+                            if (!desc.ContainsPoint(center))
+                            {
+                                continue;
+                            }
+
+                            var local = v - vOrigin;
+                            var morton = Morton3D.Encode(local);
+                            if (desc.IsBlocking)
+                            {
+                                _volume.DynamicVoxels[dynBase + morton] = VoxelCell.Pack(VoxelOccupancy.SolidDynamic, 0, 0, 0, desc.AreaId, 0);
+                            }
+                            else
+                            {
+                                var prev = _volume.DynamicVoxels[dynBase + morton];
+                                if (prev.IsEmpty)
+                                {
+                                    _volume.DynamicVoxels[dynBase + morton] = VoxelCell.Pack(VoxelOccupancy.Empty, prev.SurfaceMask, prev.QuantizedNormal, prev.Clearance, desc.AreaId, prev.Flags);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private void NotifyInvalidatedPaths()
+        {
+            if (PathInvalidated == null || _activeCompletedSlots.Count == 0)
+            {
+                return;
+            }
+
+            for (var i = _activeCompletedSlots.Count - 1; i >= 0; i--)
+            {
+                var slotIdx = _activeCompletedSlots[i];
+                ref var slot = ref _requestSlots[slotIdx];
+                if (!slot.InUse || slot.Cancelled)
+                {
+                    _activeCompletedSlots.RemoveAt(i);
+                    continue;
+                }
+
+                var recBase = slotIdx * MaxTouchedChunksPerPath;
+                var invalidated = false;
+                for (var k = 0; k < slot.TouchedChunkCount; k++)
+                {
+                    var rec = _touchedChunks[recBase + k];
+                    if (_volume.GetChunkVersion(rec.ChunkCoord) != rec.Version)
+                    {
+                        invalidated = true;
+                        break;
+                    }
+                }
+
+                if (invalidated)
+                {
+                    _activeCompletedSlots.RemoveAt(i);
+                    PathInvalidated.Invoke(new PathInvalidatedEventArgs(new PathRequestHandle(slotIdx, slot.Generation), _volume.WorldVersion));
+                }
+            }
+        }
+
+        private int AllocateRequestSlot()
+        {
+            if (_freeRequestSlots.Count > 0)
+            {
+                return _freeRequestSlots.Dequeue();
+            }
+
+            var oldLen = _requestSlots.Length;
+            var newLen = oldLen * 2;
+            Array.Resize(ref _requestSlots, newLen);
+            Array.Resize(ref _resultWaypoints, newLen * _settings.MaxWaypointsPerPath);
+            Array.Resize(ref _touchedChunks, newLen * MaxTouchedChunksPerPath);
+            for (var i = oldLen; i < newLen; i++)
+            {
+                _freeRequestSlots.Enqueue(i);
+            }
+
+            return _freeRequestSlots.Dequeue();
+        }
+
+        private int AllocateObstacleSlot()
+        {
+            if (_freeObstacleSlots.Count > 0)
+            {
+                return _freeObstacleSlots.Dequeue();
+            }
+
+            var oldLen = _obstacleSlots.Length;
+            var newLen = oldLen * 2;
+            Array.Resize(ref _obstacleSlots, newLen);
+            for (var i = oldLen; i < newLen; i++)
+            {
+                _freeObstacleSlots.Enqueue(i);
+            }
+
+            return _freeObstacleSlots.Dequeue();
+        }
+
+        private bool IsValidRequest(PathRequestHandle handle) => handle.IsValid && handle._index >= 0 && handle._index < _requestSlots.Length && _requestSlots[handle._index].InUse && _requestSlots[handle._index].Generation == handle._generation;
+
+        private bool IsValidObstacle(ObstacleHandle handle) => handle.IsValid && handle._index >= 0 && handle._index < _obstacleSlots.Length && _obstacleSlots[handle._index].InUse && _obstacleSlots[handle._index].Generation == handle._generation;
+
+        private uint NextGeneration()
+        {
+            var g = _nextGeneration++;
+            if (g == 0u)
+            {
+                g = _nextGeneration++;
+            }
+
+            return g;
+        }
+
+        private static VoxelVolumeData CreateEmptyVolume(Bounds worldBounds, float voxelSize)
+        {
+            var safeVoxel = math.max(0.05f, voxelSize);
+            var invVoxel = 1f / safeVoxel;
+            var origin = (float3)worldBounds.min;
+            var maxVoxel = (int3)math.ceil((float3)worldBounds.size * invVoxel);
+            var maxChunk = VoxelGridCoord.VoxelToChunk(math.max(int3.zero, maxVoxel - new int3(1)));
+            return new VoxelVolumeData(safeVoxel, origin, int3.zero, maxChunk);
+        }
+
+        internal HpaPortalGraph PortalGraph
+        {
+            get
+            {
+                EnsurePortalGraphBuilt();
+                return _portalGraph;
+            }
+        }
+
+        private void EnsurePortalGraphBuilt()
+        {
+            if (_portalGraphBuilt)
+            {
+                return;
+            }
+
+            _portalGraph.RebuildAll(_volume);
+            _portalGraphBuilt = true;
+        }
+
+        private void ThrowIfDisposed()
+        {
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(nameof(PathfindingWorld));
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_hasActiveBatch)
+            {
+                _activeBatchHandle.Complete();
+                _hasActiveBatch = false;
+            }
+
+            _disposed = true;
+            _logger?.LogDebug("Disposing PathfindingWorld");
+
+            if (_activeBatchQueries.IsCreated)
+            {
+                _activeBatchQueries.Dispose();
+            }
+
+            if (_batchWaypointBuffer.IsCreated)
+            {
+                _batchWaypointBuffer.Dispose();
+            }
+
+            if (_batchResults.IsCreated)
+            {
+                _batchResults.Dispose();
+            }
+
+            _portalGraph.Dispose();
+            _scratchPool.Dispose();
+            _volume.Dispose();
+        }
+    }
+}
