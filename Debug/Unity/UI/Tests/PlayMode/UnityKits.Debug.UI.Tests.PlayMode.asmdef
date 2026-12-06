@@ -4,8 +4,6 @@
   "references": [
     "UnityKits.Debug.UI",
     "UnityKits.Debug",
-    "Unity.TextMeshPro",
-    "UnityEngine.UI",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

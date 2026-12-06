@@ -4,9 +4,7 @@ using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityEngine.UI;
-using UnityKits.Logging;
-using UnityKits.Logging.UI;
+using UnityEngine.UIElements;
 
 namespace UnityKits.Logging.UI.Tests
 {
@@ -23,10 +21,20 @@ namespace UnityKits.Logging.UI.Tests
             buffer.Add(new LogEntry(DateTimeOffset.Now, LogLevel.Information, "Example.Audio", "表示される情報"));
 
             var gameObject = new GameObject("LogViewerViewTests", typeof(LogViewerView));
+            PanelSettings? ownedSettings = null;
             try
             {
                 var view = gameObject.GetComponent<LogViewerView>();
                 view.Initialize(model);
+                ownedSettings = view.ActivePanelSettings;
+                Assert.That(view.OwnsPanelSettings, Is.True);
+                Assert.That(ownedSettings, Is.Not.Null);
+                Assert.That(view.SortingOrder, Is.EqualTo(LogViewerView.DefaultSortingOrder));
+                Assert.That(ownedSettings!.sortingOrder, Is.EqualTo(LogViewerView.DefaultSortingOrder));
+
+                view.SortingOrder = 2100;
+                Assert.That(ownedSettings.sortingOrder, Is.EqualTo(2100));
+
                 view.Show();
                 yield return null;
 
@@ -41,6 +49,9 @@ namespace UnityKits.Logging.UI.Tests
             {
                 UnityEngine.Object.Destroy(gameObject);
             }
+
+            yield return null;
+            Assert.That(ownedSettings == null, Is.True);
         }
 
         [UnityTest]
@@ -85,25 +96,61 @@ namespace UnityKits.Logging.UI.Tests
                 view.Show();
                 yield return null;
 
-                var levelButtonTransform = gameObject.transform.Find("Panel/Header/Button_レベル");
-                Assert.That(levelButtonTransform, Is.Not.Null);
-                var levelButton = levelButtonTransform.GetComponent<Button>();
+                var levelButton = view.RootVisualElement?.Q<Button>(LogViewerVisualTree.LevelButtonName);
                 Assert.That(levelButton, Is.Not.Null);
 
                 var expectedSequence = new[] { LogLevel.Debug, LogLevel.Information, LogLevel.Warning, LogLevel.Error, LogLevel.Critical, LogLevel.Trace };
                 foreach (var expected in expectedSequence)
                 {
-                    levelButton.onClick.Invoke();
+                    using var evt = NavigationSubmitEvent.GetPooled();
+                    evt.target = levelButton;
+                    levelButton!.SendEvent(evt);
                     Assert.That(filter.MinimumLevel, Is.EqualTo(expected));
                 }
 
                 filter.MinimumLevel = LogLevel.None;
-                levelButton.onClick.Invoke();
+                using (var evt = NavigationSubmitEvent.GetPooled())
+                {
+                    evt.target = levelButton;
+                    levelButton!.SendEvent(evt);
+                }
+
                 Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Trace));
             }
             finally
             {
                 UnityEngine.Object.Destroy(gameObject);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Initialize_WithExternalPanelSettings_DoesNotDestroyExternalAssetOnDestroy()
+        {
+            using var buffer = new LogBuffer();
+            using var filter = new LogLevelFilter(LogLevel.Trace);
+            using var model = new LogViewerModel(buffer, filter);
+
+            var externalSettings = ScriptableObject.CreateInstance<PanelSettings>();
+            var gameObject = new GameObject("LogViewerViewExternalPanelTests", typeof(LogViewerView));
+            try
+            {
+                var view = gameObject.GetComponent<LogViewerView>();
+                view.Initialize(model, new LogViewerViewOptions { PanelSettings = externalSettings, SortingOrder = 2222 });
+                Assert.That(view.OwnsPanelSettings, Is.False);
+                Assert.That(view.ActivePanelSettings, Is.SameAs(externalSettings));
+                Assert.That(externalSettings.sortingOrder, Is.EqualTo(2222));
+
+                UnityEngine.Object.Destroy(gameObject);
+                yield return null;
+
+                Assert.That(externalSettings != null, Is.True);
+            }
+            finally
+            {
+                if (gameObject != null)
+                    UnityEngine.Object.Destroy(gameObject);
+                if (externalSettings != null)
+                    UnityEngine.Object.Destroy(externalSettings);
             }
         }
     }

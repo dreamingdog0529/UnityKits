@@ -20,7 +20,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 | UnityKits.AssetLoading | アセット読み込みの基盤を担うパッケージ | [README](AssetLoading/README.md) |
 | UnityKits.Input | Unity Input System のアセット管理、マップ切替、ポーリング読み取り、イベント購読、リバインドを統合するパッケージ | [README](Input/README.md) |
 | UnityKits.Audio | 音源定義による再生とチャンネルの音量を担うパッケージ | [README](Audio/README.md) |
-| UnityKits.UI | uGUI の上に置く UI コンポーネント群と画面単位の DI スコープを担うパッケージ | [README](UI/README.md) |
+| UnityKits.UI | UI Toolkit 向けリアクティブ拡張・入力遮断・フォーカス境界・画面 DI スコープを担うパッケージ | [README](UI/README.md) |
 | UnityKits.Foundation | 汎用プリミティブを提供する最下層パッケージ | [README](Foundation/README.md) |
 | UnityKits.Time | 階層チャネルによる倍率・停止状態の伝播と時間進行を担うパッケージ | [README](Time/README.md) |
 | UnityKits.Graphics | 解像度・フルスクリーン・画質・VSync・フレームレートを管理するパッケージ | [README](Graphics/README.md) |

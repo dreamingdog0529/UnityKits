@@ -1,57 +1,87 @@
 using System;
-using System.Globalization;
-using System.Text;
-using Microsoft.Extensions.Logging;
-using R3;
-using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
-using UnityKits.Logging;
+using UnityEngine.UIElements;
 
 namespace UnityKits.Logging.UI
 {
     public sealed class LogViewerView : MonoBehaviour
     {
-        private const int CanvasSortingOrder = 2000;
+        public const int DefaultSortingOrder = 2000;
 
-        // LogLevel.None は共有の LogLevelFilter 経由でファイル出力を含む全ログを止めてしまうため循環対象に含めない
-        private static readonly LogLevel[] _levelCycle = { LogLevel.Trace, LogLevel.Debug, LogLevel.Information, LogLevel.Warning, LogLevel.Error, LogLevel.Critical };
+        private const int ReferenceResolutionWidth = 1920;
+        private const int ReferenceResolutionHeight = 1080;
+        private const float ReferenceMatch = 0.5f;
 
-        private readonly StringBuilder _refreshBuilder = new StringBuilder();
-        private LogViewerModel? _model;
-        private DisposableBag _disposables;
-        private GameObject? _panel;
-        private TextMeshProUGUI? _bodyText;
-        private TextMeshProUGUI? _levelButtonLabel;
-        private TextMeshProUGUI? _categoryButtonLabel;
-        private ScrollRect? _scrollRect;
+        private UIDocument? _document;
+        private PanelSettings? _panelSettings;
+        private bool _ownsPanelSettings;
+        private LogViewerVisualTree? _visualTree;
+        private int _sortingOrder = DefaultSortingOrder;
+        private bool _initialized;
 
-        public bool IsVisible => _panel != null && _panel.activeSelf;
+        public bool IsVisible => _visualTree is not null && _visualTree.IsVisible;
 
-        internal string DisplayedText => _bodyText != null ? _bodyText.text : string.Empty;
-
-        public void Initialize(LogViewerModel model)
+        public int SortingOrder
         {
-            _model = model ?? throw new ArgumentNullException(nameof(model));
-            BuildUi();
-            _model.Changed.Subscribe(_ => Refresh()).AddTo(ref _disposables);
+            get => _sortingOrder;
+            set
+            {
+                _sortingOrder = value;
+                if (_panelSettings != null)
+                    _panelSettings.sortingOrder = value;
+            }
+        }
+
+        internal string DisplayedText => _visualTree is not null ? _visualTree.DisplayedText : string.Empty;
+
+        internal VisualElement? RootVisualElement => _document != null ? _document.rootVisualElement : null;
+
+        internal PanelSettings? ActivePanelSettings => _panelSettings;
+
+        internal bool OwnsPanelSettings => _ownsPanelSettings;
+
+        public void Initialize(LogViewerModel model) => Initialize(model, null);
+
+        public void Initialize(LogViewerModel model, LogViewerViewOptions? options)
+        {
+            if (model is null)
+                throw new ArgumentNullException(nameof(model));
+            if (_initialized)
+                throw new InvalidOperationException("LogViewerView is already initialized.");
+
+            _initialized = true;
+            if (options?.SortingOrder is { } sortingOrder)
+                _sortingOrder = sortingOrder;
+
+            _document = GetComponent<UIDocument>();
+            if (_document == null)
+                _document = gameObject.AddComponent<UIDocument>();
+
+            if (options?.PanelSettings != null)
+            {
+                _panelSettings = options.PanelSettings;
+                _ownsPanelSettings = false;
+            }
+            else
+            {
+                _panelSettings = CreateDefaultPanelSettings(_sortingOrder);
+                _ownsPanelSettings = true;
+            }
+
+            _panelSettings.sortingOrder = _sortingOrder;
+            _document.panelSettings = _panelSettings;
+
+            var root = _document.rootVisualElement;
+            if (options?.StyleSheet != null)
+                root.styleSheets.Add(options.StyleSheet);
+
+            _visualTree = LogViewerVisualTree.BuildInto(root, model, Hide, options?.FontDefinition);
             Hide();
         }
 
-        public void Show()
-        {
-            if (_panel == null)
-                return;
+        public void Show() => _visualTree?.SetVisible(true);
 
-            _panel.SetActive(true);
-            Refresh();
-        }
-
-        public void Hide()
-        {
-            if (_panel != null)
-                _panel.SetActive(false);
-        }
+        public void Hide() => _visualTree?.SetVisible(false);
 
         public void Toggle()
         {
@@ -61,209 +91,31 @@ namespace UnityKits.Logging.UI
                 Show();
         }
 
-        private void OnDestroy() => _disposables.Dispose();
-
-        private void BuildUi()
+        private void OnDestroy()
         {
-            var canvas = gameObject.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = CanvasSortingOrder;
+            _visualTree?.Dispose();
+            _visualTree = null;
 
-            var scaler = gameObject.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            gameObject.AddComponent<GraphicRaycaster>();
-
-            _panel = CreateUiObject("Panel", transform);
-            var panelRect = _panel.GetComponent<RectTransform>();
-            panelRect.anchorMin = new Vector2(0.02f, 0.03f);
-            panelRect.anchorMax = new Vector2(0.98f, 0.97f);
-            panelRect.offsetMin = Vector2.zero;
-            panelRect.offsetMax = Vector2.zero;
-            _panel.AddComponent<Image>().color = new Color(0.08f, 0.08f, 0.1f, 0.97f);
-
-            var panelLayout = _panel.AddComponent<VerticalLayoutGroup>();
-            panelLayout.padding = new RectOffset(20, 20, 16, 16);
-            panelLayout.spacing = 12f;
-            panelLayout.childControlWidth = true;
-            panelLayout.childForceExpandWidth = true;
-            panelLayout.childControlHeight = true;
-            panelLayout.childForceExpandHeight = false;
-
-            BuildHeader(_panel.transform);
-            BuildBody(_panel.transform);
-        }
-
-        private void BuildHeader(Transform parent)
-        {
-            var header = CreateUiObject("Header", parent);
-            var layout = header.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing = 12f;
-            layout.childAlignment = TextAnchor.MiddleLeft;
-            layout.childControlHeight = true;
-            layout.childForceExpandHeight = false;
-
-            var title = CreateText("Title", header.transform, 26f, FontStyles.Bold);
-            title.text = "ログビューア";
-            title.alignment = TextAlignmentOptions.Left;
-
-            _levelButtonLabel = CreateButtonLabel(header.transform, "レベル", () => CycleLevel());
-            _categoryButtonLabel = CreateButtonLabel(header.transform, "カテゴリ", () => CycleCategory());
-            CreateButtonLabel(header.transform, "クリア", () => _model?.Clear());
-            CreateButtonLabel(header.transform, "閉じる", Hide);
-        }
-
-        private void BuildBody(Transform parent)
-        {
-            var scrollObject = CreateUiObject("Scroll", parent);
-            var scrollLayout = scrollObject.AddComponent<LayoutElement>();
-            scrollLayout.flexibleHeight = 1f;
-
-            _scrollRect = scrollObject.AddComponent<ScrollRect>();
-            _scrollRect.horizontal = false;
-            _scrollRect.vertical = true;
-            _scrollRect.movementType = ScrollRect.MovementType.Clamped;
-
-            var viewport = CreateUiObject("Viewport", scrollObject.transform);
-            Stretch(viewport.GetComponent<RectTransform>());
-            viewport.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.35f);
-            viewport.AddComponent<RectMask2D>();
-
-            var content = CreateUiObject("Content", viewport.transform);
-            var contentRect = content.GetComponent<RectTransform>();
-            contentRect.anchorMin = new Vector2(0f, 1f);
-            contentRect.anchorMax = new Vector2(1f, 1f);
-            contentRect.pivot = new Vector2(0.5f, 1f);
-            var fitter = content.AddComponent<ContentSizeFitter>();
-            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-            _bodyText = CreateText("Body", content.transform, 20f, FontStyles.Normal);
-            _bodyText.alignment = TextAlignmentOptions.TopLeft;
-            StretchHorizontal(_bodyText.GetComponent<RectTransform>());
-
-            _scrollRect.viewport = viewport.GetComponent<RectTransform>();
-            _scrollRect.content = contentRect;
-        }
-
-        private void Refresh()
-        {
-            if (_model == null || _bodyText == null || !IsVisible)
-                return;
-
-            _levelButtonLabel!.text = string.Format(CultureInfo.InvariantCulture, "レベル: {0}", _model.MinimumLevel);
-            var category = _model.CategoryFilter;
-            _categoryButtonLabel!.text = category.Length == 0 ? "カテゴリ: すべて" : string.Format(CultureInfo.InvariantCulture, "カテゴリ: {0}", ShortenCategory(category));
-
-            var builder = _refreshBuilder;
-            builder.Clear();
-            foreach (var entry in _model.GetVisibleEntries())
+            if (_ownsPanelSettings && _panelSettings != null)
             {
-                builder.AppendFormat("[{0:HH:mm:ss}] [{1}] {2}: {3}\n", entry.Timestamp.ToLocalTime(), entry.Level, ShortenCategory(entry.Category), entry.Message);
-                if (entry.Exception != null)
-                {
-                    builder.Append(entry.Exception.ToString());
-                    builder.Append('\n');
-                }
+                if (Application.isPlaying)
+                    Destroy(_panelSettings);
+                else
+                    DestroyImmediate(_panelSettings);
             }
 
-#pragma warning disable UNT0044 // SetText(StringBuilder) はテキスト処理を即時に走らせ、TMP の設定が無いヘッドレス環境では例外になるため使わない
-            _bodyText.text = builder.ToString();
-#pragma warning restore UNT0044
-
-            if (_scrollRect != null)
-            {
-                Canvas.ForceUpdateCanvases();
-                _scrollRect.verticalNormalizedPosition = 0f;
-            }
+            _panelSettings = null;
+            _ownsPanelSettings = false;
         }
 
-        private void CycleLevel()
+        private static PanelSettings CreateDefaultPanelSettings(int sortingOrder)
         {
-            if (_model == null)
-                return;
-
-            var current = Array.IndexOf(_levelCycle, _model.MinimumLevel);
-            _model.MinimumLevel = _levelCycle[(current + 1) % _levelCycle.Length];
-        }
-
-        private void CycleCategory()
-        {
-            if (_model == null)
-                return;
-
-            var categories = _model.GetCategories();
-            var current = _model.CategoryFilter;
-            var index = -1;
-            for (var i = 0; i < categories.Count; i++)
-            {
-                if (categories[i] == current)
-                    index = i;
-            }
-
-            _model.CategoryFilter = index + 1 >= categories.Count ? string.Empty : categories[index + 1];
-        }
-
-        private TextMeshProUGUI CreateButtonLabel(Transform parent, string text, Action onClick)
-        {
-            var gameObject = CreateUiObject(string.Format(CultureInfo.InvariantCulture, "Button_{0}", text), parent);
-            var image = gameObject.AddComponent<Image>();
-            image.color = new Color(0.22f, 0.22f, 0.26f, 1f);
-            var button = gameObject.AddComponent<Button>();
-            button.targetGraphic = image;
-            button.onClick.AddListener(() => onClick());
-
-            var label = CreateText("Label", gameObject.transform, 22f, FontStyles.Normal);
-            label.text = text;
-            Stretch(label.GetComponent<RectTransform>());
-
-            var layout = gameObject.AddComponent<LayoutElement>();
-            layout.preferredHeight = 44f;
-            layout.flexibleWidth = 1f;
-
-            return label;
-        }
-
-        private static TextMeshProUGUI CreateText(string name, Transform parent, float fontSize, FontStyles fontStyle)
-        {
-            var gameObject = CreateUiObject(name, parent);
-            var text = gameObject.AddComponent<TextMeshProUGUI>();
-            text.fontSize = fontSize;
-            text.fontStyle = fontStyle;
-            text.alignment = TextAlignmentOptions.Center;
-            text.color = Color.white;
-            text.textWrappingMode = TextWrappingModes.Normal;
-            text.raycastTarget = false;
-            return text;
-        }
-
-        private static GameObject CreateUiObject(string name, Transform parent)
-        {
-            var gameObject = new GameObject(name, typeof(RectTransform));
-            gameObject.transform.SetParent(parent, false);
-            return gameObject;
-        }
-
-        private static void Stretch(RectTransform rect)
-        {
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-        }
-
-        private static void StretchHorizontal(RectTransform rect)
-        {
-            rect.anchorMin = new Vector2(0f, 1f);
-            rect.anchorMax = new Vector2(1f, 1f);
-            rect.pivot = new Vector2(0.5f, 1f);
-        }
-
-        private static string ShortenCategory(string category)
-        {
-            var index = category.LastIndexOf('.');
-            return index >= 0 && index + 1 < category.Length ? category.Substring(index + 1) : category;
+            var settings = ScriptableObject.CreateInstance<PanelSettings>();
+            settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            settings.referenceResolution = new Vector2Int(ReferenceResolutionWidth, ReferenceResolutionHeight);
+            settings.match = ReferenceMatch;
+            settings.sortingOrder = sortingOrder;
+            return settings;
         }
     }
 }

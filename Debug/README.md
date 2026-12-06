@@ -6,7 +6,7 @@
 
 機能ごとの状態セクションと実行中の操作コントロールを登録し、例外を隔離した JSON スナップショットとして一括取得するためのパッケージ。コアは Unity API に依存しない純粋な C# アセンブリであり、ヘッドレスなツールやテストからもそのまま利用できる。
 
-パッケージには同じスナップショットとコントロールをインゲームで表示・操作する軽量な uGUI パネル `UnityKits.Debug.UI` も含まれる。
+パッケージには同じスナップショットとコントロールをインゲームで表示・操作する軽量な UI Toolkit パネル `UnityKits.Debug.UI` も含まれる。
 
 ## できること
 
@@ -17,7 +17,7 @@
 
 ## 入れ方
 
-UPM で入れる。バージョンは `0.3.0`。
+UPM で入れる。バージョンは `0.4.0`。
 
 ```json
 "com.dreamingdog0529.debug": "https://github.com/dreamingdog0529/UnityKits.git?path=/Debug/Unity"
@@ -28,7 +28,7 @@ UPM で入れる。バージョンは `0.3.0`。
 - `UnityKits.Debug`: `System.Text.Json` 8.0.5 以上
 - `UnityKits.Debug.UI`: `R3` 1.3.1 以上、`Microsoft.Extensions.Logging.Abstractions` 8.0.0 以上、`System.Text.Json` 8.0.5 以上
 
-UPM 側では `UnityKits.Debug.UI` が `com.unity.ugui` 2.0.0 以上を参照する。
+UPM 側では追加の UI パッケージは不要で、Unity 標準の UI Toolkit (`UnityEngine.UIElements`) で動作する。
 
 ## 主な型
 
@@ -178,10 +178,11 @@ var setResult = registry.SetValue("player.speed", JsonSerializer.SerializeToElem
 
 ## UnityKits.Debug.UI
 
-登録済みの状態セクションとコントロールをゲーム内パネルで表示・操作する uGUI ビューア。名前空間およびアセンブリ名は `UnityKits.Debug.UI`。
+登録済みの状態セクションとコントロールをゲーム内パネルで表示・操作する UI Toolkit ビューア。名前空間およびアセンブリ名は `UnityKits.Debug.UI`。
 
 - `DebugPanelModel` — パネルのモデル。`ReadOnlyReactiveProperty<DebugSnapshot>` の `Snapshot` を公開し、`Refresh`、`Invoke`、`SetValue` を提供する
-- `DebugPanelView` — コード構築の uGUI ビュー。`DefaultSortingOrder` は 2001 で、`SortingOrder` の変更と `TMP_FontAsset` の任意指定に対応する
+- `DebugPanelView` — コード構築の UI Toolkit ビュー。`DefaultSortingOrder` は 2001 で、`SortingOrder` の変更に対応する。未指定時は `PanelSettings` を自動生成し破棄時に解放する
+- `DebugPanelViewOptions` — 外部の `PanelSettings`、`StyleSheet`、`FontDefinition`、`SortingOrder` を任意注入するための設定クラス
 
 `DebugPanelModel` の `controls` と `logger` は省略できる。`logger` を渡した場合、失敗セクションと `OperationFailed` の例外を `LogError` へ記録する。
 
