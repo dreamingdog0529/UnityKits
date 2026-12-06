@@ -1,14 +1,15 @@
-# Unity (generated if SceneManagement.Unity/ is opened directly as a Unity project)
+# Unity
 [Ll]ibrary/
 [Tt]emp/
 [Ll]ogs/
 [Uu]ser[Ss]ettings/
 [Mm]emoryCaptures/
-obj/
 
-# Rider/Unity auto-generated IDE project files (regenerated on open, not hand-authored here)
-*.csproj
-*.sln
+# .NET
+bin/
+obj/
+*.user
+.local-feed/
 
 # IDE
 .vs/
