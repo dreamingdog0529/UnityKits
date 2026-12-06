@@ -22,10 +22,11 @@ tasks:
       - dotnet test ./SignalRouter.slnx --no-build
 
   publish-unity:
-    desc: Verify version sync and API surface, then pack and publish the Unity DLL set to the local feed
+    desc: Verify version sync and API surface, pack to the local feed, and restore UnityKits.Unity packages
     cmds:
       - dotnet test ./tests/UnityKits.SignalRouter.Http.Tests/UnityKits.SignalRouter.Http.Tests.csproj --filter VersionSyncTests
       - dotnet test ./tests/UnityKits.SignalRouter.ApiSurface.Tests/UnityKits.SignalRouter.ApiSurface.Tests.csproj
       - mkdir -p ../.local-feed
       - dotnet pack ./src/UnityKits.SignalRouter/UnityKits.SignalRouter.csproj -c Release
       - dotnet pack ./src/UnityKits.SignalRouter.Http/UnityKits.SignalRouter.Http.csproj -c Release
+      - sh ../tools/restore-unity-packages.sh
