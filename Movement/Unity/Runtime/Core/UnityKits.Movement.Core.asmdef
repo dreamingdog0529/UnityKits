@@ -6,6 +6,7 @@
         "Unity.CharacterController",
         "Unity.Collections",
         "Unity.Entities",
+        "Unity.Entities.Hybrid",
         "Unity.Mathematics",
         "Unity.Physics",
         "Unity.Transforms"
