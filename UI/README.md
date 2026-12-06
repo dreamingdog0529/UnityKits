@@ -19,6 +19,7 @@ UPM で導入する。
 ### アセンブリ構成
 
 - `UnityKits.UI` — コアの R3 拡張・入力遮断・フォーカス境界・画面 DI スコープを提供するランタイムアセンブリ。名前空間は `UnityKits.UI`
+- `UnityKits.UI.R3` — `com.cysharp.r3` 導入時のみ有効になるオンスクリーンスティック向け R3 拡張アダプタ。名前空間は `UnityKits.UI.R3`
 - `UnityKits.UI.SignalRouter` — `com.dreamingdog0529.signalrouter` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.UI.SignalRouter`
 - `UnityKits.UI.Navigation` — `com.dreamingdog0529.navigation` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.UI.Navigation`
 
@@ -77,7 +78,57 @@ public sealed class SettingsScreenScope : UiDocumentScope
 
 `UiDocumentScope` は `UIDocument` と `VisualElement` (`rootVisualElement`) を登録し、`UIDocument.OnEnable()` 前に `Awake()` が走った場合も `Start()` へ遅延ビルドして非 null の `rootVisualElement` を注入する。
 
+## オンスクリーンスティック（UI Toolkit）
+
+UI Toolkit のカスタム `VisualElement`（`[UxmlElement]`）として、R3・Input System 非依存のオンスクリーンスティックを提供する。
+
+### 主な型
+
+- `OnScreenStickElement` — タッチ・ポインタ操作から長さ `<= 1` の 2D ベクトル（上方向 `+Y`）を出力する `VisualElement`。同期プロパティ `Value`・`IsPressed`、素の C# イベント `ValueChanged`・`PressedChanged`、強制リセット `ResetStick()`、視覚要素 `BackgroundElement`・`HandleElement` を備える。先着 `pointerId` のポインタ捕捉と `PointerCancel` / `PointerCaptureOut` / 無効化 / パネル離脱時の自動リセットを行う
+- `OnScreenStickSettings` — `Mode`（既定 `Floating`）、`Axis`（既定 `Both`）、`MovementRange`（既定 `50f`）、`DeadZone`（既定 `0.1f`）、`RemapDeadZone`（既定 `true`）、`Sensitivity`（既定 `1f`）、`ResponseExponent`（既定 `1f`）、`ClampOriginToBounds`（既定 `true`）の設定とバリデーション（`Validate()`）
+- `OnScreenStickState` — `VisualElement` に依存しない純粋計算状態機械（`Begin` / `Move` / `End`）
+- `OnScreenStickMode` — `Fixed` / `Floating` / `Dynamic`
+- `OnScreenStickAxis` — `Both` / `Horizontal` / `Vertical`
+
+### USS クラス
+
+既定スタイルシートは `Runtime/OnScreenStick/OnScreenStick.uss` に同梱している。
+
+- `.uk-onscreen-stick` — タッチ受付ルート領域
+- `.uk-onscreen-stick__background` — スティック外周リング
+- `.uk-onscreen-stick__handle` — 動くつまみ
+- `.uk-onscreen-stick--pressed` — 押下中に付与される状態クラス
+- `.uk-onscreen-stick--hidden` — `ShowOnlyWhenPressed` が有効かつ非押下時に付与される状態クラス
+
+### 利用例
+
+```csharp
+var stick = new OnScreenStickElement
+{
+    Mode = OnScreenStickMode.Floating,
+    MovementRange = 60f,
+    DeadZone = 0.1f,
+};
+stick.ValueChanged += move => virtualPad.SetMove(move);
+rootVisualElement.Add(stick);
+
+// ポーズやダイアログ表示時は明示的にリセットして入力張り付きを防ぐ
+stick.ResetStick();
+```
+
 ## 任意アダプタ
+
+### R3 アダプタ
+
+名前空間は `UnityKits.UI.R3`。`com.cysharp.r3` 導入時にコンパイルされる。
+
+- `OnScreenStickR3Extensions` — `ObserveValue(bool replayCurrent = true)` と `ObserveIsPressed(bool replayCurrent = true)` を提供する拡張メソッド群。購読中のみ `OnScreenStickElement` の C# イベントへ接続し、未購読時の常駐コストを 0 に抑える
+
+```csharp
+stick.ObserveValue()
+    .Subscribe(move => virtualPad.SetMove(move))
+    .AddTo(disposables);
+```
 
 ### SignalRouter アダプタ
 
