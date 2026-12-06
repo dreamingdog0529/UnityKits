@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using VContainer;
 using VContainer.Unity;
@@ -8,8 +9,11 @@ namespace UnityKits.Navigation
 {
     public abstract class SceneLifetimeScope : LifetimeScope
     {
+        private readonly List<Func<IObjectResolver, IUniTaskAsyncDisposable>> _asyncCleanupResolvers = new();
+
         protected sealed override void Configure(IContainerBuilder builder)
         {
+            _asyncCleanupResolvers.Clear();
             RegisterEntrypoint(builder);
             ConfigureScene(builder);
         }
@@ -31,7 +35,7 @@ namespace UnityKits.Navigation
                 if (template == null)
                     throw new ArgumentException("The screen template collection cannot contain null elements.", nameof(templates));
 
-                registrations.Add(ScreenRegistration.FromScope(template));
+                registrations.Add(ScreenRegistration.FromScope(template, this));
             }
 
             RegisterScreens(builder, registrations);
@@ -68,9 +72,48 @@ namespace UnityKits.Navigation
             builder.Register(resolver => new AttachedScreenNavigator(resolver.Resolve<IScreenNavigator>()), Lifetime.Singleton);
         }
 
+        protected void RegisterAsyncCleanup<T>(IContainerBuilder builder)
+            where T : IUniTaskAsyncDisposable
+        {
+            if (builder is null)
+                throw new ArgumentNullException(nameof(builder));
+
+            _asyncCleanupResolvers.Add(resolver => resolver.Resolve<T>());
+        }
+
+        protected void RegisterAsyncCleanup(IContainerBuilder builder, Func<IObjectResolver, IUniTaskAsyncDisposable> factory)
+        {
+            if (builder is null)
+                throw new ArgumentNullException(nameof(builder));
+            if (factory is null)
+                throw new ArgumentNullException(nameof(factory));
+
+            _asyncCleanupResolvers.Add(factory);
+        }
+
         internal SceneEntrypoint? Entrypoint => Container is not null ? Container.ResolveOrDefault<SceneEntrypoint>() : null;
 
         internal IScreenNavigator? AttachedScreenNavigator => Container is not null ? Container.ResolveOrDefault<AttachedScreenNavigator>()?.Navigator : null;
+
+        internal IReadOnlyList<IUniTaskAsyncDisposable> AsyncCleanups => Container is not null ? ResolveAsyncCleanups(Container) : Array.Empty<IUniTaskAsyncDisposable>();
+
+        internal IReadOnlyList<IUniTaskAsyncDisposable> ResolveAsyncCleanups(IObjectResolver resolver)
+        {
+            if (_asyncCleanupResolvers.Count == 0)
+                return Array.Empty<IUniTaskAsyncDisposable>();
+
+            var cleanups = new List<IUniTaskAsyncDisposable>(_asyncCleanupResolvers.Count);
+            for (var i = 0; i < _asyncCleanupResolvers.Count; i++)
+            {
+                var cleanup = _asyncCleanupResolvers[i](resolver);
+                if (cleanup is not null)
+                {
+                    cleanups.Add(cleanup);
+                }
+            }
+
+            return cleanups;
+        }
     }
 
     public abstract class SceneLifetimeScope<TEntrypoint> : SceneLifetimeScope

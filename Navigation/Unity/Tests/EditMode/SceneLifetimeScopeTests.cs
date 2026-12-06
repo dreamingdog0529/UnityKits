@@ -72,6 +72,30 @@ namespace UnityKits.Navigation.Tests.EditMode
             }
         }
 
+        private sealed class SampleAsyncCleanup : IUniTaskAsyncDisposable
+        {
+            public UniTask DisposeAsync() => UniTask.CompletedTask;
+        }
+
+        private sealed class AsyncCleanupScope : SceneLifetimeScope
+        {
+            public SampleAsyncCleanup FactoryInstance { get; } = new();
+
+            protected override void ConfigureScene(IContainerBuilder builder)
+            {
+                builder.Register<SampleAsyncCleanup>(Lifetime.Singleton);
+                RegisterAsyncCleanup<SampleAsyncCleanup>(builder);
+                RegisterAsyncCleanup(builder, _ => FactoryInstance);
+            }
+
+            public IObjectResolver BuildContainerForTest()
+            {
+                var builder = new ContainerBuilder();
+                Configure(builder);
+                return builder.Build();
+            }
+        }
+
         private sealed class UnattachedNavigatorScope : SceneLifetimeScope
         {
             public IScreenNavigator NavigatorInstance { get; set; } = null!;
@@ -191,6 +215,27 @@ namespace UnityKits.Navigation.Tests.EditMode
             finally
             {
                 custom.DisposeAsync().GetAwaiter().GetResult();
+                Object.DestroyImmediate(gameObject);
+            }
+        }
+
+        [Test]
+        public void RegisterAsyncCleanup_ResolvesRegisteredCleanupsInRegistrationOrder()
+        {
+            var gameObject = new GameObject("AsyncCleanupScope");
+            try
+            {
+                var scope = gameObject.AddComponent<AsyncCleanupScope>();
+                var resolver = scope.BuildContainerForTest();
+
+                var cleanups = scope.ResolveAsyncCleanups(resolver);
+
+                Assert.AreEqual(2, cleanups.Count);
+                Assert.AreSame(resolver.Resolve<SampleAsyncCleanup>(), cleanups[0]);
+                Assert.AreSame(scope.FactoryInstance, cleanups[1]);
+            }
+            finally
+            {
                 Object.DestroyImmediate(gameObject);
             }
         }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 
 namespace UnityKits.Navigation
@@ -7,6 +8,8 @@ namespace UnityKits.Navigation
         SceneEntrypoint? Entrypoint { get; }
 
         IScreenNavigator? ScreenNavigator { get; }
+
+        IReadOnlyList<IUniTaskAsyncDisposable> AsyncCleanups { get; }
 
         void Activate();
 

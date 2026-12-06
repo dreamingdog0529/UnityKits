@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using VContainer.Unity;
 
 namespace UnityKits.Navigation
 {
@@ -16,7 +17,9 @@ namespace UnityKits.Navigation
 
         public Type RouteType { get; }
 
-        public static ScreenRegistration FromScope(ScreenLifetimeScope template)
+        public static ScreenRegistration FromScope(ScreenLifetimeScope template) => FromScope(template, parentScope: null);
+
+        public static ScreenRegistration FromScope(ScreenLifetimeScope template, LifetimeScope? parentScope)
         {
             if (template == null)
                 throw new ArgumentNullException(nameof(template));
@@ -29,7 +32,7 @@ namespace UnityKits.Navigation
 
             return new ScreenRegistration(routeType, _ =>
             {
-                var clone = template.CreateClone();
+                var clone = template.CreateClone(parentScope);
                 try
                 {
                     var (screen, presentation) = clone.ResolveScreenAndPresentation();

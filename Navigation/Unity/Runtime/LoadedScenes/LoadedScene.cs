@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using UnityEngine.SceneManagement;
 
@@ -10,6 +12,8 @@ namespace UnityKits.Navigation
         private bool _entrypointResolved;
         private IScreenNavigator? _screenNavigator;
         private bool _screenNavigatorResolved;
+        private IReadOnlyList<IUniTaskAsyncDisposable>? _asyncCleanups;
+        private bool _asyncCleanupsResolved;
 
         public LoadedScene(SceneLoadHandle handle)
         {
@@ -45,6 +49,21 @@ namespace UnityKits.Navigation
                 }
 
                 return _screenNavigator;
+            }
+        }
+
+        public IReadOnlyList<IUniTaskAsyncDisposable> AsyncCleanups
+        {
+            get
+            {
+                if (!_asyncCleanupsResolved)
+                {
+                    var scope = FindScope();
+                    _asyncCleanups = scope != null ? scope.AsyncCleanups : Array.Empty<IUniTaskAsyncDisposable>();
+                    _asyncCleanupsResolved = true;
+                }
+
+                return _asyncCleanups!;
             }
         }
 

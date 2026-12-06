@@ -13,6 +13,7 @@ namespace UnityKits.Navigation.Tests.EditMode
 
         private readonly Dictionary<SceneReference, SceneEntrypoint?> _entrypoints = new();
         private readonly Dictionary<SceneReference, IScreenNavigator?> _screenNavigators = new();
+        private readonly Dictionary<SceneReference, List<IUniTaskAsyncDisposable>> _asyncCleanups = new();
         private readonly HashSet<SceneReference> _failOnLoad = new();
         private readonly HashSet<SceneReference> _failOnUnload = new();
         private readonly HashSet<SceneReference> _throwEntrypointOnNextLoad = new();
@@ -34,6 +35,18 @@ namespace UnityKits.Navigation.Tests.EditMode
         public FakeSceneLoader RegisterScreenNavigator(SceneReference scene, IScreenNavigator? screenNavigator)
         {
             _screenNavigators[scene] = screenNavigator;
+            return this;
+        }
+
+        public FakeSceneLoader RegisterAsyncCleanup(SceneReference scene, IUniTaskAsyncDisposable cleanup)
+        {
+            if (!_asyncCleanups.TryGetValue(scene, out var list))
+            {
+                list = new List<IUniTaskAsyncDisposable>();
+                _asyncCleanups[scene] = list;
+            }
+
+            list.Add(cleanup);
             return this;
         }
 
@@ -110,7 +123,13 @@ namespace UnityKits.Navigation.Tests.EditMode
             var throwEntrypoint = _throwEntrypointOnNextLoad.Remove(scene);
             var builder = new ContainerBuilder();
             paramInstaller?.Install(builder);
-            var handle = new FakeLoadedScene(this, scene, _entrypoints.TryGetValue(scene, out var entrypoint) ? entrypoint : null, throwEntrypoint ? new InvalidOperationException($"Entrypoint resolution failed (injected): {scene}") : null) { ScreenNavigator = _screenNavigators.TryGetValue(scene, out var screenNavigator) ? screenNavigator : null, Container = builder.Build() };
+            var cleanups = _asyncCleanups.TryGetValue(scene, out var registeredCleanups) ? registeredCleanups.ToArray() : Array.Empty<IUniTaskAsyncDisposable>();
+            var handle = new FakeLoadedScene(this, scene, _entrypoints.TryGetValue(scene, out var entrypoint) ? entrypoint : null, throwEntrypoint ? new InvalidOperationException($"Entrypoint resolution failed (injected): {scene}") : null)
+            {
+                ScreenNavigator = _screenNavigators.TryGetValue(scene, out var screenNavigator) ? screenNavigator : null,
+                AsyncCleanups = cleanups,
+                Container = builder.Build(),
+            };
             _loaded.Add(handle);
             return handle;
         }
@@ -136,6 +155,8 @@ namespace UnityKits.Navigation.Tests.EditMode
         public SceneReference Reference { get; }
 
         public IScreenNavigator? ScreenNavigator { get; internal set; }
+
+        public IReadOnlyList<IUniTaskAsyncDisposable> AsyncCleanups { get; internal set; } = Array.Empty<IUniTaskAsyncDisposable>();
 
         public IObjectResolver Container { get; internal set; } = null!;
 

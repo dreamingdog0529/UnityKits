@@ -7,6 +7,8 @@ namespace UnityKits.Navigation
 {
     public abstract class ScreenLifetimeScope : LifetimeScope
     {
+        private LifetimeScope? _explicitParent;
+
         public abstract Type RouteType { get; }
 
         protected sealed override void Configure(IContainerBuilder builder)
@@ -21,6 +23,9 @@ namespace UnityKits.Navigation
 
         protected override LifetimeScope FindParent()
         {
+            if (_explicitParent != null)
+                return _explicitParent;
+
             var scene = gameObject.scene;
             if (!scene.IsValid())
                 return null!;
@@ -35,11 +40,29 @@ namespace UnityKits.Navigation
             return null!;
         }
 
-        internal ScreenLifetimeScope CreateClone()
+        internal ScreenLifetimeScope CreateClone(LifetimeScope? parentScope = null)
+        {
+            if (parentScope != null && gameObject.activeSelf)
+            {
+                using (LifetimeScope.EnqueueParent(parentScope))
+                {
+                    return InstantiateAndBuildClone(parentScope);
+                }
+            }
+
+            return InstantiateAndBuildClone(parentScope);
+        }
+
+        private ScreenLifetimeScope InstantiateAndBuildClone(LifetimeScope? parentScope)
         {
             var cloneObject = Instantiate(gameObject, transform.parent);
-            cloneObject.SetActive(true);
             var clone = cloneObject.GetComponent<ScreenLifetimeScope>();
+            if (parentScope != null)
+            {
+                clone._explicitParent = parentScope;
+            }
+
+            cloneObject.SetActive(true);
             if (clone.Container is null)
             {
                 clone.Build();
