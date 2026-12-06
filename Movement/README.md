@@ -1,10 +1,13 @@
 # UnityKits.Movement
 
-PhysX で駆動するキネマティック・キャラクターモーターを提供する Unity パッケージ。バージョンは `0.7.0`。
+`com.unity.charactercontroller` + `com.unity.physics`（DOTS / Burst）で駆動するキネマティック・キャラクターモーターを提供する Unity パッケージ。バージョンは `0.8.0`。
 
 ## 概要
 
-カプセル型キャラクターの物理移動を `FixedUpdate` で駆動する。歩行・ジャンプ・しゃがみ・坂制限・段差昇降・崖端処理・動く床への追従・外力と押し出し・状態付き接触追跡をコアモーターへ統合し、ダッシュや水泳などのゲーム固有の速度オーバーライドを `MovementAbility` で拡張する。物理は PhysX 前提で、モーターがキャスト・オーバーラップ・プレゼンス同期を直接担う。
+ECS ネイティブコア（`UnityKits.Movement.Core`）と既存の MonoBehaviour ファサード（`UnityKits.Movement`）の 2 層構成を提供する。
+
+- **純 ECS 利用（大量キャラクター・多形状向け）**: `com.unity.charactercontroller` 1.4.5 と Unity Physics 6.6.0 上の Burst 並列ジョブで、カプセル・球・箱の 3 形状を同一パイプラインで処理する。`MotorColliderCache` によるフライウェイト共有 Blob と軽量群衆 Archetype（`MotorEntityFactory.CreateCrowdCharacter`）により、1,000〜10,000 体規模でも GC 0 bytes/step で動作する。
+- **MonoBehaviour 互換ファサード（`CharacterMotor`）**: 公開 API 16 型と任意アダプタ（R3 / Input / NavMesh / VContainer / Debug）をそのまま維持しつつ、裏側の物理クエリは `UnityKits.Movement.PhysXBridge`（`PhysXWorldMirror`）経由で Unity Physics `CollisionWorld` を使用する。
 
 ## 入れ方
 
@@ -14,16 +17,41 @@ UPM で導入する。
 "com.dreamingdog0529.movement": "https://github.com/dreamingdog0529/UnityKits.git?path=/Movement/Unity"
 ```
 
-必須 UPM 依存はない（ロガー型として `Microsoft.Extensions.Logging.Abstractions.dll` を参照する）。任意アダプタは対応パッケージが導入された環境で自動的に有効になる。
+必須依存として `com.unity.entities` (`6.6.0`)、`com.unity.physics` (`6.6.0`)、`com.unity.charactercontroller` (`1.4.5`)、`com.unity.burst` (`2.0.0`)、`com.unity.collections` (`6.6.0`)、`com.unity.mathematics` (`1.4.0`) を使用する（Unity 6000.6 以降対応）。任意アダプタは対応パッケージが導入された環境で自動的に有効になる。
 
 ### アセンブリ構成
 
-- `UnityKits.Movement` — コアモーターを提供するランタイムアセンブリ（`autoReferenced: false`）。名前空間は `UnityKits.Movement`
+- `UnityKits.Movement.Core` — ECS ネイティブコア（`MotorInput`, `MotorGameplayState`, `MotorShapeMeta`, `MotorColliderCache`, `MotorSettingsBlob`, `UnityKitsCharacterProcessor`, `MovementSystemGroup`, `MotorEntityFactory`, `MotorAuthoring`）。`autoReferenced: false`
+- `UnityKits.Movement.PhysXBridge` — 既存 PhysX ステージを Unity Physics ワールドへ自動ミラーリングする移行支援アダプタ（`PhysXWorldMirror`）。`autoReferenced: false`
+- `UnityKits.Movement` — `CharacterMotor` 互換ファサードを提供するランタイムアセンブリ（`autoReferenced: false`、公開 16 型）。名前空間は `UnityKits.Movement`
 - `UnityKits.Movement.R3` — `com.cysharp.r3` 導入時に有効になる任意アダプタ。名前空間は `UnityKits.Movement.R3`
 - `UnityKits.Movement.Input` — `com.unity.inputsystem` 導入時に有効になる任意アダプタ。名前空間は `UnityKits.Movement.Input`
 - `UnityKits.Movement.NavMesh` — `com.unity.modules.ai` 有効時に有効になる任意アダプタ。名前空間は `UnityKits.Movement.NavMesh`
 - `UnityKits.Movement.NavMesh.R3` — `com.unity.modules.ai` と `com.cysharp.r3` の両方が有効な場合に有効になる任意アダプタ。名前空間は `UnityKits.Movement.NavMesh.R3`
 - `UnityKits.Movement.VContainer` — `jp.hadashikick.vcontainer` 導入時に有効になる任意アダプタ。名前空間は `UnityKits.Movement.VContainer`
+
+## 純 ECS での利用（大量キャラクター・多形状）
+
+```csharp
+var settings = MotorSettingsBlob.CreateDefault();
+var settingsBlob = MotorSettingsBlob.CreateBlob(in settings, Allocator.Persistent);
+var shape = MotorShapeMeta.CreateCapsule(0.5f, 2.0f, 1.25f); // CreateSphere / CreateBox も同様
+
+// フル機能キャラ（ジャンプ・しゃがみ・Ignore・接触イベント対応）
+var player = MotorEntityFactory.CreateCharacter(entityManager, new float3(0f, 1.05f, 0f), 0f, in shape, settingsBlob);
+
+// 軽量群衆キャラ（1,000〜10,000 体規模向け・共有 Blob・GC 0 bytes/step）
+var npc = MotorEntityFactory.CreateCrowdCharacter(entityManager, new float3(2f, 1.05f, 0f), 0f, in shape, settingsBlob);
+
+// 経路探索やステアリングからは BeforePhysicsSystemGroup で MotorInput へ書き込む
+entityManager.SetComponentData(npc, new MotorInput { DesiredDirection = new float3(1f, 0f, 0f) });
+```
+
+### 既存 PhysX ステージからの段階移行
+
+1. `manifest.json` に `com.unity.entities` / `com.unity.physics` / `com.unity.charactercontroller` を導入する。
+2. 既存 PhysX シーンへ `PhysXWorldMirror` を 1 つ配置する（`CharacterMotor` のコードは無改修のまま動作する）。
+3. ステージを Unity Physics Authoring / SubScene へ移行できたシーンから `PhysXWorldMirror` を外し、大量 NPC は `MotorEntityFactory` による純 ECS スポーンへ移行する。
 
 ## コア API
 
