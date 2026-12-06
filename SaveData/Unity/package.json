@@ -3,7 +3,7 @@
   "version": "0.9.0",
   "displayName": "UnityKits SaveData",
   "description": "SaveDataのUnity連携パッケージ",
-  "unity": "6000.3",
+  "unity": "6000.6",
   "dependencies": {
     "com.unity.nuget.newtonsoft-json": "3.2.1"
   }

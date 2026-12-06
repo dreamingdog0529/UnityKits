@@ -15,7 +15,6 @@ namespace UnityKits.UI
         [SerializeField]
         private UIDocument? _document;
 
-#if UNITY_6000_5_OR_NEWER
         [SerializeField]
         private PanelRenderer? _panelRenderer;
 
@@ -23,10 +22,10 @@ namespace UnityKits.UI
         private int _panelRendererUiVersion = -1;
         private bool _panelRendererCallbackRegistered;
 
-        public PanelRenderer? PanelRenderer => _panelRenderer != null ? _panelRenderer : (_panelRenderer = GetComponent<PanelRenderer>());
+        public PanelRenderer? PanelRenderer =>
+            _panelRenderer != null ? _panelRenderer : (_panelRenderer = GetComponent<PanelRenderer>());
 
         public IPanelComponent? PanelComponent => (IPanelComponent?)Document ?? PanelRenderer;
-#endif
 
         public UIDocument? Document => _document != null ? _document : (_document = GetComponent<UIDocument>());
 
@@ -36,25 +35,18 @@ namespace UnityKits.UI
             {
                 if (Document != null)
                     return Document.rootVisualElement;
-#if UNITY_6000_5_OR_NEWER
                 if (PanelRenderer != null)
                     return _panelRendererRoot;
-#endif
                 return null;
             }
         }
 
         protected override void Awake()
         {
-#if UNITY_6000_5_OR_NEWER
             if (Document == null && PanelRenderer != null)
                 EnsurePanelRendererCallbackRegistered();
-#endif
 
-            bool hasHost = Document != null;
-#if UNITY_6000_5_OR_NEWER
-            hasHost |= PanelRenderer != null;
-#endif
+            bool hasHost = Document != null || PanelRenderer != null;
             if (autoRun && hasHost && RootVisualElement is null)
                 return;
 
@@ -69,9 +61,7 @@ namespace UnityKits.UI
 
         protected override void OnDestroy()
         {
-#if UNITY_6000_5_OR_NEWER
             UnregisterPanelRendererCallback();
-#endif
             base.OnDestroy();
         }
 
@@ -83,12 +73,12 @@ namespace UnityKits.UI
             if (document != null)
             {
                 builder.RegisterInstance(document);
-#if UNITY_6000_5_OR_NEWER
                 builder.RegisterInstance<IPanelComponent>(document);
-#endif
-                builder.Register<VisualElement>(resolver => resolver.Resolve<UIDocument>().rootVisualElement, Lifetime.Scoped);
+                builder.Register<VisualElement>(
+                    resolver => resolver.Resolve<UIDocument>().rootVisualElement,
+                    Lifetime.Scoped
+                );
             }
-#if UNITY_6000_5_OR_NEWER
             else
             {
                 var panelRenderer = PanelRenderer;
@@ -96,17 +86,20 @@ namespace UnityKits.UI
                 {
                     builder.RegisterInstance(panelRenderer);
                     builder.RegisterInstance<IPanelComponent>(panelRenderer);
-                    builder.Register<VisualElement>(_ => _panelRendererRoot ?? throw new InvalidOperationException("PanelRenderer visual tree has not loaded yet."), Lifetime.Scoped);
+                    builder.Register<VisualElement>(
+                        _ =>
+                            _panelRendererRoot
+                            ?? throw new InvalidOperationException("PanelRenderer visual tree has not loaded yet."),
+                        Lifetime.Scoped
+                    );
                 }
             }
-#endif
 
             ConfigureScope(builder);
         }
 
         protected virtual void ConfigureScope(IContainerBuilder builder) { }
 
-#if UNITY_6000_5_OR_NEWER
         private void EnsurePanelRendererCallbackRegistered()
         {
             if (_panelRendererCallbackRegistered)
@@ -141,7 +134,6 @@ namespace UnityKits.UI
             if (autoRun && Container is null && _panelRendererRoot is not null)
                 Build();
         }
-#endif
 
         protected override LifetimeScope? FindParent()
         {

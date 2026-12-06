@@ -15,29 +15,36 @@ namespace UnityKits.UI.Navigation
         private UiGroup? _group;
         private readonly bool _ownsGroup;
         private readonly bool _hideWithDisplayNone;
-#if UNITY_6000_5_OR_NEWER
         private readonly PanelRenderer? _panelRenderer;
         private int _panelRendererUiVersion = -1;
-#endif
         private bool _isInputBlocked;
         private bool _isHidden;
         private bool _disposed;
 
         public VisualElementScreenPresentation(VisualElement root, bool hideWithDisplayNone = true)
-            : this(new UiGroup(root ?? throw new ArgumentNullException(nameof(root))), ownsGroup: true, hideWithDisplayNone) { }
+            : this(
+                new UiGroup(root ?? throw new ArgumentNullException(nameof(root))),
+                ownsGroup: true,
+                hideWithDisplayNone
+            ) { }
 
         public VisualElementScreenPresentation(UIDocument document, bool hideWithDisplayNone = true)
-            : this(document != null ? document.rootVisualElement ?? throw new InvalidOperationException("UIDocument.rootVisualElement is null.") : throw new ArgumentNullException(nameof(document)), hideWithDisplayNone) { }
+            : this(
+                document != null
+                    ? document.rootVisualElement
+                        ?? throw new InvalidOperationException("UIDocument.rootVisualElement is null.")
+                    : throw new ArgumentNullException(nameof(document)),
+                hideWithDisplayNone
+            ) { }
 
-#if UNITY_6000_5_OR_NEWER
         public VisualElementScreenPresentation(PanelRenderer panelRenderer, bool hideWithDisplayNone = true)
         {
-            _panelRenderer = panelRenderer != null ? panelRenderer : throw new ArgumentNullException(nameof(panelRenderer));
+            _panelRenderer =
+                panelRenderer != null ? panelRenderer : throw new ArgumentNullException(nameof(panelRenderer));
             _ownsGroup = true;
             _hideWithDisplayNone = hideWithDisplayNone;
             _panelRenderer.RegisterUIReloadCallback(HandlePanelRendererReload);
         }
-#endif
 
         public VisualElementScreenPresentation(UiGroup group, bool hideWithDisplayNone = true)
             : this(group ?? throw new ArgumentNullException(nameof(group)), ownsGroup: false, hideWithDisplayNone) { }
@@ -51,7 +58,8 @@ namespace UnityKits.UI.Navigation
 
         public VisualElement Root => Group.Root;
 
-        public UiGroup Group => _group ?? throw new InvalidOperationException("PanelRenderer visual tree has not loaded yet.");
+        public UiGroup Group =>
+            _group ?? throw new InvalidOperationException("PanelRenderer visual tree has not loaded yet.");
 
         public UniTask ShowAsync(CancellationToken cancellationToken)
         {
@@ -80,10 +88,8 @@ namespace UnityKits.UI.Navigation
                 return;
 
             _disposed = true;
-#if UNITY_6000_5_OR_NEWER
             if (_panelRenderer != null)
                 _panelRenderer.UnregisterUIReloadCallback(HandlePanelRendererReload);
-#endif
             if (_ownsGroup)
                 _group?.Dispose();
             _group = null;
@@ -111,7 +117,6 @@ namespace UnityKits.UI.Navigation
             }
         }
 
-#if UNITY_6000_5_OR_NEWER
         private void HandlePanelRendererReload(PanelRenderer panelRenderer, VisualElement root, int version)
         {
             if (_disposed || root is null)
@@ -127,7 +132,6 @@ namespace UnityKits.UI.Navigation
             _group = new UiGroup(root);
             ApplyCurrentState();
         }
-#endif
     }
 }
 #endif

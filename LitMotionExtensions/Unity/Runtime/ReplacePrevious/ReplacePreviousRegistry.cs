@@ -2,11 +2,6 @@ using System;
 using System.Collections.Generic;
 using LitMotion;
 using UnityEngine;
-#if UNITY_6000_4_OR_NEWER
-using TargetId = UnityEngine.EntityId;
-#else
-using TargetId = System.Int32;
-#endif
 
 namespace UnityKits.LitMotionExtensions
 {
@@ -18,10 +13,10 @@ namespace UnityKits.LitMotionExtensions
 
         private readonly struct RegistryKey : IEquatable<RegistryKey>
         {
-            private readonly TargetId _targetId;
+            private readonly EntityId _targetId;
             private readonly MotionProperty _property;
 
-            public RegistryKey(TargetId targetId, MotionProperty property)
+            public RegistryKey(EntityId targetId, MotionProperty property)
             {
                 _targetId = targetId;
                 _property = property;
@@ -110,7 +105,11 @@ namespace UnityKits.LitMotionExtensions
             _sweepThreshold = InitialSweepThreshold;
         }
 
-        private static void CancelAndRemoveExisting(RegistryKey key, MotionProperty property, MotionHandle preserveHandle = default)
+        private static void CancelAndRemoveExisting(
+            RegistryKey key,
+            MotionProperty property,
+            MotionHandle preserveHandle = default
+        )
         {
             int cancelCount = 0;
             while (_handles.TryGetValue(key, out MotionHandle current))
@@ -128,7 +127,9 @@ namespace UnityKits.LitMotionExtensions
 
                 if (cancelCount >= MaxReentrancyDepth || _activeCancelDepth >= MaxReentrancyDepth)
                 {
-                    throw new InvalidOperationException($"Re-entrant ReplacePrevious calls for property '{property}' exceeded the limit of {MaxReentrancyDepth}.");
+                    throw new InvalidOperationException(
+                        $"Re-entrant ReplacePrevious calls for property '{property}' exceeded the limit of {MaxReentrancyDepth}."
+                    );
                 }
 
                 cancelCount++;
@@ -144,13 +145,9 @@ namespace UnityKits.LitMotionExtensions
             }
         }
 
-        private static TargetId GetTargetId(UnityEngine.Object target)
+        private static EntityId GetTargetId(UnityEngine.Object target)
         {
-#if UNITY_6000_4_OR_NEWER
             return target.GetEntityId();
-#else
-            return target.GetInstanceID();
-#endif
         }
 
         private static void SweepInactiveEntries()

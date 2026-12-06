@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "displayName": "UnityKits AssetLoading",
   "description": "アセット読み込みの基盤を担うパッケージ",
-  "unity": "6000.3",
+  "unity": "6000.6",
   "dependencies": {
     "com.cysharp.unitask": "2.5.11",
     "com.unity.addressables": "2.9.1"

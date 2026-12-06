@@ -3,7 +3,7 @@
   "version": "0.16.0",
   "displayName": "UnityKits Navigation",
   "description": "シーン遷移を担うパッケージ",
-  "unity": "6000.3",
+  "unity": "6000.6",
   "dependencies": {
     "com.cysharp.r3": "1.3.1",
     "com.cysharp.unitask": "2.5.11",

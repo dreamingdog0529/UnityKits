@@ -70,7 +70,6 @@ namespace UnityKits.UI.Tests
             }
         }
 
-#if UNITY_6000_5_OR_NEWER
         [UnityTest]
         public IEnumerator UiDocumentScope_RegistersPanelRendererAndRootElement()
         {
@@ -106,7 +105,9 @@ namespace UnityKits.UI.Tests
         [UnityTest]
         public IEnumerator VisualElementReference_BindWhileResolved_BindsAndDisposesAcrossReload()
         {
-            var uxml = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>("Packages/com.dreamingdog0529.ui/Tests/PlayMode/PanelRendererTestFixture.uxml");
+            var uxml = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(
+                "Packages/com.dreamingdog0529.ui/Tests/PlayMode/PanelRendererTestFixture.uxml"
+            );
             Assert.That(uxml, Is.Not.Null);
 
             var settings = ScriptableObject.CreateInstance<PanelSettings>();
@@ -164,7 +165,11 @@ namespace UnityKits.UI.Tests
 
         private sealed class PanelRendererTestPresenter : IInitializable
         {
-            public PanelRendererTestPresenter(PanelRenderer panelRenderer, IPanelComponent panelComponent, VisualElement root)
+            public PanelRendererTestPresenter(
+                PanelRenderer panelRenderer,
+                IPanelComponent panelComponent,
+                VisualElement root
+            )
             {
                 PanelRenderer = panelRenderer;
                 PanelComponent = panelComponent;
@@ -189,7 +194,6 @@ namespace UnityKits.UI.Tests
                 builder.RegisterEntryPoint<PanelRendererTestPresenter>().AsSelf();
             }
         }
-#endif
 
         private sealed class TestPresenter : IInitializable
         {

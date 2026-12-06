@@ -105,8 +105,10 @@ namespace UnityKits.UI
             });
         }
 
-#if UNITY_6000_5_OR_NEWER
-        public static IDisposable BindWhileResolved<T>(this VisualElementReference<T> reference, Func<T, IDisposable> subscribe)
+        public static IDisposable BindWhileResolved<T>(
+            this VisualElementReference<T> reference,
+            Func<T, IDisposable> subscribe
+        )
             where T : VisualElement
         {
             if (reference is null)
@@ -152,7 +154,10 @@ namespace UnityKits.UI
             });
         }
 
-        public static IDisposable BindWhileResolved<T>(this VisualElementReference<T> reference, Action<T, CompositeDisposable> subscribe)
+        public static IDisposable BindWhileResolved<T>(
+            this VisualElementReference<T> reference,
+            Action<T, CompositeDisposable> subscribe
+        )
             where T : VisualElement
         {
             if (reference is null)
@@ -177,7 +182,10 @@ namespace UnityKits.UI
             });
         }
 
-        public static IDisposable BindWhileResolved(this VisualElementReference reference, Func<VisualElement, IDisposable> subscribe)
+        public static IDisposable BindWhileResolved(
+            this VisualElementReference reference,
+            Func<VisualElement, IDisposable> subscribe
+        )
         {
             if (reference is null)
                 throw new ArgumentNullException(nameof(reference));
@@ -222,7 +230,10 @@ namespace UnityKits.UI
             });
         }
 
-        public static IDisposable BindWhileResolved(this VisualElementReference reference, Action<VisualElement, CompositeDisposable> subscribe)
+        public static IDisposable BindWhileResolved(
+            this VisualElementReference reference,
+            Action<VisualElement, CompositeDisposable> subscribe
+        )
         {
             if (reference is null)
                 throw new ArgumentNullException(nameof(reference));
@@ -245,6 +256,5 @@ namespace UnityKits.UI
                 return disposables;
             });
         }
-#endif
     }
 }

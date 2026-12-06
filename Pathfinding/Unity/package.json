@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "displayName": "UnityKits Pathfinding",
   "description": "地面・壁面・空中を共通ボリュームで探索する3D経路探索パッケージ",
-  "unity": "6000.3",
+  "unity": "6000.6",
   "author": {
     "name": "dreamingdog0529",
     "url": "https://github.com/dreamingdog0529"
