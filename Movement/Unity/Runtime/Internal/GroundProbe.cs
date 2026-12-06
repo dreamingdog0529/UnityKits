@@ -127,7 +127,10 @@ namespace UnityKits.Movement
 
             // 支えの確認は同じバッファを使い回すため、選んだヒットは先に手元へ写しておく
             var hit = _hits[chosen];
-            var effectiveNormal = bestWalkable < 0 && chosen == bestResolvedWalkable ? bestResolvedNormal : hit.Normal;
+            var effectiveNormal =
+                bestWalkable >= 0 ? physics.ResolveSurfaceNormal(hit, filter)
+                : chosen == bestResolvedWalkable ? bestResolvedNormal
+                : hit.Normal;
 
             // 角度の実値は報告用に選んだヒットについてだけ求める。歩行可否の判定は法線の y 成分で済ませる
             var slopeDegrees = Vector3.Angle(effectiveNormal, Vector3.up);
