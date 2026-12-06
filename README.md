@@ -12,7 +12,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 | UnityKits.SaveData | プレイヤーのセーブデータを担うパッケージ | [README](SaveData/README.md) |
 | UnityKits.Navigation | シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ | [README](Navigation/README.md) |
 | UnityKits.MasterSerializer | マスタデータの管理を担うパッケージ | [README](MasterSerializer/README.md) |
-| UnityKits.Debug | デバッグ情報の登録と取得を担うパッケージ | [README](Debug/README.md) |
+| UnityKits.Debug | 動的ハブ・リモート HTTP 制御・各パッケージ標準アダプタによるライブ観測基盤 | [README](Debug/README.md) |
 | UnityKits.Firebase.Crashlytics | Firebase Crashlytics の取り扱いを担うパッケージ | [README](Firebase.Crashlytics/README.md) |
 | UnityKits.Firebase.Core | Firebase の初期化を担う共通基盤パッケージ | [README](Firebase.Core/README.md) |
 | UnityKits.LitMotionExtensions | LitMotion 向け拡張を担うパッケージ | [README](LitMotionExtensions/README.md) |

@@ -17,7 +17,7 @@
 
 ## 入れ方
 
-UPM で入れる。バージョンは `0.3.0`。
+UPM で入れる。バージョンは `0.4.0`。
 
 ```json
 "com.dreamingdog0529.debug": "https://github.com/dreamingdog0529/UnityKits.git?path=/Debug/Unity"
@@ -200,3 +200,61 @@ view.Initialize(model);
 ```
 
 表示の切り替えは `Show`、`Hide`、`Toggle` で行い、`IsVisible` で状態を読む。ホットキーによる開閉の配線はホスト側で行う。
+
+## 動的登録ハブ（DebugSectionRegistry / DebugHub）
+
+`0.4.0` から、シーンやオブジェクトの寿命にあわせて `IDebugSection` を動的に着脱できる `DebugSectionRegistry` と、セクションとコントロールを1つの入口へ統合する `DebugHub` を備えている。
+
+- `DebugSectionRegistry` — `DebugControlRegistry` と同じく `IDisposable Register(IDebugSection)` で登録し、解除時はインスタンス一致を確認する。`CaptureSection(name)` で単一セクションのみ取得できる
+- `DebugHub` — `Sections` と `Controls` を統合し、`Register(section, params DebugControl[])` でセクションと関連コントロールを一括登録する（途中失敗時は全ロールバック）
+- `DebugPanelModel(DebugHub, ILogger?)` — `DebugHub` を渡すと、`Refresh` のたびに最新の動的登録状態がパネルへ反映される
+- `UnityKits.Debug.VContainer` — VContainer 導入時に自動有効化され、`builder.RegisterDebugHub()` で `DebugSectionRegistry` / `DebugControlRegistry` / `DebugHub` を一括登録する
+
+## リモート HTTP デバッグ（UnityKits.Debug.Http / UnityKits.Debug.Http.Unity）
+
+`DebugHub` のスナップショット取得とコントロール操作を、外部依存ゼロのローカル HTTP JSON API（既定 `127.0.0.1`）として公開する。ターミナル・自動テスト・CI・AI エージェントから稼働中のゲーム内部状態を直接観測・操作できる。
+
+- `DebugHttpServer`（`UnityKits.Debug.Http`・Pure C#）— `Pump()` によるホストメインスレッド実行（Unity 向け）と `AutoDispatch`（ヘッドレス .NET 向け）の両方に対応。任意の `BearerToken` 認証を備える
+- `UnityDebugHttpHost`（`UnityKits.Debug.Http.Unity`）— `UnityDebugHttpHost.Start(hub, options, logger)` の1行で隠し `DontDestroyOnLoad` ホストを起動し、毎フレームの `Update` で安全にリクエストを処理する
+
+### エンドポイント
+
+| メソッド | パス | 用途 |
+| --- | --- | --- |
+| `GET` | `/health` | 稼働状態・登録セクション数・コントロール数 |
+| `GET` | `/snapshot` | 全セクションと全コントロールの統合 JSON スナップショット（`?section=<name>` で単一取得可） |
+| `GET` | `/sections` | 登録済みセクション名の一覧 |
+| `GET` | `/sections/{name}` | 指定セクションの最新スナップショット |
+| `GET` | `/controls` | 登録済みコントロールのスナップショット一覧 |
+| `POST` | `/controls/{id}/invoke` | ボタン等の実行系コントロールを呼び出す |
+| `POST` | `/controls/{id}/value` | `{"value": ...}` を渡して値系コントロールを更新する |
+
+## 各 UnityKits パッケージ標準 Debug アダプタ
+
+`com.dreamingdog0529.debug` が導入されている環境では、以下の各パッケージの任意アダプタ（`versionDefines` 自動有効化）から `BindDebug(hub)` の1行でライブ観測・動的制御を接続できる。
+
+| パッケージ | アセンブリ | 観測・制御できる内容 |
+| --- | --- | --- |
+| `UnityKits.Time` | `UnityKits.Time.Debug` | 全時間チャネルの階層・倍率・停止状態・経過時間、`PauseAll`/`ResumeAll`、チャネル別 Pause/Scale |
+| `UnityKits.Lifecycle` | `UnityKits.Lifecycle.Debug` | `IsPaused` / `IsFocused` / `IsQuitting`、`AppLifecycle` への Pause/Focus 擬似切替 |
+| `UnityKits.Pooling` | `UnityKits.Pooling.Debug` | `ObjectPool<T>` の貸出中・待機中・合計・上限、`Clear` 実行 |
+| `UnityKits.Logging` | `UnityKits.Logging.Debug` | `LogLevelFilter` 動的最小レベル切替、`LogBuffer` 件数・Warning/Error 件数・直近ログ・クリア |
+| `UnityKits.Graphics` | `UnityKits.Graphics.Debug` | 解像度・フルスクリーン・画質・VSync・目標 FPS の観測と即時切替 |
+| `UnityKits.Audio` | `UnityKits.Audio.Debug` | 全音響チャネルの音量・実効音量・ミュート状態、`StopAll`・チャネル別 Volume/Mute/Stop |
+| `UnityKits.Navigation` | `UnityKits.Navigation.Debug` | シーンスタック深さ・現在シーン・履歴・遷移進捗、`Back`/`Pop` 実行 |
+| `UnityKits.Movement` | `UnityKits.Movement.Debug` | `CharacterMotor` の位置・速度・接地・床情報・設定値、`MaxSpeed`/`Acceleration`/`Gravity`/`SlopeLimit`/`GroundConstraint` のライブ調整 |
+
+```csharp
+using UnityKits.Debug;
+using UnityKits.Debug.Http;
+using UnityKits.Debug.Http.Unity;
+using UnityKits.Time.Debug;
+using UnityKits.Lifecycle.Debug;
+using UnityKits.Logging.Debug;
+
+var hub = new DebugHub();
+using var timeDebug = time.BindDebug(hub);
+using var lifecycleDebug = lifecycle.BindDebug(hub);
+using var loggingDebug = LoggingDebugExtensions.BindDebug(hub, logLevelFilter, logBuffer);
+using var httpHost = UnityDebugHttpHost.Start(hub, new DebugHttpOptions { Port = 58123 });
+```
