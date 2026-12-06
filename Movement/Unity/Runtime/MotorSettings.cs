@@ -300,10 +300,11 @@ namespace UnityKits.Movement
             set => _useFlatBaseForGroundCheck = value;
         }
 
-        internal void Validate()
+        internal void Validate(float maxPerchOffset)
         {
+            var clampedMax = Mathf.Max(0f, maxPerchOffset);
             SnapDistance = _snapDistance;
-            PerchOffset = _perchOffset;
+            _perchOffset = SanitizeRange(_perchOffset, 0f, clampedMax, Mathf.Min(DefaultPerchOffset, clampedMax));
             PerchAdditionalHeight = _perchAdditionalHeight;
             MaxDownwardSlopeChangeDegrees = _maxDownwardSlopeChangeDegrees;
         }
@@ -598,7 +599,7 @@ namespace UnityKits.Movement
             Locomotion.Validate();
             Jump.Validate();
             Crouch.Validate(_radius * 2f, _height);
-            Grounding.Validate();
+            Grounding.Validate(_radius);
             Step.Validate();
             Platform.Validate();
         }

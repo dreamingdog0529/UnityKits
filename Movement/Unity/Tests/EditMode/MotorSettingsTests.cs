@@ -123,6 +123,38 @@ namespace UnityKits.Movement.Tests
         }
 
         [Test]
+        public void Validate_ClampsPerchOffsetToRadiusAndSanitizesNonFiniteValues()
+        {
+            var settings = new MotorSettings();
+            settings.Radius = 0.35f;
+            settings.Grounding.PerchOffset = 1.2f;
+            settings.Grounding.SnapDistance = float.PositiveInfinity;
+            settings.Grounding.PerchAdditionalHeight = float.NegativeInfinity;
+            settings.Grounding.MaxDownwardSlopeChangeDegrees = float.NaN;
+            settings.Step.MaxStepHeight = float.NaN;
+            settings.Step.ExtraStepCheckDistance = float.PositiveInfinity;
+            settings.Step.StepGroundingRadiusScale = float.NegativeInfinity;
+
+            settings.Validate();
+
+            Assert.That(settings.Grounding.PerchOffset, Is.EqualTo(0.35f).Within(0.0001f));
+            Assert.That(settings.Grounding.SnapDistance, Is.EqualTo(0.45f).Within(0.0001f));
+            Assert.That(settings.Grounding.PerchAdditionalHeight, Is.EqualTo(0.4f).Within(0.0001f));
+            Assert.That(settings.Grounding.MaxDownwardSlopeChangeDegrees, Is.EqualTo(50f).Within(0.0001f));
+            Assert.That(settings.Step.MaxStepHeight, Is.EqualTo(0.45f).Within(0.0001f));
+            Assert.That(settings.Step.ExtraStepCheckDistance, Is.EqualTo(0.15f).Within(0.0001f));
+            Assert.That(settings.Step.StepGroundingRadiusScale, Is.EqualTo(0.75f).Within(0.0001f));
+
+            settings.Grounding.PerchOffset = -0.5f;
+            settings.Validate();
+            Assert.That(settings.Grounding.PerchOffset, Is.EqualTo(0f).Within(0.0001f));
+
+            settings.Grounding.PerchOffset = float.NaN;
+            settings.Validate();
+            Assert.That(settings.Grounding.PerchOffset, Is.EqualTo(0.35f).Within(0.0001f));
+        }
+
+        [Test]
         public void SlopeLimitOverride_ClampsToZeroNinety()
         {
             var obj = new GameObject("SlopeOverrideTest");
