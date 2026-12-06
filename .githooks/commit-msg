@@ -1,0 +1,62 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use utf8;
+
+binmode STDERR, ':encoding(UTF-8)';
+
+my $file = $ARGV[0];
+exit 0 unless defined $file && -f $file;
+
+open my $fh, '<:encoding(UTF-8)', $file or exit 0;
+my $subject = <$fh>;
+close $fh;
+exit 0 unless defined $subject;
+
+$subject =~ s/\r?\n\z//;
+$subject =~ s/\s+\z//;
+
+# 例外として通す件名
+exit 0 if $subject =~ /\A(?:Merge |fixup! |amend! |squash! |Revert )/;
+
+sub fail {
+    my ($reason) = @_;
+    print STDERR "commit-msg: コミットメッセージの形式が違います。\n";
+    print STDERR "理由: $reason\n";
+    print STDERR "正しい形式: <prefix>: <日本語の要約>\n";
+    print STDERR "prefix: feat / fix / refactor / chore / docs / style / test / remove\n";
+    print STDERR "要約は日本語で約50字以内にし、曖昧な要約だけにしないこと。\n";
+    print STDERR "例: feat: 検索機能を追加\n";
+    print STDERR "例: feat: #123 ユーザー認証機能を追加\n";
+    exit 1;
+}
+
+# 1. prefix パターン
+my @prefixes = qw(feat fix refactor chore docs style test remove);
+my $prefix_re = join '|', @prefixes;
+fail('件名が「<prefix>: <要約>」の形になっていません')
+    unless $subject =~ /\A(?:$prefix_re): (.+)\z/;
+my $summary = $1;
+
+# Issue 番号は要約から外して判定する
+$summary = $2 if $summary =~ /\A(#\d+) (.+)\z/;
+
+# 2. 日本語を含むこと
+fail('要約に日本語が含まれていません')
+    unless $summary =~ /[\p{Hiragana}\p{Katakana}\p{Han}]/;
+
+# 3. 約50字以内
+fail('要約が50字を超えています（現在 ' . length($summary) . '字）')
+    if length($summary) > 50;
+
+# 4. 括弧内の列挙
+while ($subject =~ /[(（]([^()（）]*)[)）]/g) {
+    fail('件名の括弧内で内容を列挙しないでください')
+        if $1 =~ /[、,]/;
+}
+
+# 5. 曖昧な要約だけ
+fail('要約が曖昧すぎます。具体的に何をしたか書いてください')
+    if $summary =~ /\A(?:修正|対応|更新|変更)\z/;
+
+exit 0;
