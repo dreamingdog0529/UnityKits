@@ -2,10 +2,9 @@ using System;
 using System.Collections;
 using System.Text.Json;
 using NUnit.Framework;
-using TMPro;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityEngine.UI;
+using UnityEngine.UIElements;
 
 namespace UnityKits.Debug.UI.Tests
 {
@@ -30,17 +29,21 @@ namespace UnityKits.Debug.UI.Tests
             using var model = new DebugPanelModel(new IDebugSection[] { new StubSection("sample", new SampleState { Message = "パネル表示" }) }, registry);
 
             var gameObject = new GameObject("DebugPanelViewTests", typeof(DebugPanelView));
+            PanelSettings? ownedSettings = null;
             try
             {
                 var view = gameObject.GetComponent<DebugPanelView>();
                 Assert.That(view.SortingOrder, Is.EqualTo(DebugPanelView.DefaultSortingOrder));
                 view.SortingOrder = 3000;
                 view.Initialize(model);
+                ownedSettings = view.ActivePanelSettings;
                 Assert.That(view.IsVisible, Is.False);
-                Assert.That(view.CanvasSortingOrder, Is.EqualTo(3000));
+                Assert.That(view.OwnsPanelSettings, Is.True);
+                Assert.That(ownedSettings, Is.Not.Null);
+                Assert.That(ownedSettings!.sortingOrder, Is.EqualTo(3000));
 
                 view.SortingOrder = 2500;
-                Assert.That(view.CanvasSortingOrder, Is.EqualTo(2500));
+                Assert.That(ownedSettings.sortingOrder, Is.EqualTo(2500));
 
                 view.Show();
                 yield return null;
@@ -49,35 +52,26 @@ namespace UnityKits.Debug.UI.Tests
                 Assert.That(view.DisplayedSectionText, Does.Contain("パネル表示"));
                 Assert.That(view.DisplayedControlCount, Is.EqualTo(5));
 
-                var buttonRow = FindDescendant(gameObject.transform, "Control_test.button");
-                Assert.That(buttonRow, Is.Not.Null);
-                buttonRow!.GetComponentInChildren<Button>().onClick.Invoke();
+                var root = view.RootVisualElement!;
+                SendSubmit(root.Q<VisualElement>("Control_test.button").Q<Button>());
                 Assert.That(invocations, Is.EqualTo(1));
 
                 yield return null;
 
-                var toggleRow = FindDescendant(gameObject.transform, "Control_test.toggle");
-                Assert.That(toggleRow, Is.Not.Null);
-                toggleRow!.GetComponentInChildren<Toggle>().isOn = true;
+                root.Q<VisualElement>("Control_test.toggle").Q<Toggle>().value = true;
                 Assert.That(toggleValue, Is.True);
 
                 yield return null;
 
-                var sliderRow = FindDescendant(gameObject.transform, "Control_test.slider");
-                Assert.That(sliderRow, Is.Not.Null);
-                sliderRow!.GetComponentInChildren<Slider>().value = 7f;
+                root.Q<VisualElement>("Control_test.slider").Q<Slider>().value = 7f;
                 Assert.That(sliderValue, Is.EqualTo(7.0));
 
-                var selectRow = FindDescendant(gameObject.transform, "Control_test.select");
-                Assert.That(selectRow, Is.Not.Null);
-                selectRow!.GetComponentInChildren<Button>().onClick.Invoke();
+                SendSubmit(root.Q<VisualElement>("Control_test.select").Q<Button>());
                 Assert.That(selectValue, Is.EqualTo("b"));
 
                 yield return null;
 
-                var inputRow = FindDescendant(gameObject.transform, "Control_test.input");
-                Assert.That(inputRow, Is.Not.Null);
-                inputRow!.GetComponentInChildren<TMP_InputField>().onEndEdit.Invoke("updated");
+                root.Q<VisualElement>("Control_test.input").Q<TextField>().value = "updated";
                 Assert.That(inputValue, Is.EqualTo("updated"));
 
                 view.Toggle();
@@ -87,6 +81,9 @@ namespace UnityKits.Debug.UI.Tests
             {
                 UnityEngine.Object.Destroy(gameObject);
             }
+
+            yield return null;
+            Assert.That(ownedSettings == null, Is.True);
         }
 
         [UnityTest]
@@ -107,9 +104,8 @@ namespace UnityKits.Debug.UI.Tests
                 Assert.That(view.DisplayedSectionText, Does.Contain("section error"));
                 Assert.That(view.DisplayedSectionTextColor, Is.EqualTo(DebugPanelUiFactory.ErrorTextColor));
 
-                var buttonRow = FindDescendant(gameObject.transform, "Control_fail.btn");
-                Assert.That(buttonRow, Is.Not.Null);
-                buttonRow!.GetComponentInChildren<Button>().onClick.Invoke();
+                var root = view.RootVisualElement!;
+                SendSubmit(root.Q<VisualElement>("Control_fail.btn").Q<Button>());
 
                 Assert.That(view.DisplayedStatusText, Does.Contain("control error"));
             }
@@ -131,26 +127,22 @@ namespace UnityKits.Debug.UI.Tests
             try
             {
                 var view = gameObject.GetComponent<DebugPanelView>();
-                view.Initialize(model, fontAsset: null);
+                view.Initialize(model, options: null);
                 view.Show();
                 yield return null;
 
-                var customRow = FindDescendant(gameObject.transform, "Control_custom.combo");
-                Assert.That(customRow, Is.Not.Null);
-
-                customRow!.GetComponentInChildren<Button>().onClick.Invoke();
+                var root = view.RootVisualElement!;
+                SendSubmit(root.Q<VisualElement>("Control_custom.combo").Q<Button>());
                 Assert.That(custom.Invocations, Is.EqualTo(1));
 
                 yield return null;
 
-                customRow = FindDescendant(gameObject.transform, "Control_custom.combo");
-                customRow!.GetComponentInChildren<TMP_InputField>().onEndEdit.Invoke("42");
+                root.Q<VisualElement>("Control_custom.combo").Q<TextField>().value = "42";
                 Assert.That(custom.Value, Is.EqualTo(42));
 
                 yield return null;
 
-                customRow = FindDescendant(gameObject.transform, "Control_custom.combo");
-                customRow!.GetComponentInChildren<TMP_InputField>().onEndEdit.Invoke("{invalid");
+                root.Q<VisualElement>("Control_custom.combo").Q<TextField>().value = "{invalid";
                 Assert.That(view.DisplayedStatusText, Is.Not.Empty);
                 Assert.That(custom.Value, Is.EqualTo(42));
             }
@@ -160,19 +152,41 @@ namespace UnityKits.Debug.UI.Tests
             }
         }
 
-        private static Transform? FindDescendant(Transform parent, string name)
+        [UnityTest]
+        public IEnumerator Initialize_WithExternalPanelSettings_DoesNotDestroyExternalAssetOnDestroy()
         {
-            foreach (Transform child in parent)
+            var registry = new DebugControlRegistry();
+            using var model = new DebugPanelModel(Array.Empty<IDebugSection>(), registry);
+
+            var externalSettings = ScriptableObject.CreateInstance<PanelSettings>();
+            var gameObject = new GameObject("DebugPanelViewExternalPanelTests", typeof(DebugPanelView));
+            try
             {
-                if (child.name == name)
-                    return child;
+                var view = gameObject.GetComponent<DebugPanelView>();
+                view.Initialize(model, new DebugPanelViewOptions { PanelSettings = externalSettings, SortingOrder = 2345 });
+                Assert.That(view.OwnsPanelSettings, Is.False);
+                Assert.That(view.ActivePanelSettings, Is.SameAs(externalSettings));
+                Assert.That(externalSettings.sortingOrder, Is.EqualTo(2345));
 
-                var found = FindDescendant(child, name);
-                if (found != null)
-                    return found;
+                UnityEngine.Object.Destroy(gameObject);
+                yield return null;
+
+                Assert.That(externalSettings != null, Is.True);
             }
+            finally
+            {
+                if (gameObject != null)
+                    UnityEngine.Object.Destroy(gameObject);
+                if (externalSettings != null)
+                    UnityEngine.Object.Destroy(externalSettings);
+            }
+        }
 
-            return null;
+        private static void SendSubmit(Button button)
+        {
+            using var evt = NavigationSubmitEvent.GetPooled();
+            evt.target = button;
+            button.SendEvent(evt);
         }
 
         private sealed class SampleState
