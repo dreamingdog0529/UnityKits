@@ -10,6 +10,7 @@ namespace UnityKits.Movement.Tests
         private const float StartRunwayLength = 3f;
         private const float MotorStartX = -1.5f;
         private const float GoalMargin = 0.5f;
+        private const float SpeedParityToleranceRatio = 0.05f;
 
         private StepCourseBuilder _builder;
 
@@ -305,6 +306,41 @@ namespace UnityKits.Movement.Tests
             course.AddSideWall("RightSideWall", course.StartX, course.CursorX, 0.55f);
 
             yield return RunAndAssertCourse("SideWallSteps_PressingAgainstWall", 0f, 1f, 0.35f);
+        }
+
+        [UnityTest]
+        public IEnumerator StepCourses_MaintainFlatGroundHorizontalSpeed()
+        {
+            var flatCourse = CreateCourse();
+            flatCourse.AddFlat("SpeedParity_Flat", 13.5f);
+            var flatGoalX = flatCourse.CursorX - GoalMargin;
+            StepCourseResult flatResult = default;
+
+            yield return StepCourseRunner.Run(flatCourse, flatCourse.CreateMotor(MotorStartX, 1f), flatGoalX, r => flatResult = r);
+
+            _builder?.Dispose();
+            _builder = null;
+
+            var stepCourse = CreateCourse();
+            stepCourse.AddSingleStepUp("SpeedParity_StepUp_0.25m", 0.25f, 1.0f, 1.5f).AddStaircaseUp("SpeedParity_StairsUp_R020_T035", 5, 0.20f, 0.35f, 1.5f).AddStaircaseDown("SpeedParity_StairsDown_R020_T035", 5, 0.20f, 0.35f, 1.5f).AddSingleStepDown("SpeedParity_StepDown_0.25m", 0.25f, 1.0f, 1.5f).AddFlat("SpeedParity_TailFlat", 2.0f);
+            var stepGoalX = stepCourse.CursorX - GoalMargin;
+            StepCourseResult stepResult = default;
+
+            yield return StepCourseRunner.Run(stepCourse, stepCourse.CreateMotor(MotorStartX, 1f), stepGoalX, r => stepResult = r);
+
+            Assert.That(stepGoalX, Is.EqualTo(flatGoalX).Within(0.001f), "平面コースと段差コースで計測距離が揃っていない");
+            Assert.That(flatResult.ReachedGoal, Is.True, flatResult.FormatFailureMessage("SpeedParity_Flat", flatGoalX));
+            Assert.That(stepResult.Snagged, Is.False, stepResult.FormatFailureMessage("SpeedParity_Steps", stepGoalX));
+            Assert.That(stepResult.FellOut, Is.False, stepResult.FormatFailureMessage("SpeedParity_Steps", stepGoalX));
+            Assert.That(stepResult.ReachedGoal, Is.True, stepResult.FormatFailureMessage("SpeedParity_Steps", stepGoalX));
+
+            var distance = flatGoalX - MotorStartX;
+            var flatSpeed = distance / flatResult.ElapsedSeconds;
+            var stepSpeed = distance / stepResult.ElapsedSeconds;
+
+            TestContext.Out.WriteLine($"[SpeedParity] distance={distance:F2}m, flat: elapsed={flatResult.ElapsedSeconds:F2}s, avgSpeed={flatSpeed:F3}m/s, steps: elapsed={stepResult.ElapsedSeconds:F2}s, avgSpeed={stepSpeed:F3}m/s");
+
+            Assert.That(stepSpeed, Is.EqualTo(flatSpeed).Within(flatSpeed * SpeedParityToleranceRatio), $"段差コースの平均水平速度 {stepSpeed:F3}m/s が平面コース {flatSpeed:F3}m/s と一致しない。経過時間は平面 {flatResult.ElapsedSeconds:F2}s、段差 {stepResult.ElapsedSeconds:F2}s、距離 {distance:F2}m");
         }
     }
 }
