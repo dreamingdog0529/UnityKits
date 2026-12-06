@@ -355,7 +355,7 @@ namespace UnityKits.Pathfinding.Movement.Entities
             hashHandle.Complete();
 
             var writeIdx = 0;
-            foreach (var output in SystemAPI.Query<RefRW<PathAvoidanceOutput>>().WithAll<Simulate, LocalTransform, MotorGameplayState, MotorConfig, PathFollowerAgent>())
+            foreach (var output in SystemAPI.Query<RefRW<PathAvoidanceOutput>>().WithAll<Simulate, LocalTransform, MotorGameplayState>().WithAll<MotorConfig, PathFollowerAgent>())
             {
                 output.ValueRW.SafeVelocity = _safeVelocities[writeIdx++];
             }

@@ -35,6 +35,14 @@ namespace UnityKits.Pathfinding.Internal
         private readonly Dictionary<(int3 Chunk, LocomotionMode Mode), List<int>> _chunkPortals = new();
         private readonly Dictionary<(int3 Voxel, LocomotionMode Mode), int> _voxelToPortal = new();
 
+        private readonly HashSet<int3> _affectedChunksScratch = new(32);
+        private readonly HashSet<int> _goalPortalSetScratch = new(16);
+        private readonly List<(int PortalId, float F)> _openScratch = new(64);
+        private readonly Dictionary<int, float> _gScoreScratch = new(64);
+        private readonly Dictionary<int, int> _parentScratch = new(64);
+        private readonly HashSet<int> _closedScratch = new(64);
+        internal readonly HashSet<int3> ChannelScratch = new(32);
+
         public int PortalCount => _nodes.Count;
 
         public void Clear()
@@ -86,7 +94,8 @@ namespace UnityKits.Pathfinding.Internal
                 return;
             }
 
-            var affected = new HashSet<int3>();
+            var affected = _affectedChunksScratch;
+            affected.Clear();
             for (var i = 0; i < dirtyChunks.Count; i++)
             {
                 var c = dirtyChunks[i];
@@ -177,7 +186,8 @@ namespace UnityKits.Pathfinding.Internal
 
             var reqClearance = TraversalRules.ComputeRequiredClearance(in profile, volume.VoxelSize);
             var hScale = volume.VoxelSize * profile.MinAreaCostMultiplier;
-            var goalPortalSet = new HashSet<int>();
+            var goalPortalSet = _goalPortalSetScratch;
+            goalPortalSet.Clear();
             for (var i = 0; i < goalPortals.Count; i++)
             {
                 var pid = goalPortals[i];
@@ -193,10 +203,14 @@ namespace UnityKits.Pathfinding.Internal
                 return false;
             }
 
-            var open = new List<(int PortalId, float F)>();
-            var gScore = new Dictionary<int, float>();
-            var parent = new Dictionary<int, int>();
-            var closed = new HashSet<int>();
+            var open = _openScratch;
+            var gScore = _gScoreScratch;
+            var parent = _parentScratch;
+            var closed = _closedScratch;
+            open.Clear();
+            gScore.Clear();
+            parent.Clear();
+            closed.Clear();
 
             for (var i = 0; i < startPortals.Count; i++)
             {
@@ -227,7 +241,9 @@ namespace UnityKits.Pathfinding.Internal
                 }
 
                 var current = open[bestIdx].PortalId;
-                open.RemoveAt(bestIdx);
+                var lastIdx = open.Count - 1;
+                open[bestIdx] = open[lastIdx];
+                open.RemoveAt(lastIdx);
                 if (!closed.Add(current))
                 {
                     continue;

@@ -19,7 +19,7 @@ namespace UnityKits.Pathfinding.Internal
                 return PathStatus.Unreachable;
             }
 
-            var channel = new HashSet<int3>();
+            var channel = portalGraph.ChannelScratch;
             var hasChannel = portalGraph.TryFindChannel(in volume, startVoxel, goalVoxel, in profile, channel);
 
             var openHeap = new NativeList<AStarHeapNode>(256, Allocator.Temp);
