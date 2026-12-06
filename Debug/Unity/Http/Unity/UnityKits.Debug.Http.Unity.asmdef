@@ -1,0 +1,19 @@
+{
+  "name": "UnityKits.Debug.Http.Unity",
+  "rootNamespace": "UnityKits.Debug.Http.Unity",
+  "references": [
+    "UnityKits.Debug",
+    "UnityKits.Debug.Http"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
