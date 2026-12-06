@@ -41,11 +41,11 @@ namespace UnityKits.Movement
             snappedDown = false;
             var filter = new MovementQueryFilter(settings.CollisionLayers);
             var startPosition = physics.TryResolvePenetration(position, settings.Radius, capsuleHeight, filter, out var depenetrated) ? depenetrated : position;
-            var canStepUp = allowStepUp && displacement.y <= StepTolerance && settings.Step.MaxStepHeight > DistanceEpsilon;
+            var canStepUp = allowStepUp && settings.Step.MaxStepHeight > DistanceEpsilon;
             var result = SlideCore(physics, startPosition, displacement, capsuleHeight, settings, filter, hits, canStepUp, previousGround, out steppedUp);
 
             // ステップアップ直後は着座済みのため、元の低い床へ引き戻されないよう SnapDown を抑止する
-            if (allowSnapDown && !steppedUp && displacement.y <= 0f)
+            if (allowSnapDown && !steppedUp)
             {
                 var beforeSnap = result;
                 result = SnapDown(physics, result, capsuleHeight, settings, filter, previousGround);

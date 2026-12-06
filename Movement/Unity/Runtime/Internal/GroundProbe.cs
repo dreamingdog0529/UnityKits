@@ -8,6 +8,7 @@ namespace UnityKits.Movement
 
         private const float Lift = 0.05f;
         private const float RadiusShrink = 0.01f;
+        private const float ShrunkProbeRadiusScale = 0.85f;
         private const float InitialOverlapDistance = 0.0001f;
         private const float AboveFeetBaseMargin = 0.02f;
         private const float FlatBaseOffsetScale = 0.85f;
@@ -20,70 +21,32 @@ namespace UnityKits.Movement
             var filter = new MovementQueryFilter(settings.CollisionLayers);
             var bottomCenter = capsuleCenter - Vector3.up * (height * 0.5f - radius);
             var origin = bottomCenter + Vector3.up * Lift;
-            var count = physics.CastSphere(origin, radius - RadiusShrink, Vector3.down, probeDistance + Lift, filter, _hits);
-
             var feetY = capsuleCenter.y - height * 0.5f;
-            var bestWalkable = -1;
-            var bestWalkableDistance = float.MaxValue;
-            var bestAny = -1;
-            var bestAnyDistance = float.MaxValue;
-            for (var i = 0; i < count; i++)
+            var sphereResult = ProbeSphere(physics, capsuleCenter, origin, radius - RadiusShrink, radius, feetY, probeDistance + Lift, settings, filter, out var hadInitialOverlap);
+
+            // 初期重なりや縁極近接で歩行可能面を拾えなかった場合、縮小半径で再掃引し、さらに不成立なら中心レイへフォールバックする
+            if (!sphereResult.Found || (!sphereResult.IsWalkable && hadInitialOverlap))
             {
-                var candidate = _hits[i];
-
-                // 始点ですでに重なっているヒットは候補にしない。法線も接地点も信用できず、横にいる相手のカプセルを地面と誤認してしまうため
-                if (candidate.Distance <= InitialOverlapDistance)
+                var shrunkRadius = Mathf.Max(0.01f, radius * ShrunkProbeRadiusScale - RadiusShrink);
+                if (shrunkRadius < radius - RadiusShrink)
                 {
-                    continue;
-                }
-
-                // 接地点が足元より大きく上にあるヒットは候補にしない。横の角や縁へのめり込み由来であるため
-                var slopeLimitCos = MotorMath.EffectiveSlopeLimitCos(candidate.Surface, settings);
-                var tolerance = radius * (1f - slopeLimitCos) + AboveFeetBaseMargin;
-                if (candidate.Point.y > feetY + tolerance)
-                {
-                    continue;
-                }
-
-                if (candidate.Distance < bestAnyDistance)
-                {
-                    bestAnyDistance = candidate.Distance;
-                    bestAny = i;
-                }
-
-                if (MotorMath.IsWithinSlopeLimit(candidate.Normal, slopeLimitCos) && candidate.Distance < bestWalkableDistance)
-                {
-                    bestWalkableDistance = candidate.Distance;
-                    bestWalkable = i;
-                }
-            }
-
-            var chosen = bestWalkable >= 0 ? bestWalkable : bestAny;
-            GroundInfo sphereResult;
-            if (chosen < 0)
-            {
-                sphereResult = GroundInfo.None;
-            }
-            else
-            {
-                // 支えの確認は同じバッファを使い回すため、選んだヒットは先に手元へ写しておく
-                var hit = _hits[chosen];
-
-                // 角度の実値は報告用に選んだヒットについてだけ求める。歩行可否の判定は法線の y 成分で済ませる
-                var slopeDegrees = Vector3.Angle(hit.Normal, Vector3.up);
-                var isWalkable = MotorMath.IsWithinSlopeLimit(hit.Surface, hit.Normal, settings);
-                if (isWalkable)
-                {
-                    var axis = new Vector2(capsuleCenter.x, capsuleCenter.z);
-                    var point = new Vector2(hit.Point.x, hit.Point.z);
-                    if (Vector2.Distance(axis, point) > settings.Grounding.PerchOffset)
+                    var shrunkResult = ProbeSphere(physics, capsuleCenter, origin, shrunkRadius, radius, feetY, probeDistance + Lift, settings, filter, out _);
+                    if (shrunkResult.Found && (shrunkResult.IsWalkable || !sphereResult.Found))
                     {
-                        isWalkable = HasSupportBelow(physics, origin, settings, filter);
+                        sphereResult = shrunkResult;
                     }
                 }
+            }
 
-                var hitGameObject = hit.Surface != null ? hit.Surface.GameObject : null;
-                sphereResult = new GroundInfo(true, hit.Point, hit.Normal, hitGameObject, slopeDegrees, isWalkable, hit.Surface);
+            if (!sphereResult.Found || !sphereResult.IsWalkable)
+            {
+                var rayOrigin = new Vector3(capsuleCenter.x, feetY + Lift, capsuleCenter.z);
+                if (CastRayDown(physics, rayOrigin, probeDistance + Lift, filter, out var rayHit) && rayHit.Point.y <= feetY + AboveFeetBaseMargin && MotorMath.IsWithinSlopeLimit(rayHit.Surface, rayHit.Normal, settings))
+                {
+                    var slopeDegrees = Vector3.Angle(rayHit.Normal, Vector3.up);
+                    var hitGameObject = rayHit.Surface != null ? rayHit.Surface.GameObject : null;
+                    sphereResult = new GroundInfo(true, rayHit.Point, rayHit.Normal, hitGameObject, slopeDegrees, true, rayHit.Surface);
+                }
             }
 
             if (settings.Grounding.UseFlatBaseForGroundCheck && (!sphereResult.Found || !sphereResult.IsWalkable))
@@ -96,6 +59,91 @@ namespace UnityKits.Movement
             }
 
             return sphereResult;
+        }
+
+        private GroundInfo ProbeSphere(MovementPhysics physics, Vector3 capsuleCenter, Vector3 origin, float castRadius, float fullRadius, float feetY, float distance, MotorSettings settings, MovementQueryFilter filter, out bool hadInitialOverlap)
+        {
+            hadInitialOverlap = false;
+            var count = physics.CastSphere(origin, castRadius, Vector3.down, distance, filter, _hits);
+
+            var bestWalkable = -1;
+            var bestWalkableDistance = float.MaxValue;
+            var bestResolvedWalkable = -1;
+            var bestResolvedDistance = float.MaxValue;
+            var bestResolvedNormal = Vector3.up;
+            var bestAny = -1;
+            var bestAnyDistance = float.MaxValue;
+            for (var i = 0; i < count; i++)
+            {
+                var candidate = _hits[i];
+
+                // 始点ですでに重なっているヒットは候補にしない。法線も接地点も信用できず、横にいる相手のカプセルを地面と誤認してしまうため
+                if (candidate.Distance <= InitialOverlapDistance)
+                {
+                    hadInitialOverlap = true;
+                    continue;
+                }
+
+                // 接地点が足元より大きく上にあるヒットは候補にしない。横の角や縁へのめり込み由来であるため
+                var slopeLimitCos = MotorMath.EffectiveSlopeLimitCos(candidate.Surface, settings);
+                var tolerance = fullRadius * (1f - slopeLimitCos) + AboveFeetBaseMargin;
+                if (candidate.Point.y > feetY + tolerance)
+                {
+                    continue;
+                }
+
+                if (candidate.Distance < bestAnyDistance)
+                {
+                    bestAnyDistance = candidate.Distance;
+                    bestAny = i;
+                }
+
+                if (MotorMath.IsWithinSlopeLimit(candidate.Normal, slopeLimitCos))
+                {
+                    if (candidate.Distance < bestWalkableDistance)
+                    {
+                        bestWalkableDistance = candidate.Distance;
+                        bestWalkable = i;
+                    }
+                }
+                else if (bestWalkable < 0 && candidate.Distance < bestResolvedDistance)
+                {
+                    // 生の球面法線が段差縁で傾いた場合、対向ショートレイで実天面の法線を評価する（生法線で歩行可能な下位面がある場合はそちらを優先）
+                    var resolvedNormal = physics.ResolveSurfaceNormal(candidate, filter);
+                    if (MotorMath.IsWithinSlopeLimit(resolvedNormal, slopeLimitCos))
+                    {
+                        bestResolvedDistance = candidate.Distance;
+                        bestResolvedWalkable = i;
+                        bestResolvedNormal = resolvedNormal;
+                    }
+                }
+            }
+
+            var chosen = bestWalkable >= 0 ? bestWalkable : (bestResolvedWalkable >= 0 ? bestResolvedWalkable : bestAny);
+            if (chosen < 0)
+            {
+                return GroundInfo.None;
+            }
+
+            // 支えの確認は同じバッファを使い回すため、選んだヒットは先に手元へ写しておく
+            var hit = _hits[chosen];
+            var effectiveNormal = bestWalkable < 0 && chosen == bestResolvedWalkable ? bestResolvedNormal : hit.Normal;
+
+            // 角度の実値は報告用に選んだヒットについてだけ求める。歩行可否の判定は法線の y 成分で済ませる
+            var slopeDegrees = Vector3.Angle(effectiveNormal, Vector3.up);
+            var isWalkable = MotorMath.IsWithinSlopeLimit(hit.Surface, effectiveNormal, settings);
+            if (isWalkable)
+            {
+                var axis = new Vector2(capsuleCenter.x, capsuleCenter.z);
+                var point = new Vector2(hit.Point.x, hit.Point.z);
+                if (Vector2.Distance(axis, point) > settings.Grounding.PerchOffset)
+                {
+                    isWalkable = HasSupportBelow(physics, origin, settings, filter);
+                }
+            }
+
+            var hitGameObject = hit.Surface != null ? hit.Surface.GameObject : null;
+            return new GroundInfo(true, hit.Point, effectiveNormal, hitGameObject, slopeDegrees, isWalkable, hit.Surface);
         }
 
         public GroundInfo ProbeAfterStep(MovementPhysics physics, Vector3 capsuleCenter, float radius, float height, MotorSettings settings)

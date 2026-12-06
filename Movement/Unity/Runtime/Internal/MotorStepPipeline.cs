@@ -5,6 +5,9 @@ namespace UnityKits.Movement
     internal sealed class MotorStepPipeline
     {
         private const float FacingMinSpeed = 0.1f;
+        private const float FlatGroundNormalYThreshold = 0.9999f;
+        private const float MinTangentLengthSq = 0.000001f;
+        private const float RisingStepAllowance = 0.02f;
 
         public void Execute(CharacterMotor motor, float dt)
         {
@@ -161,9 +164,43 @@ namespace UnityKits.Movement
             var displacement = state.Velocity * dt + state.RootMotionDelta;
             state.RootMotionDelta = Vector3.zero;
 
-            state.Position = motor.Solver.SlideMove(motor.Physics, state.Position, displacement, state.CurrentHeight, motor.Settings, motor.Hits, state.IsGrounded, state.IsGrounded && motor.GroundConstraintEnabled, state.Ground, out var steppedUp, out var snappedDown);
+            var originalY = displacement.y;
+            var allowStepUp = state.IsGrounded && !state.JumpAscending && originalY <= RisingStepAllowance;
+            var allowSnapDown = state.IsGrounded && motor.GroundConstraintEnabled && !state.JumpAscending && originalY <= 0f;
+
+            if (allowSnapDown && state.Ground.Found && state.Ground.IsWalkable)
+            {
+                displacement = ReorientOnSlope(displacement, state.Ground.Normal);
+            }
+
+            state.Position = motor.Solver.SlideMove(motor.Physics, state.Position, displacement, state.CurrentHeight, motor.Settings, motor.Hits, allowStepUp, allowSnapDown, state.Ground, out var steppedUp, out var snappedDown);
             state.SteppedUpThisStep = steppedUp;
             state.SnappedDownThisStep = snappedDown;
+        }
+
+        private static Vector3 ReorientOnSlope(Vector3 displacement, Vector3 groundNormal)
+        {
+            if (groundNormal.y >= FlatGroundNormalYThreshold)
+            {
+                return displacement;
+            }
+
+            var horizontal = new Vector3(displacement.x, 0f, displacement.z);
+            var horizontalSq = horizontal.sqrMagnitude;
+            if (horizontalSq <= MinTangentLengthSq)
+            {
+                return displacement;
+            }
+
+            var right = Vector3.Cross(horizontal, Vector3.up);
+            var tangent = Vector3.Cross(groundNormal, right);
+            if (tangent.sqrMagnitude <= MinTangentLengthSq)
+            {
+                return displacement;
+            }
+
+            var aligned = tangent.normalized * Mathf.Sqrt(horizontalSq);
+            return new Vector3(aligned.x, aligned.y + displacement.y, aligned.z);
         }
 
         private static void ApplyPhysicsPushes(CharacterMotor motor, bool coreOwned, Vector3 lastDesiredVelocity)
