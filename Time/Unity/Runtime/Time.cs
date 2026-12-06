@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace UnityKits.Time
 {
@@ -11,18 +12,24 @@ namespace UnityKits.Time
     {
         private const float MinDeltaTime = 0f;
 
-        private static readonly ReadOnlyCollection<TimeChannel> _emptyChannels = Array.AsReadOnly(Array.Empty<TimeChannel>());
+        private static readonly ReadOnlyCollection<TimeChannel> _emptyChannels = Array.AsReadOnly(
+            Array.Empty<TimeChannel>()
+        );
 
         private readonly TimeChannel[] _channels;
         private readonly TimeChannel[] _rootChannels;
         private readonly ReadOnlyCollection<TimeChannel> _allChannels;
         private readonly Dictionary<string, TimeChannel> _channelsByPath;
-        private bool _isGloballyPaused;
+        private bool _isGloballyPausedExplicit;
+        private int _globalPauseScopeCount;
 
         public Time()
         {
             Channels = new TChannels();
-            var roots = Channels.GetRootChannels() ?? throw new InvalidOperationException($"Channel set '{typeof(TChannels).FullName}' returned null root channels.");
+            var roots = Channels.GetRootChannels()
+                ?? throw new InvalidOperationException(
+                    $"Channel set '{typeof(TChannels).FullName}' returned null root channels."
+                );
             _rootChannels = roots;
 
             var flattened = new List<TimeChannel>(roots.Length);
@@ -33,7 +40,9 @@ namespace UnityKits.Time
                 var root = roots[i];
                 if (root is null)
                 {
-                    throw new InvalidOperationException($"Channel set '{typeof(TChannels).FullName}' contains a null root channel.");
+                    throw new InvalidOperationException(
+                        $"Channel set '{typeof(TChannels).FullName}' contains a null root channel."
+                    );
                 }
 
                 CollectChannel(root, flattened, byPath);
@@ -50,22 +59,12 @@ namespace UnityKits.Time
 
         public bool IsGloballyPaused
         {
-            get => _isGloballyPaused;
+            get => _isGloballyPausedExplicit || _globalPauseScopeCount > 0;
             set
             {
-                if (_isGloballyPaused == value)
-                {
-                    return;
-                }
-
-                _isGloballyPaused = value;
-                IsGloballyPausedChanged?.Invoke(value);
-
-                var roots = _rootChannels;
-                for (var i = 0; i < roots.Length; i++)
-                {
-                    roots[i].SetGlobalPaused(value);
-                }
+                var wasPaused = IsGloballyPaused;
+                _isGloballyPausedExplicit = value;
+                NotifyGlobalPauseChangeIfNeeded(wasPaused);
             }
         }
 
@@ -82,9 +81,44 @@ namespace UnityKits.Time
             return _channelsByPath.TryGetValue(path, out channel);
         }
 
-        public void PauseAll() => IsGloballyPaused = true;
+        public Time<TChannels> PauseAll()
+        {
+            IsGloballyPaused = true;
+            return this;
+        }
 
-        public void ResumeAll() => IsGloballyPaused = false;
+        public Time<TChannels> ResumeAll()
+        {
+            IsGloballyPaused = false;
+            return this;
+        }
+
+        public Time<TChannels> SetGloballyPaused(bool paused)
+        {
+            IsGloballyPaused = paused;
+            return this;
+        }
+
+        public Time<TChannels> ResetAll()
+        {
+            IsGloballyPaused = false;
+
+            var channels = _channels;
+            for (var i = 0; i < channels.Length; i++)
+            {
+                channels[i].Reset();
+            }
+
+            return this;
+        }
+
+        public IDisposable PauseAllScope()
+        {
+            var wasPaused = IsGloballyPaused;
+            _globalPauseScopeCount++;
+            NotifyGlobalPauseChangeIfNeeded(wasPaused);
+            return new GlobalPauseScopeHandle(this);
+        }
 
         public void Tick(float unscaledDeltaTime)
         {
@@ -114,13 +148,43 @@ namespace UnityKits.Time
             }
         }
 
-        private static void CollectChannel(TimeChannel channel, List<TimeChannel> flattened, Dictionary<string, TimeChannel> byPath)
+        private void ReleaseGlobalPauseScope()
+        {
+            var wasPaused = IsGloballyPaused;
+            _globalPauseScopeCount--;
+            NotifyGlobalPauseChangeIfNeeded(wasPaused);
+        }
+
+        private void NotifyGlobalPauseChangeIfNeeded(bool wasPaused)
+        {
+            var isNowPaused = IsGloballyPaused;
+            if (wasPaused == isNowPaused)
+            {
+                return;
+            }
+
+            IsGloballyPausedChanged?.Invoke(isNowPaused);
+
+            var roots = _rootChannels;
+            for (var i = 0; i < roots.Length; i++)
+            {
+                roots[i].SetGlobalPaused(isNowPaused);
+            }
+        }
+
+        private static void CollectChannel(
+            TimeChannel channel,
+            List<TimeChannel> flattened,
+            Dictionary<string, TimeChannel> byPath
+        )
         {
             channel.MarkAttached();
 
             if (byPath.ContainsKey(channel.Path))
             {
-                throw new InvalidOperationException($"Duplicate channel path '{channel.Path}' on '{typeof(TChannels).FullName}'.");
+                throw new InvalidOperationException(
+                    $"Duplicate channel path '{channel.Path}' on '{typeof(TChannels).FullName}'."
+                );
             }
 
             byPath.Add(channel.Path, channel);
@@ -132,7 +196,9 @@ namespace UnityKits.Time
                 var child = children[i];
                 if (child is null)
                 {
-                    throw new InvalidOperationException($"Channel '{channel.Path}' on '{typeof(TChannels).FullName}' contains a null child channel.");
+                    throw new InvalidOperationException(
+                        $"Channel '{channel.Path}' on '{typeof(TChannels).FullName}' contains a null child channel."
+                    );
                 }
 
                 CollectChannel(child, flattened, byPath);
@@ -142,7 +208,27 @@ namespace UnityKits.Time
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static ArgumentOutOfRangeException CreateInvalidDeltaTimeException(float unscaledDeltaTime)
         {
-            return new ArgumentOutOfRangeException(nameof(unscaledDeltaTime), unscaledDeltaTime, "Delta time must be a non-negative finite number.");
+            return new ArgumentOutOfRangeException(
+                nameof(unscaledDeltaTime),
+                unscaledDeltaTime,
+                "Delta time must be a non-negative finite number."
+            );
+        }
+
+        private sealed class GlobalPauseScopeHandle : IDisposable
+        {
+            private Time<TChannels>? _time;
+
+            public GlobalPauseScopeHandle(Time<TChannels> time)
+            {
+                _time = time;
+            }
+
+            public void Dispose()
+            {
+                var time = Interlocked.Exchange(ref _time, null);
+                time?.ReleaseGlobalPauseScope();
+            }
         }
     }
 }

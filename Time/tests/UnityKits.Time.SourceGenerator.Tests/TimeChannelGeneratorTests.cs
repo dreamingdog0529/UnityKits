@@ -43,14 +43,24 @@ public sealed class TimeChannelGeneratorTests
         var (diagnostics, generatedTrees, _) = RunGenerator(ValidSource);
 
         Assert.That(diagnostics, Is.Empty);
-        var generated = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("Sample.GameTimeChannels.TimeChannels.g.cs", StringComparison.Ordinal));
+        var generated = generatedTrees.SingleOrDefault(t =>
+            t.FilePath.EndsWith("Sample.GameTimeChannels.TimeChannels.g.cs", StringComparison.Ordinal)
+        );
         Assert.That(generated, Is.Not.Null);
 
         var text = generated!.GetText().ToString();
-        Assert.That(text, Does.Contain("public partial class GameTimeChannels : global::UnityKits.Time.ITimeChannelSet"));
+        Assert.That(
+            text,
+            Does.Contain("public partial class GameTimeChannels : global::UnityKits.Time.ITimeChannelSet")
+        );
         Assert.That(text, Does.Contain("public GameplayChannel Gameplay { get; }"));
         Assert.That(text, Does.Contain("public CutsceneChannel Cutscene { get; }"));
-        Assert.That(text, Does.Contain("global::UnityKits.Time.TimeChannel[] global::UnityKits.Time.ITimeChannelSet.GetRootChannels()"));
+        Assert.That(
+            text,
+            Does.Contain(
+                "global::UnityKits.Time.TimeChannel[] global::UnityKits.Time.ITimeChannelSet.GetRootChannels()"
+            )
+        );
         Assert.That(text, Does.Contain("public partial class GameplayChannel : global::UnityKits.Time.TimeChannel"));
         Assert.That(text, Does.Contain("internal GameplayChannel()"));
         Assert.That(text, Does.Contain(": base(\"Gameplay\", \"Gameplay\", null)"));
@@ -66,7 +76,11 @@ public sealed class TimeChannelGeneratorTests
 
         using var stream = new MemoryStream();
         var emit = compilation.Emit(stream);
-        Assert.That(emit.Success, Is.True, string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        Assert.That(
+            emit.Success,
+            Is.True,
+            string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
+        );
         stream.Position = 0;
         var assembly = Assembly.Load(stream.ToArray());
 
@@ -120,7 +134,11 @@ public sealed class TimeChannelGeneratorTests
             """;
 
         var (_, _, compilation) = RunGenerator(source);
-        var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Id).ToArray();
+        var errors = compilation
+            .GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.Id)
+            .ToArray();
 
         Assert.That(errors, Does.Contain("CS0311"));
     }
@@ -148,7 +166,11 @@ public sealed class TimeChannelGeneratorTests
         Assert.That(diagnostics, Is.Empty);
         using var stream = new MemoryStream();
         var emit = compilation.Emit(stream);
-        Assert.That(emit.Success, Is.True, string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        Assert.That(
+            emit.Success,
+            Is.True,
+            string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
+        );
     }
 
     [Test]
@@ -550,37 +572,69 @@ public sealed class TimeChannelGeneratorTests
 
         using var stream = new MemoryStream();
         var emit = compilation.Emit(stream);
-        Assert.That(emit.Success, Is.True, string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        Assert.That(
+            emit.Success,
+            Is.True,
+            string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
+        );
     }
 
     [Test]
     public void IncrementalPipeline_UnrelatedSourceEditHitsCache()
     {
         var tree1 = CSharpSyntaxTree.ParseText(ValidSource);
-        var extraTree1 = CSharpSyntaxTree.ParseText("namespace Other; public sealed class Unrelated { public int A => 1; }");
+        var extraTree1 = CSharpSyntaxTree.ParseText(
+            "namespace Other; public sealed class Unrelated { public int A => 1; }"
+        );
 
         var references = CreateReferences();
-        var compilation1 = CSharpCompilation.Create(assemblyName: "IncrementalCacheTest", syntaxTrees: [tree1, extraTree1], references: references, options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation1 = CSharpCompilation.Create(
+            assemblyName: "IncrementalCacheTest",
+            syntaxTrees: [tree1, extraTree1],
+            references: references,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
 
         var generator = new TimeChannelGenerator();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(generators: [generator.AsSourceGenerator()], driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            generators: [generator.AsSourceGenerator()],
+            driverOptions: new GeneratorDriverOptions(
+                IncrementalGeneratorOutputKind.None,
+                trackIncrementalGeneratorSteps: true
+            )
+        );
 
         driver = driver.RunGenerators(compilation1);
 
-        var extraTree2 = CSharpSyntaxTree.ParseText("namespace Other; public sealed class Unrelated { public int A => 2; }");
+        var extraTree2 = CSharpSyntaxTree.ParseText(
+            "namespace Other; public sealed class Unrelated { public int A => 2; }"
+        );
         var compilation2 = compilation1.ReplaceSyntaxTree(extraTree1, extraTree2);
 
         driver = driver.RunGenerators(compilation2);
         var result = driver.GetRunResult().Results.Single();
 
-        var outputReasons = result.TrackedOutputSteps.SelectMany(kv => kv.Value).SelectMany(step => step.Outputs).Select(o => o.Reason).ToArray();
+        var outputReasons = result
+            .TrackedOutputSteps.SelectMany(kv => kv.Value)
+            .SelectMany(step => step.Outputs)
+            .Select(o => o.Reason)
+            .ToArray();
         Assert.That(outputReasons, Is.Not.Empty);
         Assert.That(outputReasons, Has.All.EqualTo(IncrementalStepRunReason.Cached));
     }
 
-    private static (ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<SyntaxTree> GeneratedTrees, Compilation UpdatedCompilation) RunGenerator(string source)
+    private static (
+        ImmutableArray<Diagnostic> Diagnostics,
+        ImmutableArray<SyntaxTree> GeneratedTrees,
+        Compilation UpdatedCompilation
+    ) RunGenerator(string source)
     {
-        var compilation = CSharpCompilation.Create(assemblyName: "UnityKits.Time.SourceGenerator.Tests.Compilation", syntaxTrees: [CSharpSyntaxTree.ParseText(source)], references: CreateReferences(), options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = CSharpCompilation.Create(
+            assemblyName: "UnityKits.Time.SourceGenerator.Tests.Compilation",
+            syntaxTrees: [CSharpSyntaxTree.ParseText(source)],
+            references: CreateReferences(),
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new TimeChannelGenerator());
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var updatedCompilation, out _);
@@ -589,5 +643,10 @@ public sealed class TimeChannelGeneratorTests
         return (runResult.Diagnostics, runResult.GeneratedTrees, updatedCompilation);
     }
 
-    private static MetadataReference[] CreateReferences() => Basic.Reference.Assemblies.Net90.References.All.Append(MetadataReference.CreateFromFile(typeof(TimeChannel).Assembly.Location)).ToArray();
+    private static MetadataReference[] CreateReferences() =>
+        Basic
+            .Reference.Assemblies.Net90.References.All.Append(
+                MetadataReference.CreateFromFile(typeof(TimeChannel).Assembly.Location)
+            )
+            .ToArray();
 }

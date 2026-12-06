@@ -181,7 +181,11 @@ namespace UnityKits.Time
                     }
 
                     var next = new PlayerLoopSystem[updateSubSystems.Length + 1];
-                    next[0] = new PlayerLoopSystem { type = typeof(TimePlayerLoopUpdate), updateDelegate = OnPlayerLoopUpdate };
+                    next[0] = new PlayerLoopSystem
+                    {
+                        type = typeof(TimePlayerLoopUpdate),
+                        updateDelegate = OnPlayerLoopUpdate,
+                    };
                     Array.Copy(updateSubSystems, 0, next, 1, updateSubSystems.Length);
                     subSystems[i].subSystemList = next;
                     root.subSystemList = subSystems;

@@ -45,7 +45,10 @@ namespace UnityKits.Time
             return new IsEffectivelyPausedObservable(channel, replayCurrent);
         }
 
-        public static Observable<bool> ObserveIsGloballyPaused<TChannels>(this Time<TChannels> time, bool replayCurrent = true)
+        public static Observable<bool> ObserveIsGloballyPaused<TChannels>(
+            this Time<TChannels> time,
+            bool replayCurrent = true
+        )
             where TChannels : class, ITimeChannelSet, new()
         {
             if (time is null)

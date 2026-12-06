@@ -8,28 +8,40 @@
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.Time</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Description>外部依存ゼロ・ゼロアロケーションの階層時間管理とソースジェネレータ。</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Polyfills.cs" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="..\..\Unity\Runtime\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="..\..\Unity\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
     <Compile Include="..\..\Unity\Runtime\ITimeChannelSet.cs" Link="ITimeChannelSet.cs" />
     <Compile Include="..\..\Unity\Runtime\Time.cs" Link="Time.cs" />
     <Compile Include="..\..\Unity\Runtime\TimeChannel.cs" Link="TimeChannel.cs" />
     <Compile Include="..\..\Unity\Runtime\TimeChannelsAttribute.cs" Link="TimeChannelsAttribute.cs" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\UnityKits.Time.SourceGenerator\UnityKits.Time.SourceGenerator.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+    <ProjectReference
+      Include="..\UnityKits.Time.SourceGenerator\UnityKits.Time.SourceGenerator.csproj"
+      PrivateAssets="all"
+      ReferenceOutputAssembly="false"
+      OutputItemType="Analyzer"
+    />
   </ItemGroup>
   <PropertyGroup>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_PackTimeSourceGenerator</TargetsForTfmSpecificContentInPackage>
     <TimeSourceGeneratorDll>$(MSBuildThisFileDirectory)..\UnityKits.Time.SourceGenerator\bin\$(Configuration)\netstandard2.0\UnityKits.Time.SourceGenerator.dll</TimeSourceGeneratorDll>
   </PropertyGroup>
   <Target Name="_PackTimeSourceGenerator" DependsOnTargets="ResolveProjectReferences">
-    <Error Condition="!Exists('$(TimeSourceGeneratorDll)')" Text="Generator DLL not found at $(TimeSourceGeneratorDll); build UnityKits.Time.SourceGenerator first." />
+    <Error
+      Condition="!Exists('$(TimeSourceGeneratorDll)')"
+      Text="Generator DLL not found at $(TimeSourceGeneratorDll); build UnityKits.Time.SourceGenerator first."
+    />
     <ItemGroup>
       <TfmSpecificPackageFile Include="$(TimeSourceGeneratorDll)" PackagePath="analyzers/dotnet/cs/" />
     </ItemGroup>
