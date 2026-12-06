@@ -1,6 +1,6 @@
 {
   "name": "com.dreamingdog0529.movement",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "displayName": "UnityKits Movement",
   "description": "キャラクター移動を担うパッケージ",
   "unity": "6000.0",
