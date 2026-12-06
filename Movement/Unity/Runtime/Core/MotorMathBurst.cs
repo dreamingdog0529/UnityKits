@@ -8,6 +8,7 @@ namespace UnityKits.Movement.Core
     {
         private const float MinDirectionDistance = 0.0001f;
         private const float DynamicPlanarStopThreshold = 0.001f;
+        private const float CosBoundaryEpsilon = 1e-7f;
 
         [BurstCompile]
         public static void StepPlanarVelocity(in float3 current, in float3 desired, float acceleration, float friction, float deltaTime, out float3 result)
@@ -37,14 +38,14 @@ namespace UnityKits.Movement.Core
             return math.max(next, -maxFallSpeed);
         }
 
-        [BurstCompile]
+        [BurstCompile(FloatPrecision = FloatPrecision.Standard, FloatMode = FloatMode.Strict)]
         public static float SlopeLimitCos(float slopeLimitDegrees)
         {
             const float Deg2Rad = math.PI / 180f;
             return (float)math.cos((double)(slopeLimitDegrees * Deg2Rad));
         }
 
-        [BurstCompile]
+        [BurstCompile(FloatPrecision = FloatPrecision.Standard, FloatMode = FloatMode.Strict)]
         public static bool IsWithinSlopeLimit(in float3 normal, float slopeLimitCos)
         {
             var length = math.length(normal);
@@ -53,7 +54,7 @@ namespace UnityKits.Movement.Core
                 return true;
             }
 
-            return normal.y / length >= slopeLimitCos;
+            return normal.y / length + CosBoundaryEpsilon >= slopeLimitCos;
         }
 
         [BurstCompile]
