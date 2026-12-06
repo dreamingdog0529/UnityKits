@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Linq;
 
 namespace UnityKits.Logging
 {
@@ -15,8 +14,13 @@ namespace UnityKits.Logging
                 throw new ArgumentNullException(nameof(logDirectory));
             try
             {
-                var files = new DirectoryInfo(logDirectory).GetFiles(LogFileSearchPattern).OrderBy(file => file.LastWriteTimeUtc).ThenBy(file => file.Name, StringComparer.Ordinal).ToArray();
-                var totalBytes = files.Sum(file => file.Length);
+                var files = new DirectoryInfo(logDirectory).GetFiles(LogFileSearchPattern);
+                Array.Sort(files, CompareLogFiles);
+                var totalBytes = 0L;
+                for (var i = 0; i < files.Length; i++)
+                {
+                    totalBytes += files[i].Length;
+                }
                 // 最新のファイルは書き込み中の可能性があるため、削除対象にしない
                 for (var i = 0; i < files.Length - 1 && totalBytes > maxTotalBytes; i++)
                 {
@@ -28,6 +32,12 @@ namespace UnityKits.Logging
             {
                 // 保持量の調整に失敗しても、ログ出力自体は止めない
             }
+        }
+
+        private static int CompareLogFiles(FileInfo a, FileInfo b)
+        {
+            var timeCompare = a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc);
+            return timeCompare != 0 ? timeCompare : StringComparer.Ordinal.Compare(a.Name, b.Name);
         }
     }
 }

@@ -1,0 +1,5 @@
+<linker>
+  <assembly fullname="Microsoft.Extensions.Logging.Abstractions">
+    <type fullname="Microsoft.Extensions.Logging.Logger`1" preserve="methods" />
+  </assembly>
+</linker>
