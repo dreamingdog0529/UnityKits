@@ -4,7 +4,6 @@
     "references": [
         "UnityKits.Logging.UI",
         "UnityKits.Logging",
-        "UnityEngine.UI",
         "R3.Unity",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
