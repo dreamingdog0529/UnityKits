@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MemoryPack;
@@ -137,11 +136,11 @@ public abstract class SaveSession : ISaveSession
         var participants = Volatile.Read(ref _participants);
 
         {
-            var participantKeys = new HashSet<string>();
+            var participantKeys = new HashSet<string>(participants.Length);
             foreach (var p in participants)
                 participantKeys.Add(p.Key);
 
-            var preserved = new Dictionary<string, byte[]>();
+            var preserved = new Dictionary<string, byte[]>(bundle.Documents.Count);
             foreach (var pair in bundle.Documents)
             {
                 if (!participantKeys.Contains(pair.Key))
@@ -433,14 +432,18 @@ public abstract class SaveSession : ISaveSession
         if (migrations is null)
             return Array.Empty<ISaveMigration>();
 
-        var list = migrations.OrderBy(m => m.FromVersion).ToList();
-        foreach (var migration in list)
+        var list = migrations is ICollection<ISaveMigration> col ? new List<ISaveMigration>(col.Count) : new List<ISaveMigration>();
+        foreach (var migration in migrations)
         {
             if (migration.ToVersion <= migration.FromVersion)
             {
                 throw new ArgumentException($"Migration {migration.FromVersion}->{migration.ToVersion} does not advance the format version; " + "applying it would loop forever during load.", nameof(migrations));
             }
+
+            list.Add(migration);
         }
+
+        list.Sort(static (a, b) => a.FromVersion.CompareTo(b.FromVersion));
         return list;
     }
 
