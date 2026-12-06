@@ -2,7 +2,7 @@
   "name": "com.dreamingdog0529.masterserializer",
   "displayName": "UnityKits MasterSerializer",
   "version": "0.3.0",
-  "unity": "6000.0",
+  "unity": "6000.3",
   "description": "MasterSerializerのUnity連携パッケージ",
   "dependencies": {
     "com.cysharp.unitask": "2.5.11",

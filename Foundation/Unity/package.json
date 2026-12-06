@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "displayName": "UnityKits Foundation",
   "description": "汎用プリミティブを提供する最下層パッケージ",
-  "unity": "6000.0",
+  "unity": "6000.3",
   "author": {
     "name": "dreamingdog0529",
     "url": "https://github.com/dreamingdog0529"

@@ -5,10 +5,8 @@ using System.Collections.Generic;
 using System.Threading;
 #if VCONTAINER_UNITASK_INTEGRATION
 using Awaitable = Cysharp.Threading.Tasks.UniTask;
-#elif UNITY_2023_1_OR_NEWER
-using UnityEngine;
 #else
-using Awaitable = System.Threading.Tasks.Task;
+using UnityEngine;
 #endif
 using Microsoft.Extensions.Logging;
 using VContainer;
@@ -22,7 +20,13 @@ namespace UnityKits.SaveData.VContainer
 {
     public static class PlayerDataVContainerExtensions
     {
-        public static void RegisterPlayerDataSession<TSession>(this IContainerBuilder builder, string relativeFolder = "PlayerData", int? slot = null, IEnumerable<ISaveMigration>? migrations = null, Func<ISaveBackend, ISaveBackend>? wrapBackend = null)
+        public static void RegisterPlayerDataSession<TSession>(
+            this IContainerBuilder builder,
+            string relativeFolder = "PlayerData",
+            int? slot = null,
+            IEnumerable<ISaveMigration>? migrations = null,
+            Func<ISaveBackend, ISaveBackend>? wrapBackend = null
+        )
             where TSession : class, ISaveSession
         {
             if (builder is null)
@@ -31,7 +35,11 @@ namespace UnityKits.SaveData.VContainer
             builder.Register<ISaveBackend>(
                 resolver =>
                 {
-                    ISaveBackend backend = UnitySaveBackend.Create(resolver.Resolve<ILoggerFactory>().CreateLogger<DirectorySaveBackend>(), relativeFolder, slot);
+                    ISaveBackend backend = UnitySaveBackend.Create(
+                        resolver.Resolve<ILoggerFactory>().CreateLogger<DirectorySaveBackend>(),
+                        relativeFolder,
+                        slot
+                    );
                     return wrapBackend is null ? backend : wrapBackend(backend);
                 },
                 Lifetime.Singleton

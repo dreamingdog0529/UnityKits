@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "displayName": "UnityKits Time",
   "description": "外部依存ゼロの階層時間管理とソースジェネレータを提供するパッケージ",
-  "unity": "6000.0",
+  "unity": "6000.3",
   "author": {
     "name": "dreamingdog0529",
     "url": "https://github.com/dreamingdog0529"

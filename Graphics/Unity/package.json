@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "displayName": "UnityKits Graphics",
   "description": "解像度・フルスクリーン・品質・VSync・フレームレートを管理するパッケージ",
-  "unity": "6000.0",
+  "unity": "6000.3",
   "author": {
     "name": "dreamingdog0529",
     "url": "https://github.com/dreamingdog0529"
