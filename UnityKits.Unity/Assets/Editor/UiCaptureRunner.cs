@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using UnityKits.Logging;
 using UnityKits.Logging.UI;
+using UnityKits.UI.Testing;
 using DebugButton = UnityKits.Debug.DebugButton;
 using DebugControlRegistry = UnityKits.Debug.DebugControlRegistry;
 using DebugInput = UnityKits.Debug.DebugInput;
@@ -102,6 +103,10 @@ namespace UnityKits
             CaptureJob job = Jobs[_jobIndex];
             try
             {
+                int violations = job.RunLayoutScan();
+                if (violations > 0)
+                    SessionState.SetInt(SessionFailuresKey, SessionState.GetInt(SessionFailuresKey, 0) + violations);
+
                 job.Capture(SessionState.GetString(SessionOutputDirKey, DefaultOutputDir()));
             }
             catch (Exception exception)
@@ -217,6 +222,25 @@ namespace UnityKits
 
             protected abstract void SetupPanel(PanelSettings settings);
 
+            protected abstract VisualElement ScanRoot { get; }
+
+            public int RunLayoutScan()
+            {
+                VisualElement root = ScanRoot;
+                if (root == null)
+                    return 0;
+
+                IReadOnlyList<UiLayoutViolation> violations = UiLayoutScanner.Scan(root);
+                if (violations.Count == 0)
+                {
+                    UnityEngine.Debug.Log($"[UiCapture] レイアウト検査 OK: target={Name} resolution={Resolution.x}x{Resolution.y}");
+                    return 0;
+                }
+
+                UnityEngine.Debug.LogError($"[UiCapture] {UiLayoutScanner.FormatReport(Name, Resolution.x, Resolution.y, violations)}");
+                return violations.Count;
+            }
+
             public void Capture(string outputDir)
             {
                 var texture = new Texture2D(Resolution.x, Resolution.y, TextureFormat.RGBA32, false);
@@ -265,6 +289,8 @@ namespace UnityKits
 
             public LogViewerCaptureJob(Vector2Int resolution, FontDefinition fontDefinition)
                 : base("LogViewer", resolution, fontDefinition) { }
+
+            protected override VisualElement ScanRoot => _host != null ? _host.GetComponent<UIDocument>()?.rootVisualElement : null;
 
             protected override void SetupPanel(PanelSettings settings)
             {
@@ -319,6 +345,8 @@ namespace UnityKits
 
             public DebugPanelCaptureJob(Vector2Int resolution, FontDefinition fontDefinition)
                 : base("DebugPanel", resolution, fontDefinition) { }
+
+            protected override VisualElement ScanRoot => _host != null ? _host.GetComponent<UIDocument>()?.rootVisualElement : null;
 
             protected override void SetupPanel(PanelSettings settings)
             {
@@ -399,6 +427,8 @@ namespace UnityKits
                 : base("UiShowcase", resolution, fontDefinition) { }
 
             protected override bool UseDefaultTheme => true;
+
+            protected override VisualElement ScanRoot => _document != null ? _document.rootVisualElement : null;
 
             protected override void SetupPanel(PanelSettings settings)
             {

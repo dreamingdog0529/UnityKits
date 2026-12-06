@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
+using UnityKits.UI.Testing;
 
 namespace UnityKits.Logging.UI.Tests
 {
@@ -185,6 +186,29 @@ namespace UnityKits.Logging.UI.Tests
             Assert.That(body[5].ClassListContains(LogViewerVisualTree.CriticalRowClassName), Is.True);
             Assert.That(body[6].ClassListContains(LogViewerVisualTree.ErrorRowClassName), Is.True);
             Assert.That(body[6].Q<Label>("Exception")?.text, Does.Contain("InvalidOperationException"));
+        }
+
+        [Test]
+        public void BuildInto_HasZeroLayoutViolationsAcrossStandardResolutions()
+        {
+            using var buffer = new LogBuffer();
+            using var filter = new LogLevelFilter(LogLevel.Trace);
+            using var model = new LogViewerModel(buffer, filter);
+
+            var now = DateTimeOffset.Now;
+            buffer.Add(new LogEntry(now.AddSeconds(-30), LogLevel.Information, "App.Startup", "アプリケーションを起動しました"));
+            buffer.Add(new LogEntry(now.AddSeconds(-20), LogLevel.Warning, "Example.Network", "サーバー応答が遅延しています: 842ms"));
+            buffer.Add(new LogEntry(now.AddSeconds(-10), LogLevel.Error, "Example.Network", "接続がタイムアウトしました。長いメッセージが折り返されて見切れないか確認します。", new InvalidOperationException("sample exception")));
+
+            foreach (Vector2Int resolution in UiLayoutTestHarness.StandardResolutions)
+            {
+                using var harness = new UiLayoutTestHarness(resolution);
+                using var tree = LogViewerVisualTree.BuildInto(harness.Root, model, static () => { }, UiLayoutTestHarness.TryGetOsFontDefinition());
+                tree.SetVisible(true);
+
+                var violations = harness.Scan();
+                Assert.That(violations, Is.Empty, UiLayoutScanner.FormatReport("LogViewer", resolution.x, resolution.y, violations));
+            }
         }
 
         private static void SendSubmit(Button button)

@@ -1,13 +1,86 @@
 /* UnityKits Log Viewer — パッケージ同梱スタイル（テーマなし PanelSettings で自己完結） */
 
 .unitykits-log-viewer {
+    /* デザイントークン（利用側から変数上書き可能） */
+    --uk-color-backdrop: rgba(8, 10, 15, 0.72);
+    --uk-color-sheet-bg: rgba(22, 26, 35, 0.98);
+    --uk-color-sheet-border: rgba(255, 255, 255, 0.1);
+    --uk-color-header-bg: rgb(28, 33, 44);
+    --uk-color-header-border: rgba(255, 255, 255, 0.08);
+    --uk-color-card-bg: rgb(18, 21, 29);
+    --uk-color-card-border: rgba(255, 255, 255, 0.07);
+    --uk-color-accent: rgb(52, 120, 246);
+    --uk-color-text-title: rgb(244, 247, 252);
+    --uk-color-text-button: rgb(242, 245, 250);
+    --uk-color-text-primary: rgb(236, 240, 247);
+    --uk-color-text-muted: rgb(138, 150, 172);
+    --uk-color-text-level: rgb(206, 216, 232);
+    --uk-color-text-category: rgb(156, 182, 224);
+    --uk-color-button-bg: rgb(46, 54, 70);
+    --uk-color-button-border: rgba(255, 255, 255, 0.09);
+    --uk-color-button-hover-bg: rgb(58, 69, 90);
+    --uk-color-button-hover-border: rgba(255, 255, 255, 0.18);
+    --uk-color-button-active-bg: rgb(40, 48, 64);
+    --uk-color-filter-bg: rgba(52, 120, 246, 0.22);
+    --uk-color-filter-border: rgba(52, 120, 246, 0.4);
+    --uk-color-filter-text: rgb(218, 232, 255);
+    --uk-color-filter-hover-bg: rgba(52, 120, 246, 0.34);
+    --uk-color-close-bg: rgb(58, 65, 80);
+    --uk-color-close-hover-bg: rgb(185, 58, 68);
+    --uk-color-close-hover-border: rgba(255, 160, 168, 0.35);
+    --uk-color-scroll-track: rgba(255, 255, 255, 0.05);
+    --uk-color-scroll-dragger: rgba(160, 174, 198, 0.35);
+    --uk-color-scroll-dragger-hover: rgba(160, 174, 198, 0.55);
+    --uk-color-row-bg: rgb(28, 33, 44);
+    --uk-color-row-border: rgb(88, 102, 126);
+    --uk-color-level-badge-bg: rgba(148, 163, 184, 0.16);
+    --uk-color-exception-text: rgb(255, 186, 182);
+    --uk-color-exception-bg: rgba(140, 28, 34, 0.34);
+
+    /* ログレベル別トークン */
+    --uk-color-trace-bg: rgba(28, 33, 44, 0.65);
+    --uk-color-trace-border: rgb(92, 102, 120);
+    --uk-color-trace-badge-bg: rgba(120, 132, 152, 0.18);
+    --uk-color-trace-badge-text: rgb(154, 166, 184);
+    --uk-color-trace-message: rgb(168, 178, 194);
+    --uk-color-debug-bg: rgba(30, 36, 48, 0.8);
+    --uk-color-debug-border: rgb(104, 132, 174);
+    --uk-color-debug-badge-bg: rgba(104, 146, 214, 0.2);
+    --uk-color-debug-badge-text: rgb(162, 194, 244);
+    --uk-color-debug-message: rgb(206, 216, 232);
+    --uk-color-info-badge-bg: rgba(52, 120, 246, 0.22);
+    --uk-color-info-badge-text: rgb(154, 198, 255);
+    --uk-color-warning-bg: rgba(168, 122, 20, 0.22);
+    --uk-color-warning-border: rgb(245, 192, 66);
+    --uk-color-warning-badge-bg: rgba(245, 192, 66, 0.28);
+    --uk-color-warning-badge-text: rgb(255, 224, 122);
+    --uk-color-warning-category: rgb(248, 212, 128);
+    --uk-color-warning-message: rgb(255, 242, 204);
+    --uk-color-error-bg: rgba(182, 44, 52, 0.26);
+    --uk-color-error-border: rgb(244, 88, 96);
+    --uk-color-error-badge-bg: rgba(244, 88, 96, 0.3);
+    --uk-color-error-badge-text: rgb(255, 176, 180);
+    --uk-color-error-category: rgb(255, 168, 174);
+    --uk-color-error-message: rgb(255, 224, 226);
+    --uk-color-critical-bg: rgba(200, 36, 48, 0.36);
+    --uk-color-critical-border: rgb(255, 72, 86);
+    --uk-color-critical-badge-bg: rgb(216, 46, 58);
+    --uk-color-critical-badge-text: rgb(255, 255, 255);
+
+    /* 文字サイズトークン */
+    --uk-font-size-title: 24px;
+    --uk-font-size-title-compact: 21px;
+    --uk-font-size-body: 17px;
+    --uk-font-size-meta: 16px;
+    --uk-font-size-badge: 15px;
+
     position: absolute;
     left: 0;
     right: 0;
     top: 0;
     bottom: 0;
     padding: 24px 28px;
-    background-color: rgba(8, 10, 15, 0.72);
+    background-color: var(--uk-color-backdrop);
     align-items: center;
     justify-content: center;
 }
@@ -17,10 +90,10 @@
     max-width: 1520px;
     height: 100%;
     flex-direction: column;
-    background-color: rgba(22, 26, 35, 0.98);
+    background-color: var(--uk-color-sheet-bg);
     border-radius: 14px;
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.1);
+    border-color: var(--uk-color-sheet-border);
 }
 
 /* ---- Header ---- */
@@ -31,11 +104,11 @@
     justify-content: space-between;
     flex-wrap: wrap;
     padding: 14px 20px;
-    background-color: rgb(28, 33, 44);
+    background-color: var(--uk-color-header-bg);
     border-top-left-radius: 13px;
     border-top-right-radius: 13px;
     border-bottom-width: 1px;
-    border-bottom-color: rgba(255, 255, 255, 0.08);
+    border-bottom-color: var(--uk-color-header-border);
     flex-shrink: 0;
 }
 
@@ -50,15 +123,15 @@
     width: 4px;
     height: 24px;
     border-radius: 2px;
-    background-color: rgb(52, 120, 246);
+    background-color: var(--uk-color-accent);
     margin-right: 12px;
     flex-shrink: 0;
 }
 
 .unitykits-log-viewer__title {
-    font-size: 24px;
+    font-size: var(--uk-font-size-title);
     -unity-font-style: bold;
-    color: rgb(244, 247, 252);
+    color: var(--uk-color-text-title);
     -unity-text-align: middle-left;
     white-space: nowrap;
 }
@@ -77,42 +150,42 @@
     margin-left: 8px;
     margin-top: 3px;
     margin-bottom: 3px;
-    font-size: 17px;
+    font-size: var(--uk-font-size-body);
     -unity-font-style: bold;
-    color: rgb(242, 245, 250);
-    background-color: rgb(46, 54, 70);
+    color: var(--uk-color-text-button);
+    background-color: var(--uk-color-button-bg);
     border-radius: 8px;
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.09);
+    border-color: var(--uk-color-button-border);
     -unity-text-align: middle-center;
 }
 
 .unitykits-log-viewer__button:hover {
-    background-color: rgb(58, 69, 90);
-    border-color: rgba(255, 255, 255, 0.18);
+    background-color: var(--uk-color-button-hover-bg);
+    border-color: var(--uk-color-button-hover-border);
 }
 
 .unitykits-log-viewer__button:active {
-    background-color: rgb(40, 48, 64);
+    background-color: var(--uk-color-button-active-bg);
 }
 
 .unitykits-log-viewer__filter-button {
-    background-color: rgba(52, 120, 246, 0.22);
-    border-color: rgba(52, 120, 246, 0.4);
-    color: rgb(218, 232, 255);
+    background-color: var(--uk-color-filter-bg);
+    border-color: var(--uk-color-filter-border);
+    color: var(--uk-color-filter-text);
 }
 
 .unitykits-log-viewer__filter-button:hover {
-    background-color: rgba(52, 120, 246, 0.34);
+    background-color: var(--uk-color-filter-hover-bg);
 }
 
 .unitykits-log-viewer__close-button {
-    background-color: rgb(58, 65, 80);
+    background-color: var(--uk-color-close-bg);
 }
 
 .unitykits-log-viewer__close-button:hover {
-    background-color: rgb(185, 58, 68);
-    border-color: rgba(255, 160, 168, 0.35);
+    background-color: var(--uk-color-close-hover-bg);
+    border-color: var(--uk-color-close-hover-border);
 }
 
 /* ---- List Card & Scroll ---- */
@@ -122,10 +195,10 @@
     flex-shrink: 1;
     min-height: 0;
     margin: 14px 20px 18px 20px;
-    background-color: rgb(18, 21, 29);
+    background-color: var(--uk-color-card-bg);
     border-radius: 10px;
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.07);
+    border-color: var(--uk-color-card-border);
 }
 
 .unitykits-log-viewer__scroll {
@@ -171,7 +244,7 @@
 }
 
 .unitykits-log-viewer__scroll .unity-scroller__slider .unity-base-slider__tracker {
-    background-color: rgba(255, 255, 255, 0.05);
+    background-color: var(--uk-color-scroll-track);
     border-radius: 4px;
     border-width: 0;
     left: 0;
@@ -181,7 +254,7 @@
 }
 
 .unitykits-log-viewer__scroll .unity-scroller__slider .unity-base-slider__dragger {
-    background-color: rgba(160, 174, 198, 0.35);
+    background-color: var(--uk-color-scroll-dragger);
     border-radius: 4px;
     border-width: 0;
     left: 0;
@@ -190,7 +263,7 @@
 }
 
 .unitykits-log-viewer__scroll .unity-scroller__slider .unity-base-slider__dragger:hover {
-    background-color: rgba(160, 174, 198, 0.55);
+    background-color: var(--uk-color-scroll-dragger-hover);
 }
 
 .unitykits-log-viewer__body {
@@ -205,9 +278,9 @@
     padding: 8px 12px;
     margin-bottom: 5px;
     border-radius: 7px;
-    background-color: rgb(28, 33, 44);
+    background-color: var(--uk-color-row-bg);
     border-left-width: 3px;
-    border-left-color: rgb(88, 102, 126);
+    border-left-color: var(--uk-color-row-border);
     flex-shrink: 0;
 }
 
@@ -217,8 +290,8 @@
 }
 
 .unitykits-log-viewer__timestamp {
-    font-size: 16px;
-    color: rgb(138, 150, 172);
+    font-size: var(--uk-font-size-meta);
+    color: var(--uk-color-text-muted);
     width: 90px;
     flex-shrink: 0;
     margin-right: 8px;
@@ -227,23 +300,23 @@
 }
 
 .unitykits-log-viewer__level {
-    font-size: 15px;
+    font-size: var(--uk-font-size-badge);
     -unity-font-style: bold;
     width: 78px;
     flex-shrink: 0;
     margin-right: 10px;
     padding: 1px 4px;
     border-radius: 4px;
-    background-color: rgba(148, 163, 184, 0.16);
-    color: rgb(206, 216, 232);
+    background-color: var(--uk-color-level-badge-bg);
+    color: var(--uk-color-text-level);
     -unity-text-align: middle-center;
     white-space: nowrap;
 }
 
 .unitykits-log-viewer__category {
-    font-size: 16px;
+    font-size: var(--uk-font-size-meta);
     -unity-font-style: bold;
-    color: rgb(156, 182, 224);
+    color: var(--uk-color-text-category);
     width: 148px;
     flex-shrink: 0;
     margin-right: 12px;
@@ -254,8 +327,8 @@
 }
 
 .unitykits-log-viewer__message {
-    font-size: 17px;
-    color: rgb(236, 240, 247);
+    font-size: var(--uk-font-size-body);
+    color: var(--uk-color-text-primary);
     flex-grow: 1;
     flex-shrink: 1;
     min-width: 0;
@@ -264,9 +337,9 @@
 }
 
 .unitykits-log-viewer__exception {
-    font-size: 15px;
-    color: rgb(255, 186, 182);
-    background-color: rgba(140, 28, 34, 0.34);
+    font-size: var(--uk-font-size-badge);
+    color: var(--uk-color-exception-text);
+    background-color: var(--uk-color-exception-bg);
     border-radius: 5px;
     padding: 6px 10px;
     margin-top: 6px;
@@ -282,89 +355,89 @@
 /* ---- Severity Variants ---- */
 
 .unitykits-log-viewer__row--trace {
-    background-color: rgba(28, 33, 44, 0.65);
-    border-left-color: rgb(92, 102, 120);
+    background-color: var(--uk-color-trace-bg);
+    border-left-color: var(--uk-color-trace-border);
 }
 
 .unitykits-log-viewer__row--trace .unitykits-log-viewer__level {
-    background-color: rgba(120, 132, 152, 0.18);
-    color: rgb(154, 166, 184);
+    background-color: var(--uk-color-trace-badge-bg);
+    color: var(--uk-color-trace-badge-text);
 }
 
 .unitykits-log-viewer__row--trace .unitykits-log-viewer__message {
-    color: rgb(168, 178, 194);
+    color: var(--uk-color-trace-message);
 }
 
 .unitykits-log-viewer__row--debug {
-    background-color: rgba(30, 36, 48, 0.8);
-    border-left-color: rgb(104, 132, 174);
+    background-color: var(--uk-color-debug-bg);
+    border-left-color: var(--uk-color-debug-border);
 }
 
 .unitykits-log-viewer__row--debug .unitykits-log-viewer__level {
-    background-color: rgba(104, 146, 214, 0.2);
-    color: rgb(162, 194, 244);
+    background-color: var(--uk-color-debug-badge-bg);
+    color: var(--uk-color-debug-badge-text);
 }
 
 .unitykits-log-viewer__row--debug .unitykits-log-viewer__message {
-    color: rgb(206, 216, 232);
+    color: var(--uk-color-debug-message);
 }
 
 .unitykits-log-viewer__row--info {
-    border-left-color: rgb(52, 120, 246);
+    border-left-color: var(--uk-color-accent);
 }
 
 .unitykits-log-viewer__row--info .unitykits-log-viewer__level {
-    background-color: rgba(52, 120, 246, 0.22);
-    color: rgb(154, 198, 255);
+    background-color: var(--uk-color-info-badge-bg);
+    color: var(--uk-color-info-badge-text);
 }
 
 /* 警告（黄色系） */
 .unitykits-log-viewer__row--warning {
-    background-color: rgba(168, 122, 20, 0.22);
-    border-left-color: rgb(245, 192, 66);
+    background-color: var(--uk-color-warning-bg);
+    border-left-color: var(--uk-color-warning-border);
 }
 
 .unitykits-log-viewer__row--warning .unitykits-log-viewer__level {
-    background-color: rgba(245, 192, 66, 0.28);
-    color: rgb(255, 224, 122);
+    background-color: var(--uk-color-warning-badge-bg);
+    color: var(--uk-color-warning-badge-text);
 }
 
 .unitykits-log-viewer__row--warning .unitykits-log-viewer__category {
-    color: rgb(248, 212, 128);
+    color: var(--uk-color-warning-category);
 }
 
 .unitykits-log-viewer__row--warning .unitykits-log-viewer__message {
-    color: rgb(255, 242, 204);
+    color: var(--uk-color-warning-message);
 }
 
 /* エラー・例外含む（赤系） */
 .unitykits-log-viewer__row--error {
-    background-color: rgba(182, 44, 52, 0.26);
-    border-left-color: rgb(244, 88, 96);
+    background-color: var(--uk-color-error-bg);
+    border-left-color: var(--uk-color-error-border);
 }
 
 .unitykits-log-viewer__row--error .unitykits-log-viewer__level {
-    background-color: rgba(244, 88, 96, 0.3);
-    color: rgb(255, 176, 180);
+    background-color: var(--uk-color-error-badge-bg);
+    color: var(--uk-color-error-badge-text);
 }
 
 .unitykits-log-viewer__row--error .unitykits-log-viewer__category {
-    color: rgb(255, 168, 174);
+    color: var(--uk-color-error-category);
 }
 
 .unitykits-log-viewer__row--error .unitykits-log-viewer__message {
-    color: rgb(255, 224, 226);
+    color: var(--uk-color-error-message);
 }
 
 /* 致命的（赤系・強強調） */
 .unitykits-log-viewer__row--critical {
-    background-color: rgba(200, 36, 48, 0.36);
-    border-left-color: rgb(255, 72, 86);
+    background-color: var(--uk-color-critical-bg);
+    border-left-color: var(--uk-color-critical-border);
 }
 
 .unitykits-log-viewer__row--critical .unitykits-log-viewer__level {
-    background-color: rgb(216, 46, 58);
-    color: rgb(255, 255, 255);
+    background-color: var(--uk-color-critical-badge-bg);
+    color: var(--uk-color-critical-badge-text);
 }
 
 /* ---- Compact (縦画面向けレスポンシブ) ---- */
@@ -385,7 +458,7 @@
 }
 
 .unitykits-log-viewer--compact .unitykits-log-viewer__title {
-    font-size: 21px;
+    font-size: var(--uk-font-size-title-compact);
 }
 
 .unitykits-log-viewer--compact .unitykits-log-viewer__header-actions {
@@ -397,7 +470,7 @@
     margin-right: 8px;
     height: 36px;
     padding: 0 12px;
-    font-size: 16px;
+    font-size: var(--uk-font-size-meta);
 }
 
 .unitykits-log-viewer--compact .unitykits-log-viewer__list-card {

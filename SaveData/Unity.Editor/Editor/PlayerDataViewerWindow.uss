@@ -1,3 +1,9 @@
+:root {
+    --savedata-font-size-title: 13px;
+    --savedata-font-size-meta: 11px;
+    --savedata-font-size-badge: 10px;
+}
+
 /* Split divider: a 1px theme-colored line inside a 5px grab area, with the same
    horizontal-resize hover cursor as Unity's built-in pane splitters. */
 .savedata-viewer__split-divider {
@@ -36,7 +42,7 @@
 }
 
 .savedata-viewer__detail-header {
-    font-size: 13px;
+    font-size: var(--savedata-font-size-title);
     -unity-font-style: bold;
     flex-shrink: 1;
     min-width: 0;
@@ -60,14 +66,14 @@
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    font-size: 10px;
+    font-size: var(--savedata-font-size-badge);
     -unity-font-style: bold;
     margin-left: 6px;
     flex-shrink: 0;
 }
 
 .savedata-viewer__path {
-    font-size: 11px;
+    font-size: var(--savedata-font-size-meta);
     opacity: 0.6;
     margin-bottom: 4px;
     min-width: 0;
@@ -124,14 +130,14 @@
 }
 
 .savedata-viewer__empty-title {
-    font-size: 13px;
+    font-size: var(--savedata-font-size-title);
     -unity-font-style: bold;
     opacity: 0.7;
     margin-bottom: 4px;
 }
 
 .savedata-viewer__empty-hint {
-    font-size: 11px;
+    font-size: var(--savedata-font-size-meta);
     opacity: 0.55;
     -unity-text-align: middle-center;
     white-space: normal;

@@ -102,3 +102,10 @@ using var modeBinding = binder.BindRadioButtonGroup("ui.settings.mode", modeGrou
 ```csharp
 using var presentation = new VisualElementScreenPresentation(screenRoot, hideWithDisplayNone: true);
 ```
+
+## USS スタイル規約
+
+パッケージ同梱および利用側の USS では、リネーム事故と色・文字サイズの散乱を防ぐため以下を守る（`tools/check-uss.py` および `tools/lint.sh` で自動検査する）。
+
+- **タイプセレクタ禁止**: `Button { }` や `Label { }` のような型名セレクタを使わず、BEM クラス（`.unitykits-*`, `.uk-*`）または標準パーツクラス（`.unity-*`）を使う。
+- **色と文字サイズは CSS 変数のみ**: ルートクラス（または `:root`）にカスタムプロパティ（`--uk-color-*`, `--uk-font-size-*` 等）を定義し、各プロパティからは `var(--...)` のみで参照する。これにより、テーマなし自己完結性を保ったまま利用側からの変数上書きにも対応できる。
