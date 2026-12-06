@@ -17,11 +17,14 @@ namespace UnityKits.Graphics
 
         private static List<Resolution> BuildAvailableResolutions()
         {
-            var seen = new HashSet<(int Width, int Height)>();
-            var resolutions = new List<Resolution>();
+            var rawResolutions = Screen.resolutions;
+            var initialCapacity = rawResolutions.Length > 0 ? rawResolutions.Length : 1;
+            var seen = new HashSet<(int Width, int Height)>(initialCapacity);
+            var resolutions = new List<Resolution>(initialCapacity);
 
-            foreach (var resolution in Screen.resolutions)
+            for (var i = 0; i < rawResolutions.Length; i++)
             {
+                var resolution = rawResolutions[i];
                 if (seen.Add((resolution.width, resolution.height)))
                 {
                     resolutions.Add(resolution);
