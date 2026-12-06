@@ -18,7 +18,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 | UnityKits.LitMotionExtensions | LitMotion 向け拡張を担うパッケージ | [README](LitMotionExtensions/README.md) |
 | UnityKits.Logging | ログの出力側を担うパッケージ | [README](Logging/README.md) |
 | UnityKits.AssetLoading | アセット読み込みの基盤を担うパッケージ | [README](AssetLoading/README.md) |
-| UnityKits.Input | Unity Input System のアセット管理、マップ切替、ポーリング読み取り、イベント購読、リバインドを統合するパッケージ | [README](Input/README.md) |
+| UnityKits.Input | Unity Input System のアセット管理、マップ切替、ポーリング読み取り、イベント購読、リバインド、オンスクリーン操作を統合するパッケージ | [README](Input/README.md) |
 | UnityKits.Audio | 音源定義による再生とチャンネルの音量を担うパッケージ | [README](Audio/README.md) |
 | UnityKits.UI | UI Toolkit 向けリアクティブ拡張・入力遮断・フォーカス境界・画面 DI スコープを担うパッケージ | [README](UI/README.md) |
 | UnityKits.Foundation | 汎用プリミティブを提供する最下層パッケージ | [README](Foundation/README.md) |

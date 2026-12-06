@@ -12,6 +12,8 @@ Unity Input System のアセット管理、マップ切替、ポーリング読�
 
 - `UnityKits.Input` — コアアセンブリ。`InputService` を中心に読み取りハンドル、マップスタック、イベント購読、バインディング管理を提供する
 - `UnityKits.Input.R3` — `com.cysharp.r3` 導入時に `versionDefines` と `defineConstraints` で自動有効化される任意アダプタアセンブリ
+- `UnityKits.Input.OnScreenControls` — `com.unity.inputsystem` 導入時に有効になるオンスクリーンスティック等の画面上仮想操作コントロールと Input System 仮想デバイス連携を提供する独立アセンブリ（R3・VContainer 非依存）。名前空間は `UnityKits.Input.OnScreenControls`
+- `UnityKits.Input.OnScreenControls.R3` — `com.cysharp.r3` 導入時のみ有効になるオンスクリーン操作向け R3 拡張アダプタ。名前空間は `UnityKits.Input.OnScreenControls.R3`
 
 ## 入れ方
 
@@ -88,6 +90,57 @@ classDiagram
 ```
 
 `InputService` がアセットとマップ切替を所有し、読み取りは構造体ハンドルへ解決する。バインディングの永続化とリバインドは `InputBindings` が担う。
+
+## オンスクリーン操作（`UnityKits.Input.OnScreenControls`）
+
+UI Toolkit のカスタム `VisualElement`（`[UxmlElement]`）と Input System 仮想デバイス連携を一体で提供する独立アセンブリ（R3・VContainer 非依存、`com.unity.inputsystem` 導入時に自動有効化）。コアの `UnityKits.Input` は UI Toolkit に依存しない。名前空間は `UnityKits.Input.OnScreenControls`。
+
+### 主な型
+
+- `OnScreenStickElement` — タッチ・ポインタ操作から長さ `<= 1` の 2D ベクトル（上方向 `+Y`）を出力する `VisualElement`。同期プロパティ `Value`・`IsPressed`、素の C# イベント `ValueChanged`・`PressedChanged`、強制リセット `ResetStick()`、視覚要素 `BackgroundElement`・`HandleElement` を備える。先着 `pointerId` のポインタ捕捉と `PointerCancel` / `PointerCaptureOut` / 無効化 / パネル離脱時の自動リセットを行う
+- `OnScreenStickSettings` — `Mode`（既定 `Floating`）、`Axis`（既定 `Both`）、`MovementRange`（既定 `50f`）、`DeadZone`（既定 `0.1f`）、`RemapDeadZone`（既定 `true`）、`Sensitivity`（既定 `1f`）、`ResponseExponent`（既定 `1f`）、`ClampOriginToBounds`（既定 `true`）の設定とバリデーション（`Validate()`）
+- `OnScreenStickState` — `VisualElement` に依存しない純粋計算状態機械（`Begin` / `Move` / `End`）
+- `OnScreenStickMode` — `Fixed` / `Floating` / `Dynamic`
+- `OnScreenStickAxis` — `Both` / `Horizontal` / `Vertical`
+- `OnScreenStickInputBinding` / `OnScreenStickInputSystemExtensions` — `OnScreenStickElement` の出力ベクトルを `InputControlPath`（既定 `"<Gamepad>/leftStick"`）で指定した仮想 Input System デバイスの `InputControl<Vector2>` へ `InputSystem.QueueDeltaStateEvent` で送出する `IDisposable` バインディング。同一レイアウトの仮想デバイスは参照カウント付きで共有し、最後のバインディング破棄時に自動除去する
+
+### USS クラス
+
+既定スタイルシートは `OnScreenControls/OnScreenStick.uss` に同梱している。
+
+- `.uk-onscreen-stick` — タッチ受付ルート領域
+- `.uk-onscreen-stick__background` — スティック外周リング
+- `.uk-onscreen-stick__handle` — 動くつまみ
+- `.uk-onscreen-stick--pressed` — 押下中に付与される状態クラス
+- `.uk-onscreen-stick--hidden` — `ShowOnlyWhenPressed` が有効かつ非押下時に付与される状態クラス
+
+### 利用例
+
+```csharp
+var stick = new OnScreenStickElement
+{
+    Mode = OnScreenStickMode.Floating,
+    MovementRange = 60f,
+    DeadZone = 0.1f,
+};
+using var moveBinding = stick.BindToInputSystem(); // 既定: "<Gamepad>/leftStick"
+rootVisualElement.Add(stick);
+
+// ポーズやダイアログ表示時は明示的にリセットして入力張り付きを防ぐ
+stick.ResetStick();
+```
+
+### R3 アダプタ
+
+名前空間は `UnityKits.Input.OnScreenControls.R3`。`com.cysharp.r3` 導入時にコンパイルされる。
+
+- `OnScreenStickR3Extensions` — `ObserveValue(bool replayCurrent = true)` と `ObserveIsPressed(bool replayCurrent = true)` を提供する拡張メソッド群。購読中のみ `OnScreenStickElement` の C# イベントへ接続し、未購読時の常駐コストを 0 に抑える。Input System バインディングとも併用できる
+
+```csharp
+stick.ObserveValue()
+    .Subscribe(move => virtualPad.SetMove(move))
+    .AddTo(disposables);
+```
 
 ## 使い方
 
