@@ -1,7 +1,11 @@
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Profiling;
 using UnityKits.Pathfinding.Internal;
 
 namespace UnityKits.Pathfinding.Tests
@@ -78,6 +82,61 @@ namespace UnityKits.Pathfinding.Tests
             var longStatus = world.FindPathImmediate(new float3(1f, 0.75f, 4f), new float3(38f, 0.75f, 4f), in ground, waypoints);
             Assert.That(longStatus, Is.EqualTo(PathStatus.Complete));
             Assert.That(waypoints.Count, Is.GreaterThanOrEqualTo(2));
+        }
+
+        [Test]
+        public void HpaStar_RepeatedSolve_Benchmark()
+        {
+            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(5, 0, 5));
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(95, 0, 95), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(48, 1, 0), new int3(48, 4, 72), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            using var portalGraph = new HpaPortalGraph();
+            portalGraph.RebuildAll(volume);
+
+            var ro = volume.AsReadOnly();
+            var start = ro.VoxelCenterToWorld(new int3(4, 1, 8));
+            var goal = ro.VoxelCenterToWorld(new int3(90, 1, 8));
+            var ground = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f);
+            var hpaWaypoints = new List<PathWaypoint>(64);
+
+            // Warmup
+            for (var i = 0; i < 5; i++)
+            {
+                HpaAStarSolver.SolveWithChannel(in ro, portalGraph, start, goal, in ground, 65536, hpaWaypoints, out _);
+            }
+
+            const int iterations = 20;
+            GC.Collect();
+            var monoBefore = Profiler.GetMonoUsedSizeLong();
+            var sw = Stopwatch.StartNew();
+            for (var i = 0; i < iterations; i++)
+            {
+                var st = HpaAStarSolver.SolveWithChannel(in ro, portalGraph, start, goal, in ground, 65536, hpaWaypoints, out _);
+                Assert.That(st, Is.EqualTo(PathStatus.Complete));
+            }
+            sw.Stop();
+            var monoAfter = Profiler.GetMonoUsedSizeLong();
+            var allocPerCall = (monoAfter - monoBefore) / (double)iterations;
+            Assert.That(allocPerCall, Is.LessThan(2048.0), $"SolveWithChannel managed alloc: {allocPerCall:F1} B/call");
+
+            var startVoxel = ro.WorldToVoxel(start);
+            var goalVoxel = ro.WorldToVoxel(goal);
+            var channel = new HashSet<int3>(32);
+            portalGraph.TryFindChannel(in ro, startVoxel, goalVoxel, in ground, channel);
+            const int chIters = 1000;
+            GC.Collect();
+            var chBefore = Profiler.GetMonoUsedSizeLong();
+            var chSw = Stopwatch.StartNew();
+            for (var i = 0; i < chIters; i++)
+            {
+                portalGraph.TryFindChannel(in ro, startVoxel, goalVoxel, in ground, channel);
+            }
+            chSw.Stop();
+            var chAfter = Profiler.GetMonoUsedSizeLong();
+            var chAllocPerCall = (chAfter - chBefore) / (double)chIters;
+            Assert.That(chAllocPerCall, Is.LessThan(1.0), $"TryFindChannel should not allocate: {chAllocPerCall:F2} B/call");
         }
     }
 }
