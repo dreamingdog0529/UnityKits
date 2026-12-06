@@ -1,0 +1,36 @@
+.uk-onscreen-stick {
+    position: relative;
+    align-items: center;
+    justify-content: center;
+}
+
+.uk-onscreen-stick__background {
+    width: 120px;
+    height: 120px;
+    border-radius: 60px;
+    background-color: rgba(255, 255, 255, 0.18);
+    border-width: 2px;
+    border-color: rgba(255, 255, 255, 0.45);
+    align-items: center;
+    justify-content: center;
+}
+
+.uk-onscreen-stick__handle {
+    width: 52px;
+    height: 52px;
+    border-radius: 26px;
+    background-color: rgba(255, 255, 255, 0.72);
+}
+
+.uk-onscreen-stick--pressed .uk-onscreen-stick__background {
+    background-color: rgba(255, 255, 255, 0.28);
+    border-color: rgba(255, 255, 255, 0.75);
+}
+
+.uk-onscreen-stick--pressed .uk-onscreen-stick__handle {
+    background-color: rgba(255, 255, 255, 0.92);
+}
+
+.uk-onscreen-stick--hidden .uk-onscreen-stick__background {
+    opacity: 0;
+}
