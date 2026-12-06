@@ -9,11 +9,25 @@ namespace UnityKits.Debug.UI
 {
     public sealed class DebugPanelModel : IDisposable
     {
-        private readonly IReadOnlyList<IDebugSection> _sections;
+        private readonly Func<IReadOnlyList<IDebugSection>> _sectionProvider;
         private readonly DebugControlRegistry? _controls;
         private readonly ILogger<DebugPanelModel> _logger;
         private readonly ReactiveProperty<DebugSnapshot> _snapshot;
         private bool _disposed;
+
+        public DebugPanelModel(DebugHub hub, ILogger<DebugPanelModel>? logger = null)
+            : this(hub is null ? throw new ArgumentNullException(nameof(hub)) : hub.Sections, hub.Controls, logger) { }
+
+        public DebugPanelModel(DebugSectionRegistry sections, DebugControlRegistry? controls = null, ILogger<DebugPanelModel>? logger = null)
+        {
+            if (sections is null)
+                throw new ArgumentNullException(nameof(sections));
+
+            _sectionProvider = () => sections.Sections;
+            _controls = controls;
+            _logger = logger ?? NullLogger<DebugPanelModel>.Instance;
+            _snapshot = new ReactiveProperty<DebugSnapshot>(DebugSnapshot.Capture(Array.Empty<IDebugSection>()));
+        }
 
         public DebugPanelModel(IEnumerable<IDebugSection> sections, DebugControlRegistry? controls = null, ILogger<DebugPanelModel>? logger = null)
         {
@@ -29,7 +43,7 @@ namespace UnityKits.Debug.UI
                 sectionList.Add(section);
             }
 
-            _sections = sectionList;
+            _sectionProvider = () => sectionList;
             _controls = controls;
             _logger = logger ?? NullLogger<DebugPanelModel>.Instance;
             _snapshot = new ReactiveProperty<DebugSnapshot>(DebugSnapshot.Capture(Array.Empty<IDebugSection>()));
@@ -41,7 +55,7 @@ namespace UnityKits.Debug.UI
         {
             ThrowIfDisposed();
 
-            var snapshot = DebugSnapshot.Capture(_sections, _controls);
+            var snapshot = DebugSnapshot.Capture(_sectionProvider(), _controls);
             for (var i = 0; i < snapshot.Sections.Count; i++)
             {
                 var section = snapshot.Sections[i];

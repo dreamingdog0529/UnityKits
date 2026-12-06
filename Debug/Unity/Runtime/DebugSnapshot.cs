@@ -94,7 +94,7 @@ namespace UnityKits.Debug
             return captured.AsReadOnly();
         }
 
-        private static DebugSectionSnapshot CaptureSection(IDebugSection section)
+        internal static DebugSectionSnapshot CaptureSection(IDebugSection section)
         {
             string name;
             try
