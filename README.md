@@ -8,6 +8,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 | パッケージ | 説明 | README |
 | --- | --- | --- |
 | UnityKits.Movement | キネマティック・キャラクターモーターを担うパッケージ | [README](Movement/README.md) |
+| UnityKits.Pathfinding | 地面・壁面・空中を共通ボリュームで探索する 3D 経路探索パッケージ | [README](Pathfinding/README.md) |
 | UnityKits.SignalRouter | UI操作のシミュレーションとリプレイを担うパッケージ | [README](SignalRouter/README.md) |
 | UnityKits.SaveData | プレイヤーのセーブデータを担うパッケージ | [README](SaveData/README.md) |
 | UnityKits.Navigation | シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ | [README](Navigation/README.md) |
