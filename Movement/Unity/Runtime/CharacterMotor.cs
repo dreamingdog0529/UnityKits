@@ -12,6 +12,8 @@ namespace UnityKits.Movement
         private const float OverlapShrink = 0.02f;
         private const int OverlapBufferSize = 8;
         private const int HitListInitialCapacity = 16;
+        private const float MinDynamicPushImpulse = 0.0001f;
+        private const float MinPlanarNormalSq = 0.0001f;
 
         [InspectorGroup("設定")]
         [SerializeField]
@@ -563,6 +565,113 @@ namespace UnityKits.Movement
         private void FixedUpdate()
         {
             Step(UnityEngine.Time.fixedDeltaTime);
+        }
+
+        private void OnCollisionEnter(Collision collision)
+        {
+            HandleDynamicBodyCollision(collision);
+        }
+
+        private void OnCollisionStay(Collision collision)
+        {
+            HandleDynamicBodyCollision(collision);
+        }
+
+        private void HandleDynamicBodyCollision(Collision collision)
+        {
+            if (!enabled || !_initialized || !_presenceAttached || collision == null)
+            {
+                return;
+            }
+
+            var otherBody = collision.rigidbody;
+            if (otherBody == null || otherBody.isKinematic || otherBody.gameObject == gameObject)
+            {
+                return;
+            }
+
+            var otherCollider = collision.collider;
+            if (otherCollider == null)
+            {
+                return;
+            }
+
+            if ((_settings.CollisionLayers.value & (1 << otherCollider.gameObject.layer)) == 0)
+            {
+                return;
+            }
+
+            if (IsIgnoringCollision(otherCollider.gameObject) || IsIgnoringCollision(otherBody.gameObject))
+            {
+                return;
+            }
+
+            var contactCount = collision.contactCount;
+            if (contactCount <= 0)
+            {
+                return;
+            }
+
+            var normalSum = Vector3.zero;
+            var lateralImpulseSum = Vector3.zero;
+            for (var i = 0; i < contactCount; i++)
+            {
+                var contact = collision.GetContact(i);
+                // 床や天井として接している面は横からの押し出し対象外にする
+                if (Mathf.Abs(contact.normal.y) > GroundNormalThreshold)
+                {
+                    continue;
+                }
+
+                var planarNormal = new Vector3(contact.normal.x, 0f, contact.normal.z);
+                if (planarNormal.sqrMagnitude < MinPlanarNormalSq)
+                {
+                    continue;
+                }
+
+                normalSum += planarNormal.normalized;
+                lateralImpulseSum += contact.impulse;
+            }
+
+            if (normalSum.sqrMagnitude < MinPlanarNormalSq)
+            {
+                return;
+            }
+
+            var pushDir = normalSum.normalized;
+            var normalImpulse = Mathf.Abs(Vector3.Dot(lateralImpulseSum, pushDir));
+            if (normalImpulse <= MinDynamicPushImpulse)
+            {
+                return;
+            }
+
+            var otherMass = otherBody.mass;
+            var totalMass = otherMass + _settings.Mass;
+            if (otherMass <= 0f || totalMass <= 0f)
+            {
+                return;
+            }
+
+            // PhysX はキネマティック剛体を無限質量として箱を止めるため、
+            // 衝突後の箱速度と反発力積から衝突前の接近速度を復元し、箱がキャラ側へ押し込んでいた場合のみ反映する
+            var bodySpeedAlongPush = Vector3.Dot(otherBody.linearVelocity, pushDir);
+            var preCollisionSpeedAlongPush = bodySpeedAlongPush + normalImpulse / otherMass;
+            if (preCollisionSpeedAlongPush <= 0f)
+            {
+                return;
+            }
+
+            var effectiveImpulse = Mathf.Min(normalImpulse, otherMass * preCollisionSpeedAlongPush);
+            var deltaSpeed = effectiveImpulse / totalMass;
+            if (deltaSpeed <= 0f)
+            {
+                return;
+            }
+
+            _forces.AddForce(pushDir * deltaSpeed, ForceMode.VelocityChange);
+
+            // PhysX が無限質量壁として箱から過大に奪った運動量を 2 体衝突相当まで戻し、押し続けを成立させる
+            otherBody.AddForce(pushDir * (otherMass * deltaSpeed), ForceMode.Impulse);
         }
 
         internal void Step(float dt)
