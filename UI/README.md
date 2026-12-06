@@ -19,8 +19,8 @@ UPM で導入する。
 ### アセンブリ構成
 
 - `UnityKits.UI` — コアの R3 拡張・入力遮断・フォーカス境界・画面 DI スコープを提供するランタイムアセンブリ。名前空間は `UnityKits.UI`
-- `UnityKits.UI.R3` — `com.cysharp.r3` 導入時のみ有効になるオンスクリーンスティック向け R3 拡張アダプタ。名前空間は `UnityKits.UI.R3`
-- `UnityKits.UI.InputSystem` — `com.unity.inputsystem` 導入時のみ有効になるオンスクリーンスティック向け Input System 仮想デバイスアダプタ。名前空間は `UnityKits.UI.InputSystem`
+- `UnityKits.UI.OnScreenControls` — `com.unity.inputsystem` 導入時に有効になるオンスクリーンスティック等の画面上仮想操作コントロールと Input System 仮想デバイス連携を提供するランタイムアセンブリ（R3・VContainer 非依存）。名前空間は `UnityKits.UI.OnScreenControls`
+- `UnityKits.UI.OnScreenControls.R3` — `com.cysharp.r3` 導入時のみ有効になるオンスクリーン操作向け R3 拡張アダプタ。名前空間は `UnityKits.UI.OnScreenControls.R3`
 - `UnityKits.UI.SignalRouter` — `com.dreamingdog0529.signalrouter` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.UI.SignalRouter`
 - `UnityKits.UI.Navigation` — `com.dreamingdog0529.navigation` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.UI.Navigation`
 
@@ -79,9 +79,9 @@ public sealed class SettingsScreenScope : UiDocumentScope
 
 `UiDocumentScope` は `UIDocument` と `VisualElement` (`rootVisualElement`) を登録し、`UIDocument.OnEnable()` 前に `Awake()` が走った場合も `Start()` へ遅延ビルドして非 null の `rootVisualElement` を注入する。
 
-## オンスクリーンスティック（UI Toolkit）
+## オンスクリーン操作（`UnityKits.UI.OnScreenControls`）
 
-UI Toolkit のカスタム `VisualElement`（`[UxmlElement]`）として、R3・Input System 非依存のオンスクリーンスティックを提供する。
+UI Toolkit のカスタム `VisualElement`（`[UxmlElement]`）と Input System 仮想デバイス連携を一体で提供するアセンブリ（R3・VContainer 非依存、`com.unity.inputsystem` 導入時に自動有効化）。名前空間は `UnityKits.UI.OnScreenControls`。
 
 ### 主な型
 
@@ -90,10 +90,11 @@ UI Toolkit のカスタム `VisualElement`（`[UxmlElement]`）として、R3・
 - `OnScreenStickState` — `VisualElement` に依存しない純粋計算状態機械（`Begin` / `Move` / `End`）
 - `OnScreenStickMode` — `Fixed` / `Floating` / `Dynamic`
 - `OnScreenStickAxis` — `Both` / `Horizontal` / `Vertical`
+- `OnScreenStickInputBinding` / `OnScreenStickInputSystemExtensions` — `OnScreenStickElement` の出力ベクトルを `InputControlPath`（既定 `"<Gamepad>/leftStick"`）で指定した仮想 Input System デバイスの `InputControl<Vector2>` へ `InputSystem.QueueDeltaStateEvent` で送出する `IDisposable` バインディング。同一レイアウトの仮想デバイスは参照カウント付きで共有し、最後のバインディング破棄時に自動除去する
 
 ### USS クラス
 
-既定スタイルシートは `Runtime/OnScreenStick/OnScreenStick.uss` に同梱している。
+既定スタイルシートは `OnScreenControls/OnScreenStick.uss` に同梱している。
 
 - `.uk-onscreen-stick` — タッチ受付ルート領域
 - `.uk-onscreen-stick__background` — スティック外周リング
@@ -110,7 +111,7 @@ var stick = new OnScreenStickElement
     MovementRange = 60f,
     DeadZone = 0.1f,
 };
-stick.ValueChanged += move => virtualPad.SetMove(move);
+using var moveBinding = stick.BindToInputSystem(); // 既定: "<Gamepad>/leftStick"
 rootVisualElement.Add(stick);
 
 // ポーズやダイアログ表示時は明示的にリセットして入力張り付きを防ぐ
@@ -121,25 +122,14 @@ stick.ResetStick();
 
 ### R3 アダプタ
 
-名前空間は `UnityKits.UI.R3`。`com.cysharp.r3` 導入時にコンパイルされる。
+名前空間は `UnityKits.UI.OnScreenControls.R3`。`com.cysharp.r3` 導入時にコンパイルされる。
 
-- `OnScreenStickR3Extensions` — `ObserveValue(bool replayCurrent = true)` と `ObserveIsPressed(bool replayCurrent = true)` を提供する拡張メソッド群。購読中のみ `OnScreenStickElement` の C# イベントへ接続し、未購読時の常駐コストを 0 に抑える
+- `OnScreenStickR3Extensions` — `ObserveValue(bool replayCurrent = true)` と `ObserveIsPressed(bool replayCurrent = true)` を提供する拡張メソッド群。購読中のみ `OnScreenStickElement` の C# イベントへ接続し、未購読時の常駐コストを 0 に抑える。Input System バインディングとも併用できる
 
 ```csharp
 stick.ObserveValue()
     .Subscribe(move => virtualPad.SetMove(move))
     .AddTo(disposables);
-```
-
-### Input System アダプタ
-
-名前空間は `UnityKits.UI.InputSystem`。`com.unity.inputsystem` 導入時にコンパイルされる。
-
-- `OnScreenStickInputBinding` / `OnScreenStickInputSystemExtensions` — `OnScreenStickElement` の出力ベクトルを `InputControlPath`（既定 `"<Gamepad>/leftStick"`）で指定した仮想 Input System デバイスの `InputControl<Vector2>` へ `InputSystem.QueueDeltaStateEvent` で送出する `IDisposable` バインディング。同一レイアウトの仮想デバイスは参照カウント付きで共有し、最後のバインディング破棄時に自動除去する。R3 アダプタ（`ObserveValue`）とも併用できる
-
-```csharp
-using var moveBinding = leftStick.BindToInputSystem(); // 既定: "<Gamepad>/leftStick"
-using var lookBinding = rightStick.BindToInputSystem("<Gamepad>/rightStick");
 ```
 
 ### SignalRouter アダプタ
