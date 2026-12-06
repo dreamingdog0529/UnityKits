@@ -17,40 +17,54 @@ namespace UnityKits.Logging.UI
         internal const string ClearButtonName = "Button_クリア";
         internal const string CloseButtonName = "Button_閉じる";
         internal const string ScrollViewName = "Scroll";
-        internal const string BodyLabelName = "Body";
+        internal const string BodyContainerName = "Body";
+
+        internal const string WarningRowClassName = "unitykits-log-viewer__row--warning";
+        internal const string ErrorRowClassName = "unitykits-log-viewer__row--error";
+        internal const string CriticalRowClassName = "unitykits-log-viewer__row--critical";
+        internal const string InfoRowClassName = "unitykits-log-viewer__row--info";
+        internal const string DebugRowClassName = "unitykits-log-viewer__row--debug";
+        internal const string TraceRowClassName = "unitykits-log-viewer__row--trace";
+
+        private const string ResourceRoot = "UnityKits/Logging/";
+        private const string StyleSheetPath = ResourceRoot + "LogViewer";
+        private const string PanelTemplatePath = ResourceRoot + "LogViewer";
+        private const string EntryRowTemplatePath = ResourceRoot + "LogViewerEntryRow";
+        private const string CompactClassName = "unitykits-log-viewer--compact";
+        private const string HiddenClassName = "unitykits-log-viewer__hidden";
+        private const float CompactWidthThreshold = 1200f;
 
         // LogLevel.None は共有の LogLevelFilter 経由でファイル出力を含む全ログを止めてしまうため循環対象に含めない
         private static readonly LogLevel[] _levelCycle = { LogLevel.Trace, LogLevel.Debug, LogLevel.Information, LogLevel.Warning, LogLevel.Error, LogLevel.Critical };
 
-        private static readonly Color _panelBackgroundColor = new(0.08f, 0.08f, 0.1f, 0.97f);
-        private static readonly Color _buttonBackgroundColor = new(0.22f, 0.22f, 0.26f, 1f);
-        private static readonly Color _viewportBackgroundColor = new(0f, 0f, 0f, 0.35f);
-
         private readonly LogViewerModel _model;
         private readonly StringBuilder _refreshBuilder = new();
+        private readonly VisualTreeAsset _entryRowTemplate;
         private readonly VisualElement _panel;
         private readonly Button _levelButton;
         private readonly Button _categoryButton;
         private readonly ScrollView _scrollView;
-        private readonly Label _bodyLabel;
+        private readonly VisualElement _bodyContainer;
         private DisposableBag _disposables;
         private bool _disposed;
 
-        private LogViewerVisualTree(LogViewerModel model, VisualElement panel, Button levelButton, Button categoryButton, ScrollView scrollView, Label bodyLabel)
+        private LogViewerVisualTree(LogViewerModel model, VisualTreeAsset entryRowTemplate, VisualElement panel, Button levelButton, Button categoryButton, ScrollView scrollView, VisualElement bodyContainer)
         {
             _model = model;
+            _entryRowTemplate = entryRowTemplate;
             _panel = panel;
             _levelButton = levelButton;
             _categoryButton = categoryButton;
             _scrollView = scrollView;
-            _bodyLabel = bodyLabel;
+            _bodyContainer = bodyContainer;
 
+            _panel.RegisterCallback<GeometryChangedEvent>(OnPanelGeometryChanged);
             _model.Changed.Subscribe(_ => Refresh()).AddTo(ref _disposables);
         }
 
         public bool IsVisible => _panel.style.display != DisplayStyle.None;
 
-        public string DisplayedText => _bodyLabel.text ?? string.Empty;
+        public string DisplayedText => _refreshBuilder.ToString();
 
         public VisualElement Panel => _panel;
 
@@ -63,77 +77,48 @@ namespace UnityKits.Logging.UI
             if (onClose is null)
                 throw new ArgumentNullException(nameof(onClose));
 
+            var defaultStyleSheet = LoadRequired<StyleSheet>(StyleSheetPath);
+            var panelTemplate = LoadRequired<VisualTreeAsset>(PanelTemplatePath);
+            var entryRowTemplate = LoadRequired<VisualTreeAsset>(EntryRowTemplatePath);
+
             container.style.flexGrow = 1f;
             container.style.width = Length.Percent(100f);
             container.style.height = Length.Percent(100f);
+            if (!container.styleSheets.Contains(defaultStyleSheet))
+                container.styleSheets.Insert(0, defaultStyleSheet);
             if (fontDefinition is { } font)
                 container.style.unityFontDefinition = font;
 
-            var panel = new VisualElement { name = PanelName };
-            panel.AddToClassList("unitykits-log-viewer");
-            panel.style.position = Position.Absolute;
-            panel.style.left = Length.Percent(2f);
-            panel.style.right = Length.Percent(2f);
-            panel.style.top = Length.Percent(3f);
-            panel.style.bottom = Length.Percent(3f);
-            panel.style.paddingLeft = 20f;
-            panel.style.paddingRight = 20f;
-            panel.style.paddingTop = 16f;
-            panel.style.paddingBottom = 16f;
-            panel.style.flexDirection = FlexDirection.Column;
-            panel.style.backgroundColor = _panelBackgroundColor;
-            container.Add(panel);
-
-            var header = new VisualElement { name = HeaderName };
-            header.AddToClassList("unitykits-log-viewer__header");
-            header.style.flexDirection = FlexDirection.Row;
-            header.style.alignItems = Align.Center;
-            header.style.marginBottom = 12f;
-            panel.Add(header);
-
-            var title = new Label("ログビューア") { name = "Title" };
-            title.AddToClassList("unitykits-log-viewer__title");
-            title.style.fontSize = 26f;
-            title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            title.style.color = Color.white;
-            title.style.unityTextAlign = TextAnchor.MiddleLeft;
-            title.style.marginRight = 12f;
-            header.Add(title);
+            var panel = CloneInto(panelTemplate, container);
+            var levelButton = panel.Q<Button>(LevelButtonName) ?? throw new InvalidOperationException($"Missing required Button '{LevelButtonName}' in LogViewer UXML.");
+            var categoryButton = panel.Q<Button>(CategoryButtonName) ?? throw new InvalidOperationException($"Missing required Button '{CategoryButtonName}' in LogViewer UXML.");
+            var clearButton = panel.Q<Button>(ClearButtonName) ?? throw new InvalidOperationException($"Missing required Button '{ClearButtonName}' in LogViewer UXML.");
+            var closeButton = panel.Q<Button>(CloseButtonName) ?? throw new InvalidOperationException($"Missing required Button '{CloseButtonName}' in LogViewer UXML.");
+            var scrollView = panel.Q<ScrollView>(ScrollViewName) ?? throw new InvalidOperationException($"Missing required ScrollView '{ScrollViewName}' in LogViewer UXML.");
+            var bodyContainer = panel.Q<VisualElement>(BodyContainerName) ?? throw new InvalidOperationException($"Missing required VisualElement '{BodyContainerName}' in LogViewer UXML.");
 
             LogViewerVisualTree? tree = null;
-            var levelButton = CreateHeaderButton(LevelButtonName, "レベル", () => tree?.CycleLevel());
-            var categoryButton = CreateHeaderButton(CategoryButtonName, "カテゴリ", () => tree?.CycleCategory());
-            var clearButton = CreateHeaderButton(ClearButtonName, "クリア", () => model.Clear());
-            var closeButton = CreateHeaderButton(CloseButtonName, "閉じる", onClose);
-            closeButton.style.marginRight = 0f;
+            levelButton.clicked += () => tree?.CycleLevel();
+            categoryButton.clicked += () => tree?.CycleCategory();
+            clearButton.clicked += () => model.Clear();
+            closeButton.clicked += onClose;
 
-            header.Add(levelButton);
-            header.Add(categoryButton);
-            header.Add(clearButton);
-            header.Add(closeButton);
-
-            var scrollView = new ScrollView(ScrollViewMode.Vertical) { name = ScrollViewName };
-            scrollView.AddToClassList("unitykits-log-viewer__scroll");
-            scrollView.style.flexGrow = 1f;
-            scrollView.style.flexShrink = 1f;
-            scrollView.style.backgroundColor = _viewportBackgroundColor;
-            scrollView.style.paddingLeft = 10f;
-            scrollView.style.paddingRight = 10f;
-            scrollView.style.paddingTop = 8f;
-            scrollView.style.paddingBottom = 8f;
-            panel.Add(scrollView);
-
-            var bodyLabel = new Label(string.Empty) { name = BodyLabelName };
-            bodyLabel.AddToClassList("unitykits-log-viewer__body");
-            bodyLabel.style.fontSize = 20f;
-            bodyLabel.style.color = Color.white;
-            bodyLabel.style.whiteSpace = WhiteSpace.Normal;
-            bodyLabel.style.unityTextAlign = TextAnchor.UpperLeft;
-            bodyLabel.pickingMode = PickingMode.Ignore;
-            scrollView.Add(bodyLabel);
-
-            tree = new LogViewerVisualTree(model, panel, levelButton, categoryButton, scrollView, bodyLabel);
+            tree = new LogViewerVisualTree(model, entryRowTemplate, panel, levelButton, categoryButton, scrollView, bodyContainer);
             return tree;
+        }
+
+        public static string FormatLevelTag(LogLevel level)
+        {
+            return level switch
+            {
+                LogLevel.Trace => "[TRCE]",
+                LogLevel.Debug => "[DBUG]",
+                LogLevel.Information => "[INFO]",
+                LogLevel.Warning => "[WARN]",
+                LogLevel.Error => "[FAIL]",
+                LogLevel.Critical => "[CRIT]",
+                _ => "[NONE]",
+            };
         }
 
         public void SetVisible(bool visible)
@@ -151,23 +136,30 @@ namespace UnityKits.Logging.UI
             if (_disposed || !IsVisible)
                 return;
 
-            _levelButton.text = string.Format(CultureInfo.InvariantCulture, "レベル: {0}", _model.MinimumLevel);
+            _levelButton.text = string.Format(CultureInfo.InvariantCulture, "レベル: {0}", FormatLevelTag(_model.MinimumLevel));
             var category = _model.CategoryFilter;
             _categoryButton.text = category.Length == 0 ? "カテゴリ: すべて" : string.Format(CultureInfo.InvariantCulture, "カテゴリ: {0}", ShortenCategory(category));
 
             var builder = _refreshBuilder;
             builder.Clear();
+            _bodyContainer.Clear();
+
             foreach (var entry in _model.GetVisibleEntries())
             {
-                builder.AppendFormat(CultureInfo.InvariantCulture, "[{0:HH:mm:ss}] [{1}] {2}: {3}\n", entry.Timestamp.ToLocalTime(), entry.Level, ShortenCategory(entry.Category), entry.Message);
+                var levelTag = FormatLevelTag(entry.Level);
+                var shortCategory = ShortenCategory(entry.Category);
+                var timestampText = string.Format(CultureInfo.InvariantCulture, "[{0:HH:mm:ss}]", entry.Timestamp.ToLocalTime());
+
+                builder.AppendFormat(CultureInfo.InvariantCulture, "{0} {1} {2}: {3}\n", timestampText, levelTag, shortCategory, entry.Message);
                 if (entry.Exception != null)
                 {
                     builder.Append(entry.Exception.ToString());
                     builder.Append('\n');
                 }
+
+                BuildEntryRow(entry, timestampText, levelTag, shortCategory);
             }
 
-            _bodyLabel.text = builder.ToString();
             ScrollToBottom();
         }
 
@@ -177,7 +169,77 @@ namespace UnityKits.Logging.UI
                 return;
 
             _disposed = true;
+            _panel.UnregisterCallback<GeometryChangedEvent>(OnPanelGeometryChanged);
             _disposables.Dispose();
+        }
+
+        private void BuildEntryRow(in LogEntry entry, string timestampText, string levelTag, string shortCategory)
+        {
+            var row = CloneInto(_entryRowTemplate, _bodyContainer);
+            ApplySeverityClasses(row, entry.Level, entry.Exception != null);
+
+            var timestampLabel = row.Q<Label>("Timestamp") ?? throw new InvalidOperationException("Missing required Label 'Timestamp' in LogViewerEntryRow UXML.");
+            var levelLabel = row.Q<Label>("Level") ?? throw new InvalidOperationException("Missing required Label 'Level' in LogViewerEntryRow UXML.");
+            var categoryLabel = row.Q<Label>("Category") ?? throw new InvalidOperationException("Missing required Label 'Category' in LogViewerEntryRow UXML.");
+            var messageLabel = row.Q<Label>("Message") ?? throw new InvalidOperationException("Missing required Label 'Message' in LogViewerEntryRow UXML.");
+            var exceptionLabel = row.Q<Label>("Exception") ?? throw new InvalidOperationException("Missing required Label 'Exception' in LogViewerEntryRow UXML.");
+
+            timestampLabel.text = timestampText;
+            levelLabel.text = levelTag;
+            categoryLabel.text = shortCategory;
+            messageLabel.text = entry.Message;
+
+            if (entry.Exception != null)
+            {
+                exceptionLabel.text = entry.Exception.ToString();
+                exceptionLabel.RemoveFromClassList(HiddenClassName);
+            }
+            else
+            {
+                exceptionLabel.text = string.Empty;
+                exceptionLabel.AddToClassList(HiddenClassName);
+            }
+        }
+
+        private static void ApplySeverityClasses(VisualElement row, LogLevel level, bool hasException)
+        {
+            if (level == LogLevel.Critical)
+            {
+                row.AddToClassList(ErrorRowClassName);
+                row.AddToClassList(CriticalRowClassName);
+                return;
+            }
+
+            if (level == LogLevel.Error || hasException)
+            {
+                row.AddToClassList(ErrorRowClassName);
+                return;
+            }
+
+            switch (level)
+            {
+                case LogLevel.Warning:
+                    row.AddToClassList(WarningRowClassName);
+                    break;
+                case LogLevel.Information:
+                    row.AddToClassList(InfoRowClassName);
+                    break;
+                case LogLevel.Debug:
+                    row.AddToClassList(DebugRowClassName);
+                    break;
+                case LogLevel.Trace:
+                    row.AddToClassList(TraceRowClassName);
+                    break;
+            }
+        }
+
+        private void OnPanelGeometryChanged(GeometryChangedEvent evt)
+        {
+            if (_disposed)
+                return;
+
+            var isCompact = evt.newRect.width < CompactWidthThreshold || evt.newRect.width < evt.newRect.height;
+            _panel.EnableInClassList(CompactClassName, isCompact);
         }
 
         private void CycleLevel()
@@ -216,22 +278,25 @@ namespace UnityKits.Logging.UI
             });
         }
 
-        private static Button CreateHeaderButton(string name, string text, Action onClick)
+        private static VisualElement CloneInto(VisualTreeAsset template, VisualElement parent)
         {
-            var button = new Button(onClick) { name = name, text = text };
-            button.AddToClassList("unitykits-log-viewer__button");
-            button.style.flexGrow = 1f;
-            button.style.height = 44f;
-            button.style.fontSize = 22f;
-            button.style.color = Color.white;
-            button.style.backgroundColor = _buttonBackgroundColor;
-            button.style.borderTopWidth = 0f;
-            button.style.borderBottomWidth = 0f;
-            button.style.borderLeftWidth = 0f;
-            button.style.borderRightWidth = 0f;
-            button.style.marginRight = 12f;
-            button.style.unityTextAlign = TextAnchor.MiddleCenter;
-            return button;
+            var container = template.Instantiate();
+            if (container.childCount == 0)
+                throw new InvalidOperationException($"UXML template '{template.name}' did not produce any root element.");
+
+            var root = container[0];
+            parent.Add(root);
+            return root;
+        }
+
+        private static T LoadRequired<T>(string resourcePath)
+            where T : UnityEngine.Object
+        {
+            var asset = Resources.Load<T>(resourcePath);
+            if (asset == null)
+                throw new InvalidOperationException($"Required Logging.UI asset could not be loaded from Resources: '{resourcePath}' ({typeof(T).Name}).");
+
+            return asset;
         }
 
         private static string ShortenCategory(string category)
