@@ -5,8 +5,7 @@ using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
-using UnityKits.SignalRouter.Predicates;
-using UnityKits.SignalRouter.Unity;
+using UnityKits.SignalRouter;
 using UnityKits.UI.SignalRouter;
 
 namespace UnityKits.UI.Tests
@@ -57,21 +56,25 @@ namespace UnityKits.UI.Tests
             button.clicked += () => clicked++;
 
             using var group = new UiGroup(container);
-            var catalog = new ControlCatalog();
+            using var router = new SignalHost(new SignalHostOptions { ImmediateExecution = true });
             var logger = new RecordingLogger<UiToolkitSignalBinder>();
-            using var binder = new UiToolkitSignalBinder(catalog, logger);
+            using var binder = new UiToolkitSignalBinder(router, logger);
             using var reg = binder.BindButton("ui.ok", button, "OK");
 
-            Assert.That(catalog.TryGet("ui.ok", out var control), Is.True);
-            Assert.That(control!.Describe().Interactable, Is.True);
-            Assert.That(control.TryInvoke(out var error), Is.True);
-            Assert.That(error, Is.Empty);
+            Assert.That(router.TryGetNode("ui.ok", out var node), Is.True);
+            Assert.That(node!.IsEnabled, Is.True);
+
+            var ok = router.InvokeAsync("ui.ok").GetAwaiter().GetResult();
+            Assert.That(ok.IsSuccess, Is.True);
             Assert.That(clicked, Is.EqualTo(1));
 
             group.IsInputBlocked = true;
-            Assert.That(control.Describe().Interactable, Is.False);
-            Assert.That(control.TryInvoke(out error), Is.False);
-            Assert.That(error, Does.Contain("not interactable"));
+            Assert.That(router.TryGetNode("ui.ok", out var blockedNode), Is.True);
+            Assert.That(blockedNode!.IsEnabled, Is.False);
+
+            var refused = router.InvokeAsync("ui.ok").GetAwaiter().GetResult();
+            Assert.That(refused.Status, Is.EqualTo(SignalStatus.Rejected));
+            Assert.That(refused.ErrorMessage, Does.Contain("not interactable"));
             Assert.That(logger.WarningCount, Is.EqualTo(1));
         }
 
@@ -88,20 +91,21 @@ namespace UnityKits.UI.Tests
             group.Add(b);
             group.Select(a);
 
-            var catalog = new ControlCatalog();
-            using var binder = new UiToolkitSignalBinder(catalog);
+            using var router = new SignalHost(new SignalHostOptions { ImmediateExecution = true });
+            using var binder = new UiToolkitSignalBinder(router);
             using var reg = binder.BindToggle("ui.toggle.a", a);
 
-            Assert.That(catalog.TryGet("ui.toggle.a", out var control), Is.True);
-            Assert.That(control!.TrySetValue(FieldValue.Of("invalid"), out var typeError), Is.False);
-            Assert.That(typeError, Does.Contain("boolean"));
+            var wrongType = router.SetValueAsync("ui.toggle.a", SignalValue.From("invalid")).GetAwaiter().GetResult();
+            Assert.That(wrongType.Status, Is.EqualTo(SignalStatus.Rejected));
+            Assert.That(wrongType.ErrorMessage, Does.Contain("boolean"));
 
-            Assert.That(control.TrySetValue(FieldValue.Of(false), out var groupError), Is.False);
-            Assert.That(groupError, Does.Contain("refused"));
+            var refused = router.SetValueAsync("ui.toggle.a", SignalValue.From(false)).GetAwaiter().GetResult();
+            Assert.That(refused.Status, Is.EqualTo(SignalStatus.Rejected));
+            Assert.That(refused.ErrorMessage, Does.Contain("refused"));
 
             group.AllowEmptySelection = true;
-            Assert.That(control.TrySetValue(FieldValue.Of(false), out var okError), Is.True);
-            Assert.That(okError, Is.Empty);
+            var ok = router.SetValueAsync("ui.toggle.a", SignalValue.From(false)).GetAwaiter().GetResult();
+            Assert.That(ok.IsSuccess, Is.True);
             Assert.That(a.value, Is.False);
         }
 
@@ -113,22 +117,20 @@ namespace UnityKits.UI.Tests
             _root!.Add(slider);
             _root.Add(sliderInt);
 
-            var catalog = new ControlCatalog();
-            using var binder = new UiToolkitSignalBinder(catalog);
+            using var router = new SignalHost(new SignalHostOptions { ImmediateExecution = true });
+            using var binder = new UiToolkitSignalBinder(router);
             using var sliderReg = binder.BindSlider("ui.volume", slider);
             using var intReg = binder.BindSliderInt("ui.level", sliderInt);
 
-            Assert.That(catalog.TryGet("ui.volume", out var sliderControl), Is.True);
-            Assert.That(sliderControl!.TrySetValue(FieldValue.Of(6.5), out _), Is.True);
+            Assert.That(router.SetValueAsync("ui.volume", SignalValue.From(6.5)).GetAwaiter().GetResult().IsSuccess, Is.True);
             Assert.That(slider.value, Is.EqualTo(6.5f).Within(0.001f));
-            Assert.That(sliderControl.TrySetValue(FieldValue.Of(99.0), out _), Is.False);
+            Assert.That(router.SetValueAsync("ui.volume", SignalValue.From(99.0)).GetAwaiter().GetResult().IsSuccess, Is.False);
 
-            Assert.That(catalog.TryGet("ui.level", out var intControl), Is.True);
-            Assert.That(intControl!.TrySetValue(FieldValue.Of(3.0), out _), Is.True);
+            Assert.That(router.SetValueAsync("ui.level", SignalValue.From(3.0)).GetAwaiter().GetResult().IsSuccess, Is.True);
             Assert.That(sliderInt.value, Is.EqualTo(3));
-            Assert.That(intControl.TrySetValue(FieldValue.Of(2.6), out _), Is.True);
+            Assert.That(router.SetValueAsync("ui.level", SignalValue.From(2.6)).GetAwaiter().GetResult().IsSuccess, Is.True);
             Assert.That(sliderInt.value, Is.EqualTo(3));
-            Assert.That(intControl.TrySetValue(FieldValue.Of(99.0), out _), Is.False);
+            Assert.That(router.SetValueAsync("ui.level", SignalValue.From(99.0)).GetAwaiter().GetResult().IsSuccess, Is.False);
         }
 
         [Test]
@@ -147,23 +149,20 @@ namespace UnityKits.UI.Tests
             toggleGroup.Add(toggleA);
             toggleGroup.Add(toggleB);
 
-            var catalog = new ControlCatalog();
-            using var binder = new UiToolkitSignalBinder(catalog);
+            using var router = new SignalHost(new SignalHostOptions { ImmediateExecution = true });
+            using var binder = new UiToolkitSignalBinder(router);
             using var r1 = binder.BindRadioButtonGroup("ui.mode", radio, new[] { "easy", "hard" });
             using var r2 = binder.BindDropdown("ui.lang", dropdown);
             using var r3 = binder.BindToggleGroup("ui.tab", toggleGroup, new Dictionary<string, Toggle> { ["a"] = toggleA, ["b"] = toggleB });
 
-            Assert.That(catalog.TryGet("ui.mode", out var modeControl), Is.True);
-            Assert.That(modeControl!.TrySetValue(FieldValue.Of("hard"), out _), Is.True);
+            Assert.That(router.SetValueAsync("ui.mode", SignalValue.From("hard")).GetAwaiter().GetResult().IsSuccess, Is.True);
             Assert.That(radio.value, Is.EqualTo(1));
-            Assert.That(modeControl.TrySetValue(FieldValue.Of("unknown"), out _), Is.False);
+            Assert.That(router.SetValueAsync("ui.mode", SignalValue.From("unknown")).GetAwaiter().GetResult().IsSuccess, Is.False);
 
-            Assert.That(catalog.TryGet("ui.lang", out var langControl), Is.True);
-            Assert.That(langControl!.TrySetValue(FieldValue.Of("en"), out _), Is.True);
+            Assert.That(router.SetValueAsync("ui.lang", SignalValue.From("en")).GetAwaiter().GetResult().IsSuccess, Is.True);
             Assert.That(dropdown.value, Is.EqualTo("en"));
 
-            Assert.That(catalog.TryGet("ui.tab", out var tabControl), Is.True);
-            Assert.That(tabControl!.TrySetValue(FieldValue.Of("b"), out _), Is.True);
+            Assert.That(router.SetValueAsync("ui.tab", SignalValue.From("b")).GetAwaiter().GetResult().IsSuccess, Is.True);
             Assert.That(toggleGroup.SelectedToggle.CurrentValue, Is.SameAs(toggleB));
         }
 
@@ -173,13 +172,13 @@ namespace UnityKits.UI.Tests
             var button = new Button();
             _root!.Add(button);
 
-            var catalog = new ControlCatalog();
-            var binder = new UiToolkitSignalBinder(catalog);
+            using var router = new SignalHost(new SignalHostOptions { ImmediateExecution = true });
+            var binder = new UiToolkitSignalBinder(router);
             binder.BindButton("ui.close", button);
-            Assert.That(catalog.TryGet("ui.close", out _), Is.True);
+            Assert.That(router.TryGetNode("ui.close", out _), Is.True);
 
             binder.Dispose();
-            Assert.That(catalog.TryGet("ui.close", out _), Is.False);
+            Assert.That(router.TryGetNode("ui.close", out _), Is.False);
             Assert.Throws<ObjectDisposedException>(() => binder.BindButton("ui.again", button));
         }
 

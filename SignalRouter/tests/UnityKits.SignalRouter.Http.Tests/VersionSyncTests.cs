@@ -3,7 +3,6 @@ using System.IO;
 using System.Reflection;
 using System.Text.Json;
 using NUnit.Framework;
-using UnityKits.SignalRouter.Sessions;
 
 namespace UnityKits.SignalRouter.Http.Tests
 {
@@ -19,12 +18,12 @@ namespace UnityKits.SignalRouter.Http.Tests
             var expectedVersion = File.ReadAllText(versionFile).Trim();
             Assert.That(expectedVersion, Is.Not.Empty);
 
-            var assemblies = new[] { typeof(SignalRouterKernel).Assembly, typeof(SessionReader).Assembly, typeof(SignalRouterHttpHost).Assembly, typeof(SignalRouterCli).Assembly };
+            var assemblies = new[] { typeof(SignalHost).Assembly, typeof(SignalHttpServer).Assembly, typeof(SignalRouterCli).Assembly };
 
             foreach (var assembly in assemblies)
             {
                 var infoVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? string.Empty;
-                var plusIndex = infoVersion.IndexOf('+');
+                var plusIndex = infoVersion.IndexOf('+', StringComparison.Ordinal);
                 var semVer = plusIndex >= 0 ? infoVersion.Substring(0, plusIndex) : infoVersion;
                 Assert.That(semVer, Is.EqualTo(expectedVersion), "Assembly " + assembly.GetName().Name + " version diverged from VERSION.");
             }
@@ -39,7 +38,7 @@ namespace UnityKits.SignalRouter.Http.Tests
         private static string FindRepoRoot()
         {
             var current = new DirectoryInfo(AppContext.BaseDirectory);
-            while (current != null)
+            while (current is not null)
             {
                 if (File.Exists(Path.Combine(current.FullName, "SignalRouter", "VERSION")))
                 {

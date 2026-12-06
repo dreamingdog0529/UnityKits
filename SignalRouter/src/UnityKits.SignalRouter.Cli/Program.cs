@@ -2,10 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Text;
+using System.Reflection;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
+using UnityKits.SignalRouter;
 using UnityKits.SignalRouter.Http;
 
 var cli = new SignalRouterCli(Console.Out, Console.Error);
@@ -13,15 +14,12 @@ return await cli.RunAsync(args);
 
 internal sealed class SignalRouterCli
 {
-    private const string InvokeCapability = "ui.invoke";
-    private const string SetValueCapability = "ui.set-value";
-    private const string CloseCapability = "ui.close";
-
     private readonly TextWriter _stdout;
     private readonly TextWriter _stderr;
     private string? _urlOption;
     private string? _tokenOption;
     private string? _connectionFileOption;
+    private bool _noWait;
 
     internal SignalRouterCli(TextWriter stdout, TextWriter stderr)
     {
@@ -29,29 +27,48 @@ internal sealed class SignalRouterCli
         _stderr = stderr;
     }
 
-    public async Task<int> RunAsync(string[] args)
+    public async Task<int> RunAsync(string[] args, CancellationToken cancellationToken = default)
     {
         var position = 0;
-        while (position < args.Length && args[position].StartsWith("--", StringComparison.Ordinal))
+        while (position < args.Length && args[position].StartsWith('-'))
         {
             var option = args[position++];
-            if (position >= args.Length)
-            {
-                return Usage("Missing value for option " + option + ".");
-            }
-
-            var value = args[position++];
             switch (option)
             {
+                case "-h":
+                case "--help":
+                    WriteHelp(_stdout);
+                    return 0;
+                case "--version":
+                    _stdout.WriteLine(GetVersion());
+                    return 0;
+                case "--no-wait":
+                    _noWait = true;
+                    break;
                 case "--url":
-                    _urlOption = value;
+                    if (position >= args.Length)
+                    {
+                        return Usage("Missing value for option --url.");
+                    }
+
+                    _urlOption = args[position++];
                     break;
                 case "--token":
-                    _tokenOption = value;
+                    if (position >= args.Length)
+                    {
+                        return Usage("Missing value for option --token.");
+                    }
+
+                    _tokenOption = args[position++];
                     break;
                 case "--connection":
                 case "--connection-file":
-                    _connectionFileOption = value;
+                    if (position >= args.Length)
+                    {
+                        return Usage("Missing value for option " + option + ".");
+                    }
+
+                    _connectionFileOption = args[position++];
                     break;
                 default:
                     return Usage("Unknown option: " + option);
@@ -64,17 +81,22 @@ internal sealed class SignalRouterCli
             return Usage("A command is required.");
         }
 
-        if (!IsValidCommandSyntax(rest, out var syntaxError))
+        if (string.Equals(rest[0], "help", StringComparison.Ordinal))
+        {
+            WriteHelp(_stdout);
+            return 0;
+        }
+
+        if (!TryParseCommand(rest, out var parsed, out var syntaxError))
         {
             return Usage(syntaxError);
         }
 
         try
         {
-            var connection = ResolveConnection();
-            using var client = new HttpClient { BaseAddress = new Uri(connection.Url) };
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", connection.Token);
-            return await DispatchAsync(client, rest);
+            var (url, token) = ResolveConnection();
+            using var client = new SignalHttpClient(new Uri(url), token);
+            return await ExecuteAsync(client, parsed!, cancellationToken).ConfigureAwait(false);
         }
         catch (CliException exception)
         {
@@ -84,29 +106,160 @@ internal sealed class SignalRouterCli
         {
             return Error("Could not reach the host: " + exception.Message);
         }
+        catch (UriFormatException exception)
+        {
+            return Error("Invalid host URL: " + exception.Message);
+        }
     }
 
-    private static bool IsValidCommandSyntax(string[] rest, out string error)
+    private async Task<int> ExecuteAsync(SignalHttpClient client, ParsedCommand command, CancellationToken cancellationToken)
     {
+        SignalHttpResponse response;
+        switch (command.Kind)
+        {
+            case CommandKind.Status:
+                response = await client.GetStatusAsync(cancellationToken).ConfigureAwait(false);
+                break;
+            case CommandKind.Nodes:
+                response = await client.GetNodesAsync(cancellationToken).ConfigureAwait(false);
+                break;
+            case CommandKind.Node:
+                response = await client.GetNodeAsync(command.NodeId!, cancellationToken).ConfigureAwait(false);
+                break;
+            case CommandKind.Snapshot:
+                response = await client.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
+                break;
+            case CommandKind.CommandStatus:
+                response = await client.GetCommandAsync(command.CommandId!, cancellationToken).ConfigureAwait(false);
+                break;
+            case CommandKind.SendCommand:
+                response = await client
+                    .SendCommandAsync(
+                        new SignalCommandRequestDto
+                        {
+                            NodeId = command.NodeId!,
+                            Action = command.Action!,
+                            Arguments = command.Arguments,
+                            WaitForCompletion = !_noWait,
+                        },
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                break;
+            case CommandKind.RecordStart:
+                response = await client.StartRecordingAsync(command.RecordingId, cancellationToken).ConfigureAwait(false);
+                break;
+            case CommandKind.RecordStop:
+                response = await client.StopRecordingAsync(cancellationToken).ConfigureAwait(false);
+                break;
+            case CommandKind.Recordings:
+                response = await client.GetRecordingsAsync(cancellationToken).ConfigureAwait(false);
+                break;
+            case CommandKind.Replay:
+                response = await client.ReplayAsync(command.RecordingId, cancellationToken).ConfigureAwait(false);
+                break;
+            default:
+                return Usage("Unsupported command.");
+        }
+
+        if (response.IsSuccessStatusCode)
+        {
+            _stdout.WriteLine(response.Body);
+            return 0;
+        }
+
+        _stderr.WriteLine(response.Body.Length > 0 ? response.Body : JsonSerializer.Serialize(new SignalErrorResponseDto { Code = "HttpError", Error = "HTTP " + (int)response.StatusCode }, SignalHttpJson.Options));
+        return 1;
+    }
+
+    private static bool TryParseCommand(string[] rest, out ParsedCommand? command, out string error)
+    {
+        command = null;
         error = string.Empty;
+
         switch (rest[0])
         {
-            case "nodes" when rest.Length == 1:
-            case "node" when rest.Length == 2:
-            case "request" when rest.Length == 2:
-            case "invoke" when rest.Length == 2:
-            case "close" when rest.Length == 2:
-            case "set" when rest.Length == 3:
-            case "record" when rest.Length == 2 && (rest[1] == "start" || rest[1] == "stop"):
+            case "status" when rest.Length == 1:
+                command = new ParsedCommand(CommandKind.Status);
                 return true;
-            case "record" when rest.Length == 4 && rest[1] == "start" && rest[2] == "--scope":
+            case "nodes" when rest.Length == 1:
+                command = new ParsedCommand(CommandKind.Nodes);
+                return true;
+            case "node" when rest.Length == 2:
+                command = new ParsedCommand(CommandKind.Node) { NodeId = rest[1] };
+                return true;
+            case "snapshot" when rest.Length == 1:
+                command = new ParsedCommand(CommandKind.Snapshot);
+                return true;
+            case "command" when rest.Length == 2:
+                command = new ParsedCommand(CommandKind.CommandStatus) { CommandId = rest[1] };
+                return true;
+            case "invoke" when rest.Length == 2:
+                command = new ParsedCommand(CommandKind.SendCommand) { NodeId = rest[1], Action = SignalActions.Invoke };
+                return true;
+            case "close" when rest.Length == 2:
+                command = new ParsedCommand(CommandKind.SendCommand) { NodeId = rest[1], Action = SignalActions.Close };
+                return true;
+            case "set" when rest.Length == 3:
+                command = new ParsedCommand(CommandKind.SendCommand)
+                {
+                    NodeId = rest[1],
+                    Action = SignalActions.SetValue,
+                    Arguments = new Dictionary<string, SignalValue>(StringComparer.Ordinal) { [SignalActions.ValueArgument] = SignalValue.Parse(rest[2]) },
+                };
+                return true;
+            case "send" when rest.Length >= 3:
+                Dictionary<string, SignalValue>? args = null;
+                for (var i = 3; i < rest.Length; i++)
+                {
+                    if (rest[i] == "--arg" && i + 1 < rest.Length)
+                    {
+                        var pair = rest[++i];
+                        var eq = pair.IndexOf('=', StringComparison.Ordinal);
+                        if (eq <= 0)
+                        {
+                            error = "Argument must be in key=value format: " + pair;
+                            return false;
+                        }
+
+                        var key = pair.Substring(0, eq);
+                        var rawValue = pair.Substring(eq + 1);
+                        args ??= new Dictionary<string, SignalValue>(StringComparer.Ordinal);
+                        args[key] = SignalValue.Parse(rawValue);
+                    }
+                    else
+                    {
+                        error = "Unknown send argument: " + rest[i];
+                        return false;
+                    }
+                }
+
+                command = new ParsedCommand(CommandKind.SendCommand)
+                {
+                    NodeId = rest[1],
+                    Action = rest[2],
+                    Arguments = args,
+                };
+                return true;
+            case "record" when rest.Length == 2 && rest[1] == "start":
+                command = new ParsedCommand(CommandKind.RecordStart);
+                return true;
+            case "record" when rest.Length == 4 && rest[1] == "start" && rest[2] == "--id":
+                command = new ParsedCommand(CommandKind.RecordStart) { RecordingId = rest[3] };
+                return true;
+            case "record" when rest.Length == 2 && rest[1] == "stop":
+                command = new ParsedCommand(CommandKind.RecordStop);
+                return true;
+            case "recordings" when rest.Length == 1:
+                command = new ParsedCommand(CommandKind.Recordings);
                 return true;
             case "replay":
+                string? recordingId = null;
                 for (var i = 1; i < rest.Length; i++)
                 {
-                    if (rest[i] == "--recording" && i + 1 < rest.Length)
+                    if (rest[i] == "--id" && i + 1 < rest.Length)
                     {
-                        i++;
+                        recordingId = rest[++i];
                     }
                     else
                     {
@@ -115,84 +268,12 @@ internal sealed class SignalRouterCli
                     }
                 }
 
+                command = new ParsedCommand(CommandKind.Replay) { RecordingId = recordingId };
                 return true;
             default:
                 error = "Unknown or malformed command: " + string.Join(" ", rest);
                 return false;
         }
-    }
-
-    private async Task<int> DispatchAsync(HttpClient client, string[] rest)
-    {
-        switch (rest[0])
-        {
-            case "nodes":
-                return await SendAsync(client, HttpMethod.Get, SignalRouterHttpRoutes.Nodes, null);
-            case "node":
-                return await SendAsync(client, HttpMethod.Get, SignalRouterHttpRoutes.NodeById(rest[1]), null);
-            case "request":
-                return await SendAsync(client, HttpMethod.Get, SignalRouterHttpRoutes.OperationById(rest[1]), null);
-            case "invoke":
-                return await SendJsonAsync(client, HttpMethod.Post, SignalRouterHttpRoutes.Invocations, new InvocationRequestDto { NodeId = rest[1], CapabilityId = InvokeCapability });
-            case "close":
-                return await SendJsonAsync(client, HttpMethod.Post, SignalRouterHttpRoutes.Invocations, new InvocationRequestDto { NodeId = rest[1], CapabilityId = CloseCapability });
-            case "set":
-                return await SendJsonAsync(
-                    client,
-                    HttpMethod.Post,
-                    SignalRouterHttpRoutes.Invocations,
-                    new InvocationRequestDto
-                    {
-                        NodeId = rest[1],
-                        CapabilityId = SetValueCapability,
-                        Arguments = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["value"] = ParseValueElement(rest[2]) },
-                    }
-                );
-            case "record" when rest[1] == "start":
-                var scope = rest.Length == 4 ? rest[3] : null;
-                return await SendJsonAsync(client, HttpMethod.Post, SignalRouterHttpRoutes.RecordingStart, new RecordingStartRequestDto { Scope = scope });
-            case "record" when rest[1] == "stop":
-                return await SendAsync(client, HttpMethod.Post, SignalRouterHttpRoutes.RecordingStop, "{}");
-            case "replay":
-                string? recording = null;
-                for (var i = 1; i < rest.Length; i++)
-                {
-                    if (rest[i] == "--recording" && i + 1 < rest.Length)
-                    {
-                        recording = rest[++i];
-                    }
-                }
-
-                return await SendJsonAsync(client, HttpMethod.Post, SignalRouterHttpRoutes.Replay, new ReplayRequestDto { Recording = recording });
-            default:
-                return Usage("Unknown or malformed command: " + string.Join(" ", rest));
-        }
-    }
-
-    private Task<int> SendJsonAsync<T>(HttpClient client, HttpMethod method, string path, T payload)
-    {
-        var json = JsonSerializer.Serialize(payload, SignalRouterWireJson.Options);
-        return SendAsync(client, method, path, json);
-    }
-
-    private async Task<int> SendAsync(HttpClient client, HttpMethod method, string path, string? json)
-    {
-        using var request = new HttpRequestMessage(method, path);
-        if (json != null)
-        {
-            request.Content = new StringContent(json, Encoding.UTF8, "application/json");
-        }
-
-        using var response = await client.SendAsync(request);
-        var body = await response.Content.ReadAsStringAsync();
-        if (response.IsSuccessStatusCode)
-        {
-            _stdout.WriteLine(body);
-            return 0;
-        }
-
-        _stderr.WriteLine(body.Length > 0 ? body : JsonSerializer.Serialize(new ErrorResponseDto { Code = "HttpError", Error = "HTTP " + (int)response.StatusCode }, SignalRouterWireJson.Options));
-        return 1;
     }
 
     private (string Url, string Token) ResolveConnection()
@@ -204,29 +285,29 @@ internal sealed class SignalRouterCli
             return (url, token);
         }
 
-        var path = _connectionFileOption ?? Environment.GetEnvironmentVariable("SIGNALROUTER_CONNECTION_FILE") ?? "./" + HttpHostOptions.DefaultConnectionFilePath;
+        var path = _connectionFileOption ?? Environment.GetEnvironmentVariable("SIGNALROUTER_CONNECTION_FILE") ?? "./" + SignalConnectionFile.DefaultFileName;
         if (!File.Exists(path))
         {
-            throw new CliException("No connection file at " + path + ". Start an HTTP host first, or pass --url and --token.");
+            throw new CliException("No connection file at " + path + ". Start a SignalHttpServer first, or pass --url and --token.");
         }
 
-        ConnectionFileData data;
+        SignalConnectionInfo info;
         try
         {
-            data = ConnectionFile.Read(path);
+            info = SignalConnectionFile.Read(path);
         }
         catch (Exception exception) when (exception is IOException || exception is JsonException || exception is InvalidDataException)
         {
             throw new CliException("Failed to read connection file at " + path + ": " + exception.Message);
         }
 
-        if (data.ProcessId > 0 && !ConnectionFile.IsProcessAlive(data.ProcessId))
+        if (info.ProcessId > 0 && !SignalConnectionFile.IsProcessAlive(info.ProcessId))
         {
-            throw new CliException("The connection file at " + path + " refers to a stopped process (PID " + data.ProcessId + ").");
+            throw new CliException("The connection file at " + path + " refers to a stopped process (PID " + info.ProcessId + ").");
         }
 
-        url ??= data.Url;
-        token ??= data.Token;
+        url ??= info.Url;
+        token ??= info.Token;
         if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(token))
         {
             throw new CliException("The connection file at " + path + " lacks a url or token.");
@@ -235,31 +316,78 @@ internal sealed class SignalRouterCli
         return (url, token);
     }
 
-    private static JsonElement ParseValueElement(string text)
+    private static string GetVersion()
     {
-        try
-        {
-            using var document = JsonDocument.Parse(text);
-            return document.RootElement.Clone();
-        }
-        catch (JsonException)
-        {
-            using var document = JsonDocument.Parse(JsonSerializer.Serialize(text));
-            return document.RootElement.Clone();
-        }
+        var infoVersion = typeof(SignalRouterCli).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
+        var plusIndex = infoVersion.IndexOf('+', StringComparison.Ordinal);
+        return plusIndex >= 0 ? infoVersion.Substring(0, plusIndex) : infoVersion;
+    }
+
+    private static void WriteHelp(TextWriter writer)
+    {
+        writer.WriteLine("Usage: signalrouter [options] <command>");
+        writer.WriteLine();
+        writer.WriteLine("Options:");
+        writer.WriteLine("  --url <url>                 Host endpoint URL (or SIGNALROUTER_URL)");
+        writer.WriteLine("  --token <token>             Bearer token (or SIGNALROUTER_TOKEN)");
+        writer.WriteLine("  --connection-file <path>    Connection file path (default: ./signalrouter.json)");
+        writer.WriteLine("  --no-wait                   Do not wait for command completion");
+        writer.WriteLine("  -h, --help                  Show this help");
+        writer.WriteLine("  --version                   Show CLI version");
+        writer.WriteLine();
+        writer.WriteLine("Commands:");
+        writer.WriteLine("  status                      Show host status");
+        writer.WriteLine("  nodes                       List registered nodes");
+        writer.WriteLine("  node <id>                   Show a single node");
+        writer.WriteLine("  snapshot                    Capture full state snapshot");
+        writer.WriteLine("  invoke <id>                 Invoke a node");
+        writer.WriteLine("  set <id> <value>            Set a node's value");
+        writer.WriteLine("  close <id>                  Close a node");
+        writer.WriteLine("  send <id> <action> [--arg k=v ...]  Send a custom action");
+        writer.WriteLine("  command <command-id>        Query command status");
+        writer.WriteLine("  record start [--id <id>]    Start recording commands");
+        writer.WriteLine("  record stop                 Stop recording and save");
+        writer.WriteLine("  recordings                  List saved recordings");
+        writer.WriteLine("  replay [--id <id>]          Replay a recording and compare state");
     }
 
     private int Usage(string message)
     {
-        _stderr.WriteLine(JsonSerializer.Serialize(new ErrorResponseDto { Code = "Usage", Error = message }, SignalRouterWireJson.Options));
-        _stderr.WriteLine("Usage: signalrouter [--url <url>] [--token <token>] [--connection-file <path>] <nodes | node <id> | invoke <id> | set <id> <value> | close <id> | request <id> | record start [--scope <scope>] | record stop | replay [--recording <id>]>");
+        _stderr.WriteLine(JsonSerializer.Serialize(new SignalErrorResponseDto { Code = "Usage", Error = message }, SignalHttpJson.Options));
+        WriteHelp(_stderr);
         return 2;
     }
 
     private int Error(string message)
     {
-        _stderr.WriteLine(JsonSerializer.Serialize(new ErrorResponseDto { Code = "Error", Error = message }, SignalRouterWireJson.Options));
+        _stderr.WriteLine(JsonSerializer.Serialize(new SignalErrorResponseDto { Code = "Error", Error = message }, SignalHttpJson.Options));
         return 1;
+    }
+
+    private enum CommandKind
+    {
+        Status,
+        Nodes,
+        Node,
+        Snapshot,
+        CommandStatus,
+        SendCommand,
+        RecordStart,
+        RecordStop,
+        Recordings,
+        Replay,
+    }
+
+    private sealed class ParsedCommand
+    {
+        internal ParsedCommand(CommandKind kind) => Kind = kind;
+
+        internal CommandKind Kind { get; }
+        internal string? NodeId { get; set; }
+        internal string? Action { get; set; }
+        internal string? CommandId { get; set; }
+        internal string? RecordingId { get; set; }
+        internal Dictionary<string, SignalValue>? Arguments { get; set; }
     }
 
     private sealed class CliException : Exception

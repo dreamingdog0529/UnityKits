@@ -4,13 +4,13 @@
     <AssemblyName>UnityKits.SignalRouter.Http</AssemblyName>
     <PackageId>UnityKits.SignalRouter.Http</PackageId>
     <RootNamespace>UnityKits.SignalRouter.Http</RootNamespace>
+    <Description>Local loopback HTTP server, client, and connection file support for UnityKits.SignalRouter.</Description>
     <LangVersion>11.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../UnityKits.SignalRouter/UnityKits.SignalRouter.csproj" />
-    <ProjectReference Include="../UnityKits.SignalRouter.Sessions/UnityKits.SignalRouter.Sessions.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.Text.Json" />

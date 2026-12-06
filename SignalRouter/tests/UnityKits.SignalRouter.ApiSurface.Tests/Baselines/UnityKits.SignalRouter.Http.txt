@@ -1,129 +1,165 @@
-# API surface of UnityKits.SignalRouter.Http
+﻿# API surface of UnityKits.SignalRouter.Http
 
-sealed class UnityKits.SignalRouter.Http.CapabilityStateDto
-  property Available : System.Boolean { public get; public set; }
-  property Id : System.String { public get; public set; }
-  public ctor()
+sealed class UnityKits.SignalRouter.Http.SignalCommandRequestDto
+  property Action : System.String
+  property Arguments : System.Collections.Generic.Dictionary<System.String, UnityKits.SignalRouter.SignalValue>
+  property CorrelationId : System.String
+  property NodeId : System.String
+  property WaitForCompletion : System.Boolean
+  ctor()
 
-static class UnityKits.SignalRouter.Http.ConnectionFile
-  public const field CurrentProtocolVersion : System.Int32 = 1
-  public static method Delete(System.String path) : System.Void
-  public static method IsProcessAlive(System.Int32 processId) : System.Boolean
-  public static method Read(System.String path) : UnityKits.SignalRouter.Http.ConnectionFileData
-  public static method TryRead(System.String path, out UnityKits.SignalRouter.Http.ConnectionFileData? data) : System.Boolean
-  public static method Write(System.String path, UnityKits.SignalRouter.Http.ConnectionFileData data) : System.Void
+sealed class UnityKits.SignalRouter.Http.SignalCommandResponseDto
+  property Action : System.String
+  property CommandId : System.String
+  property ErrorCode : System.String
+  property ErrorMessage : System.String
+  property NodeId : System.String
+  property Status : System.String
+  ctor()
 
-sealed class UnityKits.SignalRouter.Http.ConnectionFileData
-  property Port : System.Int32 { public get; public set; }
-  property ProcessId : System.Int32 { public get; public set; }
-  property ProtocolVersion : System.Int32 { public get; public set; }
-  property StartedAtUtc : System.DateTimeOffset { public get; public set; }
-  property Token : System.String { public get; public set; }
-  property Url : System.String { public get; public set; }
-  public ctor()
+static class UnityKits.SignalRouter.Http.SignalConnectionFile
+  method Delete(System.String path) : System.Void
+  method IsProcessAlive(System.Int32 processId) : System.Boolean
+  method Read(System.String path) : UnityKits.SignalRouter.Http.SignalConnectionInfo
+  method TryRead(System.String path, UnityKits.SignalRouter.Http.SignalConnectionInfo& info) : System.Boolean
+  method Write(System.String path, UnityKits.SignalRouter.Http.SignalConnectionInfo info) : System.Void
 
-sealed class UnityKits.SignalRouter.Http.ErrorResponseDto
-  property Code : System.String { public get; public set; }
-  property Error : System.String { public get; public set; }
-  public ctor()
+sealed class UnityKits.SignalRouter.Http.SignalConnectionInfo
+  property Port : System.Int32
+  property ProcessId : System.Int32
+  property ProtocolVersion : System.Int32
+  property StartedAtUtc : System.DateTimeOffset
+  property Token : System.String
+  property Url : System.String
+  ctor()
 
-sealed class UnityKits.SignalRouter.Http.HttpHostOptions
-  property BindAddress : System.String { public get; public set; }
-  property ConnectionFilePath : System.String? { public get; public set; }
-  property MaxQueuedRequests : System.Int32 { public get; public set; }
-  property MaxRequestBodyBytes : System.Int32 { public get; public set; }
-  property MaxRequestsPerAdvance : System.Int32 { public get; public set; }
-  property ReplayEnvironmentFactory : UnityKits.SignalRouter.Sessions.Replay.IReplayEnvironmentFactory? { public get; public set; }
-  property RequestTimeout : System.TimeSpan { public get; public set; }
-  property SessionStore : UnityKits.SignalRouter.Sessions.ISessionStore? { public get; public set; }
-  public const field DefaultBindAddress : System.String = "http://127.0.0.1:0/"
-  public const field DefaultConnectionFilePath : System.String = "signalrouter.json"
-  public const field DefaultMaxQueuedRequests : System.Int32 = 64
-  public const field DefaultMaxRequestBodyBytes : System.Int32 = 1048576
-  public const field DefaultMaxRequestsPerAdvance : System.Int32 = 8
-  public const field DefaultRequestTimeoutSeconds : System.Int32 = 15
-  public ctor()
+sealed class UnityKits.SignalRouter.Http.SignalDiffEntryDto
+  property Actual : System.String
+  property Expected : System.String
+  property Kind : System.String
+  property Path : System.String
+  ctor()
 
-sealed class UnityKits.SignalRouter.Http.InvocationRequestDto
-  property Arguments : System.Collections.Generic.Dictionary<System.String, System.Text.Json.JsonElement>? { public get; public set; }
-  property CapabilityId : System.String { public get; public set; }
-  property CorrelationId : System.String? { public get; public set; }
-  property NodeId : System.String { public get; public set; }
-  property WaitForCompletion : System.Boolean { public get; public set; }
-  public ctor()
+sealed class UnityKits.SignalRouter.Http.SignalErrorResponseDto
+  property Code : System.String
+  property Error : System.String
+  ctor()
 
-sealed class UnityKits.SignalRouter.Http.NodeSummaryDto
-  property Attributes : System.Collections.Generic.Dictionary<System.String, System.Object?> { public get; public set; }
-  property Capabilities : System.Collections.Generic.List<UnityKits.SignalRouter.Http.CapabilityStateDto> { public get; public set; }
-  property Id : System.String { public get; public set; }
-  property Parent : System.String? { public get; public set; }
-  property Role : System.String { public get; public set; }
-  property VisibleChildCount : System.Int32 { public get; public set; }
-  public ctor()
+sealed class UnityKits.SignalRouter.Http.SignalHttpClient
+  ctor(System.Net.Http.HttpClient httpClient, System.String token, System.Boolean ownsHttpClient)
+  ctor(System.Uri baseAddress, System.String token)
+  method Dispose() : System.Void
+  method GetCommandAsync(System.String commandId, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.Http.SignalHttpResponse>
+  method GetNodeAsync(System.String nodeId, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.Http.SignalHttpResponse>
+  method GetNodesAsync(System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.Http.SignalHttpResponse>
+  method GetRecordingsAsync(System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.Http.SignalHttpResponse>
+  method GetSnapshotAsync(System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.Http.SignalHttpResponse>
+  method GetStatusAsync(System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.Http.SignalHttpResponse>
+  method ReplayAsync(System.String recordingId, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.Http.SignalHttpResponse>
+  method SendAsync(System.Net.Http.HttpMethod method, System.String path, System.String jsonBody, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.Http.SignalHttpResponse>
+  method SendCommandAsync(UnityKits.SignalRouter.Http.SignalCommandRequestDto request, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.Http.SignalHttpResponse>
+  method SendJsonAsync(System.Net.Http.HttpMethod method, System.String path, T payload, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.Http.SignalHttpResponse>
+  method StartRecordingAsync(System.String recordingId, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.Http.SignalHttpResponse>
+  method StopRecordingAsync(System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.Http.SignalHttpResponse>
 
-sealed class UnityKits.SignalRouter.Http.NodesResponseDto
-  property Nodes : System.Collections.Generic.List<UnityKits.SignalRouter.Http.NodeSummaryDto> { public get; public set; }
-  public ctor()
+static class UnityKits.SignalRouter.Http.SignalHttpJson
+  property Options : System.Text.Json.JsonSerializerOptions
 
-sealed class UnityKits.SignalRouter.Http.OperationResponseDto
-  property OperationId : System.String { public get; public set; }
-  property Outcome : System.String? { public get; public set; }
-  property Reason : System.String? { public get; public set; }
-  property SideEffectDispatched : System.Boolean { public get; public set; }
-  property SideEffectStarted : System.Boolean { public get; public set; }
-  property Status : System.String { public get; public set; }
-  public ctor()
+sealed class UnityKits.SignalRouter.Http.SignalHttpResponse
+  property Body : System.String
+  property IsSuccessStatusCode : System.Boolean
+  property StatusCode : System.Net.HttpStatusCode
+  ctor(System.Net.HttpStatusCode statusCode, System.String body)
 
-sealed class UnityKits.SignalRouter.Http.RecordingResponseDto
-  property IsRecording : System.Boolean { public get; public set; }
-  property Reason : System.String? { public get; public set; }
-  property RecordingId : System.String { public get; public set; }
-  public ctor()
+static class UnityKits.SignalRouter.Http.SignalHttpRoutes
+  method CommandById(System.String commandId) : System.String
+  method NodeById(System.String nodeId) : System.String
 
-sealed class UnityKits.SignalRouter.Http.RecordingStartRequestDto
-  property Scope : System.String? { public get; public set; }
-  public ctor()
+sealed class UnityKits.SignalRouter.Http.SignalHttpServer
+  property ConnectionFilePath : System.String
+  property Endpoint : System.Uri
+  property IsStarted : System.Boolean
+  property Token : System.String
+  ctor(UnityKits.SignalRouter.SignalHost host, UnityKits.SignalRouter.Http.SignalHttpServerOptions options)
+  method Dispose() : System.Void
+  method ProcessPendingRequests(System.Nullable<System.Int32> maxCount) : System.Int32
+  method Start() : System.Void
 
-sealed class UnityKits.SignalRouter.Http.ReplayRequestDto
-  property Recording : System.String? { public get; public set; }
-  public ctor()
+sealed class UnityKits.SignalRouter.Http.SignalHttpServerOptions
+  property BindAddress : System.String
+  property ConnectionFilePath : System.String
+  property MaxQueuedRequests : System.Int32
+  property MaxRequestBodyBytes : System.Int32
+  property MaxRequestsPerStep : System.Int32
+  property ReplayHostFactory : System.Func<UnityKits.SignalRouter.SignalHost>
+  property ReplayOptions : UnityKits.SignalRouter.SignalReplayOptions
+  property RequestTimeout : System.TimeSpan
+  ctor()
 
-sealed class UnityKits.SignalRouter.Http.ReplayResponseDto
-  property DetailCode : System.String? { public get; public set; }
-  property Diff : System.Collections.Generic.List<UnityKits.SignalRouter.Http.SemanticDiffEntryDto>? { public get; public set; }
-  property Recording : System.String { public get; public set; }
-  property RefusalCode : System.String? { public get; public set; }
-  property Status : System.String { public get; public set; }
-  public ctor()
+sealed class UnityKits.SignalRouter.Http.SignalNodeDto
+  property Actions : System.Collections.Generic.List<System.String>
+  property Attributes : System.Collections.Generic.Dictionary<System.String, UnityKits.SignalRouter.SignalValue>
+  property Id : System.String
+  property IsEnabled : System.Boolean
+  property Kind : System.String
+  property Label : System.String
+  property Options : System.Collections.Generic.List<System.String>
+  property ParentId : System.String
+  property Range : UnityKits.SignalRouter.Http.SignalRangeDto
+  property Value : UnityKits.SignalRouter.SignalValue
+  ctor()
 
-sealed class UnityKits.SignalRouter.Http.SemanticDiffEntryDto
-  property Actual : System.String { public get; public set; }
-  property Expected : System.String { public get; public set; }
-  property Kind : System.String { public get; public set; }
-  property Path : System.String { public get; public set; }
-  public ctor()
+sealed class UnityKits.SignalRouter.Http.SignalNodesResponseDto
+  property Nodes : System.Collections.Generic.List<UnityKits.SignalRouter.Http.SignalNodeDto>
+  ctor()
 
-sealed class UnityKits.SignalRouter.Http.SignalRouterHttpHost
-  implements System.IDisposable
-  property ConnectionFilePath : System.String? { public get; }
-  property Endpoint : System.Uri { public get; }
-  property Token : System.String { public get; }
-  public ctor(UnityKits.SignalRouter.SignalRouterKernel kernel, UnityKits.SignalRouter.Http.HttpHostOptions? options = null)
-  public method Dispose() : System.Void
-  public method ProcessPendingRequests(System.Int32? maxCount = null) : System.Int32
-  public method Start() : System.Void
+sealed class UnityKits.SignalRouter.Http.SignalRangeDto
+  property Max : System.Double
+  property Min : System.Double
+  property Step : System.Nullable<System.Double>
+  ctor()
 
-static class UnityKits.SignalRouter.Http.SignalRouterHttpRoutes
-  public const field Invocations : System.String = "/v1/invocations"
-  public const field Nodes : System.String = "/v1/nodes"
-  public const field Operations : System.String = "/v1/operations"
-  public const field RecordingStart : System.String = "/v1/recording/start"
-  public const field RecordingStop : System.String = "/v1/recording/stop"
-  public const field Replay : System.String = "/v1/replay"
-  public static method NodeById(System.String nodeId) : System.String
-  public static method OperationById(System.String operationId) : System.String
+sealed class UnityKits.SignalRouter.Http.SignalRecordingResponseDto
+  property IsRecording : System.Boolean
+  property RecordingId : System.String
+  property StepCount : System.Int32
+  ctor()
 
-static class UnityKits.SignalRouter.Http.SignalRouterWireJson
-  public static method FromJsonElement(System.Text.Json.JsonElement element) : UnityKits.SignalRouter.Predicates.FieldValue
-  public static method ToJsonObject(UnityKits.SignalRouter.Predicates.FieldValue value) : System.Object?
-  static property Options : System.Text.Json.JsonSerializerOptions { public get; }
+sealed class UnityKits.SignalRouter.Http.SignalRecordingStartRequestDto
+  property RecordingId : System.String
+  ctor()
+
+sealed class UnityKits.SignalRouter.Http.SignalRecordingsResponseDto
+  property Recordings : System.Collections.Generic.List<System.String>
+  ctor()
+
+sealed class UnityKits.SignalRouter.Http.SignalReplayRequestDto
+  property RecordingId : System.String
+  ctor()
+
+sealed class UnityKits.SignalRouter.Http.SignalReplayResponseDto
+  property CompletedSteps : System.Int32
+  property Differences : System.Collections.Generic.List<UnityKits.SignalRouter.Http.SignalDiffEntryDto>
+  property Error : System.String
+  property FailedStepSequence : System.Nullable<System.Int32>
+  property RecordingId : System.String
+  property Status : System.String
+  property TotalSteps : System.Int32
+  ctor()
+
+sealed class UnityKits.SignalRouter.Http.SignalSnapshotResponseDto
+  property CapturedAtUtc : System.DateTimeOffset
+  property Digest : System.String
+  property Nodes : System.Collections.Generic.List<UnityKits.SignalRouter.Http.SignalNodeDto>
+  property Revision : System.Int64
+  property States : System.Collections.Generic.Dictionary<System.String, System.Collections.Generic.Dictionary<System.String, UnityKits.SignalRouter.SignalValue>>
+  ctor()
+
+sealed class UnityKits.SignalRouter.Http.SignalStatusDto
+  property CurrentRecordingId : System.String
+  property IsRecording : System.Boolean
+  property LastRecordingId : System.String
+  property NodeCount : System.Int32
+  property ProtocolVersion : System.Int32
+  property Revision : System.Int64
+  ctor()
