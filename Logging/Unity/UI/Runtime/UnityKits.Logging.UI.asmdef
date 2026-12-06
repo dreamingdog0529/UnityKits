@@ -3,8 +3,6 @@
     "rootNamespace": "UnityKits.Logging.UI",
     "references": [
         "UnityKits.Logging",
-        "Unity.TextMeshPro",
-        "UnityEngine.UI",
         "R3.Unity"
     ],
     "includePlatforms": [],
