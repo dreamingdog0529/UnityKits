@@ -1,4 +1,6 @@
+using Unity.Mathematics;
 using UnityEngine;
+using UnityKits.Movement.Core;
 
 namespace UnityKits.Movement
 {
@@ -6,8 +8,9 @@ namespace UnityKits.Movement
     {
         public static Vector3 DeltaVelocityForPush(Vector3 pusherVelocity, float pusherMass, float targetMass)
         {
-            var planar = new Vector3(pusherVelocity.x, 0f, pusherVelocity.z);
-            return planar * (pusherMass / (pusherMass + targetMass));
+            float3 vel = pusherVelocity;
+            MotorMathBurst.DeltaVelocityForPush(in vel, pusherMass, targetMass, out var result);
+            return result;
         }
     }
 }

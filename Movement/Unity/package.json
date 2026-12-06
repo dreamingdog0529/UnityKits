@@ -15,5 +15,12 @@
     "kinematic",
     "physics"
   ],
-  "dependencies": {}
+  "dependencies": {
+    "com.unity.burst": "2.0.0",
+    "com.unity.charactercontroller": "1.4.5",
+    "com.unity.collections": "6.6.0",
+    "com.unity.entities": "6.6.0",
+    "com.unity.mathematics": "1.4.0",
+    "com.unity.physics": "6.6.0"
+  }
 }

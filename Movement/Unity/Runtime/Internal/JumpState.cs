@@ -1,79 +1,23 @@
+using UnityKits.Movement.Core;
+
 namespace UnityKits.Movement
 {
     internal sealed class JumpState
     {
-        private int _maxJumps;
-        private bool _coyoteArmed;
-        private bool _consumedSinceLeaving;
-        private bool _coyoteExpired;
-        private float _airborneTime;
+        private MotorJumpState _state;
 
-        public int Remaining { get; private set; }
+        public int Remaining => _state.Remaining;
 
-        public void Reset(int maxJumps)
-        {
-            _maxJumps = maxJumps;
-            Remaining = 0;
-            ClearCoyote();
-        }
+        public void Reset(int maxJumps) => _state.Reset(maxJumps);
 
-        public void SetMaxJumps(int maxJumps)
-        {
-            _maxJumps = maxJumps;
-        }
+        public void SetMaxJumps(int maxJumps) => _state.SetMaxJumps(maxJumps);
 
-        public void OnGrounded()
-        {
-            Remaining = _maxJumps;
-            ClearCoyote();
-        }
+        public void OnGrounded() => _state.OnGrounded();
 
-        public void OnLeftGround(bool byJumping)
-        {
-            ClearCoyote();
-            _coyoteArmed = !byJumping;
-        }
+        public void OnLeftGround(bool byJumping) => _state.OnLeftGround(byJumping);
 
-        public void TickAirborne(float deltaTime, float coyoteTime)
-        {
-            if (!_coyoteArmed || _coyoteExpired || _consumedSinceLeaving || coyoteTime <= 0f)
-            {
-                return;
-            }
+        public void TickAirborne(float deltaTime, float coyoteTime) => _state.TickAirborne(deltaTime, coyoteTime);
 
-            _airborneTime += deltaTime;
-            if (_airborneTime >= coyoteTime)
-            {
-                _coyoteExpired = true;
-                if (Remaining > 0)
-                {
-                    Remaining--;
-                }
-            }
-        }
-
-        public bool TryConsume()
-        {
-            if (Remaining <= 0)
-            {
-                return false;
-            }
-
-            Remaining--;
-            if (_coyoteArmed)
-            {
-                _consumedSinceLeaving = true;
-            }
-
-            return true;
-        }
-
-        private void ClearCoyote()
-        {
-            _coyoteArmed = false;
-            _consumedSinceLeaving = false;
-            _coyoteExpired = false;
-            _airborneTime = 0f;
-        }
+        public bool TryConsume() => _state.TryConsume();
     }
 }
