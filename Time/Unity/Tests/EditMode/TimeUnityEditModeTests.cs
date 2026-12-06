@@ -106,7 +106,10 @@ namespace UnityKits.Time.Unity.Tests.EditMode
         public void VContainerAdapter_RegistersTimeAndChannelsAsSingletons()
         {
             var builder = new ContainerBuilder();
-            builder.RegisterTime<EditModeTimeChannels>();
+            builder
+                .RegisterTime<EditModeTimeChannels>()
+                .WithMaxDeltaTime(0.05f)
+                .Configure(t => t.Channels.Gameplay.SetScale(0.5f));
 
             using var resolver = builder.Build();
             var time = resolver.Resolve<Time<EditModeTimeChannels>>();
@@ -114,6 +117,7 @@ namespace UnityKits.Time.Unity.Tests.EditMode
             var tickables = resolver.Resolve<IReadOnlyList<ITickable>>();
 
             Assert.That(channels, Is.SameAs(time.Channels));
+            Assert.That(channels.Gameplay.Scale, Is.EqualTo(0.5f).Within(Tolerance));
             Assert.That(tickables.Count, Is.GreaterThanOrEqualTo(1));
         }
 
@@ -125,6 +129,17 @@ namespace UnityKits.Time.Unity.Tests.EditMode
             var builder = new ContainerBuilder();
 
             Assert.Throws<ArgumentOutOfRangeException>(() => builder.RegisterTime<EditModeTimeChannels>(maxDeltaTime));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                builder.RegisterTime<EditModeTimeChannels>().WithMaxDeltaTime(maxDeltaTime)
+            );
+        }
+
+        [Test]
+        public void VContainerAdapter_NullConfigure_Throws()
+        {
+            var builder = new ContainerBuilder();
+
+            Assert.Throws<ArgumentNullException>(() => builder.RegisterTime<EditModeTimeChannels>().Configure(null!));
         }
 #endif
 

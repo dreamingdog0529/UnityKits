@@ -67,20 +67,36 @@ namespace UnityKits.Debug.Adapters.Tests
             }
 
             // 2. Mutate Time scale via HTTP and verify Tick honors new scale
-            var setScale = await client.PostAsync("/controls/time.Gameplay.scale/value", new StringContent("{\"value\":0.5}", Encoding.UTF8, "application/json"));
+            var setScale = await client.PostAsync(
+                "/controls/time.Gameplay.scale/value",
+                new StringContent("{\"value\":0.5}", Encoding.UTF8, "application/json")
+            );
             Assert.That(setScale.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(time.Channels.Gameplay.Scale, Is.EqualTo(0.5f).Within(0.001f));
 
             time.Tick(1.0f);
             Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(0.5f).Within(0.001f));
 
-            // 3. Pause all via HTTP
+            // 3. Pause all, step frame, and reset all via HTTP
             var pauseAll = await client.PostAsync("/controls/time.pauseAll/invoke", new StringContent(string.Empty));
             Assert.That(pauseAll.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(time.IsGloballyPaused, Is.True);
 
+            var elapsedBeforeStep = time.Channels.Gameplay.ElapsedTime;
+            var stepFrame = await client.PostAsync("/controls/time.stepFrame/invoke", new StringContent(string.Empty));
+            Assert.That(stepFrame.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(time.Channels.Gameplay.ElapsedTime, Is.GreaterThan(elapsedBeforeStep));
+
+            var resetAll = await client.PostAsync("/controls/time.resetAll/invoke", new StringContent(string.Empty));
+            Assert.That(resetAll.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(time.IsGloballyPaused, Is.False);
+            Assert.That(time.Channels.Gameplay.Scale, Is.EqualTo(1.0f).Within(0.001f));
+
             // 4. Toggle Lifecycle paused via HTTP
-            var setPaused = await client.PostAsync("/controls/lifecycle.paused/value", new StringContent("{\"value\":true}", Encoding.UTF8, "application/json"));
+            var setPaused = await client.PostAsync(
+                "/controls/lifecycle.paused/value",
+                new StringContent("{\"value\":true}", Encoding.UTF8, "application/json")
+            );
             Assert.That(setPaused.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(lifecycle.IsPaused, Is.True);
 
@@ -94,7 +110,10 @@ namespace UnityKits.Debug.Adapters.Tests
                 Assert.That(data.GetProperty("countInactive").GetInt32(), Is.EqualTo(2));
             }
 
-            var clearPool = await client.PostAsync("/controls/pooling.bullets.clear/invoke", new StringContent(string.Empty));
+            var clearPool = await client.PostAsync(
+                "/controls/pooling.bullets.clear/invoke",
+                new StringContent(string.Empty)
+            );
             Assert.That(clearPool.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(pool.CountInactive, Is.EqualTo(0));
             Assert.That(pool.CountActive, Is.EqualTo(1));
