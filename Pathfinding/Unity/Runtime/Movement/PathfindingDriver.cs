@@ -23,13 +23,32 @@ namespace UnityKits.Pathfinding.Movement
         [SerializeField]
         private float _waypointReachDistance = 0.45f;
 
+        [SerializeField]
+        private float _offPathDistance = 1.5f;
+
+        [SerializeField]
+        private bool _useAvoidance = true;
+
+        [SerializeField]
+        private byte _avoidancePriority = AvoidanceAgentDescriptor.DefaultPriority;
+
+        [SerializeField]
+        private float _avoidanceTimeHorizon = 1.5f;
+
+        [SerializeField]
+        private float _avoidanceNeighborDistance = 4.0f;
+
         private readonly List<PathWaypoint> _waypoints = new();
         private int _waypointIndex;
         private PathRequestHandle _activeHandle;
+        private AvoidanceAgentHandle _avoidanceHandle;
         private Vector3 _destination;
         private bool _isNavigating;
         private bool _hasDestination;
         private float3 _currentSurfaceNormal = new(0f, 1f, 0f);
+        private float3 _desiredSafeVelocity;
+        private AgentProfile _activeProfile;
+        private bool _hasCustomProfile;
 
         public PathfindingHost Host
         {
@@ -43,11 +62,58 @@ namespace UnityKits.Pathfinding.Movement
             set => _motor = value;
         }
 
+        public bool UseAvoidance
+        {
+            get => _useAvoidance;
+            set => _useAvoidance = value;
+        }
+
+        public byte AvoidancePriority
+        {
+            get => _avoidancePriority;
+            set => _avoidancePriority = (byte)Mathf.Clamp(value, 0, 99);
+        }
+
+        public float OffPathDistance
+        {
+            get => _offPathDistance;
+            set => _offPathDistance = Mathf.Max(0f, value);
+        }
+
         public bool IsNavigating => _isNavigating;
         public float3 CurrentSurfaceNormal => _currentSurfaceNormal;
+        public float3 DesiredSafeVelocity => _desiredSafeVelocity;
         public int RemainingWaypointCount => _isNavigating ? Mathf.Max(0, _waypoints.Count - _waypointIndex) : 0;
 
+        public float RemainingDistance
+        {
+            get
+            {
+                if (!_isNavigating || _motor == null || _waypointIndex >= _waypoints.Count)
+                {
+                    return 0f;
+                }
+
+                var pos = (float3)_motor.Position;
+                var total = math.length(new float2(_waypoints[_waypointIndex].Position.x - pos.x, _waypoints[_waypointIndex].Position.z - pos.z));
+                for (var i = _waypointIndex; i < _waypoints.Count - 1; i++)
+                {
+                    var a = _waypoints[i].Position;
+                    var b = _waypoints[i + 1].Position;
+                    total += math.length(new float2(b.x - a.x, b.z - a.z));
+                }
+
+                return total;
+            }
+        }
+
         public event Action<bool> NavigatingChanged;
+
+        public void SetProfile(in AgentProfile profile)
+        {
+            _activeProfile = profile;
+            _hasCustomProfile = true;
+        }
 
         public void SetDestination(Vector3 worldDestination)
         {
@@ -67,11 +133,13 @@ namespace UnityKits.Pathfinding.Movement
             _hasDestination = false;
             _waypoints.Clear();
             _waypointIndex = 0;
+            _desiredSafeVelocity = float3.zero;
             if (_motor != null)
             {
                 _motor.MoveWorld(Vector3.zero);
             }
 
+            SyncAvoidanceState(float3.zero);
             SetNavigating(false);
         }
 
@@ -80,6 +148,7 @@ namespace UnityKits.Pathfinding.Movement
             if (_host != null && _host.HasWorld)
             {
                 Subscribe(_host.World);
+                EnsureAvoidanceRegistered();
             }
         }
 
@@ -88,43 +157,143 @@ namespace UnityKits.Pathfinding.Movement
             if (_host != null && _host.HasWorld)
             {
                 Unsubscribe(_host.World);
+                UnregisterAvoidance();
             }
 
             Stop();
         }
 
-        private void Update()
+        private void FixedUpdate()
         {
-            if (!_isNavigating || _motor == null || _waypoints.Count == 0)
+            if (_motor == null)
             {
                 return;
             }
 
+            if (!_isNavigating || _waypoints.Count == 0)
+            {
+                _desiredSafeVelocity = float3.zero;
+                SyncAvoidanceState(float3.zero);
+                return;
+            }
+
             var currentPos = _motor.Position;
+            var maxSpeed = Mathf.Max(0.01f, _motor.Settings.Locomotion.MaxSpeed);
+
             while (_waypointIndex < _waypoints.Count)
             {
                 var wp = _waypoints[_waypointIndex];
                 var target = (Vector3)wp.Position;
                 var delta = target - currentPos;
                 var planar = new Vector3(delta.x, 0f, delta.z);
-                var reach = _waypointIndex == _waypoints.Count - 1 ? _stoppingDistance : _waypointReachDistance;
+                var dist = planar.magnitude;
+                var isLast = _waypointIndex == _waypoints.Count - 1;
+                var reach = isLast ? _stoppingDistance : _waypointReachDistance;
 
-                if (planar.magnitude <= reach)
+                if (dist <= reach)
                 {
                     _currentSurfaceNormal = wp.SurfaceNormal;
                     _waypointIndex++;
                     continue;
                 }
 
+                if (_offPathDistance > 0f && _waypointIndex > 0 && ComputeOffPathDistance(currentPos) > _offPathDistance)
+                {
+                    RequestPathToDestination();
+                    return;
+                }
+
                 _currentSurfaceNormal = wp.SurfaceNormal;
-                _motor.MoveWorld(planar.normalized);
+                var speed = maxSpeed;
+                if (isLast && dist < reach * 2f)
+                {
+                    speed = maxSpeed * Mathf.Clamp01(dist / Mathf.Max(0.05f, reach * 2f));
+                }
+
+                var prefVel = (float3)(planar / dist) * speed;
+                float3 safeVel;
+                if (_useAvoidance && _host != null && _host.HasWorld)
+                {
+                    EnsureAvoidanceRegistered();
+                    SyncAvoidanceState(prefVel);
+                    safeVel = _host.World.Avoidance.TryGetSafeVelocity(_avoidanceHandle, out var avoided) ? avoided : prefVel;
+                }
+                else
+                {
+                    safeVel = prefVel;
+                }
+
+                _desiredSafeVelocity = safeVel;
+                var inputDir = new Vector3(safeVel.x / maxSpeed, 0f, safeVel.z / maxSpeed);
+                _motor.MoveWorld(Vector3.ClampMagnitude(inputDir, 1f));
                 return;
             }
 
             _motor.MoveWorld(Vector3.zero);
+            _desiredSafeVelocity = float3.zero;
+            SyncAvoidanceState(float3.zero);
             _hasDestination = false;
             SetNavigating(false);
         }
+
+        private float ComputeOffPathDistance(Vector3 currentPos)
+        {
+            var from = (Vector3)_waypoints[_waypointIndex - 1].Position;
+            var to = (Vector3)_waypoints[_waypointIndex].Position;
+            var seg = new Vector3(to.x - from.x, 0f, to.z - from.z);
+            var segLenSq = seg.sqrMagnitude;
+            if (segLenSq <= 1e-4f)
+            {
+                return Vector2.Distance(new Vector2(currentPos.x, currentPos.z), new Vector2(to.x, to.z));
+            }
+
+            var toPos = new Vector3(currentPos.x - from.x, 0f, currentPos.z - from.z);
+            var t = Mathf.Clamp01(Vector3.Dot(toPos, seg) / segLenSq);
+            var closest = from + seg * t;
+            return Vector2.Distance(new Vector2(currentPos.x, currentPos.z), new Vector2(closest.x, closest.z));
+        }
+
+        private void EnsureAvoidanceRegistered()
+        {
+            if (!_useAvoidance || _avoidanceHandle.IsValid || _host == null || !_host.HasWorld)
+            {
+                return;
+            }
+
+            var profile = ResolveProfile();
+            var pos = _motor != null ? (float3)_motor.Position : (float3)transform.position;
+            var vel = _motor != null ? (float3)_motor.Velocity : float3.zero;
+            var radius = _motor != null ? Mathf.Max(0.1f, _motor.Settings.Radius) : profile.Radius;
+            var height = _motor != null ? Mathf.Max(0.2f, _motor.Settings.Height) : profile.Height;
+            var maxSpeed = _motor != null ? Mathf.Max(0.1f, _motor.Settings.Locomotion.MaxSpeed) : 5f;
+
+            var desc = new AvoidanceAgentDescriptor(pos, vel, float3.zero, radius, height, maxSpeed, _avoidanceTimeHorizon, _avoidanceNeighborDistance, 12, _avoidancePriority, AvoidanceAgentDescriptor.AllLayersMask, profile.AreaMask, profile.Mode, _currentSurfaceNormal);
+            _avoidanceHandle = _host.World.Avoidance.AddAgent(in desc);
+        }
+
+        private void SyncAvoidanceState(float3 preferredVelocity)
+        {
+            if (!_avoidanceHandle.IsValid || _host == null || !_host.HasWorld)
+            {
+                return;
+            }
+
+            var pos = _motor != null ? (float3)_motor.Position : (float3)transform.position;
+            var vel = _motor != null ? (float3)_motor.Velocity : float3.zero;
+            _host.World.Avoidance.SetAgentState(_avoidanceHandle, pos, vel, preferredVelocity, _currentSurfaceNormal);
+        }
+
+        private void UnregisterAvoidance()
+        {
+            if (_avoidanceHandle.IsValid && _host != null && _host.HasWorld)
+            {
+                _host.World.Avoidance.RemoveAgent(_avoidanceHandle);
+            }
+
+            _avoidanceHandle = AvoidanceAgentHandle.Invalid;
+        }
+
+        private AgentProfile ResolveProfile() => _hasCustomProfile ? _activeProfile : (_profileAsset != null ? _profileAsset.ToProfile() : AgentProfile.CreateGround());
 
         private void RequestPathToDestination()
         {
@@ -135,9 +304,10 @@ namespace UnityKits.Pathfinding.Movement
 
             var world = _host.World;
             Subscribe(world);
+            EnsureAvoidanceRegistered();
             CancelActiveRequest();
 
-            var profile = _profileAsset != null ? _profileAsset.ToProfile() : AgentProfile.CreateGround();
+            var profile = ResolveProfile();
             var start = _motor != null ? (float3)_motor.Position : (float3)transform.position;
             _activeHandle = world.RequestPath(start, _destination, in profile);
             SetNavigating(true);

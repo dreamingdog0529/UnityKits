@@ -13,6 +13,7 @@ namespace UnityKits.Pathfinding.Internal
         public LocomotionMode Mode;
         public byte FaceIndex;
         public byte Clearance;
+        public byte AreaId;
         public bool Active;
     }
 
@@ -21,6 +22,8 @@ namespace UnityKits.Pathfinding.Internal
         public int TargetPortalId;
         public float Cost;
         public bool IsInterChunk;
+        public uint TouchedAreaMask;
+        public float NonDefaultAreaRatio;
     }
 
     internal sealed class HpaPortalGraph : IDisposable
@@ -173,11 +176,13 @@ namespace UnityKits.Pathfinding.Internal
             }
 
             var reqClearance = TraversalRules.ComputeRequiredClearance(in profile, volume.VoxelSize);
+            var hScale = volume.VoxelSize * profile.MinAreaCostMultiplier;
             var goalPortalSet = new HashSet<int>();
             for (var i = 0; i < goalPortals.Count; i++)
             {
                 var pid = goalPortals[i];
-                if (_nodes[pid].Active && (profile.Mode != LocomotionMode.Air || _nodes[pid].Clearance >= reqClearance))
+                var gNode = _nodes[pid];
+                if (gNode.Active && profile.AllowsArea(gNode.AreaId) && (profile.Mode != LocomotionMode.Air || gNode.Clearance >= reqClearance))
                 {
                     goalPortalSet.Add(pid);
                 }
@@ -197,13 +202,13 @@ namespace UnityKits.Pathfinding.Internal
             {
                 var pid = startPortals[i];
                 var node = _nodes[pid];
-                if (!node.Active || (profile.Mode == LocomotionMode.Air && node.Clearance < reqClearance))
+                if (!node.Active || !profile.AllowsArea(node.AreaId) || (profile.Mode == LocomotionMode.Air && node.Clearance < reqClearance))
                 {
                     continue;
                 }
 
-                var g = math.length((float3)(node.VoxelCoord - startVoxel)) * volume.VoxelSize;
-                var h = math.length((float3)(goalVoxel - node.VoxelCoord)) * volume.VoxelSize;
+                var g = math.length((float3)(node.VoxelCoord - startVoxel)) * volume.VoxelSize * profile.GetAreaCostMultiplier(node.AreaId);
+                var h = math.length((float3)(goalVoxel - node.VoxelCoord)) * hScale;
                 gScore[pid] = g;
                 parent[pid] = -1;
                 open.Add((pid, g + h));
@@ -246,17 +251,23 @@ namespace UnityKits.Pathfinding.Internal
                     }
 
                     var nextNode = _nodes[nextId];
-                    if (!nextNode.Active || (profile.Mode == LocomotionMode.Air && nextNode.Clearance < reqClearance))
+                    if (!nextNode.Active || !profile.AllowsArea(nextNode.AreaId) || (profile.Mode == LocomotionMode.Air && nextNode.Clearance < reqClearance))
                     {
                         continue;
                     }
 
-                    var tentativeG = currG + edge.Cost;
+                    var edgeCost = EvaluateEdgeCost(in edge, in profile);
+                    if (float.IsInfinity(edgeCost))
+                    {
+                        continue;
+                    }
+
+                    var tentativeG = currG + edgeCost;
                     if (!gScore.TryGetValue(nextId, out var prevG) || tentativeG < prevG)
                     {
                         gScore[nextId] = tentativeG;
                         parent[nextId] = current;
-                        var h = math.length((float3)(goalVoxel - nextNode.VoxelCoord)) * volume.VoxelSize;
+                        var h = math.length((float3)(goalVoxel - nextNode.VoxelCoord)) * hScale;
                         open.Add((nextId, tentativeG + h));
                     }
                 }
@@ -374,11 +385,12 @@ namespace UnityKits.Pathfinding.Internal
                 }
 
                 var repVoxel = chunkOrigin + FaceUVToLocal(faceIndex, bestUv.x, bestUv.y);
-                AddPortal(chunkCoord, repVoxel, profile.Mode, faceIndex, maxClearance);
+                var repAreaId = ro.GetCell(repVoxel).AreaId;
+                AddPortal(chunkCoord, repVoxel, profile.Mode, faceIndex, maxClearance, repAreaId);
             }
         }
 
-        private void AddPortal(int3 chunkCoord, int3 voxelCoord, LocomotionMode mode, byte faceIndex, byte clearance)
+        private void AddPortal(int3 chunkCoord, int3 voxelCoord, LocomotionMode mode, byte faceIndex, byte clearance, byte areaId)
         {
             if (_voxelToPortal.ContainsKey((voxelCoord, mode)))
             {
@@ -395,6 +407,7 @@ namespace UnityKits.Pathfinding.Internal
                     Mode = mode,
                     FaceIndex = faceIndex,
                     Clearance = clearance,
+                    AreaId = areaId,
                     Active = true,
                 }
             );
@@ -514,19 +527,72 @@ namespace UnityKits.Pathfinding.Internal
                         }
 
                         var dist = math.max(1f, math.length((float3)(b.VoxelCoord - a.VoxelCoord))) * ro.VoxelSize;
-                        AddUndirectedEdge(a.Id, b.Id, dist, isInterChunk: false);
+                        SampleEdgeAreas(in ro, a.VoxelCoord, b.VoxelCoord, out var areaMask, out var nonDefaultRatio);
+                        AddUndirectedEdge(a.Id, b.Id, dist, isInterChunk: false, areaMask, nonDefaultRatio);
                     }
                 }
             }
         }
 
-        private void AddUndirectedEdge(int a, int b, float cost, bool isInterChunk)
+        private static void SampleEdgeAreas(in VoxelVolumeReadOnly ro, int3 fromVoxel, int3 toVoxel, out uint areaMask, out float nonDefaultRatio)
         {
-            AddDirectedEdge(a, b, cost, isInterChunk);
-            AddDirectedEdge(b, a, cost, isInterChunk);
+            areaMask = 0u;
+            var delta = toVoxel - fromVoxel;
+            var steps = math.max(1, math.max(math.abs(delta.x), math.max(math.abs(delta.y), math.abs(delta.z))));
+            var nonDefaultCount = 0;
+            var totalSamples = steps + 1;
+
+            for (var i = 0; i <= steps; i++)
+            {
+                var t = i / (float)steps;
+                var v = new int3((int)math.round(math.lerp(fromVoxel.x, toVoxel.x, t)), (int)math.round(math.lerp(fromVoxel.y, toVoxel.y, t)), (int)math.round(math.lerp(fromVoxel.z, toVoxel.z, t)));
+                var areaId = ro.GetCell(v).AreaId;
+                if (areaId < AreaCostTable.AreaCount)
+                {
+                    areaMask |= 1u << areaId;
+                }
+
+                if (areaId != 0)
+                {
+                    nonDefaultCount++;
+                }
+            }
+
+            nonDefaultRatio = nonDefaultCount / (float)totalSamples;
         }
 
-        private void AddDirectedEdge(int from, int to, float cost, bool isInterChunk)
+        private static float EvaluateEdgeCost(in PortalEdge edge, in AgentProfile profile)
+        {
+            var forbiddenMask = edge.TouchedAreaMask & ~profile.AreaMask;
+            if (forbiddenMask != 0u && edge.NonDefaultAreaRatio >= 0.95f)
+            {
+                return float.PositiveInfinity;
+            }
+
+            var effectiveCost = edge.Cost;
+            if (forbiddenMask != 0u)
+            {
+                effectiveCost *= 100f;
+            }
+
+            var allowedMask = edge.TouchedAreaMask & profile.AreaMask;
+            var nonDefaultMask = allowedMask & ~1u;
+            if (nonDefaultMask != 0u)
+            {
+                var maxMult = profile.AreaCosts.GetMaxMultiplierInMask(nonDefaultMask);
+                effectiveCost *= math.lerp(1f, maxMult, math.max(0.25f, edge.NonDefaultAreaRatio));
+            }
+
+            return effectiveCost;
+        }
+
+        private void AddUndirectedEdge(int a, int b, float cost, bool isInterChunk, uint touchedAreaMask = 1u, float nonDefaultAreaRatio = 0f)
+        {
+            AddDirectedEdge(a, b, cost, isInterChunk, touchedAreaMask, nonDefaultAreaRatio);
+            AddDirectedEdge(b, a, cost, isInterChunk, touchedAreaMask, nonDefaultAreaRatio);
+        }
+
+        private void AddDirectedEdge(int from, int to, float cost, bool isInterChunk, uint touchedAreaMask, float nonDefaultAreaRatio)
         {
             var edges = _adjacency[from];
             for (var i = 0; i < edges.Count; i++)
@@ -543,6 +609,8 @@ namespace UnityKits.Pathfinding.Internal
                     TargetPortalId = to,
                     Cost = cost,
                     IsInterChunk = isInterChunk,
+                    TouchedAreaMask = touchedAreaMask,
+                    NonDefaultAreaRatio = nonDefaultAreaRatio,
                 }
             );
         }

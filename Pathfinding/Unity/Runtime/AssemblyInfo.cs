@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("UnityKits.Pathfinding.Editor")]
 [assembly: InternalsVisibleTo("UnityKits.Pathfinding.Entities")]
 [assembly: InternalsVisibleTo("UnityKits.Pathfinding.Movement")]
+[assembly: InternalsVisibleTo("UnityKits.Pathfinding.Movement.Entities")]
 [assembly: InternalsVisibleTo("UnityKits.Pathfinding.R3")]
 [assembly: InternalsVisibleTo("UnityKits.Pathfinding.VContainer")]
 [assembly: InternalsVisibleTo("UnityKits.Pathfinding.Debug")]

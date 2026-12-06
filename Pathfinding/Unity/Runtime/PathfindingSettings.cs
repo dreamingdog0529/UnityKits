@@ -24,6 +24,11 @@ namespace UnityKits.Pathfinding
         [SerializeField]
         private bool _useHpaStar = true;
 
+        [SerializeField]
+        private AvoidanceSettings _avoidance = new();
+
+        public AvoidanceSettings Avoidance => _avoidance ??= new AvoidanceSettings();
+
         public int MaxDirtyChunksPerFrame
         {
             get => _maxDirtyChunksPerFrame;
@@ -67,6 +72,7 @@ namespace UnityKits.Pathfinding
             MaxNodeExpansions = _maxNodeExpansions;
             MaxWaypointsPerPath = _maxWaypointsPerPath;
             HpaChunkDistanceThreshold = _hpaChunkDistanceThreshold;
+            Avoidance.Validate();
         }
     }
 }

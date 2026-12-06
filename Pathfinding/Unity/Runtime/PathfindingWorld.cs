@@ -35,14 +35,24 @@ namespace UnityKits.Pathfinding
             public Bounds LastBounds;
         }
 
+        private struct AreaVolumeSlot
+        {
+            public uint Generation;
+            public bool InUse;
+            public AreaVolumeDescriptor Descriptor;
+            public Bounds LastBounds;
+        }
+
         private const int MaxTouchedChunksPerPath = 32;
         private const int InitialRequestSlotCapacity = 256;
         private const int InitialObstacleCapacity = 64;
+        private const int InitialAreaVolumeCapacity = 64;
 
         private readonly VoxelVolumeData _volume;
         private readonly PathfindingSettings _settings;
         private readonly PathfindingScratchPool _scratchPool;
         private readonly HpaPortalGraph _portalGraph;
+        private readonly LocalAvoidanceSimulation _avoidance;
         private bool _portalGraphBuilt;
 
         private ILogger<PathfindingWorld> _logger;
@@ -60,18 +70,27 @@ namespace UnityKits.Pathfinding
 
         private ObstacleSlot[] _obstacleSlots;
         private readonly Queue<int> _freeObstacleSlots;
+        private AreaVolumeSlot[] _areaVolumeSlots;
+        private readonly Queue<int> _freeAreaVolumeSlots;
+        private readonly List<int> _overlappingAreaScratch;
         private readonly Queue<int3> _dirtyChunkQueue;
-        private readonly HashSet<int3> _dirtyChunkSet;
+        private readonly Dictionary<int3, bool> _dirtyChunkRequiresDerived;
         private readonly List<int3> _dirtyScratchList;
+        private readonly List<int3> _dirtyDerivedList;
         private readonly List<int> _activeCompletedSlots;
 
         private uint _nextGeneration = 1u;
+        private int _areaOnlyRebuildCount;
+        private int _fullDerivedRebuildCount;
         private bool _disposed;
 
         internal VoxelVolumeData Volume => _volume;
         internal PathfindingSettings Settings => _settings;
+        internal int AreaOnlyRebuildCount => _areaOnlyRebuildCount;
+        internal int FullDerivedRebuildCount => _fullDerivedRebuildCount;
 
         public uint WorldVersion => _volume.WorldVersion;
+        public LocalAvoidanceSimulation Avoidance => _avoidance;
         public int PendingRequestCount => _pendingQueue.Count + (_hasActiveBatch ? _activeBatchQueries.Length : 0);
         public int ActiveChunkCount => _volume.TotalChunkCount;
         public int AllocatedDynamicChunkCount => _volume.AllocatedDynamicChunkCount;
@@ -95,6 +114,7 @@ namespace UnityKits.Pathfinding
 
             _scratchPool = new PathfindingScratchPool();
             _portalGraph = new HpaPortalGraph();
+            _avoidance = new LocalAvoidanceSimulation(_settings.Avoidance);
             _requestSlots = new RequestSlot[InitialRequestSlotCapacity];
             _resultWaypoints = new PathWaypoint[InitialRequestSlotCapacity * _settings.MaxWaypointsPerPath];
             _touchedChunks = new TouchedChunkRecord[InitialRequestSlotCapacity * MaxTouchedChunksPerPath];
@@ -116,9 +136,18 @@ namespace UnityKits.Pathfinding
                 _freeObstacleSlots.Enqueue(i);
             }
 
+            _areaVolumeSlots = new AreaVolumeSlot[InitialAreaVolumeCapacity];
+            _freeAreaVolumeSlots = new Queue<int>(InitialAreaVolumeCapacity);
+            for (var i = 0; i < InitialAreaVolumeCapacity; i++)
+            {
+                _freeAreaVolumeSlots.Enqueue(i);
+            }
+
+            _overlappingAreaScratch = new List<int>(16);
             _dirtyChunkQueue = new Queue<int3>(64);
-            _dirtyChunkSet = new HashSet<int3>();
+            _dirtyChunkRequiresDerived = new Dictionary<int3, bool>(64);
             _dirtyScratchList = new List<int3>(64);
+            _dirtyDerivedList = new List<int3>(64);
             _activeCompletedSlots = new List<int>(InitialRequestSlotCapacity);
         }
 
@@ -265,7 +294,7 @@ namespace UnityKits.Pathfinding
                 Descriptor = descriptor,
                 LastBounds = bounds,
             };
-            EnqueueDirtyBounds(bounds);
+            EnqueueDirtyBounds(bounds, requiresDerived: descriptor.IsBlocking);
             return new ObstacleHandle(idx, gen);
         }
 
@@ -279,11 +308,13 @@ namespace UnityKits.Pathfinding
 
             ref var slot = ref _obstacleSlots[handle._index];
             var prevBounds = slot.LastBounds;
+            var prevBlocking = slot.Descriptor.IsBlocking;
             var nextBounds = descriptor.ComputeWorldBounds();
             slot.Descriptor = descriptor;
             slot.LastBounds = nextBounds;
-            EnqueueDirtyBounds(prevBounds);
-            EnqueueDirtyBounds(nextBounds);
+            var reqDerived = prevBlocking || descriptor.IsBlocking;
+            EnqueueDirtyBounds(prevBounds, requiresDerived: reqDerived);
+            EnqueueDirtyBounds(nextBounds, requiresDerived: reqDerived);
         }
 
         public void RemoveObstacle(ObstacleHandle handle)
@@ -296,15 +327,78 @@ namespace UnityKits.Pathfinding
 
             ref var slot = ref _obstacleSlots[handle._index];
             var prevBounds = slot.LastBounds;
+            var wasBlocking = slot.Descriptor.IsBlocking;
             slot.InUse = false;
             _freeObstacleSlots.Enqueue(handle._index);
-            EnqueueDirtyBounds(prevBounds);
+            EnqueueDirtyBounds(prevBounds, requiresDerived: wasBlocking);
+        }
+
+        public AreaVolumeHandle AddAreaVolume(in AreaVolumeDescriptor descriptor)
+        {
+            ThrowIfDisposed();
+            var idx = AllocateAreaVolumeSlot();
+            var gen = NextGeneration();
+            var bounds = descriptor.ComputeWorldBounds();
+            _areaVolumeSlots[idx] = new AreaVolumeSlot
+            {
+                Generation = gen,
+                InUse = true,
+                Descriptor = descriptor,
+                LastBounds = bounds,
+            };
+            EnqueueDirtyBounds(bounds, requiresDerived: false);
+            return new AreaVolumeHandle(idx, gen);
+        }
+
+        public void UpdateAreaVolume(AreaVolumeHandle handle, in AreaVolumeDescriptor descriptor)
+        {
+            ThrowIfDisposed();
+            if (!IsValidAreaVolume(handle))
+            {
+                return;
+            }
+
+            ref var slot = ref _areaVolumeSlots[handle._index];
+            var prevBounds = slot.LastBounds;
+            var nextBounds = descriptor.ComputeWorldBounds();
+            slot.Descriptor = descriptor;
+            slot.LastBounds = nextBounds;
+            EnqueueDirtyBounds(prevBounds, requiresDerived: false);
+            EnqueueDirtyBounds(nextBounds, requiresDerived: false);
+        }
+
+        public void RemoveAreaVolume(AreaVolumeHandle handle)
+        {
+            ThrowIfDisposed();
+            if (!IsValidAreaVolume(handle))
+            {
+                return;
+            }
+
+            ref var slot = ref _areaVolumeSlots[handle._index];
+            var prevBounds = slot.LastBounds;
+            slot.InUse = false;
+            _freeAreaVolumeSlots.Enqueue(handle._index);
+            EnqueueDirtyBounds(prevBounds, requiresDerived: false);
         }
 
         public void MarkRegionDirty(Bounds worldBounds)
         {
             ThrowIfDisposed();
-            EnqueueDirtyBounds(worldBounds);
+            EnqueueDirtyBounds(worldBounds, requiresDerived: true);
+        }
+
+        public void StepAvoidance(float deltaTime)
+        {
+            ThrowIfDisposed();
+            if (_avoidance.ActiveAgentCount == 0)
+            {
+                return;
+            }
+
+            CompleteActiveBatchIfNeeded();
+            var ro = _volume.AsReadOnly();
+            _avoidance.Step(deltaTime, in ro);
         }
 
         public void Tick()
@@ -447,9 +541,9 @@ namespace UnityKits.Pathfinding
             _hasActiveBatch = true;
         }
 
-        private void EnqueueDirtyBounds(Bounds bounds)
+        private void EnqueueDirtyBounds(Bounds bounds, bool requiresDerived)
         {
-            var margin = _volume.VoxelSize * 2f;
+            var margin = requiresDerived ? _volume.VoxelSize * 2f : _volume.VoxelSize * 0.5f;
             var minPos = (float3)bounds.min - new float3(margin);
             var maxPos = (float3)bounds.max + new float3(margin);
 
@@ -466,8 +560,16 @@ namespace UnityKits.Pathfinding
                     for (var cx = minChunk.x; cx <= maxChunk.x; cx++)
                     {
                         var c = new int3(cx, cy, cz);
-                        if (_dirtyChunkSet.Add(c))
+                        if (_dirtyChunkRequiresDerived.TryGetValue(c, out var existing))
                         {
+                            if (requiresDerived && !existing)
+                            {
+                                _dirtyChunkRequiresDerived[c] = true;
+                            }
+                        }
+                        else
+                        {
+                            _dirtyChunkRequiresDerived.Add(c, requiresDerived);
                             _dirtyChunkQueue.Enqueue(c);
                         }
                     }
@@ -478,13 +580,19 @@ namespace UnityKits.Pathfinding
         private void ProcessDirtyChunksWithinBudget()
         {
             _dirtyScratchList.Clear();
+            _dirtyDerivedList.Clear();
             var budget = _settings.MaxDirtyChunksPerFrame;
 
             while (_dirtyChunkQueue.Count > 0 && _dirtyScratchList.Count < budget)
             {
                 var c = _dirtyChunkQueue.Dequeue();
-                _dirtyChunkSet.Remove(c);
+                var requiresDerived = _dirtyChunkRequiresDerived.TryGetValue(c, out var flag) && flag;
+                _dirtyChunkRequiresDerived.Remove(c);
                 _dirtyScratchList.Add(c);
+                if (requiresDerived)
+                {
+                    _dirtyDerivedList.Add(c);
+                }
             }
 
             if (_dirtyScratchList.Count == 0)
@@ -492,28 +600,47 @@ namespace UnityKits.Pathfinding
                 return;
             }
 
-            // Pass A: Restore Dynamic Layer from Static Layer and rasterize overlapping obstacles
+            // Pass A: Restore Dynamic Layer from Static Layer and rasterize overlapping obstacles & area volumes
             for (var i = 0; i < _dirtyScratchList.Count; i++)
             {
                 var chunkCoord = _dirtyScratchList[i];
                 _volume.RestoreDynamicChunkFromStatic(chunkCoord);
-                RasterizeObstaclesIntoChunk(chunkCoord);
+                RasterizeObstaclesAndAreasIntoChunk(chunkCoord);
             }
 
-            // Pass B: Local SurfaceMask & Clearance rebuild + ChunkVersion bump
-            var nativeChunks = new NativeArray<int3>(_dirtyScratchList.Count, Allocator.Temp);
-            try
+            // Pass B: Local SurfaceMask & Clearance rebuild only for geometry-dirty chunks; AreaOnly chunks skip Pass B
+            if (_dirtyDerivedList.Count > 0)
+            {
+                var nativeChunks = new NativeArray<int3>(_dirtyDerivedList.Count, Allocator.Temp);
+                try
+                {
+                    for (var i = 0; i < _dirtyDerivedList.Count; i++)
+                    {
+                        nativeChunks[i] = _dirtyDerivedList[i];
+                    }
+
+                    _volume.RebuildDerivedFieldsForChunks(nativeChunks, syncToStatic: false);
+                    _fullDerivedRebuildCount += _dirtyDerivedList.Count;
+                }
+                finally
+                {
+                    nativeChunks.Dispose();
+                }
+            }
+
+            var areaOnlyCount = _dirtyScratchList.Count - _dirtyDerivedList.Count;
+            if (areaOnlyCount > 0)
             {
                 for (var i = 0; i < _dirtyScratchList.Count; i++)
                 {
-                    nativeChunks[i] = _dirtyScratchList[i];
+                    var c = _dirtyScratchList[i];
+                    if (!_dirtyDerivedList.Contains(c))
+                    {
+                        _volume.BumpChunkVersionOnly(c);
+                    }
                 }
 
-                _volume.RebuildDerivedFieldsForChunks(nativeChunks, syncToStatic: false);
-            }
-            finally
-            {
-                nativeChunks.Dispose();
+                _areaOnlyRebuildCount += areaOnlyCount;
             }
 
             // Pass C: Local HPA* portal rebuild for dirty chunks + 6-neighbors
@@ -530,23 +657,32 @@ namespace UnityKits.Pathfinding
             NotifyInvalidatedPaths();
         }
 
-        private void RasterizeObstaclesIntoChunk(int3 chunkCoord)
+        private void RasterizeObstaclesAndAreasIntoChunk(int3 chunkCoord)
         {
             var chunkMinWorld = _volume.Origin + (float3)(chunkCoord * VoxelGridCoord.ChunkSize) * _volume.VoxelSize;
             var chunkSizeWorld = new float3(VoxelGridCoord.ChunkSize * _volume.VoxelSize);
             var chunkBounds = new Bounds(chunkMinWorld + chunkSizeWorld * 0.5f, chunkSizeWorld);
 
-            var hasOverlap = false;
+            var hasObstacleOverlap = false;
             for (var i = 0; i < _obstacleSlots.Length; i++)
             {
                 if (_obstacleSlots[i].InUse && _obstacleSlots[i].LastBounds.Intersects(chunkBounds))
                 {
-                    hasOverlap = true;
+                    hasObstacleOverlap = true;
                     break;
                 }
             }
 
-            if (!hasOverlap)
+            _overlappingAreaScratch.Clear();
+            for (var i = 0; i < _areaVolumeSlots.Length; i++)
+            {
+                if (_areaVolumeSlots[i].InUse && _areaVolumeSlots[i].LastBounds.Intersects(chunkBounds))
+                {
+                    _overlappingAreaScratch.Add(i);
+                }
+            }
+
+            if (!hasObstacleOverlap && _overlappingAreaScratch.Count == 0)
             {
                 return;
             }
@@ -555,39 +691,81 @@ namespace UnityKits.Pathfinding
             var dynBase = dynIdx * VoxelGridCoord.VoxelsPerChunk;
             var vOrigin = chunkCoord * VoxelGridCoord.ChunkSize;
 
-            for (var oi = 0; oi < _obstacleSlots.Length; oi++)
+            if (hasObstacleOverlap)
             {
-                if (!_obstacleSlots[oi].InUse || !_obstacleSlots[oi].LastBounds.Intersects(chunkBounds))
+                for (var oi = 0; oi < _obstacleSlots.Length; oi++)
                 {
-                    continue;
-                }
-
-                var desc = _obstacleSlots[oi].Descriptor;
-                var oBounds = _obstacleSlots[oi].LastBounds;
-                var minV = math.max(vOrigin, VoxelGridCoord.WorldToVoxel(oBounds.min, _volume.Origin, _volume.InvVoxelSize));
-                var maxV = math.min(vOrigin + new int3(VoxelGridCoord.ChunkSize - 1), VoxelGridCoord.WorldToVoxel(oBounds.max, _volume.Origin, _volume.InvVoxelSize));
-
-                for (var z = minV.z; z <= maxV.z; z++)
-                {
-                    for (var y = minV.y; y <= maxV.y; y++)
+                    if (!_obstacleSlots[oi].InUse || !_obstacleSlots[oi].LastBounds.Intersects(chunkBounds))
                     {
-                        for (var x = minV.x; x <= maxV.x; x++)
-                        {
-                            var v = new int3(x, y, z);
-                            var center = VoxelGridCoord.VoxelCenterToWorld(v, _volume.Origin, _volume.VoxelSize);
-                            if (!desc.ContainsPoint(center))
-                            {
-                                continue;
-                            }
+                        continue;
+                    }
 
-                            var local = v - vOrigin;
-                            var morton = Morton3D.Encode(local);
-                            if (desc.IsBlocking)
+                    var desc = _obstacleSlots[oi].Descriptor;
+                    var oBounds = _obstacleSlots[oi].LastBounds;
+                    var minV = math.max(vOrigin, VoxelGridCoord.WorldToVoxel(oBounds.min, _volume.Origin, _volume.InvVoxelSize));
+                    var maxV = math.min(vOrigin + new int3(VoxelGridCoord.ChunkSize - 1), VoxelGridCoord.WorldToVoxel(oBounds.max, _volume.Origin, _volume.InvVoxelSize));
+
+                    for (var z = minV.z; z <= maxV.z; z++)
+                    {
+                        for (var y = minV.y; y <= maxV.y; y++)
+                        {
+                            for (var x = minV.x; x <= maxV.x; x++)
                             {
-                                _volume.DynamicVoxels[dynBase + morton] = VoxelCell.Pack(VoxelOccupancy.SolidDynamic, 0, 0, 0, desc.AreaId, 0);
+                                var v = new int3(x, y, z);
+                                var center = VoxelGridCoord.VoxelCenterToWorld(v, _volume.Origin, _volume.VoxelSize);
+                                if (!desc.ContainsPoint(center))
+                                {
+                                    continue;
+                                }
+
+                                var local = v - vOrigin;
+                                var morton = Morton3D.Encode(local);
+                                if (desc.IsBlocking)
+                                {
+                                    _volume.DynamicVoxels[dynBase + morton] = VoxelCell.Pack(VoxelOccupancy.SolidDynamic, 0, 0, 0, desc.AreaId, 0);
+                                }
+                                else
+                                {
+                                    var prev = _volume.DynamicVoxels[dynBase + morton];
+                                    if (prev.IsEmpty)
+                                    {
+                                        _volume.DynamicVoxels[dynBase + morton] = VoxelCell.Pack(VoxelOccupancy.Empty, prev.SurfaceMask, prev.QuantizedNormal, prev.Clearance, desc.AreaId, prev.Flags);
+                                    }
+                                }
                             }
-                            else
+                        }
+                    }
+                }
+            }
+
+            if (_overlappingAreaScratch.Count > 0)
+            {
+                // Apply overlapping area volumes in ascending Priority order so higher Priority wins deterministically
+                _overlappingAreaScratch.Sort((a, b) => _areaVolumeSlots[a].Descriptor.Priority.CompareTo(_areaVolumeSlots[b].Descriptor.Priority));
+
+                for (var ai = 0; ai < _overlappingAreaScratch.Count; ai++)
+                {
+                    var slotIdx = _overlappingAreaScratch[ai];
+                    var desc = _areaVolumeSlots[slotIdx].Descriptor;
+                    var aBounds = _areaVolumeSlots[slotIdx].LastBounds;
+                    var minV = math.max(vOrigin, VoxelGridCoord.WorldToVoxel(aBounds.min, _volume.Origin, _volume.InvVoxelSize));
+                    var maxV = math.min(vOrigin + new int3(VoxelGridCoord.ChunkSize - 1), VoxelGridCoord.WorldToVoxel(aBounds.max, _volume.Origin, _volume.InvVoxelSize));
+
+                    for (var z = minV.z; z <= maxV.z; z++)
+                    {
+                        for (var y = minV.y; y <= maxV.y; y++)
+                        {
+                            for (var x = minV.x; x <= maxV.x; x++)
                             {
+                                var v = new int3(x, y, z);
+                                var center = VoxelGridCoord.VoxelCenterToWorld(v, _volume.Origin, _volume.VoxelSize);
+                                if (!desc.ContainsPoint(center))
+                                {
+                                    continue;
+                                }
+
+                                var local = v - vOrigin;
+                                var morton = Morton3D.Encode(local);
                                 var prev = _volume.DynamicVoxels[dynBase + morton];
                                 if (prev.IsEmpty)
                                 {
@@ -675,9 +853,29 @@ namespace UnityKits.Pathfinding
             return _freeObstacleSlots.Dequeue();
         }
 
+        private int AllocateAreaVolumeSlot()
+        {
+            if (_freeAreaVolumeSlots.Count > 0)
+            {
+                return _freeAreaVolumeSlots.Dequeue();
+            }
+
+            var oldLen = _areaVolumeSlots.Length;
+            var newLen = oldLen * 2;
+            Array.Resize(ref _areaVolumeSlots, newLen);
+            for (var i = oldLen; i < newLen; i++)
+            {
+                _freeAreaVolumeSlots.Enqueue(i);
+            }
+
+            return _freeAreaVolumeSlots.Dequeue();
+        }
+
         private bool IsValidRequest(PathRequestHandle handle) => handle.IsValid && handle._index >= 0 && handle._index < _requestSlots.Length && _requestSlots[handle._index].InUse && _requestSlots[handle._index].Generation == handle._generation;
 
         private bool IsValidObstacle(ObstacleHandle handle) => handle.IsValid && handle._index >= 0 && handle._index < _obstacleSlots.Length && _obstacleSlots[handle._index].InUse && _obstacleSlots[handle._index].Generation == handle._generation;
+
+        private bool IsValidAreaVolume(AreaVolumeHandle handle) => handle.IsValid && handle._index >= 0 && handle._index < _areaVolumeSlots.Length && _areaVolumeSlots[handle._index].InUse && _areaVolumeSlots[handle._index].Generation == handle._generation;
 
         private uint NextGeneration()
         {
@@ -759,6 +957,7 @@ namespace UnityKits.Pathfinding
                 _batchResults.Dispose();
             }
 
+            _avoidance.Dispose();
             _portalGraph.Dispose();
             _scratchPool.Dispose();
             _volume.Dispose();

@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using Unity.Collections;
 using Unity.Mathematics;
 using UnityKits.Pathfinding.Internal;
@@ -7,6 +8,12 @@ namespace UnityKits.Pathfinding
 {
     public sealed class FlowField : IDisposable
     {
+        private struct FlowHeapNode
+        {
+            public int3 Coord;
+            public float Cost;
+        }
+
         private NativeHashMap<long, float> _integrationField;
         private NativeHashMap<long, float3> _flowVectors;
         private readonly float3 _origin;
@@ -65,23 +72,25 @@ namespace UnityKits.Pathfinding
                 return;
             }
 
-            var queue = new NativeQueue<int3>(Allocator.Temp);
-            var keys = new NativeList<long>(256, Allocator.Temp);
+            var openHeap = new NativeList<FlowHeapNode>(256, Allocator.Temp);
             try
             {
                 var goalKey = VoxelGridCoord.PackKey(goalVoxel);
                 _integrationField.Add(goalKey, 0f);
                 _flowVectors.Add(goalKey, float3.zero);
-                queue.Enqueue(goalVoxel);
-                keys.Add(goalKey);
+                HeapPush(ref openHeap, new FlowHeapNode { Coord = goalVoxel, Cost = 0f });
 
                 var maxRangeSq = maxRangeVoxels * maxRangeVoxels;
 
-                while (queue.Count > 0)
+                while (openHeap.Length > 0)
                 {
-                    var current = queue.Dequeue();
+                    var node = HeapPop(ref openHeap);
+                    var current = node.Coord;
                     var currentKey = VoxelGridCoord.PackKey(current);
-                    var currentCost = _integrationField[currentKey];
+                    if (!_integrationField.TryGetValue(currentKey, out var currentCost) || node.Cost > currentCost + 1e-5f)
+                    {
+                        continue;
+                    }
 
                     if (profile.Mode == LocomotionMode.Ground)
                     {
@@ -99,7 +108,7 @@ namespace UnityKits.Pathfinding
                                     continue;
                                 }
 
-                                TryRelax(next, current, goalVoxel, maxRangeSq, currentCost + stepCost, ref queue, ref keys);
+                                TryRelax(next, current, goalVoxel, maxRangeSq, currentCost + stepCost, ref openHeap);
                             }
                         }
                     }
@@ -125,7 +134,7 @@ namespace UnityKits.Pathfinding
                                         continue;
                                     }
 
-                                    TryRelax(current + delta, current, goalVoxel, maxRangeSq, currentCost + stepCost, ref queue, ref keys);
+                                    TryRelax(current + delta, current, goalVoxel, maxRangeSq, currentCost + stepCost, ref openHeap);
                                 }
                             }
                         }
@@ -134,12 +143,11 @@ namespace UnityKits.Pathfinding
             }
             finally
             {
-                queue.Dispose();
-                keys.Dispose();
+                openHeap.Dispose();
             }
         }
 
-        private void TryRelax(int3 next, int3 towards, int3 goalVoxel, int maxRangeSq, float newCost, ref NativeQueue<int3> queue, ref NativeList<long> keys)
+        private void TryRelax(int3 next, int3 towards, int3 goalVoxel, int maxRangeSq, float newCost, ref NativeList<FlowHeapNode> openHeap)
         {
             var diff = next - goalVoxel;
             if (math.dot(diff, diff) > maxRangeSq)
@@ -157,15 +165,72 @@ namespace UnityKits.Pathfinding
 
                 _integrationField[nextKey] = newCost;
                 _flowVectors[nextKey] = math.normalizesafe((float3)(towards - next), float3.zero);
-                queue.Enqueue(next);
+                HeapPush(ref openHeap, new FlowHeapNode { Coord = next, Cost = newCost });
             }
             else
             {
                 _integrationField.Add(nextKey, newCost);
                 _flowVectors.Add(nextKey, math.normalizesafe((float3)(towards - next), float3.zero));
-                keys.Add(nextKey);
-                queue.Enqueue(next);
+                HeapPush(ref openHeap, new FlowHeapNode { Coord = next, Cost = newCost });
             }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void HeapPush(ref NativeList<FlowHeapNode> heap, FlowHeapNode node)
+        {
+            heap.Add(node);
+            var i = heap.Length - 1;
+            while (i > 0)
+            {
+                var parent = (i - 1) >> 1;
+                if (heap[parent].Cost <= heap[i].Cost)
+                {
+                    break;
+                }
+
+                var tmp = heap[parent];
+                heap[parent] = heap[i];
+                heap[i] = tmp;
+                i = parent;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static FlowHeapNode HeapPop(ref NativeList<FlowHeapNode> heap)
+        {
+            var top = heap[0];
+            var lastIdx = heap.Length - 1;
+            var last = heap[lastIdx];
+            heap.RemoveAt(lastIdx);
+
+            if (lastIdx > 0)
+            {
+                heap[0] = last;
+                var i = 0;
+                var count = heap.Length;
+                while (true)
+                {
+                    var left = (i << 1) + 1;
+                    if (left >= count)
+                    {
+                        break;
+                    }
+
+                    var right = left + 1;
+                    var smallest = right < count && heap[right].Cost < heap[left].Cost ? right : left;
+                    if (heap[i].Cost <= heap[smallest].Cost)
+                    {
+                        break;
+                    }
+
+                    var tmp = heap[i];
+                    heap[i] = heap[smallest];
+                    heap[smallest] = tmp;
+                    i = smallest;
+                }
+            }
+
+            return top;
         }
 
         public void Dispose()
