@@ -47,14 +47,21 @@ if [ "${#all_paths[@]}" -eq 0 ]; then
   exit 0
 fi
 
-# 2. フォーマット対象の .cs（.csharpierignore と同じ集合を除外する）
+# 2. フォーマット対象の .cs（.csharpierignore と同じ集合を除外する）と検査対象の .uss
 declare -a cs_files=()
+declare -a uss_files=()
 for f in "${fmt_paths[@]}"; do
   case "$f" in
     *.cs)
       case "$f" in
         */Library/* | Library/* | */Temp/* | Temp/* | */obj/* | obj/* | */bin/* | bin/* | */Assets/Packages/*) ;;
         *) cs_files+=("$f") ;;
+      esac
+      ;;
+    *.uss)
+      case "$f" in
+        */Library/* | Library/* | */Temp/* | Temp/* | */obj/* | obj/* | */bin/* | bin/* | */Assets/Packages/*) ;;
+        *) uss_files+=("$f") ;;
       esac
       ;;
   esac
@@ -115,8 +122,8 @@ for f in "${all_paths[@]}"; do
   esac
 done
 
-if [ "${#cs_files[@]}" -eq 0 ] && [ "${#affected[@]}" -eq 0 ]; then
-  echo "lint: 対象の .cs 変更もビルド入力の変更もないためスキップします"
+if [ "${#cs_files[@]}" -eq 0 ] && [ "${#uss_files[@]}" -eq 0 ] && [ "${#affected[@]}" -eq 0 ]; then
+  echo "lint: 対象の .cs / .uss 変更もビルド入力の変更もないためスキップします"
   exit 0
 fi
 
@@ -215,6 +222,13 @@ if [ "${#cs_files[@]}" -gt 0 ]; then
   rm -f "$fmt_out"
 fi
 
+# 6.5. USS ルール検査（タイプセレクタ禁止・色/文字サイズは CSS 変数のみ）
+if [ "${#uss_files[@]}" -gt 0 ] && [ -f "tools/check-uss.py" ]; then
+  if ! python3 tools/check-uss.py "${uss_files[@]}"; then
+    exit 1
+  fi
+fi
+
 # 7. 影響するソリューションのビルド（スナップショット内）
 nbuilt=0
 for sln in "${!affected[@]}"; do
@@ -231,5 +245,5 @@ done
 
 # 8. サマリ
 elapsed=$(( $(date +%s) - start ))
-echo "lint: OK（.cs ${#cs_files[@]} 件検査、ソリューション ${nbuilt} 件ビルド、${elapsed} 秒）"
+echo "lint: OK（.cs ${#cs_files[@]} 件、.uss ${#uss_files[@]} 件検査、ソリューション ${nbuilt} 件ビルド、${elapsed} 秒）"
 exit 0
