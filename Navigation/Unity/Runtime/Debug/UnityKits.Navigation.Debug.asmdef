@@ -1,0 +1,29 @@
+{
+  "name": "UnityKits.Navigation.Debug",
+  "rootNamespace": "UnityKits.Navigation.Debug",
+  "references": [
+    "UnityKits.Navigation",
+    "UnityKits.Debug",
+    "UniTask"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "R3.dll",
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_NAVIGATION_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_NAVIGATION_DEBUG"
+    }
+  ],
+  "noEngineReferences": false
+}

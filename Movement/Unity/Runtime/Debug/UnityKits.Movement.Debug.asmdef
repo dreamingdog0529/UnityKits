@@ -1,0 +1,27 @@
+{
+  "name": "UnityKits.Movement.Debug",
+  "rootNamespace": "UnityKits.Movement.Debug",
+  "references": [
+    "UnityKits.Movement",
+    "UnityKits.Debug"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_MOVEMENT_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_MOVEMENT_DEBUG"
+    }
+  ],
+  "noEngineReferences": false
+}

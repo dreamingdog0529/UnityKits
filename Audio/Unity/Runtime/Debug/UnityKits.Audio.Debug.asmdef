@@ -1,0 +1,28 @@
+{
+  "name": "UnityKits.Audio.Debug",
+  "rootNamespace": "UnityKits.Audio.Debug",
+  "references": [
+    "UnityKits.Audio",
+    "UnityKits.Debug"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "R3.dll",
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_AUDIO_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_AUDIO_DEBUG"
+    }
+  ],
+  "noEngineReferences": true
+}
