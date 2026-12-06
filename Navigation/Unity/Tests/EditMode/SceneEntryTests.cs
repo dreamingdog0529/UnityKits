@@ -4,7 +4,7 @@ namespace UnityKits.Navigation.Tests.EditMode
 {
     public class SceneEntryTests
     {
-        private static readonly SceneReference _sceneA = SceneReference.FromPath("FakeA");
+        private static readonly SceneSource _sceneA = SceneSource.FromPath("FakeA");
 
         [Test]
         public void Constructor_NullParamInstaller_BecomesNoOp()

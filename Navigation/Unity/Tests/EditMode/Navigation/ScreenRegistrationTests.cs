@@ -32,7 +32,7 @@ namespace UnityKits.Navigation.Tests.EditMode
             var screen = new MinimalScreen();
 
             Assert.AreEqual(LowerScreenPolicy.KeepVisible, screen.LowerScreenPolicy);
-            Assert.AreEqual(BackInputResult.GoBack, screen.HandleBackInputAsync(default).GetAwaiter().GetResult());
+            Assert.AreEqual(BackHandling.Propagate, screen.OnBackAsync(default).GetAwaiter().GetResult());
             Assert.IsNull(screen.CaptureState());
         }
 
@@ -79,7 +79,7 @@ namespace UnityKits.Navigation.Tests.EditMode
             {
                 Assert.Throws<ArgumentException>(() => Run(navigator.PushAsync(new ConfirmRoute())));
                 Assert.Throws<ArgumentException>(() => Run(navigator.ReplaceAsync(new ConfirmRoute())));
-                Assert.Throws<ArgumentException>(() => Run(navigator.ResetToAsync(new ConfirmRoute())));
+                Assert.Throws<ArgumentException>(() => Run(navigator.ResetAsync(new ConfirmRoute())));
             }
             finally
             {

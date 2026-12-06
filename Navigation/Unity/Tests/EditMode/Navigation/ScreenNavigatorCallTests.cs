@@ -58,7 +58,7 @@ namespace UnityKits.Navigation.Tests.EditMode
             Assert.IsTrue(result.TryGetValue(out var value));
             Assert.IsTrue(value);
             Assert.IsTrue(result.GetValueOrDefault(false));
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(1, _navigator.Count);
         }
 
         [Test]
@@ -79,7 +79,7 @@ namespace UnityKits.Navigation.Tests.EditMode
                 var _ = result.Value;
             });
             Assert.AreEqual(2, _screenA.ActivateCount);
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(1, _navigator.Count);
         }
 
         [Test]
@@ -93,7 +93,7 @@ namespace UnityKits.Navigation.Tests.EditMode
             Assert.IsFalse(Run(task).HasValue);
             Assert.AreEqual(1, _confirmScreen.ExitCount);
             Assert.AreEqual(2, _screenA.ActivateCount);
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(1, _navigator.Count);
         }
 
         [Test]
@@ -107,7 +107,7 @@ namespace UnityKits.Navigation.Tests.EditMode
             Assert.Catch<OperationCanceledException>(() => Run(task));
             Assert.AreEqual(1, _confirmScreen.ExitCount);
             Assert.AreEqual(2, _screenA.ActivateCount);
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(1, _navigator.Count);
         }
 
         [Test]
@@ -121,7 +121,7 @@ namespace UnityKits.Navigation.Tests.EditMode
 
             Assert.AreEqual(UniTaskStatus.Succeeded, task.Status);
             Run(task);
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(1, _navigator.Count);
         }
 
         [Test]
@@ -133,7 +133,7 @@ namespace UnityKits.Navigation.Tests.EditMode
 
             Assert.IsTrue(result.HasValue);
             Assert.IsTrue(result.Value);
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(1, _navigator.Count);
             Assert.AreEqual(2, _screenA.ActivateCount);
         }
 
@@ -146,7 +146,7 @@ namespace UnityKits.Navigation.Tests.EditMode
 
             Assert.AreEqual(UniTaskStatus.Succeeded, task.Status);
             Assert.IsFalse(Run(task).HasValue);
-            Assert.AreEqual(0, _navigator.Depth);
+            Assert.AreEqual(0, _navigator.Count);
         }
     }
 }

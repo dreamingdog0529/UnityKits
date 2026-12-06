@@ -7,37 +7,39 @@ namespace UnityKits.Navigation
 {
     public interface ISceneNavigator
     {
-        int Depth { get; }
+        int Count { get; }
 
-        SceneReference? Current { get; }
+        bool CanGoBack { get; }
 
-        IReadOnlyList<SceneReference> History { get; }
+        SceneSource? Current { get; }
+
+        IReadOnlyList<SceneSource> Stack { get; }
 
         ReadOnlyReactiveProperty<bool> IsTransitioning { get; }
 
         ReadOnlyReactiveProperty<float> TransitionProgress { get; }
 
-        UniTask PushAsync(SceneReference scene, CancellationToken cancellationToken = default);
+        UniTask PushAsync(SceneSource scene, CancellationToken cancellationToken = default);
 
-        UniTask PushAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default)
-            where TParam : notnull;
+        UniTask PushAsync<TArg>(SceneSource scene, TArg argument, CancellationToken cancellationToken = default)
+            where TArg : notnull;
 
-        UniTask ReplaceAsync(SceneReference scene, CancellationToken cancellationToken = default);
+        UniTask ReplaceAsync(SceneSource scene, CancellationToken cancellationToken = default);
 
-        UniTask ReplaceAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default)
-            where TParam : notnull;
+        UniTask ReplaceAsync<TArg>(SceneSource scene, TArg argument, CancellationToken cancellationToken = default)
+            where TArg : notnull;
 
-        UniTask ResetToAsync(SceneReference scene, CancellationToken cancellationToken = default);
+        UniTask ResetAsync(SceneSource scene, CancellationToken cancellationToken = default);
 
-        UniTask ResetToAsync<TParam>(SceneReference scene, TParam param, CancellationToken cancellationToken = default)
-            where TParam : notnull;
+        UniTask ResetAsync<TArg>(SceneSource scene, TArg argument, CancellationToken cancellationToken = default)
+            where TArg : notnull;
 
         UniTask PopAsync(CancellationToken cancellationToken = default);
 
         UniTask<bool> TryPopAsync(CancellationToken cancellationToken = default);
 
-        UniTask ClearHistoryAsync(CancellationToken cancellationToken = default);
+        UniTask TrimHistoryAsync(CancellationToken cancellationToken = default);
 
-        UniTask<bool> HandleBackInputAsync(CancellationToken cancellationToken = default);
+        UniTask<bool> TryGoBackAsync(CancellationToken cancellationToken = default);
     }
 }

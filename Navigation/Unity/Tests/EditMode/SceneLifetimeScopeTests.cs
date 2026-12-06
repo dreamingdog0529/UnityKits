@@ -28,7 +28,7 @@ namespace UnityKits.Navigation.Tests.EditMode
         {
             public List<string> Calls { get; } = new();
 
-            protected override void RegisterEntrypoint(IContainerBuilder builder) => Calls.Add("RegisterEntrypoint");
+            protected override void RegisterHandler(IContainerBuilder builder) => Calls.Add("RegisterHandler");
 
             protected override void ConfigureScene(IContainerBuilder builder) => Calls.Add("ConfigureScene");
 
@@ -61,7 +61,7 @@ namespace UnityKits.Navigation.Tests.EditMode
 
             protected override void ConfigureScene(IContainerBuilder builder)
             {
-                AttachScreenNavigator(builder, _ => NavigatorToAttach);
+                RegisterScreenNavigator(builder, _ => NavigatorToAttach);
             }
 
             public IObjectResolver BuildContainerForTest()
@@ -123,7 +123,7 @@ namespace UnityKits.Navigation.Tests.EditMode
 
                 var resolver = scope.BuildContainerForTest();
 
-                Assert.IsNull(resolver.ResolveOrDefault<SceneEntrypoint>());
+                Assert.IsNull(resolver.ResolveOrDefault<SceneHandler>());
             }
             finally
             {
@@ -132,7 +132,7 @@ namespace UnityKits.Navigation.Tests.EditMode
         }
 
         [Test]
-        public void ConfigureScene_RunsAfterRegisterEntrypoint()
+        public void ConfigureScene_RunsAfterRegisterHandler()
         {
             var gameObject = new GameObject("OrderRecordingScope");
             try
@@ -142,7 +142,7 @@ namespace UnityKits.Navigation.Tests.EditMode
 
                 scope.BuildContainerForTest();
 
-                Assert.AreEqual(new[] { "RegisterEntrypoint", "ConfigureScene" }, scope.Calls.ToArray());
+                Assert.AreEqual(new[] { "RegisterHandler", "ConfigureScene" }, scope.Calls.ToArray());
             }
             finally
             {
@@ -176,7 +176,7 @@ namespace UnityKits.Navigation.Tests.EditMode
         }
 
         [Test]
-        public void AttachScreenNavigator_RegistersAndAttachesCustomNavigator()
+        public void RegisterScreenNavigator_RegistersAndAttachesCustomNavigator()
         {
             var gameObject = new GameObject("AttachedNavigatorScope");
             var custom = new ScreenNavigator(Array.Empty<ScreenRegistration>());
@@ -199,7 +199,7 @@ namespace UnityKits.Navigation.Tests.EditMode
         }
 
         [Test]
-        public void RawContainerRegistration_DoesNotImplicitlyAttachScreenNavigator()
+        public void RawContainerRegistration_DoesNotImplicitlyRegisterScreenNavigator()
         {
             var gameObject = new GameObject("UnattachedNavigatorScope");
             var custom = new ScreenNavigator(Array.Empty<ScreenRegistration>());

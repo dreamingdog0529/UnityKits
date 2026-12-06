@@ -10,7 +10,7 @@ namespace UnityKits.Navigation.Tests.EditMode
         public int Value { get; set; }
     }
 
-    public sealed class FakeSceneEntrypoint : SceneEntrypoint<FakeSceneState>
+    public sealed class FakeSceneHandler : SceneHandler<FakeSceneState>
     {
         public List<SceneEnterContext> EnterContexts { get; } = new();
 
@@ -22,7 +22,7 @@ namespace UnityKits.Navigation.Tests.EditMode
 
         public FakeSceneState? StateToCapture { get; set; }
 
-        public BackInputResult BackInputToReturn { get; set; } = BackInputResult.GoBack;
+        public BackHandling BackInputToReturn { get; set; } = BackHandling.Propagate;
 
         public Exception? EnterException { get; set; }
 
@@ -32,9 +32,9 @@ namespace UnityKits.Navigation.Tests.EditMode
 
         public Func<UniTask>? ExitHook { get; set; }
 
-        public Func<UniTask<BackInputResult>>? BackInputHook { get; set; }
+        public Func<UniTask<BackHandling>>? BackInputHook { get; set; }
 
-        protected override async UniTask EnterAsync(SceneEnterContext context, FakeSceneState? restoredState, CancellationToken cancellationToken)
+        protected override async UniTask OnEnterAsync(SceneEnterContext context, FakeSceneState? restoredState, CancellationToken cancellationToken)
         {
             EnterContexts.Add(context);
             RestoredStates.Add(restoredState);
@@ -50,7 +50,7 @@ namespace UnityKits.Navigation.Tests.EditMode
             return StateToCapture;
         }
 
-        public override async UniTask ExitAsync(SceneExitContext context, CancellationToken cancellationToken)
+        public override async UniTask OnExitAsync(SceneExitContext context, CancellationToken cancellationToken)
         {
             ExitContexts.Add(context);
             if (ExitHook is not null)
@@ -59,6 +59,6 @@ namespace UnityKits.Navigation.Tests.EditMode
                 throw ExitException;
         }
 
-        public override UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken) => BackInputHook is not null ? BackInputHook() : UniTask.FromResult(BackInputToReturn);
+        public override UniTask<BackHandling> OnBackAsync(CancellationToken cancellationToken) => BackInputHook is not null ? BackInputHook() : UniTask.FromResult(BackInputToReturn);
     }
 }

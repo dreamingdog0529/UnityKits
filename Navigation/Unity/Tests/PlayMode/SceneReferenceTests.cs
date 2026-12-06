@@ -8,7 +8,7 @@ using UnityKits.Navigation.TestFixtures;
 
 namespace UnityKits.Navigation.Tests.PlayMode
 {
-    public class SceneReferenceTests
+    public class SceneSourceTests
     {
         private const int MaxWaitFrames = 600;
 
@@ -22,9 +22,9 @@ namespace UnityKits.Navigation.Tests.PlayMode
                     await SceneManager.UnloadSceneAsync(existing).ToUniTask();
                 }
 
-                var reference = new BuiltinSceneReference(TestSceneNames.SceneBPath);
+                var reference = new BuiltinSceneSource(TestSceneNames.SceneBPath);
                 using var cts = new CancellationTokenSource();
-                var loadTask = reference.LoadAsync(null, cts.Token);
+                var loadTask = reference.LoadCoreAsync(default, null, null, cts.Token);
                 cts.Cancel();
 
                 var (isCanceled, _) = await loadTask.SuppressCancellationThrow();
@@ -45,7 +45,7 @@ namespace UnityKits.Navigation.Tests.PlayMode
             });
 
         [UnityTest]
-        public IEnumerator SceneAdditiveLoader_LoadsAndUnloadsIdempotently() =>
+        public IEnumerator SceneLoader_LoadsAndUnloadsIdempotently() =>
             UniTask.ToCoroutine(async () =>
             {
                 var existing = SceneManager.GetSceneByPath(TestSceneNames.SceneBPath);
@@ -54,8 +54,8 @@ namespace UnityKits.Navigation.Tests.PlayMode
                     await SceneManager.UnloadSceneAsync(existing).ToUniTask();
                 }
 
-                var loader = new SceneAdditiveLoader();
-                var handle = await loader.LoadAsync(SceneReference.FromPath(TestSceneNames.SceneBPath));
+                var loader = new SceneLoader();
+                var handle = await loader.LoadAsync(SceneSource.FromPath(TestSceneNames.SceneBPath));
 
                 Assert.IsTrue(handle.Scene.IsValid() && handle.Scene.isLoaded);
                 Assert.IsFalse(handle.IsUnloaded);

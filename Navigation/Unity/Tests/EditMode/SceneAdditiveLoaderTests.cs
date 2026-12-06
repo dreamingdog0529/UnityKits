@@ -9,13 +9,13 @@ using VContainer.Unity;
 
 namespace UnityKits.Navigation.Tests.EditMode
 {
-    public class SceneAdditiveLoaderTests
+    public class SceneLoaderTests
     {
-        private sealed class FakeSceneReference : SceneReference
+        private sealed class FakeSceneSource : SceneSource
         {
-            private readonly Func<SceneLoadOptions, IProgress<float>?, CancellationToken, UniTask<SceneLoadHandle>> _loadAsync;
+            private readonly Func<SceneLoadOptions, IProgress<float>?, CancellationToken, UniTask<SceneHandle>> _loadAsync;
 
-            public FakeSceneReference(string name, Func<SceneLoadOptions, IProgress<float>?, CancellationToken, UniTask<SceneLoadHandle>> loadAsync)
+            public FakeSceneSource(string name, Func<SceneLoadOptions, IProgress<float>?, CancellationToken, UniTask<SceneHandle>> loadAsync)
             {
                 Name = name;
                 _loadAsync = loadAsync;
@@ -23,9 +23,7 @@ namespace UnityKits.Navigation.Tests.EditMode
 
             public override string Name { get; }
 
-            protected internal override UniTask<SceneLoadHandle> LoadAsync(IProgress<float>? progress, CancellationToken cancellationToken) => _loadAsync(default, progress, cancellationToken);
-
-            protected internal override UniTask<SceneLoadHandle> LoadAsync(SceneLoadOptions options, IProgress<float>? progress, CancellationToken cancellationToken) => _loadAsync(options, progress, cancellationToken);
+            protected internal override UniTask<SceneHandle> LoadCoreAsync(LocalPhysicsMode localPhysicsMode, int? priority, IProgress<float>? progress, CancellationToken cancellationToken) => _loadAsync(new SceneLoadOptions { LocalPhysicsMode = localPhysicsMode, Priority = priority }, progress, cancellationToken);
         }
 
         private sealed class NoopInstaller : IInstaller
@@ -63,10 +61,10 @@ namespace UnityKits.Navigation.Tests.EditMode
         private static T Run<T>(UniTask<T> task) => task.GetAwaiter().GetResult();
 
         [Test]
-        public void SceneLoadHandle_UnloadAsync_IsIdempotentAcrossStructCopies()
+        public void SceneHandle_UnloadAsync_IsIdempotentAcrossStructCopies()
         {
             var unloadCount = 0;
-            var handle = new SceneLoadHandle(default, () =>
+            var handle = new SceneHandle(default, () =>
             {
                 unloadCount++;
                 return UniTask.CompletedTask;
@@ -85,11 +83,11 @@ namespace UnityKits.Navigation.Tests.EditMode
         }
 
         [Test]
-        public void SceneLoadHandle_WhenUnloadFails_CanBeRetried()
+        public void SceneHandle_WhenUnloadFails_CanBeRetried()
         {
             var shouldFail = true;
             var unloadCount = 0;
-            var handle = new SceneLoadHandle(default, () =>
+            var handle = new SceneHandle(default, () =>
             {
                 unloadCount++;
                 if (shouldFail)
@@ -114,24 +112,24 @@ namespace UnityKits.Navigation.Tests.EditMode
         [Test]
         public void LoadAsync_WithInstaller_SerializesThroughScopeGate()
         {
-            var gate = new SceneScopeLoadGate();
-            var loader = new SceneAdditiveLoader(gate);
-            var firstCompletion = new UniTaskCompletionSource<SceneLoadHandle>();
+            var gate = new SceneScopeGate();
+            var loader = new SceneLoader(gate);
+            var firstCompletion = new UniTaskCompletionSource<SceneHandle>();
             var secondStarted = false;
 
-            var firstScene = new FakeSceneReference("First", (_, _, _) => firstCompletion.Task);
-            var secondScene = new FakeSceneReference("Second", (_, _, _) =>
+            var firstScene = new FakeSceneSource("First", (_, _, _) => firstCompletion.Task);
+            var secondScene = new FakeSceneSource("Second", (_, _, _) =>
             {
                 secondStarted = true;
-                return UniTask.FromResult(new SceneLoadHandle(default, () => UniTask.CompletedTask));
+                return UniTask.FromResult(new SceneHandle(default, () => UniTask.CompletedTask));
             });
 
-            var firstTask = loader.LoadAsync(firstScene, installer: new NoopInstaller());
-            var secondTask = loader.LoadAsync(secondScene, installer: new NoopInstaller());
+            var firstTask = loader.LoadAsync(firstScene, new SceneLoadOptions { Installer = new NoopInstaller() });
+            var secondTask = loader.LoadAsync(secondScene, new SceneLoadOptions { Installer = new NoopInstaller() });
 
             Assert.IsFalse(secondStarted);
 
-            firstCompletion.TrySetResult(new SceneLoadHandle(default, () => UniTask.CompletedTask));
+            firstCompletion.TrySetResult(new SceneHandle(default, () => UniTask.CompletedTask));
 
             Run(firstTask);
             Run(secondTask);
@@ -142,53 +140,53 @@ namespace UnityKits.Navigation.Tests.EditMode
         [Test]
         public void LoadAsync_WithoutScopeOrInstaller_RunsConcurrentlyWithoutBlockingOnScopeGate()
         {
-            var gate = new SceneScopeLoadGate();
-            var loader = new SceneAdditiveLoader(gate);
-            var firstCompletion = new UniTaskCompletionSource<SceneLoadHandle>();
+            var gate = new SceneScopeGate();
+            var loader = new SceneLoader(gate);
+            var firstCompletion = new UniTaskCompletionSource<SceneHandle>();
             var secondStarted = false;
 
-            var scopedScene = new FakeSceneReference("Scoped", (_, _, _) => firstCompletion.Task);
-            var plainChunkScene = new FakeSceneReference("PlainChunk", (_, _, _) =>
+            var scopedScene = new FakeSceneSource("Scoped", (_, _, _) => firstCompletion.Task);
+            var plainChunkScene = new FakeSceneSource("PlainChunk", (_, _, _) =>
             {
                 secondStarted = true;
-                return UniTask.FromResult(new SceneLoadHandle(default, () => UniTask.CompletedTask));
+                return UniTask.FromResult(new SceneHandle(default, () => UniTask.CompletedTask));
             });
 
-            var scopedTask = loader.LoadAsync(scopedScene, installer: new NoopInstaller());
+            var scopedTask = loader.LoadAsync(scopedScene, new SceneLoadOptions { Installer = new NoopInstaller() });
             var plainHandle = Run(loader.LoadAsync(plainChunkScene));
 
             Assert.IsTrue(secondStarted);
             Assert.IsFalse(plainHandle.IsUnloaded);
 
-            firstCompletion.TrySetResult(new SceneLoadHandle(default, () => UniTask.CompletedTask));
+            firstCompletion.TrySetResult(new SceneHandle(default, () => UniTask.CompletedTask));
             Run(scopedTask);
         }
 
         [Test]
         public void LoadAsync_WhenCanceledBeforeCompletion_UnloadsCompletedSceneAndReleasesScopeGate()
         {
-            var gate = new SceneScopeLoadGate();
-            var loader = new SceneAdditiveLoader(gate);
-            var completion = new UniTaskCompletionSource<SceneLoadHandle>();
+            var gate = new SceneScopeGate();
+            var loader = new SceneLoader(gate);
+            var completion = new UniTaskCompletionSource<SceneHandle>();
             var unloaded = false;
             var secondStarted = false;
 
-            var canceledScene = new FakeSceneReference("Canceled", (_, _, _) => completion.Task);
-            var nextScene = new FakeSceneReference("Next", (_, _, _) =>
+            var canceledScene = new FakeSceneSource("Canceled", (_, _, _) => completion.Task);
+            var nextScene = new FakeSceneSource("Next", (_, _, _) =>
             {
                 secondStarted = true;
-                return UniTask.FromResult(new SceneLoadHandle(default, () => UniTask.CompletedTask));
+                return UniTask.FromResult(new SceneHandle(default, () => UniTask.CompletedTask));
             });
 
             using var cts = new CancellationTokenSource();
-            var canceledTask = loader.LoadAsync(canceledScene, installer: new NoopInstaller(), cancellationToken: cts.Token);
-            var nextTask = loader.LoadAsync(nextScene, installer: new NoopInstaller());
+            var canceledTask = loader.LoadAsync(canceledScene, new SceneLoadOptions { Installer = new NoopInstaller() }, cancellationToken: cts.Token);
+            var nextTask = loader.LoadAsync(nextScene, new SceneLoadOptions { Installer = new NoopInstaller() });
 
             cts.Cancel();
             Assert.Throws<OperationCanceledException>(() => Run(canceledTask));
             Assert.IsFalse(secondStarted);
 
-            completion.TrySetResult(new SceneLoadHandle(default, () =>
+            completion.TrySetResult(new SceneHandle(default, () =>
                 {
                     unloaded = true;
                     return UniTask.CompletedTask;
@@ -204,12 +202,12 @@ namespace UnityKits.Navigation.Tests.EditMode
         public void LoadAsync_ForwardsSceneLoadOptions()
         {
             SceneLoadOptions received = default;
-            var scene = new FakeSceneReference("OptionsScene", (options, _, _) =>
+            var scene = new FakeSceneSource("OptionsScene", (options, _, _) =>
             {
                 received = options;
-                return UniTask.FromResult(new SceneLoadHandle(default, () => UniTask.CompletedTask));
+                return UniTask.FromResult(new SceneHandle(default, () => UniTask.CompletedTask));
             });
-            var loader = new SceneAdditiveLoader(new SceneScopeLoadGate());
+            var loader = new SceneLoader(new SceneScopeGate());
             var expected = new SceneLoadOptions { LocalPhysicsMode = LocalPhysicsMode.Physics3D, Priority = 50 };
 
             Run(loader.LoadAsync(scene, options: expected));
@@ -220,22 +218,22 @@ namespace UnityKits.Navigation.Tests.EditMode
         [Test]
         public void AdditiveLoad_InsideEnterAndExitCallbacks_DoesNotDeadlockWithTransitionGate()
         {
-            var sharedScopeGate = new SceneScopeLoadGate();
-            var additiveLoader = new SceneAdditiveLoader(sharedScopeGate);
+            var sharedScopeGate = new SceneScopeGate();
+            var additiveLoader = new SceneLoader(sharedScopeGate);
             var fakeLoader = new FakeSceneLoader();
-            var entryA = new FakeSceneEntrypoint();
-            var entryB = new FakeSceneEntrypoint();
-            var sceneA = SceneReference.FromPath("FakeA");
-            var sceneB = SceneReference.FromPath("FakeB");
+            var entryA = new FakeSceneHandler();
+            var entryB = new FakeSceneHandler();
+            var sceneA = SceneSource.FromPath("FakeA");
+            var sceneB = SceneSource.FromPath("FakeB");
             fakeLoader.Register(sceneA, entryA).Register(sceneB, entryB);
 
             var chunkLoadedInEnter = false;
             var chunkUnloadedInExit = false;
-            SceneLoadHandle chunkHandle = default;
-            var chunkScene = new FakeSceneReference("Chunk01", (_, _, _) =>
+            SceneHandle? chunkHandle = null;
+            var chunkScene = new FakeSceneSource("Chunk01", (_, _, _) =>
             {
                 chunkLoadedInEnter = true;
-                return UniTask.FromResult(new SceneLoadHandle(default, () =>
+                return UniTask.FromResult(new SceneHandle(default, () =>
                     {
                         chunkUnloadedInExit = true;
                         return UniTask.CompletedTask;
@@ -244,15 +242,15 @@ namespace UnityKits.Navigation.Tests.EditMode
 
             entryA.EnterHook = async () =>
             {
-                chunkHandle = await additiveLoader.LoadAsync(chunkScene, installer: new NoopInstaller());
+                chunkHandle = await additiveLoader.LoadAsync(chunkScene, new SceneLoadOptions { Installer = new NoopInstaller() });
             };
             entryA.ExitHook = async () =>
             {
-                await chunkHandle.UnloadAsync();
+                await chunkHandle!.UnloadAsync();
             };
 
             using var navigator = new SceneNavigator(fakeLoader);
-            Run(navigator.ResetToAsync(sceneA));
+            Run(navigator.ResetAsync(sceneA));
             Assert.IsTrue(chunkLoadedInEnter);
             Assert.IsFalse(chunkUnloadedInExit);
 
@@ -266,10 +264,10 @@ namespace UnityKits.Navigation.Tests.EditMode
             var log = new List<string>();
             var cleanupGate = new UniTaskCompletionSource();
             var fakeLoader = new FakeSceneLoader();
-            var entryA = new FakeSceneEntrypoint();
-            var entryB = new FakeSceneEntrypoint();
-            var sceneA = SceneReference.FromPath("FakeA");
-            var sceneB = SceneReference.FromPath("FakeB");
+            var entryA = new FakeSceneHandler();
+            var entryB = new FakeSceneHandler();
+            var sceneA = SceneSource.FromPath("FakeA");
+            var sceneB = SceneSource.FromPath("FakeB");
 
             fakeLoader.Register(sceneA, entryA).Register(sceneB, entryB);
             fakeLoader.RegisterAsyncCleanup(sceneA, new RecordingAsyncCleanup("first", log));
@@ -282,7 +280,7 @@ namespace UnityKits.Navigation.Tests.EditMode
             };
 
             using var navigator = new SceneNavigator(fakeLoader);
-            Run(navigator.ResetToAsync(sceneA));
+            Run(navigator.ResetAsync(sceneA));
 
             var loadedA = fakeLoader.FindLoaded(sceneA);
             Assert.NotNull(loadedA);
@@ -297,6 +295,32 @@ namespace UnityKits.Navigation.Tests.EditMode
 
             Assert.IsTrue(loadedA.Unloaded);
             Assert.AreEqual(new[] { "entrypoint-exit", "cleanup-start:second", "cleanup-end:second", "cleanup-start:first", "cleanup-end:first" }, log.ToArray());
+        }
+
+        [Test]
+        public void SceneNavigator_CanGoBack_ReflectsStackCount()
+        {
+            var fakeLoader = new FakeSceneLoader();
+            var sceneA = SceneSource.FromPath("FakeA");
+            var sceneB = SceneSource.FromPath("FakeB");
+            fakeLoader.Register(sceneA).Register(sceneB);
+
+            using var navigator = new SceneNavigator(fakeLoader);
+
+            Assert.IsFalse(navigator.CanGoBack);
+            Assert.AreEqual(0, navigator.Count);
+
+            Run(navigator.ResetAsync(sceneA));
+            Assert.IsFalse(navigator.CanGoBack);
+            Assert.AreEqual(1, navigator.Count);
+
+            Run(navigator.PushAsync(sceneB));
+            Assert.IsTrue(navigator.CanGoBack);
+            Assert.AreEqual(2, navigator.Count);
+
+            Run(navigator.PopAsync());
+            Assert.IsFalse(navigator.CanGoBack);
+            Assert.AreEqual(1, navigator.Count);
         }
     }
 }

@@ -5,7 +5,7 @@ using VContainer.Unity;
 
 namespace UnityKits.Navigation.TestFixtures
 {
-    public sealed class TestSceneEntrypoint : SceneEntrypoint<TestSceneState>
+    public sealed class TestSceneEntrypoint : SceneHandler<TestSceneState>
     {
         private readonly LifetimeScope _scope;
 
@@ -16,7 +16,7 @@ namespace UnityKits.Navigation.TestFixtures
 
         private string SceneName => _scope.gameObject.scene.name;
 
-        protected override UniTask EnterAsync(SceneEnterContext context, TestSceneState? restoredState, CancellationToken cancellationToken)
+        protected override UniTask OnEnterAsync(SceneEnterContext context, TestSceneState? restoredState, CancellationToken cancellationToken)
         {
             var param = _scope.Container is not null ? _scope.Container.ResolveOrDefault<TestParam>() : null;
             TestSceneLifecycleRecorder.RecordEnter(SceneName, context, param?.Value, restoredState);
@@ -30,12 +30,12 @@ namespace UnityKits.Navigation.TestFixtures
             return state;
         }
 
-        public override UniTask ExitAsync(SceneExitContext context, CancellationToken cancellationToken)
+        public override UniTask OnExitAsync(SceneExitContext context, CancellationToken cancellationToken)
         {
             TestSceneLifecycleRecorder.RecordExit(SceneName, context);
             return UniTask.CompletedTask;
         }
 
-        public override UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken) => UniTask.FromResult(TestSceneLifecycleRecorder.BackInputResultToReturn);
+        public override UniTask<BackHandling> OnBackAsync(CancellationToken cancellationToken) => UniTask.FromResult(TestSceneLifecycleRecorder.BackHandlingToReturn);
     }
 }

@@ -76,17 +76,17 @@ namespace UnityKits.Navigation.Addressables.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator AddressableSceneReference_LoadsAndUnloadsCorrectly() =>
+        public IEnumerator AddressableSceneSource_LoadsAndUnloadsCorrectly() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(new AddressableSceneReference(TestSceneNames.AddressableSceneAddress));
+                await _navigator.ResetAsync(new AddressableSceneSource(TestSceneNames.AddressableSceneAddress));
 
-                Assert.AreEqual(1, _navigator.Depth);
+                Assert.AreEqual(1, _navigator.Count);
                 Assert.AreEqual(TestSceneNames.AddressableScene, SceneManager.GetActiveScene().name);
                 AssertStarted(TestSceneNames.AddressableScene, null);
 
                 TestLifecycleRecorder.Clear();
-                await _navigator.PushAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(SceneSource.FromPath(TestSceneNames.SceneAPath));
 
                 Assert.IsFalse(SceneManager.GetSceneByName(TestSceneNames.AddressableScene).isLoaded);
                 AssertDisposed(TestSceneNames.AddressableScene);

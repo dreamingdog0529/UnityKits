@@ -79,12 +79,12 @@ namespace UnityKits.Navigation.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator ResetToAsync_FromEmpty_LoadsSceneAndStartsEntryPoint() =>
+        public IEnumerator ResetAsync_FromEmpty_LoadsSceneAndStartsEntryPoint() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.ResetAsync(SceneSource.FromPath(TestSceneNames.SceneAPath));
 
-                Assert.AreEqual(1, _navigator.Depth);
+                Assert.AreEqual(1, _navigator.Count);
                 Assert.AreEqual(TestSceneNames.SceneA, SceneManager.GetActiveScene().name);
                 AssertStarted(TestSceneNames.SceneA, null);
             });
@@ -93,12 +93,12 @@ namespace UnityKits.Navigation.Tests.PlayMode
         public IEnumerator PushAsync_AddsSceneAndUnloadsPrevious() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.ResetAsync(SceneSource.FromPath(TestSceneNames.SceneAPath));
                 TestLifecycleRecorder.Clear();
 
-                await _navigator.PushAsync(SceneReference.FromPath(TestSceneNames.SceneBPath));
+                await _navigator.PushAsync(SceneSource.FromPath(TestSceneNames.SceneBPath));
 
-                Assert.AreEqual(2, _navigator.Depth);
+                Assert.AreEqual(2, _navigator.Count);
                 Assert.AreEqual(TestSceneNames.SceneB, SceneManager.GetActiveScene().name);
                 Assert.IsFalse(SceneManager.GetSceneByName(TestSceneNames.SceneA).isLoaded);
                 AssertDisposed(TestSceneNames.SceneA);
@@ -109,10 +109,10 @@ namespace UnityKits.Navigation.Tests.PlayMode
         public IEnumerator PushAsyncWithParam_InjectsParamIntoNewScene() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.ResetAsync(SceneSource.FromPath(TestSceneNames.SceneAPath));
                 TestLifecycleRecorder.Clear();
 
-                await _navigator.PushAsync(SceneReference.FromPath(TestSceneNames.SceneBPath), new TestParam("hello"));
+                await _navigator.PushAsync(SceneSource.FromPath(TestSceneNames.SceneBPath), new TestParam("hello"));
 
                 AssertStarted(TestSceneNames.SceneB, "hello");
             });
@@ -121,13 +121,13 @@ namespace UnityKits.Navigation.Tests.PlayMode
         public IEnumerator PopAsync_ReloadsPreviousSceneFresh() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
-                await _navigator.PushAsync(SceneReference.FromPath(TestSceneNames.SceneBPath));
+                await _navigator.ResetAsync(SceneSource.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(SceneSource.FromPath(TestSceneNames.SceneBPath));
                 TestLifecycleRecorder.Clear();
 
                 await _navigator.PopAsync();
 
-                Assert.AreEqual(1, _navigator.Depth);
+                Assert.AreEqual(1, _navigator.Count);
                 Assert.AreEqual(TestSceneNames.SceneA, SceneManager.GetActiveScene().name);
                 Assert.IsFalse(SceneManager.GetSceneByName(TestSceneNames.SceneB).isLoaded);
                 AssertDisposed(TestSceneNames.SceneB);
@@ -138,20 +138,20 @@ namespace UnityKits.Navigation.Tests.PlayMode
         public IEnumerator ReplaceAsync_KeepsDepthButSwapsTopEntry() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
-                await _navigator.PushAsync(SceneReference.FromPath(TestSceneNames.SceneBPath));
+                await _navigator.ResetAsync(SceneSource.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(SceneSource.FromPath(TestSceneNames.SceneBPath));
                 TestLifecycleRecorder.Clear();
 
-                await _navigator.ReplaceAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.ReplaceAsync(SceneSource.FromPath(TestSceneNames.SceneAPath));
 
-                Assert.AreEqual(2, _navigator.Depth);
+                Assert.AreEqual(2, _navigator.Count);
                 Assert.AreEqual(TestSceneNames.SceneA, SceneManager.GetActiveScene().name);
                 AssertDisposed(TestSceneNames.SceneB);
                 AssertStarted(TestSceneNames.SceneA, null);
 
                 await _navigator.PopAsync();
 
-                Assert.AreEqual(1, _navigator.Depth);
+                Assert.AreEqual(1, _navigator.Count);
                 Assert.AreEqual(TestSceneNames.SceneA, SceneManager.GetActiveScene().name);
             });
 
@@ -159,21 +159,21 @@ namespace UnityKits.Navigation.Tests.PlayMode
         public IEnumerator ReplaceAsync_WhenStackEmpty_Throws() =>
             UniTask.ToCoroutine(() =>
             {
-                Assert.ThrowsAsync<InvalidOperationException>(async () => await _navigator.ReplaceAsync(SceneReference.FromPath(TestSceneNames.SceneAPath)));
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await _navigator.ReplaceAsync(SceneSource.FromPath(TestSceneNames.SceneAPath)));
                 return UniTask.CompletedTask;
             });
 
         [UnityTest]
-        public IEnumerator ClearHistoryAsync_DropsLowerEntriesWithoutTouchingLoadedScene() =>
+        public IEnumerator TrimHistoryAsync_DropsLowerEntriesWithoutTouchingLoadedScene() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
-                await _navigator.PushAsync(SceneReference.FromPath(TestSceneNames.SceneBPath));
+                await _navigator.ResetAsync(SceneSource.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(SceneSource.FromPath(TestSceneNames.SceneBPath));
                 TestLifecycleRecorder.Clear();
 
-                await _navigator.ClearHistoryAsync();
+                await _navigator.TrimHistoryAsync();
 
-                Assert.AreEqual(1, _navigator.Depth);
+                Assert.AreEqual(1, _navigator.Count);
                 Assert.AreEqual(TestSceneNames.SceneB, SceneManager.GetActiveScene().name);
                 Assert.AreEqual(0, TestLifecycleRecorder.Events.Count);
 
@@ -181,15 +181,15 @@ namespace UnityKits.Navigation.Tests.PlayMode
             });
 
         [UnityTest]
-        public IEnumerator ResetToAsync_UnloadsEverythingElse() =>
+        public IEnumerator ResetAsync_UnloadsEverythingElse() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
-                await _navigator.PushAsync(SceneReference.FromPath(TestSceneNames.SceneBPath));
+                await _navigator.ResetAsync(SceneSource.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.PushAsync(SceneSource.FromPath(TestSceneNames.SceneBPath));
 
-                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.ResetAsync(SceneSource.FromPath(TestSceneNames.SceneAPath));
 
-                Assert.AreEqual(1, _navigator.Depth);
+                Assert.AreEqual(1, _navigator.Count);
                 Assert.IsFalse(SceneManager.GetSceneByName(TestSceneNames.SceneB).isLoaded);
             });
 
@@ -197,14 +197,14 @@ namespace UnityKits.Navigation.Tests.PlayMode
         public IEnumerator ConcurrentPush_SerializesOperations() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.ResetAsync(SceneSource.FromPath(TestSceneNames.SceneAPath));
 
-                var first = _navigator.PushAsync(SceneReference.FromPath(TestSceneNames.SceneBPath));
-                var second = _navigator.PushAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
+                var first = _navigator.PushAsync(SceneSource.FromPath(TestSceneNames.SceneBPath));
+                var second = _navigator.PushAsync(SceneSource.FromPath(TestSceneNames.SceneAPath));
 
                 await UniTask.WhenAll(first, second);
 
-                Assert.AreEqual(3, _navigator.Depth);
+                Assert.AreEqual(3, _navigator.Count);
                 Assert.AreEqual(TestSceneNames.SceneA, SceneManager.GetActiveScene().name);
                 Assert.IsFalse(SceneManager.GetSceneByName(TestSceneNames.SceneB).isLoaded);
             });
@@ -213,14 +213,14 @@ namespace UnityKits.Navigation.Tests.PlayMode
         public IEnumerator SameNameBuiltinScenes_LoadByPath_LoadsTheSpecifiedScene() =>
             UniTask.ToCoroutine(async () =>
             {
-                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.ResetAsync(SceneSource.FromPath(TestSceneNames.SceneAPath));
                 Assert.AreEqual(TestSceneNames.SceneAPath, SceneManager.GetActiveScene().path);
 
-                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.DuplicateSceneAPath));
+                await _navigator.ResetAsync(SceneSource.FromPath(TestSceneNames.DuplicateSceneAPath));
                 Assert.AreEqual(TestSceneNames.DuplicateSceneAPath, SceneManager.GetActiveScene().path);
                 Assert.IsFalse(SceneManager.GetSceneByPath(TestSceneNames.SceneAPath).isLoaded);
 
-                await _navigator.ResetToAsync(SceneReference.FromPath(TestSceneNames.SceneAPath));
+                await _navigator.ResetAsync(SceneSource.FromPath(TestSceneNames.SceneAPath));
                 Assert.AreEqual(TestSceneNames.SceneAPath, SceneManager.GetActiveScene().path);
                 Assert.IsFalse(SceneManager.GetSceneByPath(TestSceneNames.DuplicateSceneAPath).isLoaded);
             });

@@ -35,12 +35,12 @@ namespace UnityKits.Navigation.Tests.EditMode
         {
             Run(_navigator.PushAsync(new RouteA()));
             Run(_navigator.PushAsync(new RouteB()));
-            _screenB.BackInputToReturn = BackInputResult.Consumed;
+            _screenB.BackInputToReturn = BackHandling.Handled;
 
-            Assert.IsTrue(RunBool(_navigator.HandleBackInputAsync()));
+            Assert.IsTrue(RunBool(_navigator.TryGoBackAsync()));
 
             Assert.AreEqual(1, _screenB.BackInputCallCount);
-            Assert.AreEqual(2, _navigator.Depth);
+            Assert.AreEqual(2, _navigator.Count);
             Assert.IsInstanceOf<RouteB>(_navigator.Current);
             Assert.AreEqual(0, _screenB.DeactivateCount);
             Assert.AreEqual(0, _screenB.ExitCount);
@@ -51,12 +51,12 @@ namespace UnityKits.Navigation.Tests.EditMode
         {
             Run(_navigator.PushAsync(new RouteA()));
             Run(_navigator.PushAsync(new RouteB()));
-            _screenB.BackInputToReturn = BackInputResult.GoBack;
+            _screenB.BackInputToReturn = BackHandling.Propagate;
 
-            Assert.IsTrue(RunBool(_navigator.HandleBackInputAsync()));
+            Assert.IsTrue(RunBool(_navigator.TryGoBackAsync()));
 
             Assert.AreEqual(1, _screenB.BackInputCallCount);
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(1, _navigator.Count);
             Assert.IsInstanceOf<RouteA>(_navigator.Current);
         }
 
@@ -66,9 +66,9 @@ namespace UnityKits.Navigation.Tests.EditMode
             Run(_navigator.PushAsync(new RouteA()));
             Run(_navigator.PushAsync(new RouteC()));
 
-            Assert.IsTrue(RunBool(_navigator.HandleBackInputAsync()));
+            Assert.IsTrue(RunBool(_navigator.TryGoBackAsync()));
 
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(1, _navigator.Count);
             Assert.IsInstanceOf<RouteA>(_navigator.Current);
             Assert.AreEqual(0, _screenA.BackInputCallCount);
         }
@@ -78,18 +78,18 @@ namespace UnityKits.Navigation.Tests.EditMode
         {
             Run(_navigator.PushAsync(new RouteC()));
 
-            Assert.IsFalse(RunBool(_navigator.HandleBackInputAsync()));
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.IsFalse(RunBool(_navigator.TryGoBackAsync()));
+            Assert.AreEqual(1, _navigator.Count);
         }
 
         [Test]
         public void SingleScreen_GoBackAnswer_ReturnsFalse()
         {
             Run(_navigator.PushAsync(new RouteA()));
-            _screenA.BackInputToReturn = BackInputResult.GoBack;
+            _screenA.BackInputToReturn = BackHandling.Propagate;
 
-            Assert.IsFalse(RunBool(_navigator.HandleBackInputAsync()));
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.IsFalse(RunBool(_navigator.TryGoBackAsync()));
+            Assert.AreEqual(1, _navigator.Count);
         }
 
         [Test]
@@ -97,11 +97,11 @@ namespace UnityKits.Navigation.Tests.EditMode
         {
             var task = _navigator.CallAsync(new ConfirmRoute());
             Assert.AreEqual(UniTaskStatus.Pending, task.Status);
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(1, _navigator.Count);
 
-            Assert.IsTrue(RunBool(_navigator.HandleBackInputAsync()));
+            Assert.IsTrue(RunBool(_navigator.TryGoBackAsync()));
 
-            Assert.AreEqual(0, _navigator.Depth);
+            Assert.AreEqual(0, _navigator.Count);
             Assert.AreEqual(UniTaskStatus.Succeeded, task.Status);
             Assert.IsFalse(task.GetAwaiter().GetResult().HasValue);
         }
@@ -109,7 +109,7 @@ namespace UnityKits.Navigation.Tests.EditMode
         [Test]
         public void Empty_ReturnsFalse()
         {
-            Assert.IsFalse(RunBool(_navigator.HandleBackInputAsync()));
+            Assert.IsFalse(RunBool(_navigator.TryGoBackAsync()));
         }
     }
 }

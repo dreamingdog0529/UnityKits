@@ -14,11 +14,11 @@ namespace UnityKits.Navigation
         protected sealed override void Configure(IContainerBuilder builder)
         {
             _asyncCleanupResolvers.Clear();
-            RegisterEntrypoint(builder);
+            RegisterHandler(builder);
             ConfigureScene(builder);
         }
 
-        protected virtual void RegisterEntrypoint(IContainerBuilder builder) { }
+        protected virtual void RegisterHandler(IContainerBuilder builder) { }
 
         protected virtual void ConfigureScene(IContainerBuilder builder) { }
 
@@ -61,7 +61,7 @@ namespace UnityKits.Navigation
             builder.Register(resolver => new AttachedScreenNavigator(resolver.Resolve<ScreenNavigator>()), Lifetime.Singleton);
         }
 
-        protected void AttachScreenNavigator(IContainerBuilder builder, Func<IObjectResolver, IScreenNavigator> factory)
+        protected void RegisterScreenNavigator(IContainerBuilder builder, Func<IObjectResolver, IScreenNavigator> factory)
         {
             if (builder is null)
                 throw new ArgumentNullException(nameof(builder));
@@ -91,7 +91,7 @@ namespace UnityKits.Navigation
             _asyncCleanupResolvers.Add(factory);
         }
 
-        internal SceneEntrypoint? Entrypoint => Container is not null ? Container.ResolveOrDefault<SceneEntrypoint>() : null;
+        internal SceneHandler? Handler => Container is not null ? Container.ResolveOrDefault<SceneHandler>() : null;
 
         internal IScreenNavigator? AttachedScreenNavigator => Container is not null ? Container.ResolveOrDefault<AttachedScreenNavigator>()?.Navigator : null;
 
@@ -116,12 +116,12 @@ namespace UnityKits.Navigation
         }
     }
 
-    public abstract class SceneLifetimeScope<TEntrypoint> : SceneLifetimeScope
-        where TEntrypoint : SceneEntrypoint
+    public abstract class SceneLifetimeScope<THandler> : SceneLifetimeScope
+        where THandler : SceneHandler
     {
-        protected sealed override void RegisterEntrypoint(IContainerBuilder builder)
+        protected sealed override void RegisterHandler(IContainerBuilder builder)
         {
-            builder.Register<TEntrypoint>(Lifetime.Singleton).As<SceneEntrypoint>().AsSelf();
+            builder.Register<THandler>(Lifetime.Singleton).As<SceneHandler>().AsSelf();
         }
     }
 

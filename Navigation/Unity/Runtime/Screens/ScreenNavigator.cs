@@ -39,11 +39,13 @@ namespace UnityKits.Navigation
         public ScreenNavigator(IEnumerable<ScreenLifetimeScope> templates, ILogger<ScreenNavigator>? logger = null)
             : this(ConvertTemplates(templates), logger) { }
 
-        public int Depth => _entries.Count;
+        public int Count => _entries.Count;
+
+        public bool CanGoBack => _entries.Count >= MinimumEntriesForPop;
 
         public ScreenRoute? Current => _entries.Count > 0 ? _entries[^1].Route : null;
 
-        public IReadOnlyList<ScreenRoute> History
+        public IReadOnlyList<ScreenRoute> Stack
         {
             get
             {
@@ -77,7 +79,7 @@ namespace UnityKits.Navigation
             return ExecuteAsync(() => ReplaceCoreAsync(route, cancellationToken));
         }
 
-        public UniTask ResetToAsync(ScreenRoute route, CancellationToken cancellationToken = default)
+        public UniTask ResetAsync(ScreenRoute route, CancellationToken cancellationToken = default)
         {
             if (route is null)
                 throw new ArgumentNullException(nameof(route));
@@ -96,7 +98,7 @@ namespace UnityKits.Navigation
 
         public UniTask<bool> TryPopAsync(CancellationToken cancellationToken = default) => ExecuteAsync(() => PopCoreAsync(cancellationToken));
 
-        public UniTask ClearHistoryAsync(CancellationToken cancellationToken = default) => ExecuteAsync(() => ClearHistoryCoreAsync(cancellationToken));
+        public UniTask TrimHistoryAsync(CancellationToken cancellationToken = default) => ExecuteAsync(() => ClearHistoryCoreAsync(cancellationToken));
 
         public async UniTask CallAsync(ScreenRoute route, CancellationToken cancellationToken = default)
         {
@@ -139,7 +141,7 @@ namespace UnityKits.Navigation
             return (ScreenResult<TResult>)(await slot.Completion.Task)!;
         }
 
-        public UniTask<bool> HandleBackInputAsync(CancellationToken cancellationToken = default) => ExecuteAsync(() => HandleBackInputCoreAsync(cancellationToken));
+        public UniTask<bool> TryGoBackAsync(CancellationToken cancellationToken = default) => ExecuteAsync(() => HandleBackInputCoreAsync(cancellationToken));
 
         public async UniTask DisposeAsync()
         {
@@ -493,8 +495,8 @@ namespace UnityKits.Navigation
 
             if (top.Instance is { } instance)
             {
-                var result = await InvokeLifecycleAsync(() => instance.Screen.HandleBackInputAsync(cancellationToken));
-                if (result == BackInputResult.Consumed)
+                var result = await InvokeLifecycleAsync(() => instance.Screen.OnBackAsync(cancellationToken));
+                if (result == BackHandling.Handled)
                     return true;
             }
 
@@ -612,7 +614,7 @@ namespace UnityKits.Navigation
             entry.Instance = null;
             try
             {
-                await InvokeLifecycleAsync(() => instance.Screen.ExitAsync(cancellationToken));
+                await InvokeLifecycleAsync(() => instance.Screen.OnExitAsync(cancellationToken));
             }
             finally
             {
@@ -623,14 +625,14 @@ namespace UnityKits.Navigation
         private async UniTask ActivateEntryAsync(ScreenEntry entry, CancellationToken cancellationToken)
         {
             var instance = entry.Instance!;
-            await InvokeLifecycleAsync(() => instance.Screen.ActivateAsync(cancellationToken));
+            await InvokeLifecycleAsync(() => instance.Screen.OnActivateAsync(cancellationToken));
             entry.IsForeground = true;
         }
 
         private async UniTask DeactivateEntryAsync(ScreenEntry entry, bool captureState, CancellationToken cancellationToken)
         {
             var instance = entry.Instance!;
-            await InvokeLifecycleAsync(() => instance.Screen.DeactivateAsync(cancellationToken));
+            await InvokeLifecycleAsync(() => instance.Screen.OnDeactivateAsync(cancellationToken));
             entry.IsForeground = false;
 
             if (!captureState)

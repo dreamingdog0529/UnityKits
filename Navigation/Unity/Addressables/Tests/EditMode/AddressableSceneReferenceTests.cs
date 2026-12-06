@@ -4,14 +4,14 @@ using UnityEngine.AddressableAssets;
 
 namespace UnityKits.Navigation.Addressables.Tests.EditMode
 {
-    public class AddressableSceneReferenceTests
+    public class AddressableSceneSourceTests
     {
         [Test]
         public void AddressConstructor_SetsNameAndEquality()
         {
-            var first = new AddressableSceneReference("Scenes/Title");
-            var same = new AddressableSceneReference("Scenes/Title");
-            var different = new AddressableSceneReference("Scenes/Game");
+            var first = new AddressableSceneSource("Scenes/Title");
+            var same = new AddressableSceneSource("Scenes/Title");
+            var different = new AddressableSceneSource("Scenes/Game");
 
             Assert.AreEqual("Scenes/Title", first.Name);
             Assert.AreEqual("Addressable(Scenes/Title)", first.ToString());
@@ -25,9 +25,9 @@ namespace UnityKits.Navigation.Addressables.Tests.EditMode
         [Test]
         public void AssetReferenceConstructor_SetsNameAndEquality()
         {
-            var first = new AddressableSceneReference(new AssetReference("guid-a"));
-            var same = new AddressableSceneReference(new AssetReference("guid-a"));
-            var different = new AddressableSceneReference(new AssetReference("guid-b"));
+            var first = new AddressableSceneSource(new AssetReference("guid-a"));
+            var same = new AddressableSceneSource(new AssetReference("guid-a"));
+            var different = new AddressableSceneSource(new AssetReference("guid-b"));
 
             Assert.AreEqual("guid-a", first.Name);
             Assert.IsTrue(first.Equals(same));
@@ -38,10 +38,10 @@ namespace UnityKits.Navigation.Addressables.Tests.EditMode
         [Test]
         public void InvalidArguments_Throw()
         {
-            Assert.Throws<ArgumentNullException>(() => new AddressableSceneReference((AssetReference)null!));
-            Assert.Throws<ArgumentNullException>(() => new AddressableSceneReference((string)null!));
-            Assert.Throws<ArgumentException>(() => new AddressableSceneReference(""));
-            Assert.Throws<ArgumentException>(() => new AddressableSceneReference("   "));
+            Assert.Throws<ArgumentNullException>(() => new AddressableSceneSource((AssetReference)null!));
+            Assert.Throws<ArgumentNullException>(() => new AddressableSceneSource((string)null!));
+            Assert.Throws<ArgumentException>(() => new AddressableSceneSource(""));
+            Assert.Throws<ArgumentException>(() => new AddressableSceneSource("   "));
         }
     }
 }
