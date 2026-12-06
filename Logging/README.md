@@ -170,7 +170,8 @@ builder.RegisterLogging(options =>
 名前空間は `UnityKits.Logging.UI`。
 
 - `LogViewerModel` — ビューアのモデル。コンストラクタで `LogBuffer` と `LogLevelFilter` を受け取り、`IDisposable` を実装する
-- `LogViewerView` — コードで組み立てるビュー。Canvas の並び順は 2000 で、隠れた状態で始まる
+- `LogViewerView` — コードで組み立てる UI Toolkit ビュー。`DefaultSortingOrder` は 2000 で、隠れた状態で始まる。未指定時は `PanelSettings` を自動生成し破棄時に解放する
+- `LogViewerViewOptions` — 外部の `PanelSettings`、`StyleSheet`、`FontDefinition`、`SortingOrder` を任意注入するための設定クラス
 
 モデルは `MinimumLevel`、`CategoryFilter`、`Keyword` の各プロパティを持ち、`GetVisibleEntries` でフィルタ済みのエントリを返す。`GetCategories` はバッファにあるカテゴリの一覧、`Clear` はバッファの消去。`Changed` はログの追加・消去や各種フィルタ変更のたびに流れる。`MinimumLevel` への代入は共有の `LogLevelFilter.MinimumLevel` へそのまま届く。`LogViewerView` のレベル循環ボタンは `Trace` から `Critical` までを巡回し、全ログ出力が止まる `LogLevel.None` は選択肢に含めない。
 

@@ -1,10 +1,10 @@
 # UnityKits.UI
 
-uGUI の上に置く UI コンポーネント群と画面単位の DI スコープを担う Unity パッケージ。バージョンは `0.3.0`。
+UI Toolkit (`UnityEngine.UIElements`) の上に置くリアクティブ拡張・入力遮断・フォーカス境界・画面 DI スコープを担う Unity パッケージ。バージョンは `0.4.0`。
 
 ## 概要
 
-uGUI の操作モデルと R3 の購読規則に沿って UI コンポーネントを提供する。継続する状態はすべて `ReadOnlyReactiveProperty<T>` で公開し、瞬間イベントは `Observable<Unit>` で公開する。コアは `UnityKits.SignalRouter` と `UnityKits.Navigation` に依存せず、連携は任意アダプタアセンブリに分離している。
+UI Toolkit 標準コントロール（`Button`, `Toggle`, `Slider`, `SliderInt`, `RadioButtonGroup`, `DropdownField`, `ScrollView` 等）をそのまま活かしつつ、R3 購読ブリッジ・入力遮断とフォーカス解放・フォーカス閉じ込め・`UIDocument` 起点の画面 DI スコープを薄型アダプタとして提供する。コアは `UnityEngine.UIElements` のみに依存し、Editor 拡張からもそのまま利用できる。`UnityKits.SignalRouter` と `UnityKits.Navigation` への連携は任意アダプタアセンブリに分離している。
 
 ## 入れ方
 
@@ -14,11 +14,11 @@ UPM で導入する。
 "com.dreamingdog0529.ui": "https://github.com/dreamingdog0529/UnityKits.git?path=/UI/Unity"
 ```
 
-必須依存は R3、VContainer、Unity uGUI。`UnityKits.SignalRouter`、`UnityKits.Navigation`、`UniTask` は対応する任意アダプタを使う環境でのみ必要になる。
+必須依存は R3、VContainer、UniTask。`UnityKits.SignalRouter`、`UnityKits.Navigation` は対応する任意アダプタを使う環境でのみ必要になる。
 
 ### アセンブリ構成
 
-- `UnityKits.UI` — コアの UI コンポーネントと画面 DI スコープを提供するランタイムアセンブリ。名前空間は `UnityKits.UI`
+- `UnityKits.UI` — コアの R3 拡張・入力遮断・フォーカス境界・画面 DI スコープを提供するランタイムアセンブリ。名前空間は `UnityKits.UI`
 - `UnityKits.UI.SignalRouter` — `com.dreamingdog0529.signalrouter` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.UI.SignalRouter`
 - `UnityKits.UI.Navigation` — `com.dreamingdog0529.navigation` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.UI.Navigation`
 
@@ -28,116 +28,54 @@ UPM で導入する。
 
 ### 主な型
 
-- `RefinedSelectable` — 操作可能 UI の抽象基底。`UIBehaviour` を継承し、`IsInteractable`、`IsInteractableInHierarchy`、`IsInputBlocked`、`AcceptsInput`、`IsHovered`、`IsPressed`、`IsFocused`、`Cancelled`、`Navigation`、`Select()`、`FindNavigationTarget` を備える
-- `RefinedButton` — クリックと Submit を担うボタン。`Clicked`、`PerformClick()`、`OnClicked()` を備える
-- `RefinedSlider` — 任意範囲の数値入力スライダー。`Value`、`NormalizedValue`、`MinValue`、`MaxValue`、`WholeNumbers`、`FillRect`、`HandleRect`、`Direction`、`SetValue`、`SetNormalizedValue` を備える
-- `RefinedScrollbar` — スクロールつまみ。`Value`、`Size`、`HandleRect`、`Direction`、`SetValue` を備える
-- `RefinedToggle` — 単独またはグループ所属のトグル。`IsOn`、`Group`、`SetIsOn` を備える
-- `RefinedToggleGroup` — トグルの排他選択グループ。`SelectedToggle`、`Members`、`AllowEmptySelection`、`Select`、`ClearSelection` を備える
-- `RefinedScrollView` — ドラッグ・ホイール・慣性・弾性・ネスト転送・スクロールバー同期を担うスクロールビュー。`NormalizedPosition`、`Velocity`、`SetNormalizedPosition`、`StopMovement` と階層状態プロパティを備える
-- `RefinedGroup` — `CanvasGroup` を必須伴走する階層状態合成コンポーネント。`Alpha`、`Interactable`、`BlocksRaycasts`、`IgnoreParentGroups` を `CanvasGroup` と子孫コントロールへ同期する
-- `RefinedScope` — 画面や独立パネル単位の VContainer `LifetimeScope`。`ConfigureScope`、`FindParent`、`InjectSubtree` を備える
-- `FocusNavigation` — フォーカス移動設定を表す構造体。静的ファクトリ `Automatic`、`None`、`Explicit` を備える
-- `FocusNavigationMode` — フォーカス移動方式の列挙型
-- `AxisDirection` — スライダーとスクロールバーで共有する軸方向の列挙型
-- `ScrollMovementType` — スクロール端の挙動を表す列挙型
-
-### 型の関係
-
-```mermaid
-classDiagram
-    class RefinedSelectable {
-        +IsInteractable
-        +Cancelled
-        +Navigation
-        +Select()
-    }
-    class RefinedButton {
-        +Clicked
-        +PerformClick()
-    }
-    class RefinedSlider {
-        +Value
-        +SetValue()
-    }
-    class RefinedScrollbar {
-        +Value
-        +Size
-        +SetValue()
-    }
-    class RefinedToggle {
-        +IsOn
-        +Group
-        +SetIsOn()
-    }
-    class RefinedToggleGroup {
-        +SelectedToggle
-        +Members
-        +Select()
-        +ClearSelection()
-    }
-    class RefinedScrollView {
-        +NormalizedPosition
-        +HorizontalScrollbar
-        +VerticalScrollbar
-        +SetNormalizedPosition()
-    }
-    class RefinedGroup {
-        +Alpha
-        +Interactable
-        +BlocksRaycasts
-    }
-    RefinedSelectable <|-- RefinedButton
-    RefinedSelectable <|-- RefinedSlider
-    RefinedSelectable <|-- RefinedScrollbar
-    RefinedSelectable <|-- RefinedToggle
-    RefinedToggle --> RefinedToggleGroup : Group
-    RefinedToggleGroup o-- RefinedToggle : メンバー
-    RefinedScrollView --> RefinedScrollbar : 同期
-    RefinedGroup ..> RefinedSelectable : 階層状態の合成
-    RefinedGroup ..> RefinedScrollView : 階層状態の合成
-```
-
-操作系コンポーネントは `RefinedSelectable` を基底とし、状態は R3 の読み取り専用プロパティで公開する。
+- `UiToolkitObservableExtensions` — UI Toolkit 標準要素を R3 の `Observable<T>` へ変換する拡張メソッド群。`ClickedAsObservable`、`OnValueChangedAsObservable`、`CancelledAsObservable`、`SubmittedAsObservable`、`HoverStateAsObservable`、`FocusStateAsObservable`、`PointerPressedAsObservable`、`BindTo` を備え、パネル離脱 (`DetachFromPanelEvent`) 時に自動で `OnCompleted` を流して待機残留を防ぐ
+- `UiGroup` — `VisualElement` コンテナの不透明度 (`Alpha`)・操作可否 (`Interactable`)・入力遮断 (`IsInputBlocked`) をまとめるコントローラ。入力遮断時は `PickingMode` 切替・配下フォーカス解放 (`Blur`)・ポインタおよびナビゲーションイベントの遮断を連動させる
+- `UiVisualElementExtensions` — `IsInputBlockedInHierarchy`、`AcceptsInput`、`BlurDescendantFocus` を提供する拡張クラス
+- `FocusScopeManipulator` — スコープ要素内にフォーカス移動を閉じ込める `Manipulator`。`WrapAround` によるループと `ExplicitFocusNavigation` による明示的ターゲット指定に対応する
+- `ExplicitFocusNavigation` / `FocusScopeExtensions` — `SetExplicitNavigation` / `TryGetExplicitNavigation` で要素ごとの上下左右移動先を指定する
+- `ToggleGroupController` — `AllowEmptySelection` を備えた任意 `Toggle` 要素の排他選択コントローラ。`SelectedToggle` (`ReadOnlyReactiveProperty<Toggle?>`)、`Members`、`Add`、`Remove`、`Select`、`ClearSelection` を備える
+- `NestedScrollManipulator` — 内側 `ScrollView` がスクロール端に達したときの `WheelEvent` を親 `ScrollView` へ転送する `Manipulator`
+- `UiDocumentScope` — `UIDocument` 起点の VContainer `LifetimeScope`。同一 `GameObject` 上の `UIDocument` と `rootVisualElement` を登録し、Pure C# の Presenter / Controller へ注入する
 
 ### 購読と待機
 
-状態の読み取りは `.CurrentValue`、変化の購読は R3 の `.Subscribe(...)` を使う。1 回だけの待機は R3 標準の `FirstAsync` をそのまま使う。`RefinedSelectable` と `RefinedButton` は破棄時に `Cancelled` と `Clicked` を完了させるため、破棄後も待機が残留しない。
-
 ```csharp
-// 購読は AddTo で自身の寿命に結び、破棄と一緒に解除される
-button.Clicked
+// 購読はパネル離脱時に自動完了するため、FirstAsync の待機が残留しない
+button.ClickedAsObservable()
     .Subscribe(_ => StartGame())
-    .AddTo(this);
+    .AddTo(disposables);
 
-button.IsPressed
-    .Subscribe(pressed => ApplyPressVisual(pressed))
-    .AddTo(this);
+slider.OnValueChangedAsObservable()
+    .Subscribe(value => ApplyVolume(value))
+    .AddTo(disposables);
 
-// 破棄時は Clicked が完了するため、この待機は残留しない
-await button.Clicked.FirstAsync(cancellationToken);
+await button.ClickedAsObservable().FirstAsync(cancellationToken);
 ```
 
-### 階層状態合成とフォーカス境界
+### 入力遮断とフォーカス境界
 
-`RefinedGroup` は不透明度を `CanvasGroup` に委譲し、操作可否とレイキャスト可否は論理積で子孫へ効かせる。`IgnoreParentGroups` が有効なグループで親方向への遡りが止まり、無効化されたグループは合成に影響しない。`RefinedSelectable` は単独の `CanvasGroup` 変更にも追従する。
+```csharp
+using var group = new UiGroup(screenRoot);
+screenRoot.AddManipulator(new FocusScopeManipulator(wrapAround: true));
 
-`FocusNavigationMode.Automatic` の自動探索は、自身と同一の最近接 `RefinedScope` に属する候補へ限定される。`RefinedScope` 配下にない場合は、同一のルート `Canvas` に属する候補へ限定される。
+// モーダル待機や遷移中はポインタとフォーカス双方を遮断する
+group.IsInputBlocked = true;
+```
 
 ### 画面 DI スコープ
 
-ホストは `RefinedScope` を継承し、`ConfigureScope` で自スコープの登録を書く。スコープは自身を `RefinedScope` として登録し、直下への子追加時に配下の未注入 `MonoBehaviour` へ注入する。深い階層へ動的に追加した場合は `InjectSubtree()` を呼ぶ。
-
 ```csharp
 // ConfigureScope には自スコープの登録だけを書く
-public sealed class SettingsScreenScope : RefinedScope
+public sealed class SettingsScreenScope : UiDocumentScope
 {
     protected override void ConfigureScope(IContainerBuilder builder)
     {
-        builder.Register<SettingsPresenter>(Lifetime.Singleton);
+        builder.RegisterEntryPoint<SettingsPresenter>();
     }
 }
 ```
+
+`UiDocumentScope` は `UIDocument` と `VisualElement` (`rootVisualElement`) を登録し、`UIDocument.OnEnable()` 前に `Awake()` が走った場合も `Start()` へ遅延ビルドして非 null の `rootVisualElement` を注入する。
 
 ## 任意アダプタ
 
@@ -145,57 +83,22 @@ public sealed class SettingsScreenScope : RefinedScope
 
 名前空間は `UnityKits.UI.SignalRouter`。`com.dreamingdog0529.signalrouter` 導入時にコンパイルされる。
 
-- `RefinedUiSignalBinder` — `ControlCatalog` に対して `RefinedButton`、`RefinedToggle`、`RefinedSlider`、`RefinedToggleGroup` を登録・同期するバインダ。任意で `ILogger<RefinedUiSignalBinder>` を受け取る。`BindToggleGroup` はオプション ID と `RefinedToggle` の辞書を明示的に受け取るため、メンバートグルを個別バインドする必要がない
+- `UiToolkitSignalBinder` — `ControlCatalog` に対して `Button`、`Toggle`、`Slider`、`SliderInt`、`RadioButtonGroup`、`DropdownField`、`ToggleGroupController` を登録・同期するバインダ。任意で `ILogger<UiToolkitSignalBinder>` を受け取る
 
 ```csharp
 var catalog = new ControlCatalog(domains);
+using var binder = new UiToolkitSignalBinder(catalog);
 
-// バインダとバインディングは破棄で登録解除されるため、using で寿命を揃える
-using var binder = new RefinedUiSignalBinder(catalog);
-
-// ID は SignalRouter 側から操作するときの宛先になる
 using var startBinding = binder.BindButton("ui.title.start", startButton);
-using var tabsBinding = binder.BindToggleGroup("ui.settings.tabs", tabGroup, new Dictionary<string, RefinedToggle>
-{
-    { "audio", audioTab },
-    { "control", controlTab },
-});
+using var modeBinding = binder.BindRadioButtonGroup("ui.settings.mode", modeGroup, new[] { "easy", "hard" });
 ```
 
 ### Navigation アダプタ
 
 名前空間は `UnityKits.UI.Navigation`。`com.dreamingdog0529.navigation` 導入時にコンパイルされる。
 
-- `RefinedGroupScreenPresentation` — `IScreenPresentation` の実装。`RefinedGroup` を介して表示切替と入力遮断を行い、ポインタだけでなくゲームパッドやキーボードのフォーカス入力も確実に遮断する
+- `VisualElementScreenPresentation` — `IScreenPresentation` の実装。`VisualElement`、`UIDocument`、または `UiGroup` を受け取り、`ShowAsync` / `HideAsync` / `SetInputBlocked` で表示切替・フォーカス解放・入力遮断を行う
 
 ```csharp
-// 非表示時に GameObject ごと無効化するかどうかは生成時に決める
-var presentation = new RefinedGroupScreenPresentation(screenRootGroup, deactivateOnHide: true);
+using var presentation = new VisualElementScreenPresentation(screenRoot, hideWithDisplayNone: true);
 ```
-
-### アダプタの型の関係
-
-```mermaid
-classDiagram
-    class RefinedUiSignalBinder {
-        +BindButton(id, button)
-        +BindToggleGroup(id, group, toggles)
-    }
-    class ControlCatalog["ControlCatalog (SignalRouter)"]
-    class RefinedButton
-    class RefinedToggleGroup
-    class RefinedGroupScreenPresentation
-    class IScreenPresentation["IScreenPresentation (Navigation)"]
-    class RefinedGroup
-    RefinedUiSignalBinder --> ControlCatalog : 登録と同期
-    RefinedUiSignalBinder ..> RefinedButton : 対象
-    RefinedUiSignalBinder ..> RefinedToggleGroup : 対象
-    IScreenPresentation <|.. RefinedGroupScreenPresentation
-    RefinedGroupScreenPresentation --> RefinedGroup : 表示切替
-```
-
-アダプタはコアへ依存せず、相手パッケージの型へ橋渡しする。
-
-## UnityKits.Foundation からの移行
-
-以前は UnityKits.Foundation パッケージに含まれていた。UnityKits.Foundation から使う場合は、先に UnityKits.Foundation 側を外してからこのパッケージを入れる。両方を同時に入れると型と GUID が重複する。名前空間と公開 API、スクリプトと asmdef の GUID は従来通りなので、コードの書き換えとシリアライズ済みコンポーネントの付け替えは要らない。変わるのはアセンブリ参照の名前だけで、参照側の asmdef は UnityKits.Foundation.RefinedUGUI から UnityKits.UI へ読み替える。
