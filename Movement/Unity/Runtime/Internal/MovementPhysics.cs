@@ -82,12 +82,14 @@ namespace UnityKits.Movement
                     }
                 }
 
-                if (deepestDistance <= 0f)
+                // キャスト形状は SkinWidth 分だけ小さいため、SkinWidth 以内の接触は正常な密着として押し戻さない（壁への継続接触が Enter/Exit に割れるのを防ぐ）
+                var excess = deepestDistance - MovementSolver.SkinWidth;
+                if (excess <= 0f)
                 {
                     break;
                 }
 
-                current += deepestDirection * (deepestDistance + PenetrationOffset);
+                current += deepestDirection * (excess + PenetrationOffset);
                 resolved = true;
             }
 
@@ -280,7 +282,13 @@ namespace UnityKits.Movement
             }
 
             var attachedBody = collider.attachedRigidbody;
-            return attachedBody != null && _motor.IsIgnoringCollision(attachedBody.gameObject);
+            if (attachedBody != null && _motor.IsIgnoringCollision(attachedBody.gameObject))
+            {
+                return true;
+            }
+
+            var otherMotor = ResolveSurface(collider).Motor;
+            return otherMotor != null && otherMotor.IsIgnoringCollision(_motor.gameObject);
         }
 
         private RaycastHit[] RawFor(int destinationLength)
