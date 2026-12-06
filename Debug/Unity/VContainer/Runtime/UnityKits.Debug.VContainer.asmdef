@@ -1,0 +1,25 @@
+{
+  "name": "UnityKits.Debug.VContainer",
+  "rootNamespace": "UnityKits.Debug.VContainer",
+  "references": [
+    "UnityKits.Debug",
+    "VContainer"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_DEBUG_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_DEBUG_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

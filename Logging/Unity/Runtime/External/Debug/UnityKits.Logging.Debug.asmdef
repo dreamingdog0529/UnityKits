@@ -1,0 +1,28 @@
+{
+  "name": "UnityKits.Logging.Debug",
+  "rootNamespace": "UnityKits.Logging.Debug",
+  "references": [
+    "UnityKits.Logging",
+    "UnityKits.Debug"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Microsoft.Extensions.Logging.Abstractions.dll",
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_LOGGING_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_LOGGING_DEBUG"
+    }
+  ],
+  "noEngineReferences": true
+}

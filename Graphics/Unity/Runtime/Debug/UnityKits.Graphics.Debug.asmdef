@@ -1,0 +1,28 @@
+{
+  "name": "UnityKits.Graphics.Debug",
+  "rootNamespace": "UnityKits.Graphics.Debug",
+  "references": [
+    "UnityKits.Graphics",
+    "UnityKits.Debug"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "R3.dll",
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_GRAPHICS_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_GRAPHICS_DEBUG"
+    }
+  ],
+  "noEngineReferences": false
+}
