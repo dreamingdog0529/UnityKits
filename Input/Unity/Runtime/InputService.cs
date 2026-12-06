@@ -24,11 +24,14 @@ namespace UnityKits.Input
         private readonly List<InputActionMap> _activeMaps = new();
         private readonly ReadOnlyCollection<InputActionMap> _activeMapsView;
         private readonly List<InputActionMap> _desiredMaps = new();
+        private readonly List<InputActionMap> _toDisableScratch = new(4);
+        private readonly List<InputActionMap> _toEnableScratch = new(4);
         private readonly List<ActionSubscription> _subscriptions = new();
 
         private uint _currentUpdateStep = InitialUpdateStep;
         private int _suppressCount;
         private int _applyVersion;
+        private int _applyDepth;
         private bool _disposed;
 
         public InputService(InputActionAsset asset, IInputBindingStore? bindingStore = null, bool ownsAsset = false, ILogger<InputService>? logger = null)
@@ -424,13 +427,26 @@ namespace UnityKits.Input
                 }
             }
 
+            var useScratch = _applyDepth == 0;
             List<InputActionMap>? toDisable = null;
             for (var i = 0; i < _activeMaps.Count; i++)
             {
                 var activeMap = _activeMaps[i];
                 if (!ContainsMap(_desiredMaps, activeMap))
                 {
-                    toDisable ??= new List<InputActionMap>();
+                    if (toDisable is null)
+                    {
+                        if (useScratch)
+                        {
+                            _toDisableScratch.Clear();
+                            toDisable = _toDisableScratch;
+                        }
+                        else
+                        {
+                            toDisable = new List<InputActionMap>(_activeMaps.Count);
+                        }
+                    }
+
                     toDisable.Add(activeMap);
                 }
             }
@@ -441,7 +457,19 @@ namespace UnityKits.Input
                 var desiredMap = _desiredMaps[i];
                 if (!ContainsMap(_activeMaps, desiredMap))
                 {
-                    toEnable ??= new List<InputActionMap>();
+                    if (toEnable is null)
+                    {
+                        if (useScratch)
+                        {
+                            _toEnableScratch.Clear();
+                            toEnable = _toEnableScratch;
+                        }
+                        else
+                        {
+                            toEnable = new List<InputActionMap>(_desiredMaps.Count);
+                        }
+                    }
+
                     toEnable.Add(desiredMap);
                 }
             }
@@ -458,27 +486,40 @@ namespace UnityKits.Input
 
             var currentStep = _currentUpdateStep;
 
-            if (toDisable is not null)
+            _applyDepth++;
+            try
             {
-                for (var i = 0; i < toDisable.Count; i++)
+                if (toDisable is not null)
                 {
-                    var map = toDisable[i];
-                    GetOrCreateMapState(map).ActivatedAtStep = currentStep;
-                    map.Disable();
-                    if (_applyVersion != version || _disposed)
-                        return;
+                    for (var i = 0; i < toDisable.Count; i++)
+                    {
+                        var map = toDisable[i];
+                        GetOrCreateMapState(map).ActivatedAtStep = currentStep;
+                        map.Disable();
+                        if (_applyVersion != version || _disposed)
+                            return;
+                    }
+                }
+
+                if (toEnable is not null)
+                {
+                    for (var i = 0; i < toEnable.Count; i++)
+                    {
+                        var map = toEnable[i];
+                        GetOrCreateMapState(map).ActivatedAtStep = currentStep;
+                        map.Enable();
+                        if (_applyVersion != version || _disposed)
+                            return;
+                    }
                 }
             }
-
-            if (toEnable is not null)
+            finally
             {
-                for (var i = 0; i < toEnable.Count; i++)
+                _applyDepth--;
+                if (useScratch)
                 {
-                    var map = toEnable[i];
-                    GetOrCreateMapState(map).ActivatedAtStep = currentStep;
-                    map.Enable();
-                    if (_applyVersion != version || _disposed)
-                        return;
+                    _toDisableScratch.Clear();
+                    _toEnableScratch.Clear();
                 }
             }
 
