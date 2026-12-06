@@ -27,13 +27,13 @@ namespace UnityKits.Movement.Tests
             return _builder;
         }
 
-        private IEnumerator RunAndAssertCourse(string courseName, float startY = 0f, float inputMagnitude = 1f)
+        private IEnumerator RunAndAssertCourse(string courseName, float startY = 0f, float inputMagnitude = 1f, float lateralInput = 0f)
         {
             var goalX = _builder.CursorX - GoalMargin;
             var motor = _builder.CreateMotor(MotorStartX, startY + 1f);
             StepCourseResult result = default;
 
-            yield return StepCourseRunner.Run(_builder, motor, goalX, r => result = r, inputMagnitude);
+            yield return StepCourseRunner.Run(_builder, motor, goalX, r => result = r, inputMagnitude, lateralInput: lateralInput);
 
             TestContext.Out.WriteLine($"[{courseName}] reached={result.ReachedGoal}, snagged={result.Snagged}, " + $"elapsed={result.ElapsedSeconds:F2}s, maxX={result.MaxForwardX:F2}/{goalX:F2}, " + $"maxStall={result.MaxStallSeconds:F2}s @ '{result.MaxStallSection.Name}', " + $"ungrounded={result.UngroundedCount}, finalSection='{result.Section.Name}', " + $"finalPos=({result.FinalPosition.x:F3}, {result.FinalPosition.y:F3}, {result.FinalPosition.z:F3})");
 
@@ -259,6 +259,52 @@ namespace UnityKits.Movement.Tests
             course.AddSingleStepUp("Full_SingleStep_0.15m", 0.15f, 1.0f, 1.5f).AddSingleStepUp("Full_SingleStep_0.35m", 0.35f, 1.0f, 1.5f).AddStaircaseUp("Full_StairsUp_R020_T035", 5, 0.20f, 0.35f, 1.5f).AddStaircaseDown("Full_StairsDown_R020_T035", 5, 0.20f, 0.35f, 1.5f).AddGrooveSequence("Full_Grooves_W050_D025", 3, 0.50f, 0.25f, 0.60f, 1.5f).AddConsecutiveSteps("Full_Consecutive_H025_B040_G060", 3, 0.25f, 0.40f, 0.60f, 1.5f).AddLowUnevenRoad("Full_LowUneven_Cobblestone", new[] { 0.03f, 0.08f, 0.02f, 0.10f, 0.05f, 0.12f, 0.04f, 0.09f }, 0.30f, 2.0f);
 
             yield return RunAndAssertCourse("FullCourse_AllTerrainCategories");
+        }
+
+        [UnityTest]
+        public IEnumerator ConsecutiveSteps_ThinHighBars_WalksThroughWithoutSnag()
+        {
+            var course = CreateCourse();
+            course.AddConsecutiveSteps("Consecutive_ThinHigh_H035_B006_G060", 4, 0.35f, 0.06f, 0.60f, 1.5f).AddConsecutiveSteps("Consecutive_ThinNearLimit_H040_B008_G080", 3, 0.40f, 0.08f, 0.80f, 2.0f);
+
+            yield return RunAndAssertCourse("ConsecutiveSteps_ThinHighBars");
+        }
+
+        [UnityTest]
+        public IEnumerator NarrowPlatform_WithDeepDropBehind_WalksThroughWithoutSnag()
+        {
+            var course = CreateCourse();
+            course.AddNarrowPlatformWithDrop("NarrowDrop_H025_L025_D060", 0.25f, 0.25f, 0.60f, 2.0f).AddNarrowPlatformWithDrop("NarrowDrop_H035_L020_D070", 0.35f, 0.20f, 0.70f, 2.0f);
+
+            yield return RunAndAssertCourse("NarrowPlatform_WithDeepDropBehind");
+        }
+
+        [UnityTest]
+        public IEnumerator Staircase_UltraNarrowTread_Riser025_Tread010_WalksThroughWithoutSnag()
+        {
+            var course = CreateCourse();
+            course.AddStaircaseUp("StairsUp_R025_T010", 6, 0.25f, 0.10f, 2.0f).AddStaircaseDown("StairsDown_R025_T010", 6, 0.25f, 0.10f, 2.0f);
+
+            yield return RunAndAssertCourse("Staircase_UltraNarrowTread");
+        }
+
+        [UnityTest]
+        public IEnumerator SingleSteps_VerySlowWalk_WalksThroughWithoutSnag()
+        {
+            var course = CreateCourse();
+            course.AddSingleStepUp("SingleStep_VerySlow_0.20m", 0.20f, 1.0f, 1.0f).AddSingleStepUp("SingleStep_VerySlow_0.35m", 0.35f, 1.0f, 1.0f).AddSingleStepUp("SingleStep_VerySlow_0.42m", 0.42f, 1.0f, 1.5f);
+
+            yield return RunAndAssertCourse("SingleSteps_VerySlowWalk", 0f, 0.2f);
+        }
+
+        [UnityTest]
+        public IEnumerator SideWallSteps_PressingAgainstWall_WalksThroughWithoutSnag()
+        {
+            var course = CreateCourse();
+            course.AddSingleStepUp("WallStep_0.20m", 0.20f, 1.0f, 1.5f).AddSingleStepUp("WallStep_0.35m", 0.35f, 1.0f, 1.5f).AddStaircaseUp("WallStairs_R020_T030", 4, 0.20f, 0.30f, 2.0f);
+            course.AddSideWall("RightSideWall", course.StartX, course.CursorX, 0.55f);
+
+            yield return RunAndAssertCourse("SideWallSteps_PressingAgainstWall", 0f, 1f, 0.35f);
         }
     }
 }

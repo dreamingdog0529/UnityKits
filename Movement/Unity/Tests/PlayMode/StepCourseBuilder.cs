@@ -198,6 +198,41 @@ namespace UnityKits.Movement.Tests
             return this;
         }
 
+        public StepCourseBuilder AddNarrowPlatformWithDrop(string name, float stepUpHeight, float platformLength, float dropDepth, float landingLength)
+        {
+            var sectionStartX = _cursorX;
+            var startY = _currentY;
+            var platformTopY = _currentY + stepUpHeight;
+            CreateSlab($"{name}_Platform", _cursorX, _cursorX + platformLength, platformTopY);
+            _cursorX += platformLength;
+
+            _currentY = platformTopY - dropDepth;
+            if (landingLength > 0f)
+            {
+                CreateSlab($"{name}_Landing", _cursorX, _cursorX + landingLength, _currentY);
+                _cursorX += landingLength;
+            }
+
+            _sections.Add(new CourseSection(name, sectionStartX, _cursorX, startY, _currentY));
+            return this;
+        }
+
+        public StepCourseBuilder AddSideWall(string name, float startX, float endX, float innerZ, float wallHeight = 6f, float wallThickness = 1f)
+        {
+            var length = endX - startX;
+            var sign = innerZ >= 0f ? 1f : -1f;
+            var centerZ = innerZ + sign * wallThickness * 0.5f;
+            var bottomY = BaseY;
+            var topY = Mathf.Max(_currentY, 0f) + wallHeight;
+            var height = topY - bottomY;
+            var obj = new GameObject(name);
+            _created.Add(obj);
+            obj.transform.position = new Vector3((startX + endX) * 0.5f, bottomY + height * 0.5f, centerZ);
+            var collider = obj.AddComponent<BoxCollider>();
+            collider.size = new Vector3(length, height, wallThickness);
+            return this;
+        }
+
         public CharacterMotor CreateMotor(float x, float yOffset = 1f)
         {
             var obj = new GameObject("CourseMotor");

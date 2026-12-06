@@ -70,7 +70,7 @@ namespace UnityKits.Movement.Tests
         private const float FallOutY = -10f;
         private const int SettleSteps = 5;
 
-        public static IEnumerator Run(StepCourseBuilder builder, CharacterMotor motor, float goalX, System.Action<StepCourseResult> onCompleted, float inputMagnitude = 1f, float stallThresholdSeconds = DefaultStallThresholdSeconds, float minForwardAdvance = DefaultMinForwardAdvance, float maxDurationSeconds = 0f)
+        public static IEnumerator Run(StepCourseBuilder builder, CharacterMotor motor, float goalX, System.Action<StepCourseResult> onCompleted, float inputMagnitude = 1f, float stallThresholdSeconds = DefaultStallThresholdSeconds, float minForwardAdvance = DefaultMinForwardAdvance, float maxDurationSeconds = 0f, float lateralInput = 0f)
         {
             for (var i = 0; i < SettleSteps; i++)
             {
@@ -105,7 +105,13 @@ namespace UnityKits.Movement.Tests
             var fellOut = false;
             var timedOut = false;
 
-            motor.Move(new Vector2(Mathf.Clamp01(inputMagnitude), 0f));
+            var moveInput = new Vector2(Mathf.Clamp01(inputMagnitude), lateralInput);
+            if (moveInput.sqrMagnitude > 1f)
+            {
+                moveInput = moveInput.normalized * Mathf.Clamp01(inputMagnitude);
+            }
+
+            motor.Move(moveInput);
 
             try
             {
