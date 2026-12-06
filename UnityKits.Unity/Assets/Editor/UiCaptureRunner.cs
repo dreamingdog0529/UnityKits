@@ -208,7 +208,7 @@ namespace UnityKits
 
             public void Setup()
             {
-                Target = new RenderTexture(Resolution.x, Resolution.y, 0);
+                Target = new RenderTexture(Resolution.x, Resolution.y, 24);
                 Settings = CreateCapturePanelSettings(Target, 2000);
                 if (UseDefaultTheme)
                     Settings.themeStyleSheet = LoadDefaultTheme();
