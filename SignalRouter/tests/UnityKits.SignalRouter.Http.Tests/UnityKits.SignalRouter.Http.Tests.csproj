@@ -1,8 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <AssemblyName>UnityKits.SignalRouter.Http.Tests</AssemblyName>
-    <RootNamespace>UnityKits.SignalRouter.Http.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
@@ -12,8 +10,6 @@
     <PackageReference Include="NUnit3TestAdapter" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/UnityKits.SignalRouter/UnityKits.SignalRouter.csproj" />
-    <ProjectReference Include="../../src/UnityKits.SignalRouter.Sessions/UnityKits.SignalRouter.Sessions.csproj" />
     <ProjectReference Include="../../src/UnityKits.SignalRouter.Http/UnityKits.SignalRouter.Http.csproj" />
     <ProjectReference Include="../../src/UnityKits.SignalRouter.Cli/UnityKits.SignalRouter.Cli.csproj" />
   </ItemGroup>

@@ -9,9 +9,8 @@
     "overrideReferences": true,
     "precompiledReferences": [
         "UnityKits.SignalRouter.dll",
-        "UnityKits.SignalRouter.Sessions.dll",
         "UnityKits.SignalRouter.Http.dll",
-        "System.Collections.Immutable.dll",
+        "Microsoft.Bcl.TimeProvider.dll",
         "Microsoft.Extensions.Logging.Abstractions.dll",
         "System.Text.Json.dll",
         "System.Text.Encodings.Web.dll",

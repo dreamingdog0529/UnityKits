@@ -83,11 +83,11 @@ public sealed class SettingsScreenScope : UiDocumentScope
 
 名前空間は `UnityKits.UI.SignalRouter`。`com.dreamingdog0529.signalrouter` 導入時にコンパイルされる。
 
-- `UiToolkitSignalBinder` — `ControlCatalog` に対して `Button`、`Toggle`、`Slider`、`SliderInt`、`RadioButtonGroup`、`DropdownField`、`ToggleGroupController` を登録・同期するバインダ。任意で `ILogger<UiToolkitSignalBinder>` を受け取る
+- `UiToolkitSignalBinder` — `SignalHost` に対して `Button`、`Toggle`、`Slider`、`SliderInt`、`RadioButtonGroup`、`DropdownField`、`ToggleGroupController` をノードとして登録するバインダ。任意で `ILogger<UiToolkitSignalBinder>` を受け取る
 
 ```csharp
-var catalog = new ControlCatalog(domains);
-using var binder = new UiToolkitSignalBinder(catalog);
+var host = new SignalHost();
+using var binder = new UiToolkitSignalBinder(host);
 
 using var startBinding = binder.BindButton("ui.title.start", startButton);
 using var modeBinding = binder.BindRadioButtonGroup("ui.settings.mode", modeGroup, new[] { "easy", "hard" });

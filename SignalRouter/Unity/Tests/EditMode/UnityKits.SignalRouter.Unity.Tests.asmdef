@@ -14,14 +14,13 @@
     "precompiledReferences": [
         "nunit.framework.dll",
         "UnityKits.SignalRouter.dll",
-        "UnityKits.SignalRouter.Sessions.dll",
-        "UnityKits.SignalRouter.Tck.dll",
-        "System.Collections.Immutable.dll",
+        "UnityKits.SignalRouter.Http.dll",
+        "Microsoft.Bcl.TimeProvider.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll",
         "System.Text.Json.dll",
         "System.Text.Encodings.Web.dll",
         "System.Runtime.CompilerServices.Unsafe.dll",
-        "Microsoft.Bcl.AsyncInterfaces.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll"
+        "Microsoft.Bcl.AsyncInterfaces.dll"
     ],
     "references": [
         "UnityKits.SignalRouter.Unity",
