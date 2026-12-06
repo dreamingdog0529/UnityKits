@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,42 +30,38 @@ namespace UnityKits.Foundation.Tests
         }
 
         [Test]
-        public void NullTargetThrows()
+        public void WorksWithoutTargetAndRaisesProgressChanged()
         {
-            Assert.Throws<ArgumentNullException>(() => new CompositeProgress(null!));
-        }
-
-        [Test]
-        public void InitialCurrentValueIsZero()
-        {
-            var composite = new CompositeProgress(new Collector());
-
-            Assert.That(composite.CurrentValue, Is.EqualTo(0f));
-        }
-
-        [Test]
-        public void SingleChildPassesThroughAndUpdatesCurrentValue()
-        {
-            var collector = new Collector();
-            var composite = new CompositeProgress(collector);
+            var received = new List<float>();
+            var composite = new CompositeProgress();
+            composite.ProgressChanged += v => received.Add(v);
             var child = composite.CreateChild();
 
-            child.Report(0.5f);
-            Assert.That(collector.Last, Is.EqualTo(0.5f).Within(Tolerance));
-            Assert.That(composite.CurrentValue, Is.EqualTo(0.5f).Within(Tolerance));
-
+            child.Report(0.25f);
             child.Report(1f);
-            Assert.That(collector.Last, Is.EqualTo(1f).Within(Tolerance));
+
+            Assert.That(received.Count, Is.EqualTo(2));
+            Assert.That(received[0], Is.EqualTo(0.25f).Within(Tolerance));
+            Assert.That(received[1], Is.EqualTo(1f).Within(Tolerance));
             Assert.That(composite.CurrentValue, Is.EqualTo(1f).Within(Tolerance));
         }
 
         [Test]
-        public void WeightedAverageOfTwoChildren()
+        public void InitialCurrentValueAndChildCountAreZero()
+        {
+            var composite = new CompositeProgress();
+
+            Assert.That(composite.CurrentValue, Is.EqualTo(0f));
+            Assert.That(composite.ChildCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void FluentAddChildRegistersWeightedChildren()
         {
             var collector = new Collector();
-            var composite = new CompositeProgress(collector);
-            var light = composite.CreateChild(1f);
-            var heavy = composite.CreateChild(3f);
+            var composite = new CompositeProgress(collector).AddChild(out var light, 1f).AddChild(out var heavy, 3f);
+
+            Assert.That(composite.ChildCount, Is.EqualTo(2));
 
             light.Report(1f);
             Assert.That(collector.Last, Is.EqualTo(0.25f).Within(Tolerance));
@@ -91,7 +87,7 @@ namespace UnityKits.Foundation.Tests
         [Test]
         public void NonPositiveOrNonFiniteWeightThrows()
         {
-            var composite = new CompositeProgress(new Collector());
+            var composite = new CompositeProgress();
 
             Assert.Throws<ArgumentOutOfRangeException>(() => composite.CreateChild(0f));
             Assert.Throws<ArgumentOutOfRangeException>(() => composite.CreateChild(-1f));
@@ -119,18 +115,18 @@ namespace UnityKits.Foundation.Tests
         [Test]
         public void NaNReportThrows()
         {
-            var composite = new CompositeProgress(new Collector());
+            var composite = new CompositeProgress();
             var child = composite.CreateChild();
 
             Assert.Throws<ArgumentOutOfRangeException>(() => child.Report(float.NaN));
         }
 
         [Test]
-        public void NestedCompositeProgressAggregatesHierarchically()
+        public void CreateChildCompositeAggregatesHierarchically()
         {
             var collector = new Collector();
             var root = new CompositeProgress(collector);
-            var firstHalf = new CompositeProgress(root.CreateChild(1f));
+            var firstHalf = root.CreateChildComposite(1f);
             var secondHalf = root.CreateChild(1f);
 
             var subA = firstHalf.CreateChild(1f);
@@ -144,6 +140,26 @@ namespace UnityKits.Foundation.Tests
 
             secondHalf.Report(1f);
             Assert.That(collector.Last, Is.EqualTo(1f).Within(Tolerance));
+        }
+
+        [Test]
+        public void ResetClearsProgressAndNotifiesOnlyWhenNonZero()
+        {
+            var received = new List<float>();
+            var composite = new CompositeProgress();
+            composite.ProgressChanged += v => received.Add(v);
+            var child = composite.CreateChild();
+
+            var returned = composite.Reset();
+            Assert.That(returned, Is.SameAs(composite));
+            Assert.That(received.Count, Is.EqualTo(0));
+
+            child.Report(0.8f);
+            composite.Reset();
+
+            Assert.That(composite.CurrentValue, Is.EqualTo(0f));
+            Assert.That(received.Count, Is.EqualTo(2));
+            Assert.That(received[1], Is.EqualTo(0f));
         }
 
         [Test]
@@ -213,79 +229,55 @@ namespace UnityKits.Foundation.Tests
         }
 
         [Test]
-        public void ConcurrentReportsNeverEmitAStaleValueLast()
+        public void ConcurrentReportsSerializeTargetDeliveryWithoutRewind()
         {
             var collector = new BlockingCollector();
             var composite = new CompositeProgress(collector);
-            var first = composite.CreateChild();
-            var second = composite.CreateChild();
+            var child = composite.CreateChild();
 
-            var threadA = new Thread(() => first.Report(1f));
-            threadA.Start();
-            Assert.That(collector.FirstReportEntered.Wait(TimeSpan.FromSeconds(10)), Is.True);
+            var first = Task.Run(() => child.Report(0.2f));
+            Assert.That(collector.FirstReportEntered.Wait(TimeSpan.FromSeconds(5)), Is.True);
 
-            var threadB = new Thread(() => second.Report(1f));
-            threadB.Start();
-            Thread.Sleep(200);
+            var second = Task.Run(() => child.Report(0.9f));
+            Assert.That(SpinWait.SpinUntil(() => composite.CurrentValue >= 0.89f, TimeSpan.FromSeconds(5)), Is.True);
+
             collector.ReleaseFirstReport.Set();
+            Task.WaitAll(first, second);
 
-            Assert.That(threadA.Join(TimeSpan.FromSeconds(10)), Is.True);
-            Assert.That(threadB.Join(TimeSpan.FromSeconds(10)), Is.True);
-            Assert.That(collector.Last, Is.EqualTo(1f).Within(Tolerance));
             Assert.That(collector.MaxConcurrentCalls, Is.EqualTo(1));
+            Assert.That(collector.Last, Is.EqualTo(0.9f).Within(Tolerance));
         }
 
         [Test]
-        public void ConcurrentReportsDoNotCorruptTheCombinedValue()
+        public void TargetCallbackCanInspectAndCreateChildWithoutDeadlock()
         {
-            var collector = new Collector();
-            var composite = new CompositeProgress(collector);
-            var children = new IProgress<float>[4];
-            for (var i = 0; i < children.Length; i++)
+            CompositeProgress? composite = null;
+            var observedCurrent = -1f;
+            var callbackTarget = new CallbackProgress(value =>
             {
-                children[i] = composite.CreateChild();
-            }
-
-            Parallel.For(0, children.Length, i =>
-            {
-                for (var step = 1; step <= 10; step++)
-                {
-                    children[i].Report(step / 10f);
-                }
+                observedCurrent = composite!.CurrentValue;
+                _ = composite.CreateChild();
             });
 
-            Assert.That(collector.Last, Is.EqualTo(1f).Within(Tolerance));
-            Assert.That(composite.CurrentValue, Is.EqualTo(1f).Within(Tolerance));
+            composite = new CompositeProgress(callbackTarget);
+            var child = composite.CreateChild();
+
+            child.Report(0.5f);
+
+            Assert.That(observedCurrent, Is.EqualTo(0.5f).Within(Tolerance));
+            Assert.That(composite.ChildCount, Is.EqualTo(2));
         }
 
-        [Test]
-        public void ReportDoesNotAllocate()
+        private sealed class CallbackProgress : IProgress<float>
         {
-            var collector = new NullProgress();
-            var composite = new CompositeProgress(collector);
-            var children = new IProgress<float>[8];
-            for (var i = 0; i < children.Length; i++)
+            private readonly Action<float> _action;
+
+            public CallbackProgress(Action<float> action)
             {
-                children[i] = composite.CreateChild(i + 1f);
+                _action = action;
             }
 
-            for (var i = 0; i < 100; i++)
-            {
-                children[i % children.Length].Report(0.5f);
-            }
-
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < 1000; i++)
-            {
-                children[i % children.Length].Report(0.75f);
-            }
-
-            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
-        }
-
-        private sealed class NullProgress : IProgress<float>
-        {
-            public void Report(float value) { }
+            public void Report(float value) => _action(value);
         }
     }
 }

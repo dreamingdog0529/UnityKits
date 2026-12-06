@@ -3,6 +3,8 @@
   "rootNamespace": "UnityKits.Foundation.Unity.SmokeTests",
   "references": [
     "UnityKits.Foundation",
+    "UnityKits.Foundation.R3",
+    "R3.Unity",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],
@@ -13,12 +15,19 @@
   "allowUnsafeCode": false,
   "overrideReferences": true,
   "precompiledReferences": [
-    "nunit.framework.dll"
+    "nunit.framework.dll",
+    "R3.dll"
   ],
   "autoReferenced": false,
   "defineConstraints": [
     "UNITY_INCLUDE_TESTS"
   ],
-  "versionDefines": [],
-  "noEngineReferences": true
+  "versionDefines": [
+    {
+      "name": "com.cysharp.r3",
+      "expression": "",
+      "define": "UNITYKITS_FOUNDATION_R3"
+    }
+  ],
+  "noEngineReferences": false
 }

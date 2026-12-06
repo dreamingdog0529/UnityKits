@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 
@@ -10,7 +10,7 @@ namespace UnityKits.Foundation.Progress
         private const float MinProgress = 0f;
         private const float MaxProgress = 1f;
 
-        private readonly IProgress<float> _target;
+        private readonly IProgress<float>? _target;
         private readonly List<ProgressEntry> _entries = new List<ProgressEntry>();
         private readonly object _lock = new object();
         private readonly object _reportLock = new object();
@@ -18,14 +18,25 @@ namespace UnityKits.Foundation.Progress
         private long _version;
         private long _lastReportedVersion;
 
-        public CompositeProgress(IProgress<float> target)
+        public CompositeProgress(IProgress<float>? target = null)
         {
-            Throw.IfArgumentNull(target);
-
             _target = target;
         }
 
         public float CurrentValue => Volatile.Read(ref _currentValue);
+
+        public int ChildCount
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _entries.Count;
+                }
+            }
+        }
+
+        public event Action<float>? ProgressChanged;
 
         public IProgress<float> CreateChild(float weight = DefaultWeight)
         {
@@ -39,6 +50,43 @@ namespace UnityKits.Foundation.Progress
             }
 
             return new ChildProgress(this, index);
+        }
+
+        public CompositeProgress AddChild(out IProgress<float> child, float weight = DefaultWeight)
+        {
+            child = CreateChild(weight);
+            return this;
+        }
+
+        public CompositeProgress CreateChildComposite(float weight = DefaultWeight)
+        {
+            return new CompositeProgress(CreateChild(weight));
+        }
+
+        public CompositeProgress Reset()
+        {
+            long version;
+            bool shouldNotify;
+
+            lock (_lock)
+            {
+                var count = _entries.Count;
+                for (var i = 0; i < count; i++)
+                {
+                    _entries[i] = new ProgressEntry(MinProgress, _entries[i].Weight);
+                }
+
+                shouldNotify = _currentValue > MinProgress;
+                Volatile.Write(ref _currentValue, MinProgress);
+                version = ++_version;
+            }
+
+            if (shouldNotify)
+            {
+                NotifySerialized(MinProgress, version);
+            }
+
+            return this;
         }
 
         private void ReportChild(int index, float value)
@@ -78,6 +126,11 @@ namespace UnityKits.Foundation.Progress
                 version = ++_version;
             }
 
+            NotifySerialized(combinedValue, version);
+        }
+
+        private void NotifySerialized(float value, long version)
+        {
             // 通知は直列化して古い版による巻き戻りを防ぐ。状態ロックは保持しないため、通知先からの再入でも詰まらない。
             lock (_reportLock)
             {
@@ -87,7 +140,8 @@ namespace UnityKits.Foundation.Progress
                 }
 
                 _lastReportedVersion = version;
-                _target.Report(combinedValue);
+                _target?.Report(value);
+                ProgressChanged?.Invoke(value);
             }
         }
 

@@ -1,6 +1,7 @@
-using System;
+﻿using System;
 using System.Linq;
 using NUnit.Framework;
+using UnityKits.Foundation.Disposables;
 using UnityKits.Foundation.Progress;
 using UnityKits.Foundation.Threading;
 
@@ -48,11 +49,33 @@ namespace UnityKits.Foundation.Tests
         }
 
         [Test]
+        public void IfObjectDisposedThrowsOnlyWhenConditionIsTrue()
+        {
+            Assert.DoesNotThrow(() => Throw.IfObjectDisposed(false, "TestObject"));
+            var ex = Assert.Throws<ObjectDisposedException>(() => Throw.IfObjectDisposed(true, "TestObject"));
+            Assert.That(ex!.ObjectName, Is.EqualTo("TestObject"));
+        }
+
+        [Test]
         public void FoundationAssemblyExposesOnlyDesignPublicTypes()
         {
-            var exportedTypes = typeof(CompositeProgress).Assembly.GetExportedTypes().OrderBy(t => t.FullName, StringComparer.Ordinal).ToArray();
+            var exportedTypes = typeof(CompositeProgress)
+                .Assembly.GetExportedTypes()
+                .OrderBy(t => t.FullName, StringComparer.Ordinal)
+                .ToArray();
 
-            Assert.That(exportedTypes, Is.EqualTo(new[] { typeof(CompositeProgress), typeof(ReusableCancellationTokenSource) }));
+            Assert.That(
+                exportedTypes,
+                Is.EqualTo(
+                    new[]
+                    {
+                        typeof(DisposableScope),
+                        typeof(DisposableScopeExtensions),
+                        typeof(CompositeProgress),
+                        typeof(ReusableCancellationTokenSource),
+                    }
+                )
+            );
         }
     }
 }

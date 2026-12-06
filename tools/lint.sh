@@ -88,6 +88,9 @@ for f in "${all_paths[@]}"; do
       # Unity adapter changes still trigger a SignalRouter solution build
       mark SignalRouter/SignalRouter.slnx
       ;;
+    Foundation/Unity/*)
+      mark Foundation/Foundation.slnx
+      ;;
     Time/Unity/*)
       mark Time/Time.slnx
       ;;

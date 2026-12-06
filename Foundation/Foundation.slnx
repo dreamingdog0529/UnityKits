@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/UnityKits.Foundation/UnityKits.Foundation.csproj" />
+    <Project Path="src/UnityKits.Foundation.R3/UnityKits.Foundation.R3.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/UnityKits.Foundation.Tests/UnityKits.Foundation.Tests.csproj" />
+    <Project Path="tests/UnityKits.Foundation.R3.Tests/UnityKits.Foundation.R3.Tests.csproj" />
   </Folder>
 </Solution>

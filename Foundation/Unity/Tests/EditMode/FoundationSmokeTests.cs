@@ -1,7 +1,13 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
+using System.Threading;
 using NUnit.Framework;
+using UnityKits.Foundation.Disposables;
 using UnityKits.Foundation.Progress;
 using UnityKits.Foundation.Threading;
+#if UNITYKITS_FOUNDATION_R3
+using R3;
+#endif
 
 namespace UnityKits.Foundation.Unity.SmokeTests
 {
@@ -14,8 +20,8 @@ namespace UnityKits.Foundation.Unity.SmokeTests
         public void CompositeProgress_IsAccessibleAndReportsInUnity()
         {
             var last = 0f;
-            var composite = new CompositeProgress(new ActionProgress(v => last = v));
-            var child = composite.CreateChild();
+            var composite = new CompositeProgress().AddChild(out var child);
+            composite.ProgressChanged += v => last = v;
 
             child.Report(0.5f);
 
@@ -33,18 +39,38 @@ namespace UnityKits.Foundation.Unity.SmokeTests
 
             Assert.That(first.IsCancellationRequested, Is.True);
             Assert.That(second.IsCancellationRequested, Is.False);
+            Assert.That(source.Generation, Is.EqualTo(1));
         }
 
-        private sealed class ActionProgress : IProgress<float>
+        [Test]
+        public void DisposableScope_IsAccessibleAndDisposesLifoInUnity()
         {
-            private readonly Action<float> _onReport;
-
-            public ActionProgress(Action<float> onReport)
+            var order = new List<int>();
+            using (var scope = new DisposableScope())
             {
-                _onReport = onReport;
+                DisposableScope.Create(() => order.Add(1)).AddTo(scope);
+                scope.Add(() => order.Add(2));
             }
 
-            public void Report(float value) => _onReport(value);
+            Assert.That(order, Is.EqualTo(new[] { 2, 1 }));
         }
+
+#if UNITYKITS_FOUNDATION_R3
+        [Test]
+        public void R3Adapter_ObservesProgressAndGenerationInUnity()
+        {
+            var progress = new CompositeProgress().AddChild(out var child);
+            var lastProgress = -1f;
+            using var progressSub = progress.ObserveProgress().Subscribe(v => lastProgress = v);
+            child.Report(0.75f);
+            Assert.That(lastProgress, Is.EqualTo(0.75f).Within(Tolerance));
+
+            using var cts = new ReusableCancellationTokenSource();
+            CancellationToken observedToken = default;
+            using var genSub = cts.ObserveGeneration().Subscribe(t => observedToken = t);
+            var next = cts.CancelAndReset();
+            Assert.That(observedToken, Is.EqualTo(next));
+        }
+#endif
     }
 }

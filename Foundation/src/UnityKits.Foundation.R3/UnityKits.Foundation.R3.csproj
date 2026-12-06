@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.Foundation.R3</AssemblyName>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <PropertyGroup>
+    <PackageId>UnityKits.Foundation.R3</PackageId>
+    <Version>0.4.0</Version>
+    <Description>UnityKits.Foundation 向けの R3 購読アダプタ。</Description>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="R3" Version="1.3.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\UnityKits.Foundation\UnityKits.Foundation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Unity\Runtime\R3\FoundationObservables.cs" Link="FoundationObservables.cs" />
+    <Compile Include="..\..\Unity\Runtime\R3\FoundationR3Extensions.cs" Link="FoundationR3Extensions.cs" />
+  </ItemGroup>
+</Project>

@@ -36,7 +36,10 @@ namespace System.Diagnostics.CodeAnalysis
     using System;
     using System.ComponentModel;
 
-    [AttributeUsage(AttributeTargets.Field | AttributeTargets.Parameter | AttributeTargets.Property | AttributeTargets.ReturnValue, Inherited = false)]
+    [AttributeUsage(
+        AttributeTargets.Field | AttributeTargets.Parameter | AttributeTargets.Property | AttributeTargets.ReturnValue,
+        Inherited = false
+    )]
     [EditorBrowsable(EditorBrowsableState.Never)]
     internal sealed class NotNullAttribute : Attribute { }
 
