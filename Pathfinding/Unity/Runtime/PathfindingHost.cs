@@ -77,6 +77,14 @@ namespace UnityKits.Pathfinding
             }
         }
 
+        private void FixedUpdate()
+        {
+            if (_autoTick && _world != null && _world.Avoidance.ActiveAgentCount > 0)
+            {
+                _world.StepAvoidance(Time.fixedDeltaTime);
+            }
+        }
+
         private void OnDestroy()
         {
             _world?.Dispose();

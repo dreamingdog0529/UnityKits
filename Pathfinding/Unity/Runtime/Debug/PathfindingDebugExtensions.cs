@@ -47,6 +47,7 @@ namespace UnityKits.Pathfinding.Debug
                         activeChunkCount = _world.ActiveChunkCount,
                         allocatedDynamicChunkCount = _world.AllocatedDynamicChunkCount,
                         dirtyChunkCount = _world.DirtyChunkCount,
+                        avoidanceAgentCount = _world.Avoidance.ActiveAgentCount,
                     }
                 );
         }
