@@ -12,9 +12,13 @@ namespace UnityKits.UI.Navigation
         private const float ShownAlpha = 1f;
         private const float HiddenAlpha = 0f;
 
-        private readonly UiGroup _group;
+        private UiGroup? _group;
         private readonly bool _ownsGroup;
         private readonly bool _hideWithDisplayNone;
+#if UNITY_6000_5_OR_NEWER
+        private readonly PanelRenderer? _panelRenderer;
+        private int _panelRendererUiVersion = -1;
+#endif
         private bool _isInputBlocked;
         private bool _isHidden;
         private bool _disposed;
@@ -24,6 +28,16 @@ namespace UnityKits.UI.Navigation
 
         public VisualElementScreenPresentation(UIDocument document, bool hideWithDisplayNone = true)
             : this(document != null ? document.rootVisualElement ?? throw new InvalidOperationException("UIDocument.rootVisualElement is null.") : throw new ArgumentNullException(nameof(document)), hideWithDisplayNone) { }
+
+#if UNITY_6000_5_OR_NEWER
+        public VisualElementScreenPresentation(PanelRenderer panelRenderer, bool hideWithDisplayNone = true)
+        {
+            _panelRenderer = panelRenderer != null ? panelRenderer : throw new ArgumentNullException(nameof(panelRenderer));
+            _ownsGroup = true;
+            _hideWithDisplayNone = hideWithDisplayNone;
+            _panelRenderer.RegisterUIReloadCallback(HandlePanelRendererReload);
+        }
+#endif
 
         public VisualElementScreenPresentation(UiGroup group, bool hideWithDisplayNone = true)
             : this(group ?? throw new ArgumentNullException(nameof(group)), ownsGroup: false, hideWithDisplayNone) { }
@@ -35,36 +49,28 @@ namespace UnityKits.UI.Navigation
             _hideWithDisplayNone = hideWithDisplayNone;
         }
 
-        public VisualElement Root => _group.Root;
+        public VisualElement Root => Group.Root;
 
-        public UiGroup Group => _group;
+        public UiGroup Group => _group ?? throw new InvalidOperationException("PanelRenderer visual tree has not loaded yet.");
 
         public UniTask ShowAsync(CancellationToken cancellationToken)
         {
             _isHidden = false;
-            _group.Root.style.display = DisplayStyle.Flex;
-            _group.Alpha = ShownAlpha;
-            _group.Interactable = true;
-            _group.IsInputBlocked = _isInputBlocked;
+            ApplyCurrentState();
             return UniTask.CompletedTask;
         }
 
         public UniTask HideAsync(CancellationToken cancellationToken)
         {
             _isHidden = true;
-            _group.IsInputBlocked = true;
-            _group.Interactable = false;
-            _group.Alpha = HiddenAlpha;
-            if (_hideWithDisplayNone)
-                _group.Root.style.display = DisplayStyle.None;
-
+            ApplyCurrentState();
             return UniTask.CompletedTask;
         }
 
         public void SetInputBlocked(bool isBlocked)
         {
             _isInputBlocked = isBlocked;
-            if (!_isHidden)
+            if (!_isHidden && _group is not null)
                 _group.IsInputBlocked = isBlocked;
         }
 
@@ -74,9 +80,54 @@ namespace UnityKits.UI.Navigation
                 return;
 
             _disposed = true;
+#if UNITY_6000_5_OR_NEWER
+            if (_panelRenderer != null)
+                _panelRenderer.UnregisterUIReloadCallback(HandlePanelRendererReload);
+#endif
             if (_ownsGroup)
-                _group.Dispose();
+                _group?.Dispose();
+            _group = null;
         }
+
+        private void ApplyCurrentState()
+        {
+            if (_group is null)
+                return;
+
+            if (_isHidden)
+            {
+                _group.IsInputBlocked = true;
+                _group.Interactable = false;
+                _group.Alpha = HiddenAlpha;
+                if (_hideWithDisplayNone)
+                    _group.Root.style.display = DisplayStyle.None;
+            }
+            else
+            {
+                _group.Root.style.display = DisplayStyle.Flex;
+                _group.Alpha = ShownAlpha;
+                _group.Interactable = true;
+                _group.IsInputBlocked = _isInputBlocked;
+            }
+        }
+
+#if UNITY_6000_5_OR_NEWER
+        private void HandlePanelRendererReload(PanelRenderer panelRenderer, VisualElement root, int version)
+        {
+            if (_disposed || root is null)
+                return;
+
+            if (_panelRendererUiVersion == version && _group is not null && ReferenceEquals(_group.Root, root))
+                return;
+
+            _panelRendererUiVersion = version;
+            if (_ownsGroup)
+                _group?.Dispose();
+
+            _group = new UiGroup(root);
+            ApplyCurrentState();
+        }
+#endif
     }
 }
 #endif
