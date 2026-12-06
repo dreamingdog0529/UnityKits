@@ -1,13 +1,79 @@
 /* UnityKits Debug Panel — パッケージ同梱スタイル（テーマなし PanelSettings で自己完結） */
 
 .unitykits-debug-panel {
+    /* デザイントークン（利用側から変数上書き可能） */
+    --uk-color-backdrop: rgba(8, 10, 15, 0.72);
+    --uk-color-sheet-bg: rgba(22, 26, 35, 0.98);
+    --uk-color-sheet-border: rgba(255, 255, 255, 0.1);
+    --uk-color-header-bg: rgb(28, 33, 44);
+    --uk-color-header-border: rgba(255, 255, 255, 0.08);
+    --uk-color-card-bg: rgb(29, 34, 46);
+    --uk-color-card-border: rgba(255, 255, 255, 0.07);
+    --uk-color-card-header-bg: rgba(255, 255, 255, 0.025);
+    --uk-color-card-header-border: rgba(255, 255, 255, 0.06);
+    --uk-color-card-header-text: rgb(146, 160, 184);
+    --uk-color-accent: rgb(52, 120, 246);
+    --uk-color-accent-hover: rgb(74, 139, 255);
+    --uk-color-accent-border: rgba(130, 180, 255, 0.35);
+    --uk-color-accent-bright: rgb(86, 148, 255);
+    --uk-color-accent-selection: rgba(52, 120, 246, 0.38);
+    --uk-color-text-white: rgb(255, 255, 255);
+    --uk-color-text-title: rgb(244, 247, 252);
+    --uk-color-text-button: rgb(242, 245, 250);
+    --uk-color-text-primary: rgb(236, 240, 247);
+    --uk-color-text-snapshot: rgb(224, 232, 244);
+    --uk-color-text-section: rgb(210, 218, 232);
+    --uk-color-text-custom-value: rgb(186, 198, 218);
+    --uk-color-text-slider-value: rgb(206, 224, 255);
+    --uk-color-text-error: rgb(255, 140, 115);
+    --uk-color-button-bg: rgb(46, 54, 70);
+    --uk-color-button-border: rgba(255, 255, 255, 0.09);
+    --uk-color-button-hover-bg: rgb(58, 69, 90);
+    --uk-color-button-hover-border: rgba(255, 255, 255, 0.18);
+    --uk-color-button-active-bg: rgb(40, 48, 64);
+    --uk-color-select-bg: rgb(44, 52, 68);
+    --uk-color-select-border: rgba(130, 160, 210, 0.25);
+    --uk-color-close-bg: rgb(58, 65, 80);
+    --uk-color-close-hover-bg: rgb(185, 58, 68);
+    --uk-color-close-hover-border: rgba(255, 160, 168, 0.35);
+    --uk-color-scroll-track: rgba(255, 255, 255, 0.05);
+    --uk-color-scroll-dragger: rgba(160, 174, 198, 0.35);
+    --uk-color-scroll-dragger-hover: rgba(160, 174, 198, 0.55);
+    --uk-color-row-bg: rgb(36, 42, 56);
+    --uk-color-row-border: rgba(255, 255, 255, 0.05);
+    --uk-color-row-hover-bg: rgb(46, 54, 72);
+    --uk-color-transparent: rgba(255, 255, 255, 0);
+    --uk-color-clear: rgba(0, 0, 0, 0);
+    --uk-color-selected-bg: rgba(52, 120, 246, 0.22);
+    --uk-color-selected-border: rgba(52, 120, 246, 0.35);
+    --uk-color-error-row-bg: rgba(185, 52, 58, 0.28);
+    --uk-color-error-row-border: rgba(235, 96, 100, 0.35);
+    --uk-color-error-row-accent: rgb(235, 96, 100);
+    --uk-color-error-row-text: rgb(255, 210, 206);
+    --uk-color-toggle-bg: rgb(62, 71, 88);
+    --uk-color-toggle-border: rgba(255, 255, 255, 0.14);
+    --uk-color-toggle-thumb: rgb(224, 230, 240);
+    --uk-color-toggle-checked-border: rgba(140, 188, 255, 0.45);
+    --uk-color-slider-track: rgb(62, 72, 92);
+    --uk-color-slider-value-bg: rgb(24, 28, 38);
+    --uk-color-input-bg: rgb(22, 26, 35);
+    --uk-color-input-border: rgb(62, 72, 92);
+
+    /* 文字サイズトークン */
+    --uk-font-size-title: 24px;
+    --uk-font-size-title-compact: 21px;
+    --uk-font-size-lg: 18px;
+    --uk-font-size-body: 17px;
+    --uk-font-size-meta: 16px;
+    --uk-font-size-badge: 15px;
+
     position: absolute;
     left: 0;
     right: 0;
     top: 0;
     bottom: 0;
     padding: 24px 28px;
-    background-color: rgba(8, 10, 15, 0.72);
+    background-color: var(--uk-color-backdrop);
     align-items: center;
     justify-content: center;
 }
@@ -17,10 +83,10 @@
     max-width: 1520px;
     height: 100%;
     flex-direction: column;
-    background-color: rgba(22, 26, 35, 0.98);
+    background-color: var(--uk-color-sheet-bg);
     border-radius: 14px;
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.1);
+    border-color: var(--uk-color-sheet-border);
 }
 
 /* ---- Header ---- */
@@ -30,11 +96,11 @@
     align-items: center;
     justify-content: space-between;
     padding: 14px 20px;
-    background-color: rgb(28, 33, 44);
+    background-color: var(--uk-color-header-bg);
     border-top-left-radius: 13px;
     border-top-right-radius: 13px;
     border-bottom-width: 1px;
-    border-bottom-color: rgba(255, 255, 255, 0.08);
+    border-bottom-color: var(--uk-color-header-border);
     flex-shrink: 0;
 }
 
@@ -49,15 +115,15 @@
     width: 4px;
     height: 24px;
     border-radius: 2px;
-    background-color: rgb(52, 120, 246);
+    background-color: var(--uk-color-accent);
     margin-right: 12px;
     flex-shrink: 0;
 }
 
 .unitykits-debug-panel__title {
-    font-size: 24px;
+    font-size: var(--uk-font-size-title);
     -unity-font-style: bold;
-    color: rgb(244, 247, 252);
+    color: var(--uk-color-text-title);
     -unity-text-align: middle-left;
     white-space: nowrap;
 }
@@ -73,16 +139,16 @@
     height: 38px;
     padding: 0 18px;
     margin-left: 10px;
-    font-size: 18px;
+    font-size: var(--uk-font-size-lg);
 }
 
 .unitykits-debug-panel__close-button {
-    background-color: rgb(58, 65, 80);
+    background-color: var(--uk-color-close-bg);
 }
 
 .unitykits-debug-panel__close-button:hover {
-    background-color: rgb(185, 58, 68);
-    border-color: rgba(255, 160, 168, 0.35);
+    background-color: var(--uk-color-close-hover-bg);
+    border-color: var(--uk-color-close-hover-border);
 }
 
 /* ---- Body & Cards ---- */
@@ -97,22 +163,22 @@
 
 .unitykits-debug-panel__card {
     flex-direction: column;
-    background-color: rgb(29, 34, 46);
+    background-color: var(--uk-color-card-bg);
     border-radius: 10px;
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.07);
+    border-color: var(--uk-color-card-border);
 }
 
 .unitykits-debug-panel__card-header {
-    font-size: 15px;
+    font-size: var(--uk-font-size-badge);
     -unity-font-style: bold;
-    color: rgb(146, 160, 184);
+    color: var(--uk-color-card-header-text);
     padding: 10px 14px;
-    background-color: rgba(255, 255, 255, 0.025);
+    background-color: var(--uk-color-card-header-bg);
     border-top-left-radius: 9px;
     border-top-right-radius: 9px;
     border-bottom-width: 1px;
-    border-bottom-color: rgba(255, 255, 255, 0.06);
+    border-bottom-color: var(--uk-color-card-header-border);
     flex-shrink: 0;
 }
 
@@ -188,7 +254,7 @@
 }
 
 .unitykits-debug-panel__scroll .unity-scroller__slider .unity-base-slider__tracker {
-    background-color: rgba(255, 255, 255, 0.05);
+    background-color: var(--uk-color-scroll-track);
     border-radius: 4px;
     border-width: 0;
     left: 0;
@@ -198,7 +264,7 @@
 }
 
 .unitykits-debug-panel__scroll .unity-scroller__slider .unity-base-slider__dragger {
-    background-color: rgba(160, 174, 198, 0.35);
+    background-color: var(--uk-color-scroll-dragger);
     border-radius: 4px;
     border-width: 0;
     left: 0;
@@ -207,38 +273,38 @@
 }
 
 .unitykits-debug-panel__scroll .unity-scroller__slider .unity-base-slider__dragger:hover {
-    background-color: rgba(160, 174, 198, 0.55);
+    background-color: var(--uk-color-scroll-dragger-hover);
 }
 
 /* ---- Labels & Buttons ---- */
 
 .unitykits-debug-panel__label {
-    font-size: 18px;
-    color: rgb(236, 240, 247);
+    font-size: var(--uk-font-size-lg);
+    color: var(--uk-color-text-primary);
     white-space: normal;
 }
 
 .unitykits-debug-panel__button {
     height: 36px;
     padding: 0 16px;
-    font-size: 17px;
+    font-size: var(--uk-font-size-body);
     -unity-font-style: bold;
-    color: rgb(242, 245, 250);
-    background-color: rgb(46, 54, 70);
+    color: var(--uk-color-text-button);
+    background-color: var(--uk-color-button-bg);
     border-radius: 8px;
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.09);
+    border-color: var(--uk-color-button-border);
     -unity-text-align: middle-center;
     margin: 0;
 }
 
 .unitykits-debug-panel__button:hover {
-    background-color: rgb(58, 69, 90);
-    border-color: rgba(255, 255, 255, 0.18);
+    background-color: var(--uk-color-button-hover-bg);
+    border-color: var(--uk-color-button-hover-border);
 }
 
 .unitykits-debug-panel__button:active {
-    background-color: rgb(40, 48, 64);
+    background-color: var(--uk-color-button-active-bg);
 }
 
 .unitykits-debug-panel__button:disabled {
@@ -251,36 +317,36 @@
     height: 44px;
     padding: 0 14px;
     margin-bottom: 6px;
-    background-color: rgb(36, 42, 56);
+    background-color: var(--uk-color-row-bg);
     border-radius: 8px;
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.05);
+    border-color: var(--uk-color-row-border);
     border-left-width: 3px;
-    border-left-color: rgba(255, 255, 255, 0);
+    border-left-color: var(--uk-color-transparent);
     -unity-text-align: middle-left;
     -unity-font-style: normal;
-    color: rgb(210, 218, 232);
+    color: var(--uk-color-text-section);
     flex-shrink: 0;
 }
 
 .unitykits-debug-panel__section-item:hover {
-    background-color: rgb(46, 54, 72);
-    color: rgb(244, 247, 252);
+    background-color: var(--uk-color-row-hover-bg);
+    color: var(--uk-color-text-title);
 }
 
 .unitykits-debug-panel__section-item--selected {
-    background-color: rgba(52, 120, 246, 0.22);
-    border-color: rgba(52, 120, 246, 0.35);
-    border-left-color: rgb(52, 120, 246);
-    color: rgb(255, 255, 255);
+    background-color: var(--uk-color-selected-bg);
+    border-color: var(--uk-color-selected-border);
+    border-left-color: var(--uk-color-accent);
+    color: var(--uk-color-text-white);
     -unity-font-style: bold;
 }
 
 .unitykits-debug-panel__section-item--error {
-    background-color: rgba(185, 52, 58, 0.28);
-    border-color: rgba(235, 96, 100, 0.35);
-    border-left-color: rgb(235, 96, 100);
-    color: rgb(255, 210, 206);
+    background-color: var(--uk-color-error-row-bg);
+    border-color: var(--uk-color-error-row-border);
+    border-left-color: var(--uk-color-error-row-accent);
+    color: var(--uk-color-error-row-text);
 }
 
 /* ---- Control Rows ---- */
@@ -292,10 +358,10 @@
     min-height: 46px;
     padding: 6px 14px;
     margin-bottom: 6px;
-    background-color: rgb(36, 42, 56);
+    background-color: var(--uk-color-row-bg);
     border-radius: 8px;
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.05);
+    border-color: var(--uk-color-row-border);
     flex-shrink: 0;
 }
 
@@ -304,8 +370,8 @@
     flex-shrink: 1;
     min-width: 0;
     margin-right: 14px;
-    font-size: 18px;
-    color: rgb(236, 240, 247);
+    font-size: var(--uk-font-size-lg);
+    color: var(--uk-color-text-primary);
     -unity-text-align: middle-left;
 }
 
@@ -333,19 +399,19 @@
 
 .unitykits-debug-panel__action-button {
     flex-grow: 1;
-    background-color: rgb(52, 120, 246);
-    border-color: rgba(130, 180, 255, 0.35);
-    color: rgb(255, 255, 255);
+    background-color: var(--uk-color-accent);
+    border-color: var(--uk-color-accent-border);
+    color: var(--uk-color-text-white);
 }
 
 .unitykits-debug-panel__action-button:hover {
-    background-color: rgb(74, 139, 255);
+    background-color: var(--uk-color-accent-hover);
 }
 
 .unitykits-debug-panel__select-button {
     flex-grow: 1;
-    background-color: rgb(44, 52, 68);
-    border-color: rgba(130, 160, 210, 0.25);
+    background-color: var(--uk-color-select-bg);
+    border-color: var(--uk-color-select-border);
 }
 
 /* ---- Toggle (UnityDebugSheet 風ピル型スイッチ・テーマ不要) ---- */
@@ -365,9 +431,9 @@
     width: 56px;
     height: 30px;
     border-radius: 15px;
-    background-color: rgb(62, 71, 88);
+    background-color: var(--uk-color-toggle-bg);
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.14);
+    border-color: var(--uk-color-toggle-border);
     flex-direction: row;
     align-items: center;
     padding-left: 3px;
@@ -380,21 +446,21 @@
     width: 22px;
     height: 22px;
     border-radius: 11px;
-    background-color: rgb(224, 230, 240);
+    background-color: var(--uk-color-toggle-thumb);
     border-width: 0;
     margin-left: 0;
-    -unity-background-image-tint-color: rgba(0, 0, 0, 0);
+    -unity-background-image-tint-color: var(--uk-color-clear);
 }
 
 .unitykits-debug-panel__toggle:checked .unity-toggle__input,
 .unitykits-debug-panel__toggle .unity-toggle__input:checked {
-    background-color: rgb(52, 120, 246);
-    border-color: rgba(140, 188, 255, 0.45);
+    background-color: var(--uk-color-accent);
+    border-color: var(--uk-color-toggle-checked-border);
 }
 
 .unitykits-debug-panel__toggle:checked .unity-toggle__checkmark,
 .unitykits-debug-panel__toggle .unity-toggle__input:checked > .unity-toggle__checkmark {
-    background-color: rgb(255, 255, 255);
+    background-color: var(--uk-color-text-white);
     margin-left: 26px;
 }
 
@@ -434,7 +500,7 @@
     top: 14px;
     height: 6px;
     border-radius: 3px;
-    background-color: rgb(62, 72, 92);
+    background-color: var(--uk-color-slider-track);
     border-width: 0;
     margin: 0;
 }
@@ -450,26 +516,26 @@
     top: 6px;
     margin: 0;
     border-radius: 11px;
-    background-color: rgb(52, 120, 246);
+    background-color: var(--uk-color-accent);
     border-width: 2px;
-    border-color: rgb(255, 255, 255);
+    border-color: var(--uk-color-text-white);
 }
 
 .unitykits-debug-panel__slider .unity-base-slider__dragger:hover {
-    background-color: rgb(86, 148, 255);
+    background-color: var(--uk-color-accent-bright);
 }
 
 .unitykits-debug-panel__slider-value {
     width: 84px;
     height: 34px;
     flex-shrink: 0;
-    font-size: 17px;
+    font-size: var(--uk-font-size-body);
     -unity-font-style: bold;
-    color: rgb(206, 224, 255);
-    background-color: rgb(24, 28, 38);
+    color: var(--uk-color-text-slider-value);
+    background-color: var(--uk-color-slider-value-bg);
     border-radius: 6px;
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.08);
+    border-color: var(--uk-color-header-border);
     -unity-text-align: middle-center;
     padding: 0 6px;
 }
@@ -494,15 +560,15 @@
     height: 36px;
     padding: 0 12px;
     justify-content: center;
-    font-size: 17px;
-    color: rgb(242, 245, 250);
-    background-color: rgb(22, 26, 35);
+    font-size: var(--uk-font-size-body);
+    color: var(--uk-color-text-button);
+    background-color: var(--uk-color-input-bg);
     border-radius: 8px;
     border-width: 1px;
-    border-color: rgb(62, 72, 92);
+    border-color: var(--uk-color-input-border);
     -unity-text-align: middle-left;
-    --unity-cursor-color: rgb(86, 148, 255);
-    --unity-selection-color: rgba(52, 120, 246, 0.38);
+    --unity-cursor-color: var(--uk-color-accent-bright);
+    --unity-selection-color: var(--uk-color-accent-selection);
 }
 
 .unitykits-debug-panel__input .unity-text-element--inner-input-field-component {
@@ -512,7 +578,7 @@
 }
 
 .unitykits-debug-panel__input:focus .unity-base-text-field__input {
-    border-color: rgb(52, 120, 246);
+    border-color: var(--uk-color-accent);
 }
 
 .unitykits-debug-panel__custom-input {
@@ -523,7 +589,7 @@
     flex-grow: 1;
     margin-right: 10px;
     -unity-text-align: middle-right;
-    color: rgb(186, 198, 218);
+    color: var(--uk-color-text-custom-value);
 }
 
 .unitykits-debug-panel__custom-button {
@@ -534,20 +600,20 @@
 /* ---- Snapshot & Status ---- */
 
 .unitykits-debug-panel__section-text {
-    font-size: 17px;
-    color: rgb(224, 232, 244);
+    font-size: var(--uk-font-size-body);
+    color: var(--uk-color-text-snapshot);
     -unity-text-align: upper-left;
     white-space: normal;
     padding: 4px 6px;
 }
 
 .unitykits-debug-panel__section-text--error {
-    color: rgb(255, 140, 115);
+    color: var(--uk-color-text-error);
 }
 
 .unitykits-debug-panel__status {
-    font-size: 16px;
-    color: rgb(255, 140, 115);
+    font-size: var(--uk-font-size-meta);
+    color: var(--uk-color-text-error);
     min-height: 0;
     margin-top: 8px;
     padding: 0 4px;
@@ -570,14 +636,14 @@
 }
 
 .unitykits-debug-panel--compact .unitykits-debug-panel__title {
-    font-size: 21px;
+    font-size: var(--uk-font-size-title-compact);
 }
 
 .unitykits-debug-panel--compact .unitykits-debug-panel__header-button {
     min-width: 78px;
     height: 36px;
     padding: 0 12px;
-    font-size: 16px;
+    font-size: var(--uk-font-size-meta);
 }
 
 .unitykits-debug-panel--compact .unitykits-debug-panel__body {

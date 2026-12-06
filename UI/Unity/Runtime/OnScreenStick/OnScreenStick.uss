@@ -1,4 +1,11 @@
 .uk-onscreen-stick {
+    --uk-stick-bg: rgba(255, 255, 255, 0.18);
+    --uk-stick-border: rgba(255, 255, 255, 0.45);
+    --uk-stick-handle: rgba(255, 255, 255, 0.72);
+    --uk-stick-bg-pressed: rgba(255, 255, 255, 0.28);
+    --uk-stick-border-pressed: rgba(255, 255, 255, 0.75);
+    --uk-stick-handle-pressed: rgba(255, 255, 255, 0.92);
+
     position: relative;
     align-items: center;
     justify-content: center;
@@ -8,9 +15,9 @@
     width: 120px;
     height: 120px;
     border-radius: 60px;
-    background-color: rgba(255, 255, 255, 0.18);
+    background-color: var(--uk-stick-bg);
     border-width: 2px;
-    border-color: rgba(255, 255, 255, 0.45);
+    border-color: var(--uk-stick-border);
     align-items: center;
     justify-content: center;
 }
@@ -19,16 +26,16 @@
     width: 52px;
     height: 52px;
     border-radius: 26px;
-    background-color: rgba(255, 255, 255, 0.72);
+    background-color: var(--uk-stick-handle);
 }
 
 .uk-onscreen-stick--pressed .uk-onscreen-stick__background {
-    background-color: rgba(255, 255, 255, 0.28);
-    border-color: rgba(255, 255, 255, 0.75);
+    background-color: var(--uk-stick-bg-pressed);
+    border-color: var(--uk-stick-border-pressed);
 }
 
 .uk-onscreen-stick--pressed .uk-onscreen-stick__handle {
-    background-color: rgba(255, 255, 255, 0.92);
+    background-color: var(--uk-stick-handle-pressed);
 }
 
 .uk-onscreen-stick--hidden .uk-onscreen-stick__background {
