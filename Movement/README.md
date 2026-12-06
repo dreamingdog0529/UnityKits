@@ -29,6 +29,8 @@ UPM で導入する。
 - `UnityKits.Movement.NavMesh` — `com.unity.modules.ai` 有効時に有効になる任意アダプタ。名前空間は `UnityKits.Movement.NavMesh`
 - `UnityKits.Movement.NavMesh.R3` — `com.unity.modules.ai` と `com.cysharp.r3` の両方が有効な場合に有効になる任意アダプタ。名前空間は `UnityKits.Movement.NavMesh.R3`
 - `UnityKits.Movement.VContainer` — `jp.hadashikick.vcontainer` 導入時に有効になる任意アダプタ。名前空間は `UnityKits.Movement.VContainer`
+- `UnityKits.Movement.Inspector` — Inspector 拡張用の軽量ランタイム属性（`SubclassSelector`, `InspectorGroup`, `InspectorButton`, `InspectorReadOnly`, `ShowIf`, `HideIf`）。`autoReferenced: false`
+- `UnityKits.Movement.Editor` — UI Toolkit ベースのエディタ拡張（検索可能な `SerializeReference` 型選択ドロップダウン、属性ベースカスタム Inspector）。`includePlatforms: ["Editor"]`、`autoReferenced: false`
 
 ## 純 ECS での利用（大量キャラクター・多形状）
 
@@ -137,6 +139,16 @@ resolver.InjectCharacterMotor(spawnedMotor);
 ### NavMeshDriver (`UnityKits.Movement.NavMesh`)
 
 `SetDestination` と `Stop` で NavMesh 経路に沿って `CharacterMotor.MoveWorld` を駆動する。ナビゲーション状態は `IsNavigating` と C# イベント `NavigatingChanged` で参照できる。
+
+## エディタ拡張 (`UnityKits.Movement.Inspector` / `UnityKits.Movement.Editor`)
+
+Unity 6000.3 以降の UI Toolkit（`CreateInspectorGUI` / `CreatePropertyGUI`）をベースとした Inspector 拡張を提供する。
+
+- **`[SubclassSelector]`**: `[SerializeReference]` フィールドに対して検索可能な型選択ドロップダウン（`AdvancedDropdown`）を表示する。同名の型が複数ある場合は名前空間・宣言型で区別表示し、型切替時には互換シリアライズフィールドの元の値を保持する（`CharacterMotor._initialAbilities` へ適用済み）。
+- **`[InspectorGroup("グループ名")]`**: フィールドやボタンを折りたたみ可能（`Foldable = true`）または固定枠（`Foldable = false`）のセクションへまとめる。入れ子のシリアライズクラス（`MotorSettings` 等）にも対応する。
+- **`[InspectorButton("ラベル")]`**: 引数なしメソッドを Inspector から実行するボタンを追加する。`Mode` で `Always` / `EditModeOnly` / `PlayModeOnly` を制御でき、実行前に `Undo.RecordObjects` を記録する。
+- **`[InspectorReadOnly]`**: フィールドを読み取り専用表示にする。`PlayModeOnly = true` で再生中のみ編集不可にできる（`MotorAuthoring.ShapeType` / `LightweightCrowdMode` へ適用済み）。
+- **`[ShowIf]` / `[HideIf]`**: 同一オブジェクトまたは入れ子親オブジェクトの bool / enum フィールド・プロパティ・引数なしメソッドを評価して表示を切り替える（`MotorAuthoring`、`CrouchSettings`、`JumpSettings` へ適用済み）。
 
 ## 振る舞い
 

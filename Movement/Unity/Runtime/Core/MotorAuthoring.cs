@@ -4,27 +4,92 @@ using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
 using UnityEngine;
+using UnityKits.Movement.Inspector;
 
 namespace UnityKits.Movement.Core
 {
     public sealed class MotorAuthoring : MonoBehaviour
     {
+        [InspectorGroup("形状")]
+        [InspectorReadOnly(PlayModeOnly = true)]
         public MotorShapeType ShapeType = MotorShapeType.Capsule;
+
+        [InspectorGroup("形状")]
+        [ShowIf(nameof(ShapeType), MotorShapeType.Capsule, MotorShapeType.Sphere)]
         public float Radius = 0.5f;
+
+        [InspectorGroup("形状")]
+        [ShowIf(nameof(ShapeType), MotorShapeType.Capsule)]
         public float StandingHeight = 2.0f;
-        public float CrouchHeight = 1.25f;
+
+        [InspectorGroup("形状")]
+        [ShowIf(nameof(ShapeType), MotorShapeType.Box)]
         public Vector3 BoxSize = new Vector3(1.0f, 2.0f, 1.0f);
+
+        [InspectorGroup("形状")]
+        [ShowIf(nameof(ShapeType), MotorShapeType.Box)]
         public float BoxBevelRadius = 0.01f;
+
+        [InspectorGroup("形状")]
+        [HideIf(nameof(ShapeType), MotorShapeType.Sphere)]
         public bool CrouchEnabled = true;
+
+        [InspectorGroup("形状")]
+        [ShowIf(nameof(ShowCrouchHeight))]
+        public float CrouchHeight = 1.25f;
+
+        [InspectorGroup("移動")]
         public float MaxSpeed = 5f;
+
+        [InspectorGroup("移動")]
         public float Acceleration = 20f;
+
+        [InspectorGroup("移動")]
         public float GroundFriction = 8f;
+
+        [InspectorGroup("物理")]
         public float Gravity = -9.81f;
+
+        [InspectorGroup("物理")]
         public float MaxStepHeight = 0.45f;
+
+        [InspectorGroup("物理")]
         public float SlopeLimitDegrees = 50f;
+
+        [InspectorGroup("物理")]
         public float Mass = 1f;
-        public bool SimulateDynamicBody = true;
+
+        [InspectorGroup("ECS・群衆")]
+        [InspectorReadOnly(PlayModeOnly = true)]
         public bool LightweightCrowdMode;
+
+        [InspectorGroup("ECS・群衆")]
+        [HideIf(nameof(LightweightCrowdMode))]
+        public bool SimulateDynamicBody = true;
+
+        private bool ShowCrouchHeight => ShapeType != MotorShapeType.Sphere && CrouchEnabled;
+
+        [InspectorGroup("操作", Foldable = false)]
+        [InspectorButton("既定値に戻す", Mode = InspectorButtonMode.EditModeOnly)]
+        private void ResetToDefaults()
+        {
+            ShapeType = MotorShapeType.Capsule;
+            Radius = 0.5f;
+            StandingHeight = 2.0f;
+            CrouchHeight = 1.25f;
+            BoxSize = new Vector3(1.0f, 2.0f, 1.0f);
+            BoxBevelRadius = 0.01f;
+            CrouchEnabled = true;
+            MaxSpeed = 5f;
+            Acceleration = 20f;
+            GroundFriction = 8f;
+            Gravity = -9.81f;
+            MaxStepHeight = 0.45f;
+            SlopeLimitDegrees = 50f;
+            Mass = 1f;
+            SimulateDynamicBody = true;
+            LightweightCrowdMode = false;
+        }
     }
 
     public sealed class MotorAuthoringBaker : Baker<MotorAuthoring>
@@ -36,8 +101,18 @@ namespace UnityKits.Movement.Core
             var shape = authoring.ShapeType switch
             {
                 MotorShapeType.Sphere => MotorShapeMeta.CreateSphere(authoring.Radius),
-                MotorShapeType.Box => MotorShapeMeta.CreateBox(authoring.BoxSize, authoring.CrouchHeight, authoring.BoxBevelRadius, authoring.CrouchEnabled),
-                _ => MotorShapeMeta.CreateCapsule(authoring.Radius, authoring.StandingHeight, authoring.CrouchHeight, authoring.CrouchEnabled),
+                MotorShapeType.Box => MotorShapeMeta.CreateBox(
+                    authoring.BoxSize,
+                    authoring.CrouchHeight,
+                    authoring.BoxBevelRadius,
+                    authoring.CrouchEnabled
+                ),
+                _ => MotorShapeMeta.CreateCapsule(
+                    authoring.Radius,
+                    authoring.StandingHeight,
+                    authoring.CrouchHeight,
+                    authoring.CrouchEnabled
+                ),
             };
 
             var settings = MotorSettingsBlob.CreateDefault();
@@ -88,7 +163,10 @@ namespace UnityKits.Movement.Core
             AddComponent(entity, shape);
             AddComponent(entity, colliderSet);
             AddComponent(entity, new MotorInput());
-            AddComponent(entity, MotorGameplayState.CreateDefault(authoring.transform.eulerAngles.y, shape.StandingHeight));
+            AddComponent(
+                entity,
+                MotorGameplayState.CreateDefault(authoring.transform.eulerAngles.y, shape.StandingHeight)
+            );
 
             if (!authoring.LightweightCrowdMode)
             {

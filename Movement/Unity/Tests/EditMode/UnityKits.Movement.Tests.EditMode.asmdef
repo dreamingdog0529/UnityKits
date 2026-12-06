@@ -4,6 +4,8 @@
     "references": [
         "UnityKits.Movement",
         "UnityKits.Movement.Core",
+        "UnityKits.Movement.Inspector",
+        "UnityKits.Movement.Editor",
         "UnityKits.Movement.PhysXBridge",
         "Unity.Collections",
         "Unity.Entities",

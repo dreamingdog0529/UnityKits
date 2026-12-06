@@ -28,6 +28,7 @@ namespace UnityKits.Movement.Tests
             floor.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, 0f, zRotationDegrees));
             var collider = floor.AddComponent<BoxCollider>();
             collider.size = size;
+            PhysXBridge.PhysXWorldMirrorService.MarkDirty();
             return floor;
         }
 
@@ -40,6 +41,7 @@ namespace UnityKits.Movement.Tests
             }
 
             _created.Clear();
+            PhysXBridge.PhysXWorldMirrorService.MarkDirty();
         }
 
         private GroundInfo ProbeAt(Vector3 capsuleCenter)

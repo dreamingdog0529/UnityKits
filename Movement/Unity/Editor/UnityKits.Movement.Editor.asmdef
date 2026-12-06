@@ -1,0 +1,20 @@
+{
+    "name": "UnityKits.Movement.Editor",
+    "rootNamespace": "UnityKits.Movement.Editor",
+    "references": [
+        "UnityKits.Movement.Inspector",
+        "UnityKits.Movement.Core",
+        "UnityKits.Movement"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

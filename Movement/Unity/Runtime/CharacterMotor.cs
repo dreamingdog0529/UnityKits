@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
 using UnityEngine;
+using UnityKits.Movement.Inspector;
 
 namespace UnityKits.Movement
 {
@@ -12,8 +13,14 @@ namespace UnityKits.Movement
         private const int OverlapBufferSize = 8;
         private const int HitListInitialCapacity = 16;
 
+        [InspectorGroup("設定")]
         [SerializeField]
         private MotorSettings _settings = new MotorSettings();
+
+        [InspectorGroup("アビリティ", DefaultExpanded = false)]
+        [SerializeReference]
+        [SubclassSelector]
+        private List<MovementAbility> _initialAbilities = new List<MovementAbility>();
 
         private readonly MotorRuntimeState _state = new MotorRuntimeState();
         private readonly MotorStepPipeline _pipeline = new MotorStepPipeline();
@@ -272,7 +279,14 @@ namespace UnityKits.Movement
 
             var currentPosition = Position;
             var currentHeight = _initialized ? _state.CurrentHeight : _settings.Height;
-            var info = _groundProbe.Probe(_physics, currentPosition, _settings.Radius, currentHeight, maxDistance, _settings);
+            var info = _groundProbe.Probe(
+                _physics,
+                currentPosition,
+                _settings.Radius,
+                currentHeight,
+                maxDistance,
+                _settings
+            );
             if (!info.Found)
             {
                 height = 0f;
@@ -349,7 +363,35 @@ namespace UnityKits.Movement
             _jump.Reset(_settings.Jump.MaxJumps);
             _initialized = true;
 
+            if (_initialAbilities != null)
+            {
+                for (var i = 0; i < _initialAbilities.Count; i++)
+                {
+                    var ability = _initialAbilities[i];
+                    if (ability != null)
+                    {
+                        AddAbility(ability);
+                    }
+                }
+            }
+
             AttachPresence();
+        }
+
+        [InspectorGroup("操作", Foldable = false)]
+        [InspectorButton("設定を検証")]
+        private void ValidateSettingsInInspector()
+        {
+            _settings ??= new MotorSettings();
+            _settings.Validate();
+        }
+
+        [InspectorGroup("操作", Foldable = false)]
+        [InspectorButton("設定を既定値に戻す", Mode = InspectorButtonMode.EditModeOnly)]
+        private void ResetSettingsToDefault()
+        {
+            _settings = new MotorSettings();
+            _settings.Validate();
         }
 
         private void OnEnable()
@@ -508,7 +550,14 @@ namespace UnityKits.Movement
 
         internal GroundInfo ProbeGround(float probeDistance)
         {
-            return _groundProbe.Probe(_physics, _state.Position, _settings.Radius, _state.CurrentHeight, probeDistance, _settings);
+            return _groundProbe.Probe(
+                _physics,
+                _state.Position,
+                _settings.Radius,
+                _state.CurrentHeight,
+                probeDistance,
+                _settings
+            );
         }
 
         private void FixedUpdate()
@@ -541,7 +590,13 @@ namespace UnityKits.Movement
             var center = _state.Position + Vector3.up * ((_settings.Height - _state.CurrentHeight) * 0.5f);
             var halfSegment = _settings.Height * 0.5f - _settings.Radius;
             var filter = new MovementQueryFilter(_settings.CollisionLayers);
-            var overlaps = _physics.OverlapCapsule(center + Vector3.up * halfSegment, center - Vector3.up * halfSegment, _settings.Radius - OverlapShrink, filter, _overlapBuffer);
+            var overlaps = _physics.OverlapCapsule(
+                center + Vector3.up * halfSegment,
+                center - Vector3.up * halfSegment,
+                _settings.Radius - OverlapShrink,
+                filter,
+                _overlapBuffer
+            );
             return overlaps == 0;
         }
 
@@ -565,7 +620,13 @@ namespace UnityKits.Movement
                 var otherMotor = surface.Motor;
                 if (otherMotor != null && otherMotor != this)
                 {
-                    otherMotor.ReceivePush(PhysicsPusher.DeltaVelocityForPush(preProjectionVelocity, _settings.Mass, otherMotor.Settings.Mass));
+                    otherMotor.ReceivePush(
+                        PhysicsPusher.DeltaVelocityForPush(
+                            preProjectionVelocity,
+                            _settings.Mass,
+                            otherMotor.Settings.Mass
+                        )
+                    );
                     continue;
                 }
 
@@ -574,7 +635,11 @@ namespace UnityKits.Movement
                     continue;
                 }
 
-                var pushDelta = PhysicsPusher.DeltaVelocityForPush(preProjectionVelocity, _settings.Mass, surface.BodyMass);
+                var pushDelta = PhysicsPusher.DeltaVelocityForPush(
+                    preProjectionVelocity,
+                    _settings.Mass,
+                    surface.BodyMass
+                );
                 var pushSpeed = pushDelta.magnitude;
                 if (pushSpeed <= 0f)
                 {
