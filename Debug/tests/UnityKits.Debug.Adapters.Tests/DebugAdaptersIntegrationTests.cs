@@ -1,0 +1,105 @@
+using System;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using NUnit.Framework;
+using UnityKits.Debug.Http;
+using UnityKits.Lifecycle;
+using UnityKits.Lifecycle.Debug;
+using UnityKits.Pooling;
+using UnityKits.Pooling.Debug;
+using UnityKits.Time;
+using UnityKits.Time.Debug;
+
+namespace UnityKits.Debug.Adapters.Tests
+{
+    public sealed class DebugAdaptersIntegrationTests
+    {
+        private sealed class TestChannels : ITimeChannelSet
+        {
+            public sealed class GameplayChannel : TimeChannel
+            {
+                public GameplayChannel()
+                    : base("Gameplay", "Gameplay", null) { }
+            }
+
+            public GameplayChannel Gameplay { get; } = new();
+
+            public TimeChannel[] GetRootChannels() => new TimeChannel[] { Gameplay };
+        }
+
+        private sealed class DummyPolicy : IPooledObjectPolicy<object>
+        {
+            public object Create() => new();
+
+            public void OnRent(object item) { }
+
+            public void OnReturn(object item) { }
+
+            public void OnDestroy(object item) { }
+        }
+
+        [Test]
+        public async Task TimeLifecyclePoolingAdapters_EndToEndOverHttp_InspectAndMutateLiveState()
+        {
+            var hub = new DebugHub();
+            var time = new Time<TestChannels>();
+            var lifecycle = new AppLifecycle();
+            using var pool = new ObjectPool<object>(new DummyPolicy(), maxCapacity: 16);
+            pool.Prewarm(3);
+            var rented = pool.Rent();
+
+            using var timeBinding = time.BindDebug(hub);
+            using var lifecycleBinding = lifecycle.BindDebug(hub);
+            using var poolBinding = pool.BindDebug(hub, "bullets");
+
+            using var server = DebugHttpServer.Start(hub, new DebugHttpOptions { AutoDispatch = true });
+            using var client = new HttpClient { BaseAddress = server.BaseUri };
+
+            // 1. Inspect full snapshot via HTTP
+            var snapResp = await client.GetAsync("/snapshot");
+            Assert.That(snapResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using (var doc = JsonDocument.Parse(await snapResp.Content.ReadAsStringAsync()))
+            {
+                Assert.That(doc.RootElement.GetProperty("sections").GetArrayLength(), Is.EqualTo(3));
+            }
+
+            // 2. Mutate Time scale via HTTP and verify Tick honors new scale
+            var setScale = await client.PostAsync("/controls/time.Gameplay.scale/value", new StringContent("{\"value\":0.5}", Encoding.UTF8, "application/json"));
+            Assert.That(setScale.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(time.Channels.Gameplay.Scale, Is.EqualTo(0.5f).Within(0.001f));
+
+            time.Tick(1.0f);
+            Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(0.5f).Within(0.001f));
+
+            // 3. Pause all via HTTP
+            var pauseAll = await client.PostAsync("/controls/time.pauseAll/invoke", new StringContent(string.Empty));
+            Assert.That(pauseAll.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(time.IsGloballyPaused, Is.True);
+
+            // 4. Toggle Lifecycle paused via HTTP
+            var setPaused = await client.PostAsync("/controls/lifecycle.paused/value", new StringContent("{\"value\":true}", Encoding.UTF8, "application/json"));
+            Assert.That(setPaused.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(lifecycle.IsPaused, Is.True);
+
+            // 5. Inspect Pooling counts and clear inactive via HTTP
+            var poolSecResp = await client.GetAsync("/sections/pooling.bullets");
+            Assert.That(poolSecResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using (var doc = JsonDocument.Parse(await poolSecResp.Content.ReadAsStringAsync()))
+            {
+                var data = doc.RootElement.GetProperty("data");
+                Assert.That(data.GetProperty("countActive").GetInt32(), Is.EqualTo(1));
+                Assert.That(data.GetProperty("countInactive").GetInt32(), Is.EqualTo(2));
+            }
+
+            var clearPool = await client.PostAsync("/controls/pooling.bullets.clear/invoke", new StringContent(string.Empty));
+            Assert.That(clearPool.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(pool.CountInactive, Is.EqualTo(0));
+            Assert.That(pool.CountActive, Is.EqualTo(1));
+
+            rented.Dispose();
+        }
+    }
+}
