@@ -8,6 +8,7 @@ using Unity.Physics;
 using Unity.Physics.Systems;
 using Unity.Transforms;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityKits.Movement.Core;
 using DotsBoxCollider = Unity.Physics.BoxCollider;
 using DotsCapsuleCollider = Unity.Physics.CapsuleCollider;
@@ -41,6 +42,21 @@ namespace UnityKits.Movement.PhysXBridge
         private void FixedUpdate()
         {
             PhysXWorldMirrorService.SyncIfNeeded(Time.fixedDeltaTime);
+        }
+
+        public static void MarkDirty()
+        {
+            PhysXWorldMirrorService.MarkDirty();
+        }
+
+        public static void RegisterCollider(UnityEngine.Collider collider)
+        {
+            PhysXWorldMirrorService.Instance.RegisterCollider(collider);
+        }
+
+        public static void UnregisterCollider(UnityEngine.Collider collider)
+        {
+            PhysXWorldMirrorService.Instance.UnregisterCollider(collider);
         }
     }
 
@@ -110,12 +126,24 @@ namespace UnityKits.Movement.PhysXBridge
             }
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetOnSubsystemRegistration()
+        {
+            Reset();
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => MarkDirty();
+
+        private static void OnSceneUnloaded(Scene scene) => MarkDirty();
+
         private PhysXWorldMirrorService()
         {
             _world = new World("UnityKits.Movement.PhysXMirrorWorld");
             _world.GetOrCreateSystem<BuildPhysicsWorld>();
             _world.EntityManager.CreateSingleton(PhysicsStep.Default);
             _physicsWorldQuery = _world.EntityManager.CreateEntityQuery(typeof(PhysicsWorldSingleton));
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            SceneManager.sceneUnloaded += OnSceneUnloaded;
         }
 
         public World World => _world;
@@ -143,6 +171,35 @@ namespace UnityKits.Movement.PhysXBridge
             return _physicsWorldQuery.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
         }
 
+        public void RegisterCollider(UnityEngine.Collider col)
+        {
+            if (col == null || !col.enabled || col.isTrigger || !col.gameObject.activeInHierarchy)
+            {
+                return;
+            }
+
+            var em = _world.EntityManager;
+            if (UpsertCollider(em, col))
+            {
+                RebuildPhysicsWorld(0.02f);
+            }
+        }
+
+        public void UnregisterCollider(UnityEngine.Collider col)
+        {
+            if (col == null)
+            {
+                return;
+            }
+
+            var id = col.GetEntityId();
+            if (_entriesByColliderId.TryGetValue(id, out var entry))
+            {
+                RemoveEntry(_world.EntityManager, id, entry);
+                RebuildPhysicsWorld(0.02f);
+            }
+        }
+
         public void EnsureSynced(float dt)
         {
             var frame = Time.frameCount;
@@ -154,8 +211,69 @@ namespace UnityKits.Movement.PhysXBridge
 
             _lastScanFrame = frame;
             _lastScanFixedTime = fixedTime;
-            _dirty = false;
 
+            if (_dirty || !_worldBuilt)
+            {
+                _dirty = false;
+                FullScanAndSync(dt);
+                return;
+            }
+
+            SyncTrackedEntries(dt);
+        }
+
+        internal void SyncTrackedEntries(float dt)
+        {
+            var em = _world.EntityManager;
+            var anyChanged = !_worldBuilt;
+            _staleIds.Clear();
+
+            foreach (var kv in _entriesByColliderId)
+            {
+                var entry = kv.Value;
+                var col = entry.Collider;
+                if (col == null || !col.enabled || col.isTrigger || !col.gameObject.activeInHierarchy)
+                {
+                    _staleIds.Add(kv.Key);
+                    continue;
+                }
+
+                var t = col.transform;
+                var hasBody = col.attachedRigidbody != null;
+                if (hasBody || t.hasChanged)
+                {
+                    if (SyncExistingEntry(em, entry, col))
+                    {
+                        anyChanged = true;
+                    }
+
+                    t.hasChanged = false;
+                }
+            }
+
+            if (_staleIds.Count > 0)
+            {
+                for (var i = 0; i < _staleIds.Count; i++)
+                {
+                    var staleId = _staleIds[i];
+                    if (_entriesByColliderId.TryGetValue(staleId, out var entry))
+                    {
+                        RemoveEntry(em, staleId, entry);
+                    }
+                }
+
+                _staleIds.Clear();
+                anyChanged = true;
+            }
+
+            if (anyChanged)
+            {
+                RebuildPhysicsWorld(dt);
+            }
+        }
+
+        private void FullScanAndSync(float dt)
+        {
             var em = _world.EntityManager;
             var anyChanged = !_worldBuilt;
 
@@ -173,67 +291,8 @@ namespace UnityKits.Movement.PhysXBridge
                     continue;
                 }
 
-                var id = col.GetEntityId();
-                var pose = GetWorldPose(col);
-                var scale = (float3)col.transform.lossyScale;
-                var layer = col.gameObject.layer;
-
-                if (_entriesByColliderId.TryGetValue(id, out var entry))
+                if (UpsertCollider(em, col))
                 {
-                    entry.SeenThisScan = true;
-                    if (NeedsRebuild(entry, col, scale, layer))
-                    {
-                        var newBlob = BuildBlob(col, scale, layer);
-                        if (newBlob.IsCreated)
-                        {
-                            if (entry.OwnedBlob.IsCreated)
-                            {
-                                entry.OwnedBlob.Dispose();
-                            }
-
-                            entry.OwnedBlob = newBlob;
-                            em.SetComponentData(entry.Entity, new PhysicsCollider { Value = newBlob });
-                            CaptureDimensions(entry, col, scale, layer);
-                            anyChanged = true;
-                        }
-                    }
-
-                    if (!pose.pos.Equals(entry.LastPosition) || !pose.rot.value.Equals(entry.LastRotation.value))
-                    {
-                        entry.LastPosition = pose.pos;
-                        entry.LastRotation = pose.rot;
-                        em.SetComponentData(entry.Entity, LocalTransform.FromPositionRotation(pose.pos, pose.rot));
-                        em.SetComponentData(entry.Entity, new LocalToWorld { Value = float4x4.TRS(pose.pos, pose.rot, new float3(1f)) });
-                        anyChanged = true;
-                    }
-                }
-                else
-                {
-                    var blob = BuildBlob(col, scale, layer);
-                    if (!blob.IsCreated)
-                    {
-                        continue;
-                    }
-
-                    var entity = em.CreateEntity();
-                    em.AddComponentData(entity, LocalTransform.FromPositionRotation(pose.pos, pose.rot));
-                    em.AddComponentData(entity, new LocalToWorld { Value = float4x4.TRS(pose.pos, pose.rot, new float3(1f)) });
-                    em.AddComponentData(entity, new PhysicsCollider { Value = blob });
-                    em.AddSharedComponent(entity, new PhysicsWorldIndex());
-
-                    var newEntry = new MirroredEntry
-                    {
-                        ObjectId = id,
-                        Collider = col,
-                        Entity = entity,
-                        OwnedBlob = blob,
-                        LastPosition = pose.pos,
-                        LastRotation = pose.rot,
-                        SeenThisScan = true,
-                    };
-                    CaptureDimensions(newEntry, col, scale, layer);
-                    _entriesByColliderId.Add(id, newEntry);
-                    _colliderByEntity[entity] = col;
                     anyChanged = true;
                 }
             }
@@ -253,17 +312,7 @@ namespace UnityKits.Movement.PhysXBridge
                 {
                     var staleId = _staleIds[i];
                     var entry = _entriesByColliderId[staleId];
-                    _entriesByColliderId.Remove(staleId);
-                    _colliderByEntity.Remove(entry.Entity);
-                    if (em.Exists(entry.Entity))
-                    {
-                        em.DestroyEntity(entry.Entity);
-                    }
-
-                    if (entry.OwnedBlob.IsCreated)
-                    {
-                        entry.OwnedBlob.Dispose();
-                    }
+                    RemoveEntry(em, staleId, entry);
                 }
 
                 _staleIds.Clear();
@@ -272,12 +321,112 @@ namespace UnityKits.Movement.PhysXBridge
 
             if (anyChanged)
             {
-                _elapsedTime += dt > 0f ? dt : 0.02f;
-                _world.SetTime(new TimeData(_elapsedTime, dt > 0f ? dt : 0.02f));
-                _world.GetExistingSystem<BuildPhysicsWorld>().Update(_world.Unmanaged);
-                em.CompleteAllTrackedJobs();
-                _worldBuilt = true;
+                RebuildPhysicsWorld(dt);
             }
+        }
+
+        private bool UpsertCollider(EntityManager em, UnityEngine.Collider col)
+        {
+            var id = col.GetEntityId();
+            if (_entriesByColliderId.TryGetValue(id, out var entry))
+            {
+                entry.SeenThisScan = true;
+                var changed = SyncExistingEntry(em, entry, col);
+                col.transform.hasChanged = false;
+                return changed;
+            }
+
+            var pose = GetWorldPose(col);
+            var scale = (float3)col.transform.lossyScale;
+            var layer = col.gameObject.layer;
+            var blob = BuildBlob(col, scale, layer);
+            if (!blob.IsCreated)
+            {
+                return false;
+            }
+
+            var entity = em.CreateEntity();
+            em.AddComponentData(entity, LocalTransform.FromPositionRotation(pose.pos, pose.rot));
+            em.AddComponentData(entity, new LocalToWorld { Value = float4x4.TRS(pose.pos, pose.rot, new float3(1f)) });
+            em.AddComponentData(entity, new PhysicsCollider { Value = blob });
+            em.AddSharedComponent(entity, new PhysicsWorldIndex());
+
+            var newEntry = new MirroredEntry
+            {
+                ObjectId = id,
+                Collider = col,
+                Entity = entity,
+                OwnedBlob = blob,
+                LastPosition = pose.pos,
+                LastRotation = pose.rot,
+                SeenThisScan = true,
+            };
+            CaptureDimensions(newEntry, col, scale, layer);
+            _entriesByColliderId.Add(id, newEntry);
+            _colliderByEntity[entity] = col;
+            col.transform.hasChanged = false;
+            return true;
+        }
+
+        private static bool SyncExistingEntry(EntityManager em, MirroredEntry entry, UnityEngine.Collider col)
+        {
+            var anyChanged = false;
+            var pose = GetWorldPose(col);
+            var scale = (float3)col.transform.lossyScale;
+            var layer = col.gameObject.layer;
+
+            if (NeedsRebuild(entry, col, scale, layer))
+            {
+                var newBlob = BuildBlob(col, scale, layer);
+                if (newBlob.IsCreated)
+                {
+                    if (entry.OwnedBlob.IsCreated)
+                    {
+                        entry.OwnedBlob.Dispose();
+                    }
+
+                    entry.OwnedBlob = newBlob;
+                    em.SetComponentData(entry.Entity, new PhysicsCollider { Value = newBlob });
+                    CaptureDimensions(entry, col, scale, layer);
+                    anyChanged = true;
+                }
+            }
+
+            if (!pose.pos.Equals(entry.LastPosition) || !pose.rot.value.Equals(entry.LastRotation.value))
+            {
+                entry.LastPosition = pose.pos;
+                entry.LastRotation = pose.rot;
+                em.SetComponentData(entry.Entity, LocalTransform.FromPositionRotation(pose.pos, pose.rot));
+                em.SetComponentData(entry.Entity, new LocalToWorld { Value = float4x4.TRS(pose.pos, pose.rot, new float3(1f)) });
+                anyChanged = true;
+            }
+
+            return anyChanged;
+        }
+
+        private void RemoveEntry(EntityManager em, EntityId id, MirroredEntry entry)
+        {
+            _entriesByColliderId.Remove(id);
+            _colliderByEntity.Remove(entry.Entity);
+            if (em.Exists(entry.Entity))
+            {
+                em.DestroyEntity(entry.Entity);
+            }
+
+            if (entry.OwnedBlob.IsCreated)
+            {
+                entry.OwnedBlob.Dispose();
+            }
+        }
+
+        private void RebuildPhysicsWorld(float dt)
+        {
+            var em = _world.EntityManager;
+            _elapsedTime += dt > 0f ? dt : 0.02f;
+            _world.SetTime(new TimeData(_elapsedTime, dt > 0f ? dt : 0.02f));
+            _world.GetExistingSystem<BuildPhysicsWorld>().Update(_world.Unmanaged);
+            em.CompleteAllTrackedJobs();
+            _worldBuilt = true;
         }
 
         private static (float3 pos, quaternion rot) GetWorldPose(UnityEngine.Collider col)
@@ -480,6 +629,9 @@ namespace UnityKits.Movement.PhysXBridge
 
         public void Dispose()
         {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneUnloaded -= OnSceneUnloaded;
+
             foreach (var kv in _entriesByColliderId)
             {
                 if (kv.Value.OwnedBlob.IsCreated)

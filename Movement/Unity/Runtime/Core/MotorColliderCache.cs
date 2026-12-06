@@ -60,6 +60,18 @@ namespace UnityKits.Movement.Core
 
         private static readonly Dictionary<CacheKey, BlobAssetReference<Collider>> s_Cache = new Dictionary<CacheKey, BlobAssetReference<Collider>>();
         private static readonly object s_Lock = new object();
+        private static bool s_QuittingHookRegistered;
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetOnSubsystemRegistration()
+        {
+            Clear();
+            if (!s_QuittingHookRegistered)
+            {
+                s_QuittingHookRegistered = true;
+                UnityEngine.Application.quitting += Clear;
+            }
+        }
 
         public static int CachedCount
         {

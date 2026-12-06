@@ -354,6 +354,7 @@ namespace UnityKits.Movement
 
         private void OnEnable()
         {
+            PhysXBridge.PhysXWorldMirrorService.MarkDirty();
             if (_initialized)
             {
                 AttachPresence();

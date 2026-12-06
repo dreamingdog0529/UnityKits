@@ -4,6 +4,7 @@
     "references": [
         "UnityKits.Movement",
         "UnityKits.Movement.Core",
+        "UnityKits.Movement.PhysXBridge",
         "Unity.Collections",
         "Unity.Entities",
         "Unity.Mathematics",
