@@ -2,6 +2,7 @@
     "name": "UnityKits.Movement.Core",
     "rootNamespace": "UnityKits.Movement.Core",
     "references": [
+        "UnityKits.Movement.Inspector",
         "Unity.Burst",
         "Unity.CharacterController",
         "Unity.Collections",

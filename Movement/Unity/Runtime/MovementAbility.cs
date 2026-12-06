@@ -1,10 +1,22 @@
+using System;
 using UnityEngine;
 
 namespace UnityKits.Movement
 {
     public readonly struct AbilityContext
     {
-        public AbilityContext(float deltaTime, Vector3 position, Vector3 velocity, Vector3 kinematicVelocity, Vector3 dynamicVelocity, Vector3 desiredDirection, bool isGrounded, GroundInfo ground, bool hasVelocityOverride, MovementAbility velocityOwner)
+        public AbilityContext(
+            float deltaTime,
+            Vector3 position,
+            Vector3 velocity,
+            Vector3 kinematicVelocity,
+            Vector3 dynamicVelocity,
+            Vector3 desiredDirection,
+            bool isGrounded,
+            GroundInfo ground,
+            bool hasVelocityOverride,
+            MovementAbility velocityOwner
+        )
         {
             DeltaTime = deltaTime;
             Position = position;
@@ -39,8 +51,10 @@ namespace UnityKits.Movement
         public MovementAbility VelocityOwner { get; }
     }
 
+    [Serializable]
     public abstract class MovementAbility
     {
+        [SerializeField]
         private bool _isEnabled = true;
 
         protected MovementAbility() { }
