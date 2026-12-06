@@ -1,6 +1,6 @@
 {
   "name": "com.dreamingdog0529.foundation",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "displayName": "UnityKits Foundation",
   "description": "汎用プリミティブを提供する最下層パッケージ",
   "unity": "6000.6",
@@ -11,6 +11,7 @@
   "license": "MIT",
   "keywords": [
     "foundation",
+    "disposables",
     "progress",
     "threading"
   ],
