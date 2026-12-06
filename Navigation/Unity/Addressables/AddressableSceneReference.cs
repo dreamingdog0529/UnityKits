@@ -37,11 +37,17 @@ namespace UnityKits.Navigation.Addressables
             Name = address;
         }
 
+        private const int DefaultLoadPriority = 100;
+
         public override string Name { get; }
 
-        protected override async UniTask<SceneLoadHandle> LoadAsync(IProgress<float>? progress, CancellationToken cancellationToken)
+        protected override UniTask<SceneLoadHandle> LoadAsync(IProgress<float>? progress, CancellationToken cancellationToken) => LoadAsync(default, progress, cancellationToken);
+
+        protected override async UniTask<SceneLoadHandle> LoadAsync(SceneLoadOptions options, IProgress<float>? progress, CancellationToken cancellationToken)
         {
-            var handle = UnityEngine.AddressableAssets.Addressables.LoadSceneAsync(_key, LoadSceneMode.Additive, activateOnLoad: true);
+            var parameters = new LoadSceneParameters(LoadSceneMode.Additive, options.LocalPhysicsMode);
+            var priority = options.Priority ?? DefaultLoadPriority;
+            var handle = UnityEngine.AddressableAssets.Addressables.LoadSceneAsync(_key, parameters, activateOnLoad: true, priority: priority);
             ReportProgressWhileLoadingAsync(handle, progress).Forget();
             SceneInstance instance;
             try

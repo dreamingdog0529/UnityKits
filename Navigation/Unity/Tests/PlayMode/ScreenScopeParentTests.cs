@@ -2,6 +2,7 @@ using System.Collections;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using VContainer;
 using VContainer.Unity;
@@ -111,6 +112,42 @@ namespace UnityKits.Navigation.Tests.PlayMode
                 Assert.IsTrue(screen.OwnScope.gameObject.activeSelf);
 
                 await navigator.DisposeAsync();
+            });
+
+        [UnityTest]
+        public IEnumerator Push_WhenTemplateLivesInDifferentSceneAndActiveSceneDiffers_StillInheritsRegisteredSceneScope() =>
+            UniTask.ToCoroutine(async () =>
+            {
+                var previousActiveScene = SceneManager.GetActiveScene();
+                var otherScene = SceneManager.CreateScene("ScreenScopeParentTests.OtherChunkScene");
+                try
+                {
+                    SceneManager.MoveGameObjectToScene(_templateObject, otherScene);
+                    SceneManager.SetActiveScene(otherScene);
+
+                    var navigator = _sceneScope.Container.Resolve<ScreenNavigator>();
+                    await navigator.PushAsync(new ResultRoute());
+
+                    var screen = ResultScreen.LastCreated;
+                    Assert.IsNotNull(screen);
+                    Assert.AreSame(_sceneScope, screen!.OwnScope.Parent);
+                    Assert.AreSame(_sceneScope.Container.Resolve<SceneService>(), screen.SceneService);
+                    Assert.AreSame(_rootScope.Container.Resolve<RootService>(), screen.RootService);
+
+                    await navigator.DisposeAsync();
+                }
+                finally
+                {
+                    if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)
+                    {
+                        SceneManager.SetActiveScene(previousActiveScene);
+                    }
+
+                    if (otherScene.IsValid() && otherScene.isLoaded)
+                    {
+                        await SceneManager.UnloadSceneAsync(otherScene).ToUniTask();
+                    }
+                }
             });
     }
 }

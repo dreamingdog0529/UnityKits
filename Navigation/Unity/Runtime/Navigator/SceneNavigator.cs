@@ -10,7 +10,7 @@ using VContainer.Unity;
 
 namespace UnityKits.Navigation
 {
-    // 全てのロードは単一のゲートを通す。VContainerの静的スタックの取り違えを防げる唯一の保証であり、壊さない
+    // 遷移の直列化はこのゲートで保証する。VContainerの静的スタック排他はSceneScopeLoadGateへ分離し、EnterAsync/ExitAsyncからの加算ロードと競合しないようにする
     public sealed class SceneNavigator : ISceneNavigator, IDisposable
     {
         private const int GateInitialCount = 1;
@@ -36,6 +36,9 @@ namespace UnityKits.Navigation
 
         public SceneNavigator(LifetimeScope root, ILogger<SceneNavigator>? logger = null)
             : this(new EnqueueScopeSceneLoader(root), logger) { }
+
+        public SceneNavigator(LifetimeScope root, ISceneAdditiveLoader additiveLoader, ILogger<SceneNavigator>? logger = null)
+            : this(new EnqueueScopeSceneLoader(root, additiveLoader ?? throw new ArgumentNullException(nameof(additiveLoader))), logger) { }
 
         internal SceneNavigator(ISceneLoader loader, ILogger<SceneNavigator>? logger = null)
         {
@@ -481,6 +484,12 @@ namespace UnityKits.Navigation
                 if (loaded.ScreenNavigator is IUniTaskAsyncDisposable disposableScreens)
                 {
                     await disposableScreens.DisposeAsync();
+                }
+
+                var cleanups = loaded.AsyncCleanups;
+                for (var i = cleanups.Count - 1; i >= 0; i--)
+                {
+                    await cleanups[i].DisposeAsync();
                 }
             }
             finally

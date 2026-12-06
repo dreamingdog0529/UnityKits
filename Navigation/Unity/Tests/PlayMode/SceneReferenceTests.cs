@@ -43,5 +43,28 @@ namespace UnityKits.Navigation.Tests.PlayMode
 
                 await SceneManager.UnloadSceneAsync(loadedScene).ToUniTask();
             });
+
+        [UnityTest]
+        public IEnumerator SceneAdditiveLoader_LoadsAndUnloadsIdempotently() =>
+            UniTask.ToCoroutine(async () =>
+            {
+                var existing = SceneManager.GetSceneByPath(TestSceneNames.SceneBPath);
+                if (existing.IsValid() && existing.isLoaded)
+                {
+                    await SceneManager.UnloadSceneAsync(existing).ToUniTask();
+                }
+
+                var loader = new SceneAdditiveLoader();
+                var handle = await loader.LoadAsync(SceneReference.FromPath(TestSceneNames.SceneBPath));
+
+                Assert.IsTrue(handle.Scene.IsValid() && handle.Scene.isLoaded);
+                Assert.IsFalse(handle.IsUnloaded);
+
+                await handle.UnloadAsync();
+                await handle.DisposeAsync();
+
+                Assert.IsTrue(handle.IsUnloaded);
+                Assert.IsFalse(SceneManager.GetSceneByPath(TestSceneNames.SceneBPath).isLoaded);
+            });
     }
 }

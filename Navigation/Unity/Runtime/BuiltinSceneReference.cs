@@ -26,7 +26,9 @@ namespace UnityKits.Navigation
 
         public override string Name { get; }
 
-        protected internal override async UniTask<SceneLoadHandle> LoadAsync(IProgress<float>? progress, CancellationToken cancellationToken)
+        protected internal override UniTask<SceneLoadHandle> LoadAsync(IProgress<float>? progress, CancellationToken cancellationToken) => LoadAsync(default, progress, cancellationToken);
+
+        protected internal override async UniTask<SceneLoadHandle> LoadAsync(SceneLoadOptions options, IProgress<float>? progress, CancellationToken cancellationToken)
         {
             var buildIndex = SceneUtility.GetBuildIndexByScenePath(_scenePath);
             if (buildIndex < 0)
@@ -47,10 +49,16 @@ namespace UnityKits.Navigation
             SceneManager.sceneLoaded += OnSceneLoaded;
             try
             {
-                var operation = SceneManager.LoadSceneAsync(buildIndex, LoadSceneMode.Additive);
+                var parameters = new LoadSceneParameters(LoadSceneMode.Additive, options.LocalPhysicsMode);
+                var operation = SceneManager.LoadSceneAsync(buildIndex, parameters);
                 if (operation == null)
                 {
                     throw new SceneLoadException($"Failed to begin loading builtin scene '{_scenePath}'. Is it registered in Build Settings?");
+                }
+
+                if (options.Priority.HasValue)
+                {
+                    operation.priority = options.Priority.Value;
                 }
 
                 ReportProgressWhileLoadingAsync(operation, progress).Forget();
