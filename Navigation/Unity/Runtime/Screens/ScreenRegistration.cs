@@ -17,9 +17,7 @@ namespace UnityKits.Navigation
 
         public Type RouteType { get; }
 
-        public static ScreenRegistration FromScope(ScreenLifetimeScope template) => FromScope(template, parentScope: null);
-
-        public static ScreenRegistration FromScope(ScreenLifetimeScope template, LifetimeScope? parentScope)
+        public static ScreenRegistration FromScope(ScreenLifetimeScope template, LifetimeScope? parentScope = null)
         {
             if (template == null)
                 throw new ArgumentNullException(nameof(template));

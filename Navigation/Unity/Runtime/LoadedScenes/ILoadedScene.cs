@@ -1,11 +1,13 @@
+using System;
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
+using VContainer.Unity;
 
 namespace UnityKits.Navigation
 {
     internal interface ILoadedScene
     {
-        SceneEntrypoint? Entrypoint { get; }
+        SceneHandler? Handler { get; }
 
         IScreenNavigator? ScreenNavigator { get; }
 
@@ -14,5 +16,10 @@ namespace UnityKits.Navigation
         void Activate();
 
         UniTask UnloadAsync();
+    }
+
+    internal interface ILoadedSceneLoader
+    {
+        UniTask<ILoadedScene> LoadAsync(SceneSource scene, IInstaller paramInstaller, IProgress<float> progress);
     }
 }

@@ -7,12 +7,12 @@ namespace UnityKits.Navigation.Tests.EditMode
 {
     public class SceneNavigatorBackCascadeTests
     {
-        private static readonly SceneReference _sceneA = SceneReference.FromPath("FakeA");
-        private static readonly SceneReference _sceneB = SceneReference.FromPath("FakeB");
+        private static readonly SceneSource _sceneA = SceneSource.FromPath("FakeA");
+        private static readonly SceneSource _sceneB = SceneSource.FromPath("FakeB");
 
         private FakeSceneLoader _loader = null!;
-        private FakeSceneEntrypoint _entryA = null!;
-        private FakeSceneEntrypoint _entryB = null!;
+        private FakeSceneHandler _entryA = null!;
+        private FakeSceneHandler _entryB = null!;
         private SceneNavigator _navigator = null!;
 
         private sealed class ScreenRouteA : ScreenRoute { }
@@ -26,7 +26,7 @@ namespace UnityKits.Navigation.Tests.EditMode
         {
             public int ExitCount { get; private set; }
 
-            public override UniTask ExitAsync(CancellationToken cancellationToken)
+            public override UniTask OnExitAsync(CancellationToken cancellationToken)
             {
                 ExitCount++;
                 return UniTask.CompletedTask;
@@ -36,11 +36,11 @@ namespace UnityKits.Navigation.Tests.EditMode
         private sealed class BackInputScreen<TRoute> : PlainScreen<TRoute>
             where TRoute : ScreenRoute
         {
-            public BackInputResult ResultToReturn { get; set; } = BackInputResult.GoBack;
+            public BackHandling ResultToReturn { get; set; } = BackHandling.Propagate;
 
             public int CallCount { get; private set; }
 
-            public override UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken)
+            public override UniTask<BackHandling> OnBackAsync(CancellationToken cancellationToken)
             {
                 CallCount++;
                 return UniTask.FromResult(ResultToReturn);
@@ -58,8 +58,8 @@ namespace UnityKits.Navigation.Tests.EditMode
         public void SetUp()
         {
             _loader = new FakeSceneLoader();
-            _entryA = new FakeSceneEntrypoint();
-            _entryB = new FakeSceneEntrypoint();
+            _entryA = new FakeSceneHandler();
+            _entryB = new FakeSceneHandler();
             _loader.Register(_sceneA, _entryA).Register(_sceneB, _entryB);
             _navigator = new SceneNavigator(_loader);
         }
@@ -75,24 +75,24 @@ namespace UnityKits.Navigation.Tests.EditMode
         {
             if (screensForB is not null)
                 _loader.RegisterScreenNavigator(_sceneB, screensForB);
-            Run(_navigator.ResetToAsync(_sceneA));
+            Run(_navigator.ResetAsync(_sceneA));
             Run(_navigator.PushAsync(_sceneB));
         }
 
         [Test]
         public void ScreenConsumes_SceneStaysUntouched()
         {
-            var topScreen = new BackInputScreen<ScreenRouteB> { ResultToReturn = BackInputResult.Consumed };
+            var topScreen = new BackInputScreen<ScreenRouteB> { ResultToReturn = BackHandling.Handled };
             var screens = CreateScreenNavigator(topScreen);
             Run(screens.PushAsync(new ScreenRouteA()));
             Run(screens.PushAsync(new ScreenRouteB()));
             EnterTwoScenes(screens);
 
-            Assert.IsTrue(Run(_navigator.HandleBackInputAsync()));
+            Assert.IsTrue(Run(_navigator.TryGoBackAsync()));
 
             Assert.AreEqual(1, topScreen.CallCount);
-            Assert.AreEqual(2, screens.Depth);
-            Assert.AreEqual(2, _navigator.Depth);
+            Assert.AreEqual(2, screens.Count);
+            Assert.AreEqual(2, _navigator.Count);
             Assert.AreEqual(0, _entryB.ExitContexts.Count);
 
             Run(screens.DisposeAsync());
@@ -106,10 +106,10 @@ namespace UnityKits.Navigation.Tests.EditMode
             Run(screens.PushAsync(new ScreenRouteB()));
             EnterTwoScenes(screens);
 
-            Assert.IsTrue(Run(_navigator.HandleBackInputAsync()));
+            Assert.IsTrue(Run(_navigator.TryGoBackAsync()));
 
-            Assert.AreEqual(1, screens.Depth);
-            Assert.AreEqual(2, _navigator.Depth);
+            Assert.AreEqual(1, screens.Count);
+            Assert.AreEqual(2, _navigator.Count);
             Assert.AreEqual(0, _entryB.ExitContexts.Count);
 
             Run(screens.DisposeAsync());
@@ -124,12 +124,12 @@ namespace UnityKits.Navigation.Tests.EditMode
             Assert.AreEqual(UniTaskStatus.Pending, call.Status);
             EnterTwoScenes(screens);
 
-            Assert.IsTrue(Run(_navigator.HandleBackInputAsync()));
+            Assert.IsTrue(Run(_navigator.TryGoBackAsync()));
 
-            Assert.AreEqual(1, screens.Depth);
+            Assert.AreEqual(1, screens.Count);
             Assert.AreEqual(UniTaskStatus.Succeeded, call.Status);
             Assert.IsFalse(call.GetAwaiter().GetResult().HasValue);
-            Assert.AreEqual(2, _navigator.Depth);
+            Assert.AreEqual(2, _navigator.Count);
 
             Run(screens.DisposeAsync());
         }
@@ -139,13 +139,13 @@ namespace UnityKits.Navigation.Tests.EditMode
         {
             var screens = CreateScreenNavigator();
             Run(screens.PushAsync(new ScreenRouteA()));
-            _entryB.BackInputToReturn = BackInputResult.Consumed;
+            _entryB.BackInputToReturn = BackHandling.Handled;
             EnterTwoScenes(screens);
 
-            Assert.IsTrue(Run(_navigator.HandleBackInputAsync()));
+            Assert.IsTrue(Run(_navigator.TryGoBackAsync()));
 
-            Assert.AreEqual(1, screens.Depth);
-            Assert.AreEqual(2, _navigator.Depth);
+            Assert.AreEqual(1, screens.Count);
+            Assert.AreEqual(2, _navigator.Count);
             Assert.AreEqual(0, _entryB.ExitContexts.Count);
 
             Run(screens.DisposeAsync());
@@ -157,14 +157,14 @@ namespace UnityKits.Navigation.Tests.EditMode
             var rootScreen = new PlainScreen<ScreenRouteA>();
             var screens = CreateScreenNavigator(rootScreen: rootScreen);
             Run(screens.PushAsync(new ScreenRouteA()));
-            _entryB.BackInputToReturn = BackInputResult.GoBack;
+            _entryB.BackInputToReturn = BackHandling.Propagate;
             EnterTwoScenes(screens);
 
-            Assert.IsTrue(Run(_navigator.HandleBackInputAsync()));
+            Assert.IsTrue(Run(_navigator.TryGoBackAsync()));
 
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(1, _navigator.Count);
             Assert.AreEqual(_sceneA, _navigator.Current);
-            Assert.AreEqual(0, screens.Depth);
+            Assert.AreEqual(0, screens.Count);
             Assert.AreEqual(1, rootScreen.ExitCount);
             Assert.Throws<ObjectDisposedException>(() => Run(screens.PushAsync(new ScreenRouteA())));
         }
@@ -182,28 +182,28 @@ namespace UnityKits.Navigation.Tests.EditMode
 
             Assert.AreEqual(UniTaskStatus.Succeeded, call.Status);
             Assert.IsFalse(call.GetAwaiter().GetResult().HasValue);
-            Assert.AreEqual(0, screens.Depth);
+            Assert.AreEqual(0, screens.Count);
             Assert.AreEqual(1, rootScreen.ExitCount);
         }
 
         [Test]
         public void NoScreenNavigator_EntrypointDecides()
         {
-            _entryB.BackInputToReturn = BackInputResult.Consumed;
+            _entryB.BackInputToReturn = BackHandling.Handled;
             EnterTwoScenes(null);
 
-            Assert.IsTrue(Run(_navigator.HandleBackInputAsync()));
-            Assert.AreEqual(2, _navigator.Depth);
+            Assert.IsTrue(Run(_navigator.TryGoBackAsync()));
+            Assert.AreEqual(2, _navigator.Count);
         }
 
         [Test]
         public void NoScreenNavigator_GoBack_Pops()
         {
-            _entryB.BackInputToReturn = BackInputResult.GoBack;
+            _entryB.BackInputToReturn = BackHandling.Propagate;
             EnterTwoScenes(null);
 
-            Assert.IsTrue(Run(_navigator.HandleBackInputAsync()));
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.IsTrue(Run(_navigator.TryGoBackAsync()));
+            Assert.AreEqual(1, _navigator.Count);
             Assert.AreEqual(_sceneA, _navigator.Current);
         }
     }

@@ -18,7 +18,7 @@ namespace UnityKits.Navigation.Debug
             if (string.IsNullOrWhiteSpace(controlPrefix))
                 throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
 
-            return hub.Register(new NavigationDebugSection(navigator, sectionName), new DebugButton($"{controlPrefix}.back", () => navigator.HandleBackInputAsync().Forget(), label: "Handle Back Input", isInteractable: () => !navigator.IsTransitioning.CurrentValue), new DebugButton($"{controlPrefix}.pop", () => navigator.TryPopAsync().Forget(), label: "Pop Scene", isInteractable: () => navigator.Depth > 1 && !navigator.IsTransitioning.CurrentValue));
+            return hub.Register(new NavigationDebugSection(navigator, sectionName), new DebugButton($"{controlPrefix}.back", () => navigator.TryGoBackAsync().Forget(), label: "Go Back", isInteractable: () => !navigator.IsTransitioning.CurrentValue), new DebugButton($"{controlPrefix}.pop", () => navigator.TryPopAsync().Forget(), label: "Pop Scene", isInteractable: () => navigator.CanGoBack && !navigator.IsTransitioning.CurrentValue));
         }
 
         private sealed class NavigationDebugSection : IDebugSection
@@ -35,19 +35,20 @@ namespace UnityKits.Navigation.Debug
 
             public JsonElement CaptureSnapshot()
             {
-                var history = _navigator.History;
-                var historyNames = new string[history.Count];
-                for (var i = 0; i < history.Count; i++)
+                var stack = _navigator.Stack;
+                var stackNames = new string[stack.Count];
+                for (var i = 0; i < stack.Count; i++)
                 {
-                    historyNames[i] = history[i].Name;
+                    stackNames[i] = stack[i].Name;
                 }
 
                 return JsonSerializer.SerializeToElement(
                     new
                     {
-                        depth = _navigator.Depth,
+                        count = _navigator.Count,
+                        canGoBack = _navigator.CanGoBack,
                         currentScene = _navigator.Current?.Name,
-                        history = historyNames,
+                        stack = stackNames,
                         isTransitioning = _navigator.IsTransitioning.CurrentValue,
                         transitionProgress = _navigator.TransitionProgress.CurrentValue,
                     }

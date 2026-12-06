@@ -8,7 +8,7 @@ namespace UnityKits.Navigation
     {
         private IInstaller _paramInstaller = NoopInstaller.Instance;
 
-        public SceneReference Scene { get; }
+        public SceneSource Scene { get; }
 
         public IInstaller ParamInstaller
         {
@@ -20,7 +20,7 @@ namespace UnityKits.Navigation
 
         public ILoadedScene? LoadedHandle { get; set; }
 
-        public SceneEntry(SceneReference scene, IInstaller? paramInstaller)
+        public SceneEntry(SceneSource scene, IInstaller? paramInstaller)
         {
             Scene = scene ?? throw new ArgumentNullException(nameof(scene));
             ParamInstaller = paramInstaller!;

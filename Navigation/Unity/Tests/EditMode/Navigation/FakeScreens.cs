@@ -103,7 +103,7 @@ namespace UnityKits.Navigation.Tests.EditMode
 
         public IScreenNavigator BoundNavigator => Navigator;
 
-        public override UniTask EnterAsync(TRoute route, ScreenEnterContext context, CancellationToken cancellationToken)
+        public override UniTask OnEnterAsync(TRoute route, ScreenEnterContext context, CancellationToken cancellationToken)
         {
             context.TryGetRestoredState<object>(out var restoredState);
             Entries.Add((route, context.IsHistoryReturn, restoredState));
@@ -111,7 +111,7 @@ namespace UnityKits.Navigation.Tests.EditMode
             return UniTask.CompletedTask;
         }
 
-        public override async UniTask ActivateAsync(CancellationToken cancellationToken)
+        public override async UniTask OnActivateAsync(CancellationToken cancellationToken)
         {
             ActivateCount++;
             _log.Add($"{Name}.Activate");
@@ -119,14 +119,14 @@ namespace UnityKits.Navigation.Tests.EditMode
                 await OnActivate(Navigator);
         }
 
-        public override UniTask DeactivateAsync(CancellationToken cancellationToken)
+        public override UniTask OnDeactivateAsync(CancellationToken cancellationToken)
         {
             DeactivateCount++;
             _log.Add($"{Name}.Deactivate");
             return UniTask.CompletedTask;
         }
 
-        public override UniTask ExitAsync(CancellationToken cancellationToken)
+        public override UniTask OnExitAsync(CancellationToken cancellationToken)
         {
             ExitCount++;
             _log.Add($"{Name}.Exit");
@@ -146,11 +146,11 @@ namespace UnityKits.Navigation.Tests.EditMode
         public FakeBackInputScreen(string name, EventLog log, LowerScreenPolicy lowerPolicy = LowerScreenPolicy.KeepVisible)
             : base(name, log, lowerPolicy) { }
 
-        public BackInputResult BackInputToReturn { get; set; } = BackInputResult.GoBack;
+        public BackHandling BackInputToReturn { get; set; } = BackHandling.Propagate;
 
         public int BackInputCallCount { get; private set; }
 
-        public override UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken)
+        public override UniTask<BackHandling> OnBackAsync(CancellationToken cancellationToken)
         {
             BackInputCallCount++;
             return UniTask.FromResult(BackInputToReturn);
@@ -190,14 +190,14 @@ namespace UnityKits.Navigation.Tests.EditMode
 
         public void DismissCall() => Dismiss();
 
-        public override UniTask EnterAsync(TRoute route, ScreenEnterContext context, CancellationToken cancellationToken)
+        public override UniTask OnEnterAsync(TRoute route, ScreenEnterContext context, CancellationToken cancellationToken)
         {
             Entries.Add(route);
             _log.Add($"{Name}.Enter");
             return UniTask.CompletedTask;
         }
 
-        public override UniTask ActivateAsync(CancellationToken cancellationToken)
+        public override UniTask OnActivateAsync(CancellationToken cancellationToken)
         {
             ActivateCount++;
             _log.Add($"{Name}.Activate");
@@ -205,14 +205,14 @@ namespace UnityKits.Navigation.Tests.EditMode
             return UniTask.CompletedTask;
         }
 
-        public override UniTask DeactivateAsync(CancellationToken cancellationToken)
+        public override UniTask OnDeactivateAsync(CancellationToken cancellationToken)
         {
             DeactivateCount++;
             _log.Add($"{Name}.Deactivate");
             return UniTask.CompletedTask;
         }
 
-        public override UniTask ExitAsync(CancellationToken cancellationToken)
+        public override UniTask OnExitAsync(CancellationToken cancellationToken)
         {
             ExitCount++;
             _log.Add($"{Name}.Exit");

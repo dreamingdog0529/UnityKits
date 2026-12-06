@@ -8,13 +8,15 @@ using UnityEngine.SceneManagement;
 
 namespace UnityKits.Navigation.Addressables
 {
-    public sealed class AddressableSceneReference : SceneReference, IEquatable<AddressableSceneReference>
+    public sealed class AddressableSceneSource : SceneSource, IEquatable<AddressableSceneSource>
     {
+        private const int DefaultLoadPriority = 100;
+
         private readonly object _key;
         private readonly string? _address;
         private readonly AssetReference? _assetReference;
 
-        public AddressableSceneReference(AssetReference sceneReference)
+        public AddressableSceneSource(AssetReference sceneReference)
         {
             if (sceneReference is null)
                 throw new ArgumentNullException(nameof(sceneReference));
@@ -25,7 +27,7 @@ namespace UnityKits.Navigation.Addressables
             Name = !string.IsNullOrEmpty(runtimeKey) ? runtimeKey : sceneReference.AssetGUID;
         }
 
-        public AddressableSceneReference(string address)
+        public AddressableSceneSource(string address)
         {
             if (address is null)
                 throw new ArgumentNullException(nameof(address));
@@ -37,17 +39,12 @@ namespace UnityKits.Navigation.Addressables
             Name = address;
         }
 
-        private const int DefaultLoadPriority = 100;
-
         public override string Name { get; }
 
-        protected override UniTask<SceneLoadHandle> LoadAsync(IProgress<float>? progress, CancellationToken cancellationToken) => LoadAsync(default, progress, cancellationToken);
-
-        protected override async UniTask<SceneLoadHandle> LoadAsync(SceneLoadOptions options, IProgress<float>? progress, CancellationToken cancellationToken)
+        protected override async UniTask<SceneHandle> LoadCoreAsync(LocalPhysicsMode localPhysicsMode, int? priority, IProgress<float>? progress, CancellationToken cancellationToken)
         {
-            var parameters = new LoadSceneParameters(LoadSceneMode.Additive, options.LocalPhysicsMode);
-            var priority = options.Priority ?? DefaultLoadPriority;
-            var handle = UnityEngine.AddressableAssets.Addressables.LoadSceneAsync(_key, parameters, activateOnLoad: true, priority: priority);
+            var parameters = new LoadSceneParameters(LoadSceneMode.Additive, localPhysicsMode);
+            var handle = UnityEngine.AddressableAssets.Addressables.LoadSceneAsync(_key, parameters, activateOnLoad: true, priority: priority ?? DefaultLoadPriority);
             ReportProgressWhileLoadingAsync(handle, progress).Forget();
             SceneInstance instance;
             try
@@ -56,10 +53,7 @@ namespace UnityKits.Navigation.Addressables
             }
             catch (Exception ex)
             {
-                // ハンドルを解放するとStatusを読めないため、解放前に確認する
                 var failed = handle.Status == AsyncOperationStatus.Failed;
-
-                // 失敗経路とキャンセル経路ではUnloadAsyncへたどり着かないため、ここで明示的に解放する
                 UnityEngine.AddressableAssets.Addressables.Release(handle);
 
                 if (failed)
@@ -70,10 +64,10 @@ namespace UnityKits.Navigation.Addressables
                 throw;
             }
 
-            return new SceneLoadHandle(instance.Scene, () => UnloadAsync(handle));
+            return new SceneHandle(instance.Scene, () => UnloadAsync(handle));
         }
 
-        public bool Equals(AddressableSceneReference? other)
+        public bool Equals(AddressableSceneSource? other)
         {
             if (other is null)
                 return false;
@@ -88,7 +82,7 @@ namespace UnityKits.Navigation.Addressables
             return _assetReference is not null && other._assetReference is not null && string.Equals(_assetReference.AssetGUID, other._assetReference.AssetGUID, StringComparison.Ordinal) && string.Equals(_assetReference.SubObjectName, other._assetReference.SubObjectName, StringComparison.Ordinal);
         }
 
-        public override bool Equals(object? obj) => obj is AddressableSceneReference other && Equals(other);
+        public override bool Equals(object? obj) => obj is AddressableSceneSource other && Equals(other);
 
         public override int GetHashCode()
         {
@@ -125,7 +119,7 @@ namespace UnityKits.Navigation.Addressables
             }
             catch
             {
-                // 進捗の報告がロードに影響しないようにする
+                // 進捗報告の例外でロード本体を妨げない
             }
         }
     }

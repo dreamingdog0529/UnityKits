@@ -5,20 +5,20 @@ namespace UnityKits.Navigation.Tests.EditMode
 {
     public class SceneNavigatorBackTests
     {
-        private static readonly SceneReference _sceneA = SceneReference.FromPath("FakeA");
-        private static readonly SceneReference _sceneB = SceneReference.FromPath("FakeB");
+        private static readonly SceneSource _sceneA = SceneSource.FromPath("FakeA");
+        private static readonly SceneSource _sceneB = SceneSource.FromPath("FakeB");
 
         private FakeSceneLoader _loader = null!;
-        private FakeSceneEntrypoint _entryA = null!;
-        private FakeSceneEntrypoint _entryB = null!;
+        private FakeSceneHandler _entryA = null!;
+        private FakeSceneHandler _entryB = null!;
         private SceneNavigator _navigator = null!;
 
         [SetUp]
         public void SetUp()
         {
             _loader = new FakeSceneLoader();
-            _entryA = new FakeSceneEntrypoint();
-            _entryB = new FakeSceneEntrypoint();
+            _entryA = new FakeSceneHandler();
+            _entryB = new FakeSceneHandler();
             _loader.Register(_sceneA, _entryA).Register(_sceneB, _entryB);
             _navigator = new SceneNavigator(_loader);
         }
@@ -33,33 +33,33 @@ namespace UnityKits.Navigation.Tests.EditMode
         [Test]
         public void TryPopAsync_PopsWhenPreviousSceneExists()
         {
-            Run(_navigator.ResetToAsync(_sceneA));
+            Run(_navigator.ResetAsync(_sceneA));
             Run(_navigator.PushAsync(_sceneB));
 
             Assert.IsTrue(Run(_navigator.TryPopAsync()));
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(1, _navigator.Count);
             Assert.AreEqual(_sceneA, _navigator.Current);
         }
 
         [Test]
         public void TryPopAsync_SingleEntry_ReturnsFalse()
         {
-            Run(_navigator.ResetToAsync(_sceneA));
+            Run(_navigator.ResetAsync(_sceneA));
 
             Assert.IsFalse(Run(_navigator.TryPopAsync()));
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(1, _navigator.Count);
             Assert.AreEqual(0, _entryA.ExitContexts.Count);
         }
 
         [Test]
         public void TryPopAsync_DoesNotConsultTheEntrypoint()
         {
-            _entryB.BackInputToReturn = BackInputResult.Consumed;
-            Run(_navigator.ResetToAsync(_sceneA));
+            _entryB.BackInputToReturn = BackHandling.Handled;
+            Run(_navigator.ResetAsync(_sceneA));
             Run(_navigator.PushAsync(_sceneB));
 
             Assert.IsTrue(Run(_navigator.TryPopAsync()));
-            Assert.AreEqual(1, _navigator.Depth);
+            Assert.AreEqual(1, _navigator.Count);
         }
     }
 }

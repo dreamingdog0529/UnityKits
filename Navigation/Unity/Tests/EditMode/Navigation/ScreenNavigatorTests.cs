@@ -35,7 +35,7 @@ namespace UnityKits.Navigation.Tests.EditMode
                 Run(navigator.PushAsync(route));
 
                 AssertEvents("A.Enter", "A.Show", "A.Activate");
-                Assert.AreEqual(1, navigator.Depth);
+                Assert.AreEqual(1, navigator.Count);
                 Assert.AreSame(route, navigator.Current);
                 Assert.AreSame(route, screenA.BoundRoute);
                 Assert.AreSame(navigator, screenA.BoundNavigator);
@@ -64,7 +64,7 @@ namespace UnityKits.Navigation.Tests.EditMode
                 AssertEvents("A.Deactivate", "A.Capture", "A.InputBlocked(True)", "B.Enter", "B.Show", "B.Activate");
                 Assert.IsTrue(presentationA.Shown);
                 Assert.IsTrue(presentationA.InputBlocked);
-                Assert.AreEqual(2, navigator.Depth);
+                Assert.AreEqual(2, navigator.Count);
             }
             finally
             {
@@ -90,7 +90,7 @@ namespace UnityKits.Navigation.Tests.EditMode
                 AssertEvents("B.Deactivate", "B.Hide", "B.Exit", "A.InputBlocked(False)", "A.Activate");
                 Assert.AreEqual(1, screenA.Entries.Count);
                 Assert.AreEqual(2, screenA.ActivateCount);
-                Assert.AreEqual(1, navigator.Depth);
+                Assert.AreEqual(1, navigator.Count);
             }
             finally
             {
@@ -202,8 +202,8 @@ namespace UnityKits.Navigation.Tests.EditMode
                 Run(navigator.ReplaceAsync(routeC));
 
                 AssertEvents("B.Deactivate", "B.Hide", "B.Exit", "A.Show", "A.InputBlocked(True)", "C.Enter", "C.Show", "C.Activate");
-                Assert.AreEqual(2, navigator.Depth);
-                Assert.AreEqual(new ScreenRoute[] { routeA, routeC }, navigator.History);
+                Assert.AreEqual(2, navigator.Count);
+                Assert.AreEqual(new ScreenRoute[] { routeA, routeC }, navigator.Stack);
                 Assert.AreEqual(0, screenA.ExitCount);
             }
             finally
@@ -231,10 +231,10 @@ namespace UnityKits.Navigation.Tests.EditMode
                 Run(navigator.PushAsync(new RouteB()));
                 Run(navigator.PushAsync(new RouteC()));
                 _log.Clear();
-                Run(navigator.ResetToAsync(routeD));
+                Run(navigator.ResetAsync(routeD));
 
                 AssertEvents("C.Deactivate", "C.Hide", "C.Exit", "B.Exit", "A.Exit", "D.Enter", "D.Show", "D.Activate");
-                Assert.AreEqual(1, navigator.Depth);
+                Assert.AreEqual(1, navigator.Count);
                 Assert.AreSame(routeD, navigator.Current);
             }
             finally
@@ -257,10 +257,10 @@ namespace UnityKits.Navigation.Tests.EditMode
                 Run(navigator.PushAsync(new RouteA()));
                 Run(navigator.PushAsync(routeB));
                 _log.Clear();
-                Run(navigator.ClearHistoryAsync());
+                Run(navigator.TrimHistoryAsync());
 
                 AssertEvents("A.Hide", "A.Exit");
-                Assert.AreEqual(1, navigator.Depth);
+                Assert.AreEqual(1, navigator.Count);
                 Assert.AreSame(routeB, navigator.Current);
                 Assert.AreEqual(0, screenB.DeactivateCount);
             }
@@ -281,7 +281,7 @@ namespace UnityKits.Navigation.Tests.EditMode
 
                 Assert.IsFalse(Run(navigator.TryPopAsync()));
                 Assert.Throws<InvalidOperationException>(() => Run(navigator.PopAsync()));
-                Assert.AreEqual(1, navigator.Depth);
+                Assert.AreEqual(1, navigator.Count);
             }
             finally
             {
@@ -316,7 +316,7 @@ namespace UnityKits.Navigation.Tests.EditMode
                 Run(navigator.PushAsync(new RouteB()));
 
                 Assert.IsInstanceOf<InvalidOperationException>(caught);
-                Assert.AreEqual(2, navigator.Depth);
+                Assert.AreEqual(2, navigator.Count);
                 Assert.AreEqual(0, screenC.ActivateCount);
             }
             finally
@@ -340,7 +340,7 @@ namespace UnityKits.Navigation.Tests.EditMode
                 var exception = Assert.Throws<InvalidOperationException>(() => Run(navigator.PushAsync(routeB)));
 
                 Assert.AreEqual("activate failed (injected)", exception!.Message);
-                Assert.AreEqual(2, navigator.Depth);
+                Assert.AreEqual(2, navigator.Count);
                 Assert.AreSame(routeB, navigator.Current);
                 Assert.AreEqual(1, screenB.ActivateCount);
                 Assert.IsFalse(navigator.IsTransitioning.CurrentValue);
@@ -399,7 +399,7 @@ namespace UnityKits.Navigation.Tests.EditMode
             Run(navigator.DisposeAsync());
 
             AssertEvents("B.Deactivate", "B.Hide", "B.Exit", "A.Exit");
-            Assert.AreEqual(0, navigator.Depth);
+            Assert.AreEqual(0, navigator.Count);
             Assert.Throws<ObjectDisposedException>(() => Run(navigator.PushAsync(new RouteA())));
             Assert.DoesNotThrow(() => Run(navigator.DisposeAsync()));
         }

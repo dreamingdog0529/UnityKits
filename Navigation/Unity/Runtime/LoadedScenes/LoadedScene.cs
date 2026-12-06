@@ -1,39 +1,41 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine.SceneManagement;
+using VContainer.Unity;
 
 namespace UnityKits.Navigation
 {
     internal sealed class LoadedScene : ILoadedScene
     {
-        private readonly SceneLoadHandle _handle;
-        private SceneEntrypoint? _entrypoint;
-        private bool _entrypointResolved;
+        private readonly SceneHandle _handle;
+        private SceneHandler? _handler;
+        private bool _handlerResolved;
         private IScreenNavigator? _screenNavigator;
         private bool _screenNavigatorResolved;
         private IReadOnlyList<IUniTaskAsyncDisposable>? _asyncCleanups;
         private bool _asyncCleanupsResolved;
 
-        public LoadedScene(SceneLoadHandle handle)
+        public LoadedScene(SceneHandle handle)
         {
-            _handle = handle;
+            _handle = handle ?? throw new ArgumentNullException(nameof(handle));
         }
 
         public Scene Scene => _handle.Scene;
 
-        public SceneEntrypoint? Entrypoint
+        public SceneHandler? Handler
         {
             get
             {
-                if (!_entrypointResolved)
+                if (!_handlerResolved)
                 {
                     var scope = FindScope();
-                    _entrypoint = scope != null ? scope.Entrypoint : null;
-                    _entrypointResolved = true;
+                    _handler = scope != null ? scope.Handler : null;
+                    _handlerResolved = true;
                 }
 
-                return _entrypoint;
+                return _handler;
             }
         }
 
@@ -84,6 +86,25 @@ namespace UnityKits.Navigation
             }
 
             return null;
+        }
+    }
+
+    internal sealed class ScopedLoadedSceneLoader : ILoadedSceneLoader
+    {
+        private readonly LifetimeScope _rootScope;
+        private readonly ISceneLoader _loader;
+
+        public ScopedLoadedSceneLoader(LifetimeScope rootScope, ISceneLoader loader)
+        {
+            _rootScope = rootScope != null ? rootScope : throw new ArgumentNullException(nameof(rootScope));
+            _loader = loader ?? throw new ArgumentNullException(nameof(loader));
+        }
+
+        public async UniTask<ILoadedScene> LoadAsync(SceneSource scene, IInstaller paramInstaller, IProgress<float> progress)
+        {
+            var options = new SceneLoadOptions { ParentScope = _rootScope, Installer = paramInstaller };
+            var handle = await _loader.LoadAsync(scene, options, progress, CancellationToken.None);
+            return new LoadedScene(handle);
         }
     }
 }

@@ -12,13 +12,13 @@ namespace UnityKits.Navigation
 
         protected IScreenNavigator Navigator => _navigator ?? throw new InvalidOperationException("The screen is not bound to a navigator.");
 
-        public virtual UniTask ActivateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
+        public virtual UniTask OnActivateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
 
-        public virtual UniTask DeactivateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
+        public virtual UniTask OnDeactivateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
 
-        public virtual UniTask ExitAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
+        public virtual UniTask OnExitAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
 
-        public virtual UniTask<BackInputResult> HandleBackInputAsync(CancellationToken cancellationToken) => UniTask.FromResult(BackInputResult.GoBack);
+        public virtual UniTask<BackHandling> OnBackAsync(CancellationToken cancellationToken) => UniTask.FromResult(BackHandling.Propagate);
 
         protected internal virtual object? CaptureState() => null;
 
@@ -37,7 +37,7 @@ namespace UnityKits.Navigation
 
         protected TRoute Route => _route ?? throw new InvalidOperationException("The screen is not bound to a route.");
 
-        public virtual UniTask EnterAsync(TRoute route, ScreenEnterContext context, CancellationToken cancellationToken) => UniTask.CompletedTask;
+        public virtual UniTask OnEnterAsync(TRoute route, ScreenEnterContext context, CancellationToken cancellationToken) => UniTask.CompletedTask;
 
         internal override void Bind(IScreenNavigator navigator, ScreenRoute route, ICallControl? callControl)
         {
@@ -45,7 +45,7 @@ namespace UnityKits.Navigation
             _route = (TRoute)route;
         }
 
-        internal sealed override UniTask EnterInternalAsync(ScreenRoute route, ScreenEnterContext context, CancellationToken cancellationToken) => EnterAsync((TRoute)route, context, cancellationToken);
+        internal sealed override UniTask EnterInternalAsync(ScreenRoute route, ScreenEnterContext context, CancellationToken cancellationToken) => OnEnterAsync((TRoute)route, context, cancellationToken);
     }
 
     public abstract class Screen<TRoute, TResult> : Screen<TRoute>

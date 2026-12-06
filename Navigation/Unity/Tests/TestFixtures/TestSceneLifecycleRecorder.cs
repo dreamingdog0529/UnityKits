@@ -13,14 +13,14 @@ namespace UnityKits.Navigation.TestFixtures
     {
         public string SceneName { get; }
         public TestSceneEventKind Kind { get; }
-        public SceneTransitionMode Mode { get; }
+        public NavigationMode Mode { get; }
         public string? FromScene { get; }
         public string? ToScene { get; }
         public string? ParamValue { get; }
         public int? RestoredValue { get; }
         public int? CapturedValue { get; }
 
-        public TestSceneEvent(string sceneName, TestSceneEventKind kind, SceneTransitionMode mode, string? fromScene, string? toScene, string? paramValue, int? restoredValue, int? capturedValue)
+        public TestSceneEvent(string sceneName, TestSceneEventKind kind, NavigationMode mode, string? fromScene, string? toScene, string? paramValue, int? restoredValue, int? capturedValue)
         {
             SceneName = sceneName;
             Kind = kind;
@@ -41,7 +41,7 @@ namespace UnityKits.Navigation.TestFixtures
 
         public static int NextCaptureValue { get; set; }
 
-        public static BackInputResult BackInputResultToReturn { get; set; } = BackInputResult.GoBack;
+        public static BackHandling BackHandlingToReturn { get; set; } = BackHandling.Propagate;
 
         public static void RecordEnter(string sceneName, SceneEnterContext context, string? paramValue, TestSceneState? restoredState) => _events.Add(new TestSceneEvent(sceneName, TestSceneEventKind.Entered, context.Mode, context.From?.ToString(), null, paramValue, restoredState?.Value, null));
 
@@ -53,7 +53,7 @@ namespace UnityKits.Navigation.TestFixtures
         {
             _events.Clear();
             NextCaptureValue = 0;
-            BackInputResultToReturn = BackInputResult.GoBack;
+            BackHandlingToReturn = BackHandling.Propagate;
         }
     }
 }
