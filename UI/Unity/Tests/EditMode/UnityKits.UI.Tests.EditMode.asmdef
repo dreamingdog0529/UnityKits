@@ -17,6 +17,7 @@
     ],
     "references": [
         "UnityKits.UI",
+        "UnityKits.UI.Testing",
         "R3.Unity",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",

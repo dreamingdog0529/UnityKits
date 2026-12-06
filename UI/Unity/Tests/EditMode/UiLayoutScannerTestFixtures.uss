@@ -1,0 +1,19 @@
+.scan-test-ignore-all {
+    --uk-scan-ignore: all;
+}
+
+.scan-test-ignore-text {
+    --uk-scan-ignore: text;
+}
+
+.scan-test-ignore-overlap {
+    --uk-scan-ignore: overlap;
+}
+
+.scan-test-bleed-24 {
+    --uk-scan-bleed: 24px;
+}
+
+.scan-test-scroll-vertical {
+    --uk-scan-scroll-axes: vertical;
+}
