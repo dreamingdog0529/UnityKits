@@ -20,6 +20,7 @@ UPM で導入する。
 
 - `UnityKits.UI` — コアの R3 拡張・入力遮断・フォーカス境界・画面 DI スコープを提供するランタイムアセンブリ。名前空間は `UnityKits.UI`
 - `UnityKits.UI.R3` — `com.cysharp.r3` 導入時のみ有効になるオンスクリーンスティック向け R3 拡張アダプタ。名前空間は `UnityKits.UI.R3`
+- `UnityKits.UI.InputSystem` — `com.unity.inputsystem` 導入時のみ有効になるオンスクリーンスティック向け Input System 仮想デバイスアダプタ。名前空間は `UnityKits.UI.InputSystem`
 - `UnityKits.UI.SignalRouter` — `com.dreamingdog0529.signalrouter` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.UI.SignalRouter`
 - `UnityKits.UI.Navigation` — `com.dreamingdog0529.navigation` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.UI.Navigation`
 
@@ -128,6 +129,17 @@ stick.ResetStick();
 stick.ObserveValue()
     .Subscribe(move => virtualPad.SetMove(move))
     .AddTo(disposables);
+```
+
+### Input System アダプタ
+
+名前空間は `UnityKits.UI.InputSystem`。`com.unity.inputsystem` 導入時にコンパイルされる。
+
+- `OnScreenStickInputBinding` / `OnScreenStickInputSystemExtensions` — `OnScreenStickElement` の出力ベクトルを `InputControlPath`（既定 `"<Gamepad>/leftStick"`）で指定した仮想 Input System デバイスの `InputControl<Vector2>` へ `InputSystem.QueueDeltaStateEvent` で送出する `IDisposable` バインディング。同一レイアウトの仮想デバイスは参照カウント付きで共有し、最後のバインディング破棄時に自動除去する。R3 アダプタ（`ObserveValue`）とも併用できる
+
+```csharp
+using var moveBinding = leftStick.BindToInputSystem(); // 既定: "<Gamepad>/leftStick"
+using var lookBinding = rightStick.BindToInputSystem("<Gamepad>/rightStick");
 ```
 
 ### SignalRouter アダプタ
