@@ -1,0 +1,578 @@
+using System;
+using System.Collections.Generic;
+using Unity.Collections;
+using Unity.Mathematics;
+
+namespace UnityKits.Pathfinding.Internal
+{
+    internal struct PortalNode
+    {
+        public int Id;
+        public int3 ChunkCoord;
+        public int3 VoxelCoord;
+        public LocomotionMode Mode;
+        public byte FaceIndex;
+        public byte Clearance;
+        public bool Active;
+    }
+
+    internal struct PortalEdge
+    {
+        public int TargetPortalId;
+        public float Cost;
+        public bool IsInterChunk;
+    }
+
+    internal sealed class HpaPortalGraph : IDisposable
+    {
+        private static readonly int3[] FaceDirs = { new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1) };
+
+        private readonly List<PortalNode> _nodes = new();
+        private readonly List<List<PortalEdge>> _adjacency = new();
+        private readonly Dictionary<(int3 Chunk, LocomotionMode Mode), List<int>> _chunkPortals = new();
+        private readonly Dictionary<(int3 Voxel, LocomotionMode Mode), int> _voxelToPortal = new();
+
+        public int PortalCount => _nodes.Count;
+
+        public void Clear()
+        {
+            _nodes.Clear();
+            _adjacency.Clear();
+            _chunkPortals.Clear();
+            _voxelToPortal.Clear();
+        }
+
+        public void RebuildAll(VoxelVolumeData volume)
+        {
+            Clear();
+            var ro = volume.AsReadOnly();
+            var minC = volume.MinChunk;
+            var maxC = volume.MaxChunk;
+
+            for (var cz = minC.z; cz <= maxC.z; cz++)
+            {
+                for (var cy = minC.y; cy <= maxC.y; cy++)
+                {
+                    for (var cx = minC.x; cx <= maxC.x; cx++)
+                    {
+                        var c = new int3(cx, cy, cz);
+                        ExtractPortalsForChunk(in ro, c);
+                    }
+                }
+            }
+
+            ConnectInterChunkEdges(in ro);
+
+            for (var cz = minC.z; cz <= maxC.z; cz++)
+            {
+                for (var cy = minC.y; cy <= maxC.y; cy++)
+                {
+                    for (var cx = minC.x; cx <= maxC.x; cx++)
+                    {
+                        var c = new int3(cx, cy, cz);
+                        BuildIntraChunkEdges(in ro, c);
+                    }
+                }
+            }
+        }
+
+        public void RebuildLocalChunks(VoxelVolumeData volume, IReadOnlyList<int3> dirtyChunks)
+        {
+            if (dirtyChunks.Count == 0)
+            {
+                return;
+            }
+
+            var affected = new HashSet<int3>();
+            for (var i = 0; i < dirtyChunks.Count; i++)
+            {
+                var c = dirtyChunks[i];
+                if (volume.IsChunkInBounds(c))
+                {
+                    affected.Add(c);
+                }
+
+                for (var f = 0; f < 6; f++)
+                {
+                    var n = c + FaceDirs[f];
+                    if (volume.IsChunkInBounds(n))
+                    {
+                        affected.Add(n);
+                    }
+                }
+            }
+
+            // Deactivate existing portals in affected chunks
+            foreach (var c in affected)
+            {
+                for (var m = 0; m < 3; m++)
+                {
+                    var mode = (LocomotionMode)m;
+                    if (_chunkPortals.TryGetValue((c, mode), out var list))
+                    {
+                        for (var i = 0; i < list.Count; i++)
+                        {
+                            var id = list[i];
+                            var node = _nodes[id];
+                            node.Active = false;
+                            _nodes[id] = node;
+                            _voxelToPortal.Remove((node.VoxelCoord, mode));
+                            _adjacency[id].Clear();
+                        }
+
+                        list.Clear();
+                    }
+                }
+            }
+
+            // Prune edges pointing to deactivated portals
+            for (var i = 0; i < _adjacency.Count; i++)
+            {
+                if (!_nodes[i].Active)
+                {
+                    continue;
+                }
+
+                var edges = _adjacency[i];
+                for (var e = edges.Count - 1; e >= 0; e--)
+                {
+                    if (!_nodes[edges[e].TargetPortalId].Active)
+                    {
+                        edges.RemoveAt(e);
+                    }
+                }
+            }
+
+            var ro = volume.AsReadOnly();
+            foreach (var c in affected)
+            {
+                ExtractPortalsForChunk(in ro, c);
+            }
+
+            // Reconnect inter-chunk edges for affected chunks
+            foreach (var c in affected)
+            {
+                ConnectInterChunkEdgesForChunk(in ro, c);
+                BuildIntraChunkEdges(in ro, c);
+            }
+        }
+
+        public int GetChunkPortalCount(int3 chunkCoord, LocomotionMode mode) => _chunkPortals.TryGetValue((chunkCoord, mode), out var list) ? list.Count : 0;
+
+        public bool TryFindChannel(in VoxelVolumeReadOnly volume, int3 startVoxel, int3 goalVoxel, in AgentProfile profile, HashSet<int3> outChannelChunks)
+        {
+            outChannelChunks.Clear();
+            var startChunk = VoxelGridCoord.VoxelToChunk(startVoxel);
+            var goalChunk = VoxelGridCoord.VoxelToChunk(goalVoxel);
+            outChannelChunks.Add(startChunk);
+            outChannelChunks.Add(goalChunk);
+
+            if (!_chunkPortals.TryGetValue((startChunk, profile.Mode), out var startPortals) || startPortals.Count == 0 || !_chunkPortals.TryGetValue((goalChunk, profile.Mode), out var goalPortals) || goalPortals.Count == 0)
+            {
+                return false;
+            }
+
+            var reqClearance = TraversalRules.ComputeRequiredClearance(in profile, volume.VoxelSize);
+            var goalPortalSet = new HashSet<int>();
+            for (var i = 0; i < goalPortals.Count; i++)
+            {
+                var pid = goalPortals[i];
+                if (_nodes[pid].Active && (profile.Mode != LocomotionMode.Air || _nodes[pid].Clearance >= reqClearance))
+                {
+                    goalPortalSet.Add(pid);
+                }
+            }
+
+            if (goalPortalSet.Count == 0)
+            {
+                return false;
+            }
+
+            var open = new List<(int PortalId, float F)>();
+            var gScore = new Dictionary<int, float>();
+            var parent = new Dictionary<int, int>();
+            var closed = new HashSet<int>();
+
+            for (var i = 0; i < startPortals.Count; i++)
+            {
+                var pid = startPortals[i];
+                var node = _nodes[pid];
+                if (!node.Active || (profile.Mode == LocomotionMode.Air && node.Clearance < reqClearance))
+                {
+                    continue;
+                }
+
+                var g = math.length((float3)(node.VoxelCoord - startVoxel)) * volume.VoxelSize;
+                var h = math.length((float3)(goalVoxel - node.VoxelCoord)) * volume.VoxelSize;
+                gScore[pid] = g;
+                parent[pid] = -1;
+                open.Add((pid, g + h));
+            }
+
+            var reachedGoalPortal = -1;
+            while (open.Count > 0)
+            {
+                var bestIdx = 0;
+                for (var i = 1; i < open.Count; i++)
+                {
+                    if (open[i].F < open[bestIdx].F)
+                    {
+                        bestIdx = i;
+                    }
+                }
+
+                var current = open[bestIdx].PortalId;
+                open.RemoveAt(bestIdx);
+                if (!closed.Add(current))
+                {
+                    continue;
+                }
+
+                if (goalPortalSet.Contains(current))
+                {
+                    reachedGoalPortal = current;
+                    break;
+                }
+
+                var currG = gScore[current];
+                var edges = _adjacency[current];
+                for (var e = 0; e < edges.Count; e++)
+                {
+                    var edge = edges[e];
+                    var nextId = edge.TargetPortalId;
+                    if (closed.Contains(nextId))
+                    {
+                        continue;
+                    }
+
+                    var nextNode = _nodes[nextId];
+                    if (!nextNode.Active || (profile.Mode == LocomotionMode.Air && nextNode.Clearance < reqClearance))
+                    {
+                        continue;
+                    }
+
+                    var tentativeG = currG + edge.Cost;
+                    if (!gScore.TryGetValue(nextId, out var prevG) || tentativeG < prevG)
+                    {
+                        gScore[nextId] = tentativeG;
+                        parent[nextId] = current;
+                        var h = math.length((float3)(goalVoxel - nextNode.VoxelCoord)) * volume.VoxelSize;
+                        open.Add((nextId, tentativeG + h));
+                    }
+                }
+            }
+
+            if (reachedGoalPortal < 0)
+            {
+                return false;
+            }
+
+            var cursor = reachedGoalPortal;
+            while (cursor >= 0)
+            {
+                outChannelChunks.Add(_nodes[cursor].ChunkCoord);
+                cursor = parent.TryGetValue(cursor, out var p) ? p : -1;
+            }
+
+            return true;
+        }
+
+        private void ExtractPortalsForChunk(in VoxelVolumeReadOnly ro, int3 chunkCoord)
+        {
+            var chunkOrigin = chunkCoord * VoxelGridCoord.ChunkSize;
+            var groundProfile = AgentProfile.CreateGround(radius: 0.1f, height: ro.VoxelSize);
+            var surfaceProfile = AgentProfile.CreateSurface(radius: 0.1f);
+            var airProfile = AgentProfile.CreateAir(radius: 0.1f, preferredWallClearance: 0f);
+
+            for (byte f = 0; f < 6; f++)
+            {
+                var dir = FaceDirs[f];
+                var neighborChunk = chunkCoord + dir;
+                if (!ro.IsChunkInBounds(neighborChunk))
+                {
+                    continue;
+                }
+
+                ExtractFacePortals(in ro, chunkCoord, chunkOrigin, f, dir, in groundProfile);
+                ExtractFacePortals(in ro, chunkCoord, chunkOrigin, f, dir, in surfaceProfile);
+                ExtractFacePortals(in ro, chunkCoord, chunkOrigin, f, dir, in airProfile);
+            }
+        }
+
+        private void ExtractFacePortals(in VoxelVolumeReadOnly ro, int3 chunkCoord, int3 chunkOrigin, byte faceIndex, int3 dir, in AgentProfile profile)
+        {
+            var passable = new bool[256];
+            var visited = new bool[256];
+
+            for (var v = 0; v < 16; v++)
+            {
+                for (var u = 0; u < 16; u++)
+                {
+                    var local = FaceUVToLocal(faceIndex, u, v);
+                    var voxel = chunkOrigin + local;
+                    var neighbor = voxel + dir;
+                    if (TraversalRules.IsPassable(in ro, voxel, in profile) && TraversalRules.IsPassable(in ro, neighbor, in profile))
+                    {
+                        passable[v * 16 + u] = true;
+                    }
+                }
+            }
+
+            var queue = new Queue<int>(32);
+            var component = new List<int2>(32);
+
+            for (var idx = 0; idx < 256; idx++)
+            {
+                if (!passable[idx] || visited[idx])
+                {
+                    continue;
+                }
+
+                component.Clear();
+                visited[idx] = true;
+                queue.Enqueue(idx);
+
+                while (queue.Count > 0)
+                {
+                    var curr = queue.Dequeue();
+                    var cu = curr & 15;
+                    var cv = curr >> 4;
+                    component.Add(new int2(cu, cv));
+
+                    TryEnqueueFace(cu + 1, cv, passable, visited, queue);
+                    TryEnqueueFace(cu - 1, cv, passable, visited, queue);
+                    TryEnqueueFace(cu, cv + 1, passable, visited, queue);
+                    TryEnqueueFace(cu, cv - 1, passable, visited, queue);
+                }
+
+                // Pick representative cell closest to component centroid
+                var sum = float2.zero;
+                for (var i = 0; i < component.Count; i++)
+                {
+                    sum += component[i];
+                }
+
+                var center = sum / component.Count;
+                var bestUv = component[0];
+                var bestDist = float.MaxValue;
+                byte maxClearance = 0;
+                for (var i = 0; i < component.Count; i++)
+                {
+                    var uv = component[i];
+                    var cell = ro.GetCell(chunkOrigin + FaceUVToLocal(faceIndex, uv.x, uv.y));
+                    if (cell.Clearance > maxClearance)
+                    {
+                        maxClearance = cell.Clearance;
+                    }
+
+                    var d = math.distancesq(center, uv);
+                    if (d < bestDist)
+                    {
+                        bestDist = d;
+                        bestUv = uv;
+                    }
+                }
+
+                var repVoxel = chunkOrigin + FaceUVToLocal(faceIndex, bestUv.x, bestUv.y);
+                AddPortal(chunkCoord, repVoxel, profile.Mode, faceIndex, maxClearance);
+            }
+        }
+
+        private void AddPortal(int3 chunkCoord, int3 voxelCoord, LocomotionMode mode, byte faceIndex, byte clearance)
+        {
+            if (_voxelToPortal.ContainsKey((voxelCoord, mode)))
+            {
+                return;
+            }
+
+            var id = _nodes.Count;
+            _nodes.Add(
+                new PortalNode
+                {
+                    Id = id,
+                    ChunkCoord = chunkCoord,
+                    VoxelCoord = voxelCoord,
+                    Mode = mode,
+                    FaceIndex = faceIndex,
+                    Clearance = clearance,
+                    Active = true,
+                }
+            );
+            _adjacency.Add(new List<PortalEdge>(8));
+            _voxelToPortal[(voxelCoord, mode)] = id;
+
+            if (!_chunkPortals.TryGetValue((chunkCoord, mode), out var list))
+            {
+                list = new List<int>(8);
+                _chunkPortals[(chunkCoord, mode)] = list;
+            }
+
+            list.Add(id);
+        }
+
+        private void ConnectInterChunkEdges(in VoxelVolumeReadOnly ro)
+        {
+            for (var i = 0; i < _nodes.Count; i++)
+            {
+                var node = _nodes[i];
+                if (!node.Active)
+                {
+                    continue;
+                }
+
+                var neighborVoxel = node.VoxelCoord + FaceDirs[node.FaceIndex];
+                if (_voxelToPortal.TryGetValue((neighborVoxel, node.Mode), out var targetId))
+                {
+                    AddUndirectedEdge(node.Id, targetId, ro.VoxelSize, isInterChunk: true);
+                }
+                else
+                {
+                    // Fallback: connect to nearest active portal on opposite face in neighbor chunk
+                    var neighborChunk = node.ChunkCoord + FaceDirs[node.FaceIndex];
+                    if (_chunkPortals.TryGetValue((neighborChunk, node.Mode), out var nList) && nList.Count > 0)
+                    {
+                        var bestId = -1;
+                        var bestDist = float.MaxValue;
+                        for (var k = 0; k < nList.Count; k++)
+                        {
+                            var cand = _nodes[nList[k]];
+                            if (!cand.Active)
+                            {
+                                continue;
+                            }
+
+                            var d = math.length((float3)(cand.VoxelCoord - node.VoxelCoord));
+                            if (d <= 8f && d < bestDist)
+                            {
+                                bestDist = d;
+                                bestId = cand.Id;
+                            }
+                        }
+
+                        if (bestId >= 0)
+                        {
+                            AddUndirectedEdge(node.Id, bestId, bestDist * ro.VoxelSize, isInterChunk: true);
+                        }
+                    }
+                }
+            }
+        }
+
+        private void ConnectInterChunkEdgesForChunk(in VoxelVolumeReadOnly ro, int3 chunkCoord)
+        {
+            for (var m = 0; m < 3; m++)
+            {
+                var mode = (LocomotionMode)m;
+                if (!_chunkPortals.TryGetValue((chunkCoord, mode), out var list))
+                {
+                    continue;
+                }
+
+                for (var i = 0; i < list.Count; i++)
+                {
+                    var node = _nodes[list[i]];
+                    if (!node.Active)
+                    {
+                        continue;
+                    }
+
+                    var neighborVoxel = node.VoxelCoord + FaceDirs[node.FaceIndex];
+                    if (_voxelToPortal.TryGetValue((neighborVoxel, mode), out var targetId))
+                    {
+                        AddUndirectedEdge(node.Id, targetId, ro.VoxelSize, isInterChunk: true);
+                    }
+                }
+            }
+        }
+
+        private void BuildIntraChunkEdges(in VoxelVolumeReadOnly ro, int3 chunkCoord)
+        {
+            for (var m = 0; m < 3; m++)
+            {
+                var mode = (LocomotionMode)m;
+                if (!_chunkPortals.TryGetValue((chunkCoord, mode), out var portals) || portals.Count < 2)
+                {
+                    continue;
+                }
+
+                // Connect all pairs of active portals within the same chunk using Euclidean cost estimate
+                // (verified against uniform/non-solid connectivity).
+                for (var i = 0; i < portals.Count; i++)
+                {
+                    var a = _nodes[portals[i]];
+                    if (!a.Active)
+                    {
+                        continue;
+                    }
+
+                    for (var j = i + 1; j < portals.Count; j++)
+                    {
+                        var b = _nodes[portals[j]];
+                        if (!b.Active)
+                        {
+                            continue;
+                        }
+
+                        var dist = math.max(1f, math.length((float3)(b.VoxelCoord - a.VoxelCoord))) * ro.VoxelSize;
+                        AddUndirectedEdge(a.Id, b.Id, dist, isInterChunk: false);
+                    }
+                }
+            }
+        }
+
+        private void AddUndirectedEdge(int a, int b, float cost, bool isInterChunk)
+        {
+            AddDirectedEdge(a, b, cost, isInterChunk);
+            AddDirectedEdge(b, a, cost, isInterChunk);
+        }
+
+        private void AddDirectedEdge(int from, int to, float cost, bool isInterChunk)
+        {
+            var edges = _adjacency[from];
+            for (var i = 0; i < edges.Count; i++)
+            {
+                if (edges[i].TargetPortalId == to)
+                {
+                    return;
+                }
+            }
+
+            edges.Add(
+                new PortalEdge
+                {
+                    TargetPortalId = to,
+                    Cost = cost,
+                    IsInterChunk = isInterChunk,
+                }
+            );
+        }
+
+        private static void TryEnqueueFace(int u, int v, bool[] passable, bool[] visited, Queue<int> queue)
+        {
+            if (u < 0 || u >= 16 || v < 0 || v >= 16)
+            {
+                return;
+            }
+
+            var idx = v * 16 + u;
+            if (passable[idx] && !visited[idx])
+            {
+                visited[idx] = true;
+                queue.Enqueue(idx);
+            }
+        }
+
+        private static int3 FaceUVToLocal(byte faceIndex, int u, int v) =>
+            faceIndex switch
+            {
+                0 => new int3(15, u, v), // +X
+                1 => new int3(0, u, v), // -X
+                2 => new int3(u, 15, v), // +Y
+                3 => new int3(u, 0, v), // -Y
+                4 => new int3(u, v, 15), // +Z
+                _ => new int3(u, v, 0), // -Z
+            };
+
+        public void Dispose() => Clear();
+    }
+}

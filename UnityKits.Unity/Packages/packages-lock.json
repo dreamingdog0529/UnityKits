@@ -138,6 +138,16 @@
         "jp.hadashikick.vcontainer": "1.19.0"
       }
     },
+    "com.dreamingdog0529.pathfinding": {
+      "version": "file:../../Pathfinding/Unity",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "com.unity.burst": "1.8.25",
+        "com.unity.collections": "2.4.0",
+        "com.unity.mathematics": "1.3.2"
+      }
+    },
     "com.dreamingdog0529.pooling": {
       "version": "file:../../Pooling/Unity",
       "depth": 0,

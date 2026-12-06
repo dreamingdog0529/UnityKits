@@ -1,0 +1,20 @@
+{
+    "name": "UnityKits.Pathfinding.Editor",
+    "rootNamespace": "UnityKits.Pathfinding.Editor",
+    "references": [
+        "UnityKits.Pathfinding",
+        "Unity.Collections",
+        "Unity.Mathematics"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

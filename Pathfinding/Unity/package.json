@@ -1,0 +1,26 @@
+{
+  "name": "com.dreamingdog0529.pathfinding",
+  "version": "0.1.0",
+  "displayName": "UnityKits Pathfinding",
+  "description": "地面・壁面・空中を共通ボリュームで探索する3D経路探索パッケージ",
+  "unity": "6000.0",
+  "author": {
+    "name": "dreamingdog0529",
+    "url": "https://github.com/dreamingdog0529"
+  },
+  "license": "MIT",
+  "keywords": [
+    "pathfinding",
+    "navigation",
+    "voxel",
+    "astar",
+    "hpastar",
+    "burst",
+    "dots"
+  ],
+  "dependencies": {
+    "com.unity.burst": "1.8.25",
+    "com.unity.collections": "2.4.0",
+    "com.unity.mathematics": "1.3.2"
+  }
+}
