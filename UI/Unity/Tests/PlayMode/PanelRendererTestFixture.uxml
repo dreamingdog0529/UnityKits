@@ -1,0 +1,5 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:VisualElement name="RootContainer" authoring-id="1">
+        <ui:Button name="ActionButton" text="Run" authoring-id="101" />
+    </ui:VisualElement>
+</ui:UXML>
