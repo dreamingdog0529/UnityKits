@@ -19,6 +19,7 @@ namespace UnityKits.Movement
         private const float StepTolerance = 0.02f;
         private const float StepUpperTolerance = 0.005f;
         private const float StepDownExtraMargin = 0.05f;
+        private const float StepEdgeNormalDeltaThreshold = 0.001f;
         private const float OverlapShrink = 0.02f;
 
         private readonly MovementHit[] _buffer = new MovementHit[HitBufferSize];
@@ -107,10 +108,10 @@ namespace UnityKits.Movement
                 var leftover = remaining - direction * advance;
 
                 var isWalkableHit = MotorMath.IsWithinSlopeLimit(hit.Surface, hit.Normal, settings);
-                if (allowStepUp && !steppedUp && !isWalkableHit)
+                if (allowStepUp && !steppedUp && (!isWalkableHit || IsStepEdgeHit(physics, hit, filter)))
                 {
                     var horizontalLeftoverVec = new Vector3(leftover.x, 0f, leftover.z);
-                    if (horizontalLeftoverVec.magnitude > DistanceEpsilon && TryStepUpSweep(physics, current, horizontalLeftoverVec, capsuleHeight, settings, filter, previousGround, out var steppedPosition))
+                    if (horizontalLeftoverVec.magnitude > DistanceEpsilon && TryStepUpSweep(physics, current, horizontalLeftoverVec, capsuleHeight, settings, filter, previousGround, hit, out var steppedPosition))
                     {
                         current = steppedPosition;
                         steppedUp = true;
@@ -170,11 +171,12 @@ namespace UnityKits.Movement
             return current;
         }
 
-        private bool TryStepUpSweep(MovementPhysics physics, Vector3 current, Vector3 horizontalLeftover, float capsuleHeight, MotorSettings settings, MovementQueryFilter filter, GroundInfo previousGround, out Vector3 steppedPosition)
+        private bool TryStepUpSweep(MovementPhysics physics, Vector3 current, Vector3 horizontalLeftover, float capsuleHeight, MotorSettings settings, MovementQueryFilter filter, GroundInfo previousGround, MovementHit blockingHit, out Vector3 steppedPosition)
         {
             steppedPosition = current;
 
             var startFeetY = current.y - capsuleHeight * 0.5f;
+            var supportY = startFeetY;
             if (!previousGround.Found || !previousGround.IsWalkable)
             {
                 var supportNow = _groundProbe.Probe(physics, current, settings.Radius, capsuleHeight, SupportProbeDistance, settings);
@@ -182,6 +184,12 @@ namespace UnityKits.Movement
                 {
                     return false;
                 }
+
+                supportY = Mathf.Max(startFeetY, supportNow.Point.y);
+            }
+            else
+            {
+                supportY = Mathf.Max(startFeetY, previousGround.Point.y);
             }
 
             var maxStepHeight = settings.Step.MaxStepHeight;
@@ -189,6 +197,16 @@ namespace UnityKits.Movement
             if (stepTravelUp <= DistanceEpsilon)
             {
                 return false;
+            }
+
+            // 狭い踏面の階段で底半球が途中の段差縁に乗っている場合、その縁天面が段差高の基準になる
+            if (blockingHit.Point.y > supportY && blockingHit.Point.y - supportY <= maxStepHeight + StepUpperTolerance)
+            {
+                var blockingTopNormal = physics.ResolveSurfaceNormal(blockingHit, filter);
+                if (MotorMath.IsWithinSlopeLimit(blockingHit.Surface, blockingTopNormal, settings))
+                {
+                    supportY = blockingHit.Point.y;
+                }
             }
 
             var halfSegment = capsuleHeight * 0.5f - settings.Radius;
@@ -262,8 +280,8 @@ namespace UnityKits.Movement
                 return false;
             }
 
-            var stepPointRise = downHit.Point.y - startFeetY;
-            if (stepPointRise <= DistanceEpsilon || stepPointRise > maxStepHeight + StepUpperTolerance)
+            // 底半球で段差縁に乗っている最中は startFeetY が支持段の天面より下に下がるため、段差高の上限は支持段天面から測る
+            if (downHit.Point.y - startFeetY <= DistanceEpsilon || downHit.Point.y - supportY > maxStepHeight + StepUpperTolerance)
             {
                 return false;
             }
@@ -361,6 +379,12 @@ namespace UnityKits.Movement
             }
 
             return landed;
+        }
+
+        private static bool IsStepEdgeHit(MovementPhysics physics, MovementHit hit, MovementQueryFilter filter)
+        {
+            var resolvedNormal = physics.ResolveSurfaceNormal(hit, filter);
+            return resolvedNormal.y > hit.Normal.y + StepEdgeNormalDeltaThreshold;
         }
 
         private bool CastCapsule(MovementPhysics physics, Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MovementQueryFilter filter, out MovementHit closest)
