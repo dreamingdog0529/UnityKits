@@ -14,6 +14,10 @@ namespace UnityKits.Movement
         private const int MaxDepenetrationIterations = 4;
         private const float InitialOverlapDistance = 0.0001f;
         private const float PenetrationOffset = 0.00125f;
+        private const float EdgeNormalInwardOffset = 0.005f;
+        private const float EdgeNormalRayLift = 0.05f;
+        private const float EdgeNormalRayDistance = 0.12f;
+        private const float MinHorizontalNormalSq = 0.0001f;
 
         private readonly CharacterMotor _motor;
         private readonly Dictionary<Collider, MovementSurface> _surfaces = new Dictionary<Collider, MovementSurface>();
@@ -183,6 +187,47 @@ namespace UnityKits.Movement
             var raw = RawFor(hits.Length);
             var count = UnityPhysics.SphereCastNonAlloc(center, radius, direction, raw, distance, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
             return Convert(raw, count, hits, 0, false);
+        }
+
+        public Vector3 ResolveSurfaceNormal(MovementHit hit, MovementQueryFilter filter)
+        {
+            var horizontal = new Vector3(hit.Normal.x, 0f, hit.Normal.z);
+            if (horizontal.sqrMagnitude < MinHorizontalNormalSq)
+            {
+                return hit.Normal;
+            }
+
+            // エッジ接触で球面法線が傾いた場合、ヒット点からわずかに内側へずらした下向きショートレイで実天面の法線を取得する
+            var inward = -horizontal.normalized;
+            var origin = new Vector3(hit.Point.x + inward.x * EdgeNormalInwardOffset, hit.Point.y + EdgeNormalRayLift, hit.Point.z + inward.z * EdgeNormalInwardOffset);
+            var count = UnityPhysics.RaycastNonAlloc(new Ray(origin, Vector3.down), _rawSmall, EdgeNormalRayDistance, filter.CollisionLayers, QueryTriggerInteraction.Ignore);
+
+            var hitObject = hit.Surface != null ? hit.Surface.GameObject : null;
+            var bestDistance = float.MaxValue;
+            var bestNormal = hit.Normal;
+            var found = false;
+            for (var i = 0; i < count; i++)
+            {
+                var candidate = _rawSmall[i];
+                if (IsIgnoredOrSelf(candidate.collider))
+                {
+                    continue;
+                }
+
+                if (hitObject != null && candidate.collider.gameObject != hitObject)
+                {
+                    continue;
+                }
+
+                if (candidate.distance < bestDistance && candidate.normal.y > bestNormal.y)
+                {
+                    bestDistance = candidate.distance;
+                    bestNormal = candidate.normal;
+                    found = true;
+                }
+            }
+
+            return found ? bestNormal : hit.Normal;
         }
 
         public int CastRay(Vector3 origin, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
