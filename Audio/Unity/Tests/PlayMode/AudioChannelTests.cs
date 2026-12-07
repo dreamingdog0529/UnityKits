@@ -5,22 +5,26 @@ using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityKits.Audio.Unity;
 
 namespace UnityKits.Audio.Tests
 {
     public sealed class AudioChannelTests
     {
         private const float VolumeTolerance = 0.001f;
-        private const float CrossfadeVolumeTolerance = 0.05f;
+        private const float PitchTolerance = 0.001f;
         private const int CrossfadePollIterations = 50;
-        private const int CrossfadePollDelayMilliseconds = 100;
+        private const int CrossfadePollDelayMilliseconds = 50;
 
         private Audio<TestAudioChannels> _audio = null!;
 
         [SetUp]
         public void SetUp()
         {
-            _audio = new Audio<TestAudioChannels>(new FakeAudioClipLoader(), new AudioOptions { DontDestroyOnLoad = false });
+            _audio = UnityAudio
+                .Create<TestAudioChannels>(new FakeAudioClipLoader())
+                .WithDontDestroyOnLoad(false)
+                .Build();
         }
 
         [TearDown]
@@ -48,44 +52,58 @@ namespace UnityKits.Audio.Tests
         }
 
         [UnityTest]
-        public IEnumerator PlayExclusive_AppliesEffectiveVolumeAtStart_AndReflectsChangesWhilePlaying() =>
+        public IEnumerator PlayExclusive_AppliesEffectiveVolumePitchPauseAndDuckingScopeWhilePlaying() =>
             UniTask.ToCoroutine(async () =>
             {
+                var backend = AudioTestInspect.GetBackend(_audio);
                 var general = _audio.Channels.General;
                 var bgm = general.Bgm;
                 var lobby = bgm.Lobby;
 
-                general.SetVolume(0.5f);
+                general.SetVolume(0.5f).SetPitch(1.2f);
                 bgm.SetVolume(0.4f);
 
-                await _audio.PlayAsync(new AudioDefinition(lobby, "bgm-a", AudioPlaybackMode.Exclusive, loop: true));
-                var source = AudioTestInspect.FindSourceWithClip(_audio.Engine.Host, lobby.CurrentClip.CurrentValue);
+                await _audio.PlayExclusive(lobby, "bgm-a").WithPitch(1.25f).Loop().StartAsync();
+                var source = AudioTestInspect.FindSourceWithClipName(backend.Host, "bgm-a");
                 Assert.That(source, Is.Not.Null);
                 Assert.That(source!.volume, Is.EqualTo(0.2f).Within(VolumeTolerance));
+                Assert.That(source.pitch, Is.EqualTo(1.5f).Within(PitchTolerance));
 
-                general.SetVolume(0.25f);
-                Assert.That(source.volume, Is.EqualTo(0.1f).Within(VolumeTolerance));
+                using (bgm.VolumeScope(0.5f))
+                {
+                    Assert.That(source.volume, Is.EqualTo(0.1f).Within(VolumeTolerance));
+                }
 
-                bgm.SetMuted(true);
+                Assert.That(source.volume, Is.EqualTo(0.2f).Within(VolumeTolerance));
+
+                bgm.Pause();
+                Assert.That(lobby.IsEffectivelyPaused, Is.True);
+                Assert.That(source.isPlaying, Is.False);
+
+                bgm.Resume();
+                Assert.That(lobby.IsEffectivelyPaused, Is.False);
+
+                bgm.Mute();
                 Assert.That(source.volume, Is.EqualTo(0f).Within(VolumeTolerance));
 
-                bgm.SetMuted(false);
-                Assert.That(source.volume, Is.EqualTo(0.1f).Within(VolumeTolerance));
+                bgm.Unmute();
+                Assert.That(source.volume, Is.EqualTo(0.2f).Within(VolumeTolerance));
             });
 
         [UnityTest]
         public IEnumerator PlayOverlapping_ReflectsChannelChangesWhilePlaying_WithoutCreatingExclusiveDeck() =>
             UniTask.ToCoroutine(async () =>
             {
+                var backend = AudioTestInspect.GetBackend(_audio);
                 var general = _audio.Channels.General;
                 var se = general.Se;
                 general.SetVolume(0.5f);
 
-                await _audio.PlayAsync(new AudioDefinition(se, "se-tap", AudioPlaybackMode.Overlapping));
-                Assert.That(_audio.Engine.TryGetDeckSources(se, out _, out _), Is.False);
+                await _audio.PlayOverlapping(se, "se-tap").WithPitch(1.5f).Loop().StartAsync();
+                Assert.That(backend.TryGetDeckSources(se, out _, out _), Is.False);
 
                 AudioSource? assigned = null;
-                foreach (var source in _audio.Engine.PooledSources)
+                foreach (var source in backend.PooledSources)
                 {
                     if (source.clip != null)
                     {
@@ -95,11 +113,13 @@ namespace UnityKits.Audio.Tests
 
                 Assert.That(assigned, Is.Not.Null);
                 Assert.That(assigned!.volume, Is.EqualTo(0.5f).Within(VolumeTolerance));
+                Assert.That(assigned.pitch, Is.EqualTo(1.5f).Within(PitchTolerance));
 
-                general.SetVolume(0.2f);
+                general.SetVolume(0.2f).SetPitch(0.5f);
                 Assert.That(assigned.volume, Is.EqualTo(0.2f).Within(VolumeTolerance));
+                Assert.That(assigned.pitch, Is.EqualTo(0.75f).Within(PitchTolerance));
 
-                se.SetMuted(true);
+                se.Mute();
                 Assert.That(assigned.volume, Is.EqualTo(0f).Within(VolumeTolerance));
             });
 
@@ -107,39 +127,28 @@ namespace UnityKits.Audio.Tests
         public IEnumerator Crossfade_SwitchesExclusiveOverDeckPairUsingDefinitionDurations() =>
             UniTask.ToCoroutine(async () =>
             {
+                var backend = AudioTestInspect.GetBackend(_audio);
                 var channel = _audio.Channels.General.Bgm;
-                var fadeDuration = TimeSpan.FromSeconds(0.3);
+                var fadeDuration = TimeSpan.FromSeconds(0.2);
 
-                await _audio.PlayAsync(new AudioDefinition(channel, "bgm-a", AudioPlaybackMode.Exclusive, loop: true));
-                var firstClip = channel.CurrentClip.CurrentValue;
-                Assert.That(firstClip, Is.Not.Null);
+                await _audio.PlayExclusive(channel, "bgm-a").Loop().StartAsync();
+                await _audio.PlayExclusive(channel, "bgm-b").Loop().WithFade(fadeDuration, fadeDuration).StartAsync();
 
-                await _audio.PlayAsync(new AudioDefinition(channel, "bgm-b", AudioPlaybackMode.Exclusive, loop: true, fadeIn: fadeDuration, fadeOut: fadeDuration));
-                Assert.That(channel.CurrentClip.CurrentValue, Is.Not.Null);
-                Assert.That(channel.CurrentClip.CurrentValue!.name, Is.EqualTo("bgm-b"));
-                Assert.That(_audio.Engine.Driver.enabled, Is.True);
+                Assert.That(channel.CurrentAddress, Is.EqualTo("bgm-b"));
+                Assert.That(backend.Driver.enabled, Is.True);
 
-                Assert.That(_audio.Engine.TryGetDeckSources(channel, out var sourceA, out var sourceB), Is.True);
-                Assert.That(sourceA, Is.Not.Null);
-                Assert.That(sourceB, Is.Not.Null);
-
-                var outgoingSource = AudioTestInspect.FindSourceWithClip(_audio.Engine.Host, firstClip);
-                Assert.That(outgoingSource, Is.Not.Null);
-                Assert.That(AudioTestInspect.FindSourceWithClip(_audio.Engine.Host, channel.CurrentClip.CurrentValue), Is.Not.Null);
-
-                var fadeFinished = false;
-                for (var i = 0; i < CrossfadePollIterations && !fadeFinished; i++)
+                for (var i = 0; i < CrossfadePollIterations && backend.Driver.enabled; i++)
                 {
                     await UniTask.Delay(CrossfadePollDelayMilliseconds);
-                    fadeFinished = outgoingSource!.clip == null;
                 }
 
-                Assert.That(fadeFinished, Is.True);
-                var active = AudioTestInspect.FindSourceWithClip(_audio.Engine.Host, channel.CurrentClip.CurrentValue);
-                Assert.That(active, Is.Not.Null);
-                Assert.That(active!.volume, Is.EqualTo(1f).Within(CrossfadeVolumeTolerance));
-                Assert.That(channel.IsPlaying.CurrentValue, Is.True);
-                Assert.That(_audio.Engine.Driver.enabled, Is.False);
+                Assert.That(backend.Driver.enabled, Is.False);
+                Assert.That(backend.TryGetDeckSources(channel, out var sourceA, out var sourceB), Is.True);
+                var active = sourceA!.clip != null ? sourceA : sourceB!;
+                var inactive = ReferenceEquals(active, sourceA) ? sourceB! : sourceA;
+                Assert.That(active.clip!.name, Is.EqualTo("bgm-b"));
+                Assert.That(active.volume, Is.EqualTo(1f).Within(VolumeTolerance));
+                Assert.That(inactive.clip, Is.Null);
             });
     }
 }

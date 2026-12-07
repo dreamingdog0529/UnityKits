@@ -1,0 +1,27 @@
+{
+  "name": "UnityKits.Audio.AssetLoading",
+  "rootNamespace": "UnityKits.Audio.AssetLoading",
+  "references": [
+    "UnityKits.Audio",
+    "UnityKits.Audio.Unity",
+    "UnityKits.AssetLoading",
+    "UniTask"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_AUDIO_ASSETLOADING"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.assetloading",
+      "expression": "",
+      "define": "UNITYKITS_AUDIO_ASSETLOADING"
+    }
+  ],
+  "noEngineReferences": false
+}

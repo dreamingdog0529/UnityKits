@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.Audio</AssemblyName>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <PropertyGroup>
+    <PackageId>UnityKits.Audio</PackageId>
+    <Version>0.3.0</Version>
+    <Description>外部依存ゼロの階層オーディオチャネルと再生制御、ソースジェネレータ。</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Unity\Runtime\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="..\..\Unity\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
+    <Compile Include="..\..\Unity\Runtime\Audio.cs" Link="Audio.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioChannel.cs" Link="AudioChannel.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioChannelsAttribute.cs" Link="AudioChannelsAttribute.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioDefinition.cs" Link="AudioDefinition.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioOptions.cs" Link="AudioOptions.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioPlaybackEvent.cs" Link="AudioPlaybackEvent.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioPlaybackMode.cs" Link="AudioPlaybackMode.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioPlayRequest.cs" Link="AudioPlayRequest.cs" />
+    <Compile Include="..\..\Unity\Runtime\IAudio.cs" Link="IAudio.cs" />
+    <Compile Include="..\..\Unity\Runtime\IAudioChannelSet.cs" Link="IAudioChannelSet.cs" />
+    <Compile Include="..\..\Unity\Runtime\IAudioPlaybackBackend.cs" Link="IAudioPlaybackBackend.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference
+      Include="..\UnityKits.Audio.SourceGenerator\UnityKits.Audio.SourceGenerator.csproj"
+      PrivateAssets="all"
+      ReferenceOutputAssembly="false"
+      OutputItemType="Analyzer"
+    />
+  </ItemGroup>
+  <PropertyGroup>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_PackAudioSourceGenerator</TargetsForTfmSpecificContentInPackage>
+    <AudioSourceGeneratorDll>$(MSBuildThisFileDirectory)..\UnityKits.Audio.SourceGenerator\bin\$(Configuration)\netstandard2.0\UnityKits.Audio.SourceGenerator.dll</AudioSourceGeneratorDll>
+  </PropertyGroup>
+  <Target Name="_PackAudioSourceGenerator" DependsOnTargets="ResolveProjectReferences">
+    <Error
+      Condition="!Exists('$(AudioSourceGeneratorDll)')"
+      Text="Generator DLL not found at $(AudioSourceGeneratorDll); build UnityKits.Audio.SourceGenerator first."
+    />
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(AudioSourceGeneratorDll)" PackagePath="analyzers/dotnet/cs/" />
+    </ItemGroup>
+  </Target>
+</Project>

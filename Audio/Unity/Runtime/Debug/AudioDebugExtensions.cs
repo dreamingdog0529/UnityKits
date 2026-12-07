@@ -8,20 +8,69 @@ namespace UnityKits.Audio.Debug
     public static class AudioDebugExtensions
     {
         public const double DefaultVolumeStep = 0.05;
+        public const double DefaultPitchStep = 0.05;
+        public const double MinPitch = 0.25;
+        public const double MaxPitch = 3.0;
 
-        public static IDisposable BindDebug<TChannels>(this IAudio<TChannels> audio, DebugHub hub, string sectionName = "audio", string controlPrefix = "audio", double volumeStep = DefaultVolumeStep)
+        public static IDisposable BindDebug<TChannels>(
+            this IAudio<TChannels> audio,
+            DebugHub hub,
+            string sectionName = "audio",
+            string controlPrefix = "audio",
+            double volumeStep = DefaultVolumeStep,
+            double pitchStep = DefaultPitchStep
+        )
             where TChannels : AudioChannel
         {
             if (audio is null)
+            {
                 throw new ArgumentNullException(nameof(audio));
-            if (hub is null)
-                throw new ArgumentNullException(nameof(hub));
-            if (string.IsNullOrWhiteSpace(sectionName))
-                throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
-            if (string.IsNullOrWhiteSpace(controlPrefix))
-                throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
+            }
 
-            var controls = new List<DebugControl> { new DebugButton($"{controlPrefix}.stopAll", audio.StopAll, label: "Stop All Audio") };
+            if (hub is null)
+            {
+                throw new ArgumentNullException(nameof(hub));
+            }
+
+            if (string.IsNullOrWhiteSpace(sectionName))
+            {
+                throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
+            }
+
+            if (string.IsNullOrWhiteSpace(controlPrefix))
+            {
+                throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
+            }
+
+            var controls = new List<DebugControl>
+            {
+                new DebugButton($"{controlPrefix}.stopAll", audio.StopAll, label: "Stop All Audio"),
+                new DebugToggle(
+                    $"{controlPrefix}.muteAll",
+                    () => audio.Channels.IsMuted,
+                    muted => audio.Channels.SetMuted(muted),
+                    label: "Mute All Audio"
+                ),
+                new DebugToggle(
+                    $"{controlPrefix}.pauseAll",
+                    () => audio.Channels.IsPaused,
+                    paused => audio.Channels.SetPaused(paused),
+                    label: "Pause All Audio"
+                ),
+                new DebugButton(
+                    $"{controlPrefix}.resetAll",
+                    () =>
+                    {
+                        audio.Channels.Reset();
+                        var all = audio.AllChannels;
+                        for (var i = 0; i < all.Count; i++)
+                        {
+                            all[i].Reset();
+                        }
+                    },
+                    label: "Reset All Channels"
+                ),
+            };
 
             var channels = audio.AllChannels;
             for (var i = 0; i < channels.Count; i++)
@@ -29,8 +78,44 @@ namespace UnityKits.Audio.Debug
                 var channel = channels[i];
                 var suffix = string.IsNullOrEmpty(channel.Path) ? "root" : channel.Path;
                 var idBase = $"{controlPrefix}.{suffix}";
-                controls.Add(new DebugSlider($"{idBase}.volume", 0.0, 1.0, () => channel.Volume.CurrentValue, v => channel.SetVolume((float)v), step: volumeStep, label: $"{suffix} Volume"));
-                controls.Add(new DebugToggle($"{idBase}.muted", () => channel.IsMuted.CurrentValue, channel.SetMuted, label: $"{suffix} Muted"));
+                controls.Add(
+                    new DebugSlider(
+                        $"{idBase}.volume",
+                        0.0,
+                        1.0,
+                        () => channel.Volume,
+                        v => channel.SetVolume((float)v),
+                        step: volumeStep,
+                        label: $"{suffix} Volume"
+                    )
+                );
+                controls.Add(
+                    new DebugSlider(
+                        $"{idBase}.pitch",
+                        MinPitch,
+                        MaxPitch,
+                        () => channel.Pitch,
+                        v => channel.SetPitch((float)v),
+                        step: pitchStep,
+                        label: $"{suffix} Pitch"
+                    )
+                );
+                controls.Add(
+                    new DebugToggle(
+                        $"{idBase}.muted",
+                        () => channel.IsMuted,
+                        muted => channel.SetMuted(muted),
+                        label: $"{suffix} Muted"
+                    )
+                );
+                controls.Add(
+                    new DebugToggle(
+                        $"{idBase}.paused",
+                        () => channel.IsPaused,
+                        paused => channel.SetPaused(paused),
+                        label: $"{suffix} Paused"
+                    )
+                );
                 controls.Add(new DebugButton($"{idBase}.stop", () => audio.Stop(channel), label: $"Stop {suffix}"));
             }
 
@@ -62,14 +147,27 @@ namespace UnityKits.Audio.Debug
                         name = ch.Name,
                         path = ch.Path,
                         parentPath = ch.Parent?.Path,
-                        volume = ch.Volume.CurrentValue,
-                        effectiveVolume = ch.EffectiveVolume.CurrentValue,
-                        isMuted = ch.IsMuted.CurrentValue,
-                        isEffectivelyMuted = ch.IsEffectivelyMuted.CurrentValue,
+                        volume = ch.Volume,
+                        effectiveVolume = ch.EffectiveVolume,
+                        isMuted = ch.IsMuted,
+                        isEffectivelyMuted = ch.IsEffectivelyMuted,
+                        isPaused = ch.IsPaused,
+                        isEffectivelyPaused = ch.IsEffectivelyPaused,
+                        pitch = ch.Pitch,
+                        effectivePitch = ch.EffectivePitch,
+                        isPlaying = ch.IsPlaying,
+                        currentAddress = ch.CurrentAddress,
                     };
                 }
 
-                return JsonSerializer.SerializeToElement(new { channels = channelDtos });
+                return JsonSerializer.SerializeToElement(
+                    new
+                    {
+                        isGloballyMuted = _audio.Channels.IsMuted,
+                        isGloballyPaused = _audio.Channels.IsPaused,
+                        channels = channelDtos,
+                    }
+                );
             }
         }
     }

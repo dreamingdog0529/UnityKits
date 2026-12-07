@@ -1,20 +1,14 @@
 {
-    "name": "UnityKits.Audio",
-    "rootNamespace": "UnityKits.Audio",
-    "references": [
-        "UniTask",
-        "R3.Unity"
-    ],
-    "includePlatforms": [],
-    "excludePlatforms": [],
-    "allowUnsafeCode": false,
-    "overrideReferences": true,
-    "precompiledReferences": [
-        "R3.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll"
-    ],
-    "autoReferenced": false,
-    "defineConstraints": [],
-    "versionDefines": [],
-    "noEngineReferences": false
+  "name": "UnityKits.Audio",
+  "rootNamespace": "UnityKits.Audio",
+  "references": [],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": true
 }

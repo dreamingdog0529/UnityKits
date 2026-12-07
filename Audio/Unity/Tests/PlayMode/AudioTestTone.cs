@@ -11,7 +11,11 @@ namespace UnityKits.Audio.Tests
         private const float TwoPi = 2f * Mathf.PI;
         private const float PeakAmplitude = 0.5f;
 
-        public static AudioClip Create(float frequency = DefaultFrequency, float durationSeconds = DefaultDurationSeconds, string name = "TestTone")
+        public static AudioClip Create(
+            float frequency = DefaultFrequency,
+            float durationSeconds = DefaultDurationSeconds,
+            string name = "TestTone"
+        )
         {
             var sampleCount = Mathf.Max(1, Mathf.RoundToInt(SampleRate * durationSeconds));
             var samples = new float[sampleCount];

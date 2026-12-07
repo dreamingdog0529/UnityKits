@@ -1,37 +1,24 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
-using Cysharp.Threading.Tasks;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-using UnityEngine;
-using ILogger = Microsoft.Extensions.Logging.ILogger;
+using System.Threading.Tasks;
 
 namespace UnityKits.Audio
 {
     public sealed class Audio<TChannels> : IAudio<TChannels>, IDisposable
-        where TChannels : AudioChannel, new()
+        where TChannels : AudioChannel, IAudioChannelSet, new()
     {
-        private const string HostObjectName = "UnityKits.Audio";
-
-        private readonly AudioEngine _engine;
+        private readonly IAudioPlaybackBackend _backend;
         private readonly IReadOnlyList<AudioChannel> _allChannels;
+        private readonly List<AudioChannel> _ownedChannels;
         private readonly Dictionary<string, AudioChannel> _channelsByPath;
+        private readonly Func<AudioDefinition, CancellationToken, ValueTask> _playExecutor;
+        private int _disposed;
 
-        public Audio(IAudioClipLoader clipLoader, AudioOptions? options = null, ILogger<Audio<TChannels>>? logger = null)
+        public Audio(IAudioPlaybackBackend backend)
         {
-            if (clipLoader is null)
-            {
-                throw new ArgumentNullException(nameof(clipLoader));
-            }
-
-            var resolvedOptions = options ?? new AudioOptions();
-            if (resolvedOptions.PooledSourceCount < AudioOptions.MinPooledSourceCount)
-            {
-                throw new ArgumentOutOfRangeException(nameof(options), resolvedOptions.PooledSourceCount, "PooledSourceCount must be at least 1.");
-            }
-
-            ILogger resolvedLogger = (ILogger?)logger ?? NullLogger<Audio<TChannels>>.Instance;
+            _backend = backend ?? throw new ArgumentNullException(nameof(backend));
 
             Channels = new TChannels();
             var allChannels = new List<AudioChannel>();
@@ -40,30 +27,27 @@ namespace UnityKits.Audio
             CollectDescendants(Channels, allChannels, ownedChannels, channelsByPath);
 
             _allChannels = allChannels;
+            _ownedChannels = ownedChannels;
             _channelsByPath = channelsByPath;
+            _playExecutor = PlayAsync;
 
-            var host = new GameObject(HostObjectName);
-            var persisted = resolvedOptions.DontDestroyOnLoad && Application.isPlaying;
-            if (persisted)
+            for (var i = 0; i < _ownedChannels.Count; i++)
             {
-                UnityEngine.Object.DontDestroyOnLoad(host);
+                _ownedChannels[i].AttachBackend(_backend);
             }
 
-            if (resolvedLogger.IsEnabled(LogLevel.Debug))
-            {
-                resolvedLogger.LogDebug("Created audio host GameObject '{HostName}' (dontDestroyOnLoad: {DontDestroyOnLoad}).", HostObjectName, persisted);
-            }
-
-            _engine = new AudioEngine(clipLoader, host, resolvedOptions.PooledSourceCount, ownedChannels, resolvedLogger);
+            _backend.AttachChannels(_ownedChannels);
         }
 
         public TChannels Channels { get; }
 
         public IReadOnlyList<AudioChannel> AllChannels => _allChannels;
 
-        internal AudioEngine Engine => _engine;
+        public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
-        public bool TryFindChannel(string path, out AudioChannel? channel)
+        internal IAudioPlaybackBackend Backend => _backend;
+
+        public bool TryFindChannel(string path, [NotNullWhen(true)] out AudioChannel? channel)
         {
             if (string.IsNullOrEmpty(path))
             {
@@ -74,15 +58,123 @@ namespace UnityKits.Audio
             return _channelsByPath.TryGetValue(path, out channel);
         }
 
-        public UniTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default) => _engine.PlayAsync(definition, cancellationToken);
+        public ValueTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default)
+        {
+            ThrowIfDisposed();
+            if (definition is null)
+            {
+                throw new ArgumentNullException(nameof(definition));
+            }
 
-        public void Stop(AudioChannel channel) => _engine.Stop(channel);
+            return _backend.PlayAsync(definition, cancellationToken);
+        }
 
-        public void StopAll() => _engine.StopAll();
+        public AudioPlayRequest Play(AudioChannel channel, string address) =>
+            new(_playExecutor, channel, address, AudioPlaybackMode.Overlapping);
 
-        public void Dispose() => _engine.Dispose();
+        public AudioPlayRequest PlayExclusive(AudioChannel channel, string address) =>
+            new(_playExecutor, channel, address, AudioPlaybackMode.Exclusive);
 
-        private static void CollectDescendants(AudioChannel parent, List<AudioChannel> allChannels, List<AudioChannel> ownedChannels, Dictionary<string, AudioChannel> channelsByPath)
+        public AudioPlayRequest PlayOverlapping(AudioChannel channel, string address) =>
+            new(_playExecutor, channel, address, AudioPlaybackMode.Overlapping);
+
+        public void Stop(AudioChannel channel)
+        {
+            if (channel is null)
+            {
+                throw new ArgumentNullException(nameof(channel));
+            }
+
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            _backend.Stop(channel);
+        }
+
+        public void StopAll()
+        {
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            _backend.StopAll();
+        }
+
+        public Audio<TChannels> MuteAll()
+        {
+            Channels.Mute();
+            return this;
+        }
+
+        public Audio<TChannels> UnmuteAll()
+        {
+            Channels.Unmute();
+            return this;
+        }
+
+        public Audio<TChannels> PauseAll()
+        {
+            Channels.Pause();
+            return this;
+        }
+
+        public Audio<TChannels> ResumeAll()
+        {
+            Channels.Resume();
+            return this;
+        }
+
+        public Audio<TChannels> ResetAll()
+        {
+            for (var i = 0; i < _ownedChannels.Count; i++)
+            {
+                _ownedChannels[i].Reset();
+            }
+
+            return this;
+        }
+
+        public IDisposable MuteAllScope() => Channels.MuteScope();
+
+        public IDisposable PauseAllScope() => Channels.PauseScope();
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                _backend.Dispose();
+            }
+            finally
+            {
+                for (var i = 0; i < _ownedChannels.Count; i++)
+                {
+                    _ownedChannels[i].DisposeInternal();
+                }
+            }
+        }
+
+        private void ThrowIfDisposed()
+        {
+            if (IsDisposed)
+            {
+                throw new ObjectDisposedException(nameof(Audio<TChannels>));
+            }
+        }
+
+        private static void CollectDescendants(
+            AudioChannel parent,
+            List<AudioChannel> allChannels,
+            List<AudioChannel> ownedChannels,
+            Dictionary<string, AudioChannel> channelsByPath
+        )
         {
             var children = parent.RawChildren;
             for (var i = 0; i < children.Count; i++)

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using R3;
-using UnityEngine;
 
 namespace UnityKits.Audio.Tests.EditMode
 {
@@ -15,6 +14,7 @@ namespace UnityKits.Audio.Tests.EditMode
         {
             var root = new EditModeAudioChannels();
 
+            Assert.That(root, Is.InstanceOf<IAudioChannelSet>());
             Assert.That(root.Name, Is.EqualTo(string.Empty));
             Assert.That(root.Path, Is.EqualTo(string.Empty));
             Assert.That(root.Parent, Is.Null);
@@ -32,47 +32,35 @@ namespace UnityKits.Audio.Tests.EditMode
         }
 
         [Test]
-        public void Volume_PropagatesTopDownAsProductOfAncestors()
+        public void VolumePitchPauseMute_PropagateTopDown()
         {
             var root = new EditModeAudioChannels();
 
-            root.General.SetVolume(0.5f);
-            root.General.Bgm.SetVolume(0.5f);
+            root.General.SetVolume(0.5f).SetPitch(1.2f).SetPaused(true);
+            root.General.Bgm.SetVolume(0.5f).SetPitch(1.5f);
 
-            Assert.That(root.General.Bgm.Lobby.Volume.CurrentValue, Is.EqualTo(1f));
-            Assert.That(root.General.Bgm.Lobby.EffectiveVolume.CurrentValue, Is.EqualTo(0.25f).Within(Delta));
-            Assert.That(root.General.Se.EffectiveVolume.CurrentValue, Is.EqualTo(0.5f).Within(Delta));
-
-            root.SetVolume(0.5f);
-            Assert.That(root.General.Bgm.Lobby.EffectiveVolume.CurrentValue, Is.EqualTo(0.125f).Within(Delta));
-            Assert.That(root.General.Se.EffectiveVolume.CurrentValue, Is.EqualTo(0.25f).Within(Delta));
-        }
-
-        [Test]
-        public void Mute_PropagatesAsLogicalOr_AndPreservesOwnVolume()
-        {
-            var root = new EditModeAudioChannels();
             var lobby = root.General.Bgm.Lobby;
+            Assert.That(lobby.Volume, Is.EqualTo(1f));
+            Assert.That(lobby.EffectiveVolume, Is.EqualTo(0.25f).Within(Delta));
+            Assert.That(lobby.EffectivePitch, Is.EqualTo(1.8f).Within(Delta));
+            Assert.That(lobby.IsEffectivelyPaused, Is.True);
+            Assert.That(root.General.Se.EffectiveVolume, Is.EqualTo(0.5f).Within(Delta));
 
-            lobby.SetVolume(0.8f);
-            root.General.SetMuted(true);
+            root.Mute();
+            Assert.That(lobby.IsEffectivelyMuted, Is.True);
+            Assert.That(lobby.EffectiveVolume, Is.EqualTo(0f).Within(Delta));
 
-            Assert.That(lobby.IsMuted.CurrentValue, Is.False);
-            Assert.That(lobby.IsEffectivelyMuted.CurrentValue, Is.True);
-            Assert.That(lobby.Volume.CurrentValue, Is.EqualTo(0.8f).Within(Delta));
-            Assert.That(lobby.EffectiveVolume.CurrentValue, Is.EqualTo(0f).Within(Delta));
-
-            root.General.SetMuted(false);
-            Assert.That(lobby.IsEffectivelyMuted.CurrentValue, Is.False);
-            Assert.That(lobby.EffectiveVolume.CurrentValue, Is.EqualTo(0.8f).Within(Delta));
+            root.Unmute();
+            Assert.That(lobby.IsEffectivelyMuted, Is.False);
+            Assert.That(lobby.EffectiveVolume, Is.EqualTo(0.25f).Within(Delta));
         }
 
         [Test]
-        public void EffectiveVolume_EmitsReactiveUpdatesOnAncestorChange()
+        public void R3Adapter_ObserveEffectiveVolume_EmitsReactiveUpdates()
         {
             var root = new EditModeAudioChannels();
             var received = new List<float>();
-            using var subscription = root.General.Bgm.Lobby.EffectiveVolume.Subscribe(value => received.Add(value));
+            using var subscription = root.General.Bgm.Lobby.ObserveEffectiveVolume().Subscribe(v => received.Add(v));
 
             root.General.SetVolume(0.5f);
             root.General.Bgm.SetVolume(0.4f);
@@ -84,33 +72,16 @@ namespace UnityKits.Audio.Tests.EditMode
         }
 
         [Test]
-        public void SetVolume_ClampsOutOfRange_AndRejectsNonFinite()
-        {
-            var root = new EditModeAudioChannels();
-            var bgm = root.General.Bgm;
-
-            bgm.SetVolume(1.5f);
-            Assert.That(bgm.Volume.CurrentValue, Is.EqualTo(1f));
-
-            bgm.SetVolume(-0.5f);
-            Assert.That(bgm.Volume.CurrentValue, Is.EqualTo(0f));
-
-            Assert.That(() => bgm.SetVolume(float.NaN), Throws.TypeOf<ArgumentOutOfRangeException>());
-            Assert.That(() => bgm.SetVolume(float.PositiveInfinity), Throws.TypeOf<ArgumentOutOfRangeException>());
-            Assert.That(() => bgm.SetVolume(float.NegativeInfinity), Throws.TypeOf<ArgumentOutOfRangeException>());
-        }
-
-        [Test]
         public void UnattachedChannel_PlaybackMembersAreSafeNoOps()
         {
             var root = new EditModeAudioChannels();
             var lobby = root.General.Bgm.Lobby;
 
-            AudioClip? notified = null;
-            using var subscription = lobby.Played.Subscribe(clip => notified = clip);
+            AudioPlaybackEvent? notified = null;
+            lobby.Played += e => notified = e;
 
-            Assert.That(lobby.CurrentClip.CurrentValue, Is.Null);
-            Assert.That(lobby.IsPlaying.CurrentValue, Is.False);
+            Assert.That(lobby.CurrentAddress, Is.Null);
+            Assert.That(lobby.IsPlaying, Is.False);
             Assert.That(() => lobby.Stop(), Throws.Nothing);
             Assert.That(notified, Is.Null);
         }

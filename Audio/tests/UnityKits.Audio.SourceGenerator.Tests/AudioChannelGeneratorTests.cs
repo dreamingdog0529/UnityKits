@@ -7,7 +7,6 @@ using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
-using UnityKits.Audio;
 
 namespace UnityKits.Audio.SourceGenerator.Tests;
 
@@ -40,20 +39,32 @@ public sealed class AudioChannelGeneratorTests
         """;
 
     [Test]
-    public void NestedSkeleton_GeneratesAudioChannelHierarchyWithConstructorChaining()
+    public void NestedSkeleton_GeneratesAudioChannelHierarchyWithConstructorChainingAndChannelSet()
     {
         var (diagnostics, generatedTrees, _) = RunGenerator(ValidSource);
 
         Assert.That(diagnostics, Is.Empty);
-        var generated = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("Sample.AudioChannels.AudioChannels.g.cs", StringComparison.Ordinal));
+        var generated = generatedTrees.SingleOrDefault(t =>
+            t.FilePath.EndsWith("Sample.AudioChannels.AudioChannels.g.cs", StringComparison.Ordinal)
+        );
         Assert.That(generated, Is.Not.Null);
         var text = generated!.GetText().ToString();
-        Assert.That(text, Does.Contain("public partial class AudioChannels : global::UnityKits.Audio.AudioChannel"));
+        Assert.That(
+            text,
+            Does.Contain(
+                "public partial class AudioChannels : global::UnityKits.Audio.AudioChannel, global::UnityKits.Audio.IAudioChannelSet"
+            )
+        );
         Assert.That(text, Does.Contain("public AudioChannels() : base(string.Empty, null)"));
         Assert.That(text, Does.Contain("General = new GeneralChannel(\"General\", this);"));
         Assert.That(text, Does.Contain("public GeneralChannel General { get; }"));
         Assert.That(text, Does.Contain("public partial class GeneralChannel : global::UnityKits.Audio.AudioChannel"));
-        Assert.That(text, Does.Contain("internal GeneralChannel(string name, global::UnityKits.Audio.AudioChannel parent) : base(name, parent)"));
+        Assert.That(
+            text,
+            Does.Contain(
+                "internal GeneralChannel(string name, global::UnityKits.Audio.AudioChannel parent) : base(name, parent)"
+            )
+        );
         Assert.That(text, Does.Contain("Bgm = new BgmChannel(\"Bgm\", this);"));
         Assert.That(text, Does.Contain("Se = new SeChannel(\"Se\", this);"));
         Assert.That(text, Does.Contain("Lobby = new LobbyChannel(\"Lobby\", this);"));
@@ -66,12 +77,17 @@ public sealed class AudioChannelGeneratorTests
 
         using var stream = new MemoryStream();
         var emit = compilation.Emit(stream);
-        Assert.That(emit.Success, Is.True, string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        Assert.That(
+            emit.Success,
+            Is.True,
+            string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
+        );
         stream.Position = 0;
         var assembly = Assembly.Load(stream.ToArray());
 
         var rootType = assembly.GetType("Sample.AudioChannels")!;
         var root = (AudioChannel)Activator.CreateInstance(rootType)!;
+        Assert.That(root, Is.InstanceOf<IAudioChannelSet>());
 
         var general = (AudioChannel)rootType.GetProperty("General")!.GetValue(root)!;
         var bgm = (AudioChannel)general.GetType().GetProperty("Bgm")!.GetValue(general)!;
@@ -93,16 +109,16 @@ public sealed class AudioChannelGeneratorTests
 
         general.SetVolume(0.5f);
         bgm.SetVolume(0.5f);
-        Assert.That(lobby.EffectiveVolume.CurrentValue, Is.EqualTo(0.25f).Within(0.0001f));
-        Assert.That(se.EffectiveVolume.CurrentValue, Is.EqualTo(0.5f).Within(0.0001f));
+        Assert.That(lobby.EffectiveVolume, Is.EqualTo(0.25f).Within(0.0001f));
+        Assert.That(se.EffectiveVolume, Is.EqualTo(0.5f).Within(0.0001f));
 
         root.SetMuted(true);
-        Assert.That(lobby.IsEffectivelyMuted.CurrentValue, Is.True);
-        Assert.That(lobby.EffectiveVolume.CurrentValue, Is.EqualTo(0f));
+        Assert.That(lobby.IsEffectivelyMuted, Is.True);
+        Assert.That(lobby.EffectiveVolume, Is.EqualTo(0f));
 
         root.SetMuted(false);
-        Assert.That(lobby.IsEffectivelyMuted.CurrentValue, Is.False);
-        Assert.That(lobby.EffectiveVolume.CurrentValue, Is.EqualTo(0.25f).Within(0.0001f));
+        Assert.That(lobby.IsEffectivelyMuted, Is.False);
+        Assert.That(lobby.EffectiveVolume, Is.EqualTo(0.25f).Within(0.0001f));
     }
 
     [Test]
@@ -128,7 +144,11 @@ public sealed class AudioChannelGeneratorTests
         Assert.That(diagnostics, Is.Empty);
         using var stream = new MemoryStream();
         var emit = compilation.Emit(stream);
-        Assert.That(emit.Success, Is.True, string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        Assert.That(
+            emit.Success,
+            Is.True,
+            string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
+        );
     }
 
     [Test]
@@ -231,11 +251,22 @@ public sealed class AudioChannelGeneratorTests
         }
     }
 
-    private static (ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<SyntaxTree> GeneratedTrees, Compilation UpdatedCompilation) RunGenerator(string source)
+    private static (
+        ImmutableArray<Diagnostic> Diagnostics,
+        ImmutableArray<SyntaxTree> GeneratedTrees,
+        Compilation UpdatedCompilation
+    ) RunGenerator(string source)
     {
-        var references = Basic.Reference.Assemblies.Net90.References.All.Append(MetadataReference.CreateFromFile(typeof(AudioChannel).Assembly.Location)).Append(MetadataReference.CreateFromFile(typeof(R3.ReactiveProperty<>).Assembly.Location));
+        var references = Basic.Reference.Assemblies.Net90.References.All.Append(
+            MetadataReference.CreateFromFile(typeof(AudioChannel).Assembly.Location)
+        );
 
-        var compilation = CSharpCompilation.Create(assemblyName: "UnityKits.Audio.SourceGenerator.Tests.Compilation", syntaxTrees: [CSharpSyntaxTree.ParseText(source)], references: references, options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = CSharpCompilation.Create(
+            assemblyName: "UnityKits.Audio.SourceGenerator.Tests.Compilation",
+            syntaxTrees: [CSharpSyntaxTree.ParseText(source)],
+            references: references,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new AudioChannelGenerator());
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var updatedCompilation, out _);

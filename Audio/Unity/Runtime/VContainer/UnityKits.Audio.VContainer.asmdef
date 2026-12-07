@@ -1,0 +1,28 @@
+{
+  "name": "UnityKits.Audio.VContainer",
+  "rootNamespace": "UnityKits.Audio",
+  "references": [
+    "UnityKits.Audio",
+    "UnityKits.Audio.Unity",
+    "VContainer"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_AUDIO_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_AUDIO_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

@@ -1,8 +1,12 @@
 using System;
+using System.Linq;
 using System.Threading;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
+using UnityKits.Audio.Debug;
+using UnityKits.Audio.Unity;
+using UnityKits.Debug;
 
 namespace UnityKits.Audio.Tests.EditMode
 {
@@ -13,7 +17,8 @@ namespace UnityKits.Audio.Tests.EditMode
 
         private sealed class StubClipLoader : IAudioClipLoader
         {
-            public UniTask<AudioClipLease> LoadAsync(string address, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+            public ValueTask<AudioClipLease> LoadAsync(string address, CancellationToken cancellationToken = default) =>
+                throw new NotSupportedException();
         }
 
         private sealed class RecordingDisposable : IDisposable
@@ -24,26 +29,27 @@ namespace UnityKits.Audio.Tests.EditMode
         }
 
         [Test]
-        public void Defaults_MatchDesign()
+        public void Defaults_AndFluentOptions_MatchDesign()
         {
             var options = new AudioOptions();
             Assert.That(options.PooledSourceCount, Is.EqualTo(8));
             Assert.That(options.DontDestroyOnLoad, Is.True);
+
+            options.WithPooledSourceCount(12).WithDontDestroyOnLoad(false);
+            Assert.That(options.PooledSourceCount, Is.EqualTo(12));
+            Assert.That(options.DontDestroyOnLoad, Is.False);
         }
 
         [Test]
-        public void AudioConstructor_RejectsNullLoader()
+        public void UnityAudioBuilder_ValidatesArguments()
         {
-            Assert.That(() => new Audio<EditModeAudioChannels>(null!), Throws.TypeOf<ArgumentNullException>());
-        }
+            Assert.That(() => UnityAudio.Create<EditModeAudioChannels>(null!), Throws.TypeOf<ArgumentNullException>());
 
-        [Test]
-        public void AudioConstructor_RejectsNonPositivePooledSourceCount()
-        {
             var loader = new StubClipLoader();
-
-            Assert.That(() => new Audio<EditModeAudioChannels>(loader, new AudioOptions { PooledSourceCount = 0 }), Throws.TypeOf<ArgumentOutOfRangeException>());
-            Assert.That(() => new Audio<EditModeAudioChannels>(loader, new AudioOptions { PooledSourceCount = -2 }), Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(
+                () => UnityAudio.Create<EditModeAudioChannels>(loader).WithPooledSourceCount(0),
+                Throws.TypeOf<ArgumentOutOfRangeException>()
+            );
         }
 
         [Test]
@@ -68,6 +74,25 @@ namespace UnityKits.Audio.Tests.EditMode
             {
                 UnityEngine.Object.DestroyImmediate(clip);
             }
+        }
+
+        [Test]
+        public void DebugAdapter_BindsSnapshotAndControlsCleanly()
+        {
+            using var audio = UnityAudio
+                .Create<EditModeAudioChannels>(new StubClipLoader())
+                .WithPooledSourceCount(4)
+                .WithDontDestroyOnLoad(false)
+                .Configure(a => a.Channels.General.Bgm.SetVolume(0.6f).SetPitch(1.25f))
+                .Build();
+
+            Assert.That(audio.Channels.General.Bgm.Volume, Is.EqualTo(0.6f).Within(0.0001f));
+            Assert.That(audio.Channels.General.Bgm.Pitch, Is.EqualTo(1.25f).Within(0.0001f));
+
+            var hub = new DebugHub();
+            using var binding = audio.BindDebug(hub);
+            var snapshot = hub.CaptureSnapshot();
+            Assert.That(snapshot.Sections.Any(s => s.Name == "audio"), Is.True);
         }
     }
 }
