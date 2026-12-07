@@ -1,1 +1,20 @@
-{"author":{"name":"dreamingdog0529","url":"https://github.com/dreamingdog0529"},"dependencies":{"com.cysharp.unitask":"2.5.11","com.dreamingdog0529.firebasecore":"0.2.0"},"description":"Firebase Crashlytics の取り扱いを担うパッケージ","displayName":"UnityKits Firebase Crashlytics","keywords":["crashlytics","firebase","crash-report"],"license":"MIT","name":"com.dreamingdog0529.firebasecrashlytics","unity":"6000.6","version":"0.3.0"}
+{
+  "name": "com.dreamingdog0529.firebasecrashlytics",
+  "version": "0.4.0",
+  "displayName": "UnityKits Firebase Crashlytics",
+  "description": "Firebase Crashlytics の取り扱いを担う Pure C# コア＋任意アダプタ構成パッケージ",
+  "unity": "6000.6",
+  "author": {
+    "name": "dreamingdog0529",
+    "url": "https://github.com/dreamingdog0529"
+  },
+  "license": "MIT",
+  "keywords": [
+    "crashlytics",
+    "firebase",
+    "crash-report"
+  ],
+  "dependencies": {
+    "com.dreamingdog0529.firebasecore": "0.2.0"
+  }
+}

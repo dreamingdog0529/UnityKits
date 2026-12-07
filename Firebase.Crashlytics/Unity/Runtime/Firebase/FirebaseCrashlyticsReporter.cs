@@ -8,44 +8,64 @@ namespace UnityKits.Firebase.Crashlytics.Firebase
         public bool CollectionEnabled
         {
             get => CrashlyticsSdk.IsCrashlyticsCollectionEnabled;
-            set => CrashlyticsSdk.IsCrashlyticsCollectionEnabled = value;
+            set
+            {
+                var changed = CrashlyticsSdk.IsCrashlyticsCollectionEnabled != value;
+                CrashlyticsSdk.IsCrashlyticsCollectionEnabled = value;
+                if (changed)
+                    CollectionEnabledChanged?.Invoke(value);
+            }
         }
 
         public bool ReportUncaughtExceptionsAsFatal
         {
             get => CrashlyticsSdk.ReportUncaughtExceptionsAsFatal;
-            set => CrashlyticsSdk.ReportUncaughtExceptionsAsFatal = value;
+            set
+            {
+                var changed = CrashlyticsSdk.ReportUncaughtExceptionsAsFatal != value;
+                CrashlyticsSdk.ReportUncaughtExceptionsAsFatal = value;
+                if (changed)
+                    ReportUncaughtExceptionsAsFatalChanged?.Invoke(value);
+            }
         }
 
-        public void Log(string message)
+        public event Action<bool>? CollectionEnabledChanged;
+
+        public event Action<bool>? ReportUncaughtExceptionsAsFatalChanged;
+
+        public ICrashReporter Log(string message)
         {
-            if (message == null)
+            if (message is null)
                 throw new ArgumentNullException(nameof(message));
 
             CrashlyticsSdk.Log(message);
+            return this;
         }
 
-        public void RecordException(Exception exception)
+        public ICrashReporter RecordException(Exception exception)
         {
-            if (exception == null)
+            if (exception is null)
                 throw new ArgumentNullException(nameof(exception));
 
             CrashlyticsSdk.LogException(exception);
+            return this;
         }
 
-        public void SetCustomKey(string key, string value)
+        public ICrashReporter SetCustomKey(string key, string value)
         {
-            if (key == null)
+            if (key is null)
                 throw new ArgumentNullException(nameof(key));
-            if (value == null)
+            if (value is null)
                 throw new ArgumentNullException(nameof(value));
 
             CrashlyticsSdk.SetCustomKey(key, value);
+            return this;
         }
 
-        public void SetUserId(string? userId)
+        public ICrashReporter SetUserId(string? userId)
         {
             CrashlyticsSdk.SetUserId(userId ?? string.Empty);
+            return this;
         }
     }
 }

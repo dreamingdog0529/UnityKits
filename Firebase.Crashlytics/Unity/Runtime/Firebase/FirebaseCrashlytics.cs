@@ -1,16 +1,13 @@
 using System;
-using System.Threading;
-using Cysharp.Threading.Tasks;
 using UnityKits.Firebase.Core;
 
 namespace UnityKits.Firebase.Crashlytics.Firebase
 {
     public static class FirebaseCrashlytics
     {
-        public static UniTask<bool> InitializeAsync(
+        public static CrashlyticsBuilder CreateBuilder(
             IFirebaseCore firebaseCore,
-            SwitchableCrashReporter reporter,
-            CancellationToken cancellationToken = default
+            bool reportUncaughtExceptionsAsFatal = true
         )
         {
             if (firebaseCore is null)
@@ -18,31 +15,19 @@ namespace UnityKits.Firebase.Crashlytics.Firebase
                 throw new ArgumentNullException(nameof(firebaseCore));
             }
 
-            if (reporter is null)
-            {
-                throw new ArgumentNullException(nameof(reporter));
-            }
-
-            return InitializeAsyncCore(firebaseCore, reporter, cancellationToken);
+            var backend = new FirebaseCrashlyticsBackend(firebaseCore, reportUncaughtExceptionsAsFatal);
+            return CrashlyticsBuilder.Create(backend);
         }
 
-        private static async UniTask<bool> InitializeAsyncCore(
+        public static CrashlyticsCoordinator CreateCoordinator(
             IFirebaseCore firebaseCore,
-            SwitchableCrashReporter reporter,
-            CancellationToken cancellationToken
+            int bufferCapacity = BufferedCrashReporter.DefaultBufferCapacity,
+            bool reportUncaughtExceptionsAsFatal = true
         )
         {
-            var initialized = await firebaseCore.WaitUntilReadyAsync(cancellationToken);
-            if (!initialized)
-            {
-                reporter.SwitchTo(NullCrashReporter.Instance);
-                return false;
-            }
-
-            var firebaseReporter = new FirebaseCrashlyticsReporter();
-            firebaseReporter.ReportUncaughtExceptionsAsFatal = true;
-            reporter.SwitchTo(firebaseReporter);
-            return true;
+            return CreateBuilder(firebaseCore, reportUncaughtExceptionsAsFatal)
+                .WithBufferCapacity(bufferCapacity)
+                .Build();
         }
     }
 }

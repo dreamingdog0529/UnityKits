@@ -1,1 +1,33 @@
-{"allowUnsafeCode":false,"autoReferenced":true,"defineConstraints":["UNITYKITS_FIREBASECRASHLYTICS_VCONTAINER"],"excludePlatforms":[],"includePlatforms":[],"name":"UnityKits.Firebase.Crashlytics.VContainer","noEngineReferences":false,"overrideReferences":false,"precompiledReferences":[],"references":["UnityKits.Firebase.Crashlytics","UnityKits.Firebase.Crashlytics.Firebase","UnityKits.Firebase.Core","VContainer","UniTask"],"rootNamespace":"UnityKits.Firebase.Crashlytics.VContainer","versionDefines":[{"define":"UNITYKITS_FIREBASECRASHLYTICS_VCONTAINER","expression":"","name":"jp.hadashikick.vcontainer"},{"define":"UNITYKITS_FIREBASECRASHLYTICS_FIREBASE","expression":"","name":"com.google.firebase.crashlytics"},{"define":"VCONTAINER_UNITASK_INTEGRATION","expression":"","name":"com.cysharp.unitask"}]}
+{
+    "name": "UnityKits.Firebase.Crashlytics.VContainer",
+    "rootNamespace": "UnityKits.Firebase.Crashlytics.VContainer",
+    "references": [
+        "UnityKits.Firebase.Crashlytics",
+        "UnityKits.Firebase.Crashlytics.Unity",
+        "UnityKits.Firebase.Crashlytics.Firebase",
+        "UnityKits.Firebase.Core",
+        "VContainer"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_FIREBASECRASHLYTICS_VCONTAINER"
+    ],
+    "versionDefines": [
+        {
+            "name": "jp.hadashikick.vcontainer",
+            "expression": "",
+            "define": "UNITYKITS_FIREBASECRASHLYTICS_VCONTAINER"
+        },
+        {
+            "name": "com.google.firebase.crashlytics",
+            "expression": "",
+            "define": "UNITYKITS_FIREBASECRASHLYTICS_FIREBASE"
+        }
+    ],
+    "noEngineReferences": false
+}

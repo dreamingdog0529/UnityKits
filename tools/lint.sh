@@ -89,6 +89,7 @@ for f in "${all_paths[@]}"; do
       mark Graphics/Graphics.slnx
       mark AssetLoading/AssetLoading.slnx
       mark Navigation/Navigation.slnx
+      mark Firebase.Crashlytics/Firebase.Crashlytics.slnx
       mark Firebase.Core/Firebase.Core.slnx
       ;;
     SignalRouter/Unity/*)
@@ -131,6 +132,9 @@ for f in "${all_paths[@]}"; do
       mark AssetLoading/AssetLoading.slnx
       mark Navigation/Navigation.slnx
       ;;
+    Firebase.Crashlytics/Unity/*)
+      mark Firebase.Crashlytics/Firebase.Crashlytics.slnx
+      ;;
     Firebase.Core/Unity/*)
       mark Firebase.Core/Firebase.Core.slnx
       mark Debug/Debug.slnx
@@ -151,6 +155,7 @@ for f in "${all_paths[@]}"; do
     Graphics/*) mark Graphics/Graphics.slnx ;;
     AssetLoading/*) mark AssetLoading/AssetLoading.slnx ;;
     Navigation/*) mark Navigation/Navigation.slnx ;;
+    Firebase.Crashlytics/*) mark Firebase.Crashlytics/Firebase.Crashlytics.slnx ;;
     Firebase.Core/*) mark Firebase.Core/Firebase.Core.slnx ;;
   esac
 done
@@ -188,6 +193,7 @@ lib_of() {
     Graphics/*) echo "Graphics/Graphics.slnx" ;;
     AssetLoading/*) echo "AssetLoading/AssetLoading.slnx" ;;
     Navigation/*) echo "Navigation/Navigation.slnx" ;;
+    Firebase.Crashlytics/*) echo "Firebase.Crashlytics/Firebase.Crashlytics.slnx" ;;
     Firebase.Core/*) echo "Firebase.Core/Firebase.Core.slnx" ;;
   esac
 }

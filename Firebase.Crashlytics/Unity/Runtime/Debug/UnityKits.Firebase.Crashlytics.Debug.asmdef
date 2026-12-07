@@ -1,0 +1,25 @@
+{
+    "name": "UnityKits.Firebase.Crashlytics.Debug",
+    "rootNamespace": "UnityKits.Firebase.Crashlytics.Debug",
+    "references": [
+        "UnityKits.Firebase.Crashlytics",
+        "UnityKits.Debug"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_FIREBASECRASHLYTICS_DEBUG"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.dreamingdog0529.debug",
+            "expression": "",
+            "define": "UNITYKITS_FIREBASECRASHLYTICS_DEBUG"
+        }
+    ],
+    "noEngineReferences": false
+}
