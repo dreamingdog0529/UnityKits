@@ -4,14 +4,11 @@
 
 ## 概要
 
-機能ごとの状態セクションと実行中の操作コントロールを登録し、例外を隔離した JSON スナップショットとして一括取得・操作するための基盤。コア (`UnityKits.Debug`) と HTTP サーバ (`UnityKits.Debug.Http`) は Unity API に依存しない Pure C# アセンブリであり、C# イベントと `Task` / `ValueTask` を標準とする。R3 と VContainer は `versionDefines` による任意アダプタとして分離している。
+機能ごとの状態セクションと実行中の操作コントロールを登録し、例外を隔離した JSON スナップショットとして一括取得・操作するための基盤。コア (`UnityKits.Debug`) に HTTP JSON API サーバ・Unity ホスト・UI Toolkit パネルを単一アセンブリとして統合し、C# イベントと `Task` / `ValueTask` を標準とする。サードパーティ依存の R3 と VContainer のみを `versionDefines` による任意アダプタとして分離している。
 
 ## 構成
 
-- `Unity/Runtime/` (`UnityKits.Debug`) — Pure C# コア（`noEngineReferences: true`）
-- `Unity/Runtime/Http/` (`UnityKits.Debug.Http`) — Pure C# HTTP JSON API サーバ（`Pump()` / `AutoDispatch` / `IAsyncDisposable`）
-- `Unity/Runtime/Http/Unity/` (`UnityKits.Debug.Http.Unity`) — Unity メインスレッド `Update` 連携ホスト (`UnityDebugHttpHost`)
-- `Unity/Runtime/UI/` (`UnityKits.Debug.UI`) — UI Toolkit インゲームパネル（R3 非依存）
+- `Unity/Runtime/` (`UnityKits.Debug`) — コア・HTTP サーバ（`DebugHttpServer` / `UnityDebugHttpHost`）・UI Toolkit パネル（`DebugPanelModel` / `DebugPanelView`）
 - `Unity/Runtime/R3/` (`UnityKits.Debug.R3`) — 任意アダプタ（`com.cysharp.r3` 導入時に `UNITYKITS_DEBUG_R3` で自動有効化）
 - `Unity/Runtime/VContainer/` (`UnityKits.Debug.VContainer`) — 任意アダプタ（`jp.hadashikick.vcontainer` 導入時に `UNITYKITS_DEBUG_VCONTAINER` で自動有効化）
 
@@ -25,8 +22,7 @@ UPM で入れる。バージョンは `0.5.0`（Unity `6000.6`）。
 
 NuGetForUnity での依存パッケージ:
 
-- `UnityKits.Debug`: `System.Text.Json` 8.0.5 以上
-- `UnityKits.Debug.UI` / `UnityKits.Debug.Http.Unity`: `Microsoft.Extensions.Logging.Abstractions` 8.0.0 以上
+- `UnityKits.Debug`: `System.Text.Json` 8.0.5 以上、`Microsoft.Extensions.Logging.Abstractions` 8.0.0 以上
 
 ## 使い方
 
@@ -72,14 +68,15 @@ using UnityEngine;
 using UnityKits.Debug.UI;
 
 var model = new DebugPanelModel(hub, logger);
-model.SetSectionFilter("player").SetControlFilter("speed");
+model.SetSectionFilter("player");
+model.SetControlFilter("speed");
 
 var root = new GameObject("DebugPanel", typeof(DebugPanelView));
 Object.DontDestroyOnLoad(root);
 
-root.GetComponent<DebugPanelView>()
-    .Initialize(model, options => options.WithSortingOrder(2001))
-    .Show();
+var view = root.GetComponent<DebugPanelView>();
+view.Initialize(model, new DebugPanelViewOptions { SortingOrder = 2001 });
+view.Show();
 ```
 
 ### HTTP リモート観測・操作（`UnityKits.Debug.Http` / `UnityKits.Debug.Http.Unity`）

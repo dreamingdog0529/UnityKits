@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.Navigation.TestFixtures",
   "references": [
     "UnityKits.Navigation",
-    "UnityKits.Navigation.Unity",
     "UnityKits.Navigation.VContainer",
     "VContainer"
   ],

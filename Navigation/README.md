@@ -5,16 +5,14 @@
 ## 設計方針
 
 - 概念は **Scene** と **Screen** の 2 つだけ（タブビューやシーンレイヤーは持たない）。
-- コア (`UnityKits.Navigation`) は外部依存ゼロの Pure C#（`Task` / `ValueTask` + `IAsyncDisposable` + 素の C# `event`）。`R3` / `VContainer` / `Addressables` / `Debug` はすべて `versionDefines` による任意アダプタ。`UniTask`・`MessagePipe` は不使用。
+- コア (`UnityKits.Navigation`) は Unity シーン読み込み・Addressables (`com.unity.addressables`) 連携を含む単一アセンブリ（`Task` / `ValueTask` + `IAsyncDisposable` + 素の C# `event`）。サードパーティ・他パッケージ依存の `R3` / `VContainer` / `Debug` のみを `versionDefines` による任意アダプタとして分離している。`UniTask`・`MessagePipe` は不使用。
 - 戻る入力 (`TryGoBackAsync`) は **Screen → SceneHandler → Scene Pop** の順に消費され、`UnityKits.Input` の `BackInputRouter` / `InputNavigationExtensions` とそのまま整合する。
 
 ## アセンブリ構成
 
 | アセンブリ | 配置 | 役割 | `defineConstraints` |
 |---|---|---|---|
-| `UnityKits.Navigation` | `Unity/Runtime/` | Pure C# コア（`SceneNavigator` / `ScreenNavigator` / `NavigationBackCoordinator` / Fluent API） | なし (`noEngineReferences: true`) |
-| `UnityKits.Navigation.Unity` | `Unity/Runtime/Unity/` | Unity 層（`BuiltinSceneSource` / `UnitySceneHandle` / `UnitySceneLoader` / `GameObjectScreenPresentation`） | なし |
-| `UnityKits.Navigation.Addressables` | `Unity/Runtime/Addressables/` | Addressables シーン読み込み（`AddressableSceneSource`） | `UNITYKITS_NAVIGATION_ADDRESSABLES` |
+| `UnityKits.Navigation` | `Unity/Runtime/` | コア（`SceneNavigator` / `ScreenNavigator` / `NavigationBackCoordinator` / Unity・Addressables シーン読み込み） | なし |
 | `UnityKits.Navigation.VContainer` | `Unity/Runtime/VContainer/` | VContainer 連携（`SceneLifetimeScope` / `ScreenLifetimeScope` / `VContainerSceneBackend` / `RegisterNavigation`） | `UNITYKITS_NAVIGATION_VCONTAINER` |
 | `UnityKits.Navigation.R3` | `Unity/Runtime/R3/` | R3 購読アダプタ（`ObserveIsTransitioning` / `ObserveTransitionProgress` / `ObserveStack` / `ObserveCurrent` / `ObserveTransitionCompleted`） | `UNITYKITS_NAVIGATION_R3` |
 | `UnityKits.Navigation.Debug` | `Unity/Runtime/Debug/` | `UnityKits.Debug` 連携（`ISceneNavigator.BindDebug` / `IScreenNavigator.BindDebug`） | `UNITYKITS_NAVIGATION_DEBUG` |

@@ -2,7 +2,7 @@
     "name": "UnityKits.Input.OnScreenControls.Tests.EditMode",
     "rootNamespace": "UnityKits.Input.OnScreenControls.Tests",
     "references": [
-        "UnityKits.Input.OnScreenControls",
+        "UnityKits.Input",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

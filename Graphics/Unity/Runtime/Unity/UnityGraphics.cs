@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace UnityKits.Graphics.Unity
+namespace UnityKits.Graphics
 {
     public static class UnityGraphics
     {

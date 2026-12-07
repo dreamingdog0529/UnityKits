@@ -100,7 +100,7 @@ namespace UnityKits.Graphics.Tests
         }
 
         [Test]
-        public void FluentChaining_UpdatesAllSettingsAndRaisesEventsOncePerChange()
+        public void SetMethods_UpdateAllSettingsAndRaiseEventsOncePerChange()
         {
             var resolutionEvents = new List<DisplayResolution>();
             var modeEvents = new List<DisplayFullScreenMode>();
@@ -120,14 +120,12 @@ namespace UnityKits.Graphics.Tests
             _service.TargetFrameRateChanged += fpsEvents.Add;
             _service.SettingsChanged += snapshotEvents.Add;
 
-            var returned = _service
-                .SetResolution(1920, 1080)
-                .SetFullScreen(true)
-                .SetQualityLevel(2)
-                .SetVSyncCount(0)
-                .SetTargetFrameRate(120);
+            _service.SetResolution(1920, 1080);
+            _service.SetFullScreen(true);
+            _service.SetQualityLevel(2);
+            _service.SetVSyncCount(0);
+            _service.SetTargetFrameRate(120);
 
-            Assert.That(returned, Is.SameAs(_service));
             Assert.That(resolutionEvents, Is.EqualTo(new[] { new DisplayResolution(1920, 1080) }));
             Assert.That(modeEvents, Is.EqualTo(new[] { DisplayFullScreenMode.FullScreenWindow }));
             Assert.That(fullScreenEvents, Is.EqualTo(new List<bool> { true }));
@@ -173,7 +171,9 @@ namespace UnityKits.Graphics.Tests
             _service.TargetFrameRateChanged += _ => fired++;
             _service.SettingsChanged += _ => fired++;
 
-            _service.SetQualityLevel(1).SetVSyncCount(1).SetTargetFrameRate(60);
+            _service.SetQualityLevel(1);
+            _service.SetVSyncCount(1);
+            _service.SetTargetFrameRate(60);
 
             Assert.That(fired, Is.EqualTo(0));
         }

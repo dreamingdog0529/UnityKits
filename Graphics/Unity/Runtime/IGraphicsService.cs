@@ -45,33 +45,33 @@ namespace UnityKits.Graphics
 
         event Action<GraphicsSettingsSnapshot>? SettingsChanged;
 
-        IGraphicsService SetResolution(int width, int height);
+        void SetResolution(int width, int height);
 
-        IGraphicsService SetResolution(DisplayResolution resolution);
+        void SetResolution(DisplayResolution resolution);
 
-        IGraphicsService SetResolution(int width, int height, DisplayFullScreenMode fullScreenMode);
+        void SetResolution(int width, int height, DisplayFullScreenMode fullScreenMode);
 
-        IGraphicsService SetFullScreenMode(DisplayFullScreenMode fullScreenMode);
+        void SetFullScreenMode(DisplayFullScreenMode fullScreenMode);
 
-        IGraphicsService SetFullScreen(bool isFullScreen);
+        void SetFullScreen(bool isFullScreen);
 
-        IGraphicsService SetQualityLevel(int qualityLevel, bool applyExpensiveChanges = true);
+        void SetQualityLevel(int qualityLevel, bool applyExpensiveChanges = true);
 
-        IGraphicsService SetQualityLevel(string qualityLevelName, bool applyExpensiveChanges = true);
+        void SetQualityLevel(string qualityLevelName, bool applyExpensiveChanges = true);
 
         bool TrySetQualityLevel(string qualityLevelName, bool applyExpensiveChanges = true);
 
-        IGraphicsService SetVSyncCount(int vSyncCount);
+        void SetVSyncCount(int vSyncCount);
 
-        IGraphicsService SetVSyncEnabled(bool enabled);
+        void SetVSyncEnabled(bool enabled);
 
-        IGraphicsService SetTargetFrameRate(int targetFrameRate);
+        void SetTargetFrameRate(int targetFrameRate);
 
         GraphicsSettingsSnapshot CaptureSnapshot();
 
-        IGraphicsService ApplySnapshot(GraphicsSettingsSnapshot snapshot, bool applyExpensiveChanges = true);
+        void ApplySnapshot(GraphicsSettingsSnapshot snapshot, bool applyExpensiveChanges = true);
 
-        IGraphicsService Refresh();
+        void Refresh();
 
         IDisposable BeginBatch();
     }

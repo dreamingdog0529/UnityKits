@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.Graphics.VContainer",
   "references": [
     "UnityKits.Graphics",
-    "UnityKits.Graphics.Unity",
     "VContainer"
   ],
   "includePlatforms": [],

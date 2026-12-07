@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.Navigation.VContainer",
   "references": [
     "UnityKits.Navigation",
-    "UnityKits.Navigation.Unity",
     "VContainer"
   ],
   "includePlatforms": [],

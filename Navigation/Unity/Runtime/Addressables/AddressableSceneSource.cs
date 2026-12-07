@@ -47,7 +47,7 @@ namespace UnityKits.Navigation.Addressables
 
         public override string Name { get; }
 
-        protected override async ValueTask<UnitySceneHandle> LoadUnityAsync(
+        protected internal override async ValueTask<UnitySceneHandle> LoadUnityAsync(
             LocalPhysicsMode localPhysicsMode,
             int? priority,
             IProgress<float>? progress,

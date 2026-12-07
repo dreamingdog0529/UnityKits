@@ -74,6 +74,16 @@ namespace UnityKits.Navigation
         private float _transitionProgress;
         private bool _disposed;
 
+#if UNITY_5_3_OR_NEWER
+        public SceneNavigator(ILogger<SceneNavigator>? logger = null)
+            : this(Unity.UnitySceneLoader.Shared, default, logger) { }
+
+        public SceneNavigator(SceneLoadOptions defaultOptions, ILogger<SceneNavigator>? logger = null)
+            : this(Unity.UnitySceneLoader.Shared, defaultOptions, logger) { }
+
+        public static SceneNavigatorBuilder Create() => new(Unity.UnitySceneLoader.Shared);
+#endif
+
         public SceneNavigator(ISceneBackend backend, ILogger<SceneNavigator>? logger = null)
             : this(backend, default, logger) { }
 

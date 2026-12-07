@@ -23,5 +23,5 @@
       "define": "UNITYKITS_NAVIGATION_R3"
     }
   ],
-  "noEngineReferences": true
+  "noEngineReferences": false
 }

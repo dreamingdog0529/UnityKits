@@ -69,26 +69,24 @@ namespace UnityKits.Debug.UI
 
         public string? ControlFilter => _controlFilter;
 
-        public DebugPanelModel SetSectionFilter(string? filter)
+        public void SetSectionFilter(string? filter)
         {
             var normalized = string.IsNullOrWhiteSpace(filter) ? null : filter;
             if (string.Equals(_sectionFilter, normalized, StringComparison.Ordinal))
-                return this;
+                return;
 
             _sectionFilter = normalized;
             SnapshotChanged?.Invoke(_snapshot);
-            return this;
         }
 
-        public DebugPanelModel SetControlFilter(string? filter)
+        public void SetControlFilter(string? filter)
         {
             var normalized = string.IsNullOrWhiteSpace(filter) ? null : filter;
             if (string.Equals(_controlFilter, normalized, StringComparison.Ordinal))
-                return this;
+                return;
 
             _controlFilter = normalized;
             SnapshotChanged?.Invoke(_snapshot);
-            return this;
         }
 
         public IReadOnlyList<DebugSectionSnapshot> GetFilteredSections()

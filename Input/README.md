@@ -6,19 +6,17 @@ Unity Input System のアセット管理、マップ切替、ポーリング読�
 
 `InputActionAsset` の所有と破棄、スコープスタックによるアクションマップ切替、ゼロアロケーションのポーリング読み取りハンドル、破棄安全な C# イベント購読、`ValueTask<RebindResult>` ベースのインタラクティブリバインド、優先度付き戻る入力ルータ（`BackInputRouter`）を提供する。バージョンは `0.4.0`（Unity `6000.6` 対応、v2 + Fluent 標準形）。
 
-コアの必須依存は `com.unity.inputsystem` と `Microsoft.Extensions.Logging.Abstractions` のみで、`UniTask`・`R3`・`VContainer`・`MessagePipe` への必須依存はない。R3・VContainer・Debug・Navigation・OnScreenControls はすべて `Unity/Runtime/<Adapter>/` 配下の任意アダプタ（`autoReferenced: true`、`versionDefines` 自動有効化）として分離している。
+コアの必須依存は `com.unity.inputsystem` と `Microsoft.Extensions.Logging.Abstractions` のみで、`UniTask`・`R3`・`VContainer`・`MessagePipe` への必須依存はない。オンスクリーンスティックはコア `UnityKits.Input`（R3 拡張は `UnityKits.Input.R3`）へ統合し、外部パッケージ依存のある R3・VContainer・Debug・Navigation のみを `Unity/Runtime/<Adapter>/` 配下の任意アダプタ（`autoReferenced: true`、`versionDefines` 自動有効化）として分離している。
 
 ## アセンブリ構成
 
 | アセンブリ | 配置 | 役割 | `defineConstraints` |
 |---|---|---|---|
-| `UnityKits.Input` | `Unity/Runtime/` | コア（`InputService`、`InputServiceBuilder`、`InputButton`、`InputValue<T>`、`InputBindings`、`RebindBuilder`、`BackInputRouter`） | なし |
-| `UnityKits.Input.R3` | `Unity/Runtime/R3/` | `ObserveStarted` / `ObservePerformed` / `ObserveCanceled` / `ObserveActiveMapsChanged` / `ObserveIsSuppressed` / `ObserveBindingsChanged` / `ObserveIsRebinding` | `UNITYKITS_INPUT_R3` |
+| `UnityKits.Input` | `Unity/Runtime/` | コア（`InputService`、`InputServiceBuilder`、`InputButton`、`InputValue<T>`、`InputBindings`、`RebindBuilder`、`BackInputRouter`、`OnScreenStickElement`） | なし |
+| `UnityKits.Input.R3` | `Unity/Runtime/R3/` | `ObserveStarted` / `ObservePerformed` / `ObserveCanceled` / `ObserveActiveMapsChanged` / `ObserveIsSuppressed` / `ObserveBindingsChanged` / `ObserveIsRebinding` / `ObserveValue` / `ObserveIsPressed` | `UNITYKITS_INPUT_R3` |
 | `UnityKits.Input.VContainer` | `Unity/Runtime/VContainer/` | `builder.RegisterInput(template)` / `RegisterInputAsset(asset)` の Fluent DI 登録 | `UNITYKITS_INPUT_VCONTAINER` |
 | `UnityKits.Input.Debug` | `Unity/Runtime/Debug/` | `input.BindDebug(hub)` によるアクティブマップ・抑止・リバインド・上書き数の観測と操作 | `UNITYKITS_INPUT_DEBUG` |
 | `UnityKits.Input.Navigation` | `Unity/Runtime/Navigation/` | `BindBackNavigation` / `RegisterScreenNavigator` / `RegisterSceneNavigator`（画面を先に閉じ、未消費時のみシーンを戻す） | `UNITYKITS_INPUT_NAVIGATION` |
-| `UnityKits.Input.OnScreenControls` | `Unity/Runtime/OnScreenControls/` | UI Toolkit オンスクリーンスティック（`OnScreenStickElement`、`OnScreenStickState`、`OnScreenStickSettings`）と仮想デバイス連携 | `UNITYKITS_INPUT_ONSCREENCONTROLS` |
-| `UnityKits.Input.OnScreenControls.R3` | `Unity/Runtime/OnScreenControls/R3/` | `ObserveValue` / `ObserveIsPressed` | `UNITYKITS_INPUT_ONSCREENCONTROLS`, `UNITYKITS_INPUT_ONSCREENCONTROLS_R3` |
 
 ## 使い方
 

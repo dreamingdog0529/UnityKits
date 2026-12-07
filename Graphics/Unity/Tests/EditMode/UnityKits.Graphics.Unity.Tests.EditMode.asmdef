@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.Graphics.Unity.Tests.EditMode",
   "references": [
     "UnityKits.Graphics",
-    "UnityKits.Graphics.Unity",
     "UnityKits.Graphics.R3",
     "UnityKits.Graphics.VContainer",
     "UnityKits.Graphics.Debug",

@@ -55,6 +55,14 @@ namespace UnityKits.Graphics
             _targetFrameRate = NormalizeTargetFrameRate(displaySource.CurrentTargetFrameRate);
         }
 
+#if UNITY_5_3_OR_NEWER
+        public GraphicsService(DisplayFullScreenMode preferredFullScreenMode = DisplayFullScreenMode.FullScreenWindow)
+            : this(new UnityGraphicsApplier(), new UnityGraphicsDisplaySource(), preferredFullScreenMode) { }
+
+        public static GraphicsServiceBuilder Create() =>
+            new GraphicsServiceBuilder(new UnityGraphicsApplier(), new UnityGraphicsDisplaySource());
+#endif
+
         public static GraphicsServiceBuilder Create(IGraphicsApplier applier, IGraphicsDisplaySource displaySource) =>
             new GraphicsServiceBuilder(applier, displaySource);
 
@@ -101,10 +109,9 @@ namespace UnityKits.Graphics
 
         public event Action<GraphicsSettingsSnapshot>? SettingsChanged;
 
-        public IGraphicsService SetResolution(int width, int height) =>
-            SetResolution(new DisplayResolution(width, height));
+        public void SetResolution(int width, int height) => SetResolution(new DisplayResolution(width, height));
 
-        public IGraphicsService SetResolution(DisplayResolution resolution)
+        public void SetResolution(DisplayResolution resolution)
         {
             ValidateResolution(resolution, nameof(resolution));
 
@@ -112,7 +119,7 @@ namespace UnityKits.Graphics
             {
                 _resolution = resolution;
                 _dirtyResolution = true;
-                return this;
+                return;
             }
 
             var previousResolution = _resolution;
@@ -124,11 +131,9 @@ namespace UnityKits.Graphics
                 ResolutionChanged?.Invoke(_resolution);
                 SettingsChanged?.Invoke(CaptureSnapshot());
             }
-
-            return this;
         }
 
-        public IGraphicsService SetResolution(int width, int height, DisplayFullScreenMode fullScreenMode)
+        public void SetResolution(int width, int height, DisplayFullScreenMode fullScreenMode)
         {
             var resolution = new DisplayResolution(width, height);
             ValidateFullScreenMode(fullScreenMode, nameof(fullScreenMode));
@@ -138,7 +143,7 @@ namespace UnityKits.Graphics
                 _resolution = resolution;
                 _fullScreenMode = fullScreenMode;
                 _dirtyResolution = true;
-                return this;
+                return;
             }
 
             var previousResolution = _resolution;
@@ -172,11 +177,9 @@ namespace UnityKits.Graphics
             {
                 SettingsChanged?.Invoke(CaptureSnapshot());
             }
-
-            return this;
         }
 
-        public IGraphicsService SetFullScreenMode(DisplayFullScreenMode fullScreenMode)
+        public void SetFullScreenMode(DisplayFullScreenMode fullScreenMode)
         {
             ValidateFullScreenMode(fullScreenMode, nameof(fullScreenMode));
 
@@ -184,7 +187,7 @@ namespace UnityKits.Graphics
             {
                 _fullScreenMode = fullScreenMode;
                 _dirtyResolution = true;
-                return this;
+                return;
             }
 
             var previousMode = _fullScreenMode;
@@ -210,14 +213,12 @@ namespace UnityKits.Graphics
             {
                 SettingsChanged?.Invoke(CaptureSnapshot());
             }
-
-            return this;
         }
 
-        public IGraphicsService SetFullScreen(bool isFullScreen) =>
+        public void SetFullScreen(bool isFullScreen) =>
             SetFullScreenMode(isFullScreen ? _preferredFullScreenMode : DisplayFullScreenMode.Windowed);
 
-        public IGraphicsService SetQualityLevel(int qualityLevel, bool applyExpensiveChanges = true)
+        public void SetQualityLevel(int qualityLevel, bool applyExpensiveChanges = true)
         {
             var clamped = ClampQualityLevel(qualityLevel, _qualityLevelNames.Count);
 
@@ -226,7 +227,7 @@ namespace UnityKits.Graphics
                 _qualityLevel = clamped;
                 _dirtyQuality = true;
                 _dirtyQualityExpensive |= applyExpensiveChanges;
-                return this;
+                return;
             }
 
             var previous = _qualityLevel;
@@ -238,11 +239,9 @@ namespace UnityKits.Graphics
                 QualityLevelChanged?.Invoke(_qualityLevel);
                 SettingsChanged?.Invoke(CaptureSnapshot());
             }
-
-            return this;
         }
 
-        public IGraphicsService SetQualityLevel(string qualityLevelName, bool applyExpensiveChanges = true)
+        public void SetQualityLevel(string qualityLevelName, bool applyExpensiveChanges = true)
         {
             if (qualityLevelName is null)
             {
@@ -256,8 +255,6 @@ namespace UnityKits.Graphics
                     nameof(qualityLevelName)
                 );
             }
-
-            return this;
         }
 
         public bool TrySetQualityLevel(string qualityLevelName, bool applyExpensiveChanges = true)
@@ -279,7 +276,7 @@ namespace UnityKits.Graphics
             return false;
         }
 
-        public IGraphicsService SetVSyncCount(int vSyncCount)
+        public void SetVSyncCount(int vSyncCount)
         {
             var clamped = ClampVSyncCount(vSyncCount);
 
@@ -287,7 +284,7 @@ namespace UnityKits.Graphics
             {
                 _vSyncCount = clamped;
                 _dirtyVSync = true;
-                return this;
+                return;
             }
 
             var previousCount = _vSyncCount;
@@ -313,13 +310,11 @@ namespace UnityKits.Graphics
             {
                 SettingsChanged?.Invoke(CaptureSnapshot());
             }
-
-            return this;
         }
 
-        public IGraphicsService SetVSyncEnabled(bool enabled) => SetVSyncCount(enabled ? 1 : 0);
+        public void SetVSyncEnabled(bool enabled) => SetVSyncCount(enabled ? 1 : 0);
 
-        public IGraphicsService SetTargetFrameRate(int targetFrameRate)
+        public void SetTargetFrameRate(int targetFrameRate)
         {
             var normalized = NormalizeTargetFrameRate(targetFrameRate);
 
@@ -327,7 +322,7 @@ namespace UnityKits.Graphics
             {
                 _targetFrameRate = normalized;
                 _dirtyTargetFrameRate = true;
-                return this;
+                return;
             }
 
             var previous = _targetFrameRate;
@@ -339,14 +334,12 @@ namespace UnityKits.Graphics
                 TargetFrameRateChanged?.Invoke(_targetFrameRate);
                 SettingsChanged?.Invoke(CaptureSnapshot());
             }
-
-            return this;
         }
 
         public GraphicsSettingsSnapshot CaptureSnapshot() =>
             new GraphicsSettingsSnapshot(_resolution, _fullScreenMode, _qualityLevel, _vSyncCount, _targetFrameRate);
 
-        public IGraphicsService ApplySnapshot(GraphicsSettingsSnapshot snapshot, bool applyExpensiveChanges = true)
+        public void ApplySnapshot(GraphicsSettingsSnapshot snapshot, bool applyExpensiveChanges = true)
         {
             ValidateResolution(snapshot.Resolution, nameof(snapshot));
             ValidateFullScreenMode(snapshot.FullScreenMode, nameof(snapshot));
@@ -359,11 +352,9 @@ namespace UnityKits.Graphics
                 SetVSyncCount(snapshot.VSyncCount);
                 SetTargetFrameRate(snapshot.TargetFrameRate);
             }
-
-            return this;
         }
 
-        public IGraphicsService Refresh()
+        public void Refresh()
         {
             var previous = CaptureSnapshot();
 
@@ -386,8 +377,6 @@ namespace UnityKits.Graphics
             {
                 RaiseDiffEvents(previous);
             }
-
-            return this;
         }
 
         public IDisposable BeginBatch()
