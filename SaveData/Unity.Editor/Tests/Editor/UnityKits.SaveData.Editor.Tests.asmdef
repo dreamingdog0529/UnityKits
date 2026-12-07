@@ -1,30 +1,30 @@
 {
-    "name": "UnityKits.SaveData.Editor.Tests",
-    "rootNamespace": "UnityKits.SaveData.Editor.Tests",
-    "references": [
-        "UnityKits.SaveData.Unity",
-        "UnityKits.SaveData.Editor",
-        "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
-    ],
-    "includePlatforms": [
-        "Editor"
-    ],
-    "excludePlatforms": [],
-    "allowUnsafeCode": false,
-    "overrideReferences": true,
-    "precompiledReferences": [
-        "UnityKits.SaveData.dll",
-        "MemoryPack.Core.dll",
-        "System.Collections.Immutable.dll",
-        "Newtonsoft.Json.dll",
-        "nunit.framework.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll"
-    ],
-    "autoReferenced": false,
-    "defineConstraints": [
-        "UNITY_INCLUDE_TESTS"
-    ],
-    "versionDefines": [],
-    "noEngineReferences": false
+  "name": "UnityKits.SaveData.Editor.Tests",
+  "rootNamespace": "UnityKits.SaveData.Editor.Tests",
+  "references": [
+    "UnityKits.SaveData",
+    "UnityKits.SaveData.Unity",
+    "UnityKits.SaveData.Editor",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "MemoryPack.Core.dll",
+    "System.Collections.Immutable.dll",
+    "Newtonsoft.Json.dll",
+    "nunit.framework.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
 }

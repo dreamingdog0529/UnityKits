@@ -1,0 +1,28 @@
+{
+  "name": "UnityKits.SaveData.VContainer",
+  "rootNamespace": "UnityKits.SaveData.VContainer",
+  "references": [
+    "UnityKits.SaveData",
+    "UnityKits.SaveData.Unity",
+    "VContainer"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_SAVEDATA_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_SAVEDATA_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

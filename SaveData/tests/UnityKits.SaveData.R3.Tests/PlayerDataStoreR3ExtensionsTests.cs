@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using R3;
@@ -14,13 +13,15 @@ public class PlayerDataStoreR3ExtensionsTests
 {
     private static readonly int[] _expected = new[] { 1, 2 };
     private static readonly bool[] _expectedDirtyCycle = new[] { true, false };
+    private static readonly bool[] _expectedDirtyWithReplay = new[] { false, true, false };
+    private static readonly int[] _expectedCounts = new[] { 0, 1, 2, 1, 0 };
 
     [Test]
-    public void AsObservable_DefaultReplay_EmitsCurrentThenUpdates()
+    public void ObserveValue_DefaultReplay_EmitsCurrentThenUpdates()
     {
         var store = new DocStore<SampleData>(() => new SampleData("x", 0));
         var received = new List<SampleData>();
-        using var subscription = store.AsObservable().Subscribe(value => received.Add(value));
+        using var subscription = store.ObserveValue().Subscribe(value => received.Add(value));
 
         store.Update(_ => new SampleData("x", 42));
 
@@ -28,11 +29,11 @@ public class PlayerDataStoreR3ExtensionsTests
     }
 
     [Test]
-    public void AsObservable_ReplayFalse_EmitsOnlyUpdates()
+    public void ObserveValue_ReplayFalse_EmitsOnlyUpdates()
     {
         var store = new DocStore<SampleData>(() => new SampleData("x", 0));
         SampleData? received = null;
-        using var subscription = store.AsObservable(replayCurrent: false).Subscribe(value => received = value);
+        using var subscription = store.ObserveValue(replayCurrent: false).Subscribe(value => received = value);
 
         store.Update(_ => new SampleData("x", 42));
 
@@ -40,11 +41,11 @@ public class PlayerDataStoreR3ExtensionsTests
     }
 
     [Test]
-    public void AsChangeObservable_DefaultNoReplay_EmitsOnlyChangesAndDetachesOnDispose()
+    public void ObserveChanged_DefaultNoReplay_EmitsOnlyChangesAndDetachesOnDispose()
     {
         var store = new DocStore<SampleData>(() => new SampleData("x", 0));
         var received = new List<DocChange<SampleData>>();
-        var subscription = store.AsChangeObservable().Subscribe(received.Add);
+        var subscription = store.ObserveChanged().Subscribe(received.Add);
 
         Assert.That(received, Is.Empty);
 
@@ -59,11 +60,11 @@ public class PlayerDataStoreR3ExtensionsTests
     }
 
     [Test]
-    public void AsChangeObservable_ReplayTrue_EmitsCurrentThenChanges()
+    public void ObserveChanged_ReplayTrue_EmitsCurrentThenChanges()
     {
         var store = new DocStore<SampleData>(() => new SampleData("x", 0));
         var received = new List<DocChange<SampleData>>();
-        using var subscription = store.AsChangeObservable(replayCurrent: true).Subscribe(received.Add);
+        using var subscription = store.ObserveChanged(replayCurrent: true).Subscribe(received.Add);
 
         store.Update(_ => new SampleData("x", 5));
 
@@ -75,11 +76,11 @@ public class PlayerDataStoreR3ExtensionsTests
     }
 
     [Test]
-    public void AsObservable_Collection_UpsertAndRemove_EmitsChanges()
+    public void ObserveChanged_Bag_UpsertAndRemove_EmitsChanges()
     {
         var collection = new BagStore<string, SampleData>(d => d.Id);
         var received = new List<BagChange<string, SampleData>>();
-        using var subscription = collection.AsObservable().Subscribe(change => received.Add(change));
+        using var subscription = collection.ObserveChanged().Subscribe(change => received.Add(change));
 
         collection.Upsert(new SampleData("a", 1));
         collection.Remove("a");
@@ -90,10 +91,25 @@ public class PlayerDataStoreR3ExtensionsTests
     }
 
     [Test]
-    public void AsObservable_SubscriptionDisposed_StopsReceivingAndDetachesFromChanged()
+    public void ObserveCount_Bag_TracksCountWithReplay()
+    {
+        var collection = new BagStore<string, SampleData>(d => d.Id);
+        var counts = new List<int>();
+        using var subscription = collection.ObserveCount().Subscribe(counts.Add);
+
+        collection.Upsert(new SampleData("a", 1));
+        collection.Upsert(new SampleData("b", 2));
+        collection.Remove("a");
+        collection.Clear();
+
+        Assert.That(counts, Is.EqualTo(_expectedCounts));
+    }
+
+    [Test]
+    public void ObserveValue_SubscriptionDisposed_StopsReceivingAndDetachesFromChanged()
     {
         var store = new DocStore<SampleData>(() => new SampleData("x", 0));
-        var observable = store.AsObservable(replayCurrent: false);
+        var observable = store.ObserveValue(replayCurrent: false);
 
         var firstReceivedCount = 0;
         var subscription = observable.Subscribe(_ => firstReceivedCount++);
@@ -112,13 +128,13 @@ public class PlayerDataStoreR3ExtensionsTests
     }
 
     [Test]
-    public void AsObservable_Collection_Clear_EmitsCleared()
+    public void ObserveChanged_Bag_Clear_EmitsCleared()
     {
         var collection = new BagStore<string, SampleData>(d => d.Id);
         collection.Upsert(new SampleData("a", 1));
 
         var received = new List<PlayerDataChangeKind>();
-        using var subscription = collection.AsObservable().Subscribe(change => received.Add(change.Kind));
+        using var subscription = collection.ObserveChanged().Subscribe(change => received.Add(change.Kind));
 
         collection.Clear();
 
@@ -126,11 +142,11 @@ public class PlayerDataStoreR3ExtensionsTests
     }
 
     [Test]
-    public void AsObservable_Collection_SubscriptionDisposed_StopsReceiving()
+    public void ObserveChanged_Bag_SubscriptionDisposed_StopsReceiving()
     {
         var collection = new BagStore<string, SampleData>(d => d.Id);
         var receivedCount = 0;
-        var subscription = collection.AsObservable().Subscribe(_ => receivedCount++);
+        var subscription = collection.ObserveChanged().Subscribe(_ => receivedCount++);
 
         collection.Upsert(new SampleData("a", 1));
         subscription.Dispose();
@@ -141,14 +157,14 @@ public class PlayerDataStoreR3ExtensionsTests
     }
 
     [Test]
-    public void AsObservable_MultipleSubscribers_AllReceiveUpdates()
+    public void ObserveValue_MultipleSubscribers_AllReceiveUpdates()
     {
         var store = new DocStore<SampleData>(() => new SampleData("x", 0));
         var a = new List<int>();
         var b = new List<int>();
 
-        using var subA = store.AsObservable(replayCurrent: false).Subscribe(v => a.Add(v.Value));
-        using var subB = store.AsObservable(replayCurrent: false).Subscribe(v => b.Add(v.Value));
+        using var subA = store.ObserveValue(replayCurrent: false).Subscribe(v => a.Add(v.Value));
+        using var subB = store.ObserveValue(replayCurrent: false).Subscribe(v => b.Add(v.Value));
 
         store.Update(_ => new SampleData("x", 1));
         store.Update(_ => new SampleData("x", 2));
@@ -158,30 +174,35 @@ public class PlayerDataStoreR3ExtensionsTests
     }
 
     [Test]
-    public async Task SessionObservables_NoReplay_EmitOnEventsAndDetachOnDispose()
+    public async Task SessionObservables_EmitOnEventsAndDetachOnDispose()
     {
         var session = new InMemorySession();
         var loadedCount = 0;
         var committedCount = 0;
-        var dirtyFlags = new List<bool>();
+        var dirtyFlagsNoReplay = new List<bool>();
+        var dirtyFlagsWithReplay = new List<bool>();
 
-        var loadedSub = session.LoadedAsObservable().Subscribe(_ => loadedCount++);
-        var committedSub = session.CommittedAsObservable().Subscribe(_ => committedCount++);
-        var dirtySub = session.DirtyChangedAsObservable().Subscribe(dirtyFlags.Add);
+        var loadedSub = session.ObserveLoaded().Subscribe(_ => loadedCount++);
+        var committedSub = session.ObserveCommitted().Subscribe(_ => committedCount++);
+        var dirtySub = session.ObserveIsDirty(replayCurrent: false).Subscribe(dirtyFlagsNoReplay.Add);
 
         Assert.That(loadedCount, Is.EqualTo(0));
         Assert.That(committedCount, Is.EqualTo(0));
-        Assert.That(dirtyFlags, Is.Empty);
+        Assert.That(dirtyFlagsNoReplay, Is.Empty);
 
         await session.LoadAsync();
         Assert.That(loadedCount, Is.EqualTo(1));
-        dirtyFlags.Clear();
+        dirtyFlagsNoReplay.Clear();
 
-        session.Data.Update(_ => new SampleData("x", 1));
-        await session.CommitAsync();
+        using (session.ObserveIsDirty(replayCurrent: true).Subscribe(dirtyFlagsWithReplay.Add))
+        {
+            session.Data.Update(_ => new SampleData("x", 1));
+            await session.CommitAsync();
+        }
 
         Assert.That(committedCount, Is.EqualTo(1));
-        Assert.That(dirtyFlags, Is.EqualTo(_expectedDirtyCycle));
+        Assert.That(dirtyFlagsNoReplay, Is.EqualTo(_expectedDirtyCycle));
+        Assert.That(dirtyFlagsWithReplay, Is.EqualTo(_expectedDirtyWithReplay));
 
         loadedSub.Dispose();
         loadedSub.Dispose();
@@ -196,7 +217,7 @@ public class PlayerDataStoreR3ExtensionsTests
 
         Assert.That(loadedCount, Is.EqualTo(1));
         Assert.That(committedCount, Is.EqualTo(1));
-        Assert.That(dirtyFlags, Is.EqualTo(_expectedDirtyCycle));
+        Assert.That(dirtyFlagsNoReplay, Is.EqualTo(_expectedDirtyCycle));
     }
 
     [Test]
@@ -206,35 +227,23 @@ public class PlayerDataStoreR3ExtensionsTests
         IBag<string, SampleData> nullBag = null!;
         ISaveSession nullSession = null!;
 
-        Assert.Throws<ArgumentNullException>(() => nullDoc.AsObservable());
-        Assert.Throws<ArgumentNullException>(() => nullDoc.AsChangeObservable());
-        Assert.Throws<ArgumentNullException>(() => nullBag.AsObservable());
-        Assert.Throws<ArgumentNullException>(() => nullSession.DirtyChangedAsObservable());
-        Assert.Throws<ArgumentNullException>(() => nullSession.LoadedAsObservable());
-        Assert.Throws<ArgumentNullException>(() => nullSession.CommittedAsObservable());
+        Assert.Throws<ArgumentNullException>(() => nullDoc.ObserveValue());
+        Assert.Throws<ArgumentNullException>(() => nullDoc.ObserveChanged());
+        Assert.Throws<ArgumentNullException>(() => nullBag.ObserveChanged());
+        Assert.Throws<ArgumentNullException>(() => nullBag.ObserveCount());
+        Assert.Throws<ArgumentNullException>(() => nullSession.ObserveIsDirty());
+        Assert.Throws<ArgumentNullException>(() => nullSession.ObserveLoaded());
+        Assert.Throws<ArgumentNullException>(() => nullSession.ObserveCommitted());
     }
 
     private sealed class InMemorySession : SaveSession
     {
         public InMemorySession()
-            : base(new MemorySaveBackend())
+            : base(SaveBackend.InMemory())
         {
             Data = AddDocument("data", () => new SampleData("x", 0));
         }
 
         public IDoc<SampleData> Data { get; }
-    }
-
-    private sealed class MemorySaveBackend : ISaveBackend
-    {
-        private SaveBundle? _bundle;
-
-        public ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default) => new(_bundle);
-
-        public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
-        {
-            _bundle = bundle;
-            return default;
-        }
     }
 }

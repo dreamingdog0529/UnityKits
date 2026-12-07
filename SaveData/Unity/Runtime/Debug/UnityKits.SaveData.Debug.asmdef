@@ -1,0 +1,27 @@
+{
+  "name": "UnityKits.SaveData.Debug",
+  "rootNamespace": "UnityKits.SaveData.Debug",
+  "references": [
+    "UnityKits.SaveData",
+    "UnityKits.Debug"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_SAVEDATA_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_SAVEDATA_DEBUG"
+    }
+  ],
+  "noEngineReferences": true
+}

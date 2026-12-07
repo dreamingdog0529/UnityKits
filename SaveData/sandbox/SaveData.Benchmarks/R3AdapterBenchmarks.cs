@@ -21,18 +21,18 @@ public class R3AdapterBenchmarks
     [Benchmark(Baseline = true)]
     public void DocumentSubscribeUnsubscribe()
     {
-        using var subscription = _store.AsObservable(replayCurrent: false).Subscribe(_ => { });
+        using var subscription = _store.ObserveValue(replayCurrent: false).Subscribe(_ => { });
     }
 
     [Benchmark]
     public void DocumentChangeSubscribeUnsubscribe()
     {
-        using var subscription = _store.AsChangeObservable(replayCurrent: false).Subscribe(_ => { });
+        using var subscription = _store.ObserveChanged(replayCurrent: false).Subscribe(_ => { });
     }
 
     [Benchmark]
     public void CollectionSubscribeUnsubscribe()
     {
-        using var subscription = _collection.AsObservable().Subscribe(_ => { });
+        using var subscription = _collection.ObserveChanged().Subscribe(_ => { });
     }
 }

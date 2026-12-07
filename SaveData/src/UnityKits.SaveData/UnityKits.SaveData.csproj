@@ -3,28 +3,34 @@
     <AssemblyName>UnityKits.SaveData</AssemblyName>
     <RootNamespace>UnityKits.SaveData</RootNamespace>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <LangVersion>latest</LangVersion>
+    <LangVersion>11.0</LangVersion>
     <Nullable>enable</Nullable>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.SaveData</PackageId>
-    <Version>0.9.0</Version>
+    <Version>0.10.0</Version>
     <Description>セッションを中心にしたスレッドセーフなプレイヤーのセーブデータです。MemoryPack で永続化します。</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Lets UnityKits.SaveData.Benchmarks measure BuildManifest/ParseManifest directly, isolated from
-         the full WriteAsync/ReadAsync file-I/O round trip. -->
-    <InternalsVisibleTo Include="UnityKits.SaveData.Benchmarks" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="PolySharp" Version="1.16.0">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
+    <Compile Include="..\..\Unity\Runtime\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="..\..\Unity\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
+    <Compile Include="..\..\Unity\Runtime\Documents\*.cs" Link="Documents\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Migrations\*.cs" Link="Migrations\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Persistence\*.cs" Link="Persistence\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Schema\*.cs" Link="Schema\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Sessions\*.cs" Link="Sessions\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Validation\*.cs" Link="Validation\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="MemoryPack" Version="1.21.4" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.0" />
     <PackageReference Include="System.Collections.Immutable" Version="10.0.9" />
@@ -35,8 +41,6 @@
     <ProjectReference Include="..\UnityKits.SaveData.SourceGenerator\UnityKits.SaveData.SourceGenerator.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
   </ItemGroup>
 
-  <!-- Ship the generator DLL under analyzers/dotnet/cs so consumers get it just by
-       referencing this package. -->
   <PropertyGroup>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_PackSaveDataAnalyzer</TargetsForTfmSpecificContentInPackage>
     <SaveDataGeneratorDll>$(MSBuildThisFileDirectory)..\UnityKits.SaveData.SourceGenerator\bin\$(Configuration)\netstandard2.0\UnityKits.SaveData.SourceGenerator.dll</SaveDataGeneratorDll>

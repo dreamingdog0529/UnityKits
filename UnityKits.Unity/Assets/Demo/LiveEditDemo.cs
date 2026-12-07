@@ -77,10 +77,12 @@ namespace UnityKits.SaveData.Unity.Demo
 
         async void Start()
         {
-            _session = await DemoSession.OpenAsync(new UnitySaveBackend(NullLogger<DirectorySaveBackend>.Instance, "PlayerDataDemo"));
+            _session = await DemoSession.OpenAsync(
+                UnitySaveBackend.Create("PlayerDataDemo", NullLogger<DirectorySaveBackend>.Instance)
+            );
 
-            _profileSubscription = _session.DemoProfile.AsChangeObservable().Subscribe(OnProfileChanged);
-            _itemsSubscription = _session.Items.AsObservable().Subscribe(OnItemsChanged);
+            _profileSubscription = _session.DemoProfile.ObserveChanged().Subscribe(OnProfileChanged);
+            _itemsSubscription = _session.Items.ObserveChanged().Subscribe(OnItemsChanged);
 
             _viewerToken = LiveSessionRegistry.Register("Demo", _session);
             UnityEngine.Debug.Log("[LiveEditDemo] session opened and registered");
@@ -88,7 +90,9 @@ namespace UnityKits.SaveData.Unity.Demo
 
         void OnProfileChanged(DocChange<DemoProfile> change)
         {
-            UnityEngine.Debug.Log($"[LiveEditDemo] Profile Changed Level={change.Current.Level} Name={change.Current.Name}");
+            UnityEngine.Debug.Log(
+                $"[LiveEditDemo] Profile Changed Level={change.Current.Level} Name={change.Current.Name}"
+            );
         }
 
         void OnItemsChanged(BagChange<string, DemoItem> change)
