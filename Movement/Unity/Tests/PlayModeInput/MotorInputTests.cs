@@ -1,17 +1,57 @@
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Physics;
+using Unity.Physics.Systems;
+using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
+using UnityKits.Movement.Core;
+using DotsBoxCollider = Unity.Physics.BoxCollider;
+using DotsCollider = Unity.Physics.Collider;
+using DotsMaterial = Unity.Physics.Material;
 
 namespace UnityKits.Movement.Input.Tests
 {
     public sealed class MotorInputTests : InputTestFixture
     {
+        private static readonly List<BlobAssetReference<DotsCollider>> s_PendingDisposeBlobs =
+            new List<BlobAssetReference<DotsCollider>>();
+        private static bool s_QuittingHookRegistered;
+
         private readonly List<GameObject> _created = new List<GameObject>();
+        private readonly List<Entity> _entities = new List<Entity>();
+        private readonly List<BlobAssetReference<DotsCollider>> _blobs = new List<BlobAssetReference<DotsCollider>>();
         private Keyboard _keyboard;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void RegisterCleanup()
+        {
+            DisposeAllPendingBlobs();
+            if (!s_QuittingHookRegistered)
+            {
+                s_QuittingHookRegistered = true;
+                Application.quitting += DisposeAllPendingBlobs;
+            }
+        }
+
+        private static void DisposeAllPendingBlobs()
+        {
+            for (var i = 0; i < s_PendingDisposeBlobs.Count; i++)
+            {
+                if (s_PendingDisposeBlobs[i].IsCreated)
+                {
+                    s_PendingDisposeBlobs[i].Dispose();
+                }
+            }
+
+            s_PendingDisposeBlobs.Clear();
+        }
+
         private CharacterMotor _motor;
         private InputActionAsset _asset;
         private KeyboardState _keyboardState;
@@ -41,10 +81,38 @@ namespace UnityKits.Movement.Input.Tests
         {
             foreach (var obj in _created)
             {
-                Object.Destroy(obj);
+                if (obj != null)
+                {
+                    Object.DestroyImmediate(obj);
+                }
             }
 
             _created.Clear();
+
+            var world = World.DefaultGameObjectInjectionWorld;
+            if (world != null && world.IsCreated)
+            {
+                var em = world.EntityManager;
+                em.CompleteAllTrackedJobs();
+                for (var i = 0; i < _entities.Count; i++)
+                {
+                    if (_entities[i] != Entity.Null && em.Exists(_entities[i]))
+                    {
+                        em.DestroyEntity(_entities[i]);
+                    }
+                }
+            }
+
+            _entities.Clear();
+            for (var i = 0; i < _blobs.Count; i++)
+            {
+                if (_blobs[i].IsCreated)
+                {
+                    s_PendingDisposeBlobs.Add(_blobs[i]);
+                }
+            }
+
+            _blobs.Clear();
             if (_asset != null)
             {
                 Object.Destroy(_asset);
@@ -56,16 +124,45 @@ namespace UnityKits.Movement.Input.Tests
 
         private IEnumerator SetUpScene()
         {
-            var floor = new GameObject("Floor");
-            _created.Add(floor);
-            floor.transform.position = new Vector3(0f, -0.5f, 0f);
-            var floorCollider = floor.AddComponent<BoxCollider>();
-            floorCollider.size = new Vector3(40f, 1f, 40f);
+            var world = World.DefaultGameObjectInjectionWorld;
+            MovementFixedStepSync.SyncToUnityFixedDeltaTime(world, UnityEngine.Time.fixedDeltaTime);
+            var em = world.EntityManager;
+            var floorBlob = DotsBoxCollider.Create(
+                new BoxGeometry
+                {
+                    Center = float3.zero,
+                    Orientation = quaternion.identity,
+                    Size = new float3(40f, 1f, 40f),
+                    BevelRadius = 0f,
+                },
+                new CollisionFilter
+                {
+                    BelongsTo = 1u,
+                    CollidesWith = ~0u,
+                    GroupIndex = 0,
+                },
+                DotsMaterial.Default
+            );
+            _blobs.Add(floorBlob);
+            var floorPos = new float3(0f, -0.5f, 0f);
+            var floorEntity = em.CreateEntity();
+            em.AddComponentData(floorEntity, LocalTransform.FromPositionRotation(floorPos, quaternion.identity));
+            em.AddComponentData(
+                floorEntity,
+                new LocalToWorld { Value = float4x4.TRS(floorPos, quaternion.identity, new float3(1f)) }
+            );
+            em.AddComponentData(floorEntity, new PhysicsCollider { Value = floorBlob });
+            em.AddSharedComponent(floorEntity, new PhysicsWorldIndex());
+            _entities.Add(floorEntity);
 
             _asset = ScriptableObject.CreateInstance<InputActionAsset>();
             var map = _asset.AddActionMap("gameplay");
             var move = map.AddAction("move", InputActionType.Value);
-            move.AddCompositeBinding("2DVector").With("Up", "<Keyboard>/w").With("Down", "<Keyboard>/s").With("Left", "<Keyboard>/a").With("Right", "<Keyboard>/d");
+            move.AddCompositeBinding("2DVector")
+                .With("Up", "<Keyboard>/w")
+                .With("Down", "<Keyboard>/s")
+                .With("Left", "<Keyboard>/a")
+                .With("Right", "<Keyboard>/d");
             var jump = map.AddAction("jump", InputActionType.Button, "<Keyboard>/space");
             var crouch = map.AddAction("crouch", InputActionType.Button, "<Keyboard>/c");
             _crouchAction = crouch;
@@ -87,6 +184,7 @@ namespace UnityKits.Movement.Input.Tests
             for (var i = 0; i < 3; i++)
             {
                 yield return new WaitForFixedUpdate();
+                yield return null;
             }
 
             Assert.That(_motor.IsGrounded, Is.True);
@@ -155,8 +253,8 @@ namespace UnityKits.Movement.Input.Tests
             yield return SetUpScene();
 
             _motor.Settings.Crouch.Enabled = false;
-            var capsule = _motor.GetComponent<CapsuleCollider>();
-            Assert.That(capsule.height, Is.EqualTo(2f).Within(0.01f));
+            Assert.That(_motor.IsCrouching, Is.False);
+            Assert.That(_motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
 
             _input.ApplyCrouchPressed();
             _input.ApplyCrouchReleased();
@@ -173,7 +271,6 @@ namespace UnityKits.Movement.Input.Tests
             }
 
             Assert.That(_motor.IsCrouching, Is.False);
-            Assert.That(capsule.height, Is.EqualTo(2f).Within(0.01f));
             Assert.That(_motor.transform.position.y, Is.EqualTo(1f).Within(0.05f));
             Assert.That(_motor.IsGrounded, Is.True);
         }

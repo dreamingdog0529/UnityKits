@@ -8,7 +8,10 @@ namespace UnityKits.Movement.R3.Tests
         [Test]
         public void ExportedTypes_MatchExpectedSurface()
         {
-            var actual = typeof(CharacterMotorR3Extensions).Assembly.GetExportedTypes().OrderBy(t => t.FullName).ToArray();
+            var actual = typeof(CharacterMotorR3Extensions)
+                .Assembly.GetExportedTypes()
+                .OrderBy(t => t.FullName)
+                .ToArray();
             Assert.That(actual, Is.EqualTo(new[] { typeof(CharacterMotorR3Extensions) }));
         }
     }

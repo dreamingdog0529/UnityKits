@@ -62,43 +62,60 @@ namespace UnityKits.Movement.Core
         public bool WasGrounded
         {
             get => (StateFlags & FlagWasGrounded) != 0;
-            set => StateFlags = value ? (ushort)(StateFlags | FlagWasGrounded) : (ushort)(StateFlags & ~FlagWasGrounded);
+            set =>
+                StateFlags = value ? (ushort)(StateFlags | FlagWasGrounded) : (ushort)(StateFlags & ~FlagWasGrounded);
         }
 
         public bool JumpAscending
         {
             get => (StateFlags & FlagJumpAscending) != 0;
-            set => StateFlags = value ? (ushort)(StateFlags | FlagJumpAscending) : (ushort)(StateFlags & ~FlagJumpAscending);
+            set =>
+                StateFlags = value
+                    ? (ushort)(StateFlags | FlagJumpAscending)
+                    : (ushort)(StateFlags & ~FlagJumpAscending);
         }
 
         public bool GroundConstraintEnabled
         {
             get => (StateFlags & FlagGroundConstraintEnabled) != 0;
-            set => StateFlags = value ? (ushort)(StateFlags | FlagGroundConstraintEnabled) : (ushort)(StateFlags & ~FlagGroundConstraintEnabled);
+            set =>
+                StateFlags = value
+                    ? (ushort)(StateFlags | FlagGroundConstraintEnabled)
+                    : (ushort)(StateFlags & ~FlagGroundConstraintEnabled);
         }
 
         public bool PoseWarpedThisStep
         {
             get => (StateFlags & FlagPoseWarpedThisStep) != 0;
-            set => StateFlags = value ? (ushort)(StateFlags | FlagPoseWarpedThisStep) : (ushort)(StateFlags & ~FlagPoseWarpedThisStep);
+            set =>
+                StateFlags = value
+                    ? (ushort)(StateFlags | FlagPoseWarpedThisStep)
+                    : (ushort)(StateFlags & ~FlagPoseWarpedThisStep);
         }
 
         public bool IsCrouching
         {
             get => (StateFlags & FlagIsCrouching) != 0;
-            set => StateFlags = value ? (ushort)(StateFlags | FlagIsCrouching) : (ushort)(StateFlags & ~FlagIsCrouching);
+            set =>
+                StateFlags = value ? (ushort)(StateFlags | FlagIsCrouching) : (ushort)(StateFlags & ~FlagIsCrouching);
         }
 
         public bool VelocityOverrideActive
         {
             get => (StateFlags & FlagVelocityOverrideActive) != 0;
-            set => StateFlags = value ? (ushort)(StateFlags | FlagVelocityOverrideActive) : (ushort)(StateFlags & ~FlagVelocityOverrideActive);
+            set =>
+                StateFlags = value
+                    ? (ushort)(StateFlags | FlagVelocityOverrideActive)
+                    : (ushort)(StateFlags & ~FlagVelocityOverrideActive);
         }
 
         public bool ManualStepOnly
         {
             get => (StateFlags & FlagManualStepOnly) != 0;
-            set => StateFlags = value ? (ushort)(StateFlags | FlagManualStepOnly) : (ushort)(StateFlags & ~FlagManualStepOnly);
+            set =>
+                StateFlags = value
+                    ? (ushort)(StateFlags | FlagManualStepOnly)
+                    : (ushort)(StateFlags & ~FlagManualStepOnly);
         }
 
         public static MotorGameplayState CreateDefault(float yaw, float standingHeight)
@@ -163,7 +180,10 @@ namespace UnityKits.Movement.Core
         public float3 ConsumeDelta(float deltaTime, float mass)
         {
             var invMass = mass > 0f ? 1f / mass : 0f;
-            var delta = (ForceAccumulator * invMass + AccelerationAccumulator) * deltaTime + ImpulseAccumulator * invMass + VelocityChangeAccumulator;
+            var delta =
+                (ForceAccumulator * invMass + AccelerationAccumulator) * deltaTime
+                + ImpulseAccumulator * invMass
+                + VelocityChangeAccumulator;
             ForceAccumulator = float3.zero;
             AccelerationAccumulator = float3.zero;
             ImpulseAccumulator = float3.zero;
@@ -202,7 +222,16 @@ namespace UnityKits.Movement.Core
         public static SlopeLimitOverrideData FromDegrees(float degrees)
         {
             var clamped = math.clamp(degrees, 0f, 90f);
-            return new SlopeLimitOverrideData { SlopeLimitDegrees = clamped, SlopeLimitCos = MotorMathBurst.SlopeLimitCos(clamped) };
+            return new SlopeLimitOverrideData
+            {
+                SlopeLimitDegrees = clamped,
+                SlopeLimitCos = MotorMathBurst.SlopeLimitCos(clamped),
+            };
         }
+    }
+
+    public struct MovementGameObjectRef : IComponentData
+    {
+        public UnityObjectRef<UnityEngine.GameObject> Value;
     }
 }

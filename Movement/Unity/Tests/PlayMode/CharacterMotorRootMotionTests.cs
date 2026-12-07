@@ -8,35 +8,29 @@ namespace UnityKits.Movement.Tests
 {
     public sealed class CharacterMotorRootMotionTests
     {
-        private readonly List<GameObject> _created = new List<GameObject>();
+        private DotsPhysicsTestWorld _world;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _world = new DotsPhysicsTestWorld();
+        }
 
         [TearDown]
         public void TearDown()
         {
-            foreach (var obj in _created)
-            {
-                Object.Destroy(obj);
-            }
-
-            _created.Clear();
+            _world?.Dispose();
+            _world = null;
         }
 
-        private GameObject CreateBox(Vector3 position, Vector3 size)
+        private GameObject CreateBox(Vector3 position, Vector3 size, float zRotationDegrees = 0f)
         {
-            var obj = new GameObject("Box");
-            _created.Add(obj);
-            obj.transform.position = position;
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = size;
-            return obj;
+            return _world.CreateBox(position, size, zRotationDegrees);
         }
 
         private CharacterMotor CreateMotor(Vector3 position)
         {
-            var obj = new GameObject("Motor");
-            _created.Add(obj);
-            obj.transform.position = position;
-            return obj.AddComponent<CharacterMotor>();
+            return _world.CreateMotor(position);
         }
 
         private static IEnumerator WaitSteps(int count)
@@ -50,8 +44,14 @@ namespace UnityKits.Movement.Tests
         [Test]
         public void RootMotion_YawExtractionIgnoresPitchAndRoll()
         {
-            Assert.That(RootMotionDriver.ExtractYawDegrees(Quaternion.Euler(0f, 25f, 0f)), Is.EqualTo(25f).Within(0.1f));
-            Assert.That(RootMotionDriver.ExtractYawDegrees(Quaternion.Euler(0f, -40f, 0f)), Is.EqualTo(-40f).Within(0.1f));
+            Assert.That(
+                RootMotionDriver.ExtractYawDegrees(Quaternion.Euler(0f, 25f, 0f)),
+                Is.EqualTo(25f).Within(0.1f)
+            );
+            Assert.That(
+                RootMotionDriver.ExtractYawDegrees(Quaternion.Euler(0f, -40f, 0f)),
+                Is.EqualTo(-40f).Within(0.1f)
+            );
 
             var mixed = Quaternion.Euler(30f, 10f, 20f);
             var yaw = RootMotionDriver.ExtractYawDegrees(mixed);
@@ -118,7 +118,7 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(3);
 
             var driverObj = new GameObject("Driver");
-            _created.Add(driverObj);
+            _world.Track(driverObj);
             var driver = driverObj.AddComponent<RootMotionDriver>();
             driver.Motor = motor;
             driver.Animator = driverObj.AddComponent<Animator>();

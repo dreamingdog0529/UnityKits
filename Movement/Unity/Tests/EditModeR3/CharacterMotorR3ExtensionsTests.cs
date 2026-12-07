@@ -27,7 +27,9 @@ namespace UnityKits.Movement.R3.Tests
             var obj = new GameObject("Motor");
             _created.Add(obj);
             var motor = obj.AddComponent<CharacterMotor>();
-            typeof(CharacterMotor).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(motor, null);
+            typeof(CharacterMotor)
+                .GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?.Invoke(motor, null);
             return motor;
         }
 

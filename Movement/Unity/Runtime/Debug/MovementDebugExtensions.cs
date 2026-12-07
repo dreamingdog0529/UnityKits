@@ -7,7 +7,12 @@ namespace UnityKits.Movement.Debug
 {
     public static class MovementDebugExtensions
     {
-        public static IDisposable BindDebug(this CharacterMotor motor, DebugHub hub, string sectionName = "movement", string controlPrefix = "movement")
+        public static IDisposable BindDebug(
+            this CharacterMotor motor,
+            DebugHub hub,
+            string sectionName = "movement",
+            string controlPrefix = "movement"
+        )
         {
             if (motor == null)
                 throw new ArgumentNullException(nameof(motor));
@@ -18,7 +23,56 @@ namespace UnityKits.Movement.Debug
             if (string.IsNullOrWhiteSpace(controlPrefix))
                 throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
 
-            return hub.Register(new MovementDebugSection(motor, sectionName), new DebugSlider($"{controlPrefix}.maxSpeed", 0.0, 30.0, () => motor.Settings.Locomotion.MaxSpeed, v => motor.Settings.Locomotion.MaxSpeed = (float)v, step: 0.25, label: "Max Speed", isInteractable: () => motor != null), new DebugSlider($"{controlPrefix}.acceleration", 0.0, 100.0, () => motor.Settings.Locomotion.Acceleration, v => motor.Settings.Locomotion.Acceleration = (float)v, step: 1.0, label: "Acceleration", isInteractable: () => motor != null), new DebugSlider($"{controlPrefix}.gravity", -60.0, 0.0, () => motor.Settings.Gravity, v => motor.Settings.Gravity = (float)v, step: 0.5, label: "Gravity", isInteractable: () => motor != null), new DebugSlider($"{controlPrefix}.slopeLimitDegrees", 0.0, 89.0, () => motor.Settings.SlopeLimitDegrees, v => motor.Settings.SlopeLimitDegrees = (float)v, step: 1.0, label: "Slope Limit (deg)", isInteractable: () => motor != null), new DebugToggle($"{controlPrefix}.groundConstraint", () => motor.GroundConstraintEnabled, v => motor.GroundConstraintEnabled = v, label: "Ground Constraint", isInteractable: () => motor != null));
+            return hub.Register(
+                new MovementDebugSection(motor, sectionName),
+                new DebugSlider(
+                    $"{controlPrefix}.maxSpeed",
+                    0.0,
+                    30.0,
+                    () => motor.Settings.Locomotion.MaxSpeed,
+                    v => motor.Settings.Locomotion.MaxSpeed = (float)v,
+                    step: 0.25,
+                    label: "Max Speed",
+                    isInteractable: () => motor != null
+                ),
+                new DebugSlider(
+                    $"{controlPrefix}.acceleration",
+                    0.0,
+                    100.0,
+                    () => motor.Settings.Locomotion.Acceleration,
+                    v => motor.Settings.Locomotion.Acceleration = (float)v,
+                    step: 1.0,
+                    label: "Acceleration",
+                    isInteractable: () => motor != null
+                ),
+                new DebugSlider(
+                    $"{controlPrefix}.gravity",
+                    -60.0,
+                    0.0,
+                    () => motor.Settings.Gravity,
+                    v => motor.Settings.Gravity = (float)v,
+                    step: 0.5,
+                    label: "Gravity",
+                    isInteractable: () => motor != null
+                ),
+                new DebugSlider(
+                    $"{controlPrefix}.slopeLimitDegrees",
+                    0.0,
+                    89.0,
+                    () => motor.Settings.SlopeLimitDegrees,
+                    v => motor.Settings.SlopeLimitDegrees = (float)v,
+                    step: 1.0,
+                    label: "Slope Limit (deg)",
+                    isInteractable: () => motor != null
+                ),
+                new DebugToggle(
+                    $"{controlPrefix}.groundConstraint",
+                    () => motor.GroundConstraintEnabled,
+                    v => motor.GroundConstraintEnabled = v,
+                    label: "Ground Constraint",
+                    isInteractable: () => motor != null
+                )
+            );
         }
 
         private sealed class MovementDebugSection : IDebugSection

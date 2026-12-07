@@ -31,19 +31,71 @@ namespace UnityKits.Movement
             _groundProbe = groundProbe;
         }
 
-        public Vector3 SlideMove(MovementPhysics physics, Vector3 position, Vector3 displacement, float capsuleHeight, MotorSettings settings, List<MovementHit> hits, bool allowStepUp, bool allowSnapDown)
+        public Vector3 SlideMove(
+            MovementPhysics physics,
+            Vector3 position,
+            Vector3 displacement,
+            float capsuleHeight,
+            MotorSettings settings,
+            List<MovementHit> hits,
+            bool allowStepUp,
+            bool allowSnapDown
+        )
         {
-            return SlideMove(physics, position, displacement, capsuleHeight, settings, hits, allowStepUp, allowSnapDown, GroundInfo.None, out _, out _);
+            return SlideMove(
+                physics,
+                position,
+                displacement,
+                capsuleHeight,
+                settings,
+                hits,
+                allowStepUp,
+                allowSnapDown,
+                GroundInfo.None,
+                out _,
+                out _
+            );
         }
 
-        public Vector3 SlideMove(MovementPhysics physics, Vector3 position, Vector3 displacement, float capsuleHeight, MotorSettings settings, List<MovementHit> hits, bool allowStepUp, bool allowSnapDown, GroundInfo previousGround, out bool steppedUp, out bool snappedDown)
+        public Vector3 SlideMove(
+            MovementPhysics physics,
+            Vector3 position,
+            Vector3 displacement,
+            float capsuleHeight,
+            MotorSettings settings,
+            List<MovementHit> hits,
+            bool allowStepUp,
+            bool allowSnapDown,
+            GroundInfo previousGround,
+            out bool steppedUp,
+            out bool snappedDown
+        )
         {
             steppedUp = false;
             snappedDown = false;
             var filter = new MovementQueryFilter(settings.CollisionLayers);
-            var startPosition = physics.TryResolvePenetration(position, settings.Radius, capsuleHeight, filter, out var depenetrated) ? depenetrated : position;
+            var startPosition = physics.TryResolvePenetration(
+                position,
+                settings.Radius,
+                capsuleHeight,
+                filter,
+                out var depenetrated
+            )
+                ? depenetrated
+                : position;
             var canStepUp = allowStepUp && settings.Step.MaxStepHeight > DistanceEpsilon;
-            var result = SlideCore(physics, startPosition, displacement, capsuleHeight, settings, filter, hits, canStepUp, previousGround, out steppedUp);
+            var result = SlideCore(
+                physics,
+                startPosition,
+                displacement,
+                capsuleHeight,
+                settings,
+                filter,
+                hits,
+                canStepUp,
+                previousGround,
+                out steppedUp
+            );
 
             // ステップアップ直後は着座済みのため、元の低い床へ引き戻されないよう SnapDown を抑止する
             if (allowSnapDown && !steppedUp)
@@ -56,7 +108,18 @@ namespace UnityKits.Movement
             return result;
         }
 
-        private Vector3 SlideCore(MovementPhysics physics, Vector3 position, Vector3 displacement, float capsuleHeight, MotorSettings settings, MovementQueryFilter filter, List<MovementHit> hits, bool allowStepUp, GroundInfo previousGround, out bool steppedUp)
+        private Vector3 SlideCore(
+            MovementPhysics physics,
+            Vector3 position,
+            Vector3 displacement,
+            float capsuleHeight,
+            MotorSettings settings,
+            MovementQueryFilter filter,
+            List<MovementHit> hits,
+            bool allowStepUp,
+            GroundInfo previousGround,
+            out bool steppedUp
+        )
         {
             steppedUp = false;
             var halfSegment = capsuleHeight * 0.5f - settings.Radius;
@@ -90,7 +153,9 @@ namespace UnityKits.Movement
                 {
                     // 事前デペネトレーション後も掃引途中で初期めり込みが出た場合の安全弁。1回の移動で1回までに限る
                     pushedOut = true;
-                    if (physics.TryResolvePenetration(current, settings.Radius, capsuleHeight, filter, out var resolved))
+                    if (
+                        physics.TryResolvePenetration(current, settings.Radius, capsuleHeight, filter, out var resolved)
+                    )
                     {
                         current = resolved;
                     }
@@ -111,7 +176,20 @@ namespace UnityKits.Movement
                 if (allowStepUp && !steppedUp && (!isWalkableHit || IsStepEdgeHit(physics, hit, filter)))
                 {
                     var horizontalLeftoverVec = new Vector3(leftover.x, 0f, leftover.z);
-                    if (horizontalLeftoverVec.magnitude > DistanceEpsilon && TryStepUpSweep(physics, current, horizontalLeftoverVec, capsuleHeight, settings, filter, previousGround, hit, out var steppedPosition))
+                    if (
+                        horizontalLeftoverVec.magnitude > DistanceEpsilon
+                        && TryStepUpSweep(
+                            physics,
+                            current,
+                            horizontalLeftoverVec,
+                            capsuleHeight,
+                            settings,
+                            filter,
+                            previousGround,
+                            hit,
+                            out var steppedPosition
+                        )
+                    )
                     {
                         current = steppedPosition;
                         steppedUp = true;
@@ -171,7 +249,17 @@ namespace UnityKits.Movement
             return current;
         }
 
-        private bool TryStepUpSweep(MovementPhysics physics, Vector3 current, Vector3 horizontalLeftover, float capsuleHeight, MotorSettings settings, MovementQueryFilter filter, GroundInfo previousGround, MovementHit blockingHit, out Vector3 steppedPosition)
+        private bool TryStepUpSweep(
+            MovementPhysics physics,
+            Vector3 current,
+            Vector3 horizontalLeftover,
+            float capsuleHeight,
+            MotorSettings settings,
+            MovementQueryFilter filter,
+            GroundInfo previousGround,
+            MovementHit blockingHit,
+            out Vector3 steppedPosition
+        )
         {
             steppedPosition = current;
 
@@ -179,7 +267,14 @@ namespace UnityKits.Movement
             var supportY = startFeetY;
             if (!previousGround.Found || !previousGround.IsWalkable)
             {
-                var supportNow = _groundProbe.Probe(physics, current, settings.Radius, capsuleHeight, SupportProbeDistance, settings);
+                var supportNow = _groundProbe.Probe(
+                    physics,
+                    current,
+                    settings.Radius,
+                    capsuleHeight,
+                    SupportProbeDistance,
+                    settings
+                );
                 if (!supportNow.Found || !supportNow.IsWalkable || startFeetY - supportNow.Point.y > SupportSurfaceGap)
                 {
                     return false;
@@ -265,7 +360,10 @@ namespace UnityKits.Movement
                 }
             }
 
-            var forwardAdvance = Vector3.Dot(new Vector3(forwardPos.x - lifted.x, 0f, forwardPos.z - lifted.z), desiredDir);
+            var forwardAdvance = Vector3.Dot(
+                new Vector3(forwardPos.x - lifted.x, 0f, forwardPos.z - lifted.z),
+                desiredDir
+            );
             if (forwardAdvance <= DistanceEpsilon)
             {
                 return false;
@@ -275,18 +373,34 @@ namespace UnityKits.Movement
             var downDistance = actualUp + StepDownExtraMargin;
             var downTop = forwardPos + Vector3.up * halfSegment;
             var downBottom = forwardPos - Vector3.up * halfSegment;
-            if (!CastCapsule(physics, downTop, downBottom, castRadius, Vector3.down, downDistance, filter, out var downHit))
+            if (
+                !CastCapsule(
+                    physics,
+                    downTop,
+                    downBottom,
+                    castRadius,
+                    Vector3.down,
+                    downDistance,
+                    filter,
+                    out var downHit
+                )
+            )
             {
                 return false;
             }
 
             // 底半球で段差縁に乗っている最中は startFeetY が支持段の天面より下に下がるため、段差高の上限は支持段天面から測る
-            if (downHit.Point.y - startFeetY <= DistanceEpsilon || downHit.Point.y - supportY > maxStepHeight + StepUpperTolerance)
+            if (
+                downHit.Point.y - startFeetY <= DistanceEpsilon
+                || downHit.Point.y - supportY > maxStepHeight + StepUpperTolerance
+            )
             {
                 return false;
             }
 
-            var landingNormal = MotorMath.IsWithinSlopeLimit(downHit.Surface, downHit.Normal, settings) ? downHit.Normal : physics.ResolveSurfaceNormal(downHit, filter);
+            var landingNormal = MotorMath.IsWithinSlopeLimit(downHit.Surface, downHit.Normal, settings)
+                ? downHit.Normal
+                : physics.ResolveSurfaceNormal(downHit, filter);
             if (!MotorMath.IsWithinSlopeLimit(downHit.Surface, landingNormal, settings))
             {
                 return false;
@@ -300,7 +414,13 @@ namespace UnityKits.Movement
                 return false;
             }
 
-            var overlaps = physics.OverlapCapsule(landed + Vector3.up * halfSegment, landed - Vector3.up * halfSegment, settings.Radius - OverlapShrink, filter, _overlapBuffer);
+            var overlaps = physics.OverlapCapsule(
+                landed + Vector3.up * halfSegment,
+                landed - Vector3.up * halfSegment,
+                settings.Radius - OverlapShrink,
+                filter,
+                _overlapBuffer
+            );
             if (overlaps > 0)
             {
                 return false;
@@ -310,7 +430,14 @@ namespace UnityKits.Movement
             return true;
         }
 
-        private Vector3 SnapDown(MovementPhysics physics, Vector3 position, float capsuleHeight, MotorSettings settings, MovementQueryFilter filter, GroundInfo previousGround)
+        private Vector3 SnapDown(
+            MovementPhysics physics,
+            Vector3 position,
+            float capsuleHeight,
+            MotorSettings settings,
+            MovementQueryFilter filter,
+            GroundInfo previousGround
+        )
         {
             var snapDistance = settings.Grounding.SnapDistance;
             if (snapDistance <= SkinWidth)
@@ -320,7 +447,14 @@ namespace UnityKits.Movement
 
             var halfSegment = capsuleHeight * 0.5f - settings.Radius;
             var origin = position - Vector3.up * halfSegment;
-            var count = physics.CastSphere(origin, settings.Radius - SkinWidth, Vector3.down, snapDistance, filter, _buffer);
+            var count = physics.CastSphere(
+                origin,
+                settings.Radius - SkinWidth,
+                Vector3.down,
+                snapDistance,
+                filter,
+                _buffer
+            );
 
             var feetY = position.y - capsuleHeight * 0.5f;
             var bestDistance = float.MaxValue;
@@ -354,7 +488,11 @@ namespace UnityKits.Movement
                 return position;
             }
 
-            if (previousGround.Found && Vector3.Angle(previousGround.Normal, bestHit.Normal) > settings.Grounding.MaxDownwardSlopeChangeDegrees)
+            if (
+                previousGround.Found
+                && Vector3.Angle(previousGround.Normal, bestHit.Normal)
+                    > settings.Grounding.MaxDownwardSlopeChangeDegrees
+            )
             {
                 return position;
             }
@@ -372,7 +510,13 @@ namespace UnityKits.Movement
             // スキン分の隙間は残す。床にめり込ませると次の移動キャストが壊れるため
             var landed = position - Vector3.up * (bestDistance - SkinWidth);
 
-            var overlaps = physics.OverlapCapsule(landed + Vector3.up * halfSegment, landed - Vector3.up * halfSegment, settings.Radius - OverlapShrink, filter, _overlapBuffer);
+            var overlaps = physics.OverlapCapsule(
+                landed + Vector3.up * halfSegment,
+                landed - Vector3.up * halfSegment,
+                settings.Radius - OverlapShrink,
+                filter,
+                _overlapBuffer
+            );
             if (overlaps > 0)
             {
                 return position;
@@ -387,7 +531,16 @@ namespace UnityKits.Movement
             return resolvedNormal.y > hit.Normal.y + StepEdgeNormalDeltaThreshold;
         }
 
-        private bool CastCapsule(MovementPhysics physics, Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MovementQueryFilter filter, out MovementHit closest)
+        private bool CastCapsule(
+            MovementPhysics physics,
+            Vector3 top,
+            Vector3 bottom,
+            float radius,
+            Vector3 direction,
+            float distance,
+            MovementQueryFilter filter,
+            out MovementHit closest
+        )
         {
             var count = physics.CastCapsule(top, bottom, radius, direction, distance, filter, _buffer);
 

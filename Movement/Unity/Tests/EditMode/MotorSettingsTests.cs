@@ -18,7 +18,6 @@ namespace UnityKits.Movement.Tests
             Assert.That(settings.SlopeLimitDegrees, Is.EqualTo(50f).Within(0.0001f));
             Assert.That(settings.Mass, Is.EqualTo(1f).Within(0.0001f));
             Assert.That(settings.CollisionLayers.value, Is.EqualTo(1));
-            Assert.That(settings.Interpolation, Is.EqualTo(RigidbodyInterpolation.None));
 
             Assert.That(settings.Locomotion, Is.Not.Null);
             Assert.That(settings.Locomotion.MaxSpeed, Is.EqualTo(5f).Within(0.0001f));

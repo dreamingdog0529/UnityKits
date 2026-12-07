@@ -8,65 +8,29 @@ namespace UnityKits.Movement.Tests
 {
     public sealed class CharacterMotorPlatformTests
     {
-        private readonly List<GameObject> _created = new List<GameObject>();
+        private DotsPhysicsTestWorld _world;
 
-        [RequireComponent(typeof(Rigidbody))]
-        private sealed class PlatformDriver : MonoBehaviour
+        [SetUp]
+        public void SetUp()
         {
-            public Vector3 LinearVelocity;
-            public float YawRateDegrees;
-
-            private Rigidbody _body;
-
-            private void Awake()
-            {
-                _body = GetComponent<Rigidbody>();
-            }
-
-            private void FixedUpdate()
-            {
-                var dt = UnityEngine.Time.fixedDeltaTime;
-                if (LinearVelocity != Vector3.zero)
-                {
-                    _body.MovePosition(_body.position + LinearVelocity * dt);
-                }
-
-                if (YawRateDegrees != 0f)
-                {
-                    _body.MoveRotation(_body.rotation * Quaternion.Euler(0f, YawRateDegrees * dt, 0f));
-                }
-            }
+            _world = new DotsPhysicsTestWorld();
         }
 
         [TearDown]
         public void TearDown()
         {
-            foreach (var obj in _created)
-            {
-                Object.Destroy(obj);
-            }
-
-            _created.Clear();
+            _world?.Dispose();
+            _world = null;
         }
 
         private GameObject CreatePlatform(Vector3 colliderCenter, Vector3 size)
         {
-            var obj = new GameObject("Platform");
-            _created.Add(obj);
-            var body = obj.AddComponent<Rigidbody>();
-            body.isKinematic = true;
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.center = colliderCenter;
-            collider.size = size;
-            return obj;
+            return _world.CreateKinematicBox(Vector3.zero, size, colliderCenter, "Platform").gameObject;
         }
 
         private CharacterMotor CreateMotor(Vector3 position)
         {
-            var obj = new GameObject("Motor");
-            _created.Add(obj);
-            obj.transform.position = position;
-            return obj.AddComponent<CharacterMotor>();
+            return _world.CreateMotor(position);
         }
 
         private static IEnumerator WaitSteps(int count)
@@ -74,6 +38,7 @@ namespace UnityKits.Movement.Tests
             for (var i = 0; i < count; i++)
             {
                 yield return new WaitForFixedUpdate();
+                yield return null;
             }
         }
 
@@ -81,7 +46,7 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Platform_TranslationCarriesCharacter()
         {
             var platform = CreatePlatform(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
-            var driver = platform.AddComponent<PlatformDriver>();
+            var driver = platform.GetComponent<DotsKinematicBodyProxy>();
             driver.LinearVelocity = new Vector3(1f, 0f, 0f);
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
@@ -97,7 +62,7 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Platform_YawCarriesAndRotatesCharacter()
         {
             var platform = CreatePlatform(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
-            var driver = platform.AddComponent<PlatformDriver>();
+            var driver = platform.GetComponent<DotsKinematicBodyProxy>();
             driver.YawRateDegrees = 30f;
             var motor = CreateMotor(new Vector3(2f, 1f, 0f));
             yield return WaitSteps(3);
@@ -118,7 +83,7 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Platform_JumpOffInheritsTangentialVelocity()
         {
             var platform = CreatePlatform(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
-            var driver = platform.AddComponent<PlatformDriver>();
+            var driver = platform.GetComponent<DotsKinematicBodyProxy>();
             driver.YawRateDegrees = 90f;
             var motor = CreateMotor(new Vector3(2f, 1f, 0f));
             yield return WaitSteps(5);
@@ -137,7 +102,7 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Platform_InheritedMomentum_PersistsWithoutInput()
         {
             var platform = CreatePlatform(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
-            var driver = platform.AddComponent<PlatformDriver>();
+            var driver = platform.GetComponent<DotsKinematicBodyProxy>();
             driver.YawRateDegrees = 90f;
             var motor = CreateMotor(new Vector3(2f, 1f, 0f));
             yield return WaitSteps(5);
@@ -155,13 +120,9 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Platform_CarryIntoWall_StopsAtWall()
         {
             var platform = CreatePlatform(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
-            var driver = platform.AddComponent<PlatformDriver>();
+            var driver = platform.GetComponent<DotsKinematicBodyProxy>();
             driver.LinearVelocity = new Vector3(2f, 0f, 0f);
-            var wall = new GameObject("Wall");
-            _created.Add(wall);
-            wall.transform.position = new Vector3(3.25f, 1f, 0f);
-            var wallCollider = wall.AddComponent<BoxCollider>();
-            wallCollider.size = new Vector3(0.5f, 4f, 6f);
+            _world.CreateBox(new Vector3(3.25f, 1f, 0f), new Vector3(0.5f, 4f, 6f), name: "Wall");
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.True);
@@ -177,13 +138,9 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Platform_CarryUpIntoCeiling_StopsAtCeiling()
         {
             var platform = CreatePlatform(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
-            var driver = platform.AddComponent<PlatformDriver>();
+            var driver = platform.GetComponent<DotsKinematicBodyProxy>();
             driver.LinearVelocity = new Vector3(0f, 1f, 0f);
-            var ceiling = new GameObject("Ceiling");
-            _created.Add(ceiling);
-            ceiling.transform.position = new Vector3(0f, 3.7f, 0f);
-            var ceilingCollider = ceiling.AddComponent<BoxCollider>();
-            ceilingCollider.size = new Vector3(10f, 1f, 10f);
+            _world.CreateBox(new Vector3(0f, 3.7f, 0f), new Vector3(10f, 1f, 10f), name: "Ceiling");
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
 
@@ -196,13 +153,9 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Platform_YawCarryIntoWall_StopsAtWall()
         {
             var platform = CreatePlatform(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
-            var driver = platform.AddComponent<PlatformDriver>();
+            var driver = platform.GetComponent<DotsKinematicBodyProxy>();
             driver.YawRateDegrees = 30f;
-            var wall = new GameObject("Wall");
-            _created.Add(wall);
-            wall.transform.position = new Vector3(1.2f, 1.5f, -2.35f);
-            var wallCollider = wall.AddComponent<BoxCollider>();
-            wallCollider.size = new Vector3(2.6f, 4f, 0.5f);
+            _world.CreateBox(new Vector3(1.2f, 1.5f, -2.35f), new Vector3(2.6f, 4f, 0.5f), name: "Wall");
             var motor = CreateMotor(new Vector3(2f, 1f, 0f));
             yield return WaitSteps(3);
             Assert.That(motor.IsGrounded, Is.True);
@@ -217,7 +170,7 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Platform_CombinedMotion_JumpOffInheritsPointVelocity()
         {
             var platform = CreatePlatform(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
-            var driver = platform.AddComponent<PlatformDriver>();
+            var driver = platform.GetComponent<DotsKinematicBodyProxy>();
             driver.LinearVelocity = new Vector3(2f, 0f, 0f);
             driver.YawRateDegrees = 180f;
             var motor = CreateMotor(new Vector3(2f, 1f, 0f));
@@ -238,7 +191,7 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Platform_FollowRotationFalse_DoesNotRotateCharacter()
         {
             var platform = CreatePlatform(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
-            var driver = platform.AddComponent<PlatformDriver>();
+            var driver = platform.GetComponent<DotsKinematicBodyProxy>();
             driver.YawRateDegrees = 90f;
             var motor = CreateMotor(new Vector3(2f, 1f, 0f));
             motor.Settings.Platform.FollowRotation = false;
@@ -254,7 +207,7 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Platform_InheritVelocityOnLeaveFalse_DoesNotInheritSpeed()
         {
             var platform = CreatePlatform(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
-            var driver = platform.AddComponent<PlatformDriver>();
+            var driver = platform.GetComponent<DotsKinematicBodyProxy>();
             driver.LinearVelocity = new Vector3(4f, 0f, 0f);
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             motor.Settings.Platform.InheritVelocityOnLeave = false;

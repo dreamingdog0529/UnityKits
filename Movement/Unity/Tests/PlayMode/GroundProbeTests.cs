@@ -11,7 +11,7 @@ namespace UnityKits.Movement.Tests
         private MotorSettings _settings;
         private GroundProbe _probe;
         private MovementPhysics _physics;
-        private readonly List<GameObject> _created = new List<GameObject>();
+        private DotsPhysicsTestWorld _world;
 
         [SetUp]
         public void SetUp()
@@ -19,29 +19,24 @@ namespace UnityKits.Movement.Tests
             _settings = new MotorSettings();
             _probe = new GroundProbe();
             _physics = new MovementPhysics(null);
+            _world = new DotsPhysicsTestWorld();
         }
 
-        private GameObject CreateFloor(Vector3 position, Vector3 size, float zRotationDegrees = 0f)
+        private GameObject CreateFloor(
+            Vector3 position,
+            Vector3 size,
+            float zRotationDegrees = 0f,
+            bool isTrigger = false
+        )
         {
-            var floor = new GameObject("Floor");
-            _created.Add(floor);
-            floor.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, 0f, zRotationDegrees));
-            var collider = floor.AddComponent<BoxCollider>();
-            collider.size = size;
-            PhysXBridge.PhysXWorldMirrorService.MarkDirty();
-            return floor;
+            return _world.CreateBox(position, size, zRotationDegrees, isTrigger, "Floor");
         }
 
         [TearDown]
         public void TearDown()
         {
-            foreach (var obj in _created)
-            {
-                Object.Destroy(obj);
-            }
-
-            _created.Clear();
-            PhysXBridge.PhysXWorldMirrorService.MarkDirty();
+            _world?.Dispose();
+            _world = null;
         }
 
         private GroundInfo ProbeAt(Vector3 capsuleCenter)
@@ -104,8 +99,7 @@ namespace UnityKits.Movement.Tests
         [UnityTest]
         public IEnumerator Probe_IgnoresTriggers()
         {
-            var floor = CreateFloor(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
-            floor.GetComponent<BoxCollider>().isTrigger = true;
+            CreateFloor(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f), isTrigger: true);
             yield return new WaitForFixedUpdate();
 
             var info = ProbeAt(new Vector3(0f, 1f, 0f));
@@ -154,6 +148,7 @@ namespace UnityKits.Movement.Tests
         public IEnumerator DefaultProbe_ResolvesSurface()
         {
             var floor = CreateFloor(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
+            yield return new WaitForFixedUpdate();
             yield return new WaitForFixedUpdate();
 
             var info = ProbeAt(new Vector3(0f, 1f, 0f));

@@ -32,7 +32,7 @@ namespace UnityKits.Movement.Tests
         private const float BaseY = -4f;
         private const float MinSlabThickness = 1f;
 
-        private readonly List<GameObject> _created = new List<GameObject>();
+        private readonly DotsPhysicsTestWorld _world = new DotsPhysicsTestWorld();
         private readonly List<CourseSection> _sections = new List<CourseSection>();
         private readonly float _startX;
 
@@ -269,11 +269,11 @@ namespace UnityKits.Movement.Tests
             var bottomY = BaseY;
             var topY = Mathf.Max(_currentY, 0f) + wallHeight;
             var height = topY - bottomY;
-            var obj = new GameObject(name);
-            _created.Add(obj);
-            obj.transform.position = new Vector3((startX + endX) * 0.5f, bottomY + height * 0.5f, centerZ);
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = new Vector3(length, height, wallThickness);
+            _world.CreateBox(
+                new Vector3((startX + endX) * 0.5f, bottomY + height * 0.5f, centerZ),
+                new Vector3(length, height, wallThickness),
+                name: name
+            );
             return this;
         }
 
@@ -296,11 +296,7 @@ namespace UnityKits.Movement.Tests
             var centerX = _cursorX + halfSpan;
             var centerY = _currentY - radius * Mathf.Cos(rad);
 
-            var obj = new GameObject($"{name}_Sphere");
-            _created.Add(obj);
-            obj.transform.position = new Vector3(centerX, centerY, 0f);
-            var collider = obj.AddComponent<SphereCollider>();
-            collider.radius = radius;
+            _world.CreateSphere(new Vector3(centerX, centerY, 0f), radius, $"{name}_Sphere");
 
             _cursorX += halfSpan * 2f;
 
@@ -316,12 +312,7 @@ namespace UnityKits.Movement.Tests
 
         public GameObject CreateSphereSurface(string name, Vector3 center, float radius)
         {
-            var obj = new GameObject(name);
-            _created.Add(obj);
-            obj.transform.position = center;
-            var collider = obj.AddComponent<SphereCollider>();
-            collider.radius = radius;
-            return obj;
+            return _world.CreateSphere(center, radius, name);
         }
 
         public GameObject CreateDynamicBox(
@@ -332,42 +323,19 @@ namespace UnityKits.Movement.Tests
             bool freezeRotation = false
         )
         {
-            var obj = new GameObject(name);
-            _created.Add(obj);
-            obj.transform.position = position;
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = size;
-            var body = obj.AddComponent<Rigidbody>();
-            body.mass = mass;
-            if (freezeRotation)
-            {
-                body.constraints = RigidbodyConstraints.FreezeRotation;
-            }
-
-            return obj;
+            return _world.CreateDynamicBox(position, size, mass, freezeRotation, name: name).gameObject;
         }
 
         public GameObject CreateKinematicPusherBox(string name, Vector3 position, Vector3 size, Vector3 linearVelocity)
         {
-            var obj = new GameObject(name);
-            _created.Add(obj);
-            obj.transform.position = position;
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = size;
-            var body = obj.AddComponent<Rigidbody>();
-            body.isKinematic = true;
-            body.useGravity = false;
-            var driver = obj.AddComponent<KinematicBoxDriver>();
-            driver.LinearVelocity = linearVelocity;
-            return obj;
+            var proxy = _world.CreateKinematicBox(position, size, name: name);
+            proxy.LinearVelocity = linearVelocity;
+            return proxy.gameObject;
         }
 
         public CharacterMotor CreateMotor(float x, float yOffset = 1f, float z = 0f)
         {
-            var obj = new GameObject("CourseMotor");
-            _created.Add(obj);
-            obj.transform.position = new Vector3(x, yOffset, z);
-            return obj.AddComponent<CharacterMotor>();
+            return _world.CreateMotor(new Vector3(x, yOffset, z), "CourseMotor");
         }
 
         public CourseSection FindSectionAt(float x)
@@ -391,15 +359,7 @@ namespace UnityKits.Movement.Tests
 
         public void Dispose()
         {
-            for (var i = 0; i < _created.Count; i++)
-            {
-                if (_created[i] != null)
-                {
-                    UnityEngine.Object.Destroy(_created[i]);
-                }
-            }
-
-            _created.Clear();
+            _world.Dispose();
             _sections.Clear();
         }
 
@@ -422,11 +382,12 @@ namespace UnityKits.Movement.Tests
             var normal = new Vector3(-Mathf.Sin(rad), Mathf.Cos(rad), 0f);
             var center = mid - normal * (MinSlabThickness * 0.5f);
 
-            var obj = new GameObject($"{name}_Ramp");
-            _created.Add(obj);
-            obj.transform.SetPositionAndRotation(center, Quaternion.Euler(0f, 0f, signedAngleDegrees));
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = new Vector3(surfaceLength, MinSlabThickness, CourseWidth);
+            _world.CreateBox(
+                center,
+                new Vector3(surfaceLength, MinSlabThickness, CourseWidth),
+                signedAngleDegrees,
+                name: $"{name}_Ramp"
+            );
 
             _cursorX = endX;
             _currentY = endY;
@@ -446,32 +407,11 @@ namespace UnityKits.Movement.Tests
             var length = endX - startX;
             var bottomY = Mathf.Min(BaseY, topY - MinSlabThickness);
             var height = topY - bottomY;
-            var obj = new GameObject(name);
-            _created.Add(obj);
-            obj.transform.position = new Vector3((startX + endX) * 0.5f, bottomY + height * 0.5f, 0f);
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = new Vector3(length, height, CourseWidth);
-        }
-
-        [RequireComponent(typeof(Rigidbody))]
-        private sealed class KinematicBoxDriver : MonoBehaviour
-        {
-            public Vector3 LinearVelocity;
-
-            private Rigidbody _body;
-
-            private void Awake()
-            {
-                _body = GetComponent<Rigidbody>();
-            }
-
-            private void FixedUpdate()
-            {
-                if (LinearVelocity != Vector3.zero)
-                {
-                    _body.MovePosition(_body.position + LinearVelocity * UnityEngine.Time.fixedDeltaTime);
-                }
-            }
+            _world.CreateBox(
+                new Vector3((startX + endX) * 0.5f, bottomY + height * 0.5f, 0f),
+                new Vector3(length, height, CourseWidth),
+                name: name
+            );
         }
     }
 }

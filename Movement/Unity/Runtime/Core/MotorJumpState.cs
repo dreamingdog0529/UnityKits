@@ -73,7 +73,12 @@ namespace UnityKits.Movement.Core
 
         public void TickAirborne(float deltaTime, float coyoteTime)
         {
-            if (!HasFlag(FlagCoyoteArmed) || HasFlag(FlagCoyoteExpired) || HasFlag(FlagConsumedSinceLeaving) || coyoteTime <= 0f)
+            if (
+                !HasFlag(FlagCoyoteArmed)
+                || HasFlag(FlagCoyoteExpired)
+                || HasFlag(FlagConsumedSinceLeaving)
+                || coyoteTime <= 0f
+            )
             {
                 return;
             }

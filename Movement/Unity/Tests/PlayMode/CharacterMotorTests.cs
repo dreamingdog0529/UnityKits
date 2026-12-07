@@ -9,36 +9,34 @@ namespace UnityKits.Movement.Tests
 {
     public sealed class CharacterMotorTests
     {
-        private readonly List<GameObject> _created = new List<GameObject>();
+        private DotsPhysicsTestWorld _world;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _world = new DotsPhysicsTestWorld();
+        }
 
         [TearDown]
         public void TearDown()
         {
-            foreach (var obj in _created)
-            {
-                UnityEngine.Object.Destroy(obj);
-            }
-
-            _created.Clear();
+            _world?.Dispose();
+            _world = null;
         }
 
-        private GameObject CreateBox(Vector3 position, Vector3 size, float zRotationDegrees = 0f, bool isTrigger = false)
+        private GameObject CreateBox(
+            Vector3 position,
+            Vector3 size,
+            float zRotationDegrees = 0f,
+            bool isTrigger = false
+        )
         {
-            var obj = new GameObject("Box");
-            _created.Add(obj);
-            obj.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, 0f, zRotationDegrees));
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = size;
-            collider.isTrigger = isTrigger;
-            return obj;
+            return _world.CreateBox(position, size, zRotationDegrees, isTrigger);
         }
 
         private CharacterMotor CreateMotor(Vector3 position)
         {
-            var obj = new GameObject("Motor");
-            _created.Add(obj);
-            obj.transform.position = position;
-            return obj.AddComponent<CharacterMotor>();
+            return _world.CreateMotor(position);
         }
 
         private static IEnumerator WaitSteps(int count)
@@ -101,7 +99,7 @@ namespace UnityKits.Movement.Tests
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
             var refFrame = new GameObject("ReferenceFrame");
-            _created.Add(refFrame);
+            _world.Track(refFrame);
             refFrame.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
 
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
@@ -115,7 +113,7 @@ namespace UnityKits.Movement.Tests
         }
 
         [UnityTest]
-        public IEnumerator Motor_Presence_AttachesPhysXComponentsAndDetachOnDisable()
+        public IEnumerator Motor_Presence_AttachesDotsPresenceAndDetachesOnDisable()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
@@ -123,21 +121,22 @@ namespace UnityKits.Movement.Tests
 
             yield return WaitSteps(30);
 
-            var body = motor.GetComponent<Rigidbody>();
-            var capsule = motor.GetComponent<CapsuleCollider>();
-            Assert.That(body, Is.Not.Null);
-            Assert.That(body.isKinematic, Is.True);
-            Assert.That(capsule, Is.Not.Null);
-            Assert.That(capsule.enabled, Is.True);
+            Assert.That(motor.GetComponent<Rigidbody>(), Is.Null);
+            Assert.That(motor.GetComponent<CapsuleCollider>(), Is.Null);
+            Assert.That(motor.HasPresence, Is.True);
             Assert.That(motor.IsGrounded, Is.True);
-            Assert.That(motor.transform.position.z, Is.GreaterThan(0.5f), "姿勢の同期で Transform がモーターについてくること");
+            Assert.That(
+                motor.transform.position.z,
+                Is.GreaterThan(0.5f),
+                "姿勢の同期で Transform がモーターについてくること"
+            );
 
             motor.gameObject.SetActive(false);
-            Assert.That(capsule.enabled, Is.False, "無効化で presence が外れること");
+            Assert.That(motor.HasPresence, Is.False, "無効化で presence が外れること");
 
             motor.gameObject.SetActive(true);
             yield return WaitSteps(5);
-            Assert.That(capsule.enabled, Is.True, "再有効化で presence が付き直すこと");
+            Assert.That(motor.HasPresence, Is.True, "再有効化で presence が付き直すこと");
             Assert.That(motor.IsGrounded, Is.True);
         }
 
@@ -248,7 +247,10 @@ namespace UnityKits.Movement.Tests
             var start = motor.transform.position;
             yield return WaitSteps(100);
 
-            var drift = new Vector2(motor.transform.position.x - start.x, motor.transform.position.z - start.z).magnitude;
+            var drift = new Vector2(
+                motor.transform.position.x - start.x,
+                motor.transform.position.z - start.z
+            ).magnitude;
             Assert.That(drift, Is.LessThan(0.1f));
             Assert.That(motor.IsGrounded, Is.True);
         }

@@ -27,7 +27,13 @@ namespace UnityKits.Movement.Tests
         [Test]
         public void StepPlanarVelocity_DoesNotOvershootDesired()
         {
-            var result = MotorMath.StepPlanarVelocity(new Vector3(4.9f, 0f, 0f), new Vector3(5f, 0f, 0f), 20f, 0f, 0.02f);
+            var result = MotorMath.StepPlanarVelocity(
+                new Vector3(4.9f, 0f, 0f),
+                new Vector3(5f, 0f, 0f),
+                20f,
+                0f,
+                0.02f
+            );
 
             Assert.That(result, Is.EqualTo(new Vector3(5f, 0f, 0f)));
         }
@@ -59,7 +65,13 @@ namespace UnityKits.Movement.Tests
         [Test]
         public void Explosion_AtOriginThrowsUp()
         {
-            var result = MotorMath.ExplosionDeltaVelocity(new Vector3(1f, 2f, 3f), new Vector3(1f, 2f, 3f), 10f, 5f, 2f);
+            var result = MotorMath.ExplosionDeltaVelocity(
+                new Vector3(1f, 2f, 3f),
+                new Vector3(1f, 2f, 3f),
+                10f,
+                5f,
+                2f
+            );
 
             Assert.That(result, Is.EqualTo(new Vector3(0f, 5f, 0f)));
         }

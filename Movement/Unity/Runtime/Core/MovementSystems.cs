@@ -37,7 +37,11 @@ namespace UnityKits.Movement.Core
             var pendingJob = new ConsumePendingMotionJob();
             pendingJob.ScheduleParallel();
 
-            var crouchJob = new UpdateCrouchJob { CollisionWorld = physicsWorld.CollisionWorld, IgnoredLookup = _ignoredLookup };
+            var crouchJob = new UpdateCrouchJob
+            {
+                CollisionWorld = physicsWorld.CollisionWorld,
+                IgnoredLookup = _ignoredLookup,
+            };
             crouchJob.ScheduleParallel();
         }
 
@@ -45,7 +49,13 @@ namespace UnityKits.Movement.Core
         [WithAll(typeof(Simulate))]
         private partial struct ConsumePendingMotionJob : IJobEntity
         {
-            public void Execute(ref LocalTransform transform, ref MotorGameplayState state, ref KinematicCharacterBody body, ref MotorPendingMotion pending, EnabledRefRW<MotorPendingMotion> pendingEnabled)
+            public void Execute(
+                ref LocalTransform transform,
+                ref MotorGameplayState state,
+                ref KinematicCharacterBody body,
+                ref MotorPendingMotion pending,
+                EnabledRefRW<MotorPendingMotion> pendingEnabled
+            )
             {
                 if (state.ManualStepOnly)
                 {
@@ -92,7 +102,17 @@ namespace UnityKits.Movement.Core
             [ReadOnly]
             public BufferLookup<MotorIgnoredEntity> IgnoredLookup;
 
-            public void Execute(Entity entity, ref LocalTransform transform, ref PhysicsCollider physicsCollider, ref MotorGameplayState state, ref MotorCrouchState crouchState, in MotorShapeMeta shape, in MotorColliderSet colliderSet, in MotorInput input, in MotorConfig config)
+            public void Execute(
+                Entity entity,
+                ref LocalTransform transform,
+                ref PhysicsCollider physicsCollider,
+                ref MotorGameplayState state,
+                ref MotorCrouchState crouchState,
+                in MotorShapeMeta shape,
+                in MotorColliderSet colliderSet,
+                in MotorInput input,
+                in MotorConfig config
+            )
             {
                 if (state.ManualStepOnly)
                 {
@@ -100,7 +120,10 @@ namespace UnityKits.Movement.Core
                 }
 
                 ref var settings = ref config.Settings.Value;
-                var wantsCrouch = settings.Crouch.Enabled != 0 && shape.CanCrouch && (crouchState.Desired != 0 || input.CrouchDesired);
+                var wantsCrouch =
+                    settings.Crouch.Enabled != 0
+                    && shape.CanCrouch
+                    && (crouchState.Desired != 0 || input.CrouchDesired);
                 var currentlyCrouching = state.IsCrouching;
                 crouchState.IsCrouching = (byte)(currentlyCrouching ? 1 : 0);
 
@@ -145,7 +168,12 @@ namespace UnityKits.Movement.Core
                 }
             }
 
-            private bool HasStandObstruction(Entity self, float3 position, quaternion rotation, BlobAssetReference<Collider> standingCollider)
+            private bool HasStandObstruction(
+                Entity self,
+                float3 position,
+                quaternion rotation,
+                BlobAssetReference<Collider> standingCollider
+            )
             {
                 var input = new ColliderDistanceInput
                 {
@@ -278,7 +306,21 @@ namespace UnityKits.Movement.Core
             [NativeDisableParallelForRestriction]
             public ComponentLookup<MotorEventFlags> EventLookup;
 
-            public void Execute(Entity entity, RefRW<LocalTransform> localTransform, RefRW<KinematicCharacterProperties> characterProperties, RefRW<KinematicCharacterBody> characterBody, RefRW<PhysicsCollider> physicsCollider, RefRW<MotorGameplayState> gameplayState, RefRW<MotorInput> motorInput, in MotorConfig config, in MotorShapeMeta shape, DynamicBuffer<KinematicCharacterHit> characterHitsBuffer, DynamicBuffer<StatefulKinematicCharacterHit> statefulHitsBuffer, DynamicBuffer<KinematicCharacterDeferredImpulse> deferredImpulsesBuffer, DynamicBuffer<KinematicVelocityProjectionHit> velocityProjectionHits)
+            public void Execute(
+                Entity entity,
+                RefRW<LocalTransform> localTransform,
+                RefRW<KinematicCharacterProperties> characterProperties,
+                RefRW<KinematicCharacterBody> characterBody,
+                RefRW<PhysicsCollider> physicsCollider,
+                RefRW<MotorGameplayState> gameplayState,
+                RefRW<MotorInput> motorInput,
+                in MotorConfig config,
+                in MotorShapeMeta shape,
+                DynamicBuffer<KinematicCharacterHit> characterHitsBuffer,
+                DynamicBuffer<StatefulKinematicCharacterHit> statefulHitsBuffer,
+                DynamicBuffer<KinematicCharacterDeferredImpulse> deferredImpulsesBuffer,
+                DynamicBuffer<KinematicVelocityProjectionHit> velocityProjectionHits
+            )
             {
                 if (gameplayState.ValueRO.ManualStepOnly)
                 {
@@ -287,7 +329,17 @@ namespace UnityKits.Movement.Core
 
                 var processor = new UnityKitsCharacterProcessor
                 {
-                    CharacterDataAccess = new KinematicCharacterDataAccess(entity, localTransform, characterProperties, characterBody, physicsCollider, characterHitsBuffer, statefulHitsBuffer, deferredImpulsesBuffer, velocityProjectionHits),
+                    CharacterDataAccess = new KinematicCharacterDataAccess(
+                        entity,
+                        localTransform,
+                        characterProperties,
+                        characterBody,
+                        physicsCollider,
+                        characterHitsBuffer,
+                        statefulHitsBuffer,
+                        deferredImpulsesBuffer,
+                        velocityProjectionHits
+                    ),
                     Config = config,
                     Shape = shape,
                     Input = motorInput.ValueRO,
@@ -369,13 +421,24 @@ namespace UnityKits.Movement.Core
                 }
             }
 
-            public bool OnChunkBegin(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
+            public bool OnChunkBegin(
+                in ArchetypeChunk chunk,
+                int unfilteredChunkIndex,
+                bool useEnabledMask,
+                in v128 chunkEnabledMask
+            )
             {
                 BaseContext.EnsureCreationOfTmpCollections();
                 return true;
             }
 
-            public void OnChunkEnd(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask, bool chunkWasExecuted) { }
+            public void OnChunkEnd(
+                in ArchetypeChunk chunk,
+                int unfilteredChunkIndex,
+                bool useEnabledMask,
+                in v128 chunkEnabledMask,
+                bool chunkWasExecuted
+            ) { }
         }
     }
 
@@ -392,6 +455,88 @@ namespace UnityKits.Movement.Core
             if (fixedGroup != null && fixedDeltaTime > 0.0001f)
             {
                 fixedGroup.Timestep = fixedDeltaTime;
+            }
+        }
+    }
+
+    [UpdateInGroup(typeof(AfterPhysicsSystemGroup))]
+    internal partial class MovementDynamicPushSystem : SystemBase
+    {
+        internal static System.Action<EntityManager, Entity, Entity, float3, float> CollisionHandler;
+
+        private struct PushCandidate
+        {
+            public Entity EntityA;
+            public Entity EntityB;
+            public float3 Normal;
+            public float EstimatedImpulse;
+        }
+
+        private struct CollectCollisionEventsJob : ICollisionEventsJob
+        {
+            public PhysicsWorld PhysicsWorld;
+            public NativeList<PushCandidate> Candidates;
+
+            public void Execute(CollisionEvent collisionEvent)
+            {
+                var details = collisionEvent.CalculateDetails(ref PhysicsWorld);
+                Candidates.Add(
+                    new PushCandidate
+                    {
+                        EntityA = collisionEvent.EntityA,
+                        EntityB = collisionEvent.EntityB,
+                        Normal = collisionEvent.Normal,
+                        EstimatedImpulse = details.EstimatedImpulse,
+                    }
+                );
+            }
+        }
+
+        private NativeList<PushCandidate> _candidates;
+
+        protected override void OnCreate()
+        {
+            _candidates = new NativeList<PushCandidate>(16, Allocator.Persistent);
+            RequireForUpdate<SimulationSingleton>();
+            RequireForUpdate<PhysicsWorldSingleton>();
+        }
+
+        protected override void OnDestroy()
+        {
+            if (_candidates.IsCreated)
+            {
+                _candidates.Dispose();
+            }
+        }
+
+        protected override void OnUpdate()
+        {
+            var handler = CollisionHandler;
+            if (handler == null)
+            {
+                return;
+            }
+
+            EntityManager.CompleteAllTrackedJobs();
+            _candidates.Clear();
+
+            var physicsWorld = SystemAPI.GetSingleton<PhysicsWorldSingleton>().PhysicsWorld;
+            var simulation = SystemAPI.GetSingleton<SimulationSingleton>();
+
+            var job = new CollectCollisionEventsJob { PhysicsWorld = physicsWorld, Candidates = _candidates };
+
+            job.Schedule(simulation, default).Complete();
+
+            if (_candidates.Length == 0)
+            {
+                return;
+            }
+
+            var em = EntityManager;
+            for (var i = 0; i < _candidates.Length; i++)
+            {
+                var c = _candidates[i];
+                handler(em, c.EntityA, c.EntityB, c.Normal, c.EstimatedImpulse);
             }
         }
     }

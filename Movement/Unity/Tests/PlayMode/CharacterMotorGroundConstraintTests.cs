@@ -8,68 +8,34 @@ namespace UnityKits.Movement.Tests
 {
     public sealed class CharacterMotorGroundConstraintTests
     {
-        private readonly List<GameObject> _created = new List<GameObject>();
+        private DotsPhysicsTestWorld _world;
 
-        [RequireComponent(typeof(Rigidbody))]
-        private sealed class PlatformDriver : MonoBehaviour
+        [SetUp]
+        public void SetUp()
         {
-            public Vector3 LinearVelocity;
-
-            private Rigidbody _body;
-
-            private void Awake()
-            {
-                _body = GetComponent<Rigidbody>();
-            }
-
-            private void FixedUpdate()
-            {
-                if (LinearVelocity != Vector3.zero)
-                {
-                    _body.MovePosition(_body.position + LinearVelocity * UnityEngine.Time.fixedDeltaTime);
-                }
-            }
+            _world = new DotsPhysicsTestWorld();
         }
 
         [TearDown]
         public void TearDown()
         {
-            foreach (var obj in _created)
-            {
-                Object.Destroy(obj);
-            }
-
-            _created.Clear();
+            _world?.Dispose();
+            _world = null;
         }
 
         private GameObject CreateBox(Vector3 position, Vector3 size)
         {
-            var obj = new GameObject("Box");
-            _created.Add(obj);
-            obj.transform.position = position;
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = size;
-            return obj;
+            return _world.CreateBox(position, size);
         }
 
         private GameObject CreatePlatform(Vector3 colliderCenter, Vector3 size)
         {
-            var obj = new GameObject("Platform");
-            _created.Add(obj);
-            var body = obj.AddComponent<Rigidbody>();
-            body.isKinematic = true;
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.center = colliderCenter;
-            collider.size = size;
-            return obj;
+            return _world.CreateKinematicBox(Vector3.zero, size, colliderCenter, "Platform").gameObject;
         }
 
         private CharacterMotor CreateMotor(Vector3 position)
         {
-            var obj = new GameObject("Motor");
-            _created.Add(obj);
-            obj.transform.position = position;
-            return obj.AddComponent<CharacterMotor>();
+            return _world.CreateMotor(position);
         }
 
         private static IEnumerator WaitSteps(int count)
@@ -152,7 +118,7 @@ namespace UnityKits.Movement.Tests
         public IEnumerator ForceUnground_OnPlatform_NoInheritance()
         {
             var platform = CreatePlatform(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
-            var driver = platform.AddComponent<PlatformDriver>();
+            var driver = platform.GetComponent<DotsKinematicBodyProxy>();
             driver.LinearVelocity = new Vector3(2f, 0f, 0f);
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);

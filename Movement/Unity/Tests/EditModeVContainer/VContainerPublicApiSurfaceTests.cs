@@ -8,7 +8,10 @@ namespace UnityKits.Movement.VContainer.Tests
         [Test]
         public void ExportedTypes_MatchExpectedSurface()
         {
-            var actual = typeof(MovementVContainerExtensions).Assembly.GetExportedTypes().OrderBy(t => t.FullName).ToArray();
+            var actual = typeof(MovementVContainerExtensions)
+                .Assembly.GetExportedTypes()
+                .OrderBy(t => t.FullName)
+                .ToArray();
             Assert.That(actual, Is.EqualTo(new[] { typeof(MovementVContainerExtensions) }));
         }
     }

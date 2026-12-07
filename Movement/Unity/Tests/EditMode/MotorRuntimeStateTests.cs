@@ -45,7 +45,11 @@ namespace UnityKits.Movement.Tests
         [Test]
         public void Velocity_CombinesKinematicAndDynamic()
         {
-            var state = new MotorRuntimeState { KinematicVelocity = new Vector3(3f, 0f, 4f), DynamicVelocity = new Vector3(1f, -5f, -2f) };
+            var state = new MotorRuntimeState
+            {
+                KinematicVelocity = new Vector3(3f, 0f, 4f),
+                DynamicVelocity = new Vector3(1f, -5f, -2f),
+            };
 
             Assert.That(state.Velocity, Is.EqualTo(new Vector3(4f, -5f, 2f)));
         }

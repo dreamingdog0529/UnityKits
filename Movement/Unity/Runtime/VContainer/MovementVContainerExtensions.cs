@@ -41,7 +41,10 @@ namespace UnityKits.Movement.VContainer
 
         private static ILogger<CharacterMotor> ResolveLogger(IObjectResolver resolver)
         {
-            if (resolver.TryResolve(typeof(ILogger<CharacterMotor>), out var resolved) && resolved is ILogger<CharacterMotor> typedLogger)
+            if (
+                resolver.TryResolve(typeof(ILogger<CharacterMotor>), out var resolved)
+                && resolved is ILogger<CharacterMotor> typedLogger
+            )
             {
                 return typedLogger;
             }

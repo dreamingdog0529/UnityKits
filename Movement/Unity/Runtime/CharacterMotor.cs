@@ -1,8 +1,16 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Physics;
+using Unity.Transforms;
 using UnityEngine;
+using UnityKits.Movement.Core;
 using UnityKits.Movement.Inspector;
+using DotsCapsuleCollider = Unity.Physics.CapsuleCollider;
+using DotsCollider = Unity.Physics.Collider;
+using DotsMaterial = Unity.Physics.Material;
 
 namespace UnityKits.Movement
 {
@@ -40,12 +48,127 @@ namespace UnityKits.Movement
         private readonly MotorAbilitySet _abilitySet = new MotorAbilitySet();
         private readonly ContactTracker _contacts = new ContactTracker();
 
+        private static readonly Dictionary<Entity, CharacterMotor> s_MotorsByEntity = new Dictionary<
+            Entity,
+            CharacterMotor
+        >(32);
+        private static readonly Dictionary<
+            (int radiusMm, int heightMm, int layer),
+            BlobAssetReference<DotsCollider>
+        > s_PresenceColliders = new Dictionary<(int, int, int), BlobAssetReference<DotsCollider>>(16);
+        private static bool s_QuittingHookRegistered;
+
         private readonly MovementPhysics _physics;
         private ILogger<CharacterMotor> _logger;
-        private Rigidbody _body;
-        private CapsuleCollider _capsule;
+        private World _presenceWorld;
+        private Entity _presenceEntity;
+        private float _presenceRadius;
+        private float _presenceHeight;
+        private int _presenceLayer;
         private bool _presenceAttached;
         private bool _initialized;
+        private bool _hasSteppedOnce;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            s_MotorsByEntity.Clear();
+            MovementDynamicPushSystem.CollisionHandler = null;
+            ClearPresenceColliderCache();
+            if (!s_QuittingHookRegistered)
+            {
+                s_QuittingHookRegistered = true;
+                Application.quitting += ClearPresenceColliderCache;
+            }
+        }
+
+        private static void DispatchCollisionEvent(
+            EntityManager em,
+            Entity entityA,
+            Entity entityB,
+            float3 normal,
+            float estimatedImpulse
+        )
+        {
+            if (TryGetMotor(entityA, out var motorA) && motorA != null)
+            {
+                motorA.HandleDotsDynamicBodyPush(em, entityB, normal, estimatedImpulse);
+            }
+
+            if (TryGetMotor(entityB, out var motorB) && motorB != null)
+            {
+                motorB.HandleDotsDynamicBodyPush(em, entityA, -normal, estimatedImpulse);
+            }
+        }
+
+        private static void ClearPresenceColliderCache()
+        {
+            foreach (var kv in s_PresenceColliders)
+            {
+                if (kv.Value.IsCreated)
+                {
+                    kv.Value.Dispose();
+                }
+            }
+
+            s_PresenceColliders.Clear();
+        }
+
+        internal static bool HasActiveMotors => s_MotorsByEntity.Count > 0;
+
+        internal static bool TryGetMotor(Entity entity, out CharacterMotor motor)
+        {
+            if (entity != Entity.Null && s_MotorsByEntity.TryGetValue(entity, out motor))
+            {
+                if (motor != null)
+                {
+                    return true;
+                }
+
+                s_MotorsByEntity.Remove(entity);
+            }
+
+            motor = null;
+            return false;
+        }
+
+        private static BlobAssetReference<DotsCollider> GetOrCreatePresenceCollider(
+            float radius,
+            float height,
+            int layer
+        )
+        {
+            var r = math.max(0.01f, radius);
+            var h = math.max(r * 2f, height);
+            var key = ((int)math.round(r * 1000f), (int)math.round(h * 1000f), layer & 31);
+            if (s_PresenceColliders.TryGetValue(key, out var existing) && existing.IsCreated)
+            {
+                return existing;
+            }
+
+            var halfSegment = math.max(0f, h * 0.5f - r);
+            var filter = new CollisionFilter
+            {
+                BelongsTo = 1u << (layer & 31),
+                CollidesWith = ~0u,
+                GroupIndex = 0,
+            };
+            var material = DotsMaterial.Default;
+            material.CollisionResponse = CollisionResponsePolicy.CollideRaiseCollisionEvents;
+
+            var created = DotsCapsuleCollider.Create(
+                new CapsuleGeometry
+                {
+                    Vertex0 = new float3(0f, -halfSegment, 0f),
+                    Vertex1 = new float3(0f, halfSegment, 0f),
+                    Radius = r,
+                },
+                filter,
+                material
+            );
+            s_PresenceColliders[key] = created;
+            return created;
+        }
 
         public CharacterMotor()
         {
@@ -95,7 +218,14 @@ namespace UnityKits.Movement
 
         public IReadOnlyList<MovementAbility> Abilities => _abilitySet.Abilities;
 
-        internal CapsuleCollider PresenceCapsule => _capsule;
+        internal Entity PresenceEntity => _presenceEntity;
+
+        internal bool HasPresence =>
+            _presenceAttached
+            && _presenceWorld != null
+            && _presenceWorld.IsCreated
+            && _presenceEntity != Entity.Null
+            && _presenceWorld.EntityManager.Exists(_presenceEntity);
 
         internal ILogger<CharacterMotor> Logger => _logger;
 
@@ -398,7 +528,6 @@ namespace UnityKits.Movement
 
         private void OnEnable()
         {
-            PhysXBridge.PhysXWorldMirrorService.MarkDirty();
             if (_initialized)
             {
                 AttachPresence();
@@ -435,105 +564,112 @@ namespace UnityKits.Movement
 
         private void AttachPresence()
         {
-            if (_presenceAttached)
+            if (HasPresence)
             {
                 return;
             }
 
-            var host = gameObject;
-            if (host == null)
+            var world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
             {
                 return;
             }
 
-#pragma warning disable UNT0039 // Rigidbody と CapsuleCollider は、無ければ追加する get-or-add が設計のため RequireComponent は使わない
-            if (_body == null)
-            {
-                _body = host.GetComponent<Rigidbody>();
-                if (_body == null)
-                {
-                    _body = host.AddComponent<Rigidbody>();
-                }
-            }
-#pragma warning restore UNT0039
-            _body.isKinematic = true;
-            _body.useGravity = false;
-            _body.freezeRotation = true;
-            _body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
-            _body.interpolation = _settings.Interpolation;
+            MovementFixedStepSync.SyncToUnityFixedDeltaTime(world, UnityEngine.Time.fixedDeltaTime);
 
-#pragma warning disable UNT0039 // Rigidbody と CapsuleCollider は、無ければ追加する get-or-add が設計のため RequireComponent は使わない
-            if (_capsule == null)
-            {
-                _capsule = host.GetComponent<CapsuleCollider>();
-                if (_capsule == null)
-                {
-                    _capsule = host.AddComponent<CapsuleCollider>();
-                }
-            }
-#pragma warning restore UNT0039
-            _capsule.radius = _settings.Radius;
-            _capsule.height = _state.CurrentHeight;
-            _capsule.center = Vector3.zero;
-            _capsule.enabled = true;
+            var em = world.EntityManager;
+            var layer = gameObject.layer;
+            var colliderBlob = GetOrCreatePresenceCollider(_settings.Radius, _state.CurrentHeight, layer);
+            var pos = (float3)_state.Position;
+            var rot = (quaternion)_state.Rotation;
 
+            var entity = em.CreateEntity();
+            em.AddComponentData(entity, LocalTransform.FromPositionRotation(pos, rot));
+            em.AddComponentData(entity, new LocalToWorld { Value = float4x4.TRS(pos, rot, new float3(1f)) });
+            em.AddComponentData(entity, new PhysicsCollider { Value = colliderBlob });
+            em.AddComponentData(entity, new PhysicsVelocity { Linear = float3.zero, Angular = float3.zero });
+            em.AddComponentData(entity, PhysicsMass.CreateKinematic(MassProperties.UnitSphere));
+            em.AddSharedComponent(entity, new PhysicsWorldIndex());
+
+            _presenceWorld = world;
+            _presenceEntity = entity;
+            _presenceRadius = _settings.Radius;
+            _presenceHeight = _state.CurrentHeight;
+            _presenceLayer = layer;
             _presenceAttached = true;
+            s_MotorsByEntity[entity] = this;
+            MovementDynamicPushSystem.CollisionHandler = DispatchCollisionEvent;
         }
 
         private void DetachPresence()
         {
-            if (!_presenceAttached)
+            if (!_presenceAttached && _presenceEntity == Entity.Null)
             {
                 return;
             }
 
             _presenceAttached = false;
-            if (_capsule != null)
+            if (_presenceEntity != Entity.Null)
             {
-                _capsule.enabled = false;
+                s_MotorsByEntity.Remove(_presenceEntity);
+                if (s_MotorsByEntity.Count == 0)
+                {
+                    MovementDynamicPushSystem.CollisionHandler = null;
+                }
+                if (_presenceWorld != null && _presenceWorld.IsCreated)
+                {
+                    var em = _presenceWorld.EntityManager;
+                    if (em.Exists(_presenceEntity))
+                    {
+                        em.DestroyEntity(_presenceEntity);
+                    }
+                }
+
+                _presenceEntity = Entity.Null;
             }
 
+            _presenceWorld = null;
             _physics.ClearSurfaces();
+        }
+
+        private void SyncPresenceEntity(Vector3 position, Quaternion rotation, float height)
+        {
+            if (!HasPresence)
+            {
+                return;
+            }
+
+            var em = _presenceWorld.EntityManager;
+            var pos = (float3)position;
+            var rot = (quaternion)rotation;
+            em.SetComponentData(_presenceEntity, LocalTransform.FromPositionRotation(pos, rot));
+            em.SetComponentData(_presenceEntity, new LocalToWorld { Value = float4x4.TRS(pos, rot, new float3(1f)) });
+
+            var layer = gameObject.layer;
+            if (
+                !Mathf.Approximately(_presenceHeight, height)
+                || !Mathf.Approximately(_presenceRadius, _settings.Radius)
+                || _presenceLayer != layer
+            )
+            {
+                var blob = GetOrCreatePresenceCollider(_settings.Radius, height, layer);
+                em.SetComponentData(_presenceEntity, new PhysicsCollider { Value = blob });
+                _presenceRadius = _settings.Radius;
+                _presenceHeight = height;
+                _presenceLayer = layer;
+            }
         }
 
         internal void ApplyPoseImmediate(Vector3 position, Quaternion rotation, float height)
         {
-            if (_capsule != null && _capsule.height != height)
-            {
-                _capsule.height = height;
-            }
-
-            if (_body != null)
-            {
-                if (_body.interpolation != RigidbodyInterpolation.None)
-                {
-                    _body.interpolation = RigidbodyInterpolation.None;
-                }
-
-                _body.position = position;
-                _body.rotation = rotation;
-            }
-
             transform.SetPositionAndRotation(position, rotation);
+            SyncPresenceEntity(position, rotation, height);
         }
 
         internal void SyncPose(Vector3 position, Quaternion rotation, float height)
         {
-            if (_capsule != null && _capsule.height != height)
-            {
-                _capsule.height = height;
-            }
-
-            if (_body != null)
-            {
-                if (_body.interpolation != _settings.Interpolation)
-                {
-                    _body.interpolation = _settings.Interpolation;
-                }
-
-                _body.MovePosition(position);
-                _body.MoveRotation(rotation);
-            }
+            transform.SetPositionAndRotation(position, rotation);
+            SyncPresenceEntity(position, rotation, height);
         }
 
         private void ApplyCapsuleHeight(float height)
@@ -567,115 +703,140 @@ namespace UnityKits.Movement
             Step(UnityEngine.Time.fixedDeltaTime);
         }
 
-        private void OnCollisionEnter(Collision collision)
+        internal void HandleDotsDynamicBodyPush(
+            EntityManager em,
+            Entity otherEntity,
+            float3 normalTowardMotor,
+            float normalImpulse
+        )
         {
-            HandleDynamicBodyCollision(collision);
-        }
-
-        private void OnCollisionStay(Collision collision)
-        {
-            HandleDynamicBodyCollision(collision);
-        }
-
-        private void HandleDynamicBodyCollision(Collision collision)
-        {
-            if (!enabled || !_initialized || !_presenceAttached || collision == null)
+            if (
+                !enabled
+                || !_initialized
+                || !HasPresence
+                || otherEntity == Entity.Null
+                || otherEntity == _presenceEntity
+                || !em.Exists(otherEntity)
+            )
             {
                 return;
             }
 
-            var otherBody = collision.rigidbody;
-            if (otherBody == null || otherBody.isKinematic || otherBody.gameObject == gameObject)
+            if (!em.HasComponent<PhysicsMass>(otherEntity) || !em.HasComponent<PhysicsVelocity>(otherEntity))
             {
                 return;
             }
 
-            var otherCollider = collision.collider;
-            if (otherCollider == null)
+            var otherMassData = em.GetComponentData<PhysicsMass>(otherEntity);
+            if (otherMassData.InverseMass <= 0f)
             {
                 return;
             }
 
-            if ((_settings.CollisionLayers.value & (1 << otherCollider.gameObject.layer)) == 0)
+            if (em.HasComponent<PhysicsCollider>(otherEntity))
             {
-                return;
-            }
-
-            if (IsIgnoringCollision(otherCollider.gameObject) || IsIgnoringCollision(otherBody.gameObject))
-            {
-                return;
-            }
-
-            var contactCount = collision.contactCount;
-            if (contactCount <= 0)
-            {
-                return;
-            }
-
-            var normalSum = Vector3.zero;
-            var lateralImpulseSum = Vector3.zero;
-            for (var i = 0; i < contactCount; i++)
-            {
-                var contact = collision.GetContact(i);
-                // 床や天井として接している面は横からの押し出し対象外にする
-                if (Mathf.Abs(contact.normal.y) > GroundNormalThreshold)
+                var otherCollider = em.GetComponentData<PhysicsCollider>(otherEntity);
+                if (otherCollider.IsValid)
                 {
-                    continue;
+                    var belongsTo = otherCollider.Value.Value.GetCollisionFilter().BelongsTo;
+                    if ((belongsTo & unchecked((uint)_settings.CollisionLayers.value)) == 0u)
+                    {
+                        return;
+                    }
                 }
+            }
 
-                var planarNormal = new Vector3(contact.normal.x, 0f, contact.normal.z);
-                if (planarNormal.sqrMagnitude < MinPlanarNormalSq)
+            if (em.HasComponent<MovementGameObjectRef>(otherEntity))
+            {
+                GameObject otherGo = em.GetComponentData<MovementGameObjectRef>(otherEntity).Value;
+                if (otherGo != null && (otherGo == gameObject || IsIgnoringCollision(otherGo)))
                 {
-                    continue;
+                    return;
                 }
-
-                normalSum += planarNormal.normalized;
-                lateralImpulseSum += contact.impulse;
             }
 
-            if (normalSum.sqrMagnitude < MinPlanarNormalSq)
+            // 床や天井として接している面は横からの押し出し対象外にする
+            if (Mathf.Abs(normalTowardMotor.y) > GroundNormalThreshold)
             {
                 return;
             }
 
-            var pushDir = normalSum.normalized;
-            var normalImpulse = Mathf.Abs(Vector3.Dot(lateralImpulseSum, pushDir));
-            if (normalImpulse <= MinDynamicPushImpulse)
+            var planarNormal = new Vector3(normalTowardMotor.x, 0f, normalTowardMotor.z);
+            if (planarNormal.sqrMagnitude < MinPlanarNormalSq)
             {
                 return;
             }
 
-            var otherMass = otherBody.mass;
+            var pushDir = planarNormal.normalized;
+            if (em.HasComponent<LocalTransform>(otherEntity))
+            {
+                var otherPos = (Vector3)em.GetComponentData<LocalTransform>(otherEntity).Position;
+                var toMotor = new Vector3(_state.Position.x - otherPos.x, 0f, _state.Position.z - otherPos.z);
+                if (toMotor.sqrMagnitude > MinPlanarNormalSq && Vector3.Dot(pushDir, toMotor) < 0f)
+                {
+                    pushDir = -pushDir;
+                }
+            }
+
+            var absImpulse = Mathf.Abs(normalImpulse);
+            if (absImpulse <= MinDynamicPushImpulse)
+            {
+                return;
+            }
+
+            var otherMass = 1f / otherMassData.InverseMass;
             var totalMass = otherMass + _settings.Mass;
             if (otherMass <= 0f || totalMass <= 0f)
             {
                 return;
             }
 
-            // PhysX はキネマティック剛体を無限質量として箱を止めるため、
-            // 衝突後の箱速度と反発力積から衝突前の接近速度を復元し、箱がキャラ側へ押し込んでいた場合のみ反映する
-            var bodySpeedAlongPush = Vector3.Dot(otherBody.linearVelocity, pushDir);
-            var preCollisionSpeedAlongPush = bodySpeedAlongPush + normalImpulse / otherMass;
-            if (preCollisionSpeedAlongPush <= 0f)
+            var otherVel = em.GetComponentData<PhysicsVelocity>(otherEntity);
+            var bodySpeedAlongPush = Vector3.Dot(otherVel.Linear, pushDir);
+            var motorSpeedAlongPush = Vector3.Dot(_state.Velocity, pushDir);
+            // Unity Physics の EstimatedImpulse は衝突前の接近速度全体に基づくため、加算ではなく最大値で復元する
+            var preCollisionSpeedAlongPush = Mathf.Max(bodySpeedAlongPush, absImpulse / otherMass);
+            if (preCollisionSpeedAlongPush <= motorSpeedAlongPush)
             {
                 return;
             }
 
-            var effectiveImpulse = Mathf.Min(normalImpulse, otherMass * preCollisionSpeedAlongPush);
-            var deltaSpeed = effectiveImpulse / totalMass;
-            if (deltaSpeed <= 0f)
+            var targetSpeed =
+                (otherMass * preCollisionSpeedAlongPush + _settings.Mass * motorSpeedAlongPush) / totalMass;
+            var charDelta = targetSpeed - motorSpeedAlongPush;
+            if (charDelta > 0f)
             {
-                return;
+                _forces.AddForce(pushDir * charDelta, ForceMode.VelocityChange);
             }
 
-            _forces.AddForce(pushDir * deltaSpeed, ForceMode.VelocityChange);
-
-            // PhysX が無限質量壁として箱から過大に奪った運動量を 2 体衝突相当まで戻し、押し続けを成立させる
-            otherBody.AddForce(pushDir * (otherMass * deltaSpeed), ForceMode.Impulse);
+            // キネマティック剛体を無限質量として箱から過大に奪った運動量を 2 体衝突相当まで戻し、押し続けを成立させる
+            var boxRestore = targetSpeed - bodySpeedAlongPush;
+            if (boxRestore > 0f)
+            {
+                otherVel.Linear += (float3)pushDir * boxRestore;
+                em.SetComponentData(otherEntity, otherVel);
+            }
         }
 
         internal void Step(float dt)
         {
+            if (!_hasSteppedOnce)
+            {
+                _hasSteppedOnce = true;
+                if (!_state.IsGrounded)
+                {
+                    var initialGround = ProbeGround(GroundProbe.ProbeDistance);
+                    if (initialGround.Found && initialGround.IsWalkable)
+                    {
+                        _state.Ground = initialGround;
+                        _state.IsGrounded = true;
+                        _state.WasGrounded = true;
+                        _state.PreviousGround = initialGround;
+                        _jump.OnGroundedChanged(true, _settings.Jump);
+                    }
+                }
+            }
+
             _pipeline.Execute(this, dt);
         }
 

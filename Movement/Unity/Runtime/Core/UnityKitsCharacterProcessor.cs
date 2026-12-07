@@ -57,7 +57,10 @@ namespace UnityKits.Movement.Core
         public Entity LandingSurface;
         public float LandingSlopeDegrees;
 
-        public void PhysicsUpdate(ref UnityKitsCharacterUpdateContext context, ref KinematicCharacterUpdateContext baseContext)
+        public void PhysicsUpdate(
+            ref UnityKitsCharacterUpdateContext context,
+            ref KinematicCharacterUpdateContext baseContext
+        )
         {
             ref var settings = ref Config.Settings.Value;
             ref var body = ref CharacterDataAccess.CharacterBody.ValueRW;
@@ -78,12 +81,32 @@ namespace UnityKits.Movement.Core
             props.MaxGroundedSlopeDotProduct = settings.SlopeLimitCos;
             CharacterDataAccess.CharacterProperties.ValueRW = props;
 
-            KinematicCharacterUtilities.Update_Initialize(in this, ref context, ref baseContext, ref body, CharacterDataAccess.CharacterHitsBuffer, CharacterDataAccess.DeferredImpulsesBuffer, CharacterDataAccess.VelocityProjectionHits, dt);
+            KinematicCharacterUtilities.Update_Initialize(
+                in this,
+                ref context,
+                ref baseContext,
+                ref body,
+                CharacterDataAccess.CharacterHitsBuffer,
+                CharacterDataAccess.DeferredImpulsesBuffer,
+                CharacterDataAccess.VelocityProjectionHits,
+                dt
+            );
 
             if (settings.Platform.FollowMovement != 0 || settings.Platform.FollowRotation != 0)
             {
                 var posBeforeParent = position;
-                KinematicCharacterUtilities.Update_ParentMovement(in this, ref context, ref baseContext, CharacterDataAccess.CharacterEntity, ref body, CharacterDataAccess.CharacterProperties.ValueRO, CharacterDataAccess.PhysicsCollider.ValueRO, CharacterDataAccess.LocalTransform.ValueRO, ref position, body.WasGroundedBeforeCharacterUpdate);
+                KinematicCharacterUtilities.Update_ParentMovement(
+                    in this,
+                    ref context,
+                    ref baseContext,
+                    CharacterDataAccess.CharacterEntity,
+                    ref body,
+                    CharacterDataAccess.CharacterProperties.ValueRO,
+                    CharacterDataAccess.PhysicsCollider.ValueRO,
+                    CharacterDataAccess.LocalTransform.ValueRO,
+                    ref position,
+                    body.WasGroundedBeforeCharacterUpdate
+                );
 
                 if (settings.Platform.FollowMovement == 0)
                 {
@@ -99,7 +122,19 @@ namespace UnityKits.Movement.Core
 
             if (state.GroundConstraintEnabled)
             {
-                KinematicCharacterUtilities.Update_Grounding(in this, ref context, ref baseContext, ref body, CharacterDataAccess.CharacterEntity, CharacterDataAccess.CharacterProperties.ValueRO, CharacterDataAccess.PhysicsCollider.ValueRO, CharacterDataAccess.LocalTransform.ValueRO, CharacterDataAccess.VelocityProjectionHits, CharacterDataAccess.CharacterHitsBuffer, ref position);
+                KinematicCharacterUtilities.Update_Grounding(
+                    in this,
+                    ref context,
+                    ref baseContext,
+                    ref body,
+                    CharacterDataAccess.CharacterEntity,
+                    CharacterDataAccess.CharacterProperties.ValueRO,
+                    CharacterDataAccess.PhysicsCollider.ValueRO,
+                    CharacterDataAccess.LocalTransform.ValueRO,
+                    CharacterDataAccess.VelocityProjectionHits,
+                    CharacterDataAccess.CharacterHitsBuffer,
+                    ref position
+                );
             }
             else
             {
@@ -121,20 +156,55 @@ namespace UnityKits.Movement.Core
             var stepParams = BuildStepParams(in settings, in Shape);
             if (state.GroundConstraintEnabled)
             {
-                KinematicCharacterUtilities.Update_PreventGroundingFromFutureSlopeChange(in this, ref context, ref baseContext, CharacterDataAccess.CharacterEntity, ref body, CharacterDataAccess.CharacterProperties.ValueRO, CharacterDataAccess.PhysicsCollider.ValueRO, in stepParams);
+                KinematicCharacterUtilities.Update_PreventGroundingFromFutureSlopeChange(
+                    in this,
+                    ref context,
+                    ref baseContext,
+                    CharacterDataAccess.CharacterEntity,
+                    ref body,
+                    CharacterDataAccess.CharacterProperties.ValueRO,
+                    CharacterDataAccess.PhysicsCollider.ValueRO,
+                    in stepParams
+                );
             }
 
-            KinematicCharacterUtilities.Update_GroundPushing(in this, ref context, ref baseContext, ref body, CharacterDataAccess.CharacterProperties.ValueRO, CharacterDataAccess.LocalTransform.ValueRO, CharacterDataAccess.DeferredImpulsesBuffer, new float3(0f, settings.Gravity, 0f));
+            KinematicCharacterUtilities.Update_GroundPushing(
+                in this,
+                ref context,
+                ref baseContext,
+                ref body,
+                CharacterDataAccess.CharacterProperties.ValueRO,
+                CharacterDataAccess.LocalTransform.ValueRO,
+                CharacterDataAccess.DeferredImpulsesBuffer,
+                new float3(0f, settings.Gravity, 0f)
+            );
 
             // Save pre-collision vertical speed for LandingInfo
             state.ImpactVelocityY = body.RelativeVelocity.y;
 
-            KinematicCharacterUtilities.Update_MovementAndDecollisions(in this, ref context, ref baseContext, CharacterDataAccess.CharacterEntity, ref body, CharacterDataAccess.CharacterProperties.ValueRO, CharacterDataAccess.PhysicsCollider.ValueRO, CharacterDataAccess.LocalTransform.ValueRO, CharacterDataAccess.VelocityProjectionHits, CharacterDataAccess.CharacterHitsBuffer, CharacterDataAccess.DeferredImpulsesBuffer, ref position);
+            KinematicCharacterUtilities.Update_MovementAndDecollisions(
+                in this,
+                ref context,
+                ref baseContext,
+                CharacterDataAccess.CharacterEntity,
+                ref body,
+                CharacterDataAccess.CharacterProperties.ValueRO,
+                CharacterDataAccess.PhysicsCollider.ValueRO,
+                CharacterDataAccess.LocalTransform.ValueRO,
+                CharacterDataAccess.VelocityProjectionHits,
+                CharacterDataAccess.CharacterHitsBuffer,
+                CharacterDataAccess.DeferredImpulsesBuffer,
+                ref position
+            );
 
             KinematicCharacterUtilities.Update_MovingPlatformDetection(ref baseContext, ref body);
             if (settings.Platform.InheritVelocityOnLeave != 0)
             {
-                KinematicCharacterUtilities.Update_ParentMomentum(ref baseContext, ref body, CharacterDataAccess.LocalTransform.ValueRO.Position);
+                KinematicCharacterUtilities.Update_ParentMomentum(
+                    ref baseContext,
+                    ref body,
+                    CharacterDataAccess.LocalTransform.ValueRO.Position
+                );
             }
             else if (body.ParentEntity == Entity.Null)
             {
@@ -145,7 +215,10 @@ namespace UnityKits.Movement.Core
 
             if (ProcessStatefulHits)
             {
-                KinematicCharacterUtilities.Update_ProcessStatefulCharacterHits(CharacterDataAccess.CharacterHitsBuffer, CharacterDataAccess.StatefulHitsBuffer);
+                KinematicCharacterUtilities.Update_ProcessStatefulCharacterHits(
+                    CharacterDataAccess.CharacterHitsBuffer,
+                    CharacterDataAccess.StatefulHitsBuffer
+                );
                 if (CharacterDataAccess.StatefulHitsBuffer.Length > 0)
                 {
                     EventChangedMask |= MotorEventFlags.MaskContactChanged;
@@ -201,7 +274,11 @@ namespace UnityKits.Movement.Core
             }
             else
             {
-                var planarVel = new float3(state.KinematicVelocity.x + state.DynamicVelocity.x, 0f, state.KinematicVelocity.z + state.DynamicVelocity.z);
+                var planarVel = new float3(
+                    state.KinematicVelocity.x + state.DynamicVelocity.x,
+                    0f,
+                    state.KinematicVelocity.z + state.DynamicVelocity.z
+                );
                 if (math.lengthsq(planarVel) > FacingMinSpeedSq)
                 {
                     var targetYaw = math.degrees(math.atan2(planarVel.x, planarVel.z));
@@ -212,7 +289,13 @@ namespace UnityKits.Movement.Core
             CharacterDataAccess.LocalTransform.ValueRW.Rotation = quaternion.RotateY(math.radians(state.Yaw));
         }
 
-        private void HandleVelocity(float dt, in CollisionWorld world, ref KinematicCharacterBody body, ref MotorGameplayState state, in MotorSettingsBlob settings)
+        private void HandleVelocity(
+            float dt,
+            in CollisionWorld world,
+            ref KinematicCharacterBody body,
+            ref MotorGameplayState state,
+            in MotorSettingsBlob settings
+        )
         {
             var overrideActive = HasPendingVelocityOverride;
             if (overrideActive)
@@ -254,7 +337,24 @@ namespace UnityKits.Movement.Core
             }
 
             var desiredDir = new float3(Input.DesiredDirection.x, 0f, Input.DesiredDirection.z);
-            MotorMathBurst.StepLocomotionVelocities(in desiredDir, ref state.KinematicVelocity, ref state.DynamicVelocity, body.IsGrounded, state.IsCrouching, state.GroundConstraintEnabled, state.JumpAscending, overrideActive, hasJumpImpulse, jumpImpulse, dt, in settings.Locomotion, settings.Crouch.MaxSpeed, settings.Gravity, settings.MaxFallSpeed, out _);
+            MotorMathBurst.StepLocomotionVelocities(
+                in desiredDir,
+                ref state.KinematicVelocity,
+                ref state.DynamicVelocity,
+                body.IsGrounded,
+                state.IsCrouching,
+                state.GroundConstraintEnabled,
+                state.JumpAscending,
+                overrideActive,
+                hasJumpImpulse,
+                jumpImpulse,
+                dt,
+                in settings.Locomotion,
+                settings.Crouch.MaxSpeed,
+                settings.Gravity,
+                settings.MaxFallSpeed,
+                out _
+            );
 
             if (!overrideActive && HasExternalForce)
             {
@@ -274,7 +374,11 @@ namespace UnityKits.Movement.Core
                 }
             }
 
-            var totalPlanar = new float3(state.KinematicVelocity.x + state.DynamicVelocity.x, 0f, state.KinematicVelocity.z + state.DynamicVelocity.z);
+            var totalPlanar = new float3(
+                state.KinematicVelocity.x + state.DynamicVelocity.x,
+                0f,
+                state.KinematicVelocity.z + state.DynamicVelocity.z
+            );
             if (HasRootMotion && dt > 0f && math.lengthsq(RootMotion.DeltaPosition) > 0f)
             {
                 var rootVel = RootMotion.DeltaPosition / dt;
@@ -285,11 +389,20 @@ namespace UnityKits.Movement.Core
 
             if (body.IsGrounded && !state.JumpAscending)
             {
-                var reoriented = MathUtilities.ReorientVectorOnPlaneAlongDirection(totalPlanar, body.GroundHit.Normal, body.GroundingUp);
+                var reoriented = MathUtilities.ReorientVectorOnPlaneAlongDirection(
+                    totalPlanar,
+                    body.GroundHit.Normal,
+                    body.GroundingUp
+                );
                 var planarDesired = math.length(totalPlanar);
                 if (planarDesired > 0.001f && body.GroundHit.Normal.y > 0.01f && body.GroundHit.Normal.y < 0.999f)
                 {
-                    var resolved = ResolveSurfaceNormal(in world, body.GroundHit.Position, body.GroundHit.Normal, body.GroundHit.Entity);
+                    var resolved = ResolveSurfaceNormal(
+                        in world,
+                        body.GroundHit.Position,
+                        body.GroundHit.Normal,
+                        body.GroundHit.Entity
+                    );
                     if (resolved.y > body.GroundHit.Normal.y + 0.001f)
                     {
                         var reorientedPlanar = math.length(new float3(reoriented.x, 0f, reoriented.z));
@@ -308,7 +421,10 @@ namespace UnityKits.Movement.Core
             }
         }
 
-        private static BasicStepAndSlopeHandlingParameters BuildStepParams(in MotorSettingsBlob settings, in MotorShapeMeta shape)
+        private static BasicStepAndSlopeHandlingParameters BuildStepParams(
+            in MotorSettingsBlob settings,
+            in MotorShapeMeta shape
+        )
         {
             return new BasicStepAndSlopeHandlingParameters
             {
@@ -316,7 +432,8 @@ namespace UnityKits.Movement.Core
                 MaxStepHeight = settings.Step.MaxStepHeight,
                 ExtraStepChecksDistance = settings.Step.ExtraStepCheckDistance,
                 CharacterWidthForStepGroundingCheck = shape.CharacterWidth,
-                PreventGroundingWhenMovingTowardsNoGrounding = settings.Grounding.CancelGroundingWhenMovingOffLedge != 0,
+                PreventGroundingWhenMovingTowardsNoGrounding =
+                    settings.Grounding.CancelGroundingWhenMovingOffLedge != 0,
                 HasMaxDownwardSlopeChangeAngle = settings.Grounding.MaxDownwardSlopeChangeDegrees < 89.9f,
                 MaxDownwardSlopeChangeAngle = settings.Grounding.MaxDownwardSlopeChangeDegrees,
                 ConstrainVelocityToGroundPlane = true,
@@ -381,7 +498,12 @@ namespace UnityKits.Movement.Core
             }
         }
 
-        private float3 ResolveSurfaceNormal(in CollisionWorld world, float3 hitPoint, float3 hitNormal, Entity hitEntity)
+        private float3 ResolveSurfaceNormal(
+            in CollisionWorld world,
+            float3 hitPoint,
+            float3 hitNormal,
+            Entity hitEntity
+        )
         {
             var horizontal = new float3(hitNormal.x, 0f, hitNormal.z);
             var horizSq = math.lengthsq(horizontal);
@@ -391,7 +513,11 @@ namespace UnityKits.Movement.Core
             }
 
             var inward = -horizontal * math.rsqrt(horizSq);
-            var start = new float3(hitPoint.x + inward.x * EdgeNormalInwardOffset, hitPoint.y + EdgeNormalRayLift, hitPoint.z + inward.z * EdgeNormalInwardOffset);
+            var start = new float3(
+                hitPoint.x + inward.x * EdgeNormalInwardOffset,
+                hitPoint.y + EdgeNormalRayLift,
+                hitPoint.z + inward.z * EdgeNormalInwardOffset
+            );
             var input = new RaycastInput
             {
                 Start = start,
@@ -400,7 +526,11 @@ namespace UnityKits.Movement.Core
             };
 
             var collector = new EntityOnlyRayCollector(hitEntity, CharacterDataAccess.CharacterEntity);
-            if (world.CastRay(input, ref collector) && collector.NumHits > 0 && collector.ClosestHit.SurfaceNormal.y > hitNormal.y)
+            if (
+                world.CastRay(input, ref collector)
+                && collector.NumHits > 0
+                && collector.ClosestHit.SurfaceNormal.y > hitNormal.y
+            )
             {
                 return collector.ClosestHit.SurfaceNormal;
             }
@@ -429,13 +559,20 @@ namespace UnityKits.Movement.Core
 
         #region IKinematicCharacterProcessor
 
-        public void UpdateGroundingUp(ref UnityKitsCharacterUpdateContext context, ref KinematicCharacterUpdateContext baseContext)
+        public void UpdateGroundingUp(
+            ref UnityKitsCharacterUpdateContext context,
+            ref KinematicCharacterUpdateContext baseContext
+        )
         {
             ref var body = ref CharacterDataAccess.CharacterBody.ValueRW;
             body.GroundingUp = new float3(0f, 1f, 0f);
         }
 
-        public bool CanCollideWithHit(ref UnityKitsCharacterUpdateContext context, ref KinematicCharacterUpdateContext baseContext, in BasicHit hit)
+        public bool CanCollideWithHit(
+            ref UnityKitsCharacterUpdateContext context,
+            ref KinematicCharacterUpdateContext baseContext,
+            in BasicHit hit
+        )
         {
             if (!PhysicsUtilities.IsCollidable(hit.Material))
             {
@@ -443,7 +580,10 @@ namespace UnityKits.Movement.Core
             }
 
             var self = CharacterDataAccess.CharacterEntity;
-            if (IsEntityIgnored(in context.IgnoredEntityLookup, self, hit.Entity) || IsEntityIgnored(in context.IgnoredEntityLookup, hit.Entity, self))
+            if (
+                IsEntityIgnored(in context.IgnoredEntityLookup, self, hit.Entity)
+                || IsEntityIgnored(in context.IgnoredEntityLookup, hit.Entity, self)
+            )
             {
                 return false;
             }
@@ -451,7 +591,12 @@ namespace UnityKits.Movement.Core
             return true;
         }
 
-        public bool IsGroundedOnHit(ref UnityKitsCharacterUpdateContext context, ref KinematicCharacterUpdateContext baseContext, in BasicHit hit, int groundingEvaluationType)
+        public bool IsGroundedOnHit(
+            ref UnityKitsCharacterUpdateContext context,
+            ref KinematicCharacterUpdateContext baseContext,
+            in BasicHit hit,
+            int groundingEvaluationType
+        )
         {
             ref var settings = ref Config.Settings.Value;
             var props = CharacterDataAccess.CharacterProperties.ValueRO;
@@ -461,20 +606,64 @@ namespace UnityKits.Movement.Core
             }
 
             var stepParams = BuildStepParams(in settings, in Shape);
-            return KinematicCharacterUtilities.Default_IsGroundedOnHit(in this, ref context, ref baseContext, CharacterDataAccess.CharacterEntity, CharacterDataAccess.PhysicsCollider.ValueRO, CharacterDataAccess.CharacterBody.ValueRO, in props, in hit, in stepParams, groundingEvaluationType);
+            return KinematicCharacterUtilities.Default_IsGroundedOnHit(
+                in this,
+                ref context,
+                ref baseContext,
+                CharacterDataAccess.CharacterEntity,
+                CharacterDataAccess.PhysicsCollider.ValueRO,
+                CharacterDataAccess.CharacterBody.ValueRO,
+                in props,
+                in hit,
+                in stepParams,
+                groundingEvaluationType
+            );
         }
 
-        public void OnMovementHit(ref UnityKitsCharacterUpdateContext context, ref KinematicCharacterUpdateContext baseContext, ref KinematicCharacterHit hit, ref float3 remainingMovementDirection, ref float remainingMovementLength, float3 originalVelocityDirection, float hitDistance)
+        public void OnMovementHit(
+            ref UnityKitsCharacterUpdateContext context,
+            ref KinematicCharacterUpdateContext baseContext,
+            ref KinematicCharacterHit hit,
+            ref float3 remainingMovementDirection,
+            ref float remainingMovementLength,
+            float3 originalVelocityDirection,
+            float hitDistance
+        )
         {
             ref var settings = ref Config.Settings.Value;
             ref var body = ref CharacterDataAccess.CharacterBody.ValueRW;
             ref var pos = ref CharacterDataAccess.LocalTransform.ValueRW.Position;
             var stepParams = BuildStepParams(in settings, in Shape);
 
-            KinematicCharacterUtilities.Default_OnMovementHit(in this, ref context, ref baseContext, ref body, CharacterDataAccess.CharacterEntity, CharacterDataAccess.CharacterProperties.ValueRO, CharacterDataAccess.PhysicsCollider.ValueRO, CharacterDataAccess.LocalTransform.ValueRO, ref pos, CharacterDataAccess.VelocityProjectionHits, ref hit, ref remainingMovementDirection, ref remainingMovementLength, originalVelocityDirection, hitDistance, stepParams.StepHandling, stepParams.MaxStepHeight, stepParams.CharacterWidthForStepGroundingCheck);
+            KinematicCharacterUtilities.Default_OnMovementHit(
+                in this,
+                ref context,
+                ref baseContext,
+                ref body,
+                CharacterDataAccess.CharacterEntity,
+                CharacterDataAccess.CharacterProperties.ValueRO,
+                CharacterDataAccess.PhysicsCollider.ValueRO,
+                CharacterDataAccess.LocalTransform.ValueRO,
+                ref pos,
+                CharacterDataAccess.VelocityProjectionHits,
+                ref hit,
+                ref remainingMovementDirection,
+                ref remainingMovementLength,
+                originalVelocityDirection,
+                hitDistance,
+                stepParams.StepHandling,
+                stepParams.MaxStepHeight,
+                stepParams.CharacterWidthForStepGroundingCheck
+            );
         }
 
-        public void OverrideDynamicHitMasses(ref UnityKitsCharacterUpdateContext context, ref KinematicCharacterUpdateContext baseContext, ref PhysicsMass characterMass, ref PhysicsMass otherMass, BasicHit hit)
+        public void OverrideDynamicHitMasses(
+            ref UnityKitsCharacterUpdateContext context,
+            ref KinematicCharacterUpdateContext baseContext,
+            ref PhysicsMass characterMass,
+            ref PhysicsMass otherMass,
+            BasicHit hit
+        )
         {
             var mass = Config.Settings.Value.Mass;
             if (mass > 0.001f)
@@ -483,10 +672,26 @@ namespace UnityKits.Movement.Core
             }
         }
 
-        public void ProjectVelocityOnHits(ref UnityKitsCharacterUpdateContext context, ref KinematicCharacterUpdateContext baseContext, ref float3 velocity, ref bool characterIsGrounded, ref BasicHit characterGroundHit, in DynamicBuffer<KinematicVelocityProjectionHit> velocityProjectionHits, float3 originalVelocityDirection)
+        public void ProjectVelocityOnHits(
+            ref UnityKitsCharacterUpdateContext context,
+            ref KinematicCharacterUpdateContext baseContext,
+            ref float3 velocity,
+            ref bool characterIsGrounded,
+            ref BasicHit characterGroundHit,
+            in DynamicBuffer<KinematicVelocityProjectionHit> velocityProjectionHits,
+            float3 originalVelocityDirection
+        )
         {
             var planarBefore = math.length(new float3(velocity.x, 0f, velocity.z));
-            KinematicCharacterUtilities.Default_ProjectVelocityOnHits(ref velocity, ref characterIsGrounded, ref characterGroundHit, in velocityProjectionHits, originalVelocityDirection, true, in CharacterDataAccess.CharacterBody.ValueRO);
+            KinematicCharacterUtilities.Default_ProjectVelocityOnHits(
+                ref velocity,
+                ref characterIsGrounded,
+                ref characterGroundHit,
+                in velocityProjectionHits,
+                originalVelocityDirection,
+                true,
+                in CharacterDataAccess.CharacterBody.ValueRO
+            );
 
             // Prevent vertical climb speed from converting into excess horizontal speed upon cresting a step.
             if (characterIsGrounded && planarBefore > 0.001f)

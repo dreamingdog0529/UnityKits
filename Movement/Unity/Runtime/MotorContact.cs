@@ -30,7 +30,10 @@ namespace UnityKits.Movement
 
         public bool Equals(MotorContact other)
         {
-            return Phase == other.Phase && GameObject == other.GameObject && Point.Equals(other.Point) && Normal.Equals(other.Normal);
+            return Phase == other.Phase
+                && GameObject == other.GameObject
+                && Point.Equals(other.Point)
+                && Normal.Equals(other.Normal);
         }
 
         public override bool Equals(object obj)

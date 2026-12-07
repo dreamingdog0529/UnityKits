@@ -3,7 +3,13 @@
     "rootNamespace": "UnityKits.Movement.NavMesh.Tests",
     "references": [
         "UnityKits.Movement",
+        "UnityKits.Movement.Core",
         "UnityKits.Movement.NavMesh",
+        "Unity.Collections",
+        "Unity.Entities",
+        "Unity.Mathematics",
+        "Unity.Physics",
+        "Unity.Transforms",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

@@ -23,8 +23,7 @@ namespace UnityKits.Movement.Tests
         {
             var obj = new GameObject(name);
             _created.Add(obj);
-            var collider = obj.AddComponent<BoxCollider>();
-            return new MovementSurface(collider);
+            return new MovementSurface(obj);
         }
 
         [Test]
@@ -55,7 +54,11 @@ namespace UnityKits.Movement.Tests
         {
             var tracker = new ContactTracker();
             var surface = CreateSurface("Wall");
-            var hits = new List<MovementHit> { new MovementHit(Vector3.right, Vector3.left, 0.1f, surface), new MovementHit(Vector3.right + Vector3.up, Vector3.left, 0.2f, surface) };
+            var hits = new List<MovementHit>
+            {
+                new MovementHit(Vector3.right, Vector3.left, 0.1f, surface),
+                new MovementHit(Vector3.right + Vector3.up, Vector3.left, 0.2f, surface),
+            };
             var events = new List<MotorContact>();
 
             tracker.Update(hits, c => events.Add(c));

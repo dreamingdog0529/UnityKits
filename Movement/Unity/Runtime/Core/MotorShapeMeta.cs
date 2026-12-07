@@ -24,13 +24,19 @@ namespace UnityKits.Movement.Core
 
         public bool CanCrouch => SupportsCrouch != 0 && Type != MotorShapeType.Sphere && CrouchHeight < StandingHeight;
 
-        public float CharacterWidth => Type == MotorShapeType.Box ? math.max(HalfExtents.x, HalfExtents.z) * 2f : Radius * 2f;
+        public float CharacterWidth =>
+            Type == MotorShapeType.Box ? math.max(HalfExtents.x, HalfExtents.z) * 2f : Radius * 2f;
 
         public float StandingFeetOffsetY => Type == MotorShapeType.Sphere ? Radius : StandingHeight * 0.5f;
 
         public float CrouchingFeetOffsetY => CanCrouch ? CrouchHeight * 0.5f : StandingFeetOffsetY;
 
-        public static MotorShapeMeta CreateCapsule(float radius, float standingHeight, float crouchHeight, bool crouchEnabled = true)
+        public static MotorShapeMeta CreateCapsule(
+            float radius,
+            float standingHeight,
+            float crouchHeight,
+            bool crouchEnabled = true
+        )
         {
             var clampedRadius = math.max(0.01f, radius);
             var clampedStanding = math.max(clampedRadius * 2f, standingHeight);
@@ -64,7 +70,12 @@ namespace UnityKits.Movement.Core
             };
         }
 
-        public static MotorShapeMeta CreateBox(float3 size, float crouchHeight, float bevelRadius = 0.01f, bool crouchEnabled = true)
+        public static MotorShapeMeta CreateBox(
+            float3 size,
+            float crouchHeight,
+            float bevelRadius = 0.01f,
+            bool crouchEnabled = true
+        )
         {
             var clampedSize = math.max(new float3(0.02f), size);
             var standingHeight = clampedSize.y;
@@ -86,7 +97,14 @@ namespace UnityKits.Movement.Core
 
         public bool Equals(MotorShapeMeta other)
         {
-            return Type == other.Type && HalfExtents.Equals(other.HalfExtents) && Radius.Equals(other.Radius) && StandingHeight.Equals(other.StandingHeight) && CrouchHeight.Equals(other.CrouchHeight) && BevelRadius.Equals(other.BevelRadius) && CenterOffset.Equals(other.CenterOffset) && SupportsCrouch == other.SupportsCrouch;
+            return Type == other.Type
+                && HalfExtents.Equals(other.HalfExtents)
+                && Radius.Equals(other.Radius)
+                && StandingHeight.Equals(other.StandingHeight)
+                && CrouchHeight.Equals(other.CrouchHeight)
+                && BevelRadius.Equals(other.BevelRadius)
+                && CenterOffset.Equals(other.CenterOffset)
+                && SupportsCrouch == other.SupportsCrouch;
         }
 
         public override bool Equals(object obj)

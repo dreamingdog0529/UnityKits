@@ -133,7 +133,10 @@ namespace UnityKits.Movement.Core
             };
         }
 
-        public static BlobAssetReference<MotorSettingsBlob> CreateBlob(in MotorSettingsBlob data, Allocator allocator = Allocator.Persistent)
+        public static BlobAssetReference<MotorSettingsBlob> CreateBlob(
+            in MotorSettingsBlob data,
+            Allocator allocator = Allocator.Persistent
+        )
         {
             using var builder = new BlobBuilder(Allocator.Temp);
             ref var root = ref builder.ConstructRoot<MotorSettingsBlob>();

@@ -9,74 +9,40 @@ namespace UnityKits.Movement.Tests
 {
     public sealed class CharacterMotorTeleportTests
     {
-        private readonly List<GameObject> _created = new List<GameObject>();
+        private DotsPhysicsTestWorld _world;
 
-        [RequireComponent(typeof(Rigidbody))]
-        private sealed class PlatformDriver : MonoBehaviour
+        [SetUp]
+        public void SetUp()
         {
-            public Vector3 LinearVelocity;
-
-            private Rigidbody _body;
-
-            private void Awake()
-            {
-                _body = GetComponent<Rigidbody>();
-            }
-
-            private void FixedUpdate()
-            {
-                if (LinearVelocity != Vector3.zero)
-                {
-                    _body.MovePosition(_body.position + LinearVelocity * UnityEngine.Time.fixedDeltaTime);
-                }
-            }
+            _world = new DotsPhysicsTestWorld();
         }
 
         [TearDown]
         public void TearDown()
         {
-            foreach (var obj in _created)
-            {
-                UnityEngine.Object.Destroy(obj);
-            }
-
-            _created.Clear();
+            _world?.Dispose();
+            _world = null;
         }
 
         private GameObject CreateBox(Vector3 position, Vector3 size)
         {
-            var obj = new GameObject("Box");
-            _created.Add(obj);
-            obj.transform.position = position;
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = size;
-            return obj;
+            return _world.CreateBox(position, size);
         }
 
         private GameObject CreatePlatform(Vector3 colliderCenter, Vector3 size)
         {
-            var obj = new GameObject("Platform");
-            _created.Add(obj);
-            var body = obj.AddComponent<Rigidbody>();
-            body.isKinematic = true;
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.center = colliderCenter;
-            collider.size = size;
-            return obj;
+            return _world.CreateKinematicBox(Vector3.zero, size, colliderCenter, "Platform").gameObject;
         }
 
         private CharacterMotor CreateMotor(Vector3 position)
         {
-            var obj = new GameObject("Motor");
-            _created.Add(obj);
-            obj.transform.position = position;
-            return obj.AddComponent<CharacterMotor>();
+            return _world.CreateMotor(position);
         }
 
         private CharacterMotor CreateConfiguredMotor(Vector3 position, System.Action<MotorSettings> configure)
         {
             var obj = new GameObject("Motor");
-            _created.Add(obj);
+            _world.Track(obj);
             obj.transform.position = position;
             obj.SetActive(false);
             var motor = obj.AddComponent<CharacterMotor>();
@@ -130,7 +96,7 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Teleport_OffPlatform_NotCarriedAfterwards()
         {
             var platform = CreatePlatform(new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
-            var driver = platform.AddComponent<PlatformDriver>();
+            var driver = platform.GetComponent<DotsKinematicBodyProxy>();
             driver.LinearVelocity = new Vector3(2f, 0f, 0f);
             CreateBox(new Vector3(20f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
@@ -341,21 +307,24 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(10f, -0.5f, 0f), new Vector3(40f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
 
-            var positions = new[] { new Vector3(5f, 0.5f, 0f), new Vector3(10f, 0.5f, 1.4f), new Vector3(10f, 1.5f, 1.4f), new Vector3(10f, 0.5f, -1.4f) };
-            var bodies = new Rigidbody[positions.Length];
+            var positions = new[]
+            {
+                new Vector3(5f, 0.5f, 0f),
+                new Vector3(10f, 0.5f, 1.4f),
+                new Vector3(10f, 1.5f, 1.4f),
+                new Vector3(10f, 0.5f, -1.4f),
+            };
+            var bodies = new DotsDynamicBodyProxy[positions.Length];
             for (var i = 0; i < positions.Length; i++)
             {
-                var cube = CreateBox(positions[i], Vector3.one);
-                var rb = cube.AddComponent<Rigidbody>();
-                rb.mass = 1f;
-                bodies[i] = rb;
+                bodies[i] = _world.CreateDynamicBox(positions[i], Vector3.one, 1f);
             }
 
             yield return WaitSteps(20);
             var initialPositions = new Vector3[bodies.Length];
             for (var i = 0; i < bodies.Length; i++)
             {
-                initialPositions[i] = bodies[i].position;
+                initialPositions[i] = bodies[i].Position;
             }
 
             motor.Teleport(new Vector3(20f, 1f, 0f));
@@ -365,8 +334,16 @@ namespace UnityKits.Movement.Tests
             Assert.That(motor.IsGrounded, Is.True);
             for (var i = 0; i < bodies.Length; i++)
             {
-                Assert.That(bodies[i].linearVelocity.magnitude, Is.LessThan(0.05f), $"Dynamic body {i} gained velocity during teleport.");
-                Assert.That(Vector3.Distance(bodies[i].position, initialPositions[i]), Is.LessThan(0.05f), $"Dynamic body {i} moved during teleport.");
+                Assert.That(
+                    bodies[i].LinearVelocity.magnitude,
+                    Is.LessThan(0.05f),
+                    $"Dynamic body {i} gained velocity during teleport."
+                );
+                Assert.That(
+                    Vector3.Distance(bodies[i].Position, initialPositions[i]),
+                    Is.LessThan(0.05f),
+                    $"Dynamic body {i} moved during teleport."
+                );
             }
         }
 
@@ -376,21 +353,23 @@ namespace UnityKits.Movement.Tests
             CreateBox(new Vector3(10f, -0.5f, 0f), new Vector3(40f, 1f, 20f));
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
 
-            var positions = new[] { new Vector3(5f, 0.5f, 0f), new Vector3(10f, 0.5f, 1.4f), new Vector3(10f, 0.5f, -1.4f) };
-            var bodies = new Rigidbody[positions.Length];
+            var positions = new[]
+            {
+                new Vector3(5f, 0.5f, 0f),
+                new Vector3(10f, 0.5f, 1.4f),
+                new Vector3(10f, 0.5f, -1.4f),
+            };
+            var bodies = new DotsDynamicBodyProxy[positions.Length];
             for (var i = 0; i < positions.Length; i++)
             {
-                var cube = CreateBox(positions[i], Vector3.one);
-                var rb = cube.AddComponent<Rigidbody>();
-                rb.mass = 1f;
-                bodies[i] = rb;
+                bodies[i] = _world.CreateDynamicBox(positions[i], Vector3.one, 1f);
             }
 
             yield return WaitSteps(20);
             var initialPositions = new Vector3[bodies.Length];
             for (var i = 0; i < bodies.Length; i++)
             {
-                initialPositions[i] = bodies[i].position;
+                initialPositions[i] = bodies[i].Position;
             }
 
             motor.SetVelocity(new Vector3(3f, 0f, 0f));
@@ -402,32 +381,32 @@ namespace UnityKits.Movement.Tests
 
             for (var i = 0; i < bodies.Length; i++)
             {
-                Assert.That(bodies[i].linearVelocity.magnitude, Is.LessThan(0.05f), $"Dynamic body {i} gained velocity during SetPosition.");
-                Assert.That(Vector3.Distance(bodies[i].position, initialPositions[i]), Is.LessThan(0.05f), $"Dynamic body {i} moved during SetPosition.");
+                Assert.That(
+                    bodies[i].LinearVelocity.magnitude,
+                    Is.LessThan(0.05f),
+                    $"Dynamic body {i} gained velocity during SetPosition."
+                );
+                Assert.That(
+                    Vector3.Distance(bodies[i].Position, initialPositions[i]),
+                    Is.LessThan(0.05f),
+                    $"Dynamic body {i} moved during SetPosition."
+                );
             }
         }
 
         [UnityTest]
-        public IEnumerator Teleport_WithInterpolateEnabled_DoesNotLeaveInterpolationGhost()
+        public IEnumerator Teleport_UpdatesTransformAndPresenceImmediately()
         {
             CreateBox(new Vector3(10f, -0.5f, 0f), new Vector3(40f, 1f, 20f));
-            var motor = CreateConfiguredMotor(new Vector3(0f, 1f, 0f), settings =>
-            {
-                settings.Interpolation = RigidbodyInterpolation.Interpolate;
-            });
+            var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
-
-            var body = motor.GetComponent<Rigidbody>();
-            Assert.That(body.interpolation, Is.EqualTo(RigidbodyInterpolation.Interpolate));
 
             motor.Teleport(new Vector3(20f, 1f, 0f));
             yield return new WaitForFixedUpdate();
 
             yield return null;
             Assert.That(motor.transform.position.x, Is.EqualTo(20f).Within(0.05f));
-
-            yield return new WaitForFixedUpdate();
-            Assert.That(body.interpolation, Is.EqualTo(RigidbodyInterpolation.Interpolate));
+            Assert.That(motor.HasPresence, Is.True);
         }
     }
 }

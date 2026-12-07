@@ -142,7 +142,13 @@ namespace UnityKits.Movement.Core.Tests
                         _ => capsuleShape,
                     };
                     var y = shape.StandingFeetOffsetY + 0.45f;
-                    var entity = MotorEntityFactory.CreateCrowdCharacter(em, new float3(x, y, z), 90f, in shape, _crowdSettingsBlob);
+                    var entity = MotorEntityFactory.CreateCrowdCharacter(
+                        em,
+                        new float3(x, y, z),
+                        90f,
+                        in shape,
+                        _crowdSettingsBlob
+                    );
                     em.SetComponentData(entity, new MotorInput { DesiredDirection = new float3(1f, 0f, 0f) });
                     entities[i] = entity;
                     startX[i] = x;
@@ -198,11 +204,27 @@ namespace UnityKits.Movement.Core.Tests
                 }
 
                 var avgAdvance = totalAdvance / characterCount;
-                TestContext.Out.WriteLine($"[CrowdBenchmark n={characterCount}] mean={meanMs:F2}ms/step, p95={p95Ms:F2}ms/step, perChar={usPerChar:F2}us, " + $"alloc={allocPerStep:F4}B/step, moved={movedCount}/{characterCount} (avgDx={avgAdvance:F2}m), " + $"newCachedBlobs={newBlobsCreated}, totalCachedBlobs={MotorColliderCache.CachedCount}");
+                TestContext.Out.WriteLine(
+                    $"[CrowdBenchmark n={characterCount}] mean={meanMs:F2}ms/step, p95={p95Ms:F2}ms/step, perChar={usPerChar:F2}us, "
+                        + $"alloc={allocPerStep:F4}B/step, moved={movedCount}/{characterCount} (avgDx={avgAdvance:F2}m), "
+                        + $"newCachedBlobs={newBlobsCreated}, totalCachedBlobs={MotorColliderCache.CachedCount}"
+                );
 
-                Assert.That(movedCount, Is.EqualTo(characterCount), "All crowd characters must advance across the stepped arena.");
-                Assert.That(allocPerStep, Is.LessThan(1.0), $"Expected 0 managed allocation per step, got {allocPerStep:F4} bytes.");
-                Assert.That(newBlobsCreated, Is.LessThanOrEqualTo(3), "Flyweight collider cache must share blobs across all characters.");
+                Assert.That(
+                    movedCount,
+                    Is.EqualTo(characterCount),
+                    "All crowd characters must advance across the stepped arena."
+                );
+                Assert.That(
+                    allocPerStep,
+                    Is.LessThan(1.0),
+                    $"Expected 0 managed allocation per step, got {allocPerStep:F4} bytes."
+                );
+                Assert.That(
+                    newBlobsCreated,
+                    Is.LessThanOrEqualTo(3),
+                    "Flyweight collider cache must share blobs across all characters."
+                );
             }
             finally
             {

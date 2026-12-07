@@ -26,7 +26,11 @@ namespace UnityKits.Movement.Tests
                     }
 
                     var expected = angle <= limit;
-                    Assert.That(MotorMath.IsWithinSlopeLimit(NormalAt(angle), cos), Is.EqualTo(expected), $"angle={angle} limit={limit}");
+                    Assert.That(
+                        MotorMath.IsWithinSlopeLimit(NormalAt(angle), cos),
+                        Is.EqualTo(expected),
+                        $"angle={angle} limit={limit}"
+                    );
                 }
             }
         }
@@ -74,18 +78,23 @@ namespace UnityKits.Movement.Tests
             var gameObject = new GameObject("SlopeLimitSurface");
             try
             {
-                var collider = gameObject.AddComponent<BoxCollider>();
                 var over = gameObject.AddComponent<SlopeLimitOverride>();
                 over.SlopeLimitDegrees = 50f;
-                var surface = new MovementSurface(collider);
+                var surface = new MovementSurface(gameObject);
                 var settings = new MotorSettings();
 
-                Assert.That(MotorMath.EffectiveSlopeLimitCos(surface, settings), Is.EqualTo(Mathf.Cos(50f * Mathf.Deg2Rad)).Within(0.0001f));
+                Assert.That(
+                    MotorMath.EffectiveSlopeLimitCos(surface, settings),
+                    Is.EqualTo(Mathf.Cos(50f * Mathf.Deg2Rad)).Within(0.0001f)
+                );
                 Assert.That(MotorMath.IsWithinSlopeLimit(surface, NormalAt(50f), settings), Is.True);
                 Assert.That(MotorMath.IsWithinSlopeLimit(surface, NormalAt(51f), settings), Is.False);
 
                 over.SlopeLimitDegrees = 60f;
-                Assert.That(MotorMath.EffectiveSlopeLimitCos(surface, settings), Is.EqualTo(Mathf.Cos(60f * Mathf.Deg2Rad)).Within(0.0001f));
+                Assert.That(
+                    MotorMath.EffectiveSlopeLimitCos(surface, settings),
+                    Is.EqualTo(Mathf.Cos(60f * Mathf.Deg2Rad)).Within(0.0001f)
+                );
                 Assert.That(MotorMath.IsWithinSlopeLimit(surface, NormalAt(55f), settings), Is.True);
             }
             finally

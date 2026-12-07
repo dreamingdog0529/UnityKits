@@ -463,7 +463,6 @@ namespace UnityKits.Movement
         private const float DefaultSlopeLimitDegrees = 50f;
         private const float DefaultMass = 1f;
         private const int DefaultCollisionLayerMask = 1;
-        private const RigidbodyInterpolation DefaultInterpolation = RigidbodyInterpolation.None;
 
         [InspectorGroup("体格")]
         [SerializeField]
@@ -493,13 +492,9 @@ namespace UnityKits.Movement
         [SerializeField]
         private float _mass = DefaultMass;
 
-        [InspectorGroup("衝突・補間")]
+        [InspectorGroup("衝突")]
         [SerializeField]
         private LayerMask _collisionLayers = new LayerMask { value = DefaultCollisionLayerMask };
-
-        [InspectorGroup("衝突・補間")]
-        [SerializeField]
-        private RigidbodyInterpolation _interpolation = DefaultInterpolation;
 
         [InspectorGroup("サブ設定")]
         [SerializeField]
@@ -590,12 +585,6 @@ namespace UnityKits.Movement
         {
             get => _collisionLayers;
             set => _collisionLayers = value;
-        }
-
-        public RigidbodyInterpolation Interpolation
-        {
-            get => _interpolation;
-            set => _interpolation = value;
         }
 
         public LocomotionSettings Locomotion => _locomotion ??= new LocomotionSettings();
