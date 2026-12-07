@@ -28,7 +28,12 @@ namespace UnityKits.LitMotionExtensions.Tests
         {
             var values = new List<float>();
             int completed = 0;
-            MotionHandle handle = LMotion.Create(0f, 10f, 1f).WithScheduler(MotionScheduler.Manual).WithLoops(2, LoopType.Restart).WithOnComplete(() => completed++).Bind(values, (v, s) => s.Add(v));
+            MotionHandle handle = LMotion
+                .Create(0f, 10f, 1f)
+                .WithScheduler(MotionScheduler.Manual)
+                .WithLoops(2, LoopType.Restart)
+                .WithOnComplete(() => completed++)
+                .Bind(values, (v, s) => s.Add(v));
 
             Update(0.5);
             Update(0.5);
@@ -46,7 +51,12 @@ namespace UnityKits.LitMotionExtensions.Tests
         {
             var values = new List<float>();
             int completed = 0;
-            LMotion.Create(0f, 10f, 1f).WithScheduler(MotionScheduler.Manual).WithLoops(2, LoopType.Yoyo).WithOnComplete(() => completed++).Bind(values, (v, s) => s.Add(v));
+            LMotion
+                .Create(0f, 10f, 1f)
+                .WithScheduler(MotionScheduler.Manual)
+                .WithLoops(2, LoopType.Yoyo)
+                .WithOnComplete(() => completed++)
+                .Bind(values, (v, s) => s.Add(v));
 
             Update(0.5);
             Update(0.5);
@@ -61,7 +71,11 @@ namespace UnityKits.LitMotionExtensions.Tests
         public void YoyoWithOddLoopsEndsAtTarget()
         {
             var values = new List<float>();
-            LMotion.Create(0f, 10f, 1f).WithScheduler(MotionScheduler.Manual).WithLoops(3, LoopType.Yoyo).Bind(values, (v, s) => s.Add(v));
+            LMotion
+                .Create(0f, 10f, 1f)
+                .WithScheduler(MotionScheduler.Manual)
+                .WithLoops(3, LoopType.Yoyo)
+                .Bind(values, (v, s) => s.Add(v));
 
             for (int i = 0; i < 6; i++)
             {
@@ -77,7 +91,13 @@ namespace UnityKits.LitMotionExtensions.Tests
             var values = new List<float>();
             int completed = 0;
             int cancelled = 0;
-            MotionHandle handle = LMotion.Create(0f, 10f, 1f).WithScheduler(MotionScheduler.Manual).WithLoops(-1).WithOnComplete(() => completed++).WithOnCancel(() => cancelled++).Bind(values, (v, s) => s.Add(v));
+            MotionHandle handle = LMotion
+                .Create(0f, 10f, 1f)
+                .WithScheduler(MotionScheduler.Manual)
+                .WithLoops(-1)
+                .WithOnComplete(() => completed++)
+                .WithOnCancel(() => cancelled++)
+                .Bind(values, (v, s) => s.Add(v));
 
             for (int i = 0; i < 10; i++)
             {

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.LitMotionExtensions</AssemblyName>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <PropertyGroup>
+    <PackageId>UnityKits.LitMotionExtensions</PackageId>
+    <Version>0.4.0</Version>
+    <Description>LitMotion v2 向けのスロット置換・対象単位制御の Pure C# コア。</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Unity\Runtime\*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Internal\*.cs" Link="Internal\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

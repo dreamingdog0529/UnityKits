@@ -1,53 +1,29 @@
 # UnityKits.LitMotionExtensions
 
-LitMotion 向け拡張を担うパッケージ
+LitMotion v2 向けのスロット置換・対象単位制御・R3 / VContainer / Debug 連携を担うパッケージ（Unity 6000.6 以降）。
 
 ## 概要
 
-トゥイーンのエンジンには LitMotion の v2 系を使い、自前のトゥイーンエンジンは持たない。LitMotion 本体は UPM の依存として引き、このパッケージには同じ対象とプロパティで動いている前回のモーションを置き換える薄い拡張だけを置く。
+トゥイーンエンジン本体は LitMotion v2 (`com.annulusgames.lit-motion`) を利用し、本パッケージは次のレイヤ構成（UnityKits v2 + Fluent 標準形）で提供する。
+
+- **Pure C# コア（`UnityKits.LitMotionExtensions`）**: 外部依存ゼロ。`MotionProperty`、`ReplaceBehavior`、`MotionSlotRegistry<TTargetKey, THandle, TAdapter>`、C# `event`（`MotionRegistered` / `MotionReplaced` / `MotionStopped` / `EntryCountChanged`）、Pure C# `ValueTask` 待機（`WaitUntilSlotStoppedAsync`）を提供。
+- **Unity / LitMotion 層（`UnityKits.LitMotionExtensions.Unity`）**: `MotionRegistry`（共有 `Default` ＋ 独立生成 `MotionRegistry.Create()...Build()`）、値型 Fluent スコープ `MotionTargetScope`（`ForTarget(target)`）、`MotionHandle.ReplacePrevious(...)`、`ValueTask` 待機（`WaitAsync` / `WaitAllAsync`）。
+- **任意アダプタ（`versionDefines` で自動有効化）**:
+  - `UnityKits.LitMotionExtensions.R3`（`UNITYKITS_LITMOTIONEXTENSIONS_R3`）: `ObserveMotionRegistered` / `ObserveMotionReplaced` / `ObserveMotionStopped` / `ObserveEntryCount`
+  - `UnityKits.LitMotionExtensions.VContainer`（`UNITYKITS_LITMOTIONEXTENSIONS_VCONTAINER`）: `builder.RegisterMotionRegistry()` の Fluent 登録（スコープ破棄時にアクティブモーションを自動キャンセル）
+  - `UnityKits.LitMotionExtensions.Debug`（`UNITYKITS_LITMOTIONEXTENSIONS_DEBUG`）: `registry.BindDebug(hub)` によるライブ統計スナップショットと `sweep` / `cancelAll` / `completeAll` コントロール
 
 ## 入れ方
 
-UPM で入れる。バージョンは `0.3.0`。
+UPM で導入する（バージョン `0.4.0`、Unity `6000.6` 以上）。
 
 ```json
 "com.dreamingdog0529.litmotionextensions": "https://github.com/dreamingdog0529/UnityKits.git?path=/LitMotionExtensions/Unity"
 ```
 
-ランタイムのアセンブリ名は `UnityKits.LitMotionExtensions` で、依存アセンブリは `LitMotion` のみ。`BindToPosition` や `BindToLocalScale` などの標準バインドを使う場合は利用側で `LitMotion.Extensions` を参照する。
-
-## 公開型
-
-名前空間は `UnityKits.LitMotionExtensions`。公開型は次の 2 型のみ。
-
-- `MotionProperty` — 操作対象のプロパティを識別する値型。組み込みの標準プロパティと、一意な識別子を発行する `Create` を備える
-- `ReplacePreviousExtensions` — 開始済みの `MotionHandle` に対して前回のモーションを置き換える拡張メソッド `ReplacePrevious` を提供する静的クラス
-
-## 型の関係
-
-```mermaid
-classDiagram
-    class ReplacePreviousExtensions {
-        +ReplacePrevious(handle, target, property)$ MotionHandle
-    }
-    class MotionProperty {
-        +Position$ MotionProperty
-        +LocalScale$ MotionProperty
-        +Alpha$ MotionProperty
-        +Create(name)$ MotionProperty
-    }
-    class MotionHandle["MotionHandle (LitMotion)"]
-    ReplacePreviousExtensions ..> MotionHandle : 拡張対象
-    ReplacePreviousExtensions ..> MotionProperty : 置き換えの単位
-```
-
-`ReplacePreviousExtensions` が LitMotion の `MotionHandle` へ後置で働き、置き換えの単位は `MotionProperty` で識別する。
-
 ## 使い方
 
-### 標準バインドと組み合わせて使う
-
-LitMotion 標準の `Bind*` や `RunWithoutBinding` で開始した `MotionHandle` に対し、後置で `ReplacePrevious` を呼ぶ。`AddTo` との順序は問わない。
+### 1. 前回モーションの置換（ゼロアロケーション）
 
 ```csharp
 using LitMotion;
@@ -55,48 +31,57 @@ using LitMotion.Extensions;
 using UnityEngine;
 using UnityKits.LitMotionExtensions;
 
+// 既定は前回モーションを同期キャンセルして置換
 MotionHandle handle = LMotion
     .Create(transform.localScale, Vector3.one * 1.2f, 0.3f)
     .WithEase(Ease.OutQuad)
     .BindToLocalScale(transform)
-    // 同じ対象とプロパティで動いている前回モーションを、ここで同期的にキャンセルして置き換える
     .ReplacePrevious(transform, MotionProperty.LocalScale)
     .AddTo(transform);
+
+// 前回モーションを最終状態へスナップ完了させてから置換
+LMotion
+    .Create(0f, 1f, 0.2f)
+    .BindToAlpha(canvasGroup)
+    .ReplacePrevious(canvasGroup, MotionProperty.Alpha, ReplaceBehavior.Complete);
 ```
 
-組み込みの `MotionProperty` は次の 8 つを用意している。
+組み込み `MotionProperty` は 10 種類を用意している：`Position` / `LocalPosition` / `Rotation` / `LocalRotation` / `LocalScale` / `AnchoredPosition` / `SizeDelta` / `Alpha` / `Color` / `FillAmount`。カスタムプロパティは `MotionProperty.Create(nameof(Dissolve))` を `static readonly` フィールドに保持して使う。
 
-- `MotionProperty.Position` — ワールド座標の位置
-- `MotionProperty.LocalPosition` — ローカル座標の位置
-- `MotionProperty.Rotation` — ワールド空間の回転
-- `MotionProperty.LocalRotation` — ローカル空間の回転
-- `MotionProperty.LocalScale` — ローカルスケール
-- `MotionProperty.AnchoredPosition` — `RectTransform` のアンカー位置
-- `MotionProperty.SizeDelta` — `RectTransform` のサイズ差分
-- `MotionProperty.Alpha` — 透明度
-
-### カスタムプロパティを使う
-
-組み込み以外のプロパティを扱う場合は、`MotionProperty.Create` で識別子を発行して `static readonly` フィールドに保持する。同じ名前を指定しても呼び出しごとに別の識別子になるため、無関係な機能同士で衝突しない。
+### 2. 対象単位の Fluent 制御・非同期待機
 
 ```csharp
-// Create の識別子は呼び出しごとに一意になるため、発行したものを保持して使い回す
-private static readonly MotionProperty Dissolve = MotionProperty.Create(nameof(Dissolve));
+// 値型スコープ（ゼロアロケーション）で対象上のモーションを制御
+MotionRegistry.Default
+    .ForTarget(transform)
+    .Cancel(MotionProperty.Position)
+    .Complete(MotionProperty.LocalScale);
 
-MotionHandle handle = LMotion
-    .Create(0f, 1f, 0.4f)
-    .Bind(material, (value, target) => target.SetFloat("_Dissolve", value))
-    .ReplacePrevious(material, Dissolve);
+// 対象上のアクティブモーション全完了を ValueTask で待機
+await MotionRegistry.Default.ForTarget(transform).WaitAllAsync(destroyCancellationToken);
+```
+
+### 3. 独立レジストリ・VContainer / R3 / Debug 連携
+
+```csharp
+// VContainer 登録（スコープ破棄時に自動 Dispose）
+builder.RegisterMotionRegistry(Lifetime.Scoped)
+    .WithInitialSweepThreshold(32)
+    .WithMaxReentrancyDepth(16);
+
+// R3 購読（未購読時コスト 0）
+registry.ObserveMotionReplaced().Subscribe(e => { ... }).AddTo(disposables);
+registry.ObserveEntryCount().Subscribe(count => { ... }).AddTo(disposables);
+
+// DebugHub 連携
+registry.BindDebug(debugHub).AddTo(disposables);
 ```
 
 ## 振る舞いと契約
 
-- `ReplacePrevious` は、同じ対象とプロパティに登録されているアクティブな前回モーションを同期的にキャンセルし、新しいハンドルを登録する
-- 対象またはプロパティが違えば置き換えは起きない。`ReplacePrevious` を通していないモーションとも干渉しない
-- 相対モーションは置き換えの対象にしない。相対的な変化を重ねるモーションでは本拡張を使わず、LitMotion をそのまま使う
-- `WithBindOnSchedule(true)` を併用した場合、新しいモーションの初期値が即時適用された後に前回モーションの `OnCancel` が走る
-- `target` が `null` の場合は `ArgumentNullException`、`property` が既定値の場合は `ArgumentException` を送出する
-- `target` がネイティブ破棄済みの場合、または渡したハンドルがすでに非アクティブな場合は、既存の登録エントリをキャンセルして削除し、新しいハンドルは登録せずにそのまま返す
-- 同一のハンドルを同じ対象とプロパティへ再度登録した場合は何もしない
-- `OnCancel` からの再入開始があった場合は最も外側の最新呼び出しが優先され、再入の連鎖が上限を超えると `InvalidOperationException` を送出する
-- 完了済みやキャンセル済みのエントリは登録時に遅延回収し、プレイモード開始時の `SubsystemRegistration` でレジストリを初期化する。`MotionProperty` の採番と名前テーブルは Domain Reload Disabled 環境との整合のためリセットしない
+- `ReplacePrevious` は、同一の対象とプロパティに登録されているアクティブな前回モーションを同期的にキャンセル（または `ReplaceBehavior.Complete` 指定時は完了）し、新しいハンドルを登録する。
+- LitMotion v2 の `WithImmediateBind(true)`（既定）が有効な場合、新しいモーションの初期値が即時適用された後に前回モーションの停止コールバックが走る。
+- `target` が C# `null` の場合は `ArgumentNullException`、`property` が既定値の場合は `ArgumentException` を送出する。
+- `target` がネイティブ破棄済みの場合、または渡したハンドルが非アクティブな場合は既存エントリを停止・削除し、新しいハンドルは登録しない。
+- `OnCancel` / `OnComplete` からの再入呼び出しは最外側の最新呼び出しが優先され、再入上限を超えると `InvalidOperationException` を送出する。
+- 共有 `MotionRegistry.Default` はプレイモード開始時の `RuntimeInitializeLoadType.SubsystemRegistration` で初期化される。`MotionProperty` の採番と名前テーブルは Domain Reload Disabled 環境との整合のためリセットしない。
