@@ -418,6 +418,444 @@ namespace UnityKits.Pathfinding.Tests
             }
         }
 
+        [Test]
+        public void DynamicCostModifiers_ConsecutiveObstacleAndAreaUpdates_AppliesPriorityAndTracksRebuildCounts()
+        {
+            var areaCosts = default(AreaCostTable).WithMultiplier(1, 2.0f).WithMultiplier(2, 5.0f);
+            // Area 3 is disallowed by AreaMask
+            var areaMask = ~(1u << 3);
+            var profile = AgentProfile.Ground(radius: 0.2f, height: 1.0f, areaMask: areaMask, areaCosts: areaCosts);
+
+            using var field = new FlowFieldWorld(float3.zero, new int3(16, 1, 16), 1.0f, in profile);
+            field.SetGoal(new float3(14.5f, 0.5f, 7.5f));
+            field.Rebuild();
+
+            var prevCostRebuilds = field.CostRebuildCount;
+            var prevIntegRebuilds = field.IntegrationRebuildCount;
+            var prevFlowRebuilds = field.FlowRebuildCount;
+            var prevVersion = field.Version;
+
+            // 1. Add overlapping area volumes with different priorities (Area 1 mult 2.0 vs Area 2 mult 5.0)
+            var lowPrioArea = field.AddAreaVolume(
+                AreaVolumeDescriptor.Box(
+                    new NavVec3(8.0f, 0.5f, 7.5f),
+                    new NavVec3(2.5f, 1.0f, 2.5f),
+                    areaId: 1,
+                    priority: 1
+                )
+            );
+            var highPrioArea = field.AddAreaVolume(
+                AreaVolumeDescriptor.Box(
+                    new NavVec3(8.0f, 0.5f, 7.5f),
+                    new NavVec3(1.5f, 1.0f, 1.5f),
+                    areaId: 2,
+                    priority: 5
+                )
+            );
+            field.Rebuild();
+
+            Assert.That(field.CostRebuildCount, Is.EqualTo(prevCostRebuilds + 1));
+            Assert.That(field.IntegrationRebuildCount, Is.EqualTo(prevIntegRebuilds + 1));
+            Assert.That(field.FlowRebuildCount, Is.EqualTo(prevFlowRebuilds + 1));
+            Assert.That(field.Version, Is.EqualTo(prevVersion + 1));
+            Assert.That(field.GetCellCost(new int3(5, 0, 7)), Is.EqualTo(2)); // Area 1 only (x=5.5 inside lowPrio [5.5, 10.5], outside highPrio [6.5, 9.5])
+            Assert.That(field.GetCellCost(new int3(8, 0, 7)), Is.EqualTo(5)); // Area 2 overrides Area 1
+
+            // 2. Update high-priority area to disallowed Area 3 -> becomes impassable
+            field.UpdateAreaVolume(
+                highPrioArea,
+                AreaVolumeDescriptor.Box(
+                    new NavVec3(8.0f, 0.5f, 7.5f),
+                    new NavVec3(1.5f, 1.0f, 1.5f),
+                    areaId: 3,
+                    priority: 5
+                )
+            );
+            field.Rebuild();
+            Assert.That(field.GetCellCost(new int3(8, 0, 7)), Is.EqualTo(FlowFieldConstants.ImpassableCost));
+
+            // 3. Consecutive moving obstacle updates
+            var dynObs = field.AddObstacle(
+                ObstacleDescriptor.Box(new NavVec3(4.5f, 0.5f, 7.5f), new NavVec3(1.0f, 1.0f, 2.0f))
+            );
+            field.Rebuild();
+            Assert.That(field.GetCellCost(new int3(4, 0, 7)), Is.EqualTo(FlowFieldConstants.ImpassableCost));
+
+            field.UpdateObstacle(
+                dynObs,
+                ObstacleDescriptor.Box(new NavVec3(11.5f, 0.5f, 7.5f), new NavVec3(1.0f, 1.0f, 2.0f))
+            );
+            field.Rebuild();
+            Assert.That(field.GetCellCost(new int3(4, 0, 7)), Is.EqualTo(FlowFieldConstants.BaseCost));
+            Assert.That(field.GetCellCost(new int3(11, 0, 7)), Is.EqualTo(FlowFieldConstants.ImpassableCost));
+
+            // 4. Remove all dynamic modifiers and verify full restoration + clean cache hit
+            field.RemoveObstacle(dynObs);
+            field.RemoveAreaVolume(highPrioArea);
+            field.RemoveAreaVolume(lowPrioArea);
+            field.Rebuild();
+            Assert.That(field.GetCellCost(new int3(8, 0, 7)), Is.EqualTo(FlowFieldConstants.BaseCost));
+            Assert.That(field.GetCellCost(new int3(11, 0, 7)), Is.EqualTo(FlowFieldConstants.BaseCost));
+
+            var versionBeforeIdle = field.Version;
+            field.Rebuild();
+            Assert.That(field.Version, Is.EqualTo(versionBeforeIdle), "Idle Rebuild() must not increment Version");
+        }
+
+        [Test]
+        public void MultiGoalSwitching_ReassignsGoalOwnersAndReroutesWhenGoalBlocked()
+        {
+            var profile = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
+            using var field = new FlowFieldWorld(float3.zero, new int3(24, 1, 24), 1.0f, in profile);
+
+            // Switch from 2 goals to 3 goals
+            Span<float3> twoGoals = stackalloc float3[2];
+            twoGoals[0] = new float3(3.5f, 0.5f, 12.5f);
+            twoGoals[1] = new float3(20.5f, 0.5f, 12.5f);
+            field.SetGoals(twoGoals);
+            field.Rebuild();
+            Assert.That(field.GoalCount, Is.EqualTo(2));
+
+            Span<float3> threeGoals = stackalloc float3[3];
+            threeGoals[0] = new float3(3.5f, 0.5f, 4.5f);
+            threeGoals[1] = new float3(20.5f, 0.5f, 4.5f);
+            threeGoals[2] = new float3(12.5f, 0.5f, 20.5f);
+            field.SetGoals(threeGoals);
+            field.Rebuild();
+            Assert.That(field.GoalCount, Is.EqualTo(3));
+
+            Assert.That(field.TrySampleGoalIndex(new float3(4.5f, 0.5f, 5.5f), out var owner0), Is.True);
+            Assert.That(field.TrySampleGoalIndex(new float3(19.5f, 0.5f, 5.5f), out var owner1), Is.True);
+            Assert.That(field.TrySampleGoalIndex(new float3(12.5f, 0.5f, 18.5f), out var owner2), Is.True);
+            Assert.That(owner0, Is.EqualTo(0));
+            Assert.That(owner1, Is.EqualTo(1));
+            Assert.That(owner2, Is.EqualTo(2));
+
+            // Completely seal off Goal 0 from the outside while keeping cell (3,0,4) itself passable
+            field.SetCostBox(new int3(1, 0, 2), new int3(5, 0, 6), FlowFieldConstants.ImpassableCost);
+            field.SetCellCost(new int3(3, 0, 4), FlowFieldConstants.BaseCost);
+            field.Rebuild();
+
+            // Cells near the sealed Goal 0 (outside the wall) must reassign to Goal 1 or Goal 2
+            Assert.That(field.TrySampleGoalIndex(new float3(6.5f, 0.5f, 6.5f), out var reroutedOwner), Is.True);
+            Assert.That(reroutedOwner, Is.Not.EqualTo(0));
+            Assert.That(field.TrySampleDirection(new float3(6.5f, 0.5f, 6.5f), out var dir), Is.True);
+            Assert.That(math.lengthsq(dir), Is.GreaterThan(0.5f));
+
+            // Goal placed inside a solid wall cell snaps to nearest passable neighbor
+            field.SetGoal(new float3(5.5f, 0.5f, 6.5f));
+            field.Rebuild();
+            Assert.That(
+                field.CoveredVoxelCount,
+                Is.GreaterThan(0),
+                "Goal inside wall should snap to nearest passable cell"
+            );
+
+            // Empty goal list clears field to unreachable
+            field.SetGoals(ReadOnlySpan<float3>.Empty);
+            field.Rebuild();
+            Assert.That(field.CoveredVoxelCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void SurfaceFlowField_EdgeCases_TraversesCeilingAndRespectsAngleLimit()
+        {
+            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            // Solid floor (y=0), vertical wall (x=10, y=1..8), and solid ceiling overhang (x=4..10, y=9)
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(10, 1, 0), new int3(10, 8, 15), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(4, 9, 0), new int3(10, 9, 15), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            // 1. Angle limit too strict (30 deg) blocks 45-degree corner normal transition from floor to wall
+            var strictProfile = AgentProfile.Surface(radius: 0.2f, maxSurfaceAngleDeltaDegrees: 30f);
+            using var strictField = new FlowFieldWorld(volume, in strictProfile);
+            var ceilingGoal = volume.Origin + (new float3(5, 8, 7) + 0.5f) * volume.VoxelSize;
+            strictField.SetGoal(ceilingGoal);
+            strictField.Rebuild();
+
+            var floorStart = volume.Origin + (new float3(7, 1, 7) + 0.5f) * volume.VoxelSize;
+            Assert.That(
+                strictField.TrySampleCost(floorStart, out _),
+                Is.False,
+                "30-degree surface angle limit must block 45-degree floor-to-wall corner transition"
+            );
+
+            // 2. Angle limit 100 deg traverses floor -> vertical wall -> underside of ceiling
+            var climbProfile = AgentProfile.Surface(radius: 0.2f, maxSurfaceAngleDeltaDegrees: 100f);
+            using var climbField = new FlowFieldWorld(volume, in climbProfile);
+            climbField.SetGoal(ceilingGoal);
+            climbField.Rebuild();
+
+            Assert.That(climbField.TrySampleSurfaceNormal(ceilingGoal, out var ceilingNormal), Is.True);
+            Assert.That(ceilingNormal.y, Is.LessThan(-0.7f), "Ceiling goal voxel should have downward surface normal");
+
+            var pos = floorStart;
+            var sawWall = false;
+            var reachedCeiling = false;
+            for (var step = 0; step < 90; step++)
+            {
+                if (math.distance(pos, ceilingGoal) < 0.75f)
+                {
+                    reachedCeiling = true;
+                    break;
+                }
+
+                Assert.That(climbField.TrySampleDirection(pos, out var dir, interpolate: false), Is.True);
+                Assert.That(climbField.TrySampleSurfaceNormal(pos, out var n), Is.True);
+                if (n.x < -0.5f && pos.y > 1.25f && pos.y < 4.0f)
+                {
+                    sawWall = true;
+                }
+
+                pos += dir * 0.45f;
+            }
+
+            Assert.That(sawWall, Is.True, "Surface agent should climb vertical wall");
+            Assert.That(reachedCeiling, Is.True, "Surface agent should wrap onto ceiling underside and reach goal");
+        }
+
+        [Test]
+        public void SurfaceCrowdSimulation_StaysOnSurfaceManifoldAndSeparatesAcrossWalls()
+        {
+            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(6, 1, 5), new int3(9, 5, 10), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            var profile = AgentProfile.Surface(radius: 0.2f, maxSurfaceAngleDeltaDegrees: 100f);
+            var settings = FlowFieldSettings.Default.WithSeparation(cellSize: 1.5f, radius: 0.6f, weight: 1.2f);
+            using var field = new FlowFieldWorld(volume, in profile, settings);
+
+            var roofGoal = volume.Origin + (new float3(7, 6, 7) + 0.5f) * volume.VoxelSize;
+            field.SetGoal(roofGoal);
+            field.Rebuild();
+
+            using var crowd = new FlowFieldCrowdSimulation(settings);
+            for (var i = 0; i < 12; i++)
+            {
+                var z = 2.75f + (i % 4) * 0.6f;
+                var x = 1.75f + (i / 4) * 0.6f;
+                crowd.AddAgent(new float3(x, 0.75f, z), maxSpeed: 3.5f, radius: 0.2f, stoppingDistance: 0.5f);
+            }
+
+            for (var step = 0; step < 220; step++)
+            {
+                crowd.Step(field, 0.05f);
+            }
+
+            var positions = crowd.Positions;
+            var normals = crowd.SurfaceNormals;
+            var climbedCount = 0;
+            for (var i = 0; i < positions.Length; i++)
+            {
+                Assert.That(math.all(math.isfinite(positions[i])), Is.True);
+                Assert.That(math.lengthsq(normals[i]), Is.GreaterThan(0.5f));
+                if (positions[i].y > 2.0f)
+                {
+                    climbedCount++;
+                }
+            }
+
+            Assert.That(climbedCount, Is.EqualTo(12), "All 12 surface crowd agents should climb onto the structure");
+        }
+
+        [Test]
+        public void AirFlowField_BoundaryConditions_ClearancePreferenceVerticalCostAndGridEdges()
+        {
+            // 1. PreferredWallClearance chooses wide corridor over narrow 1-voxel slit
+            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            // Wall across x = 7 with a narrow 1-voxel slit at z = 3 and a wide 5-voxel gap at z = 10..14
+            volume.SetStaticBox(new int3(7, 0, 0), new int3(7, 15, 2), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(7, 0, 4), new int3(7, 15, 9), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(7, 0, 15), new int3(7, 15, 15), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            var clearanceProfile = AgentProfile.Air(
+                radius: 0.2f,
+                preferredWallClearance: 1.5f,
+                verticalCostMultiplier: 1.0f
+            );
+            using var clearanceField = new FlowFieldWorld(volume, in clearanceProfile);
+            // Goal equidistant in Z between slit (z=3) and wide gap (z=12), slightly biased toward wide gap check
+            var goal = volume.Origin + (new float3(12, 8, 7) + 0.5f) * volume.VoxelSize;
+            clearanceField.SetGoal(goal);
+            clearanceField.Rebuild();
+
+            // Narrow slit voxel (7, 8, 3) has higher cell cost than wide gap center (7, 8, 12)
+            Assert.That(
+                clearanceField.GetCellCost(new int3(7, 8, 3)),
+                Is.GreaterThan(clearanceField.GetCellCost(new int3(7, 8, 12))),
+                "Narrow gap should incur higher clearance penalty than wide corridor"
+            );
+
+            // 2. VerticalCostMultiplier increases cost of vertical paths
+            var lowVert = AgentProfile.Air(radius: 0.2f, verticalCostMultiplier: 0.5f);
+            var highVert = AgentProfile.Air(radius: 0.2f, verticalCostMultiplier: 3.0f);
+            using var fieldLowVert = new FlowFieldWorld(float3.zero, new int3(10, 10, 10), 1.0f, in lowVert);
+            using var fieldHighVert = new FlowFieldWorld(float3.zero, new int3(10, 10, 10), 1.0f, in highVert);
+            var edgeGoal = new float3(9.5f, 9.5f, 9.5f); // Grid corner max boundary
+            fieldLowVert.SetGoal(edgeGoal);
+            fieldHighVert.SetGoal(edgeGoal);
+            fieldLowVert.Rebuild();
+            fieldHighVert.Rebuild();
+
+            var edgeStart = new float3(0.5f, 0.5f, 0.5f); // Grid corner min boundary
+            Assert.That(fieldLowVert.TrySampleCost(edgeStart, out var lowCost), Is.True);
+            Assert.That(fieldHighVert.TrySampleCost(edgeStart, out var highCost), Is.True);
+            Assert.That(highCost, Is.GreaterThan(lowCost));
+            Assert.That(fieldHighVert.TrySampleDirection(edgeStart, out var cornerDir), Is.True);
+            Assert.That(math.lengthsq(cornerDir), Is.GreaterThan(0.5f));
+
+            // 3. 3D diagonal corner-cutting prevention: block axis-adjacent cells around (5,5,5)
+            using var diagField = new FlowFieldWorld(float3.zero, new int3(10, 10, 10), 1.0f, in lowVert);
+            diagField.SetGoal(new float3(6.5f, 6.5f, 6.5f));
+            diagField.SetCellCost(new int3(6, 5, 5), FlowFieldConstants.ImpassableCost);
+            diagField.SetCellCost(new int3(5, 6, 5), FlowFieldConstants.ImpassableCost);
+            diagField.SetCellCost(new int3(5, 5, 6), FlowFieldConstants.ImpassableCost);
+            diagField.Rebuild();
+
+            Assert.That(
+                diagField.TrySampleDirection(new float3(5.5f, 5.5f, 5.5f), out var blockedDiagDir, interpolate: false),
+                Is.True
+            );
+            // Must not cut diagonally directly into (6,6,6)
+            Assert.That(math.dot(blockedDiagDir, math.normalize(new float3(1f, 1f, 1f))), Is.LessThan(0.95f));
+        }
+
+        [Test]
+        public void RecoveryFromImpassableCell_TrySampleEscapeDirectionAndCrowdStep_EscapesWallsAndOutOfBounds()
+        {
+            var profile = AgentProfile.Ground(radius: 0.4f, height: 1.8f);
+            var settings = FlowFieldSettings.Default.WithSeparation(cellSize: 2.0f, radius: 0.8f, weight: 1.5f);
+            using var field = new FlowFieldWorld(float3.zero, new int3(20, 1, 20), 1.0f, in profile, settings);
+
+            // Thick wall block at x=8..10, z=6..13
+            field.SetCostBox(new int3(8, 0, 6), new int3(10, 0, 13), FlowFieldConstants.ImpassableCost);
+            var goal = new float3(16.5f, 0f, 10.5f);
+            field.SetGoal(goal);
+            field.Rebuild();
+
+            // 1. Agent inside impassable wall gets valid escape direction
+            var insideWallPos = new float3(9.5f, 0f, 9.5f);
+            Assert.That(field.AsReadOnly().IsPassable(insideWallPos), Is.False);
+            Assert.That(field.AsReadOnly().TrySampleEscapeDirection(insideWallPos, out var wallEscape), Is.True);
+            Assert.That(math.lengthsq(wallEscape), Is.GreaterThan(0.5f));
+
+            // 2. Agent outside grid bounds gets valid escape direction back into bounds
+            var outOfBoundsPos = new float3(-1.5f, 0f, 10.5f);
+            Assert.That(field.AsReadOnly().TrySampleEscapeDirection(outOfBoundsPos, out var oobEscape), Is.True);
+            Assert.That(oobEscape.x, Is.GreaterThan(0.5f));
+
+            // 3. Completely sealed region beyond maxSearchRadius returns false cleanly
+            using var sealedField = new FlowFieldWorld(float3.zero, new int3(12, 1, 12), 1.0f, in profile);
+            sealedField.SetCostBox(new int3(0, 0, 0), new int3(11, 0, 11), FlowFieldConstants.ImpassableCost);
+            sealedField.SetCellCost(new int3(11, 0, 11), FlowFieldConstants.BaseCost);
+            sealedField.SetGoal(new float3(11.5f, 0f, 11.5f));
+            sealedField.Rebuild();
+            Assert.That(
+                sealedField
+                    .AsReadOnly()
+                    .TrySampleEscapeDirection(new float3(2.5f, 0f, 2.5f), out var noEscape, maxSearchRadius: 3),
+                Is.False
+            );
+            Assert.That(noEscape, Is.EqualTo(float3.zero));
+
+            // 4. Crowd simulation recovers agents forcibly placed inside wall
+            using var crowd = new FlowFieldCrowdSimulation(settings);
+            crowd.AddAgent(insideWallPos, maxSpeed: 6f, radius: 0.4f);
+            crowd.AddAgent(new float3(8.5f, 0f, 10.5f), maxSpeed: 6f, radius: 0.4f);
+
+            for (var f = 0; f < 80; f++)
+            {
+                crowd.Step(field, 0.05f);
+            }
+
+            var positions = crowd.Positions;
+            for (var i = 0; i < positions.Length; i++)
+            {
+                Assert.That(
+                    field.AsReadOnly().IsPassable(positions[i]),
+                    Is.True,
+                    "Agent should escape impassable wall"
+                );
+                Assert.That(math.distance(positions[i], goal), Is.LessThan(4.0f), "Escaped agent should reach goal");
+            }
+        }
+
+        [Test]
+        public void GroundFlowField_AsymmetricStepAndDropHeight_AllowsDropBlocksHighClimb()
+        {
+            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            // Low plateau x=0..7 at y=0, high plateau x=8..15 at y=2 (1.0m step difference)
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(7, 0, 15), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(8, 0, 0), new int3(15, 2, 15), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            // MaxStepHeight=0.6m (1 voxel), MaxDropHeight=1.6m (3 voxels) -> 2-voxel cliff is one-way drop
+            var profile = AgentProfile.Ground(radius: 0.2f, height: 1.0f, maxStepHeight: 0.6f, maxDropHeight: 1.6f);
+            using var field = new FlowFieldWorld(volume, in profile);
+
+            var lowGoal = volume.Origin + (new float3(3, 1, 7) + 0.5f) * volume.VoxelSize;
+            var highStart = volume.Origin + (new float3(12, 3, 7) + 0.5f) * volume.VoxelSize;
+            field.SetGoal(lowGoal);
+            field.Rebuild();
+            Assert.That(
+                field.TrySampleCost(highStart, out _),
+                Is.True,
+                "Agent should be able to drop down 2-voxel cliff"
+            );
+
+            // Reverse direction: goal on high plateau, agent on low plateau -> cannot climb 2-voxel cliff
+            field.SetGoal(highStart);
+            field.Rebuild();
+            Assert.That(
+                field.TrySampleCost(lowGoal, out _),
+                Is.False,
+                "Agent must not climb cliff exceeding MaxStepHeight"
+            );
+        }
+
+        [Test]
+        public void CrowdSimulation_DynamicCapacityResizeAndSwapBackAndZeroDt_RemainsConsistent()
+        {
+            var profile = AgentProfile.Ground();
+            var settings = FlowFieldSettings.Default.WithInitialAgentCapacity(16);
+            using var field = new FlowFieldWorld(float3.zero, new int3(20, 1, 20), 1.0f, in profile, settings);
+            field.SetGoal(new float3(18.5f, 0f, 10.5f));
+            field.Rebuild();
+
+            using var crowd = new FlowFieldCrowdSimulation(settings);
+            Assert.That(crowd.Capacity, Is.EqualTo(16));
+
+            for (var i = 0; i < 40; i++)
+            {
+                crowd.AddAgent(new float3(2.5f + (i % 5) * 0.8f, 0f, 6.5f + (i / 5) * 0.8f));
+            }
+
+            Assert.That(crowd.Count, Is.EqualTo(40));
+            Assert.That(crowd.Capacity, Is.GreaterThanOrEqualTo(40));
+
+            // Remove middle agents via swap-back
+            for (var i = 0; i < 10; i++)
+            {
+                crowd.RemoveAgentSwapBack(5);
+            }
+
+            Assert.That(crowd.Count, Is.EqualTo(30));
+
+            // Zero and NaN deltaTime must remain finite
+            crowd.Step(field, 0f);
+            crowd.Step(field, float.NaN);
+            crowd.Step(field, 0.05f);
+
+            var positions = crowd.Positions;
+            for (var i = 0; i < positions.Length; i++)
+            {
+                Assert.That(math.all(math.isfinite(positions[i])), Is.True);
+            }
+        }
+
         private static float ComputeAverageDistance(FlowFieldCrowdSimulation crowd, float3 target)
         {
             var positions = crowd.Positions;
