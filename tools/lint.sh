@@ -83,6 +83,7 @@ for f in "${all_paths[@]}"; do
       mark Lifecycle/Lifecycle.slnx
       mark Pooling/Pooling.slnx
       mark Debug/Debug.slnx
+      mark Logging/Logging.slnx
       ;;
     SignalRouter/Unity/*)
       # Unity adapter changes still trigger a SignalRouter solution build
@@ -103,6 +104,9 @@ for f in "${all_paths[@]}"; do
     Debug/Unity/*)
       mark Debug/Debug.slnx
       ;;
+    Logging/Unity/*)
+      mark Logging/Logging.slnx
+      ;;
     SaveData/Unity/* | SaveData/Unity.Editor/*)
       mark SaveData/SaveData.slnx
       ;;
@@ -119,6 +123,7 @@ for f in "${all_paths[@]}"; do
     Lifecycle/*) mark Lifecycle/Lifecycle.slnx ;;
     Pooling/*) mark Pooling/Pooling.slnx ;;
     Debug/*) mark Debug/Debug.slnx ;;
+    Logging/*) mark Logging/Logging.slnx ;;
   esac
 done
 
@@ -149,6 +154,7 @@ lib_of() {
     Lifecycle/*) echo "Lifecycle/Lifecycle.slnx" ;;
     Pooling/*) echo "Pooling/Pooling.slnx" ;;
     Debug/*) echo "Debug/Debug.slnx" ;;
+    Logging/*) echo "Logging/Logging.slnx" ;;
   esac
 }
 coverage_fail=""

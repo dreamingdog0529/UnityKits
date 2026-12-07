@@ -1,31 +1,31 @@
 {
-    "name": "UnityKits.Logging.Tests.PlayMode",
-    "rootNamespace": "UnityKits.Logging.Tests",
-    "references": [
-        "UnityKits.Logging",
-        "UniTask",
-        "R3.Unity",
-        "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
-    ],
-    "includePlatforms": [],
-    "excludePlatforms": [],
-    "allowUnsafeCode": false,
-    "overrideReferences": true,
-    "precompiledReferences": [
-        "nunit.framework.dll",
-        "R3.dll",
-        "ZLogger.dll",
-        "Utf8StringInterpolation.dll",
-        "Microsoft.Extensions.Logging.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll",
-        "Microsoft.Bcl.AsyncInterfaces.dll",
-        "System.Text.Json.dll"
-    ],
-    "autoReferenced": false,
-    "defineConstraints": [
-        "UNITY_INCLUDE_TESTS"
-    ],
-    "versionDefines": [],
-    "noEngineReferences": false
+  "name": "UnityKits.Logging.Tests.PlayMode",
+  "rootNamespace": "UnityKits.Logging.Tests",
+  "references": [
+    "UnityKits.Logging",
+    "UnityKits.Logging.Unity",
+    "UnityKits.Logging.UI",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "ZLogger.dll",
+    "Utf8StringInterpolation.dll",
+    "Microsoft.Extensions.Logging.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll",
+    "Microsoft.Bcl.AsyncInterfaces.dll",
+    "Microsoft.Bcl.TimeProvider.dll",
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
 }

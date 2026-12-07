@@ -1,27 +1,40 @@
 {
-    "name": "UnityKits.Logging.Tests.EditMode",
-    "rootNamespace": "UnityKits.Logging.Tests",
-    "references": [
-        "UnityKits.Logging",
-        "R3.Unity",
-        "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
-    ],
-    "includePlatforms": [
-        "Editor"
-    ],
-    "excludePlatforms": [],
-    "allowUnsafeCode": false,
-    "overrideReferences": true,
-    "precompiledReferences": [
-        "nunit.framework.dll",
-        "R3.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll"
-    ],
-    "autoReferenced": false,
-    "defineConstraints": [
-        "UNITY_INCLUDE_TESTS"
-    ],
-    "versionDefines": [],
-    "noEngineReferences": false
+  "name": "UnityKits.Logging.Tests.EditMode",
+  "rootNamespace": "UnityKits.Logging.Tests",
+  "references": [
+    "UnityKits.Logging",
+    "UnityKits.Logging.Unity",
+    "UnityKits.Logging.R3",
+    "UnityKits.Logging.VContainer",
+    "UnityKits.Logging.Debug",
+    "UnityKits.Logging.UI",
+    "UnityKits.Debug",
+    "UnityKits.UI.Testing",
+    "VContainer",
+    "R3.Unity",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "R3.dll",
+    "ZLogger.dll",
+    "Utf8StringInterpolation.dll",
+    "Microsoft.Extensions.Logging.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll",
+    "Microsoft.Bcl.TimeProvider.dll",
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
 }

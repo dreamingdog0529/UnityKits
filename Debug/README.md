@@ -256,6 +256,6 @@ using UnityKits.Logging.Debug;
 var hub = new DebugHub();
 using var timeDebug = time.BindDebug(hub);
 using var lifecycleDebug = lifecycle.BindDebug(hub);
-using var loggingDebug = LoggingDebugExtensions.BindDebug(hub, logLevelFilter, logBuffer);
+using var loggingDebug = logLevelFilter.BindDebug(hub, logBuffer);
 using var httpHost = UnityDebugHttpHost.Start(hub, new DebugHttpOptions { Port = 58123 });
 ```

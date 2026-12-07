@@ -5,13 +5,21 @@ namespace UnityKits.Logging
 {
     public readonly struct LogEntry
     {
-        public LogEntry(DateTimeOffset timestamp, LogLevel level, string category, string message, Exception? exception = null)
+        public LogEntry(
+            DateTimeOffset timestamp,
+            LogLevel level,
+            string category,
+            string message,
+            Exception? exception = null,
+            EventId eventId = default
+        )
         {
             Timestamp = timestamp;
             Level = level;
-            Category = category;
-            Message = message;
+            Category = category ?? string.Empty;
+            Message = message ?? string.Empty;
             Exception = exception;
+            EventId = eventId;
         }
 
         public DateTimeOffset Timestamp { get; }
@@ -23,5 +31,7 @@ namespace UnityKits.Logging
         public string Message { get; }
 
         public Exception? Exception { get; }
+
+        public EventId EventId { get; }
     }
 }
