@@ -25,14 +25,15 @@ namespace UnityKits.Pooling.Tests
         public void TearDown()
         {
             if (_prefabObject != null)
+            {
                 UnityEngine.Object.Destroy(_prefabObject);
+            }
         }
 
         [UnityTest]
         public IEnumerator Rent_FirstTime_FiresAwakeThenOnEnable()
         {
-            using var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
-            using var pool = new ObjectPool<PoolProbe>(policy);
+            using var pool = PrefabPoolPolicy.For(_prefab).CreatePool().Build();
 
             var handle = pool.Rent();
             var instance = handle.Value;
@@ -63,8 +64,7 @@ namespace UnityKits.Pooling.Tests
             builder.Register<PoolProbeService>(Lifetime.Singleton);
             using var container = builder.Build();
 
-            using var policy = new VContainerPrefabPoolPolicy<PoolProbe>(container, _prefab);
-            using var pool = new ObjectPool<PoolProbe>(policy);
+            using var pool = VContainerPrefabPoolPolicy.For(container, _prefab).CreatePool().Build();
 
             var handle = pool.Rent();
             var instance = handle.Value;
@@ -78,10 +78,30 @@ namespace UnityKits.Pooling.Tests
         }
 
         [UnityTest]
+        public IEnumerator RegisterPrefabPool_ResolvesPrewarmedInjectedPool()
+        {
+            var builder = new ContainerBuilder();
+            builder.Register<PoolProbeService>(Lifetime.Singleton);
+            builder.RegisterPrefabPool(_prefab).WithMaxCapacity(8).WithPrewarm(2);
+            using var container = builder.Build();
+
+            var pool = container.Resolve<ObjectPool<PoolProbe>>();
+            Assert.That(pool.CountInactive, Is.EqualTo(2));
+            Assert.That(pool.MaxCapacity, Is.EqualTo(8));
+
+            using var handle = pool.Rent();
+            var instance = handle.Value;
+            yield return null;
+
+            Assert.That(instance.Service, Is.Not.Null);
+            Assert.That(instance.InjectedBeforeAwake, Is.True);
+            Assert.That(instance.InjectedBeforeFirstEnable, Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator PoolDispose_DestroysInactiveInstances()
         {
-            var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
-            var pool = new ObjectPool<PoolProbe>(policy);
+            var pool = PrefabPoolPolicy.For(_prefab).CreatePool().Build();
 
             var handle = pool.Rent();
             var instance = handle.Value;

@@ -108,6 +108,9 @@ namespace UnityKits.Debug.Adapters.Tests
                 var data = doc.RootElement.GetProperty("data");
                 Assert.That(data.GetProperty("countActive").GetInt32(), Is.EqualTo(1));
                 Assert.That(data.GetProperty("countInactive").GetInt32(), Is.EqualTo(2));
+                Assert.That(data.GetProperty("peakActive").GetInt32(), Is.EqualTo(1));
+                Assert.That(data.GetProperty("totalRented").GetInt64(), Is.EqualTo(1));
+                Assert.That(data.GetProperty("totalCreated").GetInt64(), Is.EqualTo(3));
             }
 
             var clearPool = await client.PostAsync(

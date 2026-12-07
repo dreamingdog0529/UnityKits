@@ -1,100 +1,70 @@
 # Pooling
 
-世代番号付きハンドルで二重返却を防ぐオブジェクトプールを担うパッケージ
+世代番号付きハンドルで二重返却を防ぐオブジェクトプールを担うパッケージ（Unity 6000.6+ / .NET Standard 2.0）。
 
 ## 概要
 
-オブジェクトプールの置き場所。Unity 標準のプールでは、アセットの寿命との連携と、返却済みハンドルからの誤操作の防止が足りないため、その2点を補うために用意した。
+Unity 標準のプールでは、アセットの寿命との連携や返却済みハンドルからの誤操作防止が足りないため、世代番号付き `PooledHandle<T>` と Pure C# コア、および任意アダプタ群（`Unity` / `R3` / `VContainer` / `Debug` / `AssetLoading`）に分けて構成している。
 
-貸出は世代番号付きの `PooledHandle<T>` で返す。返却すると世代が進み、古いハンドルは無効になる。二重返却は無動作になり、返却後の値へのアクセスは例外になる。プールの中核は UnityEngine に依存しない Pure C# で、Unity 固有の生成やアセット読み込みとの連携は上の層に分けてある。
+- コア `UnityKits.Pooling` は UnityEngine・R3・UniTask・MessagePipe への依存がゼロの Pure C#
+- 貸出は世代番号付きの `PooledHandle<T>`（`readonly struct`）で返し、定常状態の貸出・返却は 0 アロケーション
+- 状態変化・貸出・返却は素の C# `event`（`StatsChanged` / `Rented` / `Returned`）で公開し、R3 は任意アダプタ `UnityKits.Pooling.R3` で購読可能
+- 構築と状態操作は Fluent API（`ObjectPool.Create(...)`、`PrefabPoolPolicy.For(...)`、`AssetPool.Create<T>(...)`、`builder.RegisterPrefabPool(...)` 等）に統一
 
 ## 入れ方
 
-UPM で入れる。バージョンは `0.1.0`。
+UPM で入れる。バージョンは `0.2.0`（Unity `6000.6` 以上）。
 
 ```json
 "com.dreamingdog0529.pooling": "https://github.com/dreamingdog0529/UnityKits.git?path=/Pooling/Unity"
 ```
 
-中核のアセンブリ `UnityKits.Pooling` は依存ゼロで、そのまま使える。`UnityKits.Pooling.AssetLoading` は `com.dreamingdog0529.assetloading` がある場合にだけ有効になり、`UnityKits.Pooling.VContainer` は VContainer がある場合にだけ有効になる。
+中核のアセンブリ `UnityKits.Pooling` は外部依存ゼロで動作する。任意アダプタは `versionDefines` により対象パッケージ導入時のみ自動で有効化される。
+
+| アセンブリ | 配置 | 有効化条件 |
+|---|---|---|
+| `UnityKits.Pooling` | `Unity/Runtime/` | 常時（Pure C#、依存ゼロ） |
+| `UnityKits.Pooling.Unity` | `Unity/Runtime/Unity/` | 常時（UnityEngine 依存部） |
+| `UnityKits.Pooling.R3` | `Unity/Runtime/R3/` | `com.cysharp.r3` 導入時 |
+| `UnityKits.Pooling.VContainer` | `Unity/Runtime/VContainer/` | `jp.hadashikick.vcontainer` 導入時 |
+| `UnityKits.Pooling.Debug` | `Unity/Runtime/Debug/` | `com.dreamingdog0529.debug` 導入時 |
+| `UnityKits.Pooling.AssetLoading` | `Unity/Runtime/AssetLoading/` | `com.dreamingdog0529.assetloading` 導入時 |
 
 スレッドセーフではない。Unity のメインスレッドから使う前提にしている。
 
 ## 主な型
 
-名前空間は `UnityKits.Pooling`。
+### コア（`UnityKits.Pooling`）
 
-- `ObjectPool<T>` — プール本体。`Rent`、`Prewarm`、`Clear`、`Dispose` と、待機数・貸出中の数を数えるプロパティを持つ
-- `PooledHandle<T>` — 貸出の証跡。`Dispose` でプールへ返却する。返却後は `IsValid` が false になり、`Value` は例外を投げる
-- `IPooledObjectPolicy<T>` — 生成と貸出・返却・破棄の手続きの差し込み口
+- `ObjectPool<T>` — プール本体。`Rent` / `TryRent` / スコープ貸出 `Rent(Action<T>)` / `Rent<TResult>(Func<T, TResult>)`、`Prewarm` / `Clear` / `TrimExcess`（Fluent 返却）、統計 `GetStats()`、C# イベント `StatsChanged` / `Rented` / `Returned`、`MaxActive` 上限管理を持つ
+- `ObjectPool` / `ObjectPoolBuilder<T>` — ポリシーまたはデリゲートからプールを Fluent に構築するビルダー
+- `PooledHandle<T>` — 貸出ハンドル。`Return()` または `Dispose()` で返却。返却後は `IsValid` が `false`、`Value` は `ObjectDisposedException`、`TryGetValue` は `false`
+- `IPooledObjectPolicy<T>` — 生成・貸出・返却・破棄の差し込み口
+- `IPoolable` — オブジェクト側で `OnRent()` / `OnReturn()` を受ける任意インターフェース
+- `PoolStats` — 貸出数・待機数・ピーク貸出数・累計貸出/生成/破棄数を保持する不変値型
 
-名前空間 `UnityKits.Pooling.Unity`。
+### Unity / 任意アダプタ
 
-- `PrefabPoolPolicy<T>` — プレハブを非アクティブな親の下で生成し、貸出時に有効化する。生成直後に Awake や OnEnable が走らないため、DI の注入が完了してから有効化できる
-
-名前空間 `UnityKits.Pooling.AssetLoading`。
-
-- `AssetPool<T>` — AssetLoading で読み込んだプレハブからプールを作る。破棄時はプールの破棄を先に行い、その後にアセットのリースを解放する。破棄する前に、貸出中のハンドルはすべて返却しておくこと。貸出中が残ったまま破棄すると、生成時に渡された ILogger へ警告を出し（省略時は無出力）、残りは返却された時点で破棄される
-
-名前空間 `UnityKits.Pooling.VContainer`。
-
-- `VContainerPrefabPoolPolicy<T>` — 生成を `IObjectResolver.Instantiate` に差し替えた `PrefabPoolPolicy<T>`。プールは、渡した resolver が属する LifetimeScope 以下に置く
-
-## 型の関係
-
-```mermaid
-classDiagram
-    class ObjectPool~T~ {
-        +Rent() PooledHandle~T~
-        +Prewarm(count)
-        +Clear()
-        +Dispose()
-    }
-    class PooledHandle~T~ {
-        +Value T
-        +IsValid bool
-        +TryGetValue(out value) bool
-        +Dispose()
-    }
-    class IPooledObjectPolicy~T~ {
-        <<interface>>
-        +Create() T
-        +OnRent(item)
-        +OnReturn(item)
-        +OnDestroy(item)
-    }
-    class PrefabPoolPolicy~T~ {
-        +Create() T
-        +OnRent(item)
-        +OnReturn(item)
-        +OnDestroy(item)
-    }
-    class VContainerPrefabPoolPolicy~T~
-    class AssetPool~T~ {
-        +CreateAsync(loader, address, policyFactory) AssetPool~T~
-        +Rent() PooledHandle~T~
-        +Dispose()
-    }
-    ObjectPool~T~ --> IPooledObjectPolicy~T~
-    ObjectPool~T~ ..> PooledHandle~T~ : returns
-    IPooledObjectPolicy~T~ <|.. PrefabPoolPolicy~T~
-    PrefabPoolPolicy~T~ <|-- VContainerPrefabPoolPolicy~T~
-    AssetPool~T~ --> ObjectPool~T~
-```
+- `PrefabPoolPolicy` / `PrefabPoolPolicy<T>`（`UnityKits.Pooling.Unity`） — 非アクティブな親の下でプレハブを生成し、貸出時に有効化、返却時に `Animator.ResetControllerState(true)`（無効化可）と `IPoolable` フックを実行
+- `PoolingR3Extensions`（`UnityKits.Pooling` / `UnityKits.Pooling.R3`） — `ObserveStats` / `ObserveCountActive` / `ObserveCountInactive` / `ObserveRented` / `ObserveReturned`
+- `VContainerPrefabPoolPolicy` / `PoolingVContainerExtensions`（`UnityKits.Pooling.VContainer`） — `IObjectResolver.Instantiate` 利用のポリシーと `builder.RegisterObjectPool` / `builder.RegisterPrefabPool` の Fluent 登録ビルダー
+- `PoolingDebugExtensions`（`UnityKits.Pooling.Debug`） — `pool.BindDebug(hub, "bullets")` でライブ統計と `Clear` ボタンを登録
+- `AssetPool` / `AssetPool<T>`（`UnityKits.Pooling.AssetLoading`） — `AssetLoader` で読み込んだプレハブから `ValueTask<AssetPool<T>>` でプールを構築。破棄時はプールを先に破棄し、その後にアセットリースを解放する
 
 ## 使い方
 
-### Pure C# のプール
+### Pure C# のプール（Fluent 構築）
 
 ```csharp
-// 生成と貸出・返却・破棄の手続きを用意する
-var policy = new EnemyPolicy();
-using var pool = new ObjectPool<Enemy>(policy, maxCapacity: 64);
+using var pool = ObjectPool
+    .Create(() => new Enemy())
+    .OnRent(e => e.ResetState())
+    .OnReturn(e => e.ClearTargets())
+    .WithMaxCapacity(64)
+    .WithMaxActive(128)
+    .WithPrewarm(16)
+    .Build();
 
-// 使い始める前に必要数だけ作っておく
-pool.Prewarm(16);
-
-// ハンドルを受け取り、使い終わったら Dispose で返却する
 using var handle = pool.Rent();
 handle.Value.Attack();
 ```
@@ -102,43 +72,51 @@ handle.Value.Attack();
 ### プレハブのプール
 
 ```csharp
-// 非アクティブな親の下で生成され、貸出時に有効化される
-var policy = new PrefabPoolPolicy<EnemyView>(enemyPrefab);
-using var pool = new ObjectPool<EnemyView>(policy);
+using var pool = PrefabPoolPolicy
+    .For(enemyPrefab)
+    .WithActiveParent(activeRoot)
+    .WithInactiveRootName("EnemyPool")
+    .CreatePool()
+    .WithMaxCapacity(64)
+    .WithPrewarm(16)
+    .Build();
 
-// 貸出中はアクティブな階層に移り、返却で非アクティブな親へ戻る
+if (pool.TryRent(out var handle))
+{
+    using (handle)
+    {
+        handle.Value.PlaySpawnEffect();
+    }
+}
+```
+
+### アセット読み込みとの連携（`ValueTask` + Fluent）
+
+```csharp
+using var pool = await AssetPool
+    .Create<EnemyView>(assetLoader, "Prefabs/Enemy")
+    .WithActiveParent(activeRoot)
+    .WithMaxCapacity(32)
+    .WithPrewarm(8)
+    .BuildAsync(cancellationToken);
+
 using var handle = pool.Rent();
-handle.Value.PlaySpawnEffect();
 ```
 
-### アセット読み込みと組み合わせる
+### VContainer 登録・R3 購読・Debug 連携
 
 ```csharp
-// プレハブを読み込んでプールを作る。生成には既定の PrefabPoolPolicy が使われる
-var pool = await AssetPool<EnemyView>.CreateAsync(
-    assetLoader,
-    "Prefabs/Enemy",
-    prewarmCount: 8);
+// VContainer
+builder.RegisterPrefabPool(enemyPrefab)
+    .WithActiveParent(activeRoot)
+    .WithMaxCapacity(64)
+    .WithPrewarm(16);
 
-// 破棄すると、プール内の実体を壊してからアセットを解放する
-pool.Dispose();
-```
+// R3
+pool.ObserveCountActive()
+    .Subscribe(active => UpdateHud(active))
+    .AddTo(disposables);
 
-生成の手続きを差し替えたい場合は、ポリシーのファクトリを渡す形もある。
-
-```csharp
-// 読み込んだプレハブからポリシーを組み立てて渡す
-var pool = await AssetPool<EnemyView>.CreateAsync(
-    assetLoader,
-    "Prefabs/Enemy",
-    prefab => new VContainerPrefabPoolPolicy<EnemyView>(resolver, prefab),
-    prewarmCount: 8);
-```
-
-### VContainer で注入しながら生成する
-
-```csharp
-// 生成だけを resolver 経由に差し替える。他の挙動は PrefabPoolPolicy と同じ
-var policy = new VContainerPrefabPoolPolicy<EnemyView>(resolver, enemyPrefab);
-using var pool = new ObjectPool<EnemyView>(policy);
+// Debug
+pool.BindDebug(debugHub, "enemies").AddTo(disposables);
 ```

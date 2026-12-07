@@ -8,11 +8,15 @@
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.Pooling</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Description>世代番号付きハンドルで二重返却を防ぐオブジェクトプール。</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\Unity\Runtime\*.cs" Link="%(Filename)%(Extension)" />
     <Compile Include="..\..\Unity\Runtime\Internal\*.cs" Link="Internal\%(Filename)%(Extension)" />

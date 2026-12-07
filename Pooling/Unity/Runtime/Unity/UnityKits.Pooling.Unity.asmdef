@@ -1,1 +1,16 @@
-{"allowUnsafeCode":false,"autoReferenced":false,"defineConstraints":[],"excludePlatforms":[],"includePlatforms":[],"name":"UnityKits.Pooling.Unity","noEngineReferences":false,"overrideReferences":false,"precompiledReferences":[],"references":["UnityKits.Pooling"],"rootNamespace":"UnityKits.Pooling.Unity","versionDefines":[]}
+{
+  "name": "UnityKits.Pooling.Unity",
+  "rootNamespace": "UnityKits.Pooling.Unity",
+  "references": [
+    "UnityKits.Pooling"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

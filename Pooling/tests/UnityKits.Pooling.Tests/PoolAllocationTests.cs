@@ -21,8 +21,7 @@ namespace UnityKits.Pooling.Tests
         [Test]
         public void RentAndReturn_InSteadyState_AllocatesZeroBytes()
         {
-            using var pool = new ObjectPool<Item>(new CountingPolicy(), maxCapacity: 16);
-            pool.Prewarm(16);
+            using var pool = new ObjectPool<Item>(new CountingPolicy(), maxCapacity: 16).Prewarm(16);
 
             for (var i = 0; i < 100; i++)
             {
@@ -39,6 +38,36 @@ namespace UnityKits.Pooling.Tests
 
             var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
+            Assert.That(allocated, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TryRentAndReturn_WithStatsSubscriber_AllocatesZeroBytes()
+        {
+            using var pool = new ObjectPool<Item>(new CountingPolicy(), maxCapacity: 16).Prewarm(16);
+            var lastActive = 0;
+            pool.StatsChanged += stats => lastActive = stats.CountActive;
+
+            for (var i = 0; i < 100; i++)
+            {
+                if (pool.TryRent(out var warmup))
+                {
+                    warmup.Dispose();
+                }
+            }
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 1000; i++)
+            {
+                if (pool.TryRent(out var handle))
+                {
+                    handle.Dispose();
+                }
+            }
+
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.That(lastActive, Is.EqualTo(0));
             Assert.That(allocated, Is.EqualTo(0));
         }
     }

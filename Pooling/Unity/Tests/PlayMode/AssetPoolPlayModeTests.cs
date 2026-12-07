@@ -5,9 +5,9 @@ using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using ILogger = Microsoft.Extensions.Logging.ILogger;
 using UnityKits.AssetLoading;
 using UnityKits.Pooling.AssetLoading;
+using ILogger = Microsoft.Extensions.Logging.ILogger;
 
 namespace UnityKits.Pooling.Tests
 {
@@ -34,7 +34,13 @@ namespace UnityKits.Pooling.Tests
         {
             var created = new List<PoolProbe>();
             var logger = new RecordingLogger();
-            var pool = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new TrackingPolicy(prefab, created), logger: logger).GetAwaiter().GetResult();
+            var pool = AssetPool
+                .Create<PoolProbe>(_loader, "probe")
+                .WithPolicyFactory(prefab => new TrackingPolicy(prefab, created))
+                .WithLogger(logger)
+                .BuildAsync()
+                .GetAwaiter()
+                .GetResult();
 
             var handle = pool.Rent();
             var instance = handle.Value;
@@ -43,7 +49,15 @@ namespace UnityKits.Pooling.Tests
 
             pool.Dispose();
 
-            Assert.That(logger.Warnings, Is.EqualTo(new[] { "AssetPool<PoolProbe> was disposed with 1 instance(s) still rented out. They are destroyed when returned." }));
+            Assert.That(
+                logger.Warnings,
+                Is.EqualTo(
+                    new[]
+                    {
+                        "AssetPool<PoolProbe> was disposed with 1 instance(s) still rented out. They are destroyed when returned.",
+                    }
+                )
+            );
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
             Assert.That(instance == null, Is.False);
 
@@ -62,10 +76,18 @@ namespace UnityKits.Pooling.Tests
 
             public bool IsEnabled(LogLevel logLevel) => true;
 
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter
+            )
             {
                 if (logLevel == LogLevel.Warning)
+                {
                     Warnings.Add(formatter(state, exception));
+                }
             }
         }
 
@@ -94,7 +116,9 @@ namespace UnityKits.Pooling.Tests
             public void OnDestroy(PoolProbe item)
             {
                 if (item != null)
+                {
                     UnityEngine.Object.Destroy(item.gameObject);
+                }
             }
         }
     }
