@@ -646,18 +646,27 @@ namespace UnityKits.Pathfinding.Tests
 
             var positions = crowd.Positions;
             var normals = crowd.SurfaceNormals;
-            var climbedCount = 0;
+            var reachedRoofCount = 0;
             for (var i = 0; i < positions.Length; i++)
             {
                 Assert.That(math.all(math.isfinite(positions[i])), Is.True);
                 Assert.That(math.lengthsq(normals[i]), Is.GreaterThan(0.5f));
-                if (positions[i].y > 2.0f)
+                if (
+                    positions[i].y >= 3.0f
+                    && positions[i].x >= 3.0f
+                    && positions[i].x <= 5.0f
+                    && math.distance(positions[i], roofGoal) < 2.0f
+                )
                 {
-                    climbedCount++;
+                    reachedRoofCount++;
                 }
             }
 
-            Assert.That(climbedCount, Is.EqualTo(12), "All 12 surface crowd agents should climb onto the structure");
+            Assert.That(
+                reachedRoofCount,
+                Is.EqualTo(12),
+                "All 12 surface crowd agents should wrap around the 90-degree roof edge and reach the rooftop"
+            );
         }
 
         [Test]
